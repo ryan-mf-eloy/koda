@@ -3,13 +3,13 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { Task } from '@/domain';
-import type { AgentView } from '@/services';
+import { coreEntityId, useQuery, type AgentView } from '@/services';
 import { BrandIcon, brandLabel } from '@/design-system/brands';
-import { ComingSoon, EmptyState, Tooltip } from '@/design-system/primitives';
+import { ComingSoon, EmptyState, Skeleton, Tooltip } from '@/design-system/primitives';
 import { useTriggerLabel } from '@/features/automations';
+import { translateMessage } from '@/shared/i18n/translate-message';
 import { AgentIdentityHeader } from '../common/AgentIdentityHeader';
 import { TriggerIcon } from '../common/TriggerIcon';
-import { hasAgentCollection } from '../lib/counts';
 import { groupTasks, taskGroups } from '../lib/tasks';
 import { formatFromNow } from '../lib/time';
 import { HomeTaskGroup } from './HomeTaskGroup';
@@ -33,7 +33,8 @@ export function HomeOverviewTab({
 }: HomeOverviewTabProps) {
   const { t, i18n } = useTranslation('agents');
   const groups = groupTasks(tasks, agent.id);
-  const routines = agent.routines.filter((routine) => routine.enabled);
+  const all = useQuery('routines.list', { agentId: coreEntityId('agt', agent.id) });
+  const routines = (all.data ?? []).filter((routine) => routine.enabled);
   const tools = agent.tools.filter((tool) => tool.access !== 'off');
   const triggerLabel = useTriggerLabel();
 
@@ -69,7 +70,7 @@ export function HomeOverviewTab({
 
       <PanelSection
         title={t('home.routines')}
-        count={routines.length}
+        count={all.data && routines.length}
         action={
           <Link
             to={`/agents/${agent.id}?section=routines`}
@@ -79,8 +80,16 @@ export function HomeOverviewTab({
           </Link>
         }
       >
-        {!hasAgentCollection(agent.routines) ? (
+        {all.status === 'unavailable' ? (
           <ComingSoon />
+        ) : all.data === undefined ? (
+          all.error ? (
+            <p role="alert" className="px-2 text-xs text-fg-muted">
+              {translateMessage(all.error.messageRef)}
+            </p>
+          ) : (
+            <Skeleton className="mx-2 h-row" />
+          )
         ) : routines.length === 0 ? (
           <p className="px-2 text-xs text-fg-muted">{t('home.noRoutines')}</p>
         ) : (

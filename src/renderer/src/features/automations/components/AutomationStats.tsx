@@ -1,38 +1,34 @@
 import { useTranslation } from 'react-i18next';
-import type { Automation } from '@/domain';
 import { AnimatedNumber, Stat } from '@/design-system/primitives';
+import { useQuery } from '@/services';
 import { formatPercent } from '@/shared/lib/format';
-import { overview } from '../lib/stats';
 
 export interface AutomationStatsProps {
-  automations: Automation[];
+  /** Undefined while the pages of the list still arrive. */
+  total: number | undefined;
 }
 
-/** Active · Runs this week · Success rate, as plain numbers (no boxes). */
-export function AutomationStats({ automations }: AutomationStatsProps) {
+/** Active · Runs this week · Success rate, as the Core counts them. */
+export function AutomationStats({ total }: AutomationStatsProps) {
   const { t } = useTranslation('automations');
-  const stats = overview(automations);
+  const { data } = useQuery('automations.overview', {});
+  const none = t('stats.noData');
   return (
     <div className="grid grid-cols-3 gap-6">
-      <div>
-        <Stat
-          label={t('stats.active')}
-          value={<AnimatedNumber value={stats.active} />}
-          hint={t('stats.activeHint', { total: automations.length })}
-        />
-      </div>
-      <div>
-        <Stat label={t('stats.runsWeek')} value={<AnimatedNumber value={stats.runsThisWeek} />} />
-      </div>
-      <div>
-        <Stat
-          label={t('stats.successRate')}
-          value={
-            stats.successRate === undefined ? t('stats.noData') : formatPercent(stats.successRate)
-          }
-          hint={t('stats.successHint')}
-        />
-      </div>
+      <Stat
+        label={t('stats.active')}
+        value={data ? <AnimatedNumber value={data.active} /> : none}
+        hint={total === undefined ? undefined : t('stats.activeHint', { total })}
+      />
+      <Stat
+        label={t('stats.runsWeek')}
+        value={data ? <AnimatedNumber value={data.runsThisWeek} /> : none}
+      />
+      <Stat
+        label={t('stats.successRate')}
+        value={data?.successRate === undefined ? none : formatPercent(data.successRate)}
+        hint={t('stats.successHint')}
+      />
     </div>
   );
 }

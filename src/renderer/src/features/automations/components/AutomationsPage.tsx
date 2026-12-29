@@ -1,7 +1,6 @@
 import { Plus, Workflow } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
-import type { Automation } from '@/domain';
 import {
   Button,
   ComingSoon,
@@ -13,8 +12,9 @@ import {
 } from '@/design-system/primitives';
 import { listItem, stagger, useVariants } from '@/design-system/motion';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
-import { upcomingRuns } from '../lib/upcoming';
-import { useAutomationsStore } from '../store/automations-store';
+import type { CoreAutomation } from '@/services';
+import { translateMessage } from '@/shared/i18n/translate-message';
+import { useAgentDirectory, useAutomationList } from '../data/use-automations';
 import { useAutomationsView, type AutomationsTab } from '../store/view-store';
 import { AutomationRow } from './AutomationRow';
 import { AutomationsEmpty } from './AutomationsEmpty';
@@ -23,10 +23,9 @@ import { AutomationsSkeleton } from './AutomationsSkeleton';
 import { AutomationStats } from './AutomationStats';
 import { NewAutomationDialog } from './NewAutomationDialog';
 import { UpcomingStrip } from './UpcomingStrip';
-import { useAutomationsData } from './use-automations-data';
 import { useNewParam } from './use-new-param';
 
-const inTab: Record<AutomationsTab, (automation: Automation) => boolean> = {
+const inTab: Record<AutomationsTab, (automation: CoreAutomation) => boolean> = {
   all: () => true,
   scheduled: (automation) => automation.trigger.kind === 'schedule',
   event: (automation) => automation.trigger.kind !== 'schedule',
@@ -38,9 +37,9 @@ const tabs: AutomationsTab[] = ['all', 'scheduled', 'event', 'paused'];
 /** `/automations` — stats, upcoming runs and every automation as a row. */
 export function AutomationsPage() {
   const { t } = useTranslation('automations');
-  const { ready, unavailable, agents, agentMap } = useAutomationsData();
-  const automations = useAutomationsStore((state) => state.automations);
-  const extras = useAutomationsStore((state) => state.extras);
+  const { agents, byId } = useAgentDirectory();
+  const { status, automations, complete, refetch, error } = useAutomationList();
+  const ready = status === 'ready' && complete;
   const tab = useAutomationsView((state) => state.tab);
   const setTab = useAutomationsView((state) => state.setTab);
   const setNewOpen = useAutomationsView((state) => state.setNewOpen);
@@ -51,11 +50,21 @@ export function AutomationsPage() {
 
   usePageTab({ title: t('title'), icon: <Workflow strokeWidth={1.75} /> });
 
-  if (unavailable) {
+  if (status === 'unavailable' || error) {
     return (
       <Page>
         <PageHeader title={t('title')} icon={<Workflow strokeWidth={1.75} />} />
-        <ComingSoon fill />
+        {error && status !== 'unavailable' ? (
+          <div role="alert" className="flex-1">
+            <EmptyState
+              title={t('failed')}
+              description={translateMessage(error.messageRef)}
+              action={<Button onClick={() => void refetch()}>{t('common:actions.retry')}</Button>}
+            />
+          </div>
+        ) : (
+          <ComingSoon fill />
+        )}
       </Page>
     );
   }
@@ -98,11 +107,11 @@ export function AutomationsPage() {
         {!ready ? (
           <AutomationsSkeleton />
         ) : empty ? (
-          <AutomationsEmpty lead={agentMap.get('nova')} onTemplate={(id) => setNewOpen(true, id)} />
+          <AutomationsEmpty lead={agents[0]} onTemplate={(id) => setNewOpen(true, id)} />
         ) : (
           <div className="flex flex-col gap-6">
-            <AutomationStats automations={automations} />
-            <UpcomingStrip runs={upcomingRuns(automations, extras)} agents={agentMap} />
+            <AutomationStats total={automations.length} />
+            <UpcomingStrip automations={automations} agents={byId} />
             {visible.length === 0 ? (
               <EmptyState size="sm" title={t('empty.tab')} />
             ) : (
@@ -118,7 +127,7 @@ export function AutomationsPage() {
                   <motion.div key={automation.id} role="listitem" variants={item} layout="position">
                     <AutomationRow
                       automation={automation}
-                      agent={agentMap.get(automation.agentId ?? '')}
+                      agent={byId.get(automation.agentId ?? '')}
                     />
                   </motion.div>
                 ))}

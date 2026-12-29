@@ -1,22 +1,30 @@
 import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { Agent } from '@/domain';
 import { AgentAvatar } from '@/design-system/mascots';
 import { listItem, stagger, useVariants } from '@/design-system/motion';
+import { useQuery, type AgentView, type CoreAutomation } from '@/services';
 import { cn } from '@/shared/lib/cn';
+import { useNow } from '@/shared/live';
 import { formatClock, weekdayName } from '../lib/schedule';
 import { formatNextRun } from '../lib/stats';
-import type { UpcomingRun } from '../lib/upcoming';
 
 export interface UpcomingStripProps {
-  runs: UpcomingRun[];
-  agents: Map<string, Agent>;
+  automations: CoreAutomation[];
+  agents: Map<string, AgentView>;
 }
 
-/** The next five runs on a timeline, soonest on the left. */
-export function UpcomingStrip({ runs, agents }: UpcomingStripProps) {
+/** The next five runs that the Core has planned, soonest on the left. */
+export function UpcomingStrip({ automations, agents }: UpcomingStripProps) {
   const { t, i18n } = useTranslation('automations');
+  const now = useNow();
+  const { data } = useQuery('automations.upcoming', { count: 5 });
+  const byId = new Map(automations.map((row) => [row.id, row]));
+  // A routine of an agent has its own screen; the strip links to automations.
+  const runs = (data ?? []).flatMap(({ automationId, at }) => {
+    const automation = byId.get(automationId);
+    return automation ? [{ automation, at: new Date(at) }] : [];
+  });
   const parent = useVariants(stagger());
   const item = useVariants(listItem);
 
@@ -25,7 +33,7 @@ export function UpcomingStrip({ runs, agents }: UpcomingStripProps) {
       <h2 id="automations-upcoming" className="text-xs font-medium text-fg-muted">
         {t('upcoming.title')}
       </h2>
-      {runs.length === 0 ? (
+      {!data ? null : runs.length === 0 ? (
         <p className="py-2 text-sm text-fg-muted">{t('upcoming.none')}</p>
       ) : (
         <motion.ol
@@ -57,7 +65,7 @@ export function UpcomingStrip({ runs, agents }: UpcomingStripProps) {
                     <span aria-hidden className="size-[34px]" />
                   )}
                   <span className="text-sm font-medium text-fg tabular">
-                    {formatNextRun(at.toISOString(), t)}
+                    {formatNextRun(at.toISOString(), t, now)}
                   </span>
                   <span className="w-full truncate text-xs text-fg-secondary">
                     {automation.name}

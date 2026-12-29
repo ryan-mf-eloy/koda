@@ -1,34 +1,72 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BrandIcon, brandLabel } from '@/design-system/brands';
-import { Field, Input, Select } from '@/design-system/primitives';
-import { eventKey, eventSources, type AutomationDraft } from '../lib/draft';
+import { BrandIcon } from '@/design-system/brands';
+import { Combobox, Field, Input, Select, Skeleton } from '@/design-system/primitives';
+import type { CoreAutomation, EventCatalogSource } from '@/services';
+import {
+  KODA_SOURCE,
+  OPEN_SOURCES,
+  useEventCatalog,
+  useSourceAccounts,
+} from '../data/use-event-sources';
+import { eventKey, type AutomationDraft } from '../lib/draft';
+import { DeliveryField } from './DeliveryField';
+import { PayloadRequestSwitch } from './PayloadRequestSwitch';
+import { ScopeField } from './ScopeField';
+
+type EventDraft = AutomationDraft['event'];
 
 export interface EventFieldsProps {
-  value: AutomationDraft['event'];
-  onChange: (event: AutomationDraft['event']) => void;
+  value: EventDraft;
+  delivery: CoreAutomation['eventDelivery'];
+  onChange: (event: EventDraft) => void;
 }
 
-/** Integration → event → optional filter. */
-export function EventFields({ value, onChange }: EventFieldsProps) {
+const ANY = 'default';
+
+/** Service → event → account → what to watch → how it arrives → filter (L18 §3.2, §5.7). */
+export function EventFields({ value, delivery, onChange }: EventFieldsProps) {
   const { t } = useTranslation('automations');
   const id = useId();
-  const source = eventSources.find((item) => item.id === value.integration) ?? eventSources[0]!;
+  const { sources, ready, label } = useEventCatalog();
+  const source = sources.find((row) => row.source === value.source);
+  const accounts = useSourceAccounts(source);
+  const set = (patch: Partial<EventDraft>) => onChange({ ...value, ...patch });
+  const eventLabel = (name: string) => t(eventKey(value.source, name), { defaultValue: name });
+
+  const pickEvent = (from: EventCatalogSource | undefined, name: string, more = {}) => {
+    const scopeKind = from?.events.find((row) => row.name === name)?.scope ?? null;
+    const same = scopeKind === value.scopeKind && Object.keys(more).length === 0;
+    set({ ...more, event: name, scopeKind, ...(same ? {} : { scopeIds: [], query: '' }) });
+  };
+  const pickSource = (next: string) => {
+    const from = sources.find((row) => row.source === next);
+    pickEvent(from, from?.events[0]?.name ?? '', { source: next, accountId: '', delivery: 'auto' });
+  };
+
+  if (!ready) return <Skeleton className="h-16 w-full" />;
+  const fields = source?.events.find((row) => row.name === value.event)?.fields ?? [];
+  const names = source?.events.map((row) => row.name) ?? [];
+  const eventNames = names.includes(value.event) || !value.event ? names : [...names, value.event];
+
   return (
     <>
       <div className="grid grid-cols-2 gap-3">
         <Field label={t('form.integration')} htmlFor={`${id}-integration`}>
-          <Select
+          <Combobox
             id={`${id}-integration`}
-            value={source.id}
-            onValueChange={(integration) => {
-              const next = eventSources.find((item) => item.id === integration)!;
-              onChange({ ...value, integration, event: next.events[0]! });
-            }}
-            options={eventSources.map((item) => ({
-              value: item.id,
-              label: brandLabel(item.id),
-              icon: <BrandIcon brand={item.id} label={null} />,
+            value={value.source}
+            onValueChange={pickSource}
+            searchPlaceholder={t('form.search')}
+            emptyText={t('form.noMatch')}
+            options={sources.map((row) => ({
+              value: row.source,
+              label: label(row.source),
+              description: row.needs ? t(`needs.${row.needs}Short`) : undefined,
+              icon:
+                row.source === KODA_SOURCE ? undefined : (
+                  <BrandIcon brand={row.source} label={null} />
+                ),
             }))}
           />
         </Field>
@@ -36,17 +74,63 @@ export function EventFields({ value, onChange }: EventFieldsProps) {
           <Select
             id={`${id}-event`}
             value={value.event}
-            onValueChange={(event) => onChange({ ...value, event })}
-            options={source.events.map((event) => ({
-              value: event,
-              label: t(eventKey(source.id, event)),
-            }))}
+            onValueChange={(name) => pickEvent(source, name)}
+            options={eventNames.map((name) => ({ value: name, label: eventLabel(name) }))}
           />
         </Field>
       </div>
+      {OPEN_SOURCES.includes(value.source) ? (
+        <Field label={t('form.eventName')} hint={t('form.eventNameHint')} htmlFor={`${id}-name`}>
+          <Input
+            id={`${id}-name`}
+            value={value.event}
+            className="font-mono"
+            onChange={(event) => set({ event: event.target.value })}
+          />
+        </Field>
+      ) : null}
+      {accounts.length > 0 ? (
+        <Field label={t('form.account')} htmlFor={`${id}-account`}>
+          <Select
+            id={`${id}-account`}
+            value={value.accountId || ANY}
+            onValueChange={(next) =>
+              set({ accountId: next === ANY ? '' : next, scopeIds: [], query: '' })
+            }
+            options={[
+              { value: ANY, label: t('form.accountDefault') },
+              ...accounts.map((account) => ({ value: account.id, label: account.label })),
+            ]}
+          />
+        </Field>
+      ) : null}
+      {value.scopeKind ? (
+        <ScopeField
+          source={value.source}
+          kind={value.scopeKind}
+          accountId={
+            value.accountId || accounts.find((row) => row.isDefault)?.id || accounts[0]?.id
+          }
+          ids={value.scopeIds}
+          query={value.query}
+          onChange={set}
+        />
+      ) : null}
+      {source && value.source !== KODA_SOURCE ? (
+        <DeliveryField
+          source={source}
+          value={value.delivery}
+          current={delivery}
+          onChange={(next) => set({ delivery: next })}
+        />
+      ) : null}
       <Field
         label={t('form.filter')}
-        hint={t('form.filterHint')}
+        hint={
+          fields.length > 0
+            ? t('form.filterFields', { fields: fields.join(', ') })
+            : t('form.filterHint')
+        }
         optional
         optionalLabel={t('common:optional')}
         htmlFor={`${id}-filter`}
@@ -54,11 +138,16 @@ export function EventFields({ value, onChange }: EventFieldsProps) {
         <Input
           id={`${id}-filter`}
           value={value.filter}
-          onChange={(event) => onChange({ ...value, filter: event.target.value })}
+          onChange={(event) => set({ filter: event.target.value })}
           placeholder={t('form.filterPlaceholder')}
           className="font-mono"
         />
       </Field>
+      <PayloadRequestSwitch
+        kind="event"
+        checked={value.payloadIsRequest}
+        onChange={(payloadIsRequest) => set({ payloadIsRequest })}
+      />
     </>
   );
 }

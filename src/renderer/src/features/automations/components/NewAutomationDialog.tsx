@@ -2,18 +2,17 @@ import { ArrowLeft } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import type { Agent } from '@/domain';
 import { Button, Dialog, toast } from '@/design-system/primitives';
-import type { AutomationDraft } from '../lib/draft';
+import { newCommandKey, runCommand, type AgentView } from '@/services';
+import { draftProblem, toCreate, type AutomationDraft } from '../lib/draft';
 import { templateDraft, type TemplateId } from '../lib/templates';
-import { useAutomationsStore } from '../store/automations-store';
 import { useAutomationsView } from '../store/view-store';
 import { AutomationForm } from './AutomationForm';
 import { storedTriggerLabel } from './stored-trigger-label';
 import { TemplateGrid } from './TemplateGrid';
 
 export interface NewAutomationDialogProps {
-  agents: Agent[];
+  agents: AgentView[];
 }
 
 /** Templates first, then the same form as the detail page in one column. */
@@ -23,28 +22,44 @@ export function NewAutomationDialog({ agents }: NewAutomationDialogProps) {
   const open = useAutomationsView((state) => state.newOpen);
   const template = useAutomationsView((state) => state.newTemplate);
   const setOpen = useAutomationsView((state) => state.setNewOpen);
-  const create = useAutomationsStore((state) => state.create);
   const [draft, setDraft] = useState<AutomationDraft | null>(null);
+  const [pending, setPending] = useState(false);
+  // One key for one draft: Create pressed again after a lost answer makes no second one.
+  const [key, setKey] = useState(newCommandKey);
+  const problem = draft ? draftProblem(draft.name.trim() ? draft : { ...draft, name: '-' }) : null;
+  const lead = agents[0]?.coreId ?? '';
   const [seenTemplate, setSeenTemplate] = useState<TemplateId | null>(null);
 
   if (open && template && template !== seenTemplate) {
     setSeenTemplate(template);
-    setDraft(templateDraft(template, t));
+    setDraft(templateDraft(template, t, lead));
   }
 
   const close = () => {
     setOpen(false);
     setDraft(null);
     setSeenTemplate(null);
+    setKey(newCommandKey());
   };
 
-  const submit = () => {
-    if (!draft) return;
+  const submit = async () => {
+    if (!draft || problem || pending) return;
     const named = { ...draft, name: draft.name.trim() || t('newDialog.untitled') };
-    const created = create(named, storedTriggerLabel(named));
-    toast({ title: t('toast.created', { name: created.name }), tone: 'success' });
-    close();
-    navigate(`/automations/${created.id}`);
+    setPending(true);
+    try {
+      const created = await runCommand('automations.create', {
+        ...toCreate(named, storedTriggerLabel(named)),
+        idempotencyKey: key,
+      });
+      toast({ title: t('toast.created', { name: created.name }), tone: 'success' });
+      close();
+      navigate(`/automations/${created.id}`);
+    } catch {
+      // The data layer said why. The draft stays open, and a changed draft is another command.
+      setKey(newCommandKey());
+    } finally {
+      setPending(false);
+    }
   };
 
   return (
@@ -61,14 +76,21 @@ export function NewAutomationDialog({ agents }: NewAutomationDialogProps) {
               variant="ghost"
               icon={<ArrowLeft strokeWidth={1.75} />}
               onClick={() => setDraft(null)}
-              className="mr-auto"
             >
               {t('newDialog.back')}
             </Button>
+            <span role="status" className="mr-auto truncate px-2 text-xs text-fg-muted">
+              {problem ? t(problem) : null}
+            </span>
             <Button variant="ghost" onClick={close}>
               {t('common:actions.cancel')}
             </Button>
-            <Button variant="primary" onClick={submit}>
+            <Button
+              variant="primary"
+              disabled={problem !== null}
+              loading={pending}
+              onClick={() => void submit()}
+            >
               {t('newDialog.create')}
             </Button>
           </>
@@ -82,11 +104,10 @@ export function NewAutomationDialog({ agents }: NewAutomationDialogProps) {
             setDraft((current) => (current ? { ...current, ...patch } : current))
           }
           agents={agents}
-          automationId="auto-new"
           className="pt-1"
         />
       ) : (
-        <TemplateGrid onPick={(id) => setDraft(templateDraft(id, t))} />
+        <TemplateGrid onPick={(id) => setDraft(templateDraft(id, t, lead))} />
       )}
     </Dialog>
   );

@@ -1,26 +1,32 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Field, SegmentedControl, Select } from '@/design-system/primitives';
+import { Combobox, Field, Input, SegmentedControl, Select } from '@/design-system/primitives';
 import {
   activeDays,
   formatClock,
   schedulePresets,
   timeSlots,
+  timezoneCity,
   timezones,
+  toCron,
   type SchedulePreset,
   type ScheduleSpec,
 } from '../lib/schedule';
+import type { AutomationDraft } from '../lib/draft';
 import { DayChips } from './DayChips';
+import { MissedFields } from './MissedFields';
 import { ScheduleSentence } from './ScheduleSentence';
 
 export interface ScheduleFieldsProps {
-  value: ScheduleSpec;
-  onChange: (spec: ScheduleSpec) => void;
+  value: AutomationDraft['schedule'];
+  onChange: (schedule: AutomationDraft['schedule']) => void;
 }
 
+const minuteSlots = (current: number) =>
+  [...new Set([0, 5, 10, 15, 20, 30, 45, current])].sort((a, b) => a - b);
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** Preset, time, days and time zone, with the sentence echo underneath. */
+/** Preset, time, days and time zone, the sentence echo with the Core's next times, missed runs. */
 export function ScheduleFields({ value, onChange }: ScheduleFieldsProps) {
   const { t, i18n } = useTranslation('automations');
   const id = useId();
@@ -29,9 +35,11 @@ export function ScheduleFields({ value, onChange }: ScheduleFieldsProps) {
   const setPreset = (preset: SchedulePreset) => {
     if (preset === 'weekly') set({ preset, days: [value.days[0] ?? 1] });
     else if (preset === 'custom') set({ preset, days: activeDays(value) });
+    else if (preset === 'cron') set({ preset, cron: toCron(value) });
     else set({ preset });
   };
 
+  const cron = value.preset === 'cron';
   const hourly = value.preset === 'hourly';
   const editableDays = value.preset === 'weekly' || value.preset === 'custom';
 
@@ -48,13 +56,23 @@ export function ScheduleFields({ value, onChange }: ScheduleFieldsProps) {
         className="self-start"
       />
       <div className="grid grid-cols-[minmax(0,140px)_minmax(0,1fr)] gap-3">
-        {hourly ? (
+        {cron ? (
+          <Field label={t('form.cron')} htmlFor={`${id}-cron`}>
+            <Input
+              id={`${id}-cron`}
+              value={value.cron}
+              onChange={(event) => set({ cron: event.target.value })}
+              className="font-mono"
+              spellCheck={false}
+            />
+          </Field>
+        ) : hourly ? (
           <Field label={t('form.minute')} htmlFor={`${id}-minute`}>
             <Select
               id={`${id}-minute`}
               value={String(value.minute)}
               onValueChange={(minute) => set({ minute: Number(minute) })}
-              options={[0, 5, 10, 15, 20, 30, 45].map((minute) => ({
+              options={minuteSlots(value.minute).map((minute) => ({
                 value: String(minute),
                 label: `:${pad(minute)}`,
               }))}
@@ -76,19 +94,21 @@ export function ScheduleFields({ value, onChange }: ScheduleFieldsProps) {
           </Field>
         )}
         <Field label={t('form.timezone')} htmlFor={`${id}-zone`}>
-          <Select
+          <Combobox
             id={`${id}-zone`}
             value={value.timezone}
             onValueChange={(timezone) => set({ timezone })}
-            options={timezones.map((zone) => ({
-              value: zone.id,
-              label: zone.city,
-              description: zone.id,
+            searchPlaceholder={t('form.search')}
+            emptyText={t('form.noMatch')}
+            options={timezones(value.timezone).map((zone) => ({
+              value: zone,
+              label: timezoneCity(zone),
+              description: zone,
             }))}
           />
         </Field>
       </div>
-      {hourly ? null : (
+      {hourly || cron ? null : (
         <Field label={t('form.days')} htmlFor={`${id}-days`}>
           <DayChips
             id={`${id}-days`}
@@ -100,6 +120,7 @@ export function ScheduleFields({ value, onChange }: ScheduleFieldsProps) {
         </Field>
       )}
       <ScheduleSentence spec={value} />
+      <MissedFields value={value} onChange={(patch) => set(patch)} />
     </>
   );
 }

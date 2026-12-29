@@ -1,9 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { Agent, Automation } from '@/domain';
 import { AgentAvatar } from '@/design-system/mascots';
+import type { AgentView, CoreAutomation } from '@/services';
 import { cn } from '@/shared/lib/cn';
 import { formatRelative } from '@/shared/lib/format';
+import { useNow } from '@/shared/live';
 import { formatNextRun } from '../lib/stats';
 import { AutomationMenu } from './AutomationMenu';
 import { AutomationSwitch } from './AutomationSwitch';
@@ -12,8 +13,8 @@ import { RunStatusGlyph } from './RunStatusGlyph';
 import { useTriggerLabel } from './use-trigger-label';
 
 export interface AutomationRowProps {
-  automation: Automation;
-  agent: Agent | undefined;
+  automation: CoreAutomation;
+  agent: AgentView | undefined;
 }
 
 /**
@@ -23,15 +24,20 @@ export interface AutomationRowProps {
 export function AutomationRow({ automation, agent }: AutomationRowProps) {
   const { t, i18n } = useTranslation('automations');
   const triggerLabel = useTriggerLabel();
+  const now = useNow();
   const last = automation.runs[0];
   const paused = !automation.enabled;
 
   const next = paused
-    ? t('nextRun.paused')
+    ? t(
+        automation.pausedReason && automation.pausedReason !== 'user'
+          ? `paused.${automation.pausedReason}.short`
+          : 'nextRun.paused',
+      )
     : automation.trigger.kind !== 'schedule'
       ? t('nextRun.onEvent')
       : automation.nextRunAt
-        ? formatNextRun(automation.nextRunAt, t)
+        ? formatNextRun(automation.nextRunAt, t, now)
         : t('nextRun.none');
 
   return (
@@ -70,7 +76,7 @@ export function AutomationRow({ automation, agent }: AutomationRowProps) {
           {last ? (
             <>
               <RunStatusGlyph status={last.status} size={12} />
-              {formatRelative(last.startedAt, new Date(), i18n.language)}
+              {formatRelative(last.startedAt, new Date(now), i18n.language)}
             </>
           ) : (
             t('run.never')
@@ -78,9 +84,10 @@ export function AutomationRow({ automation, agent }: AutomationRowProps) {
         </span>
         <span
           className={cn(
-            'w-20 shrink-0 truncate text-xs tabular',
+            'w-24 shrink-0 truncate text-xs tabular',
             paused ? 'text-fg-muted' : 'text-fg-secondary',
           )}
+          title={paused ? next : undefined}
         >
           <span className="sr-only">{t('row.nextRun')}: </span>
           {next}

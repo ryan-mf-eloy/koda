@@ -1,27 +1,24 @@
 import { useTranslation } from 'react-i18next';
-import type { Agent, Automation } from '@/domain';
 import { ModelIcon } from '@/design-system/brands';
 import { EffortPill, KeyValue, SectionHeader } from '@/design-system/primitives';
-import { useProviderViews } from '@/services';
-import { useAutomationsStore } from '../store/automations-store';
-import { PromptText } from './PromptText';
-import { useAgentSkills } from './use-agent-skills';
+import { legacyModelId, useProviderViews, type AgentView, type CoreAutomation } from '@/services';
+import { useAgentSkills } from '../data/use-agent-skills';
 import { useEffortLabels } from '@/shared/models';
+import { PromptText } from './PromptText';
 
 export interface AutomationSummaryProps {
-  automation: Automation;
-  agents: Agent[];
+  automation: CoreAutomation;
+  agents: AgentView[];
 }
 
 /** Right panel of the detail page: the saved instructions with their tokens, model and effort. */
 export function AutomationSummary({ automation, agents }: AutomationSummaryProps) {
   const { t } = useTranslation('automations');
-  const agent = agents.find((item) => item.id === automation.agentId);
+  const agent = agents.find((item) => item.coreId === automation.agentId);
   const skills = useAgentSkills(agent);
   const effortLabels = useEffortLabels();
-  const override = useAutomationsStore((state) => state.extras[automation.id]?.modelId);
   const providers = useProviderViews();
-  const modelId = override || agent?.modelId;
+  const modelId = automation.modelId ? legacyModelId(automation.modelId) : agent?.modelId;
   const found = (providers.data ?? [])
     .flatMap((provider) => provider.models.map((model) => ({ provider, model })))
     .find((entry) => entry.model.id === modelId);

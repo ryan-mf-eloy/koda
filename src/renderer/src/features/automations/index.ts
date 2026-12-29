@@ -5,7 +5,21 @@ import ptBR from './i18n/pt-BR.json';
 import { routes } from './routes';
 import { useAutomationsView } from './store/view-store';
 
+export { AuthorNote } from './components/AuthorNote';
+export { AutomationSwitch } from './components/AutomationSwitch';
+export { PausedNote } from './components/PausedNote';
+export { storedTriggerLabel } from './components/stored-trigger-label';
 export { useTriggerLabel, type Triggered } from './components/use-trigger-label';
+export { WhenFields } from './components/WhenFields';
+export { useAutomationCommands } from './data/use-automation-commands';
+export { useAutomation } from './data/use-automations';
+export {
+  blankDraft,
+  draftFromAutomation,
+  toCreate,
+  toPatch,
+  type AutomationDraft,
+} from './lib/draft';
 
 export const automationsFeature: FeatureManifest = {
   id: 'automations',

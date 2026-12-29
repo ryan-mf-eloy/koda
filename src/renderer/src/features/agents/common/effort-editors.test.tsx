@@ -3,13 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReasoningEffort } from '@/domain';
-import {
-  DataLayerProvider,
-  loadAgentView,
-  resetAgentExtras,
-  useProviderViews,
-  type AgentView,
-} from '@/services';
+import { DataLayerProvider, loadAgentView, useProviderViews, type AgentView } from '@/services';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { createHarness, type Harness } from '@/services/data/test-harness';
 import { StepBrain } from '../create/StepBrain';
@@ -62,7 +56,6 @@ let nova: AgentView;
 beforeEach(async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   toast.mockClear();
-  resetAgentExtras();
   resetAgentWrites();
   harness = createHarness({ target: 'web', params: 'live=off' });
   setDataLayerForTests(harness.layer);
@@ -73,7 +66,6 @@ beforeEach(async () => {
 
 afterEach(() => {
   setDataLayerForTests(undefined);
-  resetAgentExtras();
   vi.useRealTimers();
 });
 

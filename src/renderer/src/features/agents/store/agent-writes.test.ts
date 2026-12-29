@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { agentExtras, loadAgentView, resetAgentExtras, type AgentView } from '@/services';
+import { agentExtras, loadAgentView, type AgentView } from '@/services';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { createHarness, type Harness } from '@/services/data/test-harness';
 import { applyAgentEdit, resetAgentWrites, saveAgentEdit, viewChanges } from './agent-writes';
@@ -9,7 +9,6 @@ let harness: Harness;
 let nova: AgentView;
 
 beforeEach(async () => {
-  resetAgentExtras();
   resetAgentWrites();
   harness = createHarness({ target: 'web' });
   setDataLayerForTests(harness.layer);
@@ -20,7 +19,6 @@ beforeEach(async () => {
 
 afterEach(() => {
   setDataLayerForTests(undefined);
-  resetAgentExtras();
 });
 
 const updates = () => harness.callsTo('agents.update').map((call) => call.input);

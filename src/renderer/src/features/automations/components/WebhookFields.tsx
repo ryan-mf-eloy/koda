@@ -1,73 +1,115 @@
-import { Copy, Eye, EyeOff } from 'lucide-react';
-import { useId, useState } from 'react';
+import { Copy } from 'lucide-react';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Field, IconButton, Input, toast } from '@/design-system/primitives';
-import { webhookFor } from '../lib/draft';
+import { Field, IconButton, Input, Select, toast } from '@/design-system/primitives';
+import { ON_THIS_COMPUTER, type AutomationWebhook, type HookScheme } from '@/services';
+import type { AutomationDetail } from '../data/use-automations';
+import type { AutomationDraft } from '../lib/draft';
+import { PayloadRequestSwitch } from './PayloadRequestSwitch';
+import { SenderSecret } from './SenderSecret';
+import { TestDelivery } from './TestDelivery';
+import { WebhookSecret } from './WebhookSecret';
+
+type WebhookDraft = AutomationDraft['webhook'];
 
 export interface WebhookFieldsProps {
-  automationId: string;
+  value: WebhookDraft;
+  /** The saved automation. A new one has no address yet. */
+  automation: Pick<AutomationDetail, 'id' | 'webhook'> | undefined;
+  onChange: (webhook: WebhookDraft) => void;
 }
 
-/** Generated URL with copy, and the signing secret behind a reveal. */
-export function WebhookFields({ automationId }: WebhookFieldsProps) {
+const SCHEMES: HookScheme[] = ['koda', 'standard', 'github'];
+
+/** The address with who can reach it, the signature, the filter and the test (L18 §5.4–§5.6). */
+export function WebhookFields({ value, automation, onChange }: WebhookFieldsProps) {
   const { t } = useTranslation('automations');
   const id = useId();
-  const [revealed, setRevealed] = useState(false);
-  const { url, secret } = webhookFor(automationId);
-
-  const copy = (text: string) => {
-    void navigator.clipboard?.writeText(text);
-    toast({ title: t('toast.copied'), tone: 'success', duration: 2000 });
-  };
-
+  const webhook = automation?.webhook;
   return (
     <>
+      {automation && webhook ? (
+        <>
+          <Address id={`${id}-url`} webhook={webhook} />
+          <Field
+            label={t('form.secret')}
+            htmlFor={`${id}-secret`}
+            hint={ON_THIS_COMPUTER ? t('form.secretHint') : undefined}
+          >
+            {ON_THIS_COMPUTER ? (
+              <WebhookSecret automationId={automation.id} id={`${id}-secret`} />
+            ) : (
+              <p className="text-xs text-fg-muted">{t('localOnly')}</p>
+            )}
+          </Field>
+        </>
+      ) : (
+        <p className="text-sm text-fg-muted">{t('form.webhookAfterSave')}</p>
+      )}
       <Field
-        label={t('form.url')}
-        hint={t('form.webhookHint', { payload: '{{event}}' })}
-        htmlFor={`${id}-url`}
+        label={t('form.scheme')}
+        htmlFor={`${id}-scheme`}
+        hint={t(`scheme.${value.scheme}Hint`)}
+      >
+        <Select
+          id={`${id}-scheme`}
+          value={value.scheme}
+          onValueChange={(scheme) => onChange({ ...value, scheme: scheme as HookScheme })}
+          options={SCHEMES.map((scheme) => ({ value: scheme, label: t(`scheme.${scheme}`) }))}
+        />
+      </Field>
+      {automation && webhook && ON_THIS_COMPUTER ? (
+        <SenderSecret automationId={automation.id} scheme={value.scheme} />
+      ) : null}
+      <Field
+        label={t('form.filter')}
+        hint={t('form.filterHint')}
+        optional
+        optionalLabel={t('common:optional')}
+        htmlFor={`${id}-filter`}
       >
         <Input
-          id={`${id}-url`}
-          readOnly
-          value={url}
-          className="font-mono text-xs"
-          onFocus={(event) => event.currentTarget.select()}
-          trailing={
-            <IconButton
-              label={t('form.copy')}
-              size="sm"
-              onClick={() => copy(url)}
-              className="-mr-1.5"
-            >
-              <Copy strokeWidth={1.75} />
-            </IconButton>
-          }
+          id={`${id}-filter`}
+          value={value.filter}
+          onChange={(event) => onChange({ ...value, filter: event.target.value })}
+          placeholder={t('form.webhookFilterPlaceholder')}
+          className="font-mono"
         />
       </Field>
-      <Field label={t('form.secret')} htmlFor={`${id}-secret`}>
-        <Input
-          id={`${id}-secret`}
-          readOnly
-          type={revealed ? 'text' : 'password'}
-          value={secret}
-          className="font-mono text-xs"
-          trailing={
-            <span className="-mr-1.5 flex">
-              <IconButton
-                label={revealed ? t('form.hide') : t('form.reveal')}
-                size="sm"
-                onClick={() => setRevealed((value) => !value)}
-              >
-                {revealed ? <EyeOff strokeWidth={1.75} /> : <Eye strokeWidth={1.75} />}
-              </IconButton>
-              <IconButton label={t('form.copy')} size="sm" onClick={() => copy(secret)}>
-                <Copy strokeWidth={1.75} />
-              </IconButton>
-            </span>
-          }
-        />
-      </Field>
+      <PayloadRequestSwitch
+        kind="webhook"
+        checked={value.payloadIsRequest}
+        onChange={(payloadIsRequest) => onChange({ ...value, payloadIsRequest })}
+      />
+      {automation && webhook && ON_THIS_COMPUTER ? <TestDelivery id={automation.id} /> : null}
     </>
+  );
+}
+
+function Address({ id, webhook }: { id: string; webhook: AutomationWebhook }) {
+  const { t } = useTranslation('automations');
+  const copy = () => {
+    void navigator.clipboard?.writeText(webhook.url);
+    toast({ title: t('toast.copied'), tone: 'success', duration: 2000 });
+  };
+  return (
+    <Field
+      label={t('form.url')}
+      hint={`${t(`reach.${webhook.reachability}`)} ${t('form.webhookHint', { payload: '{{event}}' })}`}
+      htmlFor={id}
+    >
+      <Input
+        id={id}
+        readOnly
+        value={webhook.url}
+        className="font-mono text-xs"
+        onFocus={(event) => event.currentTarget.select()}
+        trailing={
+          <IconButton label={t('form.copy')} size="sm" onClick={copy} className="-mr-1.5">
+            <Copy strokeWidth={1.75} />
+          </IconButton>
+        }
+      />
+    </Field>
   );
 }

@@ -27,7 +27,8 @@
     "weekdays": "Runs on weekdays at {{time}} ({{zone}})",
     "weekly": "Runs every {{day}} at {{time}} ({{zone}})",
     "custom": "Runs on {{days}} at {{time}} ({{zone}})",
-    "noDays": "Pick at least one day"
+    "noDays": "Pick at least one day",
+    "cron": "Runs on the schedule {{cron}} ({{zone}})"
   },
   "chip": {
     "hourly": "Hourly at :{{minute}}",
@@ -35,7 +36,8 @@
     "weekdays": "Weekdays {{time}}",
     "weekly": "{{day}} {{time}}",
     "custom": "{{days}} {{time}}",
-    "webhook": "Incoming webhook"
+    "webhook": "Incoming webhook",
+    "cron": "Cron {{cron}}"
   },
   "nextRun": {
     "in": "in {{value}}",
@@ -51,7 +53,9 @@
     "skipped": "Skipped",
     "never": "Never ran",
     "queued": "Waiting to run",
-    "cancelled": "Cancelled"
+    "cancelled": "Cancelled",
+    "cancel": "Stop run",
+    "noText": "Finished with no text"
   },
   "row": {
     "lastRun": "Last run",
@@ -64,7 +68,8 @@
     "runNow": "Run now",
     "edit": "Edit",
     "duplicate": "Duplicate",
-    "delete": "Delete"
+    "delete": "Delete",
+    "test": "Test"
   },
   "confirmDelete": {
     "title": "Delete “{{name}}”?",
@@ -80,7 +85,10 @@
     "enabled": "{{name}} is on",
     "paused": "{{name}} is paused",
     "copied": "Copied to clipboard",
-    "copyName": "{{name}} (copy)"
+    "copyName": "{{name}} (copy)",
+    "testStarted": "Testing {{name}}",
+    "fresh": "The next run starts without earlier notes",
+    "secretSaved": "Signing secret saved"
   },
   "trigger": {
     "label": "Trigger type",
@@ -93,7 +101,8 @@
     "daily": "Daily",
     "weekdays": "Weekdays",
     "weekly": "Weekly",
-    "custom": "Custom"
+    "custom": "Custom",
+    "cron": "Cron"
   },
   "form": {
     "when": "When",
@@ -135,11 +144,84 @@
     "maxRun": "Max run time",
     "minutes": "{{count}} min",
     "skip": "Skip if nothing changed",
-    "skipHint": "Don't deliver a result when there's nothing new since the last run.",
+    "skipHint": "Doesn't run when the check prints the same as last time.",
     "unsaved": "Unsaved changes",
     "save": "Save changes",
     "modelInheritHint": "Uses the model set on the agent",
-    "modelInheritNamed": "{{agent}} uses {{model}}"
+    "modelInheritNamed": "{{agent}} uses {{model}}",
+    "cron": "Cron expression",
+    "cronInvalid": "This isn't a schedule Koda can run.",
+    "cronNever": "This schedule has no next time.",
+    "nextTimes": "Next: {{times}}",
+    "search": "Search…",
+    "noMatch": "Nothing matches",
+    "missed": "If a time was missed",
+    "catchUpMax": "Runs to catch up at most",
+    "overlap": "If the last run is still going",
+    "maxRunsPerHour": "Runs per hour at most",
+    "sourceKoda": "Koda",
+    "account": "Account",
+    "accountDefault": "Default account",
+    "eventName": "Event name",
+    "eventNameHint": "Any event name that Stripe sends works here.",
+    "filterFields": "Only runs when it matches. Fields: {{fields}}.",
+    "webhookFilterPlaceholder": "e.g. action:opened",
+    "scope": {
+      "repository": "Repositories",
+      "repositoryHint": "Ids of the repositories to watch.",
+      "project": "Projects",
+      "projectHint": "Ids of the projects to watch.",
+      "team": "Teams",
+      "teamHint": "Team ids. Leave empty for every team.",
+      "channel": "Channels",
+      "channelHint": "Channel ids, such as C0123ABCD. Koda can't list the channels of Slack.",
+      "organization": "Organization",
+      "organizationHint": "The short name in the address of the organization. Leave empty for every one.",
+      "label": "Labels",
+      "labelHint": "Label ids. Leave empty for the inbox.",
+      "account": "Accounts",
+      "accountHint": "Ids of the accounts to watch.",
+      "resource": "What to watch",
+      "resourceHint": "Ids as the service names them.",
+      "query": "Gmail search",
+      "remove": "Remove {{name}}",
+      "empty": "Koda has none of these yet.",
+      "all": "None chosen: every one that Koda has.",
+      "count_one": "{{count}} chosen",
+      "count_many": "{{count}} chosen",
+      "count_other": "{{count}} chosen"
+    },
+    "delivery": "How events arrive",
+    "payload": {
+      "event": "Treat the event as the request",
+      "eventHint": "The text of the event tells the agent what to do, in place of only informing it.",
+      "webhook": "Treat the payload as the request",
+      "webhookHint": "The text that arrives tells the agent what to do, in place of only informing it.",
+      "risk": "Anyone who can write there can then give this agent orders."
+    },
+    "webhookAfterSave": "Save the automation to get its address and signing secret.",
+    "secretHidden": "Hidden",
+    "secretHint": "Signs every delivery. It hides again after 30 seconds.",
+    "rotate": "New secret",
+    "scheme": "Signature",
+    "senderSecret": "Use the sender's secret",
+    "senderSecretHint": "Paste the secret that the sender shows.",
+    "saveSecret": "Save secret",
+    "sendTest": "Send test",
+    "precheck": "Check before running",
+    "precheckHint": "A command that decides whether to run. Exit code 0 runs the agent; its output is {{output}} in the instructions.",
+    "precheckCwd": "Folder of the command",
+    "skipNeedsCheck": "Needs a check before running to compare.",
+    "agentMissing": "No agent",
+    "problem": {
+      "name": "Give it a name to save",
+      "agent": "Choose the agent that runs it",
+      "prompt": "Write the instructions first",
+      "conversation": "Choose the conversation for the results",
+      "precheck": "Add the check, or turn off “Skip if nothing changed”"
+    },
+    "noAgents": "There is no agent yet.",
+    "openAgents": "Create one"
   },
   "detail": {
     "back": "Automations",
@@ -147,31 +229,43 @@
     "notFound": "Automation not found",
     "notFoundHint": "It may have been deleted.",
     "openConversation": "Open conversation",
-    "openInbox": "Open Inbox",
     "noRuns": "No runs yet",
     "noRunsHint": "Use Run now to try it.",
     "tokens": "{{value}} tokens",
-    "started": "Started {{time}}"
+    "started": "Started {{time}}",
+    "missed_one": "Stands for {{count}} missed time",
+    "missed_many": "Stands for {{count}} missed times",
+    "missed_other": "Stands for {{count}} missed times",
+    "costUnknown": "Cost unknown",
+    "equivalent": "≈ {{cost}} at API prices",
+    "onHost": "Ran on a host while this computer was off",
+    "fresh": "Start fresh",
+    "freshHint": "The next run doesn't get the notes of the last one",
+    "moreRuns": "Show older runs"
   },
   "summary": {
     "successRate": "Success",
     "avgDuration": "Avg duration",
-    "avgCost": "Avg cost"
+    "avgCost": "Avg cost",
+    "shown_one": "Over the {{count}} run shown",
+    "shown_many": "Over the {{count}} runs shown",
+    "shown_other": "Over the {{count}} runs shown"
   },
   "events": {
     "github": {
       "issues_opened": "New GitHub issue",
       "pull_request_opened": "Pull request opened",
       "pull_request_review_requested": "Review requested",
-      "workflow_run_failed": "CI fails on main",
+      "workflow_run_failed": "CI run fails",
       "release_published": "Release published",
-      "issue_opened": "New GitHub issue",
-      "check_suite_failed": "Check fails on main",
-      "release_created": "New release"
+      "issues_closed": "GitHub issue closed",
+      "pull_request_merged": "Pull request merged"
     },
     "linear": {
       "issue_created": "New Linear issue",
-      "issue_status_changed": "Linear issue changes status"
+      "issue_status_changed": "Linear issue changes status",
+      "issue_assigned": "Linear issue assigned",
+      "comment_created": "New Linear comment"
     },
     "slack": {
       "app_mention": "Koda mentioned in Slack",
@@ -179,7 +273,8 @@
     },
     "sentry": {
       "issue_created": "New Sentry error",
-      "issue_regressed": "Sentry error regressed"
+      "issue_regressed": "Sentry error regressed",
+      "issue_resolved": "Sentry error resolved"
     },
     "gmail": {
       "message_received": "New email"
@@ -187,6 +282,24 @@
     "stripe": {
       "invoice_payment_failed": "Payment failed",
       "customer_subscription_deleted": "Subscription cancelled"
+    },
+    "koda": {
+      "task_created": "Task created",
+      "task_status_changed": "Task changes status",
+      "task_assigned": "Task assigned",
+      "run_failed": "An agent's run fails",
+      "automation_run_failed": "An automation fails",
+      "integration_account_expired": "An account needs to sign in again"
+    },
+    "gitlab": {
+      "issue_opened": "New GitLab issue",
+      "merge_request_opened": "Merge request opened",
+      "merge_request_merged": "Merge request merged",
+      "pipeline_failed": "Pipeline fails"
+    },
+    "bitbucket": {
+      "pullrequest_created": "Pull request opened",
+      "pullrequest_fulfilled": "Pull request merged"
     }
   },
   "templates": {
@@ -260,5 +373,185 @@
     "pick": "insert",
     "dismiss": "close"
   },
-  "changes_from_second_observation": "Changes start from the second observation of an item"
+  "changes_from_second_observation": "Changes start from the second observation of an item",
+  "failed": "Automations could not be loaded",
+  "localOnly": "Only on the computer that runs Koda. A paired device can't change this.",
+  "skip": {
+    "precheck": "Skipped: the check said not to run",
+    "unchanged": "Skipped: nothing changed since the last run",
+    "no-update": "Nothing to report",
+    "overlap": "Skipped: the last run was still going",
+    "missed_one": "Missed while Koda was off",
+    "missed_many": "{{count}} runs missed while Koda was off",
+    "missed_other": "{{count}} runs missed while Koda was off",
+    "rate-limit": "Skipped: too many runs in the last hour",
+    "loop": "Skipped: it would have started itself again",
+    "agent-paused": "Skipped: the agent is paused",
+    "kill-switch": "Skipped: all agents were stopped",
+    "audience": "Skipped: the agent doesn't take requests from this sender"
+  },
+  "cause": {
+    "schedule": "On schedule",
+    "event": "By an event",
+    "webhook": "By webhook",
+    "manual": "Run now",
+    "test": "Test",
+    "catch-up": "Caught up after being off"
+  },
+  "missed": {
+    "run-once": "Run once when back",
+    "catch-up": "Run each missed time",
+    "skip": "Skip it"
+  },
+  "overlap": {
+    "skip": "Skip the new one",
+    "queue": "Wait, then run"
+  },
+  "delivery": {
+    "auto": "Automatic",
+    "poll": "Polling",
+    "webhook": "Webhook"
+  },
+  "latency": {
+    "instant": "Arrives within seconds.",
+    "poll": "Koda looks every {{seconds}} seconds.",
+    "pollOwnPace": "The host looks at its own pace.",
+    "unknown": "The delay shows here once the automation is saved and its events arrive."
+  },
+  "needs": {
+    "account": "Connect an account to receive events.",
+    "api-credential": "Add an API key to receive events.",
+    "reachable-address": "Events need an address that the internet can reach.",
+    "accountShort": "Not connected",
+    "api-credentialShort": "Needs an API key",
+    "reachable-addressShort": "Needs a reachable address",
+    "open": "Open integration"
+  },
+  "rotate": {
+    "title": "Make a new signing secret?",
+    "description": "The old one stops working at once. Senders are refused until you give them the new one."
+  },
+  "scheme": {
+    "koda": "Koda",
+    "kodaHint": "Headers Koda-Signature and Koda-Delivery, HMAC SHA-256.",
+    "standard": "Standard Webhooks",
+    "standardHint": "Headers webhook-id, webhook-timestamp and webhook-signature.",
+    "github": "GitHub",
+    "githubHint": "Header X-Hub-Signature-256."
+  },
+  "reach": {
+    "local": "Only programs on this computer can reach this address.",
+    "tunnel": "Anyone on the internet who has this address can reach it, through your tunnel.",
+    "relay": "Anyone on the internet who has this address can reach it, through the relay.",
+    "host": "The host answers at this address, also while this computer is off."
+  },
+  "testDelivery": {
+    "matched": "Answered {{status}}: it would start a run.",
+    "refused": "Answered {{status}}: {{reason}}",
+    "step": {
+      "0": "the test was not accepted.",
+      "1": "the automation is off or has no secret.",
+      "2": "too many requests in the last minute.",
+      "5": "the signature is not right.",
+      "8": "all agents are stopped.",
+      "10": "the filter doesn't match the sample."
+    }
+  },
+  "author": {
+    "agent": "Written by an agent",
+    "agentNamed": "Written by {{name}}",
+    "review": "Review and confirm"
+  },
+  "confirmAuthor": {
+    "title": "Confirm “{{name}}”",
+    "description": "Read the whole text. When you confirm it, it runs as your own instruction.",
+    "confirm": "Confirm as mine"
+  },
+  "confirm_inbound_risk": "Anyone who can reach this event source or address can then start it.",
+  "permissions": {
+    "title": "Allowed without asking",
+    "hint": "Nobody answers a question while this runs alone. What isn't here waits, or is refused.",
+    "none": "Nothing is allowed ahead of time.",
+    "fromAgent": "From the agent",
+    "add": "Allow something",
+    "remove": "Remove “{{rule}}”",
+    "kind": "What to allow",
+    "command": "Command",
+    "commandHint": "Exactly this command, with these arguments.",
+    "recipient": "Recipient",
+    "pickAccount": "Choose an account",
+    "target": "Send to",
+    "targetHint": "A channel id, chat id or address, as the service names it.",
+    "allow": "Allow"
+  },
+  "host_needs_desktop": "Runs on this computer, while Koda is open.",
+  "host_offline_tools": "Tools that need this computer wait until it is back.",
+  "pause_owed": "The pause reaches the host at the next link.",
+  "start_fresh_owed": "Your change reaches the host at the next link.",
+  "removal_owed": "The removal reaches the host at the next link.",
+  "ran_on_host": "Ran on {{host}} at {{time}}",
+  "host": {
+    "title": "Runs on a host",
+    "state": "Copy",
+    "desired": "You asked for",
+    "observed": "The host says",
+    "same": "Nothing different",
+    "lastRun": "Last run there",
+    "lease": "Runs there until",
+    "noLease": "You change it",
+    "takeOver": "Take over now",
+    "states": {
+      "installing": "Being installed",
+      "installed": "Installed",
+      "uninstall_owed": "Waiting to be removed",
+      "desktop": "Only on this computer"
+    },
+    "wanted": {
+      "installed": "Running",
+      "paused": "Paused",
+      "removed": "Removed"
+    }
+  },
+  "paused": {
+    "failures": {
+      "title": "Failed several times in a row",
+      "hint": "Koda paused it. Fix the cause, then turn it on again.",
+      "short": "Failing"
+    },
+    "agent-missing": {
+      "title": "Its agent is gone",
+      "hint": "Choose another agent, then turn it on again.",
+      "short": "No agent"
+    },
+    "agent-archived": {
+      "title": "Its agent is archived",
+      "hint": "Restore the agent or choose another one, then turn it on again.",
+      "short": "Agent archived"
+    },
+    "needs-confirmation": {
+      "title": "Waiting for your review",
+      "hint": "An agent wrote it. It starts after you read and confirm it.",
+      "short": "To review"
+    },
+    "integration": {
+      "title": "Its account needs attention",
+      "hint": "Connect the account again, then turn it on.",
+      "short": "Account"
+    },
+    "secret": {
+      "title": "Its signing secret is missing",
+      "hint": "Make a new secret, then turn it on again.",
+      "short": "No secret"
+    },
+    "import": {
+      "title": "It came with an import",
+      "hint": "Read its instructions and its check here, then turn it on.",
+      "short": "Imported"
+    },
+    "user": {
+      "title": "Paused",
+      "hint": "You paused it.",
+      "short": "Paused"
+    }
+  }
 }
