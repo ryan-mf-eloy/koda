@@ -95,6 +95,7 @@ import { buildReports } from './compose/m8-reports';
 import { createFocusedCode } from './compose/m8-focus';
 import { buildStatusParts } from './compose/m8-status';
 import { buildBrowser } from './compose/m9-browser';
+import { buildSessions, type SessionsArea } from './compose/m9-sessions';
 import { buildUsageUpkeep } from './compose/m8-usage';
 import { buildUsage, callCostOf, priceRulesOf } from './compose/usage';
 import { buildAgentTransfer } from './compose/agent-transfer';
@@ -118,6 +119,10 @@ export {
 
 const abandonHooks = new WeakMap<Core, () => void>();
 const vaults = new WeakMap<Core, Vault>();
+const computers = new WeakMap<Core, SessionsArea>();
+
+/** The computer sessions of a Core, for composed tests (not exported from `index.ts`). */
+export const computerOf = (core: Core): SessionsArea | undefined => computers.get(core);
 
 /**
  * `koda-core vault init|change-passphrase` (L01 §5.13, L03 §5.1) against an open Core's vault.
@@ -351,10 +356,12 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   // below. Wave 2 adds 9 (runner, N), 10 (needs-you, A; status and live, L) and 11 (recovery, V). ---
   // M3 step 10 (L), the part A and the tray read first: `Spend` over the ledger, the run counts.
   const spend = createSpend({ db: k.db });
+  const computerLate = late<SessionsArea>('computer');
   const codeLate = late<ReturnType<typeof buildCode>>('code');
   const runActivity = createRunActivity({
     db: k.db,
     activeTerminals: () => (codeLate.isSet() ? codeLate.get().terminals.activeCount() : 0),
+    activeComputerUse: () => computerLate.isSet() && computerLate.get().sessions.live().length > 0,
   });
   const sessionTarget = (id: string) => codeLate.get().projects.access.sessionTarget(id);
   const cliLate = late<ReturnType<typeof buildRuntimes>>('runtimes');
@@ -363,6 +370,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     sessionTarget,
     dynamic: lateTools(() => connectionsLate.get().dynamic),
     onResolved: (tx, id) => librariesLate.get().resolveApproval(tx, id),
+    clickedByPerson: (clickAt) => computerLate.get().clickedByPerson(clickAt),
     secrets,
     signing,
     storage,
@@ -572,6 +580,17 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     terminals: code.terminals,
   });
   browserLate.set(browser);
+  // M9 (L23 §4.1): the sessions, which are the only way to a page or to the screen.
+  const computer = buildSessions(k, {
+    m3,
+    engine: engineRuns.runs,
+    runner,
+    storage,
+    directory: providers.directory,
+    browser,
+    desktop: overrides.desktop,
+  });
+  computerLate.set(computer);
   // --- end step 9 ---
   const { search, inbox } = buildSearch(k, {
     projects: code.search,
@@ -729,12 +748,15 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   function start() {
     browser.start();
     if (!overrides.recovery) {
+      // Before the engine: it finds no run that waits for a session that is gone (L23 §6).
+      computer.recover();
       cli.recover();
       recovery.recover(k.facts);
       channels.recover();
     }
     channels.start();
     if (!k.config.safeMode) {
+      computer.start();
       cli.start();
       code.start();
       connections.start();
@@ -765,7 +787,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       automations:
         f.automations ??
         bridgeServices(hostServices(k, eventServices(automations.service, intake), hosts), bridges),
-      computer: f.computer ?? browser.services,
+      computer: f.computer ?? { ...browser.services, ...computer.services },
       reports: f.reports ?? { ...reports.services, status: statusParts.services },
       code: f.code ?? code.service,
       runtimes: f.runtimes ?? cli.service,
@@ -866,12 +888,15 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     hostCall: (method, params) =>
       method === 'media.fetchImage'
         ? mediaHostCall(runner.media, method, params)
-        : content.host.call(method, params),
+        : method === 'computer.stopped'
+          ? computer.stopped(params)
+          : content.host.call(method, params),
     // L01 §5.5 drain (V): runs in flight are interrupted (row 32) and checkpointed in the budget.
     async drainWork(budgetMs) {
       hosts?.stop();
       await Promise.all([intake.stop(), taskSync.stop(), automations.close(), bridges.close()]);
       await Promise.all([recovery.drain(budgetMs), storage.stop()]);
+      await computer.close();
       await browser.close();
       await cli.close();
       await code.close();
@@ -894,6 +919,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       channels.stop();
       live.stop();
       recovery.close();
+      void computer.close(mode);
       void browser.close();
       void cli.close();
       void code.close();
@@ -913,6 +939,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   abandonHooks.set(core, abandon);
   vaults.set(core, secrets.vault);
+  computers.set(core, computer);
   return {
     start,
     async recover() {
@@ -922,6 +949,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     async abort() {
       hosts?.stop();
       await Promise.all([intake.stop(), taskSync.stop(), automations.close(), bridges.close()]);
+      await computer.close();
       await browser.close();
       await cli.close();
       await code.close();

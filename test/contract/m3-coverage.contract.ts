@@ -10,14 +10,13 @@ import { LEGS } from './transport';
 const M7_ON_MOCK = new Set(['tasks', 'workflow', 'taskSources']);
 
 /** Declared by a freeze and not served yet. A work package that serves one takes it out of here. */
-/** K1 serves the browser half of M9. */
-const DESKTOP = /^computer\.(live|resume|status|stop|(permissions|sessions|takeover)\..+)$/;
+const DESKTOP = /^computer\.(permissions|takeover)\..+$/;
 const MISSING: Record<string, (path: string, since: string) => boolean> = {
   mock: (path, since) =>
     since === '0.10' || (since === '0.8' && !M7_ON_MOCK.has(path.split('.')[0] ?? '')),
   real: (path) => DESKTOP.test(path),
 };
-const SERVED: Record<string, number> = { mock: 507, real: 561 };
+const SERVED: Record<string, number> = { mock: 507, real: 568 };
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const expected = Object.entries(meta)
