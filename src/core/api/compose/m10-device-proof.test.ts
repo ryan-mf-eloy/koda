@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { FLAGS, createAuthenticator, type Lie } from '../../../../test/fixtures/m10-authenticator';
-import { registrationChallenge } from '../../remote/credentials';
+import { registrationChallenge } from '../../remote';
 import { desktopFixture, type Desktop } from './m4-fixture';
 import { POLL, remoteOf } from './m10-remote-fixture';
 import {

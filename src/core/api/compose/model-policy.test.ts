@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { toKodaError } from '@koda/contracts/errors';
 import type { Principal } from '@koda/contracts/principal';
 import type { KodaClient } from '@koda/contracts/rpc';
+import { refusedHere } from '../../../../test/fixtures/parked-call';
 import {
   OPENAI_LIST,
   defaultRoutes,
@@ -220,8 +221,10 @@ describe('model-policy over the composed Core (L04 §5.8)', () => {
 
     const phone = createInProcessClient(t?.core ?? fail(), DEVICE);
     const billed = { providerId: openai, modelId: `${openai}:gpt-5.5` } as const;
-    expect(await code(phone.agents.update({ id: agent.id, rev: agent.rev, patch: billed }))).toBe(
-      'rpc.forbidden',
+    await refusedHere(
+      client,
+      'agents.update',
+      phone.agents.update({ id: agent.id, rev: agent.rev, patch: billed }),
     );
     expect((await client.agents.get({ id: agent.id })).modelId).toBeNull();
     // On the connection it would run on anyway, the change applies at once.

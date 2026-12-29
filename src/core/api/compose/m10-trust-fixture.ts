@@ -4,7 +4,7 @@ import { DEVICE_SCOPES, type DeviceScope } from '@koda/contracts/procedure-meta'
 import type { Approval, ApprovalAnswer } from '@koda/contracts/entities/approval';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { createAuthenticator, type Lie } from '../../../../test/fixtures/m10-authenticator';
-import { registrationChallenge } from '../../remote/credentials';
+import { registrationChallenge } from '../../remote';
 import type { Desktop } from './m4-fixture';
 import { POLL, type remoteOf } from './m10-remote-fixture';
 

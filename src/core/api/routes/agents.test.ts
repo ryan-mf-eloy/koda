@@ -1,3 +1,4 @@
+import { refusedHere } from '../../../../test/fixtures/parked-call';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { toKodaError } from '@koda/contracts/errors';
 import type { DeviceScope } from '@koda/contracts/procedure-meta';
@@ -148,11 +149,11 @@ describe('agents over RPC', () => {
       patch: { permissions: { mode: 'plan' } },
     });
     expect(narrowed.value.permissions.mode).toBe('plan');
-    // Limits need a remote_call approval, which does not exist before L09 (M3).
-    const limits = await failure(
+    await refusedHere(
+      local,
+      'agents.update',
       device.agents.update({ id: value.id, rev: 2, patch: { limits: { taskLimit: 3 } } }),
     );
-    expect(limits.messageRef.params).toEqual({ reason: 'approval' });
   });
 
   it('L10 AC 31: a device model change within one connection applies; another connection waits for approval', async () => {
@@ -164,18 +165,16 @@ describe('agents over RPC', () => {
     const { value } = await local.agents.create({
       form: validForm({ providerId: a.providerId, modelId: first }),
     });
-    // Another connection is a crossing hop (L04 §5.9): approval, which M2 cannot grant.
-    const crossing = await failure(
+    // Another connection is a crossing hop (L04 §5.9).
+    await refusedHere(
+      local,
+      'agents.update',
       device.agents.update({
         id: value.id,
         rev: 1,
         patch: { providerId: b.providerId, modelId: b.modelId },
       }),
     );
-    expect(crossing).toMatchObject({
-      code: 'rpc.forbidden',
-      messageRef: { params: { reason: 'approval' } },
-    });
     // The same values are no change at all.
     const same = await device.agents.update({ id: value.id, rev: 1, patch: { modelId: first } });
     expect(same.value.rev).toBe(2);

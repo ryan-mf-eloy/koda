@@ -20,6 +20,7 @@ export type {
   RpcSocket,
   TailnetFront,
 } from './ports';
+export { registrationChallenge } from './credentials';
 export { restoreSeal } from './restore';
 export { remoteApi } from './rpc';
 export { createRemote, type Remote, type RemoteDeps } from './service';
