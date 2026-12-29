@@ -1,6 +1,15 @@
 import { isContractProcedure } from '@orpc/contract';
 import { describe, expect, it } from 'vitest';
 import { M7_IDS as ids } from '../entities/m7-entities.fixtures';
+import { AgentStatsSchema } from '../entities/agent';
+import { AutomationRunSchema } from '../entities/automation-runs';
+import {
+  AgentUsageStatsSchema,
+  SessionUsageRowSchema,
+  UsagePointSchema,
+  UsageReportSchema,
+} from '../entities/reports';
+import { TodayUsageSchema } from '../entities/usage';
 import { M8_ERROR_CATALOGUE } from '../errors-m8';
 import { M8_EVENT_CATALOGUE } from '../events-m8';
 import { resolveMeta, type ProcedureMeta } from '../procedure-meta';
@@ -123,4 +132,46 @@ it('L21 §3: an alert names its connection, credential and window; only a timeou
       .filter(([, entry]) => entry.retryable)
       .map(([code]) => code),
   ).toEqual(['usage.report_timeout']);
+});
+
+describe('money in reports', () => {
+  /** Every key of every object below a schema, with the keys beside it. */
+  function objects(schema: unknown, seen = new Set<unknown>()): string[][] {
+    if (typeof schema !== 'object' || schema === null || seen.has(schema)) return [];
+    seen.add(schema);
+    const { shape } = schema as { shape?: Record<string, unknown> };
+    const { def } = (schema as { _zod?: { def?: Record<string, unknown> } })._zod ?? {};
+    const inner = Object.entries(shape ?? def ?? {}).flatMap(([, value]) =>
+      Array.isArray(value) ? value.flatMap((one) => objects(one, seen)) : objects(value, seen),
+    );
+    return shape ? [Object.keys(shape), ...inner] : inner;
+  }
+  const MONEY = /usd|micro|cost|spen[dt]|price|billed|equivalent/i;
+  /** A price or a limit that the user typed, a count, or an object that holds a pair. */
+  const NOT_SPENT = new Set([
+    'costUsd',
+    'monthlyUsd',
+    'monthlyLimitUsd',
+    'unpricedRequests',
+    'costPartial',
+    'spent',
+  ]);
+
+  it.each([
+    ['UsageReport', UsageReportSchema],
+    ['UsagePoint', UsagePointSchema],
+    ['TodayUsage', TodayUsageSchema],
+    ['AgentStats', AgentStatsSchema],
+    ['AgentUsageStats', AgentUsageStatsSchema],
+    ['AutomationRun', AutomationRunSchema],
+    ['SessionUsageRow', SessionUsageRowSchema],
+  ])('L21 AC 21: %s has no amount but the two that are never added', (_name, schema) => {
+    const found = objects(schema);
+    const money = found.flatMap((keys) => keys.filter((k) => MONEY.test(k) && !NOT_SPENT.has(k)));
+    expect(money.length).toBeGreaterThan(0);
+    expect(money.filter((key) => !/^(billed|equivalent)/.test(key))).toEqual([]);
+    for (const keys of found)
+      for (const key of keys.filter((k) => k.startsWith('billed')))
+        expect(keys).toContain(key.replace('billed', 'equivalent'));
+  });
 });

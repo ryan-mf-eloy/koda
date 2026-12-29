@@ -40,7 +40,7 @@ export const reportsContract = {
       }),
     )
     .output(z.array(UsagePointSchema).max(90)),
-  /** Newest first. */
+  /** Newest first. Errors: `usage.invalid_filter`. */
   sessions: oc
     .input(
       z.strictObject({
@@ -74,7 +74,7 @@ export const reportsContract = {
 export const usageReportsContract = {
   /** The last seven days of one agent. Errors: `usage.invalid_filter`. */
   agentStats: oc.input(z.strictObject({ agentId: AgentIdSchema })).output(AgentUsageStatsSchema),
-  /** `truncated`: rows of this work are already deleted. Errors: `usage.invalid_filter`. */
+  /** `truncated`: rows of this work may be deleted. Work without a call has cost nothing yet. */
   costOf: oc.input(CostSubjectSchema).output(UsageSchema.extend({ truncated: z.boolean() })),
   /** Errors: `usage.invalid_filter`. */
   setAlertRule: oc

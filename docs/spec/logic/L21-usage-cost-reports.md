@@ -152,13 +152,13 @@ bundled plan list are L04's (§2.8 there). L21 defines no budget or plan table.
 | ---------------------- | ------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ---------------------- |
 | `reports.usage`        | query   | `{ range: ReportRange, agentId?, modelId?, projectId? }`                                                  | `UsageReport`                                                                                                                                                   | remote-allowed | `usage.invalid_filter` |
 | `reports.series`       | query   | `{ range, dimension: 'provider' \| 'model' \| 'agent' \| 'project', id, agentId?, modelId?, projectId? }` | `UsagePoint[]` for one breakdown row (§5.9.2 definitions)                                                                                                       | remote-allowed | `usage.invalid_filter` |
-| `reports.sessions`     | query   | `{ range, agentId?, modelId?, projectId?, status?, query?, cursor?, limit≤100 }`                          | page of `SessionUsageRow`                                                                                                                                       | remote-allowed | —                      |
+| `reports.sessions`     | query   | `{ range, agentId?, modelId?, projectId?, status?, query?, cursor?, limit≤100 }`                          | page of `SessionUsageRow`                                                                                                                                       | remote-allowed | `usage.invalid_filter` |
 | `reports.sessionSteps` | query   | `{ sessionId }`                                                                                           | `{ steps: SessionStep[], overhead: Usage }` (§5.9.8)                                                                                                            | remote-allowed | `usage.not_found`      |
 | `reports.limits`       | query   | —                                                                                                         | `{ providerId, windows: UsageWindow[], history: Record<windowKey, number[]>, rule: { enabled, threshold } }[]`                                                  | remote-allowed | —                      |
-| `reports.export`       | command | `{ range, filters, format: 'csv' }`                                                                       | `{ blobId, rows, truncated }` (raw events, one row per ledger row; a command because it stores a file; `truncated` when rows of the range were already deleted) | local-only     | —                      |
+| `reports.export`       | command | `{ range, filters, format: 'csv' }`                                                                       | `{ blobId, rows, truncated }` (raw events, one row per ledger row; a command because it stores a file; `truncated` when rows of the range were already deleted) | local-only     | `usage.invalid_filter` |
 | `usage.today`          | query   | —                                                                                                         | `TodayUsage` (§5.9.9)                                                                                                                                           | remote-allowed | —                      |
-| `usage.agentStats`     | query   | `{ agentId }`                                                                                             | ledger fields of `AgentStats` (§5.9.10)                                                                                                                         | remote-allowed | —                      |
-| `usage.costOf`         | query   | exactly one of `{ rootRunId }`, `{ automationRunId }`, `{ taskId }`, `{ sessionId }`                      | `Usage & { truncated: boolean }` (raw; `truncated` when rows older than retention were deleted)                                                                 | remote-allowed | `usage.invalid_filter` |
+| `usage.agentStats`     | query   | `{ agentId }`                                                                                             | ledger fields of `AgentStats` (§5.9.10)                                                                                                                         | remote-allowed | `usage.invalid_filter` |
+| `usage.costOf`         | query   | exactly one of `{ rootRunId }`, `{ automationRunId }`, `{ taskId }`, `{ sessionId }`                      | `Usage & { truncated: boolean }` (raw; `truncated` when rows older than retention were deleted)                                                                 | remote-allowed | —                      |
 | `usage.setAlertRule`   | command | `{ providerId, enabled?, threshold? }`                                                                    | rule                                                                                                                                                            | remote-allowed | `usage.invalid_filter` |
 
 `Usage` is the shared aggregate shape: `{ tokens, inputTokens, outputTokens, cachedTokens, requests,
@@ -167,6 +167,10 @@ estimatedRequests }`. A money component is `null` when the aggregate contains ro
 and none of them is priced; it is `0` when the aggregate has no rows of that source (§5.3).
 
 PNG export of charts is rendered by the client from the same data; the Core has no image export.
+An id is a valid filter when its owner knows it or when a call was ever made with it, so the past of a
+deleted agent, model or project stays readable. Any other id is `usage.invalid_filter`. `usage.costOf` names
+work and not a filter: work without a call costs nothing yet, which is an answer (R4422).
+
 Budget limits are read and written through L09 (`guardrails.budgets`, `guardrails.setBudget`); L21
 has no budget command.
 
@@ -521,6 +525,7 @@ credentials (L04).
 `plan` reads L04 `plan_periods` of the connection overlapping the range:
 
 - `name`: names of the periods' credentials, latest first, joined by " + ";
+- the range counts each of its buckets whole, today included, so seven days cost seven days of the plan;
 - `monthlyUsd`: sum of the current periods' `monthly_micro` that are known; `null` when none is
   known (Koda never substitutes a list price);
 - `costUsd`: Σ over periods with a known price of `monthly × monthsOverlapped(range ∩ period)`,
@@ -553,7 +558,13 @@ cell = value ÷ max cell (0 when all zero). Row 0 = Monday (matches `ActivityHea
 
 #### 5.9.6 `sessions` (raw)
 
-The report embeds the 50 most recent; the Sessions tab pages through `reports.sessions`.
+The report embeds the 50 most recent; the Sessions tab pages through `reports.sessions`, newest first. The id
+of a session holds the time it began, so the order is the order of the ids and the cursor is the last id of
+the page. A session that starts between two pages moves nothing (R4423). The ledger answers in batches of 100
+and the engine names each batch. A session that the engine no longer has, because its conversation was
+deleted, is left out: its calls stay in every other part of the report. `query` finds a part of the title,
+whatever its case. `status` and `query` are read after the ledger, so a page can take several batches, all
+within the five seconds of one report.
 
 | Field                                  | Definition                                                                                                                                                                            |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -596,7 +607,9 @@ order of the runs and of their steps.
 `overhead`: the `Usage` of the session's other rows without a step (`title`, `handoff`,
 `token-count`, `embedding`). `durationSeconds` runs from the start of the model step to the end of
 its last tool call. `failed` marks the last row of a run that failed. The arguments of a runtime's own
-tools are not stored, so a test that a CLI ran shows as `tool`. `reports/lib/session-steps.ts` (synthetic split) is deleted.
+tools are not stored, so a test that a CLI ran shows as `tool`. `plan` and `edit` go by the name of the tool:
+Koda's own and those that Claude Code, Codex and ACP agents use (R4424). A call whose step was deleted counts
+as `overhead`. `reports/lib/session-steps.ts` (synthetic split) is deleted.
 
 #### 5.9.9 `TodayUsage` (for L22 and the Today popover)
 
@@ -736,6 +749,8 @@ Errors (catalogue entries, R17): `usage.invalid_filter`, `usage.not_found`, `usa
 ## 7. Security
 
 - The ledger holds no prompt or output text, only counts, ids and labels; Export contains the same.
+- The file of an export is a blob of the kind `export`, which only the desktop window reads. The next export
+  drops it after an hour, and so does every start of the Core (R4425).
 - `reports.export` is `local-only` (bulk data leaves the machine as a file chosen in an OS dialog). A
   text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets an apostrophe in
   front, because a spreadsheet would run it as a formula (R4408). The columns have fixed English names.
@@ -750,7 +765,9 @@ Errors (catalogue entries, R17): `usage.invalid_filter`, `usage.not_found`, `usa
 - `record` ≤ 0.3 ms (one insert + one upsert, prepared); `mirror` ≤ 0.5 ms per row in batches of
   ≤ 500.
 - `reports.usage('90d')` over 1,000,000 raw events (≈ 60,000 hourly rows) ≤ 300 ms p95 on the
-  worker; `usage.today` ≤ 10 ms.
+  worker; `usage.today` ≤ 10 ms. Measured with `KODA_USAGE_BENCH=local` in
+  `src/core/usage/reports/workload.test.ts`: 60,480 hourly rows in the range and as many before it, median
+  240 ms and p95 281 ms on 4 shared Linux cores.
 - `spend`: `run` ≤ 2 ms (index `(root_run_id)`, a run tree has at most a few thousand rows);
   `agent-day` ≤ 2 ms and `workspace-month` ≤ 5 ms from `usage_hourly` (at most 744 buckets).
 - The `usage` change topic is coalesced to 1 per second; the Reports page refetches only when visible.
