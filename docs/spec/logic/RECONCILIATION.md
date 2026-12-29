@@ -2661,6 +2661,12 @@ separately in the M3 exit gate.
 | R4332 | Which run changed a task                      | Store the id of the calling run in `events.run_id` when an agent changes a task, and read the cause of a trigger from there. The newest run of the task is another one, or none, when an automation changes a task it does not work on, so such an automation started itself again without end.                      | L18 §5.12           |
 | R4333 | Answers of the routine tools                  | Answer a write with `enabled` and `paused_reason`, and `routine_run_now` with the id of the row in the history. A saved routine can wait for a person, and a run that waits for its turn has no run id yet.                                                                                                          | L08 §5.10           |
 
+### M7 chat bridges
+
+| #     | Topic             | Decision                                                                                                                                                                                                       | Where     |
+| ----- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R4300 | Guarded WebSocket | Add `SocketTransport` beside the connection transport, with the same address rule and proxy. The host is checked against the caller's list before the resolve, because Discord sends the address to resume at. | L03 §5.11 |
+
 ### M8 (merged)
 
 | #     | Topic                          | Decision                                                                                                                                                                                                                                                                                                                                             | Docs                      |
