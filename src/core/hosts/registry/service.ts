@@ -109,6 +109,7 @@ export function createHostRegistry(deps: RegistryDeps) {
       rows.get(id);
       const { clientId, signal } = caller;
       await prompts.during(id, clientId, (ask) => links.connect(id, ask, signal));
+      deps.asked?.(id);
       return answer(id, caller);
     },
     disconnect({ id }, caller) {

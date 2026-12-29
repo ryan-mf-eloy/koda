@@ -31,6 +31,8 @@ export interface RegistryDeps extends RecordDeps {
   remove: RemoveFromHost;
   /** One transaction that also ends what other modules keep about the host (R72). */
   forgetting?(hostId: string, commit: (tx: WriteTx) => void): Promise<void>;
+  /** A person asked for this host, and it is online. */
+  asked?(hostId: string): void;
   /** Modes that this version can serve. */
   modes: readonly ('agentless' | 'remote-core')[];
   home: string;
