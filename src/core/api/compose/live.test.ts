@@ -195,14 +195,14 @@ describe('package L on a composed Core', () => {
     expect(listed).toMatchObject({ workingCount: 1, contextUsage: 0.6 });
   });
 
-  it('L22 §5.4: distinguish an idle terminal registry from unavailable host counts (adv-m3 renderer #31)', async () => {
+  it('L22 §5.4: an idle terminal registry is zero, and this computer is the one host there is', async () => {
     const client = await open();
     const snapshot = await client.status.snapshot({});
     expect(snapshot).toMatchObject({
       terminals: 0,
       ports: [],
-      hostsOnline: null,
-      hostsTotal: null,
+      hostsOnline: 1,
+      hostsTotal: 1,
     });
   });
 

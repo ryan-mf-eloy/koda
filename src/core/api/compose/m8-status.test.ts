@@ -42,6 +42,7 @@ function parts() {
       onChanged: () => () => undefined,
     },
     providers: { chips: { chips: () => [] } },
+    hosts: { counts: () => ({ online: 1, total: 1 }), onStatus: () => () => undefined },
     sync: [{ kind: 'catalogue', runNow }],
   });
   const changed = vi.fn();

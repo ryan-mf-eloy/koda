@@ -1,0 +1,140 @@
+import { randomBytes } from 'node:crypto';
+import { homedir, hostname } from 'node:os';
+import type { WriteTx } from '../../db';
+import {
+  createAttempts,
+  createConnections,
+  createHostRegistry,
+  createHostRows,
+  createLinkRecords,
+  probeHost,
+  removeOverLink,
+  systemDialer,
+} from '../../hosts';
+import type { ProcessSpawner } from '../../processes';
+import type { CoveredSigning } from './covered';
+import { hostWorkOf } from './m10-host-work';
+import { inheritedEnvironment, type Secrets } from '../../secrets';
+import type { Kernel } from './types';
+
+/** The hosts of the user and their links over the rest of the Core (L24b §4). */
+
+const LOST_WITH_HOST = [
+  { table: 'unsandboxed_targets', key: 'target_key' },
+  { table: 'runtime_full_access_acks', key: 'id' },
+] as const;
+
+export function buildHostLinks(
+  k: Kernel,
+  deps: {
+    secrets: Secrets;
+    signing: Pick<CoveredSigning, 'remove'>;
+    spawner: ProcessSpawner;
+  },
+) {
+  const { secrets, signing } = deps;
+  const { osUser, runtime } = k.ports;
+  const home = osUser.homeDir ?? homedir();
+  const platform = runtime.platform as NodeJS.Platform;
+  const random = (size: number) => new Uint8Array(randomBytes(size));
+  const logger = k.logger.child({ module: 'hosts' });
+  const rows = createHostRows({ ...k, random });
+  const records = createLinkRecords({ ...k, rows });
+  const agent = process.env['SSH_AUTH_SOCK'];
+  const childEnv = () => ({
+    ...inheritedEnvironment({ source: process.env, platform, redactor: secrets.redactor }),
+    ...(agent ? { SSH_AUTH_SOCK: agent } : {}),
+  });
+  const attempts = createAttempts({
+    clock: k.clock,
+    home,
+    localUser: osUser.username ?? '',
+    // Only to read `${NAME}` in the user's own file and to find the agent. A child gets the list.
+    env: () => process.env,
+    platform,
+    dialer: systemDialer,
+    proxy: { spawner: deps.spawner, env: childEnv, cwd: home, platform },
+    secret: secrets.store.resolve,
+  });
+  const links = createConnections({
+    clock: k.clock,
+    random: () => randomBytes(4).readUInt32LE() / 2 ** 32,
+    attempts,
+    records,
+    prepare: (link, signal) => registry.prepare(link, signal),
+  });
+
+  /** The acknowledgements that count for this host only (R72). */
+  function kept(conn: WriteTx['conn'], hostId: string) {
+    return LOST_WITH_HOST.flatMap(({ table, key }) =>
+      (
+        conn
+          .prepare(`select ${key} from ${table} where target_key = ? order by ${key}`)
+          .pluck()
+          .all(hostId) as string[]
+      ).map((row) => ({ table, key: row })),
+    );
+  }
+
+  const registry = createHostRegistry({
+    ...k,
+    logger,
+    rows,
+    records,
+    attempts,
+    links,
+    random,
+    home,
+    localName: hostname(),
+    secrets: secrets.store,
+    questions: secrets.questions,
+    work: hostWorkOf(k.db.conn),
+    probe: (link, signal) => probeHost(link, k.clock, signal),
+    remove: removeOverLink(k),
+    forgetting: (hostId, commit) =>
+      signing.remove(
+        (conn) => kept(conn, hostId),
+        'system',
+        (tx) => {
+          for (const { table } of LOST_WITH_HOST)
+            tx.conn.prepare(`delete from ${table} where target_key = ?`).run(hostId);
+          k.feed.append(tx, [{ topic: 'guardrails', entityId: null, op: 'invalidate' }]);
+          commit(tx);
+        },
+      ),
+    modes: ['agentless'],
+  });
+  const offs = [
+    k.bus.on('power.resumed', links.nudge),
+    k.bus.on('network.changed', ({ online }) => {
+      if (online) links.nudge();
+    }),
+  ];
+  k.bus.on('core.stopping', stop);
+  function stop(): void {
+    for (const off of offs.splice(0)) off();
+    registry.stop();
+  }
+
+  return {
+    links,
+    rows,
+    services: { hosts: registry.service },
+    /** The same hosts as the screens of Code know them (L20 §3.3). */
+    codeHosts: () =>
+      registry.all().map(({ id, name, kind, address, status }) => ({
+        id,
+        name,
+        kind,
+        status,
+        ...(address === undefined ? {} : { address }),
+      })),
+    counts: registry.counts,
+    onStatus: links.onStatus,
+    start: () => {
+      registry.start({ dial: !k.config.safeMode });
+    },
+    stop,
+  };
+}
+export type HostLinks = ReturnType<typeof buildHostLinks>;

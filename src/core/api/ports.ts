@@ -50,6 +50,8 @@ export interface OsUserInfo {
 export interface OsUser {
   /** Trusted synchronous root for path policy before the profile has loaded. */
   readonly homeDir?: string;
+  /** The account name, for `ssh` without a user of its own (L24b §5.2). */
+  readonly username?: string;
   info(): Promise<OsUserInfo>;
 }
 

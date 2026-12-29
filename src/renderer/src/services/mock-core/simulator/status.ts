@@ -126,7 +126,6 @@ export class MockStatus {
     const today = usage.today();
     const visible = approvals.visible(active).length;
     const { hosts } = state.code;
-    const paired = hosts.length > 1;
     return {
       runningAgents: new Set(running.map((row) => row.agentId)).size,
       running,
@@ -156,8 +155,8 @@ export class MockStatus {
       ports: machine.ports(),
       ...machine.sample(),
       ...machine.sync(),
-      hostsOnline: paired ? hosts.filter((host) => host.status === 'online').length : null,
-      hostsTotal: paired ? hosts.length : null,
+      hostsOnline: hosts.filter((host) => host.status === 'online').length,
+      hostsTotal: hosts.length,
       usage: this.chips(),
       notificationsUnread: visible,
       guardrails: {

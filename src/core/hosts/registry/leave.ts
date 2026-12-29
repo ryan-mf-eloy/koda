@@ -1,4 +1,4 @@
-import { publishEvent } from '../../db';
+import { publishEvent, type WriteTx } from '../../db';
 import { isKodaError, KodaError } from '../../kernel';
 import type { HostHold, HostLink } from '../ports';
 import type { Caller, RegistryDeps } from './deps';
@@ -44,13 +44,14 @@ export function createLeaving(deps: RegistryDeps) {
       logger.warn('host cleanup failed', { hostId, error });
       return;
     }
-    db.write((tx) => {
+    const commit = (tx: WriteTx) => {
       rows.update(tx, hostId, { cleanup_pending: false, core_state: 'none', core_version: null });
-      deps.forgotten?.(tx, hostId);
       if (rows.get(hostId).archived_at !== null)
         deps.secrets.deleteOwned(tx, 'host', hostId, 'system');
       hostChanged(deps, tx, hostId);
-    });
+    };
+    if (deps.forgetting) await deps.forgetting(hostId, commit);
+    else db.write(commit);
   }
 
   const unlisten = links.onStatus((id, { state }) => {

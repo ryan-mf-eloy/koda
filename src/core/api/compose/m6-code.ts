@@ -1,4 +1,3 @@
-import { hostname } from 'node:os';
 import { join } from 'node:path';
 import type { SecretRef } from '@koda/contracts/entities/vault';
 import { parseBridgeResult } from '@koda/contracts/host-bridge';
@@ -17,6 +16,7 @@ import type { VisibleProject } from '../../status';
 import type { Storage } from '../../storage';
 import type { buildContent } from './content';
 import { late } from './late';
+import type { HostLinks } from './m10-hosts';
 import type { M3Area } from './m3';
 import type { buildConnections } from './m5-connections';
 import { codeSessions } from './m6-code-sessions';
@@ -30,6 +30,7 @@ import { composeTerminals } from './terminals';
 import type { Kernel } from './types';
 
 interface Deps {
+  hosts: Pick<HostLinks, 'codeHosts'>;
   m3: M3Area;
   connections: ReturnType<typeof buildConnections>;
   content: ReturnType<typeof buildContent>;
@@ -131,7 +132,7 @@ export function buildCode(k: Kernel, d: Deps) {
     get worktreePath() {
       return user.worktreePath;
     },
-    localName: hostname(),
+    hosts: d.hosts.codeHosts,
     userName: user.userName,
     open: user.open,
     sendNotes: feedback.sendNotes,

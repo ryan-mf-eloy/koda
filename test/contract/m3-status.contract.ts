@@ -68,8 +68,8 @@ for (const leg of LEGS) {
           cpuPercent: null,
           processes: null,
           sync: 'none',
-          hostsOnline: null,
-          hostsTotal: null,
+          hostsOnline: 1,
+          hostsTotal: 1,
           guardrails: { killSwitch: 'off' },
         });
         expect(snapshot.ci).toBeUndefined();

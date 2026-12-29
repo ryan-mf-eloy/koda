@@ -95,6 +95,7 @@ import { buildReports } from './compose/m8-reports';
 import { createFocusedCode } from './compose/m8-focus';
 import { buildStatusParts } from './compose/m8-status';
 import { buildBrowser } from './compose/m9-browser';
+import { buildHostLinks } from './compose/m10-hosts';
 import { buildUsageUpkeep } from './compose/m8-usage';
 import { buildUsage, callCostOf, priceRulesOf } from './compose/usage';
 import { buildAgentTransfer } from './compose/agent-transfer';
@@ -549,7 +550,10 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     },
   });
   const tasksLate = late<Tasks>('tasks');
+  // M10 (B1): the hosts of the user and their links (L24b).
+  const hostLinks = buildHostLinks(k, { secrets, signing, spawner: m3.procs.processes.spawner });
   const code = buildCode(k, {
+    hosts: hostLinks,
     issues: issueAssignments(k, {
       tasks: tasksLate.get,
       code: codeLate.get,
@@ -604,6 +608,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     ports: code.status,
     code: createFocusedCode(k, code),
     providers,
+    hosts: hostLinks,
     sync: [
       catalogue.sync,
       code.forge.sync,
@@ -751,6 +756,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       usageUpkeep.start();
       reports.start();
     }
+    hostLinks.start();
     storage.start({ safeMode: k.config.safeMode });
     providers.start({ safeMode: k.config.safeMode });
     notifications.start();
@@ -766,6 +772,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
         f.automations ??
         bridgeServices(hostServices(k, eventServices(automations.service, intake), hosts), bridges),
       computer: f.computer ?? browser.services,
+      hosts: f.hosts ?? hostLinks.services,
       reports: f.reports ?? { ...reports.services, status: statusParts.services },
       code: f.code ?? code.service,
       runtimes: f.runtimes ?? cli.service,
@@ -870,6 +877,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     // L01 §5.5 drain (V): runs in flight are interrupted (row 32) and checkpointed in the budget.
     async drainWork(budgetMs) {
       hosts?.stop();
+      hostLinks.stop();
       await Promise.all([intake.stop(), taskSync.stop(), automations.close(), bridges.close()]);
       await Promise.all([recovery.drain(budgetMs), storage.stop()]);
       await browser.close();
@@ -886,6 +894,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     // killed process writes nothing more (crash tests).
     closeModules: (mode) => {
       hosts?.stop();
+      hostLinks.stop();
       void intake.stop();
       void bridges.close();
       void taskSync.stop();
@@ -921,6 +930,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     },
     async abort() {
       hosts?.stop();
+      hostLinks.stop();
       await Promise.all([intake.stop(), taskSync.stop(), automations.close(), bridges.close()]);
       await browser.close();
       await cli.close();

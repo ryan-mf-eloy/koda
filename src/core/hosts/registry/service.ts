@@ -66,18 +66,18 @@ export function createHostRegistry(deps: RegistryDeps) {
     return { value, changeSeq: deps.feed.head() };
   };
 
+  const listed = ({ includeArchived = false, includeHidden = false } = {}) =>
+    rows
+      .all()
+      .filter(
+        (row) => (includeArchived || row.archived_at === null) && (includeHidden || !row.hidden),
+      )
+      .map((row) =>
+        row.kind === 'local' ? localView(row, deps.work.of(row.id).runs) : hostView(row, live(row)),
+      );
+
   const service: Required<Pick<Hosts, Served>> = {
-    list: ({ includeArchived = false, includeHidden = false }) =>
-      rows
-        .all()
-        .filter(
-          (row) => (includeArchived || row.archived_at === null) && (includeHidden || !row.hidden),
-        )
-        .map((row) =>
-          row.kind === 'local'
-            ? localView(row, deps.work.of(row.id).runs)
-            : hostView(row, live(row)),
-        ),
+    list: listed,
     get: ({ id }, { clientId }) => detail(id, clientId),
     sshConfigAliases: () => configAliases(deps.home, attempts.context()),
     async create({ host }, caller) {
@@ -124,19 +124,25 @@ export function createHostRegistry(deps: RegistryDeps) {
     service,
     /** Awaited before anybody else uses a new link. */
     prepare: leaving.settle,
-    /** The row of this computer, and what is owed or kept connected since the last start. */
-    start(): void {
+    /**
+     * The row of this computer, and what is owed or kept connected since the last start. Safe mode
+     * dials nothing by itself (L01 §5.3).
+     */
+    start({ dial }: { dial: boolean }): void {
       if (!rows.find(LOCAL_HOST))
         command(deps, (tx) => {
           const name = deps.localName.trim().slice(0, 40) || 'localhost';
           rows.insert(tx, LOCAL_HOST, { ...DEFAULTS, name: rows.freeName(name) });
           hostChanged(deps, tx, LOCAL_HOST);
         });
+      if (!dial) return;
       leaving.resume();
       for (const row of rows.all())
         if (row.keep_connected && row.archived_at === null)
           void links.need(row.id).catch(() => undefined);
     },
+    /** The hosts that the user has in use. */
+    all: () => listed(),
     /** Hosts that are online, and all that the user has (L22 §5.7). */
     counts(): { online: number; total: number } {
       const all = rows.all().filter((row) => row.archived_at === null && !row.hidden);

@@ -1,5 +1,6 @@
 import type { DiffNoteView, GitProfileView, RepoView } from '@koda/contracts/entities/code';
 import type { Principal } from '@koda/contracts/principal';
+import type { KodaOutputs } from '@koda/contracts/rpc';
 import type { ConnectionCaller } from '@koda/contracts/rpc/connection-service';
 import type { Db, ChangeFeed, WriteTx, EventPublisher, SettingsRepository } from '../../db';
 import type { ProjectForge } from '../../forge';
@@ -50,7 +51,8 @@ export interface ProjectsDeps extends EventPublisher {
   runTempRoot: string;
   worktreePath: string;
   createParent(path: string, recheck: () => void): Promise<void>;
-  localName: string;
+  /** This computer and the hosts of the user (L24b). */
+  hosts(): KodaOutputs['code']['listHosts'];
   userName(): string;
   account(
     id: string,

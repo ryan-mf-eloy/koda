@@ -88,7 +88,7 @@ export async function fixture(
     ...t,
     events: createEventStore(t),
     domainBus: createDomainBus(),
-    localName: 'test',
+    hosts: () => [{ id: 'hst_local', name: 'test', kind: 'local', status: 'online' }],
     userName: () => 'Tester',
     settings: { get: () => undefined },
     workspace: createLocalWorkspace({

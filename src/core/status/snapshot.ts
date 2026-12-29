@@ -37,6 +37,8 @@ export interface SnapshotSources {
   sync?: Pick<SyncStatus, 'view'> | undefined;
   chips?: UsageChips | undefined;
   metrics?: Pick<Sampler, 'current' | 'sampledAt'> | undefined;
+  /** This computer and the hosts of the user (L22 §5.7). */
+  hosts?: { counts(): { online: number; total: number } } | undefined;
   version: string;
 }
 
@@ -58,6 +60,7 @@ export function assembleSnapshot(sources: SnapshotSources): StatusSnapshotEntity
   }));
   const today = sources.today.today();
   const metrics = sources.metrics?.current() ?? null;
+  const hosts = sources.hosts?.counts();
   const sampledAt = sources.metrics?.sampledAt() ?? null;
   // The parse is the gate: ids and shapes the sources hand over are checked once, here.
   return StatusSnapshotSchema.parse({
@@ -89,8 +92,8 @@ export function assembleSnapshot(sources: SnapshotSources): StatusSnapshotEntity
     memoryBytes: metrics?.memoryBytes ?? null,
     cpuPercent: metrics?.cpuPercent ?? null,
     processes: metrics?.processes ?? null,
-    hostsOnline: null,
-    hostsTotal: null,
+    hostsOnline: hosts?.online ?? null,
+    hostsTotal: hosts?.total ?? null,
     ...(sources.sync?.view() ?? NO_SYNC),
     usage: sources.chips?.chips(sources.clock.now()) ?? [],
     notificationsUnread: sources.inbox.unread(),

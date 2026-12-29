@@ -127,7 +127,7 @@ it('answers an empty workspace with zeros, and no machine that it cannot measure
   expect(await client.status.snapshot({})).toMatchObject({
     memoryBytes: null,
     sampledAt: null,
-    hostsTotal: null,
+    hostsTotal: 1,
     sync: 'none',
     usage: [],
   });

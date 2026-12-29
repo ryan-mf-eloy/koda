@@ -94,9 +94,7 @@ export function registry(
   const opened = new Set<string>();
   return {
     ...approvals(d, c),
-    listHosts() {
-      return [{ id: 'hst_local', name: d.localName, kind: 'local', status: 'online' }];
-    },
+    listHosts: () => d.hosts(),
     listRepos({ limit = 50, cursor }) {
       const ids = d.db.conn
         .prepare('select id from repos where id>? order by id limit ?')

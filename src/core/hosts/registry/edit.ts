@@ -55,7 +55,7 @@ export function createEdits(deps: RegistryDeps) {
   const { db, rows, records, links, secrets, home } = deps;
 
   function check(settings: Omit<HostSettings, 'env'>, id?: string): void {
-    // The OpenSSH client of the system is a package of its own (R4635).
+    // The OpenSSH client of the system is a package of its own (R4639).
     if (!deps.modes.includes(settings.mode) || settings.transport !== 'ssh2')
       throw new KodaError('host.mode_unavailable');
     if (!settings.address && !settings.ssh_config_alias) throw invalid('address');

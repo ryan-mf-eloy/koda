@@ -26,8 +26,8 @@ export interface RegistryDeps extends RecordDeps {
   work: HostWork;
   probe(link: HostLink, signal?: AbortSignal): ReturnType<typeof probeHost>;
   remove: RemoveFromHost;
-  /** What other modules keep about a host and lose with it (R72). */
-  forgotten?(tx: WriteTx, hostId: string): void;
+  /** One transaction that also ends what other modules keep about the host (R72). */
+  forgetting?(hostId: string, commit: (tx: WriteTx) => void): Promise<void>;
   /** Modes that this version can serve. */
   modes: readonly ('agentless' | 'remote-core')[];
   home: string;

@@ -255,7 +255,7 @@ describe('the registry of hosts', () => {
   it('lists this computer first, and hidden and archived hosts only when asked', async () => {
     const fake = await server();
     await open();
-    hosts.start();
+    hosts.start({ dial: true });
     const { id } = await create(withKey(fake, 'zeta'));
     const gone = await create(withKey(fake, 'alpha'));
     rig.add('jump', { ...at(fake), hidden: true });

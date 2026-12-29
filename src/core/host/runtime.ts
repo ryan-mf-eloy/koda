@@ -31,6 +31,7 @@ import type { CoreNetwork, CorePorts, EventLoopMonitor, OsUser } from '../api';
  */
 const osUser: OsUser = {
   homeDir: homedir(),
+  username: userInfo().username,
   info: () =>
     Promise.resolve({ username: userInfo().username, fullName: null, homeDir: homedir() }),
 };
