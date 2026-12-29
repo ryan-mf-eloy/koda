@@ -234,6 +234,8 @@ This is the only place for consumer positions (R4104). The M7 migration moves th
 `triggers`, `task-rules`, `task-sync`, `notifications` and `inbox` start at the head of `events`, so
 nothing old fires or notifies again. `needs-you`, `search`, `task-dev` and `activity` rebuild their
 projection and then take the head. The lowest position is the floor of the event trim (L02 §5.7).
+Every consumer therefore moves to the head when it starts, even past events it does not read
+(R4135).
 
 ### 2.6 Domain-event catalogue
 

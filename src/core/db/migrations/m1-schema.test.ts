@@ -181,6 +181,43 @@ const M1_TABLES: Record<string, readonly string[]> = {
   '20261224001100_channel_members': ['conversation_members'],
   '20261224001200_cli_copies': ['cli_attachment_copies'],
   '20261224001300_native_tool_files': ['native_tool_files'],
+  // M7 (m7-work-breakdown §2.3); their own tests are in m7-schema.test.ts.
+  '20261225000000_workflow_init': ['workflow_states', 'workflow_labels', 'workflow_rules'],
+  '20261225000100_task_sources': ['task_source_links'],
+  '20261225000200_tasks_init': [
+    'tasks',
+    'task_key_counter',
+    'task_labels',
+    'task_subtasks',
+    'task_links',
+    'task_events',
+    'task_runs',
+    'task_conversations',
+    'task_link_suggestions',
+    'task_development',
+  ],
+  '20261225000300_task_sync': ['task_sync_outbox', 'task_field_holds'],
+  '20261225000400_issue_links': ['issue_links'],
+  '20261225000500_automations_init': ['automations', 'automation_runs', 'webhook_deliveries'],
+  '20261225000600_event_intake': [
+    'event_polls',
+    'event_subscriptions',
+    'event_items',
+    'event_keys',
+    'automation_handled_keys',
+    'vendor_writes',
+    'event_cursors',
+  ],
+  '20261225000700_bridges_init': [
+    'bridge_pairings',
+    'bridge_codes',
+    'bridge_chats',
+    'bridge_drops',
+    'bridge_settings',
+  ],
+  '20261225000800_conversation_work': [],
+  '20261225000900_channel_work': ['channel_requests', 'workers'],
+  '20261225001000_notification_log': ['notification_log'],
 };
 
 const M3_FIRST = '20261221000000_engine_sessions';
@@ -213,17 +250,17 @@ function indexes(table: string): string[] {
 }
 
 describe('M1 schema', () => {
-  it('registers the migrations through M6 and applies them in id order', () => {
+  it('registers the migrations through M7 and applies them in id order', () => {
     const ids = MIGRATIONS.map((m) => m.id).sort();
     expect(ids).toEqual(Object.keys(M1_TABLES).sort());
-    expect(ids).toHaveLength(60);
-    expect(SCHEMA_HEAD).toBe('20261224001300_native_tool_files');
+    expect(ids).toHaveLength(71);
+    expect(SCHEMA_HEAD).toBe('20261225001000_notification_log');
     expect(t.db.conn.prepare('select id from schema_migrations order by id').pluck().all()).toEqual(
       ids,
     );
   });
 
-  it('creates exactly the M1 through M6 tables, every ordinary table STRICT', () => {
+  it('creates exactly the M1 through M7 tables, every ordinary table STRICT', () => {
     const expected = ['schema_migrations', ...Object.values(M1_TABLES).flat()].sort();
     const shadow =
       /^(search_fts|search_titles_tri|tool_definitions_fts|memories_fts|skills_fts|knowledge_chunks_fts)_(data|idx|docsize|config|content)$/;
@@ -267,10 +304,12 @@ describe('M1 schema', () => {
     expect(indexes('agent_activity')).toEqual(['agent_activity_agent_at']);
     expect(indexes('conversations')).toEqual([
       'conversations_active_session',
+      'conversations_automation',
       'conversations_external_thread_key',
       'conversations_lead_agent_id',
       'conversations_list',
       'conversations_parent_conversation_id',
+      'conversations_task',
       'conversations_worktree',
     ]);
     expect(sqlOf('conversations_list')).toMatch(

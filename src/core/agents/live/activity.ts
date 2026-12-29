@@ -1,11 +1,11 @@
 import { parseEventPayload, type EventPayload } from '@koda/contracts/events';
-import type { Db, KernelMeta } from '../../db';
+import type { Db, EventCursors } from '../../db';
 import type { Clock, EventBus, KernelEvents, Logger } from '../../kernel';
 import type { ConversationTitles, FinishedTools } from './ports';
 
 /**
  * The durable `activity` consumer (L10 §5.6.4, L18 §2.5): turns persisted run events into
- * `agent_activity` rows. It reads the `events` table from its own cursor (`kernel_meta`), so events
+ * `agent_activity` rows. It reads the `events` table from its own cursor (`event_cursors`), so events
  * written while it was stopped appear once after a restart; a row's id is the source event's (or
  * `<evt>:<step>` for tool rows) and is inserted `OR IGNORE`, so a replay writes nothing twice.
  *
@@ -13,7 +13,7 @@ import type { ConversationTitles, FinishedTools } from './ports';
  * send/publish/spend/delete tool calls of ended runs). M4 adds memory and agent-authored skills.
  */
 
-export const ACTIVITY_CURSOR_KEY = 'consumer.activity.cursor';
+export const ACTIVITY_CONSUMER = 'activity';
 /** Retention (L10 §2): the newest 500 rows per agent and 90 days. */
 export const ACTIVITY_KEEP_ROWS = 500;
 export const ACTIVITY_KEEP_MS = 90 * 86_400_000;
@@ -31,7 +31,7 @@ const PAGE = 500;
 
 export interface ActivityDeps {
   db: Db;
-  meta: KernelMeta;
+  cursors: EventCursors;
   clock: Clock;
   bus: EventBus<KernelEvents>;
   logger: Logger;
@@ -155,8 +155,7 @@ export function createActivityConsumer(deps: ActivityDeps): ActivityConsumer {
   }
 
   function run(): number {
-    const stored = deps.meta.get(ACTIVITY_CURSOR_KEY);
-    let cursor = typeof stored === 'number' ? stored : 0;
+    let cursor = deps.cursors.get(ACTIVITY_CONSUMER) ?? 0;
     const end = (head.get() as number | null) ?? 0;
     let total = 0;
     while (cursor < end) {
@@ -174,7 +173,7 @@ export function createActivityConsumer(deps: ActivityDeps): ActivityConsumer {
         const floor = deps.clock.now() - ACTIVITY_KEEP_MS;
         for (const agentId of touched)
           prune.run({ agent: agentId, floor, keep: ACTIVITY_KEEP_ROWS });
-        deps.meta.set(tx, ACTIVITY_CURSOR_KEY, next);
+        deps.cursors.set(tx, ACTIVITY_CONSUMER, next);
       });
       cursor = next;
     }

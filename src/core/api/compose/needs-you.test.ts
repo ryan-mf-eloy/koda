@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createEventStore, createKernelMeta, type Db } from '../../db';
+import { createEventStore, createEventCursors, type Db } from '../../db';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { createInbox, createNeedsYou, type InboxService, type NeedsYouService } from '../../inbox';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
@@ -104,7 +104,7 @@ beforeEach(() => {
   ny = createNeedsYou({
     db: t.db,
     feed: t.feed,
-    meta: createKernelMeta({ db: t.db, clock: t.clock }),
+    cursors: createEventCursors({ db: t.db, clock: t.clock }),
     clock: t.clock,
     inbox,
     sources: inboxSourcesOf(t.db),
@@ -193,7 +193,7 @@ describe('inboxSourcesOf over the real tables', () => {
     ]);
     const until = new Date(t.clock.now() + 7 * 86_400_000).toISOString();
     expect(inbox.snooze(id, until).value.until).toBe(row.expiresAt);
-    set("delete from kernel_meta where key = 'consumer.needs-you'");
+    set("delete from event_cursors where consumer = 'needs-you'");
     set('delete from needs_you');
     ny.rebuild();
     expect(ny.list({}).items).toEqual(before);
@@ -247,7 +247,7 @@ describe('inboxSourcesOf over the real tables', () => {
         .sort();
     const before = shape();
     expect(before).toHaveLength(3);
-    set("delete from kernel_meta where key = 'consumer.needs-you'");
+    set("delete from event_cursors where consumer = 'needs-you'");
     set('delete from needs_you');
     ny.rebuild();
     expect(shape()).toEqual(before);

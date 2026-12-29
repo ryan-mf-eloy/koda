@@ -1,4 +1,4 @@
-import type { ChangeFeed, Db, KernelMeta } from '../../db';
+import type { ChangeFeed, Db, EventCursors } from '../../db';
 import type { Clock } from '../../kernel';
 import type { InboxResolver, InboxWriter } from '../ports';
 
@@ -63,7 +63,7 @@ export interface InboxSources {
 export interface InboxConsumerDeps {
   db: Db;
   feed: ChangeFeed;
-  meta: KernelMeta;
+  cursors: EventCursors;
   clock: Clock;
   inbox: InboxWriter & InboxResolver;
   sources: InboxSources;

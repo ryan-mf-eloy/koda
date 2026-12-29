@@ -6,7 +6,7 @@ import {
   f,
   redirectFixture,
 } from '../../../../test/fixtures/mcp-oauth/harness';
-import { createKernelMeta } from '../../db';
+import { createEventCursors } from '../../db';
 import { createInbox, createNeedsYou } from '../../inbox';
 import { createDomainBus } from '../../kernel';
 import { createIntegrationCatalogue, createIntegrationPolicy } from '../../integrations';
@@ -17,12 +17,15 @@ function delivery() {
   const { t } = f;
   const inbox = createInbox({ ...t, bus: { emit: vi.fn() } });
   const warn = vi.fn();
+  const cursors = createEventCursors(t);
+  // The workspace has started before: a missing cursor would begin at the newest event.
+  t.db.write((tx) => cursors.set(tx, 'inbox', 0));
   const start = () => {
     const service = createNeedsYou({
       ...t,
       inbox,
       warn,
-      meta: createKernelMeta(t),
+      cursors,
       sources: inboxSourcesOf(t.db),
       bus: { emit: vi.fn() },
       onFeedAppended: (handler) => t.bus.on('feed.appended', handler),

@@ -34,6 +34,7 @@ export const EXPORT_EMPTIED_TABLES = [
   'secure_forms',
   'device_settings',
   'event_cursors',
+  'notification_log',
 ] as const;
 
 /** L02 §5.10: `kernel_meta` keys removed from the exported copy (storage-secrets #14). */

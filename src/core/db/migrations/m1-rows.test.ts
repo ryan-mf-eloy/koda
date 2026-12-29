@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../testing';
+import { M7_ROWS } from './m7-rows-fixture';
 
 /**
  * R98 (L02 §5.4): open the M1–M6 schema with `foreign_keys = ON` and insert one minimal row into
@@ -156,12 +157,13 @@ const ROWS: Record<string, string> = {
   terminals: `insert into terminals(id,title,cwd,shell,kind,state,cols,rows,created_at) values ('trm_1','sh','/test','sh','user','starting',80,24,0)`,
   integration_postgres: `insert into integration_postgres(account_id,secret_ref,host,port,tls) values ('acc_1','secret://sec_1','db.test',5432,'verify-full')`,
   mcp_oauth_grants: `insert into mcp_oauth_grants(id,server_id,client_id,resource,issuer,access_token_ref,token_type,status,updated_at) values ('ogr_1','mcp_1','oac_1','https://a.test','https://as.test','secret://sec_01J0000000000000000000000A','Bearer','valid',0)`,
+  ...M7_ROWS,
 };
 
 let t: MigratedTestDb | undefined;
 afterEach(() => t?.close());
 
-describe('M1 through M6 schema with foreign_keys = ON (R98)', () => {
+describe('M1 through M7 schema with foreign_keys = ON (R98)', () => {
   it('takes a minimal row in every table', () => {
     t = migratedTestDb();
     const conn = t.db.conn;
