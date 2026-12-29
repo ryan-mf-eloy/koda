@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useQuery, useConnection, useCommand, coreEntityId, legacyEntityId } from '@/services';
-import { pullInput, type Project } from '@/services/code';
+import { lastValue, pullInput, type Project } from '@/services/code';
 import { NewWorktreeDialog } from '../projects/NewWorktreeDialog';
 import { CommandError } from '../shared/CommandError';
 import { BrandIcon } from '@/design-system/brands';
@@ -26,7 +26,7 @@ export function IssueDrawer({ repo, number, onClose }: IssueDrawerProps) {
   const { byId } = useAgents();
   const input = pullInput(repo.id, number);
   const query = useQuery('code.getIssue', input);
-  const issue = query.status === 'ready' ? query.data : undefined;
+  const issue = lastValue(query);
   const assign = useCommand('code.assignIssue');
   const { capabilities } = useConnection();
   const available = issue?.assignmentAvailable === true && !!capabilities?.has('code.assignIssue');
@@ -42,7 +42,7 @@ export function IssueDrawer({ repo, number, onClose }: IssueDrawerProps) {
   const assigneeId = receipt?.agentId ?? issue?.assigneeAgentId;
   const assignee = assigneeId ? byId.get(legacyEntityId(assigneeId)) : undefined;
   async function onAssign(agentId: string) {
-    if (!issue || !available) return;
+    if (!issue || !available || query.error) return;
     const result = await assign.run({ ...input, agentId: coreEntityId('agt', agentId) });
     if (result) setCreated({ ...result, agentId, number, repoId: repo.id });
   }
@@ -69,7 +69,7 @@ export function IssueDrawer({ repo, number, onClose }: IssueDrawerProps) {
               </Button>
             )}
             <AssignMenu
-              disabled={!available || !!receipt}
+              disabled={!available || !!receipt || !!query.error}
               loading={assign.state === 'pending'}
               onAssign={(id) => void onAssign(id)}
             />

@@ -2430,6 +2430,12 @@ separately in the M3 exit gate.
 | R4052 | Inherited Git profile          | A default profile of another provider applies to neither forge reads nor Git commands of a project. The project then has no profile: the repository's own identity signs commits and the screens show it. Refines R3980, which covered reads only.             | L20 §§5.6, 5.7            |
 | R4053 | Account-dependent project list | Refresh `code.listRepos` when integrations change, since each worktree's pull and checks depend on the selected account.                                                                                                                                       | L20 §3.6                  |
 
+### M6 keep input and loaded data through refreshes
+
+| #     | Topic          | Decision                                                                                                                                                                                                                                                                           | Documents          |
+| ----- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| R4090 | Failed refresh | Keep the loaded Code screens and their unsaved text when a refetch fails. Show the reason and Retry beside them and block the writes that depend on the failed read. Replace the screen only when nothing was loaded, the procedure is not served or the project no longer exists. | L20 §9.1, L30 §5.6 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

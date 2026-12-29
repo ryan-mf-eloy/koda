@@ -6,6 +6,7 @@ import { Mascot } from '@/design-system/mascots';
 import { EmptyState } from '@/design-system/primitives';
 import { useCommand, useConversationViews, useDataLayer, useProfile, useQuery } from '@/services';
 import {
+  lastValue,
   treeInput,
   type Checkout,
   type Project,
@@ -81,14 +82,15 @@ function Source({ repo, worktree }: Props) {
       </div>
     );
   if (source.status === 'loading') return <ChangesSkeleton />;
-  if (source.status !== 'ready' || !source.data) return <CodeQueryState query={source} />;
+  const state = lastValue(source);
+  if (!state) return <CodeQueryState query={source} />;
   return (
     <>
       <CodeQueryState query={source} />
       <Changes
         repo={repo}
         worktree={worktree}
-        state={source.data}
+        state={state}
         refreshing={source.refetching || !!source.error}
       />
     </>
@@ -187,12 +189,14 @@ function SelectedDiff({ repo, worktree, file, notes, onPrev, onNext }: SelectedP
   const { byId } = useAgents();
   const session = conversations.data?.find((c) => c.worktreeId === worktree.id);
   const agentName = byId.get(session?.agentIds[0] ?? '')?.name;
-  if (diff.status !== 'ready' || !diff.data || diff.error) return <CodeQueryState query={diff} />;
+  const shown = lastValue(diff);
+  if (!shown) return <CodeQueryState query={diff} />;
   return (
     <>
+      <CodeQueryState query={diff} />
       <CommandError error={add.error} />
       <DiffViewer
-        file={diff.data}
+        file={shown}
         className="flex-1"
         cacheKey={`${worktree.id}:${staged}:${path}`}
         userName={user.data?.name ?? ''}
@@ -200,7 +204,7 @@ function SelectedDiff({ repo, worktree, file, notes, onPrev, onNext }: SelectedP
           local && file.status !== 'deleted'
             ? {
                 worktreeId: worktree.id,
-                revealOnly: file.revealOnly === true || diff.data.revealOnly === true,
+                revealOnly: file.revealOnly === true || shown.revealOnly === true,
               }
             : undefined
         }

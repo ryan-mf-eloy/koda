@@ -2,7 +2,7 @@ import { CircleCheck, FileWarning, MessageSquare } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCommand, useQuery } from '@/services';
-import { pullInput } from '@/services/code';
+import { lastValue, pullInput } from '@/services/code';
 import { CommandError } from '../shared/CommandError';
 import { CodeQueryState } from '../shared/CodeQueryState';
 import { Avatar, Button, Checkbox, SplitButton, Textarea, toast } from '@/design-system/primitives';
@@ -30,7 +30,7 @@ export function CommentBox({ repoId, number, userName, disabled, headSha }: Comm
   const review = useCommand('code.submitReview');
   const [selected, select] = useState<string[]>([]);
   const [empty, setEmpty] = useState(false);
-  const all = notes.status === 'ready' ? (notes.data ?? []) : [];
+  const all = lastValue(notes) ?? [];
   const ids = all
     .filter((note) => selected.includes(note.id) && (!note.commitSha || note.commitSha === headSha))
     .map((note) => note.id);

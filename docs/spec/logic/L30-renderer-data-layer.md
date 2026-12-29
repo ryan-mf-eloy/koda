@@ -591,6 +591,9 @@ and disappears on `ready`. Budget: Core crash â†’ window ready with fresh data â
 - `useQuery` subscribes on mount and releases on unmount; identical keys share one request.
   Previous data stays visible while a refetch runs (`refetching: true`); a stale response never
   overwrites a newer one (request sequence per key, as `useResource` does today).
+- A failed refetch keeps the data already on screen, together with any text being typed. Show
+  the failure and Retry beside it. Replace the screen only when nothing was loaded, when the
+  procedure is not served or when the project itself no longer exists (R4090).
 - A desktop `artifacts.frameUrl` viewer shares the request until it acquires its document,
   then releases the cache subscription. Only Refresh or a new page selection replaces
   its loaded document. Other viewers can reuse a valid cached grant from the same port.

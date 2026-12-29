@@ -1770,6 +1770,11 @@ the account id reported by Integrations. The Core reports profile usage and sign
 state. Settings also project `git.projectsFolder`, `git.autoCleanupWorktrees` and
 `terminal.scrollback` from the registered L26 settings (R2880–R2882).
 
+A failed refresh of a project, checkout, pull request, issue, pipeline or list leaves its last
+data and every open form in place, with the reason and Retry above it. Block a write that
+depends on the failed read: merge, commit-panel actions, issue assignment and project trust.
+`code.repo_not_found` still replaces the screen (R4090, L30 §5.6).
+
 ### 9.2 Local review and checkout recovery
 
 The project menu opens a local review that displays the previewed real path, Git entries,

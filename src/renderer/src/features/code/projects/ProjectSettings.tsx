@@ -31,12 +31,12 @@ export function ProjectSettings({ repoId, onClose, changed }: Props) {
         <CodeQueryState query={query} />
         {repo && (
           <>
-            {local && repo.preview && !query.error ? (
+            {local && repo.preview ? (
               <ProjectReview
                 key={repo.preview.reviewHash}
                 repo={repo}
                 preview={repo.preview}
-                disabled={query.refetching}
+                disabled={query.refetching || !!query.error}
                 refresh={() => void query.refetch()}
               />
             ) : (

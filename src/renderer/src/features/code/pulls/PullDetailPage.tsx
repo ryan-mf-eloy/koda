@@ -5,7 +5,7 @@ import type { PullRequestView as PullRequest } from '@/services/code';
 import { Mascot } from '@/design-system/mascots';
 import { EmptyState, Tabs } from '@/design-system/primitives';
 import { useProfile, useQuery } from '@/services';
-import { useProject, pullInput, type Project } from '@/services/code';
+import { lastValue, useProject, pullInput, type Project } from '@/services/code';
 import { CodeQueryState } from '../shared/CodeQueryState';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { useEffectivePull } from '../hooks/use-effective-pull';
@@ -21,11 +21,12 @@ export function PullDetailPage() {
   const { repoId = '', number = '' } = useParams();
   const { t } = useTranslation('code');
   const pr = useQuery('code.getPull', pullInput(repoId, Number(number)));
+  const pull = lastValue(pr);
   const repo = useProject(repoId);
   // Show the PR's own worktree in the switcher when one is checked out locally.
-  const prWorktree = pullWorktree(repo.data?.worktrees, pr.data);
+  const prWorktree = pullWorktree(repo.data?.worktrees, pull);
   usePageTab({
-    title: pr.data ? `#${pr.data.number} ${pr.data.title}` : t('tabs.pulls'),
+    title: pull ? `#${pull.number} ${pull.title}` : t('tabs.pulls'),
     icon: <GitPullRequest strokeWidth={1.75} />,
   });
 
@@ -33,10 +34,13 @@ export function PullDetailPage() {
     <CodeFrame repoId={repoId} tab="pulls" worktreeId={prWorktree?.id}>
       {pr.status === 'loading' || repo.status === 'loading' ? (
         <ListSkeleton />
-      ) : pr.status !== 'ready' || pr.error ? (
+      ) : pull && repo.data ? (
+        <>
+          <CodeQueryState query={pr} />
+          <Loaded key={pull.repoId + '#' + pull.number} pr={pull} repo={repo.data} />
+        </>
+      ) : pr.status !== 'ready' ? (
         <CodeQueryState query={pr} />
-      ) : pr.data && repo.data ? (
-        <Loaded key={pr.data.repoId + '#' + pr.data.number} pr={pr.data} repo={repo.data} />
       ) : (
         <EmptyState
           className="h-full"
