@@ -76,6 +76,7 @@ interface MessageRow {
   first_seq: number;
   id: string;
   author_kind: string;
+  author_agent_id: string | null;
   run_id: string | null;
   text: string;
   blocks: string;
@@ -204,7 +205,7 @@ export function assemblerPortsOf(
     )
     .pluck();
   const messageRows = db.conn.prepare(
-    `select m.id, m.author_kind, m.run_id, m.text, m.blocks, m.status, m.branch, m.first_seq,
+    `select m.id, m.author_kind, m.author_agent_id, m.run_id, m.text, m.blocks, m.status, m.branch, m.first_seq,
         e.principal, json_extract(e.payload,'$.deliveredBy') delivered, json_extract(e.payload,'$.imported') imported
       from messages m left join session_events e on e.session_id=m.session_id
         and e.seq=m.first_seq and e.type='message.created' and e.message_id=m.id
@@ -238,6 +239,7 @@ export function assemblerPortsOf(
         order by seq desc limit 1`,
     )
     .pluck();
+  const agentName = db.conn.prepare('select name from agents where id = ?').pluck();
   const directory = () => deps.providers.get().directory;
   const setting = (key: string): unknown => k.settings.get(key);
 
@@ -418,8 +420,9 @@ export function assemblerPortsOf(
           for (const row of rows) {
             const status = STATUS.parse(row.status);
             const branch = BRANCH.parse(row.branch);
-            // A run that Koda started has a system message as its input (L18 §5.8).
-            if (row.author_kind !== 'agent') {
+            // A run that Koda started has a system message as its input (L18 §5.8). A delivered
+            // result is news to this session, not something its own agent said here (L06 §5.10).
+            if (row.author_kind !== 'agent' || row.delivered) {
               out.push({
                 kind: 'user',
                 messageId: row.id,
@@ -428,7 +431,9 @@ export function assemblerPortsOf(
                   : { principal: PrincipalSchema.parse(row.principal) }),
                 triggeredRunId: (triggered.get(row.id) as string | undefined) ?? null,
                 text: historyText(row, row.text),
-                authorLabel: null,
+                authorLabel: row.delivered
+                  ? ((agentName.get(row.author_agent_id) as string | undefined) ?? null)
+                  : null,
                 deliveredBy: row.delivered
                   ? z
                       .object({ runId: z.string(), taint: z.enum(['clean', 'exposed', 'tainted']) })

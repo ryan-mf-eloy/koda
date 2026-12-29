@@ -1,3 +1,4 @@
+import type { JoinConversation } from '../queue/ports';
 import type { HistoryEntry } from '../../context';
 import type { CliEngine } from '../cli';
 import type { RunGitSessions } from '../checkpoints/git';
@@ -53,6 +54,8 @@ export interface EngineRunsDeps {
   onCancelled?: (runId: string, tx: WriteTx) => void;
   bus: EngineEvents;
   models?: ModelCheck;
+  /** C1's membership (L19 §5.5); until composed, a delivery changes no membership. */
+  join?: JoinConversation;
   /** Current boot id (`runs.boot_id`, L01 §2). */
   bootId: string;
   exportTarget?: ExportTarget;

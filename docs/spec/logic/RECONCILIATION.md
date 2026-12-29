@@ -2551,6 +2551,12 @@ separately in the M3 exit gate.
 | R4148 | Long label changes           | Split a label change over several history entries when its code passes the limit of a code. Cutting it would hide labels.                                                                                     | L17 §5.7  |
 | R4149 | Tasks a run created          | Count the finished and unknown `task_create` calls of the run. Counting tasks by their origin run would miss one that another run edited later.                                                               | L17 §3.4  |
 
+### M7 automations
+
+| #     | Topic                          | Decision                                                                                                                                                                                                                                                                                                                                                            |
+| ----- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R4160 | Words of a run in another chat | Write them through one engine port, `deliveries.post`, for automations, routines and channels. Copy text and artifact references only, because any other block belongs to the run that made it. Keep no key: the caller marks its own row in the same transaction. A refused membership rolls the caller's transaction back, so no message of a non-member remains. |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
