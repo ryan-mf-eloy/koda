@@ -34,7 +34,7 @@ export function AutomationDetailPage() {
   const runNow = useAutomationsStore((state) => state.runNow);
   const triggerLabel = useTriggerLabel();
   const automation = automations.find((item) => item.id === automationId);
-  const agent = automation ? agentMap.get(automation.agentId) : undefined;
+  const agent = automation ? agentMap.get(automation.agentId ?? '') : undefined;
   const running = automation?.runs.some((run) => run.status === 'running') ?? false;
 
   usePageTab({

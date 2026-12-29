@@ -147,7 +147,7 @@ export function buildIndex(
       id: `automation:${automation.id}`,
       group: 'automations',
       title: automation.name,
-      subtitle: [agentById.get(automation.agentId)?.name, automation.trigger.label]
+      subtitle: [agentById.get(automation.agentId ?? '')?.name, automation.trigger.label]
         .filter(Boolean)
         .join(' · '),
       keywords: [automation.description],

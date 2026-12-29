@@ -49,7 +49,9 @@
     "failed": "Failed",
     "running": "Running",
     "skipped": "Skipped",
-    "never": "Never ran"
+    "never": "Never ran",
+    "queued": "Waiting to run",
+    "cancelled": "Cancelled"
   },
   "row": {
     "lastRun": "Last run",

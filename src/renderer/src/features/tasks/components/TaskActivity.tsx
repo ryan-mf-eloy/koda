@@ -71,12 +71,19 @@ export function TaskActivity({ events, agents, userName }: TaskActivityProps) {
     }
   };
 
+  const actorName = (actor: TaskEvent['actor'], agent: Agent | undefined) => {
+    if (actor.kind === 'user') return userName;
+    if (actor.kind === 'external') return actor.name;
+    if (actor.kind === 'system') return t('activity.koda');
+    return agent?.name ?? t('unknownAgent');
+  };
+
   return (
     <ol className="relative flex flex-col gap-3 before:absolute before:top-2 before:bottom-2 before:left-[9px] before:w-px before:bg-line">
       <AnimatePresence initial={false}>
         {events.map((event) => {
           const agent = event.actor.kind === 'agent' ? agents.get(event.actor.agentId) : undefined;
-          const name = event.actor.kind === 'user' ? userName : (agent?.name ?? t('unknownAgent'));
+          const name = actorName(event.actor, agent);
           const auto = Boolean(event.via);
           const { line, comment } = describe(event.text, auto);
           return (
@@ -93,7 +100,7 @@ export function TaskActivity({ events, agents, userName }: TaskActivityProps) {
                 ) : agent ? (
                   <AgentAvatar agent={agent} size="sm" showStatus={false} animated={false} />
                 ) : (
-                  <Avatar name={userName} size="sm" />
+                  <Avatar name={name} size="sm" />
                 )}
               </span>
               <div className="flex min-w-0 flex-1 flex-col gap-1 pt-px">

@@ -206,13 +206,17 @@
       "started": "Subagente iniciado",
       "update": "Novidade do subagente",
       "finished": "Subagente concluído",
-      "failed": "Subagente falhou"
+      "failed": "Subagente falhou",
+      "stopped": "Subagente parado",
+      "cancelled": "Subagente cancelado"
     },
     "state": {
       "started": "Trabalhando",
       "update": "Novidade",
       "finished": "Concluído",
-      "failed": "Falhou"
+      "failed": "Falhou",
+      "stopped": "Parado",
+      "cancelled": "Cancelado"
     }
   },
   "links": {

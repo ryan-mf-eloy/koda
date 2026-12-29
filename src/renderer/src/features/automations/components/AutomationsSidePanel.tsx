@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 import type { Automation } from '@/domain';
 import { KeyValue, ListRow, SectionHeader } from '@/design-system/primitives';
 import { formatCost, formatRelative, formatTokens } from '@/shared/lib/format';
+import { runCost, runTotal } from '../lib/stats';
 import { RunStatusGlyph } from './RunStatusGlyph';
 
 export interface AutomationsSidePanelProps {
@@ -26,6 +27,9 @@ export function AutomationsSidePanel({ automations, single = false }: Automation
       .filter((run) => new Date(run.startedAt).getTime() >= since)
       .map((run) => ({ automation, run })),
   );
+  const runs = week.map(({ run }) => run);
+  const tokens = runTotal(runs, (run) => run.tokens);
+  const cost = runTotal(runs, runCost);
   const failures = week
     .filter(({ run }) => run.status === 'failed')
     .sort((a, b) => b.run.startedAt.localeCompare(a.run.startedAt))
@@ -41,17 +45,11 @@ export function AutomationsSidePanel({ automations, single = false }: Automation
             { label: t('stats.runsWeek'), value: week.length },
             {
               label: t('panel.tokens'),
-              value: formatTokens(
-                week.reduce((sum, { run }) => sum + run.tokens, 0),
-                i18n.language,
-              ),
+              value: tokens === null ? '—' : formatTokens(tokens, i18n.language),
             },
             {
               label: t('panel.cost'),
-              value: formatCost(
-                week.reduce((sum, { run }) => sum + run.costUsd, 0),
-                i18n.language,
-              ),
+              value: cost === null ? '—' : formatCost(cost, i18n.language),
             },
           ]}
         />

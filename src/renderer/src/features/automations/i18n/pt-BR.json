@@ -49,7 +49,9 @@
     "failed": "Falhou",
     "running": "Executando",
     "skipped": "Pulada",
-    "never": "Nunca executou"
+    "never": "Nunca executou",
+    "queued": "Aguardando para executar",
+    "cancelled": "Cancelada"
   },
   "row": {
     "lastRun": "Última execução",

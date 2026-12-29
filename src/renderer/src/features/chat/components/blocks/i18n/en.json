@@ -206,13 +206,17 @@
       "started": "Worker started",
       "update": "Worker update",
       "finished": "Worker finished",
-      "failed": "Worker failed"
+      "failed": "Worker failed",
+      "stopped": "Worker stopped",
+      "cancelled": "Worker cancelled"
     },
     "state": {
       "started": "Working",
       "update": "Update",
       "finished": "Done",
-      "failed": "Failed"
+      "failed": "Failed",
+      "stopped": "Stopped",
+      "cancelled": "Cancelled"
     }
   },
   "links": {

@@ -14,6 +14,7 @@ const moods: Record<NonNullable<TaskDevelopment['run']>['state'], AgentMood> = {
   waiting: 'waiting',
   finished: 'success',
   failed: 'error',
+  stopped: 'idle',
 };
 
 /** The agent's run: live avatar, what it is doing in one line, when. Opens the conversation. */

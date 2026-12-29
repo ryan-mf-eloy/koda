@@ -6,6 +6,7 @@ import type { Automation, AutomationRun } from '@/domain';
 import { collapse, useVariants } from '@/design-system/motion';
 import { cn } from '@/shared/lib/cn';
 import { formatCost, formatDuration, formatRelative, formatTokens } from '@/shared/lib/format';
+import { runCost } from '../lib/stats';
 import { LiveTimer } from './LiveTimer';
 import { RunStatusGlyph } from './RunStatusGlyph';
 
@@ -22,6 +23,7 @@ export function RunItem({ run, automation, conversationId, expanded, onToggle }:
   const { t, i18n } = useTranslation('automations');
   const variants = useVariants(collapse);
   const running = run.status === 'running';
+  const cost = runCost(run);
   const destination = automation.destination;
 
   return (
@@ -40,15 +42,17 @@ export function RunItem({ run, automation, conversationId, expanded, onToggle }:
         <span className="text-fg-muted tabular">
           {running ? (
             <LiveTimer since={run.startedAt} className="text-warning" />
+          ) : run.durationSeconds === null ? (
+            '—'
           ) : (
             formatDuration(run.durationSeconds)
           )}
         </span>
         <span className="text-fg-muted tabular">
-          {running ? '—' : formatTokens(run.tokens, i18n.language)}
+          {running || run.tokens === null ? '—' : formatTokens(run.tokens, i18n.language)}
         </span>
         <span className="text-fg-muted tabular">
-          {running ? '—' : formatCost(run.costUsd, i18n.language)}
+          {running || cost === null ? '—' : formatCost(cost, i18n.language)}
         </span>
         <span className={cn('truncate', running ? 'text-fg-muted' : 'text-fg')}>
           {running ? t('run.running') : run.summary}
@@ -90,7 +94,7 @@ export function RunItem({ run, automation, conversationId, expanded, onToggle }:
                   })}
                 </span>
                 <span>
-                  {t('detail.tokens', { value: run.tokens.toLocaleString(i18n.language) })}
+                  {t('detail.tokens', { value: run.tokens?.toLocaleString(i18n.language) ?? '—' })}
                 </span>
                 <span className="flex-1" />
                 {destination.kind === 'conversation' && conversationId ? (

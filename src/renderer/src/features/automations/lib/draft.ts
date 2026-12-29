@@ -83,7 +83,7 @@ export function draftFromAutomation(
   return {
     name: automation.name,
     description: automation.description,
-    agentId: automation.agentId,
+    agentId: automation.agentId ?? '',
     prompt: normalizeSkillTokens(automation.prompt),
     triggerKind: trigger.kind,
     schedule:

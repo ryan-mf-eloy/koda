@@ -17,3 +17,11 @@ export function knownMemoryCount(memory: readonly unknown[]): number | null {
 export function countText(count: number | null, format: (count: number) => string): string {
   return count === null ? '—' : format(count);
 }
+
+/** A total, or null when one of its parts is unknown: a partial sum would read as the whole. */
+export function knownSum(parts: readonly (number | null)[]): number | null {
+  return parts.reduce<number | null>(
+    (sum, part) => (sum === null || part === null ? null : sum + part),
+    0,
+  );
+}

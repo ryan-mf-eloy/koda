@@ -1,5 +1,5 @@
 import type { ID, ISODate } from './common';
-import type { RoutineTrigger } from './agent';
+import type { AutomationSettings, RoutineTrigger } from './agent';
 
 /**
  * The kind of a workflow state. Every state a team defines belongs to one kind, so the rest of the
@@ -65,21 +65,22 @@ export type PullStage =
 
 /** Where the implementation of a task stands: its branch, pull request and the agent's run. */
 export interface TaskDevelopment {
-  branch?: { repo: string; name: string; commits: number };
+  /** `null` amounts are not known yet. */
+  branch?: { repo: string; name: string; commits: number | null };
   pull?: {
     repo: string;
     number: number;
     title: string;
     stage: PullStage;
     checks: 'passing' | 'failing' | 'running' | 'none';
-    additions: number;
-    deletions: number;
+    additions: number | null;
+    deletions: number | null;
     href: string;
     reviewerAgentId?: ID;
   };
   run?: {
     agentId: ID;
-    state: 'working' | 'waiting' | 'finished' | 'failed';
+    state: 'working' | 'waiting' | 'finished' | 'failed' | 'stopped';
     /** What the agent is doing or last did, one line. */
     summary: string;
     at: ISODate;
@@ -92,10 +93,49 @@ export type TaskPriority = 'urgent' | 'high' | 'medium' | 'low' | 'none';
 export interface TaskEvent {
   id: ID;
   at: ISODate;
-  actor: { kind: 'user' } | { kind: 'agent'; agentId: ID };
+  actor:
+    | { kind: 'user' }
+    | { kind: 'agent'; agentId: ID }
+    | { kind: 'system' }
+    | { kind: 'external'; name: string };
   text: string;
-  /** Set when a workflow rule made the change, e.g. the pull request was merged. */
-  via?: WorkflowTrigger;
+  /** The Core's history code, e.g. `::status:done`. Comment text never doubles as a code there. */
+  code?: string;
+  /** Set when a workflow rule or the other tracker made the change. */
+  via?: WorkflowTrigger | 'external';
+  undoable?: boolean;
+}
+
+/** A branch or pull request that names the task, waiting for the user to accept it. */
+export interface TaskLinkSuggestion {
+  id: ID;
+  repoId: ID;
+  kind: 'branch' | 'pull-request';
+  ref: string;
+  foundIn: 'branch' | 'title' | 'body';
+  createdAt: ISODate;
+}
+
+/** The issue behind a task that lives in another tracker. */
+export interface TaskExternal {
+  key: string;
+  url: string;
+  linkId?: ID;
+  sync: 'synced' | 'pending' | 'held' | 'conflict' | 'disconnected';
+  assignee?: string;
+}
+
+/** A value that has not reached the other tracker. */
+export interface TaskPush {
+  id: ID;
+  field: 'state' | 'title' | 'description' | 'priority' | 'due' | 'labels' | 'assignee' | 'comment';
+  value: string;
+  eventId?: ID;
+  state: 'awaiting-user' | 'pending' | 'sending' | 'conflict';
+  reason?: 'held_text' | 'other_issue' | 'agent_comment';
+  sources?: string[];
+  errorCode?: string;
+  since: ISODate;
 }
 
 export interface Task {
@@ -114,10 +154,21 @@ export interface Task {
   /** Why the task is blocked on the user, when status is needs-you. */
   waitingReason?: string;
   subtasks: { id: ID; title: string; done: boolean }[];
-  links: { kind: 'conversation' | 'pull-request' | 'issue' | 'url'; label: string; href: string }[];
+  links: {
+    id?: ID;
+    kind: 'conversation' | 'pull-request' | 'issue' | 'url';
+    label: string;
+    href: string;
+  }[];
   events: TaskEvent[];
   source?: 'koda' | 'github' | 'gitlab' | 'linear' | 'jira';
+  repoId?: ID;
+  external?: TaskExternal;
   development?: TaskDevelopment;
+  linkSuggestions?: TaskLinkSuggestion[];
+  pushes?: TaskPush[];
+  /** Sent back with an edit, so a change made elsewhere is not overwritten. */
+  version?: number;
   createdAt: ISODate;
   updatedAt: ISODate;
   dueAt?: ISODate;
@@ -126,22 +177,46 @@ export interface Task {
 export interface AutomationRun {
   id: ID;
   startedAt: ISODate;
-  durationSeconds: number;
-  status: 'success' | 'failed' | 'running' | 'skipped';
+  /** `null` = not known, or the run never started. */
+  durationSeconds: number | null;
+  status: 'queued' | 'success' | 'failed' | 'running' | 'skipped' | 'cancelled';
   summary: string;
-  tokens: number;
-  costUsd: number;
+  tokens: number | null;
+  /** The mock's single amount. The Core sends the two below (L21 §5.3). */
+  costUsd?: number;
+  billedUsd?: number | null;
+  /** Subscription work at API prices: an estimate, never added to `billedUsd`. */
+  equivalentUsd?: number | null;
+  cause?: 'schedule' | 'event' | 'webhook' | 'manual' | 'test' | 'catch-up';
+  skipReason?:
+    | 'precheck'
+    | 'unchanged'
+    | 'no-update'
+    | 'overlap'
+    | 'missed'
+    | 'rate-limit'
+    | 'loop'
+    | 'agent-paused'
+    | 'kill-switch'
+    | 'audience';
+  missedCount?: number;
+  error?: { code: string; params?: Record<string, string | number> };
+  origin?: 'local' | 'host';
+  hostId?: ID;
+  conversationId?: ID;
+  sessionId?: ID;
 }
 
-export interface Automation {
+export interface Automation extends AutomationSettings {
   id: ID;
   name: string;
   description: string;
-  agentId: ID;
+  /** `null` once the agent was deleted; the automation stays paused. */
+  agentId: ID | null;
   trigger: RoutineTrigger;
   prompt: string;
   /** Where the result is delivered. */
-  destination: { kind: 'conversation' | 'inbox' | 'none'; label: string };
+  destination: { kind: 'conversation' | 'inbox' | 'none'; label: string; conversationId?: ID };
   enabled: boolean;
   runs: AutomationRun[];
   nextRunAt?: ISODate;

@@ -1,13 +1,12 @@
 import * as z from 'zod';
 import { idSchema } from '../schemas/ids';
 import { TextSchema } from '../text';
+import { ApprovalAnswerSchema } from './approval';
 import { InAppRouteSchema } from './search';
 
 /**
- * The inbox (L25 §2.2, §3.1, §9). M1 ships the shell: the `inbox_items` table and its procedures
- * with no producers (items arrive from events at M7). `decision` (approval options, L09) and
- * `actions` (§5.2.1) are added with their producers at M7; the M1 shape carries the columns the
- * table stores.
+ * The inbox (L25 §2.2, §3.1, §9). Items arrive from domain events. `decision` carries the options
+ * of the approval behind an item (L09) and `actions` what else can be done with it (§5.2.1).
  */
 
 /** `inbox_items.kind` (L25 §2.2); `notice` is new in L25 (§9). */
@@ -44,6 +43,34 @@ export const INBOX_DETAIL_MAX = 4_000;
 /** `inbox_items.source`: `#launch`, `acme/web #412`, `KODA-41`, an automation name. */
 export const INBOX_SOURCE_MAX = 300;
 
+/** L25 §5.2.1. Each id stands for one command of its owner, or for a route (`open`, `review`). */
+export const INBOX_ACTION_IDS = [
+  'open',
+  'open-budgets',
+  'review',
+  'retry',
+  'continue-without',
+  'resume',
+  'stop',
+  'send-all',
+  'discard-all',
+  'apply',
+  'discard',
+  'run-now',
+] as const;
+export const InboxActionSchema = z.strictObject({
+  id: z.enum(INBOX_ACTION_IDS),
+  labelKey: z.string().min(1).max(200),
+});
+
+/** Answered with `approvals.answer`, never here. A form or choice has no approval and no options. */
+export const InboxDecisionSchema = z.strictObject({
+  approvalId: idSchema('apr'),
+  options: z.array(ApprovalAnswerSchema).min(1).max(5),
+  /** Set once it was answered anywhere. */
+  resolvedOptionId: ApprovalAnswerSchema.optional(),
+});
+
 /**
  * `InboxItem` (L25 §9). `title` comes from `title_key`/`title_params`; `body` is `body_key` with
  * its params, or `body_text` (model output, ≤ 280 chars) as `{ raw }`, or null when neither is set.
@@ -66,6 +93,8 @@ export const InboxItemSchema = z.object({
   at: z.iso.datetime(),
   read: z.boolean(),
   snoozedUntil: z.iso.datetime().optional(),
+  decision: InboxDecisionSchema.optional(),
+  actions: z.array(InboxActionSchema).max(4).optional(),
 });
 
 /** `inbox.counts` (L25 §3.1, §5.7): unread, unsnoozed items per filter. */
@@ -80,6 +109,8 @@ export const InboxCountsSchema = z.object({
 export type InboxKind = z.infer<typeof InboxKindSchema>;
 export type InboxVariant = z.infer<typeof InboxVariantSchema>;
 export type InboxFilter = z.infer<typeof InboxFilterSchema>;
+export type InboxAction = z.infer<typeof InboxActionSchema>;
+export type InboxDecision = z.infer<typeof InboxDecisionSchema>;
 export type InboxItem = z.infer<typeof InboxItemSchema>;
 export type InboxCounts = z.infer<typeof InboxCountsSchema>;
 

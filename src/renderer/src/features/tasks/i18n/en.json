@@ -133,7 +133,8 @@
     "ack": "Got it — I'll factor that in and post an update here.",
     "movedTo": "moved it to",
     "autoMovedTo": "Moved to",
-    "automatic": "Automatic"
+    "automatic": "Automatic",
+    "koda": "Koda"
   },
   "newTask": {
     "button": "New task",
@@ -220,7 +221,8 @@
       "working": "working",
       "waiting": "waiting on you",
       "finished": "finished",
-      "failed": "failed"
+      "failed": "failed",
+      "stopped": "stopped"
     }
   },
   "automation": {
@@ -260,7 +262,8 @@
     "pr-approved": "pull request approved",
     "checks-failed": "checks failed",
     "pr-merged": "pull request merged",
-    "pr-closed": "pull request closed"
+    "pr-closed": "pull request closed",
+    "external": "synced"
   },
   "mentions": {
     "menu": "Mention an agent",

@@ -90,6 +90,20 @@ export const AgentSummarySchema = z.object({
 });
 export type AgentSummary = z.infer<typeof AgentSummarySchema>;
 
+/**
+ * The agent overview (L10 §3.1). `tasksDone` counts closed tasks. The other fields come from the
+ * usage ledger (L21) and are null until its readers exist: unknown, never 0 (finding F25).
+ */
+export const AgentStatsSchema = z.strictObject({
+  messages: z.int().min(0).nullable(),
+  tasksDone: z.int().min(0),
+  tokensThisWeek: z.int().min(0).nullable(),
+  costThisWeekUsd: z.number().min(0).nullable(),
+  /** Oldest first. */
+  tokensByDay: z.array(z.int().min(0)).length(7).nullable(),
+});
+export type AgentStats = z.infer<typeof AgentStatsSchema>;
+
 /** `agents.get`: the summary plus current instructions and the newest 20 activity rows. */
 export const AgentSchema = AgentSummarySchema.extend({
   instructions: z.string().max(AGENT_LIMITS.instructionsMax),
@@ -99,6 +113,7 @@ export const AgentSchema = AgentSummarySchema.extend({
   skills: z.array(SkillSchema).optional(),
   artifacts: z.array(ArtifactSchema).optional(),
   recentActivity: z.array(AgentActivitySchema).max(AGENT_LIMITS.recentActivityMax),
+  stats: AgentStatsSchema.optional(),
 });
 export type Agent = z.infer<typeof AgentSchema>;
 
