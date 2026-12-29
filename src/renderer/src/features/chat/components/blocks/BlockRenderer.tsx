@@ -75,7 +75,7 @@ function RequestBlock({ block, context, onChange }: BlockRendererProps & { block
         warning={<Warning context={context} />}
         block={block}
         onChange={onChange}
-        onAnswer={answers && ((option) => answers.decide(block.id, option))}
+        onAnswer={answers && ((option, clickAt) => answers.decide(block.id, option, clickAt))}
         expiresAt={answers?.expiresAt && (() => answers.expiresAt?.(block.id))}
       />
     );

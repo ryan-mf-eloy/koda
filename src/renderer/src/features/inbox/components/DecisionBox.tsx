@@ -1,4 +1,5 @@
 import { ApprovalWarning } from '@/features/providers';
+import { PointerOnlyNotice, useAnswerGate, type PointerPress } from '@/features/computer';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Kbd } from '@/design-system/primitives';
@@ -32,6 +33,12 @@ export function DecisionBox({ item }: DecisionBoxProps) {
     // An answer is held no longer than the approval lives (L09 §5.8, L06 §5.11.1).
     if (approval.data) rememberApprovals([approval.data]);
   }, [approval.data]);
+
+  const gate = useAnswerGate(approvalId, resolvedOptionId === undefined);
+  const choose = (option: DecisionOption, press: PointerPress) => {
+    const pressed = gate.press(press);
+    if (pressed) answer(item, option, pressed.clickAt);
+  };
 
   const chosen = entry?.value.optionId ?? resolvedOptionId;
   if (chosen)
@@ -67,6 +74,7 @@ export function DecisionBox({ item }: DecisionBoxProps) {
         {card ? (
           <DecisionFacts card={card} noSandbox={approval.data?.details.noSandbox === true} />
         ) : null}
+        {options.length ? <PointerOnlyNotice gate={gate} /> : null}
         {options.length ? (
           <div className="flex flex-wrap items-center gap-2">
             {options.map((option, index) => {
@@ -75,16 +83,19 @@ export function DecisionBox({ item }: DecisionBoxProps) {
                 <Button
                   key={option}
                   variant={primary ? 'primary' : 'secondary'}
-                  aria-keyshortcuts={String(index + 1)}
-                  onClick={() => answer(item, option)}
+                  aria-keyshortcuts={gate.screen ? undefined : String(index + 1)}
+                  aria-description={gate.screen && t('computer:approval.short')}
+                  onClick={(event) => choose(option, event.nativeEvent)}
                 >
                   {t(`decision.option.${option}`)}
-                  <Kbd
-                    keys={[String(index + 1)]}
-                    className={cn(
-                      primary && 'border-accent-fg/30 bg-transparent text-accent-fg/70',
-                    )}
-                  />
+                  {gate.screen ? null : (
+                    <Kbd
+                      keys={[String(index + 1)]}
+                      className={cn(
+                        primary && 'border-accent-fg/30 bg-transparent text-accent-fg/70',
+                      )}
+                    />
+                  )}
                 </Button>
               );
             })}

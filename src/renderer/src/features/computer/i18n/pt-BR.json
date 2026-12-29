@@ -1,0 +1,15 @@
+{
+  "unknownAgent": "Um agente",
+  "stop": {
+    "label": "Parar",
+    "done": "Sessão encerrada",
+    "already": "A sessão já tinha terminado"
+  },
+  "approval": {
+    "pointerOnly": "{{agent}} controla a tela e pode apertar teclas. Só um clique com o mouse ou o trackpad responde, para que nenhum agente responda por você.",
+    "otherWay": "Sem mouse ou trackpad? Encerre a sessão e depois responda com o teclado.",
+    "short": "Só um clique com o ponteiro responde agora",
+    "end": "Encerrar a sessão",
+    "blocked": "Não foi enviado. Clique na resposta ou encerre a sessão antes."
+  }
+}

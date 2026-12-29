@@ -76,7 +76,10 @@ export class MockComputer {
     );
   }
 
-  start(run: RunView, kind: ComputerSessionView['kind']): MockSession {
+  start(
+    run: Pick<RunView, 'id' | 'agentId' | 'conversationId' | 'sessionTaint'>,
+    kind: ComputerSessionView['kind'],
+  ): MockSession {
     const desktop = kind === 'desktop';
     if (desktop && this.live().some((view) => view.kind === kind)) fail('computer.busy');
     const session: MockSession = {

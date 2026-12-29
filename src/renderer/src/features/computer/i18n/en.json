@@ -1,0 +1,15 @@
+{
+  "unknownAgent": "An agent",
+  "stop": {
+    "label": "Stop",
+    "done": "Session stopped",
+    "already": "The session had already ended"
+  },
+  "approval": {
+    "pointerOnly": "{{agent}} controls the screen and can press keys. Only a click with the mouse or trackpad answers, so that no agent answers for you.",
+    "otherWay": "No mouse or trackpad? End the session, then answer with the keyboard.",
+    "short": "Only a click with the pointer answers now",
+    "end": "End the session",
+    "blocked": "Not sent. Click the answer, or end the session first."
+  }
+}

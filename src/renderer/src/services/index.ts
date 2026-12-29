@@ -196,6 +196,12 @@ export type {
   RegisteredSubscription,
 } from '@koda/contracts/entities/event-sources';
 export type { GuardrailRule } from '@koda/contracts/entities/guardrails';
+export type {
+  BrowserProfileView as BrowserProfile,
+  ComputerSessionView as ComputerSession,
+  ComputerStatus,
+} from '@koda/contracts/entities/computer';
+export type { ComputerActionClass, ComputerEndReason } from '@koda/contracts/views/computer';
 
 // Providers and models (L30 §5.3 row "providers", §5.9 row 18; L04).
 export {
