@@ -1,6 +1,6 @@
 import type { EffectiveMode } from '@koda/contracts/entities/guardrails';
-import type { Task, TaskActor } from '@koda/contracts/entities/tasks';
-import type { TaskStatus, WorkflowTrigger } from '@koda/contracts/entities/workflow';
+import type { Task, TaskActor, TaskEvent } from '@koda/contracts/entities/tasks';
+import type { TaskStatus } from '@koda/contracts/entities/workflow';
 import type { Principal } from '@koda/contracts/principal';
 import type { WriteTx } from '../../db';
 
@@ -76,8 +76,15 @@ export interface Writer {
   run?: RunFacts;
 }
 
-/** Why a task moved. Only `move` by a user may start a run (L17 §4.3); after `reopen` the comment does. */
-export type MoveCause = 'move' | 'reopen' | 'rule' | 'undo' | 'state-removed';
+/**
+ * Why a task moved. Only `move` by a user may start a run (L17 §4.3); after `reopen` the comment
+ * does. `external`: the tracker moved it. `limit`: the start of a run was refused (§5.13).
+ */
+export type MoveCause =
+  'move' | 'reopen' | 'rule' | 'undo' | 'state-removed' | 'external' | 'limit';
+
+/** What moved a task that nobody moved by hand. */
+export type MoveVia = NonNullable<TaskEvent['via']>;
 
 export interface TaskChanged {
   /** The task after the change. */
@@ -85,7 +92,7 @@ export interface TaskChanged {
   by: Writer;
   /** `lead`: the user asked the lead to decide, so nobody is assigned yet. */
   assignment?: { from: string | null; to: string | null; lead: boolean };
-  move?: { from: string; to: string; cause: MoveCause; via?: WorkflowTrigger };
+  move?: { from: string; to: string; cause: MoveCause; via?: MoveVia };
   /** `tasks.create { start: true }`. */
   start: boolean;
 }

@@ -1,8 +1,15 @@
 import type { WorkServices } from '@koda/contracts/rpc/connection-service';
-import type { WorkEvents } from '../../db';
+import type { Task } from '@koda/contracts/entities/tasks';
+import type { WorkEvents, WriteTx } from '../../db';
 import type { WorkTools } from '../../tools';
+import { feedTask } from './announce';
+import { applyChange, type TaskChange } from './change';
 import type { BoardCtx, TaskBoardDeps } from './context';
-import type { TaskRunHooks } from './ports';
+import { createTask, type NewTask } from './create';
+import { writeEvent, type EventRow, type NewEvent } from './history';
+import type { TaskRunHooks, Writer } from './ports';
+import { taskDetail } from './queries';
+import { requireTask, taskReads, type TaskReads, type TaskRow } from './rows';
 import { consumeRules } from './rules';
 import { taskServices } from './service';
 import { taskTools } from './tools';
@@ -10,9 +17,28 @@ import { workflowServices } from './workflow';
 
 /** Tasks, their history and the workflow that moves them (L17). It starts no run. */
 export type { TaskBoardDeps } from './context';
+export { systemWriter, writerOf } from './context';
+export type { Move, TaskChange } from './change';
+export type { NewTask } from './create';
+export type { EventRow, NewEvent } from './history';
+export { firstOf, isClosed } from './states';
+export { keyOf, type TaskReads, type TaskRow } from './rows';
 export type * from './ports';
 
+/**
+ * The only way another module changes a task. Each call joins the caller's transaction and names
+ * its writer, so provenance, version, feed and events are decided here for everybody.
+ */
+export interface TaskWrites {
+  create(tx: WriteTx, input: NewTask, writer: Writer): TaskRow;
+  edit(tx: WriteTx, taskId: string, change: TaskChange, writer: Writer): TaskRow;
+  /** Adds a history entry that changes no field. */
+  log(tx: WriteTx, taskId: string, event: NewEvent, writer: Writer): EventRow;
+}
+
 export interface TaskBoard {
+  writes: TaskWrites;
+  reads: TaskReads & { detail(taskId: string): Task };
   services: Pick<WorkServices, 'tasks' | 'workflow'>;
   tools: Pick<WorkTools, 'task_create' | 'task_update' | 'task_comment' | 'task_list' | 'task_get'>;
   /** Registers the consumer `task-rules`; call it before the events start. */
@@ -24,6 +50,17 @@ export interface TaskBoard {
 export function createTaskBoard(deps: TaskBoardDeps): TaskBoard {
   const ctx: BoardCtx = { ...deps, runHooks: undefined };
   return {
+    writes: {
+      create: (tx, input, writer) => createTask(ctx, tx, input, writer),
+      edit: (tx, taskId, change, writer) =>
+        applyChange(ctx, tx, requireTask(tx, taskId), change, writer),
+      log(tx, taskId, event, writer) {
+        const row = writeEvent(ctx, tx, taskId, writer, event);
+        feedTask(ctx, tx, taskId);
+        return row;
+      },
+    },
+    reads: { ...taskReads(deps.db), detail: (taskId) => taskDetail(ctx, taskId) },
     services: { tasks: taskServices(ctx), workflow: workflowServices(ctx) },
     tools: taskTools(ctx),
     follow: (events) => consumeRules(ctx, events),

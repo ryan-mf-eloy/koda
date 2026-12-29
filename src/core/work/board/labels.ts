@@ -1,3 +1,4 @@
+import { TASK_LIMITS } from '@koda/contracts/entities/tasks';
 import type { WriteTx } from '../../db';
 import { invalid } from './context';
 
@@ -32,22 +33,37 @@ export function labelCodes(added: readonly string[], removed: readonly string[])
   return code ? [...codes, code] : codes;
 }
 
-/** Replaces the labels of a task and answers the history codes; none when nothing changed. */
-export function writeLabels(tx: WriteTx, taskId: string, names: readonly string[]): string[] {
-  const next = [...new Set(names.map(requireLabel))];
-  const current = tx.conn
-    .prepare('select name from task_labels where task_id = ? order by position, name')
-    .pluck()
-    .all(taskId) as string[];
+/** Labels as the tracker sends them: one that has no letter or digit left is not a label here. */
+export const trackerLabels = (names: readonly string[]): string[] =>
+  names.map((name) => normalizeLabel(name).slice(0, 40)).filter(Boolean);
+
+/**
+ * Replaces the labels of a task and answers the history codes; none when nothing changed. With
+ * `upstream` the names are the tracker's: they replace only what the tracker put there (§5.10.3).
+ */
+export function writeLabels(
+  tx: WriteTx,
+  taskId: string,
+  names: readonly string[],
+  origin: 'koda' | 'upstream' = 'koda',
+): string[] {
+  const rows = tx.conn
+    .prepare('select name, origin from task_labels where task_id = ? order by position, name')
+    .all(taskId) as { name: string; origin: string }[];
+  const current = rows.map((row) => row.name);
+  const kept =
+    origin === 'upstream' ? rows.filter((row) => row.origin === 'koda').map((row) => row.name) : [];
+  const next = [...new Set([...kept, ...names.map(requireLabel)])].slice(0, TASK_LIMITS.labels);
   const added = next.filter((name) => !current.includes(name));
   const removed = current.filter((name) => !next.includes(name));
   const drop = tx.conn.prepare('delete from task_labels where task_id = ? and name = ?');
   for (const name of removed) drop.run(taskId, name);
   // A label that came from the tracker keeps saying so.
   const put = tx.conn.prepare(
-    `insert into task_labels (task_id, name, position, origin) values (?, ?, ?, 'koda')
+    `insert into task_labels (task_id, name, position, origin) values (?, ?, ?, ?)
      on conflict (task_id, name) do update set position = excluded.position`,
   );
-  if (added.length + removed.length > 0) next.forEach((name, at) => put.run(taskId, name, at));
+  if (added.length + removed.length > 0)
+    next.forEach((name, at) => put.run(taskId, name, at, origin));
   return labelCodes(added, removed);
 }

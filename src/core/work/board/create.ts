@@ -1,11 +1,12 @@
 import type { TaskPriority } from '@koda/contracts/entities/tasks';
 import type { TaskStatus } from '@koda/contracts/entities/workflow';
+import type { TaskSource } from '@koda/contracts/entities/task-sync';
 import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
-import { announce, feedTask, publish } from './change';
+import { announce, feedTask, publish, publishLinked } from './announce';
 import type { BoardCtx } from './context';
 import { writeEvent } from './history';
-import { writeLabels } from './labels';
+import { trackerLabels, writeLabels } from './labels';
 import { nextKey, rankAt } from './place';
 import type { Writer } from './ports';
 import { provenanceAfter } from './provenance';
@@ -27,6 +28,15 @@ export interface NewTask {
   dueAt?: number | undefined;
   repoId?: string | undefined;
   start?: boolean;
+  /** The issue it copies (§5.10.2). Its text is a third party's, whoever asked for the import. */
+  imported?: {
+    source: Exclude<TaskSource, 'koda'>;
+    ref: string;
+    key: string;
+    url: string;
+    accountId: string | null;
+    updatedAt: number;
+  };
 }
 
 /** Where a new task goes (L17 §5.2): the caller's state, else the first one of its kind. */
@@ -44,11 +54,12 @@ export function createTask(ctx: BoardCtx, tx: WriteTx, input: NewTask, writer: W
   const state = landing(tx, input);
   const id = ctx.ids.next('tsk');
   const now = ctx.clock.now();
-  const origin = provenanceAfter(null, writer, {
-    kind: 'instruction',
-    taskId: null,
-    onlyAssignee: false,
-  });
+  const { imported } = input;
+  const origin = provenanceAfter(
+    null,
+    writer,
+    imported ? { kind: 'import' } : { kind: 'instruction', taskId: null, onlyAssignee: false },
+  );
   const columns = {
     id,
     key_n: nextKey(tx),
@@ -61,7 +72,18 @@ export function createTask(ctx: BoardCtx, tx: WriteTx, input: NewTask, writer: W
     assignee_agent_id: input.lead ? null : (input.assignee ?? null),
     repo_id: input.repoId ?? null,
     due_at: input.dueAt ?? null,
+    routing_principal: input.lead ? writer.principal : null,
     origin_principal: writer.principal,
+    ...(imported
+      ? {
+          source: imported.source,
+          external_ref: imported.ref,
+          external_key: imported.key,
+          external_url: imported.url,
+          external_account_id: imported.accountId,
+          external_updated_at: imported.updatedAt,
+        }
+      : {}),
     ...origin,
     created_at: now,
     updated_at: now,
@@ -71,10 +93,16 @@ export function createTask(ctx: BoardCtx, tx: WriteTx, input: NewTask, writer: W
   tx.conn
     .prepare(`insert into tasks (${names.join(', ')}) values (${names.map(() => '?').join(', ')})`)
     .run(...Object.values(columns));
-  if (input.labels) writeLabels(tx, id, input.labels);
-  writeEvent(ctx, tx, id, writer, { code: '::created' });
+  if (input.labels) {
+    if (imported) writeLabels(tx, id, trackerLabels(input.labels), 'upstream');
+    else writeLabels(tx, id, input.labels);
+  }
+  writeEvent(ctx, tx, id, writer, {
+    code: imported ? `::created:${imported.source}` : '::created',
+  });
   feedTask(ctx, tx, id);
   publish(ctx, tx, 'task.created', writer, { taskId: id });
+  if (imported) publishLinked(ctx, tx, id, imported);
   const row = requireTask(tx, id);
   const to = row.assignee_agent_id;
   if (to !== null || input.lead)

@@ -1,7 +1,8 @@
 import { TASK_LIMITS, type TaskEvent } from '@koda/contracts/entities/tasks';
 import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
-import { applyChange, feedTask, publish, writeRow } from './change';
+import { feedTask, publish } from './announce';
+import { applyChange, writeRow } from './change';
 import { invalid, isUser, requireRunHooks, type BoardCtx } from './context';
 import { toEvent, writeEvent } from './history';
 import { mentionedAgents } from './mentions';

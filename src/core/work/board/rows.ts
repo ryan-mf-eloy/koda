@@ -2,6 +2,7 @@ import type { EffectiveMode } from '@koda/contracts/entities/guardrails';
 import type { Task, TaskEvent, TaskPriority } from '@koda/contracts/entities/tasks';
 import type { TaskSource } from '@koda/contracts/entities/task-sync';
 import type { TaskStatus } from '@koda/contracts/entities/workflow';
+import type { Principal } from '@koda/contracts/principal';
 import type { Db, WriteTx } from '../../db';
 import { KodaError, toIso } from '../../kernel';
 import type { BoardCtx } from './context';
@@ -22,8 +23,15 @@ export interface TaskRow extends Provenance {
   waiting_reason: string | null;
   repo_id: string | null;
   source: TaskSource;
+  external_ref: string | null;
+  external_key: string | null;
+  external_url: string | null;
+  external_account_id: string | null;
+  external_updated_at: number | null;
   due_at: number | null;
   origin_mode_cap: EffectiveMode | null;
+  /** Who asked the lead to choose an agent, until it did or could not (§5.3). */
+  routing_principal: Principal | null;
   version: number;
   created_at: number;
   updated_at: number;
@@ -32,7 +40,8 @@ export interface TaskRow extends Provenance {
 
 export const TASK_COLUMNS = `t.id, t.key_n, t.title, t.description, t.state_id, t.status,
   t.pre_wait_state_id, t.rank, t.priority, t.assignee_agent_id, t.waiting_reason, t.repo_id,
-  t.source, t.due_at, t.origin_source, t.origin_run_id, t.origin_root_run_id, t.origin_tainted,
+  t.source, t.external_ref, t.external_key, t.external_url, t.external_account_id,
+  t.external_updated_at, t.routing_principal, t.due_at, t.origin_source, t.origin_run_id, t.origin_root_run_id, t.origin_tainted,
   t.origin_mode_cap, t.chain_depth, t.version, t.created_at, t.updated_at, t.closed_at`;
 
 type Conn = Pick<Db | WriteTx, 'conn'>;
@@ -46,6 +55,29 @@ export function requireTask(db: Conn, id: string): TaskRow {
   const row = findTask(db, id);
   if (!row) throw new KodaError('tasks.not_found');
   return row;
+}
+
+/** Tasks as other modules look them up. A read sees the transaction it runs in. */
+export interface TaskReads {
+  find(taskId: string): TaskRow | undefined;
+  byNumber(n: number): TaskRow | undefined;
+  imported(source: TaskSource, ref: string): TaskRow | undefined;
+  /** Tasks whose newest agent write came from the tree of this run (L09 §5.6.3). */
+  ofOriginRoot(rootRunId: string): string[];
+}
+
+export function taskReads(db: Db): TaskReads {
+  const by = (where: string) =>
+    db.conn.prepare(`select ${TASK_COLUMNS} from tasks t where ${where}`);
+  const byNumber = by('t.key_n = ?');
+  const imported = by('t.source = ? and t.external_ref = ?');
+  const ofRoot = db.conn.prepare('select id from tasks where origin_root_run_id = ?').pluck();
+  return {
+    find: (id) => findTask(db, id),
+    byNumber: (n) => byNumber.get(n) as TaskRow | undefined,
+    imported: (source, ref) => imported.get(source, ref) as TaskRow | undefined,
+    ofOriginRoot: (id) => ofRoot.all(id) as string[],
+  };
 }
 
 export const keyOf = (n: number): string => `KODA-${n.toString()}`;
@@ -117,6 +149,9 @@ export function toTasks(ctx: BoardCtx, rows: readonly TaskRow[], detail: boolean
     links: links(row.id).map(({ id, kind, label, href }) => ({ id, kind, label, href })),
     events: [] as TaskEvent[],
     source: row.source,
+    ...(row.external_key === null || row.external_url === null
+      ? {}
+      : { external: { key: row.external_key, url: row.external_url, sync: 'synced' as const } }),
     ...(row.repo_id === null ? {} : { repoId: row.repo_id as NonNullable<Task['repoId']> }),
     ...facets?.get(row.id),
     version: row.version,

@@ -2592,6 +2592,8 @@ separately in the M3 exit gate.
 | ----- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
 | R4220 | The conversation of a task | Create it as a `dm` with `task_id`, and never answer it when somebody asks for the DM of the agent. Both are `dm` rows of the same agent, so `openDm`, reminders and routine deliveries could have written into a task.                                               | L06 §5.10, L17 §5.3          |
 | R4221 | Number of a wait           | Count `waitSeq` from the log of the run, from 1, and write it in `run.waiting` and `run.resumed`. It was in the contract but nobody wrote it, so the second question of a run had the key of the first and neither moved the task nor showed a new form in the inbox. | L06 §3.4, L17 §4.1, L25 §3.1 |
+| R4222 | Way back from needs-you | The `task-rules` consumer also reads `run.resumed` and `run.cancelled` and returns the task before it fires a rule for the same event. It does so only when the newest move of the task is the `agent-question` of that run, so a task a person put there stays. A `resume` older than the wait moves nothing. | L17 §5.4 |
+| R4223 | Writes to a task from another module | `TaskBoard.writes` (`create`, `edit`, `log`) joins the caller's transaction and takes the writer. Nothing outside `core/work/board` writes or reads `tasks` with SQL. Labels of a tracker replace only the labels the tracker put there. | L17 §5.10, §5.13 |
 
 ## How to apply
 

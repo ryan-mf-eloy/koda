@@ -1,12 +1,11 @@
 import * as z from 'zod';
 import type { TaskActor, TaskEvent } from '@koda/contracts/entities/tasks';
 import { TASK_LIMITS } from '@koda/contracts/entities/tasks';
-import type { WorkflowTrigger } from '@koda/contracts/entities/workflow';
 import type { Db, WriteTx } from '../../db';
 import { toIso } from '../../kernel';
 import type { BoardCtx } from './context';
 import { decodeCursor, encodeCursor, fitting } from './cursor';
-import type { Writer } from './ports';
+import type { MoveVia, Writer } from './ports';
 
 /** How long a move that a rule made can be taken back (L17 §5.7). */
 export const UNDO_MS = 10 * 60_000;
@@ -34,7 +33,9 @@ export interface NewEvent {
   mentions?: readonly string[];
   fromStateId?: string;
   /** The rule that made the move, with the key that keeps it from moving twice. */
-  via?: { trigger: WorkflowTrigger; dedupKey: string; seq: number };
+  via?: { trigger: MoveVia; dedupKey: string; seq: number };
+  /** Somebody outside Koda wrote it. The writer is then only who stored it (§5.10.3). */
+  external?: { author: string; id: string; at: number };
 }
 
 export function writeEvent(
@@ -45,19 +46,22 @@ export function writeEvent(
   event: NewEvent,
 ): EventRow {
   const { actor } = writer;
+  const { external } = event;
   const id = ctx.ids.next('tev');
   tx.conn
     .prepare(
-      `insert into task_events (id, task_id, at, actor_kind, actor_agent_id, code, text, mentions,
-         via, dedup_key, cause_event_seq, from_state_id)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `insert into task_events (id, task_id, at, actor_kind, actor_agent_id, external_author,
+         external_id, code, text, mentions, via, dedup_key, cause_event_seq, from_state_id)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       id,
       taskId,
-      ctx.clock.now(),
-      actor.kind,
-      actor.kind === 'agent' ? actor.agentId : null,
+      external?.at ?? ctx.clock.now(),
+      external ? 'external' : actor.kind,
+      !external && actor.kind === 'agent' ? actor.agentId : null,
+      external?.author ?? null,
+      external?.id ?? null,
       event.code,
       event.text ?? null,
       JSON.stringify(event.mentions ?? []),

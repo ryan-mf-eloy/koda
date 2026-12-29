@@ -4,7 +4,7 @@ import { applyChange } from './change';
 import { systemWriter, type BoardCtx } from './context';
 import { storedLinks } from './links';
 import type { TriggerLinks, Writer } from './ports';
-import { requireTask } from './rows';
+import { requireTask, type TaskRow } from './rows';
 import { requireState } from './states';
 
 /** The stored events that can move a task (L17 §4.1). */
@@ -23,7 +23,17 @@ export const RULE_EVENTS = [
   'pr.closed',
 ] as const;
 
+/** These end a wait of the run, which may bring the task back (§5.4). */
+const WAIT_ENDS = ['run.resumed', 'run.completed', 'run.failed', 'run.cancelled'] as const;
+
 type RuleEvent = StoredEvent<(typeof RULE_EVENTS)[number]>;
+type WaitEnd = StoredEvent<(typeof WAIT_ENDS)[number]>;
+
+const EVENTS = [...new Set([...RULE_EVENTS, ...WAIT_ENDS])];
+const endsWait = (event: StoredEvent): event is WaitEnd =>
+  WAIT_ENDS.some((name) => name === event.name);
+const firesRule = (event: StoredEvent): event is RuleEvent =>
+  RULE_EVENTS.some((name) => name === event.name);
 
 export interface Firing {
   taskId: string;
@@ -108,6 +118,45 @@ export function firingsOf(event: RuleEvent, links: TriggerLinks): Firing[] {
   }
 }
 
+/** The author of a move of a rule: the assignee, whose work caused it, else Koda. */
+const ruleWriter = (task: TaskRow): Writer =>
+  systemWriter(
+    task.assignee_agent_id === null
+      ? undefined
+      : { kind: 'agent', agentId: task.assignee_agent_id as `agt_${string}` },
+  );
+
+/**
+ * Takes a task out of needs-you when the wait that put it there is over (§5.4). A task that is
+ * there for another reason, or that somebody moved since, stays where it is.
+ */
+export function endWait(ctx: BoardCtx, tx: WriteTx, taskId: string, event: WaitEnd): boolean {
+  const task = requireTask(tx, taskId);
+  if (task.status !== 'needs-you' || task.pre_wait_state_id === null) return false;
+  const { runId, waitSeq = 0 } = event.payload;
+  const cause = tx.conn
+    .prepare(
+      `select via, dedup_key as key from task_events
+        where task_id = ? and from_state_id is not null and undone_at is null
+        order by at desc, rowid desc limit 1`,
+    )
+    .get(taskId) as { via: string | null; key: string | null } | undefined;
+  const wait = `wait:${runId}:`;
+  if (cause?.via !== 'agent-question' || !cause.key?.startsWith(wait)) return false;
+  // An old event read again ends no later wait.
+  if (event.name === 'run.resumed' && waitSeq < Number(cause.key.slice(wait.length))) return false;
+  const dedupKey =
+    event.name === 'run.resumed' ? `resume:${runId}:${waitSeq.toString()}` : `end:${runId}`;
+  const move = {
+    state: requireState(tx, task.pre_wait_state_id),
+    cause: 'rule' as const,
+    code: '::resumed',
+    via: { trigger: 'agent-question' as const, dedupKey, seq: event.seq },
+  };
+  applyChange(ctx, tx, task, { move }, ruleWriter(task));
+  return true;
+}
+
 /** Moves the task as the rule says, or does nothing (§4.2). It fires no rule and starts no run. */
 export function fireRule(ctx: BoardCtx, tx: WriteTx, firing: Firing, seq: number): boolean {
   const { taskId, trigger, dedupKey } = firing;
@@ -122,16 +171,12 @@ export function fireRule(ctx: BoardCtx, tx: WriteTx, firing: Firing, seq: number
     .prepare('select 1 from task_events where task_id = ? and via = ? and dedup_key = ?')
     .get(taskId, trigger, dedupKey);
   if (done) return false;
-  const actor: Writer['actor'] =
-    task.assignee_agent_id === null
-      ? { kind: 'system' }
-      : { kind: 'agent', agentId: task.assignee_agent_id as `agt_${string}` };
   const move = {
     state: requireState(tx, stateId),
     cause: 'rule' as const,
     via: { trigger, dedupKey, seq },
   };
-  applyChange(ctx, tx, task, { move }, systemWriter(actor));
+  applyChange(ctx, tx, task, { move }, ruleWriter(task));
   return true;
 }
 
@@ -143,8 +188,12 @@ export function consumeRules(ctx: BoardCtx, events: WorkEvents): void {
   const links = ctx.links ?? storedLinks(ctx.db);
   events.consume({
     name: 'task-rules',
-    events: RULE_EVENTS,
+    events: EVENTS,
     handle(event, tx) {
+      // The return comes first: a run that failed while it waited may move the task there again.
+      if (endsWait(event))
+        for (const taskId of links.ofRun(event.payload.runId)) endWait(ctx, tx, taskId, event);
+      if (!firesRule(event)) return;
       for (const firing of firingsOf(event, links)) fireRule(ctx, tx, firing, event.seq);
     },
   });
