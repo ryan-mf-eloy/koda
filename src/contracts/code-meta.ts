@@ -43,7 +43,10 @@ const close = defineAccessFor<{ id: string }, { id: string; state: string } | un
 type Paths = `code.${keyof typeof codeContract}` | `runtimes.${keyof typeof runtimesContract}`;
 export const codeMeta = {
   'code.listHosts': { ...query, topics: () => ['hosts'] },
-  'code.listRepos': { ...query, topics: () => ['repos', 'worktrees', 'git-profiles'] },
+  'code.listRepos': {
+    ...query,
+    topics: () => ['repos', 'worktrees', 'git-profiles', 'integrations'],
+  },
   'code.getRepo': { ...repo, sensitive: true, accessFor: reviewPreview },
   'code.sourceControl': tree,
   'code.diff': tree,
