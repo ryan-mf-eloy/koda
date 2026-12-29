@@ -41,12 +41,18 @@ export interface PreparedCall {
   timeoutMs: number;
 }
 
+/** What the grants and the taint say now is no part of what the call is. */
+function boundFacts(facts: NativeOperation['facts']) {
+  const { computer: _live, ...rest } = facts;
+  return rest;
+}
+
 function bindFacts(operation: NativeOperation, classes: ToolClass[]): NativeOperation {
   const binding = sha256(
     canonicalJson([
       operation.binding,
       classes,
-      operation.facts,
+      boundFacts(operation.facts),
       operation.target,
       operation.accountId ?? null,
       operation.processSet ?? false,

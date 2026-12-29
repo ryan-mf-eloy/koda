@@ -131,6 +131,7 @@ function retryNative(ctx: ApprovalsContext, row: ApprovalRow, facts: RunFacts, t
         classes: z.array(ToolClassSchema).parse(JSON.parse(row.classes)),
         target: row.target,
         alwaysOffered: false,
+        sessionOffered: decision.sessionOffered === true,
         messageId: row.message_id,
       },
       tx,

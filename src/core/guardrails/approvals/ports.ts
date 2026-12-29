@@ -31,6 +31,8 @@ export interface ApprovalRequest extends RaiseApprovalInput {
   target?: string | null;
   alwaysOffered?: boolean;
   proposedRule?: RuleFields | null;
+  /** "Allow for this session" is a possible answer. Only an attended `tool` approval has it. */
+  sessionOffered?: boolean;
   messageId?: string | null;
   /** `outcome_unknown`: `run_again` is offered only for `executor = koda` on a live run. */
   runAgain?: boolean;

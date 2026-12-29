@@ -13,6 +13,8 @@ export interface ApprovalRequest {
   stepId: NonNullable<Approval['stepId']>;
   toolName: string;
   target: string | null;
+  /** "Allow for this session" is a possible answer (L23 §5.5). */
+  sessionOffered?: boolean;
 }
 
 /**
@@ -111,7 +113,12 @@ export class MockApprovals {
           external: false,
           global: false,
         },
-        options: always ? ['allow-once', 'always-allow', 'deny'] : ['allow-once', 'deny'],
+        options: [
+          'allow-once',
+          ...(request.sessionOffered ? ['allow-session' as const] : []),
+          ...(always ? ['always-allow' as const] : []),
+          'deny',
+        ],
         alwaysOffered: always,
         proposedRule: request.decision.proposedRule ?? null,
       },

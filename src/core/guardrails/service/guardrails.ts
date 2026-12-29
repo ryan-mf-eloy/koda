@@ -176,6 +176,7 @@ export function createGuardrailsService(deps: GuardrailsServiceDeps): Guardrails
             : null,
         alwaysOffered: e.alwaysOffered,
         proposedRule: e.proposedRule,
+        ...(e.sessionOffered ? { sessionOffered: true } : {}),
       };
     },
 

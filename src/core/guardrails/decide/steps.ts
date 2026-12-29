@@ -23,6 +23,12 @@ const BULK = 50;
 /** Ask reasons whose "Always allow" is offered (§5.2 last column). */
 const OFFERED: ReadonlySet<ReasonCode> = new Set(['sensitive_file', 'new_recipient']);
 
+/** The only reason that a grant for a site answers, for an address that the session has not seen. */
+const NEW_ADDRESS: ReasonCode = 'tainted_new_url';
+/** An action of a page or a screen. No rule and no first use of the tool decides it (L23 §5.5). */
+const isAction = (call: CallFacts, classes: readonly ToolClass[]) =>
+  call.computer !== undefined && classes.includes('computer');
+
 const has = (classes: readonly ToolClass[], cls: ToolClass) => classes.includes(cls);
 const outsideReadNetwork = (classes: readonly ToolClass[]) =>
   classes.some((c) => c !== 'read' && c !== 'network');
@@ -45,6 +51,7 @@ function result(
     ruleId: null,
     alwaysOffered: false,
     proposedRule: null,
+    sessionOffered: false,
     classes: a.classes,
     targets: a.paths.map((p) => p.path),
     ...extra,
@@ -68,6 +75,7 @@ function denyStep(call: CallFacts, a: Analysis, ctx: PolicyContext): ReasonCode 
   for (const cls of FLAGGED) {
     if (!has(classes, cls) || ctx.flags[cls]) continue;
     if (cls === 'delete' && call.persistence !== null) continue;
+    if (isAction(call, classes)) continue; // It asks: the class is a guess from words (L23 §5.5).
     return `flag_${cls}`; // 6
   }
   if (ctx.grant?.access === 'read' && outsideReadNetwork(classes)) return 'grant_read_only'; // 7
@@ -110,6 +118,9 @@ function askSteps(
   if (call.toolName === 'postgres__execute' && has(classes, 'delete'))
     reasons.push('sql_write_review');
   if (has(classes, 'spend')) reasons.push('spend'); // 13
+  if (isAction(call, classes))
+    for (const cls of FLAGGED)
+      if (has(classes, cls) && !ctx.flags[cls]) reasons.push(`flag_${cls}`);
   if (tainted && !marked && sensitiveClass(classes)) {
     const onlyComputer =
       classes.filter((c) => SENSITIVE.has(c)).every((c) => c === 'computer') &&
@@ -139,6 +150,7 @@ function askSteps(
     const acknowledged = sandboxApplies(call, ctx) || ctx.sandbox.acknowledged !== false;
     const exempt =
       acknowledged &&
+      !isAction(call, classes) &&
       !has(classes, 'spend') &&
       !opaque &&
       matchingAllowRule(call, a, ctx, true) !== null;
@@ -190,15 +202,28 @@ export function evaluate(
   const marked = call.preauthorisedSend && has(a.classes, 'send');
   const denied = denyStep(call, a, ctx);
   if (denied) return result('deny', [denied], a);
-  const { reasons, ruleId } = askSteps(call, a, ctx, marked);
+  const { reasons: found, ruleId } = askSteps(call, a, ctx, marked);
+  const granted = call.computer?.granted === true && !call.computer.askAlways && !ctx.unattended;
+  const reasons = granted ? found.filter((reason) => reason !== NEW_ADDRESS) : found;
+  const sessionOffered =
+    call.computer?.grantOffered === true && !call.computer.askAlways && !ctx.unattended;
   if (reasons.length > 0) {
     const offered = reasons.every((r) => OFFERED.has(r))
       ? offer(call, a, ctx, reasons, options.agentId, options.dynamicClasses)
       : { alwaysOffered: false, proposedRule: null };
-    return result('ask', reasons, a, { ruleId, ...offered });
+    return result('ask', reasons, a, {
+      ruleId,
+      ...offered,
+      sessionOffered: sessionOffered && reasons.every((reason) => reason === NEW_ADDRESS),
+    });
   }
   // Facts rebuilt from redacted or truncated args never allow without an answer (round 2 N1).
   if (call.inexact) return result('ask', [`mode_${ctx.mode}`], a);
+  if (isAction(call, a.classes)) {
+    if (granted) return result('allow', ['session_grant'], a);
+    if (call.computer?.askAlways) return result('ask', ['computer_action'], a);
+    return result('ask', ['first_use'], a, { sessionOffered });
+  }
   if (marked) return result('allow', ['preauthorised_send'], a); // 10a → 27
   const allowRule = matchingAllowRule(call, a, ctx);
   if (allowRule) return result('allow', ['rule_allow'], a, { ruleId: allowRule.id }); // 25

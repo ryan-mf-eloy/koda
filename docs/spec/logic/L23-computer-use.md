@@ -461,11 +461,20 @@ tainted by another source before a desktop session starts opens it only with
 `send`/`spend`/`publish`/`delete`), `credential`, `upload` and `system` are unaffected by the
 exception: they ask every time.
 
+Allow for this session is an answer of its own (`allow-session`, L09 §5.8). Only the person at this
+computer gives it: a phone, a chat and an unattended run have Allow once and Deny. It ends with the
+session, whatever ends that (done, stop, kill switch, crash, another run that takes over), and no
+rule or first use is saved. A plan mode, the kill switch, a user `ask` rule and the audience of the
+agent win over it. For `navigate` it answers one question only, the new address of a tainted run
+(L09 step 23).
+
 Escalation: before a `pointer` or `keyboard` action the target's accessible name and role (browser)
 are matched against a word list per locale (en, pt-BR: _buy, pay, order, purchase, checkout,
 send, submit, post, publish, delete, remove, comprar, pagar, enviar, publicar, excluir, apagar…_).
 A match adds `spend`, `send`, `publish` or `delete` to the action and L09 evaluates it with the
-agent's flags (`canSpendMoney`, `canSendMessages`, `canPublish`, `canDeleteFiles`). This is a
+agent's flags (`canSpendMoney`, `canSendMessages`, `canPublish`, `canDeleteFiles`). With the flag on
+or off the action asks each time. An off flag shows on the card and does not deny, as it does for
+other tools: a word is no proof of what the button does (R4584). This is a
 best-effort filter, shown in the UI as such; it is not a security boundary. On desktop there is no
 reliable accessible name, so `pointer` and `keyboard` keep their first-use approval and the agent's
 flags are shown in the start approval.

@@ -131,6 +131,10 @@ describe.skipIf(!REAL_CORE_LEG)(
       const { outputDir } = (await client.agents.get({ id: agentId })).storage;
       const file = join(realpathSync(outputDir), 's1.md');
       expect(existsSync(file)).toBe(false);
+      // A file is no page and no screen: nothing offers it for the session (L23 §5.5).
+      await expect(
+        client.approvals.answer({ approvalId: approval.id, answer: 'allow-session' }),
+      ).rejects.toMatchObject({ code: 'approval.invalid_answer' });
       await client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
       await expect.poll(() => stateOf(client, runId), POLL).toBe('completed');
       const messages = (await client.messages.list({ conversationId })).items;

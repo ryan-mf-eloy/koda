@@ -400,7 +400,8 @@ turn. Only a scripted model turn records model usage.
   the denial. Neither action is available under the kill switch. Stopping a run, answering
   or disposing the simulated Core cancels its timers.
   `always-allow` saves an offered path rule when the vault is unlocked. A refused rule write
-  leaves the request pending so the user can still allow the call once. The rule list,
+  leaves the request pending so the user can still allow the call once. `allow-session` is taken only
+  where the request offers it, as in the Core (L23 §5.5). The rule list,
   per-agent budgets, limits, egress hosts and sandbox acknowledgements live in memory. Scripted
   decisions feed the guardrail audit. A `literal_path` preview identifies the exact file or
   directory and access. Only a directory grant includes descendants. Wildcard characters in

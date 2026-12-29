@@ -25,7 +25,7 @@ const ALLOW_DENY: readonly ApprovalAnswer[] = ['allow-once', 'deny'];
 export const KIND_SPECS: Readonly<Record<ApprovalKind, KindSpec>> = {
   tool: {
     blocking: true,
-    options: ['allow-once', 'always-allow', 'deny'],
+    options: ['allow-once', 'allow-session', 'always-allow', 'deny'],
     answerableBy: 'any',
     expiry: 'attended',
     continuable: true,
@@ -128,10 +128,16 @@ export function canReplay(
  */
 export function optionsFor(
   input: ApprovalRequest,
-  flags: { alwaysOffered: boolean; calls: Pick<ApprovalCalls, 'info'>; status: string | undefined },
+  flags: {
+    alwaysOffered: boolean;
+    sessionOffered: boolean;
+    calls: Pick<ApprovalCalls, 'info'>;
+    status: string | undefined;
+  },
 ): ApprovalAnswer[] {
   return KIND_SPECS[input.kind].options.filter((option) => {
     if (option === 'always-allow') return flags.alwaysOffered;
+    if (option === 'allow-session') return flags.sessionOffered;
     if (option === 'run_again') {
       return input.runAgain !== false && canReplay(flags.calls, input.stepId, flags.status);
     }

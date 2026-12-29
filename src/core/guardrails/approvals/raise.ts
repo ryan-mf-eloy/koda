@@ -40,9 +40,18 @@ export function raiseApproval(
   const requested = new Set(input.options);
   const wantsAlways = input.alwaysOffered ?? requested.has('always-allow');
   const alwaysOffered = wantsAlways && alwaysAllowed(input.kind, unattended);
-  const all = optionsFor(input, { alwaysOffered, calls: ctx.calls, status: facts?.status });
+  // Only the caller knows that a grant is possible, so it is never offered by default (L23 §5.5).
+  const sessionOffered = input.sessionOffered === true && !unattended;
+  const all = optionsFor(input, {
+    alwaysOffered,
+    sessionOffered,
+    calls: ctx.calls,
+    status: facts?.status,
+  });
   // The caller may narrow the kind's options (never widen them); an empty result keeps the kind's.
-  const narrowed = all.filter((o) => requested.has(o) || o === 'always-allow');
+  const narrowed = all.filter(
+    (o) => requested.has(o) || o === 'always-allow' || o === 'allow-session',
+  );
   const options = requested.size > 0 && narrowed.length > 0 ? narrowed : all;
   const answerableBy = input.answerableBy ?? spec.answerableBy;
   const id = ctx.ids.next('apr');
