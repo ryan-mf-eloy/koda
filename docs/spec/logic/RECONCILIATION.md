@@ -2905,6 +2905,12 @@ separately in the M3 exit gate.
 | R4659 | Terminals of a Windows host                   | The output of `attach` is what the program writes and nothing else. Its input is made of frames, because a size has to travel with the keys. A reader that takes no bytes for 5 s is let go, so it cannot stop the program. Not verified on Windows until the CI job runs: ConPTY and links. Wine gives a program of a new console no standard streams and does not change its size.                                                                                                                                                                                                         |
 | R4663 | Removal from a host                           | `HostInstaller.removeNamespace` deletes the folder of the namespace. That folder is made by the first step of an install and is the claim on what desktops share. Helpers and runtimes stay while another namespace is there, because nothing says which one uses them. With the last namespace everything of Koda goes, and a file that is not ours stays with `~/.koda`. A Core that runs is refused.                                                                                                                                                                                      | L24b §5.23 |
 
+### M10: the workspace of a host (B2)
+
+| R     | Decides                             | Decision                                                                                                                                                                                                                                           |
+| ----- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R4680 | A glob and `.gitignore` in a search | ripgrep lets `--glob` win over `.gitignore`, so a search by name, or with `glob`, showed what the project ignores. Koda gives ripgrep a file type made from a plain name and checks the path itself. This changes the search on this computer too. |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -178,7 +178,25 @@ describe('LocalWorkspace helpers', () => {
     });
     expect(parseRgLine(opts, line)).toEqual({ path: 'src/a.ts', line: 3, text: 'x -rf' });
     expect(parseRgLine(opts, '{"type":"begin","data":{}}')).toBeNull();
-    expect(parseRgLine({ ...opts, mode: 'names' }, '/w/b.md')).toEqual({ path: 'b.md' });
+    const names = { ...opts, mode: 'names', pattern: '*.MD' } as const;
+    expect(parseRgLine(names, '/w/b.md')).toEqual({ path: 'b.md' });
+    expect(parseRgLine({ ...names, caseSensitive: true }, '/w/b.md')).toBeNull();
+  });
+
+  it('R4680: never gives ripgrep a glob, which would bring back what .gitignore names', () => {
+    const base = { root: '/w', caseSensitive: false, contextLines: 0, maxResults: 5 };
+    const names = rgArgs({ ...base, pattern: '*.ts', mode: 'names' });
+    expect(names.join(' ')).not.toMatch(/glob/);
+    expect(names).toContain('koda:*.[tT][sS]');
+    const content = { ...base, pattern: 'x', mode: 'content', glob: 'src/**/*.ts' } as const;
+    expect(rgArgs(content).join(' ')).not.toMatch(/glob|type/);
+    const hit = (path: string) =>
+      JSON.stringify({
+        type: 'match',
+        data: { path: { text: path }, line_number: 1, lines: { text: 'x' } },
+      });
+    expect(parseRgLine(content, hit('/w/src/deep/a.ts'))?.path).toBe('src/deep/a.ts');
+    expect(parseRgLine(content, hit('/w/test/a.ts'))).toBeNull();
   });
 
   it('search runs ripgrep through the spawner when it has one', async () => {
@@ -245,7 +263,7 @@ describe('LocalWorkspace helpers', () => {
         const matches = [];
         for await (const match of ws.search({
           root: f.root,
-          pattern: 'hit',
+          pattern: mode === 'names' ? '*' : 'hit',
           mode,
           caseSensitive: true,
           contextLines: 0,

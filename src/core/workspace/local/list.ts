@@ -8,7 +8,7 @@ import { toStat, withDir, type FsEnv } from './verified';
 
 /** `listDir` (L08 §5.7, L09 §5.9 step 6): `lstat` only, never follows a link. */
 
-const WALK_CAP = 10_000;
+export const WALK_CAP = 10_000;
 
 export interface ListOpts {
   depth: number;
@@ -97,10 +97,19 @@ export async function listDirVerified(env: FsEnv, path: string, opts: ListOpts):
         ? { visible: (name: string, stat: Stats) => visible(env, join(dir.real, name), stat) }
         : {}),
     });
-    const offset = opts.cursor ? Math.max(0, Number.parseInt(opts.cursor, 10) || 0) : 0;
-    const items = entries.slice(offset, offset + opts.limit);
-    const end = offset + items.length;
-    const more = end < entries.length;
-    return { items, nextCursor: more ? String(end) : null, truncated: more || capped };
+    return pageOf(entries, capped, opts);
   });
+}
+
+/** The cursor is the number of entries that were given before. */
+export function pageOf(
+  entries: readonly DirEntry[],
+  capped: boolean,
+  opts: Pick<ListOpts, 'cursor' | 'limit'>,
+): DirPage {
+  const offset = opts.cursor ? Math.max(0, Number.parseInt(opts.cursor, 10) || 0) : 0;
+  const items = entries.slice(offset, offset + opts.limit);
+  const end = offset + items.length;
+  const more = end < entries.length;
+  return { items, nextCursor: more ? String(end) : null, truncated: more || capped };
 }

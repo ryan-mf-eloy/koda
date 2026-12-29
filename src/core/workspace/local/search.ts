@@ -14,8 +14,8 @@ import type { FsEnv } from './verified';
  * relative `/`-separated paths, 1-based lines, context lines as their own entries.
  */
 
-const FALLBACK_WALK_CAP = 100_000;
-const FALLBACK_FILE_MAX = 2 * 1024 * 1024;
+export const FALLBACK_WALK_CAP = 100_000;
+export const FALLBACK_FILE_MAX = 2 * 1024 * 1024;
 
 const RgText = z.object({ text: z.string() }).partial();
 const RgLine = z.object({
@@ -32,14 +32,22 @@ function toRel(root: string, path: string): string {
   return rel.split(sep).join('/');
 }
 
+/**
+ * Lets ripgrep leave out files early. A `--glob` would bring back what `.gitignore` names (R4680),
+ * so a plain name goes in as a file type and every result is compared again here.
+ */
+function narrow(glob: string | undefined, caseSensitive: boolean): string[] {
+  if (glob === undefined || !/^[\w.*?-]+$/.test(glob)) return [];
+  const either = (letter: string) => `[${letter.toLowerCase()}${letter.toUpperCase()}]`;
+  const type = caseSensitive ? glob : glob.replace(/[a-z]/gi, either);
+  return ['--type-add', `koda:${type}`, '--type', 'koda'];
+}
+
 export function rgArgs(opts: SearchOpts, reviewed = false): string[] {
   const args = ['--no-config', '--no-messages'];
   if (reviewed) args.push('--no-ignore');
-  if (opts.mode === 'names') {
-    args.push('--files', opts.caseSensitive ? '--glob' : '--iglob', opts.pattern);
-    if (opts.glob) args.push('--glob', opts.glob);
-    return [...args, '--', opts.root];
-  }
+  if (opts.mode === 'names')
+    return [...args, '--files', ...narrow(opts.pattern, opts.caseSensitive), '--', opts.root];
   args.push(
     '--json',
     '--max-columns',
@@ -47,12 +55,21 @@ export function rgArgs(opts: SearchOpts, reviewed = false): string[] {
     opts.caseSensitive ? '--case-sensitive' : '--ignore-case',
   );
   if (opts.contextLines > 0) args.push('--context', String(opts.contextLines));
-  if (opts.glob) args.push('--glob', opts.glob);
+  args.push(...narrow(opts.glob, true));
   return [...args, '-e', opts.pattern, '--', opts.root];
 }
 
-/** Parses one line of ripgrep output into a match (or nothing for begin/end/summary lines). */
+/** One line of ripgrep output as a match. Null for a file that the search did not ask for. */
 export function parseRgLine(opts: SearchOpts, line: string): SearchMatch | null {
+  const match = readRgLine(opts, line);
+  if (!match || (opts.glob && !globMatch(match.path, opts.glob, true))) return null;
+  if (opts.mode === 'names' && !globMatch(match.path, opts.pattern, opts.caseSensitive))
+    return null;
+  return match;
+}
+
+/** Nothing for the lines that begin, end or sum up. */
+function readRgLine(opts: SearchOpts, line: string): SearchMatch | null {
   if (line.trim() === '') return null;
   if (opts.mode === 'names') return { path: toRel(opts.root, line.trim()) };
   let json: unknown;
@@ -114,7 +131,8 @@ export async function* rgSearch(
   }
 }
 
-function compile(opts: SearchOpts): RegExp {
+/** The pattern of a content search. What JavaScript cannot read is the caller's mistake. */
+export function compile(opts: SearchOpts): RegExp {
   try {
     return new RegExp(opts.pattern, opts.caseSensitive ? 'u' : 'iu');
   } catch {
@@ -122,7 +140,7 @@ function compile(opts: SearchOpts): RegExp {
   }
 }
 
-function globMatch(path: string, glob: string, caseSensitive: boolean): boolean {
+export function globMatch(path: string, glob: string, caseSensitive: boolean): boolean {
   if (caseSensitive) return matchesGlob(path, glob) || matchesGlob(path, `**/${glob}`);
   const p = path.toLowerCase();
   const g = glob.toLowerCase();
@@ -174,7 +192,17 @@ async function* contentMatches(
   const bytes = await readFileVerified(env, file)
     .then((file) => Buffer.from(file.bytes))
     .catch(() => null);
-  if (!bytes || bytes.subarray(0, 8000).includes(0)) return;
+  if (bytes) yield* linesOf(bytes, name, regex, contextLines);
+}
+
+/** The matching lines of one text file and the lines around them. */
+export function* linesOf(
+  bytes: Buffer,
+  name: string,
+  regex: RegExp,
+  contextLines: number,
+): Iterable<{ match: SearchMatch; primary: boolean }> {
+  if (bytes.subarray(0, 8000).includes(0)) return;
   const lines = bytes.toString('utf8').split(/\r?\n/);
   const emitted = new Set<number>();
   for (let i = 0; i < lines.length; i += 1) {

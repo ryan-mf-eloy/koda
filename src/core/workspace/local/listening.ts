@@ -11,7 +11,7 @@ import type { ListeningSocket, OwnedListener } from '../ports';
 
 const LISTEN = '0A';
 
-interface Listener {
+export interface Listener {
   inode: string;
   port: number;
   address: string;
@@ -61,6 +61,14 @@ async function withDescendants(procRoot: string, pids: readonly number[]): Promi
     const ppid = Number.parseInt(after?.[1] ?? '', 10);
     if (Number.isFinite(ppid)) parent.set(Number(name), ppid);
   }
+  return descendants(parent, pids);
+}
+
+/** `pids` and everything below them. `parent` gives the parent of each process. */
+export function descendants(
+  parent: ReadonlyMap<number, number>,
+  pids: readonly number[],
+): Set<number> {
   const set = new Set(pids);
   let grew = true;
   while (grew) {
