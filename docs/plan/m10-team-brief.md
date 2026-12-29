@@ -1,6 +1,6 @@
 # M10 team brief
 
-Read the [work breakdown](m10-work-breakdown.md), decisions R4458 to R4486, then the sections that
+Read the [work breakdown](m10-work-breakdown.md), decisions R4458 to R4491, then the sections that
 §4.1 of the breakdown names for you in [L24](../spec/logic/L24-remote-access.md) or
 [L24b](../spec/logic/L24b-remote-hosts-ssh.md). The work of one wave starts from the same commit,
 after the freeze of contract 0.11.0, the five migrations, the ports of §3.4 and the test means of
