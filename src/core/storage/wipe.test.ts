@@ -32,7 +32,7 @@ const participants = (): WipeParticipants => ({
   removeVendorHooks: () => {
     calls.push('removeVendorHooks');
     return Promise.resolve([
-      { step: 'revoke', target: 'hook:github', ok: false, errorKey: 'wipe.remove_by_hand' },
+      { step: 'revoke', target: 'hook:github', ok: false, errorKey: 'storage.wipe.hook_left' },
     ]);
   },
   mcpRevokeAll: () => {
@@ -48,7 +48,7 @@ const participants = (): WipeParticipants => ({
         target: 'acc_2',
         ok: false,
         integrationId: 'github',
-        errorKey: 'wipe.remove_by_hand',
+        errorKey: 'storage.wipe.hook_left',
         revokeUrl: 'https://github.com/settings/tokens',
       },
     ]);
@@ -155,7 +155,7 @@ describe('storage.wipe (L02 §5.11)', () => {
       step: 'revoke',
       target: 'hook:github',
       ok: false,
-      errorKey: 'wipe.remove_by_hand',
+      errorKey: 'storage.wipe.hook_left',
     });
     const left = readdirSync(data.path).filter((n) => !/^koda\.(db|lock)/.test(n));
     expect(left.sort()).toEqual(['koda.replace.json', 'logs']);
@@ -186,7 +186,7 @@ describe('storage.wipe (L02 §5.11)', () => {
       target: 'acc_2',
       ok: false,
       integrationId: 'github',
-      errorKey: 'wipe.remove_by_hand',
+      errorKey: 'storage.wipe.hook_left',
       revokeUrl: 'https://github.com/settings/tokens',
     });
   });

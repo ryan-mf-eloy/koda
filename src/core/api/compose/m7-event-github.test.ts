@@ -97,7 +97,7 @@ it('L18 AC 80: a wipe removes the webhooks at the vendor before it gives up the 
   expect(hooks.map(({ ok }) => ok).sort()).toEqual([false, true, true]);
   expect(hooks.find(({ ok }) => !ok)).toMatchObject({
     integrationId: 'github',
-    errorKey: 'wipe.remove_by_hand',
+    errorKey: 'storage.wipe.hook_left',
   });
   // GitHub answers 401 without the token, so the account was still there when they went.
   expect(results.some(({ step }) => step === 'integrations')).toBe(true);
@@ -117,7 +117,7 @@ it('L18 AC 80: a vendor that does not answer is written down and does not stop t
   await wiped;
   expect(results?.find(({ step }) => step === 'revoke')).toMatchObject({
     ok: false,
-    errorKey: 'wipe.remove_by_hand',
+    errorKey: 'storage.wipe.hook_left',
   });
   expect(results?.some(({ step }) => step === 'integrations')).toBe(true);
 });

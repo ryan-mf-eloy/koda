@@ -291,7 +291,8 @@
     },
     "integrity_failed": "Koda found a problem in its database. Restore a backup to fix it.",
     "wipe": {
-      "interrupted": "The last reset was interrupted. Koda finished deleting the data when it started."
+      "interrupted": "The last reset was interrupted. Koda finished deleting the data when it started.",
+      "hook_left": "Remove this webhook on the service itself. Koda could not confirm that it is gone."
     }
   },
   "vault": {
@@ -417,6 +418,10 @@
     "rule_pending": "Confirm the rule for {{agent}} that a device asked for",
     "run_finished": "{{agent}} finished",
     "detached_worker_finished": "A background worker of {{agent}} finished",
+    "automation_failed": "{{automation}} failed",
+    "automation_paused": "{{automation}} is paused until you check it",
+    "automation_result": "{{automation}} finished",
+    "listener_failed": "Koda could not open its port for webhooks. Choose another port in Settings",
     "events_failing": "Koda cannot receive events of {{resource}} from {{integration}}",
     "subscription_failing": "The event subscription of {{resource}} on {{integration}} is failing",
     "action": {

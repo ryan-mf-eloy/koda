@@ -291,7 +291,8 @@
     },
     "integrity_failed": "O Koda encontrou um problema no banco de dados. Restaure um backup para corrigir.",
     "wipe": {
-      "interrupted": "A última redefinição foi interrompida. O Koda terminou de apagar os dados ao iniciar."
+      "interrupted": "A última redefinição foi interrompida. O Koda terminou de apagar os dados ao iniciar.",
+      "hook_left": "Remova este webhook no próprio serviço. O Koda não conseguiu confirmar a remoção."
     }
   },
   "vault": {
@@ -417,6 +418,10 @@
     "rule_pending": "Confirme a regra para {{agent}} que um dispositivo pediu",
     "run_finished": "{{agent}} terminou",
     "detached_worker_finished": "Um worker em segundo plano de {{agent}} terminou",
+    "automation_failed": "{{automation}} falhou",
+    "automation_paused": "{{automation}} está em pausa até você conferir",
+    "automation_result": "{{automation}} terminou",
+    "listener_failed": "O Koda não conseguiu abrir a porta dos webhooks. Escolha outra porta nas Configurações",
     "events_failing": "O Koda não consegue receber eventos de {{resource}} de {{integration}}",
     "subscription_failing": "A assinatura de eventos de {{resource}} em {{integration}} está falhando",
     "action": {

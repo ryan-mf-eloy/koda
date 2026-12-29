@@ -146,7 +146,7 @@ export function createHooksAtVendor(
           const gone = row.registration === 'koda' && (await remove(row, WIPE_MS));
           return gone
             ? { ...about, ok: true }
-            : { ...about, ok: false, errorKey: 'wipe.remove_by_hand' };
+            : { ...about, ok: false, errorKey: 'storage.wipe.hook_left' };
         }),
       );
     },

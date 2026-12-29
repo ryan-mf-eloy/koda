@@ -49,7 +49,7 @@ it('L18 AC 80: the hooks are deleted at the vendors, and what stays is named', a
   expect(results.find(({ ok }) => !ok)).toMatchObject({
     step: 'revoke',
     integrationId: 'linear',
-    errorKey: 'wipe.remove_by_hand',
+    errorKey: 'storage.wipe.hook_left',
   });
 });
 
@@ -61,7 +61,7 @@ it('L18 AC 80: a vendor that does not answer is recorded and does not hold the w
   const results = x.intake.removeVendorHooks();
   await x.h.turn();
   x.h.clock.advance(5_000);
-  expect(await results).toMatchObject([{ ok: false, errorKey: 'wipe.remove_by_hand' }]);
+  expect(await results).toMatchObject([{ ok: false, errorKey: 'storage.wipe.hook_left' }]);
 });
 
 it('L18 §5.16: a hook is made with our address and secret, and a refusal leaves no row', async () => {
