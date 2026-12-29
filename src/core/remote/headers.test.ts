@@ -1,0 +1,19 @@
+import { readFileSync } from 'node:fs';
+import { expect, it } from 'vitest';
+import { SHELL_CSP, answerHeaders } from './headers';
+
+it('sends the policy of the desktop renderer', () => {
+  const source = readFileSync(new URL('../../main/protocol.ts', import.meta.url), 'utf8');
+  const list = /PRODUCTION_CSP = \[(.*?)\]/s.exec(source)?.[1] ?? '';
+  const parts = [...list.matchAll(/"([^"]*)"|'([^']*)'(?=,\n)/g)].map((m) => m[1] ?? m[2] ?? '');
+  expect(parts.length).toBeGreaterThan(8);
+  expect(SHELL_CSP).toBe(parts.join('; '));
+});
+
+it('keeps the start page and the code page out of every cache', () => {
+  const cache = (path: string) => answerHeaders({ secure: true, path })['Cache-Control'];
+  expect([cache('/'), cache('/pair')]).toEqual(['no-store', 'no-store']);
+  expect(cache('/assets/app-1234.js')).toContain('immutable');
+  expect(cache('/sw.js')).toBe('no-cache');
+  expect(answerHeaders({ secure: false })).not.toHaveProperty('Strict-Transport-Security');
+});

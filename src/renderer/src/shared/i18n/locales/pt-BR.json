@@ -687,5 +687,9 @@
     "send_refused": "A conversa não aceitou a resposta de {{agent}}.",
     "message_lost": "Uma mensagem de uma conversa não chegou a {{agent}}. Peça à pessoa para enviar de novo.",
     "send_uncertain": "Verifique se a resposta de {{agent}} chegou à conversa. O Koda não a enviou de novo."
+  },
+  "remote": {
+    "restore_revokes_one": "O Koda reinicia e substitui seus dados atuais pelo backup. Você perderá as alterações feitas desde o backup. Será preciso conceder as permissões novamente para pastas confiáveis, regras de permissão permanente e confirmações de segurança. {{count}} dispositivo precisará ser pareado novamente.",
+    "restore_revokes_other": "O Koda reinicia e substitui seus dados atuais pelo backup. Você perderá as alterações feitas desde o backup. Será preciso conceder as permissões novamente para pastas confiáveis, regras de permissão permanente e confirmações de segurança. {{count}} dispositivos precisarão ser pareados novamente."
   }
 }

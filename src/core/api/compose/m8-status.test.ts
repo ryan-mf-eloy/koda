@@ -43,6 +43,7 @@ function parts() {
     },
     providers: { chips: { chips: () => [] } },
     hosts: { counts: () => ({ online: 1, total: 1 }), onStatus: () => () => undefined },
+    remote: { snapshot: () => undefined },
     sync: [{ kind: 'catalogue', runNow }],
   });
   const changed = vi.fn();

@@ -20,6 +20,11 @@ import { writeMarker } from './replace';
  * of its table, and migrations run at the next boot.
  */
 
+export type SealDevices = (
+  next: Database.Database,
+  deps: { now: number; eventId(): string },
+) => { revoked: number };
+
 export interface SealOptions {
   source: 'restore' | 'import';
   /** The replaced database's `instance.id` (L02 §4.4 step 8). */
@@ -27,8 +32,8 @@ export interface SealOptions {
   sanitizers: readonly ImportSanitizer[];
   /** Rows the earlier steps report (workspace files an import skipped). */
   reported?: ImportReport['disabled'];
-  /** Restore: devices revoked by L24's `sealRestore` (none before M10). */
-  devicesRevoked?: number;
+  /** Restore: revokes the devices that the replaced database does not vouch for. */
+  sealDevices?: SealDevices | undefined;
 }
 
 /** `ImportReportSchema.disabled` holds at most this many rows; the event carries the full count. */
@@ -62,7 +67,7 @@ function insertEvent(
  * The `sanitizing` (import) and `sealing` steps (L02 §4.4, §5.10) in one transaction of
  * `koda.db.next`. Steps 1, 2 and 5 (runs, approvals, agent inputs, processes) are
  * `seal-work.ts` (M3), step 4 (what starts automations) is `seal-triggers.ts` (M7). The covered-row
- * sanitizer owns step 6. Devices join with their owner.
+ * sanitizer owns step 6, the owner of the devices step 7.
  */
 export function sealNext(
   layout: StorageLayout,
@@ -108,6 +113,8 @@ export function sealNext(
       });
       found.push(...sealTriggers(conn, has, { source: options.source, now }));
       if (options.source === 'import') found.push(...sealHosts(conn, has, () => deps.ids.ulid()));
+      const { revoked = 0 } =
+        options.sealDevices?.(conn, { now, eventId: () => deps.ids.next('evt') }) ?? {};
       const disabled = found.slice(0, REPORT_MAX_ITEMS);
       const report: ImportReport = {
         source: options.source,
@@ -116,7 +123,7 @@ export function sealNext(
         endpoints: options.sanitizers
           .flatMap((s) => [...(s.endpoints?.(conn) ?? [])])
           .slice(0, REPORT_MAX_ENDPOINTS),
-        devicesRevoked: options.devicesRevoked ?? 0,
+        devicesRevoked: revoked,
       };
       meta.run('import.lastReport', JSON.stringify(report), now);
       // Step 3: jobs that belong to the source machine's process (an import kept none).

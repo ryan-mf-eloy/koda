@@ -18,6 +18,16 @@ describe('writeRestoreRequest (L01 §4.1, §6)', () => {
     expect(mainStrings('pt-BR').t(detail)).toMatch(/conceder .*permissões novamente/i);
   });
 
+  it('L02 AC 38: the confirmation says how many devices have to be paired again', () => {
+    const key = 'remote.restore_revokes';
+    const [en, pt] = [mainStrings('en'), mainStrings('pt-BR')];
+    expect(en.t(key, { count: 1 })).toMatch(/permissions again.* 1 device will have to be paired/i);
+    expect(en.t(key, { count: 3 })).toMatch(/ 3 devices will have to be paired again\.$/);
+    expect(pt.t(key, { count: 1 })).toMatch(/novamente.* 1 dispositivo precisará ser pareado/);
+    expect(pt.t(key, { count: 3 })).toMatch(/ 3 dispositivos precisarão ser pareados novamente\.$/);
+    expect(en.t('no.such.key', { count: 1 })).toBe('no.such.key');
+  });
+
   it('leaves a request the Core accepts, with no temp file behind', () => {
     const dir = mkdtempSync(join(tmpdir(), 'koda-restore-'));
     dirs.push(dir);

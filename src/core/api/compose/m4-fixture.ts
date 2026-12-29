@@ -143,7 +143,7 @@ async function desktop(
   const unlock = () => current.client.vault.unlock({ passphrase });
   async function restart(
     mode: boolean | 'restore' = false,
-    options: { locked?: boolean; offlineMs?: number } = {},
+    options: { locked?: boolean; offlineMs?: number; closed?: (dataDir: string) => void } = {},
   ) {
     const crash = mode === true;
     if (!crash) current.clock.advance(BOOT_STABLE_AFTER_MS + 1_000);
@@ -153,6 +153,7 @@ async function desktop(
       await current.core.drain('quit', 15_000);
       current.close();
     }
+    options.closed?.(data.path);
     // Only the asynchronous desktop entry runs library recovery before accepting clients.
     current = await boot(next, mode === 'restore' || options.locked === true);
     if (!options.locked) await unlock();

@@ -15,8 +15,8 @@ import type { SyncStatus } from './sync';
 
 /**
  * One `StatusSnapshot` (L22 §3.1, §5.1) from real state. A field whose source does not exist yet
- * is unknown, never invented (AGENTS.md rule 12): the hosts are `null` and `remote` is absent until
- * M10. The focus fields belong to one client, so they are not in the shared snapshot (R4416).
+ * is unknown, never invented (AGENTS.md rule 12). `remote` is absent until the user set it up. The
+ * focus fields belong to one client, so they are not in the shared snapshot (R4416).
  */
 
 export interface SnapshotSources {
@@ -39,6 +39,8 @@ export interface SnapshotSources {
   metrics?: Pick<Sampler, 'current' | 'sampledAt'> | undefined;
   /** This computer and the hosts of the user (L22 §5.7). */
   hosts?: { counts(): { online: number; total: number } } | undefined;
+  /** L24. Every change of it is in the change feed. */
+  remote?: { snapshot(): StatusSnapshotEntity['remote'] } | undefined;
   version: string;
 }
 
@@ -61,6 +63,7 @@ export function assembleSnapshot(sources: SnapshotSources): StatusSnapshotEntity
   const today = sources.today.today();
   const metrics = sources.metrics?.current() ?? null;
   const hosts = sources.hosts?.counts();
+  const remote = sources.remote?.snapshot();
   const sampledAt = sources.metrics?.sampledAt() ?? null;
   // The parse is the gate: ids and shapes the sources hand over are checked once, here.
   return StatusSnapshotSchema.parse({
@@ -103,6 +106,7 @@ export function assembleSnapshot(sources: SnapshotSources): StatusSnapshotEntity
       owedOnHosts: [],
     },
     autonomousHosts: [],
+    ...(remote ? { remote } : {}),
     version: sources.version,
     sampledAt: sampledAt === null ? null : toIso(sampledAt),
   });

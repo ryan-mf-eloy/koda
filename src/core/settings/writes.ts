@@ -243,6 +243,19 @@ export async function setSetting(
   return { value: { key: plan.key, value: plan.value }, changeSeq };
 }
 
+/** Settings of one owner that belong together: all of them or none. */
+export async function setSettings(
+  ctx: SettingsContext,
+  values: Readonly<Partial<Record<SettingKey, unknown>>>,
+  principal: Principal,
+): Promise<number> {
+  const base = await ctx.base();
+  const plans = Object.entries(values).map(([key, value]) =>
+    planWrite(ctx, base, key, value, principal),
+  );
+  return applyWrites(ctx, plans, principal);
+}
+
 /**
  * `settings.reset` (§3): each key exactly as `settings.set(key, <default>)`; atomic, so one refused
  * key refuses the call before anything changes. Absent `keys` = every device key of the caller.

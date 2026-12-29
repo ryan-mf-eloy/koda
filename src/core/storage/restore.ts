@@ -1,6 +1,8 @@
+import type Database from 'better-sqlite3';
 import { KodaError } from '../kernel';
 import type { BackupFile } from './backups';
 import type { ImportDeps } from './imports';
+import type { DeviceSeal } from './ports';
 import { stageNext } from './replace';
 import { sealReplacement } from './seal';
 import type { KnownSchemas } from './schema-hash';
@@ -14,9 +16,13 @@ import type { KnownSchemas } from './schema-hash';
  * every covered row after native confirmation (L03 AC 39).
  */
 export async function runRestore(
-  deps: Omit<ImportDeps, 'blobs' | 'workspaceFolder'> & { schemas: KnownSchemas },
+  deps: Omit<ImportDeps, 'blobs' | 'workspaceFolder'> & {
+    schemas: KnownSchemas;
+    devices?: { seal: DeviceSeal; current: Database.Database } | undefined;
+  },
   backup: BackupFile,
 ): Promise<void> {
+  const { devices } = deps;
   const fault = async (point: string) => deps.fault?.(point);
   if (!deps.schemas.isKnown(backup.schemaHead)) {
     throw new KodaError('db.newer_than_app', { params: { appVersion: backup.appVersion } });
@@ -29,6 +35,8 @@ export async function runRestore(
     source: 'restore',
     instanceId: deps.instanceId(),
     sanitizers: deps.sanitizers(),
+    sealDevices:
+      devices && ((next, sealing) => devices.seal.sealRestore(devices.current, next, sealing)),
   });
   await fault('replace.afterRename');
   deps.restart.request('restore');

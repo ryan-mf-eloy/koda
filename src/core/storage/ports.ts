@@ -233,6 +233,20 @@ export interface PreparedSeal extends ImportSanitizer {
 
 export type PrepareSeal = (instanceId: string) => Promise<PreparedSeal>;
 
+/**
+ * What a restore does with the devices of the backup (L02 §4.4 step 7; L24 §5.13 owns the rule).
+ * `current` is the database that is replaced, or null when it cannot be read.
+ */
+export interface DeviceSeal {
+  countRestore(current: WriteTx['conn'] | null, next: WriteTx['conn']): number;
+  /** In the transaction that seals `next`. */
+  sealRestore(
+    current: WriteTx['conn'] | null,
+    next: WriteTx['conn'],
+    deps: { now: number; eventId(): string },
+  ): { revoked: number };
+}
+
 /** One wipe participant's outcome rows (L02 §5.11 steps 2–4, 6). */
 export type WipeOutcome = readonly WipeStepResult[];
 

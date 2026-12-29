@@ -33,7 +33,7 @@ import { dropFromReview, readReview } from './review-store';
 import { listShortcuts, setShortcut } from './shortcuts';
 import { createSettingsStore, deviceOwner } from './store';
 import { allSettings, readValue } from './values';
-import { resetSettings, setSetting } from './writes';
+import { resetSettings, setSetting, setSettings } from './writes';
 
 export interface SettingsDeps {
   db: Db;
@@ -68,6 +68,11 @@ export interface SettingsService {
     input: { key: string; value: unknown },
     principal: Principal,
   ): Promise<CommandResult<{ key: string; value: unknown }>>;
+  /** For the owner of keys that belong together (`remote.configure`). */
+  setTogether(
+    values: Readonly<Partial<Record<SettingKey, unknown>>>,
+    principal: Principal,
+  ): Promise<number>;
   reset(
     input: { keys?: string[] | undefined },
     principal: Principal,
@@ -168,6 +173,7 @@ export function createSettings(deps: SettingsDeps): SettingsService {
     onboardingStatus: () => Promise.resolve(onboardingStatus(ctx)),
     profile: async () => toUser(await profileRow()),
     set: (input, principal) => setSetting(ctx, input, principal),
+    setTogether: (values, principal) => setSettings(ctx, values, principal),
     reset: (input, principal) => resetSettings(ctx, input, principal),
     shortcuts: (principal) => listShortcuts(ctx, principal),
     setShortcut: (input, principal) => setShortcut(ctx, input, principal),

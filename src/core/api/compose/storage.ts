@@ -21,6 +21,7 @@ import {
   type WipeParticipants,
 } from '../../storage';
 import type { Logger } from '../../kernel';
+import { restoreSeal } from '../../remote';
 import { noHostBridge } from '../port-defaults';
 import type { CoreHost } from '../ports';
 import type { Late } from './late';
@@ -66,7 +67,10 @@ export function buildStorage(
   k: Kernel,
   deps: {
     secrets: Secrets;
-    m5?: Pick<WipeParticipants, 'removeVendorHooks' | 'mcpRevokeAll' | 'integrationsRevokeAll'> & {
+    m5?: Pick<
+      WipeParticipants,
+      'removeVendorHooks' | 'mcpRevokeAll' | 'integrationsRevokeAll' | 'devicesRevokeAll'
+    > & {
       stopMcp(): Promise<void>;
     };
     search: Late<SearchService>;
@@ -143,6 +147,7 @@ export function buildStorage(
     temporary: transientContent,
     sanitizers: [providersSanitizer(deps.providers)],
     prepareSeal: deps.secrets.rowMac.prepareReplacement,
+    devices: restoreSeal,
     ...overrides.storage,
     participants: {
       ...(m5 ? { stopWork: m5.stopMcp, ...m5 } : {}),
