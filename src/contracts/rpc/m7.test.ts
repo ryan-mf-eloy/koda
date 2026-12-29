@@ -59,9 +59,9 @@ describe('the M7 contract (contract 0.8)', () => {
 
   it('refuses unknown fields everywhere', async () => {
     for (const [path] of m7) {
-      const issues = (await schemas(path).input.validate({ notAField: 1 })).issues ?? [];
+      const { issues } = await schemas(path).input.validate({ notAField: 1 });
       expect(
-        issues.some((issue) => /unrecognized/i.test(issue.message)),
+        issues?.some((issue) => /unrecognized/i.test(issue.message)),
         path,
       ).toBe(true);
     }
