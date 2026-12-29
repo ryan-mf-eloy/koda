@@ -63,6 +63,8 @@ function create(input: Record<string, unknown>, ctx: MockContext) {
     const worktreeId =
       typeof input.worktreeId === 'string' ? ctx.state.worktrees.get(input.worktreeId) : undefined;
     if (input.worktreeId !== undefined && !worktreeId) fail('code.worktree_not_found');
+    // This workspace has no host.
+    if (input.hostId !== undefined && input.hostId !== 'hst_local') fail('host.not_found');
     const conversation = draftSession(ctx, agent.id, title);
     if (worktreeId) conversation.worktreeId = worktreeId;
     ctx.state.putConversation(conversation, true);

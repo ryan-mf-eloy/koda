@@ -65,6 +65,7 @@ export function taskEngine(
           and task_id in (select value from json_each(?))`,
     )
     .pluck();
+  const target = conn.prepare('select host_id from tasks where id = ?').pluck();
   const usable = conn.prepare(
     "select 1 from conversations where id = ? and deleted_at is null and status <> 'archived'",
   );
@@ -84,6 +85,7 @@ export function taskEngine(
           agentIds: [agentId],
           title: title.slice(0, TITLE_MAX),
           taskId: taskId as Id<'tsk'>,
+          hostId: target.get(taskId) as string | null | undefined,
           origin: 'task',
         },
         tx,

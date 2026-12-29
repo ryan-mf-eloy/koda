@@ -93,8 +93,8 @@ export function startWorker(
     .prepare(
       `insert into conversations (id, kind, title, title_source, lead_agent_id, origin,
          parent_conversation_id, hidden, model_id, provider_connection_id, task_id, automation_id,
-         created_at, updated_at)
-       select ?, 'session', ?, 'auto', ?, 'worker', id, 1, ?, ?, task_id, automation_id, ?, ?
+         host_id, created_at, updated_at)
+       select ?, 'session', ?, 'auto', ?, 'worker', id, 1, ?, ?, task_id, automation_id, host_id, ?, ?
          from conversations where id = ?`,
     )
     .run(

@@ -31,9 +31,9 @@ export function insertRun(
          initiating_principal,instruction_source, unattended, input_message_id, queue_ord, runtime, model_id,
          provider_connection_id, effort, permission_mode, mode_cap, mode_cap_from, retry_of_run_id,
          parent_run_id, root_run_id, depth, chain_depth, task_id, automation_run_id, lender_run_id,
-         start_key, purpose, queued_at, updated_at)
+         start_key, purpose, queued_at, updated_at, host_id)
        values (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-         ?, ?, ?, ?)`,
+         ?, ?, ?, ?, (select host_id from sessions where id = ?))`,
     )
     .run(
       id,
@@ -65,6 +65,7 @@ export function insertRun(
       from.purpose,
       now,
       now,
+      input.sessionId,
     );
   ctx.log.append(tx, input.sessionId, {
     type: 'run.queued',

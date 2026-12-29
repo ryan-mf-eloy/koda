@@ -4,7 +4,9 @@ import type { Migration } from './types';
  * Hosts and their open forwards (L24b §2.1, §2.2).
  *
  * The Core creates the row of this computer (`hst_local`) when it starts, because a migration makes
- * no random namespace. `host_id` in older tables stays plain text (R4477). The state of a link is in
+ * no random namespace. `host_id` in older tables stays plain text (R4477), and so does the one that
+ * conversations get here (L06 §2.1): the target of a session, NULL for this computer. The state of a
+ * link is in
  * memory; only what must survive a restart (`link_block`) is a column.
  */
 export const hostsInit: Migration = {
@@ -100,5 +102,7 @@ CREATE TABLE host_forwards (
 CREATE INDEX host_forwards_host ON host_forwards (host_id);
 CREATE UNIQUE INDEX host_forwards_open ON host_forwards (host_id, remote_host, remote_port)
   WHERE state = 'open';
+
+ALTER TABLE conversations ADD COLUMN host_id TEXT;
 `,
 };

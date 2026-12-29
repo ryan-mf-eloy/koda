@@ -148,8 +148,8 @@ export function edit(
     after.trigger_kind !== before.trigger_kind;
   const leaves = before.trigger_kind === 'webhook' && after.trigger_kind !== 'webhook';
   if (leaves) ctx.secrets.remove(tx, id, principal);
-  // A conversation belongs to the agent that answers in it.
-  const moves = after.agent_id !== before.agent_id;
+  // A conversation belongs to the agent that answers in it and works on one host (L24b §5.5).
+  const moves = after.agent_id !== before.agent_id || after.host_id !== before.host_id;
   if (moves) ctx.engine.releaseThreads(tx, id);
   const confirmed = confirms(before, patch, principal);
   const rewritten = agent !== undefined && rewrites(before, columns);

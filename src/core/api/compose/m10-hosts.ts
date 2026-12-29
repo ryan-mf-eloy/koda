@@ -12,8 +12,9 @@ import {
   systemDialer,
 } from '../../hosts';
 import type { CoveredSigning } from './covered';
-import { buildHostUse, type HostUseDeps } from './m10-host-use';
+import { buildHostUse, servesWork, type HostUseDeps } from './m10-host-use';
 import { hostWorkOf } from './m10-host-work';
+import { KodaError } from '../../kernel';
 import { inheritedEnvironment, type Secrets } from '../../secrets';
 import type { Kernel } from './types';
 
@@ -129,6 +130,11 @@ export function buildHostLinks(
     drivers: use.drivers,
     forwards: use.forwards,
     forwardAccess: use.forwardAccess,
+    /** A new session may work there. A hidden host is only a step on the way to another one. */
+    requireTarget(id: string) {
+      const row = rows.find(id);
+      if (!servesWork(row) || row?.hidden) throw new KodaError('host.not_found');
+    },
     services: {
       hosts: {
         ...registry.service,

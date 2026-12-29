@@ -65,9 +65,10 @@ export function createDispatcher(ctx: AutomationsCtx, follow: (runId: string) =>
   }
 
   function conversationOf(tx: WriteTx, automation: AutomationRow, agentId: string): string {
-    const { id, name } = automation;
+    const { id, name, host_id: hostId } = automation;
     const conversationId =
-      automation.run_conversation_id ?? ctx.engine.open(tx, { automationId: id, agentId, name });
+      automation.run_conversation_id ??
+      ctx.engine.open(tx, { automationId: id, agentId, name, hostId });
     if (automation.run_conversation_id === null)
       patchAutomation(tx.conn, id, { run_conversation_id: conversationId });
     ctx.engine.setModel(tx, conversationId, automation.model_id);

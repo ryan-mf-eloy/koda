@@ -22,6 +22,7 @@ function setup() {
         .prepare("select 1 from worktrees where id=? and state='ready' and archived_at is null")
         .get(id);
       if (!ready) throw new KodaError('code.worktree_not_found');
+      return { hostId: null };
     },
   }).service;
   return { t, engine, agent: directory.add('Ada') };

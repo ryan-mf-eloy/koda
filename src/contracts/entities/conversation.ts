@@ -86,6 +86,8 @@ export const ConversationTagSchema = z.string().trim().min(1).max(CONVERSATION_L
 export const ConversationSchema = z.object({
   id: ConversationIdSchema,
   worktreeId: idSchema('wtr').optional(),
+  /** Where its runs work; absent on this computer (L24b §5.5). */
+  hostId: idSchema('hst').optional(),
   notEnforced: SessionViewSchema.shape.notEnforced.optional(),
   /** The session of the conversation is the copy of one on a host (L24b §5.24). */
   mirror: z.object({ hostId: idSchema('hst'), syncState: SyncStateSchema }).optional(),

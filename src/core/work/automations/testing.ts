@@ -89,14 +89,19 @@ export function automationHarness(base: TestDb, known = TEST_EVENTS) {
     return id;
   }
 
-  function addConversation(tx: WriteTx, agentId: string, automationId: string | null = null) {
+  function addConversation(
+    tx: WriteTx,
+    agentId: string,
+    automationId: string | null = null,
+    hostId: string | null = null,
+  ) {
     const id = ids.next('cnv');
     tx.conn
       .prepare(
-        `insert into conversations (id, kind, title, lead_agent_id, automation_id, created_at, updated_at)
-         values (?, 'session', 'x', ?, ?, 0, 0)`,
+        `insert into conversations (id, kind, title, lead_agent_id, automation_id, host_id, created_at, updated_at)
+         values (?, 'session', 'x', ?, ?, ?, 0, 0)`,
       )
-      .run(id, agentId, automationId);
+      .run(id, agentId, automationId, hostId);
     return id;
   }
 
@@ -176,7 +181,8 @@ export function automationHarness(base: TestDb, known = TEST_EVENTS) {
         "update runs set status = 'cancelled', hold_reason = null, held_since = null where id = ?";
       tx.conn.prepare(cancel).run(runId);
     },
-    open: (tx, { automationId, agentId }) => addConversation(tx, agentId, automationId),
+    open: (tx, { automationId, agentId, hostId }) =>
+      addConversation(tx, agentId, automationId, hostId),
     setModel: () => undefined,
     dm: (tx, agentId) => addConversation(tx, agentId),
     conversationOf: () => null,

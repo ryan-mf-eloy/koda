@@ -152,10 +152,10 @@ export function createThread(
   const title = agent.name.slice(0, CONVERSATION_LIMITS.titleMax);
   tx.conn
     .prepare(
-      `insert into conversations (id,kind,title,title_source,lead_agent_id,origin,hidden,external_thread_key,automation_id,created_at,updated_at)
- values (?,?,?,'derived',?,?,1,?,?,?,?)`,
+      `insert into conversations (id,kind,title,title_source,lead_agent_id,origin,hidden,external_thread_key,automation_id,created_at,updated_at,host_id)
+ values (?,?,?,'derived',?,?,1,?,?,?,?,(select host_id from automations where id=?))`,
     )
-    .run(id, kind, title, agent.id, origin, key, automationId, now, now);
+    .run(id, kind, title, agent.id, origin, key, automationId, now, now, automationId);
   keepModel(tx, id, input, chosenModel(tx, input));
   ctx.record(tx, 'conversation.created', { conversationId: id, kind }, 'system', {
     kind: 'conversation',

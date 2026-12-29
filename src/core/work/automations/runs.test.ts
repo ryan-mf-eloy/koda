@@ -370,3 +370,25 @@ it('L18 AC 75: every end has one event of its own, and a cancelled run has none'
     expect.objectContaining({ code: 'automation.run_not_active' }),
   );
 });
+
+it('keeps one conversation for each host that it works on', async () => {
+  const h = harness();
+  const id = await h.schedule(h.addAgent(), '0 * * * *');
+  const place = () =>
+    h.db.conn
+      .prepare('select id, host_id as host from conversations where id = ?')
+      .get(h.starts.at(-1)?.conversationId ?? '');
+  await due(h);
+  const here = place();
+  expect(here).toMatchObject({ host: null });
+  await h.end();
+  await due(h);
+  expect(place()).toEqual(here);
+  await h.end();
+
+  const hostId = 'hst_01J0000000000000000000000A';
+  await h.service.update({ id, patch: { hostId } } as never, OWNER);
+  await due(h);
+  expect(place()).toMatchObject({ host: hostId });
+  expect(place()).not.toMatchObject({ id: (here as { id: string }).id });
+});

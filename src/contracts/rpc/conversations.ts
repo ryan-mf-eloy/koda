@@ -53,8 +53,9 @@ export const list = oc.input(ListInputSchema).output(ConversationPageSchema);
 export const get = oc.input(z.strictObject(ById)).output(ConversationDetailSchema);
 
 /**
- * L06 §3.2. Only coding sessions can bind to an L20 worktree. Errors include `conversation.kind_unsupported`,
- * `agent.not_found`.
+ * L06 §3.2. Only a session can bind to an L20 worktree or work on a host; with both, the worktree has
+ * to live on that host. Errors include `conversation.kind_unsupported`, `agent.not_found`,
+ * `code.worktree_not_found`, `host.not_found`.
  */
 export const CreateInputSchema = commandInput({
   kind: ConversationKindSchema,
@@ -62,7 +63,11 @@ export const CreateInputSchema = commandInput({
   leadAgentId: AgentId.optional(),
   title: ConversationTitleSchema.optional(),
   worktreeId: idSchema('wtr').optional(),
-}).refine((input) => input.worktreeId === undefined || input.kind === 'session');
+  hostId: idSchema('hst').optional(),
+}).refine(
+  ({ kind, worktreeId, hostId }) =>
+    kind === 'session' || (worktreeId === undefined && hostId === undefined),
+);
 
 export const create = oc.input(CreateInputSchema).output(commandResult(ConversationSchema));
 

@@ -26,6 +26,22 @@ function agentOrFail(ctx: ConversationsContext, agentId: string): DirectoryAgent
   return agent;
 }
 
+/** The target of a session is fixed here (L24b §5.5): the host of its checkout, or the one asked for. */
+function targetOf(ctx: ConversationsContext, input: CreateConversationInput): string | null {
+  const asked = input.hostId === 'hst_local' ? null : input.hostId;
+  if (input.worktreeId !== undefined) {
+    if (!ctx.requireWorktree) throw new KodaError('code.worktree_not_found');
+    const { hostId } = ctx.requireWorktree(input.worktreeId);
+    if (asked !== undefined && asked !== hostId)
+      throw new KodaError('rpc.invalid_input', { detail: 'hostId' });
+    return hostId;
+  }
+  if (!asked) return null;
+  if (!ctx.requireHost) throw new KodaError('host.not_found');
+  ctx.requireHost(asked);
+  return asked;
+}
+
 function insertRow(
   ctx: ConversationsContext,
   tx: WriteTx,
@@ -33,18 +49,15 @@ function insertRow(
   titleSource: 'user' | 'derived',
   principal: Principal,
 ): Conversation {
-  if (input.worktreeId !== undefined) {
-    if (!ctx.requireWorktree) throw new KodaError('code.worktree_not_found');
-    ctx.requireWorktree(input.worktreeId);
-  }
+  const hostId = targetOf(ctx, input);
   const id = ctx.ids.next('cnv');
   const now = ctx.clock.now();
   tx.conn
     .prepare(
       `insert into conversations (id, kind, title, title_source, lead_agent_id, origin,
          parent_conversation_id, hidden, permission_mode, created_at, updated_at,worktree_id,
-         task_id, automation_id)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         task_id, automation_id, host_id)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       id,
@@ -61,6 +74,7 @@ function insertRow(
       input.worktreeId ?? null,
       input.taskId ?? null,
       input.automationId ?? null,
+      hostId,
     );
   const row = tx.conn
     .prepare(`select ${CONVERSATION_COLUMNS} from conversations where id = ?`)
@@ -118,6 +132,8 @@ export function createConversation(
   }
   if (input.kind === 'dm') {
     const own = input.origin === undefined && input.taskId === undefined;
+    // The agent has one such chat, so it cannot belong to a host.
+    if (own && input.hostId) throw new KodaError('rpc.invalid_input', { detail: 'hostId' });
     if (own && !input.hidden && input.permissionMode === undefined) {
       const options = input.title === undefined ? { principal } : { title: input.title, principal };
       return openDm(ctx, lead, tx, options).conversation;

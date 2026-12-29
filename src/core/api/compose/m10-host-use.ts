@@ -28,21 +28,26 @@ export interface HostUseDeps {
 }
 type Served = Required<Pick<NonNullable<HostServices['hosts']>, 'metrics' | 'browse' | 'forwards'>>;
 
+interface HostFacts {
+  kind: 'local' | 'ssh';
+  archived_at: number | null;
+}
+/** Whether the host is one that Koda still works on. */
+export const servesWork = (row: HostFacts | undefined): boolean =>
+  row?.kind === 'ssh' && row.archived_at === null;
+
 /** The default of L08 §5.7. */
 const TrashDays = z.int().catch(7);
 
 export function buildHostUse(
   k: Kernel,
   links: ConnectionManager,
-  find: (id: string) => { kind: 'local' | 'ssh'; archived_at: number | null } | undefined,
+  find: (id: string) => HostFacts | undefined,
   deps: HostUseDeps,
 ) {
   const logger = k.logger.child({ module: 'hosts' });
   const { processes, egress } = deps.procs;
-  const serves = (id: string) => {
-    const row = find(id);
-    return row?.kind === 'ssh' && row.archived_at === null;
-  };
+  const serves = (id: string) => servesWork(find(id));
   const check = (id: string) => {
     if (!serves(id)) throw new KodaError('host.not_found');
   };

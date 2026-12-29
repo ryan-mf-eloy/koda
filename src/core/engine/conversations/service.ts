@@ -57,6 +57,7 @@ export function createConversations(deps: ConversationsDeps): ConversationsModul
           ...(input.leadAgentId === undefined ? {} : { leadAgentId: input.leadAgentId }),
           ...(input.title === undefined ? {} : { title: input.title }),
           ...(input.worktreeId === undefined ? {} : { worktreeId: input.worktreeId }),
+          hostId: input.hostId,
         },
         undefined,
         principal,

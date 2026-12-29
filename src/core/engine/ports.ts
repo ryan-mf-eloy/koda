@@ -42,6 +42,8 @@ export interface CreateConversationInput {
   leadAgentId?: string;
   title?: string;
   worktreeId?: string;
+  /** Where its runs work (L24b §5.5); absent or null = this computer, or the host of the checkout. */
+  hostId?: string | null | undefined;
   /** Internal callers only (L17–L20); the RPC always creates `user`. */
   origin?: ConversationOrigin;
   parentConversationId?: string;

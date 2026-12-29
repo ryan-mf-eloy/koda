@@ -131,8 +131,8 @@ function copyFork(
       .prepare(
         `insert into conversations (id, kind, title, title_source, tag, lead_agent_id, origin,
            parent_conversation_id, forked_from_message_id, model_id, provider_connection_id,
-           effort, permission_mode, auto_compact, created_at, updated_at,worktree_id)
-         values (?, ?, ?, ?, ?, ?, 'fork', ?, ?, ?, ?, ?, ?, ?, ?, ?,?)`,
+           effort, permission_mode, auto_compact, created_at, updated_at,worktree_id, host_id)
+         values (?, ?, ?, ?, ?, ?, 'fork', ?, ?, ?, ?, ?, ?, ?, ?, ?,?, ?)`,
       )
       .run(
         id,
@@ -151,6 +151,7 @@ function copyFork(
         now,
         now,
         worktreeId,
+        source['host_id'],
       );
     ctx.record(
       tx,

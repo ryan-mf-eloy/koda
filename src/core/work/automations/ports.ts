@@ -83,8 +83,11 @@ export interface AutomationEngine {
   facts(runId: string): RunFacts | undefined;
   final(runId: string): FinalMessage | null;
   stop(runId: string, principal: Principal, tx: WriteTx): void;
-  /** The hidden conversation of an automation. */
-  open(tx: WriteTx, input: { automationId: string; agentId: string; name: string }): string;
+  /** The hidden conversation of an automation, on the host where it works (null = this computer). */
+  open(
+    tx: WriteTx,
+    input: { automationId: string; agentId: string; name: string; hostId: string | null },
+  ): string;
   /** The model its runs use; null for the agent's own. */
   setModel(tx: WriteTx, conversationId: string, modelId: string | null): void;
   dm(tx: WriteTx, agentId: string): string;

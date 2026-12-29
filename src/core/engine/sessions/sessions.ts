@@ -89,12 +89,11 @@ export function openSession(ctx: EngineCtx, tx: WriteTx, input: OpenSessionInput
   tx.conn
     .prepare(
       `insert into sessions (id, conversation_id, opened_reason, seed, parent_session_id,
-         parent_seq, predecessor_session_id, copy_state, status, last_seq, created_at)
-       values (?, ?, ?, ?, ?, ?, ?, ?, 'active', 0, ?)`,
+         parent_seq, predecessor_session_id, copy_state, status, last_seq, created_at, host_id)
+       select ?, id, ?, ?, ?, ?, ?, ?, 'active', 0, ?, host_id from conversations where id = ?`,
     )
     .run(
       id,
-      input.conversationId,
       input.reason,
       input.seed,
       input.parentSessionId ?? null,
@@ -102,6 +101,7 @@ export function openSession(ctx: EngineCtx, tx: WriteTx, input: OpenSessionInput
       previous?.id ?? null,
       input.seed === 'copy' ? 'copying' : null,
       now,
+      input.conversationId,
     );
   tx.conn
     .prepare('update conversations set active_session_id = ? where id = ?')

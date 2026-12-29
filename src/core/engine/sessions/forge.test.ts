@@ -10,7 +10,10 @@ function setup() {
   const worktreeId = projectFixture(t);
   const h = engineHarness({
     ...t,
-    requireWorktree: (id: string) => expect(id).toBe(worktreeId),
+    requireWorktree(id: string) {
+      expect(id).toBe(worktreeId);
+      return { hostId: null };
+    },
   } as Parameters<typeof engineHarness>[0]);
   const watch = createRunWatch(h.ctx, {
     onCommit: (listener) => t.bus.on('feed.appended', listener),

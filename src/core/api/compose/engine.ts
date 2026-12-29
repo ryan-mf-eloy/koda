@@ -1,6 +1,7 @@
 import type { Agents } from '../../agents';
 import {
   createConversations,
+  type ConversationsDeps,
   type ConversationsModule,
   type Jobs,
   type ModelCheck,
@@ -39,7 +40,8 @@ export function buildConversations(
     agents: Agents;
     storage: Storage;
     modelCheck: ModelCheck | undefined;
-    requireWorktree?: (id: string) => void;
+    requireWorktree?: NonNullable<ConversationsDeps['requireWorktree']>;
+    requireHost: (id: string) => void;
   },
 ): ConversationsModule {
   const { directory } = deps.agents;
@@ -52,6 +54,7 @@ export function buildConversations(
     directory: { get: (agentId) => directory.get(agentId) ?? undefined },
     jobs: engineJobs(deps.storage),
     ...(deps.requireWorktree ? { requireWorktree: deps.requireWorktree } : {}),
+    requireHost: deps.requireHost,
     bus: { emit: (name, payload) => k.bus.emit(name, payload) },
     // M2 step 6: L04's `model.unavailable` check, once providers gives model-policy a directory.
     ...(deps.modelCheck ? { models: deps.modelCheck } : {}),

@@ -181,7 +181,7 @@ export function automationEngine(
     },
     stop: (runId, principal, tx) =>
       tx.afterCommit(() => void runs.service.stop({ runId }, principal)),
-    open(tx, { automationId, agentId, name }) {
+    open(tx, { automationId, agentId, name, hostId }) {
       return conversations.create(
         {
           kind: 'session',
@@ -189,6 +189,7 @@ export function automationEngine(
           hidden: true,
           origin: automationId.startsWith('rtn_') ? 'routine' : 'automation',
           automationId,
+          hostId,
           title: name,
         },
         tx,

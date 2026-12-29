@@ -497,6 +497,9 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     storage,
     modelCheck: modelPolicy.modelCheck,
     requireWorktree: sessionTarget,
+    requireHost: (id) => {
+      hostLinks.requireTarget(id);
+    },
   });
   engineLate.set(engine);
   // M3 step 8 (S): sessions, runs, log, scheduler, session streams.
