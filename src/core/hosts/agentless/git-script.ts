@@ -54,17 +54,19 @@ BEGIN {
 END { exit bad }
 `;
 
+/** The lines of the input that a file does not have. */
+export const FRESH = `fresh() {
+  LC_ALL=C awk 'BEGIN { while ((getline k_l < ARGV[1]) > 0) k_s[k_l] = 1; ARGV[1] = "" } !($0 in k_s)' "$1"
+}
+`;
+
 export const GIT_SCRIPT = `k_nl='
 '
 k_uid=$(id -u)
 k_after=
 k_isolate=${q(ISOLATE)}
 k_passive=${q(PASSIVE)}
-# The lines that a file does not have.
-fresh() {
-  LC_ALL=C awk 'BEGIN { while ((getline k_l < ARGV[1]) > 0) k_s[k_l] = 1; ARGV[1] = "" } !($0 in k_s)' "$1"
-}
-isolate() { /bin/sh -c "$k_isolate" koda "$1" < /dev/null > /dev/null 2>&1; }
+${FRESH}isolate() { /bin/sh -c "$k_isolate" koda "$1" < /dev/null > /dev/null 2>&1; }
 below() {
   while IFS= read -r k_at; do
     case $1 in "$k_at"/*) return 0 ;; esac

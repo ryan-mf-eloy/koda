@@ -13,7 +13,8 @@ import {
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { tempDir } from '../../kernel/testing';
-import { launchLinux, type HostFence } from './launch';
+import type { HostFence } from '../ports';
+import { launchLinux } from './launch';
 
 const bwrap = ['--unshare-all', '--ro-bind', '/', '/', '--proc', '/proc', '--dev', '/dev', 'true'];
 const able = process.platform === 'linux' && spawnSync('bwrap', bwrap).status === 0;
@@ -56,7 +57,7 @@ describe.skipIf(!able)('a command in bubblewrap on a host (L24b §5.7)', () => {
       cwd,
       fence: { ...fence, ...more },
       box,
-      bridge: null,
+      way: 'none',
     });
     const { status, stdout, stderr } = spawnSync(program, args, {
       env: { PATH: process.env['PATH'], HOME: home },
@@ -206,7 +207,8 @@ cat ${home}/other/secret; ls -A ${home}; ls -A /`;
 
     it('is taken away while the command still runs', () => {
       git('init', '-q');
-      const script = 'echo ../x > .git/commondir; echo x > .git/config.worktree; sleep 2.5; ls .git';
+      const script =
+        'echo ../x > .git/commondir; echo x > .git/config.worktree; sleep 2.5; ls .git';
       const { out } = run(script);
       expect(out.split('\n')).toContain('HEAD');
       expect(out.split('\n')).not.toContain('commondir');
@@ -248,7 +250,7 @@ cat ${home}/other/secret; ls -A ${home}; ls -A /`;
       cwd: work,
       fence,
       box,
-      bridge: null,
+      way: 'none',
     });
     const [name, script = '', ...rest] = args;
     const own = script.replace('PATH=/usr/bin:', `PATH=${bin}:/usr/bin:`);

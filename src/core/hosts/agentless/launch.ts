@@ -1,16 +1,7 @@
 import { posix } from 'node:path';
 import { KodaError } from '../../kernel';
-import { DOOR_FOLDER, DOOR_NAME, DOOR_PORT, LINUX_LAUNCH } from './linux-script';
-
-/** What a sandboxed command on a host may touch (L09 §5.10), as real paths of the host. */
-export interface HostFence {
-  read: readonly string[];
-  write: readonly string[];
-  /** Closed whatever else is open. */
-  denied: readonly string[];
-  /** Folders inside a denied one that can be read all the same. */
-  kept: readonly string[];
-}
+import type { HostFence } from '../ports';
+import { DOOR_NAME, DOOR_PORT, LINUX_LAUNCH } from './linux-script';
 
 export interface Launch {
   argv: readonly string[];
@@ -18,26 +9,36 @@ export interface Launch {
   fence: HostFence;
   /** The folder of this command among the files of Koda on the host. */
   box: string;
-  /** The program that leads from inside the sandbox to the egress proxy of this computer. */
-  bridge: string | null;
+  /** To the network of the host, to the socket in this folder by this program, or to nothing. */
+  way: 'none' | 'host' | { bridge: string; door: string };
+  /** Folders whose files are not looked at after the command. */
+  quiet?: readonly string[];
   terminal?: boolean;
 }
 
-export const doorFolder = (box: string) => posix.join(box, DOOR_FOLDER);
-export const doorOf = (box: string) => posix.join(doorFolder(box), DOOR_NAME);
-
 /** The name of a socket has to fit into `sockaddr_un` on every system that Koda reaches. */
-export const doorFits = (box: string) => Buffer.byteLength(doorOf(box)) < 104;
+export const doorFits = (folder: string) => Buffer.byteLength(posix.join(folder, DOOR_NAME)) < 104;
 
 /** The command that runs `argv` in bubblewrap. No secret is in it: other users of a host see it. */
-export function launchLinux({ argv, cwd, fence, box, bridge, terminal }: Launch): string[] {
+export function launchLinux({
+  argv,
+  cwd,
+  fence,
+  box,
+  way,
+  quiet = [],
+  terminal,
+}: Launch): string[] {
+  const { bridge, door } = typeof way === 'string' ? { bridge: '', door: '' } : way;
   const lists = [
     ['r', fence.read],
     ['w', fence.write],
     ['d', fence.denied],
-    ['k', fence.kept],
+    // The program of the door is one of the files of Koda, which are closed as a whole.
+    ['k', bridge ? [...fence.kept, posix.dirname(bridge)] : fence.kept],
+    ['q', quiet],
   ] as const;
-  const paths = [cwd, ...lists.flatMap(([, list]) => list)];
+  const paths = [cwd, ...lists.flatMap(([, list]) => list), ...(door ? [bridge, door] : [])];
   // The script keeps one path on each line.
   if (paths.some((path) => !posix.isAbsolute(path) || /[\n\0]/.test(path) || path === '/'))
     throw new KodaError('guardrail.denied', { params: { reason: 'sandbox_unavailable' } });
@@ -48,7 +49,9 @@ export function launchLinux({ argv, cwd, fence, box, bridge, terminal }: Launch)
     'koda',
     box,
     cwd,
-    bridge ?? '',
+    typeof way === 'string' ? way : 'door',
+    bridge,
+    door,
     terminal ? 'pty' : '',
     ...lists.flatMap(([name, list]) => list.flatMap((path) => [name, path])),
     '--',

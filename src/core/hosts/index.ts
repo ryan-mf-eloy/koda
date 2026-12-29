@@ -4,11 +4,13 @@ export type {
   ExecOptions,
   ForwardLoan,
   HostChannel,
+  HostBoxes,
   HostCommand,
   HostConnections,
   HostDriver,
   HostEnd,
   HostEntry,
+  HostFence,
   HostFiles,
   HostFollow,
   HostForwards,
@@ -17,6 +19,7 @@ export type {
   HostJob,
   HostLink,
   HostStat,
+  HostWay,
   LinkStatus,
   OpenForward,
 } from './ports';
@@ -29,6 +32,7 @@ export {
 export { browseHost } from './browse';
 export { createHostForwards, type HostForwardService } from './forwards';
 export { createHostMetrics, type HostMetricsSampler } from './metrics';
+export { doorVariables } from './agentless/launch';
 export { openPosixDriver, type PosixDriverDeps } from './posix/driver';
 export { createHostInstaller, openHostBuilds, type HostBuilds } from './install';
 export { probeHost } from './probe';

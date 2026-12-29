@@ -2,6 +2,7 @@ import { posix } from 'node:path';
 import * as z from 'zod';
 import { HostTargetSchema, type HostTarget } from '@koda/contracts/host-builds';
 import { KodaError, type Clock, type IdGenerator } from '../../kernel';
+import { createHostBoxes } from '../agentless/boxes';
 import { HostPathSchema, NamespaceSchema, q, type HelperName, type InstallHost } from '../install';
 import type { HostDriver, HostJob, HostLink } from '../ports';
 import { POSIX_COMMAND, runScript } from '../script';
@@ -128,16 +129,22 @@ export async function openPosixDriver(
   const upload: InstallHost['upload'] = (to, body, use) =>
     files.upload(to, body, use.mode, use.signal);
 
-  let hook: Promise<string | undefined> | undefined;
-  /** One attempt for each connection. Without the helper `sh` does its work. */
-  function supervisor(): Promise<string | undefined> {
-    hook ??= target
+  const helpers = new Map<HelperName, Promise<string | undefined>>();
+  /** One attempt for each connection. */
+  function helper(name: HelperName): Promise<string | undefined> {
+    const known = helpers.get(name);
+    if (known) return known;
+    const path = target
       ? deps
-          .helper({ target, namespace, script, upload }, 'kodaHook', AbortSignal.timeout(300_000))
+          .helper({ target, namespace, script, upload }, name, AbortSignal.timeout(300_000))
           .catch(() => undefined)
       : Promise.resolve(undefined);
-    return hook;
+    helpers.set(name, path);
+    return path;
   }
+  /** Without the helper `sh` does its work. */
+  const supervisor = () => helper('kodaHook');
+  const bridge = () => helper('kodaNetbridge');
 
   const jobOf = (line: string): HostJob | undefined => {
     const [word, id, state, ...identity] = line.split(' ');
@@ -167,6 +174,7 @@ export async function openPosixDriver(
     trash: `${own}/trash`,
     scratch: run,
     files,
+    boxes: createHostBoxes({ link, files, script, newMark, os, run, bridge }),
     found,
     script,
     upload,

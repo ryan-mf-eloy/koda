@@ -1,6 +1,7 @@
 import { STARTED } from '../install/shell';
 import { NAP } from '../posix/job-scripts';
 import { GIT_SCRIPT } from './git-script';
+import { NOTES } from './note-script';
 
 /**
  * Runs one command of an agent on a Linux host in bubblewrap (L24b §5.7, L09 §5.10). The sandbox
@@ -11,8 +12,7 @@ import { GIT_SCRIPT } from './git-script';
 /** Where the folder with the way out is inside the sandbox. No host has a folder of this name. */
 const DOOR = '/.koda-net';
 export const DOOR_PORT = 3128;
-/** Its folder and its name in the box of the command, which the command itself cannot see. */
-export const DOOR_FOLDER = 'n';
+/** The name of its socket. The command sees no other place on the host with it. */
 export const DOOR_NAME = 's';
 
 const FENCE = `
@@ -87,23 +87,40 @@ fence() {
     done
     sorted k | while IFS= read -r k_p; do [ ! -d "$k_p" ] || hold --ro-bind "$k_p" "$k_p"; done
     while IFS= read -r k_p; do hold --remount-ro "$k_p"; done < "$k_box/closed"
-    [ -z "$k_bridge" ] || hold --ro-bind "$k_box/${DOOR_FOLDER}" ${DOOR}
+    case $k_way in
+      door) hold --ro-bind "$k_door" ${DOOR} ;;
+      host)
+        # The names of the network are often kept in a place outside the folders of the system.
+        hold --share-net
+        k_p=$(real /etc/resolv.conf)
+        [ -z "$k_p" ] || hold --ro-bind "$k_p" "$k_p"
+        ;;
+    esac
     hold --remount-ro / --chdir "$k_cwd"
   } > "$k_box/args"
 }
 `;
 
 /**
- * Its arguments are its folder, the folder of the command, the program that leads to the way out
- * or nothing, a word when the command has a terminal, the paths each after the name of its list, and
- * after `--` the command. 125 with a file \`refused\` says that no sandbox could be made. The command
- * did not start then.
+ * Runs the command where there is no network at all, and keeps what the system counted: a message
+ * without a way out is the only sign that the command wanted one.
+ */
+const COUNTED =
+  '"$@" 8>&-; k_code=$?; cat /proc/net/snmp /proc/net/snmp6 >&8 2> /dev/null; exit "$k_code"';
+
+/**
+ * Its arguments are its folder, the folder of the command, the way to the network, the program and
+ * the folder of the door or nothing, a word when the command has a terminal, the paths each after
+ * the name of its list, and after `--` the command. 125 with a file `refused` says that no sandbox
+ * could be made. The command did not start then. A file `net` says that it missed the network.
  */
 export const LINUX_LAUNCH = `k_box=$1
 k_cwd=$2
-k_bridge=$3
-k_pty=$4
-shift 4
+k_way=$3
+k_bridge=$4
+k_door=$5
+k_pty=$6
+shift 6
 k_mask=$(umask)
 k_want=$PATH
 PATH=/usr/bin:/bin:/usr/sbin:/sbin:$PATH
@@ -115,22 +132,23 @@ refuse() {
   rm -f "$k_box/before"
   exit 125
 }
-${NAP}${STARTED}${GIT_SCRIPT}${FENCE}
+${NAP}${STARTED}${GIT_SCRIPT}${NOTES}${FENCE}
 [ -d "$k_box" ] || mkdir "$k_box" || exit 125
-for k_n in r w d k; do : > "$k_box/$k_n" || refuse; done
+for k_n in r w d k q; do : > "$k_box/$k_n" || refuse; done
 while [ "$1" != -- ]; do
   printf '%s\\n' "$2" >> "$k_box/$1" || refuse
   shift 2
 done
 shift
 printf '%s %s\\n' "$$" "$(started "$$")" > "$k_box/pid"
+folders > "$k_box/was" || refuse
 k_bwrap=$(command -v bwrap) && fence || refuse
 boxed() {
-  if [ -n "$k_bridge" ]; then
-    PATH=$k_want "$k_bwrap" --args 9 -- "$k_bridge" ${DOOR_PORT} ${DOOR}/${DOOR_NAME} -- "$@" 9< "$k_box/args"
-  else
-    PATH=$k_want "$k_bwrap" --args 9 -- "$@" 9< "$k_box/args"
-  fi
+  case $k_way in
+    door) PATH=$k_want "$k_bwrap" --args 9 -- "$k_bridge" ${DOOR_PORT} ${DOOR}/${DOOR_NAME} -- "$@" ;;
+    host) PATH=$k_want "$k_bwrap" --args 9 -- "$@" ;;
+    *) PATH=$k_want "$k_bwrap" --args 9 -- /bin/sh -c '${COUNTED}' koda "$@" 8> "$k_box/counts" ;;
+  esac 9< "$k_box/args"
 }
 # The same sandbox, with nothing in it. When this ends well, a code is one of the command.
 boxed /bin/sh -c : < /dev/null > /dev/null 2> "$k_box/why" || refuse
@@ -145,6 +163,11 @@ k_code=143
 }
 kill "$k_watch" 2> /dev/null
 finish
+if [ -f "$k_box/counts" ] && [ -n "$(awk '
+  $1 == "Ip:" || $1 == "Udp:" {
+    if ($2 ~ /^[A-Za-z]/) { for (i = 2; i <= NF; i++) name[i] = $i; next }
+    for (i = 2; i <= NF; i++) if ($i > 0 && (name[i] == "OutNoRoutes" || name[i] == "NoPorts")) print
+  }
+  $1 == "Ip6OutNoRoutes" && $2 > 0' "$k_box/counts")" ]; then : > "$k_box/net"; fi
 exit "$k_code"
 `;
-

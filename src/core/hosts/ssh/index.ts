@@ -5,7 +5,7 @@ export type { LinkNote, LinkPatch, LinkRecords } from './entry';
 export { asFailure, LinkFailure, type NeedReason } from './failure';
 export type { SftpSession } from './link';
 export { hostStatusOf } from './link-state';
-export { openLocalPort, remoteAddress, type LocalPort } from './local-port';
+export { openLocalPort, remoteAddress, toLocalPort, type LocalPort } from './local-port';
 export type { AskPerson, LoginQuestion } from './login';
 export { createConnections, UNUSED_MS, type AskAbout, type ConnectionManager } from './manager';
 export { withOneLink } from './one-off';
