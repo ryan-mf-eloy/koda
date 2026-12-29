@@ -83,6 +83,8 @@ export interface WorkFacts {
   pendingRule(ruleId: string): { agentId: string | null } | undefined;
   /** The first line of what the agent said last in a run. */
   lastWords(runId: string): string | undefined;
+  /** `cleanupPending`: something of Koda is still there (L24b §5.23). */
+  host(hostId: string): { name: string; archived: boolean; cleanupPending: boolean } | undefined;
 }
 
 export interface InboxSources extends WorkFacts {

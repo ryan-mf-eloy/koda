@@ -19,7 +19,7 @@ function firstLine(text: string): string | undefined {
   return line?.slice(0, LINE_MAX).replace(/[\uD800-\uDBFF]$/, '');
 }
 
-/** The one place that reads the names the M7 items carry (L25 §5.2). */
+/** The one place that reads the names the items carry (L25 §5.2). */
 export function workFactsOf(db: Db): WorkFacts {
   const { conn } = db;
   const text = (sql: string) => {
@@ -37,7 +37,21 @@ export function workFactsOf(db: Db): WorkFacts {
     `select text from messages where run_id = ? and author_kind = 'agent' and status = 'complete'
         and branch = 'current' and text <> '' order by ord desc limit 1`,
   );
+  const host = conn.prepare<
+    [string],
+    { name: string; archived_at: number | null; cleanup_pending: number }
+  >('select name, archived_at, cleanup_pending from hosts where id = ?');
   return {
+    host(id) {
+      const row = host.get(id);
+      return (
+        row && {
+          name: row.name,
+          archived: row.archived_at !== null,
+          cleanupPending: row.cleanup_pending === 1,
+        }
+      );
+    },
     task(id) {
       const row = task.get(id) as { key_n: number; source: string } | undefined;
       return row && { key: `KODA-${row.key_n.toString()}`, source: VENDORS[row.source] ?? null };

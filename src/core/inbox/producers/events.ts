@@ -49,7 +49,18 @@ export const WORK_EVENTS = [
   'event_subscription.changed',
 ] as const satisfies readonly EventName[];
 
+/** What a host asks of the user (L24b §3.3). */
+export const HOST_EVENTS = [
+  'host.connected',
+  'host.disconnected',
+  'host.key_mismatch',
+  'host.archived',
+] as const satisfies readonly EventName[];
+
 export type ConsumedName =
-  (typeof CONSUMED_EVENTS)[number] | (typeof PUSH_EVENTS)[number] | (typeof WORK_EVENTS)[number];
+  | (typeof CONSUMED_EVENTS)[number]
+  | (typeof PUSH_EVENTS)[number]
+  | (typeof WORK_EVENTS)[number]
+  | (typeof HOST_EVENTS)[number];
 
 export type ConsumedEvent = StoredEvent<ConsumedName>;

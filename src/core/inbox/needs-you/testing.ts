@@ -39,6 +39,7 @@ export function fakeSources(): FakeSources {
     subscriptionResource: () => 'acme/web',
     pendingRule: (id) => (rules.has(id) ? { agentId: rules.get(id) ?? null } : undefined),
     lastWords: () => 'Done.',
+    host: () => ({ name: 'mac-mini', archived: false, cleanupPending: false }),
     run: (id) => runs.get(id),
     approval: (id) => approvals.get(id),
     pendingBlocking: (runId) =>

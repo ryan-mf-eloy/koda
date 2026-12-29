@@ -45,6 +45,5 @@ it('R4103: every route an inbox item can open exists in the window', () => {
   expect(hrefs).toContain('/settings/safety');
   expect(hrefs).toContain('/agents/x');
   expect([...hrefs].filter((href) => !routes.some((route) => route.test(href ?? '')))).toEqual([]);
-  // The section comes with hosts, in M10.
-  expect(hrefs).not.toContain('/settings/hosts');
+  expect(hrefs).toContain('/settings/hosts');
 });

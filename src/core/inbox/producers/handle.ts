@@ -2,6 +2,7 @@ import { connectionFailure } from './connections';
 import type { WriteTx } from '../../db';
 import type { NewInboxItem } from '../item-input';
 import type { ConsumedEvent } from './events';
+import { hostItem } from './hosts';
 import { approvalKey, chatHref } from './keys';
 import type { InboxConsumerDeps, RunSnapshot } from './ports';
 import { createWorkProducers } from './work';
@@ -13,7 +14,8 @@ const HELD_ITEM_REASONS = new Set(['credentials', 'runtime-unavailable', 'storag
 
 /**
  * The `inbox` consumer's mapping of events to items (L25 §5.2): approvals, forms, run failures,
- * holds and interruptions here, connections in `connections.ts` and the rest in `work.ts`. Items carry keys and params, never sentences (AC 17).
+ * holds and interruptions here, connections in `connections.ts`, hosts in `hosts.ts` and the rest in
+ * `work.ts`. Items carry keys and params, never sentences (AC 17).
  */
 export function createProducers(deps: Deps) {
   const { sources, inbox } = deps;
@@ -48,6 +50,11 @@ export function createProducers(deps: Deps) {
         case 'mcp.server_failed':
         case 'mcp.runtime_failed':
           return connectionFailure(inbox, tx, event);
+        case 'host.connected':
+        case 'host.disconnected':
+        case 'host.key_mismatch':
+        case 'host.archived':
+          return hostItem(deps, event, tx);
         case 'approval.requested': {
           const approval = sources.approval(event.payload.approvalId);
           if (approval?.state !== 'pending') return;

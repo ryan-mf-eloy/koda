@@ -52,7 +52,7 @@ export function createBridges(deps: BridgesDeps) {
           titleKey: TROUBLE[trouble],
           titleParams: { agent: place.name },
           agentId: place.agentId as `agt_${string}`,
-          href: trouble === 'held' ? HREF : `/agents/${place.agentId}/chat/${place.conversationId}`,
+          href: trouble === 'held' ? HREF : `/chat/${place.conversationId}`,
           coalesceKey: `bridge:${trouble}:${row.account_id}:${row.chat_id}`,
           eventSeq: 0,
         },
