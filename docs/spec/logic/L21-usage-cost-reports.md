@@ -133,8 +133,10 @@ ms, or `'open'` when unknown.
 ### 2.5 `usage_projection_state`
 
 One row: `(id INTEGER PK CHECK (id = 1), zone TEXT, target_zone TEXT, cursor TEXT, frozen_before
-TEXT)`. `zone` is the zone of the buckets that are not frozen. `target_zone` and `cursor` are set
-while rows move to another zone (§5.6): `cursor` is the last ledger row moved. `frozen_before` is
+TEXT)`. `zone` is the zone of the buckets that are not frozen. It is `null` while rows are in more
+than one zone: a move that another one replaced half way, or rows from before this table existed.
+`target_zone` and `cursor` are set while rows move to another zone (§5.6): `cursor` is the last
+ledger row moved. `frozen_before` is
 the first bucket that still has all of its raw rows (§5.7), `null` before the first deletion. An
 export and a restore keep the three tables: an old alert row names an old period, so it holds back
 nothing.

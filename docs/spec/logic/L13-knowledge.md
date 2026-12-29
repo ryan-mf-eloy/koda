@@ -213,7 +213,8 @@ Progress = weighted stages: fetching 0–0.20, converting 0.20–0.40, chunking 
 0.50–1.00, each proportional to documents (or chunks, for embedding) done.
 
 Retries: transient errors (network, 429, 5xx, lock) retry with L02's job backoff, 5 attempts; permanent errors (`knowledge.unsupported_type`, `knowledge.empty`, 401/403/404, size
-limits) fail immediately.
+limits) fail immediately. A link that answers 404 or 410 fails with `knowledge.location_missing`, and
+401 or 403 with `knowledge.source_unavailable` (R4421).
 
 ## 5. Rules and limits
 

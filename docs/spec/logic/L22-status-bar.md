@@ -46,6 +46,10 @@ general consumer timeout do not establish that the machine is offline. Use the
 reported failure even when a concurrent resource completed successfully. Keep the
 retry schedule separate from this flag (L20 §4.4, R3312).
 
+A knowledge or catalogue job follows the same rule (R4420): `net.unreachable`,
+`provider.unreachable` and a connection timeout set the flag, and a server that answered with an
+error status does not.
+
 Rows are created, updated and removed only by their owners (table in §5.6), each of which updates
 its row on start (`running`), success (`idle`, `last_success_at`) and failure (`failing`,
 `last_error`, `network_error`) and emits `sync_job.changed { id }` (bus-only). L22 reads them and
