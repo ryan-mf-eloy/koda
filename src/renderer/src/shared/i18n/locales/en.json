@@ -749,6 +749,12 @@
         "installed_elsewhere": "It already runs on another host. Take it back from there first.",
         "removal_owed": "The host has not confirmed the last removal yet. Try again when it is online."
       }
+    },
+    "computer": {
+      "unsupported": {
+        "uinput_missing": "This system has no /dev/uinput. Load the uinput module of the kernel first.",
+        "uinput_no_access": "Your account has no access to /dev/uinput. Settings → General shows the rule that gives it."
+      }
     }
   },
   "computer": {

@@ -436,8 +436,10 @@ thumbnailSize: physical size })` over the main bridge (L01), because the Core do
   - _`uinput`._ The portal works where its backend implements RemoteDesktop (GNOME, KDE Plasma; real
     desktops `manual`, recorded in `docs/research/spikes/wayland-portal.md`). Where it does not, the
     user may turn on the `uinput` opt-in: Koda's driver writes to `/dev/uinput`, which needs the
-    user in a group with access to it (the card shows the udev rule to install; Koda changes no
-    permission); the native confirmation states, with message key `computer.desktop.uinput_warning`,
+    user to have access to it (Koda changes no permission; the card shows, with a copy button, the
+    udev rule for a file such as `/etc/udev/rules.d/60-koda-uinput.rules`, whose `uaccess` gives
+    the device to the person at the screen and to nobody else:
+    `KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"`); the native confirmation states, with message key `computer.desktop.uinput_warning`,
     that `uinput` input reaches every window, including the lock screen prompt, and the opt-in is
     stored only after the user confirms that statement (R4601). A start says in `params.reason` what
     is missing: `uinput_missing` or `uinput_no_access`. It works with one screen, and types only

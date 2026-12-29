@@ -749,6 +749,12 @@
         "installed_elsewhere": "Ela já executa em outro host. Traga-a de volta primeiro.",
         "removal_owed": "O host ainda não confirmou a última remoção. Tente de novo quando ele estiver online."
       }
+    },
+    "computer": {
+      "unsupported": {
+        "uinput_missing": "Este sistema não tem /dev/uinput. Carregue antes o módulo uinput do kernel.",
+        "uinput_no_access": "Sua conta não tem acesso a /dev/uinput. Configurações → Geral mostra a regra que dá esse acesso."
+      }
     }
   },
   "computer": {

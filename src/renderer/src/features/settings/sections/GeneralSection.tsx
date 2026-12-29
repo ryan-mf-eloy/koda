@@ -12,6 +12,7 @@ import {
   Select,
   toast,
 } from '@/design-system/primitives';
+import { ComputerGroups } from '../computer/ComputerGroups';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
 import { SettingSwitch } from '../components/SettingSwitch';
@@ -134,6 +135,8 @@ export function GeneralSection() {
           </Button>
         </SettingRow>
       </SettingGroup>
+
+      <ComputerGroups />
     </>
   );
 }
