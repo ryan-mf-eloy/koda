@@ -40,7 +40,10 @@ export function titlesOf(
 ): RunnerTitles {
   const pending = new Set<string>();
   const runRow = k.db.conn.prepare(
-    `select r.conversation_id, r.agent_id, r.model_id, r.root_run_id, c.kind, c.title_source,
+    `select r.conversation_id, r.session_id, r.agent_id, r.model_id, r.root_run_id, r.task_id,
+       r.automation_run_id, c.kind, c.title_source,
+       (select automation_id from automation_runs a where a.id = r.automation_run_id) as automation_id,
+       (select w.repo_id from worktrees w where w.id = c.worktree_id) as project_id,
        (select m.text from messages m where m.conversation_id = r.conversation_id
           and m.author_kind = 'user' and m.status = 'complete' and m.branch = 'current'
           order by m.ord,m.id limit 1) as input
@@ -63,6 +66,11 @@ export function titlesOf(
       const row = runRow.get(runId) as
         | {
             conversation_id: string;
+            session_id: string;
+            task_id: string | null;
+            automation_id: string | null;
+            automation_run_id: string | null;
+            project_id: string | null;
             agent_id: string;
             model_id: string;
             root_run_id: string | null;
@@ -99,12 +107,17 @@ export function titlesOf(
           prompt: input.slice(0, MAX_PROMPT),
           maxOutputTokens: 32,
           signal: cut.signal,
-          // L21 §5.1 `title`: conversation, agent, the triggering run and its root, so agent-day
-          // and run spend include the call (adv-m3 renderer #18).
+          // L21 §5.1 `title`: all that its run belongs to, so the spend of the agent's day, of the
+          // run, of the session and of the work includes the call (adv-m3 renderer #18, R4672).
           attribution: {
             conversationId: row.conversation_id,
             runId,
             rootRunId: row.root_run_id ?? runId,
+            sessionId: row.session_id,
+            ...(row.task_id ? { taskId: row.task_id } : {}),
+            ...(row.automation_id ? { automationId: row.automation_id } : {}),
+            ...(row.automation_run_id ? { automationRunId: row.automation_run_id } : {}),
+            ...(row.project_id ? { projectId: row.project_id } : {}),
             ...(isId('agt', row.agent_id) ? { agentId: row.agent_id } : {}),
           },
         };

@@ -226,7 +226,7 @@ windows fire independently.
 | `routing`              | the workspace lead's routing run for "Let {lead} decide" (L17)                                        | lead agent, run, task                                                                |
 | `review`               | reviewer runs (L20)                                                                                   | as `chat`                                                                            |
 | `explain-failure`      | CI failure explanation (L20)                                                                          | as `chat`; project                                                                   |
-| `title`                | conversation and session titles (L06)                                                                 | conversation; agent if any; the triggering run                                       |
+| `title`                | conversation and session titles (L06)                                                                 | as `chat`, without a step; agent if any (R4672)                                      |
 | `handoff`              | handoff summaries on model switch (L06)                                                               | session; the triggering run                                                          |
 | `compaction`           | L07 summarise-and-continue, provider-native compaction calls                                          | session; the run that triggered it (null for a manual compaction outside a run)      |
 | `token-count`          | provider token-count calls (L07)                                                                      | session; the triggering run                                                          |
