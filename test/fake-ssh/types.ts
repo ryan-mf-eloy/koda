@@ -7,6 +7,8 @@ export interface FakeSshAccount {
   keys?: readonly string[];
   /** Answers of a keyboard-interactive round, in the order of `prompts`. */
   interactive?: { prompts: readonly string[]; answers: readonly string[] };
+  /** The first method that fits is not enough: the interactive round has to follow. */
+  secondFactor?: boolean;
 }
 
 export interface ExecRequest {
@@ -44,6 +46,10 @@ export interface FakeSshOptions {
   handlers?: readonly ExecHandler[];
   /** Turns the file transfer subsystem off. */
   sftp?: boolean;
+  /** `MaxSessions`: sessions that may be open on one connection, 10 by default. */
+  maxSessions?: number;
+  /** `MaxAuthTries`: the server ends the connection at this many failures, 6 by default. */
+  maxAuthTries?: number;
   /** `AllowTcpForwarding` and `AllowStreamLocalForwarding`. */
   forwarding?: boolean;
   /**

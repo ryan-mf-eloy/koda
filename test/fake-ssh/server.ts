@@ -3,11 +3,11 @@ import { connect, createServer, type AddressInfo, type Server as NetServer } fro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import ssh2 from 'ssh2';
-import type { AuthContext, Connection, ServerChannel } from 'ssh2';
+import type { AuthContext, AuthenticationType, Connection, ServerChannel } from 'ssh2';
 import { fingerprintOf, makeSshKey, type TestKey } from './keys';
 import { startLink, type Link } from './link';
 import { serveSession } from './session';
-import type { AuthAttempt, FakeSshLog, FakeSshOptions } from './types';
+import type { AuthAttempt, FakeSshAccount, FakeSshLog, FakeSshOptions } from './types';
 
 /**
  * An SSH server inside the test process (R4468). It speaks the real protocol on 127.0.0.1, runs
@@ -26,7 +26,22 @@ export interface FakeSsh {
   close(): Promise<void>;
 }
 
-const METHODS = ['publickey', 'password', 'keyboard-interactive'] as const;
+/** What the server offers this account. An unknown one learns nothing, as with OpenSSH. */
+function methodsOf(account: FakeSshAccount | undefined): AuthenticationType[] {
+  const { password, interactive } = account ?? { password: '', interactive: true };
+  return [
+    'publickey',
+    ...(password === undefined ? [] : (['password'] as const)),
+    ...(interactive ? (['keyboard-interactive'] as const) : []),
+  ];
+}
+
+/** How far one connection came. */
+interface Login {
+  failures: number;
+  factor: boolean;
+  end(): void;
+}
 
 function sign(ctx: AuthContext): boolean | undefined {
   return ctx.method === 'publickey' ? ctx.signature !== undefined : undefined;
@@ -44,7 +59,7 @@ export async function startFakeSsh(options: FakeSshOptions): Promise<FakeSsh> {
   const listeners = new Set<NetServer>();
   const forwarding = options.forwarding ?? true;
 
-  function authenticate(ctx: AuthContext): void {
+  function authenticate(ctx: AuthContext, login: Login): void {
     const account = options.users[ctx.username];
     const signed = sign(ctx);
     const attempt: AuthAttempt = { user: ctx.username, method: ctx.method, accepted: false };
@@ -53,8 +68,16 @@ export async function startFakeSsh(options: FakeSshOptions): Promise<FakeSsh> {
     log.auth.push(attempt);
     const answer = (accepted: boolean) => {
       attempt.accepted = accepted;
-      if (accepted) ctx.accept();
-      else ctx.reject([...METHODS]);
+      const interactive = ctx.method === 'keyboard-interactive';
+      if (accepted && account?.secondFactor && !interactive && signed !== false) {
+        login.factor = true;
+        return ctx.reject(['keyboard-interactive'], true);
+      }
+      if (accepted && !(account?.secondFactor && interactive && !login.factor)) return ctx.accept();
+      // OpenSSH does not count `none`.
+      if (ctx.method !== 'none') login.failures += 1;
+      if (login.failures >= (options.maxAuthTries ?? 6)) return login.end();
+      ctx.reject(methodsOf(account));
     };
     if (!account) return answer(false);
     if (ctx.method === 'password')
@@ -99,12 +122,20 @@ export async function startFakeSsh(options: FakeSshOptions): Promise<FakeSsh> {
   function serve(client: Connection): void {
     clients.add(client);
     let user = '';
+    let sessions = 0;
+    const login: Login = { failures: 0, factor: false, end: () => void client.end() };
     client
       .on('authentication', (ctx) => {
         user = ctx.username;
-        authenticate(ctx);
+        authenticate(ctx, login);
       })
-      .on('session', (accept) => serveSession(accept(), { options, log, user, home, children }))
+      .on('session', (accept, reject) => {
+        if (sessions >= (options.maxSessions ?? 10)) return reject();
+        sessions += 1;
+        const session = accept();
+        session.on('close', () => (sessions -= 1));
+        serveSession(session, { options, log, user, home, children });
+      })
       .on('tcpip', (accept, reject, { destIP, destPort }) => lead(accept, reject, destIP, destPort))
       .on('openssh.streamlocal', (accept, reject, { socketPath }) => {
         log.requests.push(`streamlocal:${socketPath}`);
