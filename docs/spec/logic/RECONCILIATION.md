@@ -2452,6 +2452,7 @@ separately in the M3 exit gate.
 | R4095 | Loaders during changes    | A loader waits for the current value or the real error of its entry through the cache’s own debounce and retries. After five superseded or retried reads it calls the Core directly once. Only an unserved procedure reads as unavailable. Replaces the single fresh attempt of R4044. | L30 §5.6           |
 | R4096 | Truncated session changes | Show the file count of a truncated list as a lower bound with the partial-list notice. Never call such a checkout clean.                                                                                                                                                               | L20 §9.3           |
 | R4097 | Truncated changes on Home | Show the uncommitted files of a truncated list as `N+` without line totals, and never call the checkout clean. Extends R4096.                                                                                                                                                          | L20 §9.3           |
+| R4139 | Time of the copied index  | Give the private index of a checkpoint the modification time of the real one. With the time of the copy, Git took an edit of the same length, made in the second of the last commit, for an unchanged file, and the checkpoint lost it.                                                | L20 §5.6           |
 
 ### M6 terminals after round 2
 

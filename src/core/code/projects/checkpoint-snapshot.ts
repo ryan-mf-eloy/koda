@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises';
+import { utimes, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { KodaError } from '../../kernel';
 import type { GitCheckpoint, WorkingCopy } from '../ports';
@@ -21,8 +21,13 @@ async function copyIndex(d: ProjectsDeps, w: WorkingCopy, signal: AbortSignal, i
   )
     throw new KodaError('code.path_denied');
   if ((await d.workspace.realpath(file)) !== file) throw new KodaError('code.path_denied');
-  if (await d.workspace.lstat(file))
-    await writeFile(index, await d.workspace.readFile(file), { mode: 0o600, flag: 'wx', signal });
+  const stat = await d.workspace.lstat(file);
+  if (!stat) return;
+  await writeFile(index, await d.workspace.readFile(file), { mode: 0o600, flag: 'wx', signal });
+  // Git reads a file again when its entry is not older than the index (R4139). A copy with the
+  // time of now would let an edit of the same length pass as unchanged.
+  const time = Math.floor(stat.mtimeMs / 1000);
+  await utimes(index, time, time);
 }
 const status = [
   'status',

@@ -937,7 +937,9 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
   `ls-remote` before anything is retried.
 - **Checkpoint** (primitive for L06 rewind; L06 decides when, taking one at run start and one at
   run end, core#30): copies the real index to a temporary index file (`GIT_INDEX_FILE`), so
-  unchanged tracked files are not re-hashed; adds untracked, non-ignored files of ≤ 10 MiB with
+  unchanged tracked files are not re-hashed. The copy keeps the modification time of the real
+  index, because Git compares whole seconds and reads a file again only when its entry is not older
+  than the index (R4139). It adds untracked, non-ignored files of ≤ 10 MiB with
   `add -A` on that index (larger ones are skipped and listed in the result's `skipped`);
   `write-tree`, `commit-tree` on HEAD, and `update-ref refs/koda/checkpoints/<session>/<n>`. It
   never touches the branch, the user's index or the stash. Deadline 2 s (L27 budget: ≤ 2 s p95 on a
