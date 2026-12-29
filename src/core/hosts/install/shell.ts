@@ -11,6 +11,7 @@ import { quoted } from '../../kernel';
 /** One word for `sh`, whatever it holds. */
 export const q = quoted;
 
+export const PortSchema = z.coerce.number().int().min(1).max(65_535);
 export const VersionSchema = z
   .string()
   .max(64)

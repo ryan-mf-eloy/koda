@@ -214,7 +214,7 @@ onPosix('the removal of a namespace (L24b §5.23)', () => {
     const builds = fakeBuilds(smallBundle());
     const [first, second] = [host(), host(OTHER)];
     await installer(builds).ensureCore(first, VERSION, { signal });
-    await installer(builds).startCore(first, VERSION, signal);
+    await installer(builds).startCore(first, VERSION, { signal, loopback: false });
     await installer(builds).ensureHelper(second, 'kodaHook', signal);
     writeFileSync(at('n', NS, 'data', 'koda.db'), 'x');
     await expect(installer(builds).removeNamespace(first, signal)).resolves.toEqual({

@@ -81,7 +81,17 @@ export interface HostInstaller {
     signal: AbortSignal,
   ): Promise<string | undefined>;
   /** Checks the mark again, then starts the Core of this namespace. It outlives the connection. */
-  startCore(host: InstallHost, version: string, signal: AbortSignal): Promise<void>;
+  startCore(
+    host: InstallHost,
+    version: string,
+    options: {
+      signal: AbortSignal;
+      /** Its sshd does not forward to a socket, so the Core takes a port of the loopback. */
+      loopback: boolean;
+    },
+  ): Promise<void>;
+  /** The port that the Core of this namespace took, while the process that took it lives. */
+  corePort(host: InstallHost, signal: AbortSignal): Promise<number | undefined>;
   /** Ends the group of `run/core.pid`, when that process is still the one that wrote it. */
   stopCore(host: InstallHost, signal: AbortSignal): Promise<{ running: boolean }>;
   /** Names the version that runs now, and keeps the one before it (`core-version`, L24b §2.6). */

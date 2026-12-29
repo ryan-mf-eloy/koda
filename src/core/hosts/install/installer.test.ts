@@ -214,7 +214,9 @@ onPosix('L24b AC 100: the files of a version', () => {
     await install(builds);
     writeFileSync(join(core(), 'app/core-cli.js'), 'changed');
     damage();
-    await expect(installer(builds).startCore(host(), VERSION, signal)).rejects.toMatchObject({
+    await expect(
+      installer(builds).startCore(host(), VERSION, { signal, loopback: false }),
+    ).rejects.toMatchObject({
       messageRef: { params: { step: 'start', reason: 'incomplete' } },
     });
     expect(existsSync(join(home, 'started'))).toBe(false);
@@ -222,7 +224,7 @@ onPosix('L24b AC 100: the files of a version', () => {
     expect(readFileSync(join(core(), 'app/core-cli.js'), 'utf8')).toBe('export {};\n');
     expect(mark()).toBe(pinOf(builds));
     expect(names()).toEqual([VERSION]);
-    await installer(builds).startCore(host(), VERSION, signal);
+    await installer(builds).startCore(host(), VERSION, { signal, loopback: false });
     expect(readFileSync(join(home, 'started'), 'utf8').split('\n')).toEqual([
       ...['serve', '--data-dir', at('n', NS, 'data')],
       ...['--socket', at('n', NS, 'run/core.sock'), '--detach', ''],
