@@ -95,6 +95,8 @@ export interface CompiledRule {
   matcher: RuleMatcher;
   toolName: string | null;
   appliesUnattended: boolean;
+  /** Written in the editor of the automation that this run belongs to (§5.14). */
+  ofAutomation?: boolean;
 }
 
 export interface SandboxFacts {

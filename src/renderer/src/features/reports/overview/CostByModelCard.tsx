@@ -1,35 +1,54 @@
 import { useTranslation } from 'react-i18next';
-import type { UsageBreakdownRow } from '@/domain';
 import { ModelIcon } from '@/design-system/brands';
 import { ChartLegend, DonutChart, seriesColor } from '@/design-system/charts';
-import { Card, CardBody, CardHeader, CardTitle } from '@/design-system/primitives';
+import { Card, CardBody, CardDescription, CardHeader, CardTitle } from '@/design-system/primitives';
+import type { UsageBreakdownRow, UsageReport } from '@/services';
+import { moneyOf, type MoneyBasis } from '../lib/report-utils';
 import { useFormatters } from '../lib/use-formatters';
+import type { Names } from '../lib/use-names';
 
 export interface CostByModelCardProps {
   rows: UsageBreakdownRow[];
-  total: number;
+  totals: UsageReport['totals'];
+  basis: MoneyBasis;
+  names: Names;
   animationKey: string;
 }
 
 const SHOWN = 5;
 
 /** A thick donut of cost per model with the total in the middle, and a list legend beside it. */
-export function CostByModelCard({ rows, total, animationKey }: CostByModelCardProps) {
+export function CostByModelCard({
+  rows,
+  totals,
+  basis,
+  names,
+  animationKey,
+}: CostByModelCardProps) {
   const { t } = useTranslation('reports');
   const f = useFormatters();
-  const top = rows.slice(0, SHOWN);
-  const rest = rows.slice(SHOWN);
-  const items: (Pick<UsageBreakdownRow, 'id' | 'label' | 'costUsd' | 'share'> & {
-    model?: string;
-  })[] = [
-    ...top.map((row) => ({ ...row, model: row.id })),
-    ...(rest.length
+  // The rows come by billed money; the ring starts with the largest of the kind it shows.
+  const sorted = [...rows].sort((a, b) => (moneyOf(b, basis) ?? 0) - (moneyOf(a, basis) ?? 0));
+  const rest = sorted.slice(SHOWN);
+  const known = rest.flatMap((row) => moneyOf(row, basis) ?? []);
+  const items = [
+    ...sorted.slice(0, SHOWN).map((row) => ({
+      label: names.modelRow(row),
+      cost: moneyOf(row, basis),
+      text: f.money(moneyOf(row, basis), row),
+      share: row.share[basis],
+      model: row.sublabel ?? row.id,
+    })),
+    ...(rest.length > 0
       ? [
           {
-            id: 'other',
             label: t('models.other', { count: rest.length }),
-            costUsd: rest.reduce((s, r) => s + r.costUsd, 0),
-            share: rest.reduce((s, r) => s + r.share, 0),
+            cost: known.length > 0 ? known.reduce((sum, cost) => sum + cost, 0) : null,
+            text: f.money(known.length > 0 ? known.reduce((sum, cost) => sum + cost, 0) : null, {
+              unpricedRequests: rest.reduce((sum, row) => sum + row.unpricedRequests, 0),
+            }),
+            share: rest.reduce((sum, row) => sum + row.share[basis], 0),
+            model: undefined,
           },
         ]
       : []),
@@ -42,14 +61,17 @@ export function CostByModelCard({ rows, total, animationKey }: CostByModelCardPr
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t('overview.costByModel')}</CardTitle>
+        <div>
+          <CardTitle>{t('overview.costByModel')}</CardTitle>
+          <CardDescription>{t(`basis.${basis}`)}</CardDescription>
+        </div>
       </CardHeader>
       <CardBody className="flex flex-wrap items-center gap-6">
         <DonutChart
-          key={animationKey}
+          key={`${animationKey}-${basis}`}
           segments={colored.map((item) => ({
             label: item.label,
-            value: item.costUsd,
+            value: item.cost ?? 0,
             color: item.color,
           }))}
           size={156}
@@ -57,7 +79,9 @@ export function CostByModelCard({ rows, total, animationKey }: CostByModelCardPr
           label={t('overview.costByModel')}
           center={
             <>
-              <span className="text-lg font-semibold text-fg tabular">{f.cost(total)}</span>
+              <span className="text-lg font-semibold text-fg tabular">
+                {f.money(moneyOf(totals, basis), totals)}
+              </span>
               <span className="text-xs text-fg-muted">{t('overview.total')}</span>
             </>
           }
@@ -71,7 +95,7 @@ export function CostByModelCard({ rows, total, animationKey }: CostByModelCardPr
             icon: item.model ? (
               <ModelIcon model={item.model} size={14} label={null} color />
             ) : undefined,
-            value: f.cost(item.costUsd),
+            value: item.text,
             share: f.percent(item.share),
           }))}
         />

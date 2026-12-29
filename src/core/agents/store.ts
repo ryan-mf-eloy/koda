@@ -203,7 +203,8 @@ export function createAgentStore(db: Db, covered?: AgentCoveredWrites) {
     (select count(*) from memories where agent_id=@id and status='active') memory,
     (select count(*) from knowledge_items where agent_id=@id and status<>'deleting') knowledge,
     (select coalesce(sum(json_array_length(manifest,'$.routines')),0)
-       from agent_imports where state='committed' and json_extract(manifest,'$.agentId')=@id) routines,
+       from agent_imports where state='committed' and json_extract(manifest,'$.agentId')=@id)
+     + (select count(*) from automations where agent_id=@id and owner_kind='agent') routines,
     (select count(*) from artifacts where agent_id=@id and state='present') artifacts`);
   return {
     contentCounts: (id: string) =>

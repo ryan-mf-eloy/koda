@@ -6,10 +6,13 @@ import { createActivityEngine, seededRandom, type ActivityEngine, type SimAgent 
 import { MockAmbient } from './ambient';
 import { MockApprovals } from './approvals';
 import { MockLive } from './live';
+import { MockMachine } from './machine';
 import { MockRuns } from './runs';
 import { MockSessions } from './sessions';
 import { MockStatus } from './status';
 import { MockUsage } from './usage';
+import { MockLimits } from '../usage/plans';
+import { createFacts, type Facts } from '../usage/sessions';
 
 export { ACTIVITY_SCRIPT, createActivityEngine, seededRandom } from './activity';
 export { LIVE_COALESCE_MS } from './live';
@@ -40,7 +43,11 @@ export class MockSimulator {
   readonly usage: MockUsage;
   readonly runs: MockRuns;
   readonly ambient: MockAmbient;
+  readonly machine: MockMachine;
   readonly status: MockStatus;
+  readonly limits: MockLimits;
+  /** What the engine knows about the sessions of the ledger. */
+  readonly facts: Facts;
   private engine: ActivityEngine | undefined;
 
   constructor(private readonly options: SimulatorOptions) {
@@ -48,7 +55,10 @@ export class MockSimulator {
     this.sessions = new MockSessions(kernel, state);
     this.live = new MockLive(kernel.timers);
     this.approvals = new MockApprovals(kernel, state.policy);
-    this.usage = new MockUsage(state);
+    this.usage = new MockUsage(state, kernel, options.seed);
+    this.limits = new MockLimits(state);
+    this.facts = createFacts(state, this.sessions, () => this.usage.sessions());
+    this.machine = new MockMachine(kernel, options.seed !== 'empty');
     this.runs = new MockRuns({
       kernel,
       state,
@@ -58,18 +68,16 @@ export class MockSimulator {
       usage: this.usage,
     });
     this.ambient = new MockAmbient({ kernel, state, live: this.live, runs: this.runs });
-    this.status = new MockStatus(
-      {
-        kernel,
-        runs: this.runs,
-        approvals: this.approvals,
-        ambient: this.ambient,
-        usage: this.usage,
-        terminals: state.code.terminals,
-        version: options.version,
-      },
-      options.seed,
-    );
+    this.status = new MockStatus({
+      kernel,
+      runs: this.runs,
+      approvals: this.approvals,
+      ambient: this.ambient,
+      usage: this.usage,
+      state,
+      machine: this.machine,
+      version: options.version,
+    });
   }
 
   /** Starts the idle activity loop (`?live=on` only). */

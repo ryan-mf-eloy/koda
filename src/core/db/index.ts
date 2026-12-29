@@ -10,7 +10,15 @@ export {
   type VectorLayout,
 } from './vector-schema';
 export { enableVectors, vectorAvailable } from './vectors';
-export { openDb, READER_PRAGMAS, type OpenDbOptions } from './sqlite';
+export { openDb, type OpenDbOptions } from './sqlite';
+export { READER_PRAGMAS } from './pragmas.ts';
+export type { ReadContext, ReadDefinition, StreamDefinition } from './reads.ts';
+export {
+  createReaderPool,
+  type ReaderPool,
+  type ReaderPoolDeps,
+  type ReadOptions,
+} from './reader-pool';
 export { acquireDataDirLock, type DataDirLock, type LockInfo } from './lock';
 export {
   defaultFreeDiskBytes,

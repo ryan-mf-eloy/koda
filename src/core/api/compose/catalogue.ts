@@ -85,6 +85,7 @@ export function buildCatalogue(
     ids: k.ids,
     logger: k.logger,
     domainBus: k.domainBus,
+    events: k.events,
     resources: createResources(dir === undefined ? resourceDirs(import.meta.url) : [dir]),
     fetch: catalogueFetchOf(deps.net),
     settings: {

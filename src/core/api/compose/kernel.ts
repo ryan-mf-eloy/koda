@@ -1,11 +1,18 @@
 import type { Principal } from '@koda/contracts/principal';
 import type { Hello, SystemInfo } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
-import { createDomainBus, createEventBus, type CoreConfig, type KernelEvents } from '../../kernel';
+import {
+  createDomainBus,
+  createEventBus,
+  workerEntry,
+  type CoreConfig,
+  type KernelEvents,
+} from '../../kernel';
 import {
   createChangeFeed,
   createEventStore,
   createKernelMeta,
+  createReaderPool,
   createSettingsRepository,
 } from '../../db';
 import { recordBoot } from '../boot-record';
@@ -30,6 +37,13 @@ export function buildKernel(
   const events = createEventStore({ db, clock, ids });
   const feed = createChangeFeed({ db, clock, bus });
   const settings = createSettingsRepository({ db, feed, clock });
+  // It starts a thread at the first read (L01 §5.2 step 9).
+  const readers = createReaderPool({
+    file: opened.layout.db,
+    entry: workerEntry(import.meta.url, 'reader-entry.ts', 'reader-entry.js'),
+    clock,
+    logger,
+  });
   const record = recordBoot({
     db,
     meta,
@@ -57,6 +71,7 @@ export function buildKernel(
     ids,
     logger,
     db,
+    readers,
     bus,
     domainBus,
     meta,

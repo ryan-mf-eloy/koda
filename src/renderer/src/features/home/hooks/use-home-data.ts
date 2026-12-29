@@ -1,19 +1,12 @@
-import type {
-  Agent,
-  Provider,
-  Repo,
-  SourceControlState,
-  StatusSnapshot,
-  Task,
-  TaskWorkflow,
-  User,
-} from '@/domain';
+import type { Agent, Provider, Repo, SourceControlState, Task, TaskWorkflow, User } from '@/domain';
 import {
   loadAgentViews,
   loadProfile,
   loadProviderViews,
+  readQuery,
   type Resource,
   services,
+  type StatusSnapshotEntity,
   useResource,
 } from '@/services';
 import { loadProjects, loadProjectActivity } from '@/services/code';
@@ -27,7 +20,7 @@ import {
 /** Everything the home screen reads, loaded in one go so the page paints at once. */
 export interface HomeData {
   user: User;
-  status: StatusSnapshot;
+  status: StatusSnapshotEntity;
   tasks: Task[];
   /** The team's workflow states, for each task's glyph and state name. */
   workflow?: TaskWorkflow;
@@ -46,7 +39,7 @@ export interface HomeData {
 async function loadHome(): Promise<HomeData> {
   const [user, status, tasks, workflow, agents, providers, repos] = await Promise.all([
     loadProfile(),
-    services.session.status(),
+    readQuery('status.snapshot', {}),
     services.tasks.list(),
     services.tasks.workflow(),
     loadAgentViews(),

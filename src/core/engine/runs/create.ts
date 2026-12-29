@@ -1,6 +1,7 @@
 import type { WriteTx } from '../../db';
 import type { Principal } from '@koda/contracts/principal';
 import { createCheckpointStore } from '../checkpoints/store';
+import { writtenBy } from '../messages/authored';
 import { messageSearchSource } from '../messages/search-source';
 import type { EngineRunsDeps } from './context';
 import { createEngineCore } from './module';
@@ -41,6 +42,8 @@ export function createEngineRuns(deps: EngineRunsDeps & { readConversation(id: s
     checkpoints: createCheckpointStore(core.ctx),
     /** L06 §5.19 message documents (registered once L25 has a `message` kind). */
     messageSearch: messageSearchSource(core.ctx.db),
+    /** When an agent wrote its messages since then, for its overview (L10 §5.6.3). */
+    writtenBy: (agentId: string, since: number) => writtenBy(core.ctx.db, agentId, since),
     attachDriver: core.attachDriver,
     attachHolds: core.attachHolds,
     /** The engine context the run driver (N, `engine/runner`) works in. */

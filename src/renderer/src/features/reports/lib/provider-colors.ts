@@ -1,4 +1,4 @@
-import type { ProviderUsageRow } from '@/domain';
+import type { ProviderUsageRow } from '@/services';
 import { brandColor } from '@/design-system/brands';
 import { chartSeries } from '@/design-system/tokens';
 
@@ -15,7 +15,7 @@ export function providerColors(
   const colors = new Map<string, string>();
   let next = 0;
   for (const row of rows) {
-    const brand = brandColor(row.brand);
+    const brand = row.brand && brandColor(row.brand);
     if (brand) {
       colors.set(row.id, brand);
       continue;

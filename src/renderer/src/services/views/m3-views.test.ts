@@ -12,7 +12,7 @@ import {
   queuedRuns,
   toSlashCommandView,
 } from './chat';
-import { applyStatusItem, toAgentLiveView, toLegacyStatus } from './status';
+import { applyStatusItem, toAgentLiveView } from './status';
 import { activityLine, toolCallView } from './tools';
 
 const ses = 'ses_01JM0CK0000000000000000001' as const;
@@ -234,10 +234,6 @@ describe('status view mapper (L22 §3; AGENTS.md rule 12)', () => {
     const two = applyStatusItem(one, { seq: 2, patch: { needsYou: 3 } });
     expect(two?.needsYou).toBe(3);
     expect(applyStatusItem(undefined, { seq: 3, patch: { needsYou: 1 } })).toBeUndefined();
-  });
-
-  it('has no older view when money, memory or sync is unknown (never an invented number)', () => {
-    expect(toLegacyStatus(full)).toBeUndefined();
   });
 
   it('maps an agents.live item to the live store entry', () => {

@@ -3,6 +3,7 @@ import { codeMeta } from '../code-meta';
 import { connectionMeta } from '../connection-meta';
 import { contextDataMeta } from '../context-data-meta';
 import type { ProcedureMeta } from '../procedure-meta';
+import { reportMeta } from '../report-meta';
 import { teamMeta } from '../team-meta';
 import { workMeta } from '../work-meta';
 import { agentsMeta, onboardingTeamMeta } from './agents';
@@ -115,6 +116,7 @@ const applicationMeta = {
   ...toolsMeta,
   ...guardrailsMeta,
   ...liveMeta,
+  ...reportMeta,
   ...mediaMeta,
   ...connectionMeta,
   ...codeMeta,

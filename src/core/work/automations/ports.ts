@@ -105,6 +105,27 @@ export interface AutomationEngine {
   ): Delivered;
 }
 
+/** What a routine remembers of the runs that wrote it (§5.15). It only gets narrower. */
+export interface RoutineProvenance {
+  modeCap: PermissionMode | null;
+  chainDepth: number;
+}
+
+/** A run that writes a routine of its own agent. */
+export interface AgentAuthor {
+  runId: string;
+  /** After this write; `current` is null for text that no agent wrote. Throws to refuse it. */
+  provenance(current: RoutineProvenance | null): RoutineProvenance;
+}
+
+/** A run that starts a routine of its own agent (`routine_run_now`). */
+export interface RoutineCaller {
+  runId: string;
+  mode: PermissionMode;
+  chainDepth: number;
+  tainted: boolean;
+}
+
 export interface AutomationSecrets {
   /** Makes a secret for the automation, usable with every scheme (`whsec_<base64>`). */
   create(automationId: string, principal: Principal): Promise<string>;

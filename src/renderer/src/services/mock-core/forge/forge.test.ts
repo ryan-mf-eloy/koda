@@ -2,7 +2,7 @@ import { expect, it, onTestFinished } from 'vitest';
 import { DataLayer } from '../../data/data-layer';
 import { setDataLayerForTests } from '../../data/runtime';
 import { lazyTransport } from '../../transport/lazy';
-import { legacyServices } from '../../legacy/adapters';
+import { legacyServices } from '../../legacy/work';
 import { createMockCore, createMockTransport, fixtureId, mockUlid } from '..';
 import { installCrypto } from '../context/test-files';
 import { prKey } from '../code/shared';

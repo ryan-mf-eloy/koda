@@ -23,6 +23,21 @@ export function asKodaError(error: unknown): KodaError {
   return new KodaError('core.internal', { detail });
 }
 
+/** `detail` of a `net.unreachable` that a server caused by its answer. */
+export const answered = (status: number) => `status ${status}`;
+
+/**
+ * Whether this machine had no way to reach anything: DNS, connect or TLS (L22 §2.1, `network_error`).
+ * A server that answered and one that was too slow show the opposite.
+ */
+export function isOffline(error: KodaError): boolean {
+  if (error.code === 'net.unreachable') return !error.detail?.startsWith('status ');
+  return (
+    error.code === 'provider.unreachable' ||
+    (error.code === 'net.timeout' && error.detail === 'connect')
+  );
+}
+
 /** Process exit codes of the Core (L01 §5.13). */
 export const EXIT_CODES = {
   clean: 0,

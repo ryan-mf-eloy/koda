@@ -162,3 +162,51 @@ it('L18 §5.7.2: a Core that stops between the answer and its commit asks for th
   expect(x.received()).toHaveLength(1);
   expect(x.h.runs(id)).toHaveLength(1);
 });
+
+it('L22 §5.6: "Sync now" reads an account at once, also after a poll that failed', async () => {
+  const { x, vendor, accountId } = setup();
+  await x.watch('linear', 'comment.created', scope());
+  const job = `integration-events:${accountId}`;
+  const now = (ids?: string[]) => x.intake.sync.runNow(ids);
+  const before = vendor.calls.poll;
+  expect(now(['integration-events:other'])).toEqual({ started: 0 });
+  vendor.polls = [new KodaError('net.unreachable')];
+  expect(now([job])).toEqual({ started: 1 });
+  // The second request meets the first one still at work.
+  expect(now()).toEqual({ started: 1 });
+  await x.flush();
+  expect(vendor.calls.poll).toBe(before + 1);
+  expect(x.polls()).toMatchObject([{ failures: 1 }]);
+  now();
+  await x.flush();
+  expect(vendor.calls.poll).toBe(before + 2);
+  expect(x.polls()).toMatchObject([{ failures: 0 }]);
+});
+
+it('L22 §5.6: "Sync now" keeps the wait of the vendor and the pace of the source', async () => {
+  const { x, vendor } = setup();
+  await x.watch('linear', 'comment.created', scope());
+  vendor.polls = [new KodaError('rpc.rate_limited', { params: { retryAfterMs: 600_000 } })];
+  await x.pass(MINUTE);
+  const before = vendor.calls.poll;
+  expect(x.intake.sync.runNow()).toEqual({ started: 0 });
+  await x.flush();
+  expect(vendor.calls.poll).toBe(before);
+
+  const slow = setup('jira', { minPollSeconds: 120 });
+  await slow.x.watch('jira', 'comment.created', scope());
+  const first = slow.vendor.calls.poll;
+  expect(slow.x.intake.sync.runNow()).toEqual({ started: 0 });
+  await slow.x.pass(3 * MINUTE);
+  await slow.x.flush();
+  expect(slow.vendor.calls.poll).toBeGreaterThan(first);
+});
+
+it('L22 §5.6: "Sync now" reads nothing after the stop', async () => {
+  const { x, vendor } = setup();
+  await x.watch('linear', 'comment.created', scope());
+  await x.intake.stop();
+  const before = vendor.calls.poll;
+  expect(x.intake.sync.runNow()).toEqual({ started: 0 });
+  expect(vendor.calls.poll).toBe(before);
+});

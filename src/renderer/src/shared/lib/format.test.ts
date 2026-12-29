@@ -1,10 +1,12 @@
 import {
+  formatAmount,
   formatBytes,
   formatCost,
   formatCostTick,
   formatDuration,
   formatRelative,
   formatTokens,
+  parseAmount,
 } from './format';
 
 describe('format', () => {
@@ -62,5 +64,30 @@ describe('format', () => {
 
   it('formats bytes', () => {
     expect(formatBytes(1.2 * 1024 ** 3)).toBe('1.2 GB');
+  });
+});
+
+describe('an amount that a person types', () => {
+  it.each([
+    ['1500', 'en', 1_500],
+    ['1,500.50', 'en', 1_500.5],
+    ['25.', 'en', 25],
+    ['1500,50', 'pt-BR', 1_500.5],
+    ['1.500,50', 'pt-BR', 1_500.5],
+    ['1.500', 'pt-BR', 1_500],
+  ])('reads %s in %s', (text, locale, amount) => {
+    expect(parseAmount(text, locale)).toBe(amount);
+    expect(parseAmount(formatAmount(amount, locale), locale)).toBe(amount);
+  });
+
+  it.each([
+    ['', 'en'],
+    ['1500,50', 'en'],
+    ['25.5', 'pt-BR'],
+    ['1.2.3', 'en'],
+    ['-5', 'en'],
+    ['1e9', 'en'],
+  ])('refuses %s in %s instead of guessing', (text, locale) => {
+    expect(parseAmount(text, locale)).toBeNaN();
   });
 });

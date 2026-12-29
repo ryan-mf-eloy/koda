@@ -287,7 +287,7 @@ renames or drops a table updates this index in the same change (static test, §1
 | tasks, task_labels, task_subtasks, task_links, task_events, task_runs, task_conversations, task_link_suggestions, task_key_counter, task_sync_outbox, task_source_links, task_development, workflow_states, workflow_labels, workflow_rules, task_field_holds      | L17 (`task_development` projection)                       | tasks and workflow                                                                                       | `id` `tsk_`, `key_n` / `task_id` / …                                                                                   |
 | automations, automation_runs, webhook_deliveries, event_polls, event_subscriptions, event_items, event_keys, event_cursors, bridge_pairings, bridge_codes, bridge_chats, automation_handled_keys, bridge_drops, bridge_chat_buffer, bridge_settings, vendor_writes | L18                                                       | automations, routines, triggers, event intake, chat bridge                                               | `id` `aut_`/`rtn_` / `id` `arn_` / … / `id` `evs_` / … / `consumer`                                                    |
 | repos, worktrees, git_profiles, review_notes, issue_links, pipeline_explanations, forge_objects, forge_sync, koda_pulls, terminals                                                                                                                                 | L20                                                       | code                                                                                                     | `id` `rep_` / `id` `wtr_` / `id` `gpr_` / `id` `rvn_` / … / `id` `pxp_` / … / `id` `trm_`                              |
-| usage_events, usage_cumulative, usage_hourly, usage_alert_rules, usage_alert_state                                                                                                                                                                                 | L21 (`usage_hourly` projection)                           | ledger and alerts                                                                                        | `id` `use_`, `purpose`, `run_id`, `host_id` / …                                                                        |
+| usage_events, usage_cumulative, usage_hourly, usage_alert_rules, usage_alert_state, usage_projection_state                                                                                                                                                         | L21 (`usage_hourly` projection)                           | ledger and alerts                                                                                        | `id` `use_`, `purpose`, `run_id`, `host_id` / …                                                                        |
 | sync_jobs                                                                                                                                                                                                                                                          | L22                                                       | what `StatusSnapshot.sync` summarises                                                                    | `id`, `kind`, `target_id`                                                                                              |
 | browser_profiles, computer_sessions                                                                                                                                                                                                                                | L23                                                       | browser profiles; computer-use sessions                                                                  | `id` `bpr_` / `id` `cus_`                                                                                              |
 | remote_devices, remote_pairings, remote_push_subscriptions, remote_blocks                                                                                                                                                                                          | L24                                                       | paired devices, pairing, push, lockouts                                                                  | `id` `dev_`, `public_key`, `scopes`, `state`, `expires_at` / `id` `pai_` / …                                           |
@@ -504,7 +504,10 @@ or boot recovery would treat it as its own and repeat side effects the source ne
 4. every trigger cursor is set to the sealing time, so nothing that fired before is caught up:
    `automations.last_scheduled_at` = sealing time with `next_run_at` recomputed; `event_polls`
    `watermark`, `cursor`, `etag` and `last_modified` cleared; `event_subscriptions.state` =
-   `pending`; `event_keys` kept (L18 §5.2 "Restore and import"); every `pending`
+   `pending`; `event_keys` kept (L18 §5.2 "Restore and import"); the `triggers` row of
+   `event_cursors` moved to the newest event and `kernel_meta` `intake.waiting` removed, so a stored
+   event that no automation had seen starts none (R4326); every open `automation_runs` row =
+   `cancelled`; every `pending`
    `task_sync_outbox` row = `sending`, so each open push counts as a lost answer and the marker or
    the upstream value is read before any write (L17 §4.6, R4130); every `sync_jobs` row deleted
    (L22 §2.1); `automations.runs_on_host` and `host_installs` are kept and reconciled with each
@@ -673,14 +676,23 @@ budgetMs: 5 })`, which commits each batch and yields with `setImmediate` between
 - The writer connection may also serve point reads by primary key or a covering index that finish
   in ≤ 2 ms (most queries and every command's own reads).
 - **Reader pool**: 2 worker threads by default (1 on a single-core machine), each with one read-only
-  connection (`SQLITE_OPEN_READONLY`, `query_only=ON`), as L27 sizes it. Procedures tagged `heavy`
-  (L01 §3.2) run there: reports (L21), search (L25), KNN and hybrid retrieval (L13, L11), exports,
-  integrity checks, backups. Workers return plain objects; results over 8 MiB are streamed in pages.
-  A worker that crashes fails its query with `core.internal` (retryable) and is respawned; 3 crashes
-  in 1 min fall back to a single worker (L27 §6).
-  M1 (P3): the reader pool is not built yet; M1's backups, exports and integrity checks run as
-  jobs on the Core thread (`VACUUM INTO`, `quick_check`), which is within budget for M1 data sizes.
-  AC 2 stays open until the pool lands.
+  connection (`readonly`, `query_only=ON`), as L27 sizes it. A thread starts at the first read and
+  closes after 60 s without one.
+  - A module lists its reads in `core/<module>/reads.ts`, and `core/api/compose/reader-entry.ts`
+    collects them. A read has a name, a Zod schema for its input and a function. No SQL crosses the
+    thread. Each read runs in one read transaction, so all of its statements see one snapshot.
+  - A message to the Core holds at most 8 MiB. A read that can return more is a stream: the thread
+    reads the next page when the consumer asks for it.
+  - Every read has a limit, by default 30 s from the request to its last page. When the limit
+    passes or the caller cancels, the caller gets its error at once and the thread stops at its
+    next check. A scan checks inside the statement with the SQL function `check_read()`, once in
+    many rows. A thread that is still busy 5 s later is replaced, at most two at a time.
+    `Worker.terminate()` is not used, because it waits for the running statement as well.
+  - A thread that crashes fails its read with `core.internal` (retryable). The next read starts
+    another. Three crashes in 1 min leave a single thread (L27 §6).
+  - Reports (L21) read here from M8. Search (L25), KNN and hybrid retrieval (L13, L11), exports,
+    integrity checks and backups move in M11, where L27 measures them. Until then they run as jobs
+    on the Core thread or in their own workers. AC 2 stays open until then.
 - **Statement timer.** The `SqliteDriver` times every statement; one over 25 ms is logged with its
   prepared-statement id and duration (never parameters) and fed to L27's `perf.slow` ring.
 - WAL checkpoints: automatic at 1 000 pages; a `wal_checkpoint(PASSIVE)` every 5 min when idle;
@@ -718,7 +730,7 @@ budgetMs: 5 })`, which commits each batch and yields with `setImmediate` between
      while it runs; the migrations themselves run on the Core thread, each bounded by the 1 s rule
      below, and progress is sent between them. The runner reports each step as it starts through
      `MigrateOptions.onStep` (`{ phase: 'backup' }`, then `{ phase: 'migrate', index, of, id }`),
-     and the boot maps it to `boot.progress`. M1: there is no reader pool yet (AC 2), so the
+     and the boot maps it to `boot.progress`. The backup does not use the reader pool yet (AC 2), so the
      pre-migrate `VACUUM INTO` still runs on the Core thread inside `runMigrations` (boot is
      synchronous); `boot.progress` goes out at each step boundary only (L01 §11).
 - A data change that plain SQL cannot express, or that is expected to take more than 1 s on a
@@ -1120,14 +1132,15 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
     OAuth registrations, host grants and connection details. Keep the account label
     for reconnection. A pending elicitation cannot survive replacement (R1313);
   - set `skills.scripts_trusted = 0` (L12);
-  - pause every automation and routine (`enabled = 0`, `paused_reason = 'import'`, L18);
+  - pause every automation and routine (`enabled = 0`, `paused_reason = 'import'`, L18), reported as
+    `storage.import.automation_paused`;
   - delete `agent_extra_dirs` rows outside the workspace folder (L10);
   - set `integration_accounts.allow_on_hosts = 0` and delete every `integration_host_grants` row
     (L16 §5.11);
   - set every `automations.runs_on_host = 0` and delete every `host_installs` row (L24b §2.8;
     the archive's host installs belong to the machine that made them) and every
     `event_subscriptions` row (an archive's vendor hooks belong to the machine that registered
-    them, L18 §2.3);
+    them, L18 §2.3), the latter reported as `storage.import.subscription_removed`;
   - pause every `task_source_links` row (reason `import`), set its `two_way = 0` and set its open
     `task_sync_outbox` rows to `dropped`. The report lists each link, so two installs never push the
     same issue (L17 §4.5, R4130);

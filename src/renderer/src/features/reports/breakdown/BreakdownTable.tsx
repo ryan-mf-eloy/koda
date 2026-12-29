@@ -1,66 +1,43 @@
 import { useTranslation } from 'react-i18next';
-import type { Agent, ProviderBrand, UsageBreakdownRow, UsageReport } from '@/domain';
 import { ModelIcon } from '@/design-system/brands';
 import { AgentAvatar } from '@/design-system/mascots';
 import { Card, DataTable, type DataTableColumn } from '@/design-system/primitives';
+import type { UsageBreakdownRow } from '@/services';
 import { cn } from '@/shared/lib/cn';
-import { tokenSplit } from '../lib/report-utils';
+import { shareOf, sortable, trendOf } from '../lib/report-utils';
+import { useReportsStore } from '../lib/reports-store';
 import { useFormatters } from '../lib/use-formatters';
+import type { Names } from '../lib/use-names';
 import { ShareBar } from '../components/ShareBar';
 import { TrendText } from '../components/TrendText';
 
 export interface BreakdownTableProps {
   kind: 'models' | 'agents';
-  report: UsageReport;
   rows: UsageBreakdownRow[];
-  agents: Agent[];
+  names: Names;
   selectedId?: string;
   onSelect: (id: string) => void;
 }
 
-const BRANDS: ProviderBrand[] = [
-  'anthropic',
-  'openai',
-  'google',
-  'xai',
-  'openrouter',
-  'ollama',
-  'mistral',
-  'deepseek',
-  'custom',
-];
-
-function brandOf(modelId: string): ProviderBrand {
-  if (modelId.startsWith('claude')) return 'anthropic';
-  if (modelId.startsWith('gpt')) return 'openai';
-  if (modelId.startsWith('grok')) return 'xai';
-  if (modelId.startsWith('gemini')) return 'google';
-  return BRANDS.find((b) => modelId.includes(b)) ?? 'ollama';
-}
-
 /** Sortable per-model or per-agent numbers; selecting a row drives the detail chart. */
-export function BreakdownTable({
-  kind,
-  report,
-  rows,
-  agents,
-  selectedId,
-  onSelect,
-}: BreakdownTableProps) {
+export function BreakdownTable({ kind, rows, names, selectedId, onSelect }: BreakdownTableProps) {
   const { t } = useTranslation('reports');
   const f = useFormatters();
-  const split = tokenSplit(report);
+  const metric = useReportsStore((s) => s.metric);
+  const label = kind === 'models' ? names.modelRow : names.agentRow;
+  // Without subscription work the column would be a list of zeros.
+  const equivalent = rows.some((row) => row.equivalentUsd !== 0);
 
   const columns: DataTableColumn<UsageBreakdownRow>[] = [
     {
       id: 'name',
       header: kind === 'models' ? t('table.model') : t('table.agent'),
-      sortValue: (row) => row.label,
+      sortValue: label,
       cell: (row) => {
-        const agent = agents.find((a) => a.id === row.id);
+        const agent = kind === 'agents' ? names.agent(row.id) : undefined;
         return (
           <span className="flex min-w-0 items-center gap-2.5 py-1">
-            {kind === 'agents' && agent ? (
+            {agent ? (
               <AgentAvatar
                 agent={agent}
                 size="sm"
@@ -68,10 +45,10 @@ export function BreakdownTable({
                 animated={false}
                 label={null}
               />
-            ) : (
+            ) : kind === 'agents' ? null : (
               <ModelIcon
-                model={row.id}
-                provider={brandOf(row.id)}
+                model={row.sublabel ?? row.id}
+                provider={names.brandOf(row.id)}
                 size={16}
                 label={null}
                 color
@@ -79,7 +56,7 @@ export function BreakdownTable({
               />
             )}
             <span className="flex min-w-0 flex-col leading-tight">
-              <span className="truncate text-sm text-fg">{row.label}</span>
+              <span className="truncate text-sm text-fg">{label(row)}</span>
               <span
                 className={cn('truncate text-xs text-fg-muted', kind === 'models' && 'font-mono')}
               >
@@ -101,43 +78,56 @@ export function BreakdownTable({
       id: 'input',
       header: t('table.input'),
       numeric: true,
-      sortValue: (r) => r.tokens,
-      cell: (r) => f.tokens(r.tokens * split.input),
+      sortValue: (r) => r.inputTokens,
+      cell: (r) => f.tokens(r.inputTokens),
       className: 'text-fg-secondary',
     },
     {
       id: 'output',
       header: t('table.output'),
       numeric: true,
-      sortValue: (r) => r.tokens,
-      cell: (r) => f.tokens(r.tokens * split.output),
+      sortValue: (r) => r.outputTokens,
+      cell: (r) => f.tokens(r.outputTokens),
       className: 'text-fg-secondary',
     },
     {
       id: 'cached',
       header: t('table.cached'),
       numeric: true,
-      sortValue: (r) => r.tokens,
-      cell: (r) => f.tokens(r.tokens * split.cached),
+      sortValue: (r) => r.cachedTokens,
+      cell: (r) => f.tokens(r.cachedTokens),
       className: 'text-fg-secondary',
     },
     {
       id: 'cost',
-      header: t('table.cost'),
+      header: t('table.billed'),
       numeric: true,
-      sortValue: (r) => r.costUsd,
-      cell: (r) => f.cost(r.costUsd),
+      sortValue: (r) => sortable(r.billedUsd),
+      cell: (r) => f.money(r.billedUsd, r),
     },
+    ...(equivalent
+      ? [
+          {
+            id: 'equivalent',
+            header: t('table.equivalent'),
+            numeric: true,
+            sortValue: (r: UsageBreakdownRow) => sortable(r.equivalentUsd),
+            cell: (r: UsageBreakdownRow) =>
+              r.equivalentUsd === 0 ? null : `≈ ${f.money(r.equivalentUsd, r)}`,
+            className: 'text-fg-secondary',
+          },
+        ]
+      : []),
     {
       id: 'share',
       header: t('table.share'),
       width: 140,
-      sortValue: (r) => r.share,
+      sortValue: (r) => shareOf(r, metric),
       cell: (r) => (
         <span className="flex w-full items-center gap-2">
-          <ShareBar value={r.share} className="h-1" />
+          <ShareBar value={shareOf(r, metric)} className="h-1" />
           <span className="w-8 shrink-0 text-right text-xs text-fg-muted tabular">
-            {f.percent(r.share)}
+            {f.percent(shareOf(r, metric))}
           </span>
         </span>
       ),
@@ -146,8 +136,8 @@ export function BreakdownTable({
       id: 'trend',
       header: t('table.trend'),
       align: 'right',
-      sortValue: (r) => r.trend,
-      cell: (r) => <TrendText value={r.trend} invert />,
+      sortValue: (r) => trendOf(r, metric) ?? -2,
+      cell: (r) => <TrendText value={trendOf(r, metric)} invert />,
     },
   ];
 

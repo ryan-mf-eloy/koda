@@ -7,6 +7,7 @@ import type { Kernel } from './types';
 
 interface Row {
   name: string;
+  agent: string | null;
   owner_kind: string;
   agent_id: Id<'agt'> | null;
   destination_kind: string;
@@ -30,7 +31,8 @@ export function automationInbox(k: Pick<Kernel, 'db'>, inbox: InboxService, even
   const readRow = (id: string) =>
     k.db.conn
       .prepare<[string], Row>(
-        'select name, owner_kind, agent_id, destination_kind from automations where id = ?',
+        `select t.name, t.owner_kind, t.agent_id, t.destination_kind, a.name as agent
+           from automations t left join agents a on a.id = t.agent_id where t.id = ?`,
       )
       .get(id);
   const readRun = (id: string) =>
@@ -71,6 +73,8 @@ export function automationInbox(k: Pick<Kernel, 'db'>, inbox: InboxService, even
   events.consume({
     name: 'automation-inbox',
     events: [
+      'automation.created',
+      'automation.updated',
       'automation.run_failed',
       'automation.run_finished',
       'automation.paused',
@@ -97,6 +101,21 @@ export function automationInbox(k: Pick<Kernel, 'db'>, inbox: InboxService, even
       const { automationId } = event.payload;
       const row = readRow(automationId);
       if (!row) return;
+      if (event.name === 'automation.created' || event.name === 'automation.updated') {
+        if (event.payload.author !== 'agent' || row.agent === null) return;
+        inbox.add(
+          {
+            ...at,
+            ...about(automationId, row),
+            kind: 'notice',
+            titleKey: 'inbox.routine_written',
+            titleParams: { agent: row.agent, routine: row.name },
+            coalesceKey: `routine-written:${automationId}`,
+          },
+          tx,
+        );
+        return;
+      }
       const titleParams = { automation: row.name };
       if (event.name === 'automation.paused') {
         if (!TOLD.has(event.payload.reason)) return;

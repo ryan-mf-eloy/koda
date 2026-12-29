@@ -419,18 +419,13 @@ export interface Agent {
   /** M3: from `agents.live` `workingCount` (non-terminal runs). */
   workingCount: number;
   createdAt: ISODate;
-  /** Usage over the last seven days, for the agent overview. */
+  /** Over the last seven days, for the agent overview. */
   stats?: AgentStats;
 }
 
 export interface AgentStats {
-  /** `null` = not known, which is not the same as none. */
-  messages: number | null;
+  messages: number;
   tasksDone: number;
-  tokensThisWeek: number | null;
-  costThisWeekUsd: number | null;
-  /** Tokens per day, oldest first (7 values). */
-  tokensByDay: number[] | null;
 }
 
 /**

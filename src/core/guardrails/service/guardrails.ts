@@ -116,7 +116,7 @@ export function createGuardrailsService(deps: GuardrailsServiceDeps): Guardrails
       shellTarget: deps.shellTarget,
       ...(deps.machine.realpath ? { realpath: deps.machine.realpath } : {}),
     });
-    if (tool?.integration) integrationCall(call, decision ?? null, facts);
+    if (tool?.integration) integrationCall(call, decision ?? null, facts, ctx);
     else protectRecord(call, facts, input.args);
     const evaluation = evaluate(call, ctx, { agentId: agentIdOf(facts.agentId), dynamicClasses });
     return { ctx, call, facts, evaluation: displayEvaluation(call, evaluation, deps.redactor) };

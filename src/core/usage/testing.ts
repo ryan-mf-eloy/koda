@@ -92,6 +92,7 @@ export function usageHarness(options: UsageHarnessOptions = {}) {
   });
   return {
     ...kernel,
+    file,
     db,
     feed,
     domainBus,

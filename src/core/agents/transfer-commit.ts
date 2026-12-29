@@ -151,8 +151,9 @@ export async function commit(t: TransferContext, reviews: Reviews, input: Commit
       const result = insert(t, tx, s, name.data, root);
       bind(t, tx, s, result.id, choice);
       t.accounting.assertImportQuota(result.id);
-      const value = agentOf(requireAgent(ctx, result.id), ctx.views);
       reviews.finish(tx, s, result.id);
+      ctx.routines?.adopt(tx);
+      const value = agentOf(requireAgent(ctx, result.id), ctx.views);
       // Each descriptor closes before the next conversation can be replayed.
       if (s.histories) s.tree.recheck(s.checks);
       return { ...result, value };

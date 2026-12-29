@@ -1,5 +1,6 @@
 import { M6_ERROR_CATALOGUE } from './errors-m6';
 import { M7_ERROR_CATALOGUE } from './errors-m7';
+import { M8_ERROR_CATALOGUE } from './errors-m8';
 import { M5_ERROR_CATALOGUE } from './errors-m5';
 /**
  * The error model (L00 §4.4). Every failure crossing the contract is a `KodaError`. Codes are
@@ -158,6 +159,7 @@ export const ERROR_CATALOGUE = {
   ...M5_ERROR_CATALOGUE,
   ...M6_ERROR_CATALOGUE,
   ...M7_ERROR_CATALOGUE,
+  ...M8_ERROR_CATALOGUE,
 } as const satisfies Record<string, { retryable: boolean }>;
 
 export type KodaErrorCode = keyof typeof ERROR_CATALOGUE;

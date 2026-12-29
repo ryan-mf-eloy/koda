@@ -211,6 +211,42 @@ describe('subscription windows', () => {
     h.providers.cliUsage(a.id, [{ ...window, used: -1 }]);
     expect(a.read()?.usage[0]?.used).toBe(0.005);
   });
+  it('R4407: reset times up to a minute apart keep one period, one peak and one limit event', () => {
+    const { id } = insert('claude-cli');
+    const end = START + 60 * MIN;
+    const report = (used: number, at: number) =>
+      h.providers.cliUsage(id, [{ key: '5h', used, resetsAt: new Date(at).toISOString() }]);
+    report(100, end);
+    report(100, end + 20_000);
+    report(90, end + 10_000);
+    report(20, end - 5 * MIN);
+    expect(windows()).toMatchObject([{ used: 0.9, resets_at: end + 10_000 }]);
+    const history = () =>
+      db.db.conn.prepare('select window_end, peak_used from usage_window_history').all();
+    expect(history()).toEqual([]);
+    expect(
+      db.db.conn
+        .prepare("select count(*) from events where name = 'usage.limit_reached'")
+        .pluck()
+        .get(),
+    ).toBe(1);
+    report(10, end + 2 * MIN);
+    expect(history()).toEqual([{ window_end: end + 10_000, peak_used: 1 }]);
+  });
+  it('L04 §2.7: keeps the past peaks of a window for 180 days', () => {
+    const { id } = insert('claude-cli');
+    const add = db.db.conn.prepare('insert into usage_window_history values (?, ?, ?, 0.5)');
+    const day = 24 * 60 * MIN;
+    add.run(id, '5h', START - 181 * day);
+    add.run(id, '5h', START - 179 * day);
+    h.providers.cliUsage(id, [
+      { key: '5h', used: 10, resetsAt: new Date(START + 5 * MIN).toISOString() },
+    ]);
+    db.clock.advance(6 * MIN);
+    expect(
+      db.db.conn.prepare('select window_end from usage_window_history order by 1').pluck().all(),
+    ).toEqual([START - 179 * day, START + 5 * MIN]);
+  });
   it.each(['fresh', 'stale', 'restart'])(
     'L04 AC 21 CLI peak archived on %s reset and usage becomes unknown',
     async (mode) => {

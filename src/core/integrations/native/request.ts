@@ -1,6 +1,6 @@
 import { download } from './download';
 import * as z from 'zod';
-import { KodaError, type Clock } from '../../kernel';
+import { answered, KodaError, type Clock } from '../../kernel';
 import { authorize, denied, invalid, HealthError } from './auth';
 import type { NativeContext, NativeDeps } from './ports';
 const reset = z.object({ error: z.object({ '.tag': z.literal('reset') }) });
@@ -54,7 +54,7 @@ function failure(status: number): never {
   if (status === 401) throw new HealthError('token_rejected');
   if (status === 403) throw new KodaError('integrations.scope_missing');
   if (status === 429) throw new KodaError('rpc.rate_limited');
-  if (status >= 500) throw new KodaError('net.unreachable');
+  if (status >= 500) throw new KodaError('net.unreachable', { detail: answered(status) });
   return invalid();
 }
 export class CursorReset extends KodaError {

@@ -114,6 +114,7 @@ export async function duplicate(
     );
     copyBudget(id, tx);
     copyRoutines(ctx, tx, source.id, id);
+    ctx.routines?.copy(tx, source.id, id, call.principal);
     ctx.skills.copy(tx, source.id, id, call.principal);
     ctx.knowledge?.copyItems(tx, source.id, id);
     ctx.skills.setDisabled(tx, id, ctx.skills.disabledSkills(source.id));

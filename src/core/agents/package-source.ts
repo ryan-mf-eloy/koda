@@ -7,7 +7,7 @@ import { KodaError, toIso } from '../kernel';
 import { requireAgent } from './context';
 import { agentOf, mascotOf, permissionsOf } from './view';
 import type { AgentRow } from './store';
-import { importedRoutines } from './import-routines';
+import { importedRoutines, portableRoutines } from './import-routines';
 import { encodePackage, invalid } from './package-format';
 import type { TransferContext } from './transfer-ports';
 import type { StreamFile } from './package-disk';
@@ -192,7 +192,10 @@ export async function packageSource(
     exportedAt: toIso(t.agents.clock.now()),
     agent: {
       ...definition(agent),
-      routines: hasTable(conn, 'agent_imports') ? importedRoutines(conn, agentId) : [],
+      routines: [
+        ...(hasTable(conn, 'automations') ? portableRoutines(conn, agentId) : []),
+        ...(hasTable(conn, 'agent_imports') ? importedRoutines(conn, agentId) : []),
+      ],
       knowledge: rows.map(({ kind, origin, name, location, source_brand, doc_count }) => ({
         kind,
         origin,

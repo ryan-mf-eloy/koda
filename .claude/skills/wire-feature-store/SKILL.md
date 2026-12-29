@@ -1,28 +1,26 @@
 ---
 name: wire-feature-store
-description: Move a renderer feature from mock data to Core data per L30 - replace a Zustand store's services/mock reads with calls through services/transport, keep UI state in the store, handle unavailable/error states, and test it. Use when a Core procedure for a screen's data now exists.
+description: Move a renderer feature from mock data to Core data per L30 - replace a Zustand store's copies of Core data with query hooks and commands, answer the procedure in the mock Core, keep UI state in the store, handle unavailable/error states, and test it. Use when a Core procedure for a screen's data now exists.
 ---
 
 # Wire a feature store to the Core
 
 Spec: `docs/spec/logic/L30-renderer-data-layer.md` (renderer API §3, transports §5.1, mock Core
-§5.2, `KodaServices` adapters §5.3, commands §5.4, cache §5.6, streams §5.7, store table §5.9).
+§5.2, view mappers §5.3, commands §5.4, cache §5.6, streams §5.7, store table §5.9).
 UI rules: `CONTRIBUTING.md`, `docs/design-system.md`.
 
 ## 0. What exists today
 
-- `services` (`src/renderer/src/services/index.ts`) is still `mockServices` (`services/mock.ts`,
-  backed by `src/mocks/`) on every target.
-- `coreClient()` (`services/transport/index.ts`) returns the typed `KodaClient` in Electron (the
-  preload's `window.koda` exists) and `undefined` in the browser build. The `ipc` transport is
-  `services/transport/core-client.ts` (oRPC `RPCLink` behind a `DynamicLink`, waits for a port).
-- The only Core-backed read so far is `useCoreInfo()` (`services/use-core-info.ts`), used by
-  `features/settings/sections/AboutSection.tsx`: states `unavailable | loading | ready | error`.
-- **Not built yet:** `useQuery`, `usePagedQuery`, `useStream`, `runCommand`, `useCommand`, the query
-  cache and feed-driven invalidation, the connection state machine (§4.1), `mock-core/`, view
-  mappers, the capability gate and the `common.coming_soon` empty state. Do not invent other
-  shapes for these: either build the L30 piece the feature needs (with its §10 criteria) or follow
-  the `useCoreInfo` pattern and leave a note for the migration.
+- Everything a feature uses comes from `@/services`: `useQuery`, `usePagedQuery`, `useStream`,
+  `useCommand`, `runCommand`, `readQuery`, `prefetch`, `seedCache`, `useConnection`. They are in
+  `src/renderer/src/services/data/`. The cache, the invalidation by the change feed and the
+  connection state machine are behind them, so a feature adds none of its own.
+- The browser build talks to the mock Core (`services/mock-core/`). It answers the real contract
+  with fixtures from `src/mocks/`. `services/mock-core/implemented.ts` lists what it answers.
+- `services/legacy/work.ts` has the last reads of the old services: tasks, automations, inbox and
+  skills. A screen that moves deletes its part, and the last one deletes the file.
+- Finished examples: `features/reports` (queries, paged table, export), `features/statusbar`
+  (stream), `features/code` (commands with optimistic patches).
 
 ## 1. Check the plan for the store
 
@@ -33,53 +31,40 @@ and its procedures in §5.3. Confirm the procedures exist in `src/contracts/rpc/
 ## 2. Split the store
 
 - **UI state** (open drawer, selected tab, editor target, draft text) stays in Zustand.
-- **Core data** leaves the store's own arrays: it is read from the Core and written by commands.
-  Example: `features/agents/store/skills-store.ts` is Mixed (row 9): `skills` move to
-  `skills.list` + commands, `editor`/`editorKey` stay, `newSkillId` (uses `Date.now()`) goes.
-- Local "create/edit/delete" reducers on Core data are replaced by commands that return
-  `{ value, changeSeq }`; on success write `value` back; on error roll back and show a toast with
-  the translated `error.messageRef` (`toast-store`), except `rpc.invalid_input` and
-  `<module>.invalid`, which go back to the form (§5.4 rule 5). Entities with `rev` send
-  `expectedRev`; `db.conflict` shows "Changed elsewhere".
+- **Core data** leaves the store: it is read with a query hook and written with a command.
+- A command returns `{ value, changeSeq }` and the data layer writes `value` back. Use an optimistic
+  patch only where L30 §5.4 allows it. An error rolls back and shows a toast with the translated
+  `error.messageRef`, except `rpc.invalid_input` and `<module>.invalid`, which go back to the form
+  (§5.4 rule 5). Entities with `rev` send `expectedRev`; `db.conflict` shows "Changed elsewhere".
+- Ids, time and random values come from the Core, not `Date.now()` or counters in the store.
 
-## 3. Read through the transport
+## 3. Answer the procedure in the mock Core
 
-```ts
-const client = coreClient();
-if (!client) {
-  /* web target: keep the services.<area> mock adapter (until mock-core exists) */
-} else {
-  const items = await client.skills.list({});
-}
-```
-
-- Import contract **types only** in the renderer (`import type … from '@koda/contracts/rpc'`); the
-  bundle carries no Zod (§5.11). Turn caught errors into `KodaError` with `toKodaError`
-  (`@koda/contracts/errors`).
-- Desktop never shows mock data (AGENTS.md rule 12, §5.3): if the procedure is missing or the call
-  fails, show an unavailable/error state, never a fixture or a made-up number.
-- Track status explicitly (`idle | loading | ready | error | unavailable`); a stale response must
-  not overwrite a newer one (see `useResource`).
-- Stores never import `src/mocks` directly; only `services/` and tests may (lint rule).
-- Ids, time and random values come from the Core, not `Date.now()` / counters in the store.
+Add the handler in `services/mock-core/handlers/` (or the folder of its area), list its path in
+`implemented.ts`, and keep the fixtures in `src/mocks/`. The mock follows the rules of the L-doc:
+the suites of `test/contract/` run against the mock and the real Core. Add one for what the screen
+depends on, and correct the mock when they differ.
 
 ## 4. UI
 
-Each state the store can now be in needs a visible treatment (skeleton, error with Retry, empty).
-New strings go in both `en.json` and `pt-BR.json` of the feature's i18n folder; tokens and
-primitives only; a11y per `CONTRIBUTING.md`.
+- Each status of a query needs a visible treatment: `loading` (skeleton), `error` (with Retry),
+  `unavailable` (`ComingSoon`) and an empty answer.
+- The desktop never shows mock data (AGENTS.md rule 12): no fixture and no made-up number. An unknown
+  value reads "Unknown" or "—".
+- Import contract **types only** (`import type … from '@koda/contracts/…'`, or `@/services`); the
+  bundle carries no Zod (§5.11).
+- New strings go in both `en.json` and `pt-BR.json` of the feature's i18n folder; tokens and
+  primitives only; a11y per `CONTRIBUTING.md`.
 
 ## 5. Tests (Vitest `web` project, jsdom)
 
-- Store test next to the store (`*-store.test.ts`), resetting state in `beforeEach` with
-  `useXStore.setState(...)`, as `skills-store.test.ts` does.
-- Fake the transport: `vi.mock('@/services', …)` (or the module exporting `coreClient`) to return
-  a stub client whose methods resolve or reject with `new KodaError(...).toJSON()` in an oRPC-like
-  error; assert loading → ready, error, and `undefined` client (web) paths, and rollback on a
-  failed command.
-- Keep the web e2e green: `pnpm e2e` (it runs on mock data).
+- Mount the screen over `createHarness()` of `services/data/test-harness.ts`, which puts the mock
+  Core behind a loopback transport. `wrapClient` changes one answer, `delayReplies` makes it slow and
+  `withoutCapabilities` takes a procedure away. `features/reports/reports-test-kit.tsx` is an example.
+- Cover loading, ready, empty, error with Retry, unavailable, and the roll-back of a failed command.
+- `use-resource.ratchet.json` counts the old `useResource(` calls: lower it when you remove one.
 
 ## 6. Finish
 
-`pnpm check` and `pnpm e2e`. If the result differs from the store's L30 §5.9 row, update L30 in
-the same change and say why (AGENTS.md rule 1).
+`pnpm check`, `pnpm test:contract` and `pnpm e2e`. If the result differs from the store's L30 §5.9
+row, update L30 in the same change and say why (AGENTS.md rule 1).

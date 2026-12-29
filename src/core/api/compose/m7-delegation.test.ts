@@ -59,7 +59,7 @@ it('L09 AC 24: a worker of a tainted caller starts tainted, with the lower of th
   ]);
 });
 
-it('L09 AC 24: delegate to an agent outside the conversation is denied and starts nothing', async () => {
+it('L09 AC 24, 60: delegate to an agent outside the conversation is denied and starts nothing', async () => {
   const d = await desktop();
   const [ada, bob] = [await d.agent('Ada'), await d.agent('Bob')];
   const zoe = await d.agent('Zoe');

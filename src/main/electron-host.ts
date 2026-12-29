@@ -1,15 +1,18 @@
+import { availableParallelism } from 'node:os';
 import {
   app,
   BrowserWindow,
   clipboard,
   dialog,
   nativeTheme,
+  net,
   safeStorage,
   shell,
   systemPreferences,
   type OpenDialogOptions,
   type SaveDialogOptions,
 } from 'electron';
+import { createAppMetrics } from './app-metrics';
 import { realMainClock } from './crash-history';
 import { readLegacySettings } from './legacy/client';
 import type { HostApi } from './bridge-handlers';
@@ -114,6 +117,19 @@ export function electronHost(): HostApi {
     environment: () => ({
       systemLanguages: app.getPreferredSystemLanguages().slice(0, 32),
       reducedMotion: systemPreferences.getAnimationSettings().prefersReducedMotion,
+    }),
+    appMetrics: createAppMetrics({
+      clock: realMainClock,
+      cores: availableParallelism(),
+      read: () =>
+        app.getAppMetrics().map(({ pid, type, creationTime, cpu, memory }) => ({
+          pid,
+          type,
+          creationTime,
+          cpuSeconds: cpu.cumulativeCPUUsage,
+          workingSetKib: memory.workingSetSize,
+        })),
+      online: () => net.isOnline(),
     }),
   };
 }

@@ -4,9 +4,11 @@ import type { AgentMood } from '@/domain';
 import { isBusyMood, resolveAgentLive, useAgentLiveStore } from '@/shared/agents';
 import { Skeleton, Stat } from '@/design-system/primitives';
 import { AgentAvatar } from '@/design-system/mascots';
-import { formatCost, formatTokens } from '@/shared/lib/format';
+import { formatTokens } from '@/shared/lib/format';
 import { useAgentList } from '../store/use-agents';
-import { countText, knownSum } from '../lib/counts';
+import { useQuery } from '@/services';
+import { CostStat } from '../sections/CostStat';
+import { countText } from '../lib/counts';
 import { PanelSection } from '../home/PanelSection';
 
 const attention: AgentMood[] = ['waiting', 'error'];
@@ -16,6 +18,7 @@ export function TeamPanel() {
   const { t, i18n } = useTranslation('agents');
   const agents = useAgentList();
   const live = useAgentLiveStore((state) => state.live);
+  const totals = useQuery('reports.usage', { range: '7d' }).data?.totals;
   if (agents.status !== 'ready') {
     return (
       <div className="flex flex-col gap-3 p-3">
@@ -25,10 +28,6 @@ export function TeamPanel() {
     );
   }
   const list = agents.data;
-  const stats = list.flatMap(({ stats }) => (stats ? [stats] : []));
-  const complete = list.length > 0 && stats.length === list.length;
-  const tokens = complete ? knownSum(stats.map((row) => row.tokensThisWeek)) : null;
-  const cost = complete ? knownSum(stats.map((row) => row.costThisWeekUsd)) : null;
   // Group by what each agent is doing now, not by its stored record.
   const now = list.map((agent) => ({ agent, ...resolveAgentLive(agent, live[agent.id]) }));
   const groups: { id: string; agents: typeof now }[] = [
@@ -47,12 +46,12 @@ export function TeamPanel() {
         <Stat
           className="rounded-lg border border-line bg-surface p-3"
           label={t('team.tokens')}
-          value={countText(tokens, (value) => formatTokens(value, i18n.language))}
+          value={countText(totals?.tokens ?? null, (value) => formatTokens(value, i18n.language))}
         />
-        <Stat
+        <CostStat
           className="rounded-lg border border-line bg-surface p-3"
           label={t('team.cost')}
-          value={countText(cost, (value) => formatCost(value, i18n.language))}
+          cost={totals && { ...totals, partial: totals.unpricedRequests > 0 }}
         />
       </div>
       {groups.map((group) =>

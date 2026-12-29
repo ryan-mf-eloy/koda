@@ -120,6 +120,7 @@ export function createTerminals(d: TerminalDeps): TerminalSessions {
       return { id, exitCode: await exited };
     },
     ports: monitor.ports,
+    pids: monitor.pids,
     listeners: monitor.listeners,
     onPortsChanged: monitor.onPortsChanged,
     activeCount: runtime.activeCount,

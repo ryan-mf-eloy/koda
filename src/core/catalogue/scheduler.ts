@@ -26,6 +26,8 @@ export function createRefreshScheduler(deps: {
   meta: KernelMeta;
   settings: CatalogueSettings;
   refresh: () => Promise<unknown>;
+  /** The time of the next try, for the status bar (L22 §2.1). */
+  due?: (at: number) => void;
 }): RefreshScheduler {
   const { clock, meta } = deps;
   let cancel: CancelTimer | undefined;
@@ -40,6 +42,7 @@ export function createRefreshScheduler(deps: {
     if (stopped) return;
     cancel?.();
     cancel = clock.setTimer(ms, () => void tick());
+    deps.due?.(clock.now() + ms);
   };
 
   /** After the day's third failed try: the regular interval or the next UTC day, the later. */

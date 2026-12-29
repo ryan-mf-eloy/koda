@@ -1,7 +1,8 @@
 /** One named series of values, aligned with the chart's labels. */
 export interface ChartSeries {
   name: string;
-  values: number[];
+  /** `null` is an unknown amount: it draws nothing and the tooltip says "—", never zero. */
+  values: (number | null)[];
   /** Any CSS color, e.g. a provider's brand colour; defaults to the categorical palette. */
   color?: string;
 }

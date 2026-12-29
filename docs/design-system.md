@@ -207,7 +207,7 @@ Pure SVG, token colors, responsive to container width, animated on mount (instan
 motion). **Filled, not hollow:** areas, bars, rings and cells are solid shapes; lines are for
 trends only. Gridlines are dashed hairlines; the baseline is the only solid one.
 
-- `LineChart` (`fill`), `AreaChart` (`stacked`), `BarChart` (`stacked`) share `CartesianChartProps`: `series: { name, values, color? }[]`, `labels`, `height`, `formatValue`, `yTicks`, `monochrome` (first series in `fg`), `totalLabel` (stacked: adds a total row to the tooltip), `label`.
+- `LineChart` (`fill`), `AreaChart` (`stacked`), `BarChart` (`stacked`) share `CartesianChartProps`: `series: { name, values, color? }[]` (a `null` value is unknown: no mark, and "—" in the tooltip), `labels`, `height`, `formatValue`, `yTicks`, `monochrome` (first series in `fg`), `totalLabel` (stacked: adds a total row to the tooltip), `label`.
   - Stacked areas are near-opaque bands with a crisp 2px top line; overlapping areas fade from 50%.
   - Stacked bars (daily cost by provider) are solid columns ~70% of their slot with 1.5px gaps between segments and 3px rounded tops. The tooltip lists the top segment first with its share.
   - `color` on a series takes any CSS colour, e.g. a provider brand colour from `@/design-system/brands`; otherwise the token palette (`chartSeries`) is used in order.

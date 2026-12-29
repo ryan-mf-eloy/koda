@@ -20,6 +20,7 @@ import { fixtureHandlers } from './handlers/fixtures';
 import { storageHandlers } from './handlers/storage';
 import { appHandlers } from './handlers/app';
 import { conversationHandlers } from './handlers/conversations';
+import { reportHandlers } from './handlers/reports';
 import { searchHandlers } from './handlers/search';
 import { settingsHandlers } from './handlers/settings';
 import { onboardingTeamHandlers } from './handlers/onboarding-team';
@@ -163,6 +164,7 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     ...liveHandlers,
     ...inboxHandlers,
     ...usageHandlers,
+    ...reportHandlers,
     ...contextHandlers,
     ...connectionHandlers,
     ...codeHandlers,

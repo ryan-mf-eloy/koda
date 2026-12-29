@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   applyStatusItem,
   newCommandKey,
   runCommand,
+  useConnection,
   useStream,
   type StatusSnapshotEntity,
   type StatusWatchItem,
@@ -10,33 +11,58 @@ import {
 } from '@/services';
 import { useStatusFocus } from './use-status-focus';
 
+export interface StatusWatch {
+  /** `undefined` until the first snapshot: the bar shows nothing it does not have. */
+  status: StatusSnapshotEntity | undefined;
+  /** False while the Core does not answer: the last values stay, dimmed (L22 §6). */
+  live: boolean;
+  memoryOpen: boolean;
+  /** Asks for a sample every 2 s while the Memory popover is open (L22 §4.1). */
+  setMemoryOpen: (open: boolean) => void;
+}
+
 /**
  * The status snapshot of the Core (L22 §3.2): `status.watch` sends a full snapshot, then patches
  * of whole fields, and the window tells the Core when it is hidden or unfocused so a window
- * nobody looks at costs nothing. `undefined` until the first snapshot arrives (or when the Core
- * serves none): the bar then shows nothing instead of numbers it does not have.
+ * nobody looks at costs nothing.
  */
-export function useStatusWatch(): StatusSnapshotEntity | undefined {
-  const [entity, setEntity] = useState<StatusSnapshotEntity>();
+export function useStatusWatch(): StatusWatch {
+  const [status, setStatus] = useState<StatusSnapshotEntity>();
+  const [memoryOpen, setOpen] = useState(false);
   // One id per window, so the Core can tell this window's visibility from another's.
   const [clientId] = useState(() => `win_${newCommandKey()}`);
+  const detail = useRef<'memory' | null>(null);
+  const live = useConnection().state === 'ready';
 
   const onFrame = useCallback((frame: StreamFrame) => {
     if (frame.type !== 'snapshot') return;
-    setEntity((current) => applyStatusItem(current, frame.value as StatusWatchItem));
+    setStatus((current) => applyStatusItem(current, frame.value as StatusWatchItem));
   }, []);
   // The key of the stream is stable; `visible` and `focused` are replaced with the state of the
   // window each time the stream opens or re-opens (`windowStateOf`).
   useStream('status.watch', { clientId, visible: true, focused: true }, onFrame);
   useStatusFocus(clientId);
 
-  useEffect(() => {
-    const tell = () =>
+  const tell = useCallback(
+    () =>
       void runCommand('status.setVisibility', {
         clientId,
         visible: !document.hidden,
         focused: document.hasFocus(),
-      }).catch(() => {});
+        detail: detail.current,
+      }).catch(() => {}),
+    [clientId],
+  );
+  const setMemoryOpen = useCallback(
+    (open: boolean) => {
+      setOpen(open);
+      detail.current = open ? 'memory' : null;
+      tell();
+    },
+    [tell],
+  );
+
+  useEffect(() => {
     document.addEventListener('visibilitychange', tell);
     window.addEventListener('focus', tell);
     window.addEventListener('blur', tell);
@@ -45,7 +71,11 @@ export function useStatusWatch(): StatusSnapshotEntity | undefined {
       window.removeEventListener('focus', tell);
       window.removeEventListener('blur', tell);
     };
-  }, [clientId]);
+  }, [tell]);
+  // A Core that started again does not know that the popover is open.
+  useEffect(() => {
+    if (live && detail.current) tell();
+  }, [live, tell]);
 
-  return entity;
+  return { status, live, memoryOpen, setMemoryOpen };
 }

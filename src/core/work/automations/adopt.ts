@@ -4,7 +4,7 @@ import type { WriteTx } from '../../db';
 import { isKodaError } from '../../kernel';
 import type { AutomationsCtx } from './context';
 import { columnsOf } from './draft';
-import { announce } from './definitions';
+import { announce } from './write';
 import { insertRow, requireAutomation } from './rows';
 
 /**
@@ -26,7 +26,7 @@ export interface ImportedRoutines {
   keep(tx: WriteTx, id: string, routines: readonly unknown[]): void;
 }
 
-export function adoptImported(ctx: AutomationsCtx, imports: ImportedRoutines): number {
+export function adoptImported(ctx: AutomationsCtx, imports: ImportedRoutines, tx: WriteTx): number {
   function adopt(tx: WriteTx, agentId: string, raw: unknown): boolean {
     const routine = RoutineSchema.safeParse(raw);
     const trigger = TriggerInputSchema.safeParse(routine.data?.trigger);
@@ -49,7 +49,9 @@ export function adoptImported(ctx: AutomationsCtx, imports: ImportedRoutines): n
         created_at: now,
         updated_at: now,
       });
-      announce(ctx, tx, requireAutomation(tx.conn, id), 'automation.created', 'system');
+      announce(ctx, tx, requireAutomation(tx.conn, id), 'automation.created', {
+        principal: 'system',
+      });
       return true;
     } catch (error) {
       if (isKodaError(error) && error.code.startsWith('automation.')) return false;
@@ -57,14 +59,12 @@ export function adoptImported(ctx: AutomationsCtx, imports: ImportedRoutines): n
     }
   }
 
-  return ctx.db.write((tx) => {
-    let adopted = 0;
-    for (const { id, agentId, routines } of imports.lists(tx)) {
-      const left = routines.filter((routine) => !adopt(tx, agentId, routine));
-      if (left.length === routines.length) continue;
-      adopted += routines.length - left.length;
-      imports.keep(tx, id, left);
-    }
-    return adopted;
-  });
+  let adopted = 0;
+  for (const { id, agentId, routines } of imports.lists(tx)) {
+    const left = routines.filter((routine) => !adopt(tx, agentId, routine));
+    if (left.length === routines.length) continue;
+    adopted += routines.length - left.length;
+    imports.keep(tx, id, left);
+  }
+  return adopted;
 }

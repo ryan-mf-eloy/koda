@@ -282,7 +282,7 @@ content. Bridge context has separate retention under L18 §2.3 (R742, ADR 0091).
 
 `messages.list` without `sessionId` returns the active session (with inherited and predecessor
 messages as today); with `sessionId` it returns that session's messages (deep link `?session=`,
-§5.18). `chat.messages(conversationId)` in today's `KodaServices` becomes `messages.list` (paged).
+§5.18). The messages of a conversation are read with `messages.list` (paged).
 
 Every `RunView` includes the latest 20 steps in execution order. A tool step's `errorCode`
 comes from its `tool_calls` row, matching `toolCalls.get` (L08 §3.1). Model steps use their

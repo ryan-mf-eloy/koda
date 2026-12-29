@@ -43,6 +43,7 @@ export function publish(
   publishEvent(ctx, tx, name, writer.principal, { ...payload, actor: writer.actor } as never, {
     entityKind: 'task',
     entityId: payload.taskId,
+    ...(writer.run ? { runId: writer.run.runId } : {}),
   });
 }
 

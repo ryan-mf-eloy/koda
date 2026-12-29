@@ -5,5 +5,4 @@ export type * from './context';
 export type * from './work';
 export type * from './platform';
 export type * from './code';
-export type * from './reports';
 export type * from './sidebar';

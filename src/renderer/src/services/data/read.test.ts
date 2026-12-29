@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { KodaError } from '@koda/contracts/errors';
-import { isLegacyUnavailable } from '../legacy/adapters';
+import { isLegacyUnavailable } from '../legacy/unavailable';
 import { readQuery } from './read';
 import { setDataLayerForTests } from './runtime';
 import {

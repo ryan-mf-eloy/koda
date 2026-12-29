@@ -21,7 +21,7 @@ const leadCalls = (...tools: object[]) => ({ when: { lastUserIncludes: LEAD }, .
 const assignCall = (task: string, agent: string) =>
   call('task_update', { task_id: task, assignee_agent_id: agent });
 
-it('L17 AC 25: the lead may only assign the task it was asked about', async () => {
+it('L17 AC 25, L09 AC 60: the lead may only assign the task it was asked about', async () => {
   const d = await desktop();
   const { lead, ada } = await team(d);
   const other = await d.task('Another matter');

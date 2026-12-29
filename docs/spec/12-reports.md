@@ -2,6 +2,10 @@
 
 What the team used and what it cost. Owner: `features/reports`.
 
+Every number comes from the Core (L21). Money that was billed and the price of subscription work at
+API rates never meet in one sum, column or sentence. An amount that is not known reads "Unknown", and
+a sum that misses some prices has "≥" before it.
+
 ## Page (`/reports`)
 
 Header: title, range segmented control (24h · 7d · 30d · 90d), filters (Agent, Model, Project;
@@ -11,18 +15,19 @@ models grouped by provider with their `ModelIcon`),
 ### Overview
 
 1. **Plans and API** — one tile per provider (`ProviderIcon`, name, billing line). Subscription
-   providers show the plan name and price, a `Meter` for the tightest usage window, and the split
-   "API $x" (pay-as-you-go spend beyond the plan) vs "plan $y". Pay-as-you-go providers show API
-   spend only; local providers show "Local · no cost". Data: `UsageReport.byProvider`
+   providers show the plan name, the price that the user entered, a `Meter` for the tightest usage
+   window ("Unknown" when the login does not report one), and their work at API prices.
+   Pay-as-you-go providers show what was billed. Local providers show "no bill". Data: `UsageReport.byProvider`
    (`ProviderUsageRow`).
-2. **Spend** — total cost (big tabular number) with a list legend per provider (icon, cost, share,
-   tokens), next to a **daily cost** stacked bar chart (300px) by provider. Series colours come from
+2. **Spend** — billed total (big tabular number), work at API prices below it, with a list legend per provider (icon, cost, share,
+   tokens), next to a **daily** stacked bar chart (300px) by provider. A control picks billed money or
+   API prices when the period has both. Series colours come from
    `brandColor`, falling back to the `chartSeries` palette for monochrome brands
-   (`reports/lib/provider-colors.ts`). Data: `UsagePoint.costByProvider`.
+   (`reports/lib/provider-colors.ts`). Data: `UsagePoint.billedByProvider` and `equivalentByProvider`.
 3. **Stat row** (3 cards): Tokens, Requests, Cache hit rate — big tabular number, trend vs previous
    period, and a filled sparkline.
 4. **Usage over time** (main chart, 280px): opaque stacked area of input / output / cached tokens,
-   with a metric toggle (Tokens · Cost · Requests) and hover tooltip.
+   with a metric toggle (Tokens · Billed · At API prices · Requests) and hover tooltip.
 5. Two columns:
    - **Cost by model** — thick donut with the total in the centre + a list legend (`ModelIcon`,
      model, cost, share).
@@ -30,27 +35,31 @@ models grouped by provider with their `ModelIcon`),
      avatars.
 6. **Activity heatmap** — weekdays × hours.
 7. **Budget** card — monthly limit, spent, projected (dashed marker), a Meter that turns amber when
-   the projection exceeds the limit; "Set budget" opens a small dialog.
+   the projection exceeds the limit; "Set budget" opens a small dialog. Without a limit only that
+   button is there. With too few days it says "Not enough data". It covers the whole workspace, also
+   while a filter is on.
 
 ### Models / Agents
 
-Table (sortable): name (+ slug or role), requests, tokens (in / out / cached), cost, share bar,
-trend. Selecting a row filters a detail chart above the table.
+Table (sortable): name (+ slug or role), requests, tokens (in / out / cached), billed, at API
+prices, share bar, trend. Selecting a row filters a detail chart above the table.
 
 ### Sessions
 
-Table: title, agent, model (with its `ModelIcon`), started, duration, tokens, cost, status. Search + status filter. Row
-click → drawer with a per-step token breakdown.
+Table: title, agent, model (with its `ModelIcon`), started, duration, tokens, cost, status. Search +
+status filter (also "Stopped"), 50 rows at a time with "Show more". Row click → drawer with the
+tokens of each step, and the work outside the steps on its own line.
 
 ### Limits
 
 One card per provider with usage windows (Meter + reset time + sparkline of the last 7 windows) and
-an alert rule row: "Notify me at 80%".
+an alert rule row: "Notify me at 80%". A window that nobody reports says "Usage not reported" and has
+no meter.
 
 ## States
 
 Loading: `MascotLoader` page variant ("Crunching the numbers…"), no skeleton walls. No data for range: idle mascot, "No usage in
-this period".
+this period". A report that takes too long shows the error with "Retry".
 
 ## Acceptance
 

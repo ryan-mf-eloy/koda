@@ -284,7 +284,8 @@ fails the schema is ignored when read, and the path is never walked through an o
 `usage_window_history(credential_id, window_key, window_end INTEGER, peak_used REAL, PRIMARY KEY
 (credential_id, window_key, window_end))` — one row written when a window resets (§4.3), from
 `peak_used`, so the Reports Limits sparkline shows the last 7 real windows. Written only when
-`peak_used` is not null. Retained 180 days.
+`peak_used` is not null. Retained 180 days. A new `resets_at` starts a period only when it is more
+than 60 seconds from the stored one (R4407).
 
 ### 2.8 Plans: `plan_periods` and the bundled plan list
 
@@ -581,7 +582,8 @@ profile is supplied. See [verification evidence](../../testing/verify-log.md#emb
 - **Sync job:** the refresh registers the `sync_jobs` row `catalogue:models.dev` (L22 §2.1) and
   updates it on start (`running`), success (`idle`, `last_success_at`) and failure (`failing`,
   `last_error`, `network_error`), with `next_due_at` = the next scheduled refresh; it emits
-  `sync_job.changed`. "Sync now" (L22) runs a refresh no more than once per 30 s. Model sync of
+  `sync_job.changed`. A boot ends a refresh that was running, and a refresh with the setting off
+  removes the row. "Sync now" (L22) runs a refresh no more than once per 30 s. Model sync of
   connections (§5.4) is not a sync job (it is user-visible on the Providers page instead).
 - **Merge order** (later wins, field by field): bundled snapshot < remote snapshot < Koda overrides
   file < runtime/local-server reported data < user overrides. Each field keeps its winning source
@@ -1303,7 +1305,7 @@ ISODate` and `stale: boolean`.
    and `effort`; `fast` and `title` become `ID | null`, and so do `chat` and `coding` until a
    connection is first connected (R99).
 7. `ModelProfile` contract type as in §2.6.
-8. `KodaServices.providers` gains the queries, commands and streams of §3.
+8. The renderer reads and writes providers with the queries, commands and streams of §3.
 
 ## 10. Acceptance criteria
 

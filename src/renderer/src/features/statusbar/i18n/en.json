@@ -7,15 +7,17 @@
     "left": "{{percent}} left",
     "resetsIn": "Resets in {{time}}",
     "plan": "{{plan}} plan",
-    "apiKey": "API key",
     "warning": "Close to the limit",
-    "critical": "Almost out — agents will pause at 100%",
+    "critical": "Almost out — agents stop at 100%",
     "refresh": "Refresh",
     "refreshed": "Usage refreshed",
     "manage": "Manage providers",
     "showUsed": "Show used",
     "showRemaining": "Show remaining",
-    "moreSuffix": "more providers"
+    "moreSuffix": "more providers",
+    "asOf": "As of {{time}}",
+    "unknown": "This CLI does not report its usage limits.",
+    "unknownShort": "Not reported"
   },
   "agents": {
     "label": "{{count}} running",
@@ -42,7 +44,6 @@
     "input": "Input",
     "output": "Output",
     "cached": "Cached",
-    "cost": "Cost",
     "topModels": "Top models",
     "reports": "Open reports",
     "equivalent": "≈ {{cost}} at API prices (estimate)",
@@ -54,7 +55,9 @@
     "partialShort": "At least:",
     "estimatedShort": "includes estimates",
     "estimated_one": "{{count}} request is an estimate (the provider reported no usage)",
-    "estimated_other": "{{count}} requests are estimates (the provider reported no usage)"
+    "estimated_other": "{{count}} requests are estimates (the provider reported no usage)",
+    "equivalentUnknown": "Subscription work has no known API price.",
+    "excludesHostNever": "Does not include work on {{host}}."
   },
   "branch": {
     "ahead": "{{count}} ahead",
@@ -76,10 +79,10 @@
     "unit": "terminals"
   },
   "ports": {
-    "title": "Forwarded ports",
+    "title": "Open ports",
     "open": "Open",
-    "opened": "Opening localhost:{{port}}",
-    "unit": "ports"
+    "unit": "ports",
+    "openPort": "Open port {{port}}"
   },
   "memory": {
     "title": "Memory",
@@ -87,11 +90,22 @@
       "renderer": "Interface",
       "main": "App process",
       "agents": "Agent runtime",
-      "lsp": "Language servers",
       "terminals": "Terminals",
       "core": "Core"
     },
-    "unknown": "Not measured yet."
+    "resident": "Resident memory",
+    "unavailable": "Not available on this system",
+    "staleAt": "Not measured since {{time}}",
+    "cpu": "{{percent}} CPU",
+    "count_one": "{{count}} process",
+    "count_other": "{{count}} processes",
+    "largest": "Largest processes",
+    "columns": {
+      "group": "Part of Koda",
+      "count": "Processes",
+      "cpu": "Processor",
+      "memory": "Memory"
+    }
   },
   "hosts": {
     "label": "{{online}} hosts online, {{total}} total",
@@ -106,6 +120,14 @@
       "online": "Online",
       "offline": "Offline",
       "connecting": "Connecting"
+    },
+    "own": {
+      "linked_one": "{{count}} automation installed",
+      "linked_other": "{{count}} automations installed",
+      "running-on-its-own_one": "Runs {{count}} automation on its own · last synced {{time}}",
+      "running-on-its-own_other": "Runs {{count}} automations on its own · last synced {{time}}",
+      "likely-stopped-offline-limit": "Has likely stopped (offline limit reached {{time}})",
+      "paused-envelope": "Paused: autonomy budget used up"
     }
   },
   "sync": {
@@ -117,16 +139,26 @@
       "offline": "Offline"
     },
     "last": "Last synced {{time}}",
-    "now": "Sync now"
+    "now": "Sync now",
+    "failing_one": "{{count}} failing",
+    "failing_other": "{{count}} failing",
+    "never": "never",
+    "kind": {
+      "forge": "Pull requests and checks",
+      "knowledge": "Knowledge sources",
+      "integration-events": "Integration events",
+      "task-sync": "Tasks",
+      "host-log": "Host activity",
+      "host-autonomy": "Work done on hosts",
+      "catalogue": "Model list"
+    }
   },
   "notifications": {
     "label": "Notifications",
     "unread": "{{count}} unread notifications",
     "title": "Notifications",
     "empty": "You're all caught up.",
-    "all": "Open inbox",
-    "unreadBody_one": "{{count}} unread notification",
-    "unreadBody_other": "{{count}} unread notifications"
+    "all": "Open inbox"
   },
   "commands": {
     "toggleDetail": "Status bar: switch compact / detailed",
@@ -154,9 +186,16 @@
     },
     "owed": {
       "kill-switch": "Will stop work on {{name}} when it reconnects",
-      "uninstall": "Will uninstall on {{name}} when it reconnects",
-      "pause": "Will pause {{name}} when it reconnects",
-      "control": "{{name}} will follow when it reconnects"
+      "uninstall_one": "{{name}} may still run {{count}} automation until it reconnects",
+      "uninstall_other": "{{name}} may still run {{count}} automations until it reconnects",
+      "pause_one": "{{name}} may still run {{count}} paused automation until it reconnects",
+      "pause_other": "{{name}} may still run {{count}} paused automations until it reconnects",
+      "control_one": "{{count}} change will reach {{name}} when it reconnects",
+      "control_other": "{{count}} changes will reach {{name}} when it reconnects"
     }
-  }
+  },
+  "list": {
+    "failed": "The list could not be loaded."
+  },
+  "today_excludes_host": "Does not include work on {{host}} since the last sync ({{time}})."
 }

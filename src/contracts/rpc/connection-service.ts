@@ -20,7 +20,10 @@ type Namespace =
   | 'channels'
   | 'workers'
   | 'notifications'
-  | 'search';
+  | 'search'
+  | 'reports'
+  | 'usage'
+  | 'status';
 type Service<N extends Namespace> = {
   [K in keyof KodaInputs[N] & keyof KodaOutputs[N]]: (
     input: KodaInputs[N][K],
@@ -52,4 +55,10 @@ export interface TeamServices {
   workers?: Partial<Service<'workers'>>;
   notifications?: Partial<Service<'notifications'>>;
   search?: Partial<Pick<Service<'search'>, 'inConversation' | 'home'>>;
+}
+/** L21 reports and the M8 procedures of L22. */
+export interface ReportServices {
+  reports?: Partial<Service<'reports'>>;
+  usage?: Partial<Pick<Service<'usage'>, 'agentStats' | 'costOf' | 'setAlertRule'>>;
+  status?: Partial<Pick<Service<'status'>, 'syncNow' | 'openPort' | 'processes'>>;
 }

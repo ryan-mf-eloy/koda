@@ -589,7 +589,9 @@ wait 100 ms so what the drain queued on the ports (stream `end` frames, the
   recomputes missed fires (L18), runs whose provider stream died are retried per L06, host links
   reconnect at once (L24b), WebSocket clients get heartbeats within 1 s.
 - `lock-screen`/`unlock-screen` are forwarded as `screen.locked`/`screen.unlocked` (L25). Main
-  forwards `net.isOnline()` changes as `network.changed`.
+  forwards `net.isOnline()` changes as `network.changed`. Electron has no event for them in main, so
+  main asks every 5 s while a window is visible, and at once when one shows or the computer wakes
+  (R4430).
 - Launch at login: main owns the login item from the Core setting `launchAtLogin` (L26) through
   `os.setLoginItem`; the mechanism per OS and release track is L29's. Launched hidden (`--hidden`),
   the app starts in the tray. `loginItem.remove` clears it for "Remove Koda from this computer"
@@ -1150,7 +1152,7 @@ skeleton in `src/core/api`, `src/contracts/rpc` and `src/main` does not yet do t
   (`MigrateOptions.onStep`, L02 §5.4): `{ phase: 'backup' }` before the pre-migrate backup and
   `{ phase: 'migrate', step, of }` as each migration starts, with no wrapper around `Db`. The
   backup's `VACUUM INTO` and every migration still run synchronously on the Core thread
-  (`openCore` is synchronous and the reader pool of L02 AC 2 is not built), so the 10 s repeat
+  (`openCore` is synchronous), so the 10 s repeat
   within one step is not sent (no timer can fire while the thread is blocked), and a single backup
   or migration longer than the supervisor's 30 s start timer still gets the Core killed. Moving the
-  backup to a worker connection lands with the reader pool (M2+).
+  backup to a reader thread is part of L02 AC 2 (M11).

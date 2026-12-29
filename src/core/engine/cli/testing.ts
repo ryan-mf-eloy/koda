@@ -161,7 +161,7 @@ export function fixture(
     },
     context: testContext(h, dir, objects, state, agentId),
   };
-  const cli = createCliEngine(h.core, deps);
+  let cli = createCliEngine(h.core, deps);
   const ports: RunnerPorts = {
     routing: {
       select: ({ modelId, agentId }) => ({
@@ -209,6 +209,11 @@ export function fixture(
   };
   const driver = createRunDriver({ ...h.core, ports });
   h.core.attachDriver(driver);
+  /** The engine of the next Core over the same database. */
+  async function restart() {
+    await cli.close();
+    cli = createCliEngine(h.core, deps);
+  }
   async function close() {
     await driver.quit();
     await cli.close();
@@ -244,6 +249,7 @@ export function fixture(
     dir,
     model: MODEL_A,
     close,
+    restart,
   };
 }
 
