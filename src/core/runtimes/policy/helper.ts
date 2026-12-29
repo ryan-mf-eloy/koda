@@ -105,9 +105,14 @@ const rpcResult = z
   })
   .refine((reply) => Object.hasOwn(reply, 'result') !== Object.hasOwn(reply, 'error'));
 
-function parseReply(body: Buffer, response: Buffer, mcp: boolean) {
-  if (!mcp) return result.parse(JSON.parse(response.toString('utf8')));
-  const { id } = rpcRequest.parse(JSON.parse(body.toString('utf8')));
+/** A call that no answer could match is refused before the bridge acts on it. */
+function callOf(body: Buffer, mcp: boolean) {
+  return mcp ? rpcRequest.parse(JSON.parse(body.toString('utf8'))) : undefined;
+}
+
+function parseReply(call: ReturnType<typeof callOf>, response: Buffer) {
+  if (!call) return result.parse(JSON.parse(response.toString('utf8')));
+  const { id } = call;
   if (!response.length && id === undefined) return;
   const reply = rpcResult.parse(JSON.parse(response.toString('utf8')));
   if (reply.id !== id) throw failed();
@@ -156,12 +161,13 @@ export async function runRuntimeHelper(
   try {
     const { endpoint, token } = await connection(args, env);
     for await (const body of frames(streams.stdin, mcp)) {
+      const call = callOf(body, mcp);
       const response = await sendRuntimeRequest(
         { endpoint, token, random, clock },
         mcp ? '/mcp' : '/pre-tool-use',
         body,
       );
-      const reply = parseReply(body, response, mcp);
+      const reply = parseReply(call, response);
       if (reply && !(await deliver(streams.stdout, reply, clock))) return mcp ? 1 : 2;
     }
     return 0;

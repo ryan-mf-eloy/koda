@@ -29,6 +29,7 @@ export {
   type CountingLogger,
   type Redactor,
 } from './logger';
+export { verifyMinisign, type MinisignResult } from './minisign';
 export { createEventBus, type EventBus, type Handler, type KernelEvents } from './event-bus';
 export {
   createDomainBus,

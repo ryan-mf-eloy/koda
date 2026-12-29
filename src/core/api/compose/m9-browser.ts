@@ -106,7 +106,7 @@ export function buildBrowser(
     },
     engine: () => read.engine(),
     channel: (channel) => findChannel(channel, { platform, env: process.env }),
-    download: createPinnedDownload({ egress }),
+    download: createPinnedDownload({ egress, owner: 'browser-install' }),
     zip: { list: readZipDirectory, open: openZipEntry },
     launches: (path) => startsOnce(path, { ...register, chromium: loadChromium, env, ...sandbox }),
     onChange: invalidate,

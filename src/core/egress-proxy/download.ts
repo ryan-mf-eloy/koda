@@ -8,7 +8,7 @@ import { createReader } from './reader';
 import type { EgressListener, EgressProxy } from './ports';
 
 /**
- * Streams one pinned file through the egress proxy (L23 §5.1): only `https`, only the host of the
+ * Streams one pinned file through the egress proxy (L23 §5.1, L24b §5.13): only `https`, only the host of the
  * address, with the address rule and the kill switch of L09 §5.11. The caller checks the size and the
  * hash. A mirror of a release redirects to its storage, so up to three moves are followed.
  */
@@ -25,6 +25,8 @@ const unreachable = (detail: string) => new KodaError('net.unreachable', { detai
 
 export function createPinnedDownload(deps: {
   egress: Pick<EgressProxy, 'openMcp'>;
+  /** Names its listeners at the proxy. */
+  owner: string;
   /** Tests only: the certificate of a local server. */
   ca?: string;
 }): PinnedDownload {
@@ -33,7 +35,7 @@ export function createPinnedDownload(deps: {
     for (let moves = 0; moves <= MAX_MOVES; moves += 1) {
       if (url.protocol !== 'https:') throw unreachable('not https');
       const listener = await deps.egress.openMcp({
-        serverId: 'browser-install',
+        serverId: deps.owner,
         hosts: [url.hostname],
       });
       let reply: IncomingMessage | undefined;

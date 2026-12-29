@@ -37,6 +37,8 @@ pnpm dev:core      # headless Core serving dev attach on 127.0.0.1:7317, data in
                    # with dev:web running, open http://localhost:5173/?core=attach to use it
 pnpm dev           # full Electron app with the real Core
 pnpm core:info     # build, then run the headless Core once (prints system.info; --data-dir D)
+pnpm helpers       # C helpers for hosts into out/helpers (`-- linux-x64 win32-x64 --sanitize --test`)
+pnpm bundle:host   # Core bundle for a Linux host into out/host (needs Docker and `pnpm build`)
 pnpm format        # Prettier
 ```
 

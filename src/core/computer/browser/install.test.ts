@@ -46,7 +46,7 @@ function installer(over: Partial<InstallerDeps> = {}) {
     build: () => build,
     engine: () => 'playwright-chromium',
     channel: () => null,
-    download: createPinnedDownload({ egress: proxy, ca: TEST_TLS.cert }),
+    download: createPinnedDownload({ egress: proxy, owner: 'browser-install', ca: TEST_TLS.cert }),
     zip: { list: readZipDirectory, open: openZipEntry },
     launches: () => Promise.resolve(true),
     onChange: () => (changes += 1),
