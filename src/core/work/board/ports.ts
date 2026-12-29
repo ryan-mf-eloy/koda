@@ -38,6 +38,8 @@ export interface RunFacts {
   worksOnTaskId?: string | null;
   /** What the run has read from outside, when it is tainted (L09 §4.3). */
   taintSources?: readonly string[];
+  /** How many it created, when `BoardRuns` cannot count them all. */
+  tasksCreated?: number;
 }
 
 export interface BoardRuns {

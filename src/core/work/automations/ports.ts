@@ -1,10 +1,13 @@
 import type { PermissionMode } from '@koda/contracts/entities/common';
+import type { Automation, AutomationWebhook } from '@koda/contracts/entities/automations';
 import type { InstructionSource, RunTrigger } from '@koda/contracts/entities/session';
 import type { KodaErrorCode } from '@koda/contracts/errors';
+import type { EventPayload } from '@koda/contracts/events';
 import type { Principal } from '@koda/contracts/principal';
 import type { ChangeFeed, Db, EventPublisher, WriteTx } from '../../db';
 import type { Clock, IdGenerator, Logger } from '../../kernel';
 import type { ListenerRoutes } from '../listener';
+import type { EventPath, EventTrigger } from './external';
 
 /** What the automations need from the rest of the Core (L18). `core/api/compose` supplies it. */
 
@@ -32,9 +35,12 @@ export interface RunRequest {
   threadId: string | null;
 }
 
+/** Set when nobody allowed the runtime of the agent to work for outsiders (L10 §5.5.1). */
+export type UnallowedRuntime = Pick<EventPayload<'automation.run_skipped'>, 'runtime' | 'target'>;
+
 export type RunStarted =
   | { status: 'started'; runId: string; sessionId: string; conversationId: string }
-  | { status: 'skipped'; reason: 'audience' | 'kill-switch' }
+  | ({ status: 'skipped'; reason: 'audience' | 'kill-switch' } & UnallowedRuntime)
   | { status: 'refused'; code: KodaErrorCode; params?: Record<string, string | number> };
 
 export interface RunFacts {
@@ -179,6 +185,25 @@ export interface RunCost {
   equivalentUsd: number | null;
 }
 
+/**
+ * A second place that fires automations instead of this one (L18 §5.13.3). Left out until there is
+ * one, and then this computer fires everything.
+ */
+export interface Elsewhere {
+  /**
+   * True while this computer must not fire it. An event that was stored before the automation went
+   * away is still fired here, so the caller names its `seq`.
+   */
+  fires(automationId: string, eventSeq?: number): boolean;
+  /** In the transaction of every change of the automation or of one of its runs, or before its row goes. */
+  changed(tx: WriteTx, automationId: string, op: 'upsert' | 'delete'): void;
+  /** Run now and test of an automation that it fires. */
+  start(automationId: string, cause: 'manual' | 'test'): Promise<string>;
+  /** What the views add to such an automation. */
+  view(automationId: string): Pick<Automation, 'hostInstall'>;
+  webhook(automationId: string): Omit<AutomationWebhook, 'scheme'> | undefined;
+}
+
 export interface AutomationsDeps {
   db: Db;
   clock: Clock;
@@ -194,6 +219,8 @@ export interface AutomationsDeps {
     knows(source: string, event: string): boolean;
     /** The names its filter can use, as `automations.eventCatalog` lists them. */
     fields?(source: string, event: string): readonly string[];
+    /** How the events of a trigger reach `receiver` now. Undefined while nothing brings them. */
+    path?(trigger: EventTrigger, receiver: string): EventPath | undefined;
   };
   killSwitch: { isEngaged(): boolean };
   engine: AutomationEngine;
@@ -210,4 +237,5 @@ export interface AutomationsDeps {
   turnedOn(automationId: string): void;
   /** 32 random bytes in base64url. */
   token(): string;
+  elsewhere?: Elsewhere;
 }

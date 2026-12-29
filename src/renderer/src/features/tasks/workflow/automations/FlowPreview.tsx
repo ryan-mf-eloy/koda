@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { StateGlyph } from '../../components/StateGlyph';
 import { useStateName } from '../../lib/use-state-name';
 import { orderedStates } from '../../lib/workflow';
-import { useWorkflowStore } from '../../store/workflow-store';
+import { useRules, useStates } from '../../store/use-team-workflow';
 import { triggersByState } from '../lib/flow';
 
 /**
@@ -13,8 +13,8 @@ import { triggersByState } from '../lib/flow';
 export function FlowPreview() {
   const { t } = useTranslation('tasks');
   const stateName = useStateName();
-  const states = useWorkflowStore((store) => store.states);
-  const rules = useWorkflowStore((store) => store.rules);
+  const states = useStates();
+  const rules = useRules();
   const byState = triggersByState(rules);
   const ordered = orderedStates(states);
 

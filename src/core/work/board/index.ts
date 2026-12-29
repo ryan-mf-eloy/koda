@@ -21,6 +21,7 @@ import { taskDetail } from './queries';
 import { requireTask, taskReads, type TaskReads, type TaskRow } from './rows';
 import { consumeRules } from './rules';
 import { taskServices } from './service';
+import { taskWrites, type TaskToolWrites } from './tool-writes';
 import { taskTools } from './tools';
 import { workflowServices } from './workflow';
 
@@ -63,6 +64,8 @@ export interface TaskBoard {
   };
   services: Pick<WorkServices, 'tasks' | 'workflow'>;
   tools: Pick<WorkTools, 'task_create' | 'task_update' | 'task_comment' | 'task_list' | 'task_get'>;
+  /** The same writes for a run that is not here, with what is known about it (§3.4). */
+  asAgent: TaskToolWrites;
   /** Registers the consumer `task-rules`; call it before the events start. */
   follow(events: WorkEvents): void;
   /** Connects the module that starts and stops runs of a task. There is one. */
@@ -73,6 +76,7 @@ export interface TaskBoard {
 
 export function createTaskBoard(deps: TaskBoardDeps): TaskBoard {
   const ctx: BoardCtx = { ...deps, runHooks: undefined };
+  const asAgent = taskWrites(ctx);
   return {
     writes: {
       create: (tx, input, writer) => createTask(ctx, tx, input, writer),
@@ -95,7 +99,8 @@ export function createTaskBoard(deps: TaskBoardDeps): TaskBoard {
       doneBy: (agentId, since) => doneBy(deps.db, agentId, since),
     },
     services: { tasks: taskServices(ctx), workflow: workflowServices(ctx) },
-    tools: taskTools(ctx),
+    tools: taskTools(ctx, asAgent),
+    asAgent,
     follow: (events) => consumeRules(ctx, events),
     attachRuns(hooks) {
       ctx.runHooks = hooks;

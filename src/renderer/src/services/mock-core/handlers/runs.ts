@@ -1,5 +1,6 @@
 import type { RunView } from '@koda/contracts/entities/session';
 import { fail, optionalKey, result, str } from '../kernel';
+import type { ConversationLog } from '../simulator';
 import { liveFacts } from '../simulator/events-stream';
 import { replyFor } from '../simulator/replies';
 import { isTerminal } from '../simulator/runs';
@@ -46,6 +47,15 @@ function retryTarget(input: Record<string, unknown>, ctx: MockContext) {
   return { log, stored, run: sessions.run(stored.runId).run };
 }
 
+function resumeQueue(ctx: MockContext, log: ConversationLog): void {
+  ctx.state.putConversation({
+    ...ctx.state.conversation(log.conversationId),
+    queueState: 'open',
+  });
+  ctx.sim.sessions.append(log, 'queue.continued', {}, null);
+  ctx.sim.runs.dispatch(log);
+}
+
 function retry(input: Record<string, unknown>, ctx: MockContext) {
   // The Undo of stopping an idle worker: it goes back to work.
   if (typeof input.runId === 'string' && ctx.sim.ambient.resume(input.runId))
@@ -87,6 +97,11 @@ function retry(input: Record<string, unknown>, ctx: MockContext) {
     { ...reply, agentId: run.agentId, clientId: ctx.clientId },
     { inputMessageId: inputId, retryOf: run.id },
   );
+  if (conversation.queueState === 'paused_after_failure') {
+    // What waited behind the failure was written for its answer (L06 §5.3 rule 4).
+    ctx.sim.runs.promote(next.id);
+    resumeQueue(ctx, log);
+  }
   return result({ runId: next.id, rewound: false }, ctx.kernel.head);
 }
 
@@ -123,11 +138,8 @@ export const runHandlers: MockHandlers = {
     ctx.kernel.once(optionalKey(input), 'runs.retry', () => retry(input, ctx)),
   'queue.continue': (input, ctx) =>
     ctx.kernel.once(optionalKey(input), 'queue.continue', () => {
-      const conversation = ctx.state.conversation(str(input, 'conversationId'));
-      const log = ctx.sim.sessions.log(conversation.id);
-      ctx.state.putConversation({ ...conversation, queueState: 'open' });
-      ctx.sim.sessions.append(log, 'queue.continued', {}, null);
-      ctx.sim.runs.dispatch(log);
+      const log = ctx.sim.sessions.log(str(input, 'conversationId'));
+      resumeQueue(ctx, log);
       return result(ok, ctx.sim.sessions.touch(log));
     }),
 };

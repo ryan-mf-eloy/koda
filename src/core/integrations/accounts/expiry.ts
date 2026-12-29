@@ -25,10 +25,15 @@ export function recordExpiry(
   if (reason && (previous?.status_reason !== reason || previous.expires_at !== expiresAt))
     d.notify(tx, { integrationId, accountId, reason });
 }
-export const rejected = z.enum(['sso_required', 'suspended', 'cli_logged_out', 'token_rejected']);
+export const rejected = z.enum([
+  'sso_required',
+  'suspended',
+  'cli_logged_out',
+  'token_rejected',
+  'refresh_failed',
+]);
 type Reason =
   | z.infer<typeof rejected>
-  | 'refresh_failed'
   | 'vendor_auth_changed'
   | 'unreachable'
   | 'token_expiring'

@@ -1,33 +1,37 @@
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
-import type { Agent, Task } from '@/domain';
+import type { Agent } from '@/domain';
 import { ListRow, SectionHeader } from '@/design-system/primitives';
 import { AgentAvatar, mascotHueColor } from '@/design-system/mascots';
-import { closedStatuses, stateIdOf, statesOrBuiltin } from '../lib/meta';
+import { coreEntityId, useTaskCounts, useTaskList, type TaskListInput } from '@/services';
 import { useStateName } from '../lib/use-state-name';
 import { orderedStates } from '../lib/workflow';
-import { useWorkflowStore } from '../store/workflow-store';
+import { useStates } from '../store/use-team-workflow';
+import { ListEnd } from './ListEnd';
 import { StateGlyph } from './StateGlyph';
 
 export interface TasksSidePanelProps {
-  tasks: Task[];
   agents: Agent[];
 }
 
+const WAITING: TaskListInput = {
+  filters: { states: ['needs-you'] as NonNullable<TaskListInput['filters']>['states'] },
+  limit: 20,
+};
+
 /** Right panel: counts by status, what waits on you, and who is carrying what. */
-export function TasksSidePanel({ tasks, agents }: TasksSidePanelProps) {
+export function TasksSidePanel({ agents }: TasksSidePanelProps) {
   const { t } = useTranslation('tasks');
   const navigate = useNavigate();
   const nameOf = useStateName();
-  const states = orderedStates(statesOrBuiltin(useWorkflowStore((store) => store.states)));
+  const states = orderedStates(useStates());
   const needsYou = states.find((state) => state.category === 'needs-you');
-  const waiting = tasks.filter((task) => task.status === 'needs-you');
-  const open = tasks.filter((task) => !closedStatuses.has(task.status));
+  const counts = useTaskCounts().data;
+  const byState: Partial<Record<string, number>> | undefined = counts?.byState;
+  const byAgent: Partial<Record<string, number>> | undefined = counts?.openByAgent;
+  const waiting = useTaskList(WAITING);
   const load = agents
-    .map((agent) => ({
-      agent,
-      count: open.filter((task) => task.assigneeAgentId === agent.id).length,
-    }))
+    .map((agent) => ({ agent, count: byAgent?.[coreEntityId('agt', agent.id)] ?? 0 }))
     .filter((entry) => entry.count > 0)
     .sort((a, b) => b.count - a.count);
   const max = Math.max(1, ...load.map((entry) => entry.count));
@@ -42,7 +46,7 @@ export function TasksSidePanel({ tasks, agents }: TasksSidePanelProps) {
               <StateGlyph state={state} />
               <dt className="min-w-0 flex-1 truncate text-xs text-fg-secondary">{nameOf(state)}</dt>
               <dd className="text-sm text-fg tabular">
-                {tasks.filter((task) => stateIdOf(task, states) === state.id).length}
+                {byState ? (byState[state.id] ?? 0) : '—'}
               </dd>
             </div>
           ))}
@@ -50,11 +54,11 @@ export function TasksSidePanel({ tasks, agents }: TasksSidePanelProps) {
       </section>
 
       <section>
-        <SectionHeader title={t('panel.waiting')} count={waiting.length} />
-        {waiting.length === 0 ? (
+        <SectionHeader title={t('panel.waiting')} count={counts?.needsYou} />
+        {waiting.status === 'ready' && waiting.items.length === 0 ? (
           <p className="px-2 text-xs text-fg-muted">{t('panel.nothingWaiting')}</p>
         ) : (
-          waiting.map((task) => (
+          waiting.items.map((task) => (
             <ListRow
               key={task.id}
               size="sm"
@@ -65,6 +69,7 @@ export function TasksSidePanel({ tasks, agents }: TasksSidePanelProps) {
             />
           ))
         )}
+        <ListEnd lists={[waiting]} />
       </section>
 
       <section>

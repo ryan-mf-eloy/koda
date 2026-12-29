@@ -4,7 +4,7 @@ import type { KodaErrorCode } from '@koda/contracts/errors';
 import type { WriteTx } from '../../db';
 import { isKodaError } from '../../kernel';
 import type { AutomationsCtx } from './context';
-import type { FinalMessage } from './ports';
+import type { FinalMessage, UnallowedRuntime } from './ports';
 import {
   patchAutomation,
   patchRun,
@@ -19,7 +19,7 @@ import {
 export type Outcome =
   | { status: 'success'; final: FinalMessage | null }
   | { status: 'failed'; code: KodaErrorCode; params?: Record<string, string | number> }
-  | { status: 'skipped'; reason: SkipReason; summary?: string }
+  | ({ status: 'skipped'; reason: SkipReason; summary?: string } & UnallowedRuntime)
   | { status: 'cancelled' };
 
 export interface EndFacts {
@@ -39,7 +39,11 @@ export function summaryOf(text: string): string {
 }
 
 /** Where the result is posted; null when it goes to the inbox or nowhere. */
-function placeOf(ctx: AutomationsCtx, tx: WriteTx, automation: AutomationRow): string | null {
+export function placeOf(
+  ctx: AutomationsCtx,
+  tx: WriteTx,
+  automation: AutomationRow,
+): string | null {
   // A routine reports to its agent's own chat (§1.1).
   if (automation.owner_kind === 'agent')
     return automation.agent_id === null ? null : ctx.engine.dm(tx, automation.agent_id);
@@ -135,7 +139,7 @@ export function endRun(
       runId,
       outcome.reason === 'no-update'
         ? { kind: 'finished', status: 'skipped' }
-        : { kind: 'skipped', reason: outcome.reason },
+        : { ...outcome, kind: 'skipped' },
     );
   }
   ctx.touch(tx, automation.id);

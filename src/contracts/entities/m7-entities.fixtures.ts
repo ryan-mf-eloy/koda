@@ -246,7 +246,10 @@ export const bridgePairingsFixture = {
     transcribeVoice: false,
     senderHourlyLimit: 30,
     senderQueueLimit: 5,
+    whatsappTemplate: { name: 'follow_up', language: 'pt_BR' },
   },
+  state: 'online',
+  readsGroupMessages: null,
 };
 
 export const channelMembersFixture = [{ agentId: M7_IDS.agent, role: 'lead', busy: false }];

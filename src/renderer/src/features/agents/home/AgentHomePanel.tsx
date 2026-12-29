@@ -1,9 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ComingSoon, EmptyState, ScrollArea, Tabs } from '@/design-system/primitives';
+import { EmptyState, ScrollArea, Tabs } from '@/design-system/primitives';
 import { Mascot, MascotLoader } from '@/design-system/mascots';
-import { isUnavailable, services, useResource } from '@/services';
-import { involvesAgent } from '../lib/tasks';
+import { useAgentTasks } from '../store/use-agent-tasks';
 import { useAgent } from '../store/use-agents';
 import { HomeFilesTab } from './HomeFilesTab';
 import { HomeOverviewTab } from './HomeOverviewTab';
@@ -31,9 +30,9 @@ export function AgentHomePanel({ agentId, contextUsage, sharedFiles }: AgentHome
   const { t } = useTranslation('agents');
   const [tab, setTab] = useState<PanelTab>('home');
   const agent = useAgent(agentId);
-  const tasks = useResource(() => services.tasks.list(), []);
+  const tasks = useAgentTasks(agentId);
 
-  if (agent.status === 'loading' || tasks.status === 'loading') {
+  if (agent.status === 'loading') {
     return <MascotLoader variant="page" />;
   }
 
@@ -53,8 +52,6 @@ export function AgentHomePanel({ agentId, contextUsage, sharedFiles }: AgentHome
     );
   }
 
-  const agentTasks = (tasks.data ?? []).filter((task) => involvesAgent(task, agentId));
-
   return (
     <div className="@container flex h-full min-h-0 flex-col">
       <div className="shrink-0 border-b border-line px-3">
@@ -65,7 +62,7 @@ export function AgentHomePanel({ agentId, contextUsage, sharedFiles }: AgentHome
           label={t('home.tabsLabel')}
           items={[
             { value: 'home', label: t('home.tabs.home') },
-            { value: 'tasks', label: t('home.tabs.tasks'), count: agentTasks.length || undefined },
+            { value: 'tasks', label: t('home.tabs.tasks'), count: tasks.openCount || undefined },
             { value: 'files', label: t('home.tabs.files') },
             { value: 'settings', label: t('home.tabs.settings') },
           ]}
@@ -74,20 +71,9 @@ export function AgentHomePanel({ agentId, contextUsage, sharedFiles }: AgentHome
       <ScrollArea className="min-h-0 flex-1">
         <div className="p-3">
           {tab === 'home' ? (
-            <HomeOverviewTab
-              agent={agent.data}
-              tasks={agentTasks}
-              tasksUnavailable={isUnavailable(tasks)}
-              contextUsage={contextUsage}
-            />
+            <HomeOverviewTab agent={agent.data} tasks={tasks} contextUsage={contextUsage} />
           ) : null}
-          {tab === 'tasks' ? (
-            isUnavailable(tasks) ? (
-              <ComingSoon />
-            ) : (
-              <HomeTasksTab agent={agent.data} tasks={agentTasks} />
-            )
-          ) : null}
+          {tab === 'tasks' ? <HomeTasksTab agent={agent.data} tasks={tasks} /> : null}
           {tab === 'files' ? <HomeFilesTab agent={agent.data} sharedFiles={sharedFiles} /> : null}
           {tab === 'settings' ? <HomeSettingsTab agent={agent.data} /> : null}
         </div>

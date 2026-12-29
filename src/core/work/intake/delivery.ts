@@ -5,7 +5,7 @@ import type { AccountQueue } from './queue';
 import type { EventIntakeDeps, VerifiedDelivery } from './ports';
 import type { Recorder } from './record';
 import { resourceOf, type SubscriptionRow } from './rows';
-import type { Schemes } from './schemes';
+import { sameText, type Schemes } from './schemes';
 import type { States } from './states';
 import { deliveryKey, hasKey, takeKey } from './store';
 
@@ -14,6 +14,7 @@ import { deliveryKey, hasKey, takeKey } from './store';
 const RATE = 600;
 const BODY_LIMIT = 256 * 1024;
 const WHATSAPP_LIMIT = 3 * 1024 * 1024;
+const CHALLENGE = /^[A-Za-z0-9_-]{1,256}$/;
 const RETRY = { status: 503, headers: { 'retry-after': '60' } } as const;
 
 const json = (status: number, body: object): HookResponse => ({
@@ -24,7 +25,7 @@ const json = (status: number, body: object): HookResponse => ({
 const duplicate = () => json(200, { duplicate: true });
 
 export function createDeliveries(
-  deps: Pick<EventIntakeDeps, 'db' | 'clock' | 'secrets' | 'logger' | 'accounts'> & {
+  deps: Pick<EventIntakeDeps, 'db' | 'clock' | 'secrets' | 'logger' | 'accounts' | 'chats'> & {
     interests: Interests;
     recorder: Recorder;
     states: States;
@@ -34,7 +35,7 @@ export function createDeliveries(
     urlOf(row: SubscriptionRow): string | null;
     signal(): AbortSignal;
   },
-): { route: HookRoute; idle(): Promise<unknown> } {
+): { route: HookRoute; challenge: HookRoute; idle(): Promise<unknown> } {
   const { db, clock, states } = deps;
   const intake = createIntake(clock);
   const running = new Set<Promise<HookResponse>>();
@@ -70,6 +71,12 @@ export function createDeliveries(
       }
       states.delivered(tx, current);
       const added = deps.recorder.commit(tx, staged);
+      const receiver = deps.chats?.[row.source];
+      if (receiver) {
+        receiver.receive(tx, row.account_id, delivery.body);
+        // Meta repeats a delivery after any other status.
+        return json(200, {});
+      }
       return json(202, { accepted: added > 0 });
     });
   }
@@ -89,8 +96,11 @@ export function createDeliveries(
     }
     let secret: string;
     try {
-      if (row.secret_ref === null) return { status: 401 };
-      secret = deps.secrets.read(row.secret_ref);
+      const receiver = deps.chats?.[row.source];
+      if (!receiver && row.secret_ref === null) return { status: 401 };
+      secret = receiver
+        ? await receiver.secret(row.account_id, deps.signal())
+        : deps.secrets.read(row.secret_ref ?? '');
     } catch (error) {
       if (asKodaError(error).code !== 'secret.not_found') return RETRY;
       db.write((tx) => states.move(tx, row, 'failing', { code: 'secret.not_found' }));
@@ -133,7 +143,32 @@ export function createDeliveries(
     }
   }
 
+  /**
+   * Meta asks once, when the address is saved, whether it is the right one (R4305). The last part
+   * of the address is also its verify token. It proves nothing about later deliveries.
+   */
+  function challenge(token: string, { path }: Parameters<HookRoute>[1]): Promise<HookResponse> {
+    const row = states.byToken(token);
+    if (row?.scheme !== 'whatsapp') return Promise.resolve({ status: 404 });
+    const slow = intake.rate(token, RATE);
+    if (slow) return Promise.resolve({ status: slow.status, headers: slow.headers ?? {} });
+    const query = new URLSearchParams(path.split('?')[1] ?? '');
+    const echo = query.get('hub.challenge') ?? '';
+    if (query.get('hub.mode') !== 'subscribe' || !CHALLENGE.test(echo))
+      return Promise.resolve({ status: 404 });
+    if (!sameText(row.token, query.get('hub.verify_token') ?? '')) {
+      states.badSignature(row);
+      return Promise.resolve({ status: 404 });
+    }
+    return Promise.resolve({
+      status: 200,
+      headers: { 'content-type': 'text/plain', 'x-content-type-options': 'nosniff' },
+      body: echo,
+    });
+  }
+
   return {
+    challenge,
     route(token, request) {
       const work = answer(token, request).finally(() => running.delete(work));
       running.add(work);

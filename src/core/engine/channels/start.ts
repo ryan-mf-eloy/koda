@@ -33,6 +33,15 @@ export interface WorkerStart {
   card: { messageId: string; stepId: string | null } | null;
   /** The sessions the worker continues; the caller's is always one of them for its taint. */
   replaces?: WorkerRow;
+  alone?: Alone;
+}
+
+/** Nobody waits for the worker, so the end of its caller does not end it (§5.4). */
+export interface Alone {
+  /** The call that asked for it. It starts one worker, however often it is applied. */
+  callId: string;
+  /** A person started it now: it pays for itself, in that person's name. */
+  own?: Principal;
 }
 
 const TRUNCATED = '\n\n[The rest of this instruction was cut because it was too long.]';
@@ -66,7 +75,7 @@ export function startWorker(
   tx: WriteTx,
   input: WorkerStart,
 ): WorkerRow {
-  const { caller, replaces } = input;
+  const { caller, replaces, alone } = input;
   const before = tx.conn.prepare('select id from runs where start_key = ?').pluck().get(input.key);
   const first = typeof before === 'string' ? workerOfRun(tx, before) : undefined;
   if (first) return first;
@@ -113,7 +122,11 @@ export function startWorker(
       )}`
     : instruction;
   const started = work.start(tx, {
-    ...delegated(caller, input.origin === 'delegate' ? lenderOf(tx, caller, agent.id) : null),
+    ...delegated(
+      caller,
+      input.origin === 'delegate' && !alone ? lenderOf(tx, caller, agent.id) : null,
+    ),
+    ...(alone?.own ? { principal: alone.own, rootRunId: null, depth: 0 } : {}),
     agentId: agent.id,
     conversationId,
     session: 'active',
@@ -151,7 +164,7 @@ export function startWorker(
     block_message_id: null,
     block_index: null,
     synthesize: input.synthesize ? 1 : 0,
-    detached: 0,
+    detached: alone ? 1 : 0,
     started_at: null,
     ended_at: null,
   };
@@ -160,23 +173,23 @@ export function startWorker(
     row.block_index = ctx.appendIn(tx, input.card.messageId, block, input.card.stepId ?? undefined);
     row.block_message_id = input.card.messageId;
   }
-  insertWorker(tx, row);
+  insertWorker(tx, row, alone?.callId);
   return row;
 }
 
-export function insertWorker(tx: WriteTx, row: WorkerRow): void {
+export function insertWorker(tx: WriteTx, row: WorkerRow, deferredCallId?: string): void {
   tx.conn
     .prepare(
       `insert into workers (run_id, worker_id, conversation_id, worker_conversation_id, session_id,
          request_id, parent_run_id, root_run_id, depth, origin, agent_id, name, provider_id, model_id,
          instruction, state, summary, block_message_id, block_index, synthesize, detached,
-         started_at, ended_at)
+         deferred_call_id, started_at, ended_at)
        values (@run_id, @worker_id, @conversation_id, @worker_conversation_id, @session_id,
          @request_id, @parent_run_id, @root_run_id, @depth, @origin, @agent_id, @name, @provider_id,
          @model_id, @instruction, @state, @summary, @block_message_id, @block_index, @synthesize,
-         @detached, @started_at, @ended_at)`,
+         @detached, @deferred_call_id, @started_at, @ended_at)`,
     )
-    .run(row);
+    .run({ ...row, deferred_call_id: deferredCallId ?? null });
 }
 
 /** A member's answer in the conversation itself (§5.1): an ordinary run without a card. */

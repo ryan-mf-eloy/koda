@@ -1,6 +1,7 @@
-import { act, render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TooltipProvider } from '@/design-system/primitives';
 import { DataLayerProvider } from '@/services';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import {
@@ -74,5 +75,34 @@ describe('ChatPage reads conversations.get (L30 §5.3)', () => {
     await flush();
     await flush();
     expect(await screen.findByText('notFound.title')).toBeInTheDocument();
+  });
+
+  it('opens the direct chat that a link names by its agent', async () => {
+    const core = createMockCore({ params: new URLSearchParams('live=off&seed=empty') });
+    harness = createHarness({ target: 'web', core });
+    setDataLayerForTests(harness.layer);
+    const { value: team } = await core.client.onboarding.createTeam({
+      starters: [{ id: 'lead', name: 'Lia', role: 'Lead' }],
+      idempotencyKey: mockUlid(6),
+    });
+    const [agent] = (await core.client.agents.list({})).items;
+    if (!agent) throw new Error(`no agent in ${JSON.stringify(team)}`);
+    let path = '';
+    const Where = () => {
+      path = useLocation().pathname;
+      return <ChatPage />;
+    };
+    render(
+      <DataLayerProvider layer={harness.layer}>
+        <TooltipProvider>
+          <MemoryRouter initialEntries={[`/chat/dm-${agent.id}`]}>
+            <Routes>
+              <Route path="/chat/:conversationId" element={<Where />} />
+            </Routes>
+          </MemoryRouter>
+        </TooltipProvider>
+      </DataLayerProvider>,
+    );
+    await waitFor(() => expect(path).toMatch(/^\/chat\/cnv_/));
   });
 });

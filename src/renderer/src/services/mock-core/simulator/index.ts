@@ -55,6 +55,7 @@ export class MockSimulator {
     this.sessions = new MockSessions(kernel, state);
     this.live = new MockLive(kernel.timers);
     this.approvals = new MockApprovals(kernel, state.policy);
+    this.approvals.seed(state.inbox.approvals);
     this.usage = new MockUsage(state, kernel, options.seed);
     this.limits = new MockLimits(state);
     this.facts = createFacts(state, this.sessions, () => this.usage.sessions());

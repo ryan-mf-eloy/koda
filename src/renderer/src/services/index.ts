@@ -111,10 +111,32 @@ export {
 export {
   CONVERSATIONS_INPUT,
   loadConversationView,
+  directChatRoute,
   loadConversationViews,
   toConversationView,
   useConversationViews,
 } from './conversations';
+// Tasks and their workflow (L30 §5.9 rows 25, 27; L17 §3).
+export {
+  useLeadAgent,
+  useTask,
+  useTaskCounts,
+  useTaskEvents,
+  useTaskList,
+  useTaskLists,
+  useWorkflow,
+} from './tasks';
+export {
+  coreAssignee,
+  coreTaskId,
+  toTaskView,
+  type ExternalTask,
+  type TaskCreateInput,
+  type TaskListInput,
+  type TaskPatchInput,
+  type TaskView,
+} from './views/tasks';
+export { refetchMounted, type PagedPart } from './data/paged-queries';
 export { loadProfile, useProfile } from './profile';
 // M3 view mappers (L30 §5.3): chat transcript, tool rows, approvals, status and live facts.
 export {

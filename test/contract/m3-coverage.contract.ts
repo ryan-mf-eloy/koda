@@ -6,18 +6,19 @@ import { m6 } from './matrix';
 import { LEGS } from './transport';
 
 // L28 §5.4. Both test builds include the three test hooks.
+/** The families of M7 that the mock serves. Each client owner adds its own. */
+const M7_ON_MOCK = new Set(['tasks', 'workflow', 'taskSources']);
+
 /** Declared by a freeze and not served yet. A work package that serves one takes it out of here. */
 /** K1 serves the browser half of M9. */
 const DESKTOP = /^computer\.(live|resume|status|stop|(permissions|sessions|takeover)\..+)$/;
 const MISSING: Record<string, (path: string, since: string) => boolean> = {
-  mock: (_, since) => ['0.8', '0.10', '0.11'].includes(since),
-  real: (path, since) =>
-    since === '0.11' ||
-    DESKTOP.test(path) ||
-    path.startsWith('bridge.') ||
-    ['automations.installOnHost', 'automations.uninstallFromHost'].includes(path),
+  mock: (path, since) =>
+    ['0.10', '0.11'].includes(since) ||
+    (since === '0.8' && !M7_ON_MOCK.has(path.split('.')[0] ?? '')),
+  real: (path, since) => since === '0.11' || DESKTOP.test(path),
 };
-const SERVED: Record<string, number> = { mock: 461, real: 555 };
+const SERVED: Record<string, number> = { mock: 507, real: 561 };
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const expected = Object.entries(meta)

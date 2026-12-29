@@ -10,12 +10,12 @@ export interface HomeTaskGroupProps {
   tasks: Task[];
   /** Rows shown before "Show N more". */
   limit?: number;
-  /** The agent whose panel lists the group. */
-  agentId?: string;
+  /** More tasks exist than were read, so the number is a lower bound. */
+  partial?: boolean;
 }
 
 /** A titled group of compact task rows; "Needs you" is tinted amber. */
-export function HomeTaskGroup({ group, tasks, limit = 5, agentId }: HomeTaskGroupProps) {
+export function HomeTaskGroup({ group, tasks, limit = 5, partial }: HomeTaskGroupProps) {
   const { t } = useTranslation('agents');
   const [expanded, setExpanded] = useState(false);
   if (tasks.length === 0) return null;
@@ -37,10 +37,10 @@ export function HomeTaskGroup({ group, tasks, limit = 5, agentId }: HomeTaskGrou
         )}
       >
         {t(`home.groups.${group}`)}
-        <span className="tabular">{tasks.length}</span>
+        <span className="tabular">{partial ? `${tasks.length}+` : tasks.length}</span>
       </h3>
       {visible.map((task) => (
-        <HomeTaskRow key={task.id} task={task} agentId={agentId} />
+        <HomeTaskRow key={task.id} task={task} />
       ))}
       {hidden > 0 || expanded ? (
         <button

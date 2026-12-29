@@ -8,15 +8,17 @@ import { groupTasks, UNASSIGNED, type GroupBy } from '../lib/filters';
 import { useTasksView } from '../store/view-store';
 import { AssigneeAvatar } from './AssigneeAvatar';
 import { asOption } from './assignee-option';
-import { statesOrBuiltin } from '../lib/meta';
 import { useStateName } from '../lib/use-state-name';
-import { useWorkflowStore } from '../store/workflow-store';
+import type { StateList } from '../store/use-board-tasks';
+import { useStates } from '../store/use-team-workflow';
+import { ListEnd } from './ListEnd';
 import { PriorityIcon } from './PriorityIcon';
 import { StateGlyph } from './StateGlyph';
 import { listGrid, TaskListRow } from './TaskListRow';
 
 export interface TaskListProps {
   tasks: Task[];
+  lists: Map<string, StateList>;
   agents: Map<string, Agent>;
   agentOrder: string[];
   selectedId?: string;
@@ -24,13 +26,17 @@ export interface TaskListProps {
 }
 
 /** Grouped table with collapsible group headers. */
-export function TaskList({ tasks, agents, agentOrder, selectedId, onOpen }: TaskListProps) {
+export function TaskList({ tasks, lists, agents, agentOrder, selectedId, onOpen }: TaskListProps) {
   const { t } = useTranslation('tasks');
   const groupBy = useTasksView((state) => state.groupBy);
   const collapsed = useTasksView((state) => state.collapsedGroups);
   const toggleGroup = useTasksView((state) => state.toggleGroup);
   const variants = useVariants(collapse);
-  const states = statesOrBuiltin(useWorkflowStore((state) => state.states));
+  const states = useStates();
+  const parts = [...lists.values()];
+  // A group is complete when no list that feeds it has more.
+  const partial = (id: string) =>
+    groupBy === 'status' ? lists.get(id)?.hasMore : parts.some((part) => part.hasMore);
   const groups = groupTasks(tasks, groupBy, agentOrder, states);
 
   return (
@@ -70,6 +76,7 @@ export function TaskList({ tasks, agents, agentOrder, selectedId, onOpen }: Task
               <GroupLabel groupBy={groupBy} id={group.id} agents={agents} />
               <span className="text-xs font-normal text-fg-muted tabular">
                 {group.tasks.length}
+                {partial(group.id) ? '+' : null}
               </span>
             </button>
             <AnimatePresence initial={false}>
@@ -92,12 +99,16 @@ export function TaskList({ tasks, agents, agentOrder, selectedId, onOpen }: Task
                       statusBadge={groupBy !== 'status'}
                     />
                   ))}
+                  {groupBy === 'status' && lists.has(group.id) ? (
+                    <ListEnd lists={[lists.get(group.id)!]} />
+                  ) : null}
                 </motion.div>
               )}
             </AnimatePresence>
           </section>
         );
       })}
+      {groupBy === 'status' ? null : <ListEnd lists={parts} />}
     </div>
   );
 }
@@ -111,7 +122,7 @@ interface GroupLabelProps {
 function GroupLabel({ groupBy, id, agents }: GroupLabelProps) {
   const { t } = useTranslation('tasks');
   const nameOf = useStateName();
-  const states = statesOrBuiltin(useWorkflowStore((store) => store.states));
+  const states = useStates();
   if (groupBy === 'status') {
     const state = states.find((candidate) => candidate.id === id);
     if (!state) return <span>{id}</span>;

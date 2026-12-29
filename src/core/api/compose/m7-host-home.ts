@@ -1,0 +1,192 @@
+import type { AskedCall, EngineRuns } from '../../engine';
+import { minMode, type DecisionInput } from '../../guardrails';
+import { KodaError } from '../../kernel';
+import { canonicalJson, toolDigest, workToolInputs } from '../../tools';
+import type { HomeRequest, HomeTools } from '../../work/hosts';
+import type { buildLibraries } from './libraries';
+import type { M3Area } from './m3';
+import type { Tasks } from './m7-tasks';
+import type { Kernel } from './types';
+
+/** What the owners of tasks, memory and channels do for a run on a host (L24b §5.19). */
+
+export interface HomeParts {
+  runs: EngineRuns;
+  tasks: Tasks;
+  m3: M3Area;
+  memory: ReturnType<typeof buildLibraries>['memory'];
+}
+
+const ENDED = new Set(['completed', 'failed', 'cancelled']);
+const MEMORY = { remember: 'remember', forget_memory: 'forget_memory' } as const;
+
+export function homeTools(k: Kernel, { runs, tasks, m3, memory }: HomeParts): HomeTools {
+  const { conn } = k.db;
+  const { asked } = runs.channels;
+  const { policy } = m3.guardrails;
+  const run = conn.prepare<
+    [string],
+    { agent_id: string; session_id: string; root_run_id: string; status: string }
+  >('select agent_id, session_id, root_run_id, status from runs where id = ?');
+  const lastMessage = conn
+    .prepare<[string]>(
+      `select id from messages where run_id = ? and author_kind = 'agent'
+        order by status = 'streaming' desc, ord desc limit 1`,
+    )
+    .pluck();
+  const input = conn.prepare<[string]>('select input_message_id from runs where id = ?').pluck();
+  const caller: HomeTools['caller'] = (runId) => {
+    const row = run.get(runId);
+    return (
+      row && {
+        agentId: row.agent_id,
+        sessionId: row.session_id,
+        rootRunId: row.root_run_id,
+        ended: ENDED.has(row.status),
+      }
+    );
+  };
+  const callOf = ({ runId, callId, recorded }: HomeRequest): AskedCall => ({
+    runId,
+    callId,
+    ...(recorded
+      ? {
+          recorded: {
+            mode: recorded.mode,
+            chainDepth: recorded.chainDepth,
+            unattended: recorded.unattended,
+            external: recorded.instructionSource === 'external',
+          },
+        }
+      : {}),
+  });
+  const schemaOf = (tool: HomeRequest['tool']) =>
+    tool in MEMORY
+      ? memory.inputs[tool as keyof typeof MEMORY]
+      : workToolInputs[tool as 'delegate'];
+
+  return {
+    caller,
+    parse(tool, value) {
+      const parsed = schemaOf(tool).safeParse(value);
+      if (!parsed.success) throw new KodaError('rpc.invalid_input');
+      return parsed.data;
+    },
+    raise(tx, sessionId, { taint, sources }) {
+      if (taint === 'clean') return;
+      for (const source of sources.length > 0 ? sources : ['host'])
+        policy.taint.raise(sessionId, taint, source, tx);
+    },
+    decide(tx, { runId, callId, tool, input: args, recorded }) {
+      const from = caller(runId);
+      if (!from) return { decision: 'deny', reasons: ['not_exposed'] };
+      const declared = m3.tools.registry.spec(tool)?.classes;
+      const question: DecisionInput = {
+        runId,
+        stepId: callId,
+        agentId: from.agentId,
+        sessionId: from.sessionId,
+        toolName: tool,
+        classes: Array.isArray(declared) ? declared : ['write'],
+        argsDigest: toolDigest(canonicalJson(args)),
+        args: args as Record<string, unknown>,
+        ...(recorded
+          ? {
+              recorded: {
+                mode: recorded.mode,
+                unattended: recorded.unattended,
+                external: recorded.instructionSource === 'external',
+              },
+            }
+          : {}),
+      };
+      const verdict = policy.guardrails.decide(question);
+      policy.guardrails.recordDecision(tx, question, verdict, null);
+      return { decision: verdict.decision, reasons: [...verdict.reasonCodes] };
+    },
+    tasks(tx, { runId, tool, input: args, recorded }, created) {
+      const facts = tasks.facts(runId);
+      if (!facts) throw new KodaError('tool.unavailable');
+      const write = tasks.board.asAgent[tool as 'task_comment'];
+      const { output, untrusted } = write(tx, args as Parameters<typeof write>[1], {
+        ...facts,
+        mode: recorded ? minMode(facts.mode, recorded.mode) : facts.mode,
+        chainDepth: Math.max(facts.chainDepth, recorded?.chainDepth ?? 0),
+        tasksCreated: Math.max(created, tasks.created(runId)),
+      });
+      return { output, untrusted: !!untrusted };
+    },
+    async memory({ runId, callId, tool, input: args, recorded }, askReasons) {
+      const messageId = lastMessage.get(runId) ?? input.get(runId);
+      if (typeof messageId !== 'string') throw new KodaError('run.invalid_transition');
+      const call = {
+        runId,
+        messageId,
+        callId,
+        ...(recorded
+          ? {
+              recorded: {
+                taint: recorded.taint,
+                sources: recorded.sources,
+                instructionSource: recorded.instructionSource,
+                mode: recorded.mode,
+                chainDepth: recorded.chainDepth,
+                unattended: recorded.unattended,
+              },
+            }
+          : {}),
+        ...(askReasons.length > 0 ? { askReasons } : {}),
+      };
+      const { memory_id, status } =
+        tool === 'remember' ? await memory.remember(args, call) : await memory.forget(args, call);
+      return { output: { memory_id, status }, pending: status === 'pending_approval' };
+    },
+    delegate: (tx, request, how) =>
+      asked.delegate(
+        tx,
+        callOf(request),
+        request.input as Parameters<typeof asked.delegate>[2],
+        how,
+      ),
+    channel(tx, request) {
+      const name = request.tool as 'channel_assign';
+      const output = asked.channel(
+        tx,
+        callOf(request),
+        name,
+        request.input as Parameters<typeof asked.channel<typeof name>>[3],
+      );
+      const workerRunId =
+        request.tool === 'channel_assign' && 'workerId' in output ? String(output.workerId) : null;
+      const sessionId = workerRunId === null ? undefined : run.get(workerRunId)?.session_id;
+      return {
+        output,
+        worker: workerRunId !== null && sessionId ? { workerRunId, sessionId } : null,
+      };
+    },
+    workerResult(workerRunId) {
+      const result = asked.result(workerRunId);
+      return (
+        result && {
+          output: result.text ?? result.output,
+          untrusted: !!result.untrusted,
+          failed: result.isError === true,
+        }
+      );
+    },
+    rootSpent(rootRunId) {
+      const root = run.get(rootRunId);
+      return (
+        m3.safety.budgets.evaluate({
+          // Only what was spent counts, and nothing is estimated.
+          externalRuntime: true,
+          rootRunId,
+          agentId: root?.agent_id ?? '',
+          modelId: '',
+          inputTokens: 0,
+          maxOutputTokens: 0,
+        }).kind === 'approval'
+      );
+    },
+  };
+}

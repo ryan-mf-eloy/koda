@@ -291,7 +291,8 @@
       "subscription_removed": "Webhook de um app conectado removido. Ele pertencia ao outro computador.",
       "work_cancelled": "Trabalho pendente do banco de dados anterior cancelado.",
       "host_untrusted": "Host marcado como não confiável. Conecte de novo e confirme a chave dele.",
-      "covered_reset": "Uma permissão do arquivo foi redefinida para o padrão."
+      "covered_reset": "Uma permissão do arquivo foi redefinida para o padrão.",
+      "bridge_pair_again": "Pareie de novo as pessoas desta conexão de chat"
     },
     "integrity_failed": "O Koda encontrou um problema no banco de dados. Restaure um backup para corrigir.",
     "wipe": {
@@ -416,7 +417,7 @@
     "task_sync_conflict": "{{key}} mudou no Koda e em {{source}}",
     "task_handoff": "{{agent}} recebeu {{key}} e espera que você inicie",
     "task_assigned_on_import": "{{key}} de {{source}} foi atribuída a {{agent}}",
-    "routing_failed": "O Koda não conseguiu escolher um agente para {{key}}",
+    "routing_failed": "O Koda não conseguiu escolher um agente para {{key}}. Abra a tarefa e atribua um.",
     "task_source_removed": "A sincronização de tarefas com {{source}} para {{scope}} acabou junto com a conta. Alterações não enviadas: {{count}}",
     "task_source_stopped": "A sincronização de tarefas com {{source}} parou para {{scope}}",
     "mention": "{{agent}} mencionou você em {{place}}",
@@ -443,7 +444,8 @@
       "apply": "Aplicar agora",
       "discard": "Descartar",
       "run_now": "Executar agora"
-    }
+    },
+    "bridge_reply_held": "Uma resposta de {{agent}} no WhatsApp está esperando. Escolha um modelo para responder depois de 24 horas."
   },
   "notify": {
     "many": "Mais atualizações na sua caixa de entrada: {{count}}",
@@ -611,8 +613,8 @@
     "loop_detected": "Esta execução parou porque ficou repetindo o mesmo passo."
   },
   "mcp": {
-    "review_tools": "Revise as mudanças nas ferramentas de {{name}}",
-    "tool_limit": "Somente as primeiras 200 ferramentas em ordem alfabética estão disponíveis.",
+    "review_tools": "Revisar alterações nas ferramentas de {{name}}",
+    "tool_limit": "Apenas as 200 primeiras ferramentas em ordem alfabética estão disponíveis.",
     "app_available_off": "Há um app interativo disponível. Ative os apps MCP para usá-lo.",
     "consent": {
       "runs_shell": "Este servidor executa um shell. Os comandos podem carregar código que muda depois da aprovação.",
@@ -631,9 +633,7 @@
     },
     "app_unavailable": "Este app interativo está indisponível.",
     "app_confirm_link": "Abrir o link deste app no navegador?",
-    "import_parse_failed": "O Koda não conseguiu ler a configuração deste servidor. Confira o arquivo de origem.",
-    "tool_limit": "Apenas as 200 primeiras ferramentas em ordem alfabética estão disponíveis.",
-    "review_tools": "Revisar alterações nas ferramentas de {{name}}"
+    "import_parse_failed": "O Koda não conseguiu ler a configuração deste servidor. Confira o arquivo de origem."
   },
   "integrations": {
     "revoke_manually": "Revogue ou substitua a credencial nas configurações do provedor.",
@@ -670,5 +670,17 @@
       "review_submitted": "Enviou uma revisão com {{title}}",
       "job_rerun": "Executou um job novamente com {{title}}"
     }
+  },
+  "bridge": {
+    "slow_down": "Você está enviando mensagens rápido demais. Espere um pouco e envie sua mensagem de novo.",
+    "paused_notice": "Todos os agentes estão parados agora. Ninguém vai responder a esta mensagem. Envie de novo mais tarde.",
+    "voice_not_transcribed": "{{name}} não foi transcrito. O agente recebeu apenas o arquivo de áudio.",
+    "file_too_large": "{{name}} é grande demais, por isso o agente não recebeu o arquivo.",
+    "file_no_space": "Não há espaço para {{name}}, por isso o agente não recebeu o arquivo.",
+    "file_unavailable": "Não foi possível baixar {{name}}, por isso o agente não recebeu o arquivo.",
+    "paired": "Agora você pode falar com {{agent}} por aqui.",
+    "send_refused": "A conversa não aceitou a resposta de {{agent}}.",
+    "message_lost": "Uma mensagem de uma conversa não chegou a {{agent}}. Peça à pessoa para enviar de novo.",
+    "send_uncertain": "Verifique se a resposta de {{agent}} chegou à conversa. O Koda não a enviou de novo."
   }
 }

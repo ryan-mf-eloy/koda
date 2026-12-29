@@ -25,6 +25,11 @@ export interface EventTrigger {
   filter: string;
 }
 
+export interface EventPath {
+  active: 'poll' | 'webhook' | 'stream';
+  pollSeconds?: number;
+}
+
 export interface EventStart {
   /** `ie:<source>:<dedup key>`: one event starts an automation once. */
   ref: string;
@@ -32,6 +37,8 @@ export interface EventStart {
   key?: string;
   payloadBlob: string;
   chainDepth: number;
+  /** Of the stored event. */
+  seq?: number;
 }
 
 export interface EventSkip {
@@ -40,11 +47,12 @@ export interface EventSkip {
   from: number;
   to: number;
   count: number;
+  seq?: number;
 }
 
 export interface ExternalStarts {
-  /** The enabled event triggers. */
-  triggers(): readonly EventTrigger[];
+  /** The enabled event triggers of this computer, or those an event that is stored already meets. */
+  triggers(eventSeq?: number): readonly EventTrigger[];
   fire(tx: WriteTx, automationId: string, start: EventStart): Accepted;
   skip(tx: WriteTx, automationId: string, skip: EventSkip): void;
 }
@@ -60,38 +68,40 @@ type Row = Pick<
   | 'filter'
 >;
 
+/** Undefined for a row that names no event. */
+export const eventTriggerOf = (row: Row): EventTrigger | undefined =>
+  row.event_source === null || row.event_name === null
+    ? undefined
+    : {
+        automationId: row.id,
+        source: row.event_source,
+        accountId: row.event_account_id,
+        event: row.event_name,
+        scope:
+          row.event_scope === null ? null : EventScopeSchema.parse(JSON.parse(row.event_scope)),
+        delivery: row.event_delivery,
+        filter: row.filter,
+      };
+
 export function createExternal(ctx: AutomationsCtx): ExternalStarts {
   const enabled = ctx.db.conn.prepare<[], Row>(
     `select id, event_source, event_account_id, event_name, event_scope, event_delivery, filter
        from automations where trigger_kind = 'event' and enabled = 1 order by rowid`,
   );
-  const active = (tx: WriteTx, id: string) => {
+  const active = (tx: WriteTx, id: string, seq?: number) => {
     const row = readAutomation(tx.conn, id);
-    return row?.enabled === 1 && row.trigger_kind === 'event' ? row : undefined;
+    const on = row?.enabled === 1 && row.trigger_kind === 'event';
+    return on && !ctx.elsewhere?.fires(id, seq) ? row : undefined;
   };
 
   return {
-    triggers: () =>
-      enabled.all().flatMap((row) =>
-        row.event_source === null || row.event_name === null
-          ? []
-          : [
-              {
-                automationId: row.id,
-                source: row.event_source,
-                accountId: row.event_account_id,
-                event: row.event_name,
-                scope:
-                  row.event_scope === null
-                    ? null
-                    : EventScopeSchema.parse(JSON.parse(row.event_scope)),
-                delivery: row.event_delivery,
-                filter: row.filter,
-              },
-            ],
-      ),
-    fire(tx, automationId, { ref, key, payloadBlob, chainDepth }) {
-      const automation = active(tx, automationId);
+    triggers: (seq) =>
+      enabled.all().flatMap((row) => {
+        const trigger = ctx.elsewhere?.fires(row.id, seq) ? undefined : eventTriggerOf(row);
+        return trigger ? [trigger] : [];
+      }),
+    fire(tx, automationId, { ref, key, payloadBlob, chainDepth, seq }) {
+      const automation = active(tx, automationId, seq);
       if (!automation) return { status: 'refused' };
       const result = accept(ctx, tx, automation, {
         cause: 'event',
@@ -104,8 +114,8 @@ export function createExternal(ctx: AutomationsCtx): ExternalStarts {
       if (result.status === 'queued') ctx.payloads.share(tx, payloadBlob, result.runId);
       return result;
     },
-    skip(tx, automationId, skip) {
-      const automation = active(tx, automationId);
+    skip(tx, automationId, { seq, ...skip }) {
+      const automation = active(tx, automationId, seq);
       if (automation) recordSkips(ctx, tx, automation, { ...skip, cause: 'event' });
     },
   };

@@ -77,6 +77,10 @@ async function open(path: string, mode: 'legacy' | 'current' | 'empty' = 'legacy
             'code.getRepo',
             'code.listGitProfiles',
             'reports.usage',
+            'tasks.list',
+            'tasks.counts',
+            'workflow.get',
+            'inbox.list',
           ),
         }
       : {}),

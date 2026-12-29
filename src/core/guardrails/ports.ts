@@ -44,6 +44,8 @@ export interface DecisionInput {
    * fields are derived from `args` (`path`, `command`, `url`) or default to the safe value.
    */
   facts?: DecisionFacts;
+  /** How the run was when it made a call that is only decided now (L24b §5.19). The stricter wins. */
+  recorded?: { mode: EffectiveMode; unattended: boolean; external: boolean };
 }
 
 /**

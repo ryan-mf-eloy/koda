@@ -2,17 +2,21 @@ import { ApprovalWarning } from '@/features/providers';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Kbd } from '@/design-system/primitives';
-import type { InboxItem } from '@/domain';
-import { useQuery } from '@/services';
+import { toApprovalCard, useQuery, type CoreInboxItem } from '@/services';
+import { translateMessage } from '@/shared/i18n/translate-message';
 import { rememberApprovals } from '@/shared/lib/approval-facts';
-import { useAnswerEntry } from '@/shared/lib/deferred-answers';
+import { undoHeldAnswer, useAnswerEntry } from '@/shared/lib/deferred-answers';
 import { cn } from '@/shared/lib/cn';
-import { approvalOf, useInboxStore, type DecisionChoice } from '../store';
+import { answer } from '../lib/commands';
+import type { DecisionOption, InboxEntry } from '../lib/inbox-view';
 import { DecisionAnswered } from './DecisionAnswered';
+import { DecisionFacts } from './DecisionFacts';
 
 export interface DecisionBoxProps {
-  item: InboxItem;
+  item: InboxEntry & { decision: NonNullable<CoreInboxItem['decision']> };
 }
+
+const PRIMARY: readonly DecisionOption[] = ['allow-once', 'continue', 'extend', 'happened'];
 
 /**
  * Pending decision, styled like the chat decision block: an amber edge, what will happen, options.
@@ -20,42 +24,30 @@ export interface DecisionBoxProps {
  */
 export function DecisionBox({ item }: DecisionBoxProps) {
   const { t } = useTranslation('inbox');
-  const choice = useInboxStore((state) => state.decisions[item.id]);
-  const decide = useInboxStore((state) => state.decide);
-  const undo = useInboxStore((state) => state.undoDecision);
+  const { approvalId, options, resolvedOptionId } = item.decision;
   const steps = (item.detail ?? '').split('\n').filter(Boolean);
-
-  // An item of an approval: read the approval, so Approve and Deny map to the options it offers
-  // and an answer is held no longer than the approval lives (L09 §5.8, L06 §5.11.1).
-  const approvalId = approvalOf(item.id) as `apr_${string}` | undefined;
-  const entry = useAnswerEntry(item.id);
-  const canUndo = !approvalId || entry?.phase === 'held';
-  const approval = useQuery(
-    'approvals.get',
-    { approvalId: approvalId ?? 'apr_none' },
-    { enabled: approvalId !== undefined },
-  );
+  const entry = useAnswerEntry<{ optionId: DecisionOption }>(approvalId);
+  const approval = useQuery('approvals.get', { approvalId });
   useEffect(() => {
+    // An answer is held no longer than the approval lives (L09 §5.8, L06 §5.11.1).
     if (approval.data) rememberApprovals([approval.data]);
   }, [approval.data]);
 
-  if (choice)
+  const chosen = entry?.value.optionId ?? resolvedOptionId;
+  if (chosen)
     return (
       <DecisionAnswered
-        key={choice}
-        choice={choice}
-        // An approval answer waits for the undo window before it goes to the Core (L09 §5.8).
-        onUndo={canUndo ? () => undo(item.id) : undefined}
+        option={chosen}
+        onUndo={entry?.phase === 'held' ? () => undoHeldAnswer(approvalId) : undefined}
       />
     );
 
-  const options: { value: DecisionChoice; variant: 'primary' | 'secondary' }[] = [
-    { value: 'approve', variant: 'primary' },
-    { value: 'deny', variant: 'secondary' },
-  ];
-
+  const card = approval.data ? toApprovalCard(approval.data, translateMessage) : undefined;
   return (
-    <section className="relative overflow-hidden rounded-lg border border-line bg-surface">
+    <section
+      aria-label={t('kinds.decision')}
+      className="relative overflow-hidden rounded-lg border border-line bg-surface"
+    >
       <span aria-hidden className="absolute inset-y-0 left-0 w-0.5 bg-warning" />
       <div className="flex flex-col gap-3 p-4 pl-5">
         <ApprovalWarning approval={approval.data} />
@@ -63,33 +55,43 @@ export function DecisionBox({ item }: DecisionBoxProps) {
           <div>
             <p className="mb-1.5 text-xs font-medium text-fg-muted">{t('decision.willHappen')}</p>
             <ul className="flex flex-col gap-1 text-sm text-fg-secondary">
-              {steps.map((step) => (
-                <li key={step} className="flex gap-2">
+              {steps.map((step, index) => (
+                <li key={index} className="flex gap-2">
                   <span aria-hidden className="mt-2 size-1 shrink-0 rounded-full bg-fg-muted" />
-                  {step}
+                  <span className="min-w-0 break-words">{step}</span>
                 </li>
               ))}
             </ul>
           </div>
         ) : null}
-        <div className="flex flex-wrap items-center gap-2">
-          {options.map((option, index) => (
-            <Button
-              key={option.value}
-              variant={option.variant}
-              onClick={() => decide(item.id, option.value)}
-            >
-              {t(`common:actions.${option.value}`)}
-              <Kbd
-                keys={[String(index + 1)]}
-                className={cn(
-                  option.variant === 'primary' &&
-                    'border-accent-fg/30 bg-transparent text-accent-fg/70',
-                )}
-              />
-            </Button>
-          ))}
-        </div>
+        {card ? (
+          <DecisionFacts card={card} noSandbox={approval.data?.details.noSandbox === true} />
+        ) : null}
+        {options.length ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {options.map((option, index) => {
+              const primary = PRIMARY.includes(option);
+              return (
+                <Button
+                  key={option}
+                  variant={primary ? 'primary' : 'secondary'}
+                  aria-keyshortcuts={String(index + 1)}
+                  onClick={() => answer(item, option)}
+                >
+                  {t(`decision.option.${option}`)}
+                  <Kbd
+                    keys={[String(index + 1)]}
+                    className={cn(
+                      primary && 'border-accent-fg/30 bg-transparent text-accent-fg/70',
+                    )}
+                  />
+                </Button>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="text-sm text-fg-muted">{t('decision.elsewhere')}</p>
+        )}
       </div>
     </section>
   );

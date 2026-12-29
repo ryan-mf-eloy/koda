@@ -112,7 +112,10 @@ describe('L10 §5.6.3: agent reports on desktop', () => {
     render(
       <MemoryRouter>
         <TooltipProvider>
-          <HomeOverviewTab agent={view} tasks={[]} tasksUnavailable />
+          <HomeOverviewTab
+            agent={view}
+            tasks={{ status: 'unavailable', open: [], closed: [], refetch: () => undefined }}
+          />
           <HomeFilesTab agent={view} />
         </TooltipProvider>
       </MemoryRouter>,

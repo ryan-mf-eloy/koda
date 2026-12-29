@@ -1499,7 +1499,8 @@ runtime:
    the agent, the runtime and the target (L25 §5.2 variant `external-runtime`; the record is L18's
    drop reason `audience`, §4.2 `skipped (audience)` and §5.14 rule 2; no L06 run is created). This is a separate acknowledgement from §5.15's: a
    `full-access` acknowledgement never covers an external run, and an external acknowledgement
-   never enables `full-access`.
+   never enables `full-access`. The first message of a sender is checked against the agent alone,
+   because its conversation is written together with the run (L06 §5.3 rule 9).
 4. **Re-check.** The letters are recomputed at every external event, so a model switch to another
    runtime, a new host, a mediation change or a `runtimes.json` update that weakens a row stops
    the next external event until the owner acknowledges the new rows.

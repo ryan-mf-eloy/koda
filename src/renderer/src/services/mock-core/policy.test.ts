@@ -68,6 +68,10 @@ describe('mock policy writes', () => {
     return { runId, approvalId: approval.id, expire: () => vi.advanceTimersByTimeAsync(duration) };
   }
 
+  /** The demo has failures of its own. */
+  const failures = async (runId: string) =>
+    (await mock.client.inbox.list({ filter: 'failed' })).items.filter((row) => row.runId === runId);
+
   it('L06 row 12: expiry during a pause parks the original call until explicit resume', async () => {
     const { approvals, runs, guardrails, inbox } = mock.client;
     const { runId, approvalId, expire } = await pendingWrite();
@@ -86,10 +90,8 @@ describe('mock policy writes', () => {
       state: 'held',
       holdReason: 'approval-expired',
     });
-    expect((await inbox.list({ filter: 'failed' })).items).toMatchObject([
-      { variant: 'approval-expired', kind: 'failed' },
-    ]);
-    expect(await inbox.counts({})).toMatchObject({ failed: 1 });
+    expect(await failures(runId)).toMatchObject([{ variant: 'approval-expired', kind: 'failed' }]);
+    const { failed } = await inbox.counts({});
     await guardrails.engageKillSwitch({});
     for (const op of ['retry', 'continueWithout'] as const)
       await expect(approvals[op]({ approvalId })).rejects.toMatchObject({
@@ -100,7 +102,7 @@ describe('mock policy writes', () => {
     await approvals.continueWithout({ approvalId });
     await vi.advanceTimersByTimeAsync(15_000);
     expect((await read()).state).toBe('completed');
-    expect(await inbox.counts({})).toMatchObject({ failed: 0 });
+    expect(await inbox.counts({})).toMatchObject({ failed: failed - 1 });
   });
 
   it.each(['allow', 'deny', 'denyAfterRetry'] as const)(
@@ -128,7 +130,8 @@ describe('mock policy writes', () => {
       expect(steps.filter((step) => step.status === 'done')).toHaveLength(
         change === 'allow' ? 1 : 0,
       );
-      expect((await approvals.list({ state: 'pending' })).items).toHaveLength(0);
+      const { items } = await approvals.list({ state: 'pending' });
+      expect(items.filter((row) => row.runId === runId)).toHaveLength(0);
     },
   );
 
@@ -151,14 +154,14 @@ describe('mock policy writes', () => {
 
   it('L09 AC 16: successive expirations leave one notice and one possible call', async () => {
     const { runId, approvalId, expire } = await pendingWrite();
-    const { approvals, inbox, runs, needsYou } = mock.client;
+    const { approvals, runs, needsYou } = mock.client;
     await expire();
     const { value } = await approvals.retry({ approvalId });
     if (!('id' in value)) throw new Error('missing second approval');
     await expire();
     expect((await approvals.list({ state: 'expired' })).items).toHaveLength(2);
     expect((await needsYou.list({})).items.filter((row) => row.runId === runId)).toHaveLength(1);
-    expect((await inbox.list({ filter: 'failed' })).items).toHaveLength(1);
+    expect(await failures(runId)).toHaveLength(1);
     await approvals.continueWithout({ approvalId: value.id });
     await vi.advanceTimersByTimeAsync(15_000);
     const run = await runs.get({ id: runId });

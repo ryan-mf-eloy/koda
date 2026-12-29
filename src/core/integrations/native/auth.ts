@@ -102,7 +102,7 @@ export async function authorize(deps: NativeDeps, ctx: NativeContext, signal: Ab
     token,
     ...Object.values(headers),
     ...Object.entries(ctx.fields ?? {})
-      .filter(([key]) => !['clientId', 'shop'].includes(key))
+      .filter(([key]) => !['clientId', 'phoneNumberId', 'shop'].includes(key))
       .map(([, value]) => value),
   ];
   function clean<T>(output: T): T {

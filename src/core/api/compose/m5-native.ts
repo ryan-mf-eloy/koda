@@ -67,7 +67,7 @@ export function nativeInventory({ db, catalogue, native, postgres }: Deps) {
     if (!entry) return result;
     const delivery = catalogue.delivery ?? 'm5';
     if (
-      entry.delivery <= delivery &&
+      (entry.delivery <= delivery || catalogue.ready?.has(id)) &&
       entry.native &&
       (entry.kind === 'native' || delivery >= 'm6')
     ) {

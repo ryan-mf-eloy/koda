@@ -157,6 +157,7 @@ export function claim(d: Deps, tx: WriteTx, draft: Draft, accountId: string) {
   if (JSON.stringify(bound) !== JSON.stringify(refs)) throw invalid();
   return bound;
 }
+const whatsappFields = ['phoneNumberId', 'appSecret'];
 const details = z.object({ method_index: z.int(), fields_json: z.string() });
 export function stored(d: Deps, row: Account) {
   const entry = d.catalogue.get(row.integration_id);
@@ -172,8 +173,12 @@ export function stored(d: Deps, row: Account) {
     const names = [
       'token',
       ...(entry.id === 'bitbucket' ? ['email'] : []),
+      ...(entry.id === 'whatsapp' ? whatsappFields : []),
       ...Object.values('extraHeaders' in method ? (method.extraHeaders ?? {}) : {}),
     ];
+    // An account from before the bridge has the token alone. It has to be connected again.
+    if (entry.id === 'whatsapp' && whatsappFields.some((key) => !refs[key]))
+      throw new KodaError('integrations.account_expired', { params: { reason: 'refresh_failed' } });
     if (names.length !== Object.keys(refs).length || names.some((key) => !refs[key]))
       throw unavailable();
   }

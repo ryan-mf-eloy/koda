@@ -232,6 +232,7 @@ export interface AutomationSettings {
     mode: 'auto' | 'poll' | 'webhook' | 'stream';
     active: 'poll' | 'webhook' | 'stream';
     latencyKey: string;
+    pollSeconds?: number;
   };
   author?: 'user' | 'agent';
   authorRunId?: ID;

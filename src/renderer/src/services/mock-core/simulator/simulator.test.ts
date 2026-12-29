@@ -301,7 +301,10 @@ describe('mock Core simulator: approvals and the kill switch (L09)', () => {
     const pending = await mock.client.approvals.list({ state: 'pending' });
     const approval = pending.items[0];
     expect(approval?.runId).toBe(sent.runId);
-    expect((await mock.client.needsYou.count({})).count).toBe(1);
+    const { count } = await mock.client.needsYou.count({});
+    expect((await mock.client.needsYou.list({})).items.map((row) => row.runId)).toContain(
+      sent.runId,
+    );
     if (!approval) return;
     const answered = await mock.client.approvals.answer({
       approvalId: approval.id,
@@ -312,7 +315,7 @@ describe('mock Core simulator: approvals and the kill switch (L09)', () => {
     expect(answered.value.answer).toBe('allow-once');
     await vi.advanceTimersByTimeAsync(30_000);
     expect((await mock.client.runs.get({ id: sent.runId })).state).toBe('completed');
-    expect((await mock.client.needsYou.count({})).count).toBe(0);
+    expect((await mock.client.needsYou.count({})).count).toBe(count - 1);
   });
 
   it('L09 AC 15: always-allow stores one rule and the next matching write uses it', async () => {

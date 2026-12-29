@@ -23,6 +23,7 @@ import {
   settingOf,
 } from './m7-automation-parts';
 import { precheckRunner } from './m7-automation-precheck';
+import type { Outsiders } from './m7-outsiders';
 import type { Kernel } from './types';
 
 /** Automations, routines and the webhook listener over the rest of the Core (L18, M7). */
@@ -37,8 +38,11 @@ export interface AutomationParts {
   runs: EngineRuns;
   inbox: InboxService;
   untrusted: AutomationsDeps['untrusted'];
+  /** Other computers that can fire an automation (§5.13). */
+  elsewhere?: AutomationsDeps['elsewhere'];
   /** The names of the intake's table (§5.7.1). */
   events: AutomationsDeps['events'];
+  outsiders: Outsiders;
 }
 
 type AgentRow = {
@@ -127,6 +131,7 @@ export function buildAutomations(k: Kernel, parts: AutomationParts) {
     token: () => randomBytes(32).toString('base64url'),
     workEvents,
     imports: importedRoutineLists,
+    ...(parts.elsewhere ? { elsewhere: parts.elsewhere } : {}),
     turnedOn: (id) => notices.resolved(id),
   });
   const notices = automationInbox(k, parts.inbox, workEvents);
@@ -163,6 +168,8 @@ export function buildAutomations(k: Kernel, parts: AutomationParts) {
     agentRoutines: automations.agentRoutines,
     /** What the event intake starts runs with, listens on and consumes from. */
     external: automations.external,
+    /** How an automation leaves this computer and comes back (§5.13.3). */
+    handOver: automations.handOver,
     listener,
     workEvents,
     /** For L16's `onAccountRemoving`. */
