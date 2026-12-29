@@ -1,14 +1,14 @@
 import type { Db, WriteTx } from '../db';
 import type { SuppressReason } from './decide';
 
-export type LogState = 'shown' | 'suppressed' | 'failed';
+export type LogState = 'shown' | 'suppressed' | 'escalated' | 'failed';
 
 export interface LogEntry {
   state: LogState;
   at: number;
 }
 
-/** `notification_log` for the desktop (`target = 'os'`, L25 §2.3): one row per item. */
+/** `notification_log` (L25 §2.3): one row for each item and target, the desktop (`os`) or a device. */
 export function createNotificationLog(db: Db) {
   const get = db.conn.prepare<[string], LogEntry>(
     "select state, at from notification_log where inbox_item_id = ? and target = 'os'",
@@ -17,7 +17,19 @@ export function createNotificationLog(db: Db) {
     `insert or replace into notification_log (inbox_item_id, target, state, reason, at)
      select id, 'os', ?, ?, ? from inbox_items where id = ?`,
   );
+  const told = db.conn.prepare<[string, number]>(
+    "select 1 from notification_log where inbox_item_id = ? and target <> 'os' and at >= ?",
+  );
+  const tell = db.conn.prepare(
+    `insert or replace into notification_log (inbox_item_id, target, state, reason, at)
+     select id, ?, ?, null, ? from inbox_items where id = ?`,
+  );
   return {
+    /** Whether a device heard of the item in the episode that began at `since`. */
+    told: (itemId: string, since: number) => told.get(itemId, since) !== undefined,
+    tell(_tx: WriteTx, itemId: string, deviceId: string, delivered: boolean, at: number): void {
+      tell.run(`device:${deviceId}`, delivered ? 'escalated' : 'failed', at, itemId);
+    },
     get: (itemId: string) => get.get(itemId),
     put(
       _tx: WriteTx,

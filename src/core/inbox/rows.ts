@@ -5,6 +5,7 @@ import {
   type InboxFilter,
   type InboxItem,
 } from '@koda/contracts/entities/inbox';
+import type { Principal } from '@koda/contracts/principal';
 import { MessageParamsSchema } from '@koda/contracts/schemas/error';
 import { keyText, rawText, type Text } from '@koda/contracts/text';
 import { KodaError, toIso } from '../kernel';
@@ -43,7 +44,10 @@ export interface InboxRow {
 }
 
 /** The approval of an item, when it is still kept. */
-export type ApprovalLookup = (id: string) => Pick<Approval, 'state' | 'options'> | undefined;
+export type ApprovalLookup = (
+  id: string,
+  viewer?: Principal,
+) => Pick<Approval, 'state' | 'options'> | undefined;
 
 /** As `runs.retry` reads it (L06 §5.7): on any other answer it takes the later turns away. */
 const LAST_ANSWER = `exists (
@@ -111,9 +115,13 @@ function bodyOf(row: InboxRow): Text | null {
   return null;
 }
 
-function decisionOf(row: InboxRow, approvals: ApprovalLookup): InboxDecision | undefined {
+function decisionOf(
+  row: InboxRow,
+  approvals: ApprovalLookup,
+  viewer?: Principal,
+): InboxDecision | undefined {
   if (row.kind !== 'decision' || row.approval_id === null) return undefined;
-  const approval = approvals(row.approval_id);
+  const approval = approvals(row.approval_id, viewer);
   const answer = ApprovalAnswerSchema.safeParse(row.resolved_option_id);
   if (!approval || (approval.state !== 'pending' && !answer.success)) return undefined;
   return {
@@ -123,8 +131,13 @@ function decisionOf(row: InboxRow, approvals: ApprovalLookup): InboxDecision | u
   };
 }
 
-export function toInboxItem(row: InboxRow, now: number, approvals: ApprovalLookup): InboxItem {
-  const decision = decisionOf(row, approvals);
+export function toInboxItem(
+  row: InboxRow,
+  now: number,
+  approvals: ApprovalLookup,
+  viewer?: Principal,
+): InboxItem {
+  const decision = decisionOf(row, approvals, viewer);
   const parsed = InboxItemSchema.safeParse({
     id: row.id,
     kind: row.kind,
