@@ -81,6 +81,10 @@ it('an agent works on the board through its tools and starts no run', async () =
     chain_depth: 1,
   });
   expect(t.db.prepare('select count(*) from runs').pluck().get()).toBe(1);
+  const messages = await t.client.messages.list({ conversationId });
+  expect(messages.items.flatMap((message) => message.blocks)).toContainEqual(
+    expect.objectContaining({ type: 'task', taskId: items[0]?.id }),
+  );
 });
 
 it('starting, stopping and vendor procedures still answer that they are not there', async () => {
