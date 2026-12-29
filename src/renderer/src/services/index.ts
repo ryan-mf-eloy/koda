@@ -147,6 +147,21 @@ export type {
   StatusSnapshotEntity,
   StatusWatchItem,
 } from '@koda/contracts/entities/status';
+// Reports, limits and what the machine runs (L21 §3, L22 §3.2).
+export type {
+  AgentUsageStats,
+  ProcessRow,
+  ProviderLimits,
+  ProviderUsageRow,
+  ReportFilter,
+  SessionStep,
+  SessionUsageRow,
+  Usage,
+  UsageAlertRule,
+  UsageBreakdownRow,
+  UsagePoint,
+  UsageReport,
+} from '@koda/contracts/entities/reports';
 export type { SessionStreamItem } from '@koda/contracts/entities/session-events';
 export type { MessageEntity } from '@koda/contracts/entities/message';
 export type { RunView } from '@koda/contracts/entities/session';
