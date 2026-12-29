@@ -28,6 +28,8 @@ export function createOutbound(deps: OutboundDeps) {
   const { db, clock } = deps;
   const working = new Map<string, Promise<void>>();
   const again = new Set<string>();
+  /** Until when an account sends nothing, because the vendor or the network said so. */
+  const resting = new Map<string, number>();
 
   function mark(row: ReplyRow, state: ReplyRow['state'], parts = row.sent_parts): void {
     db.write((tx) =>
@@ -169,14 +171,22 @@ export function createOutbound(deps: OutboundDeps) {
         const wait = failed(row, error, signal);
         if (wait === null) continue;
         if (signal.aborted) return;
-        const cancel = clock.setTimer(wait, () => {
-          signal.removeEventListener('abort', cancel);
-          pump(accountId, signal);
-        });
-        signal.addEventListener('abort', cancel, { once: true });
+        rest(accountId, wait, signal);
         return;
       }
     }
+  }
+
+  function rest(accountId: string, wait: number, signal: AbortSignal): void {
+    resting.set(accountId, clock.now() + wait);
+    const end = () => {
+      stop();
+      signal.removeEventListener('abort', end);
+      resting.delete(accountId);
+      pump(accountId, signal);
+    };
+    const stop = clock.setTimer(wait, end);
+    signal.addEventListener('abort', end, { once: true });
   }
 
   const sweep = (accountId: string) =>
@@ -190,7 +200,7 @@ export function createOutbound(deps: OutboundDeps) {
     );
 
   function pump(accountId: string, signal: AbortSignal): void {
-    if (signal.aborted) return;
+    if (signal.aborted || (resting.get(accountId) ?? 0) > clock.now()) return;
     if (working.has(accountId)) {
       again.add(accountId);
       return;

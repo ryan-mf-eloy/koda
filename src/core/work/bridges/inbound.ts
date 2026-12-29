@@ -15,6 +15,8 @@ import { readSettings } from './settings';
 
 const RETRY = 30_000;
 const TEXT_MAX = 100_000;
+/** The agent cannot start now, for example while the vault is locked. The message is not at fault. */
+const ELSEWHERE = /^(vault|agent|provider|runtime)\.|^rpc\.cancelled$/;
 
 const idText = z.string().regex(/^[^:\s\p{Cc}]{1,512}$/u);
 const IdsSchema = z.object({ chatId: idText, senderId: idText.max(128), messageId: idText });
@@ -149,7 +151,7 @@ export function createInbound(deps: InboundDeps) {
       } catch (error) {
         const { code } = asKodaError(error);
         failed.add(row.id);
-        const elsewhere = signal.aborted || code === 'vault.locked' || code === 'rpc.cancelled';
+        const elsewhere = signal.aborted || ELSEWHERE.test(code);
         if (elsewhere && db.conn.open) inbox.count(db, accountId, row.id, -1);
         if (!signal.aborted) deps.logger.warn('chat message not delivered', { code });
       }

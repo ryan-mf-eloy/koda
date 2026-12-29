@@ -87,6 +87,7 @@ function read(raw: unknown): ChatMessage | null {
 
 export function createTelegram(host: TransportHost): Transport {
   const { api, clock } = host;
+  let listening = false;
 
   async function describe(signal: AbortSignal): Promise<boolean> {
     const answer = await api.call({ path: '/getMe', signal });
@@ -98,11 +99,13 @@ export function createTelegram(host: TransportHost): Transport {
   /** The time to wait before the next poll. */
   async function poll(signal: AbortSignal): Promise<number> {
     const query = new URLSearchParams({
-      timeout: String(POLL_S),
+      // The first answer comes at once, so replies do not wait for the next message of a person.
+      timeout: String(listening ? POLL_S : 0),
       allowed_updates: '["message"]',
     });
     const offset = host.cursor(CURSOR);
     if (offset !== null) query.set('offset', offset);
+    listening = false;
     const answer = await api.call({ path: `/getUpdates?${query}`, signal });
     if (answer.status === 409) {
       host.state('conflict');
@@ -110,6 +113,7 @@ export function createTelegram(host: TransportHost): Transport {
     }
     if (answer.status !== 200)
       refuse(answer, Refusal.safeParse(answer.body).data?.parameters?.retry_after ?? null);
+    listening = true;
     host.state('online');
     const { result } = Updates.parse(answer.body);
     const last = result.at(-1);

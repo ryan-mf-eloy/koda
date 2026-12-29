@@ -39,17 +39,26 @@ export async function bridgeDesk<P extends Peer>(peer: P, open: () => Promise<De
       return vendor ? vendor(request, url) : new Response(null, { status: 404 });
     },
   };
-  const boot = testing.openTestCore;
-  const spy = vi.spyOn(testing, 'openTestCore').mockImplementation((config, dir, options) =>
-    boot(config, dir, {
-      ...options,
-      connections: {
-        transport,
-        ...(peer.vendor === 'discord' ? { sockets: peer.sockets } : {}),
-      },
-    }),
-  );
-  onTestFinished(() => spy.mockRestore());
+  const connections = {
+    transport,
+    ...(peer.vendor === 'discord' ? { sockets: peer.sockets } : {}),
+  };
+  const { openTestCore, openTestCoreWithRestore } = testing;
+  const spies = [
+    vi
+      .spyOn(testing, 'openTestCore')
+      .mockImplementation((config, dir, options) =>
+        openTestCore(config, dir, { ...options, connections }),
+      ),
+    vi
+      .spyOn(testing, 'openTestCoreWithRestore')
+      .mockImplementation((config, dir, options) =>
+        openTestCoreWithRestore(config, dir, { ...options, connections }),
+      ),
+  ];
+  onTestFinished(() => {
+    for (const spy of spies) spy.mockRestore();
+  });
   const t = await open();
   peer.now = () => t.clock.now();
 
@@ -243,6 +252,7 @@ export async function chatDesk(vendor: VendorId, open: () => Promise<Desktop>) {
     const d = await bridgeDesk(whatsapp(), open);
     const hook = await whatsappHook(d);
     return Object.assign(d, {
+      hook,
       async write(from: string, text: string, extra: Arrival = {}) {
         expect(await hook.post(hook.body(from, text, extra))).toBeLessThan(203);
         await d.settle();
@@ -252,6 +262,7 @@ export async function chatDesk(vendor: VendorId, open: () => Promise<Desktop>) {
   const d =
     vendor === 'telegram' ? await bridgeDesk(telegram(), open) : await bridgeDesk(discord(), open);
   return Object.assign(d, {
+    hook: undefined,
     async write(from: string, text: string, extra: Arrival = {}) {
       d.peer.write(from, text, { ...(extra.chat ? { chat: extra.chat } : {}), ...extra.message });
       await d.settle();
@@ -261,7 +272,8 @@ export async function chatDesk(vendor: VendorId, open: () => Promise<Desktop>) {
 export type ChatDesk = Awaited<ReturnType<typeof chatDesk>>;
 
 /** The person pairs with a code of the desktop. */
-export async function pair(d: ChatDesk, from: string, isOwner = true): Promise<void> {
+type Pairs = Pick<BridgeDesk, 'code' | 'pairings' | 'until'> & Pick<ChatDesk, 'write'>;
+export async function pair(d: Pairs, from: string, isOwner = true): Promise<void> {
   await d.write(from, `/pair ${await d.code(isOwner)}`);
   await d.until(() => d.pairings().some((row) => row.external_user_id === from));
 }

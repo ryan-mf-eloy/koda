@@ -109,7 +109,8 @@ export function telegramPeer(token: string) {
         polls.push(url.searchParams.get('offset') ?? '');
         const offset = Number(url.searchParams.get('offset') ?? 0);
         const due = () => updates.filter(({ update_id }) => update_id >= offset);
-        if (due().length === 0 && !peer.taken)
+        const wait = url.searchParams.get('timeout') !== '0';
+        if (due().length === 0 && !peer.taken && wait)
           await new Promise<void>((resolve, reject) => {
             const end = () => {
               waiting.delete(end);
