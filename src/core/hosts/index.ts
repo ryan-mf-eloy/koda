@@ -18,6 +18,8 @@ export type {
   HostIdentity,
   HostJob,
   HostLink,
+  HostPrivateFile,
+  HostPrograms,
   HostStat,
   HostWay,
   LinkStatus,

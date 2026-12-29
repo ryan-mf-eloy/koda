@@ -1,5 +1,5 @@
 import { q, STARTED } from '../install/shell';
-import type { HostCommand } from '../ports';
+import type { HostCommand, HostPrivateFile } from '../ports';
 import { folder, GROUPED, NAP, whole, type PosixPlace } from './job-scripts';
 import { preamble, words } from './preamble';
 
@@ -7,6 +7,19 @@ import { preamble, words } from './preamble';
  * Programs that live as long as their connection (L24b §5.6, the streaming mode). They run under a
  * supervisor: a connection that ends tells a process without a terminal nothing.
  */
+
+/**
+ * Writes the private files of a program. Only a `printf` of the shell itself keeps their text out of
+ * the process list, and a name that is taken is not written.
+ */
+const written = (folder: string, files: readonly HostPrivateFile[]) =>
+  `[ "$(command -v printf)" = printf ] && [ -d ${q(folder)} ] && [ ! -h ${q(folder)} ] || fail run
+${files
+  .map(
+    ({ name, body }) =>
+      `( set -C; printf %s ${q(body)} > ${q(`${folder}/${name}`)} ) 2> /dev/null || fail run\n`,
+  )
+  .join('')}`;
 
 /** Runs a supervisor with the streams of the channel as its own. */
 export const startPipes = (
@@ -18,9 +31,13 @@ export const startPipes = (
     folder: string;
     /** The supervisor and its own arguments. The command follows them. */
     under: readonly string[];
+    /** Where the private files go, and what else ends with the program. */
+    files?: { folder: string; gone: readonly string[] };
   },
 ) =>
-  whole(`${preamble(command, place, options.mark)}${folder(place.run)}k_own=${q(options.folder)}
+  whole(`${preamble(command, place, options.mark)}${folder(place.run)}${
+    options.files ? written(options.files.folder, command.files ?? []) : ''
+  }k_own=${q(options.folder)}
 mkdir -- "$k_own" 2> /dev/null || fail run
 ${GROUPED}exec 3<&0 < /dev/null
 umask "$k_mask"
@@ -33,7 +50,7 @@ grouped ${words(options.under)} "$k_program" ${words(command.argv.slice(1))}
 exec 3<&-
 wait "$!"
 k_code=$?
-/bin/rm -rf -- "$k_own"
+/bin/rm -rf -- "$k_own" ${words(options.files?.gone ?? [])}
 exit "$k_code"`);
 
 /**

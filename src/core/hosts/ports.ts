@@ -197,6 +197,32 @@ export interface HostCommand {
   env: Readonly<Record<string, string>>;
   /** Lets it see the socket of a forwarded agent: only for Koda's own Git (L24b §5.2). */
   agent?: boolean;
+  /**
+   * Private files that are written before it starts, into the folder that `HostPrograms.open` made
+   * for it (L24b §5.31). Only `pipes` takes them. They are part of the input, so they may be secret.
+   */
+  files?: readonly HostPrivateFile[];
+}
+export interface HostPrivateFile {
+  /** Without a folder. */
+  name: string;
+  body: string;
+}
+/** The private folder of a program with pipes, and the way from it to this desktop (L24b §5.31). */
+export interface HostPrograms {
+  /** `socketPath` is null where the name of a socket there would be too long. */
+  open(id: string): Promise<{ folder: string; socketPath: string | null }>;
+  /**
+   * Gives each connection to its socket, or to a port of the host's own loopback, to `accept`.
+   * `host.forwarding_denied` when the server of the host does not allow it.
+   */
+  listen(
+    id: string,
+    at: 'socket' | 'port',
+    accept: (stream: Duplex) => void,
+  ): Promise<{ port: number | null; close(): Promise<void> }>;
+  /** Removes what is left of it. A program that ran has removed its folder itself. */
+  close(id: string): Promise<void>;
 }
 
 /** A process by its group and the moment it began. The host gives an id to others later on. */
@@ -258,6 +284,9 @@ export interface HostDriver extends Omit<InstallHost, 'target'> {
   readonly scratch: string;
   readonly files: HostFiles;
   readonly boxes: HostBoxes;
+  readonly programs: HostPrograms;
+  /** The full path of `koda-hook`, checked for this connection. Undefined where it cannot run. */
+  hook(): Promise<string | undefined>;
   /**
    * A command of Koda itself, such as a search. It ends with its channel, and no file is written
    * for it. The streams have nothing of the login in them. `input` is what the command reads.

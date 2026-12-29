@@ -5,6 +5,9 @@ import { posix } from 'node:path';
 /** The folder for the doors, beside the one of the running commands. */
 export const DOORS = 'd';
 
+/** The private folders of the programs with pipes, in the folder of this desktop. */
+export const PROGRAMS = 'run/rts';
+
 export const boxOf = (run: string, id: string) => `${run}/${id}.box`;
 
 /** The name of a socket has to be short, so a part of the id is all of it. */
