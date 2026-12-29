@@ -1,5 +1,6 @@
 import type * as z from 'zod';
 import { HostIdSchema } from '@koda/contracts/entities/automation-runs';
+import type { HostMetrics } from '@koda/contracts/entities/host-capabilities';
 import type { HostDetailViewSchema, HostViewSchema } from '@koda/contracts/entities/hosts';
 import type { LinkStatus } from '../ports';
 import { hostStatusOf, type ShownKey, type Target } from '../ssh';
@@ -19,6 +20,8 @@ export interface LiveHost {
   status: LinkStatus;
   attempts: number;
   activeRuns: number;
+  /** Only while it is online. */
+  metrics?: HostMetrics | undefined;
 }
 
 export function hostView(row: HostRow, live: LiveHost): HostView {
@@ -38,6 +41,7 @@ export function hostView(row: HostRow, live: LiveHost): HostView {
     ...(row.core_version === null ? {} : { coreVersion: row.core_version }),
     coreState: row.core_state,
     activeRuns: live.activeRuns,
+    ...(live.metrics ? { metrics: live.metrics } : {}),
     ...(sandbox ? { sandbox } : {}),
     ...(row.cleanup_pending ? { cleanupPending: true } : {}),
     ...(row.platform ? { platform: row.platform } : {}),

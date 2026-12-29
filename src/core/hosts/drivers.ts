@@ -194,6 +194,11 @@ export function createHostDrivers(deps: HostDriversDeps) {
         },
       },
     }),
+    /** Everything of Koda on the host is gone, so its next work makes the folders again. */
+    renew(hostId: string): void {
+      const link = links.current(hostId);
+      if (link) opened.delete(link);
+    },
     /** Whoever still waits for a host gets `host.offline`. */
     stop: () => over.abort(),
   };

@@ -11,8 +11,8 @@ import {
   removeOverLink,
   systemDialer,
 } from '../../hosts';
-import type { ProcessSpawner } from '../../processes';
 import type { CoveredSigning } from './covered';
+import { buildHostUse, type HostUseDeps } from './m10-host-use';
 import { hostWorkOf } from './m10-host-work';
 import { inheritedEnvironment, type Secrets } from '../../secrets';
 import type { Kernel } from './types';
@@ -26,10 +26,9 @@ const LOST_WITH_HOST = [
 
 export function buildHostLinks(
   k: Kernel,
-  deps: {
+  deps: HostUseDeps & {
     secrets: Secrets;
     signing: Pick<CoveredSigning, 'remove'>;
-    spawner: ProcessSpawner;
   },
 ) {
   const { secrets, signing } = deps;
@@ -53,7 +52,7 @@ export function buildHostLinks(
     env: () => process.env,
     platform,
     dialer: systemDialer,
-    proxy: { spawner: deps.spawner, env: childEnv, cwd: home, platform },
+    proxy: { spawner: deps.procs.processes.spawner, env: childEnv, cwd: home, platform },
     secret: secrets.store.resolve,
   });
   const links = createConnections({
@@ -61,8 +60,13 @@ export function buildHostLinks(
     random: () => randomBytes(4).readUInt32LE() / 2 ** 32,
     attempts,
     records,
-    prepare: (link, signal) => registry.prepare(link, signal),
+    async prepare(link, signal) {
+      // What an earlier use still owes the host goes first.
+      await registry.prepare(link, signal);
+      await use.drivers.prepare(link, signal);
+    },
   });
+  const use = buildHostUse(k, links, rows.find, deps);
 
   /** The acknowledgements that count for this host only (R72). */
   function kept(conn: WriteTx['conn'], hostId: string) {
@@ -89,6 +93,7 @@ export function buildHostLinks(
     secrets: secrets.store,
     questions: secrets.questions,
     work: hostWorkOf(k.db.conn),
+    metrics: use.metrics.of,
     probe: (link, signal) => probeHost(link, k.clock, signal),
     remove: removeOverLink(k),
     forgetting: (hostId, commit) =>
@@ -113,13 +118,34 @@ export function buildHostLinks(
   k.bus.on('core.stopping', stop);
   function stop(): void {
     for (const off of offs.splice(0)) off();
+    use.stop();
     registry.stop();
   }
+  const { archive, forget } = registry.service;
 
   return {
     links,
     rows,
-    services: { hosts: registry.service },
+    drivers: use.drivers,
+    forwards: use.forwards,
+    forwardAccess: use.forwardAccess,
+    services: {
+      hosts: {
+        ...registry.service,
+        ...use.services,
+        async archive(input: Parameters<typeof archive>[0], caller: Parameters<typeof archive>[1]) {
+          const answer = await archive(input, caller);
+          use.forwards.drop(input.id, caller.principal);
+          return answer;
+        },
+        async forget(input: Parameters<typeof forget>[0], caller: Parameters<typeof forget>[1]) {
+          const answer = await forget(input, caller);
+          use.forwards.drop(input.id, caller.principal);
+          use.drivers.renew(input.id);
+          return answer;
+        },
+      },
+    },
     /** The same hosts as the screens of Code know them (L20 §3.3). */
     codeHosts: () =>
       registry.all().map(({ id, name, kind, address, status }) => ({

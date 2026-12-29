@@ -30,7 +30,7 @@ export { browseHost } from './browse';
 export { createHostForwards, type HostForwardService } from './forwards';
 export { createHostMetrics, type HostMetricsSampler } from './metrics';
 export { openPosixDriver, type PosixDriverDeps } from './posix/driver';
-export { openHostBuilds, type HostBuilds } from './install';
+export { createHostInstaller, openHostBuilds, type HostBuilds } from './install';
 export { probeHost } from './probe';
 export {
   createHostRegistry,

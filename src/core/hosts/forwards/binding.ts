@@ -1,4 +1,4 @@
-import { isKodaError, KodaError, type Clock } from '../../kernel';
+import { isKodaError, type Clock } from '../../kernel';
 import type { HostLink } from '../ports';
 import { openLocalPort, type LocalPort } from '../ssh';
 

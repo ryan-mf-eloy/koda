@@ -1,0 +1,127 @@
+import * as z from 'zod';
+import { AsyncIteratorClass } from '@orpc/contract';
+import type { HostServices } from '@koda/contracts/rpc/connection-service';
+import { resourceDirs } from '../../catalogue';
+import { createPinnedDownload } from '../../egress-proxy';
+import {
+  browseHost,
+  createHostDrivers,
+  createHostForwards,
+  createHostInstaller,
+  createHostMetrics,
+  openHostBuilds,
+  openPosixDriver,
+  type ConnectionManager,
+} from '../../hosts';
+import { KodaError } from '../../kernel';
+import type { TerminalSessions } from '../../terminals';
+import { POSIX_STREAM_SUPERVISOR } from '../../workspace';
+import type { M3Area } from './m3';
+import type { Kernel } from './types';
+
+/** What goes over the link of a host: its driver, its ports, its numbers and its folders (L24b). */
+
+export interface HostUseDeps {
+  procs: Pick<M3Area['procs'], 'processes' | 'egress'>;
+  /** Ports that the terminals saw. They are built after the hosts. */
+  listeners(): ReturnType<TerminalSessions['listeners']>;
+}
+type Served = Required<Pick<NonNullable<HostServices['hosts']>, 'metrics' | 'browse' | 'forwards'>>;
+
+/** The default of L08 §5.7. */
+const TrashDays = z.int().catch(7);
+
+export function buildHostUse(
+  k: Kernel,
+  links: ConnectionManager,
+  find: (id: string) => { kind: 'local' | 'ssh'; archived_at: number | null } | undefined,
+  deps: HostUseDeps,
+) {
+  const logger = k.logger.child({ module: 'hosts' });
+  const { processes, egress } = deps.procs;
+  const serves = (id: string) => {
+    const row = find(id);
+    return row?.kind === 'ssh' && row.archived_at === null;
+  };
+  const check = (id: string) => {
+    if (!serves(id)) throw new KodaError('host.not_found');
+  };
+  const builds = openHostBuilds({
+    resourceDirs: k.ports.resourcesDir ? [k.ports.resourcesDir] : resourceDirs(import.meta.url),
+    download: createPinnedDownload({ egress, owner: 'host-install' }),
+    logger,
+  });
+  const installer = createHostInstaller({ builds, ids: k.ids });
+
+  const drivers = createHostDrivers({
+    links,
+    open(link, options) {
+      // Package H has the driver of Windows hosts.
+      if (link.platform === 'windows')
+        return Promise.reject(new KodaError('host.unsupported_platform'));
+      const { ensureHelper: helper } = installer;
+      const files = { clock: k.clock, ids: k.ids, streamSupervisor: POSIX_STREAM_SUPERVISOR };
+      return openPosixDriver(link, { ...files, helper }, options);
+    },
+    processes: processes.hosts,
+    serves,
+    trashDays: () => TrashDays.parse(k.settings.get('tools.trashRetentionDays')),
+    ids: k.ids,
+    logger,
+  });
+  const detected = (hostId: string) =>
+    (deps.listeners() ?? []).flatMap((one) => (one.hostId === hostId ? one.ports : []));
+  const forwards = createHostForwards({ ...k, links, logger, check, serves, detected });
+  const metrics = createHostMetrics({ links, clock: k.clock, logger });
+
+  const services: Served = {
+    metrics({ id }, { signal }) {
+      check(id);
+      const over = new AbortController();
+      const both = signal ? AbortSignal.any([over.signal, signal]) : over.signal;
+      const frames = metrics.watch(id, both);
+      return new AsyncIteratorClass(
+        () => frames.next(),
+        async () => {
+          over.abort();
+          await frames.return();
+        },
+      );
+    },
+    async browse({ id, path }, { signal }) {
+      check(id);
+      return browseHost(await drivers.of(id).driver(signal), path);
+    },
+    forwards: {
+      list: ({ hostId }) => forwards.list(hostId),
+      async open({ hostId, remotePort, remoteHost }, { principal: by, signal }) {
+        const value = await forwards.open({ hostId, remotePort, remoteHost, by, signal });
+        return { value, changeSeq: k.feed.head() };
+      },
+      close({ id }, { principal }) {
+        forwards.close(id, principal);
+        return { value: { ok: true as const }, changeSeq: k.feed.head() };
+      },
+    },
+  };
+  return {
+    drivers,
+    forwards,
+    metrics,
+    services,
+    /** The row that decides whether a device opens a port without a yes here (L24b §5.9). */
+    forwardAccess(input: unknown) {
+      const { hostId, remotePort } = (input ?? {}) as { hostId?: unknown; remotePort?: unknown };
+      return {
+        detected:
+          typeof hostId === 'string' && detected(hostId).some(({ port }) => port === remotePort),
+      };
+    },
+    stop(): void {
+      metrics.stop();
+      forwards.stop();
+      drivers.stop();
+    },
+  };
+}
+export type HostUse = ReturnType<typeof buildHostUse>;

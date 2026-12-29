@@ -551,7 +551,12 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   const tasksLate = late<Tasks>('tasks');
   // M10 (B1): the hosts of the user and their links (L24b).
-  const hostLinks = buildHostLinks(k, { secrets, signing, spawner: m3.procs.processes.spawner });
+  const hostLinks = buildHostLinks(k, {
+    secrets,
+    signing,
+    procs: m3.procs,
+    listeners: () => (codeLate.isSet() ? codeLate.get().terminals.listeners() : null),
+  });
   const code = buildCode(k, {
     hosts: hostLinks,
     issues: issueAssignments(k, {
@@ -832,6 +837,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       accessLoader: accessLoaders({
         ...accessRows(connections.policy),
         'tasks.resolveConflict': (_path, input) => Promise.resolve(taskSync.accessRow(input)),
+        'hosts.forwards.open': (_path, input) => Promise.resolve(hostLinks.forwardAccess(input)),
         'automations.setEnabled': (_path, input) =>
           Promise.resolve(automations.accessRow(idOf(input) ?? '')),
         'agents.update': (path, input) => agents.accessLoader.load(path, input),

@@ -45,6 +45,7 @@ export function createHostRegistry(deps: RegistryDeps) {
         : links.status(row.id),
     attempts: row.archived_at !== null ? 0 : links.attempts(row.id),
     activeRuns: deps.work.of(row.id).runs,
+    metrics: deps.metrics?.(row.id),
   });
 
   async function detail(id: string, clientId: string) {

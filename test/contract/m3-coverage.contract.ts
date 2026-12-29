@@ -12,16 +12,16 @@ const M7_ON_MOCK = new Set(['tasks', 'workflow', 'taskSources']);
 /** Declared by a freeze and not served yet. A work package that serves one takes it out of here. */
 /** K1 serves the browser half of M9. */
 const DESKTOP = /^computer\.(live|resume|status|stop|(permissions|sessions|takeover)\..+)$/;
-/** B1 of M10 serves the list of the hosts and their links. */
+/** B1 and B2 of M10 serve the hosts, their links and what goes over them. */
 const LINKS =
-  /^hosts\.(archive|confirmProxyCommand|connect|create|disconnect|forget|get|list|probe|sshConfigAliases|test|trustKey|update)$/;
+  /^hosts\.(archive|browse|confirmProxyCommand|connect|create|disconnect|forget|forwards\.(close|list|open)|get|list|metrics|probe|sshConfigAliases|test|trustKey|update)$/;
 const MISSING: Record<string, (path: string, since: string) => boolean> = {
   mock: (path, since) =>
     ['0.10', '0.11'].includes(since) ||
     (since === '0.8' && !M7_ON_MOCK.has(path.split('.')[0] ?? '')),
   real: (path, since) => (since === '0.11' && !LINKS.test(path)) || DESKTOP.test(path),
 };
-const SERVED: Record<string, number> = { mock: 507, real: 575 };
+const SERVED: Record<string, number> = { mock: 507, real: 580 };
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const expected = Object.entries(meta)

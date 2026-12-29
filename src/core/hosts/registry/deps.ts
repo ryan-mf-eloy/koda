@@ -1,3 +1,4 @@
+import type { HostMetrics } from '@koda/contracts/entities/host-capabilities';
 import type { Principal } from '@koda/contracts/principal';
 import type { probeHost } from '../probe';
 import type { CommandResult, WriteTx } from '../../db';
@@ -24,6 +25,8 @@ export interface RegistryDeps extends RecordDeps {
   secrets: Pick<SecretStore, 'claimForm' | 'peekForm' | 'deleteOwned'> & FormAccess;
   questions: QuestionForms;
   work: HostWork;
+  /** The last numbers of a host that is online. */
+  metrics?(hostId: string): HostMetrics | undefined;
   probe(link: HostLink, signal?: AbortSignal): ReturnType<typeof probeHost>;
   remove: RemoveFromHost;
   /** One transaction that also ends what other modules keep about the host (R72). */
