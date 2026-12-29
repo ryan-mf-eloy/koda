@@ -31,12 +31,13 @@ export interface EventParts {
   code: ReturnType<typeof buildCode>;
   /** The task links that follow a resource. */
   links: EventIntakeDeps['links'];
+  receivers?: EventIntakeDeps['receivers'];
 }
 
 /** The sources first: automations ask for their names before the intake can start runs with them. */
 export function buildEventSources(
   k: Kernel,
-  { secrets, connections, code }: Omit<EventParts, 'links'>,
+  { secrets, connections, code }: Omit<EventParts, 'links' | 'receivers'>,
 ) {
   const accounts = eventAccounts(k);
   const access = eventAccess(k, accounts, secrets, connections.knowledge);
@@ -67,6 +68,7 @@ export function buildEvents(
     accounts,
     automations: automations.external,
     links: parts.links,
+    receivers: parts.receivers,
     runs,
     koda: kodaFacts(k, runs),
     payloads: eventPayloads(k, parts.storage.blobs),
