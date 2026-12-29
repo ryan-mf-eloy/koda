@@ -10,6 +10,7 @@ import { createProcessRows } from './rows';
 import { createProcessSpawner } from './spawner';
 
 export type * from './ports';
+export type * from './tree-ports';
 export { batchInvocation, isBatchInvocation } from './windows-batch';
 export { commandHash } from './rows';
 export { createProbeRunner } from './probe';

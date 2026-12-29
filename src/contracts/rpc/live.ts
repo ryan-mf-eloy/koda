@@ -5,6 +5,7 @@ import { NeedsYouCountSchema, NeedsYouItemSchema } from '../entities/inbox';
 import {
   AgentLiveItemSchema,
   StatusSnapshotSchema,
+  SYNC_JOB_KINDS,
   StatusWatchItemSchema,
 } from '../entities/status';
 import { TodayUsageSchema } from '../entities/usage';
@@ -96,7 +97,7 @@ export const setVisibility = oc
  * does not start again. Errors: none.
  */
 export const syncNow = oc
-  .input(commandInput({ kinds: z.array(z.string().min(1).max(64)).min(1).max(16).optional() }))
+  .input(commandInput({ kinds: z.array(z.enum(SYNC_JOB_KINDS)).min(1).max(7).optional() }))
   .output(commandResult(z.strictObject({ started: z.int().min(0) })));
 
 /** `status.openPort` in the browser — errors: `status.port_not_listed`. */

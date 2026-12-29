@@ -19,6 +19,17 @@ const Percent = z.number().min(0).max(100);
 
 export const PROCESS_CATEGORIES = ['main', 'renderer', 'core', 'agents', 'terminals'] as const;
 
+/** What `sync_jobs` holds (L22 §5.6). */
+export const SYNC_JOB_KINDS = [
+  'forge',
+  'knowledge',
+  'integration-events',
+  'task-sync',
+  'host-log',
+  'host-autonomy',
+  'catalogue',
+] as const;
+
 export const UsageChipSchema = z.object({
   providerId: idSchema('prv'),
   brand: ProviderBrandSchema,

@@ -1,3 +1,5 @@
+import type { BridgeResult } from '@koda/contracts/host-bridge';
+import type { SYNC_JOB_KINDS } from '@koda/contracts/entities/status';
 import type { TodayUsage } from '@koda/contracts/entities/usage';
 import type { StatusSnapshotEntity, StatusWatchItem } from '@koda/contracts/entities/status';
 import type { KeyText } from '@koda/contracts/text';
@@ -58,4 +60,42 @@ export interface KillSwitchView {
 /** The local sandbox status (P); `null` before it has been probed. */
 export interface SandboxView {
   local(): { target: string; status: string } | null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Consumed from M8
+
+export type SyncJobKind = (typeof SYNC_JOB_KINDS)[number];
+
+/**
+ * One of the five modules that write `sync_jobs` (L22 §4.2). Status reads the rows and never writes
+ * one. The owner starts its own work, in the lanes and with the limits it already has.
+ */
+export interface SyncOwner {
+  readonly kind: SyncJobKind;
+  /** Starts every job, or only `ids`. A job that is running counts and does not start twice. */
+  runNow(ids?: readonly string[]): { started: number };
+}
+
+/** What the bar shows of the worktree on screen (L22 §5.2). Null: there is no such worktree. */
+export interface FocusedCode {
+  worktree(id: string): {
+    worktreeId: string;
+    /** The branch, or the short commit when no branch is checked out. */
+    branch: string;
+    /** Absent when the repository has no forge or the commit has no checks. */
+    ci?: 'passing' | 'failing' | 'pending' | 'unknown';
+  } | null;
+  /** Called after a change of head or checks of any worktree. Returns the way to stop. */
+  onChanged(listener: (worktreeId: string) => void): () => void;
+}
+
+/** The `os.appMetrics` bridge. Null: main did not answer, and the Core still knows its own tree. */
+export interface AppMetrics {
+  read(signal: AbortSignal): Promise<BridgeResult<'os.appMetrics'> | null>;
+}
+
+/** The limits of each connection for the chips (L22 §5.5). */
+export interface UsageChips {
+  chips(now: number): StatusSnapshotEntity['usage'];
 }

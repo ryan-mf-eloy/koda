@@ -84,7 +84,9 @@ describe('the M8 contract (contract 0.9)', () => {
       false,
     );
     expect(await accepts('status.openPort', { port: 0 })).toBe(false);
-    expect(await accepts('status.syncNow', { kinds: [] })).toBe(false);
+    expect(await accepts('status.syncNow', { kinds: ['forge'] })).toBe(true);
+    for (const kinds of [[], ['mail']])
+      expect(await accepts('status.syncNow', { kinds })).toBe(false);
   });
 
   it('asks for the cost of exactly one subject', async () => {
