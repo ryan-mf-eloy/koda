@@ -1,4 +1,5 @@
 import { it, expect, vi } from 'vitest';
+import { spawn, spawnSync } from 'node:child_process';
 import { PassThrough } from 'node:stream';
 import { FakeClock } from '../../kernel';
 import type { StreamingProcess, StreamingSpawner } from '../ports';
@@ -118,3 +119,65 @@ it('L20 AC 18: Windows keeps a single helper and closes it when idle', async () 
   probe.close();
   expect(kill).toHaveBeenCalled();
 });
+
+// The Linux and Windows CI images include PowerShell. The two Windows queries are replaced by
+// functions of the same name, so the helper itself runs unchanged.
+const powershell = process.platform === 'win32' ? 'powershell.exe' : 'pwsh';
+const available = spawnSync(powershell, ['-NoProfile', '-Command', 'exit 0']).status === 0;
+const processList = `
+function Get-CimInstance {
+  $start=[DateTime]'2026-12-01'
+  $row={ param($id,$parent,$name,$minute)
+    [pscustomobject]@{ProcessId=$id;ParentProcessId=$parent;Name=$name;CreationDate=$start.AddMinutes($minute)} }
+  & $row 100 50 'pwsh.exe' 60
+  & $row 101 100 'node.exe' 61
+  & $row 102 101 'vite.exe' 61
+  & $row 200 100 'server.exe' 5
+  & $row 201 200 'worker.exe' 70
+}
+function Get-NetTCPConnection {
+  foreach ($pair in @(100,1), @(102,5173), @(200,8080), @(201,8081), @(999,9000)) {
+    [pscustomobject]@{OwningProcess=$pair[0];LocalPort=$pair[1]}
+  }
+}
+`;
+it.runIf(available)(
+  'R4084: a process that is older than the terminal keeps its ports when Windows reuses a PID',
+  async () => {
+    const children: ReturnType<typeof spawn>[] = [];
+    const spawner: StreamingSpawner = {
+      async spawn({ args = [] }) {
+        const child = spawn(powershell, [...args.slice(0, -1), processList + args.at(-1)]);
+        children.push(child);
+        return {
+          processId: 'test',
+          pid: child.pid ?? 1,
+          pgid: null,
+          output: child.stdout,
+          write: (data) => void child.stdin.write(data),
+          kill: () => void child.kill('SIGKILL'),
+          endInput: () => void child.stdin.end(),
+          stdin: null,
+          stdout: null,
+          stderr: null,
+          stop: async () => ({ escalated: false }),
+          exited: new Promise((resolve) =>
+            child.on('exit', (exitCode) => resolve({ exitCode, signal: null })),
+          ),
+        };
+      },
+    };
+    const probe = desktopListeners('win32', spawner, new FakeClock(), {}, '/');
+    try {
+      expect(await probe.sample([100])).toEqual([
+        { pid: 100, port: 1, label: 'pwsh.exe' },
+        { pid: 102, port: 5173, label: 'vite.exe' },
+      ]);
+      // A listener that is missing from the process list does not void the sample.
+      expect(await probe.sample([100, 999])).toHaveLength(2);
+    } finally {
+      await probe.close();
+    }
+    expect(children).toHaveLength(1);
+  },
+);
