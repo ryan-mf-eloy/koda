@@ -62,6 +62,8 @@ function hitItem(hit: SearchHit, context: CoreHitContext): SearchItem | undefine
       href: context.route(hit.href),
     };
   }
+  // Tasks and automations still come from the local index; the Core answers none before M7's sources.
+  if (hit.kind === 'task' || hit.kind === 'automation') return;
   if (hit.kind === 'artifact') {
     const route = context.route(hit.href).split('?')[0];
     return {

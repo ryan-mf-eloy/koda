@@ -6,7 +6,7 @@ import { Skeleton, Stat } from '@/design-system/primitives';
 import { AgentAvatar } from '@/design-system/mascots';
 import { formatCost, formatTokens } from '@/shared/lib/format';
 import { useAgentList } from '../store/use-agents';
-import { countText } from '../lib/counts';
+import { countText, knownSum } from '../lib/counts';
 import { PanelSection } from '../home/PanelSection';
 
 const attention: AgentMood[] = ['waiting', 'error'];
@@ -27,8 +27,8 @@ export function TeamPanel() {
   const list = agents.data;
   const stats = list.flatMap(({ stats }) => (stats ? [stats] : []));
   const complete = list.length > 0 && stats.length === list.length;
-  const tokens = complete ? stats.reduce((sum, row) => sum + row.tokensThisWeek, 0) : null;
-  const cost = complete ? stats.reduce((sum, row) => sum + row.costThisWeekUsd, 0) : null;
+  const tokens = complete ? knownSum(stats.map((row) => row.tokensThisWeek)) : null;
+  const cost = complete ? knownSum(stats.map((row) => row.costThisWeekUsd)) : null;
   // Group by what each agent is doing now, not by its stored record.
   const now = list.map((agent) => ({ agent, ...resolveAgentLive(agent, live[agent.id]) }));
   const groups: { id: string; agents: typeof now }[] = [

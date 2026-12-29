@@ -1,7 +1,10 @@
+import { automationMeta } from '../automation-meta';
 import { codeMeta } from '../code-meta';
 import { connectionMeta } from '../connection-meta';
 import { contextDataMeta } from '../context-data-meta';
 import type { ProcedureMeta } from '../procedure-meta';
+import { teamMeta } from '../team-meta';
+import { workMeta } from '../work-meta';
 import { agentsMeta, onboardingTeamMeta } from './agents';
 import { contextMeta } from './context';
 import { conversationsMeta } from './conversations';
@@ -116,6 +119,9 @@ const applicationMeta = {
   ...connectionMeta,
   ...codeMeta,
   ...contextDataMeta,
+  ...workMeta,
+  ...automationMeta,
+  ...teamMeta,
 } as const satisfies Record<string, ProcedureMeta>;
 
 function fullMetadata() {

@@ -3,6 +3,7 @@ import type {
   SearchGroup,
   SearchGroupId,
   SearchHit,
+  SearchHitKind,
   SearchResult,
 } from '@koda/contracts/entities/search';
 import { isPullQuery, pullSearchTarget } from '@koda/contracts/lib/pull-query';
@@ -100,7 +101,7 @@ export function runQuery(
   db: Db,
   now: number,
   input: SearchQueryInput,
-  visible: (kind: GroupKind, id: string) => boolean,
+  visible: (kind: SearchHitKind, id: string) => boolean,
 ): SearchResult {
   const read = readQuery(input.q, input.scope);
   if (read.scope === RENDERER_ONLY || read.text === '') return { groups: [] };

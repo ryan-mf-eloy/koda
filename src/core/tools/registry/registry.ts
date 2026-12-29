@@ -45,6 +45,8 @@ export const ALWAYS_LOADED_GROUPS: ReadonlySet<string> = new Set([
   'skills',
   'artifacts',
   'tasks',
+  // Only a run that has a channel is offered these (`available`).
+  'channel',
   'git',
   'forge',
   'secrets',

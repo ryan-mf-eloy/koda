@@ -157,6 +157,13 @@ export function createBridgeHandlers(deps: {
     'os.globalShortcut.register': () => notYet('os.globalShortcut.register'),
     'os.globalShortcut.unregister': () => notYet('os.globalShortcut.unregister'),
     'tray.setState': () => notYet('tray.setState'),
+    // M7 freeze: declared in the contract, built by the notifications and wake packages.
+    'os.idleTime': () => notYet('os.idleTime'),
+    'os.setBadge': () => notYet('os.setBadge'),
+    'notify.show': () => notYet('notify.show'),
+    'notify.withdraw': () => notYet('notify.withdraw'),
+    'power.scheduleWake': () => notYet('power.scheduleWake'),
+    'power.cancelWake': () => notYet('power.cancelWake'),
   };
 
   return (method, params) => {

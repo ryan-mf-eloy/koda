@@ -133,7 +133,8 @@
     "ack": "Beleza — vou levar isso em conta e posto uma atualização aqui.",
     "movedTo": "moveu para",
     "autoMovedTo": "Movida para",
-    "automatic": "Automático"
+    "automatic": "Automático",
+    "koda": "Koda"
   },
   "newTask": {
     "button": "Nova tarefa",
@@ -220,7 +221,8 @@
       "working": "trabalhando",
       "waiting": "esperando você",
       "finished": "terminou",
-      "failed": "falhou"
+      "failed": "falhou",
+      "stopped": "parou"
     }
   },
   "automation": {
@@ -260,7 +262,8 @@
     "pr-approved": "pull request aprovado",
     "checks-failed": "verificações falharam",
     "pr-merged": "pull request mesclado",
-    "pr-closed": "pull request fechado"
+    "pr-closed": "pull request fechado",
+    "external": "sincronizado"
   },
   "mentions": {
     "menu": "Mencionar um agente",

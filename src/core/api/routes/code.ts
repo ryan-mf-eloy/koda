@@ -1,23 +1,6 @@
-import type { ConnectionCaller } from '@koda/contracts/rpc/connection-service';
-import type { ProcedurePath } from '@koda/contracts/rpc';
 import type { CodeService } from '../../code';
 import type { RuntimesService, SubscriptionService } from '../../runtimes';
-import type { RpcContext } from '../context';
-import { notImplemented, type MaybePromise, type Implementer } from './shared';
-
-interface Invocation<I> {
-  input: I;
-  context: RpcContext;
-  signal?: AbortSignal | undefined;
-}
-function call<I, O>(
-  path: ProcedurePath,
-  method: ((input: I, caller: ConnectionCaller) => MaybePromise<O>) | undefined,
-) {
-  if (!method) return notImplemented(path);
-  return ({ input, context, signal }: Invocation<I>) =>
-    method(input, { ...context, signal: context.stream?.signal ?? signal });
-}
+import { call, type Implementer } from './shared';
 
 export function codeRoutes(os: Implementer, service?: Partial<CodeService>) {
   const p = os.code;

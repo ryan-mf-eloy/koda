@@ -118,7 +118,7 @@ export function AutomationsPage() {
                   <motion.div key={automation.id} role="listitem" variants={item} layout="position">
                     <AutomationRow
                       automation={automation}
-                      agent={agentMap.get(automation.agentId)}
+                      agent={agentMap.get(automation.agentId ?? '')}
                     />
                   </motion.div>
                 ))}

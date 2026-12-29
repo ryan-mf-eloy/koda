@@ -82,9 +82,20 @@ export const SearchHitSchema = z.discriminatedUnion('kind', [
   z.object({ ...SearchHitBase, kind: z.literal('artifact'), entityId: idSchema('art') }),
   z.object({ ...SearchHitBase, kind: z.literal('agent'), entityId: idSchema('agt') }),
   z.object({ ...SearchHitBase, kind: z.literal('conversation'), entityId: idSchema('cnv') }),
+  z.object({ ...SearchHitBase, kind: z.literal('task'), entityId: idSchema('tsk') }),
+  /** Routines are not indexed (L18 §3.4). */
+  z.object({ ...SearchHitBase, kind: z.literal('automation'), entityId: idSchema('aut') }),
 ]);
 
-export const SearchHitKindSchema = z.enum(['agent', 'conversation', 'artifact', 'repo', 'pull']);
+export const SearchHitKindSchema = z.enum([
+  'agent',
+  'conversation',
+  'artifact',
+  'repo',
+  'pull',
+  'task',
+  'automation',
+]);
 
 /** One result group: `total` counts every match, `items` the returned ones (≤ `limit`). */
 export const SearchGroupSchema = z.object({
@@ -98,6 +109,23 @@ export const SearchResultSchema = z.object({
   groups: z.array(SearchGroupSchema).max(SEARCH_GROUP_IDS.length),
 });
 
+/** `search.home`: rows that wait for the user, most urgent first (L25 §3.1). */
+export const SEARCH_HOME_MAX = 4;
+export const SearchHomeSchema = z.strictObject({
+  needsYou: z.array(SearchHitSchema).max(SEARCH_HOME_MAX),
+});
+
+/** One message found inside a conversation. `ranges` index into `snippet`. */
+export const MESSAGE_MATCH_MAX = 100;
+export const MessageMatchSchema = z.strictObject({
+  messageId: idSchema('msg'),
+  snippet: z.string().max(512),
+  ranges: z.array(MatchRangeSchema).max(512),
+  at: z.iso.datetime(),
+});
+
+export type SearchHome = z.infer<typeof SearchHomeSchema>;
+export type MessageMatch = z.infer<typeof MessageMatchSchema>;
 export type SearchGroupId = z.infer<typeof SearchGroupIdSchema>;
 export type SearchScope = z.infer<typeof SearchScopeSchema>;
 export type MatchRange = z.infer<typeof MatchRangeSchema>;

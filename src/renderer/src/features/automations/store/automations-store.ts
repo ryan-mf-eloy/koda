@@ -45,7 +45,7 @@ function finishRun(run: AutomationRun, automation: Automation): AutomationRun {
   const finished = automation.runs.filter((item) => item.status === 'success');
   const sample = recentRuns(finished, 5);
   const tokens = sample.length
-    ? Math.round(sample.reduce((sum, item) => sum + item.tokens, 0) / sample.length)
+    ? Math.round(sample.reduce((sum, item) => sum + (item.tokens ?? 0), 0) / sample.length)
     : 4_000;
   return {
     ...run,

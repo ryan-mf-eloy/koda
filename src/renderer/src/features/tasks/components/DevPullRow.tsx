@@ -54,15 +54,19 @@ export function DevPullRow({ pull }: DevPullRowProps) {
               <span className="truncate">{t(`pull.checks.${pull.checks}`)}</span>
             </>
           ) : null}
-          <span aria-hidden>·</span>
-          <span className="shrink-0 tabular">
-            <span className="sr-only">
-              {t('dev.diff', { additions: pull.additions, deletions: pull.deletions })}
-            </span>
-            <span aria-hidden>
-              +{pull.additions} −{pull.deletions}
-            </span>
-          </span>
+          {pull.additions === null || pull.deletions === null ? null : (
+            <>
+              <span aria-hidden>·</span>
+              <span className="shrink-0 tabular">
+                <span className="sr-only">
+                  {t('dev.diff', { additions: pull.additions, deletions: pull.deletions })}
+                </span>
+                <span aria-hidden>
+                  +{pull.additions} −{pull.deletions}
+                </span>
+              </span>
+            </>
+          )}
         </span>
       </div>
     </Link>

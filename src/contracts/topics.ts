@@ -87,6 +87,8 @@ export const SEARCH_TOPICS = [
   'pulls',
   'integrations',
   'git-profiles',
+  'tasks',
+  'automations',
 ] as const satisfies readonly TopicCollection[];
 
 /** Every collection name: the only values the `change_feed.topic` column may hold. */

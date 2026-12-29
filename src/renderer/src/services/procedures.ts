@@ -1,8 +1,11 @@
+import { automationMeta } from '@koda/contracts/automation-meta';
 import { SEARCH_TOPICS } from '@koda/contracts/topics';
 import { codeMeta } from '@koda/contracts/code-meta';
 import { connectionMeta } from '@koda/contracts/connection-meta';
 import { contextDataMeta } from '@koda/contracts/context-data-meta';
 import { KodaError } from '@koda/contracts/errors';
+import { teamMeta } from '@koda/contracts/team-meta';
+import { workMeta } from '@koda/contracts/work-meta';
 import type { KodaClient, meta } from '@koda/contracts/rpc';
 
 /**
@@ -117,6 +120,9 @@ export const PROCEDURES: RuntimeTable = {
   'providers.subscriptionOptions': { ...q, topics: fixed('providers', 'settings') },
   ...connectionMeta,
   ...contextDataMeta,
+  ...workMeta,
+  ...automationMeta,
+  ...teamMeta,
   'system.ping': q,
   'system.info': q,
   'system.hello': q,
@@ -395,7 +401,31 @@ export function commandEntity(path: ProcedurePath, input: unknown): string {
     return group + '/' + (str(key) || 'collection');
   }
   if (Object.hasOwn(contextDataMeta, path)) return contextEntity(path, data);
-  return 'procedure/' + path;
+  return workEntity(path, data) ?? 'procedure/' + path;
+}
+
+/** The row an M7 command changes: commands on one row wait for each other, a list only for itself. */
+function workEntity(path: string, data: Record<string, unknown>): string | undefined {
+  const group = path.split('.')[0];
+  if (Object.hasOwn(workMeta, path)) {
+    // Every workflow command answers with the whole workflow, so they share one queue.
+    if (group === 'workflow') return 'workflow/workflow';
+    return group + '/' + (str(data['id'] ?? data['eventId']) || '+' + path);
+  }
+  if (Object.hasOwn(automationMeta, path)) {
+    if (group === 'eventSubscriptions' || group === 'bridge') {
+      return 'integrations/' + (str(data['id'] ?? data['accountId']) || '+' + path);
+    }
+    // One table holds automations and routines (R4105).
+    return 'automations/' + (str(data['id'] ?? data['runId']) || '+' + path);
+  }
+  if (Object.hasOwn(teamMeta, path)) {
+    if (group === 'workers') return 'workers/' + str(data['workerId']);
+    if (group === 'channels') {
+      return 'conversations/' + (str(data['conversationId']) || '+' + path);
+    }
+  }
+  return undefined;
 }
 
 function contextEntity(path: string, data: Record<string, unknown>) {

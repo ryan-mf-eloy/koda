@@ -1,10 +1,13 @@
 import { isContractProcedure } from '@orpc/contract';
 import { describe, expect, it } from 'vitest';
 import { resolveMeta, type ProcedureMeta } from '../procedure-meta';
+import { meta } from './meta';
 import { isValidTopic } from '../topics';
 import {
   InboxListInputSchema,
   SearchQueryInputSchema,
+  conversationSearch,
+  inConversation,
   latest,
   markRead,
   searchContract,
@@ -52,9 +55,12 @@ describe('searchMeta (L01 §3.2, L25 §3)', () => {
     ]);
   });
 
-  it('keeps later-milestone procedures out', () => {
+  it('keeps the M7 searches and `needsYou.*` in the metadata of their own milestone', () => {
     for (const path of ['search.inConversation', 'search.home', 'needsYou.list', 'needsYou.count'])
       expect(Object.keys(searchMeta)).not.toContain(path);
+    expect(procedurePaths(conversationSearch)).toEqual(['inConversation', 'home']);
+    expect(meta['search.inConversation']).toMatchObject({ since: '0.8', sensitive: true });
+    expect(meta['search.home']).toMatchObject({ since: '0.8', sensitive: false });
   });
 
   it('makes search.rebuild local-only and everything else remote-allowed with a scope', () => {
@@ -88,6 +94,8 @@ describe('searchMeta (L01 §3.2, L25 §3)', () => {
       'pulls',
       'integrations',
       'git-profiles',
+      'tasks',
+      'automations',
     ]);
     expect(resolveMeta(searchMeta['inbox.list']).topics({ filter: 'all' })).toEqual(['inbox']);
   });
@@ -116,6 +124,17 @@ describe('search.query input (L25 §3.1)', () => {
     expect(ok({ q: 'a', scope: 'commands' })).toBe(false);
     expect(ok({ q: 'a', scope: 'settings' })).toBe(false);
     expect(ok({ q: 'a', extra: 1 })).toBe(false);
+  });
+});
+
+describe('search.inConversation input (L25 §3.1)', () => {
+  it('limits the words and the page', async () => {
+    const input = { conversationId: `cnv_${ULID}`, q: 'nova' };
+    expect(await accepts(inConversation, input)).toBe(true);
+    expect(await accepts(inConversation, { ...input, limit: 101 })).toBe(false);
+    expect(await accepts(inConversation, { ...input, q: '' })).toBe(false);
+    expect(await accepts(inConversation, { ...input, q: 'x'.repeat(201) })).toBe(false);
+    expect(await accepts(inConversation, { q: 'nova' })).toBe(false);
   });
 });
 

@@ -35,7 +35,7 @@ export function UpcomingStrip({ runs, agents }: UpcomingStripProps) {
           className="grid grid-cols-5"
         >
           {runs.map(({ automation, at }) => {
-            const agent = agents.get(automation.agentId);
+            const agent = agents.get(automation.agentId ?? '');
             return (
               <motion.li
                 key={`${automation.id}-${at.getTime()}`}

@@ -362,7 +362,13 @@ export const MessageBlockSchema = z.discriminatedUnion('type', [
   }),
   z.object({
     type: t('worker'),
-    event: z.enum(['started', 'update', 'finished', 'failed']),
+    event: z.enum(['started', 'update', 'finished', 'failed', 'stopped', 'cancelled']),
+    /** The controls of the card (L19 §9). Absent on blocks written before M7. */
+    workerId: Id.optional(),
+    /** The worker's own conversation, opened read-only. */
+    workerConversationId: Id.optional(),
+    /** Started by a host after its caller had gone on (L19 §5.4). */
+    detached: z.boolean().optional(),
     name: Label,
     providerId: Id,
     model: Label.optional(),

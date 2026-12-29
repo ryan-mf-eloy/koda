@@ -157,12 +157,88 @@ export interface Skill {
 }
 
 export type RoutineTrigger =
-  | { kind: 'schedule'; cron: string; label: string }
-  | { kind: 'event'; integrationId: ID; event: string; label: string }
-  | { kind: 'webhook'; label: string };
+  | {
+      kind: 'schedule';
+      cron: string;
+      label: string;
+      /** IANA zone. The fields below come from the Core; the draft leaves them out. */
+      tz?: string;
+      missed?: 'skip' | 'run-once' | 'catch-up';
+      catchUpMax?: number;
+      overlap?: 'skip' | 'queue';
+    }
+  | {
+      kind: 'event';
+      integrationId: ID;
+      event: string;
+      label: string;
+      accountId?: ID;
+      scope?: { kind: EventScopeKind; ids: string[]; query?: string };
+      delivery?: 'auto' | 'poll' | 'webhook' | 'stream';
+      filter?: string;
+      payloadIsRequest?: boolean;
+      overlap?: 'skip' | 'queue';
+    }
+  | {
+      kind: 'webhook';
+      label: string;
+      scheme?: 'koda' | 'standard' | 'github';
+      filter?: string;
+      payloadIsRequest?: boolean;
+      overlap?: 'skip' | 'queue';
+    };
+
+export type EventScopeKind =
+  'repository' | 'project' | 'team' | 'channel' | 'organization' | 'label' | 'account' | 'resource';
+
+/** Why Koda or the user paused an automation. */
+export type AutomationPausedReason =
+  | 'user'
+  | 'failures'
+  | 'agent-missing'
+  | 'agent-archived'
+  | 'needs-confirmation'
+  | 'integration'
+  | 'secret'
+  | 'import';
+
+/** The copy of an automation that a host keeps running while this computer is off. */
+export interface HostInstall {
+  state: 'installing' | 'installed' | 'uninstall_owed' | 'desktop';
+  revInstalled: number | null;
+  revWanted: number;
+  desktopFires: boolean;
+  lastHostRunAt: ISODate | null;
+  desired: 'installed' | 'paused' | 'removed';
+  desiredReason?: string;
+  observed?: { pausedReason: string; at: ISODate };
+  /** The host has not heard the last change yet. */
+  controlOwed: boolean;
+  leaseEndsAt?: ISODate | null;
+}
+
+/** What an automation and a routine have in common besides the instruction. */
+export interface AutomationSettings {
+  pausedReason?: AutomationPausedReason;
+  modelId?: ID;
+  maxRunSeconds?: number;
+  maxRunsPerHour?: number;
+  skipIfUnchanged?: boolean;
+  precheck?: { argv: string[]; cwd?: string };
+  hostId?: ID;
+  runsOnHost?: boolean;
+  hostInstall?: HostInstall;
+  eventDelivery?: {
+    mode: 'auto' | 'poll' | 'webhook' | 'stream';
+    active: 'poll' | 'webhook' | 'stream';
+    latencyKey: string;
+  };
+  author?: 'user' | 'agent';
+  authorRunId?: ID;
+}
 
 /** A saved instruction the agent runs on a trigger. */
-export interface Routine {
+export interface Routine extends AutomationSettings {
   id: ID;
   name: string;
   instruction: string;
@@ -348,12 +424,13 @@ export interface Agent {
 }
 
 export interface AgentStats {
-  messages: number;
+  /** `null` = not known, which is not the same as none. */
+  messages: number | null;
   tasksDone: number;
-  tokensThisWeek: number;
-  costThisWeekUsd: number;
+  tokensThisWeek: number | null;
+  costThisWeekUsd: number | null;
   /** Tokens per day, oldest first (7 values). */
-  tokensByDay: number[];
+  tokensByDay: number[] | null;
 }
 
 /**

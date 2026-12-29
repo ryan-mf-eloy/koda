@@ -12,15 +12,36 @@ export function successRate(runs: AutomationRun[]): number | undefined {
 }
 
 export function averageDuration(runs: AutomationRun[]): number | undefined {
-  const done = finished(runs);
-  if (done.length === 0) return undefined;
-  return done.reduce((sum, run) => sum + run.durationSeconds, 0) / done.length;
+  return average(finished(runs).map((run) => run.durationSeconds));
 }
 
 export function averageCost(runs: AutomationRun[]): number | undefined {
-  const done = finished(runs);
-  if (done.length === 0) return undefined;
-  return done.reduce((sum, run) => sum + run.costUsd, 0) / done.length;
+  return average(finished(runs).map(runCost));
+}
+
+/** What the run was billed, or null when that is not known. */
+export const runCost = (run: AutomationRun): number | null =>
+  run.billedUsd !== undefined ? run.billedUsd : (run.costUsd ?? null);
+
+/** Over the known amounts; undefined when there are none. */
+function average(amounts: (number | null)[]): number | undefined {
+  const known = amounts.filter((amount) => amount !== null);
+  if (known.length === 0) return undefined;
+  return known.reduce((sum, amount) => sum + amount, 0) / known.length;
+}
+
+/** The total of the runs that ended, or null when one of them has an unknown amount. */
+export function runTotal(
+  runs: AutomationRun[],
+  amount: (run: AutomationRun) => number | null,
+): number | null {
+  let total = 0;
+  for (const run of runs) {
+    const value = amount(run);
+    if (value !== null) total += value;
+    else if (run.status === 'success' || run.status === 'failed') return null;
+  }
+  return total;
 }
 
 const WEEK = 7 * 24 * 3600 * 1000;

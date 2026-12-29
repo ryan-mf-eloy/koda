@@ -364,7 +364,10 @@ export type MessageBlock =
   | {
       /** A sub-agent started by a coordinator, or an update from it. */
       type: 'worker';
-      event: 'started' | 'update' | 'finished' | 'failed';
+      event: 'started' | 'update' | 'finished' | 'failed' | 'stopped' | 'cancelled';
+      workerId?: ID;
+      workerConversationId?: ID;
+      detached?: boolean;
       name: string;
       providerId: ID;
       /** Model id or slug the worker runs on (draws its logo). */

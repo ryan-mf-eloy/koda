@@ -1,4 +1,4 @@
-import { CircleCheck, CircleX, MessageSquareText } from 'lucide-react';
+import { CircleCheck, CircleStop, CircleX, MessageSquareText } from 'lucide-react';
 import { Shimmer } from '@/design-system/motion';
 import { cn } from '@/shared/lib/cn';
 import type { BlockOf } from '../types';
@@ -13,6 +13,14 @@ export function WorkerState({ event }: { event: BlockOf<'worker'>['event'] }) {
     return (
       <>
         <MessageSquareText strokeWidth={1.75} className="size-3.5 text-fg-muted" aria-hidden />
+        <span className="text-fg-secondary">{label}</span>
+      </>
+    );
+  }
+  if (event === 'stopped' || event === 'cancelled') {
+    return (
+      <>
+        <CircleStop strokeWidth={1.75} className="size-3.5 text-fg-muted" aria-hidden />
         <span className="text-fg-secondary">{label}</span>
       </>
     );

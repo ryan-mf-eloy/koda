@@ -13,6 +13,8 @@ const glyph: Record<AutomationRun['status'], AgentStatus> = {
   failed: 'failed',
   running: 'working',
   skipped: 'queued',
+  queued: 'queued',
+  cancelled: 'idle',
 };
 
 /** Shape + color of a run's outcome, with a translated label. */

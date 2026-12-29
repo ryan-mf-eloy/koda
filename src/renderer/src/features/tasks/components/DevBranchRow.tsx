@@ -19,7 +19,8 @@ export function DevBranchRow({ branch, onCopy }: DevBranchRowProps) {
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate font-mono text-xs text-fg">{branch.name}</span>
         <span className="truncate text-xs text-fg-muted">
-          {branch.repo} · {t('dev.commits', { count: branch.commits })}
+          {branch.repo}
+          {branch.commits === null ? null : <> · {t('dev.commits', { count: branch.commits })}</>}
         </span>
       </div>
       <CopyIcon label={t('dev.copyBranch')} onCopy={onCopy} />

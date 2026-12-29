@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Stat } from '@/design-system/primitives';
 import { Sparkline } from '@/design-system/charts';
 import { formatCost, formatTokens } from '@/shared/lib/format';
+import { countText } from '../lib/counts';
 import type { EditorSection } from '../lib/sections';
 import { useDraft } from '../store/draft-context';
 import { ActivityTimeline } from './ActivityTimeline';
@@ -26,9 +27,11 @@ export function OverviewSection({ onSelectSection }: OverviewSectionProps) {
         <div className={`${card} flex items-end justify-between gap-2`}>
           <Stat
             label={t('overview.tokens')}
-            value={stats ? formatTokens(stats.tokensThisWeek, i18n.language) : '—'}
+            value={countText(stats?.tokensThisWeek ?? null, (value) =>
+              formatTokens(value, i18n.language),
+            )}
           />
-          {stats ? (
+          {stats?.tokensByDay ? (
             <Sparkline
               values={stats.tokensByDay}
               width={56}
@@ -41,7 +44,9 @@ export function OverviewSection({ onSelectSection }: OverviewSectionProps) {
         <Stat
           className={card}
           label={t('overview.cost')}
-          value={stats ? formatCost(stats.costThisWeekUsd, i18n.language) : '—'}
+          value={countText(stats?.costThisWeekUsd ?? null, (value) =>
+            formatCost(value, i18n.language),
+          )}
         />
       </div>
       <CurrentActivity agent={agent} onSelectSection={onSelectSection} />
