@@ -1,6 +1,8 @@
 import type { ForgeStatus } from '@koda/contracts/entities/code';
+import type { IssueView } from '@koda/contracts/entities/forge';
 import type { CodeService } from '@koda/contracts/rpc/connection-service';
 import type { forgeContract } from '@koda/contracts/rpc/forge';
+import type { Principal } from '@koda/contracts/principal';
 
 export type ForgeService = Pick<CodeService, keyof typeof forgeContract>;
 
@@ -19,12 +21,18 @@ export interface ProjectForge {
   issueTitle(repoId: string, number: number, signal: AbortSignal): Promise<string>;
   refresh(repoId: string): void;
 }
+/** One issue as the vendor has it now, for its import as a task (L17 §5.10.2). Its text is not trusted. */
+export interface IssueSource {
+  read(repoId: string, number: number, signal: AbortSignal): Promise<IssueView>;
+}
 export interface IssueAssignment {
   repoId: string;
   number: number;
   agentId: string;
   title: string;
   url: string;
+  /** Who assigned it: the run it starts answers to this person (L09 §5.6.3). */
+  principal: Principal;
 }
 export interface IssueImport {
   assign(
@@ -81,6 +89,10 @@ export interface ForgeDeps extends EventPublisher {
   pushed(worktreeId: string, signal: AbortSignal): Promise<{ branch: string; headSha: string }>;
   activeAgent(worktreeId: string): string | undefined;
   draftPrs(): boolean;
+  /** The secret of a webhook, read at the moment of the call. */
+  hookSecret?(ref: string): string;
+  /** The run that worked in a worktree when a pull request came out of it. */
+  pullRun?(worktreeId: string, agentId: string, at: number): string | undefined;
   run(
     input: ForgeRun,
     signal: AbortSignal,

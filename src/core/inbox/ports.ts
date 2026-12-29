@@ -1,6 +1,7 @@
 import type * as z from 'zod';
 import type { InboxCounts, InboxFilter, InboxItem } from '@koda/contracts/entities/inbox';
 import type { EventPayload } from '@koda/contracts/events';
+import type { MessageParamsSchema } from '@koda/contracts/schemas/error';
 import type { InboxListInputSchema } from '@koda/contracts/rpc/search';
 import type { CommandResult, WriteTx } from '../db';
 import type { NewInboxItem } from './item-input';
@@ -12,6 +13,8 @@ import type { NewInboxItem } from './item-input';
  */
 
 export type { NewInboxItem } from './item-input';
+
+type MessageParams = z.output<typeof MessageParamsSchema>;
 
 /** The write port M7's producers use (the `inbox` consumer). Keys, never sentences (AC 17). */
 export interface InboxWriter {
@@ -28,6 +31,7 @@ export type InboxMatch =
   | { approvalId: string }
   | { reconnectHref: string }
   | { needsYouKey: string }
+  | { coalesceKey: string }
   /** Form items of a run: `coalesce_key` `input:<run>:<waitSeq>`. */
   | { formsOfRun: string };
 
@@ -40,10 +44,46 @@ export interface InboxResolver {
   resolve(match: InboxMatch, resolution: string, tx: WriteTx): string[];
 }
 
+/** An item as the notifications see it (L25 §5.9). */
+export interface NoticeItem {
+  id: string;
+  kind: InboxItem['kind'];
+  titleKey: string;
+  titleParams: MessageParams;
+  bodyKey?: string;
+  bodyParams?: MessageParams;
+  bodyText?: string;
+  href: string;
+  /** The latest occurrence. */
+  at: number;
+  /** Neither read nor put off. */
+  unread: boolean;
+}
+
+/** What follows the inbox to announce its items (L25 §4.2). It sees every writer's items. */
+export interface InboxNotices {
+  /**
+   * An item came up, or happened again, in `tx`. Answers true when the user is looking at what it
+   * opens, so it is created read.
+   */
+  added(item: NoticeItem, tx: WriteTx): boolean;
+  /** After the commit: these items changed. */
+  changed(ids: readonly string[]): void;
+}
+
+/** What the notifications need from the inbox. */
+export interface NoticeSource {
+  attachNotices(notices: InboxNotices): void;
+  notice(id: string): NoticeItem | undefined;
+  /** Unread items that came up after `since`, oldest first. */
+  unreadSince(since: number): NoticeItem[];
+  markRead(ids: readonly string[], read: boolean): unknown;
+}
+
 export type InboxListInput = z.output<typeof InboxListInputSchema>;
 
 /** The `inbox.*` handlers' facade. */
-export interface InboxService extends InboxWriter, InboxResolver {
+export interface InboxService extends InboxWriter, InboxResolver, NoticeSource {
   list(input: InboxListInput): { items: InboxItem[]; nextCursor: string | null };
   counts(): InboxCounts;
   latest(count: number | undefined): InboxItem[];

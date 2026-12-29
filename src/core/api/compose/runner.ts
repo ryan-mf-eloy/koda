@@ -1,3 +1,4 @@
+import type { VendorWrites } from '../../work/intake';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { hostname } from 'node:os';
@@ -100,6 +101,7 @@ export function buildRunner(
     modelPolicy: ModelPolicyModule;
     m3: M3Area;
     engineRuns: EngineRuns;
+    vendorWrites?: Pick<VendorWrites, 'wrote' | 'record'>;
   },
 ): RunnerArea {
   const { m3, engineRuns } = deps;
@@ -140,7 +142,8 @@ export function buildRunner(
   const assembly = assemblerPortsOf(k, {
     resources: {
       ...libraries,
-      groupContext: engineRuns.external.triggerPayload,
+      groupContext: (id) => engineRuns.external.triggerPayload(id) ?? engineRuns.channels.busy(id),
+      subagents: (run) => engineRuns.channels.roster(run.runId),
       attachments: {
         list: attachments.list,
         parts: attachments.parts,
@@ -151,6 +154,7 @@ export function buildRunner(
       },
       toolImage: (input) => m3.tools.toolImage(input),
     },
+    channels: engineRuns.channels,
     outputDir: m3.guardrails.outputDir,
     secrets: deps.secrets,
     storage: deps.storage,
@@ -419,6 +423,8 @@ export function buildRunner(
       ...driver.toolLog,
       recordedResult: deps.context.sentResults.get,
       recordResult(tx, stepId, text) {
+        // Only for a call that made something at a vendor, with its result (L18 §5.12).
+        if (deps.vendorWrites?.wrote(stepId)) deps.vendorWrites.record(tx, stepId);
         if (frameStep.get(stepId)) return;
         try {
           deps.context.sentResults.record(stepId, text, tx);

@@ -36,7 +36,7 @@ export function ChartBlock({ block }: ChartBlockProps) {
   const donut = block.chart === 'donut';
 
   // Donuts draw the first series against the labels; the rest draw each series over the labels.
-  const series: ChartSeries[] = donut
+  const series: (ChartSeries & { values: number[] })[] = donut
     ? (block.series[0]?.values ?? []).map((value, index) => ({
         name: block.labels[index] ?? '',
         values: [value],

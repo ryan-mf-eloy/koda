@@ -7,7 +7,7 @@ import { LEGS } from './transport';
 
 // L28 §5.4. Both test builds include the three test hooks.
 /** Declared by a freeze. A work package that serves one of these moves it into the check. */
-const FROZEN = ['0.8', '0.9', '0.10'];
+const FROZEN = ['0.8', '0.10'];
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const expected = Object.entries(meta)
@@ -24,7 +24,7 @@ for (const leg of LEGS) {
           client: { kind: 'dev', version: '1' },
         });
         expect(Object.keys(meta)).toHaveLength(572);
-        expect(expected).toHaveLength(449);
+        expect(expected).toHaveLength(461);
         expect(m6.size).toBe(88);
         expect(
           Object.entries(meta)

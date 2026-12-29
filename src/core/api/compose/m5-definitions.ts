@@ -35,6 +35,7 @@ function facts(
       return {
         grant: selection.grant,
         classes: selection.classes,
+        borrowed: d.borrowed?.(run.runId, tool, selection.accountId) ?? false,
         ...d.reply({
           run,
           integrationId: tool.id,

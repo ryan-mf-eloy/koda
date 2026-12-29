@@ -15,7 +15,14 @@ import {
   type ExternalDelivery,
   type ExternalAuthority,
 } from './delivery-input';
-import { createThread, findThread, requireAccount, refuseThread } from './external-thread';
+import {
+  chosenModel,
+  createThread,
+  findThread,
+  keepModel,
+  requireAccount,
+  refuseThread,
+} from './external-thread';
 import { createGroupContext } from './group-context';
 
 function provenance(input: ExternalDelivery, source: 'owner' | 'external'): RunProvenance {
@@ -84,6 +91,8 @@ export function createExternalDelivery(ctx: EngineCtx) {
     const prior = replay(tx, key, input.deliveryId);
     if (prior) return { status: 'duplicate', ...prior };
     const conversationId = found ?? ctx.ids.next('cnv');
+    const model = chosenModel(tx, input);
+    if (found) keepModel(tx, found, input, model);
     let rejected: CliRequest | undefined;
     const deny = (request: CliRequest): never => {
       rejected = request;
@@ -108,7 +117,7 @@ export function createExternalDelivery(ctx: EngineCtx) {
           ...(found
             ? {}
             : { create: () => createThread(ctx, tx, input, { id: conversationId, key, agent }) }),
-          delivery: { key, deny },
+          delivery: { key, deny, ...(model ? { model } : {}) },
         },
       );
     } catch (error) {

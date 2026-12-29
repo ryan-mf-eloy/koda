@@ -21,6 +21,7 @@ import {
 import type { M3Area } from './m3';
 import { definitionSource } from './m5-definitions';
 import type { DefinitionDeps } from './m5-operations';
+import type { VendorCalls, VendorToolCall } from './m7-vendor-writes';
 
 export interface DispatchDeps {
   access?: ReturnType<typeof buildNativeAccess>;
@@ -33,6 +34,8 @@ export interface DispatchDeps {
   tools: Pick<ReturnType<typeof createMcpTools>, 'call'>;
   frames(): Pick<ReturnType<typeof createMcpFrames>, 'enrich'>;
   definitions: DefinitionDeps;
+  /** What a run makes at a vendor starts none of the automations that made it (L18 §5.12). */
+  vendorCalls: VendorCalls;
 }
 
 function changed(): never {
@@ -108,6 +111,14 @@ export function dynamicTools(d: DispatchDeps) {
     }
     const { agentId, runId, sessionId } = call;
     const { accountId, serverId } = target;
+    const vendor = (id: string): Omit<VendorToolCall, 'integrationId'> => ({
+      stepId: call.stepId,
+      runId,
+      accountId: id,
+      tool: op.raw,
+      classes: def.effectiveClasses,
+      timeoutMs: def.timeoutMs,
+    });
     if (!serverId) {
       if (call.app || !accountId || !op.integrationId || search)
         throw new KodaError('guardrail.denied');
@@ -128,35 +139,52 @@ export function dynamicTools(d: DispatchDeps) {
         if (context.integrationId !== op.integrationId) changed();
         if (op.integrationId === 'postgres')
           return d.postgres.execute(context, op.raw, args, guard);
-        return d.native.execute(scope ? scope(context) : context, op.raw, args);
+        return d.vendorCalls.run(
+          { ...vendor(accountId), integrationId: input.integrationId },
+          () => d.native.execute(scope ? scope(context) : context, op.raw, args),
+          ({ vendorItemId }) => vendorItemId ?? null,
+        );
       });
       return { value: result.data };
     }
 
     let blocks: MessageBlockEntity[] | undefined;
-    const result = await d.tools.call({
-      id: serverId,
-      name: op.raw,
-      hash: op.hash,
-      args,
-      signal: accountId ? d.accounts.activeSignal(accountId, signal) : signal,
-      actor,
-      guard,
-      async after(policy, client, value) {
-        if (!actor || !op.resourceUri || value.isError || search) return;
-        guard();
-        blocks = await d.frames().enrich({
-          agentId,
-          runId,
-          sessionId,
-          caller: actor.caller,
-          policy,
-          client,
-          toolCallId: call.stepId,
-          resourceUri: op.resourceUri,
-        });
-      },
-    });
+    const send = () =>
+      d.tools.call({
+        id: serverId,
+        name: op.raw,
+        hash: op.hash,
+        args,
+        signal: accountId ? d.accounts.activeSignal(accountId, signal) : signal,
+        actor,
+        guard,
+        async after(policy, client, value) {
+          if (!actor || !op.resourceUri || value.isError || search) return;
+          guard();
+          blocks = await d.frames().enrich({
+            agentId,
+            runId,
+            sessionId,
+            caller: actor.caller,
+            policy,
+            client,
+            toolCallId: call.stepId,
+            resourceUri: op.resourceUri,
+          });
+        },
+      });
+    const { integrationId } = op;
+    const result =
+      accountId && integrationId && !search
+        ? await d.vendorCalls.run({ ...vendor(accountId), integrationId }, send, (answer) =>
+            answer.isError === true
+              ? undefined
+              : d.vendorCalls.createdId(
+                  { integrationId, tool: op.raw },
+                  answer.structuredContent ?? answer.content,
+                ),
+          )
+        : await send();
     return {
       value: search ? result.structuredContent : (result.structuredContent ?? result.content),
       isError: result.isError === true,

@@ -661,7 +661,8 @@ policy (work3#1):
    goes to needs-you with `waitingReason = 'chain_limit'` (L17).
 4. A run a person starts from the task (`local-desktop` or `device:*`) has `instruction_source =
 owner` and the assignee's mode with §5.1's device cap applied, but still starts tainted when
-   `origin_tainted = 1`, because the task text was written by a model.
+   `origin_tainted = 1`, because the task text was written by a model. On an imported task it is
+   also capped at `auto-edit` (L17 §5.13, AC 73, R4227).
 
 R794. The registry supplies a synchronous recheck of the call's original
 arguments, active account, effective grant and live classes for each decision.
@@ -1669,6 +1670,17 @@ present in the automation's own instruction text, attachments only files this ru
 `outputDir`, and the vendor's no-preview option set where the catalogue has one (L16
 `suppressPreview`); otherwise it asks `tainted_sensitive` with the offending URL on the card
 (core4#12). Unattended posting of clean content to the fixed channel is unchanged.
+
+The instruction text is the one that the run got, without what its variables brought in: the
+message that started the run, minus every untrusted envelope. An edit of the automation changes
+nothing for a run that has started, and a routine that an agent wrote brings no URL of its own
+(R4323). The rule names a recipient and allows nothing but the marked send: another tool of the same
+server, or a class other than `send`, asks as if the rule were not there (R4324). The automation
+comes from the stored run, never from a tool input or a payload. A rule for an automation that does
+not exist is refused `rpc.not_found`, a card cannot create one (`ruleEdit` with an `automationId` is
+`approval.invalid_answer`), and a rule cannot move to another automation. Deleting the automation
+deletes its rules; while the vault is locked they wait for the unlock and allow nothing, because no
+run has that automation any more (R4322).
 
 ### 5.15 Taint and persistent prompt-injection controls
 

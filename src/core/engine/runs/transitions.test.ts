@@ -219,3 +219,41 @@ describe('holds (L06 §4.2)', () => {
     expect(h.status(expired)).toBe('queued');
   });
 });
+
+describe('waitSeq of run.waiting and run.resumed (L17 §4.1)', () => {
+  const stored = (runId: string) =>
+    (
+      h.db.conn
+        .prepare(
+          `select name, payload from events where entity_id = ?
+              and name in ('run.waiting', 'run.resumed') order by seq`,
+        )
+        .all(runId) as { name: string; payload: string }[]
+    ).map((row) => [row.name, (JSON.parse(row.payload) as { waitSeq?: number }).waitSeq]);
+
+  it('numbers the waits of one run, also across a restart, and starts again for the next run', () => {
+    const wait = (runId: string) => {
+      h.core.transitions.apply(runId, 'approval_requested', 'system');
+      h.core.transitions.apply(runId, 'answered', 'local-desktop', { slotFree: true });
+    };
+    const first = runIn('running');
+    wait(first);
+    // A second core over the same database remembers nothing the first one counted.
+    const { agents } = h;
+    h = engineHarness(h);
+    for (const [id, agent] of agents) h.agents.set(id, agent);
+    wait(first);
+    expect(stored(first)).toEqual([
+      ['run.waiting', 1],
+      ['run.resumed', 1],
+      ['run.waiting', 2],
+      ['run.resumed', 2],
+    ]);
+    const next = runIn('running');
+    wait(next);
+    expect(stored(next)).toEqual([
+      ['run.waiting', 1],
+      ['run.resumed', 1],
+    ]);
+  });
+});

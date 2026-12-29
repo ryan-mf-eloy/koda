@@ -1,6 +1,7 @@
 import { isPullQuery } from '@koda/contracts/lib/pull-query';
 import type { SearchScope } from '@koda/contracts/entities/search';
 import { normalize } from '@koda/contracts/lib/fuzzy';
+import { exactTaskKey } from './task-key';
 
 /**
  * Turning user input into FTS5 queries (L25 §5.1 rules 1 and 3, §7). User text never reaches
@@ -28,6 +29,7 @@ const PREFIX_SCOPES: Record<string, ReadQuery['scope']> = {
 export function readQuery(q: string, scope: SearchScope | undefined): ReadQuery {
   const trimmed = q.trim();
   if (scope === undefined && isPullQuery(trimmed)) return { text: trimmed, scope: 'projects' };
+  if (scope === undefined && exactTaskKey(trimmed)) return { text: trimmed, scope: 'tasks' };
   const prefix = PREFIX_SCOPES[trimmed.charAt(0)];
   if (scope !== undefined || prefix === undefined) return { text: trimmed, scope };
   return { text: trimmed.slice(1).trim(), scope: prefix };
@@ -60,9 +62,14 @@ export function prefixQuery(text: string, columns: readonly string[]): string | 
   return `{${columns.join(' ')}} : (${terms})`;
 }
 
-/** Trigram infix match of the whole text, for 3+ characters (L25 §2.1), else `null`. */
+/** `match` within the documents of one kind: both indexes hold the kind as a word (R4508). */
+export function ofKind(kind: string, match: string): string {
+  return `{kind} : ${ftsString(kind)} AND ${match}`;
+}
+
+/** Trigram infix match of the whole title, for 3+ characters (L25 §2.1), else `null`. */
 export function trigramQuery(text: string): string | null {
-  return [...text].length >= 3 ? ftsString(text) : null;
+  return [...text].length >= 3 ? `{title} : ${ftsString(text)}` : null;
 }
 
 /** The query length the fuzzy threshold compares against (L25 §5.1 rule 3). */

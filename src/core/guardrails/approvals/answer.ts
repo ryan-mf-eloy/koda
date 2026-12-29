@@ -73,6 +73,10 @@ function validate(ctx: ApprovalsContext, row: ApprovalRow, input: AnswerInput, p
   if (!options.includes(input.answer)) {
     throw new KodaError('approval.invalid_answer', { params: { id: row.id } });
   }
+  // A rule of an automation is written in its editor, never from a card (§5.14).
+  if (input.ruleEdit?.automationId) {
+    throw new KodaError('approval.invalid_answer', { params: { id: row.id } });
+  }
   if (input.ruleEdit !== undefined && input.answer !== 'always-allow') {
     throw new KodaError('approval.invalid_answer', { params: { id: row.id } });
   }

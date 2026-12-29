@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import type { UsageReport } from '@/domain';
 import { chartSeries } from '@/design-system/tokens';
+import type { UsageReport } from '@/services';
 import { pointTokens, sparkValues } from '../lib/report-utils';
 import { useFormatters } from '../lib/use-formatters';
 import { StatCard } from './StatCard';
@@ -10,7 +10,7 @@ export interface StatRowProps {
   animationKey: string;
 }
 
-/** Tokens · Requests · Cache hit rate (the total cost leads the spend card above). */
+/** Tokens · Requests · Cache hit rate (the billed total leads the spend card above). */
 export function StatRow({ report, animationKey }: StatRowProps) {
   const { t } = useTranslation('reports');
   const f = useFormatters();

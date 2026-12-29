@@ -7,6 +7,7 @@ import {
   type RunSnapshot,
 } from '../../inbox';
 import { createEventCursors, type Db } from '../../db';
+import { workFactsOf } from './m7-inbox-facts';
 import type { Kernel } from './types';
 
 /**
@@ -14,6 +15,9 @@ import type { Kernel } from './types';
  * run and approval stores. The consumers see them only as `InboxSources`; the SQL below is the one
  * place that reads `runs`, `approvals` and `tool_calls` for them.
  */
+
+/** What other modules offer the producers. */
+export type InboxPorts = Pick<InboxSources, 'heldPushes' | 'viewing'>;
 
 interface RunRow {
   id: string;
@@ -26,6 +30,7 @@ interface RunRow {
   parent_run_id: string | null;
   input_message_id: string | null;
   task_id: string | null;
+  automation_run_id: string | null;
   updated_at: number;
   unknown_step: number;
 }
@@ -46,7 +51,7 @@ interface ApprovalRow {
 }
 
 const RUN_SELECT = `select id, agent_id, conversation_id, status, resume_to, hold_reason, hold_until,
-  parent_run_id, input_message_id, task_id, updated_at,
+  parent_run_id, input_message_id, task_id, automation_run_id, updated_at,
   exists (select 1 from tool_calls t where t.run_id = runs.id and t.status = 'unknown') as unknown_step
   from runs`;
 
@@ -67,6 +72,7 @@ function runOf(row: RunRow): RunSnapshot {
     parentRunId: row.parent_run_id,
     inputMessageId: row.input_message_id,
     taskId: row.task_id,
+    automationRunId: row.automation_run_id,
     changedAt: row.updated_at,
     hasUnknownStep: row.unknown_step === 1,
   };
@@ -88,7 +94,7 @@ function approvalOf(row: ApprovalRow): ApprovalSnapshot {
   };
 }
 
-export function inboxSourcesOf(db: Db): InboxSources {
+export function inboxSourcesOf(db: Db, more: InboxPorts = {}): InboxSources {
   const run = db.conn.prepare(`${RUN_SELECT} where id = ?`);
   const approval = db.conn.prepare(`${APPROVAL_SELECT} where a.id = ?`);
   const blocking = db.conn.prepare(
@@ -119,18 +125,23 @@ export function inboxSourcesOf(db: Db): InboxSources {
     pendingStandalone: () => (standalone.all() as ApprovalRow[]).map(approvalOf),
     candidateRuns: () => (candidates.all() as RunRow[]).map(runOf),
     agentName: (id) => agent.get(id) as string | undefined,
+    ...workFactsOf(db),
+    ...more,
   };
 }
 
 /** Builds the consumers over the kernel's database and starts them (safe mode too: the rows follow the stored events). */
-export function buildNeedsYou(k: Kernel, deps: { inbox: InboxService }): NeedsYouService {
+export function buildNeedsYou(
+  k: Kernel,
+  deps: { inbox: InboxService } & InboxPorts,
+): NeedsYouService {
   const service = createNeedsYou({
     db: k.db,
     feed: k.feed,
     cursors: createEventCursors(k),
     clock: k.clock,
     inbox: deps.inbox,
-    sources: inboxSourcesOf(k.db),
+    sources: inboxSourcesOf(k.db, { heldPushes: deps.heldPushes, viewing: deps.viewing }),
     bus: { emit: (name, payload) => k.domainBus.emit(name, payload) },
     warn: (message, fields) => k.logger.warn(message, fields),
     onFeedAppended: (handler) => k.bus.on('feed.appended', () => handler()),

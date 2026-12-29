@@ -42,6 +42,11 @@ export class MockLive {
     return this.current.get(agentId);
   }
 
+  /** The mood last set, also while its item waits for the end of the 250 ms window. */
+  mood(agentId: string): MockAgentLive['mood'] | undefined {
+    return this.slots.get(agentId)?.pending?.mood ?? this.current.get(agentId)?.mood;
+  }
+
   /** Every agent that has a live state now. */
   snapshot(): AgentLiveItem[] {
     return [...this.current.values()];

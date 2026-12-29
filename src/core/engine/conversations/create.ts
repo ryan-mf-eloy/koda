@@ -11,11 +11,13 @@ import { CONVERSATION_COLUMNS, toConversation, type ConversationRow } from './ro
  * Creating conversations (L06 §3.2, §5.10). A `dm` has exactly one member, its agent, and is
  * titled with the agent's name (`title_source = 'derived'`) unless a title is given. An agent has
  * at most one live DM: creating a second returns the existing one (the same as `openDm`), so the
- * sidebar never shows two DMs with one agent.
+ * sidebar never shows two DMs with one agent. The conversation of a task is a `dm` too, but it is
+ * the task's: it is never answered as the agent's own (L17 §5.3).
  */
 
 const VISIBLE_DM = `select ${CONVERSATION_COLUMNS} from conversations
   where kind = 'dm' and lead_agent_id = ? and deleted_at is null and hidden = 0
+    and task_id is null
   order by created_at limit 1`;
 
 function agentOrFail(ctx: ConversationsContext, agentId: string): DirectoryAgent {
@@ -115,7 +117,8 @@ export function createConversation(
     throw new KodaError('rpc.invalid_input', { detail: 'agentIds' });
   }
   if (input.kind === 'dm') {
-    if (input.origin === undefined && !input.hidden && input.permissionMode === undefined) {
+    const own = input.origin === undefined && input.taskId === undefined;
+    if (own && !input.hidden && input.permissionMode === undefined) {
       const options = input.title === undefined ? { principal } : { title: input.title, principal };
       return openDm(ctx, lead, tx, options).conversation;
     }

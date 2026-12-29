@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Mascot } from '@/design-system/mascots';
 import { Button, Skeleton } from '@/design-system/primitives';
-import { services, useCoreInfo, useResource } from '@/services';
+import { useCoreInfo, useQuery } from '@/services';
 import { useSettingsSearch } from '../lib/search-context';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
@@ -16,7 +16,7 @@ const REPO = 'https://github.com/koda-app/koda';
 export function AboutSection() {
   const { t } = useTranslation('settings');
   const search = useSettingsSearch();
-  const status = useResource(() => services.session.status(), []);
+  const status = useQuery('status.snapshot', {});
   const core = useCoreInfo();
   const [update, setUpdate] = useState<UpdateState>('idle');
 
@@ -51,7 +51,7 @@ export function AboutSection() {
             </span>
           ) : core.status === 'error' ? (
             <span className="font-mono text-xs text-fg-muted">{t('about.coreUnavailable')}</span>
-          ) : core.status === 'unavailable' && status.status === 'ready' ? (
+          ) : core.status === 'unavailable' && status.data ? (
             <span className="rounded-full border border-line px-2.5 py-0.5 font-mono text-xs text-fg-secondary">
               {t('about.version', { version: status.data.version })}
             </span>

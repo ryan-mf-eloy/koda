@@ -5,6 +5,7 @@ import type { CommandResult, WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
 import type { CompiledRule } from '../decide/types';
 import { emit, guardrailsChange, type StoreContext } from '../store/context';
+import { assertAutomation } from './automation-scope';
 import { canonicalBytes, RULE_COLUMNS } from './covered';
 import { compiledRules, listRules } from './queries';
 import { validateRule, type MatchEnv, type ToolNameCheck } from './matchers';
@@ -91,19 +92,20 @@ export function createRuleStore(deps: RuleStoreDeps) {
       by: Principal,
       options: { source?: RuleSource; pending?: boolean; approvalId?: string } = {},
     ): Promise<{ id: string; commit(tx: WriteTx): string }> {
+      assertAutomation(db, fields.automationId, by);
       const matcher = check(fields);
       if (!covered.unlocked()) throw new KodaError('vault.locked');
       const id = ids.next('rul');
       const row: RuleRow = {
         id,
         agent_id: fields.agentId ?? null,
-        automation_id: null,
+        automation_id: fields.automationId ?? null,
         effect: fields.effect,
         matcher: JSON.stringify(matcher),
         tool_name: fields.toolName ?? null,
         applies_unattended: fields.appliesUnattended ? 1 : 0,
         status: options.pending ? 'pending_confirmation' : 'active',
-        source: options.source ?? 'settings',
+        source: fields.automationId ? 'automation_editor' : (options.source ?? 'settings'),
         enabled: fields.enabled === false ? 0 : 1,
         match_count: 0,
         last_matched_at: null,
@@ -121,6 +123,7 @@ export function createRuleStore(deps: RuleStoreDeps) {
       return {
         id,
         commit(tx) {
+          assertAutomation(db, fields.automationId, by);
           const count = tx.conn.prepare('SELECT count(*) AS n FROM guardrail_rules').get() as {
             n: number;
           };
@@ -159,6 +162,9 @@ export function createRuleStore(deps: RuleStoreDeps) {
       by: Principal,
     ): Promise<CommandResult<GuardrailRule>> {
       const current = require(id);
+      if (patch.automationId !== undefined && patch.automationId !== current.automation_id)
+        throw new KodaError('rule.invalid_matcher');
+      assertAutomation(db, current.automation_id, by);
       const merged: RuleFields = {
         agentId: (patch.agentId === undefined
           ? current.agent_id
@@ -264,7 +270,8 @@ export function createRuleStore(deps: RuleStoreDeps) {
       });
     },
 
-    compiled: (agentId: string): CompiledRule[] => compiledRules(db, covered, agentId),
+    compiled: (agentId: string, automationId?: string): CompiledRule[] =>
+      compiledRules(db, covered, agentId, automationId),
 
     /** Step 25 and 11 bookkeeping in the deciding transaction. */
     recordMatch(tx: WriteTx, ruleId: string, at: number): void {

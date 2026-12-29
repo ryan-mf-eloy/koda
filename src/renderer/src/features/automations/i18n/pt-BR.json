@@ -259,5 +259,6 @@
     "move": "mover",
     "pick": "inserir",
     "dismiss": "fechar"
-  }
+  },
+  "changes_from_second_observation": "As mudanças contam a partir da segunda observação de um item"
 }

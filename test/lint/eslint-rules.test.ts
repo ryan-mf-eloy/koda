@@ -242,6 +242,21 @@ describe('process-side import rules (L30 §5.12)', () => {
     );
   });
 
+  it('M7: each area of core/work is a module of its own', async () => {
+    expect(
+      await rulesFired(
+        'src/core/api/compose/lint-fixture.ts',
+        "import { createTaskBoard } from '../../work/board';\nvoid createTaskBoard;",
+      ),
+    ).toEqual([]);
+    expect(
+      await rulesFired(
+        'src/core/work/automations/lint-fixture.ts',
+        "import { applyChange } from '../board/change';\nvoid applyChange;",
+      ),
+    ).not.toEqual([]);
+  });
+
   it('M3 §4.1 rule 1: only core/processes imports child_process', async () => {
     const code = "import { spawn } from 'node:child_process';\nvoid spawn;";
     expect(await rulesFired('src/core/tools/lint-fixture.ts', code)).toContain(

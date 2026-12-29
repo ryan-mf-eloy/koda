@@ -136,6 +136,21 @@ describe('search.query ranking (L25 §5.1)', () => {
     expect(titles('lato\u0301rio').sort()).toEqual(['Relatorio anual', 'Relatório trimestral']);
   });
 
+  it('R4508: a word in more titles than a search reads still finds the newest ones', () => {
+    t.db.write(() => {
+      const insert = t.db.conn.prepare(
+        `insert into search_docs (kind, entity_id, title, body, keywords, updated_at)
+         values ('conversation', ?, ?, 'release notes', '', ?)`,
+      );
+      for (let i = 1; i <= 700; i++)
+        insert.run(cnv(i), `Harbour ${String(i)}`, t.clock.now() - (700 - i) * DAY);
+    });
+    expect(titles('harbour', { limit: 1 })).toEqual(['Harbour 700']);
+    expect(titles('release', { limit: 1 })).toEqual(['Harbour 700']);
+    // The kind is a word of the index, not of the document.
+    expect(titles('conversation')).toEqual([]);
+  });
+
   it('ranks recent above old with the recency decay', () => {
     conversations.put(cnv(1), { title: 'Budget', updatedAt: t.clock.now() - 400 * DAY });
     conversations.put(cnv(2), { title: 'Budget', updatedAt: t.clock.now() - DAY });

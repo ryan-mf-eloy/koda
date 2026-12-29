@@ -7,6 +7,48 @@ import type { UsagePurpose } from '@koda/contracts/entities/usage';
 import type { Id } from '@koda/contracts/ids';
 import type { Principal } from '@koda/contracts/principal';
 import type { WriteTx } from '../../db';
+import type { EngineCtx } from '../runs/context';
+
+/** What a run writes into another conversation than its own (L06 §5.10). */
+export interface RunDelivery {
+  conversationId: string;
+  /** The author. It joins a conversation it is not a member of (L19 §5.5). */
+  agentId: string;
+  /** The delivering run, also while it is still going. */
+  runId: string;
+  /** Of the delivering run's session. The receiving session is raised to at least this. */
+  taint: 'clean' | 'exposed' | 'tainted';
+  /** Only the text and the artifact references of either form are written. */
+  content: { fromMessageId: string } | { blocks: readonly MessageBlockEntity[] };
+}
+
+export type DeliveryResult =
+  | { status: 'posted'; messageId: Id<'msg'>; sessionId: Id<'ses'> }
+  /** Nothing was written. */
+  | { status: 'refused'; code: KodaErrorCode };
+
+/**
+ * Writes a run's words into a conversation without starting a run. It joins the caller's
+ * transaction and keeps no key: the caller marks its own row as delivered in the same transaction
+ * and calls only while that mark is missing. A refused membership throws, and the caller's
+ * transaction has to roll back with it.
+ */
+export interface Deliveries {
+  post(tx: WriteTx, input: RunDelivery): DeliveryResult;
+}
+
+/** Adds the member and its notice; false when the agent is one already (L19 §5.5). */
+export type JoinConversation = (
+  ctx: EngineCtx,
+  tx: WriteTx,
+  input: {
+    conversationId: string;
+    sessionId: string;
+    agentId: string;
+    via: 'added' | 'mention' | 'destination';
+    principal: Principal;
+  },
+) => boolean;
 
 /** A limit the run inherits from what started it, kept with the run (L09 §5.1). */
 export interface ModeCapInput {

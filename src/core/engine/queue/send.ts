@@ -29,50 +29,13 @@ export interface SendResult {
   changeSeq: number;
 }
 
-const MENTION = /(^|[^\p{L}\p{N}_])@([\p{L}\p{N}_.-]{1,64})/gu;
-
-/** `@handle` tokens of the text, in order, deduplicated (L19's parser arrives at M7). */
-export function mentionsOf(text: string): string[] {
-  const out: string[] = [];
-  for (const match of text.matchAll(MENTION)) {
-    const handle = match[2];
-    if (handle && !out.includes(handle.toLowerCase())) out.push(handle.toLowerCase());
-  }
-  return out;
-}
-
 interface ConversationLite {
   id: string;
-  kind: string;
   origin: string;
   status: string;
-  lead_agent_id: string | null;
   queue_state: string;
   external_thread_key: string | null;
   deleted_at: number | null;
-}
-
-function addressed(ctx: EngineCtx, conv: ConversationLite, input: SendInput): RunAgent[] {
-  const mentioned: RunAgent[] = [];
-  for (const id of input.bringIn ?? []) {
-    const agent = ctx.agents.get(id);
-    if (!agent) throw new KodaError('agent.not_found', { params: { id } });
-    mentioned.push(agent);
-  }
-  if (conv.kind === 'channel') {
-    for (const handle of mentionsOf(input.text)) {
-      const agent = ctx.agents.find(handle);
-      if (agent && !mentioned.some((a) => a.id === agent.id)) mentioned.push(agent);
-    }
-  }
-  const active = mentioned.filter((agent) => agent.state !== 'archived');
-  if (active.length > 0) return active;
-  const lead = conv.lead_agent_id ? ctx.agents.get(conv.lead_agent_id) : undefined;
-  if (!lead) throw new KodaError('agent.no_lead', { params: { conversationId: conv.id } });
-  if (lead.state === 'archived') {
-    throw new KodaError('agent.archived', { params: { id: lead.id } });
-  }
-  return [lead];
 }
 
 function userBlocks(input: SendInput): MessageBlockEntity[] {
@@ -134,6 +97,9 @@ function trySteer(
     ['running', 'waiting_approval', 'waiting_input'].includes(head.status);
 
   if (!steering || !head) return { disposition: 'queued' };
+  // A message for somebody else is not a word to the agent at work (L19 §5.1).
+  if (agents.length !== 1 || agents[0]?.id !== head.agent_id)
+    return { disposition: 'queued_no_steer' };
   if (head.runtime !== 'native' && !ctx.cli?.canSteer(head.id))
     return { disposition: 'queued_no_steer' };
   const command = directive(input.text, principal);
@@ -190,7 +156,7 @@ export function sendIn(
 ): SendResult {
   const conv = tx.conn
     .prepare(
-      `select id, kind, origin, status, lead_agent_id, queue_state, deleted_at, external_thread_key
+      `select id, origin, status, queue_state, deleted_at, external_thread_key
          from conversations where id = ?`,
     )
     .get(input.conversationId) as ConversationLite | undefined;
@@ -203,7 +169,10 @@ export function sendIn(
   if (ctx.maintenance.has(conv.id)) throw new KodaError('conversation.busy');
   if (ctx.killSwitch.isEngaged()) throw new KodaError('guardrail.killed');
   const blocks = userBlocks(input);
-  const agents = addressed(ctx, conv, input);
+  const channels = ctx.channels();
+  if (!channels) throw new KodaError('core.internal', { detail: 'channels not wired' });
+  const routed = channels.route(tx, conv.id, input);
+  const { agents } = routed;
   // L07 AC 26: the hard size check runs before anything is written.
   if (ctx.messageFits && input.text.length > 0) {
     for (const agent of agents) ctx.messageFits(input.text, agent);
@@ -228,6 +197,7 @@ export function sendIn(
     },
     principal,
   );
+  channels.join(tx, session.id, routed, input, principal);
   if (runId) {
     ctx.log.append(tx, session.id, {
       type: 'run.steered',
@@ -237,17 +207,20 @@ export function sendIn(
       payload: { runId, messageId },
     });
   } else {
+    const runIds: string[] = [];
     for (const agent of agents) {
       const id = enqueueRun(ctx, tx, {
         sessionId: session.id,
         conversationId: conv.id,
         agent,
-        provenance: attendedRun(conv.kind === 'channel' ? 'channel' : 'user', principal),
+        provenance: attendedRun(routed.mode === null ? 'user' : 'channel', principal),
         inputMessageId: messageId,
         inputOrigin,
       });
+      runIds.push(id);
       runId ??= id;
     }
+    channels.accepted(tx, messageId, routed, runIds);
   }
   if (!runId) throw new KodaError('core.internal', { detail: 'send queued no run' });
   attachSend(ctx, tx, input, principal, messageId, runId);

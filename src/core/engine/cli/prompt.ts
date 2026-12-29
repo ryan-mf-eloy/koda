@@ -151,7 +151,7 @@ export async function prompt(host: CliHost, run: ContextRun, signal: AbortSignal
     ? buildPreamble({ run, messages: context.messages, envelope: context.envelope })
     : null;
   const tail = preamble
-    ? (await context.messages.history(run.sessionId))
+    ? (await context.messages.history(run.sessionId, run.agentId))
         .filter(
           (m) => m.branch === 'current' && m.status === 'complete' && m.messageId !== messageId,
         )

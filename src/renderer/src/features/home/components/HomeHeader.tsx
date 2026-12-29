@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Reveal } from '@/design-system/motion';
 import { Button } from '@/design-system/primitives';
-import { formatCost } from '@/shared/lib/format';
 import { dayPart, firstName, type TightestLimit } from '../lib/summary';
 import { quietLink } from '../lib/styles';
 import { LimitFact } from './LimitFact';
@@ -13,13 +12,14 @@ export interface HomeHeaderProps {
   now: Date;
   needsYou: number;
   working: number;
-  costUsd: number;
+  /** Money billed today, already written out: "—" when no call has a price. */
+  cost: string;
   /** The plan limit closest to running out, if any provider has one. */
   limit?: TightestLimit;
 }
 
 /** Greeting, date and the day in one sentence: what needs you, who works, spend and plan limit. */
-export function HomeHeader({ name, now, needsYou, working, costUsd, limit }: HomeHeaderProps) {
+export function HomeHeader({ name, now, needsYou, working, cost, limit }: HomeHeaderProps) {
   const { t, i18n } = useTranslation('home');
   const date = new Intl.DateTimeFormat(i18n.language, {
     weekday: 'long',
@@ -35,7 +35,7 @@ export function HomeHeader({ name, now, needsYou, working, costUsd, limit }: Hom
     ),
     working ? t('summary.working', { count: working }) : t('summary.noneWorking'),
     <Link to="/reports" className={quietLink}>
-      {t('summary.spent', { cost: formatCost(costUsd, i18n.language) })}
+      {t('summary.spent', { cost })}
     </Link>,
     limit ? <LimitFact limit={limit} /> : null,
   ].filter(Boolean);

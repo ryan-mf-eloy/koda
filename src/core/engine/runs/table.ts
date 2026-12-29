@@ -64,6 +64,7 @@ export const COMMAND_EVENTS: ReadonlySet<RunEventName> = new Set<RunEventName>([
   'unknown_resolved',
   'resume',
   'stop',
+  'worker_stop',
   'model_switched',
 ]);
 
@@ -490,6 +491,18 @@ export const TRANSITIONS: readonly Row[] = [
     sample: { snapshot: { hasUnknownStep: true } },
   },
   { id: '37', from: ['interrupted'], event: 'resume', to: () => queued, kill: 'park' },
+  // A person stopped a worker: it keeps its place, and only a person continues it (L19 §4.1).
+  {
+    id: '39',
+    from: NON_TERMINAL.filter((state) => state !== 'interrupted'),
+    event: 'worker_stop',
+    to: () => ({
+      state: 'interrupted',
+      errorCode: 'run.user_stopped',
+      pauseRequested: false,
+      resumeTo: null,
+    }),
+  },
 ];
 
 export type Decision =

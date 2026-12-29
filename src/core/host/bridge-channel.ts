@@ -219,14 +219,13 @@ export function createHostChannel(deps: HostChannelDeps): HostChannel {
         return;
       case 'shortcut.fired':
       case 'tray.action':
+      case 'presence':
+      case 'notify.clicked':
         // L09 §5.16: the kill switch from the global shortcut or the tray, vault locked or not.
+        // L25 §5.9, §5.10: what is on screen, and a notification the user opened.
         if (!opened.hostMessage(message)) {
           opened.ports.logger.debug('host message not handled', { type: message.type });
         }
-        return;
-      case 'presence':
-      case 'notify.clicked':
-        // Declared by the M7 freeze; the notifications package (L25 §5.9, §5.10) reads them.
         return;
     }
   };

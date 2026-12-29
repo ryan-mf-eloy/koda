@@ -41,6 +41,33 @@ it('L05 AC 14: reevaluate skill materialization for the current runtime session'
   expect(access.authorize(request).skillsSynced).toBe(false);
 });
 const blocked = expect.objectContaining({ code: 'runtime.blocked_by_policy' });
+it('R4190: a session that is about to open is judged by its conversation, once', async () => {
+  const { access, request, skillsSynced, db, ids } = await setup();
+  const opening = { ...request, sessionId: ids.next('ses'), opensSession: true };
+  const target = access.authorize(opening);
+  const { skillsSynced: _, ...stored } = access.authorize(request);
+  expect(target).toEqual(stored);
+  expect(skillsSynced).toHaveBeenCalledOnce();
+  // Nothing kept from that check stands in for a stored session.
+  expect(access.current(opening, target)).toBe(false);
+  expect(() => access.authorize({ ...opening, opensSession: false })).toThrow(blocked);
+  const login = db.conn.prepare('update provider_credentials set status=? where id=?');
+  login.run('signed-out', target.credentialId);
+  expect(() => access.authorize(opening)).toThrow(
+    expect.objectContaining({ code: 'provider.cli_signed_out' }),
+  );
+  login.run('ok', target.credentialId);
+  expect(() => access.authorize({ ...opening, agentId: ids.next('agt') })).toThrow(blocked);
+  expect(() => access.authorize({ ...opening, conversationId: ids.next('cnv') })).toThrow(blocked);
+  const set = (sql: string) => db.conn.prepare(sql).run(request.conversationId);
+  set("update conversations set permission_mode='plan' where id=?");
+  expect(access.authorize(opening).mode).toBe('plan');
+  set('update conversations set deleted_at=1 where id=?');
+  expect(() => access.authorize(opening)).toThrow(blocked);
+  set('update conversations set deleted_at=null where id=?');
+  db.conn.prepare("update agents set state='archived' where id=?").run(request.agentId);
+  expect(() => access.authorize(opening)).toThrow(blocked);
+});
 it('L05 AC 14: the selected account, disclosure and launch agree after a pin change', async () => {
   const { access, request, primary, second, pin, net } = await setup();
   const setupCalls = net.calls.slice();

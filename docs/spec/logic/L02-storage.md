@@ -504,7 +504,10 @@ or boot recovery would treat it as its own and repeat side effects the source ne
 4. every trigger cursor is set to the sealing time, so nothing that fired before is caught up:
    `automations.last_scheduled_at` = sealing time with `next_run_at` recomputed; `event_polls`
    `watermark`, `cursor`, `etag` and `last_modified` cleared; `event_subscriptions.state` =
-   `pending`; `event_keys` kept (L18 §5.2 "Restore and import"); every `pending`
+   `pending`; `event_keys` kept (L18 §5.2 "Restore and import"); the `triggers` row of
+   `event_cursors` moved to the newest event and `kernel_meta` `intake.waiting` removed, so a stored
+   event that no automation had seen starts none (R4326); every open `automation_runs` row =
+   `cancelled`; every `pending`
    `task_sync_outbox` row = `sending`, so each open push counts as a lost answer and the marker or
    the upstream value is read before any write (L17 §4.6, R4130); every `sync_jobs` row deleted
    (L22 §2.1); `automations.runs_on_host` and `host_installs` are kept and reconciled with each
@@ -1129,14 +1132,15 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
     OAuth registrations, host grants and connection details. Keep the account label
     for reconnection. A pending elicitation cannot survive replacement (R1313);
   - set `skills.scripts_trusted = 0` (L12);
-  - pause every automation and routine (`enabled = 0`, `paused_reason = 'import'`, L18);
+  - pause every automation and routine (`enabled = 0`, `paused_reason = 'import'`, L18), reported as
+    `storage.import.automation_paused`;
   - delete `agent_extra_dirs` rows outside the workspace folder (L10);
   - set `integration_accounts.allow_on_hosts = 0` and delete every `integration_host_grants` row
     (L16 §5.11);
   - set every `automations.runs_on_host = 0` and delete every `host_installs` row (L24b §2.8;
     the archive's host installs belong to the machine that made them) and every
     `event_subscriptions` row (an archive's vendor hooks belong to the machine that registered
-    them, L18 §2.3);
+    them, L18 §2.3), the latter reported as `storage.import.subscription_removed`;
   - pause every `task_source_links` row (reason `import`), set its `two_way = 0` and set its open
     `task_sync_outbox` rows to `dropped`. The report lists each link, so two installs never push the
     same issue (L17 §4.5, R4130);
@@ -1298,7 +1302,9 @@ The members declared at M3 (R113, R203) include revocation of image access
 commands `status.setFocus`, `status.setVisibility`.
 M4 adds `agents.importDiscard`, `uploads.cancel`, `memory.delete`, `memory.clear`, `skills.delete`,
 `knowledge.remove` and `artifacts.delete`.
-M9 adds `computer.stop`.
+M7 adds `tasks.stop`, `taskSources.remove`, `workers.stop`, `workers.cancel`,
+`automations.cancelRun`, `automations.setEnabled`, `automations.delete`, `routines.delete` and
+`eventSubscriptions.remove`. M9 adds `computer.stop`.
 Later milestones add theirs with their procedures. A deny answer to an approval is exempt by its
 handler (L09 package A), since the flag is per procedure and an allow answer is not a narrowing.
 

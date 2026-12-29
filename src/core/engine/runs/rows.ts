@@ -25,6 +25,8 @@ export interface RunRow {
   resume_to: string | null;
   pause_requested: number;
   trigger: string;
+  purpose: string;
+  start_key: string | null;
   initiating_principal: string;
   instruction_source: string;
   unattended: number;

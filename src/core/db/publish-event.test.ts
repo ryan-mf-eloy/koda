@@ -42,6 +42,22 @@ describe('L18 §2.6 transaction delivery', () => {
       expect(subscriber).toHaveBeenCalledTimes(1);
     },
   );
+  it('L18 AC 21: a stored event names the run that caused it, and nobody else', () => {
+    t.db.conn.pragma('foreign_keys = OFF');
+    const runId = t.ids.next('run');
+    t.db.write((tx) => {
+      publishEvent(t.deps, tx, 'skill.created', 'system', t.authored, {
+        entityKind: 'skill',
+        entityId: t.authored.skillId,
+        runId,
+      });
+      publishEvent(t.deps, tx, 'skill.revised', 'system', t.authored);
+    });
+    expect(t.db.conn.prepare('select run_id from events order by id').pluck().all()).toEqual([
+      runId,
+      null,
+    ]);
+  });
   it('rolls back both paths on an unexpected payload without disclosing the field value', () => {
     const subscriber = vi.fn();
     t.deps.domainBus.on('skill.created', subscriber);
@@ -60,5 +76,22 @@ describe('L18 §2.6 transaction delivery', () => {
     );
     expect(t.rows()).toHaveLength(0);
     expect(subscriber).not.toHaveBeenCalled();
+  });
+  it.each(['invented.name', 'toString'])('L18 AC 20: refuses the unknown name %s', (name) => {
+    const emit = vi.spyOn(t.deps.domainBus, 'emit');
+    const count = () => t.db.conn.prepare('select count(*) from events').pluck().get();
+    const before = count();
+    let thrown: unknown;
+    try {
+      t.db.write((tx) =>
+        publishEvent(t.deps, tx, name as never, 'system', { note: 'private' } as never),
+      );
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toMatchObject({ code: 'events.unknown_name' });
+    expect(JSON.stringify({ ...(thrown as object) })).not.toMatch(/private|invented|toString/);
+    expect(count()).toBe(before);
+    expect(emit).not.toHaveBeenCalled();
   });
 });

@@ -65,6 +65,7 @@ export function toAgentView(
       }))
     : [];
   const activity = row.activity ? translate(row.activity) : extras.activity;
+  const stats = (detailed ? row.stats : undefined) ?? extras.stats;
   return {
     id: legacyEntityId(row.id),
     counts: row.counts,
@@ -109,7 +110,7 @@ export function toAgentView(
     contextUsage: extras.contextUsage ?? row.contextUsage,
     workingCount: extras.workingCount ?? row.workingCount,
     createdAt: row.createdAt,
-    ...(extras.stats ? { stats: extras.stats } : {}),
+    ...(stats ? { stats } : {}),
     fallbackModelId: row.fallbackModelId ? legacyModelId(row.fallbackModelId) : row.fallbackModelId,
     temperature: row.temperature,
     maxOutputTokens: row.maxOutputTokens,

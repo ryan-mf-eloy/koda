@@ -25,7 +25,10 @@ it('L15 AC 43: a model challenge releases its slot, links one inbox decision and
   expect(f.db.prepare('SELECT scope FROM mcp_oauth_grants').pluck().get()).toBe('read write');
   expect(f.inputs().at(-1)).toMatchObject({ type: 'input.answered', principal: 'local-desktop' });
   await expect.poll(f.state).toBe('completed');
-  expect(f.items()).toHaveLength(0);
+  // The run itself leaves its own item: nobody was looking (L25 §5.2).
+  expect(
+    f.items().filter((item: { title: { key: string } }) => item.title.key !== 'inbox.run_finished'),
+  ).toEqual([]);
   expect(f.execute).toHaveBeenCalledOnce();
 });
 it('L15 AC 43: 401 sign-in cancellation expires the wait and closes the inbox', async () => {
@@ -35,7 +38,10 @@ it('L15 AC 43: 401 sign-in cancellation expires the wait and closes the inbox', 
   await f.auth.cancelAuth(flow, desktop);
   await expect.poll(f.state).toBe('completed');
   expect(f.inputs().at(-1)).toMatchObject({ type: 'input.expired' });
-  expect(f.items()).toHaveLength(0);
+  // The run itself leaves its own item: nobody was looking (L25 §5.2).
+  expect(
+    f.items().filter((item: { title: { key: string } }) => item.title.key !== 'inbox.run_finished'),
+  ).toEqual([]);
 });
 it('L15 AC 43: changed peer cannot receive an in-flight grant', async () => {
   const f = await fixture(['read']);
@@ -89,7 +95,10 @@ it('L15 AC 43: Stop closes the pending request without a grant or a replay', asy
   await f.t.client.runs.stop({ runId: f.runId });
   await expect.poll(f.state).toBe('cancelled');
   expect(f.inputs().at(-1)).toMatchObject({ type: 'input.expired' });
-  expect(f.items()).toHaveLength(0);
+  // The run itself leaves its own item: nobody was looking (L25 §5.2).
+  expect(
+    f.items().filter((item: { title: { key: string } }) => item.title.key !== 'inbox.run_finished'),
+  ).toEqual([]);
   expect(f.browser).not.toHaveBeenCalled();
   expect(f.execute).toHaveBeenCalledOnce();
 });

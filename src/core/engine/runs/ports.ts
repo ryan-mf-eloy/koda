@@ -90,7 +90,9 @@ export type RunEventName =
   | 'home_deferred'
   | 'quit'
   | 'boot_found'
-  | 'cli_exit';
+  | 'cli_exit'
+  /** Stop on a worker's card: the run stays resumable (L19 §4.1). */
+  | 'worker_stop';
 
 /** What a transition takes beyond the run row: facts the guards of §4.1 read. */
 export interface TransitionFacts {
@@ -231,7 +233,8 @@ export interface KillSwitchRead {
 
 /** G (L09 §4.3): copy a session's taint into a new one in the same transaction (R56). */
 export interface TaintSeed {
-  raise?(sessionId: string, level: 'tainted', source: string, tx: WriteTx): void;
+  state?(sessionId: string): 'clean' | 'exposed' | 'tainted';
+  raise?(sessionId: string, level: 'exposed' | 'tainted', source: string, tx: WriteTx): void;
   seed(fromSessionId: string, toSessionId: string, tx: WriteTx): void;
 }
 

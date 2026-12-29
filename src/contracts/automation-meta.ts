@@ -87,9 +87,10 @@ export const automationMeta = {
   'bridge.pairings': { ...query, topics: byAccount },
   'automations.create': create,
   'automations.update': update,
-  'automations.setEnabled': { ...manage, accessFor: enable },
+  /** Pausing and removing stay possible when the disk is full (L02 §5.12). */
+  'automations.setEnabled': { ...manage, accessFor: enable, allowedAtCriticalDisk: true },
   'automations.duplicate': manage,
-  'automations.delete': approval,
+  'automations.delete': { ...approval, allowedAtCriticalDisk: true },
   'automations.runNow': { ...chat, sensitive: true },
   'automations.test': chat,
   /** Stopping is never refused for lack of disk or because the Core is leaving (L02 §5.12). */
@@ -115,12 +116,16 @@ export const automationMeta = {
   'automations.uninstallFromHost': { ...local, timeoutMs: VENDOR_MS },
   'routines.create': create,
   'routines.update': update,
-  'routines.delete': approval,
+  'routines.delete': { ...approval, allowedAtCriticalDisk: true },
   'eventSubscriptions.register': { ...approval, sensitive: true, timeoutMs: VENDOR_MS },
   'eventSubscriptions.setSecret': secret,
   /** Waits up to 10 minutes for the first signed delivery (L18 §5.16). */
   'eventSubscriptions.verify': { ...manage, sensitive: true, timeoutMs: 610_000 },
-  'eventSubscriptions.remove': { ...approval, timeoutMs: VENDOR_MS },
+  'eventSubscriptions.remove': {
+    ...approval,
+    timeoutMs: VENDOR_MS,
+    allowedAtCriticalDisk: true,
+  },
   'bridge.startPairing': secret,
   'bridge.unpair': manage,
   'bridge.setSettings': local,

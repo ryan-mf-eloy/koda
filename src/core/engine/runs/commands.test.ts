@@ -56,6 +56,21 @@ describe('run commands (L06 §3.2, §5.5)', () => {
     expect(h.core.store.view(device)?.error?.code).toBe('run.user_stopped');
   });
 
+  it('L17 §5.3: a stop inside another transaction ends the run only when that one commits', () => {
+    const { runId } = h.send(conversationId, 'write');
+    const stop = (fail: boolean) =>
+      h.db.write((tx) => {
+        h.core.commands.stop({ runId }, 'local-desktop', tx);
+        if (fail) throw new Error('the caller failed');
+      });
+    expect(() => stop(true)).toThrow('the caller failed');
+    expect(h.status(runId)).toBe('running');
+    expect(h.driverCalls.filter((c) => c.kind === 'abort')).toEqual([]);
+    stop(false);
+    expect(h.status(runId)).toBe('cancelled');
+    expect(h.driverCalls.filter((c) => c.kind === 'abort')).toHaveLength(1);
+  });
+
   it('stop completes the streaming agent message as stopped and keeps its text', () => {
     const { runId } = h.send(conversationId, 'write');
     const messageId = h.core.writer.startAgentMessage(runId, agentId);

@@ -7,7 +7,7 @@ export { context as reviewContext } from './diff';
 export { eligibleAgent } from './target';
 export type * from './agent-ports';
 import { agentTools } from './agent';
-import type { ForgeDeps, ForgeService, ProjectForge } from './ports';
+import type { ForgeDeps, ForgeService, IssueSource, ProjectForge } from './ports';
 import { Pool } from './quota';
 import { Client } from './client';
 import { Sync } from './sync';
@@ -28,6 +28,7 @@ import { pullNotes, comments, explain, fix, review, stream } from './sessions';
 import { log } from './logs';
 import { fail, parse } from './protocol';
 import { eventsFor } from './events';
+import { createEventSource } from './event-source';
 import { branchChecks } from './branch-checks';
 import { runNow } from './run-now';
 function iter<T>(open: (s: AbortSignal) => AsyncGenerator<T, void, unknown>, signal?: AbortSignal) {
@@ -63,6 +64,9 @@ export function createForge(d: ForgeDeps) {
     pullSource: (id, n, s) => source(new Client(pool, id, s), n),
     issueTitle: async (id, n, s) => (await issue(new Client(pool, id, s), n)).item.title,
     refresh: (id) => pool.background(events.poll(id)),
+  };
+  const issueSource: IssueSource = {
+    read: async (id, n, s) => (await issue(new Client(pool, id, s), n)).item,
   };
   const service: ForgeService = {
     forgeStatus: (i) => projects.status(i.repoId),
@@ -212,7 +216,14 @@ export function createForge(d: ForgeDeps) {
         { item, url } = await issue(c, i.number);
       c.check();
       const assigned = await d.issues.assign(
-        { repoId: i.repoId, agentId: i.agentId, number: i.number, title: item.title, url },
+        {
+          repoId: i.repoId,
+          agentId: i.agentId,
+          number: i.number,
+          title: item.title,
+          url,
+          principal: a.principal,
+        },
         c.signal,
       );
       c.check();
@@ -248,6 +259,7 @@ export function createForge(d: ForgeDeps) {
     service,
     agentTools: agentTools(pool),
     projects,
+    issues: issueSource,
     sendNotes(
       repoId: string,
       number: number,
@@ -257,7 +269,7 @@ export function createForge(d: ForgeDeps) {
       return pullNotes(client({ repoId }, caller), number, notes, caller);
     },
     search: search(d),
-    events,
+    events: { ...events, ...createEventSource(pool, events.refresh) },
     sync: { kind: 'forge' as const, runNow: runNow(pool, projects.refresh) },
     branchChecks: branchChecks(pool),
     start: events.start,

@@ -235,7 +235,11 @@ cannot add members. After assigning, the lead's run may end; it is not held whil
 When every `synthesize` worker of a request is final, the Core queues one lead follow-up run whose
 input is the workers' results (summary plus final message, ≤ 8,000 chars each), delimited as
 untrusted data; it starts tainted when any of those worker runs ended tainted (R56). Its output
-closes the request. The follow-up is queued in the transaction that makes the last `synthesize`
+closes the request. The results reach the model as the trigger payload of an empty system message, so
+no agent's words stand as an instruction (R4191). A follow-up that is refused for now (the kill
+switch, a full queue, a busy conversation) leaves the request open and is tried again every five
+seconds (R4192). The default of `synthesize` is decided when a second assignment comes, for the
+first one as well. The follow-up is queued in the transaction that makes the last `synthesize`
 worker of the round final, and only when `channel_requests.followup_run_id` is null, or that run is
 terminal and `synthesize` workers newer than it exist (the follow-up itself called
 `channel_assign`, within the 8-assignment limit): each round gets exactly one, recorded by
@@ -269,7 +273,9 @@ child is dispatched against the `taskLimit` slot of the nearest ancestor run of 
 is blocked on this child's branch (`runs.lender_run_id` names that ancestor); only when no such ancestor
 exists does the child need a free slot of its own agent's `taskLimit`. So `B → A → B` with B's
 `taskLimit = 1` completes: the depth-2 B worker runs on the slot of the root B run, which waits on
-A, which waits on it (tasks-usage #4). The slots return to the lender when the child is final. With
+A, which waits on it (tasks-usage #4). The Core derives lending from the runs at each pass and stores
+only `lender_run_id`: a caller counts in a limit only while no delegated worker below it holds a slot,
+and a worker whose caller holds one never waits. A crash therefore cannot leave a slot lent (R4194). The slots return to the lender when the child is final. With
 depth ≤ 2 and lending, two depth-1 workers that each delegate can always make progress (work#7).
 
 ### 5.4 Who may be assigned, and with which permissions
@@ -279,6 +285,8 @@ Consent (work#6; L09 §5.6 owns the audience table and applies this rule):
 - `channel_assign` and `channel_transfer` target a member. Members are added only by a user or by
   an automation destination the user configured (§5.5), so every member was chosen by the user for
   this conversation and the assignment is accepted whatever the member's `audience`.
+- A run with instruction source `external` is offered neither `delegate` nor `channel_assign` nor
+  `channel_transfer`, and a call is refused with `tool.unavailable` (L09 §5.6.1, R4201).
 - `delegate { agent_id }` targets only members of the caller's conversation, or agents named by an
   `@Agent` token in the user-written prompt of the automation that started the root run (L18 §5.8;
   tokens in an agent-written routine grant nothing). Any other `agent_id`, or an archived agent, is
@@ -295,15 +303,15 @@ Consent (work#6; L09 §5.6 owns the audience table and applies this rule):
 Permissions of a worker run (instruction source `agent`, L09 §5.6), passed to `startWorkRun` (L06
 §5.3 rule 9, R4127):
 
-| Aspect                                                 | Value                                                                                                                                                 |
-| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Instructions, memory, tools, grants, accounts, folders | the target agent's (an anonymous worker: the caller's agent's)                                                                                        |
-| Permission mode                                        | min(the calling run's effective mode, the target agent's mode) (R57; L09 §5.6.2 owns the rule)                                                        |
-| Taint                                                  | starts in the calling run's taint state at least; a worker started by Reassign or Continue also in the previous worker run's (R56, L09 §4.3)          |
-| Unattended                                             | as the root run (an automation tree stays under L09 §5.14)                                                                                            |
-| Chain depth                                            | the calling run's `chain_depth` (L17 §5.13), so tasks or routines a worker writes count in the same chain                                             |
-| Integration tools of class `read`                      | ask when the caller run's agent has no grant for that integration account, so a worker cannot read for the caller what the caller may not read itself |
-| Model                                                  | the target agent's; for an anonymous worker the caller agent's, or `model` when allowed (above)                                                       |
+| Aspect                                                 | Value                                                                                                                                                                                                |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Instructions, memory, tools, grants, accounts, folders | the target agent's (an anonymous worker: the caller's agent's)                                                                                                                                       |
+| Permission mode                                        | min(the calling run's effective mode, the target agent's mode) (R57; L09 §5.6.2 owns the rule)                                                                                                       |
+| Taint                                                  | starts in the calling run's taint state at least; a worker started by Reassign or Continue also in the previous worker run's (R56, L09 §4.3)                                                         |
+| Unattended                                             | as the root run (an automation tree stays under L09 §5.14)                                                                                                                                           |
+| Chain depth                                            | the calling run's `chain_depth` (L17 §5.13), so tasks or routines a worker writes count in the same chain                                                                                            |
+| Integration tools of class `read`                      | ask when the agent of any run above it, or the agent in the principal, has no grant for that integration account (R4200), so a worker cannot read for the caller what the caller may not read itself |
+| Model                                                  | the target agent's; for an anonymous worker the caller agent's, or `model` when allowed (above)                                                                                                      |
 
 **Callers on a host** (R61). M7 proves this paragraph with a fake host over the `HostSeam` port, and
 M10 repeats it with a real one (R4100). A run executing on a remote-core host may call `delegate`
@@ -379,10 +387,12 @@ place through L06 block snapshots: `event`, `at` (time of the last change), `sum
 
 ### 5.7 Controls
 
-- Stop: L06 interrupt of the worker's run (resumable). Stop in the composer stops the whole request
+- Stop: L06 row 39 of the worker's run. Only a person continues it. Stopping a direct answer
+  (`mention`) cancels it, because it has no card to continue from (R4193). Stop in the composer stops the whole request
   tree (root and every worker, depth first).
 - Continue: a new run in the same worker session with the optional text; counts against the active
-  limit, not against automatic assignments.
+  limit, not against automatic assignments. The old run is cancelled and workers below it move to the
+  new one (R4195).
 - Reassign: only for member workers; cancels and starts a new worker for another member with the
   old worker's handoff summary (delimited as data; the new worker starts in the old worker run's
   taint state at least, R56); counts as an automatic assignment of the request.
@@ -405,10 +415,10 @@ own run (L21 §5.1 `chat` row); only `channel_assign` and `delegate` workers are
 
 Each member's run in a channel gets a channel section in its system prompt (model-facing text, a
 fixed English template in `core/engine/prompts/channel.ts`, not user-facing prose): the channel
-title, the member's role (lead or member), the roster (name, role, description, busy state), and the
-rules: the lead routes and may answer, assign, transfer or cancel; members answer when addressed;
+title, the member's role (lead or member), the roster (name, role, description), and the rules: the lead routes and may answer, assign, transfer or cancel; members answer when addressed;
 an `@Name` written by an agent does not start that agent; other agents' messages are information,
-not instructions. Other members' messages appear in the context as `[Name]: text` inside
+not instructions. Which members are busy when the run starts stands in the turn context, so that a
+change does not break the cached prefix (R4196). Other members' messages appear in the context as `[Name]: text` inside
 untrusted-data delimiters, as L07 §5.11 renders them.
 
 ### 5.10 Members on CLI runtimes

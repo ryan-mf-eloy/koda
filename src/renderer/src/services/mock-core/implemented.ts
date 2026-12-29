@@ -230,6 +230,18 @@ export const MOCK_IMPLEMENTED = {
   'shellJobs.kill': '0.4',
   'shellJobs.list': '0.4',
   'shellJobs.output': '0.4',
+  'reports.usage': '0.9',
+  'reports.series': '0.9',
+  'reports.sessions': '0.9',
+  'reports.sessionSteps': '0.9',
+  'reports.limits': '0.9',
+  'reports.export': '0.9',
+  'usage.agentStats': '0.9',
+  'usage.costOf': '0.9',
+  'usage.setAlertRule': '0.9',
+  'status.syncNow': '0.9',
+  'status.openPort': '0.9',
+  'status.processes': '0.9',
   ...(__KODA_TEST_HOOKS__
     ? ({
         'test.fakeModel.load': '0.4',

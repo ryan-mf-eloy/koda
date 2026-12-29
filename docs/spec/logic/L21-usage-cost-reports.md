@@ -578,12 +578,12 @@ within the five seconds of one report.
 
 #### 5.9.7 `budget` (Reports budget card)
 
-| Field             | Definition                                                                                                                                   |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `monthlyLimitUsd` | L09 `budgets` row of scope `workspace-month`; `null` when off                                                                                |
-| `basis`           | that row's basis (L09 §5.13)                                                                                                                 |
-| `spent`           | `{ billedUsd, equivalentUsd }` month-to-date from `spend({ scope: 'workspace-month' })`; **calendar month, independent of the report range** |
-| `projected`       | `{ billedUsd, equivalentUsd }` by §5.5                                                                                                       |
+| Field             | Definition                                                                                                                                                      |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `monthlyLimitUsd` | L09 `budgets` row of scope `workspace-month`; `null` when off                                                                                                   |
+| `basis`           | that row's basis (L09 §5.13)                                                                                                                                    |
+| `spent`           | `{ billedUsd, equivalentUsd }` month-to-date from `spend({ scope: 'workspace-month' })`; **calendar month, independent of the report range and of its filters** |
+| `projected`       | `{ billedUsd, equivalentUsd }` by §5.5                                                                                                                          |
 
 The card shows the component(s) L09's basis uses, each with its own label; it writes the limit with
 `guardrails.setBudget` (L09).
@@ -774,16 +774,22 @@ Errors (catalogue entries, R17): `usage.invalid_filter`, `usage.not_found`, `usa
 
 ## 9. UI mapping
 
-- `features/reports`: `services.reports.usage(range)` gains filters; `applyFilters`, `rowSeries`'s
-  random wobble and `session-steps.ts` synthetic steps are replaced by Core queries (`rowSeries`
-  becomes `reports.series({ range, dimension, id })`).
-- `reports-store.ts`: `budgetUsd` → `guardrails.setBudget` (L09); `alerts` → `usage.setAlertRule`;
-  range, filters and metric stay UI state. The metric picks which `share` and `trend` field a table
-  shows.
+- `features/reports` reads `reports.usage`, `reports.series`, `reports.sessions` (by cursor),
+  `reports.sessionSteps` and `reports.limits`, each with a query key and the `usage` topic. The page
+  computes no share, trend, projection or step itself.
+- `reports-store.ts` keeps UI state only: range, filters, metric, kind of money and the open dialog.
+  The budget is written with `guardrails.setBudget` (L09) and an alert rule with
+  `usage.setAlertRule`. Both show their pending, failed and refused state.
+- A metric names one kind of money: Tokens, Billed, At API prices, Requests. The money metrics are
+  offered only when the report has that kind. The spend chart has a control for the kind when the
+  period has both, so no chart, total or share mixes them (R4500). The metric picks which `share`
+  and `trend` field a table shows.
 - Money display (work#10): the Overview headline and every table show **billed** money. The
   API-equivalent appears only in Reports and in popovers, as "≈ $x at API prices" with an
   "estimate" label, never added to billed. A subscription-only workspace shows "$0.00 billed" with
-  "≈ $x at API prices" beside it.
+  "≈ $x at API prices" beside it. In a table the two kinds have a column each. A sum with rows
+  without a price has "≥" before it, and an amount that nobody knows is "Unknown", never $0.00
+  (R4501).
 - Limits tab: `history()` random sparkline → `reports.limits().history` (last 7 windows from
   `usage_window_history`); unknown windows show "Usage not reported".
 - Overview plan tile: "Plan price you entered: $x/month" from `plan.monthlyUsd`; "Plan price not
@@ -791,10 +797,16 @@ Errors (catalogue entries, R17): `usage.invalid_filter`, `usage.not_found`, `usa
   price" when `unpricedRequests > 0`, "includes N estimated" when `estimatedRequests > 0`, and
   "includes N CLI turns, counted as one request each" when `cliTurns > 0`.
 - Budget card: `monthlyLimitUsd = null` shows "Set budget" only; the spent label names the
-  component ("billed this month" / "≈ at API prices this month").
+  component ("billed this month" / "≈ at API prices this month"). The limit covers the workspace,
+  so a filter does not change the card (R4502). A `null` projection shows "Not enough data".
 - Sessions: status filter gains `stopped`; the drawer shows `overhead` as its own line.
-- Agent overview stats from `usage.agentStats` (via L10).
+- Agent overview stats from `usage.agentStats`. `agents.get` carries no spend, so the agent
+  overview reads this query, and the team panel the totals of `reports.usage` for 7 days (R4506). Both kinds of money and the partial mark follow the rules
+  above.
+- CSV export: `reports.export`, then the blob is saved like any other download. The message says
+  how many rows it has, or that older rows are already deleted when `truncated` is true.
 - PNG export: rendered by the client from the chart's data.
+- `usage.report_timeout` shows the error with "Retry" in the place of the content.
 
 UI changes required: the items above, plus `TrendText` handling `null`.
 
@@ -815,7 +827,7 @@ equivalentUsd }; projected: { billedUsd, equivalentUsd } }`.
 6. `SessionUsageRow`: `costUsd` → `billedUsd`, `equivalentUsd`; `status` adds `'stopped'`.
 7. `TodayUsage` and `AgentStats` as §5.9.9 and §5.9.10 (`costThisWeekUsd` → `billedThisWeekUsd`,
    `equivalentThisWeekUsd`).
-8. `KodaServices.reports.usage` takes `{ range, agentId?, modelId?, projectId? }`; new queries
+8. `reports.usage` takes `{ range, agentId?, modelId?, projectId? }`; new queries
    `reports.series`, `reports.sessions`, `reports.sessionSteps`, `reports.limits`, `reports.export`,
    `usage.today`, `usage.agentStats`, `usage.costOf`; command `usage.setAlertRule`. No budget
    commands here.

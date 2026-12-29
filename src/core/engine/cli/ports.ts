@@ -36,6 +36,8 @@ export interface CliRequest extends CliChoice {
   external: boolean;
   device: boolean;
   tainted: boolean;
+  /** Only for the intake of a run that opens its session: `sessionId` is not stored yet (R4190). */
+  opensSession?: boolean;
 }
 export interface CliTarget {
   runtime: ExternalKind;

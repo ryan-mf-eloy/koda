@@ -115,6 +115,13 @@ export function unsnooze(ctx: InboxContext, id: string): CommandResult<{ ok: tru
   return result;
 }
 
+/** Lets the notifications decide about an item in the write that made it (L25 §4.2). */
+function announce(ctx: InboxContext, tx: WriteTx, id: string): void {
+  const item = ctx.notice(id);
+  if (item && ctx.notices()?.added(item, tx))
+    tx.conn.prepare('update inbox_items set read_at = ? where id = ?').run(ctx.clock.now(), id);
+}
+
 /** The producers' write (`InboxWriter.add`), with coalescing (L25 §5.5). */
 export function addItem(
   ctx: InboxContext,
@@ -156,6 +163,7 @@ export function addItem(
           item.eventSeq,
           twin,
         );
+      announce(ctx, inner, twin);
       ctx.changed(inner, [twin]);
       return { id: twin, coalesced: true };
     }
@@ -192,6 +200,7 @@ export function addItem(
         at,
         now,
       );
+    announce(ctx, inner, id);
     ctx.changed(inner, [id]);
     inner.afterCommit(() => ctx.bus.emit('inbox.item_created', { itemId: id, kind: item.kind }));
     return { id, coalesced: false };

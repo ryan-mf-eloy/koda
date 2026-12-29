@@ -67,7 +67,16 @@ function subjects(db: Db) {
    join agents a on a.id=coalesce(?,c.lead_agent_id) where s.id=? and s.status='active'
    and c.deleted_at is null and a.state in ('active','paused')
    and ${runtimeParticipant}`);
-  return (agentId?: string, sessionId?: string) => {
+  // The run that is being started opens the session. Every other condition is the one above.
+  const opening = db.conn.prepare<
+    [string, string, string],
+    Scope
+  >(`select a.id agentId,c.id conversationId,? sessionId,
+   case when a.id=c.lead_agent_id then coalesce(c.model_id,a.model_id) else a.model_id end modelId,
+   null hostId,c.permission_mode override from conversations c join agents a on a.id=?
+   where c.id=? and c.deleted_at is null and a.state in ('active','paused')
+   and ${runtimeParticipant}`);
+  const stored = (agentId?: string, sessionId?: string) => {
     const scope = sessionId
       ? session.get(agentId ?? null, sessionId)
       : agentId
@@ -77,10 +86,17 @@ function subjects(db: Db) {
     if (!scope || (agentId && scope.agentId !== agentId)) return blocked();
     return scope;
   };
+  return {
+    stored,
+    forRequest: ({ agentId, sessionId, conversationId, opensSession }: CliRequest) =>
+      opensSession
+        ? (opening.get(sessionId, agentId, conversationId) ?? blocked())
+        : stored(agentId, sessionId),
+  };
 }
 
 export function runtimeAccess(d: Access) {
-  const scope = subjects(d.db);
+  const { stored: scope, forRequest } = subjects(d.db);
   const { directory } = d.providers;
   function modeOf(s: Scope) {
     const signed = d.signing.effective('agents', s.agentId);
@@ -122,7 +138,7 @@ export function runtimeAccess(d: Access) {
     return model.profile.runtime;
   }
   function verify(i: CliRequest): CliTarget {
-    const subject = scope(i.agentId, i.sessionId);
+    const subject = forRequest(i);
     if (subject.conversationId !== i.conversationId) return blocked();
     const model = directory.model(i.modelId),
       provider = directory.connection(i.connectionId);
@@ -174,6 +190,8 @@ export function runtimeAccess(d: Access) {
   }
   function authorize(i: CliRequest): CliTarget {
     const target = verify(i);
+    // Skills are placed for a stored session. Started work never needs one: its text is no command.
+    if (i.opensSession) return target;
     const skillsSynced = d.skillsSynced({
       runtime: target.runtime,
       hostId: target.hostId,
@@ -186,7 +204,7 @@ export function runtimeAccess(d: Access) {
   function current(input: CliRequest, target: CliTarget) {
     try {
       // A lease validates its own files. Consulting skillsSynced here would call the lease recursively.
-      const actual = verify(input);
+      const actual = verify({ ...input, opensSession: false });
       return (
         actual.runtime === target.runtime &&
         actual.hostId === target.hostId &&

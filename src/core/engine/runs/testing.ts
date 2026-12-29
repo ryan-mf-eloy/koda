@@ -37,7 +37,11 @@ export interface HarnessDb {
 
 export function engineHarness(
   t: HarnessDb,
-  options: { globalLimit?: number; connectionLimit?: number } = {},
+  options: {
+    globalLimit?: number;
+    connectionLimit?: number;
+    channels?: EngineRunsDeps['channels'];
+  } = {},
 ) {
   const directory = fakeAgentDirectory(t.db, t.ids);
   const bus = recordingBus();
@@ -81,6 +85,7 @@ export function engineHarness(
     },
     settings: { globalLimit: () => globalLimit, autoResume: () => autoResume },
     holds: { blocking: (run) => holds.get(run.agentId) ?? null },
+    ...(options.channels ? { channels: options.channels } : {}),
     exportTarget: {
       write: (fileName, content) => {
         exported.push({ fileName, content });

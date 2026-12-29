@@ -7,9 +7,7 @@ import { ProviderBrandSchema } from './provider';
 
 /**
  * The status bar snapshot (L22 §3.1 with the §9.1 changes) and the live agent item of
- * `agents.live` (L10 §3.3, §5.6). This is the wire schema; `views/reports.ts` `StatusSnapshot` is
- * the renderer's older view shape, kept until the status bar is wired (R-b), and is deprecated.
- * Unknown values are `null` (AGENTS.md rule 12).
+ * `agents.live` (L10 §3.3, §5.6). Unknown values are `null` (AGENTS.md rule 12).
  */
 
 const IsoTime = z.iso.datetime();
