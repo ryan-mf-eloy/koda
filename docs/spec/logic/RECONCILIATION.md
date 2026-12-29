@@ -2621,6 +2621,12 @@ separately in the M3 exit gate.
 | R4229 | Order of assignIssue                 | Task, worktree with the task, session, assignment. L20 had the worktree first, and a retry could then not tell which worktree belonged to the issue. A failure after the worktree leaves the session, and the retry goes on in it. A second assignment uses the same worktree.                                                                             | L20 §5.10, L17 §3.2, R4129          |
 | R4230 | tasksDone                            | Count from the history of the tasks: the newest move into a done state in the last seven local days, for the agent that had the task then. An issue closed upstream counts as such a move. The four ledger fields are null until M8 (R4124).                                                                                                               | L10 §5.6.3, AC 13                   |
 
+### M7 integration
+
+| #     | Topic                   | Decision                                                                                                                                                                                                                                                                    | Documents |
+| ----- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R4579 | Retry of a stored event | A consumer whose handler threw waits 1 s before the next attempt, also when other events arrive. A drain ran every consumer again as long as one of them had work, so the three attempts of R4104 were over within a millisecond and a lock of the database lost the event. | L18 §2.5  |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

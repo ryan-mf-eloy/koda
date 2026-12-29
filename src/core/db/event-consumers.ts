@@ -7,7 +7,10 @@ import type { Db, EventCursors, WriteTx } from './ports';
 const PAGE = 200;
 /** A handler that throws is tried this many times in all before its event is passed over. */
 export const MAX_EVENT_ATTEMPTS = 3;
-/** The wait before a failed event is tried again when nothing else wakes the consumers. */
+/**
+ * The wait before a failed event is tried again. Other events do not shorten it: they come in
+ * bursts, and would use up every attempt while the cause of the failure still lasts (R4579).
+ */
 export const RETRY_MS = 1_000;
 
 /** A stored event whose payload matched the catalogue. */
@@ -45,7 +48,7 @@ export interface WorkEvents {
   /** Catches up, then follows the feed. A consumer added later catches up at once. */
   start(): void;
   stop(): void;
-  /** Handles every pending event now. */
+  /** Handles every pending event now, but no event that failed and waits for its next attempt. */
   drain(): void;
 }
 
@@ -102,6 +105,16 @@ export function createWorkEvents(deps: WorkEventsDeps): WorkEvents {
     );
     /** Failed attempts of the event the consumer stands at. */
     let attempts = 0;
+    let cancelRetry: (() => void) | undefined;
+
+    function retryLater(): void {
+      // A stopped hub has nobody to call the consumer later. Its next start tries again.
+      if (!off) return;
+      cancelRetry = deps.clock.setTimer(RETRY_MS, () => {
+        cancelRetry = undefined;
+        drain();
+      });
+    }
 
     /** The newest event known to hold nothing for this consumer, so a drain reads no row twice. */
     let scanned = 0;
@@ -142,6 +155,7 @@ export function createWorkEvents(deps: WorkEventsDeps): WorkEvents {
         };
         if (attempts < MAX_EVENT_ATTEMPTS) {
           deps.warn('event consumer will retry an event', fields);
+          retryLater();
           return false;
         }
         attempts = 0;
@@ -152,10 +166,13 @@ export function createWorkEvents(deps: WorkEventsDeps): WorkEvents {
     }
 
     return {
-      /** Whether the consumer stands before an event that failed. */
-      waiting: () => attempts > 0,
+      stop(): void {
+        cancelRetry?.();
+        cancelRetry = undefined;
+      },
       /** True when it handled something, so another pass may find more. */
       step(): boolean {
+        if (cancelRetry) return false;
         if (cursors.get(name) === undefined && !init()) return false;
         const from = Math.max(cursors.get(name) ?? 0, scanned);
         // Read before the page: a handler may store events of its own.
@@ -179,7 +196,6 @@ export function createWorkEvents(deps: WorkEventsDeps): WorkEvents {
 
   const consumers: ReturnType<typeof build>[] = [];
   let off: (() => void) | undefined;
-  let cancelRetry: (() => void) | undefined;
   let draining = false;
 
   function drain(): void {
@@ -190,11 +206,6 @@ export function createWorkEvents(deps: WorkEventsDeps): WorkEvents {
     } finally {
       draining = false;
     }
-    if (!off || cancelRetry || !consumers.some((consumer) => consumer.waiting())) return;
-    cancelRetry = deps.clock.setTimer(RETRY_MS, () => {
-      cancelRetry = undefined;
-      drain();
-    });
   }
 
   function catchUp(): void {
@@ -215,8 +226,7 @@ export function createWorkEvents(deps: WorkEventsDeps): WorkEvents {
     stop() {
       off?.();
       off = undefined;
-      cancelRetry?.();
-      cancelRetry = undefined;
+      for (const consumer of consumers) consumer.stop();
     },
     drain,
   };

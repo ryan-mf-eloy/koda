@@ -7,7 +7,10 @@ const desktop = desktopFixture(() => startFakeProviderServer([...defaultRoutes])
 
 const moves = (t: Desktop, taskId: string) =>
   t.db
-    .prepare('select via, dedup_key as key from task_events where task_id = ? and via is not null')
+    .prepare(
+      `select via, dedup_key as key from task_events
+        where task_id = ? and via is not null order by rowid`,
+    )
     .all(taskId);
 
 it('L17 AC 1: three clients at once get the next keys, and a key does not come back', async () => {
@@ -26,8 +29,8 @@ it('L17 AC 23: a rule that a crash cut off is applied once after the restart', a
   const { id: taskId } = (await t.client.tasks.create({ title: 'a' })).value;
   await t.client.workflow.setRule({ trigger: 'agent-finished', stateId: 'in-review' });
   // Links the next run to the task, as starting it from the task does. The second trigger refuses
-  // what the rule writes, so the Core dies between `run.completed` and its rule. Both are gone
-  // with the connection.
+  // what a rule writes, so the Core dies before the rules of `run.started` and `run.completed`.
+  // Both are gone with the connection.
   t.db.exec(`
     create temp trigger link after insert on main.runs begin
       insert into task_runs (run_id, task_id, agent_id, conversation_id, started_by, started_at)
@@ -49,11 +52,14 @@ it('L17 AC 23: a rule that a crash cut off is applied once after the restart', a
   expect(await t.client.tasks.get({ id: taskId })).toMatchObject({
     stateId: 'in-review',
     status: 'in-review',
-    version: 2,
+    version: 3,
   });
   await t.restart(true);
-  expect(moves(t, taskId)).toEqual([{ via: 'agent-finished', key: `run:${runId}` }]);
-  expect(await t.client.tasks.get({ id: taskId })).toMatchObject({ version: 2 });
+  expect(moves(t, taskId)).toEqual([
+    { via: 'agent-started', key: `run:${runId}` },
+    { via: 'agent-finished', key: `run:${runId}` },
+  ]);
+  expect(await t.client.tasks.get({ id: taskId })).toMatchObject({ version: 3 });
 });
 
 it('an agent works on the board through its tools and starts no run', async () => {

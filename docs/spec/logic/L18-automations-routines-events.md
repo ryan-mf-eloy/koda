@@ -237,6 +237,10 @@ projection and then take the head. The lowest position is the floor of the event
 Every consumer therefore moves to the head when it starts, even past events it does not read
 (R4135).
 
+An event whose handler throws leaves nothing behind. Its consumer waits 1 s, whatever other events
+arrive meanwhile, and tries it again, three times in all. Then the consumer passes the event over
+and, when it has a projection, rebuilds it. The other consumers are not held back (R4104, R4579).
+
 ### 2.6 Domain-event catalogue
 
 This is the single list of domain-event names (R44). A producer emits only names in this table; a
