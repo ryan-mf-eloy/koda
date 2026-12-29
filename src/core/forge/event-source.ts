@@ -1,13 +1,22 @@
 import * as z from 'zod';
-import type { EventName } from '@koda/contracts/events';
 import type { EventResource, EventSource, VendorEvent } from '../work/intake';
 import { KodaError, type KodaErrorCode } from '../kernel';
-import { cachedIssue, cachedPipeline, cachedPull, savePull } from './cache';
+import { savePull } from './cache';
 import { Client } from './client';
+import {
+  issueItem,
+  issueView,
+  NAMES,
+  pipelineEvent,
+  pullEvent,
+  release,
+  StoredSchema,
+  type Release,
+} from './event-views';
 import { register, remove, update } from './hooks';
 import { issue } from './issues';
 import { pipeline } from './pipelines';
-import { fail, id, num, obj, parse, row, scope, segment, stamp, text, wrap } from './protocol';
+import { fail, id, num, obj, parse, row, scope } from './protocol';
 import { present, rawPull } from './pulls';
 import type { Pool } from './quota';
 
@@ -16,30 +25,11 @@ import type { Pool } from './quota';
  * the `pr.*`, `issue.*` and `pipeline.*` events once (§3.6). The source hands on what is new there.
  */
 
-const HOUR = 3_600_000;
+/** The visible lists get the rest of a small allowance. */
+const RETRY = 5 * 60_000;
 /** The provider's clock may be behind this computer's. */
 const SKEW = 60_000;
 const PREFIX = 'repo:';
-
-const NAMES = {
-  github: {
-    'issue.opened': 'issues.opened',
-    'pr.opened': 'pull_request.opened',
-    'pr.merged': 'pull_request.merged',
-    'pr.review_requested': 'pull_request.review_requested',
-    'pipeline.failed': 'workflow_run.failed',
-  },
-  gitlab: {
-    'issue.opened': 'issue.opened',
-    'pr.opened': 'merge_request.opened',
-    'pr.merged': 'merge_request.merged',
-    'pipeline.failed': 'pipeline.failed',
-  },
-  bitbucket: {
-    'pr.opened': 'pullrequest:created',
-    'pr.merged': 'pullrequest:fulfilled',
-  },
-} as const satisfies Record<string, Partial<Record<EventName, string>>>;
 
 const CursorSchema = z.object({
   /** The last forge event that was handed on. */
@@ -50,18 +40,7 @@ const CursorSchema = z.object({
 });
 type Cursor = z.infer<typeof CursorSchema>;
 
-const StoredSchema = z.object({
-  number: z.union([z.string(), z.number()]).transform(String),
-  dedupKey: z.string(),
-  authorLogin: z.string().optional(),
-  reviewer: z.string().optional(),
-  worktreeId: z.string().optional(),
-  agentId: z.string().optional(),
-});
-
 type Subject = { kind: 'pull' | 'issue' | 'pipeline'; id: string };
-type Release = { id: string; at: number; event: VendorEvent };
-
 function subjectOf(headers: Readonly<Record<string, string | undefined>>, body: unknown) {
   const data = row(body);
   const at = (key: string) => row(data[key]);
@@ -93,7 +72,7 @@ export function createEventSource(
   pool: Pool,
   refresh: (c: Client, resource: string) => Promise<void>,
 ): { source: EventSource } {
-  const { db, clock, ...d } = pool.deps;
+  const { db, clock, pullRun } = pool.deps;
 
   function client({ accountId, resource }: EventResource, signal: AbortSignal): Client {
     const c = new Client(pool, resource.slice(PREFIX.length), signal);
@@ -101,100 +80,6 @@ export function createEventSource(
     return c;
   }
   const head = () => num(db.conn.prepare('select coalesce(max(seq), 0) from events').pluck().get());
-  const web = (c: Client, path: string) => `https://${c.t.host}/${c.t.path}${path}`;
-
-  function pullEvent(c: Client, name: string, stored: z.infer<typeof StoredSchema>, since: number) {
-    const pull = cachedPull(c, Number(stored.number));
-    if (!pull) return null;
-    const opened = name === NAMES[c.t.provider]['pr.opened'];
-    const at = Date.parse(opened ? pull.createdAt : pull.updatedAt);
-    if (at < since) return null;
-    const url = web(
-      c,
-      (c.gh ? '/pull/' : c.gl ? '/-/merge_requests/' : '/pull-requests/') + stored.number,
-    );
-    const { worktreeId, agentId, reviewer } = stored;
-    const runId = worktreeId && agentId ? d.pullRun?.(worktreeId, agentId, at) : undefined;
-    return {
-      title: pull.title,
-      url,
-      occurredAt: at,
-      // Only the author of a new one is known to have done it.
-      actor: opened ? { id: pull.author.name } : null,
-      item: { kind: 'pull', id: `${c.t.repoId}#${stored.number}`, key: `#${stored.number}`, url },
-      fields: {
-        author: pull.author.name,
-        status: pull.state,
-        label: pull.labels,
-        branch: pull.sourceBranch,
-        base: pull.targetBranch,
-        ...(reviewer === undefined ? {} : { reviewer }),
-      },
-      raw: pull,
-      ...(opened && runId !== undefined ? { causedByRunId: runId } : {}),
-    };
-  }
-
-  function issueView(c: Client, number: string) {
-    const found = cachedIssue(c, Number(number));
-    if (!found) return null;
-    const { at, ...view } = found;
-    const url = view.url ?? web(c, (c.gl ? '/-' : '') + '/issues/' + number);
-    return {
-      changedAt: Date.parse(at),
-      createdAt: Date.parse(view.createdAt),
-      seen: {
-        title: view.title,
-        url,
-        actor: null,
-        item: { kind: 'issue', id: `${c.t.repoId}#${number}`, key: `#${number}`, url },
-        fields: {
-          author: view.author,
-          status: view.state,
-          label: view.labels.map(({ name }) => name),
-        },
-        raw: view,
-      },
-    };
-  }
-
-  function issueItem(c: Client, resource: string, number: string, closing = false) {
-    const view = issueView(c, number);
-    if (!view) return null;
-    const { changedAt, seen } = view;
-    const { status } = seen.fields;
-    return {
-      ...seen,
-      kind: 'item',
-      occurredAt: changedAt,
-      resource,
-      thread: number,
-      state: { status },
-      version: String(changedAt),
-      changeIds: { status: `${status}:${changedAt}` },
-      ...(closing && status === 'closed' ? { previous: { status: 'open' } } : {}),
-    } satisfies VendorEvent;
-  }
-
-  function pipelineEvent(c: Client, runId: string, since: number) {
-    const run = cachedPipeline(c, runId);
-    if (!run) return null;
-    const at = Date.parse(run.startedAt);
-    // It can have started long before it failed.
-    if (at < since - 24 * HOUR) return null;
-    const { attempt: _attempt, ...raw } = run;
-    const url = run.workflowUrl;
-    return {
-      title: run.name,
-      ...(url === undefined ? {} : { url }),
-      occurredAt: null,
-      actor: null,
-      item: { kind: 'pipeline', id: `${c.t.repoId}#run:${runId}`, ...(url && { url }) },
-      fields: { status: run.status, branch: run.branch, workflow: run.name },
-      raw,
-    };
-  }
-
   /** The events that the cache wrote after `cursor`, for one subject or for all. */
   function collect(c: Client, resource: string, cursor: Cursor, only?: Subject): VendorEvent[] {
     const names: Partial<Record<string, string>> = NAMES[c.t.provider];
@@ -239,7 +124,9 @@ export function createEventSource(
         continue;
       }
       const seen =
-        kind === 'pull' ? pullEvent(c, event, stored, since) : pipelineEvent(c, number, since);
+        kind === 'pull'
+          ? pullEvent(c, event, stored, since, pullRun)
+          : pipelineEvent(c, number, since);
       if (seen)
         events.push({
           ...seen,
@@ -251,34 +138,6 @@ export function createEventSource(
         });
     }
     return events;
-  }
-
-  function release(c: Client, resource: string, raw: unknown): Release | null {
-    const data = row(raw);
-    if (data.draft === true || typeof data.published_at !== 'string') return null;
-    const at = Date.parse(stamp(data.published_at));
-    const releaseId = id(data.id);
-    const author = typeof data.author === 'object' && data.author ? row(data.author) : null;
-    const tag = text(data.tag_name);
-    const url = web(c, '/releases/tag/' + segment(tag));
-    return {
-      id: releaseId,
-      at,
-      event: {
-        kind: 'occurrence',
-        event: 'release.published',
-        key: [c.t.repoId, 'release.published', releaseId, at].join(':'),
-        occurredAt: at,
-        actor: author ? { id: text(author.login) } : null,
-        resource,
-        item: { kind: 'release', id: `${c.t.repoId}#release:${releaseId}`, key: tag, url },
-        thread: null,
-        title: wrap(data.name) || tag,
-        url,
-        fields: { tag, prerelease: data.prerelease === true },
-        raw: { id: releaseId, tag, name: wrap(data.name), body: wrap(data.body) },
-      },
-    };
   }
 
   const source: EventSource = {
@@ -333,7 +192,7 @@ export function createEventSource(
           : issues(c, resource.resource),
         cursor: JSON.stringify(next),
         // The visible lists spend the same allowance.
-        nextPollAt: pool.low(c.t) ? now + HOUR / 12 : 0,
+        nextPollAt: pool.low(c.t) ? now + RETRY : 0,
       };
     },
     async ingest(resource, { headers, body, cursor }, signal) {
