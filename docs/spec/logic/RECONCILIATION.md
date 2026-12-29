@@ -2606,9 +2606,11 @@ separately in the M3 exit gate.
 
 ### M9 browser
 
-| #     | Topic              | Decision                                                                                                                                                                                                                                                               |
-| ----- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| R4520 | Child of a library | `playwright-core` starts the browser itself, over a pipe. The Core adopts that child into `processes` after its start and signals it only while the pid still has the recorded start time. Before the adoption nothing is lost: the browser ends when its pipe closes. |
+| #     | Topic                          | Decision                                                                                                                                                                                                                                                               |
+| ----- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R4520 | Child of a library             | `playwright-core` starts the browser itself, over a pipe. The Core adopts that child into `processes` after its start and signals it only while the pid still has the recorded start time. Before the adoption nothing is lost: the browser ends when its pipe closes. |
+| R4521 | Addresses without an exception | The listener of a browser refuses metadata, link-local and unspecified addresses before it asks whether a local address is allowed. L23 §5.1 let an egress rule open link-local ones, and L03 §5.11 says that they have no exception.                                  |
+| R4522 | Stored refusals                | Store `egress.blocked` of a browser once for each host and at most 200 times for each context. A page can invent names without end, and each would be a row.                                                                                                           |
 
 ## How to apply
 

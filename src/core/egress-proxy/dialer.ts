@@ -55,7 +55,7 @@ function embeddedV4(address: string): string | null {
 }
 
 /** This host's own addresses: a service bound to `0.0.0.0` answers on each of them. */
-function ownAddresses(): Set<string> {
+export function ownAddresses(): Set<string> {
   const out = new Set<string>();
   for (const list of Object.values(networkInterfaces())) {
     for (const entry of list ?? []) out.add(entry.address.toLowerCase().split('%')[0] ?? '');

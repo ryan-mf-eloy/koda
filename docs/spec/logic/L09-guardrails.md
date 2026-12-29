@@ -1512,9 +1512,11 @@ credential on the same proxy and only the hosts in its consented configuration
   the destination is resolved and the resolved IP is checked at connect time (private, link-local
   and metadata ranges refused as in L03's SSRF guard), Koda's own loopback ports are refused, and
   loopback ports L20 detected for the session's coding processes and hosts on the egress list are
-  let through. It proxies plain HTTP, `CONNECT` tunnels and WebSocket upgrades. A refused
-  connection is recorded as `egress.blocked` with `context: 'browser'`; page navigation decisions
-  stay L23's.
+  let through. Metadata, link-local and unspecified addresses stay refused even then, as in L03
+  §5.11 (R4521). It proxies plain HTTP, `CONNECT` tunnels and WebSocket upgrades. It sends each
+  plain request on its own connection, so that a site never sees the credentials of the listener. A
+  refused connection is recorded as `egress.blocked` with `context: 'browser'`, once for each host
+  and at most 200 times for each context (R4522); page navigation decisions stay L23's.
 - **Per-forward credentials on macOS hosts (L24b §5.7).** The same credential mechanism covers the
   TCP remote forward a macOS SSH host's Seatbelt sandbox uses to reach this proxy: each forward has
   its own token, given only in that command's proxy variables

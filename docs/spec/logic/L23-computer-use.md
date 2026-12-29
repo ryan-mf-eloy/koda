@@ -269,7 +269,8 @@ url, mirrorUrl, size, sha256 }` per platform in the build manifest (`browserBuil
   (`CONNECT`) and WebSocket connections — including those of subresources, workers and redirects —
   all reach the proxy, which resolves the name itself and applies the address rule **at connect
   time on the IP it connects to**: refused when the address is loopback (127.0.0.0/8, ::1), private
-  (RFC 1918, fc00::/7) or link-local (169.254/16, fe80::/10), unless the session is a coding
+  (RFC 1918, fc00::/7) or link-local (169.254/16, fe80::/10). A link-local, metadata or unspecified
+  address is always refused (L03 §5.11, R4521). The others pass when the session is a coding
   session whose worktree has that port detected (L20) or the agent's egress rules allow the host
   (L09). Runs on one profile share the listener, so such an address is open only while every run with a
   page in the context may reach it (R4497). Loopback ports owned by Koda (remote server, OAuth callback listeners, the CLI bridge, the
