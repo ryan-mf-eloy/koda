@@ -1115,7 +1115,9 @@ that record.
 
 Built so far: the three forges, Linear, Slack, Sentry, Gmail and Stripe. Every other source is in
 `automations.eventCatalog` without events and without a path, so nobody can save a trigger that
-never fires (R4242).
+never fires (R4242). Jira is polled for the internal `issue.changed` of projects that L17 links, at
+least 120 s apart, and has no event for a trigger yet (R4287). Linear gives `issue.changed` for each
+change of a linked team, archived issues included.
 
 **Vendor version of an observation** (`event_items.vendor_version`, used only to order
 observations in step 3.1 of §5.7.3): GitHub and GitLab use L20's ordering; Linear the issue's
@@ -1152,6 +1154,12 @@ form, §5.13), with a guide naming the exact permissions. Until one exists, `eve
 than leaving it out. API credentials are read-only where the vendor allows it; a write permission is
 requested only by L17 two-way sync and Koda-registered webhooks, each listed in the guide.
 
+Jira's API needs a site and an e-mail besides the token. Its API credential is one secret: the JSON
+`{ "site", "email", "token" }`, strict, at most 4 KiB, with `site` exactly
+`https://<name>.atlassian.net`. Anything else is refused with `integrations.api_credential_invalid`,
+which carries no part of the value. The same check runs at each use, and no redirect is followed
+(R4281). The form shows three inputs and sends one value.
+
 #### 5.7.2 Delivery paths
 
 | `event_delivery` | Path used                                                                                                                                      |
@@ -1164,7 +1172,8 @@ requested only by L17 two-way sync and Koda-registered webhooks, each listed in 
 - **Poll.** One `event_polls` row per resource (`mode = 'primary'`), interval setting
   `automations.eventPollSeconds` (default 60, 30–900; Jira never below 120), honouring the vendor's
   rate-limit headers and `Retry-After` up to one hour, ×2 backoff on errors up to 15 min. The first poll after a
-  trigger or link is enabled stores the cursor and fires nothing (no backfill).
+  trigger or link is enabled stores the cursor and fires nothing (no backfill). For this poll and
+  after a gap the intake calls `links.missed(resource)`, and L17 reads the link itself (R4282).
 - **Webhook.** Needs a reachable address: `automations.webhookBaseUrl` (a tunnel), relay ingress
   (§5.5), or, for automations installed on a host, that host's address (§5.13.5). Without one,
   `eventSubscriptions.register` fails `automation.no_reachable_address` and the editor offers the

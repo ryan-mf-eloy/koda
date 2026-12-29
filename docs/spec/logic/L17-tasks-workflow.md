@@ -433,8 +433,8 @@ empty and the client writes the line from `state` (R4225).
 | any            | `taskSources.remove`                                                                                                                | removed; tasks unlinked, outbox rows `dropped` (§5.10.7)                                                                                                         | user   |
 
 A workspace import (L02 §5.10) sets every link `paused` (`import`) with `two_way = 0` and its open
-outbox rows `dropped`, before the first start. The user resumes the link and turns two-way on again
-(R4130).
+outbox rows `dropped`, before the first start; a comment among them becomes `koda-only`. The user
+resumes the link and turns two-way on again (R4130, R4289).
 
 Every change emits `task_source.changed`.
 
@@ -643,6 +643,10 @@ schema and no change feed (finding 30), so it serves import and one-way refresh 
 editor offers "Add an API key to sync both ways" (L16 API credential) instead of hiding two-way
 sync.
 
+The credential of Jira is one secret with the site, the e-mail and the token (R4281, L18 §5.7.1).
+`external_ref` starts with the site, and a link compares it before each read and write: a credential
+for another site pauses the links with `scope_missing` and nothing is written there.
+
 #### 5.10.2 Import and links
 
 - **One issue.** `tasks.importExternal` (or `tasks.importIssue` for forges) accepts a key
@@ -690,7 +694,10 @@ defaults by its type at first sight and is shown as "new" in the link editor.
 The `task-sync` consumer reads `integration.event_received` events of Linear and Jira resources that
 have a link or a one-off import (the L18 intake watches them with the internal event `issue.changed`,
 dedup key `issue:<id>:changed:<updatedAt>`; triggers use the finer Linear and Jira events of L18 §5.7.3) and `issue.updated` for forges.
-For each, in one transaction:
+The consumer only notes the issue in its transaction; the issue is read after it, and the note goes in
+the transaction that merges what was read (R4280). The first poll of a resource and a gap name no
+issue, so the link reads all its tasks and its newest issues (R4282). For each issue, in one
+transaction:
 
 1. Skip only when upstream `updatedAt` < `external_updated_at`, or when it is equal and every
    synced field's upstream hash equals `external_hashes` (R81, work4#8). Applying an equal snapshot
@@ -716,7 +723,8 @@ For each, in one transaction:
    Jira: comment property `koda.outbox` names a row), is not imported: it is linked to the Koda
    comment instead (`external_id` and `remote_id` set). `@Name` in it is plain text (§5.11).
 5. An issue deleted or archived upstream moves the task to the first `cancelled` state
-   (`::external:deleted`) unless it is `done`; the task keeps its data.
+   (`::external:deleted`) unless it is `done`; the task keeps its data. Jira does not list a deleted or
+   moved issue as changed, so the next read of the whole issue finds it (R4288).
 6. Applying upstream values never creates an outbox row: inbound changes are not echoed back.
 
 After the transaction, `external_updated_at` is set to the snapshot's `updatedAt` when it is
@@ -732,7 +740,10 @@ desktop's: installing an automation on a host never re-points a vendor hook (L18
 `taskSources.setTwoWay` is local-only and shows the statement (key `tasks.two_way_risk`): Koda will
 change issues in <team or project> as <account user>, including changes agents make, and those
 changes are visible to everyone with access there. It needs the API transport and the vendor write
-permission listed by L16's guide (`integrations.scope_missing` otherwise).
+permission listed by L16's guide. Neither vendor tells what a key may write, so the first refused
+push shows it: its row becomes a `conflict` with `last_error = 'integrations.scope_missing'` (R4284).
+
+A label that the tracker does not have stays a Koda label and is not created there (R4283).
 
 With `two_way = 1`, every Koda write to a synced field of a linked task (by a user, an agent through
 §3.4, a workflow rule or an undo) is applied in Koda at once and queued in `task_sync_outbox` with
@@ -845,7 +856,8 @@ this transport calls the recorded search tool each pass with the link's filter a
 the last pass" condition (the recorded tool's date filter; when the server's tool has none, the
 pass lists the newest 50 issues and imports those not yet known). The link editor shows the longer
 latency and offers adding an API credential for webhook speed and two-way sync.
-Each refresh pass is reported on the link's `task-sync:<tsl_id>` row (§5.10.5).
+Each refresh pass is reported on the link's `task-sync:<tsl_id>` row (§5.10.5). The answers name no
+organization, so `external_ref` holds the key until the first read over the API replaces it (R4286).
 
 ### 5.11 Mentions and comments
 
