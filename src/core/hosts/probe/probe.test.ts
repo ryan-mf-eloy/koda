@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, realpath, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -28,7 +28,10 @@ async function programs(scripts: Readonly<Record<string, string>>) {
   for (const [name, text] of Object.entries(scripts))
     await writeFile(join(bin, name), `#!/bin/sh\n${text}\n`, { mode: 0o755 });
   // Only a login shell reads this file, as on a computer whose tools were set up in it.
-  await writeFile(join(home, '.profile'), `PATH="${bin}:/usr/bin:/bin"\n`);
+  await writeFile(
+    join(home, '.profile'),
+    `PATH="${bin}:/usr/bin:/bin"\nexport XDG_CONFIG_HOME=/srv/config\n`,
+  );
   return { home, bin, env: { SHELL: '/bin/sh', TMPDIR: join(home, 'tmp') } };
 }
 
@@ -147,6 +150,7 @@ describe('the probe of a host', () => {
       ],
       forgeClis: [{ name: 'gh', version: '2.89.0' }],
       display: { kind: null, permissions: null },
+      folders: { home: await realpath(at.home), config: '/srv/config' },
     });
     // It did not answer in five seconds, so its version stays unknown.
     expect(facts.node).toBeUndefined();
@@ -177,6 +181,8 @@ describe('what a probe says', () => {
     const facts = read('posix', [
       'os Darwin',
       'arch arm64',
+      'home /Users/ada',
+      'config relative/folder',
       'cpus many',
       'memBytes 1e9',
       'agent claude 2.1.0 not/a/path',
@@ -186,6 +192,7 @@ describe('what a probe says', () => {
       'sandbox seatbelt',
     ]);
     expect(facts).toMatchObject({
+      folders: { home: '/Users/ada' },
       cpus: null,
       memTotalBytes: null,
       agentClis: [{ name: 'grok', version: null, path: '/opt/my tools/grok' }],

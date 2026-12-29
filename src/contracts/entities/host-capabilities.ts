@@ -6,6 +6,7 @@ import { ComputerPermissionsSchema } from './computer';
 const IsoTime = z.iso.datetime();
 const Label = z.string().min(1).max(200);
 const Bytes = z.int().min(0);
+const FolderSchema = z.string().min(1).max(1_024);
 
 /** Exactly the eight differences of L24b §5.30, so the host card can list each one. */
 export const WindowsCapsSchema = z.strictObject({
@@ -40,6 +41,14 @@ export const HostCapabilitiesSchema = z
     os: Label,
     arch: Label,
     shell: z.string().max(4_096),
+    /** The folders of the user as full paths. The last two only where the user moved them. */
+    folders: z
+      .strictObject({
+        home: FolderSchema,
+        config: FolderSchema.optional(),
+        data: FolderSchema.optional(),
+      })
+      .optional(),
     glibc: Label.optional(),
     git: Label.optional(),
     tmux: z.boolean(),

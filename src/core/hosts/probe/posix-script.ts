@@ -34,11 +34,15 @@ u=$(uname -s); m=$(uname -m)
 say os "$u"
 say arch "$m"
 say user "$(id -un)"
-say home "$HOME"
+say home "$(cd "$HOME" 2>/dev/null && pwd -P)"
 sh=\${SHELL:-}
 [ -n "$sh" ] || sh=$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f7)
 say shell "\${sh:-/bin/sh}"
-lp=$(lim 5 "\${sh:-/bin/sh}" -lc 'printf "\\nkoda-path=%s\\n" "$PATH"' | sed -n 's/^koda-path=//p' | tail -n 1)
+login=$(lim 5 "\${sh:-/bin/sh}" -lc 'printf "\\nkoda-path=%s\\n" "$PATH"; printf koda-config=; printenv XDG_CONFIG_HOME; printf "\\nkoda-data="; printenv XDG_DATA_HOME')
+of() { printf '%s\\n' "$login" | sed -n "s/^koda-$1=//p" | tail -n 1; }
+lp=$(of path)
+say config "$(of config)"
+say data "$(of data)"
 case $lp in *:* | /*) PATH=$lp; export PATH ;; esac
 say path "$PATH"
 where() { w=$(command -v "$1" 2>/dev/null); case $w in /*) printf '%s' "$w" ;; esac; }

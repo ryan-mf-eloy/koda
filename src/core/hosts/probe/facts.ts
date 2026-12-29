@@ -4,6 +4,7 @@ import {
   type HostCapabilities,
 } from '@koda/contracts/entities/host-capabilities';
 import { KodaError, toIso } from '../../kernel';
+import { HostPathSchema } from '../install';
 import { AGENT_CLIS, FORGE_CLIS, PROBE_MARK } from './posix-script';
 
 /**
@@ -45,6 +46,20 @@ const version = (value: string | undefined) => {
 function count(value: string | undefined, most: number, times = 1): number | null {
   const found = /^\d{1,16}$/.test(value ?? '') ? Number(value) * times : NaN;
   return Number.isSafeInteger(found) && found >= 1 && found <= most ? found : null;
+}
+const folder = (value: string | undefined) => {
+  const found = HostPathSchema.safeParse(value);
+  return found.success ? found.data : null;
+};
+/** Where this user's own files are. Windows hosts say it with package H. */
+function folders(lines: Lines): Pick<HostCapabilities, 'folders'> {
+  const home = folder(lines.one('home'));
+  if (home === null) return {};
+  const moved = {
+    ...optional('config', folder(lines.one('config'))),
+    ...optional('data', folder(lines.one('data'))),
+  };
+  return { folders: { home, ...moved } };
 }
 const optional = <K extends string>(name: K, value: string | null | undefined) =>
   (value ? { [name]: value } : {}) as Partial<Record<K, string>>;
@@ -111,6 +126,7 @@ export function readFacts(
     os,
     arch: label(lines.one('arch')) ?? 'unknown',
     shell: (lines.one('shell') ?? '').slice(0, 4_096),
+    ...folders(lines),
     ...optional('glibc', lines.one('glibc') && version(lines.one('glibc'))),
     ...optional('git', version(lines.one('git'))),
     ...optional('node', version(lines.one('node'))),

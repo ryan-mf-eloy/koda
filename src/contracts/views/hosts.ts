@@ -99,6 +99,8 @@ export interface HostCapabilities {
   os: string;
   arch: string;
   shell: string;
+  /** The folders of the user as full paths. The last two only where the user moved them. */
+  folders?: { home: string; config?: string; data?: string };
   glibc?: string;
   git?: string;
   tmux: boolean;
