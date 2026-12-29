@@ -1171,13 +1171,22 @@ The Code API uses `check:<id>` and `status:<id>` for GitHub checks and statuses,
 `run:<id>` for a workflow retry and bare numeric IDs for jobs. With `failedOnly`, a GitHub
 workflow uses its `rerun-failed-jobs` operation. Read a job or check run first and skip it when
 it no longer fails. Never send a bare job ID to a workflow endpoint. GitLab accepts job IDs only
-and refuses the GitHub prefixes with `forge.action_unsupported` (R4049). An Actions log linked
+and refuses the GitHub prefixes with `forge.action_unsupported` (R4049). A retried job or
+check keeps its old ID and its old failure. A failed-only retry also skips one that a newer attempt
+replaced (R4074). An Actions log linked
 from a check requires the same repository, check URL, run and head. A running GitHub
 job has no downloadable log. A [log redirect](https://docs.github.com/en/rest/actions/workflow-jobs#download-job-logs-for-a-workflow-run)
 is downloaded without account headers or cookies. The log cursor counts source bytes.
 Use `other` for triggers outside the four named categories. GitLab dispatch uses the
 authenticated project pipeline endpoint with variables. Unsupported Bitbucket retries
 cannot be converted to a fresh dispatch.
+
+GitLab answers a retry of a skipped, manual or active job with the same 403 as a missing scope. Read
+the latest jobs of the pipeline before the first write and retry only those that succeeded, failed
+or were cancelled. Refuse the command with `forge.action_unsupported` when none is left. If a later
+retry stops after some were accepted, report how many started (`context: partial`, `done`, `total`):
+`run.outcome_unknown` when the answer was lost, else `forge.action_unsupported`. Refresh the
+pipelines in both cases (R4073).
 
 A lost retry took effect when the run is active or started later, or when the provider replaced
 the job or check with a newer one. A lost dispatch took effect when exactly one manual run of the

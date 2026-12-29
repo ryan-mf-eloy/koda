@@ -18,7 +18,8 @@ import { reach, slice } from './pages';
 import { files } from './diff';
 import { issue, issues } from './issues';
 import { pipeline, pipelines } from './pipelines';
-import { cancel, dispatch, retry } from './pipeline-actions';
+import { cancel, dispatch } from './pipeline-actions';
+import { partlyDone, retry } from './retries';
 import { deleteMergedBranch } from './branches';
 import { merge, auto } from './merge';
 import { create, request, update } from './changes';
@@ -179,8 +180,12 @@ export function createForge(d: ForgeDeps) {
       return result(await write(client(i, a), (c) => auto(c, i)));
     },
     async rerunChecks(i, a) {
-      await write(client(i, a), (c) => retry(c, i.ids, i.failedOnly));
-      pool.background(events.poll(i.repoId, 'pipelines'));
+      const refresh = () => pool.background(events.poll(i.repoId, 'pipelines'));
+      await write(client(i, a), (c) => retry(c, i.ids, i.failedOnly)).catch((error: unknown) => {
+        if (partlyDone(error)) refresh();
+        throw error;
+      });
+      refresh();
       return ok();
     },
     async cancelPipeline(i, a) {

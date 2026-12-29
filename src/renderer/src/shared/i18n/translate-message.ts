@@ -14,6 +14,11 @@ export function translateMessage(ref: MessageRef): string {
     const key = `runLimit.${params['limit']}`;
     if (i18n.exists(key, { ns: 'common' })) return i18n.t(key, { ns: 'common' });
   }
+  // A command that stopped after some of its parts says how many were done (L20 §5.9).
+  if (params['context'] === 'partial') {
+    const key = `partial.${ref.key}`;
+    if (i18n.exists(key, { ns: 'common' })) return i18n.t(key, { ...params, ns: 'common' });
+  }
   if (i18n.exists(ref.key, { ns: 'errors' })) return i18n.t(ref.key, { ...params, ns: 'errors' });
   const dot = ref.key.indexOf('.');
   if (dot > 0) {

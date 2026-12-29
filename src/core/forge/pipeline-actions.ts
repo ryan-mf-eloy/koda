@@ -1,9 +1,7 @@
-import type { PipelineView } from '@koda/contracts/entities/forge';
 import type { Client } from './client';
-import { matchesGitLabPipeline, status } from './jobs';
-import { all } from './pages';
+import { status } from './jobs';
 import { runs } from './pipelines';
-import { fail, id, num, oid, row, rows, segment, stamp, text, type Row } from './protocol';
+import { fail, row, rows, segment, stamp, type Row } from './protocol';
 import { login } from './reviews';
 
 /** Newest manual runs of one branch that this account started at or after `since`. */
@@ -74,83 +72,6 @@ export async function cancel(c: Client, n: string) {
   const stopped = async () => (active(row(await c.get(path))) ? 'absent' : 'done');
   if (!(await c.receipts.settle(write, stopped, 'set'))) await c.write(write.path);
 }
-function active(v: Row) {
+export function active(v: Row) {
   return ['running', 'queued'].includes(status(v));
-}
-type RetryTarget = Pick<PipelineView, 'id' | 'commitSha'>;
-async function stillFailed(c: Client, path: string, n: string, expected?: RetryTarget) {
-  const job = row(await c.get(path));
-  const failed = status(job) === 'failure';
-  if (!expected) {
-    if (id(job.id) !== n) fail();
-    return failed;
-  }
-  // The panel may skip resolved jobs. An agent must account for each approved effect.
-  if (!failed || id(job.id) !== n || !matchesGitLabPipeline(job, expected.id, expected.commitSha))
-    fail('forge.head_changed');
-  return true;
-}
-/**
- * True when the provider already runs, or ran, this work again under another id. A retried job
- * keeps its old id and its old failure, so its own status cannot tell (R4070).
- */
-async function replaced(c: Client, path: string, v: Row) {
-  if (c.gl) {
-    if (!v.pipeline) return false;
-    const jobs = await all(c, '/pipelines/' + segment(row(v.pipeline).id) + '/jobs');
-    return !jobs.some((job) => id(job.id) === id(v.id));
-  }
-  if (path.startsWith('/actions/')) {
-    if (v.run_id === undefined || v.run_attempt === undefined) return false;
-    const run = row(await c.get('/actions/runs/' + segment(v.run_id)));
-    return num(run.run_attempt) > num(v.run_attempt);
-  }
-  if (v.head_sha === undefined) return false;
-  const name = encodeURIComponent(text(v.name));
-  const latest = await all(
-    c,
-    '/commits/' + oid(c.t, v.head_sha) + '/check-runs?filter=latest&check_name=' + name,
-    'check_runs',
-  );
-  const app = (check: Row) => (check.app ? id(row(check.app).id) : undefined);
-  const same = latest.filter((check) => check.name === v.name && app(check) === app(v));
-  return same.length > 0 && !same.some((check) => id(check.id) === id(v.id));
-}
-/** Sends one retry, or accepts the earlier copy whose answer was lost. */
-async function again(c: Client, path: string, action: string) {
-  const write = { path: path + action, method: 'POST' };
-  const repeated = await c.receipts.settle(
-    write,
-    async (since) => {
-      const v = row(await c.get(path));
-      if (active(v)) return 'done';
-      if (!path.startsWith('/actions/runs/'))
-        return (await replaced(c, path, v)) ? 'done' : 'absent';
-      const at = v.run_started_at;
-      return at !== undefined && Date.parse(stamp(at)) >= since ? 'done' : 'absent';
-    },
-    'event',
-  );
-  if (!repeated) await c.write(write.path);
-}
-/** Where one retry goes. Only `run:<id>` names a workflow run; a bare number is a job (R4049). */
-function retryTarget(c: Client, raw: string, n: string) {
-  if (c.gl) return { path: '/jobs/' + n, action: '/retry' };
-  if (raw.startsWith('check:')) return { path: '/check-runs/' + n, action: '/rerequest' };
-  return { path: '/actions/jobs/' + n, action: '/rerun' };
-}
-export async function retry(c: Client, ids: string[], failedOnly = false, expected?: RetryTarget) {
-  if (c.bb) fail('forge.action_unsupported');
-  for (const raw of new Set(ids)) {
-    const n = segment(raw.replace(/^(check|run):/, ''));
-    if (!/^\d+$/.test(n)) fail('forge.action_unsupported');
-    if (c.gl && n !== raw) fail('forge.action_unsupported');
-    if (raw.startsWith('run:')) {
-      await again(c, '/actions/runs/' + n, failedOnly ? '/rerun-failed-jobs' : '/rerun');
-      continue;
-    }
-    const { path, action } = retryTarget(c, raw, n);
-    if (failedOnly && !(await stillFailed(c, path, n, expected))) continue;
-    await again(c, path, action);
-  }
 }

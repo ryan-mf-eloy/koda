@@ -31,8 +31,13 @@ function retryTargets(i: InputOf<'code.rerunChecks'>, ctx: MockContext) {
     return jobs(target).map((job) => ({ job, pipeline: target }));
   });
 }
+const finished = new Set<Job['status']>(['success', 'failure', 'cancelled']);
 function rerun(i: InputOf<'code.rerunChecks'>, ctx: MockContext) {
-  const selected = retryTargets(i, ctx);
+  const all = retryTargets(i, ctx);
+  // GitLab retries only finished jobs, as in Core (R4073).
+  const gitlab = access(ctx, i.repoId).repo.host === 'gitlab';
+  const selected = gitlab ? all.filter(({ job }) => finished.has(job.status)) : all;
+  if (!selected.length && !i.failedOnly) fail('forge.action_unsupported');
   const retried = new Set<string>();
   for (const { job, pipeline } of selected) {
     if (i.failedOnly && job.status !== 'failure') continue;

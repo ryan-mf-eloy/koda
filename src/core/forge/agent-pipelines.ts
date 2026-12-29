@@ -3,7 +3,8 @@ import type { ForgeAction, ForgeToolResult } from './agent-ports';
 import type { Client } from './client';
 import { logTail } from './logs';
 import { pipeline, pipelines } from './pipelines';
-import { cancel, dispatch, retry } from './pipeline-actions';
+import { cancel, dispatch } from './pipeline-actions';
+import { retry } from './retries';
 import { all } from './pages';
 import { fail, id, oid, row, segment, stamp } from './protocol';
 

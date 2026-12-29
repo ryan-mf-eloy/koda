@@ -230,3 +230,23 @@ it('L20 §5.9 refuses stale log offsets and prevents dispatch of unknown checks'
   });
   expect(core.state.conversations.size).toBe(before);
 });
+it('L20 §5.9 / R4073: the mock retries only the GitLab jobs that Core would retry', async () => {
+  const core = setup();
+  const { code } = core.client;
+  const input = { repoId, pipelineId: 'pipe-1' };
+  const repo = core.state.code.repos.get(repoId);
+  const jobs = core.state.code.pipelines.get(input.pipelineId)?.stages.flatMap((s) => s.jobs) ?? [];
+  const [first, second] = jobs;
+  const accounts = core.state.connections.catalogue;
+  const [github, gitlab] = [accounts.get('github'), accounts.get('gitlab')];
+  if (!repo || !first || !second || !github || !gitlab) throw new Error('missing seed');
+  gitlab.view.accounts = github.view.accounts;
+  repo.host = 'gitlab';
+  first.status = 'success';
+  second.status = 'skipped';
+  await expect(code.rerunChecks({ repoId, ids: [second.id] })).rejects.toMatchObject({
+    code: 'forge.action_unsupported',
+  });
+  await code.rerunChecks({ repoId, ids: [first.id, second.id], failedOnly: false });
+  expect([first.status, second.status]).toEqual(['queued', 'skipped']);
+});
