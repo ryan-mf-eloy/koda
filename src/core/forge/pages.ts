@@ -8,6 +8,20 @@ export interface Window<T> {
   /** The provider has older entries that were not read. */
   more: boolean;
 }
+function numbered(first: URL, page: string) {
+  if (!/^\d{1,9}$/.test(page)) fail();
+  const next = new URL(first);
+  next.searchParams.set('page', page);
+  return next;
+}
+/** The same host and resource, with every parameter that Koda chose left as it was (R4075). */
+function follow(c: Client, link: string, first: URL) {
+  const next = c.path(link, first.pathname);
+  for (const name of new Set(first.searchParams.keys()))
+    if (digest(next.searchParams.getAll(name)) !== digest(first.searchParams.getAll(name)))
+      fail('integrations.host_not_allowed');
+  return next;
+}
 async function read(
   c: Client,
   path: string,
@@ -27,19 +41,11 @@ async function read(
     const r = await c.request(next.href.slice((origin + base).length), { stale });
     const data = c.bb ? row(r.data).values : field ? row(r.data)[field] : r.data;
     items.push(...rows(data));
+    // GitLab documents a page number. Its links repeat parameters that Koda never sent.
     const link = c.bb ? row(r.data).next : r.link?.match(/<([^>]+)>;\s*rel="next"/)?.[1];
     if (!link && !r.next) return { items, more: false };
     if (visited.size >= maxPages || enough(items)) return { items, more: true };
-    if (link) next = c.path(text(link), first.pathname);
-    else {
-      next = new URL(first);
-      next.searchParams.set('page', text(r.next));
-    }
-    for (const k of new Set([...first.searchParams.keys(), ...next.searchParams.keys()])) {
-      if (['page', 'after', 'before', 'cursor'].includes(k)) continue;
-      if (digest(next.searchParams.getAll(k)) !== digest(first.searchParams.getAll(k)))
-        fail('integrations.host_not_allowed');
-    }
+    next = r.next ? numbered(first, r.next) : follow(c, text(link), first);
   }
 }
 /** A collection that is only useful when complete, such as the files or jobs of one object. */

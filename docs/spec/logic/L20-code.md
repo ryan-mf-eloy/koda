@@ -1315,6 +1315,9 @@ documents use `pull`, topic `pulls`, key `<repoId>#<number>` and the repo as par
   entries, because an old one can still be open. Record what the cache does not hold. While a project
   is visible, the cache answers a list only when it holds every entry of it. Otherwise read the
   provider.
+- Next pages (R4075). Use GitLab's documented page number. Otherwise follow the provider's link only
+  when it keeps the host, the scheme, the path and every parameter that Koda sent, and carries no
+  credentials. A provider may add parameters of its own.
 - Files, jobs, comments and checks of one object are useful only when complete. More than 3,000 fail.
 - GitLab lists pipelines without commit messages. Read each commit once, at most 20 for one list, and
   leave the rest blank until the next refresh.

@@ -2437,6 +2437,7 @@ separately in the M3 exit gate.
 | R4072 | PostgreSQL row batches | Fetch 8 to 512 rows for each round trip and stop a read at the row or byte cap. Report `more: true` and an unknown total when rows remain. Read a write to the end. The caps and the read-only transaction do not change.                                                    | L16 §5, ADR 0147         |
 | R4073 | GitLab retries         | Read the latest jobs first and retry only those that GitLab can retry. Refuse the command when none is left. After a partial series, report the number of started jobs instead of the last cause.                                                                            | L20 §5.9                 |
 | R4074 | Replaced GitHub jobs   | A new attempt creates new job and check IDs. A failed-only retry compares the run attempt, or the latest check of the same name and app, and skips a replaced one. Refines R4049.                                                                                            | L20 §5.9                 |
+| R4075 | Next page links        | Prefer GitLab's `x-next-page`. For a link, keep the strict host, path and credential check and compare only the parameters that Koda sent.                                                                                                                                   | L20 §5.12                |
 
 ## How to apply
 
