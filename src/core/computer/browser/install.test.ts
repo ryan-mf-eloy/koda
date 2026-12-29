@@ -222,15 +222,56 @@ describe('the installation of Chromium (L23 §4.2, §5.1)', () => {
     expect(i.status()).toMatchObject({ installFailed: false, installing: null });
   });
 
-  it('two callers share one installation, and one that leaves does not end it', async () => {
+  /** A server that sends the file when the test says so. */
+  function slowly() {
+    const replies: ServerResponse[] = [];
+    answer = (_message, reply) => {
+      reply.writeHead(200, { 'content-length': bytes.length });
+      reply.write(bytes.subarray(0, 100), () => replies.push(reply));
+    };
+    return {
+      started: () => vi.waitFor(() => expect(replies).toHaveLength(1)),
+      finish: () => replies[0]?.end(bytes.subarray(100)),
+    };
+  }
+
+  it('a caller that leaves gets rpc.cancelled at once, and the work goes on for the other', async () => {
+    const server = slowly();
     const i = installer();
     const control = new AbortController();
     const one = i.install(control.signal);
     const two = i.ready();
     expect(i.status().installing).toEqual({ pct: 0 });
+    await server.started();
     control.abort();
-    await Promise.all([one, two]);
+    await expect(one).rejects.toMatchObject({ code: 'rpc.cancelled' });
+    expect(i.status().installing).not.toBeNull();
+    server.finish();
+    await two;
     expect(requests).toHaveLength(1);
+    expect(i.status()).toMatchObject({ engineInstalled: true, installFailed: false });
+  });
+
+  it('a caller who comes while a cancelled installation ends gets a new one', async () => {
+    const server = slowly();
+    const i = installer();
+    const control = new AbortController();
+    const one = i.install(control.signal);
+    await server.started();
+    control.abort();
+    answer = (_message, reply) => reply.end(bytes);
+    const two = i.ready();
+    await expect(one).rejects.toMatchObject({ code: 'rpc.cancelled' });
+    await two;
+    expect(requests).toHaveLength(2);
+    expect(i.status()).toMatchObject({ engineInstalled: true });
+  });
+
+  it('a signal that is over before the start asks for nothing', async () => {
+    const i = installer();
+    await expect(i.install(AbortSignal.abort())).rejects.toMatchObject({ code: 'rpc.cancelled' });
+    expect(requests).toEqual([]);
+    expect(changes).toBe(0);
   });
 
   it('a build for another revision, or none, offers nothing to install', async () => {
@@ -260,8 +301,12 @@ describe('the installation of Chromium (L23 §4.2, §5.1)', () => {
     const work = i.ready();
     work.catch(() => undefined);
     await vi.waitFor(() => expect(requests).toHaveLength(1));
-    await i.stop();
+    const stopping = i.stop();
+    const late = expect(i.ready()).rejects.toMatchObject({ code: 'rpc.cancelled' });
+    await stopping;
+    await late;
     await expect(work).rejects.toMatchObject({ code: 'rpc.cancelled' });
+    expect(requests).toHaveLength(1);
     nothingLeft();
   });
 });

@@ -22,7 +22,7 @@ export interface BrowserInstaller {
   install(signal: AbortSignal): Promise<void>;
   status(): ReturnType<BrowserEngine['status']>;
   failure(): InstallFailure | null;
-  /** Ends an installation that runs and waits until its files are gone. */
+  /** Ends an installation that runs and waits until its files are gone. No other one starts. */
   stop(): Promise<void>;
   /** Removes what an interrupted installation left. */
   sweep(): Promise<void>;
@@ -66,6 +66,7 @@ export function createInstaller(deps: InstallerDeps): BrowserInstaller {
   let running: { work: Promise<void>; control: AbortController; waiting: number } | null = null;
   let progress: { pct: number } | null = null;
   let failure: InstallFailure | null = null;
+  let stopped = false;
 
   const target = () => installFolder(deps.root, deps.revision());
   const executable = () => {
@@ -175,18 +176,25 @@ export function createInstaller(deps: InstallerDeps): BrowserInstaller {
     return running;
   }
 
+  /** Waits for the installation. A caller that leaves is free at once, and the last one ends it. */
   async function share(signal?: AbortSignal) {
+    const over = () => stopped || (signal?.aborted ?? false);
+    while (!over() && running?.control.signal.aborted) await running.work.catch(() => undefined);
+    if (over()) throw new KodaError('rpc.cancelled');
     const mine = running ?? begin();
     mine.waiting += 1;
-    // The installation ends when nobody waits for it any more.
-    const leave = () => {
-      mine.waiting -= 1;
-      if (mine.waiting === 0) mine.control.abort();
-    };
-    if (signal?.aborted) leave();
-    else signal?.addEventListener('abort', leave, { once: true });
+    let leave: () => void = () => undefined;
+    const left = new Promise<never>((_resolve, reject) => {
+      leave = () => {
+        mine.waiting -= 1;
+        // The last one waits until the files are gone.
+        if (mine.waiting === 0) mine.control.abort();
+        else reject(new KodaError('rpc.cancelled'));
+      };
+    });
+    signal?.addEventListener('abort', leave, { once: true });
     try {
-      await mine.work;
+      await Promise.race([mine.work, left]);
     } finally {
       signal?.removeEventListener('abort', leave);
     }
@@ -220,6 +228,7 @@ export function createInstaller(deps: InstallerDeps): BrowserInstaller {
     }),
     failure: () => failure,
     async stop() {
+      stopped = true;
       const { control, work } = running ?? {};
       control?.abort();
       await work?.catch(() => undefined);
