@@ -6,6 +6,7 @@ import { parseEventPayload, type EventName } from '@koda/contracts/events';
 import { KodaError, toIso, type Clock, type IdGenerator } from '../kernel';
 import { EXPORT_REMOVED_META_KEYS } from './export';
 import { clearImported } from './import-clear';
+import { sealTriggers } from './seal-triggers';
 import { sealLiveWork } from './seal-work';
 import type { StorageLayout } from './layout';
 import type { FaultPoint, ImportSanitizer, PrepareSeal, PreparedSeal } from './ports';
@@ -59,8 +60,8 @@ function insertEvent(
 /**
  * The `sanitizing` (import) and `sealing` steps (L02 §4.4, §5.10) in one transaction of
  * `koda.db.next`. Steps 1, 2 and 5 (runs, approvals, agent inputs, processes) are
- * `seal-work.ts` (M3). The covered-row sanitizer owns step 6. Automations and devices
- * join with their owners.
+ * `seal-work.ts` (M3), step 4 (what starts automations) is `seal-triggers.ts` (M7). The covered-row
+ * sanitizer owns step 6. Devices join with their owner.
  */
 export function sealNext(
   layout: StorageLayout,
@@ -104,6 +105,7 @@ export function sealNext(
           labelKey: 'storage.import.work_cancelled',
         });
       });
+      found.push(...sealTriggers(conn, has, { source: options.source, now }));
       const disabled = found.slice(0, REPORT_MAX_ITEMS);
       const report: ImportReport = {
         source: options.source,

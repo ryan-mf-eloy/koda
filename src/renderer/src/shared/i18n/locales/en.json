@@ -286,6 +286,8 @@
       "job_removed": "Queued background job removed.",
       "table_emptied": "Data not carried over from the archive.",
       "file_skipped": "File skipped: its path points outside the agents folder.",
+      "automation_paused": "Automation or routine paused. Review it before you turn it on.",
+      "subscription_removed": "Webhook of a connected app removed. It belonged to the other computer.",
       "work_cancelled": "Pending work from the previous database was cancelled.",
       "covered_reset": "A permission from the archive was reset to its default."
     },
@@ -324,7 +326,6 @@
       "tool": "Used {{tool}}",
       "task_moved": "Moved {{key}} to {{status}}",
       "routine_ran": "Ran the routine {{routine}}: {{outcome}}",
-      "routine_written": "Wrote the routine {{routine}}",
       "remembered": "Remembered “{{title}}”"
     },
     "import": {
