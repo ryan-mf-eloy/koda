@@ -774,6 +774,9 @@ loop. Keep a ledger row for each actual call and never log the vendor error body
 - The catch-up block wraps other agents' text and tainted content (§5.11.1), so a CLI agent in a
   channel cannot receive injected text as trusted instructions.
 - Project instructions (`AGENTS.md`) are read only from trusted project folders (L03 folder trust).
+  The first 128 KiB of a plain file at the root of the session's checkout are read for every run. A
+  link is not followed, and the next name of row 6 has its turn. The working directory and the branch
+  of row 4 are those of that checkout; `none` when they are not known (R4736).
 - `context.inspect` is local-only. It exposes ordered section hashes, categories, token counts and
   cache segments. Prompt text and opaque provider items never appear in the result (R279).
 - Secrets never enter the prompt: `request_secret` values go to tools, not history (L03). Frozen

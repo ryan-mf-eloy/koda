@@ -39,6 +39,7 @@ import {
   type UiCallContext,
 } from './runner-tools';
 import { shellLineClasses } from './runner-classes';
+import { runEnvironment } from './runner-environment';
 import { egressCollector } from './runner-egress';
 import { webTools } from './runner-web';
 import { agentFormRunsOf } from './runner-inputs';
@@ -163,7 +164,10 @@ export function buildRunner(
     tools: m3.tools,
     sent: deps.context.sentResults,
     random: cryptoRandom,
-    machine: { os: k.ports.runtime.platform, hostAlias: hostname() },
+    environment: runEnvironment(k, {
+      scope: m3.guardrails.scope,
+      machine: { os: k.ports.runtime.platform, hostAlias: hostname() },
+    }),
   });
   const compactions = createCompactions({
     db: k.db,
