@@ -72,16 +72,19 @@ export function createProfiles(deps: ProfilesDeps): Profiles {
   const feed = (tx: WriteTx, id: string, op: 'upsert' | 'delete') =>
     deps.feed.append(tx, [{ topic: 'computer', entityId: id, op }]);
 
+  const record = (tx: WriteTx, id: string, change: Change, by: Principal) =>
+    deps.events.append(tx, {
+      name: 'browser.profile_changed',
+      principal: by,
+      payload: { profileId: id, change },
+      entityKind: 'browser_profile',
+      entityId: id,
+    });
+
   function write(id: string, change: Change, by: Principal, apply: (tx: WriteTx) => void) {
     return deps.db.write((tx) => {
       apply(tx);
-      deps.events.append(tx, {
-        name: 'browser.profile_changed',
-        principal: by,
-        payload: { profileId: id, change },
-        entityKind: 'browser_profile',
-        entityId: id,
-      });
+      record(tx, id, change, by);
       return feed(tx, id, change === 'deleted' ? 'delete' : 'upsert');
     });
   }
@@ -89,12 +92,11 @@ export function createProfiles(deps: ProfilesDeps): Profiles {
     const other = rows.byName(key);
     if (other && other.id !== except) throw new KodaError('browser.profile_name_taken');
   };
+  const insert = (tx: WriteTx, id: string, row: Pick<ProfileRow, 'kind'> & Partial<ProfileRow>) =>
+    rows.insert(tx, { engine: deps.engine(), created_at: deps.clock.now(), ...row, id });
   const add = (row: Pick<ProfileRow, 'kind'> & Partial<ProfileRow>, by: Principal) => {
     const id = deps.ids.next('bpr');
-    const changeSeq = write(id, 'created', by, (tx) =>
-      rows.insert(tx, { engine: deps.engine(), created_at: deps.clock.now(), ...row, id }),
-    );
-    return { id, changeSeq };
+    return { id, changeSeq: write(id, 'created', by, (tx) => insert(tx, id, row)) };
   };
   const result = (id: string, changeSeq: number) => ({ value: view(found(id)), changeSeq });
 
@@ -105,7 +107,13 @@ export function createProfiles(deps: ProfilesDeps): Profiles {
 
   return {
     ensureShared() {
-      if (!rows.shared()) add({ kind: 'shared' }, 'system');
+      if (rows.shared()) return;
+      const id = deps.ids.next('bpr');
+      // At boot nobody listens yet, so the feed of changes starts without it.
+      deps.db.write((tx) => {
+        insert(tx, id, { kind: 'shared' });
+        record(tx, id, 'created', 'system');
+      });
     },
     list: () => rows.list().map(view),
     exists: (id) => rows.get(id) !== undefined,
