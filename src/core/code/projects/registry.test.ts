@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { migratedTestDb, seedToolRun } from '../../db/testing';
 import { KodaError } from '../../kernel';
+import { createSyncStatus } from '../../status';
 import { fixture, caller, setup } from './fixture';
 import { catalog } from './catalog';
 import { registry } from './registry';
@@ -212,4 +213,47 @@ describe.each(['sha1', 'sha256'] as const)('%s recovery', (format) => {
     t.db.write(({ conn }) => conn.prepare('update worktrees set path=? where id=?').run(other, id));
     expect(() => store.resolve(id)).toThrow('code.path_denied');
   });
+});
+
+it('R4667: removing a project ends its forge sync job, so the bar has nothing left to sync', async ({
+  onTestFinished,
+}) => {
+  const { t, api, repoId, deps } = await setup(migratedTestDb(), 'sha1', onTestFinished);
+  // The last poll could not reach the forge.
+  const fail = () =>
+    t.db.write(({ conn }) =>
+      conn
+        .prepare(
+          `insert into sync_jobs (id, kind, target_id, state, last_started_at, last_error, network_error)
+           values (?, 'forge', ?, 'failing', ?, 'net.unreachable', 1)`,
+        )
+        .run('forge:' + repoId, repoId, t.clock.now()),
+    );
+  fail();
+  const sync = createSyncStatus({ db: t.db, clock: t.clock, owners: [] });
+  sync.setOnline(true);
+
+  expect(sync.view().sync).toBe('offline');
+  const changed: unknown[] = [];
+  deps.domainBus.on('sync_job.changed', (event) => changed.push(event));
+  await api.removeProject({ repoId }, caller);
+
+  expect(changed).toEqual([{ id: 'forge:' + repoId }]);
+  expect(t.db.conn.prepare("select id from sync_jobs where kind = 'forge'").all()).toEqual([]);
+  expect(sync.view()).toMatchObject({ sync: 'none', syncDetail: { jobs: [] } });
+});
+
+it('R4667: a project that no longer points at a forge has no sync job either', async ({
+  onTestFinished,
+}) => {
+  const { t, api, repoId, git } = await setup(migratedTestDb(), 'sha1', onTestFinished);
+  t.db.conn
+    .prepare("insert into sync_jobs (id, kind, target_id, state) values (?, 'forge', ?, 'idle')")
+    .run('forge:' + repoId, repoId);
+  await git('remote', 'add', 'disk', '/srv/demo.git');
+  await api.updateProject({ repoId, remoteName: 'origin' }, caller);
+  const jobs = () => t.db.conn.prepare('select id from sync_jobs').all();
+  expect(jobs()).toHaveLength(1);
+  await api.updateProject({ repoId, remoteName: 'disk' }, caller);
+  expect(jobs()).toEqual([]);
 });
