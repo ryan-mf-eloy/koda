@@ -21,7 +21,7 @@ const MISSING: Record<string, (path: string, since: string) => boolean> = {
     (since === '0.8' && !M7_ON_MOCK.has(path.split('.')[0] ?? '')),
   real: (path, since) => (since === '0.11' && !LINKS.test(path)) || DESKTOP.test(path),
 };
-const SERVED: Record<string, number> = { mock: 507, real: 574 };
+const SERVED: Record<string, number> = { mock: 507, real: 575 };
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const expected = Object.entries(meta)
