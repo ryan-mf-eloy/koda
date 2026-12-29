@@ -152,6 +152,7 @@ export const PROCEDURES: RuntimeTable = {
   'secrets.list': { ...q, topics: fixed('vault') },
   'secrets.set': { ...secret, entity: one('vault', 'secrets') },
   'secrets.delete': vaultCmd,
+  'secrets.setAllowOnHosts': vaultCmd,
   'secrets.reveal': secret,
   'secrets.copy': secret,
   'secrets.createForm': c,

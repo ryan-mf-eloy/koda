@@ -1018,7 +1018,9 @@ subscriptions and existing ones fall back to polling (§4.5 `failing`). `koda`, 
 timestamp in a derived id means two legitimate identical payloads sent at different times are both
 accepted, while a replay of one request is caught by the window or the id (work#29). Body limit
 256 KiB (1 KiB–1 MiB). The `whatsapp` preset accepts 3 MiB, because one vendor batch can have that
-size and this source has no poll path to recover a refused one (R4138). Headers limit 16 KiB, request timeout 10 s, 64 concurrent connections.
+size and this source has no poll path to recover a refused one (R4138). The relay of L24 §5.8.1
+carries at most 1 MiB and answers 413 to a larger one, so this source needs a tunnel, and the row of
+the relay in Settings says so (R4467). Headers limit 16 KiB, request timeout 10 s, 64 concurrent connections.
 Responses carry no Koda version or detail.
 
 ### 5.6 Filters

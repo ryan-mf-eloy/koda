@@ -215,6 +215,44 @@ describe('what a host is told (L24b §5.10, §5.15)', () => {
   });
 });
 
+describe('the room of a host (L24b §5.18.1)', () => {
+  const device = {
+    deviceId: id('dev'),
+    publicKey: 'A'.repeat(43),
+    name: 'Phone',
+    scopes: ['read', 'approve'],
+    expiresAt: 1,
+  };
+  const set = (patch: object) =>
+    accepts(hostlinkContract.deviceRoom.set, {
+      enabled: true,
+      rev: 1,
+      relayUrl: 'https://relay.example.org',
+      devices: [device],
+      ...patch,
+    });
+
+  it('takes a list of devices with the two scopes and an end', () => {
+    expect(set({})).toBe(true);
+    for (const scope of ['chat', 'manage', 'observe'])
+      expect(set({ devices: [{ ...device, scopes: ['read', scope] }] }), scope).toBe(false);
+    expect(set({ devices: [{ ...device, expiresAt: null }] })).toBe(false);
+    expect(set({ relayUrl: 'http://relay.example.org' })).toBe(false);
+    expect(set({ relayUrl: null })).toBe(false);
+  });
+
+  it('leaves nothing behind when it is off', () => {
+    expect(set({ enabled: false })).toBe(false);
+    expect(set({ enabled: false, relayUrl: null, devices: [] })).toBe(true);
+  });
+
+  it('gives a host the hash of a code and never the code', () => {
+    const open = { pairingId: id('pai'), tokenHash: 'B'.repeat(43), expiresAt: 1 };
+    expect(accepts(hostlinkContract.deviceRoom.openPairing, open)).toBe(true);
+    expect(accepts(hostlinkContract.deviceRoom.openPairing, { ...open, token: 'x' })).toBe(false);
+  });
+});
+
 describe('what a host may ask and answer', () => {
   it('a call to the desktop names its run, its root and its own id', () => {
     const call = {

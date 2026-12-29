@@ -507,6 +507,10 @@ each is pruned only when the other side has confirmed it will not repeat.
 | `hostlink.computer.input`          | d→h  | command | `{ sessionId, inputId, event }` → `{ ok }` — a click, scroll or key from the desktop's take-over card, dispatched by CDP on the host; input events are never stored, logged or mirrored on either side                                                                                                                                                                                                                                   | by `inputId`                                                                                                                                                                                  | `host.offline`                                                                                                                                                                                                                                                                                                         |
 | `hostlink.vault.delete`            | d→h  | command | `{ refs }` → `{ ok }`                                                                                                                                                                                                                                                                                                                                                                                                                    | deleting an absent ref is `ok`                                                                                                                                                                | owed: `host_vault_index.state = 'delete_owed'`                                                                                                                                                                                                                                                                         |
 | `hostlink.vault.list`              | d→h  | query   | `{}` → `{ ref, kind, scope, expiresAt, updatedAt }[]` (never a value)                                                                                                                                                                                                                                                                                                                                                                    | read                                                                                                                                                                                          | —                                                                                                                                                                                                                                                                                                                      |
+| `hostlink.deviceRoom.set`          | d→h  | command | `{ enabled, rev, relayUrl \| null, devices: { deviceId, publicKey, name, scopes, expiresAt }[] ≤ 50 }` → `{ rev, roomId, publicKey, attached }`. The whole list each time (§5.18.1). Owed                                                                                                                                                                                                                                                |
+| `hostlink.deviceRoom.openPairing`  | d→h  | command | `{ pairingId, tokenHash, expiresAt }` → `{ ok }`                                                                                                                                                                                                                                                                                                                                                                                         |
+| `hostlink.deviceRoom.pairing`      | d→h  | query   | `{ pairingId, seen?, waitMs ≤ 20 000 }` → `{ state: 'open' \| 'expired' }` or `{ state: 'claimed', publicKey, name, platform, sas }`                                                                                                                                                                                                                                                                                                     |
+| `hostlink.deviceRoom.closePairing` | d→h  | command | `{ pairingId, approved }` → `{ ok }`                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `hostlink.automations.reconcile`   | d→h  | command | `{ desired: InstallDesiredV1[], now }` → `{ observed: InstallObservedV1[], needsTemplate: installId[] }` — the complete desired state of this namespace's installs, both directions in one call (§5.33.4, R78)                                                                                                                                                                                                                           | by `(installId, generation)`: a generation not above the stored one changes nothing                                                                                                           | owed: any row with `generation_acked` below `generation` or `uninstall_owed = 1` (§5.28 step 3)                                                                                                                                                                                                                        |
 | `hostlink.automations.putTemplate` | d→h  | command | `{ installId, rev, spec: AutomationSpecV1, template: RunBundleV1 (without `run`/`session`), delegateTemplates }` → `{ ok }`; blobs pushed first; ≤ 4 MiB (§5.33.4)                                                                                                                                                                                                                                                                       | by `(installId, rev)`; an older `rev` → `host.install_stale`; a tombstoned id → `host.install_tombstoned`                                                                                     | sent within step 3 for every `needsTemplate` id                                                                                                                                                                                                                                                                        |
 | `hostlink.automations.runNow`      | d→h  | command | `{ installId, controlId, kind: 'run_now' \| 'test' }` → `{ ok, arnId }` — `automations.runNow`/`test` of an installed automation (L18)                                                                                                                                                                                                                                                                                                   | by `controlId` (`link_dedupe`)                                                                                                                                                                | `host.offline`: never run on the desktop instead                                                                                                                                                                                                                                                                       |
@@ -1636,8 +1640,8 @@ the root's whole tree so far)` (in that budget's basis) as committed spend in it
 
 ### 5.18 Approvals proxying (phase 2)
 
-- The host Core's L09 creates approvals for host runs as usual; on the host nobody but the linked
-  desktop can answer them.
+- The host Core's L09 creates approvals for host runs as usual. On the host nobody but the linked
+  desktop can answer them, except a device that the user let in with §5.18.1.
 - **Accepting a copy (edge3#5, R50 f).** The desktop creates its copy from the watch stream only if
   the approval's `run_id` is any `host_runs` row of this host (root, worker, autonomous or
   sub), and its `apr_` id is unused locally or already that host's copy (§5.27). It takes
@@ -1651,6 +1655,37 @@ the root's whole tree so far)` (in that budget's basis) as committed spend in it
   desktop or in any later bundle. A host can therefore never create or widen a desktop rule. The
   card says "for this run on mac-mini".
 - Expiry follows L09 and is decided by the host's clock; the desktop shows the host's `expires_at`.
+
+#### 5.18.1 A device that answers a host (R4482, ADR 0194)
+
+A run of an autonomous host (§5.33) may wait for an answer while this computer is off. With "Let my
+devices answer this computer" on, the host Core joins the relay of `remote.relay.url` with a room of
+its own. The switch is local, off by default, needs `autonomy = 'on'` and shows
+`hosts.autonomy.device_path_risk` first. It ends with autonomy.
+
+- **Keys.** The host makes the room key and the static Noise key itself and seals both in its vault
+  (§5.33.3). The desktop learns the room id and the public key. The dialog prints the `--room`
+  option for the relay, which serves only the rooms it was started with (L24 §5.8).
+- **Pairing** starts and is approved at the desktop while it is linked:
+  `remote.pairing.start { hostId }` makes the token here and sends its hash with
+  `hostlink.deviceRoom.openPairing`. The device claims it in the room of the host, both screens show
+  the digits of that handshake, and approving adds the device to the list. A device paired with this
+  computer is not paired with a host.
+- **The list.** `hostlink.deviceRoom.set` carries every device of the host and a `rev` that only
+  grows. The host refuses a lower `rev`, closes each device that is missing and forgets its key. A
+  revocation goes out at once while linked and is owed otherwise, before anything else of §5.28
+  step 2.
+- **What it may do.** Scopes `read` and `approve`, and no other. `read` covers the runs of that host
+  and their open approvals. `approve` answers a kind with `answerableBy: 'any'`, computed by the
+  host from the kind (L09 §5.8). An "Always allow" counts for that run (§5.18). The device may engage
+  the kill switch of the host and cannot release it. Every other procedure answers
+  `rpc.local_only`, and nothing of this computer is reachable there.
+- **An end.** A device of a host lives at most as long as the lease of its installs (§5.33.8), and
+  30 days when the lease has no end. It is renewed at the desktop while linked. The host refuses an
+  expired one by its own clock.
+- **Afterwards.** The answer is an event of the host with the device as principal. The desktop
+  mirrors it with the approval (§4.7), and an answer given here at the same time loses if the host
+  had one first.
 
 ### 5.19 Home services (phase 2)
 
@@ -2102,7 +2137,8 @@ that took effect.
    differs from the desktop's state; for an autonomous host (`autonomy = 'on'`)
    `hostlink.autonomy.set { enabled: true }` with the current L09 policy snapshot (`policy`, L09
    §5.20) and `orphanAfterMs` — before anything that could start a run, so installed automations
-   never fire again under an older rule set (an owed `enabled: false` waits for step 3); owed stops:
+   never fire again under an older rule set (an owed `enabled: false` waits for step 3);
+   `hostlink.deviceRoom.set` when its `rev` was not acknowledged (§5.18.1), before the policy; owed stops:
    `runs.control(stop)` for every `tombstoned` row (all have a stop owed, §4.6) and every `accepted`
    row with `pending_control = 'stop'`.
 3. **Reconcile installs (R78).** Owed `hostlink.vault.delete` (except after autonomy was turned
@@ -3016,17 +3052,16 @@ Phase-2 criteria run against a real `koda-core` tarball installed in that contai
     `windows`; `SshWorkspace.exec(['cmd-arg-echo.exe', "a\" & calc & \"", '%PATH%'])` prints both
     arguments verbatim; a batch file receives `a & b` and `!x!` as literal arguments; the exec
     request is byte-identical across commands (spy); the L08 `Workspace` contract suite passes
-    against the Windows driver. `windows-ci`
+    against the Windows driver. `[windows-ci]`
 51. Windows durable commands: dropping the link during `ping -n 30 127.0.0.1` and reconnecting
     after 5 s finds it running under the supervisor (same creation time) and kills its Job Object
     before the call is settled (`cancelled`/`terminated`, R52); a child process the command spawned
-    is gone too; a terminal started with `koda-winsup pty` re-attaches with its scrollback.
-    `windows-ci`
+    is gone too; a terminal started with `koda-winsup pty` re-attaches with its scrollback. `[windows-ci]`
 52. Windows remote-core: the `win32-x64` bundle installs, verifies, starts detached, survives the
     SSH session ending, and links through `core.sock` or `core.port` after the mutual challenge; a
     client without `K` is closed after the challenge; a fake listener bound to a stale `core.port`
     port (the Core stopped) is never connected to (pid/creation-time check) and, when forced, learns
-    only a nonce and receives no `hostlink.*` frame. `windows-ci` (M10 phase 2)
+    only a nonce and receives no `hostlink.*` frame (M10 phase 2). `[windows-ci]`
 53. CLIs on a remote-core host (R59): the fixture CLI signed in on the host runs a host run through
     the host Core's bridge; its approvals are proxied to the desktop (§5.18); no CLI login file of
     the host is read by Koda (file-access spy in the host Core).
@@ -3199,7 +3234,7 @@ task boot services, real vendor CLI sign-in in a host terminal.
     suite passes against tier 2 with those capabilities. While a tier-2 detached command that
     received a canary secret runs, the canary is in no scheduled-task definition (task XML), no
     process command line and no file under `%USERPROFILE%\.koda\` (the AC 9 check), and the
-    one-shot pipe accepts one connection only. `windows-ci`
+    one-shot pipe accepts one connection only. `[windows-ci]`
 82. Vault repair (core4#15): a host database restored from an older copy whose entries fail
     authentication under both key files reports `host_key_mismatch`; at the next link the desktop
     re-pushes its refs without user action, OAuth grants made for the host show `needs_reauthorize`,

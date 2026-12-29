@@ -1797,7 +1797,8 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     is pushed again with no user action, while a host OAuth grant becomes `needs_reauthorize`.
 41. Host vault fill (R79, edge4#5): a fake host's `home.vault.requestFill` for an entry without
     "Allow on hosts" fails `computer.secret_not_on_host`; with it, a `frameOrigin` outside
-    `allowed_origins` fails `secret.origin_mismatch` without an approval; a matching one creates an
+    `allowed_origins` fails `browser.credential_origin_mismatch` without an approval, and the audit
+    event names `secret.origin_mismatch` (R4483); a matching one creates an
     approval on the desktop and, on Allow, one `hostlink.runs.credentials` message with one field;
     a TOTP field sends a 6-digit code and the seed canary never appears in any link message; a
     mirrored snapshot of the filled page holds `[filled:password]`.

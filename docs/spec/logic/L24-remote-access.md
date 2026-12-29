@@ -531,7 +531,8 @@ For a user without a tunnel, the relay can receive vendor webhooks for L18 (sett
   (distinct from device stream frames, so a delivery can never be read as an RPC frame):
   `{ ingressId, method, path, headers, bodyChunk, last }`. Headers are an allow-list (`content-type`,
   `user-agent`, and the signature, timestamp and delivery-id headers of L18's schemes, together
-  ≤ 16 KiB); the body is ≤ 1 MiB (else `413`), split into frames of ≤ 65 535 bytes. The Core hands
+  ≤ 16 KiB); the body is ≤ 1 MiB (else `413`; a larger WhatsApp batch needs a tunnel, R4467), split
+  into frames of ≤ 65 535 bytes. The Core hands
   the reassembled request to L18's listener in process, which runs every check of L18 §4.3
   (`reachability: 'relay'`) and answers a status; the relay returns that status, with no body, to
   the vendor within 10 s, else `504`.

@@ -8,6 +8,7 @@ import { ComputerSessionIdSchema } from '../entities/computer';
 import { PrincipalSchema } from '../schemas/principal';
 import { streamFrame } from '../rpc/feed';
 import { hostAutonomy } from './hostlink-autonomy';
+import { hostDevices } from './hostlink-devices';
 import { hostRuns } from './hostlink-runs';
 import {
   BlobIdSchema,
@@ -33,6 +34,7 @@ const none = z.strictObject({});
 export const hostlinkContract = {
   ...hostRuns,
   ...hostAutonomy,
+  ...hostDevices,
   hello: oc
     .input(
       z.strictObject({
