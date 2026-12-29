@@ -350,7 +350,8 @@ describe(
         expect(JSON.stringify(third.slice(0, 2))).toBe(JSON.stringify(second));
         expect(textOf(third[2])).toBe('After the choice.');
         expect(JSON.stringify(third)).not.toContain('pending.approval.');
-        expect(modelEnds(runId)).toEqual([2, 3, 4]);
+        // A step ends after its row and its card (L08 §9.1). `fixture_write` has both.
+        expect(modelEnds(runId)).toEqual(tool === 'fixture_write' ? [3, 5, 6] : [2, 4, 5]);
       },
     );
   },
@@ -403,7 +404,8 @@ describe('L07 §5.1: history after cutting a later model step', { timeout: 45_00
       expect(JSON.stringify(last.slice(0, 4))).toBe(JSON.stringify(before));
       expect(textOf(last[4])).toBe('Partial text.');
       expect(JSON.stringify(last)).not.toContain('Never sent.');
-      expect(modelEnds(runId).slice(0, 3)).toEqual([1, 2, 3]);
+      // The text and the row of the first two steps, and the text that was cut.
+      expect(modelEnds(runId).slice(0, 3)).toEqual([2, 4, 5]);
     },
   );
 });
