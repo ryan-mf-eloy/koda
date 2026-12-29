@@ -213,7 +213,8 @@ export async function submit(
         path + (c.gl ? '/notes' : '/comments'),
         c.gl ? { body: text } : { content: { raw: text } },
         () => ownNotes(c, n, (r) => !r.path && r.body === text),
-        comment,
+        // The final read of the pull shows the body. Its answer decides nothing.
+        () => undefined,
       );
     }
     if (i.action !== 'comment') {

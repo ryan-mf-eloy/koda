@@ -9,13 +9,13 @@ type Found = Pick<ReviewCommentView, 'at' | 'body'>;
  * Publishes a text once (L20 §5.8, R4070). When the answer of an earlier identical request was
  * lost, looks for its text among the account's own entries since then instead of sending it again.
  */
-export async function postOnce<T extends Found>(
+export async function postOnce<T extends Found, R = T>(
   c: Client,
   path: string,
   body: unknown,
   own: () => Promise<readonly T[]>,
-  publish: (response: Row) => T,
-): Promise<T> {
+  publish: (response: Row) => R,
+): Promise<T | R> {
   let found: T | undefined;
   const repeated = await c.receipts.settle(
     { path, method: 'POST', body },
