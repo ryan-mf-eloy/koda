@@ -126,7 +126,8 @@ match ranges, like every other snippet (§3).
 Indexes: `(read_at, at DESC)`, `(kind, read_at)`, partial UNIQUE `(coalesce_key)` where
 `read_at IS NULL AND snoozed_until IS NULL`, `(approval_id)`, `(needs_you_key)`. Retention: read
 items 30 days after they were read, unread 90 days, at most 5,000 rows (oldest read first); an item
-whose `needs_you_key` is still pending, or that is still snoozed, is never pruned. The daily
+whose `needs_you_key` is still pending, or that is still snoozed, is never pruned (R4742). A key
+without a row (§4.1) is pending while its item is unread. The daily
 `storage.retention` job (L02 §5.7) applies it.
 
 ### 2.3 `notification_log`
