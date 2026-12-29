@@ -1087,6 +1087,8 @@ and the pin could not be applied (L11 §5.2).
    - `limit`, `budget`: Retry queues the run and raises the same approval again before the turn
      starts.
    - `egress`: Retry queues the run; the next blocked connection raises a fresh `egress` approval.
+   - `tool` without a `step_id` (the start of a desktop session, L23 §5.5): Retry queues the run and
+     raises nothing. The code that asked is gone, and the next call asks again (R4536).
    - `outcome_unknown` (any runtime): Retry is an approval action, not a run transition — it raises
      a new pending approval for the call whatever the run's state (`held`, `paused`, `interrupted`)
      and the run stays where it is; resolving the last unknown call is L06 row 19b. No grant
@@ -1120,6 +1122,10 @@ may apply its action. Replaying an answer cannot repeat the memory write, pin or
   rule with `status = 'pending_confirmation'`: the single action proceeds at once, the rule is not
   evaluated until `local-desktop` confirms it (`guardrails.confirmRule`), and the desktop shows it
   as a pending rule. `ruleEdit` is local-only.
+- The kind decides `answerable_by` (§5.8.1). A caller may narrow it to `local-desktop` for one
+  approval, as the start of a desktop session does (L23 §5.5), and never widen it. A retry keeps it.
+  A caller whose question has no `step_id` can take it back; the state is `cancelled` with
+  `superseded`, and no other question of the run changes (R4536).
 - `answerable_by = 'local-desktop'`: only `local-desktop`; any other principal gets
   `approval.forbidden_principal` and sees the card read-only ("Answer on your computer").
   Exception for `remote_call` (R30): the device that made the call may answer when it has the

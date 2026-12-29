@@ -36,6 +36,11 @@ export interface ApprovalRequest extends RaiseApprovalInput {
   runAgain?: boolean;
   /** Review of a confined command's output. No tool or run is waiting for the answer. */
   postCommand?: true;
+  /**
+   * Only the person at this computer may answer, whatever the kind allows (L23 §5.5). It can only
+   * narrow: left out, the kind decides.
+   */
+  answerableBy?: 'local-desktop';
   /** Private subject of the approval (L09 §2.2), preserved on retry. */
   subjectRef?: string | null;
 }
