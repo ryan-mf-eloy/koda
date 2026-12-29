@@ -31,7 +31,7 @@ export function driverRig(overrides: Partial<DriverDeps> = {}, at?: DriverPoint)
   let id = 0;
   const waiting = new Map<number, (reply: DriverReply) => void>();
   const driver = createDriver({
-    open: async () => fake.device,
+    open: async () => ({ device: fake.device }),
     now: () => now,
     platform: 'linux',
     wait: async () => undefined,

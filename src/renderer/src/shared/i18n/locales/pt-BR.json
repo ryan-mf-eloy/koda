@@ -757,6 +757,8 @@
       "controlling": "{{agent}} controla este computador",
       "stop": "Parar",
       "stop_hint": "ou pressione {{keys}}",
+      "uinput_title": "Permitir que o Koda controle este computador sem a janela de permissão do ambiente gráfico?",
+      "uinput_warning": "O Koda cria um mouse e um teclado virtuais. O que eles enviam chega a todas as janelas, inclusive pedidos de senha e a tela de bloqueio. O Koda precisa de acesso a /dev/uinput e não altera suas permissões.",
       "approval_title": "{{agent}} pergunta antes de continuar",
       "approval_failed": "Sua resposta não chegou. Clique de novo."
     },

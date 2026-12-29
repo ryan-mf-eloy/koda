@@ -757,6 +757,8 @@
       "controlling": "{{agent}} controls this computer",
       "stop": "Stop",
       "stop_hint": "or press {{keys}}",
+      "uinput_title": "Let Koda control this computer without the desktop’s permission dialog?",
+      "uinput_warning": "Koda creates a virtual mouse and keyboard. Their input reaches every window, including password prompts and the lock screen. Koda needs access to /dev/uinput and does not change your permissions.",
       "approval_title": "{{agent}} asks before it goes on",
       "approval_failed": "Your answer did not arrive. Click again."
     },

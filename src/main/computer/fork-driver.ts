@@ -5,7 +5,11 @@ import type { DriverEvents, DriverProcess } from './drivers';
 
 /** Starts `src/driver/entry.ts` (ADR 0192). What it prints goes nowhere: it could hold text. */
 export function forkDriver(events: DriverEvents): DriverProcess<MessagePortMain> {
-  const extra = process.platform === 'linux' ? ['XAUTHORITY'] : [];
+  // The last two lead to the portal of a Wayland session (L23 §5.4).
+  const extra =
+    process.platform === 'linux'
+      ? ['XAUTHORITY', 'DBUS_SESSION_BUS_ADDRESS', 'XDG_SESSION_TYPE']
+      : [];
   const env = selectBaseEnvironment(process.env, process.platform, extra);
   for (const name of Object.keys(env)) if (/proxy$/i.test(name)) delete env[name];
   const child = utilityProcess.fork(join(import.meta.dirname, 'computer-driver.js'), [], {
