@@ -3,7 +3,7 @@
 Six readers examined `2e9e6f47` against the M5 baseline `60df5345` and against `8034eb3c`, the target
 of [round one](adversarial-m6-round1.md). The first attempt at this round ran on another computer and
 its notes were lost, so all six areas were read again from the repository. The readers reported
-**34 distinct findings**: no blocker, 20 major and 14 minor. Another nine defects appeared while the
+**34 distinct findings**: no blocker, 20 major and 14 minor. Another ten defects appeared while the
 corrections were being reviewed and tested.
 
 | Review area                             | Blocker | Major | Minor |
@@ -15,7 +15,7 @@ corrections were being reviewed and tested.
 | Terminals and the desktop host          |       0 |     2 |     4 |
 | Renderer state                          |       0 |     4 |     4 |
 | Reported by the readers                 |       0 |    20 |    14 |
-| Found while correcting                  |       0 |     5 |     4 |
+| Found while correcting                  |       0 |     6 |     4 |
 
 "Red" means that a test failed on the target for the stated reason before the correction. "Read" means
 that the defect was established by reading the code. The numbers refer to the
@@ -45,15 +45,15 @@ corrections of round one: 2U3, 2R1, 2R3, 2R5 and 2R6.
 
 ## GitHub, GitLab and PostgreSQL
 
-| ID          | Failure before correction                                                                                | Evidence                     | Correction and case                                                                      |
-| ----------- | -------------------------------------------------------------------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------- |
-| 2F1 · major | A write that ended without a clear refusal, such as a merge while offline, could never be sent again.    | Red                          | `cf9d9980` · R4070 · [`receipts.test.ts`](../../src/core/forge/receipts.test.ts)         |
-| 2F2 · major | Pull, issue and pipeline lists failed in a repository with more than 3,000 entries.                      | Red                          | `d9ad6404` · R4071 · [`lists.test.ts`](../../src/core/forge/lists.test.ts)               |
-| 2F3 · major | PostgreSQL results came four rows for each round trip and were always read to the end.                   | Red (round trips)            | `33a21031` · R4072 · [`peer.test.ts`](../../src/core/provider-net/postgres/peer.test.ts) |
-| 2F4 · major | The second page of a GitLab list was refused as another host when its link repeated declared parameters. | Red against the assumed link | `9d5a0d68` · R4075 · [`pages.test.ts`](../../src/core/forge/pages.test.ts)               |
-| 2F5 · major | "Re-run all" on GitLab retried some jobs and then reported a missing scope.                              | Red against the assumed 403  | `9c73bc7f` · R4073, R4074 · [`retries.test.ts`](../../src/core/forge/retries.test.ts)    |
-| 2F6 · minor | A commit that a server with translated messages rejected was reported as an unknown outcome.             | Red                          | `a55784f4` · R4076 · [`peer.test.ts`](../../src/core/provider-net/postgres/peer.test.ts) |
-| 2F7 · minor | "Fix" on a failed status or on the check of another app always failed.                                   | Red                          | `e0e60aee` · R4077 · [`check-logs.test.ts`](../../src/core/forge/check-logs.test.ts)     |
+| ID          | Failure before correction                                                                                | Evidence                     | Correction and case                                                                          |
+| ----------- | -------------------------------------------------------------------------------------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------- |
+| 2F1 · major | A write that ended without a clear refusal, such as a merge while offline, could never be sent again.    | Red                          | `cf9d9980`, `3e360354` · R4070 · [`receipts.test.ts`](../../src/core/forge/receipts.test.ts) |
+| 2F2 · major | Pull, issue and pipeline lists failed in a repository with more than 3,000 entries.                      | Red                          | `d9ad6404` · R4071 · [`lists.test.ts`](../../src/core/forge/lists.test.ts)                   |
+| 2F3 · major | PostgreSQL results came four rows for each round trip and were always read to the end.                   | Red (round trips)            | `33a21031` · R4072 · [`peer.test.ts`](../../src/core/provider-net/postgres/peer.test.ts)     |
+| 2F4 · major | The second page of a GitLab list was refused as another host when its link repeated declared parameters. | Red against the assumed link | `9d5a0d68` · R4075 · [`pages.test.ts`](../../src/core/forge/pages.test.ts)                   |
+| 2F5 · major | "Re-run all" on GitLab retried some jobs and then reported a missing scope.                              | Red against the assumed 403  | `9c73bc7f` · R4073, R4074 · [`retries.test.ts`](../../src/core/forge/retries.test.ts)        |
+| 2F6 · minor | A commit that a server with translated messages rejected was reported as an unknown outcome.             | Red                          | `a55784f4` · R4076 · [`peer.test.ts`](../../src/core/provider-net/postgres/peer.test.ts)     |
+| 2F7 · minor | "Fix" on a failed status or on the check of another app always failed.                                   | Red                          | `e0e60aee` · R4077 · [`check-logs.test.ts`](../../src/core/forge/check-logs.test.ts)         |
 
 ## Contract and project events
 
@@ -88,17 +88,18 @@ corrections of round one: 2U3, 2R1, 2R3, 2R5 and 2R6.
 
 ## Found while correcting
 
-| ID          | Failure before correction                                                                                                     | Correction and case                                                                                               |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| 2X1 · major | After Git LFS wrote its format key, every following Git command asked for trust again.                                        | `9b11ec7c` · R4056 · [`lfs-content.test.ts`](../../src/core/code/git/lfs-content.test.ts)                         |
-| 2X2 · major | A file that Git cannot read stopped every run and reported that the folder was not a repository.                              | `3f4ec1a8` · R4058 · [`checkpoint-paths.test.ts`](../../src/core/code/projects/checkpoint-paths.test.ts)          |
-| 2X3 · major | An SSH clone, fetch or push had seven seconds in total. A longer one failed and blamed the key.                               | `2a1ab646` · R4086 · [`transfer.test.ts`](../../src/core/code/git/transfer.test.ts)                               |
-| 2X4 · major | Without a connection, or with a branch that was never pushed, SSH reported a key problem and no worktree could be created.    | `2a1ab646` · R4087 · [`failures.test.ts`](../../src/core/code/git/failures.test.ts)                               |
-| 2X5 · minor | A leftover lock file had no message of its own.                                                                               | `2a1ab646` · R4088 · [`failures.test.ts`](../../src/core/code/git/failures.test.ts)                               |
-| 2X6 · minor | The rewind dialog described only folders outside Git.                                                                         | `840bfcec` · R4059                                                                                                |
-| 2X7 · minor | Files outside a checkpoint were stored, but a restore did not name them.                                                      | `f33982ee` · R4068 · [`git.test.ts`](../../src/core/engine/checkpoints/git.test.ts)                               |
-| 2X8 · minor | Home showed the uncommitted files of a truncated list as an exact number.                                                     | `3f0cb7f9` · R4097 · [`GitSection.test.tsx`](../../src/renderer/src/features/home/components/GitSection.test.tsx) |
-| 2X9 · major | A checkpoint missed an edit of the same length made in the second of the last commit. The Ubuntu job of `f33982ee` showed it. | `43653630` · R4139 · [`checkpoint-paths.test.ts`](../../src/core/code/projects/checkpoint-paths.test.ts)          |
+| ID           | Failure before correction                                                                                                     | Correction and case                                                                                               |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| 2X1 · major  | After Git LFS wrote its format key, every following Git command asked for trust again.                                        | `9b11ec7c` · R4056 · [`lfs-content.test.ts`](../../src/core/code/git/lfs-content.test.ts)                         |
+| 2X2 · major  | A file that Git cannot read stopped every run and reported that the folder was not a repository.                              | `3f4ec1a8` · R4058 · [`checkpoint-paths.test.ts`](../../src/core/code/projects/checkpoint-paths.test.ts)          |
+| 2X3 · major  | An SSH clone, fetch or push had seven seconds in total. A longer one failed and blamed the key.                               | `2a1ab646` · R4086 · [`transfer.test.ts`](../../src/core/code/git/transfer.test.ts)                               |
+| 2X4 · major  | Without a connection, or with a branch that was never pushed, SSH reported a key problem and no worktree could be created.    | `2a1ab646` · R4087 · [`failures.test.ts`](../../src/core/code/git/failures.test.ts)                               |
+| 2X5 · minor  | A leftover lock file had no message of its own.                                                                               | `2a1ab646` · R4088 · [`failures.test.ts`](../../src/core/code/git/failures.test.ts)                               |
+| 2X6 · minor  | The rewind dialog described only folders outside Git.                                                                         | `840bfcec` · R4059                                                                                                |
+| 2X7 · minor  | Files outside a checkpoint were stored, but a restore did not name them.                                                      | `f33982ee` · R4068 · [`git.test.ts`](../../src/core/engine/checkpoints/git.test.ts)                               |
+| 2X8 · minor  | Home showed the uncommitted files of a truncated list as an exact number.                                                     | `3f0cb7f9` · R4097 · [`GitSection.test.tsx`](../../src/renderer/src/features/home/components/GitSection.test.tsx) |
+| 2X9 · major  | A checkpoint missed an edit of the same length made in the second of the last commit. The Ubuntu job of `f33982ee` showed it. | `43653630` · R4139 · [`checkpoint-paths.test.ts`](../../src/core/code/projects/checkpoint-paths.test.ts)          |
+| 2X10 · major | Bitbucket refused every pull request list, because Koda asked for 100 entries for each page and that endpoint allows 50.      | `b0dc19c4` · R4078 · [`pages.test.ts`](../../src/core/forge/pages.test.ts)                                        |
 
 Three corrections preceded the round. `398e17c8` (R4048) absorbs the asynchronous pipe error that
 stopped a Windows CI job. `2e9e6f47` (R4049) sends a bare GitHub number to the job endpoint, as the
@@ -128,6 +129,9 @@ regressions pass in the replay. R8 holds only while the pull page stays open.
   Windows rows depend on the CI job of the published revision.
 - 2F4 and 2F5 depend on the format that GitLab uses for page links and for refused retries. No real
   GitLab server confirmed it. The corrections also hold if the format differs.
+- The page size of 2X10 comes from two answers of Atlassian staff in the public forum, not from the
+  API reference.
+- A job log over 10 MiB is refused as too large. Its last lines are not shown.
 - The Codex code for an expired login (2U6) comes from its published types. Check it against the real
   CLI in the [manual checklist](../testing/manual-checklist.md).
 - Not read by anyone in this round: `src/core/runtimes/policy/` beyond a search, `src/preload/`, the
