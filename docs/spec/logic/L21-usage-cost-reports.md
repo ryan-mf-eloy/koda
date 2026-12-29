@@ -409,7 +409,9 @@ Components are never added.
   that would move into a frozen bucket stays where it is.
 - A DST fall-back hour maps both clock hours to one bucket; spring-forward has no bucket for the
   missing hour. Both are accepted and tested. The hourly series has one point for each distinct
-  bucket, so 24 hours that repeat one give 23 points (R4406).
+  bucket, so 24 hours that repeat one give 23 points (R4406). A clock that changes at a quarter to the
+  hour (Pacific/Chatham) also repeats two hours or cuts one to 15 minutes. Each of them is still one
+  point, dated at its first instant, and the points add up to the totals (R4674).
 - Ranges (now = clock time, `B(t)` = local bucket of t):
   - `24h`: buckets `B(now − 23 h) … B(now)` (24 hourly points).
   - `7d`, `30d`, `90d`: local days `today − (N−1) … today` (N daily points; today partial).
