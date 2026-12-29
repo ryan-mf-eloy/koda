@@ -43,9 +43,12 @@ const HostEnvSchema = z
   .array(
     z.union([
       z.strictObject({ key: EnvKey, value: z.string().max(32_768) }),
-      /** From the form of the same call, or one that this host already has. */
+      /** One that this host already has. */
       z.strictObject({ key: EnvKey, secretRef: SecretRefSchema }),
-      /** Keeps the secret that is stored under this name. The interface never has its reference. */
+      /**
+       * The field `env_<key>` of the form of the same call, else the secret that is stored under
+       * this name. The interface never has its reference.
+       */
       z.strictObject({ key: EnvKey, secret: z.literal(true) }),
     ]),
   )
@@ -63,8 +66,8 @@ const input = {
   auth: z.enum(views.HOST_AUTH_KINDS).optional(),
   keyPath: RemotePath.nullable().optional(),
   /**
-   * Fields `passphrase` or `password`, and one for each new secret of `env`, typed in a secure form
-   * with the target `host`. No value travels here (R14).
+   * Fields `passphrase` or `password`, and `env_<key>` for each new secret of `env`, typed in a
+   * secure form with the target `host`. No value travels here (R14).
    */
   secretFormId: SecureFormIdSchema.optional(),
   jumpHostId: HostIdSchema.nullable().optional(),

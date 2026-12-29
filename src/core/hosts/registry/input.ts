@@ -56,7 +56,7 @@ export function envOf(
   if (new Set(input.map(({ key }) => key)).size !== input.length) throw invalid('env');
   const kept = new Map(stored.map((one) => [one.key, 'secretRef' in one ? one : undefined]));
   // Another secret of the vault must not reach a host because somebody knows its name.
-  const own = new Set(Object.values(refs));
+  const own = new Set<string>();
   for (const one of kept.values()) if (one) own.add(one.secretRef);
   return input.map((entry) => {
     if ('value' in entry) return entry;
@@ -64,7 +64,8 @@ export function envOf(
       if (!own.has(entry.secretRef)) throw invalid('env');
       return entry;
     }
-    const one = kept.get(entry.key);
+    const given = refs[`env_${entry.key}`];
+    const one = given === undefined ? kept.get(entry.key) : { key: entry.key, secretRef: given };
     if (!one) throw invalid('env');
     return one;
   });

@@ -178,6 +178,38 @@ describe('hosts.test', () => {
 });
 
 describe('the registry of hosts', () => {
+  it('takes a new secret of the environment from the form, and replaces only that one', async () => {
+    const fake = await server();
+    await open();
+    const stored = () => {
+      const [row] = rig.rows.all();
+      return Object.fromEntries(
+        (row?.env ?? []).map((one) => [
+          one.key,
+          'value' in one ? one.value : hosts.secrets.store.resolve(one.secretRef as `secret://`),
+        ]),
+      );
+    };
+    const both = [
+      { key: 'A', secret: true },
+      { key: 'B', secret: true },
+    ] as const;
+    const { id } = await create({
+      ...withKey(fake),
+      secretFormId: await form({ env_A: 'first-value-1', env_B: 'other-value-1' }),
+      env: [...both],
+    });
+    expect(stored()).toEqual({ A: 'first-value-1', B: 'other-value-1' });
+    const secretFormId = await form({ env_B: 'other-value-2' }, id);
+    await hosts.service.update({ id, patch: { secretFormId, env: [...both] } }, ME);
+    expect(stored()).toEqual({ A: 'first-value-1', B: 'other-value-2' });
+    expect(secrets()).toBe(2);
+    // A name without a value anywhere.
+    await expect(
+      hosts.service.update({ id, patch: { env: [{ key: 'C', secret: true }] } }, ME),
+    ).rejects.toMatchObject({ code: 'host.invalid' });
+  });
+
   it('stores a host with its secrets and shows none of them', async () => {
     const fake = await server();
     await open();
