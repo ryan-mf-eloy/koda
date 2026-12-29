@@ -1,6 +1,7 @@
 # M6 contract evidence
 
-At `89cb2be061da`, 413 tests passed and 1 was skipped in `test/contract/renderer-meta.contract.ts`. Reproduce the run with one worker.
+At `d522c49c`, 413 tests passed and 1 was skipped in `test/contract/renderer-meta.contract.ts`. Every
+count below equals the one recorded earlier at `89cb2be061da`. Reproduce the run with one worker.
 
 ```sh
 VITEST_MAX_WORKERS=1 pnpm test:contract:real --reporter=default --reporter=./test/contract/matrix-reporter.ts
