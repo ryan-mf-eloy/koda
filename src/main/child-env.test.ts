@@ -97,9 +97,13 @@ describe('L03 §5.5: desktop process environments', () => {
   });
 
   it.each([false, true])(
-    'R4499: the Core on Linux gets the path of the X authority file, and no other system does (%s)',
+    'R4499, R4594: the Core on Linux gets the X authority file and the kind of session, and no other system does (%s)',
     (testHooks) => {
-      const source = { PATH: '/usr/bin', XAUTHORITY: '/run/user/1000/gdm/Xauthority' };
+      const source = {
+        PATH: '/usr/bin',
+        XAUTHORITY: '/run/user/1000/gdm/Xauthority',
+        XDG_SESSION_TYPE: 'wayland',
+      };
       expect(desktopCoreEnvironment(source, 'linux', testHooks)).toStrictEqual(source);
       for (const platform of ['darwin', 'win32'] as const)
         expect(desktopCoreEnvironment(source, platform, testHooks)).toStrictEqual({

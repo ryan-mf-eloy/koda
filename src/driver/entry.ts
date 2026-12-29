@@ -1,8 +1,12 @@
+import { randomUUID } from 'node:crypto';
 import { setImmediate as nextTurn, setTimeout as sleep } from 'node:timers/promises';
 import type { InputBackend } from '@koda/contracts/computer-driver';
 import { DriverRefusal, type Device } from './device';
-import { createDriver } from './driver';
+import { createDriver, type Opened } from './driver';
 import { robotDevice } from './robot';
+import { isWayland } from './system';
+import { openUinput } from './uinput/open';
+import { hasPortal, openPortal } from './wayland/open';
 import { openTypist } from './x11/open';
 
 /**
@@ -23,8 +27,23 @@ interface ParentPort {
 
 const wait = async (ms: number) => void (await sleep(ms));
 
-async function open(backend: InputBackend): Promise<Device> {
-  if (backend !== 'robotjs') throw new DriverRefusal('computer.unsupported');
+const wayland = isWayland(process.platform, process.env);
+
+async function open(backend: InputBackend, restoreToken?: string): Promise<Opened | null> {
+  if (wayland && backend === 'wayland-portal')
+    return openPortal(process.env, {
+      restoreToken,
+      random: () => `koda_${randomUUID().replaceAll('-', '')}`,
+      // The person took the screen back, or the compositor ended. Main and the Core see the exit.
+      onLost: () => process.exit(0),
+    });
+  if (wayland && backend === 'uinput') return openUinput(process.env);
+  // The X server beside a compositor would take the input and pass it to few programs.
+  if (wayland || backend !== 'robotjs') throw new DriverRefusal('computer.unsupported');
+  return { device: await openRobot() };
+}
+
+async function openRobot(): Promise<Device> {
   const { default: robot } = await import('robotjs');
   if (process.platform !== 'linux') return robotDevice(robot, process.platform);
   let typist: ReturnType<typeof openTypist> | undefined;
@@ -56,6 +75,7 @@ process.on('unhandledRejection', () => process.exit(1));
 
 const driver = createDriver({
   open,
+  ...(wayland ? { wayland: { works: () => hasPortal(process.env) } } : {}),
   now: () => Date.now(),
   platform: process.platform,
   wait,

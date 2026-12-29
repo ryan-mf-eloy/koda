@@ -1,14 +1,16 @@
 import {
   createDesktopPlatform,
+  createWaylandChoice,
   STOP_SHORTCUT_ID,
   supportOf,
   type DesktopPlatform,
 } from '../../computer';
 import type { SettingsService, ShortcutHold } from '../../settings';
+import { portalTokens } from './m9-wayland';
 import type { Kernel } from './types';
 
 export interface DesktopArea {
-  /** Absent: this Core has no main process, so it has no screen. */
+  /** Undefined in a headless Core: it has no screen. */
   platform: DesktopPlatform | undefined;
   start(): void;
   close(): void;
@@ -17,7 +19,8 @@ export interface DesktopArea {
 /** Main's half of desktop use, and the stop hotkey (L23 §5.4, §5.7). */
 export function buildDesktop(
   k: Kernel,
-  settings: Pick<SettingsService, 'settings' | 'holdShortcut'>,
+  { settings, holdShortcut }: Pick<SettingsService, 'settings' | 'holdShortcut'>,
+  secrets: Parameters<typeof portalTokens>[1],
 ): DesktopArea {
   const { desktop, hostBridge: bridge, runtime } = k.ports;
   if (!desktop || !bridge) {
@@ -33,11 +36,11 @@ export function buildDesktop(
       k.feed.append(tx, [{ topic: 'computer', entityId: null, op: 'invalidate' }]),
     );
   }
-  async function apply(): Promise<void> {
-    const on = await settings.settings.get('computer.desktop.enabled').catch(() => false);
+  async function hold(): Promise<void> {
+    const on = await settings.get('computer.desktop.enabled').catch(() => false);
     if (closed || on === (held !== undefined)) return;
     if (on) {
-      held = settings.holdShortcut(STOP_SHORTCUT_ID, changed);
+      held = holdShortcut(STOP_SHORTCUT_ID, changed);
       return;
     }
     const had = held?.registered();
@@ -45,18 +48,42 @@ export function buildDesktop(
     held = undefined;
     if (had) changed();
   }
-  const refresh = () => (turn = turn.then(apply));
-  const off = settings.settings.subscribe(({ key }) => {
+  const refresh = () => (turn = turn.then(hold));
+
+  const support = supportOf(runtime.platform, process.env);
+  const host = desktop.host(bridge, portalTokens(k, secrets));
+  const wayland =
+    support === 'wayland-no-portal'
+      ? createWaylandChoice({
+          host,
+          uinputOptIn: () => settings.get('computer.desktop.uinputOptIn'),
+          changed,
+        })
+      : undefined;
+  const lookAgain = async () => {
+    // The question starts a process, so nobody asks it for a feature that is off.
+    if (wayland && (await settings.get('computer.desktop.enabled'))) await wayland.refresh();
+  };
+  const look = () =>
+    void lookAgain().catch((error: unknown) =>
+      k.logger.warn('computer.wayland_unknown', { module: 'computer', error }),
+    );
+  const off = settings.subscribe(({ key }) => {
     if (key === 'computer.desktop.enabled') void refresh();
+    if (key === 'computer.desktop.enabled' || key === 'computer.desktop.uinputOptIn') look();
   });
   return {
     platform: createDesktopPlatform({
       platform: runtime.platform,
-      support: supportOf(runtime.platform, process.env),
-      host: desktop.host(bridge),
+      support,
+      wayland,
+      host,
       hotkeyRegistered: () => held?.registered() ?? false,
     }),
-    start: () => void refresh(),
+    start() {
+      void refresh();
+      look();
+    },
     close() {
       closed = true;
       off();
