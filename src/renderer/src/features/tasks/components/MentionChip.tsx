@@ -1,20 +1,26 @@
 import type { ReactNode } from 'react';
-import { Link } from 'react-router';
-import { mentionHref } from '../lib/mentions';
+import { useNavigate } from 'react-router';
+import { directChatRoute } from '@/services';
 
 export interface MentionChipProps {
   agentId: string;
   children: ReactNode;
 }
 
-/** A mention: quietly highlighted text that opens the agent's chat. */
+/** A mention: quietly highlighted text that opens the agent's direct chat. */
 export function MentionChip({ agentId, children }: MentionChipProps) {
+  const navigate = useNavigate();
+  const open = async () => {
+    const route = await directChatRoute(agentId);
+    if (route) void navigate(route);
+  };
   return (
-    <Link
-      to={mentionHref(agentId)}
-      className="rounded-xs bg-info-soft px-0.5 font-medium text-info no-underline outline-none hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+    <button
+      type="button"
+      onClick={() => void open()}
+      className="inline rounded-xs bg-info-soft px-0.5 font-medium text-info outline-none hover:underline focus-visible:outline-2 focus-visible:outline-ring"
     >
       {children}
-    </Link>
+    </button>
   );
 }

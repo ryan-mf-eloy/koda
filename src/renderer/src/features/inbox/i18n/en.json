@@ -17,15 +17,17 @@
     "finished": "Finished",
     "failed": "Failed",
     "automation": "Automation",
-    "review": "Review"
+    "review": "Review",
+    "notice": "Notice"
   },
   "actions": {
     "markRead": "Mark as read",
     "markUnread": "Mark as unread",
-    "snooze": "Snooze until tomorrow"
+    "snooze": "Snooze until tomorrow",
+    "done": "Done: {{action}}"
   },
   "snoozed": {
-    "title": "Snoozed until tomorrow at 9:00"
+    "title": "Snoozed until {{time}}"
   },
   "open": {
     "review": "Review",
@@ -34,31 +36,52 @@
     "pullRequest": "Open pull request",
     "pipeline": "Open pipeline",
     "automation": "Open automation",
-    "item": "Open"
+    "item": "Open",
+    "agent": "Open agent",
+    "integrations": "Open integrations",
+    "providers": "Open models",
+    "settings": "Open settings",
+    "reports": "Open reports"
   },
   "decision": {
-    "someone": "An agent",
     "willHappen": "What will happen",
-    "youChose": "You chose"
+    "youChose": "You chose",
+    "target": "Target",
+    "expires": "Expires",
+    "noSandbox": "Runs without a sandbox",
+    "elsewhere": "This device cannot answer this request. Answer it in Koda on your computer.",
+    "option": {
+      "allow-once": "Allow once",
+      "always-allow": "Always allow",
+      "deny": "Deny",
+      "continue": "Continue",
+      "stop": "Stop",
+      "extend": "Raise the limit",
+      "happened": "It happened",
+      "run_again": "Run it again",
+      "skip": "Skip it"
+    }
   },
   "failure": {
-    "output": "Error output",
-    "retrying": "Retrying…",
-    "retried": "Retry started. {{name}} will report back here."
+    "output": "Error output"
   },
   "preview": {
     "summary": "Summary",
     "review": "Review comment",
-    "reply": "Reply in thread"
+    "reply": "Reply in thread",
+    "details": "Details"
   },
   "empty": {
     "title": "You're all caught up",
     "description": "New decisions, mentions and results will land here.",
-    "showRead": "Show {{count}} earlier"
+    "showRead": "Show earlier"
   },
   "commands": {
     "goTo": "Go to inbox",
     "markAllRead": "Mark all inbox items as read"
   },
-  "loading": "Sorting your inbox…"
+  "loading": "Sorting your inbox…",
+  "times_one": "Happened {{count}} time",
+  "times_other": "Happened {{count}} times",
+  "loadFailed": "Koda could not load your inbox."
 }

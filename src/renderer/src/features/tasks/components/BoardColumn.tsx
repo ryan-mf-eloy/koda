@@ -1,18 +1,17 @@
 import { FoldHorizontal, Plus } from 'lucide-react';
 import { motion } from 'motion/react';
-import type {
-  KeyboardEvent as ReactKeyboardEvent,
-  PointerEvent as ReactPointerEvent,
-  ReactNode,
-} from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Agent, Task, WorkflowState } from '@/domain';
-import { IconButton } from '@/design-system/primitives';
+import { Button, IconButton } from '@/design-system/primitives';
 import { duration, ease } from '@/design-system/tokens';
 import { cn } from '@/shared/lib/cn';
 import { useStateName } from '../lib/use-state-name';
+import type { StateList } from '../store/use-board-tasks';
+import { BoardCard, type BoardCardProps } from './BoardCard';
+import { ListEnd } from './ListEnd';
 import { StateGlyph } from './StateGlyph';
-import { TaskCard } from './TaskCard';
+
 import type { DragState } from './use-board-drag';
 
 export interface BoardColumnProps {
@@ -21,17 +20,26 @@ export interface BoardColumnProps {
   slim?: boolean;
   onCollapsedChange: (collapsed: boolean) => void;
   tasks: Task[];
+  /** Absent for closed work that is not shown. */
+  list?: StateList;
+  /** Every task in the state, when it is known. */
+  total?: number;
+  /** Set when the column hides closed work. */
+  onShowClosed?: () => void;
   agents: Map<string, Agent>;
   drag: DragState | null;
   reduced: boolean;
   bodyRef: (element: HTMLElement | null) => void;
   onOpen: (task: Task) => void;
   onAdd: (stateId: string) => void;
-  onCardPointerDown: (task: Task) => (event: ReactPointerEvent<HTMLElement>) => void;
-  onCardKeyDown: (task: Task) => (event: ReactKeyboardEvent<HTMLElement>) => void;
+  onCardPointerDown: BoardCardProps['onPointerDown'];
+  onCardKeyDown: BoardCardProps['onKeyDown'];
   /** Describes the keyboard moves on each card. */
   keyboardHintId: string;
 }
+
+/** Above this many cards a move no longer animates the others: measuring them all is slow. */
+const ANIMATED_CARDS = 60;
 
 /** One state column: header with glyph, name, count and `+`; a body that scrolls on its own. */
 export function BoardColumn({
@@ -39,6 +47,9 @@ export function BoardColumn({
   slim,
   onCollapsedChange,
   tasks,
+  list,
+  total,
+  onShowClosed,
   agents,
   drag,
   reduced,
@@ -54,7 +65,11 @@ export function BoardColumn({
   const visible = drag ? tasks.filter((task) => task.id !== drag.taskId) : tasks;
   const over = drag?.overStatus === state.id;
   const placeholderBefore = over ? drag.beforeId : undefined;
-  const count = visible.length + (over ? 1 : 0);
+  const loaded = visible.length + (over ? 1 : 0);
+  // What is loaded is the count unless more is waiting; then it is the total, or a minimum.
+  const partial = !list || list.hasMore;
+  const count = !partial ? `${loaded}` : (total ?? (list ? `${loaded}+` : null));
+  const animated = visible.length <= ANIMATED_CARDS;
   const layout = reduced ? { duration: 0 } : { duration: duration.slow, ease: ease.out };
 
   const placeholder = drag ? (
@@ -74,13 +89,21 @@ export function BoardColumn({
   for (const task of visible) {
     if (placeholderBefore === task.id) items.push(placeholder);
     items.push(
-      <motion.div key={task.id} layout="position" transition={layout}>
-        <TaskCard
+      <motion.div
+        key={task.id}
+        layout={animated ? 'position' : false}
+        transition={layout}
+        className={
+          animated ? undefined : '[contain-intrinsic-size:auto_120px] [content-visibility:auto]'
+        }
+      >
+        <BoardCard
           task={task}
+          stateId={state.id}
           agent={task.assigneeAgentId ? agents.get(task.assigneeAgentId) : undefined}
-          onOpen={() => onOpen(task)}
-          onPointerDown={onCardPointerDown(task)}
-          onKeyDown={onCardKeyDown(task)}
+          onOpen={onOpen}
+          onPointerDown={onCardPointerDown}
+          onKeyDown={onCardKeyDown}
           keyboardHintId={keyboardHintId}
         />
       </motion.div>,
@@ -109,7 +132,7 @@ export function BoardColumn({
           <span className="text-sm font-medium whitespace-nowrap text-fg-secondary [writing-mode:vertical-rl]">
             {name}
           </span>
-          <span className="text-xs text-fg-muted tabular">{tasks.length}</span>
+          <span className="text-xs text-fg-muted tabular">{count}</span>
           <span className="sr-only">{t('column.expand')}</span>
         </button>
       </section>
@@ -152,11 +175,21 @@ export function BoardColumn({
         className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-1.5 pt-1 pb-3"
       >
         {items}
-        {visible.length === 0 && !over ? (
+        {onShowClosed && !over ? (
+          <div className="flex flex-col items-center gap-1 rounded-lg border border-dashed border-line p-3 text-center text-xs text-fg-muted">
+            {total === undefined
+              ? t('column.closedHidden')
+              : t('column.closedCount', { count: total })}
+            <Button size="xs" variant="ghost" onClick={onShowClosed}>
+              {t('toolbar.showClosed')}
+            </Button>
+          </div>
+        ) : visible.length === 0 && !over ? (
           <div className="flex h-20 items-center justify-center rounded-lg border border-dashed border-line text-xs text-fg-muted">
             {t('column.empty')}
           </div>
         ) : null}
+        {list ? <ListEnd lists={[list]} /> : null}
       </div>
     </section>
   );

@@ -3,15 +3,17 @@ import { useTranslation } from 'react-i18next';
 import { AgentAvatar } from '@/design-system/mascots';
 import { fade, useVariants } from '@/design-system/motion';
 import { ScrollArea, Timestamp } from '@/design-system/primitives';
-import type { Agent, InboxItem } from '@/domain';
+import type { Agent } from '@/domain';
 import { cn } from '@/shared/lib/cn';
+import type { InboxEntry } from '../lib/inbox-view';
+import { ItemCount } from './ItemCount';
 import { KindGlyph } from './KindGlyph';
 import { PreviewAction } from './PreviewAction';
 import { RowActions } from './RowActions';
 import { roleLabel } from '@/shared/lib/role-label';
 
 export interface InboxPreviewProps {
-  item: InboxItem;
+  item: InboxEntry;
   agent?: Agent;
   onToggleRead: () => void;
   onSnooze: () => void;
@@ -38,6 +40,7 @@ export function InboxPreview({
           <KindGlyph kind={item.kind} size="sm" />
           <span className="font-medium text-fg-secondary">{t(`kinds.${item.kind}`)}</span>
           {item.source ? <span className="truncate">· {item.source}</span> : null}
+          <ItemCount count={item.count} />
         </span>
         <RowActions item={item} onToggleRead={onToggleRead} onSnooze={onSnooze} onOpen={onOpen} />
       </div>
@@ -72,8 +75,8 @@ export function InboxPreview({
                 </span>
               </div>
             </header>
-            <p className="text-base text-fg-secondary">{item.body}</p>
-            <PreviewAction item={item} agentName={agent?.name} onOpen={onOpen} />
+            {item.body ? <p className="text-base text-fg-secondary">{item.body}</p> : null}
+            <PreviewAction item={item} onOpen={onOpen} />
           </motion.article>
         </AnimatePresence>
       </ScrollArea>

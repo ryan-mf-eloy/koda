@@ -41,7 +41,8 @@ nine; seven on short windows):
   as workflow glyph, key and title (two; one on short windows; then "+N more"). Each opens the task.
 
 Who needs you comes first, then who failed; everyone else keeps the team's order so rows do not
-jump as live states change. The row opens the agent's chat (`/chat/dm-<id>`).
+jump as live states change. The row opens the agent's direct chat
+(`/chat/dm-<agent>`, which the chat page turns into the conversation of that agent, R4365).
 
 ### Right column — Tasks, then Git
 
@@ -62,19 +63,28 @@ jump as live states change. The row opens the agent's chat (`/chat/dm-<id>`).
 
 ## Data
 
-All read through `@/services` in one load (`hooks/use-home-data.ts`): `session.user`,
-`session.status` (today's cost, current branch), `tasks.list`, `tasks.workflow` (state colours and
-names), `agents.list`, `providers.list` (usage windows), `code.repos`, then `code.pullRequests` per
-repository and `code.sourceControl` / `code.pipelines` for the current worktree. Summaries are pure
-functions in `lib/summary.ts` (unit tested).
+`hooks/use-home-data.ts` reads the Core through live queries, so the page follows the change feed
+without a reload:
+
+- `tasks.counts` for every number of the Tasks heading, summed per kind of state;
+- `tasks.list` with the states that need you, are in review or in progress, all its pages, so that
+  "+N more" is a true number;
+- `tasks.workflow` (state colours and names), `agents.list`, `profile.get`, `status.snapshot`
+  (today's cost, current branch), `providers.list` (usage windows) and `code.listRepos`;
+- `code.listPulls` (open and draft, first page) for each project, and `code.sourceControl` and
+  `code.listPipelines` for the current worktree. What fails or has more pages shows as partial.
+
+Summaries are pure functions in `lib/summary.ts` (unit tested).
 
 ## States
 
-- **Loading** — skeleton of the header and the two columns, `role="status"`.
+- **Loading** — skeleton of the header and the two columns, `role="status"`. Only the first paint
+  waits for code and usage; later changes never bring it back.
 - **Empty** (fresh workspace) — tasks and git each say what will appear there in one sentence with
   one action (Create a task, Connect a code host); the team shows idle. Preview it with
   `/?live=off#/home?preview=empty`; `?preview=loading` holds the skeleton.
-- **Error** — one muted line.
+- **Error** — one line and "Retry", when tasks, agents, the profile or the status cannot be read.
+- **Unavailable** — "Coming soon", on a Core that does not serve tasks.
 
 ## Motion
 

@@ -2,9 +2,8 @@ import { Command } from 'cmdk';
 import { useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { categories, orderedStates, statesIn } from '../lib/workflow';
-import { statesOrBuiltin } from '../lib/meta';
 import { useStateName } from '../lib/use-state-name';
-import { useWorkflowStore } from '../store/workflow-store';
+import { useStates } from '../store/use-team-workflow';
 import { PickerItem } from './PickerItem';
 import { PickerPopover } from './PickerPopover';
 import { StateGlyph } from './StateGlyph';
@@ -27,7 +26,7 @@ export interface StatePickerProps {
 export function StatePicker({ value, onChange, trigger, align }: StatePickerProps) {
   const { t } = useTranslation('tasks');
   const nameOf = useStateName();
-  const states = orderedStates(statesOrBuiltin(useWorkflowStore((state) => state.states)));
+  const states = orderedStates(useStates());
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
 

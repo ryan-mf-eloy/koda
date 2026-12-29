@@ -4,7 +4,7 @@ import { wordPrefixMatch } from '@koda/contracts/lib/fuzzy';
 import type { NeedsYouItem } from '@koda/contracts/entities/inbox';
 import { str } from '../kernel';
 import { paginate } from './lists';
-import { needsYou } from './live';
+import { needsYou } from '../inbox/needs-you';
 import { textOf } from './messages';
 import { excerpt } from './search-excerpts';
 import type { MockContext, MockHandlers } from './types';
@@ -33,8 +33,10 @@ function inConversation(input: Record<string, unknown>, ctx: MockContext) {
   return paginate(rows, input, 50, MESSAGE_MATCH_MAX);
 }
 
-/** What a row is about: its conversation, else its agent. The mock has no task there. */
+/** What a row is about: its task, else its conversation, else its agent. */
 function subjectOf(ctx: MockContext, row: NeedsYouItem) {
+  const task = row.taskId ? ctx.state.work.find(row.taskId)?.task : undefined;
+  if (task) return { kind: 'task', entityId: task.id, title: task.title };
   const chat = row.conversationId ? ctx.state.conversations.get(row.conversationId) : undefined;
   if (chat && !chat.hidden)
     return {

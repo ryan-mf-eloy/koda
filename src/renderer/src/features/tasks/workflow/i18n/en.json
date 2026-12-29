@@ -83,12 +83,13 @@
       "title": "Delete “{{name}}”?",
       "description_one": "{{count}} task is in this state. Choose where it goes.",
       "description_other": "{{count}} tasks are in this state. Choose where they go.",
-      "empty": "No task is in this state. Automations that point to it will be turned off.",
+      "empty": "No task is in this state now. If one arrives before you delete it, it goes here. Automations that point to it will be turned off.",
       "moveTo": "Move tasks to",
       "confirm": "Delete state",
       "done": "“{{name}}” deleted",
       "doneMoved_one": "{{count}} task moved to {{target}}.",
-      "doneMoved_other": "{{count}} tasks moved to {{target}}."
+      "doneMoved_other": "{{count}} tasks moved to {{target}}.",
+      "unknown": "Choose where its tasks go. Automations that point to it will be turned off."
     }
   },
   "labels": {
@@ -127,7 +128,8 @@
       "description_other": "It is removed from the {{count}} tasks that carry it.",
       "unused": "No task carries it yet.",
       "confirm": "Delete label",
-      "done": "Label “{{name}}” deleted"
+      "done": "Label “{{name}}” deleted",
+      "unknown": "It is removed from every task that carries it."
     }
   },
   "automations": {

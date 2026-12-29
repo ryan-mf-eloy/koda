@@ -32,6 +32,10 @@ import { MockPolicy } from './policy';
 import { MockProviders } from './providers-state';
 import type { MockSeed } from './seed';
 import { MOCK_SETTING_DEFAULTS } from './settings-defaults';
+import { MockInbox } from './inbox/store';
+import { MockWork } from './work/rows';
+import { seedWork } from './work/seed';
+import { seedSources } from './work/sources';
 
 /** A template row; `deletedAt` (ms) is set by a soft delete. */
 export type MockTemplate = AgentTemplate & { deletedAt: number | null };
@@ -50,6 +54,8 @@ export class MockState {
   readonly bridges = new Map<string, MockBridge>();
   /** Window id → the client that named it (`notifications.setPresence`). */
   readonly windows = new Map<string, string>();
+  /** Tasks and their workflow (L17). */
+  readonly work: MockWork;
   readonly files: MockFiles;
   readonly transfers = new MockTransfers();
   readonly measurements = new Map<string, string>();
@@ -69,7 +75,8 @@ export class MockState {
   readonly storageJobs = new Map<string, JobSnapshot>();
   readonly exports = new Map<string, string>();
   readonly backups: Backup[] = [];
-  readonly snoozes = new Map<string, number>();
+  /** What the person did with inbox items, and the items of the demo (L25). */
+  readonly inbox: MockInbox;
   profile: User;
   readonly settings = new Map<string, unknown>();
   onboarding: { completedAt: string | null; skipped: boolean };
@@ -118,7 +125,11 @@ export class MockState {
     this.code = new MockCode(kernel, seed.agents.length > 0);
     this.automations = new MockAutomations(kernel);
     if (seed.agents.length > 0) seedAutomations(this.automations);
+    this.work = new MockWork(kernel);
+    seedWork(this.work, seed.agents.length > 0);
+    this.inbox = new MockInbox(seed.agents.length > 0);
     this.connections = new Connections(seed.agents.length > 0);
+    seedSources(this);
     this.tools = new MockTools(kernel);
     this.files = new MockFiles(kernel);
     this.skills = new MockSkills(kernel);

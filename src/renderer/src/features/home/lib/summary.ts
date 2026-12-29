@@ -10,6 +10,7 @@ import type {
   TaskPriority,
   TaskStatus,
   TaskWorkflow,
+  WorkflowState,
   Worktree,
 } from '@/domain';
 import { knownWindows, type KnownUsageWindow } from '@/shared/models';
@@ -31,44 +32,25 @@ const priorityRank: Record<TaskPriority, number> = {
   none: 4,
 };
 
-/** True when two dates fall on the same local calendar day. */
-export function isSameDay(a: Date, b: Date): boolean {
-  return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
-  );
-}
+/** How many tasks are in the states of each kind. */
+export type TaskKindCounts = Record<TaskStatus, number>;
 
-export interface TasksSummary {
-  /** Every task waiting on the user, most urgent first, then most recently touched. */
-  needsYou: Task[];
-  inProgress: number;
-  inReview: number;
-  /** Tasks that reached a done state today (by their last update). */
-  doneToday: number;
-  /** Open tasks of any kind; zero means a fresh or finished board. */
-  open: number;
-}
-
-export function summarizeTasks(tasks: Task[], now: Date): TasksSummary {
-  const needsYou = tasks
-    .filter((task) => task.status === 'needs-you')
-    .sort(
-      (a, b) =>
-        priorityRank[a.priority] - priorityRank[b.priority] ||
-        Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
-    );
-  const count = (status: Task['status']) => tasks.filter((task) => task.status === status).length;
-  return {
-    needsYou,
-    inProgress: count('in-progress'),
-    inReview: count('in-review'),
-    doneToday: tasks.filter(
-      (task) => task.status === 'done' && isSameDay(new Date(task.updatedAt), now),
-    ).length,
-    open: tasks.filter((task) => task.status !== 'done' && task.status !== 'cancelled').length,
+/** `tasks.counts.byState` per kind of state. A state without a count has no task. */
+export function countKinds(
+  byState: Partial<Record<string, number>>,
+  states: Pick<WorkflowState, 'id' | 'category'>[],
+): TaskKindCounts {
+  const counts: TaskKindCounts = {
+    backlog: 0,
+    'needs-you': 0,
+    planned: 0,
+    'in-progress': 0,
+    'in-review': 0,
+    done: 0,
+    cancelled: 0,
   };
+  for (const state of states) counts[state.category] += byState[state.id] ?? 0;
+  return counts;
 }
 
 /** Work that is moving or waiting on someone, in the order the home screen reads it. */
@@ -77,6 +59,8 @@ const activeRank: Partial<Record<TaskStatus, number>> = {
   'in-review': 1,
   'in-progress': 2,
 };
+
+export const isActive = (kind: TaskStatus) => activeRank[kind] !== undefined;
 
 /** Tasks that need the user, are in review or in progress — in that order, most urgent first. */
 export function activeTasks(tasks: Task[]): Task[] {

@@ -1,16 +1,13 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
 import type { Task } from '@koda/contracts/entities/tasks';
 import { migratedTestDb } from '../../src/core/db/testing';
 import { seededRandom } from '../../src/core/kernel';
 import { boardFixture, USER } from '../../src/core/work/board/testing';
 
 /**
- * The board of the app and the list of the Core have to agree on what a filter means, so both run
- * here on the same tasks. `filterTasks` belongs to the renderer and is only read.
+ * The mock Core of the web build and the real one have to agree on what a filter means, so both run
+ * here on the same tasks. The filter belongs to the renderer and is only read.
  */
-
-// `meta.ts` takes one function from the event texts, which no filter uses.
-vi.mock('@/services/views/tasks', () => ({ eventCode: () => null }));
 
 interface Filters {
   states: string[];
@@ -19,15 +16,15 @@ interface Filters {
   labels: string[];
   sources: string[];
 }
-type FilterTasks = (
-  tasks: Task[],
-  options: { filters: Filters; query: string; showClosed: boolean; states: unknown[] },
-) => Task[];
+type MatchesFilter = (
+  task: Task,
+  options: { filters: Filters; query: string; showClosed: boolean },
+) => boolean;
 
 // A path the type checker of the Core does not follow: the renderer has its own configuration.
-const module = '../../src/renderer/src/features/tasks/lib/filters';
-const { filterTasks } = (await import(/* @vite-ignore */ `${module}.ts`)) as {
-  filterTasks: FilterTasks;
+const module = '../../src/renderer/src/services/mock-core/work/filter';
+const { matchesFilter } = (await import(/* @vite-ignore */ `${module}.ts`)) as {
+  matchesFilter: MatchesFilter;
 };
 
 const t = migratedTestDb();
@@ -54,7 +51,7 @@ const QUERIES = [
   'ça',
 ];
 
-it('L17 AC 19: tasks.list picks what filterTasks picks for 200 generated filters', async () => {
+it('L17 AC 19: tasks.list picks what the mock Core picks for 200 generated filters', async () => {
   const b = boardFixture(t);
   const random = seededRandom(17);
   const below = (count: number) => Math.floor(random() * count);
@@ -67,8 +64,7 @@ it('L17 AC 19: tasks.list picks what filterTasks picks for 200 generated filters
   };
   const agents = [b.agent('Nova'), b.agent('Ana')];
   const { value } = await b.workflow.addState({ name: 'Next', category: 'done', hue: 40 }, USER);
-  const states = value.states;
-  const ids = states.map((state) => state.id);
+  const ids = value.states.map((state) => state.id);
   expect(ids).toHaveLength(STATES.length + 1);
 
   for (let i = 0; i < 80; i += 1) {
@@ -104,7 +100,7 @@ it('L17 AC 19: tasks.list picks what filterTasks picks for 200 generated filters
       sources: some(SOURCES),
     };
     const options = { filters, query: one(QUERIES), showClosed: random() < 0.5 };
-    const expected = filterTasks(all, { ...options, states });
+    const expected = all.filter((task) => matchesFilter(task, options));
     const found: string[] = [];
     let cursor: string | undefined;
     do {

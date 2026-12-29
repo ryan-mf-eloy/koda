@@ -335,6 +335,8 @@
     "noTasksHint": "Ask {{name}} for something in the chat and it shows up here.",
     "noTasksFilter": "Nothing here",
     "openTasks": "Open tasks",
+    "loadingTasks": "Loading tasks",
+    "tasksFailed": "The tasks could not load.",
     "taskFilter": {
       "open": "Open",
       "needs-you": "Needs you",

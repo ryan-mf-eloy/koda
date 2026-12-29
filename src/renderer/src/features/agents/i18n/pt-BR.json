@@ -335,6 +335,8 @@
     "noTasksHint": "Peça algo a {{name}} na conversa e aparece aqui.",
     "noTasksFilter": "Nada por aqui",
     "openTasks": "Abrir tarefas",
+    "loadingTasks": "Carregando tarefas",
+    "tasksFailed": "Não foi possível carregar as tarefas.",
     "taskFilter": {
       "open": "Abertas",
       "needs-you": "Com você",

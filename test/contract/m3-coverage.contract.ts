@@ -6,8 +6,11 @@ import { m6 } from './matrix';
 import { LEGS } from './transport';
 
 // L28 §5.4. Both test builds include the three test hooks.
-/** Declared by a freeze and not served yet. A work package that serves one takes it out of here. */
-const SERVED_FAMILIES = new Set([
+/** The families of M7 that the mock serves. Each client owner adds its own. */
+const M7_ON_MOCK = new Set([
+  'tasks',
+  'workflow',
+  'taskSources',
   'automations',
   'routines',
   'eventSubscriptions',
@@ -17,12 +20,13 @@ const SERVED_FAMILIES = new Set([
   'notifications',
   'search',
 ]);
+
+/** Declared by a freeze and not served yet. A work package that serves one takes it out of here. */
 const MISSING: Record<string, (path: string, since: string) => boolean> = {
-  // Tasks, workflow, their sources and the inbox join with their own client (PT).
-  mock: (path, since) => since === '0.8' && !SERVED_FAMILIES.has(path.split('.')[0] ?? ''),
+  mock: (path, since) => since === '0.8' && !M7_ON_MOCK.has(path.split('.')[0] ?? ''),
   real: (path) => path.startsWith('bridge.'),
 };
-const SERVED: Record<string, number> = { mock: 510, real: 552 };
+const SERVED: Record<string, number> = { mock: 507, real: 552 };
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const expected = Object.entries(meta)

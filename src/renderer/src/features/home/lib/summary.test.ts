@@ -6,7 +6,6 @@ import {
   currentWorktree,
   dayPart,
   firstName,
-  isSameDay,
   openPullRequests,
   pullStatus,
   checksState,
@@ -16,7 +15,7 @@ import {
   taskState,
   capRows,
   summarizeAgents,
-  summarizeTasks,
+  countKinds,
   tightestLimit,
 } from './summary';
 
@@ -60,37 +59,18 @@ function pull(number: number, extra: Partial<PullRequest>): PullRequest {
   } as PullRequest;
 }
 
-describe('summarizeTasks', () => {
-  it('lists what needs the user first by priority, then by recency', () => {
-    const summary = summarizeTasks(
-      [
-        task('1', 'needs-you', { priority: 'low', updatedAt: hoursAgo(0.5) }),
-        task('2', 'needs-you', { priority: 'urgent', updatedAt: hoursAgo(5) }),
-        task('3', 'needs-you', { priority: 'low', updatedAt: hoursAgo(0.1) }),
-        task('4', 'in-progress'),
-      ],
-      NOW,
-    );
-    expect(summary.needsYou.map((item) => item.id)).toEqual(['2', '3', '1']);
-  });
-
-  it('counts in progress, in review and done today only', () => {
-    const summary = summarizeTasks(
-      [
-        task('1', 'in-progress'),
-        task('2', 'in-progress'),
-        task('3', 'in-review'),
-        task('4', 'done', { updatedAt: hoursAgo(2) }),
-        task('5', 'done', { updatedAt: hoursAgo(30) }),
-        task('6', 'cancelled'),
-      ],
-      NOW,
-    );
-    expect(summary).toMatchObject({ inProgress: 2, inReview: 1, doneToday: 1, open: 3 });
-  });
-
-  it('is empty for a fresh board', () => {
-    expect(summarizeTasks([], NOW)).toMatchObject({ needsYou: [], open: 0, doneToday: 0 });
+describe('countKinds', () => {
+  it('adds the states of a kind, and a state without a count has no task', () => {
+    const states = [
+      { id: 'planned', category: 'planned' as const },
+      { id: 'in-review', category: 'in-review' as const },
+      { id: 'staging', category: 'in-review' as const },
+    ];
+    expect(countKinds({ 'in-review': 2, staging: 3 }, states)).toMatchObject({
+      planned: 0,
+      'in-review': 5,
+      done: 0,
+    });
   });
 });
 
@@ -273,10 +253,5 @@ describe('greeting', () => {
 
   it('greets by first name', () => {
     expect(firstName('  Maya Costa ')).toBe('Maya');
-  });
-
-  it('compares calendar days', () => {
-    expect(isSameDay(new Date(2026, 0, 1, 0, 1), new Date(2026, 0, 1, 23, 59))).toBe(true);
-    expect(isSameDay(new Date(2026, 0, 1), new Date(2026, 0, 2))).toBe(false);
   });
 });

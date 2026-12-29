@@ -1,5 +1,5 @@
 import { CodeXml, Hash, MessageSquare } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router';
 import { Mascot } from '@/design-system/mascots';
@@ -7,6 +7,7 @@ import { EmptyState, toast } from '@/design-system/primitives';
 import type { ComposerSettings, Conversation, Agent } from '@/domain';
 import {
   chatRoute,
+  directChatRoute,
   errorCode,
   isLegacyUnavailable,
   loadAgentViews,
@@ -76,6 +77,27 @@ function MissingConversation({ id }: { id: string }) {
   return linked ? null : <ConversationNotFound />;
 }
 
+/** `/chat/dm-<agent>`: links name the agent, because a screen of agents knows no conversation. */
+const DIRECT = 'dm-';
+
+/** The direct chat with an agent, made by the Core when there is none yet. */
+function DirectChat({ agentId }: { agentId: string }) {
+  const navigate = useNavigate();
+  const [missing, setMissing] = useState(false);
+  useEffect(() => {
+    let current = true;
+    void directChatRoute(agentId).then((route) => {
+      if (!current) return;
+      if (route) void navigate(route, { replace: true });
+      else setMissing(true);
+    });
+    return () => {
+      current = false;
+    };
+  }, [agentId, navigate]);
+  return missing ? <ConversationNotFound /> : <ChatSkeleton />;
+}
+
 function projectState(projects: ReturnType<typeof useProjects>): ChatViewProps['sourceQuery'] {
   if (projects.status !== 'ready' || projects.error) return projects;
   if (projects.hasMore || projects.refetching) return { ...projects, status: 'loading' };
@@ -115,6 +137,8 @@ export function ChatPage() {
     );
   }
   if (data.status === 'error') return <ConversationNotFound />;
+  if (!data.data && conversationId.startsWith(DIRECT))
+    return <DirectChat key={conversationId} agentId={conversationId.slice(DIRECT.length)} />;
   if (!data.data) return <MissingConversation id={conversationId} />;
   return (
     <ChatView
