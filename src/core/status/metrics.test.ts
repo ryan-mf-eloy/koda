@@ -53,7 +53,7 @@ describe('process metrics (L22 §5.3)', () => {
     expect(metrics.rows.map(({ name, category }) => [name, category])).toEqual([
       ['Tab', 'renderer'],
       ['Browser', 'main'],
-      ['Utility', 'core'],
+      ['core', 'core'],
       ['GPU', 'main'],
       ['runtime', 'agents'],
       ['vite', 'terminals'],

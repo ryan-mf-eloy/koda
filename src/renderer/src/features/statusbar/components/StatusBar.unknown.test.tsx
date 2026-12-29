@@ -239,7 +239,11 @@ describe('the popovers of the machine', () => {
     expect(
       within(popover).getByRole('row', { name: /Agent runtime 3 processes 9%/ }),
     ).toBeVisible();
+    // R4677: a purpose has its text, and an executable keeps its name.
     expect(await within(popover).findByText('Koda Core')).toBeInTheDocument();
+    const largest = within(popover).getAllByRole('listitem');
+    const names = ['Window', 'Koda Core', 'Agent runtime', 'Agent runtime', 'Koda app', 'node'];
+    expect(largest.map((row) => row.firstChild?.textContent)).toEqual(names);
     fireEvent.keyDown(popover, { key: 'Escape' });
     await waitFor(() => expect(details()).toEqual(['memory', null]));
   });

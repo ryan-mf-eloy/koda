@@ -490,7 +490,8 @@ Errors (catalogue entries, R17): `status.too_many_subscribers` (retryable), `sta
   `shell.openExternal`; the renderer never builds the URL.
 - Process enumeration reads only pid, ppid, cpu time, memory and the name of the executable; no argv
   or environment is read or sent. `status.processes` names a process by what Koda started it for, else
-  by its executable (R4411). Port labels come from L20 (process names), not from command lines.
+  by its executable (R4411). The window has a text in both languages for each purpose and each Electron
+  type, and shows an executable as it is (R4677). Port labels come from L20 (process names), not from command lines.
 
 ## 8. Performance
 
