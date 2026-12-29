@@ -14,11 +14,13 @@ export function useLiveSession(id: string): ComputerSession | undefined {
 }
 
 /** The question before a session comes before its driver, so it takes every way to answer. */
-const starting = ({ state, actionCount }: ComputerSession) =>
+export const isStarting = ({ state, actionCount }: ComputerSession) =>
   state === 'awaiting_approval' && actionCount === 0;
 
 /** The session whose agent moves the pointer of this computer, if there is one. */
 export function useScreenControl(enabled = true): ComputerSession | undefined {
   const live = useLiveSessions(enabled);
-  return live.find((session) => session.kind === 'desktop' && !starting(session));
+  return live.find(
+    (session) => session.kind === 'desktop' && session.hostId === undefined && !isStarting(session),
+  );
 }

@@ -11,6 +11,7 @@ import { CardsBlock } from './data/CardsBlock';
 import { ChartBlock } from './data/ChartBlock';
 import { ListBlock } from './data/ListBlock';
 import { StatsBlock } from './data/StatsBlock';
+import { ComputerBlock } from './computer/ComputerBlock';
 import { DecisionBlock } from './decision/DecisionBlock';
 import { DiffBlock } from './diff/DiffBlock';
 import { ArtifactCard } from './entities/ArtifactCard';
@@ -156,9 +157,8 @@ export function BlockRenderer({ block, context, onChange }: BlockRendererProps) 
       return <McpAppBlock block={block} />;
     case 'plan':
       return <PlanBlock block={block} mascot={context.mascot} />;
-    // L23 §9. The Core sends none before the card exists.
     case 'computer':
-      return null;
+      return <ComputerBlock block={block} />;
     default:
       return assertNever(block);
   }
