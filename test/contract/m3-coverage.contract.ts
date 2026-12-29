@@ -9,11 +9,9 @@ import { LEGS } from './transport';
 /** Declared by a freeze and not served yet. A work package that serves one takes it out of here. */
 const MISSING: Record<string, (path: string, since: string) => boolean> = {
   mock: (_, since) => since === '0.8',
-  real: (path) =>
-    path.startsWith('bridge.') ||
-    ['automations.installOnHost', 'automations.uninstallFromHost'].includes(path),
+  real: (path) => path.startsWith('bridge.'),
 };
-const SERVED: Record<string, number> = { mock: 461, real: 549 };
+const SERVED: Record<string, number> = { mock: 461, real: 551 };
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const expected = Object.entries(meta)
