@@ -58,7 +58,12 @@ export function loginState(d: InstallDeps) {
         );
       if ((row.status === 'ok') !== ok) {
         authChanged(tx, row, ok);
-        if (!ok) tx.afterCommit(() => d.notice?.('provider.cli_signed_out', row.runtime, row.id));
+        if (!ok)
+          tx.afterCommit(() => {
+            // An idle process would keep the ended login in memory after the next sign-in.
+            void d.loginEnded?.(row.id, false);
+            d.notice?.('provider.cli_signed_out', row.runtime, row.id);
+          });
       }
       changed(d, tx, row.connection_id);
     });

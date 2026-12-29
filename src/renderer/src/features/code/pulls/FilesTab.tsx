@@ -7,7 +7,7 @@ import { prKey } from '../store/review-store';
 import { useCommand, useQuery, usePagedQuery, type PagedQueryResult } from '@/services';
 import { CodeQueryState, MoreRows } from '../shared/CodeQueryState';
 import { CommandError } from '../shared/CommandError';
-import { projectInput, pullInput } from '@/services/code';
+import { hasRows, lastValue, projectInput, pullInput } from '@/services/code';
 import { ChangeNotes } from '../changes/ChangeNotes';
 import { DiffViewer } from '../diff/DiffViewer';
 import { DiffStat } from '../shared/DiffStat';
@@ -36,7 +36,8 @@ export function FilesTab({ pr, userName, timeline }: FilesTabProps) {
   const index = file ? files.items.indexOf(file) : -1;
   const tree = buildFileTree(files.items, (f) => f.path);
   const diff = useQuery('code.pullDiff', { ...input, path: file?.path ?? '' }, { enabled: !!file });
-  if (files.status !== 'ready') return <CodeQueryState query={files} />;
+  if (!hasRows(files)) return <CodeQueryState query={files} />;
+  const shown = lastValue(diff);
   if (!file)
     return (
       <div>
@@ -57,11 +58,12 @@ export function FilesTab({ pr, userName, timeline }: FilesTabProps) {
       </nav>
       <div className="flex min-w-0 flex-1 flex-col">
         <CommandError error={publish.error ?? addNote.error} />
-        {diff.status === 'ready' && diff.data && !diff.error ? (
+        <CodeQueryState query={diff} />
+        {shown ? (
           <DiffViewer
             key={file.path}
             className="flex-1"
-            file={diff.data}
+            file={shown}
             cacheKey={`${key}:${file.path}`}
             userName={userName}
             onPrev={index > 0 ? () => setSelected(files.items[index - 1]?.path) : undefined}
@@ -104,9 +106,7 @@ export function FilesTab({ pr, userName, timeline }: FilesTabProps) {
               !!(await addNote.run({ scope, path: file.path, side, line, body }))
             }
           />
-        ) : (
-          <CodeQueryState query={diff} />
-        )}
+        ) : null}
       </div>
     </div>
   );

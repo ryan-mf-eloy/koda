@@ -72,6 +72,8 @@ export interface ExecOpts {
   stdin?: Uint8Array | 'pipe';
   /** Binary protocols such as git cat-file require stdout without diagnostic bytes. */
   stdoutOnly?: boolean;
+  /** With `stdoutOnly`: receives stderr, which is otherwise discarded. Never log or forward it. */
+  onStderr?(chunk: Uint8Array): void;
   /** Runs confined (L09 §5.10); the spawner refuses when the sandbox is unavailable. */
   sandboxed?: boolean;
   owner?: SpawnRequest['owner'];

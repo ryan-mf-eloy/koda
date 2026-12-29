@@ -17,6 +17,7 @@ interface Handlers {
   write: (data: string) => Promise<boolean>;
   resize: (size: TerminalSize) => Promise<boolean>;
   fail: (reason: 'tooLarge' | 'failed' | 'resize') => void;
+  link: (url: string) => void;
 }
 
 function palette(host: HTMLElement): ITheme {
@@ -105,6 +106,7 @@ export function openScreen(
     cursorBlink: !matchMedia('(prefers-reduced-motion: reduce)').matches,
     screenReaderMode: true,
     disableStdin: true,
+    linkHandler: { activate: (_event, url) => handlers.link(url) },
   });
   screen.loadAddon(fit);
   screen.open(host);

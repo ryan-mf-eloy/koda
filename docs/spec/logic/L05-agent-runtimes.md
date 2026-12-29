@@ -422,6 +422,10 @@ When detection confirms an uninstall, mark every CLI login for that installation
 machine with `error` and `runtime.not_installed` in the same transaction. Retain consent.
 If the executable disappears during the version check, discard the partial result.
 A pending probe from before removal cannot reconnect the account (R3942).
+When a later detection finds the installation again, in the same boot or after a restart, it
+probes every login that carries `runtime.not_installed`. The table above then applies: only a
+successful probe makes the login `ok`. An inconclusive probe keeps the error for the next
+detection (R4062).
 
 ### 4.3 Handle on an agentless host (`drive = 'ssh-channel'`)
 
@@ -521,15 +525,25 @@ session still has access to the stored bytes. The text result keeps its untruste
 | `acp:<id>`   | user command                                    | none required       | —                                                      | ACP `initialize` response (`protocolVersion`, `agentCapabilities`, `authMethods`)                     |
 
 - Search the selected path exclusively if set. Otherwise use the sanitized inherited `PATH`
-  and known directories at boot. Only an explicit local `runtimes.detect` also reads the login
-  shell's search path (Windows user registry `Path`) once with a three-second limit, trying
-  absolute entries before inherited paths (R2565). Known directories include `~/.local/bin`, `~/.claude/local`,
+  and known directories. An explicit local `runtimes.detect` also reads the login shell's search
+  path (Windows user registry `Path`) once per boot with a three-second limit, trying absolute
+  entries before inherited paths (R2565). The background pass and the first session of a boot do
+  the same when this machine has a detected CLI or a CLI login, so they cannot report an
+  installation missing that an explicit detection finds (R4062). The login shell is
+  the user's `SHELL` when it is an absolute path to an existing bash, zsh, fish, ksh, dash or sh.
+  Any other value falls back to `/bin/bash`, or `/bin/sh` without it (R4067). Known directories include `~/.local/bin`, `~/.claude/local`,
   `/opt/homebrew/bin`, `/usr/local/bin`, `~/.npm-global/bin`, `~/.bun/bin`, `%APPDATA%\npm`,
   `%LOCALAPPDATA%\Programs`.
 - Each candidate: realpath, must be a regular executable file not inside the data dir and not
   inside the workspace folder (L26 `workspaceFolder`, where imported agent files land; storage6#6);
   a candidate that fails either test is never run; run the version command with the clean env
   (§5.8), 5 s timeout, stdout ≤ 64 KB.
+- On Windows a candidate is an `.exe`. Failing that, it is the `.cmd` shim that npm writes for a
+  global package, as `installCommand.win32` does. Koda reads the shim and starts what it names,
+  either `node.exe` with the package's script or an `.exe` in the package. It never runs a batch
+  file. The shim must match the npm format exactly and point inside its own `node_modules`. The
+  shim, its target and Node pass the path tests above, and a change to any of them needs a new
+  detection. Any other batch file is `runtime.not_executable` (R4064).
 - At boot the Core binds the installation, subscription, policy and runtime ports to the run
   scheduler. A CLI launch needs the same active agent, credential, installation revision and
   workspace before and after the login check. Each turn uses the current enforcement view.
@@ -541,6 +555,9 @@ session still has access to the stored bytes. The text result keeps its untruste
   login shell, registry or vendor directories (R3248).
 - When: 5 s after boot (background), when Providers or Labs opens, on `runtimes.detect`, and after
   a runtime process fails with ENOENT. Results cached in `runtime_installs`.
+- A detection pass does not affect running turns while the installation is unchanged. The last
+  verified result stays in force until the new one is stored. It lapses only when the executable is
+  replaced or missing, or when its path or version is no longer accepted (R4060).
 - **Installing and updating.** The CLI must be the vendor's own, unmodified, installed and owned by
   the user (ADR 0003 rule 1 and the Anthropic row: Koda drives "the user's installed official
   binary"). So Koda does not download, bundle or patch a CLI itself; instead
@@ -575,11 +592,18 @@ session still has access to the stored bytes. The text result keeps its untruste
 - A nonzero Claude CLI status means signed out even when standard output contains a
   positive login record. Discard that record and its model list on every platform (R3283).
 - Runs on credential creation, on "Test connection", on the first session per boot per credential,
+  when a missing installation returns (§4.2, R4062),
   and after any `runtime.error` with an auth code. Result cached 24 h. A model call made by a probe
   goes to the ledger with purpose `probe` (L21).
 - Report `provider.cli_signed_out` when Claude’s last main assistant response carries
   `authentication_failed` and the terminal result confirms failure. Ignore subagent errors,
   free text and attempts that subsequently succeed (R3944).
+- The other runtimes report it from these structured codes and never from message text (R4065).
+  Codex: a failed turn whose terminal error is `unauthorized`, under the same rules as
+  `usageLimitExceeded` (§3.2). Copilot: a main `session.error` with `errorType` `authentication`.
+  ACP: error `-32000` ("Authentication required") from `session/new`, `session/load` or
+  `session/prompt`. The Copilot and ACP codes are declared in the pinned SDKs. The Codex code has
+  not been observed against a real app-server. An unknown code stays `runtime.protocol_error`.
 - An auth failure during a real session moves the credential to `signed-out` (L04 §4.1), raises an
   inbox item "Sign in to {CLI} again", and triggers fallback (L04 §5.9); with no fallback the run is
   `held(runtime-unavailable)` (L06 §4.2).
@@ -618,6 +642,10 @@ session still has access to the stored bytes. The text result keeps its untruste
   user's own CLI config (including MCP servers the user configured there), and the UI says so ("Your
   CLI settings, hooks and MCP servers also apply").
 - Removing a credential deletes its config dir after confirmation (the vendor session in it is lost).
+  Removing the credential or its connection holds the runs that use it and stops every session
+  process signed in to it. The directory is deleted once those processes exit, or after 5 s if one
+  does not. A login that becomes `signed-out` also stops its idle processes, so the next sign-in
+  never reuses a process that holds the ended login (R4063).
 
 ### 5.6 External runtime adapters
 
@@ -631,8 +659,8 @@ probe, model selection and two queued turns (R3760). Each turn reaches the selec
 child once, delivers its own reply and records the reported usage against the selected
 credential. Disabling the runtime blocks the next send before enqueue. Check that
 shutdown retires the live process. These checks use scripted peers and isolated homes.
-Windows discovery requires an executable, so the POSIX launcher cases run on macOS
-and Linux. The supervised protocol tests start Node directly on all platforms.
+Windows discovery requires an executable or an npm shim (§5.3), so the POSIX launcher cases run
+on macOS and Linux. The supervised protocol tests start Node directly on all platforms.
 The Copilot probe and the desktop protocol checks share the same scripted
 model list. Verify the reported effort levels and default in a probe that
 refuses session creation (R3298).
@@ -815,6 +843,10 @@ bridge] }` or `session/load`; `session/prompt`; `session/cancel`.
   Read flat and grouped choices. Ignore unrelated switches and accept a null option list.
   Record the offered reasoning levels that Koda supports
   and use the selected level as the default when available (R3946).
+  The probe and the session read the options the same way. An option without a `type` is a select,
+  a select with a null list has no choices, and an option of another category is not checked. After
+  the last setter the reported model must be the requested one, or the session does not start
+  (R4066).
 
 **Grok Build**: an `acp` adapter launched with the command and args from the ACP registry entry for
 Grok Build; login is the CLI's SuperGrok sign-in. Connection brand `xai`, credential kind `cli`,
@@ -1518,6 +1550,11 @@ Restart and recovery:
 - When a model change requires replacing a live process that cannot resume,
   transfer its history before retiring the process, even on the same login.
   A compatible turn keeps the live process (R3921).
+- The same applies to every other change that retires such a process: permission mode, effort,
+  instructions, external origin, account, installation or an invalid file lease. One check decides
+  both whether the process can serve the turn and whether its history must move first. If a change
+  arrives after that check, the refused run returns to the queue and its next dispatch transfers
+  the history (R4061).
 - A tool call the CLI had started when it died is resolved per L06 §6.2 with the two options for
   `tool_calls.executor = 'runtime'`; on resume the adapter prepends L06's fixed interrupted-call notice to the
   next turn (`TurnInput.preamble`).

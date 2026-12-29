@@ -27,6 +27,7 @@ export const M6_ERROR_CATALOGUE = {
   'forge.unavailable': { retryable: true },
   'git.auth_failed': { retryable: false },
   'git.clone_failed': { retryable: false },
+  'git.command_failed': { retryable: false },
   'git.credential_host_mismatch': { retryable: false },
   'git.empty_message': { retryable: false },
   'git.hook_failed': { retryable: false },

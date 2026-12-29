@@ -4,6 +4,7 @@ import { Button } from '@/design-system/primitives';
 import { useCommand, useConnection, useDataLayer, useQuery, type InputOf } from '@/services';
 import type { TerminalView } from '@/services/code';
 import { cn } from '@/shared/lib/cn';
+import { TerminalLink, terminalLink } from './TerminalLink';
 import type { ScreenState } from './terminal-io';
 import type { ScreenHandle, ScreenConfig } from './xterm-screen';
 
@@ -20,6 +21,7 @@ export function TerminalViewport({ session, active, clear, refresh }: Props) {
   const [state, setState] = useState<ScreenState>('waiting');
   const [exit, setExit] = useState<number | null>();
   const [failure, setFailure] = useState<'tooLarge' | 'failed' | 'resize'>();
+  const [link, review] = useState<string>();
   const { run: write } = useCommand('code.writeTerminal');
   const { run: resize } = useCommand('code.resizeTerminal');
   const layer = useDataLayer();
@@ -56,6 +58,7 @@ export function TerminalViewport({ session, active, clear, refresh }: Props) {
           write: async (data) => !!(await write({ id, data }))?.ok,
           resize: async (size) => !!(await resize({ id, ...size }))?.ok,
           fail: setFailure,
+          link: (url) => review(terminalLink(url)),
           status: (next, code) => {
             setState(next);
             if (next === 'exited') {
@@ -115,6 +118,7 @@ export function TerminalViewport({ session, active, clear, refresh }: Props) {
           )}
         </div>
       ) : null}
+      <TerminalLink destination={link} onClose={() => review(undefined)} />
     </div>
   );
 }

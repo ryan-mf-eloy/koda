@@ -15,7 +15,7 @@ import { SubHeading } from './SubHeading';
 
 export interface GitSectionProps {
   current?: CurrentWorktree;
-  sourceControl?: Pick<SourceControlState, 'changes' | 'branch'>;
+  sourceControl?: Pick<SourceControlState, 'changes' | 'branch'> & { truncated?: boolean };
   partialActivity?: boolean;
   /** Open and draft pull requests across repositories, in reading order. */
   pulls: HomePull[];
@@ -82,11 +82,13 @@ export function GitSection({
         >
           {!sourceControl
             ? '—'
-            : totals.files
-              ? t('git.files', { count: totals.files })
-              : t('git.clean')}
+            : sourceControl.truncated
+              ? t('git.filesAtLeast', { count: totals.files })
+              : totals.files
+                ? t('git.files', { count: totals.files })
+                : t('git.clean')}
         </span>
-        {totals.files ? (
+        {totals.files && !sourceControl?.truncated ? (
           <span className="shrink-0 font-mono text-xs tabular">
             <span className="text-success">+{number(totals.added)}</span>{' '}
             <span className="text-danger">−{number(totals.removed)}</span>

@@ -745,6 +745,7 @@ interface ExecOpts {
   signal: AbortSignal; // abort kills the process group
   stdin?: Uint8Array | 'pipe';
   stdoutOnly?: boolean; // drain stderr separately for binary protocols such as git cat-file
+  onStderr?(chunk: Uint8Array): void; // with stdoutOnly: receives what is otherwise discarded
   credentials?: CredentialChannel; // side channel for a credential helper (L20), never argv or env
   sandbox?: SandboxProfile | null; // L09 §5.10 profile for this call
 }
@@ -762,7 +763,8 @@ the number of entries moved, which `delete_path` reports as `count`. The port na
 the per-socket form is `listeningSockets`.
 
 By default process output combines both pipes. For a binary reader, `stdoutOnly` preserves the
-raw bytes of stdout. The workspace drains stderr without logging or forwarding it. A backend
+raw bytes of stdout. The workspace drains stderr without logging or forwarding it. A caller that must
+classify a failure receives it through `onStderr` and follows the same rule (R4087). A backend
 with no separate stdout must terminate the process and fail with `tool.unavailable`.
 
 A child decides when its pipes close. A write that loses the race with that close fails later,

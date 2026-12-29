@@ -44,8 +44,12 @@ export interface Command {
   cwd: string;
 }
 export interface Executable {
+  /** The file that detection found and that the user recognises. */
   path: string;
+  /** Changes when any file that takes part in the launch changes. */
   stamp: string;
+  /** What to start when that file is an npm shim on Windows. */
+  launch?: readonly [string, ...string[]];
 }
 export interface Machine {
   platform: string;
@@ -93,6 +97,8 @@ export interface InstallDeps {
     sessionId: string,
   ): { id: string; hostId: string | null } | null;
   remote?(hostId: string): Machine;
+  /** Stop the session processes of a login. `null` when it has none. */
+  loginEnded?(credentialId: string, removed: boolean): Promise<void> | null;
   signInNotice?(notice: {
     terminalId: string;
     code: 'runtime.sign_in_port_busy';

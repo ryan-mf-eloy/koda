@@ -7,7 +7,7 @@ import type { Issue } from '@/domain';
 import { Mascot } from '@/design-system/mascots';
 import { EmptyState, PageBody, PageToolbar, SearchInput, Tabs } from '@/design-system/primitives';
 import { usePagedQuery } from '@/services';
-import { projectInput } from '@/services/code';
+import { hasRows, projectInput } from '@/services/code';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { useRepo } from '../hooks/use-repo';
 import { MoreRows, CodeQueryState } from '../shared/CodeQueryState';
@@ -77,7 +77,7 @@ export function IssuesPage() {
         />
       </PageToolbar>
       <PageBody padded={false}>
-        {issues.status !== 'ready' ? (
+        {!hasRows(issues) ? (
           issues.status === 'loading' ? (
             <ListSkeleton />
           ) : (
@@ -108,7 +108,7 @@ export function IssuesPage() {
             ))}
           </div>
         )}
-        {issues.status === 'ready' && <MoreRows query={issues} />}
+        {hasRows(issues) && <MoreRows query={issues} />}
       </PageBody>
       {repo && openNumber !== undefined && (
         <IssueDrawer

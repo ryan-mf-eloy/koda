@@ -168,6 +168,8 @@ export const rewind = oc.input(RewindInputSchema).output(
     z.object({
       sessionId: SessionIdSchema,
       restoredPaths: z.array(z.string().max(4_096)).max(10_000),
+      /** Files no checkpoint of the range holds. The restore left them as they are (R4068). */
+      skippedPaths: z.array(z.string().max(4_096)).max(10_000),
       composerText: z.string().max(SEND_LIMITS.textMax),
     }),
   ),

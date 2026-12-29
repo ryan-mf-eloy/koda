@@ -10,6 +10,8 @@ import type { LoginState } from './login-state';
 import { builtins } from './registry';
 import { acp } from './acp';
 
+const STOP_BOUND_MS = 5000;
+
 export function accounts(d: InstallDeps, s: Discovery, state: LoginState) {
   const { tested, interactive, pending, epoch, invalidate, save } = state;
   let closed = false;
@@ -88,6 +90,22 @@ export function accounts(d: InstallDeps, s: Discovery, state: LoginState) {
     pending.set(id, task);
     return task;
   }
+  /** Detect, then test the logins that lost this installation while it was missing (R4062). */
+  async function detect(kind: InstallKind, host: string | null, path?: string) {
+    const result = await s.detect(kind, host, path);
+    if (!result.value.installed) return result;
+    const lost = d.db.conn
+      .prepare<[InstallKind, string | null], string>(
+        `select id from provider_credentials where kind='cli' and installation=? and host_id is ?
+        and status='error' and last_error='runtime.not_installed'`,
+      )
+      .pluck()
+      .all(kind, host);
+    if (!lost.length) return result;
+    // A login that cannot be tested yet keeps its error, so the next detection tries again.
+    await Promise.allSettled(lost.map((id) => probe(id)));
+    return { value: s.view(kind, host), changeSeq: d.feed.head() };
+  }
   async function create(
     kind: InstallKind,
     host: string | null,
@@ -102,6 +120,21 @@ export function accounts(d: InstallDeps, s: Discovery, state: LoginState) {
       /* A failed probe must not lose the id of a committed login. */
     }
     return { ...saved, changeSeq: d.feed.head() };
+  }
+  /** A process writes to its config directory until it exits. A stuck one cannot keep it (R4063). */
+  function cleanAfter(stopping: Promise<void>, clean: () => void) {
+    const bound = new Promise<void>((resolve) => {
+      const cancel = d.clock.setTimer(STOP_BOUND_MS, resolve);
+      void stopping.finally(() => {
+        cancel();
+        resolve();
+      });
+    });
+    // Windows refuses to delete files that are still open, so try again after the actual exit.
+    void bound
+      .then(clean)
+      .catch(() => stopping.then(clean))
+      .catch(() => {});
   }
   const providers: CliAccess = {
     bind(fn) {
@@ -157,7 +190,11 @@ export function accounts(d: InstallDeps, s: Discovery, state: LoginState) {
       d.rowMac.revoke(tx, 'runtime_authorizations', id, 'system');
       tx.afterCommit(() => {
         invalidate(id);
-        if (row && cleanup) cleanup.remove(id, row.runtime);
+        const stopping = d.loginEnded?.(id, true);
+        if (!row || !cleanup) return;
+        const clean = () => cleanup.remove(id, row.runtime);
+        if (stopping) cleanAfter(stopping, clean);
+        else clean();
       });
     },
   };
@@ -176,6 +213,7 @@ export function accounts(d: InstallDeps, s: Discovery, state: LoginState) {
   return {
     providers,
     expired,
+    detect,
     probe,
     refresh(id: string) {
       invalidate(id);

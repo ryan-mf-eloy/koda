@@ -486,6 +486,7 @@
     "callbackBusy": "Port {{port}} is in use on this computer. Free it to finish signing in.",
     "deviceAlternative": "You can also sign in with a device code using",
     "missing": "Terminal not found. Reload sessions",
+    "link": { "title": "Check the destination", "open": "Open link" },
     "state": {
       "starting": "Starting",
       "running": "Running",
@@ -538,7 +539,7 @@
     "missing": "Missing",
     "failed": "Failed",
     "copy_limit": "Some files exceeded the copy limit.",
-    "offline": "This worktree is offline.",
+    "offline": "Git could not read the remote. This worktree starts from the local copy of the branch.",
     "new": "New worktree",
     "none": "None",
     "unknown": "Unavailable agent",

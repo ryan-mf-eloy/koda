@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import { Mascot } from '@/design-system/mascots';
 import { EmptyState, PageBody } from '@/design-system/primitives';
-import { usePipelines } from '@/services/code';
+import { hasRows, usePipelines } from '@/services/code';
 import { MoreRows, CodeQueryState } from '../shared/CodeQueryState';
 import { DispatchWorkflow } from './DispatchWorkflow';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
@@ -35,7 +35,7 @@ export function PipelinesPage() {
         <span className="text-right">{t('pipelines.col.started')}</span>
       </div>
       <PageBody padded={false}>
-        {pipelines.status !== 'ready' ? (
+        {!hasRows(pipelines) ? (
           pipelines.status === 'loading' ? (
             <ListSkeleton />
           ) : (
@@ -56,7 +56,7 @@ export function PipelinesPage() {
         ) : (
           pipelines.items.map((pipeline) => <PipelineRow key={pipeline.id} pipeline={pipeline} />)
         )}
-        {pipelines.status === 'ready' && <MoreRows query={pipelines} />}
+        {hasRows(pipelines) && <MoreRows query={pipelines} />}
       </PageBody>
       {repo ? (
         <RightPanelContent>

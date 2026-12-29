@@ -40,6 +40,10 @@ function send(id,params){
   const turnId='turn-'+(++seq);
   const notify=(method,data)=>emit({method,params:{threadId,turnId,...data}});
   emit({id,result:{turn:{id:turnId}}});
+  if(existsSync(file('sign-out'))){
+    const error={message:'private diagnostics',codexErrorInfo:'unauthorized'};
+    return notify('turn/completed',{turn:{id:turnId,status:'failed',error}});
+  }
   notify('item/agentMessage/delta',{itemId:'answer',delta:text});
   notify('thread/tokenUsage/updated',{tokenUsage:{last:usage}});
   notify('turn/completed',{turn:{id:turnId,status:'completed'}});

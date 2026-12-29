@@ -35,7 +35,7 @@ export interface HomeData {
   providers: Provider[];
   /** Where the user is working, if a repository is open. */
   current?: CurrentWorktree;
-  sourceControl?: Pick<SourceControlState, 'branch' | 'changes'>;
+  sourceControl?: Pick<SourceControlState, 'branch' | 'changes'> & { truncated?: boolean };
   pipelines: HomePipeline[];
   partialActivity?: boolean;
   /** Pull requests across every repository. */

@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { Button, Checkbox, Dialog } from '@/design-system/primitives';
+import { Button, Checkbox, Dialog, toast } from '@/design-system/primitives';
 import { rewindTo, type RestoreConflict } from '../model';
 
 interface RewindDialogProps {
@@ -23,6 +24,28 @@ function FileReview({ conflict }: { conflict: RestoreConflict }) {
       {shown < count ? <p>{t('toolbar.restorePartial', { count, shown })}</p> : null}
     </div>
   );
+}
+
+const SKIPPED_SHOWN = 5;
+
+/** Names what the restore could not touch. The message and its dialog are gone by then. */
+function reportSkipped(t: TFunction<'chat'>, paths: string[]) {
+  if (!paths.length) return;
+  const more = paths.length - SKIPPED_SHOWN;
+  toast({
+    id: 'rewind-skipped',
+    title: t('toolbar.restoreSkipped', { count: paths.length }),
+    description: (
+      <>
+        <span className="block break-all whitespace-pre-wrap">
+          {paths.slice(0, SKIPPED_SHOWN).join('\n')}
+        </span>
+        {more > 0 ? t('toolbar.restoreSkippedMore', { count: more }) : null}
+      </>
+    ),
+    tone: 'warning',
+    duration: Infinity,
+  });
 }
 
 /** Force is a separate, single-use decision on the exact files the Core just reviewed. */
@@ -50,8 +73,10 @@ export function RewindDialog({ conversationId, messageId, close }: RewindDialogP
         overwrite?.digest,
       );
       setConfirmed(false);
-      if (result && !('conflict' in result)) close();
-      else setConflict(result?.conflict);
+      if (result && !('conflict' in result)) {
+        reportSkipped(t, result.skippedPaths);
+        close();
+      } else setConflict(result?.conflict);
     } finally {
       setPending(false);
     }

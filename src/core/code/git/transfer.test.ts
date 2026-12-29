@@ -117,7 +117,7 @@ describe.each(['sha1', 'sha256'] as const)('%s', (format) => {
     ).rejects.toMatchObject({ code: 'git.ssh_auth_failed' });
     expect(operations[0]?.[2]).toMatchObject({
       env: { GIT_SSH_COMMAND: 'ssh -o BatchMode=yes', SSH_AUTH_SOCK: deps.env.SSH_AUTH_SOCK },
-      timeoutMs: 7000,
+      timeoutMs: 120_000,
     });
     expect(state.authorized).toBe(0);
   });

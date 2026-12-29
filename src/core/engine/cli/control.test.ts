@@ -221,3 +221,20 @@ it('L05 AC 26: intake sees existing session taint before dispatch', async () => 
   await h.driver.start(runId);
   expect(h.status(runId)).toBe('completed');
 });
+
+it('L05 §5.4 R4063: a sign-out stops only the idle processes of that login', async () => {
+  const other = h.addAgent('Grace');
+  const idle = h.send(h.conversationId, 'one');
+  await h.driver.start(idle.runId);
+  const events = h.script.events;
+  h.script.events = async function* (turn) {
+    expect(h.held.size).toBe(2);
+    expect(h.cli.loginEnded(h.ids.next('crd'), false)).toBeNull();
+    await h.cli.loginEnded(h.credentialId, false);
+    expect([...h.held.keys()].map((handle) => handle.agentId)).toEqual([other.agentId]);
+    yield* events(turn);
+  };
+  const live = h.send(other.conversationId, 'two');
+  await h.driver.start(live.runId);
+  expect(h.status(live.runId)).toBe('completed');
+});

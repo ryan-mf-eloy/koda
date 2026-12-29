@@ -9,6 +9,8 @@ const KEEP_COUNT = 200;
 const skippedSchema = z.array(
   z.strictObject({ path: z.string(), size: z.int().nonnegative().nullable() }),
 );
+/** `sessions.rewind` output limit. */
+const SKIPPED_MAX = 10_000;
 
 export interface GitRun {
   id: string;
@@ -142,7 +144,8 @@ export function gitStore(ctx: EngineCtx) {
     })[];
     // A retry reuses its input. Filtering expired starts in SQL would silently select the retry.
     const first = rows[0];
-    const last = rows.findLast((row) => row.retained && row.end_tree_sha !== null);
+    const lastAt = rows.findLastIndex((row) => row.retained && row.end_tree_sha !== null);
+    const last = rows[lastAt];
     if (
       !first?.retained ||
       first.input_message_id !== messageId ||
@@ -156,7 +159,15 @@ export function gitStore(ctx: EngineCtx) {
     const to = GitOidSchema.safeParse(last.end_tree_sha);
     if (!from.success || !to.success || from.data.length !== to.data.length)
       throw noCheckpoint(messageId);
-    return { ref: first.ref, from: from.data, to: to.data };
+    const skipped = rows
+      .slice(0, lastAt + 1)
+      .flatMap((row) => skippedSchema.parse(JSON.parse(row.skipped_paths)).map((f) => f.path));
+    return {
+      ref: first.ref,
+      from: from.data,
+      to: to.data,
+      skipped: [...new Set(skipped)].slice(0, SKIPPED_MAX),
+    };
   }
 
   function forkSource(worktreeId: string, messageId: string) {

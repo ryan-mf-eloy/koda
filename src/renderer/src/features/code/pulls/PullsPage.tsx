@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { pageCount } from '../lib/page-count';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
-import type { PullRequestView as PullRequest } from '@/services/code';
+import { hasRows, type PullRequestView as PullRequest } from '@/services/code';
 import { Mascot } from '@/design-system/mascots';
 import { EmptyState, PageBody, PageToolbar, SearchInput, Tabs } from '@/design-system/primitives';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
@@ -65,7 +65,7 @@ export function PullsPage() {
         />
       </PageToolbar>
       <PageBody padded={false}>
-        {page.status !== 'ready' ? (
+        {!hasRows(page) ? (
           page.status === 'loading' ? (
             <ListSkeleton />
           ) : (
@@ -90,7 +90,7 @@ export function PullsPage() {
             ))}
           </div>
         )}
-        {page.status === 'ready' && <MoreRows query={page} />}
+        {hasRows(page) && <MoreRows query={page} />}
       </PageBody>
       {repo ? (
         <RightPanelContent>

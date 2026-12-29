@@ -486,6 +486,7 @@
     "callbackBusy": "A porta {{port}} está em uso neste computador. Libere a porta para concluir o login.",
     "deviceAlternative": "Você também pode entrar com um código de dispositivo usando",
     "missing": "Terminal não encontrado. Recarregar sessões",
+    "link": { "title": "Confira o destino", "open": "Abrir link" },
     "state": {
       "starting": "Iniciando",
       "running": "Em execução",
@@ -538,7 +539,7 @@
     "missing": "Ausente",
     "failed": "Falhou",
     "copy_limit": "Alguns arquivos ultrapassaram o limite de cópia.",
-    "offline": "Este worktree está offline.",
+    "offline": "O Git não conseguiu ler o repositório remoto. Este worktree começa da cópia local do branch.",
     "new": "Novo worktree",
     "none": "Nenhum",
     "unknown": "Agente indisponível",

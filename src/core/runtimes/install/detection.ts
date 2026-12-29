@@ -21,7 +21,11 @@ export function mediationFor(kind: InstallKind, entry: Entry, tested: boolean, h
   if (entry.mediation === 'http-hook' && entry.bridgeTokenVia === 'file') return 'helper';
   return entry.mediation;
 }
-export function discovery(d: InstallDeps, local: Machine, uninstalled: LoginState['uninstalled']) {
+export function discovery(
+  d: InstallDeps,
+  local: Machine & { discoverPath(): Promise<void> },
+  uninstalled: LoginState['uninstalled'],
+) {
   const entries = d.registry ?? registry;
   const definition = (kind: InstallKind) => entries[family(kind)];
   function machine(host: string | null) {
@@ -104,7 +108,7 @@ export function discovery(d: InstallDeps, local: Machine, uninstalled: LoginStat
     try {
       const run = (...args: string[]) =>
         m.run({
-          argv: [executable.path, ...args],
+          argv: [...(executable.launch ?? ([executable.path] as const)), ...args],
           env: isolatedEnv(m, runtime(kind), scratch.dir),
           cwd: scratch.dir,
         });
@@ -131,6 +135,17 @@ export function discovery(d: InstallDeps, local: Machine, uninstalled: LoginStat
     }
   }
   const cache = new Map<string, Awaited<ReturnType<typeof inspect>>>();
+  /** A verified result covers one executable. Forget it once that executable is replaced or gone. */
+  function dropReplaced(kind: InstallKind, host: string | null) {
+    const id = key(kind, host),
+      current = cache.get(id);
+    try {
+      if (current && digest(locate(kind, host).executable) === digest(current.executable)) return;
+    } catch {
+      /* A path that cannot be resolved or is no longer accepted verifies nothing. */
+    }
+    cache.delete(id);
+  }
   function verified(kind: InstallKind, host: string | null) {
     active(kind);
     const location = locate(kind, host);
@@ -157,9 +172,12 @@ export function discovery(d: InstallDeps, local: Machine, uninstalled: LoginStat
   async function detect(kind: InstallKind, host: string | null, override?: string) {
     const m = machine(host),
       id = key(kind, host);
-    if (!override) cache.delete(id);
     const preferred = override ?? selected(kind, host);
-    const result = await candidate(m, kind, host, override);
+    // The last verified result keeps serving running turns until this one is stored (R4060).
+    const result = await candidate(m, kind, host, override).catch((error: unknown) => {
+      dropReplaced(kind, host);
+      throw error;
+    });
     const features = result
       ? {
           installed: true,
@@ -169,6 +187,8 @@ export function discovery(d: InstallDeps, local: Machine, uninstalled: LoginStat
         }
       : { installed: false };
     const save = (tx: WriteTx) => {
+      // Registered first: the commit hooks that follow check the authority of running turns.
+      tx.afterCommit(() => (result ? cache.set(id, result) : cache.delete(id)));
       tx.conn
         .prepare(
           'insert or replace into runtime_installs (host_id,kind,path,path_source,version,supported,features_json,platform,detected_at) values(?,?,?,?,?,?,?,?,?)',
@@ -196,12 +216,28 @@ export function discovery(d: InstallDeps, local: Machine, uninstalled: LoginStat
       override && result
         ? await sign(d, id, digest(result.executable.path), save)
         : d.db.write(save);
-    if (result) cache.set(id, result);
     return { value: view(kind, host), changeSeq };
+  }
+  /**
+   * Unattended passes read the login shell only for a user who already has a CLI or an account here.
+   * They then search the same directories as an explicit detection (R4062).
+   */
+  async function searchKnown(host: string | null) {
+    if (host) return;
+    const known = d.db.conn
+      .prepare(
+        `select 1 from runtime_installs where host_id='hst_local' and json_extract(features_json,'$.installed')=1
+        union all select 1 from provider_credentials where kind='cli' and host_id is null limit 1`,
+      )
+      .get();
+    if (known) await local.discoverPath();
   }
   async function ensure(kind: InstallKind, host: string | null) {
     active(kind);
-    if (!cache.has(key(kind, host))) await detect(kind, host);
+    if (!cache.has(key(kind, host))) {
+      await searchKnown(host);
+      await detect(kind, host);
+    }
     return verified(kind, host);
   }
   function supported(kind: InstallKind) {
@@ -215,7 +251,18 @@ export function discovery(d: InstallDeps, local: Machine, uninstalled: LoginStat
       }
     });
   }
-  return { view, kinds, detect, verified, ensure, active, machine, definition, supported };
+  return {
+    view,
+    kinds,
+    detect,
+    searchKnown,
+    verified,
+    ensure,
+    active,
+    machine,
+    definition,
+    supported,
+  };
 }
 function requireAuthPath(d: InstallDeps, id: string, path: string) {
   if (!authorized(d, id, digest(path))) throw new KodaError('runtime.not_executable');

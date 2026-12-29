@@ -1,8 +1,9 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KodaError } from '@koda/contracts/errors';
 import type * as TargetModule from '@/services/target';
+import { Toaster } from '@/design-system/primitives';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import {
   createHarness,
@@ -267,7 +268,13 @@ describe('L06 AC 21 and 22: restore confirmation on the desktop', { timeout: 20_
         return async (input, options) => {
           calls.push(input);
           const digest = reviews.shift();
-          if (!digest) return call({ ...(input as object), files: 'keep' }, options);
+          if (!digest) {
+            const done = (await call({ ...(input as object), files: 'keep' }, options)) as {
+              value: object;
+            };
+            const skippedPaths = ['a', 'b', 'c', 'd', 'e', 'f'].map((name) => `media/${name}.mov`);
+            return { ...done, value: { ...done.value, skippedPaths } };
+          }
           throw new KodaError('rewind.conflict', {
             params: { paths: 'notes.txt', count: 21, shown: 1, digest },
           });
@@ -298,6 +305,12 @@ describe('L06 AC 21 and 22: restore confirmation on the desktop', { timeout: 20_
     expect(calls).toHaveLength(3);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('textbox', { name: /Message/ })).toHaveValue('fixture:textReply');
+    // R4068: a restore names the files that no checkpoint holds.
+    render(<Toaster />);
+    expect(screen.getByText(/6 files were not restored/)).toBeVisible();
+    expect(screen.getByText(/media\/e\.mov/)).toBeVisible();
+    expect(screen.queryByText(/media\/f\.mov/)).toBeNull();
+    expect(screen.getByText(/and 1 more/)).toBeVisible();
   });
 
   it('keeps the choice open after a missing checkpoint without retrying with force', async () => {

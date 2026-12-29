@@ -1,7 +1,12 @@
 import { KodaError } from '@koda/contracts/errors';
 import { LEGACY_UNAVAILABLE } from '../legacy/adapters';
 import type { InputOf, OutputOf, QueryPath } from '../procedures';
+import type { CacheEntry } from './entry';
+import type { QueryCache } from './query-cache';
 import { getDataLayer } from './runtime';
+
+/** Reads of one entry a loader waits for before it calls the Core directly (L30 §5.6). */
+const MAX_READS = 5;
 
 /**
  * A query outside React (loaders that combine several sources): the cached value when it is
@@ -16,20 +21,52 @@ export async function readQuery<P extends QueryPath>(
   if (path === 'agents.draft') {
     return (await layer.readAfterWrites(path, input, 'agents.saveDraft')) as OutputOf<P>;
   }
-  const cache = layer.cache;
-  const entry = cache.entry(path, input);
-  if (entry.status !== 'ready' || entry.stale) await cache.prefetch(path, input);
-  // An invalidation can supersede a cold read before the first screen subscribes.
-  // Give this loader one fresh attempt without reviving an evicted entry.
-  if (
-    entry.status === 'loading' &&
-    entry.stale &&
-    entry.subscribers === 0 &&
-    !entry.inflight &&
-    entry.retryTimer === undefined &&
-    cache.peek(entry.key) === entry
-  )
-    await cache.prefetch(path, input);
-  if (entry.status === 'ready') return entry.data as OutputOf<P>;
-  throw entry.error ?? new KodaError('rpc.not_found', { detail: LEGACY_UNAVAILABLE });
+  const entry = layer.cache.entry(path, input);
+  if (entry.status === 'ready' && !entry.stale) return entry.data as OutputOf<P>;
+  return (await settled(layer.cache, entry)) as OutputOf<P>;
+}
+
+/**
+ * Starts a read and waits until the entry holds a current value or a final error. The
+ * subscription lets the cache's own debounce and retries drive the reads in between.
+ */
+function settled(cache: QueryCache, entry: CacheEntry): Promise<unknown> {
+  const { path, input } = entry;
+  return new Promise((resolve, reject) => {
+    let release = () => {};
+    let done = false;
+    let reads = 0;
+    let request: number | undefined;
+    const finish = (settle: () => void) => {
+      if (done) return;
+      done = true;
+      release();
+      entry.onDrop.delete(drop);
+      settle();
+    };
+    const drop = () => finish(() => reject(new KodaError('rpc.cancelled')));
+    const check = () => {
+      if (done) return;
+      if (entry.inflight) {
+        if (entry.requestSeq === request) return;
+        request = entry.requestSeq;
+        reads += 1;
+        // Changes keep arriving faster than a read completes. Take one answer as it comes.
+        if (reads > MAX_READS) finish(() => resolve(cache.direct(path, input)));
+        return;
+      }
+      if (entry.retryTimer !== undefined) return;
+      if (entry.status === 'unavailable')
+        finish(() => reject(new KodaError('rpc.not_found', { detail: LEGACY_UNAVAILABLE })));
+      else if (entry.status === 'ready' && !entry.stale) finish(() => resolve(entry.data));
+      else if (entry.stale && entry.refetchTimer !== undefined) return;
+      else if (entry.status === 'error') finish(() => reject(entry.error));
+      else void cache.refetch(entry.key);
+    };
+    entry.onDrop.add(drop);
+    void cache.prefetch(path, input);
+    release = cache.subscribe(path, input, check);
+    if (done) release();
+    else check();
+  });
 }

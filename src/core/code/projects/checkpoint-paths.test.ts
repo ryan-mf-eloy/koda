@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, readlink, rm, symlink } from 'node:fs/promises';
+import { chmod, mkdir, readlink, rm, symlink } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import type { KodaError } from '../../kernel';
 import { migratedTestDb, seedToolRun } from '../../db/testing';
@@ -58,6 +58,46 @@ describe('L06 §5.13 / R4054: what a checkpoint can capture', () => {
       expect(await read(name)).toBe('user');
     },
   );
+  it.runIf(posix)(
+    'R4058: leaves files it cannot read out, and still captures the others',
+    async ({ skip }) => {
+      const { write, read, path, capture } = await checkout('sha1');
+      await write('secret.key', 'root');
+      await write('note.txt', 'user');
+      await chmod(path('secret.key'), 0);
+      const readable = await read('secret.key').then(Boolean, () => false);
+      skip(readable, 'root reads every file, whatever its mode');
+      const { start, end, paths, restore } = await capture(async () => {
+        await write('note.txt', 'agent');
+        await write('a.md', 'agent');
+        await chmod(path('a.md'), 0);
+      });
+      expect(start.skipped).toEqual([{ path: 'secret.key', size: 4 }]);
+      expect(end.skipped).toEqual([
+        { path: 'a.md', size: 5 },
+        { path: 'secret.key', size: 4 },
+      ]);
+      expect(paths).toEqual(['note.txt']);
+      expect(await restore()).toEqual(['note.txt']);
+      expect(await read('note.txt')).toBe('user');
+    },
+  );
+  it('R4058: a file that disappears during the capture does not fail the run', async () => {
+    const { write, path, start, deps, git } = await checkout('sha1');
+    await write('build.tmp', 'one moment');
+    await write('kept.txt', 'user');
+    const run = deps.git.run.bind(deps.git);
+    let removed = 0;
+    deps.git.run = async (invocation) => {
+      if (invocation.argv.includes('--pathspec-from-file=-') && !removed++)
+        await rm(path('build.tmp'));
+      return run(invocation);
+    };
+    const { treeSha, skipped } = await start();
+    expect(skipped).toEqual([]);
+    const names = await git('ls-tree', '-r', '--name-only', treeSha);
+    expect(String(names).trim().split('\n')).toEqual(['a.md', 'kept.txt']);
+  });
 });
 
 describe('L06 AC 21 / L06 AC 22 / R4055: a range with something other than a plain file', () => {

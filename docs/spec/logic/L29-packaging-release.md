@@ -220,6 +220,11 @@ matching helper at the target architecture (R2353).
   never includes it.
 - No helper relies on Electron-as-Node: the `RunAsNode` fuse is off (§5.3) and Koda ships no Node
   binary in the desktop app.
+- `node-pty` breaks that rule on Windows: ending a ConPTY session forks its console-list agent with
+  `process.execPath`, which starts a second Koda with the fuse off and ends only the shell after
+  5 seconds. Before turning the fuse off, make the PTY host read the console process list in its own
+  process, which has no console. The packaged `windows-ci` check ends a terminal that runs a
+  background job, then confirms that both processes are gone and no window took focus (R4085).
 - The packaged smoke check (§5.7) proves every native module loads from the unpacked path and runs
   each helper once.
 

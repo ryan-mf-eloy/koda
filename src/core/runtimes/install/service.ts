@@ -68,12 +68,12 @@ export function createRuntimeInstalls(d: InstallDeps) {
       const host = canonicalHost(hostId);
       if (!host) await local.discoverPath();
       if (kind) {
-        const result = await s.detect(kind, host);
+        const result = await a.detect(kind, host);
         return { ...result, value: [result.value] };
       }
       for (const k of s.kinds()) {
         try {
-          await s.detect(k, host);
+          await a.detect(k, host);
         } catch (error) {
           if (!(error instanceof KodaError) || error.code === 'host.offline') throw error;
         }
@@ -84,7 +84,7 @@ export function createRuntimeInstalls(d: InstallDeps) {
       const host = canonicalHost(hostId);
       const file = d.grants.redeem(path, caller.clientId);
       if (host || file.kind !== 'file') throw new KodaError('runtime.not_executable');
-      return s.detect(kind, host, file.path);
+      return a.detect(kind, host, file.path);
     },
     async setFlag(input, caller) {
       const kind =
@@ -176,9 +176,10 @@ export function createRuntimeInstalls(d: InstallDeps) {
     if (d.discovery === 'disabled') return;
     cancel = d.clock.setTimer(5000, () => {
       void (async () => {
+        await s.searchKnown(null);
         for (const kind of s.kinds()) {
           if (closed.signal.aborted) return;
-          await s.detect(kind, null).catch(() => {});
+          await a.detect(kind, null).catch(() => {});
         }
       })();
     });

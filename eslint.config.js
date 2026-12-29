@@ -201,9 +201,14 @@ const PROCESS_MESSAGE =
 /**
  * The Core files that may import `child_process`: core/processes, and the M1 first-boot profile
  * reader (`git config`, `id`; allow-listed env, L26 §5.3), which predates ProcessSpawner and moves
- * onto it when package P lands.
+ * onto it when package P lands. The PTY host runs in a process of its own, without a spawner, and
+ * asks `ps` for the members of a terminal's session (R4081).
  */
-const PROCESS_FILES = ['src/core/processes/**/*.ts', 'src/core/settings/host-sources.ts'];
+const PROCESS_FILES = [
+  'src/core/processes/**/*.ts',
+  'src/core/settings/host-sources.ts',
+  'src/core/host/terminal-session.ts',
+];
 
 /**
  * The Core's import rule. `network: false` also forbids the network modules and model SDKs;
@@ -282,6 +287,7 @@ const CONTRACT_VALUE_IMPORTS = [
   'security/ip',
   'security/media-host',
   'security/deep-link',
+  'security/external-url',
   'security/frame-csp',
   // M2: the zod-free brand table (default base URLs, key hints), shared with the Core.
   'providers/brands',

@@ -30,7 +30,7 @@ export interface RunGitSessions {
     worktreeId: string,
     runs: string[],
     input: RewindInput,
-    commit: (paths: string[]) => T,
+    commit: (paths: string[], skipped: string[]) => T,
   ): Promise<T>;
   fork<T>(worktreeId: string, messageId: string, create: (newTree: string) => T): Promise<T>;
 }
@@ -138,7 +138,7 @@ export function createGitSessions(ctx: EngineCtx, projects: () => Checkout): Run
     tree: string,
     runs: string[],
     input: RewindInput,
-    commit: (paths: string[]) => T,
+    commit: (paths: string[], skipped: string[]) => T,
   ) {
     await finishing.get(tree);
     if (busy(tree) || countSlots(ctx.db).writers.has(tree))
@@ -147,7 +147,7 @@ export function createGitSessions(ctx: EngineCtx, projects: () => Checkout): Run
     try {
       const p = projects();
       return await p.withWriter(tree, async () => {
-        const { ref, from, to } = store.restoreRange(tree, runs, input.toMessageId);
+        const { ref, from, to, skipped } = store.restoreRange(tree, runs, input.toMessageId);
         const paths = await p.changedPaths(tree, from, to);
         const restored = await p.restoreCheckpoint(tree, ref, {
           paths,
@@ -157,7 +157,7 @@ export function createGitSessions(ctx: EngineCtx, projects: () => Checkout): Run
             ? { expectedConflictDigest: input.expectedConflictDigest }
             : {}),
         });
-        return commit(restored);
+        return commit(restored, skipped);
       });
     } finally {
       restoring.delete(tree);

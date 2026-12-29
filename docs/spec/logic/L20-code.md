@@ -517,7 +517,7 @@ branch exists on the forge (R3281).
 | ------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | `starting`    | PTY spawned                                                                                  | `running`                                                                      |
 | `starting`    | spawn fails                                                                                  | `exited` (`terminal.spawn_failed`)                                             |
-| `running`     | process exit / `killTerminal`                                                                | `exited`                                                                       |
+| `running`     | process exit / `killTerminal` (ends the whole session, §5.13)                                | `exited`                                                                       |
 | `running`     | host link lost (`host.disconnected`), terminal has `tmux_session`                            | `lost` (input refused with `terminal.lost`)                                    |
 | `running`     | host link lost, no tmux                                                                      | `exited` (`exit_code = null`, scrollback saved)                                |
 | `lost`        | `host.connected`                                                                             | `reattaching`                                                                  |
@@ -600,7 +600,8 @@ Fix checks: creates or reuses a session and a run (L06 states apply).
   `GIT_TERMINAL_PROMPT=0`, and `GIT_OPTIONAL_LOCKS=0` for read-only status/diff polling.
 - **SSH remotes** (edge#15): fetch, push and clone to an `ssh://` or scp-form remote always get
   `GIT_SSH_COMMAND="ssh -o BatchMode=yes"`, so a key needing a passphrase fails at once instead of
-  hanging; failure maps to `git.ssh_auth_failed` with guidance. The agent socket they get depends on
+  hanging; a refused key maps to `git.ssh_auth_failed` with guidance. The transfer itself has the
+  same time limit as HTTPS. A shorter limit would stop every large clone or push (R4086). The agent socket they get depends on
   where git runs (edge3#16):
   - **local:** the Core's own `SSH_AUTH_SOCK` when present; guidance "load the key into your SSH
     agent";
@@ -617,9 +618,15 @@ Fix checks: creates or reuses a session and a run (L06 states apply).
   Git output is limited to 32 MiB per call. Exceeding this limit stops the process
   and fails with `rpc.payload_too_large`. The display limit in §5.5 applies only to a
   successful read (R3590).
-- One write lock per worktree inside the Core serialises index-changing commands; a stale
-  `index.lock` older than 10 min with no running git child is reported as `git.index_locked` with a
-  "Remove lock" action (never removed silently).
+- One write lock per worktree inside the Core serialises index-changing commands. A lock file that
+  another program holds or left behind is reported as `git.index_locked`. The message says how to
+  remove a leftover lock. Koda never removes it, because it cannot see whether a Git process
+  outside Koda still uses it (R4088).
+- Git writes its reason to stderr. The Core keeps the last 16 KiB in memory only to choose the error
+  code, and never logs or forwards it. The child runs with `LC_ALL=C`. An SSH failure is
+  `git.network` when the host did not answer or time ran out, and `git.ssh_auth_failed` otherwise.
+  A refused HTTPS login is `git.auth_failed`. A missing remote ref is `git.ref_not_found`. A failure
+  with no known reason is `git.command_failed` (R4087).
 
 Command map:
 
@@ -955,6 +962,9 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
   capture. A nested repository (`dir/`), a denied file and, on Windows, a
   name with `\` or `:` go to `skipped` with a null size and to the same
   fingerprints. Other systems accept both characters in a name (R4054).
+  A file Git cannot read, for instance one that a container created as root,
+  goes to `skipped` too, tracked or not. A file that disappears between the
+  listing and the capture is left out. Neither fails the run (R4058).
   Restore compares each path by its kind: a link by its target, without
   following it, and a missing parent as an absent file. A path is **kept**,
   even with `force`, when the restore would remove something outside the
@@ -1321,6 +1331,20 @@ waits for its parser to drain before reporting exit and keeps the screen
 until the final read. Terminal PTYs never provide a path around a tool's
 sandbox.
 
+A pause must not outlive the process: node-pty closes the terminal 200 ms
+after the exit and drops what it has not read. While paused, check the
+process every 40 ms and lift the pause once it is gone. On macOS and Linux
+the host also keeps the child's side of the terminal open until then. Without
+it, the end of the stream overtook the last output in about one of nine short
+commands (R4080).
+
+Ending a terminal ends its whole session. An interactive shell puts each
+background job in a process group of its own, so a signal to the shell's
+group leaves `npm run dev &` running with its port. List the session on
+Linux and the holders of the terminal on macOS, and end the shell last. A
+program that moved to a session of its own, such as a tmux server, is no
+longer part of the terminal (R4081).
+
 ConPTY may reject a resize after the process exits while its output pipe
 is still draining. Ignore that late resize and wait for the final output
 and exit event (R3900). Report a missing native exit code as `null` and
@@ -1466,6 +1490,9 @@ observations never grant network access. Return null on probe failure, and
 an empty list after the last owner exits. Count live PTYs for the status
 bar and quit decision. Exclude Koda listeners and notify status subscribers
 when availability changes even without an output event (R2382).
+Windows keeps the PID of a dead parent and reuses PIDs. Count a process as a
+child only when it was created after its parent, and skip a listener whose
+process is no longer in the list (R4084).
 Retire each PID on process exit, even while the last screen or a tmux
 check is pending. Ignore late hints and removal from a previous owner of
 the same terminal ID (R3907).
@@ -1560,15 +1587,15 @@ reviewer. Refuse a mismatched repository or stale line before dispatch (R3232).
 
 ### 5.19 Checkout and panel operations
 
-Only branch and issue creation can fall back to a local ref after a
-network failure. A checkpoint uses its local ref without fetching.
+Only branch and issue creation can fall back to a local ref, when the
+remote does not answer or refuses the sign-in (R4087). A checkpoint uses its local ref without fetching.
 For a pull, validate the remote and head before fetching. Compare the
 fetched commit with the forge result before creating the branch. A mismatch
 therefore leaves no local branch to roll back. Use the full resolved object
 id for checkout. The create command publishes intermediate worktree states
 and returns the observed final view after setup. A nonzero setup exit leaves
 a usable worktree and a failure event. The result includes warning codes
-`offline` for a network fallback to a local ref and `copy_limit` when a
+`offline` for such a fallback to a local ref and `copy_limit` when a
 sharing limit stops the copy (R2444).
 
 Bulk stage, unstage and discard use a NUL-delimited literal pathspec file
@@ -1622,34 +1649,34 @@ it does not ask for a new confirmation. Any other value is inside (R4056).
 
 ## 6. Failure and recovery
 
-| Failure                                             | User sees                                                                                                           | Retry                               |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| git missing or < 2.39                               | "Install git 2.39 or newer" on add                                                                                  | after install                       |
-| Untrusted repo action                               | trust dialog                                                                                                        | after trusting                      |
-| Fetch offline at worktree creation                  | worktree created from the local ref, warning toast                                                                  | next fetch                          |
-| Push rejected (non-fast-forward)                    | `git.rejected_non_fast_forward` with "Pull and retry" guidance; no automatic force                                  | user                                |
-| Push auth fails                                     | `git.auth_failed`; the account is checked (L16) and may become `expired`                                            | after reconnect                     |
-| Hook failed on commit                               | `git.hook_failed` with stderr tail in a log dialog                                                                  | user                                |
-| Signing failed                                      | `git.signing_failed` (e.g. pinentry needed)                                                                         | user                                |
-| Forge 401                                           | tabs show "Sign in again" (deep link to the account, L16)                                                           | after reconnect                     |
-| Rate limited                                        | header chip "GitHub limit — resets 14:32"; cached data shown                                                        | automatic at reset                  |
-| Merge refused (head changed / not mergeable)        | merge box returns to its computed state with the error                                                              | user                                |
-| Host offline (`host.disconnected`)                  | project rows dimmed, git actions disabled, runs `held:offline`, tmux terminals `lost`                               | on `host.connected`                 |
-| Ref, branch or URL injection attempt                | `git.invalid_ref` / `git.url_refused`; nothing runs                                                                 | —                                   |
-| Credential asked for another host                   | `git.credential_host_mismatch`; no token sent                                                                       | —                                   |
-| SSH key needs a passphrase / agent missing          | `git.ssh_auth_failed` with "load the key into your SSH agent" guidance                                              | user                                |
-| `.git/config` or hooks changed since trust          | `code.git_config_changed`; dialog shows the changed keys and hooks                                                  | after `confirmGitConfig`            |
-| Checkpoint over its 2 s deadline                    | none here; L06 records `rewind.no_checkpoint` for that run                                                          | next run                            |
-| Watch limit reached (`ENOSPC`)                      | one-time hint; 5 s status polling for that worktree                                                                 | automatic                           |
-| `pty-host` crash                                    | its terminals `exited` with saved scrollback; Restart available                                                     | main restarts it                    |
-| Worktree folder deleted outside Koda                | `missing` state                                                                                                     | Recreate / Forget                   |
-| Core crash during a run's commit/push               | commit: state reread from git; push: outcome unknown → `ls-remote` check, then confirm (L06)                        | user                                |
-| PTY spawn fails                                     | terminal `exited` with `terminal.spawn_failed`                                                                      | Restart                             |
-| Push from a fork PR worktree                        | `git.pr_from_fork` with guidance; nothing pushed                                                                    | —                                   |
-| LFS repository, `git lfs` missing                   | `git.lfs_missing` with install guidance                                                                             | after install                       |
-| Repository-local transport key in an untrusted repo | fetch runs without Koda's credential (fails `git.auth_failed` on a private remote) or `git.url_refused` (L08 §5.12) | after trusting or fixing the config |
-| "Open file" on an executable                        | the file is revealed in the folder, not opened                                                                      | —                                   |
-| Trust while the vault is locked or unavailable      | `vault.locked` / `vault.unavailable`; the vault screen opens                                                        | after unlock or setup               |
+| Failure                                                       | User sees                                                                                                                                                                | Retry                               |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------- |
+| git missing or < 2.39                                         | "Install git 2.39 or newer" on add                                                                                                                                       | after install                       |
+| Untrusted repo action                                         | trust dialog                                                                                                                                                             | after trusting                      |
+| Fetch fails at worktree creation (offline or sign-in refused) | worktree created from the local ref, warning toast                                                                                                                       | next fetch                          |
+| Push rejected (non-fast-forward)                              | `git.rejected_non_fast_forward` with "Pull and retry" guidance; no automatic force                                                                                       | user                                |
+| Push auth fails                                               | `git.auth_failed`; the next forge read checks the account (L16) and may mark it `expired`                                                                                | after reconnect                     |
+| Hook failed on commit                                         | `git.hook_failed` with the last 2,000 characters of the hook's output below the message; an agent gets only the code, because the text comes from the repository (R4087) | user                                |
+| Signing failed                                                | `git.signing_failed` (e.g. pinentry needed)                                                                                                                              | user                                |
+| Forge 401                                                     | tabs show "Sign in again" (deep link to the account, L16)                                                                                                                | after reconnect                     |
+| Rate limited                                                  | header chip "GitHub limit — resets 14:32"; cached data shown                                                                                                             | automatic at reset                  |
+| Merge refused (head changed / not mergeable)                  | merge box returns to its computed state with the error                                                                                                                   | user                                |
+| Host offline (`host.disconnected`)                            | project rows dimmed, git actions disabled, runs `held:offline`, tmux terminals `lost`                                                                                    | on `host.connected`                 |
+| Ref, branch or URL injection attempt                          | `git.invalid_ref` / `git.url_refused`; nothing runs                                                                                                                      | —                                   |
+| Credential asked for another host                             | `git.credential_host_mismatch`; no token sent                                                                                                                            | —                                   |
+| SSH key needs a passphrase / agent missing                    | `git.ssh_auth_failed` with "load the key into your SSH agent" guidance                                                                                                   | user                                |
+| `.git/config` or hooks changed since trust                    | `code.git_config_changed`; dialog shows the changed keys and hooks                                                                                                       | after `confirmGitConfig`            |
+| Checkpoint over its 2 s deadline                              | none here; L06 records `rewind.no_checkpoint` for that run                                                                                                               | next run                            |
+| Watch limit reached (`ENOSPC`)                                | one-time hint; 5 s status polling for that worktree                                                                                                                      | automatic                           |
+| `pty-host` crash                                              | its terminals `exited` with saved scrollback; Restart available                                                                                                          | main restarts it                    |
+| Worktree folder deleted outside Koda                          | `missing` state                                                                                                                                                          | Recreate / Forget                   |
+| Core crash during a run's commit/push                         | commit: state reread from git; push: outcome unknown → `ls-remote` check, then confirm (L06)                                                                             | user                                |
+| PTY spawn fails                                               | terminal `exited` with `terminal.spawn_failed`                                                                                                                           | Restart                             |
+| Push from a fork PR worktree                                  | `git.pr_from_fork` with guidance; nothing pushed                                                                                                                         | —                                   |
+| LFS repository, `git lfs` missing                             | `git.lfs_missing` with install guidance                                                                                                                                  | after install                       |
+| Repository-local transport key in an untrusted repo           | fetch runs without Koda's credential (fails `git.auth_failed` on a private remote) or `git.url_refused` (L08 §5.12)                                                      | after trusting or fixing the config |
+| "Open file" on an executable                                  | the file is revealed in the folder, not opened                                                                                                                           | —                                   |
+| Trust while the vault is locked or unavailable                | `vault.locked` / `vault.unavailable`; the vault screen opens                                                                                                             | after unlock or setup               |
 
 ## 7. Security
 
@@ -1788,6 +1815,11 @@ the account id reported by Integrations. The Core reports profile usage and sign
 state. Settings also project `git.projectsFolder`, `git.autoCleanupWorktrees` and
 `terminal.scrollback` from the registered L26 settings (R2880–R2882).
 
+A failed refresh of a project, checkout, pull request, issue, pipeline or list leaves its last
+data and every open form in place, with the reason and Retry above it. Block a write that
+depends on the failed read: merge, commit-panel actions, issue assignment and project trust.
+`code.repo_not_found` still replaces the screen (R4090, L30 §5.6).
+
 ### 9.2 Local review and checkout recovery
 
 The project menu opens a local review that displays the previewed real path, Git entries,
@@ -1814,12 +1846,18 @@ Use the acknowledged worktree state for the primary action. Prefer a linked pull
 number. Otherwise follow open and draft pages until the branch matches or both lists end.
 Offer View for a match. Offer Create only after both lists confirm absence. A loading,
 unavailable or failed read cannot establish absence. Keep local actions available and offer
-Retry for the failed read (R4043).
+Retry for the failed read (R4043). Once the form has been offered, keep it mounted with its
+text and focus while the lists refresh or fail. Disable Create until both confirm absence
+again (R4094).
 
 Preserve a failed draft and any edits made while saving. Fork checkouts never offer Push
 or Commit and push. The stash menu uses Core indexes for Apply and drop. Chat, the
 worktree panel and the branch popover read the same checkout and source control as
 Changes (R2885–R2886).
+
+Offer Discard only on an unstaged row. The command acts on working tree changes, so on a
+staged row it could only fail or remove other edits of the same file. A staged change can be
+unstaged first (R4093).
 
 Unstage a renamed file by resetting both literal paths in one command.
 Bulk unstage keeps the pair together at a batch boundary. A single-row
@@ -1828,7 +1866,8 @@ action preserves unrelated index entries (R3985).
 In a session panel, show the file count and clean state only after a successful read for
 that checkout. Show loading while the project or changes are pending, unavailable for a
 missing checkout or unsupported query, and the reason and Retry after a failed read
-(R4045).
+(R4045). For a truncated list show the count as a lower bound (`N+`) with the partial-list
+notice, and never report a clean checkout (R4096). Home follows the same rule (R4097).
 
 ### 9.4 Issue navigation
 
@@ -1866,6 +1905,10 @@ retry in progress. Continue to reset on a different start time, commit or set of
 IDs, including when the key is absent. A duration change or job reordering alone
 leaves the current explanation open (R4005).
 Close the old explanation and ignore late command replies and stream updates (R4042).
+Only the explanation belongs to an attempt. Keep the selected job, its log view and a refused
+command's reason when the attempt key changes, since a provider update can move the key while
+the pipeline runs. If a new attempt replaces the job ids, follow the selected job by name.
+Without a job of that name, show the default job (R4092).
 
 ### 9.6 Review and merge controls
 
@@ -1874,7 +1917,9 @@ and page through the review timeline. A draft note stays local to Koda until the
 selects it for publication. Publishing an inline comment immediately uses a separate
 button. Resolve or reply only when a forge thread id is available. A request to an agent
 names the selected project reviewer or CI agent. A reopened thread immediately shows its body,
-replies and available actions even if the resolved thread was collapsed (R4046).
+replies and available actions even if the resolved thread was collapsed (R4046). A thread
+resolved elsewhere stays open while its reply composer is open or holds text. Collapsing it
+by hand keeps the draft (R4091).
 
 A merge binds the displayed head. Bitbucket requires a separate acknowledgement of the
 non-atomic check. The method selector remains available before acknowledgement. A change
@@ -1914,6 +1959,13 @@ closure leaves the process running until the user confirms (R3314).
 Bind a stop confirmation to the selected terminal and its process generation.
 If another window restarts it, dismiss the old dialog immediately and require
 a fresh confirmation, including while the new generation is starting (R3903).
+This holds for Close as well as for End process. A first shell and a starting
+one carry no generation, so compare the state too (R4082).
+
+A program chooses both the text and the destination of an OSC 8 link. A click
+opens a review that shows the full destination, with Cancel and Open link.
+Ignore a link outside the external-URL allow-list for `link` (L03 §5.12), and
+never show the emulator's own confirmation (R4083).
 
 Closing a live session asks before stopping the process. Leaving a tab only detaches the
 viewer. Show remote grants in each pane. The Stop remote input control requires the

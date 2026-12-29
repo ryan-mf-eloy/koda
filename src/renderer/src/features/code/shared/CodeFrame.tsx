@@ -46,17 +46,15 @@ export function CodeFrame({ repoId, tab, worktreeId, actions, children }: CodeFr
     );
   }
 
-  if (
-    status === 'error' &&
-    query.error?.code !== 'code.repo_not_found' &&
-    query.error?.code !== 'rpc.invalid_input'
-  )
+  const missing =
+    query.error?.code === 'code.repo_not_found' || query.error?.code === 'rpc.invalid_input';
+  if (status === 'error' && !missing && !repo)
     return (
       <Page>
         <CodeQueryState query={query} />
       </Page>
     );
-  if (status !== 'loading' && !repo) {
+  if (status !== 'loading' && (!repo || missing)) {
     return (
       <Page>
         <EmptyState
@@ -109,6 +107,7 @@ export function CodeFrame({ repoId, tab, worktreeId, actions, children }: CodeFr
         tabs={repo ? <CodeTabs repoId={repoId} worktreeId={worktree?.id} value={tab} /> : undefined}
       />
       {repo && <ForgeNotice repo={repo} />}
+      {status === 'error' && <CodeQueryState query={query} />}
       <div className="flex min-h-0 flex-1 flex-col">{children}</div>
     </Page>
   );

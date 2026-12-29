@@ -2,31 +2,46 @@ import type { Clock, CancelTimer } from '../kernel';
 const MiB = 1024 * 1024;
 const RATE = 5 * MiB;
 const FRAME = 64 * 1024;
+/** node-pty drops what it has not read 200 ms after the exit of the process. */
+const EXIT_CHECK_MS = 40;
 
 /** Stay at a UTF-8 boundary even if the native read ended in the middle of a frame. */
 export function intake(
   clock: Clock,
   pty: { pause(): void; resume(): void },
   emit: (data: string, parsed: () => void) => void,
+  running: () => boolean,
 ) {
   let pending = '',
     paused = false,
     held = false,
+    ended = false,
     unread = 0,
     parsing = 0;
   let start = clock.now(),
     bytes = 0;
   let timer: CancelTimer | undefined, throttle: CancelTimer | undefined;
+  let check: CancelTimer | undefined;
   function flow() {
-    const high = held || !!throttle || unread >= 2 * MiB || parsing >= MiB;
+    const high = !ended && (held || !!throttle || unread >= 2 * MiB || parsing >= MiB);
     if (high && !paused) {
       paused = true;
       pty.pause();
+      watch();
     }
-    if (!high && paused && unread < MiB / 2 && parsing < MiB / 2) {
+    if (paused && (ended || (!high && unread < MiB / 2 && parsing < MiB / 2))) {
       paused = false;
+      check?.();
       pty.resume();
     }
+  }
+  /** Only the end of the stream lifts a pause early. The remainder fits in the terminal's buffer. */
+  function watch() {
+    check = clock.setTimer(EXIT_CHECK_MS, () => {
+      if (running()) return watch();
+      ended = true;
+      flow();
+    });
   }
   function flush(force = true) {
     timer?.();
@@ -81,6 +96,7 @@ export function intake(
     dispose() {
       timer?.();
       throttle?.();
+      check?.();
       held = true;
     },
   };

@@ -42,6 +42,8 @@ export async function spawnLocal(
   if (opts.stdoutOnly) {
     // The default merged iterator is lazy. Drain diagnostics independently so the child
     // cannot block behind a full stderr pipe or inject bytes into a binary frame.
+    const { onStderr } = opts;
+    if (onStderr) proc.stderr?.on('data', onStderr);
     proc.stderr?.on('error', () => undefined).resume();
     if (!proc.stdout) {
       proc.kill('SIGKILL');

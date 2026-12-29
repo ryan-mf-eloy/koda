@@ -591,6 +591,9 @@ and disappears on `ready`. Budget: Core crash â†’ window ready with fresh data â
 - `useQuery` subscribes on mount and releases on unmount; identical keys share one request.
   Previous data stays visible while a refetch runs (`refetching: true`); a stale response never
   overwrites a newer one (request sequence per key, as `useResource` does today).
+- A failed refetch keeps the data already on screen, together with any text being typed. Show
+  the failure and Retry beside it. Replace the screen only when nothing was loaded, when the
+  procedure is not served or when the project itself no longer exists (R4090).
 - A desktop `artifacts.frameUrl` viewer shares the request until it acquires its document,
   then releases the cache subscription. Only Refresh or a new page selection replaces
   its loaded document. Other viewers can reuse a valid cached grant from the same port.
@@ -616,8 +619,12 @@ and disappears on `ready`. Budget: Core crash â†’ window ready with fresh data â
 - A matching change supersedes pending `runtimes.list`, `runtimes.capabilities`,
   `providers.subscriptionOptions`, `guardrails.enforcement`, `sessions.list` and
   `conversations.list` or `conversations.get` reads. Keep the same 50 ms window for
-  subscribers. A loader whose first request was superseded before mounting can make one
-  fresh attempt while that cache entry still exists (R4044).
+  subscribers (R4044).
+- A loader outside React (`readQuery`) subscribes until its entry holds a current value or a
+  final error. It therefore shares the debounce and the retries of the cache. After five
+  superseded or retried reads it makes one direct call and uses that answer, so frequent
+  changes cannot delay it forever. Report `legacy-unavailable` only for a procedure the Core
+  does not serve. Dropping the cache rejects the loader with `rpc.cancelled` (R4095).
 - Context usage, knowledge indexing and embedding progress coalesce feed-triggered reads
   for 500 ms per key. An invalidation during a request supersedes the older response.
   Summary rows returned by a save cannot replace the richer detail responses of memory,

@@ -1,7 +1,8 @@
 import { mkdir, readFile, writeFile, symlink, lstat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, onTestFinished, vi } from 'vitest';
 import { migratedTestDb } from '../../db/testing';
+import { KodaError } from '../../kernel';
 import { setup, fixture, caller } from './fixture';
 import { createProjects } from './index';
 
@@ -196,6 +197,20 @@ describe.each(['sha1', 'sha256'] as const)('%s recovery', (format) => {
     ).rejects.toMatchObject({ code: 'code.script_not_approved' });
     expect(scripts).toEqual([]);
   });
+
+  it.each(['git.auth_failed', 'git.ssh_auth_failed'] as const)(
+    'L20 §5.19 / R4087: after %s a worktree starts from the local branch, with a warning',
+    async (code) => {
+      const { api, repoId, deps } = await setup(migratedTestDb(), format, onTestFinished);
+      const { run } = deps.git;
+      deps.git.run = async (i) => {
+        if (i.transfer) throw new KodaError(code);
+        return run(i);
+      };
+      const { value } = await api.createWorktree({ repoId, from: { ref: 'main' } }, caller);
+      expect(value).toMatchObject({ state: 'ready', warnings: ['offline'] });
+    },
+  );
 
   it('L20 §5.4: an oversized shared file stays behind and both warnings reach the result', async ({
     onTestFinished,
