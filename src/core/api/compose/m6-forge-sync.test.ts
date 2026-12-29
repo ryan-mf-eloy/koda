@@ -87,3 +87,50 @@ it.each(['issues', 'pipelines'] as const)(
     expect((await code.forgeStatus({ repoId })).state).toBe('ok');
   },
 );
+
+it('R4731: the job leaves the bar with the account and comes back after a new sign-in', async () => {
+  const { app, code, repoId, accountId, signIn } = await gitLabProject(desktop, 'sha1', () =>
+    Response.json([]),
+  );
+  const jobs = () => app.db.prepare("select id from sync_jobs where kind='forge'").pluck().all();
+  const shown = async () => {
+    app.clock.advance(300);
+    return (await app.client.status.snapshot({})).syncDetail.jobs.map((job) => job.kind);
+  };
+  const poll = () => code.refreshForge({ repoId, resource: 'issues' });
+  await poll();
+  expect(jobs()).toEqual(['forge:' + repoId]);
+  await expect.poll(shown, POLL).toContain('forge');
+
+  await app.client.integrations.disconnectAccount({ id: 'gitlab', accountId });
+  expect(jobs()).toEqual([]);
+  await expect.poll(shown, POLL).not.toContain('forge');
+  await expect(poll()).rejects.toBeDefined();
+  expect(jobs()).toEqual([]);
+
+  // The account comes back under another id, so the profile names it again.
+  const next = await signIn();
+  const { profiles } = await code.listGitProfiles({});
+  const profile = profiles[0];
+  if (!profile) throw new Error('Missing profile');
+  await code.updateGitProfile({ id: profile.id, patch: { accountId: next } });
+  await poll();
+  expect(jobs()).toEqual(['forge:' + repoId]);
+  await expect.poll(shown, POLL).toContain('forge');
+});
+
+it('R4731: the job leaves the bar when the forge rejects the sign-in', async () => {
+  let rejected = false;
+  const { app, code, repoId } = await gitLabProject(
+    desktop,
+    'sha1',
+    () => (rejected ? new Response(null, { status: 401 }) : Response.json([])),
+    () => (rejected ? new Response(null, { status: 401 }) : undefined),
+  );
+  const jobs = () => app.db.prepare("select id from sync_jobs where kind='forge'").pluck().all();
+  await code.refreshForge({ repoId, resource: 'issues' });
+  expect(jobs()).toEqual(['forge:' + repoId]);
+  rejected = true;
+  await expect(code.refreshForge({ repoId, resource: 'issues' })).rejects.toBeDefined();
+  await expect.poll(jobs, POLL).toEqual([]);
+});

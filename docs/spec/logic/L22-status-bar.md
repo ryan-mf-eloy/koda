@@ -415,7 +415,8 @@ synchronisation with outside sources** that Koda performs:
 port of each owner (R4413). A job that started less than 30 s ago does not start again. A due time
 alone would start nothing, because each owner has its own timer. The popover lists job
 kinds with state and last success. A row stands for something that "Sync now" can start or that is at
-work, so an uploaded file has none once it was read or failed (R4669, L13 §2). The popover also shows "{n} failing" when `failing > 0`.
+work, so an uploaded file has none once it was read or failed (R4669, L13 §2), and a
+project without a usable account has none (R4731, L20 §4.4). The popover also shows "{n} failing" when `failing > 0`.
 
 ### 5.7 Streaming and coalescing
 
