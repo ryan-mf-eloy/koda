@@ -9,7 +9,7 @@
     "app.chooseFolder",
     "approvals.answer",
     "code.updateProject",
-    "memory.update",
-    "secrets.createForm"
+    "conversations.create",
+    "memory.update"
   ]
 }
