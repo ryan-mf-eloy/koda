@@ -25,7 +25,7 @@ export interface StoredRun extends AutomationRun {
 }
 
 export type StoredSubscription = Omit<EventSubscription, 'usedBy'> & {
-  secret: 'koda' | 'vendor';
+  secret: 'koda' | 'vendor' | 'account';
   hasSecret: boolean;
 };
 

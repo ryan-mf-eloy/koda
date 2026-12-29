@@ -68,7 +68,7 @@ function register(input: InputOf<'eventSubscriptions.register'>, ctx: MockContex
     lastDeliveryAt: null,
     lastError: null,
     secret: webhook.secret,
-    hasSecret: webhook.secret === 'koda' || registration === 'koda',
+    hasSecret: webhook.secret !== 'vendor' || registration === 'koda',
   };
   subscriptions.set(id, stored);
   return registered(ctx, stored);

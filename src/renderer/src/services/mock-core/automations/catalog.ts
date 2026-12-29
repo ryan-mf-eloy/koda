@@ -14,8 +14,8 @@ interface Source {
   events: Rows;
   /** Its API takes a credential of its own (L16 §5.13). */
   ownCredential?: boolean;
-  /** Koda can create the webhook at the vendor, and who chooses its secret. */
-  webhook?: { koda: boolean; secret: 'koda' | 'vendor' };
+  /** Koda can create the webhook at the vendor, and who chooses its secret (or the account has it). */
+  webhook?: { koda: boolean; secret: 'koda' | 'vendor' | 'account' };
   anyEvent?: boolean;
   changesFromSecondObservation?: boolean;
 }
@@ -126,6 +126,13 @@ const SOURCES: Source[] = [
       ['customer.subscription.deleted', stripe, null],
     ],
   },
+  // The app secret that signs came with the account (R4305).
+  {
+    source: 'whatsapp',
+    paths: NONE,
+    webhook: { koda: false, secret: 'account' },
+    events: [],
+  },
   ...['notion', 'asana', 'clickup', 'pagerduty', 'intercom', 'hubspot', 'airtable', 'vercel'].map(
     (source): Source => ({ source, paths: NONE, ownCredential: true, events: [] }),
   ),
@@ -137,7 +144,6 @@ const SOURCES: Source[] = [
     'dropbox',
     'zoom',
     'shopify',
-    'whatsapp',
     'discord',
     'postgres',
   ].map((source): Source => ({ source, paths: NONE, events: [] })),

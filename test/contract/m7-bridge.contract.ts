@@ -2,12 +2,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { LEGS, type ContractBackend } from './transport';
 
-/** `bridge.*` (L18 §3.1, §3.2, §5.14). The real leg joins when package B3 is merged. */
+/** `bridge.*` (L18 §3.1, §3.2, §5.14). A bridge that is connected needs a vendor: `m7-bridge-api.test.ts` of the Core has those. */
 
 const accountId = 'acc_01JM0CK00000000000000000ZZ';
 
 for (const leg of LEGS) {
-  describe.skipIf(!leg.enabled || leg.name === 'real')(`bridges on the ${leg.name} Core`, () => {
+  describe.skipIf(!leg.enabled)(`bridges on the ${leg.name} Core`, () => {
     let backend: ContractBackend | undefined;
     const client = (): KodaClient => {
       if (!backend) throw new Error(`the ${leg.name} backend did not start`);

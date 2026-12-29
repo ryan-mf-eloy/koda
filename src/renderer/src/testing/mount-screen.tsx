@@ -23,6 +23,8 @@ export interface MountOptions {
   missing?: string[];
   /** A test changes one fact of the mock Core's own answer. */
   answers?: Record<string, (answer: never, input: never) => unknown>;
+  /** A procedure whose real answer needs a vendor, which the mock Core does not have. */
+  instead?: Record<string, ((input: unknown) => unknown) | undefined>;
   /** The error that a procedure answers in place of running; read at each call. */
   refusal?: (path: string) => Error | undefined;
 }
@@ -38,6 +40,7 @@ export async function mountScreen(
     params = 'live=off',
     missing = [],
     answers = {},
+    instead = {},
     refusal,
   }: MountOptions = {},
 ): Promise<Harness> {
@@ -48,6 +51,8 @@ export async function mountScreen(
       wrapClient(withoutCapabilities(...missing)(core), (path, call) => async (input, options) => {
         const refused = refusal?.(path);
         if (refused) throw refused;
+        const given = instead[path];
+        if (given) return given(input);
         const answer = await call(input, options);
         const change = answers[path];
         return change ? change(answer as never, input as never) : answer;
