@@ -53,7 +53,7 @@ export function view(row: RuleRow): GuardrailRule {
   return {
     id: row.id as Id<'rul'>,
     agentId: row.agent_id as Id<'agt'> | null,
-    automationId: row.automation_id,
+    automationId: row.automation_id as Id<'aut'> | Id<'rtn'> | null,
     effect: row.effect,
     matcher,
     toolName: row.tool_name,
