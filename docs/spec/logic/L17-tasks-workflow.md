@@ -171,7 +171,7 @@ on tasks only through the tools in §3.4, never through these commands. "User" b
 | `tasks.list`           | `{ filters?, query?, showClosed?, sort?: 'rank'·'updated', cursor?, limit? (1–500, default 200) }` | page of `Task` with `events: []`                                                                                                             | R    |
 | `tasks.get`            | `{ id }`                                                                                           | `Task` with the latest 50 events and pending link suggestions                                                                                | R    |
 | `tasks.events`         | `{ taskId, cursor?, limit? (1–200, default 50) }`                                                  | page of `TaskEvent`, newest first                                                                                                            | R    |
-| `tasks.counts`         | `{}`                                                                                               | `{ byState: Record<id, n>, byLabel: Record<name, n>, needsYou: n, open: n }`                                                                 | R    |
+| `tasks.counts`         | `{}`                                                                                               | `{ byState: Record<id, n>, byLabel: Record<name, n>, openByAgent: Record<agt_, n>, needsYou: n, open: n }`                                   | R    |
 | `tasks.byKey`          | `{ keys: string[] (≤ 50) }`                                                                        | `Record<key, { id, title, status, stateId }>`                                                                                                | R    |
 | `workflow.get`         | `{}`                                                                                               | `TaskWorkflow`                                                                                                                               | R    |
 | `taskSources.list`     | `{}`                                                                                               | `TaskSourceLink[]` with `pendingPushes`, `conflicts`, `lastSyncedAt`, `state`                                                                | R    |
@@ -188,7 +188,8 @@ Device scopes for §3.2 and §3.3 (R4119): `chat` creates, comments on, starts a
 `tasks.counts.needsYou` is the number of open tasks in the `needs-you` state. It is a task count,
 named as such in the UI (sidebar Tasks dot, Home Tasks column); it is not L25's needs-you
 projection of pending approvals and inputs, which drives the inbox badge and the status bar (L25
-§5.13).
+§5.13). `openByAgent` counts the tasks that are neither done nor cancelled for each assigned agent
+and leaves out an agent without one (R4511). The side panel and the team row of Home read it.
 
 ### 3.2 Task commands
 

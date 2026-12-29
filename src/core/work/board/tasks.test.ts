@@ -200,6 +200,22 @@ it('L17 §4.3: assigning checks the agent, and asking the lead or a start needs 
   expect(await b.tasks.counts({}, USER)).toMatchObject({ open: 1 });
 });
 
+it('L17 §3.1 counts the open tasks of each agent', async () => {
+  const [nova, atlas, idle] = [b.agent('Nova'), b.agent('Atlas'), b.agent('Idle')];
+  for (const title of ['one', 'two']) await create(title, { assigneeAgentId: nova });
+  await create('three', { assigneeAgentId: atlas });
+  await create('nobody');
+  for (const stateId of ['done', 'cancelled'] as const) {
+    const { id } = await create(stateId, { assigneeAgentId: idle });
+    await b.tasks.move({ id, stateId, beforeId: null }, USER);
+  }
+  expect(await b.tasks.counts({}, USER)).toMatchObject({
+    open: 4,
+    openByAgent: { [nova]: 2, [atlas]: 1 },
+  });
+  expect((await b.tasks.counts({}, USER)).openByAgent).not.toHaveProperty(idle);
+});
+
 it('hands each change to the run module once, inside its transaction', async () => {
   const nova = b.agent('Nova');
   b.setLead(nova);

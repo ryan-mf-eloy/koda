@@ -180,11 +180,19 @@ export function countTasks({ conn }: Pick<Db | WriteTx, 'conn'>): TaskCounts {
     .prepare('select state_id, status, count(*) as n from tasks group by state_id, status')
     .all() as { state_id: string; status: TaskStatus; n: number }[];
   const labels = conn.prepare('select name, count(*) from task_labels group by name').raw();
+  const agents = conn
+    .prepare(
+      `select assignee_agent_id, count(*) from tasks
+        where assignee_agent_id is not null and status not in ('done','cancelled')
+        group by assignee_agent_id`,
+    )
+    .raw();
   const sum = (match: (status: TaskStatus) => boolean) =>
     states.reduce((total, row) => total + (match(row.status) ? row.n : 0), 0);
   return {
     byState: Object.fromEntries(states.map((row) => [row.state_id, row.n])),
     byLabel: Object.fromEntries(labels.all() as [string, number][]),
+    openByAgent: Object.fromEntries(agents.all() as [string, number][]),
     needsYou: sum((status) => status === 'needs-you'),
     open: sum((status) => !isClosed(status)),
   };
