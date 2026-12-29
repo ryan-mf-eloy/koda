@@ -161,7 +161,11 @@ async function open(script: FakeScriptInput, mode: PermissionMode = 'ask'): Prom
   };
 }
 
-const POLL = { timeout: 10_000 };
+// A hosted Windows runner can stand still for more than ten seconds right after it starts: in run
+// 52436308580 a driver test without processes or network took 13 s in the same minute. No case
+// waits for these limits; they only bound a hang.
+const POLL = { timeout: process.env.CI ? 25_000 : 10_000 };
+const LIMIT = { timeout: process.env.CI ? 90_000 : 30_000 };
 
 /**
  * What a failed wait reports beside its assertion: the run, its tool calls (status, error code,
@@ -209,7 +213,7 @@ function agentText(h: Harness, runId: string): string {
   );
 }
 
-describe('the tool path on a composed Core (M3 exit gate)', { timeout: 30_000 }, () => {
+describe('the tool path on a composed Core (M3 exit gate)', LIMIT, () => {
   it('L06 §5 exit gate: a write that needs approval waits; allow-once runs it and the run completes', async () => {
     const h = await open(RUN_FIXTURES.writeNeedsApproval, 'ask');
     const runId = await h.send('please write notes');
@@ -295,297 +299,289 @@ function decisionBlock(h: Harness, approvalId: string) {
 // says nothing about the sandbox this case is about.
 const SANDBOXED = process.platform !== 'win32';
 
-describe.skipIf(!SANDBOXED)(
-  'sandboxed shell in a scripted run (P2 item, L09 §5.10)',
-  { timeout: 30_000 },
-  () => {
-    it('L09 AC 45: one review quarantines confined instructions and CI without replaying the shell', async (ctx) => {
-      const command = 'mkdir -p sub && echo keep > sub/AGENTS.md && echo ci > sub/.gitlab-ci.yml';
-      const h = await open({
-        turns: [
-          turn([call('shell', { command })]),
-          turn([call('read_file', { path: 'sub/AGENTS.md' })]),
-          turn([{ text: 'Finished.' }]),
-        ],
-      });
-      const state = await h.client.guardrails.state({});
-      sandboxOrSkip(
-        state.sandbox.some((target) => target.status === 'active'),
-        ctx,
-      );
-      const runId = await h.send('run the build');
-      await answerFirst(h, runId, 'allow-once');
-      await explained(h, runId, expect.poll(() => h.status(runId), POLL).toBe('completed'));
-      expect(readFileSync(join(h.outputDir, 'sub', 'AGENTS.md'), 'utf8')).toBe('keep\n');
-      expect(readFileSync(join(h.outputDir, 'sub/.gitlab-ci.yml'), 'utf8')).toBe('ci\n');
-      expect(callRows(h, runId, 'read_file')[0]?.error_code).toBe('guardrail.denied');
-      const reviews = await h.pending();
-      expect(reviews).toEqual([{ id: expect.any(String), kind: 'instructions.write', runId }]);
-      const review = reviews[0];
-      if (!review) throw new Error('missing review');
-      await h.client.approvals.answer({ approvalId: review.id, answer: 'allow-once' });
-      expect(h.status(runId)).toBe('completed');
-      expect(callRows(h, runId, 'shell')).toHaveLength(1);
-      await h.client.test.fakeModel.load({
-        connectionId: h.model.providerId,
-        script: {
-          turns: [turn([call('read_file', { path: 'sub/AGENTS.md' })]), turn([{ text: 'Done.' }])],
-        },
-      });
-      const next = await h.send('read the reviewed version');
-      await explained(h, next, expect.poll(() => h.status(next), POLL).toBe('completed'));
-      expect(callRows(h, next, 'read_file')[0]?.status).toBe('done');
+describe.skipIf(!SANDBOXED)('sandboxed shell in a scripted run (P2 item, L09 §5.10)', LIMIT, () => {
+  it('L09 AC 45: one review quarantines confined instructions and CI without replaying the shell', async (ctx) => {
+    const command = 'mkdir -p sub && echo keep > sub/AGENTS.md && echo ci > sub/.gitlab-ci.yml';
+    const h = await open({
+      turns: [
+        turn([call('shell', { command })]),
+        turn([call('read_file', { path: 'sub/AGENTS.md' })]),
+        turn([{ text: 'Finished.' }]),
+      ],
     });
-
-    it('L09 AC 45: an ignore alias cannot filter listing or search before review', async (ctx) => {
-      const h = await open({
-        turns: [
-          turn([
-            call('shell', {
-              command: 'mkdir sub && echo notes.txt > sub/AGENTS.md && echo report > sub/notes.txt',
-            }),
-          ]),
-          turn([{ text: 'Finished.' }]),
-        ],
-      });
-      const { sandbox } = await h.client.guardrails.state({});
-      sandboxOrSkip(
-        sandbox.some((target) => target.status === 'active'),
-        ctx,
-      );
-      const runId = await h.send('write workspace files');
-      await answerFirst(h, runId, 'allow-once');
-      await explained(h, runId, expect.poll(() => h.status(runId), POLL).toBe('completed'));
-      const [review] = await h.pending();
-      if (review?.kind !== 'instructions.write') throw new Error('missing instructions review');
-      const sub = join(h.outputDir, 'sub');
-      linkSync(join(sub, 'AGENTS.md'), join(sub, '.gitignore'));
-      const inspect = async () => {
-        const turns = [
-          turn([
-            call('list_dir', { path: 'sub' }),
-            call('search_files', { path: 'sub', pattern: 'report' }),
-          ]),
-          turn([{ text: 'Done.' }]),
-        ];
-        await h.client.test.fakeModel.load({ connectionId: h.model.providerId, script: { turns } });
-        const id = await h.send('find my report');
-        await explained(h, id, expect.poll(() => h.status(id), POLL).toBe('completed'));
-        return h.core.db.conn
-          .prepare(
-            "select result_preview from tool_calls where run_id = ? and status = 'done' and tool_name in ('list_dir', 'search_files') order by tool_name",
-          )
-          .pluck()
-          .all(id);
-      };
-      const matched = expect.stringContaining('notes.txt');
-      expect.soft(await inspect()).toEqual([matched, matched]);
-      await h.client.approvals.answer({ approvalId: review.id, answer: 'allow-once' });
-      const hidden = expect.not.stringContaining('notes.txt');
-      expect(await inspect()).toEqual([hidden, hidden]);
+    const state = await h.client.guardrails.state({});
+    sandboxOrSkip(
+      state.sandbox.some((target) => target.status === 'active'),
+      ctx,
+    );
+    const runId = await h.send('run the build');
+    await answerFirst(h, runId, 'allow-once');
+    await explained(h, runId, expect.poll(() => h.status(runId), POLL).toBe('completed'));
+    expect(readFileSync(join(h.outputDir, 'sub', 'AGENTS.md'), 'utf8')).toBe('keep\n');
+    expect(readFileSync(join(h.outputDir, 'sub/.gitlab-ci.yml'), 'utf8')).toBe('ci\n');
+    expect(callRows(h, runId, 'read_file')[0]?.error_code).toBe('guardrail.denied');
+    const reviews = await h.pending();
+    expect(reviews).toEqual([{ id: expect.any(String), kind: 'instructions.write', runId }]);
+    const review = reviews[0];
+    if (!review) throw new Error('missing review');
+    await h.client.approvals.answer({ approvalId: review.id, answer: 'allow-once' });
+    expect(h.status(runId)).toBe('completed');
+    expect(callRows(h, runId, 'shell')).toHaveLength(1);
+    await h.client.test.fakeModel.load({
+      connectionId: h.model.providerId,
+      script: {
+        turns: [turn([call('read_file', { path: 'sub/AGENTS.md' })]), turn([{ text: 'Done.' }])],
+      },
     });
+    const next = await h.send('read the reviewed version');
+    await explained(h, next, expect.poll(() => h.status(next), POLL).toBe('completed'));
+    expect(callRows(h, next, 'read_file')[0]?.status).toBe('done');
+  });
 
-    it('a `shell` call of a run runs under the real sandbox with the run scope', async (ctx) => {
-      const h = await open(RUN_FIXTURES.shellCall, 'ask');
-      const runId = await h.send('say hi');
-      await expect
-        .poll(
-          () =>
-            ['waiting_approval', 'completed', 'failed'].includes(h.status(runId) ?? '')
-              ? 'settled'
-              : 'no',
-          POLL,
-        )
-        .toBe('settled');
-      const [approval] = await h.pending();
-      if (approval)
-        await h.client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
-      await explained(h, runId, expect.poll(() => h.status(runId), POLL).toBe('completed'));
-      const call = h.core.db.conn
+  it('L09 AC 45: an ignore alias cannot filter listing or search before review', async (ctx) => {
+    const h = await open({
+      turns: [
+        turn([
+          call('shell', {
+            command: 'mkdir sub && echo notes.txt > sub/AGENTS.md && echo report > sub/notes.txt',
+          }),
+        ]),
+        turn([{ text: 'Finished.' }]),
+      ],
+    });
+    const { sandbox } = await h.client.guardrails.state({});
+    sandboxOrSkip(
+      sandbox.some((target) => target.status === 'active'),
+      ctx,
+    );
+    const runId = await h.send('write workspace files');
+    await answerFirst(h, runId, 'allow-once');
+    await explained(h, runId, expect.poll(() => h.status(runId), POLL).toBe('completed'));
+    const [review] = await h.pending();
+    if (review?.kind !== 'instructions.write') throw new Error('missing instructions review');
+    const sub = join(h.outputDir, 'sub');
+    linkSync(join(sub, 'AGENTS.md'), join(sub, '.gitignore'));
+    const inspect = async () => {
+      const turns = [
+        turn([
+          call('list_dir', { path: 'sub' }),
+          call('search_files', { path: 'sub', pattern: 'report' }),
+        ]),
+        turn([{ text: 'Done.' }]),
+      ];
+      await h.client.test.fakeModel.load({ connectionId: h.model.providerId, script: { turns } });
+      const id = await h.send('find my report');
+      await explained(h, id, expect.poll(() => h.status(id), POLL).toBe('completed'));
+      return h.core.db.conn
         .prepare(
-          "select status, error_code, result_preview from tool_calls where run_id = ? and tool_name = 'shell'",
+          "select result_preview from tool_calls where run_id = ? and status = 'done' and tool_name in ('list_dir', 'search_files') order by tool_name",
         )
-        .get(runId) as { status: string; error_code: string | null; result_preview: string | null };
-      // Where bwrap/socat are missing or namespaces are restricted, execute is refused fail-closed.
-      if (call.status === 'denied' || call.error_code === 'guardrail.denied')
-        ctx.skip(`execute refused fail-closed: ${await explain(h, runId)}`);
-      const facts = await explain(h, runId);
-      expect(call.status, facts).toBe('done');
-      expect(call.result_preview, facts).toContain('hi');
-      expect(call.result_preview, facts).toContain('[exit code: 0]');
-    });
-  },
-);
+        .pluck()
+        .all(id);
+    };
+    const matched = expect.stringContaining('notes.txt');
+    expect.soft(await inspect()).toEqual([matched, matched]);
+    await h.client.approvals.answer({ approvalId: review.id, answer: 'allow-once' });
+    const hidden = expect.not.stringContaining('notes.txt');
+    expect(await inspect()).toEqual([hidden, hidden]);
+  });
+
+  it('a `shell` call of a run runs under the real sandbox with the run scope', async (ctx) => {
+    const h = await open(RUN_FIXTURES.shellCall, 'ask');
+    const runId = await h.send('say hi');
+    await expect
+      .poll(
+        () =>
+          ['waiting_approval', 'completed', 'failed'].includes(h.status(runId) ?? '')
+            ? 'settled'
+            : 'no',
+        POLL,
+      )
+      .toBe('settled');
+    const [approval] = await h.pending();
+    if (approval)
+      await h.client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
+    await explained(h, runId, expect.poll(() => h.status(runId), POLL).toBe('completed'));
+    const call = h.core.db.conn
+      .prepare(
+        "select status, error_code, result_preview from tool_calls where run_id = ? and tool_name = 'shell'",
+      )
+      .get(runId) as { status: string; error_code: string | null; result_preview: string | null };
+    // Where bwrap/socat are missing or namespaces are restricted, execute is refused fail-closed.
+    if (call.status === 'denied' || call.error_code === 'guardrail.denied')
+      ctx.skip(`execute refused fail-closed: ${await explain(h, runId)}`);
+    const facts = await explain(h, runId);
+    expect(call.status, facts).toBe('done');
+    expect(call.result_preview, facts).toContain('hi');
+    expect(call.result_preview, facts).toContain('[exit code: 0]');
+  });
+});
 
 // Windows: no sandbox, so shell egress is not enforced (L09 §5.10) and nothing raises one.
-describe.skipIf(!SANDBOXED)(
-  'egress approvals (L09 §5.11, AC 26 approval half)',
-  { timeout: 30_000 },
-  () => {
-    const blockedHost = 'blocked.koda.test';
-    const curlTo = (host: string) =>
-      `curl -s -m 10 -o /dev/null -w "%{http_code}" http://${host}/x; echo`;
-    const curlScriptFor = (hosts: string[]) =>
-      ({
-        turns: [
-          {
-            stream: [
-              {
-                toolCall: {
-                  name: 'shell',
-                  args: {
-                    command: hosts.map(curlTo).join('; '),
-                  },
+describe.skipIf(!SANDBOXED)('egress approvals (L09 §5.11, AC 26 approval half)', LIMIT, () => {
+  const blockedHost = 'blocked.koda.test';
+  const curlTo = (host: string) =>
+    `curl -s -m 10 -o /dev/null -w "%{http_code}" http://${host}/x; echo`;
+  const curlScriptFor = (hosts: string[]) =>
+    ({
+      turns: [
+        {
+          stream: [
+            {
+              toolCall: {
+                name: 'shell',
+                args: {
+                  command: hosts.map(curlTo).join('; '),
                 },
               },
-            ],
-            usage: { input: 150, output: 12 },
-          },
-          {
-            when: { toolResultFor: 'shell' },
-            stream: [{ text: 'The host was blocked.' }],
-            usage: { input: 190, output: 10 },
-          },
-        ],
-      }) satisfies FakeScriptInput;
-    const curlScript = curlScriptFor([blockedHost]);
+            },
+          ],
+          usage: { input: 150, output: 12 },
+        },
+        {
+          when: { toolResultFor: 'shell' },
+          stream: [{ text: 'The host was blocked.' }],
+          usage: { input: 190, output: 10 },
+        },
+      ],
+    }) satisfies FakeScriptInput;
+  const curlScript = curlScriptFor([blockedHost]);
 
-    async function untilEgress(h: Harness, runId: string) {
-      // The shell call itself asks first in `ask` mode.
-      await explained(h, runId, expect.poll(() => h.status(runId), POLL).toBe('waiting_approval'));
-      const [tool] = await h.pending();
-      if (tool?.kind === 'tool')
-        await h.client.approvals.answer({ approvalId: tool.id, answer: 'allow-once' });
-      // Settled: an egress approval is pending, or the run ended.
-      await explained(
-        h,
-        runId,
-        expect
-          .poll(
-            async () =>
-              (await h.pending()).some((a) => a.kind === 'egress') ||
-              ['completed', 'failed'].includes(h.status(runId) ?? ''),
-            { timeout: 20_000 },
-          )
-          .toBe(true),
-      );
-      const egress = (await h.pending()).find((a) => a.kind === 'egress');
-      // Only a fail-closed refusal (no working sandbox) may end the run without one; anything else
-      // (the command ran but the proxy saw nothing) is a failure, reported with its facts.
-      const [call] = callRows(h, runId, 'shell');
-      if (!egress && call?.error_code !== 'guardrail.denied') {
-        throw new Error(`no egress approval was raised\n${await explain(h, runId)}`);
-      }
-      return egress;
+  async function untilEgress(h: Harness, runId: string) {
+    // The shell call itself asks first in `ask` mode.
+    await explained(h, runId, expect.poll(() => h.status(runId), POLL).toBe('waiting_approval'));
+    const [tool] = await h.pending();
+    if (tool?.kind === 'tool')
+      await h.client.approvals.answer({ approvalId: tool.id, answer: 'allow-once' });
+    // Settled: an egress approval is pending, or the run ended.
+    await explained(
+      h,
+      runId,
+      expect
+        .poll(
+          async () =>
+            (await h.pending()).some((a) => a.kind === 'egress') ||
+            ['completed', 'failed'].includes(h.status(runId) ?? ''),
+          { timeout: 20_000 },
+        )
+        .toBe(true),
+    );
+    const egress = (await h.pending()).find((a) => a.kind === 'egress');
+    // Only a fail-closed refusal (no working sandbox) may end the run without one; anything else
+    // (the command ran but the proxy saw nothing) is a failure, reported with its facts.
+    const [call] = callRows(h, runId, 'shell');
+    if (!egress && call?.error_code !== 'guardrail.denied') {
+      throw new Error(`no egress approval was raised\n${await explain(h, runId)}`);
     }
+    return egress;
+  }
 
-    it('adv-m3 r2 N9: resume asks about the host blocked just before the driver parked', async (ctx) => {
-      const h = await open(curlScript, 'ask');
-      const runId = await h.send('try a blocked connection');
-      await explained(h, runId, expect.poll(() => h.status(runId), POLL).toBe('waiting_approval'));
-      const [tool] = await h.pending();
-      if (!tool) throw new Error('missing shell approval');
-      // Force the row-19 interleaving at the end of the actual call, before the next driver tick.
-      const db = h.core.db.conn;
-      db.exec(`create temp trigger park_after_egress after update of status on tool_calls
+  it('adv-m3 r2 N9: resume asks about the host blocked just before the driver parked', async (ctx) => {
+    const h = await open(curlScript, 'ask');
+    const runId = await h.send('try a blocked connection');
+    await explained(h, runId, expect.poll(() => h.status(runId), POLL).toBe('waiting_approval'));
+    const [tool] = await h.pending();
+    if (!tool) throw new Error('missing shell approval');
+    // Force the row-19 interleaving at the end of the actual call, before the next driver tick.
+    const db = h.core.db.conn;
+    db.exec(`create temp trigger park_after_egress after update of status on tool_calls
         when new.tool_name='shell' and new.status='done'
         begin update runs set status='paused',resume_to='queued' where id=new.run_id; end`);
-      try {
-        await h.client.approvals.answer({ approvalId: tool.id, answer: 'allow-once' });
-        await expect
-          .poll(() => ['paused', 'completed', 'failed'].includes(h.status(runId) ?? ''), POLL)
-          .toBe(true);
-      } finally {
-        db.exec('drop trigger park_after_egress');
-      }
-      if (callRows(h, runId, 'shell')[0]?.error_code === 'guardrail.denied') {
-        ctx.skip('no working sandbox');
-        return;
-      }
-      expect(h.status(runId)).toBe('paused');
-      expect(await h.pending()).toEqual([]);
-      await h.client.runs.resume({ runId });
+    try {
+      await h.client.approvals.answer({ approvalId: tool.id, answer: 'allow-once' });
       await expect
-        .poll(() => {
-          h.clock.advance(0);
-          return ['waiting_approval', 'completed', 'failed'].includes(h.status(runId) ?? '');
-        }, POLL)
+        .poll(() => ['paused', 'completed', 'failed'].includes(h.status(runId) ?? ''), POLL)
         .toBe(true);
-      const [card] = await h.pending();
-      expect(card).toMatchObject({ kind: 'egress', runId });
-      if (!card) throw new Error('missing egress approval');
-      await h.client.approvals.answer({ approvalId: card.id, answer: 'deny' });
-      await expect.poll(() => h.status(runId), POLL).toBe('completed');
-      expect(callRows(h, runId, 'shell')).toHaveLength(1);
-    });
+    } finally {
+      db.exec('drop trigger park_after_egress');
+    }
+    if (callRows(h, runId, 'shell')[0]?.error_code === 'guardrail.denied') {
+      ctx.skip('no working sandbox');
+      return;
+    }
+    expect(h.status(runId)).toBe('paused');
+    expect(await h.pending()).toEqual([]);
+    await h.client.runs.resume({ runId });
+    await expect
+      .poll(() => {
+        h.clock.advance(0);
+        return ['waiting_approval', 'completed', 'failed'].includes(h.status(runId) ?? '');
+      }, POLL)
+      .toBe(true);
+    const [card] = await h.pending();
+    expect(card).toMatchObject({ kind: 'egress', runId });
+    if (!card) throw new Error('missing egress approval');
+    await h.client.approvals.answer({ approvalId: card.id, answer: 'deny' });
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    expect(callRows(h, runId, 'shell')).toHaveLength(1);
+  });
 
-    it('adv-m3 r2 N9: a step waits for each distinct blocked host before the next model call', async (ctx) => {
-      const next = 'second.koda.test';
-      const h = await open(curlScriptFor([blockedHost, next, blockedHost]), 'ask');
-      const runId = await h.send('try both connections');
-      const first = await untilEgress(h, runId);
-      if (!first) {
-        ctx.skip('no working sandbox');
-        return;
-      }
-      await h.client.approvals.answer({ approvalId: first.id, answer: 'deny' });
-      await expect
-        .poll(async () => (await h.pending()).length > 0 || h.status(runId) === 'completed', POLL)
-        .toBe(true);
-      expect(h.status(runId)).toBe('waiting_approval');
-      const [second] = await h.pending();
-      if (!second) throw new Error('missing second approval');
-      await h.client.approvals.answer({ approvalId: second.id, answer: 'deny' });
-      await expect.poll(() => h.status(runId), POLL).toBe('completed');
-      expect(
-        h.core.db.conn
-          .prepare("select target from approvals where kind='egress' and run_id=? order by target")
-          .pluck()
-          .all(runId),
-      ).toEqual([blockedHost, next]);
-    });
-
-    it('L09 AC 26: a blocked host raises an egress approval; allow-once lets this run reach it', async (ctx) => {
-      const h = await open(curlScript, 'ask');
-      const runId = await h.send('fetch it');
-      const approval = await untilEgress(h, runId);
-      // No working sandbox (bwrap/socat missing, restricted namespaces): execute was refused.
-      if (!approval) ctx.skip(`execute refused fail-closed: ${await explain(h, runId)}`);
-      if (!approval) return;
-      expect(h.status(runId)).toBe('waiting_approval');
-      const preview = h.core.db.conn
-        .prepare("select result_preview from tool_calls where run_id = ? and tool_name = 'shell'")
+  it('adv-m3 r2 N9: a step waits for each distinct blocked host before the next model call', async (ctx) => {
+    const next = 'second.koda.test';
+    const h = await open(curlScriptFor([blockedHost, next, blockedHost]), 'ask');
+    const runId = await h.send('try both connections');
+    const first = await untilEgress(h, runId);
+    if (!first) {
+      ctx.skip('no working sandbox');
+      return;
+    }
+    await h.client.approvals.answer({ approvalId: first.id, answer: 'deny' });
+    await expect
+      .poll(async () => (await h.pending()).length > 0 || h.status(runId) === 'completed', POLL)
+      .toBe(true);
+    expect(h.status(runId)).toBe('waiting_approval');
+    const [second] = await h.pending();
+    if (!second) throw new Error('missing second approval');
+    await h.client.approvals.answer({ approvalId: second.id, answer: 'deny' });
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    expect(
+      h.core.db.conn
+        .prepare("select target from approvals where kind='egress' and run_id=? order by target")
         .pluck()
-        .get(runId) as string;
-      expect(preview).toContain(`[blocked hosts: ${blockedHost}]`);
-      const full = await h.client.approvals.get({ approvalId: approval.id });
-      expect(full.options).toEqual(expect.arrayContaining(['allow-once', 'always-allow', 'deny']));
-      await h.client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
-      await expect.poll(() => h.status(runId), POLL).toBe('completed');
-      const granted = h.core.db.conn
-        .prepare("select answer from approvals where run_id = ? and kind = 'egress' and target = ?")
-        .pluck()
-        .get(runId, blockedHost);
-      expect(granted).toBe('allow-once');
-    });
+        .all(runId),
+    ).toEqual([blockedHost, next]);
+  });
 
-    it('L09 §5.11: always-allow on an egress approval creates an agent host rule', async (ctx) => {
-      const h = await open(curlScript, 'ask');
-      const runId = await h.send('fetch it');
-      const approval = await untilEgress(h, runId);
-      if (!approval) ctx.skip(`execute refused fail-closed: ${await explain(h, runId)}`);
-      if (!approval) return;
-      const answered = await h.client.approvals.answer({
-        approvalId: approval.id,
-        answer: 'always-allow',
-      });
-      expect(answered.value.ruleCreated).toBe(true);
-      await expect.poll(() => h.status(runId), POLL).toBe('completed');
-      const rules = await h.client.guardrails.rules({});
-      expect(JSON.stringify(rules)).toContain(blockedHost);
+  it('L09 AC 26: a blocked host raises an egress approval; allow-once lets this run reach it', async (ctx) => {
+    const h = await open(curlScript, 'ask');
+    const runId = await h.send('fetch it');
+    const approval = await untilEgress(h, runId);
+    // No working sandbox (bwrap/socat missing, restricted namespaces): execute was refused.
+    if (!approval) ctx.skip(`execute refused fail-closed: ${await explain(h, runId)}`);
+    if (!approval) return;
+    expect(h.status(runId)).toBe('waiting_approval');
+    const preview = h.core.db.conn
+      .prepare("select result_preview from tool_calls where run_id = ? and tool_name = 'shell'")
+      .pluck()
+      .get(runId) as string;
+    expect(preview).toContain(`[blocked hosts: ${blockedHost}]`);
+    const full = await h.client.approvals.get({ approvalId: approval.id });
+    expect(full.options).toEqual(expect.arrayContaining(['allow-once', 'always-allow', 'deny']));
+    await h.client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    const granted = h.core.db.conn
+      .prepare("select answer from approvals where run_id = ? and kind = 'egress' and target = ?")
+      .pluck()
+      .get(runId, blockedHost);
+    expect(granted).toBe('allow-once');
+  });
+
+  it('L09 §5.11: always-allow on an egress approval creates an agent host rule', async (ctx) => {
+    const h = await open(curlScript, 'ask');
+    const runId = await h.send('fetch it');
+    const approval = await untilEgress(h, runId);
+    if (!approval) ctx.skip(`execute refused fail-closed: ${await explain(h, runId)}`);
+    if (!approval) return;
+    const answered = await h.client.approvals.answer({
+      approvalId: approval.id,
+      answer: 'always-allow',
     });
-  },
-);
+    expect(answered.value.ruleCreated).toBe(true);
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    const rules = await h.client.guardrails.rules({});
+    expect(JSON.stringify(rules)).toContain(blockedHost);
+  });
+});
 
 const turn = (
   stream: FakeScriptInput['turns'][number]['stream'],
@@ -630,7 +626,7 @@ async function answerFirst(
   return { approval, ruleCreated: out.value.ruleCreated };
 }
 
-describe('approvals on the tool path (L09 §5.8 with L06 rows 9–16)', { timeout: 30_000 }, () => {
+describe('approvals on the tool path (L09 §5.8 with L06 rows 9–16)', LIMIT, () => {
   it('L09 §5.8: deny — the call is not executed, the model gets the denial and the run completes', async () => {
     const h = await open(RUN_FIXTURES.writeNeedsApproval, 'ask');
     const runId = await h.send('please write notes');
@@ -703,7 +699,7 @@ describe('approvals on the tool path (L09 §5.8 with L06 rows 9–16)', { timeou
   });
 });
 
-describe('outcome unknown (L06 rows 6a, 12; AC 20, 50; L09 AC 47)', { timeout: 30_000 }, () => {
+describe('outcome unknown (L06 rows 6a, 12; AC 20, 50; L09 AC 47)', LIMIT, () => {
   const slowSend = turn([call('fixture_send_slow', { to: 'someone@example.com' })]);
   const afterSend = (text: string) => ({
     turns: [slowSend, turn([{ text }], { toolResultFor: 'fixture_send_slow' })],
@@ -875,7 +871,7 @@ describe('outcome unknown (L06 rows 6a, 12; AC 20, 50; L09 AC 47)', { timeout: 3
 
 describe(
   'stop and the kill switch end a running shell (L06 AC 9, L09 AC 32 shell half)',
-  { timeout: 30_000 },
+  LIMIT,
   () => {
     const readyFile = 'shell-ready.txt';
     const sleepCommand =
@@ -1026,7 +1022,7 @@ const LIVE_LINES =
     ? "'one','two','three' | ForEach-Object { \"live-$_\" }"
     : "printf 'live-%s\\n' one two three";
 
-describe('live tool output on sessions.events (L08 §3.4, L06 §3.3)', { timeout: 30_000 }, () => {
+describe('live tool output on sessions.events (L08 §3.4, L06 §3.3)', LIMIT, () => {
   it('a running shell call streams `tool.output` items, in order, never persisted', async (ctx) => {
     const h = await open(
       {
@@ -1091,234 +1087,230 @@ describe('live tool output on sessions.events (L08 §3.4, L06 §3.3)', { timeout
   });
 });
 
-describe(
-  'preimage checkpoints of file tools (L06 §2.6, §5.13; AC 21, 22)',
-  { timeout: 30_000 },
-  () => {
-    const write = (path: string, content: string) => call('write_file', { path, content });
-    const script = {
-      turns: [
-        // Run 1 (the rewind target): reads b.txt, creates a.txt, changes b.txt.
-        turn([call('read_file', { path: 'b.txt' })]),
-        turn([write('a.txt', 'A1'), write('b.txt', 'B1')], { toolResultFor: 'read_file' }),
-        turn([{ text: 'Run one done.' }], { toolResultFor: 'write_file' }),
-        // Run 2 (later): changes both again.
-        turn([write('a.txt', 'A2'), write('b.txt', 'B2')]),
-        turn([{ text: 'Run two done.' }], { toolResultFor: 'write_file' }),
-      ],
-    } satisfies FakeScriptInput;
+describe('preimage checkpoints of file tools (L06 §2.6, §5.13; AC 21, 22)', LIMIT, () => {
+  const write = (path: string, content: string) => call('write_file', { path, content });
+  const script = {
+    turns: [
+      // Run 1 (the rewind target): reads b.txt, creates a.txt, changes b.txt.
+      turn([call('read_file', { path: 'b.txt' })]),
+      turn([write('a.txt', 'A1'), write('b.txt', 'B1')], { toolResultFor: 'read_file' }),
+      turn([{ text: 'Run one done.' }], { toolResultFor: 'write_file' }),
+      // Run 2 (later): changes both again.
+      turn([write('a.txt', 'A2'), write('b.txt', 'B2')]),
+      turn([{ text: 'Run two done.' }], { toolResultFor: 'write_file' }),
+    ],
+  } satisfies FakeScriptInput;
 
-    async function twoRuns() {
-      const h = await open(script, 'auto-edit');
-      const file = (name: string) => join(h.outputDir, name);
-      mkdirSync(h.outputDir, { recursive: true });
-      writeFileSync(file('b.txt'), 'B0');
-      const first = await h.client.sessions.send({
-        conversationId: h.dm.id,
-        text: 'run one',
-        uploadIds: [],
-        delivery: 'queue',
-      });
-      await expect.poll(() => h.status(first.value.runId), POLL).toBe('completed');
-      const second = await h.send('run two');
-      await expect.poll(() => h.status(second), POLL).toBe('completed');
-      expect(readFileSync(file('a.txt'), 'utf8')).toBe('A2');
-      expect(readFileSync(file('b.txt'), 'utf8')).toBe('B2');
-      return { h, file, target: first.value.messageId };
+  async function twoRuns() {
+    const h = await open(script, 'auto-edit');
+    const file = (name: string) => join(h.outputDir, name);
+    mkdirSync(h.outputDir, { recursive: true });
+    writeFileSync(file('b.txt'), 'B0');
+    const first = await h.client.sessions.send({
+      conversationId: h.dm.id,
+      text: 'run one',
+      uploadIds: [],
+      delivery: 'queue',
+    });
+    await expect.poll(() => h.status(first.value.runId), POLL).toBe('completed');
+    const second = await h.send('run two');
+    await expect.poll(() => h.status(second), POLL).toBe('completed');
+    expect(readFileSync(file('a.txt'), 'utf8')).toBe('A2');
+    expect(readFileSync(file('b.txt'), 'utf8')).toBe('B2');
+    return { h, file, target: first.value.messageId };
+  }
+
+  it('L06 AC 21 (preimage): restore returns both files to before the target run; a user file stays', async () => {
+    const { h, file, target } = await twoRuns();
+    writeFileSync(file('c.txt'), 'C, the user`s own');
+    const out = await h.client.sessions.rewind({
+      conversationId: h.dm.id,
+      toMessageId: target,
+      files: 'restore',
+    });
+    expect([...out.value.restoredPaths].sort()).toEqual([file('a.txt'), file('b.txt')].sort());
+    expect(existsSync(file('a.txt'))).toBe(false);
+    expect(readFileSync(file('b.txt'), 'utf8')).toBe('B0');
+    expect(readFileSync(file('c.txt'), 'utf8')).toBe('C, the user`s own');
+    // The preimage is a blob owned by the run (`file_preimage`).
+    const owners = h.core.db.conn
+      .prepare("select count(*) from blob_refs where owner_kind = 'file_preimage'")
+      .pluck()
+      .get() as number;
+    expect(owners).toBeGreaterThan(0);
+  });
+
+  it('L06 AC 28 and 46: search after clear opens the original message with both neighbours', async () => {
+    const { h } = await twoRuns();
+    const conversationId = h.dm.id;
+    const { items, asOf } = await h.client.messages.list({ conversationId, limit: 50 });
+    const target = items.findLast((row) => row.author.kind === 'user');
+    if (!target) throw new Error('missing second input');
+    await h.client.sessions.clear({ conversationId });
+    const hits = await h.client.messages.search({ conversationId, q: 'run two' });
+    expect(hits.items.map((row) => row.messageId)).toContain(target.id);
+    const around = await h.client.messages.around({
+      conversationId,
+      messageId: target.id,
+      before: 1,
+      after: 1,
+    });
+    const index = items.indexOf(target);
+    expect(around.items.map((row) => row.id)).toEqual(
+      items.slice(index - 1, index + 2).map((row) => row.id),
+    );
+    expect(around.items).toHaveLength(3);
+    const previous = await h.client.messages.list({
+      conversationId,
+      sessionId: asOf.sessionId,
+      limit: 50,
+    });
+    expect(previous.items).toEqual(items);
+    expect((await h.client.messages.list({ conversationId, limit: 50 })).items).toEqual([]);
+  });
+
+  it('L06 AC 24 and 71: a second rewind keeps the skipped predecessor and its parent distinct', async () => {
+    const { h, target } = await twoRuns();
+    const conversationId = h.dm.id;
+    const page = await h.client.messages.list({ conversationId, limit: 50 });
+    const second = page.items.findLast((row) => row.author.kind === 'user');
+    if (!second) throw new Error('missing second input');
+    const firstRewind = await h.client.sessions.rewind({
+      conversationId,
+      toMessageId: second.id,
+      files: 'keep',
+    });
+    const next = await h.client.sessions.rewind({
+      conversationId,
+      toMessageId: target,
+      files: 'keep',
+    });
+    const { value: cleared } = await h.client.sessions.clear({ conversationId });
+    const sessions = await h.client.sessions.list({ conversationId });
+    expect(sessions).toHaveLength(4);
+    expect(sessions[0]).not.toHaveProperty('predecessorSessionId');
+    expect(sessions[1]).toMatchObject({
+      parentSessionId: page.asOf.sessionId,
+      predecessorSessionId: page.asOf.sessionId,
+    });
+    expect(sessions[2]).toMatchObject({
+      id: next.value.sessionId,
+      parentSessionId: page.asOf.sessionId,
+      predecessorSessionId: firstRewind.value.sessionId,
+    });
+    expect(sessions[3]).toMatchObject({
+      id: cleared.sessionId,
+      predecessorSessionId: next.value.sessionId,
+    });
+    expect(sessions[3]).not.toHaveProperty('parentSessionId');
+    const old = await h.client.messages.list({
+      conversationId,
+      sessionId: page.asOf.sessionId,
+      limit: 50,
+    });
+    expect(old.items.map((row) => row.id)).toEqual(page.items.map((row) => row.id));
+    expect((await h.client.messages.list({ conversationId, limit: 50 })).items).toEqual([]);
+  });
+
+  async function conflictReview(run: Promise<unknown>) {
+    const error = await run.then(() => undefined, toKodaError);
+    expect(error?.code).toBe('rewind.conflict');
+    const { digest, count, paths, shown } = error?.messageRef.params ?? {};
+    if (typeof digest !== 'string' || typeof paths !== 'string')
+      throw new Error('Missing checkpoint review');
+    expect(digest).toMatch(/^[a-f0-9]{64}$/);
+    return { digest, count, paths, shown };
+  }
+
+  it('L06 AC 22: changing even an unlisted conflict requires another confirmation', async ({
+    signal,
+  }) => {
+    const names = Array.from(
+      { length: 21 },
+      (_, index) => `notes-${String(index).padStart(2, '0')}.txt`,
+    );
+    const writes = names.map((name) => write(name, 'file tool'));
+    const h = await open(
+      {
+        turns: [
+          turn(writes.slice(0, 7)),
+          turn(writes.slice(7, 14), { toolResultFor: 'write_file' }),
+          turn(writes.slice(14), { toolResultFor: 'write_file' }),
+          turn([{ text: 'All done.' }], { toolResultFor: 'write_file' }),
+        ],
+      },
+      'auto-edit',
+    );
+    const { value } = await h.client.sessions.send({
+      conversationId: h.dm.id,
+      text: 'write the notes',
+      uploadIds: [],
+      delivery: 'queue',
+    });
+    expect(await terminalRun(h.core, value.runId, signal)).toBe('completed');
+    const paths = names.map((name) => join(h.outputDir, name));
+    for (const path of paths) {
+      expect(readFileSync(path, 'utf8')).toBe('file tool');
+      writeFileSync(path, 'local change');
     }
-
-    it('L06 AC 21 (preimage): restore returns both files to before the target run; a user file stays', async () => {
-      const { h, file, target } = await twoRuns();
-      writeFileSync(file('c.txt'), 'C, the user`s own');
-      const out = await h.client.sessions.rewind({
-        conversationId: h.dm.id,
-        toMessageId: target,
-        files: 'restore',
-      });
-      expect([...out.value.restoredPaths].sort()).toEqual([file('a.txt'), file('b.txt')].sort());
-      expect(existsSync(file('a.txt'))).toBe(false);
-      expect(readFileSync(file('b.txt'), 'utf8')).toBe('B0');
-      expect(readFileSync(file('c.txt'), 'utf8')).toBe('C, the user`s own');
-      // The preimage is a blob owned by the run (`file_preimage`).
-      const owners = h.core.db.conn
-        .prepare("select count(*) from blob_refs where owner_kind = 'file_preimage'")
-        .pluck()
-        .get() as number;
-      expect(owners).toBeGreaterThan(0);
-    });
-
-    it('L06 AC 28 and 46: search after clear opens the original message with both neighbours', async () => {
-      const { h } = await twoRuns();
-      const conversationId = h.dm.id;
-      const { items, asOf } = await h.client.messages.list({ conversationId, limit: 50 });
-      const target = items.findLast((row) => row.author.kind === 'user');
-      if (!target) throw new Error('missing second input');
-      await h.client.sessions.clear({ conversationId });
-      const hits = await h.client.messages.search({ conversationId, q: 'run two' });
-      expect(hits.items.map((row) => row.messageId)).toContain(target.id);
-      const around = await h.client.messages.around({
-        conversationId,
-        messageId: target.id,
-        before: 1,
-        after: 1,
-      });
-      const index = items.indexOf(target);
-      expect(around.items.map((row) => row.id)).toEqual(
-        items.slice(index - 1, index + 2).map((row) => row.id),
-      );
-      expect(around.items).toHaveLength(3);
-      const previous = await h.client.messages.list({
-        conversationId,
-        sessionId: asOf.sessionId,
-        limit: 50,
-      });
-      expect(previous.items).toEqual(items);
-      expect((await h.client.messages.list({ conversationId, limit: 50 })).items).toEqual([]);
-    });
-
-    it('L06 AC 24 and 71: a second rewind keeps the skipped predecessor and its parent distinct', async () => {
-      const { h, target } = await twoRuns();
-      const conversationId = h.dm.id;
-      const page = await h.client.messages.list({ conversationId, limit: 50 });
-      const second = page.items.findLast((row) => row.author.kind === 'user');
-      if (!second) throw new Error('missing second input');
-      const firstRewind = await h.client.sessions.rewind({
-        conversationId,
-        toMessageId: second.id,
-        files: 'keep',
-      });
-      const next = await h.client.sessions.rewind({
-        conversationId,
-        toMessageId: target,
-        files: 'keep',
-      });
-      const { value: cleared } = await h.client.sessions.clear({ conversationId });
-      const sessions = await h.client.sessions.list({ conversationId });
-      expect(sessions).toHaveLength(4);
-      expect(sessions[0]).not.toHaveProperty('predecessorSessionId');
-      expect(sessions[1]).toMatchObject({
-        parentSessionId: page.asOf.sessionId,
-        predecessorSessionId: page.asOf.sessionId,
-      });
-      expect(sessions[2]).toMatchObject({
-        id: next.value.sessionId,
-        parentSessionId: page.asOf.sessionId,
-        predecessorSessionId: firstRewind.value.sessionId,
-      });
-      expect(sessions[3]).toMatchObject({
-        id: cleared.sessionId,
-        predecessorSessionId: next.value.sessionId,
-      });
-      expect(sessions[3]).not.toHaveProperty('parentSessionId');
-      const old = await h.client.messages.list({
-        conversationId,
-        sessionId: page.asOf.sessionId,
-        limit: 50,
-      });
-      expect(old.items.map((row) => row.id)).toEqual(page.items.map((row) => row.id));
-      expect((await h.client.messages.list({ conversationId, limit: 50 })).items).toEqual([]);
-    });
-
-    async function conflictReview(run: Promise<unknown>) {
-      const error = await run.then(() => undefined, toKodaError);
-      expect(error?.code).toBe('rewind.conflict');
-      const { digest, count, paths, shown } = error?.messageRef.params ?? {};
-      if (typeof digest !== 'string' || typeof paths !== 'string')
-        throw new Error('Missing checkpoint review');
-      expect(digest).toMatch(/^[a-f0-9]{64}$/);
-      return { digest, count, paths, shown };
-    }
-
-    it('L06 AC 22: changing even an unlisted conflict requires another confirmation', async ({
-      signal,
-    }) => {
-      const names = Array.from(
-        { length: 21 },
-        (_, index) => `notes-${String(index).padStart(2, '0')}.txt`,
-      );
-      const writes = names.map((name) => write(name, 'file tool'));
-      const h = await open(
-        {
-          turns: [
-            turn(writes.slice(0, 7)),
-            turn(writes.slice(7, 14), { toolResultFor: 'write_file' }),
-            turn(writes.slice(14), { toolResultFor: 'write_file' }),
-            turn([{ text: 'All done.' }], { toolResultFor: 'write_file' }),
-          ],
-        },
-        'auto-edit',
-      );
-      const { value } = await h.client.sessions.send({
-        conversationId: h.dm.id,
-        text: 'write the notes',
-        uploadIds: [],
-        delivery: 'queue',
-      });
-      expect(await terminalRun(h.core, value.runId, signal)).toBe('completed');
-      const paths = names.map((name) => join(h.outputDir, name));
-      for (const path of paths) {
-        expect(readFileSync(path, 'utf8')).toBe('file tool');
-        writeFileSync(path, 'local change');
-      }
-      const input = {
-        conversationId: h.dm.id,
-        toMessageId: value.messageId,
-        files: 'restore' as const,
-      };
-      const review = await conflictReview(h.client.sessions.rewind(input));
-      expect(review.count).toBe(21);
-      expect(review.shown).toBe(20);
-      expect(review.paths.split('\n')).toEqual(paths.slice(0, 20));
-      const last = join(h.outputDir, 'notes-20.txt');
-      writeFileSync(last, 'changed during confirmation');
-      const current = await conflictReview(
-        h.client.sessions.rewind({
-          ...input,
-          force: true,
-          expectedConflictDigest: review.digest,
-        }),
-      );
-      expect(current.digest).not.toBe(review.digest);
-      expect(current.paths).toBe(review.paths);
-      expect(paths.every(existsSync)).toBe(true);
-      expect(readFileSync(last, 'utf8')).toBe('changed during confirmation');
-      await h.client.sessions.rewind({
+    const input = {
+      conversationId: h.dm.id,
+      toMessageId: value.messageId,
+      files: 'restore' as const,
+    };
+    const review = await conflictReview(h.client.sessions.rewind(input));
+    expect(review.count).toBe(21);
+    expect(review.shown).toBe(20);
+    expect(review.paths.split('\n')).toEqual(paths.slice(0, 20));
+    const last = join(h.outputDir, 'notes-20.txt');
+    writeFileSync(last, 'changed during confirmation');
+    const current = await conflictReview(
+      h.client.sessions.rewind({
         ...input,
         force: true,
-        expectedConflictDigest: current.digest,
-      });
-      expect(paths.some(existsSync)).toBe(false);
-      const page = await h.client.messages.list({ conversationId: h.dm.id, limit: 50 });
-      expect(page.items.find((row) => row.id === value.messageId)?.branch).toBe('rewound');
-      expect(
-        page.items.some((row) => row.author.kind === 'agent' && row.branch === 'rewound'),
-      ).toBe(true);
+        expectedConflictDigest: review.digest,
+      }),
+    );
+    expect(current.digest).not.toBe(review.digest);
+    expect(current.paths).toBe(review.paths);
+    expect(paths.every(existsSync)).toBe(true);
+    expect(readFileSync(last, 'utf8')).toBe('changed during confirmation');
+    await h.client.sessions.rewind({
+      ...input,
+      force: true,
+      expectedConflictDigest: current.digest,
     });
+    expect(paths.some(existsSync)).toBe(false);
+    const page = await h.client.messages.list({ conversationId: h.dm.id, limit: 50 });
+    expect(page.items.find((row) => row.id === value.messageId)?.branch).toBe('rewound');
+    expect(page.items.some((row) => row.author.kind === 'agent' && row.branch === 'rewound')).toBe(
+      true,
+    );
+  });
 
-    it('L06 AC 22 (preimage): a user edit after the last run is a conflict; `force` restores', async () => {
-      const { h, file, target } = await twoRuns();
-      writeFileSync(file('b.txt'), 'B, edited by the user');
-      await expect(
-        h.client.sessions.rewind({
-          conversationId: h.dm.id,
-          toMessageId: target,
-          files: 'restore',
-        }),
-      ).rejects.toMatchObject({ code: 'rewind.conflict' });
-      expect(readFileSync(file('b.txt'), 'utf8')).toBe('B, edited by the user');
-      await h.client.sessions.rewind({
+  it('L06 AC 22 (preimage): a user edit after the last run is a conflict; `force` restores', async () => {
+    const { h, file, target } = await twoRuns();
+    writeFileSync(file('b.txt'), 'B, edited by the user');
+    await expect(
+      h.client.sessions.rewind({
         conversationId: h.dm.id,
         toMessageId: target,
         files: 'restore',
-        force: true,
-      });
-      expect(readFileSync(file('b.txt'), 'utf8')).toBe('B0');
-      expect(existsSync(file('a.txt'))).toBe(false);
+      }),
+    ).rejects.toMatchObject({ code: 'rewind.conflict' });
+    expect(readFileSync(file('b.txt'), 'utf8')).toBe('B, edited by the user');
+    await h.client.sessions.rewind({
+      conversationId: h.dm.id,
+      toMessageId: target,
+      files: 'restore',
+      force: true,
     });
-  },
-);
+    expect(readFileSync(file('b.txt'), 'utf8')).toBe('B0');
+    expect(existsSync(file('a.txt'))).toBe(false);
+  });
+});
 
-describe('request_secret in a run (L08 §5.10, L03 §5.4, AC 8)', { timeout: 30_000 }, () => {
+describe('request_secret in a run (L08 §5.10, L03 §5.4, AC 8)', LIMIT, () => {
   const CANARY = 'koda-canary-9f8e7d6c5b4a39281706';
 
   it('shows the Secure Form block; the run only ever sees `{ secret_ref }`; the value is nowhere', async () => {
@@ -1379,7 +1371,7 @@ describe('request_secret in a run (L08 §5.10, L03 §5.4, AC 8)', { timeout: 30_
   });
 });
 
-describe('U tools in the registry (L08 §5.10 web and UI groups)', { timeout: 30_000 }, () => {
+describe('U tools in the registry (L08 §5.10 web and UI groups)', LIMIT, () => {
   it('web_fetch, render_block and request_secret reach the model; web_search is registered but not exposed (R109)', async () => {
     const h = await open(RUN_FIXTURES.textReply, 'ask');
     const listed = (await nativeDefinitions(h.client)).map((t) => t.name);
@@ -1395,7 +1387,7 @@ describe('U tools in the registry (L08 §5.10 web and UI groups)', { timeout: 30
   });
 });
 
-describe('ledger estimates of a cut stream (L21 §5.8)', { timeout: 30_000 }, () => {
+describe('ledger estimates of a cut stream (L21 §5.8)', LIMIT, () => {
   it('L21 AC 8: a stream stopped before it reported usage writes an estimated row from what it streamed', async () => {
     const h = await open(
       {
@@ -1455,7 +1447,7 @@ describe('ledger estimates of a cut stream (L21 §5.8)', { timeout: 30_000 }, ()
   });
 });
 
-describe('the conversation title (L04 §5.8, R97)', { timeout: 30_000 }, () => {
+describe('the conversation title (L04 §5.8, R97)', LIMIT, () => {
   it('L06 AC 73 (local half): a local-model agent`s channel is titled without any other connection', async () => {
     const h = await open(
       {
@@ -1497,7 +1489,7 @@ describe('the conversation title (L04 §5.8, R97)', { timeout: 30_000 }, () => {
   });
 });
 
-describe('calibration from reported usage (L07 §5.3)', { timeout: 30_000 }, () => {
+describe('calibration from reported usage (L07 §5.3)', LIMIT, () => {
   it('L07 AC 6 end to end: each reported call moves the ratio by the EMA rule, within 0.5–2.0', async () => {
     const h = await open(
       {

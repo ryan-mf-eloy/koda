@@ -89,7 +89,9 @@ describe.skipIf(!installed())('L20 §5.22 / R4051: Git LFS content', () => {
     const { cwd, config, run, file, forget, requests } = await repository();
     const marker = join(cwd, 'marker');
     await forget('gone.bin');
-    await appendFile(config, '\n[lfs]\n' + setting + 'touch ' + marker + '\n');
+    // Git reads a backslash in its configuration as an escape.
+    const program = 'touch ' + marker.replaceAll('\\', '/');
+    await appendFile(config, '\n[lfs]\n' + setting + program + '\n');
     await rm(join(cwd, 'gone.bin'));
     await rm(join(cwd, 'art.bin'));
     await run(['restore', '--worktree', '--source=HEAD', '--', 'art.bin', 'gone.bin']);
