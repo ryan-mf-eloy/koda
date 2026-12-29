@@ -1,37 +1,43 @@
-import { resolve } from 'node:path';
-import ts from 'typescript';
-import { expect, it } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { expect, it, onTestFinished } from 'vitest';
 import { scripts } from '../../package.json';
 
-it('L30 AC 22: the Core typecheck rejects explicit undefined on an optional property', () => {
-  expect(scripts.typecheck).toMatch(/\btsc\b[^&|]*\btsconfig\.core\.json\b/);
-  const project = ts.getParsedCommandLineOfConfigFile(
-    resolve(import.meta.dirname, '../../tsconfig.core.json'),
-    {},
-    {
-      ...ts.sys,
-      onUnRecoverableConfigFileDiagnostic: (diagnostic) => {
-        throw new Error(ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'));
-      },
-    },
-  );
-  if (!project) throw new Error('Core TypeScript configuration could not be loaded');
-  expect(project.errors).toEqual([]);
+const root = resolve(import.meta.dirname, '../..');
 
-  // Replace this test only in the compiler host. A concurrent build must never see a broken file.
-  const path = resolve(import.meta.dirname, 'test-environment.test.ts').replaceAll('\\', '/');
-  expect(project.fileNames).toContain(path);
-  const fixture = ts.createSourceFile(
-    path,
-    'type Input = { id?: string };\nconst valid: Input = {};\nconst invalid: Input = { id: undefined };',
-    ts.ScriptTarget.Latest,
+it('L30 AC 22: the Core typecheck rejects explicit undefined on an optional property', () => {
+  // Without a name the script checks every project it lists.
+  expect(scripts.typecheck).toBe('node scripts/typecheck.mjs');
+  expect(readFileSync(join(root, 'scripts/typecheck.mjs'), 'utf8')).toMatch(/ALL = \[.*'core'/);
+
+  // The options of the Core on a file of its own. A concurrent build must never see a broken file.
+  const dir = mkdtempSync(join(tmpdir(), 'koda-typecheck-'));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(
+    join(dir, 'fixture.ts'),
+    'type Input = { id?: string };\nexport const valid: Input = {};\nexport const invalid: Input = { id: undefined };',
   );
-  const host = ts.createCompilerHost(project.options);
-  const original = host.getSourceFile;
-  host.getSourceFile = (name, ...args) => (name === path ? fixture : original(name, ...args));
-  const program = ts.createProgram([path], project.options, host);
-  const diagnostics = program.getSemanticDiagnostics(fixture);
-  expect(diagnostics.map((d) => d.code)).toEqual([2375]);
+  writeFileSync(
+    join(dir, 'tsconfig.json'),
+    JSON.stringify({
+      extends: join(root, 'tsconfig.core.json'),
+      compilerOptions: { types: [], noEmit: true },
+      include: [],
+      files: ['fixture.ts'],
+    }),
+  );
+  const compiler = createRequire(import.meta.url)
+    .resolve('typescript-native/package.json')
+    .replace(/package\.json$/, 'bin/tsc');
+  const done = spawnSync(process.execPath, [compiler, '--pretty', 'false', '-p', dir], {
+    encoding: 'utf8',
+  });
+  expect(done.stdout.match(/error TS\d+/g)).toEqual(['error TS2375']);
+  expect(done.stdout).toContain('fixture.ts(3,14)');
+  expect(done.status).not.toBe(0);
 });
 
 it('L30 AC 23: the test script selects both projects and the Core runs in Node', () => {
