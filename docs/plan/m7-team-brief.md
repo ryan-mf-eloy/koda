@@ -4,8 +4,8 @@ Read the [work breakdown](m7-work-breakdown.md), the [handoff](handoff.md) and t
 decisions R4100–R4134 of the [reconciliation log](../spec/logic/RECONCILIATION.md) that name your
 area, with their [evidence](m7-spec-findings.md). Keep the 207 uncovered criteria and the
 retests of §5.3 in separate ledgers. The planning base is `ce3e3428`. Wave 1 starts at the freeze
-commit that the coordinator publishes here, with contract 0.8.0, twelve migrations, 36 events, 73
-errors, the ports of §2.4 and the fixtures. Later waves start from the recorded green integration
+commit `ae792a3b`, with contract 0.8.0, twelve migrations, 36 events, 73 errors, the ports of
+§2.4 and the fixtures. Later waves start from the recorded green integration
 revision for that wave. All work in one wave uses the same commit.
 
 ## Boundaries
@@ -49,6 +49,11 @@ All three can start at the freeze. Merge T1, C1, then A1.
 | A1 automations | `core/work/automations/` exports `createAutomations` with definitions, scheduler, run ledger, precheck and delivery to a destination. `core/work/listener/` exports `ListenerRoutes`. No vendor scheme beyond `koda`, `standard` and `github`. | L18 1–14, 16, 17, 19, 20, 24–28, 30, 52, 71, 73, 75, 78. |
 | C1 channels    | `core/engine/channels/` exports `createChannels` with members, router, requests, workers and their tools. For this wave C1 alone edits `engine/queue/send.ts`, `engine/scheduler/` and `engine/conversations/`.                                | L06 72, L09 24, 49, L19 1–26, 30.                        |
 
+- Left by the freeze to its owner: a link target that is not a web address or an app route
+  (`tasks.bad_link`) and the limit of 20 tasks for each run (T1), the access loader of
+  `automations.setEnabled` (A1), the limit of five routine writes (R3), the access loader of
+  `tasks.resolveConflict` (S3) and the `available` check that shows channel tools only in a channel
+  (C1). Without a loader the access check refuses, so a missing one is visible.
 - T1: allocate a key and a rank in the writing transaction. Rules read stored events after a cursor
   and store `via` with a dedup key. Provenance has one function. Give T2 a hook for assignment and
   state changes instead of a run call. Compare filters with the renderer's `filterTasks` on
