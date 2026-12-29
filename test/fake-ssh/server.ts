@@ -1,0 +1,173 @@
+import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { connect, createServer, type AddressInfo, type Server as NetServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import ssh2 from 'ssh2';
+import type { AuthContext, Connection, ServerChannel } from 'ssh2';
+import { fingerprintOf, makeSshKey, type TestKey } from './keys';
+import { startLink, type Link } from './link';
+import { serveSession } from './session';
+import type { AuthAttempt, FakeSshLog, FakeSshOptions } from './types';
+
+/**
+ * An SSH server inside the test process (R4468). It speaks the real protocol on 127.0.0.1, runs
+ * commands in a temporary home folder and writes down what it saw. The container and the Windows
+ * runner cover what only OpenSSH does.
+ */
+
+export interface FakeSsh {
+  host: string;
+  port: number;
+  home: string;
+  /** The key the server shows first. */
+  hostKey: TestKey;
+  link: Link;
+  log: FakeSshLog;
+  close(): Promise<void>;
+}
+
+const METHODS = ['publickey', 'password', 'keyboard-interactive'] as const;
+
+function sign(ctx: AuthContext): boolean | undefined {
+  return ctx.method === 'publickey' ? ctx.signature !== undefined : undefined;
+}
+
+export async function startFakeSsh(options: FakeSshOptions): Promise<FakeSsh> {
+  const hostKeys = options.hostKeys ?? [makeSshKey()];
+  const [hostKey] = hostKeys;
+  if (!hostKey) throw new Error('A server needs a host key');
+  const made = options.home === undefined;
+  const home = await realpath(options.home ?? (await mkdtemp(join(tmpdir(), 'koda-ssh-'))));
+  const log: FakeSshLog = { auth: [], commands: [], requests: [], forwards: [] };
+  const children = new Set<{ kill(): void }>();
+  const clients = new Set<Connection>();
+  const listeners = new Set<NetServer>();
+  const forwarding = options.forwarding ?? true;
+
+  function authenticate(ctx: AuthContext): void {
+    const account = options.users[ctx.username];
+    const signed = sign(ctx);
+    const attempt: AuthAttempt = { user: ctx.username, method: ctx.method, accepted: false };
+    if (ctx.method === 'publickey') attempt.key = fingerprintOf(ctx.key.data);
+    if (signed !== undefined) attempt.signed = signed;
+    log.auth.push(attempt);
+    const answer = (accepted: boolean) => {
+      attempt.accepted = accepted;
+      if (accepted) ctx.accept();
+      else ctx.reject([...METHODS]);
+    };
+    if (!account) return answer(false);
+    if (ctx.method === 'password')
+      return answer(account.password !== undefined && ctx.password === account.password);
+    if (ctx.method === 'publickey') {
+      const offered = ctx.key.data.toString('base64');
+      const line = account.keys?.find((key) => key.split(/\s+/)[1] === offered);
+      if (line === undefined) return answer(false);
+      if (!ctx.signature || !ctx.blob) return answer(true);
+      const key = ssh2.utils.parseKey(line);
+      return answer(
+        !(key instanceof Error) && key.verify(ctx.blob, ctx.signature, ctx.hashAlgo) === true,
+      );
+    }
+    if (ctx.method === 'keyboard-interactive' && account.interactive) {
+      const { prompts, answers } = account.interactive;
+      return ctx.prompt(
+        prompts.map((prompt) => ({ prompt, echo: false })),
+        (given) =>
+          answer(answers.length === given.length && answers.every((one, at) => one === given[at])),
+      );
+    }
+    answer(false);
+  }
+
+  function lead(accept: () => ServerChannel, reject: () => void, host: string, port: number): void {
+    log.forwards.push({ host, port });
+    const to = options.route?.(host, port) ?? { host, port };
+    const near = ['127.0.0.1', 'localhost', '::1'].includes(to.host);
+    if (!forwarding || !near) return reject();
+    const socket = connect({ host: '127.0.0.1', port: to.port });
+    socket.once('error', reject);
+    socket.once('connect', () => {
+      socket.off('error', reject);
+      socket.on('error', () => undefined);
+      const channel = accept();
+      channel.on('error', () => undefined);
+      channel.pipe(socket).pipe(channel);
+    });
+  }
+
+  function serve(client: Connection): void {
+    clients.add(client);
+    let user = '';
+    client
+      .on('authentication', (ctx) => {
+        user = ctx.username;
+        authenticate(ctx);
+      })
+      .on('session', (accept) => serveSession(accept(), { options, log, user, home, children }))
+      .on('tcpip', (accept, reject, { destIP, destPort }) => lead(accept, reject, destIP, destPort))
+      .on('openssh.streamlocal', (accept, reject, { socketPath }) => {
+        log.requests.push(`streamlocal:${socketPath}`);
+        if (!forwarding) return reject();
+        const socket = connect({ path: socketPath });
+        socket.once('error', reject);
+        socket.once('connect', () => {
+          const channel = accept();
+          channel.on('error', () => undefined);
+          socket.on('error', () => undefined);
+          channel.pipe(socket).pipe(channel);
+        });
+      })
+      .on('request', (accept, reject, name, info) => {
+        log.requests.push(name);
+        if (name !== 'tcpip-forward' || !forwarding) return reject?.();
+        const { bindAddr, bindPort } = info as { bindAddr: string; bindPort: number };
+        const back = createServer((socket) => {
+          const { port } = back.address() as AddressInfo;
+          client.forwardOut(bindAddr, port, '127.0.0.1', socket.remotePort ?? 0, (error, up) => {
+            if (error) return void socket.destroy();
+            socket.on('error', () => undefined);
+            up.on('error', () => undefined);
+            up.pipe(socket).pipe(up);
+          });
+        });
+        listeners.add(back);
+        client.once('close', () => back.close());
+        back.once('error', () => reject?.());
+        back.listen(bindPort, '127.0.0.1', () => accept?.((back.address() as AddressInfo).port));
+      })
+      .on('error', () => undefined)
+      .on('close', () => clients.delete(client));
+  }
+
+  const server = new ssh2.Server(
+    {
+      hostKeys: hostKeys.map(({ privateKey }) => privateKey),
+      ident: options.ident ?? 'OpenSSH_9.6',
+      ...(options.banner === undefined ? {} : { banner: options.banner }),
+    },
+    serve,
+  );
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const link = await startLink({
+    host: '127.0.0.1',
+    port: (server.address() as AddressInfo).port,
+  });
+
+  return {
+    host: link.host,
+    port: link.port,
+    home,
+    hostKey,
+    link,
+    log,
+    async close() {
+      for (const child of children) child.kill();
+      for (const client of clients) client.end();
+      for (const listener of listeners) listener.close();
+      await link.close();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      if (made) await rm(home, { recursive: true, force: true });
+    },
+  };
+}
