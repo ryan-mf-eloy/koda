@@ -1467,7 +1467,9 @@ credential on the same proxy and only the hosts in its consented configuration
   no connection (R2364).
 - The proxy takes a plain HTTP request apart and sends it again, so each request of a connection is
   judged by itself and no site receives the proxy credentials. `CONNECT` and SOCKS are raw tunnels to
-  the one host that was judged (R4510).
+  the one host that was judged (R4510). A client has 10 s to say what it wants. After that both
+  sides of a tunnel may be silent for as long as they like, and a client that ends its side first
+  still gets the answer (R4840).
 - **Tainted or unattended runs** get only `fetch-only` hosts (plus user entries marked
   `fetch-only`). A `write-capable` host is reachable there only after an `egress` approval for that
   run. Attended, untainted runs get both classes. The classification is reviewed every release;
