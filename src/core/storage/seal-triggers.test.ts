@@ -69,6 +69,49 @@ function seeded() {
     state: 'verified',
     created_at: 0,
   });
+  insert('task_source_links', {
+    id: 'tsl_1',
+    account_id: 'acc_1',
+    source: 'linear',
+    scope_kind: 'linear-team',
+    scope_id: 'team-1',
+    scope_name: 'Web',
+    transport: 'api',
+    two_way: 1,
+    two_way_ack_at: 0,
+    state_map: '{}',
+    created_at: 0,
+    updated_at: 0,
+  });
+  insert('task_events', {
+    id: 'tev_1',
+    task_id: 'tsk_1',
+    at: 0,
+    actor_kind: 'user',
+    code: '::comment',
+    push_state: 'pending',
+  });
+  for (const [id, field, state, attempts] of [
+    ['tso_1', 'title', 'sending', 2],
+    ['tso_2', 'title', 'pending', 0],
+    ['tso_3', 'priority', 'pending', 0],
+    ['tso_4', 'comment', 'pending', 0],
+    ['tso_5', 'description', 'awaiting-user', 0],
+    ['tso_6', 'due', 'sent', 1],
+  ])
+    insert('task_sync_outbox', {
+      id,
+      task_id: 'tsk_1',
+      link_id: 'tsl_1',
+      field,
+      state,
+      attempts,
+      value: JSON.stringify({ to: 'x', ...(field === 'comment' ? { eventId: 'tev_1' } : {}) }),
+      value_hash: 'h',
+      author: 'user',
+      koda_at: 0,
+      created_at: 0,
+    });
   insert('kernel_meta', { key: 'intake.waiting', value: '["evt_1"]', updated_at: 0 });
   const seal = (source: 'restore' | 'import') =>
     sealTriggers(conn, (name) => hasTable(conn, name), { source, now: NOW });
@@ -107,12 +150,41 @@ it('L18 §5.2: an import also pauses every automation and gives up the addresses
     'automation_runs arn_0',
     'automation_runs arn_1',
     'event_subscriptions evs_1',
+    'task_source_links tsl_1',
   ]);
   expect(all('select enabled, paused_reason from automations')).toEqual([
     [0, 'import'],
     [0, 'import'],
   ]);
   expect(all('select 1 from event_subscriptions')).toEqual([]);
+});
+
+const PUSHES = 'select id, state, attempts from task_sync_outbox order by id';
+it('L17 §4.6: after a restore each open push is one whose answer was lost', () => {
+  const { seal, all } = seeded();
+  seal('restore');
+  expect(all(PUSHES)).toEqual([
+    ['tso_1', 'sending', 2],
+    ['tso_2', 'pending', 0],
+    ['tso_3', 'sending', 1],
+    ['tso_4', 'sending', 1],
+    ['tso_5', 'awaiting-user', 0],
+    ['tso_6', 'sent', 1],
+  ]);
+  expect(all('select state, two_way from task_source_links')).toEqual([['active', 1]]);
+});
+
+it('L17 §4.5: an import pauses every task link and gives up what it would send', () => {
+  const { seal, all } = seeded();
+  seal('import');
+  expect((all(PUSHES) as [string, string][]).map(([, state]) => state)).toEqual([
+    ...Array<string>(5).fill('dropped'),
+    'sent',
+  ]);
+  expect(all('select state, paused_reason, two_way from task_source_links')).toEqual([
+    ['paused', 'import', 0],
+  ]);
+  expect(all('select push_state from task_events')).toEqual([['koda-only']]);
 });
 
 it('L02 §4.4: a backup from before the automations has nothing to seal', () => {

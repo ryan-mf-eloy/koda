@@ -155,10 +155,12 @@ it('L18 AC 64: a delivery reads the history once, and only the fields it names h
   const deliver = (updatedFrom: object) =>
     x.ingest({ action: 'update', type: 'Issue', data: { id: '1' }, updatedFrom });
   expect(await deliver({ updatedAt: at(0), title: 'Old' })).toMatchObject([
+    { event: 'issue.changed' },
     { kind: 'item', previous: {}, state: { status: 'Done' } },
   ]);
   expect(x.requests).toHaveLength(1);
   expect(await deliver({ updatedAt: at(0), stateId: 's1' })).toMatchObject([
+    { event: 'issue.changed' },
     { previous: { status: 'Todo' }, changeIds: { status: 'h1' } },
   ]);
 });
@@ -168,6 +170,7 @@ it('L16 AC 40: a comment is told with the vendor id that the tool call returned'
   const { updatedAt: _updated, ...data } = comment('c9', 1);
   expect(await x.ingest({ action: 'create', type: 'Comment', data })).toMatchObject([
     { event: 'comment.created', key: 'msg:1:c9', item: { kind: 'comment', id: 'c9' }, thread: '1' },
+    { event: 'issue.changed', key: 'issue:1:comment:c9' },
   ]);
   expect(await x.ingest({ action: 'remove', type: 'Comment', data })).toEqual([]);
   expect(await x.ingest({ action: 'create', type: 'Reaction', data })).toEqual([]);
@@ -205,4 +208,29 @@ it('R4111: without a published signature there is no webhook, and without a cred
   expect(definition.needs?.('acc_1')).toBeUndefined();
   state.api = false;
   expect(definition.needs?.('acc_1')).toBe('api-credential');
+});
+
+it('L18 §5.7.3: the task sync hears of every change, also of an archived issue and a comment', async () => {
+  const x = linear();
+  const { cursor } = await x.poll(null);
+  x.vendor.issues = [
+    issue('1', { updatedAt: at(1) }),
+    issue('2', { updatedAt: at(2), createdAt: at(1), archivedAt: at(2) }),
+  ];
+  x.vendor.comments = [comment('c1', 3)];
+  const { events } = await x.poll(cursor, { events: ['issue.changed'] });
+  const changed = events.filter(
+    (event) => event.kind === 'occurrence' && event.event === 'issue.changed',
+  );
+  expect(changed).toMatchObject([
+    { key: `issue:1:changed:${NOW + 60_000}`, fields: { issue: '1', created: at(-600) } },
+    { key: `issue:2:changed:${NOW + 120_000}` },
+    { key: 'issue:1:comment:c1', fields: { issue: '1', created: null } },
+  ]);
+  // A trigger does not hear of an issue that was thrown away.
+  expect(told(events)).not.toContain('issue.created');
+  expect(x.definition.events.map(({ name }) => name)).not.toContain('issue.changed');
+  expect(await x.ingest({ action: 'remove', type: 'Issue', data: { id: '1' } })).toMatchObject([
+    { event: 'issue.changed', fields: { issue: '1' } },
+  ]);
 });

@@ -28,6 +28,11 @@ export interface TaskRow extends Provenance {
   external_url: string | null;
   external_account_id: string | null;
   external_updated_at: number | null;
+  external_link_id: string | null;
+  external_state_id: string | null;
+  external_assignee: string | null;
+  external_hashes: string | null;
+  external_field_times: string | null;
   due_at: number | null;
   origin_mode_cap: EffectiveMode | null;
   /** Who asked the lead to choose an agent, until it did or could not (§5.3). */
@@ -41,7 +46,8 @@ export interface TaskRow extends Provenance {
 export const TASK_COLUMNS = `t.id, t.key_n, t.title, t.description, t.state_id, t.status,
   t.pre_wait_state_id, t.rank, t.priority, t.assignee_agent_id, t.waiting_reason, t.repo_id,
   t.source, t.external_ref, t.external_key, t.external_url, t.external_account_id,
-  t.external_updated_at, t.routing_principal, t.due_at, t.origin_source, t.origin_run_id, t.origin_root_run_id, t.origin_tainted,
+  t.external_updated_at, t.external_link_id, t.external_state_id, t.external_assignee,
+  t.external_hashes, t.external_field_times, t.routing_principal, t.due_at, t.origin_source, t.origin_run_id, t.origin_root_run_id, t.origin_tainted,
   t.origin_mode_cap, t.chain_depth, t.version, t.created_at, t.updated_at, t.closed_at`;
 
 type Conn = Pick<Db | WriteTx, 'conn'>;
@@ -164,7 +170,7 @@ export function toTasks(ctx: BoardCtx, rows: readonly TaskRow[], detail: boolean
     links: links(row.id).map(({ id, kind, label, href }) => ({ id, kind, label, href })),
     events: [] as TaskEvent[],
     source: row.source,
-    ...(row.external_key === null || row.external_url === null
+    ...(row.source === 'koda' || row.external_key === null || row.external_url === null
       ? {}
       : { external: { key: row.external_key, url: row.external_url, sync: 'synced' as const } }),
     ...(row.repo_id === null ? {} : { repoId: row.repo_id as NonNullable<Task['repoId']> }),

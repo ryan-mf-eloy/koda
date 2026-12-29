@@ -1,8 +1,12 @@
 import type { EffectiveMode } from '@koda/contracts/entities/guardrails';
+import type { TaskSyncField } from '@koda/contracts/entities/task-sync';
 import type { Task, TaskActor, TaskEvent } from '@koda/contracts/entities/tasks';
 import type { TaskStatus } from '@koda/contracts/entities/workflow';
 import type { Principal } from '@koda/contracts/principal';
 import type { WriteTx } from '../../db';
+import type { TaskRow } from './rows';
+
+export type SyncedField = Exclude<TaskSyncField, 'comment'>;
 
 /** What the board needs from the rest of the Core, and what it offers to the modules around it. */
 
@@ -30,6 +34,10 @@ export interface RunFacts {
   tainted: boolean;
   /** The task a lead's routing run decides about; null for every other run. */
   routesTaskId: string | null;
+  /** The task the run works on. Absent or null: none. */
+  worksOnTaskId?: string | null;
+  /** What the run has read from outside, when it is tainted (L09 §4.3). */
+  taintSources?: readonly string[];
 }
 
 export interface BoardRuns {
@@ -59,6 +67,23 @@ export interface TriggerLinks {
   ofPull(repoId: string, pull: { number?: number; headSha: string }): readonly LinkedPull[];
   /** Whether another pull request of the task is still open. */
   otherPullOpen(taskId: string, repoId: string, number: number): boolean;
+}
+
+/** A change of a task that did not come from its tracker (L17 §5.10.5). */
+export interface LocalEdit {
+  /** The task after the change. */
+  task: TaskRow;
+  fields: readonly SyncedField[];
+  by: Writer;
+}
+
+/** What sends local changes to a tracker. Every method runs in the transaction of the change. */
+export interface TaskSyncHooks {
+  edited(edit: LocalEdit, tx: WriteTx): void;
+  commented(
+    comment: { task: TaskRow; eventId: string; text: string; by: Writer },
+    tx: WriteTx,
+  ): void;
 }
 
 export interface TaskFacts {

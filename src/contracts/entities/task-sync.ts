@@ -45,7 +45,14 @@ export const TaskAssigneeMapSchema = z
   .refine((map) => Object.keys(map).length <= TASK_SOURCE_LIMITS.upstreamUsers);
 
 export const TaskSourceStateSchema = z.enum(['active', 'paused', 'disconnected']);
-export const TaskSourceReasonSchema = z.enum(['user', 'account', 'scope_missing', 'schema']);
+export const TaskSourceReasonSchema = z.enum([
+  'user',
+  'account',
+  'scope_missing',
+  'schema',
+  /** A workspace import paused it (R4130). */
+  'import',
+]);
 export const TaskImportModeSchema = z.enum(['manual', 'auto']);
 export const TaskTransportSchema = z.enum(['api', 'mcp']);
 

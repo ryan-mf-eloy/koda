@@ -62,6 +62,8 @@ import { issueAssignments } from './compose/m7-task-issues';
 import { withAgentStats } from './compose/m7-agent-stats';
 import { registerRoutineTools } from './compose/m7-routines';
 import { buildTasks, type Tasks } from './compose/m7-tasks';
+import { buildTaskSync, withTaskSync } from './compose/m7-task-sync';
+import { heldPushes } from '../work/sources';
 import { searchServices } from './compose/m7-search';
 import { buildNotifications } from './compose/m7-notifications';
 import { buildNeedsYou } from './compose/needs-you';
@@ -260,6 +262,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const librariesLate = late<ReturnType<typeof buildLibraries>>('libraries');
   const connectionsLate = late<ReturnType<typeof buildConnections>>('connections');
   const eventsLate = late<ReturnType<typeof buildEvents>>('events');
+  const taskSyncLate = late<ReturnType<typeof buildTaskSync>>('task sync');
   const automationsLate = late<ReturnType<typeof buildAutomations>>('automations');
   const storage = buildStorage(k, {
     m5: {
@@ -410,6 +413,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       accountRemoving(tx, accountId) {
         automationsLate.get().accountRemoving(tx, accountId);
         eventsLate.get().accountRemoving(tx, accountId);
+        taskSyncLate.get().onAccountRemoving(tx, accountId);
       },
     },
     git: () => codeLate.get().nativeGit,
@@ -586,6 +590,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       catalogue.sync,
       code.forge.sync,
       libraries.resources.knowledge.sync,
+      { kind: 'task-sync', runNow: (ids) => taskSyncLate.get().runNow(ids) },
       { kind: 'integration-events', runNow: (ids) => eventsLate.get().sync.runNow(ids) },
     ],
   });
@@ -617,6 +622,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     inbox,
     approvals: m3.safety.approvals,
     viewing: notifications.viewing,
+    heldPushes: heldPushes(k.db),
   });
   // M7 (L17): the board and its rules. They only move rows, so safe mode keeps them too.
   const tasks = buildTasks(k, {
@@ -626,6 +632,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     runs: engineRuns.runs,
     untrusted: content.untrusted,
     vault: secrets.vault,
+    external: () => (taskSyncLate.isSet() ? taskSyncLate.get().facets : undefined),
     code: () => ({
       projects: code.projects,
       issues: code.forge.issues,
@@ -633,6 +640,17 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     }),
   });
   tasksLate.set(tasks);
+  // M7 (E2, L18 §5.7): the events of connected apps, over the listener of the automations.
+  const parts = { secrets, storage, connections, code };
+  const eventParts = buildEventSources(k, parts);
+  const taskSync = buildTaskSync(k, {
+    tasks,
+    events: eventParts,
+    mcp: connections.knowledge.mcp,
+    killSwitch: m3.safety.killSwitch,
+    inbox,
+  });
+  taskSyncLate.set(taskSync);
   tasks.start();
   // --- M3 step 11 (V): L06 §6.1 boot recovery, before the RPC server accepts commands; the
   // scheduler now starts runs through the wrapper that finishes calls a dead Core left waiting. ---
@@ -646,9 +664,6 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     taint: m3.guardrails.policy.taint,
     directory: providers.directory,
   });
-  // M7 (E2, L18 §5.7): the events of connected apps, over the listener of the automations.
-  const parts = { secrets, storage, connections, code };
-  const eventParts = buildEventSources(k, parts);
   const automations = buildAutomations(k, {
     events: eventParts.names,
     secrets,
@@ -663,7 +678,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   automationsLate.set(automations);
   registerRoutineTools(k, { tools: m3.tools, automations, tasks });
-  const intake = buildEvents(k, parts, eventParts, automations);
+  const intake = buildEvents(k, { ...parts, links: taskSync }, eventParts, automations);
   eventsLate.set(intake);
   const usageUpkeep = buildUsageUpkeep(k, { settings, providers });
   const reports = buildReports(k, {
@@ -689,6 +704,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       engineRuns.runs.scheduler.start();
       automations.start();
       intake.start();
+      taskSync.start();
       m3.safety.approvals.start();
       catalogue.start();
       usageUpkeep.start();
@@ -741,7 +757,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       integrity: f.integrity ?? integrity,
       live: f.live ?? live.facade,
       needsYou: f.needsYou ?? needsYou,
-      work: f.work ?? tasks.services,
+      work: f.work ?? withTaskSync(tasks.services, taskSync),
       team: f.team ?? {
         ...channels.services,
         notifications: notifications.service,
@@ -764,6 +780,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     guards: {
       accessLoader: accessLoaders({
         ...accessRows(connections.policy),
+        'tasks.resolveConflict': (_path, input) => Promise.resolve(taskSync.accessRow(input)),
         'automations.setEnabled': (_path, input) =>
           Promise.resolve(automations.accessRow(idOf(input) ?? '')),
         'agents.update': (path, input) => agents.accessLoader.load(path, input),
@@ -808,7 +825,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
         : content.host.call(method, params),
     // L01 §5.5 drain (V): runs in flight are interrupted (row 32) and checkpointed in the budget.
     async drainWork(budgetMs) {
-      await Promise.all([intake.stop(), automations.close()]);
+      await Promise.all([intake.stop(), taskSync.stop(), automations.close()]);
       await Promise.all([recovery.drain(budgetMs), storage.stop()]);
       await cli.close();
       await code.close();
@@ -823,6 +840,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     // killed process writes nothing more (crash tests).
     closeModules: (mode) => {
       void intake.stop();
+      void taskSync.stop();
       void automations.close();
       engineRuns.runs.scheduler.stop();
       channels.stop();
@@ -853,7 +871,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       await libraries.recover();
     },
     async abort() {
-      await Promise.all([intake.stop(), automations.close()]);
+      await Promise.all([intake.stop(), taskSync.stop(), automations.close()]);
       await cli.close();
       await code.close();
       await connections.close();

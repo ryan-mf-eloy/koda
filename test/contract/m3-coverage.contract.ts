@@ -7,16 +7,13 @@ import { LEGS } from './transport';
 
 // L28 §5.4. Both test builds include the three test hooks.
 /** Declared by a freeze and not served yet. A work package that serves one takes it out of here. */
-const TASK_SOURCES =
-  /^(taskSources\..+|tasks\.(importExternal|resolveConflict|resolvePush|searchExternal|unlinkExternal))$/;
 const MISSING: Record<string, (path: string, since: string) => boolean> = {
   mock: (_, since) => since === '0.8',
   real: (path) =>
-    TASK_SOURCES.test(path) ||
     path.startsWith('bridge.') ||
     ['automations.installOnHost', 'automations.uninstallFromHost'].includes(path),
 };
-const SERVED: Record<string, number> = { mock: 461, real: 537 };
+const SERVED: Record<string, number> = { mock: 461, real: 549 };
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const expected = Object.entries(meta)

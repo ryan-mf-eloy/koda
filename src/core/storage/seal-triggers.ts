@@ -27,6 +27,40 @@ export function sealTriggers(
     for (const id of rows) items.push({ kind, id, labelKey });
   };
 
+  /** What waits for a tracker may have arrived after the copy was made (L17 §4.5, §4.6). */
+  function sealTaskSync(): void {
+    if (source === 'restore') {
+      // `attempts` makes the sync look for the comment before it sends it. A second open value of a
+      // field stays `pending`: the read before each write is enough for a field.
+      conn.exec(
+        `update task_sync_outbox as o set state = 'sending', attempts = max(attempts, 1)
+          where state = 'pending' and (field = 'comment' or not exists (
+            select 1 from task_sync_outbox b
+              where b.task_id = o.task_id and b.field = o.field and b.state = 'sending'))`,
+      );
+      return;
+    }
+    const open = "state in ('awaiting-user', 'pending', 'sending', 'conflict')";
+    conn.exec(
+      `update task_events set push_state = 'koda-only' where id in (
+         select json_extract(value, '$.eventId') from task_sync_outbox
+           where field = 'comment' and ${open})`,
+    );
+    conn.exec(`update task_sync_outbox set state = 'dropped' where ${open}`);
+    conn.exec(
+      `update tasks set external_hashes = json_remove(external_hashes, '$.unsent')
+        where external_link_id is not null and external_hashes is not null`,
+    );
+    add(
+      'task_source_links',
+      'storage.import.task_source_paused',
+      ids(
+        `update task_source_links set state = 'paused', paused_reason = 'import', two_way = 0
+          returning id`,
+      ),
+    );
+  }
+
   if (has('automations')) {
     // Without a next occurrence, the first scan after the boot computes it from the watermark.
     conn.prepare('update automations set last_scheduled_at = ?, next_run_at = null').run(now);
@@ -64,6 +98,7 @@ export function sealTriggers(
       );
     else conn.exec("update event_subscriptions set state = 'pending'");
   }
+  if (has('task_sync_outbox')) sealTaskSync();
   if (has('sync_jobs')) conn.exec('delete from sync_jobs');
   // Events that no automation has seen yet are over as well.
   conn.prepare('delete from kernel_meta where key = ?').run(WAITING_EVENTS);
