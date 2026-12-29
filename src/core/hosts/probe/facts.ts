@@ -1,0 +1,154 @@
+import { posix, win32 } from 'node:path';
+import {
+  HostCapabilitiesSchema,
+  type HostCapabilities,
+} from '@koda/contracts/entities/host-capabilities';
+import { KodaError, toIso } from '../../kernel';
+import { AGENT_CLIS, FORGE_CLIS, PROBE_MARK } from './posix-script';
+
+/**
+ * What the lines of a probe say. They come from another computer: a line counts only in the exact
+ * form that the script writes, and a value that does not fit is a value the host did not give.
+ */
+
+export interface Forwards {
+  remoteTcp: boolean;
+  streamLocal: boolean;
+}
+
+/** The last value of each name. The lists keep all of theirs. */
+export function readLines(text: string) {
+  const all = new Map<string, string[]>();
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.startsWith(`${PROBE_MARK} `)) continue;
+    const [, name = '', ...rest] = line.split(' ');
+    // A host is no reason to keep a control character.
+    const value = rest
+      .join(' ')
+      .replace(/[^\P{C}]/gu, '')
+      .trim();
+    if (value !== '') all.set(name, [...(all.get(name) ?? []), value]);
+  }
+  return {
+    one: (name: string) => all.get(name)?.at(-1),
+    all: (name: string) => all.get(name) ?? [],
+  };
+}
+type Lines = ReturnType<typeof readLines>;
+
+const label = (value: string | undefined) => (value ? value.slice(0, 200) : undefined);
+const version = (value: string | undefined) => {
+  const found = /\d[0-9A-Za-z.+-]*/.exec(value ?? '')?.[0];
+  return found === undefined ? null : found.slice(0, 64);
+};
+/** Null when it is no whole number of the range. */
+function count(value: string | undefined, most: number, times = 1): number | null {
+  const found = /^\d{1,16}$/.test(value ?? '') ? Number(value) * times : NaN;
+  return Number.isSafeInteger(found) && found >= 1 && found <= most ? found : null;
+}
+const optional = <K extends string>(name: K, value: string | null | undefined) =>
+  (value ? { [name]: value } : {}) as Partial<Record<K, string>>;
+
+/** `<name> <version> <path>`, with the version left out when the program did not say it. */
+function agents(lines: Lines, isPath: (path: string) => boolean): HostCapabilities['agentClis'] {
+  const found = lines.all('agent').flatMap((line) => {
+    const [, name, said, path = ''] = /^(\S+) +(?:(\d\S*) +)?(.+)$/.exec(line) ?? [];
+    const known = AGENT_CLIS.find((one) => one === name);
+    return known && isPath(path) && path.length <= 4_096
+      ? [{ name: known, version: version(said), path }]
+      : [];
+  });
+  return found.slice(0, 64);
+}
+
+const forges = (lines: Lines): HostCapabilities['forgeClis'] =>
+  lines.all('forge').flatMap((line) => {
+    const [name, said] = line.split(/ +/);
+    const known = FORGE_CLIS.find((one) => one === name);
+    return known ? [{ name: known, version: version(said) }] : [];
+  });
+
+const SANDBOX_REASONS: Readonly<Record<string, string>> = {
+  bwrap_missing: 'guardrails.sandbox.reason.bwrap_missing',
+  userns_restricted: 'guardrails.sandbox.reason.userns_restricted',
+  seatbelt_failed: 'guardrails.sandbox.reason.seatbelt_failed',
+  unsupported: 'guardrails.sandbox.reason.host_unsupported',
+};
+
+/**
+ * `relay` is the way of an allowed host out of the sandbox (§5.8). On Linux it needs a helper that
+ * was uploaded and verified, so a probe alone never says yes there.
+ */
+function sandboxOf(lines: Lines, os: string, forwards: Forwards): HostCapabilities['sandbox'] {
+  const said = lines.one('sandbox') ?? 'unsupported';
+  if (said === 'bwrap') return { mechanism: 'bwrap', relay: false };
+  if (said === 'seatbelt')
+    return { mechanism: 'seatbelt', relay: os.startsWith('Darwin') && forwards.remoteTcp };
+  const reasonKey = SANDBOX_REASONS[said] ?? SANDBOX_REASONS['unsupported'];
+  return { mechanism: null, relay: false, ...(reasonKey ? { reasonKey } : {}) };
+}
+
+/** Undefined when the probe did not come to its end. */
+export function readFacts(
+  platform: 'posix' | 'windows',
+  text: string,
+  { forwards, now }: { forwards: Forwards; now: number },
+): HostCapabilities | undefined {
+  const lines = readLines(text);
+  if (lines.one('done') !== '1') return undefined;
+  const mode = lines.one('mode');
+  if (platform === 'windows' && mode !== undefined && mode !== 'FullLanguage')
+    throw new KodaError('host.windows_policy', { params: { policy: mode.slice(0, 64) } });
+
+  const tools = new Set(lines.all('tool'));
+  const os = label(lines.one('os')) ?? 'unknown';
+  const windows = platform === 'windows';
+  const memory =
+    count(lines.one('memBytes'), Number.MAX_SAFE_INTEGER) ??
+    count(lines.one('memKiB'), Number.MAX_SAFE_INTEGER, 1_024);
+  return HostCapabilitiesSchema.parse({
+    platform,
+    os,
+    arch: label(lines.one('arch')) ?? 'unknown',
+    shell: (lines.one('shell') ?? '').slice(0, 4_096),
+    ...optional('glibc', lines.one('glibc') && version(lines.one('glibc'))),
+    ...optional('git', version(lines.one('git'))),
+    ...optional('node', version(lines.one('node'))),
+    ...optional('uv', version(lines.one('uv'))),
+    tmux: tools.has('tmux'),
+    rg: tools.has('rg'),
+    docker: tools.has('docker'),
+    watch: tools.has('inotifywait') || tools.has('fswatch') ? 'native' : 'polling',
+    sandbox: sandboxOf(lines, os, forwards),
+    forwards,
+    display: { kind: lines.one('display') === 'x11' ? 'x11' : null, permissions: null },
+    agentClis: agents(lines, windows ? win32.isAbsolute : posix.isAbsolute),
+    forgeClis: forges(lines),
+    // The second tier of §5.30. The first one follows from an upload, not from a probe.
+    ...(windows
+      ? {
+          windows: {
+            driver: 'powershell',
+            detach: lines.one('detach') === 'scheduled-task' ? 'scheduled-task' : 'none',
+            treeKill: 'taskkill',
+            atomicWrite: 'replace',
+            durableTerminals: false,
+            gitCredential: 'env',
+            cliHelper: false,
+            crashDumpGuard: false,
+          },
+        }
+      : { posix: { supervisor: 'sh' } }),
+    cpus: count(lines.one('cpus'), 4_096),
+    memTotalBytes: memory,
+    probedAt: toIso(now),
+  });
+}
+
+/** The folder that the POSIX probe made for the socket test, when it is one of its own. */
+export function tempFolder(text: string): string | undefined {
+  const path = readLines(text).one('temp');
+  return path !== undefined && /^\/[^\0]*\/koda-probe\.[0-9A-Za-z]{6}$/.test(path)
+    ? path
+    : undefined;
+}

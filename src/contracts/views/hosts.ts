@@ -111,12 +111,12 @@ export interface HostCapabilities {
   };
   node?: string;
   uv?: string;
-  agentClis: { name: string; version: string; path: string }[];
-  forgeClis: { name: string; version: string }[];
+  agentClis: { name: string; version: string | null; path: string }[];
+  forgeClis: { name: string; version: string | null }[];
   windows?: HostWindowsCaps;
   posix?: { supervisor: 'hook' | 'sh' };
-  cpus: number;
-  memTotalBytes: number;
+  cpus: number | null;
+  memTotalBytes: number | null;
   probedAt: ISODate;
 }
 

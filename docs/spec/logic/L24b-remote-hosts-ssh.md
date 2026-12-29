@@ -1301,7 +1301,8 @@ Stored as `{ platform, os, arch, shell, glibc?, git?: version, tmux, rg, docker,
 'polling', sandbox: { mechanism: 'bwrap' | 'seatbelt' | null, relay: boolean, reason? },
 forwards: { remoteTcp: boolean, streamLocal: boolean }, display: DisplayCaps, node?: version,
 uv?: version, agentClis: { name, version, path }[], forgeClis, windows?: WindowsCaps, posix?: {
-supervisor: 'hook' | 'sh' }, cpus, memTotalBytes, probedAt }` (`posix.supervisor`: §5.6). `sandbox` is the agentless result of §5.7; in remote-core mode the host
+supervisor: 'hook' | 'sh' }, cpus, memTotalBytes, probedAt }` (`posix.supervisor`: §5.6; a version,
+`cpus` and `memTotalBytes` are null where the host does not say). `sandbox` is the agentless result of §5.7; in remote-core mode the host
 Core reports its own L09 OS row in the same shape. `relay` is true when the egress relay below can
 be built (Linux: stream-local remote forwarding allowed and `koda-netbridge` verified — a TCP
 forward on the host's loopback is not reachable from inside the network namespace; macOS: TCP remote

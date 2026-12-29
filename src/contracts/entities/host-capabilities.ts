@@ -31,7 +31,8 @@ export const DisplayCapsSchema = z.strictObject({
   permissions: ComputerPermissionsSchema.nullable(),
 });
 
-const Tool = z.strictObject({ name: Label, version: Label });
+/** `version` is null for a program that did not say it. */
+const Tool = z.strictObject({ name: Label, version: Label.nullable() });
 
 export const HostCapabilitiesSchema = z
   .strictObject({
@@ -54,8 +55,9 @@ export const HostCapabilitiesSchema = z
     forgeClis: z.array(Tool).max(16),
     windows: WindowsCapsSchema.optional(),
     posix: z.strictObject({ supervisor: z.enum(['hook', 'sh']) }).optional(),
-    cpus: z.int().min(1).max(4_096),
-    memTotalBytes: Bytes,
+    /** Null where the host does not say. */
+    cpus: z.int().min(1).max(4_096).nullable(),
+    memTotalBytes: Bytes.nullable(),
     probedAt: IsoTime,
   })
   .refine((caps) => (caps.platform === 'windows') === (caps.windows !== undefined), {
