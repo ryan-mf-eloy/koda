@@ -114,12 +114,16 @@ export function sealTriggers(
     );
   // Events that no automation has seen yet are over as well.
   conn.prepare('delete from kernel_meta where key = ?').run(WAITING_EVENTS);
-  if (has('event_cursors'))
+  if (has('event_cursors')) {
     conn
       .prepare(
         `update event_cursors set last_seq = (select coalesce(max(seq), 0) from events),
            updated_at = ? where consumer = 'triggers'`,
       )
       .run(now);
+    // No event says that the runs of the source ended here. Without a position the consumer reads
+    // how each run of a task stands (L17 §4.3).
+    conn.exec("delete from event_cursors where consumer = 'task-runs'");
+  }
   return items;
 }

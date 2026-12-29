@@ -33,7 +33,7 @@ export interface NewEvent {
   mentions?: readonly string[];
   fromStateId?: string;
   /** The rule that made the move, with the key that keeps it from moving twice. */
-  via?: { trigger: MoveVia; dedupKey: string; seq: number };
+  via?: { trigger: MoveVia; dedupKey: string; seq?: number };
   /** Somebody outside Koda wrote it. The writer is then only who stored it (§5.10.3). */
   external?: { author: string; id: string; at: number };
 }
