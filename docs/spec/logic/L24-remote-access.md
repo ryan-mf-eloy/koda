@@ -221,9 +221,10 @@ and the R104 refusal still applies.
 
 **Default scope per procedure** (a document may name a stricter one for its procedure): queries and
 streams `read`, except live computer-use frames (L23) and terminal output (L20), which need
-`observe`; session and run commands (send, steer, stop, pause, resume, fork, take over, create
-tasks) `chat`; answering tool approvals, `form` and `decision` blocks `approve`; every other
-`remote-allowed` command `manage`.
+`observe`; session and run commands (send, steer, stop, pause, resume, fork, take over), create,
+comment on, start and stop a task, run, test and cancel an automation, and every channel and worker
+command `chat`; answering tool approvals, `form` and `decision` blocks and `tasks.resolvePush`
+`approve`; every other `remote-allowed` command `manage` (R4119).
 
 Assignments decided here (other documents tag their own procedures; these are binding minimums):
 
@@ -398,13 +399,13 @@ HKDF-SHA256(handshake hash, "koda-sas")`.
 
 ### 5.6 Device scopes
 
-| Scope     | Grants                                                                                                                |
-| --------- | --------------------------------------------------------------------------------------------------------------------- |
-| `read`    | all `remote-allowed` queries and streams except those needing `observe`                                               |
-| `chat`    | send, steer, stop, pause, resume, fork, take-over done, create tasks, cancel a Secure Form                            |
-| `approve` | answer tool approvals (L09 `answerableBy: 'any'`), `form` and `decision` blocks; never Secure Forms (local-only, R14) |
-| `manage`  | `remote-allowed` commands that create or edit agents, automations, tasks, settings rows that are not `local-only`     |
-| `observe` | live computer-use frames (L23), terminal output streams (L20)                                                         |
+| Scope     | Grants                                                                                                                                                                                        |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read`    | all `remote-allowed` queries and streams except those needing `observe`                                                                                                                       |
+| `chat`    | send, steer, stop, pause, resume, fork, take-over done, create, comment on, start and stop tasks, run, test and cancel automations, channel and worker commands (R4119), cancel a Secure Form |
+| `approve` | answer tool approvals (L09 `answerableBy: 'any'`), `form` and `decision` blocks, a held task push (`tasks.resolvePush`); never Secure Forms (local-only, R14)                                 |
+| `manage`  | `remote-allowed` commands that create or edit agents and automations, edit tasks, settings rows that are not `local-only`                                                                     |
+| `observe` | live computer-use frames (L23), terminal output streams (L20)                                                                                                                                 |
 
 Defaults at pairing: `read`, `chat`. A device without `approve` sees approvals read-only with
 "Answer on your computer". A device can never create, edit or confirm guardrail rules or release the

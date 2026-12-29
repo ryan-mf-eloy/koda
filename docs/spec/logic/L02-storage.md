@@ -504,7 +504,9 @@ or boot recovery would treat it as its own and repeat side effects the source ne
 4. every trigger cursor is set to the sealing time, so nothing that fired before is caught up:
    `automations.last_scheduled_at` = sealing time with `next_run_at` recomputed; `event_polls`
    `watermark`, `cursor`, `etag` and `last_modified` cleared; `event_subscriptions.state` =
-   `pending`; `event_keys` kept (L18 §5.2 "Restore and import"); every `sync_jobs` row deleted
+   `pending`; `event_keys` kept (L18 §5.2 "Restore and import"); every `pending`
+   `task_sync_outbox` row = `sending`, so each open push counts as a lost answer and the marker or
+   the upstream value is read before any write (L17 §4.6, R4130); every `sync_jobs` row deleted
    (L22 §2.1); `automations.runs_on_host` and `host_installs` are kept and reconciled with each
    host at its next link (L24b §4.8);
 5. `processes` rows are closed (`ended_at` set) so boot reaps nothing that belongs to the source;
@@ -757,6 +759,12 @@ The row-MAC columns that M1 does create (`trusted_folders.mac`, `agents.perm_mac
 `'unsigned'` until M3. `notification_log` and `needs_you` (L25 §2.3, §2.4) and the session, run and
 message tables of L06 arrive with their milestones' features (M7, M3), not under this rule.
 
+Columns that exist before their target table stay plain references: `runs.task_id`,
+`runs.automation_run_id`, `worktrees.task_id`, `needs_you.task_id` and
+`guardrail_rules.automation_id`. SQLite cannot add a key without rebuilding the table, so the owner
+of the target clears them in the transaction that deletes the row, and a consistency test looks for
+references without a target (R4115).
+
 Storage recount includes local artifact versions only. A blob cached for a mirrored version
 belongs to the host for per-agent accounting. Local disk usage still includes the file (R295).
 
@@ -997,7 +1005,8 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
   copy with `PRAGMA secure_delete=ON` and empty these tables: `secrets`, `vault_keys`,
   `idempotency_keys`, `change_feed`, `processes`, `remote_devices`, `remote_pairings`,
   `remote_push_subscriptions`, `bridge_pairings`, `bridge_codes` (storage-secrets #6),
-  `secure_forms`, `device_settings`, `event_cursors`, and `jobs` except `queued` rows with
+  `secure_forms`, `device_settings`, `event_cursors` (every consumer position from M7 on, and L18
+  §2.5 says where each one starts again, R4104), and `jobs` except `queued` rows with
   `portable = 1`, and delete the `kernel_meta` keys `guardrail.anchor`, `vault.unlockAttempts` and
   `import.lastReport` (storage-secrets #14); then `VACUUM` the copy again so no freed page keeps old
   content. An export, import or restore copy also drops temporary agent and skill reviews,
@@ -1107,6 +1116,9 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
     the archive's host installs belong to the machine that made them) and every
     `event_subscriptions` row (an archive's vendor hooks belong to the machine that registered
     them, L18 §2.3);
+  - pause every `task_source_links` row (reason `import`), set its `two_way = 0` and set its open
+    `task_sync_outbox` rows to `dropped`. The report lists each link, so two installs never push the
+    same issue (L17 §4.5, R4130);
   - **hosts carry no trust** (hosts-a #8, storage-secrets #24; L24b §5.3 item 7): for every `hosts`
     row of kind `ssh`, `host_key_confirmed_at = NULL` (the fingerprint is kept only to show
     "previously trusted" in the trust dialog), `proxy_command_sha256 = NULL`,

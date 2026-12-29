@@ -1,10 +1,9 @@
 # L18 — Automations, routines, scheduler and events
 
-Milestone M7. Module `core/work` (scheduler, triggers, automations, routines, webhook listener,
-chat bridge) and `core/kernel` (event bus, `events` table). Depends on L01 (lifecycle, power
+Milestone M7. Modules `core/work/automations`, `listener`, `intake`, `routines`, `bridges` and
+`hosts` (R4113) and `core/kernel` (event bus, `events` table). Depends on L01 (lifecycle, power
 events), L03 (vault), L06 (sessions, runs), L09 (unattended policy, approvals, kill switch), L16
-(accounts), L20 (forge sync), L21 (ledger), L24b (hosts), L25 (inbox,
-notifications).
+(accounts), L20 (forge sync), L21 (ledger), L24b (hosts), L25 (inbox, notifications).
 
 ## 1. Purpose and scope
 
@@ -85,7 +84,7 @@ number).
 | `payload_is_request`          | INTEGER | no   | 0                                 | 1 = the payload is the instruction (L09 §5.6 `external`); set only by `local-desktop`                                                                                    |
 | `webhook_token`               | TEXT    | yes  |                                   | 32 random bytes base64url; UNIQUE                                                                                                                                        |
 | `webhook_secret_ref`          | TEXT    | yes  |                                   | `secret://sec_…` (L03)                                                                                                                                                   |
-| `webhook_scheme`              | TEXT    | no   | `'koda'`                          | `koda·standard·github` (§5.5)                                                                                                                                            |
+| `webhook_scheme`              | TEXT    | no   | `'koda'`                          | `koda·standard·github` (§5.5). The other schemes belong to `event_subscriptions.scheme` (R4122)                                                                          |
 | `thread_path`                 | TEXT    | yes  |                                   | webhook triggers with `payload_is_request = 1`: JSON Pointer to the sender or thread id, one hidden conversation per value (§5.8)                                        |
 | `precheck_argv`               | TEXT    | yes  |                                   | JSON array, ≤ 16 items                                                                                                                                                   |
 | `precheck_cwd`                | TEXT    | yes  |                                   | absolute path within the agent's allowed dirs                                                                                                                            |
@@ -229,6 +228,12 @@ never past the slowest consumer's cursor.
 `consumer` TEXT PK, `last_seq` INTEGER, `updated_at` INTEGER. Durable consumers: `inbox`,
 `needs-you`, `notifications`, `search` (L25), `activity` (L10), `task-rules`, `task-dev`,
 `task-sync` (L17), `triggers` (this doc).
+
+This is the only place for consumer positions (R4104). The M7 migration moves the positions of
+`inbox`, `needs-you` and `activity` from `kernel_meta`. When a row is missing, as after an import,
+`triggers`, `task-rules`, `task-sync`, `notifications` and `inbox` start at the head of `events`, so
+nothing old fires or notifies again. `needs-you`, `search`, `task-dev` and `activity` rebuild their
+projection and then take the head. The lowest position is the floor of the event trim (L02 §5.7).
 
 ### 2.6 Domain-event catalogue
 
@@ -443,7 +448,7 @@ Session events (`session_events`, per-session `seq`: `run.state_changed`, `step.
 | `automation.run_finished`          | L18 §3.4     | yes       | `{ automationId, ownerKind, automationRunId, status }`                                                                                                                                                                                                                                                                                                     | inbox, activity (routines)                                                          |
 | `automation.run_failed`            | L18 §3.4     | yes       | `{ automationId, ownerKind, automationRunId, code }`                                                                                                                                                                                                                                                                                                       | inbox, triggers                                                                     |
 | `automation.run_skipped`           | L18 §3.4     | yes       | `{ automationId, ownerKind, automationRunId, reason, runtime?, target? }` (`runtime`, `target` only for reason `audience` from a missing external-runtime acknowledgement, L10 §5.5.1)                                                                                                                                                                     | inbox (reason `audience` with `runtime`, L25 §5.2)                                  |
-| `automation.listener_failed`       | L18 §3.4     | yes       | `{ port?, code }` (`code` includes `port_moved`, §6)                                                                                                                                                                                                                                                                                                       | inbox                                                                               |
+| `automation.listener_failed`       | L18 §3.4     | yes       | `{ port?, code }` (`code` is a closed enum of this event, `port_in_use·port_moved`, §6, and not an error code, R4121)                                                                                                                                                                                                                                      | inbox                                                                               |
 | `webhook.received`                 | L18 §3.4     | yes       | `{ automationId, deliveryId, size }`                                                                                                                                                                                                                                                                                                                       | — (history only; §4.3 step 11 queues the run in the listener's own transaction)     |
 | `automation.host_runs_synced`      | L18 §5.13.4  | yes       | `{ hostId, automationIds, runCount, oldCount }` (`oldCount` = runs older than 7 days delivered to history only)                                                                                                                                                                                                                                            | L22, inbox (`oldCount > 0`)                                                         |
 | `bridge.message_dropped`           | L18 §3.4     | yes       | `{ accountId, chatId, reason: unpaired·kill-switch·rate·agent-archived·audience, count, agentId?, runtime?, target? }` (the last three only for an `audience` drop from a missing external-runtime acknowledgement, L10 §5.5.1)                                                                                                                            | inbox (reason `audience` with `runtime`, L25 §5.2)                                  |
@@ -611,7 +616,7 @@ Principal rules: R = `remote-allowed`, A = `remote-with-approval`, L = `local-on
 
 | Name                          | Input                                                           | Output                                                                                                                                                                                                                  | Rule |
 | ----------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
-| `automations.list`            | `{ tab?: all·scheduled·event·paused, cursor?, limit? (≤ 200) }` | page of `Automation` (each with its 50 newest runs)                                                                                                                                                                     | R    |
+| `automations.list`            | `{ tab?: all·scheduled·event·paused, cursor?, limit? (≤ 200) }` | page of `Automation`, each with at most its 10 newest runs and a capped summary. A page closes before 512 KiB, and `automations.runs` has the history (R4109)                                                           | R    |
 | `automations.get`             | `{ id }`                                                        | `Automation` + `{ webhook?, pausedReason?, schedule? }`                                                                                                                                                                 | R    |
 | `automations.runs`            | `{ id, cursor?, limit? (≤ 100) }`                               | page of `AutomationRun`                                                                                                                                                                                                 | R    |
 | `automations.overview`        | `{}`                                                            | `{ active, runsThisWeek, successRate? }`                                                                                                                                                                                | R    |
@@ -622,19 +627,21 @@ Principal rules: R = `remote-allowed`, A = `remote-with-approval`, L = `local-on
 | `routines.list`               | `{ agentId }`                                                   | `Routine[]`                                                                                                                                                                                                             | R    |
 | `bridge.pairings`             | `{ accountId }`                                                 | `{ externalUserId, label, isOwner, pairedAt }[]`, dropped-message count                                                                                                                                                 | R    |
 
-`AutomationRun` maps: `status` from §4.2 (with `queued` and `cancelled` added to the union),
-`durationSeconds` = `ended_at − started_at` (live for running), `tokens`, `billedUsd` and
-`equivalentUsd` from `usage.costOf({ automationRunId })` (L21; micro-USD ÷ 1,000,000, null rule of
-L21 §5.3; no field carries their sum), `summary` from the run or the skip reason key. The run row
+`AutomationRun` maps: `status` from §4.2 (with `queued` and `cancelled` added to the union;
+`prechecking` stays in storage and is shown as `queued`, R4106), `durationSeconds` = `ended_at −
+started_at` (live for running), `tokens`, `billedUsd` and `equivalentUsd` from `usage.costOf({
+automationRunId })` (L21, in M7 its internal `UsageReader`, R4124; micro-USD ÷ 1,000,000, null rule
+of L21 §5.3; no field carries their sum), `summary` from the run or the skip reason key. The run row
 shows `billedUsd`; the run detail adds "≈ $x at API prices" from `equivalentUsd` (work3#2).
 `Automation` and `Routine` carry `author: 'user' | 'agent'` and, for an agent-written routine,
-`authorRunId` (§5.15).
-`webhook` = `{ url, reachability: 'local'·'tunnel'·'relay'·'host', scheme }`; the secret is not
-included. `Automation` also carries `eventDelivery: { mode, active: 'poll'·'webhook', latencyKey }`
-(the path in use now and the key of its expected latency, §5.7.1) and, when `hostId` is set,
-`hostInstall: { state, revInstalled, revWanted, desktopFires, lastHostRunAt, desired: 'installed'·'paused'·'removed', desiredReason?, observed?, controlOwed, leaseEndsAt? }` (`leaseEndsAt` from L24b's `leaseUntil`)
-(from L24b's `host_installs` row, the last reconcile and the newest synced run; `controlOwed` = the
-desktop's desired state has not reached the host yet, §5.13.4).
+`authorRunId` (§5.15). `webhook` = `{ url, reachability: 'local'·'tunnel'·'relay'·'host', scheme }`;
+the secret is not included. `Automation` also carries `eventDelivery: { mode, active:
+'poll'·'webhook', latencyKey }` (the path in use now and the key of its expected latency, §5.7.1)
+and, when `hostId` is set, `hostInstall: { state, revInstalled, revWanted, desktopFires,
+lastHostRunAt, desired: 'installed'·'paused'·'removed', desiredReason?, observed?, controlOwed,
+leaseEndsAt? }` (`leaseEndsAt` from L24b's `leaseUntil`) (from L24b's `host_installs` row, the last
+reconcile and the newest synced run; `controlOwed` = the desktop's desired state has not reached the
+host yet, §5.13.4).
 
 `runsOnHost` is no longer set through `automations.update`: `installOnHost` and `uninstallFromHost`
 set it and drive L24b §4.8 (§4.4).
@@ -653,9 +660,9 @@ set it and drive L24b §4.8 (§4.4).
 | `automations.cancelRun`                  | `{ runId }`                                                                                                                                                                                                                                                     | R                                                                                                                                                                              | `automation.run_not_active`                                                                                                                                                                                                                                                                                        |
 | `automations.setPrecheck`                | `{ id, argv: string[]·null, cwd? }`                                                                                                                                                                                                                             | L                                                                                                                                                                              | `automation.precheck_invalid`                                                                                                                                                                                                                                                                                      |
 | `automations.revealWebhookSecret`        | `{ id }` → `{ secret }`                                                                                                                                                                                                                                         | L                                                                                                                                                                              | per L03 reveal rules                                                                                                                                                                                                                                                                                               |
-| `automations.rotateWebhookSecret`        | `{ id }`                                                                                                                                                                                                                                                        | L                                                                                                                                                                              |                                                                                                                                                                                                                                                                                                                    |
+| `automations.rotateWebhookSecret`        | `{ id }`. The old secret stops verifying at once, and the dialog says that the sender must be updated (R4134)                                                                                                                                                   | L                                                                                                                                                                              |                                                                                                                                                                                                                                                                                                                    |
 | `automations.setWebhookSecret`           | `{ id, secretFormId, scheme }` (the sender's own secret, 16–256 chars, entered in a Secure Form, L03)                                                                                                                                                           | L                                                                                                                                                                              |                                                                                                                                                                                                                                                                                                                    |
-| `automations.sendTestDelivery`           | `{ id }`: signs a sample body and posts it to the local listener                                                                                                                                                                                                | L                                                                                                                                                                              |                                                                                                                                                                                                                                                                                                                    |
+| `automations.sendTestDelivery`           | `{ id }` → `{ status, step?, matched }`: signs a sample body and posts it to the address of the bound socket. The listener runs steps 1–10 of §4.3 for a delivery id held in memory, writes no row and starts no run (R4112)                                    | L                                                                                                                                                                              |                                                                                                                                                                                                                                                                                                                    |
 | `eventSubscriptions.register`            | `{ source, accountId, resource, registration: 'koda' \| 'manual' }` → subscription; `koda` creates the vendor webhook through its API (§5.16), `manual` returns the URL and the secret-entry form for the user to paste into the vendor                         | A                                                                                                                                                                              | `automation.no_reachable_address`, `integrations.scope_missing`, `integrations.api_credential_required`, vendor errors mapped by L16                                                                                                                                                                               |
 | `eventSubscriptions.setSecret`           | `{ id, secretFormId }` (the vendor's signing secret when the vendor generates it, 16–256 chars, Secure Form, L03)                                                                                                                                               | L                                                                                                                                                                              | `automation.subscription_not_found`                                                                                                                                                                                                                                                                                |
 | `eventSubscriptions.verify`              | `{ id }`: asks the vendor for a test delivery where its API offers one (§5.16), else waits up to 10 min for the first signed delivery                                                                                                                           | R                                                                                                                                                                              | `automation.subscription_unverified`                                                                                                                                                                                                                                                                               |
@@ -665,6 +672,16 @@ set it and drive L24b §4.8 (§4.4).
 | `bridge.startPairing`                    | `{ accountId, isOwner }` → `{ code, expiresAt, hint?: 'audience' }` (`hint` when `isOwner = false` and the bound agent's audience is not `anyone`: such a sender's messages are dropped `audience`, §5.14 rule 2)                                               | L                                                                                                                                                                              | `bridge.not_a_bridge`                                                                                                                                                                                                                                                                                              |
 | `bridge.unpair`                          | `{ accountId, externalUserId }`                                                                                                                                                                                                                                 | R                                                                                                                                                                              | `bridge.not_paired`                                                                                                                                                                                                                                                                                                |
 | `bridge.setSettings`                     | `{ accountId, transcribeVoice?, acknowledge?, senderHourlyLimit?, senderQueueLimit? }` (turning `transcribeVoice` on needs `acknowledge: true` after the statement of L14 §5.11)                                                                                | L                                                                                                                                                                              | `bridge.not_a_bridge`, `bridge.transcription_unavailable`                                                                                                                                                                                                                                                          |
+
+**Routines** (R4105). `automations.get`, `runs`, `setEnabled`, `duplicate`, `runNow`, `test`,
+`setPrecheck` and the webhook commands accept an `aut_` or an `rtn_` id. `automations.list` never
+returns a routine.
+
+An unknown automation, routine or run answers `rpc.not_found`. `automations.cancelRun` of a run that
+has ended keeps `automation.run_not_active` (R4123).
+
+Device scopes (R4119): `automations.runNow`, `test` and `cancelRun` need `chat`. Every other R or A
+command of this section needs `manage`.
 
 ### 3.3 Streams
 
@@ -679,7 +696,12 @@ re-checked against L16's account state at boot), `agent.deleted` (pause or delet
 `agent.archived`/`agent.unarchived` (pause and restore, §4.1), `agent.paused`/`agent.resumed`
 (skip rule), `guardrails.kill_engaged`/`_released` (§5.5, §5.9), `integration.account_reconnected`
 (subscriptions re-verified, §4.5), `host.autonomy_changed`, `host.automation_install_changed` and
-`host.status_changed` (§4.4).
+`host.status_changed` (§4.4; from M10, R4100).
+
+The account events are bus only, so no durable effect depends on them (R4110). L16 calls
+`EventsPort.onAccountRemoving(accountId)` in the transaction that removes the account, and the
+automations that use it pause (`integration`) there. Triggers and subscriptions also compare their
+state with the account at boot and at every `sync_jobs` wake-up.
 
 **Port offered.** `SearchSource.document('automation', id)` (L25 §2.1): the fields of the L25 §2.1
 `automation` row (name; description and prompt; trigger label and agent name), `hidden = false`; `null` once the
@@ -752,6 +774,9 @@ unchanged and the next occurrence processes the same change again. Success reset
 stalled run ends, a held run cannot keep an `overlap: skip` automation skipping forever.
 
 ### 4.3 Webhook delivery
+
+A request with an `Origin` header or an `Upgrade` is answered 404 before step 1 and does not count
+in the rate, because no webhook sender is a web page (R4134).
 
 Checks run in order; the first failure answers. "Row" says whether a `webhook_deliveries` row is
 written (§2.3); only a written row reserves the delivery id for step 7.
@@ -845,17 +870,18 @@ Every change emits `event_subscription.changed`.
 
 ### 5.1 Scheduler
 
-`croner` 11 computes occurrences with the automation's `tz`. One timer is armed for the smallest
-`next_run_at`; at most one timer exists. Firing an occurrence `T`: in one transaction, `INSERT OR
-IGNORE` an `automation_runs` row `(automation_id, scheduled_at = T, local_occurrence)`, set
-`last_scheduled_at = T` and the next `next_run_at`; then dispatch. A crash between commit and
-dispatch leaves a `queued` row that boot recovery dispatches; a crash before commit fires `T` again
-(still once, by the unique keys). An occurrence never fires when `T ≤ last_scheduled_at`. Creating
-an automation, enabling it, and changing `cron` or `tz` set `last_scheduled_at = now` in the same
-transaction, so none of them produces catch-up runs (work#5). Cron: 5 fields, standard ranges,
-lists, ranges and steps; no seconds field; minimum interval 5 minutes (`*/5`); presets are the UI's
-(`hourly`, `daily`, `weekdays`, `weekly`, `custom`). The desktop Core schedules, except automations
-installed on a host that runs on its own (§5.13, R62).
+Koda's own five-field parser computes occurrences over `Intl.DateTimeFormat` with the automation's
+`tz` (R4107). A library that returns instants does not give the nominal local time §5.3 needs. One
+timer is armed for the smallest `next_run_at`; at most one timer exists. Firing an occurrence `T`:
+in one transaction, `INSERT OR IGNORE` an `automation_runs` row `(automation_id, scheduled_at = T,
+local_occurrence)`, set `last_scheduled_at = T` and the next `next_run_at`; then dispatch. A crash
+between commit and dispatch leaves a `queued` row that boot recovery dispatches; a crash before
+commit fires `T` again (still once, by the unique keys). An occurrence never fires when `T ≤
+last_scheduled_at`. Creating an automation, enabling it, and changing `cron` or `tz` set
+`last_scheduled_at = now` in the same transaction, so none of them produces catch-up runs (work#5).
+Cron: 5 fields, standard ranges, lists, ranges and steps; no seconds field; minimum interval 5
+minutes (`*/5`); presets are the UI's (`hourly`, `daily`, `weekdays`, `weekly`, `custom`). The
+desktop Core schedules, except automations installed on a host that runs on its own (§5.13, R62).
 
 ### 5.2 Missed runs
 
@@ -928,26 +954,28 @@ off shows the one-time prompt of L26 §5.7. During an active run main holds
 
 ### 5.5 Webhook listener
 
-A separate HTTP/1.1 server in the Core, not the remote API server (L24): bound to `127.0.0.1`,
-port from setting `automations.webhookPort`, off until the first webhook automation exists. URL:
+A separate HTTP/1.1 server in the Core, not the remote API server (L24): bound to `127.0.0.1`, port
+from setting `automations.webhookPort`, off until the first webhook automation exists. URL:
 `<base>/hooks/<webhook_token>`, where `<base>` is setting `automations.webhookBaseUrl` (the public
-address of a tunnel the user points at this listener, such as Tailscale Funnel or Cloudflare
-Tunnel; `reachability: 'tunnel'`), else `http://127.0.0.1:<port>` with `reachability: 'local'`.
-The remote server's address (`remote.publicOrigin`, L24) is not reused. A user without a tunnel may
-opt in to **relay ingress** (setting `automations.relayWebhooks`, off): the L24 relay then accepts
-`POST https://<relay>/w/<roomId>/<path>`, where `<path>` is one of the two path families below
+address of a tunnel the user points at this listener, such as Tailscale Funnel or Cloudflare Tunnel;
+`reachability: 'tunnel'`), else `http://127.0.0.1:<port>` with `reachability: 'local'`. The remote
+server's address (`remote.publicOrigin`, L24) is not reused. A user without a tunnel may opt in to
+**relay ingress** (setting `automations.relayWebhooks`, off): the L24 relay then accepts `POST
+https://<relay>/w/<roomId>/<path>`, where `<path>` is one of the two path families below
 (`hooks/<webhook_token>` or `events/<subscription_token>`; L24 §5.8.1 owns the grammar, the rule
 that the relay forwards only paths this Core announced, and the ingress limits), and forwards the
-request bytes and headers over the room's channel to this listener, which runs every check of §4.3 itself (`reachability: 'relay'`). The
-switch states the risk (key `automations.relay_webhooks_risk`): the relay operator can read webhook
-bodies in transit, and while this computer is off the relay answers 503 so the vendor retries.
-Signatures are verified on the desktop, so the relay can neither forge nor alter a delivery; a
-replayed one is caught by the timestamp window or the delivery-id reservation (§4.3).
+request bytes and headers over the room's channel to this listener, which runs every check of §4.3
+itself (`reachability: 'relay'`). The switch is disabled with its reason until the relay ships in
+M10, and `reachability` is never `relay` before that; M7 proves the checks behind a fake relay
+(R4101). The switch states the risk (key `automations.relay_webhooks_risk`): the relay operator can
+read webhook bodies in transit, and while this computer is off the relay answers 503 so the vendor
+retries. Signatures are verified on the desktop, so the relay can neither forge nor alter a
+delivery; a replayed one is caught by the timestamp window or the delivery-id reservation (§4.3).
 Two path families exist: `/hooks/<webhook_token>` for webhook triggers (one automation each) and
 `/events/<subscription_token>` for integration event subscriptions (§5.7, one per watched resource
 and receiver; the desktop's is shared by its triggers and task links). The Core announces its live
-paths to the relay whenever this set changes (L24 §5.8.1). The token makes the URL unguessable; the secret authenticates
-the body. Signature schemes:
+paths to the relay whenever this set changes (L24 §5.8.1). The token makes the URL unguessable; the
+secret authenticates the body. Signature schemes:
 
 | Scheme                         | Headers                                                                        | Signed bytes                                                                                                          | Replay window                                         | Delivery id                                                                      |
 | ------------------------------ | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------- |
@@ -972,7 +1000,9 @@ body + callback URL, `X-Trello-Webhook`), `dropbox` (HMAC-SHA256 `X-Dropbox-Sign
 (HMAC-SHA1 `x-vercel-signature`), `whatsapp` (HMAC-SHA256 `X-Hub-Signature-256` with the app secret,
 plus the `hub.challenge` verification), and the Asana, Notion, ClickUp, PagerDuty, Intercom,
 HubSpot and Airtable presets. A preset with no recorded vector is not offered for new subscriptions;
-that source then polls.
+that source then polls. A vector is the vendor's own published example or a delivery recorded from
+an owner account. A signature that Koda computed with a made-up key proves the algorithm only and is
+marked synthetic (R4111).
 
 `stripe`, `linear`, `slack`, `sentry` and `jira` use HMAC-SHA256 with the signing secret the vendor
 generates, entered with `eventSubscriptions.setSecret` or returned by the vendor API when Koda
@@ -1010,6 +1040,10 @@ of the L16 account (§5.7.1) and receives the vendor's webhooks when a reachable
 `m5-verify` spike and weekly catalogue job (L16 §5.2): a source whose observed behaviour differs is
 corrected here before it ships, and a change after release turns its webhook path off (§4.5) while
 polling continues.
+
+Every source is read through the `EventSource` port of L20 §3.2, whose `secretRef` is a
+`secret://` reference. The forge implements it for repositories and the intake for account sources.
+A verified forge delivery is mapped inside the forge (R4128).
 
 The `koda` source is in process: `task.created`, `task.status_changed`, `task.assigned`,
 `run.failed`, `automation.run_failed`, `integration.account_expired`, read by the `triggers`
@@ -1318,7 +1352,8 @@ result that read injected mail is therefore in a tainted session, and every sens
 Every automation and routine run (schedule, event, webhook, catch-up, Run now, test) is
 **unattended**. The unattended policy — mode ceiling, classes that always ask, approval expiry,
 wall-time limit, `applies_unattended` rules, and which runs start tainted — is L09 §5.14 and §5.8;
-this document does not restate it. L18 sets on each run:
+this document does not restate it. L18 sets on each run, through `startWorkRun` (L06 §5.3 rule 9,
+R4127):
 
 | Run cause                                     | Initiating principal | `unattended` | `instruction_source`                                                                                                                                                           | `chain_depth` (§5.12)         |
 | --------------------------------------------- | -------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------- |
@@ -1336,6 +1371,9 @@ reduced surface as its real delivery (L09 §5.6.1: mode `ask`, no routine, task 
 the per-conversation file root), in the conversation of §5.8; an
 agent-written prompt in such a run is inserted inside untrusted-data delimiters like the payload
 (work4#1). `agent` holds for every cause of an agent-written routine until `confirmAuthor`.
+
+One function of the automation module turns this table and §5.8 into principal, thread key and
+`aut_` or `rtn_` id. The caller passes them on, and the engine checks only their form (R4126).
 
 The audience check of L09 §5.6.1 accepts every row of this table for the routine's own agent: a run
 of a routine the agent wrote, and a `routine_run_now` run, are accepted at every audience, because
@@ -1437,7 +1475,10 @@ forwards or tombstones.
 
 **Hosts that run on their own (R62).** A remote-core host whose "Run on its own" opt-in is on (L24b
 owns the opt-in, its risk statement, the host vault and the boot service) can fire automations
-itself, with the desktop off. The rest of this section is the automation side of that design.
+itself, with the desktop off. The rest of this section is the automation side of that design. M7
+builds it over a `HostSeam` port and proves it with a fake host that has its own database and clock.
+In production `installOnHost` answers `automation.host_not_autonomous` until M10. `host_installs`
+and the `host.*` events stay with L24b, and M10 repeats the criteria with a real host (R4100).
 
 #### 5.13.1 Which automations can be installed
 
@@ -1695,7 +1736,8 @@ message.
    archived, the message is dropped and counted (reason `agent-archived`; no run starts for an
    archived agent, L10 §4.1) and the account drawer shows "Agent archived". While the kill switch is engaged, messages
    are dropped and counted (reason `kill-switch`), and each sender gets one notice per engagement
-   (key `bridge.paused_notice`); nothing is replayed on release.
+   (key `bridge.paused_notice`); nothing is replayed on release. Each of these is a `dropped` or
+   `queued` answer of the engine's delivery port, never an exception (L06 §5.3 rule 8, R4125).
 8. **Outbound.** The agent's final reply in that conversation is sent back to the same chat,
    addressed to that sender (Telegram `reply_to_message_id`, Discord message reference, WhatsApp to
    the sender), split at the vendor's limit (Telegram 4,096, Discord 2,000, WhatsApp 4,096
@@ -1791,6 +1833,12 @@ together) per run, then `guardrail.denied`; the 20-routine cap per agent (§2.1)
 minimum interval of §5.1 applies. `automation.created`/`automation.updated` with `author = agent`
 put a notice in the inbox (L25) and a row in the agent's activity (L10), so the user sees every
 routine an agent wrote.
+
+**Adopted imports** (R4120). At its start the automations module turns the routine manifests that an
+earlier version kept in `agent_imports` (L10 §2) into rows, in one transaction: a fresh `rtn_` id,
+`enabled = 0`, `paused_reason = 'import'`, `author_kind = 'user'`, `overlap = 'skip'` and
+`missed_policy = 'run-once'`. A trigger it cannot parse stays in the import report. It deletes each
+manifest it consumed, so the step runs once. Enabling follows the `import` row of §4.1.
 
 ### 5.16 Vendor webhook registration
 
@@ -2024,7 +2072,8 @@ and `authorRunId?`.
     and applies each event once; `events.emit` with a name outside §2.6 fails.
 21. An automation triggered by `task.status_changed` that changes a task does not retrigger itself;
     a chain of three automations stops at depth 3 with `loop`.
-22. `AutomationRun.tokens`, `billedUsd` and `equivalentUsd` equal `usage.costOf({ automationRunId })`;
+22. `AutomationRun.tokens`, `billedUsd` and `equivalentUsd` equal `usage.costOf({ automationRunId })`
+    (M7: L21's `UsageReader`, repeated in M8 with the procedure, R4124);
     for a subscription agent `billedUsd = 0` and `equivalentUsd > 0`; no `AutomationRun` field holds
     their sum (work3#2).
 23. Deleting an agent deletes its routines and pauses its automations with `agent-missing`.
@@ -2121,9 +2170,9 @@ and `authorRunId?`.
     a reconcile pass that finds an event the webhook missed fires it once; a second miss within
     24 h marks the subscription `failing` and polling resumes at the primary interval.
 47. The `gitlab`, `stripe`, `linear`, `slack`, `sentry` and `jira` schemes verify the recorded
-    vendor vectors and reject a one-byte change; `gmail-pubsub` accepts a JWT signed by a fake JWKS
-    with the right audience and rejects a wrong `aud` or an expired token; a Slack
-    `url_verification` with a bad signature gets 401.
+    vendor vectors (published example or marked synthetic, §5.5, R4111) and reject a one-byte
+    change; `gmail-pubsub` accepts a JWT signed by a fake JWKS with the right audience and rejects a
+    wrong `aud` or an expired token; a Slack `url_verification` with a bad signature gets 401.
 48. `eventCatalog` lists `linear` with `needs = 'api-credential'` when the fake vendor API rejects
     the MCP token, and without `needs` after an API credential is added; no source of §5.7.1 is
     missing from the catalogue for a connected account.
@@ -2315,15 +2364,15 @@ import-paused row (local-only). L16 §5.9 already passes `{ source, accountId, v
   (§4.2, unacknowledged external runtime, L10 §5.5.1); `automation.run_skipped` gains `runtime?`,
   `target?` and `bridge.message_dropped` gains `agentId?`, `runtime?`, `target?`; event
   `storage.backup_deleted` and the `storage.restored` payload (§2.6).
-- `domain/agent.ts` `RoutineTrigger` and `domain/work.ts` `Automation`, `AutomationRun` changes of
-  §9 (R18), including `billedUsd`/`equivalentUsd`, `author`, `hostInstall`, `eventDelivery`,
-  `origin`; `AutomationSpecV1` content per §5.13.2. Error codes (R17):
-  `automation.no_reachable_address`, `automation.subscription_not_found`,
-  `automation.subscription_unverified`, `automation.host_not_autonomous`,
-  `automation.not_installable`, `automation.not_installed`, `integrations.api_credential_required`,
-  `bridge.transcription_unavailable`; message keys `automation.host_install_lost`,
-  `automations.pause_owed`, `automations.start_fresh_owed`, `bridge.slow_down`,
-  `bridge.paused_notice`, `bridge.voice_not_transcribed`.
+- `views/agent.ts` `RoutineTrigger` and `views/work.ts` `Automation`, `AutomationRun` changes (in
+  `src/contracts`; new DTOs go to `entities/`, R4118) of §9 (R18), including
+  `billedUsd`/`equivalentUsd`, `author`, `hostInstall`, `eventDelivery`, `origin`;
+  `AutomationSpecV1` content per §5.13.2. Error codes (R17): `automation.no_reachable_address`,
+  `automation.subscription_not_found`, `automation.subscription_unverified`,
+  `automation.host_not_autonomous`, `automation.not_installable`, `automation.not_installed`,
+  `integrations.api_credential_required`, `bridge.transcription_unavailable`; message keys
+  `automation.host_install_lost`, `automations.pause_owed`, `automations.start_fresh_owed`,
+  `bridge.slow_down`, `bridge.paused_notice`, `bridge.voice_not_transcribed`.
 - `AutomationIntakeV1` (§5.13.3, with the round-7 `handled` union and `firedThrough`) and the `hostInstall` fields of §3.1; `bridge.setSettings` (§3.2); message key `automations.changes_from_second_observation` (§5.7.3); events of §2.6 added in round 6 (`worker.deferred_waiting`,
   `host.deferred_needs_user`, `host.deferred_resolved`) and the widened payloads of
   `task.push_pending`, `task.push_resolved`, `bridge.message_dropped`, `worker.started`,

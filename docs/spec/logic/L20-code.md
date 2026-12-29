@@ -61,28 +61,28 @@ Indexes: `UNIQUE(IFNULL(host_id,''), path)`, `(forge, forge_project_id)`.
 
 ### 2.2 `worktrees`
 
-| Column                                       | Type    | Null | Default      | Notes                                                                  |
-| -------------------------------------------- | ------- | ---- | ------------ | ---------------------------------------------------------------------- |
-| `id`                                         | TEXT PK | no   |              | `wtr_<ulid>`                                                           |
-| `repo_id`                                    | TEXT    | no   |              | FK ON DELETE CASCADE                                                   |
-| `name`                                       | TEXT    | no   |              | unique per repo, `^[a-z0-9][a-z0-9._-]{0,63}$`                         |
-| `path`                                       | TEXT    | no   |              | realpath; primary = `repos.path`                                       |
-| `branch` / `base_branch`                     | TEXT    | no   |              |                                                                        |
-| `base_sha`                                   | TEXT    | yes  |              | 40 or 64 hex chars (§5.2)                                              |
-| `is_primary`                                 | INTEGER | no   | 0            | exactly one per repo (partial unique index)                            |
-| `origin_kind`                                | TEXT    | no   | `'ref'`      | `ref` \| `issue` \| `pull` \| `checkpoint` \| `primary`                |
-| `origin_issue_number` / `origin_pull_number` | INTEGER | yes  |              |                                                                        |
-| `origin_pull_head`                           | TEXT    | yes  |              | `origin_kind='pull'`: `same-repo` \| `fork` (§5.4)                     |
-| `origin_checkpoint_ref`                      | TEXT    | yes  |              | `origin_kind='checkpoint'` (fork from an L06 checkpoint)               |
-| `task_id`                                    | TEXT    | yes  |              | FK `tasks.id` ON DELETE SET NULL (L17 development link)                |
-| `state`                                      | TEXT    | no   | `'creating'` | §4.2                                                                   |
-| `setup_state`                                | TEXT    | no   | `'none'`     | `none` \| `running` \| `done` \| `failed` \| `skipped`                 |
-| `added` / `removed`                          | INTEGER | no   | 0            | cached `+/−` vs merge-base (§5.5)                                      |
-| `status_cache`                               | TEXT    | no   | `'idle'`     | `Worktree.status`, derived (§5.15)                                     |
-| `archived_at`                                | INTEGER | yes  |              |                                                                        |
-| `keep_after_merge`                           | INTEGER | no   | 0            | exclude this checkout from automatic cleanup even when merged and idle |
-| `cleanup_resumed_at`                         | INTEGER | yes  | null         | a fresh 24-hour notice is required after resuming cleanup (R2360)      |
-| `created_at` / `updated_at`                  | INTEGER | no   |              |                                                                        |
+| Column                                       | Type    | Null | Default      | Notes                                                                                     |
+| -------------------------------------------- | ------- | ---- | ------------ | ----------------------------------------------------------------------------------------- |
+| `id`                                         | TEXT PK | no   |              | `wtr_<ulid>`                                                                              |
+| `repo_id`                                    | TEXT    | no   |              | FK ON DELETE CASCADE                                                                      |
+| `name`                                       | TEXT    | no   |              | unique per repo, `^[a-z0-9][a-z0-9._-]{0,63}$`                                            |
+| `path`                                       | TEXT    | no   |              | realpath; primary = `repos.path`                                                          |
+| `branch` / `base_branch`                     | TEXT    | no   |              |                                                                                           |
+| `base_sha`                                   | TEXT    | yes  |              | 40 or 64 hex chars (§5.2)                                                                 |
+| `is_primary`                                 | INTEGER | no   | 0            | exactly one per repo (partial unique index)                                               |
+| `origin_kind`                                | TEXT    | no   | `'ref'`      | `ref` \| `issue` \| `pull` \| `checkpoint` \| `primary`                                   |
+| `origin_issue_number` / `origin_pull_number` | INTEGER | yes  |              |                                                                                           |
+| `origin_pull_head`                           | TEXT    | yes  |              | `origin_kind='pull'`: `same-repo` \| `fork` (§5.4)                                        |
+| `origin_checkpoint_ref`                      | TEXT    | yes  |              | `origin_kind='checkpoint'` (fork from an L06 checkpoint)                                  |
+| `task_id`                                    | TEXT    | yes  |              | plain reference to `tasks.id` (L17 development link), cleared by the tasks module (R4115) |
+| `state`                                      | TEXT    | no   | `'creating'` | §4.2                                                                                      |
+| `setup_state`                                | TEXT    | no   | `'none'`     | `none` \| `running` \| `done` \| `failed` \| `skipped`                                    |
+| `added` / `removed`                          | INTEGER | no   | 0            | cached `+/−` vs merge-base (§5.5)                                                         |
+| `status_cache`                               | TEXT    | no   | `'idle'`     | `Worktree.status`, derived (§5.15)                                                        |
+| `archived_at`                                | INTEGER | yes  |              |                                                                                           |
+| `keep_after_merge`                           | INTEGER | no   | 0            | exclude this checkout from automatic cleanup even when merged and idle                    |
+| `cleanup_resumed_at`                         | INTEGER | yes  | null         | a fresh 24-hour notice is required after resuming cleanup (R2360)                         |
+| `created_at` / `updated_at`                  | INTEGER | no   |              |                                                                                           |
 
 Indexes: `UNIQUE(repo_id, name)`, `UNIQUE(repo_id) WHERE is_primary = 1`, `(repo_id, state)`,
 `(task_id)`. A worktree runs on its repo's host (`repos.host_id`, L24b); it has no host column of
@@ -128,7 +128,8 @@ binding, another account’s copy of the same pull or a bare number without an
 account scope. A missing revision stays unknown (R2396, R3315).
 
 `issue_links(repo_id TEXT, number INTEGER, task_id TEXT FK tasks, agent_id TEXT, worktree_id TEXT,
-created_at INTEGER, PRIMARY KEY(repo_id, number))` — Koda-side assignment of a forge issue.
+created_at INTEGER, PRIMARY KEY(repo_id, number))` — Koda-side assignment of a forge issue. A second
+assignment of the same issue updates this row and reassigns the task (R4129).
 
 `pipeline_explanations(id TEXT PK 'pxp_', repo_id, pipeline_id TEXT, job_id TEXT, agent_id,
 run_id, state TEXT 'running'|'done'|'failed', summary TEXT, created_at, UNIQUE(repo_id, pipeline_id,
@@ -188,8 +189,8 @@ watched by that terminal. Notice changes invalidate that view without persisting
 the notice, the command or terminal output (R3275). Removing a worktree clears its
 reference on terminals and conversations. Pull authorship and conversation
 history survive. A pipeline-wide explanation has no job id and a separate
-unique index per repository and pipeline. M7 adds the task key and issue links
-when tasks exist. M10 adds the host keys (R2349).
+unique index per repository and pipeline. M7 adds issue links when tasks exist and
+keeps `worktrees.task_id` a plain reference (R4115). M10 adds the host keys (R2349).
 
 ## 3. Contract
 
@@ -316,7 +317,7 @@ Its caller also supplies the reviewed configuration digest (R2358).
 | `terminals.spawnForSignIn({ argv, env, cwd, hostId?, prefill? })`                               | L05, L24b | opens a visible terminal of kind `signin` — local, or on `hostId` through that host's `Workspace` (L24b §5.31) — running `argv` directly (no login shell); with `prefill` (`runtimes.openInstaller`) it instead opens the user's login shell with the text typed into the input line but **not executed**, so the user reviews and presses Enter. Both run in `cwd` with the L03 §5.5 sign-in-terminal environment (base env plus `env`, which L05 limits to the runtime's config-home variable); returns `terminalId`; the PTY's exit code is reported to the caller; closed by the user. Not an RPC: `code.createTerminal` cannot run a given command or set an environment. Called by the Core only; with `hostId` the PTY runs on that host for its CLI logins (R59, L05 §5.14.6) |
 | `EventSource.poll(resource, etag)`                                                              | L18       | `{ events, etag, nextPollAfter }` for the forge resources of L18 §5.7, using the same `forge_sync` rows, ETags and rate limits (§5.12)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `EventSource.ingest(resource, delivery)`                                                        | L18       | maps a verified GitHub, GitLab or Bitbucket webhook delivery to the same forge events and dedup keys as polling, updates `forge_objects`, and drops an occurrence already emitted from either path (§5.12)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `EventSource.registerHook / updateHook / removeHook(resource, { url, secretRef, events })`      | L18       | creates, updates or deletes the repository/project webhook through the account when its token may manage hooks; otherwise `forge.hook_permission` and L18 shows the manual steps                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `EventSource.registerHook / updateHook / removeHook(resource, { url, secretRef, events })`      | L18       | with `secretRef` as a `secret://` reference, creates, updates or deletes the repository/project webhook through the account when its token may manage hooks; otherwise `forge.hook_permission` and L18 shows the manual steps                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `SearchSource.document(kind: 'repo' \| 'pull', entityId)`                                       | L25       | `{ title, body, keywords }` for the L25 `search` consumer (repo: name, owner, path; pull: title, number, branch), or `null` when gone                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `readOnlyRepo.sync({ url, dir, ref?, accountId? })`                                             | L13       | clone or fetch of a knowledge repository with this module's URL and ref validation (§5.1), L08 §5.12's hardened invocation, `--no-recurse-submodules`, `-c protocol.file.allow=user`; HTTPS credentials through §5.6's helper                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
@@ -1252,7 +1253,9 @@ cannot be converted to a fresh dispatch.
   internal `work.importIssue({ repoId, number, assigneeAgentId, conversationId })` (L17 §3.2) so the
   task is created with the issue link and that session as its conversation, starts the agent's run
   in it (a user-started run, L17 §5.13), and writes `issue_links`. `Issue.assigneeAgentId` comes from `issue_links`. Koda does not
-  change the forge issue's assignee.
+  change the forge issue's assignee. One composition adapter runs this order, so no task code creates
+  a worktree. A failure after the worktree leaves the session in place and reports it, and a retry
+  continues with the existing import (R4129).
 
 R3303. The optional `assignmentAvailable` boolean on `code.getIssue`
 reflects whether the work import service can receive the issue. It describes
@@ -1309,7 +1312,9 @@ documents use `pull`, topic `pulls`, key `<repoId>#<number>` and the repo as par
 - Mutating commands invalidate the affected rows and poll them once immediately.
 - L18's `EventSource.poll(resource, etag)` (§3.2 ports) is served from the same `forge_sync`
   rows, so a resource polled for the UI and for a trigger is fetched once; the first poll after a
-  trigger is enabled stores a watermark and emits nothing (L18 §5.7).
+  trigger is enabled stores a watermark and emits nothing (L18 §5.7). The 10 s tick of a visible
+  view stays separate from L18's poll interval and spends the same rate-limit rows. L18 implements
+  the same port for account sources (R4128).
 - **Webhooks** (R69). When the user has a reachable address (L18 §5.7.2), L18 registers a
   repository webhook through `EventSource.registerHook` (GitHub `admin:repo_hook` or a fine-grained
   token with webhook permission; GitLab Maintainer; Bitbucket repository admin), or shows the

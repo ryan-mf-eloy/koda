@@ -66,6 +66,10 @@ artifacts uploads mcp integrations work code usage computer remote hosts search 
 settings status api`. A module imports only `contracts`, `core/kernel` and the **ports** of other
 modules; implementations are wired together in `core/api/compose.ts`.
 
+`work` is a folder like `code`. Each subfolder has its own public entry: `board`, `automations`,
+`listener`, `task-runs`, `development`, `intake`, `sources`, `bridges`, `routines` and `hosts`.
+Channels and workers live in `engine/channels` (R4113).
+
 For context data, `src/contracts/rpc/context-service.ts` derives the service inputs from parsed
 schemas and the outputs before serialization. The caller includes the authenticated principal
 and client id. The transport checks access, the owner checks resource visibility and the
@@ -111,7 +115,8 @@ local test implementations (L28 AC 12, R4001).
 
   Two identifiers have no prefix: the **instance id** (`kernel_meta` key `instance.id`, a bare
   ULID naming the data directory; L01 §2, L02 §2.2) and the **client id** (a bare UUID main mints
-  for each window port; L01 §3.1). They never appear as entity keys.
+  for each window port; L01 §3.1). They never appear as entity keys. Rows that only their parent
+  names, `task_links.id` and `task_link_suggestions.id` (L17 §2.2), use a plain ULID (R4131).
 
   Integrations are identified by their stable catalogue key (`github`, `slack`), not by a ULID.
   Task keys shown to people are `KODA-<n>` (workspace-wide counter), separate from the ID.

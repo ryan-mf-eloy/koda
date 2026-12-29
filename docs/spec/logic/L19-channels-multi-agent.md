@@ -1,9 +1,9 @@
 # L19 — Channels and multi-agent work
 
-Milestone M7. Module `core/engine` (channel router, worker supervisor) with tools registered in
-`core/tools`. Depends on L06 (conversations, sessions, runs, queue, holds, handoff), L07 (context
-of other members' messages), L08 (tool registry and schemas), L09 (guardrails, audience,
-budgets), L10 (agents), L21 (ledger).
+Milestone M7. Module `core/engine/channels` (channel router, worker supervisor, R4113) with tools
+registered in `core/tools`. Depends on L06 (conversations, sessions, runs, queue, holds, handoff),
+L07 (context of other members' messages), L08 (tool registry and schemas), L09 (guardrails,
+audience, budgets), L10 (agents), L21 (ledger).
 
 ## 1. Purpose and scope
 
@@ -34,7 +34,8 @@ Channels are rows of `conversations` (L06) with `kind = 'channel'`. Workers star
 L19 owns this table in the L02 catalogue. L06 §2.1 refers to it. M6 installs the
 table for per-agent runtime checks (L05 AC 23, R3231, ADR 0159). The upgrade imports
 known leads of existing channels under the system principal. M7 owns the membership
-commands and channel routing.
+commands and channel routing. Only the channel module writes member rows, in the transaction that
+creates the conversation, and the M7 migration repeats the import for leads added since (R4108).
 
 | Column            | Type    | Null | Default    | Notes                                                                                           |
 | ----------------- | ------- | ---- | ---------- | ----------------------------------------------------------------------------------------------- |
@@ -104,7 +105,7 @@ null, UNIQUE `(deferred_call_id)` where not null.
 ## 3. Contract
 
 Principal rule: R = `remote-allowed` (all of them; worker controls act only on the caller's own
-workspace and are reversible or bounded).
+workspace and are reversible or bounded). Every command needs device scope `chat` (R4119).
 
 ### 3.1 Queries
 
@@ -115,16 +116,16 @@ workspace and are reversible or bounded).
 
 ### 3.2 Commands
 
-| Name                    | Input                                                  | Output               | Rule | Errors                                                 |
-| ----------------------- | ------------------------------------------------------ | -------------------- | ---- | ------------------------------------------------------ |
-| `channels.create`       | `{ title (1–80), tag?, agentIds (1–12), leadAgentId }` | `Conversation`       | R    | `channel.lead_not_member`, `channel.too_many_members`  |
-| `channels.addMember`    | `{ conversationId, agentId }`                          | `Conversation`       | R    | `channel.too_many_members`, `agent.archived`           |
-| `channels.removeMember` | `{ conversationId, agentId }`                          | `Conversation`       | R    | `channel.cannot_remove_lead`                           |
-| `channels.setLead`      | `{ conversationId, agentId }`                          | `Conversation`       | R    | `channel.not_member`, `agent.archived`                 |
-| `workers.stop`          | `{ workerId }`                                         | `{ ok }`             | R    | `worker.not_active`                                    |
-| `workers.continue`      | `{ workerId, text? (≤ 4,000) }`                        | `{ runId }`          | R    | `worker.not_stopped`, limits of §5.3                   |
-| `workers.reassign`      | `{ workerId, agentId }`                                | `{ workerId }` (new) | R    | `channel.not_member`, `worker.final`, `agent.archived` |
-| `workers.cancel`        | `{ workerId }`                                         | `{ ok }`             | R    | `worker.final`                                         |
+| Name                    | Input                                                  | Output                                                   | Rule | Errors                                                 |
+| ----------------------- | ------------------------------------------------------ | -------------------------------------------------------- | ---- | ------------------------------------------------------ |
+| `channels.create`       | `{ title (1–80), tag?, agentIds (1–12), leadAgentId }` | `Conversation` (the only way to create a channel, R4108) | R    | `channel.lead_not_member`, `channel.too_many_members`  |
+| `channels.addMember`    | `{ conversationId, agentId }`                          | `Conversation`                                           | R    | `channel.too_many_members`, `agent.archived`           |
+| `channels.removeMember` | `{ conversationId, agentId }`                          | `Conversation`                                           | R    | `channel.cannot_remove_lead`                           |
+| `channels.setLead`      | `{ conversationId, agentId }`                          | `Conversation`                                           | R    | `channel.not_member`, `agent.archived`                 |
+| `workers.stop`          | `{ workerId }`                                         | `{ ok }`                                                 | R    | `worker.not_active`                                    |
+| `workers.continue`      | `{ workerId, text? (≤ 4,000) }`                        | `{ runId }`                                              | R    | `worker.not_stopped`, limits of §5.3                   |
+| `workers.reassign`      | `{ workerId, agentId }`                                | `{ workerId }` (new)                                     | R    | `channel.not_member`, `worker.final`, `agent.archived` |
+| `workers.cancel`        | `{ workerId }`                                         | `{ ok }`                                                 | R    | `worker.final`                                         |
 
 `sessions.send` (L06) is the entry point for user messages; routing (§5.1) happens inside it.
 Only these user commands (a `local-desktop` or `device:*` principal) add members; agents cannot.
@@ -135,14 +136,14 @@ Schemas are registered in L08 §5.10; this document owns their effect. Available
 in a channel, except where noted. Risk class: none of their own; the work a worker does is classed
 by its own tools.
 
-| Tool               | Caller                         | Input                                                                                                                          | Effect                                                                                                             |
-| ------------------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `channel_assign`   | lead                           | `{ agentId, instruction, synthesize?: boolean }`                                                                               | starts a worker for a member (§5.2) and appends a `worker` block to the lead's message                             |
-| `channel_transfer` | lead                           | `{ agentId, note }`                                                                                                            | ends the lead's run; the member answers the request directly in the channel with `note` as handoff                 |
-| `channel_reply`    | lead, worker                   | `{ markdown }` (≤ 8,000 chars)                                                                                                 | posts a message in the channel as the caller without ending its run; for a worker, also sets the block to `update` |
-| `channel_result`   | worker                         | `{ markdown, blocks? }`                                                                                                        | posts the worker's result in the channel, sets the block to `finished` with `summary`, ends the worker run         |
-| `channel_cancel`   | lead                           | `{ workerId, reason }`                                                                                                         | cancels a worker of the same request                                                                               |
-| `delegate`         | any run, any conversation kind | `{ agent_id?, instruction, label?, model?, on?: 'host' \| 'desktop', wait?: boolean }` (`on`, `wait`: host callers only, §5.4) | starts an anonymous or agent worker (§5.4); waits and returns its result as the tool result                        |
+| Tool               | Caller                         | Input                                                                                                                                                                                          | Effect                                                                                                             |
+| ------------------ | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `channel_assign`   | lead                           | `{ agentId, instruction, synthesize?: boolean }`                                                                                                                                               | starts a worker for a member (§5.2) and appends a `worker` block to the lead's message                             |
+| `channel_transfer` | lead                           | `{ agentId, note }`                                                                                                                                                                            | ends the lead's run; the member answers the request directly in the channel with `note` as handoff                 |
+| `channel_reply`    | lead, worker                   | `{ markdown }` (≤ 8,000 chars)                                                                                                                                                                 | posts a message in the channel as the caller without ending its run; for a worker, also sets the block to `update` |
+| `channel_result`   | worker                         | `{ markdown, blocks? }`                                                                                                                                                                        | posts the worker's result in the channel, sets the block to `finished` with `summary`, ends the worker run         |
+| `channel_cancel`   | lead                           | `{ workerId, reason }`                                                                                                                                                                         | cancels a worker of the same request                                                                               |
+| `delegate`         | any run, any conversation kind | `{ agent_id?, instruction, label?, model?, on?: 'host' \| 'desktop', wait?: boolean }` (`on`, `wait`: effective for host callers, §5.4; accepted and ignored on the desktop, L08 §5.10, R4117) | starts an anonymous or agent worker (§5.4); waits and returns its result as the tool result                        |
 
 `delegate` always waits for the worker: there is no fire-and-forget mode (reason: a background
 result has no defined way back into the caller's context). The one exception is a host caller whose
@@ -291,7 +292,8 @@ Consent (work#6; L09 §5.6 owns the audience table and applies this rule):
   with tool error `worker.model_not_allowed` and nothing starts. `model` is ignored for an agent
   worker (it runs on the target agent's model).
 
-Permissions of a worker run (instruction source `agent`, L09 §5.6):
+Permissions of a worker run (instruction source `agent`, L09 §5.6), passed to `startWorkRun` (L06
+§5.3 rule 9, R4127):
 
 | Aspect                                                 | Value                                                                                                                                                 |
 | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -303,14 +305,15 @@ Permissions of a worker run (instruction source `agent`, L09 §5.6):
 | Integration tools of class `read`                      | ask when the caller run's agent has no grant for that integration account, so a worker cannot read for the caller what the caller may not read itself |
 | Model                                                  | the target agent's; for an anonymous worker the caller agent's, or `model` when allowed (above)                                                       |
 
-**Callers on a host** (R61). A run executing on a remote-core host may call `delegate` and, as a
-channel lead, `channel_assign`/`channel_transfer`. The desktop decides every such call with this
-section and §5.3, as for a local caller, through `home.workers.start` (L24b §5.32, which owns where
-the worker runs, the `host_delegations` hand-back and stop propagation): by default (`on: 'host'`)
-the worker runs on the same host from a bundle the desktop builds; with `on: 'desktop'` it runs here
-and its result returns to the caller. Slot lending, limits, permissions, taint, chain depth and cost
-attribution are those of a local tree; the worker's `workers` row and mirror session are on the
-desktop.
+**Callers on a host** (R61). M7 proves this paragraph with a fake host over the `HostSeam` port, and
+M10 repeats it with a real one (R4100). A run executing on a remote-core host may call `delegate`
+and, as a channel lead, `channel_assign`/`channel_transfer`. The desktop decides every such call
+with this section and §5.3, as for a local caller, through `home.workers.start` (L24b §5.32, which
+owns where the worker runs, the `host_delegations` hand-back and stop propagation): by default (`on:
+'host'`) the worker runs on the same host from a bundle the desktop builds; with `on: 'desktop'` it
+runs here and its result returns to the caller. Slot lending, limits, permissions, taint, chain
+depth and cost attribution are those of a local tree; the worker's `workers` row and mirror session
+are on the desktop.
 
 **While the link is down** (R62, R70 4), what the caller can still do:
 
@@ -491,8 +494,9 @@ Domain change (`chat.ts`): worker block `event` union adds `'stopped' | 'cancell
 10. Reassign cancels the worker and starts a new one for the other member with a handoff summary.
 11. Composer Stop cancels the root run and every worker of the request.
 12. A worker's tokens are recorded with `purpose = 'sub-agent'`, its own agent id, and the root's
-    `task_id`; the request's cost equals the ledger sum over `root_run_id`. A member answering a
-    user's `@mention` is recorded `purpose = 'chat'` with `parent_run_id` null.
+    `task_id`; the request's cost equals the ledger sum over `root_run_id` (M7: L21's `UsageReader`,
+    repeated in M8, R4124). A member answering a user's `@mention` is recorded `purpose = 'chat'`
+    with `parent_run_id` null.
 13. An agent message mentioning another member starts no run.
 14. A worker whose agent mode is `full-access` under a root run in `ask` runs in `ask`. Depth 2
     (work3#3): root run `full-access`; its depth-1 worker of agent A (mode `ask`) delegates to
@@ -572,4 +576,5 @@ two new `channel_requests` columns.
 
 ### Contracts (coordinator, at the owning milestone)
 
-- `domain/chat.ts` (R18): worker block changes of §9, and `detached?: boolean` on the worker block.
+- `src/contracts/views/chat.ts` (R18, R4118): worker block changes of §9, and `detached?: boolean`
+  on the worker block.

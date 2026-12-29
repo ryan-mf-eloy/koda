@@ -328,11 +328,12 @@ itself) reads and writes the device keys of `local-desktop`.
 
 `profile` (new) · `general` (+ group "Computer use", L23) · `appearance` · `language` ·
 `notifications` · `shortcuts` · `providers` · `integrations` · `agents` (new: runs, channels,
-archived agents) · `automations` (new) · `memory` (new: "Memory and knowledge", L11) · `safety`
-(new: "Permissions & safety", L09) · `git` · `hosts` (new, L24b) · `remote` (new, L24) · `labs`
-(new, L05) · `privacy` (+ group "Backups") · `about`. Settings search indexes every row through
-`settings-index.ts`. Dismissing a settings dialog with Escape returns keyboard focus to the
-control that opened it. If that control disappears, focus returns to its picker.
+archived agents) · `tasks` (new: task sources, L17 §9, R4103) · `automations` (new) · `memory` (new:
+"Memory and knowledge", L11) · `safety` (new: "Permissions & safety", L09) · `git` · `hosts` (new,
+L24b) · `remote` (new, L24) · `labs` (new, L05) · `privacy` (+ group "Backups") · `about`. Settings
+search indexes every row through `settings-index.ts`. Dismissing a settings dialog with Escape
+returns keyboard focus to the control that opened it. If that control disappears, focus returns to
+its picker.
 
 ### 5.3 Profile
 
