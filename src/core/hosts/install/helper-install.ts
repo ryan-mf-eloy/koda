@@ -1,16 +1,9 @@
 import { inspectHelper, placeHelper, type HelperFiles } from './helper-scripts';
 import { pinnedStream } from './core-install';
 import { failed, type InstallerDeps, type RunStep } from './installer';
-import type { HelperName, HostInstaller } from './ports';
+import type { HostInstaller } from './ports';
 import { HostPathSchema } from './shell';
-
-const FILES: Record<HelperName, string> = {
-  kodaHook: 'koda-hook',
-  kodaNetbridge: 'koda-netbridge',
-  kodaDesk: 'koda-desk',
-  kodaWinsup: 'koda-winsup.exe',
-  gitCredentialHelper: 'koda-git-credential.exe',
-};
+import { HELPER_FILES } from './builds';
 
 /** Brings one helper to a host. It ships in the desktop app, so nothing is downloaded. */
 export function createHelperInstall(
@@ -20,7 +13,7 @@ export function createHelperInstall(
   return async (host, name, signal) => {
     const pin = builds.manifest.hostHelpers[host.target]?.[name];
     if (!pin) return undefined;
-    const file = FILES[name];
+    const file = HELPER_FILES[name];
     const files: HelperFiles = {
       file,
       temporary: `${file}.tmp-${host.namespace}-${ids.ulid()}`,

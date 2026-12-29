@@ -1,4 +1,5 @@
 /** Koda on a host: the Core bundle, the helpers and their files (L24b §2.6, §5.13). */
+export { openHostBuilds, type HostBuildsDeps } from './builds';
 export { createHostInstaller, type InstallerDeps } from './installer';
 export type {
   HelperName,
