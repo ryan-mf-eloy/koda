@@ -1469,6 +1469,9 @@ observations never grant network access. Return null on probe failure, and
 an empty list after the last owner exits. Count live PTYs for the status
 bar and quit decision. Exclude Koda listeners and notify status subscribers
 when availability changes even without an output event (R2382).
+Windows keeps the PID of a dead parent and reuses PIDs. Count a process as a
+child only when it was created after its parent, and skip a listener whose
+process is no longer in the list (R4084).
 Retire each PID on process exit, even while the last screen or a tmux
 check is pending. Ignore late hints and removal from a previous owner of
 the same terminal ID (R3907).
@@ -1910,6 +1913,13 @@ closure leaves the process running until the user confirms (R3314).
 Bind a stop confirmation to the selected terminal and its process generation.
 If another window restarts it, dismiss the old dialog immediately and require
 a fresh confirmation, including while the new generation is starting (R3903).
+This holds for Close as well as for End process. A first shell and a starting
+one carry no generation, so compare the state too (R4082).
+
+A program chooses both the text and the destination of an OSC 8 link. A click
+opens a review that shows the full destination, with Cancel and Open link.
+Ignore a link outside the external-URL allow-list for `link` (L03 §5.12), and
+never show the emulator's own confirmation (R4083).
 
 Closing a live session asks before stopping the process. Leaving a tab only detaches the
 viewer. Show remote grants in each pane. The Stop remote input control requires the

@@ -27,6 +27,7 @@ it('L20 §9.7: returning to the original size while resize is pending does not l
       write: async () => true,
       attach: () => () => {},
       fail: vi.fn(),
+      link: vi.fn(),
       status: vi.fn(),
       resize: async ({ cols }) => {
         widths.push(cols);
