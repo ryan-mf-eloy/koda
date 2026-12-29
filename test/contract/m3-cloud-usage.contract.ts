@@ -58,9 +58,10 @@ for (const leg of LEGS) {
       const billed = await chat(backend, known, 'provider');
       expect(await snapshot(backend.client)).toMatchObject({
         requests: 1,
-        inputTokens: 2,
+        // Written to the cache is input; only what is read from it is cached (R4400).
+        inputTokens: 3,
         outputTokens: 1,
-        cachedTokens: 4,
+        cachedTokens: 3,
         tokens: 7,
         billedMicro: 71,
         equivalentMicro: 0,
