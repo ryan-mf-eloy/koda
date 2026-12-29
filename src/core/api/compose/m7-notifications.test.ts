@@ -61,7 +61,7 @@ function ask(n: number): string {
     tx.conn
       .prepare(
         `insert into approvals (id, kind, blocking, tool_name, reason_codes, details, options,
-           requested_at, expires_at) values (?, 'remote_call', 0, 'x', '[]', '[]', '[]', ?, ?)`,
+           requested_at, expires_at) values (?, 'remote_call', 0, 'x', '[]', '[]', '["allow-once","deny"]', ?, ?)`,
       )
       .run(id, now, now + 60 * MIN),
   );
