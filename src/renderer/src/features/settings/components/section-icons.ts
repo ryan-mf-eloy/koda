@@ -1,6 +1,7 @@
 import {
   FlaskConical,
   UserRound,
+  Bot,
   Brain,
   Bell,
   Blocks,
@@ -12,6 +13,7 @@ import {
   ListChecks,
   Palette,
   Settings2,
+  ShieldAlert,
   ShieldCheck,
   type LucideIcon,
 } from 'lucide-react';
@@ -26,10 +28,12 @@ export const sectionIcons: Record<SettingsSectionId, LucideIcon> = {
   shortcuts: Keyboard,
   providers: Cpu,
   integrations: Blocks,
+  agents: Bot,
   tasks: ListChecks,
-  labs: FlaskConical,
   memory: Brain,
+  safety: ShieldAlert,
   git: GitBranch,
+  labs: FlaskConical,
   privacy: ShieldCheck,
   about: Info,
 };

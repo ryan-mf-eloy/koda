@@ -137,7 +137,9 @@
     "privacy": "Privacidade e dados",
     "about": "Sobre",
     "labs": "Labs",
-    "tasks": "Tarefas"
+    "tasks": "Tarefas",
+    "safety": "Permissões e segurança",
+    "agents": "Agentes"
   },
   "sectionDescriptions": {
     "memory": "Escolha como o Koda pesquisa seus dados e lê texto em imagens.",
@@ -153,7 +155,9 @@
     "privacy": "O que o Koda guarda e o que sai da sua máquina.",
     "about": "Versão, atualizações e quem faz o Koda.",
     "labs": "Conecte CLIs de agentes e gerencie os limites de processos.",
-    "tasks": "De onde vêm as tarefas, além do Koda."
+    "tasks": "De onde vêm as tarefas, além do Koda.",
+    "safety": "O que os agentes podem fazer sozinhos e o que os faz parar.",
+    "agents": "Quantos agentes trabalham ao mesmo tempo e como dividem o trabalho."
   },
   "groups": {
     "memorySearch": "Pesquisa",
@@ -184,7 +188,21 @@
     "imageHosts": "Imagens remotas",
     "backups": "Backups",
     "agentRuntimes": "Runtimes de CLI",
-    "taskSources": "Fontes"
+    "taskSources": "Fontes",
+    "killSwitch": "Interruptor de emergência",
+    "integrity": "Integridade",
+    "guardrailRules": "Regras",
+    "egressHosts": "Hosts que os comandos podem acessar",
+    "safetyBudgets": "Orçamentos",
+    "approvalExpiry": "Por quanto tempo as aprovações ficam abertas",
+    "runLimits": "Limites",
+    "sandbox": "Sandbox",
+    "decisionLog": "Registro de decisões",
+    "lead": "Líder do workspace",
+    "runs": "Execuções",
+    "agentTools": "Ferramentas",
+    "channelLimits": "Canais",
+    "archivedAgents": "Agentes arquivados"
   },
   "rows": {
     "addAgents": {
@@ -454,6 +472,134 @@
     "taskSources": {
       "label": "Fontes",
       "description": "Times do Linear e projetos do Jira cujas issues são tarefas aqui."
+    },
+    "killSwitch": {
+      "label": "Parar todos os agentes",
+      "description": "Pausa todos os agentes de uma vez e não inicia nada novo. Nada se perde."
+    },
+    "integrityReview": {
+      "label": "Mudanças feitas fora do Koda",
+      "description": "O Koda assina estes ajustes e desfaz o que outra coisa mudou."
+    },
+    "integrityAnchor": {
+      "label": "Assinatura que não pôde ser lida",
+      "description": "O Koda não conseguiu ler o registro que prova que estes ajustes são seus."
+    },
+    "guardrailRules": {
+      "label": "Regras",
+      "description": "Libere uma ação sem perguntar ou peça sempre sua aprovação."
+    },
+    "egressHosts": {
+      "label": "Hosts permitidos",
+      "description": "Endereços de rede que os comandos podem acessar."
+    },
+    "runBudget": {
+      "label": "Orçamento de uma execução",
+      "description": "Quanto uma execução pode usar antes de o Koda perguntar."
+    },
+    "agentDayBudget": {
+      "label": "Orçamento diário de um agente",
+      "description": "Quanto cada agente pode usar em um dia."
+    },
+    "agentBudgets": {
+      "label": "Orçamentos de um agente",
+      "description": "Substituem os limites acima para esse agente."
+    },
+    "attendedMinutes": {
+      "label": "Quando você está presente",
+      "description": "Depois disso, o pedido expira e a execução fica em pausa."
+    },
+    "unattendedMinutes": {
+      "label": "Quando não há ninguém",
+      "description": "Para execuções que começaram sozinhas, como automações."
+    },
+    "remoteCallMinutes": {
+      "label": "Chamadas de outros apps",
+      "description": "Para ações que outro app pediu e está esperando."
+    },
+    "unattendedWallMinutes": {
+      "label": "Execução mais longa sem ninguém",
+      "description": "Uma execução sem acompanhamento pergunta antes de passar disso."
+    },
+    "identicalCalls": {
+      "label": "Mesma ação seguida",
+      "description": "O Koda recusa a próxima depois desta quantidade."
+    },
+    "repeatedCallResults": {
+      "label": "Repetições recusadas",
+      "description": "A execução para depois desta quantidade de recusas por repetição."
+    },
+    "consecutiveFailures": {
+      "label": "Ações com falha seguidas",
+      "description": "O Koda pergunta antes de a execução continuar."
+    },
+    "maxChainDepth": {
+      "label": "Tarefas que iniciam tarefas",
+      "description": "Em quantos níveis uma tarefa pode iniciar outra sozinha."
+    },
+    "maxSystemStarts": {
+      "label": "Tarefas iniciadas por uma execução",
+      "description": "Quantas tarefas podem começar sozinhas por causa de uma execução."
+    },
+    "sandboxState": {
+      "label": "Onde os comandos rodam",
+      "description": "Um sandbox mantém o comando dentro das pastas e dos hosts que você permite."
+    },
+    "sandboxReadExtra": {
+      "label": "Mais pastas que os comandos podem ler",
+      "description": "Caminhos completos. Os caminhos protegidos continuam fechados."
+    },
+    "denylistExtra": {
+      "label": "Mais caminhos protegidos",
+      "description": "Nenhum agente pode ler ou mudar estes caminhos, não importa a regra. Você pode usar * e **."
+    },
+    "decisionLog": {
+      "label": "Registro de decisões",
+      "description": "Cada ação que o Koda permitiu, perguntou ou bloqueou, e por quê."
+    },
+    "auditRetentionDays": {
+      "label": "Guardar decisões por",
+      "description": "As entradas mais antigas são apagadas."
+    },
+    "workspaceLead": {
+      "label": "Líder do workspace",
+      "description": "Escolhe quem faz o trabalho quando você deixa o líder decidir."
+    },
+    "globalLimit": {
+      "label": "Execuções ao mesmo tempo",
+      "description": "As outras execuções esperam na fila."
+    },
+    "autoResume": {
+      "label": "Retomar execuções interrompidas",
+      "description": "Depois que o Koda fecha de forma inesperada."
+    },
+    "deferThresholdTokens": {
+      "label": "Carregar ferramentas sob demanda acima de",
+      "description": "Acima deste tamanho, os agentes buscam as ferramentas de que precisam. Sobra mais espaço para a conversa."
+    },
+    "trashRetentionDays": {
+      "label": "Guardar arquivos excluídos por",
+      "description": "Por quanto tempo você pode recuperar o que um agente excluiu."
+    },
+    "assignmentsPerRequest": {
+      "label": "Atribuições por pedido",
+      "description": "Quanto trabalho um líder pode distribuir em um pedido."
+    },
+    "activePerConversation": {
+      "label": "Agentes trabalhando em um canal",
+      "description": "Os outros esperam a vez."
+    },
+    "channelMaxDepth": {
+      "label": "Níveis de delegação",
+      "description": "Até onde o trabalho pode ser passado de agente para agente."
+    },
+    "delegatesPerRun": {
+      "label": "Ajudantes por execução",
+      "description": "A quantos agentes uma execução pode pedir ajuda."
+    },
+    "archivedAgents": {
+      "label": "Agentes arquivados",
+      "description": "Mantêm conversas, memória e arquivos."
     }
   },
   "options": {
@@ -681,7 +827,9 @@
       "privacy": "Configurações: Privacidade e dados",
       "about": "Configurações: Sobre",
       "labs": "Configurações de Labs",
-      "tasks": "Configurações: Tarefas"
+      "tasks": "Configurações: Tarefas",
+      "safety": "Configurações: Permissões e segurança",
+      "agents": "Configurações: Agentes"
     },
     "themeDark": "Mudar para o tema escuro",
     "themeLight": "Mudar para o tema claro",
@@ -924,5 +1072,243 @@
       "offConfirm": "Parar"
     },
     "keyRequired": "O Koda precisa de uma chave de API para ler esta conta. Ela pode ter vários sites, ou a sua escolha exige uma chave."
+  },
+  "localOnly": "Mude estes ajustes no computador que roda o Koda.",
+  "number": {
+    "range": "Digite um número de {{min}} a {{max}}.",
+    "minutes": "minutos",
+    "days": "dias",
+    "tokens": "tokens"
+  },
+  "list": {
+    "add": "Adicionar",
+    "remove": "Remover {{item}}",
+    "field": "Adicionar a {{label}}",
+    "duplicate": "Já está na lista.",
+    "full": "A lista está cheia ({{max}}). Remova um item antes."
+  },
+  "safety": {
+    "allAgents": "Todos os agentes",
+    "unknownAgent": "Um agente removido ou arquivado",
+    "edit": "Editar",
+    "delete": "Excluir",
+    "more": "Mostrar mais",
+    "access": {
+      "read": "Ler",
+      "write": "Gravar",
+      "delete": "Excluir"
+    },
+    "effect": {
+      "allow": "Permitir sem perguntar",
+      "ask": "Perguntar sempre"
+    },
+    "rules": {
+      "intro": "Um caminho protegido ou uma ação insegura continua fechada, não importa a regra.",
+      "add": "Adicionar regra",
+      "empty": "Nenhuma regra ainda. O Koda pergunta antes de tudo o que precisa da sua aprovação.",
+      "edit": "Editar regra: {{name}}",
+      "enable": "Usar regra: {{name}}",
+      "menu": "Ações da regra: {{name}}",
+      "invalid": "Inválida",
+      "anyRest": "quaisquer outros argumentos",
+      "oneAutomation": "só em uma automação",
+      "unattended": "também sem ninguém presente",
+      "attendedOnly": "só quando você está presente",
+      "matched_one": "usada {{count}} vez",
+      "matched_other": "usada {{count}} vezes",
+      "neverMatched": "nunca usada",
+      "waiting": "Esperando você",
+      "waitingHint": "Criada em outro dispositivo. Não libera nada até você confirmar aqui.",
+      "confirm": "Confirmar",
+      "discard": "Descartar",
+      "confirmNamed": "Confirmar regra: {{name}}",
+      "discardNamed": "Descartar regra: {{name}}",
+      "confirmed": "Regra confirmada",
+      "discarded": "Regra descartada",
+      "deleteTitle": "Excluir esta regra?"
+    },
+    "rule": {
+      "addTitle": "Nova regra",
+      "editTitle": "Editar regra",
+      "effect": "O que a regra faz",
+      "agent": "Para",
+      "kind": "Quando um agente quer",
+      "kinds": {
+        "command": "Executar um comando",
+        "path": "Usar arquivos de um padrão",
+        "literal_path": "Usar um arquivo ou uma pasta",
+        "host": "Conectar a um host",
+        "tool": "Usar uma ferramenta",
+        "recipient": "Enviar para alguém"
+      },
+      "command": "Comando",
+      "commandHint": "O programa e os primeiros argumentos. Use aspas quando houver espaços.",
+      "anyRest": "Quaisquer outros argumentos",
+      "anyRestHint": "A regra também vale quando o agente acrescenta algo a este comando.",
+      "glob": "Arquivos",
+      "globHint": "Você pode usar * para qualquer nome e ** para qualquer pasta.",
+      "path": "Caminho completo",
+      "scope": "Arquivo ou pasta",
+      "scopes": {
+        "file": "Este arquivo",
+        "directory": "Esta pasta"
+      },
+      "access": "Para",
+      "host": "Host",
+      "hostHint": "Comece com *. para incluir todos os subdomínios.",
+      "tool": "Ferramenta",
+      "toolPlaceholder": "Escolha uma ferramenta",
+      "toolSearch": "Buscar ferramentas…",
+      "toolNone": "Nenhuma ferramenta com esse nome",
+      "recipientFixed": "Para quem ele pode escrever continua como foi aprovado. Para mudar, exclua a regra e aprove a próxima mensagem.",
+      "unattended": "Também sem ninguém presente",
+      "unattendedHint": "A regra vale para automações e outras execuções que ninguém acompanha."
+    },
+    "hosts": {
+      "intro": "Comandos no sandbox acessam só estes. Enviar dados a um host é uma classe à parte.",
+      "add": "Adicionar host",
+      "addTitle": "Novo host",
+      "empty": "Os comandos não acessam nenhum host.",
+      "oneProject": "um projeto",
+      "host": "Host",
+      "hostHint": "Um nome como registry.example.com, sem padrão.",
+      "classLabel": "Para que serve",
+      "class": {
+        "fetch-only": "Só baixar",
+        "write-capable": "Pode receber dados"
+      },
+      "classHint": {
+        "fetch-only": "Os comandos podem baixar dele.",
+        "write-capable": "Alguém poderia publicar dados nele, então o Koda o trata como arriscado."
+      }
+    },
+    "budgets": {
+      "intro": "O Koda pergunta quando um limite é atingido.",
+      "monthly": "Defina o orçamento mensal em Relatórios",
+      "upTo": "até {{amount}}",
+      "upToTokens": "até {{tokens}} tokens",
+      "spent": "{{amount}} hoje",
+      "basis": {
+        "billable": "Custo cobrado",
+        "equivalent": "A preços de API"
+      },
+      "basisLabel": "O que conta",
+      "basisHint": {
+        "billable": "Só o que um provedor cobra de você.",
+        "equivalent": "Também o trabalho em uma assinatura, ao preço da API."
+      },
+      "edit": "Mudar {{name}}",
+      "enable": "Usar {{name}}",
+      "menu": "Ações de {{name}}",
+      "remove": "Remover",
+      "add": "Adicionar",
+      "addTitle": "Orçamento de um agente",
+      "replaces": "Este agente já tem um. Salvar o substitui.",
+      "scopeLabel": "Para quê",
+      "scope": {
+        "run": "Cada execução",
+        "agent-day": "Cada dia"
+      },
+      "amount": "Limite",
+      "tokens": "Limite de tokens",
+      "tokensHint": "Deixe vazio para não ter limite de tokens.",
+      "addNamed": "Adicionar orçamento de um agente"
+    },
+    "limits": {
+      "expiryIntro": "Um pedido expirado pode ser feito de novo. Nada roda sem resposta.",
+      "runIntro": "Uma execução para ou pergunta quando chega a um destes."
+    },
+    "sandbox": {
+      "local": "Este computador",
+      "status": {
+        "active": "Ligado",
+        "unavailable": "Não inicia",
+        "unsandboxed": "Sem sandbox",
+        "not_applicable": "Não disponível aqui"
+      },
+      "hint": {
+        "active": "Os comandos ficam dentro das pastas e dos hosts que você permite.",
+        "unavailable": "Os comandos são recusados até o sandbox iniciar ou você permitir sem ele.",
+        "unsandboxed": "Os comandos aqui rodam sem sandbox.",
+        "not_applicable": "O Koda não tem sandbox para este sistema."
+      },
+      "allow": "Rodar comandos sem sandbox",
+      "askTitle": "Rodar comandos em {{name}} sem sandbox?",
+      "accept": "Entendi, permitir",
+      "fullPath": "Digite um caminho completo, como /usr/share."
+    },
+    "integrity": {
+      "fine": "Nada mudou fora do Koda.",
+      "reset": "Isto foi mudado fora do Koda e voltou a um valor seguro.",
+      "capped": "Isto foi mudado fora do Koda e voltou a um valor seguro. Até você revisar, os agentes perguntam antes de cada mudança.",
+      "reviewed": "Já revisei",
+      "anchor": "Até você confirmar, os agentes perguntam antes de cada mudança.",
+      "confirmAnchor": "Confirmar estes ajustes",
+      "tables": {
+        "guardrail_rules": "Regra",
+        "egress_hosts": "Host permitido",
+        "budgets": "Orçamento",
+        "unsandboxed_targets": "Comandos sem sandbox",
+        "guardrail_state": "Interruptor de emergência",
+        "settings": "Ajuste",
+        "agents": "Permissões de um agente",
+        "integration_grants": "Acesso de um agente a um app",
+        "integration_postgres": "Acesso a um banco de dados",
+        "trusted_folders": "Pasta confiável",
+        "tool_definitions": "Ferramenta",
+        "runtime_full_access_acks": "Acesso total de uma CLI",
+        "runtime_authorizations": "Acesso de uma CLI",
+        "model_defaults": "Modelo padrão",
+        "provider_credentials": "Conta de provedor",
+        "other": "Ajuste"
+      },
+      "causes": {
+        "mac_mismatch": "mudou",
+        "missing_row": "sumiu",
+        "version_rollback": "uma cópia antiga foi colocada de volta",
+        "replayed": "uma cópia antiga foi colocada de volta",
+        "unsigned": "sem a assinatura do Koda",
+        "anchor": "a assinatura não pôde ser conferida",
+        "inserted": "adicionado",
+        "deleted": "excluído",
+        "other": "mudou"
+      }
+    },
+    "kill": {
+      "on": "Todos os agentes estão pausados",
+      "engage": "Parar tudo",
+      "release": "Soltar",
+      "askTitle": "Soltar o interruptor de emergência?",
+      "askPaused": "Nada retoma sozinho. Estes agentes continuam pausados até você retomá-los: {{names}}.",
+      "askNone": "Nada retoma sozinho. Nenhuma execução está pausada."
+    },
+    "log": {
+      "empty": "Nenhuma decisão ainda.",
+      "unattended": "sem ninguém presente",
+      "decision": {
+        "allow": "Permitida",
+        "ask": "Perguntada",
+        "deny": "Bloqueada"
+      }
+    }
+  },
+  "agentSettings": {
+    "autoResume": {
+      "safe": "Quando for seguro",
+      "off": "Nunca"
+    },
+    "channels": "Limites do trabalho que os agentes passam entre si.",
+    "lead": {
+      "choose": "Escolha um agente",
+      "none": "Nenhum agente ainda",
+      "paused": "{{name}} está em pausa, então o trabalho do líder espera."
+    },
+    "pausedAgent": "Em pausa",
+    "archived": {
+      "empty": "Nenhum agente está arquivado.",
+      "restore": "Trazer de volta",
+      "restoreNamed": "Trazer {{name}} de volta",
+      "restored": "{{name}} voltou"
+    }
   }
 }

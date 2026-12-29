@@ -178,7 +178,8 @@ describe('mock policy writes', () => {
 
   it('L09 §5.8: a refused rule write leaves the original request answerable', async () => {
     const { guardrails, approvals, sessions, runs } = mock.client;
-    for (let i = 0; i < 500; i++)
+    const seeded = (await guardrails.rules({})).items.length;
+    for (let i = seeded; i < 500; i++)
       await guardrails.createRule({
         rule: { effect: 'ask', matcher: { kind: 'host', host: `fixture-${i}.test` } },
       });

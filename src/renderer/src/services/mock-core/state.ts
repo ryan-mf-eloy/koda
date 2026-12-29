@@ -26,6 +26,7 @@ import { modelStatusOf } from './providers-ops';
 import { MockScripts } from './simulator/scripted-model';
 import { MockTools } from './tool-calls';
 import { MockPolicy } from './policy';
+import { seedPolicy } from './policy-seed';
 import { MockProviders } from './providers-state';
 import type { MockSeed } from './seed';
 import { MOCK_SETTING_DEFAULTS } from './settings-defaults';
@@ -125,6 +126,7 @@ export class MockState {
     this.files = new MockFiles(kernel);
     this.skills = new MockSkills(kernel);
     this.agents = seed.agents;
+    seedPolicy(this);
     for (const tree of seed.worktrees) this.worktrees.set(tree, tree);
     this.templates = seed.templates.map((template) => ({ ...template, deletedAt: null }));
     for (const conversation of seed.conversations)

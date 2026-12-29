@@ -28,8 +28,6 @@ const SECTION = 'settings.section.';
 const sections = (settingsFeature.commands ?? [])
   .filter((command) => command.id.startsWith(SECTION))
   .map((command) => command.id.slice(SECTION.length));
-/** L09 §9 item 1, package PS. */
-const MISSING = ['safety'];
 
 it('R4103: every link of an inbox item opens a screen that exists', () => {
   expect(written).toEqual(expect.arrayContaining(['/settings/safety', '/integrations']));
@@ -38,7 +36,7 @@ it('R4103: every link of an inbox item opens a screen that exists', () => {
     if (!last || last.route.path === '*') return true;
     // `settings/:section` matches anything, and an unknown section shows General.
     const section = /^\/settings\/([^?#]+)/.exec(href)?.[1];
-    return section !== undefined && ![...sections, ...MISSING].includes(section);
+    return section !== undefined && !sections.includes(section);
   });
   expect(lost).toEqual([]);
 });
