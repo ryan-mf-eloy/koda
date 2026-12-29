@@ -6,12 +6,12 @@ import { m6 } from './matrix';
 import { LEGS } from './transport';
 
 // L28 §5.4. Both test builds include the three test hooks.
-/** Declared by the M7 freeze. A work package that serves one of these moves it into the check. */
-const M7_SINCE = '0.8';
+/** Declared by a freeze. A work package that serves one of these moves it into the check. */
+const FROZEN = ['0.8', '0.9'];
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const expected = Object.entries(meta)
-    .filter(([, { since }]) => since !== M7_SINCE)
+    .filter(([, { since }]) => !FROZEN.includes(since))
     .map(([path, { since }]) => `${path}@${since}`)
     .sort();
 
@@ -23,7 +23,7 @@ for (const leg of LEGS) {
           contractVersion: CONTRACT_VERSION,
           client: { kind: 'dev', version: '1' },
         });
-        expect(Object.keys(meta)).toHaveLength(543);
+        expect(Object.keys(meta)).toHaveLength(555);
         expect(expected).toHaveLength(449);
         expect(m6.size).toBe(88);
         expect(

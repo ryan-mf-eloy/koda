@@ -3,10 +3,12 @@ import type { RuntimesService, SubscriptionService } from '../runtimes';
 import { codeRoutes, runtimesRoutes, subscriptionRoutes } from './routes/code';
 import type {
   AutomationServices,
+  ReportServices,
   TeamServices,
   WorkServices,
 } from '@koda/contracts/rpc/connection-service';
 import { automationsRoutes } from './routes/automations';
+import { reportsRoutes } from './routes/reports';
 import { teamRoutes } from './routes/team';
 import { workRoutes } from './routes/work';
 import type { McpService } from '../mcp';
@@ -92,6 +94,8 @@ export interface ModuleFacades {
   work?: WorkServices | undefined;
   automations?: AutomationServices | undefined;
   team?: TeamServices | undefined;
+  /** M8 (L21, L22): the same rule. */
+  reports?: ReportServices | undefined;
 }
 
 /** What the router needs from the composed Core: one facade per routes file. */
@@ -117,6 +121,7 @@ export function createRouter(deps: RouterDeps) {
   const conversations = conversationsRoutes(os, deps.conversations);
   const search = searchRoutes(os, deps.search);
   const team = teamRoutes(os, deps.team);
+  const reports = reportsRoutes(os, deps.reports);
   const providers = {
     ...subscriptionRoutes(os, deps.subscription),
     ...catalogueRoutes(os, deps.catalogue),
@@ -156,8 +161,9 @@ export function createRouter(deps: RouterDeps) {
     integrations: integrationsRoutes(os, deps.integrations, deps.secrets),
     ...toolsRoutes(os, deps.tools, deps.toolInputs),
     ...guardrailsRoutes(os, deps.guardrails, deps.sandbox, deps.safety, deps.integrity),
-    usage: live.usage,
-    status: live.status,
+    usage: { ...live.usage, ...reports.usage },
+    status: { ...live.status, ...reports.status },
+    reports: reports.reports,
     needsYou: needsYouRoutes(os, deps.needsYou),
     ...linksRoutes(os, deps.links),
     ...mediaRoutes(os, deps.media),
