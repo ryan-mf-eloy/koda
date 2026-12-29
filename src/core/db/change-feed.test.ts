@@ -89,5 +89,7 @@ describe('change feed', () => {
       t.feed.append({ conn: t.db.conn, afterCommit: () => {} }, [upsert('agents')]),
     ).toThrow(expect.objectContaining({ code: 'core.internal' }));
     expect(() => t.db.write((tx) => t.feed.append(tx, [upsert('agent:agt_1')]))).toThrow(/topic/);
+    // A name of `PLAIN_COLLECTIONS` can have a capital letter.
+    expect(() => t.db.write((tx) => t.feed.append(tx, [upsert('taskSources')]))).not.toThrow();
   });
 });
