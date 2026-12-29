@@ -28,7 +28,7 @@ export function TeamPanel() {
   const stats = list.flatMap(({ stats }) => (stats ? [stats] : []));
   const complete = list.length > 0 && stats.length === list.length;
   const tokens = complete ? knownSum(stats.map((row) => row.tokensThisWeek)) : null;
-  const cost = complete ? knownSum(stats.map((row) => row.costThisWeekUsd)) : null;
+  const cost = complete ? knownSum(stats.map((row) => row.billedThisWeekUsd)) : null;
   // Group by what each agent is doing now, not by its stored record.
   const now = list.map((agent) => ({ agent, ...resolveAgentLive(agent, live[agent.id]) }));
   const groups: { id: string; agents: typeof now }[] = [

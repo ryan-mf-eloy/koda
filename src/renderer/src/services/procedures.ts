@@ -4,6 +4,7 @@ import { codeMeta } from '@koda/contracts/code-meta';
 import { connectionMeta } from '@koda/contracts/connection-meta';
 import { contextDataMeta } from '@koda/contracts/context-data-meta';
 import { KodaError } from '@koda/contracts/errors';
+import { reportMeta } from '@koda/contracts/report-meta';
 import { teamMeta } from '@koda/contracts/team-meta';
 import { workMeta } from '@koda/contracts/work-meta';
 import type { KodaClient, meta } from '@koda/contracts/rpc';
@@ -123,6 +124,7 @@ export const PROCEDURES: RuntimeTable = {
   ...workMeta,
   ...automationMeta,
   ...teamMeta,
+  ...reportMeta,
   'system.ping': q,
   'system.info': q,
   'system.hello': q,

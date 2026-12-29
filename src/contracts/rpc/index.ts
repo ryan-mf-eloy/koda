@@ -38,13 +38,14 @@ import { channelsContract, workersContract } from './channels';
 import { bridgeContract } from './chat-bridge';
 import { eventSubscriptionsContract } from './event-subscriptions';
 import { notificationsContract } from './notifications';
+import { reportsContract, usageReportsContract } from './reports';
 import { routinesContract } from './routines';
 import { taskSourcesContract } from './task-sources';
 import { tasksContract } from './tasks';
 import { workflowContract } from './workflow';
 
 /**
- * The Koda RPC contract (L00 §4.3, L01 §3.3): every M1 through M7 procedure at its final path. Contract-first:
+ * The Koda RPC contract (L00 §4.3, L01 §3.3): every M1 through M8 procedure at its final path. Contract-first:
  * the Core implements it (`core/api/router.ts`), clients get their types from it. Renderer code
  * imports **types only** from this folder, so Zod never reaches the renderer bundle.
  *
@@ -90,6 +91,8 @@ export const applicationContract = {
   guardrails: guardrailsContract,
   approvals: approvalsContract,
   ...liveContract,
+  usage: { ...liveContract.usage, ...usageReportsContract },
+  reports: reportsContract,
   ...mediaContract,
   context: compactionContract,
   memory: memoryContract,

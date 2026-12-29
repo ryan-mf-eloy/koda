@@ -428,7 +428,11 @@ export interface AgentStats {
   messages: number | null;
   tasksDone: number;
   tokensThisWeek: number | null;
-  costThisWeekUsd: number | null;
+  /** Billed money and the API price of subscription work are never added (L21 §5.3). */
+  billedThisWeekUsd: number | null;
+  equivalentThisWeekUsd: number | null;
+  /** Some calls have no price, so the amounts are a part of the cost. */
+  costPartial: boolean;
   /** Tokens per day, oldest first (7 values). */
   tokensByDay: number[] | null;
 }

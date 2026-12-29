@@ -277,6 +277,7 @@ const CONTRACT_VALUE_IMPORTS = [
   'work-meta',
   'automation-meta',
   'team-meta',
+  'report-meta',
   'errors',
   'topics',
   'version',

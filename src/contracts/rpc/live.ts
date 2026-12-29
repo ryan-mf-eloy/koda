@@ -9,6 +9,7 @@ import {
 } from '../entities/status';
 import { TodayUsageSchema } from '../entities/usage';
 import type { ProcedureMeta } from '../procedure-meta';
+import { ProcessRowSchema } from '../entities/reports';
 import { idSchema } from '../schemas/ids';
 import {
   CursorSchema,
@@ -21,8 +22,9 @@ import {
 
 /**
  * Live facts at M3: `agents.live` (L10 §3.3), `usage.today` (L21 §3), `status.*` (L22 §3.2) and
- * `needsYou.*` (L25 §3.1, pulled into M3 with the projection; Q5). Deferred: `status.syncNow`,
- * `status.openPort`, `status.processes`, `usage.costOf`, `usage.agentStats` (M8).
+ * `needsYou.*` (L25 §3.1, pulled into M3 with the projection; Q5). M8 adds `status.syncNow`,
+ * `status.openPort` and `status.processes`; the rest of `usage.*` is in `reports.ts`.
+ * Their metadata is in `report-meta.ts`.
  */
 
 const ClientId = z.string().min(1).max(64);
@@ -89,6 +91,22 @@ export const setVisibility = oc
   )
   .output(commandResult(OkSchema));
 
+/**
+ * `status.syncNow`: every job, or the jobs of these kinds. A job that ran in the last 30 seconds
+ * does not start again. Errors: none.
+ */
+export const syncNow = oc
+  .input(commandInput({ kinds: z.array(z.string().min(1).max(64)).min(1).max(16).optional() }))
+  .output(commandResult(z.strictObject({ started: z.int().min(0) })));
+
+/** `status.openPort` in the browser — errors: `status.port_not_listed`. */
+export const openPort = oc
+  .input(commandInput({ port: z.int().min(1).max(65_535) }))
+  .output(commandResult(OkSchema));
+
+/** `status.processes`, the 50 that use most memory — errors: none. */
+export const processes = oc.input(z.strictObject({})).output(z.array(ProcessRowSchema).max(50));
+
 /** `needsYou.list` (oldest `pendingSince` first) — errors: none. */
 export const needsYouList = oc
   .input(
@@ -104,7 +122,7 @@ export const needsYouCount = oc.input(z.strictObject({})).output(NeedsYouCountSc
 
 export const liveContract = {
   usage: { today },
-  status: { snapshot, watch, setFocus, setVisibility },
+  status: { snapshot, watch, setFocus, setVisibility, syncNow, openPort, processes },
   needsYou: { list: needsYouList, count: needsYouCount },
 };
 

@@ -86,7 +86,9 @@ const measured = {
     messages: 0,
     tasksDone: 0,
     tokensThisWeek: 812,
-    costThisWeekUsd: 1.5,
+    billedThisWeekUsd: 1.5,
+    equivalentThisWeekUsd: 0,
+    costPartial: false,
     tokensByDay: [0, 0, 0, 0, 0, 0, 812],
   },
 };

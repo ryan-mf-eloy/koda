@@ -17,6 +17,8 @@ const Count = z.number().int().min(0);
 const Usd = z.number().min(0);
 const Percent = z.number().min(0).max(100);
 
+export const PROCESS_CATEGORIES = ['main', 'renderer', 'core', 'agents', 'terminals'] as const;
+
 export const UsageChipSchema = z.object({
   providerId: idSchema('prv'),
   brand: ProviderBrandSchema,
@@ -96,7 +98,7 @@ export const StatusSnapshotSchema = z.object({
   processes: z
     .array(
       z.object({
-        category: z.enum(['main', 'renderer', 'core', 'agents', 'terminals']),
+        category: z.enum(PROCESS_CATEGORIES),
         bytes: Count,
         count: Count,
         cpuPercent: Percent.nullable(),

@@ -98,7 +98,11 @@ export const AgentStatsSchema = z.strictObject({
   messages: z.int().min(0).nullable(),
   tasksDone: z.int().min(0),
   tokensThisWeek: z.int().min(0).nullable(),
-  costThisWeekUsd: z.number().min(0).nullable(),
+  /** Billed money and the API price of subscription work are never added (L21 §5.3). */
+  billedThisWeekUsd: z.number().min(0).nullable(),
+  equivalentThisWeekUsd: z.number().min(0).nullable(),
+  /** Some calls have no price, so the amounts are a part of the cost. */
+  costPartial: z.boolean(),
   /** Oldest first. */
   tokensByDay: z.array(z.int().min(0)).length(7).nullable(),
 });

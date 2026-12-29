@@ -44,7 +44,7 @@ export function OverviewSection({ onSelectSection }: OverviewSectionProps) {
         <Stat
           className={card}
           label={t('overview.cost')}
-          value={countText(stats?.costThisWeekUsd ?? null, (value) =>
+          value={countText(stats?.billedThisWeekUsd ?? null, (value) =>
             formatCost(value, i18n.language),
           )}
         />

@@ -88,8 +88,8 @@ describe('contract', () => {
       toolInputs: 1,
       guardrails: 21,
       approvals: 5,
-      usage: 1,
-      status: 4,
+      usage: 4,
+      status: 7,
       needsYou: 2,
       // M3 closing (R129, R203): click-to-load remote images.
       media: 5,
@@ -117,10 +117,13 @@ describe('contract', () => {
       channels: 5,
       workers: 5,
       notifications: 2,
+      // M8 (contract 0.9): 12 new, with three of `usage` and three of `status`
+      reports: 6,
     });
-    expect(paths).toHaveLength(543);
+    expect(paths).toHaveLength(555);
     // The three test hooks are not in the production contract.
-    expect(paths.filter((path) => !path.startsWith('test.'))).toHaveLength(540);
+    expect(paths.filter((path) => !path.startsWith('test.'))).toHaveLength(552);
+    expect(Object.values(all).filter((entry) => entry.since === '0.9')).toHaveLength(12);
     expect(Object.values(all).filter((entry) => entry.since === '0.8')).toHaveLength(94);
     expect(Object.values(all).filter((entry) => entry.since === '0.7')).toHaveLength(88);
     expect(Object.values(all).filter((entry) => entry.since === '0.6')).toHaveLength(55);
