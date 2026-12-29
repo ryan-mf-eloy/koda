@@ -209,9 +209,15 @@ export function createEventSource(
         cursor === null
           ? { seq: head(), since: clock.now() }
           : parse(CursorSchema, JSON.parse(cursor));
-      if (subject.kind === 'issue') await issue(c, Number(subject.id));
-      else if (subject.kind === 'pipeline') await pipeline(c, subject.id);
-      else savePull(c, present(c, await rawPull(c, Number(subject.id))));
+      try {
+        if (subject.kind === 'issue') await issue(c, Number(subject.id));
+        else if (subject.kind === 'pipeline') await pipeline(c, subject.id);
+        else savePull(c, present(c, await rawPull(c, Number(subject.id))));
+      } catch (error) {
+        // Deleted, or hidden from this account. A refusal would make the vendor send it again.
+        if (error instanceof KodaError && error.code === 'forge.not_found') return [];
+        throw error;
+      }
       const events = collect(c, resource.resource, from, subject);
       const closing = headers['x-github-event'] === 'issues' && data.action === 'closed';
       if (subject.kind !== 'issue') return events;
