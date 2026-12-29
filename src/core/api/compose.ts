@@ -688,6 +688,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       await transfer.close();
       await libraries.close();
       await content.close();
+      await k.readers.close();
     },
     // Stops the scheduler, the catalogue timer, the M3 areas, provider-net's pooled sockets, then
     // the data key from memory and the Secure Form sweep (L03 §4.1). A Core abandoned like a
@@ -705,6 +706,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       void transfer.close();
       void libraries.close();
       void content.close();
+      void k.readers.close();
       catalogue.stop();
       m3.close();
       providerNet.close();
@@ -726,6 +728,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       await transfer.close();
       await libraries.close();
       await content.close();
+      await k.readers.close();
       abandon();
     },
   };

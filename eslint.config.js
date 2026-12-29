@@ -80,10 +80,14 @@ function coreConfig() {
               allow('core-module', ['core-kernel', 'contracts']),
               allow('core-api', ['core-api', 'core-kernel', 'contracts']),
               {
+                // `reads.ts` holds the reads of a module for the reader threads (L02 §5.3).
                 from: { element: { type: 'core-api' } },
                 allow: {
                   to: {
-                    element: { type: 'core-module', fileInternalPath: ['index.ts', 'ports.ts'] },
+                    element: {
+                      type: 'core-module',
+                      fileInternalPath: ['index.ts', 'ports.ts', 'reads.ts'],
+                    },
                   },
                 },
               },

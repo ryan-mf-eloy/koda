@@ -1148,7 +1148,7 @@ skeleton in `src/core/api`, `src/contracts/rpc` and `src/main` does not yet do t
   (`MigrateOptions.onStep`, L02 §5.4): `{ phase: 'backup' }` before the pre-migrate backup and
   `{ phase: 'migrate', step, of }` as each migration starts, with no wrapper around `Db`. The
   backup's `VACUUM INTO` and every migration still run synchronously on the Core thread
-  (`openCore` is synchronous and the reader pool of L02 AC 2 is not built), so the 10 s repeat
+  (`openCore` is synchronous), so the 10 s repeat
   within one step is not sent (no timer can fire while the thread is blocked), and a single backup
   or migration longer than the supervisor's 30 s start timer still gets the Core killed. Moving the
-  backup to a worker connection lands with the reader pool (M2+).
+  backup to a reader thread is part of L02 AC 2 (M11).

@@ -22,6 +22,7 @@ import type {
 } from '../../kernel';
 import type {
   ChangeFeed,
+  ReaderPool,
   DataDirLock,
   Db,
   EventStore,
@@ -249,6 +250,8 @@ export interface Kernel {
   ids: IdGenerator;
   logger: Logger;
   db: Db;
+  /** Read-only queries on their own threads (L02 §5.3). A module lists its reads in `reads.ts`. */
+  readers: ReaderPool;
   bus: EventBus<KernelEvents>;
   /** Bus-only domain events of the catalogue (M2 breakdown §2.3); producers emit after commit. */
   domainBus: DomainBus;

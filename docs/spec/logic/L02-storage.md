@@ -673,14 +673,23 @@ budgetMs: 5 })`, which commits each batch and yields with `setImmediate` between
 - The writer connection may also serve point reads by primary key or a covering index that finish
   in ≤ 2 ms (most queries and every command's own reads).
 - **Reader pool**: 2 worker threads by default (1 on a single-core machine), each with one read-only
-  connection (`SQLITE_OPEN_READONLY`, `query_only=ON`), as L27 sizes it. Procedures tagged `heavy`
-  (L01 §3.2) run there: reports (L21), search (L25), KNN and hybrid retrieval (L13, L11), exports,
-  integrity checks, backups. Workers return plain objects; results over 8 MiB are streamed in pages.
-  A worker that crashes fails its query with `core.internal` (retryable) and is respawned; 3 crashes
-  in 1 min fall back to a single worker (L27 §6).
-  M1 (P3): the reader pool is not built yet; M1's backups, exports and integrity checks run as
-  jobs on the Core thread (`VACUUM INTO`, `quick_check`), which is within budget for M1 data sizes.
-  AC 2 stays open until the pool lands.
+  connection (`readonly`, `query_only=ON`), as L27 sizes it. A thread starts at the first read and
+  closes after 60 s without one.
+  - A module lists its reads in `core/<module>/reads.ts`, and `core/api/compose/reader-entry.ts`
+    collects them. A read has a name, a Zod schema for its input and a function. No SQL crosses the
+    thread. Each read runs in one read transaction, so all of its statements see one snapshot.
+  - A message to the Core holds at most 8 MiB. A read that can return more is a stream: the thread
+    reads the next page when the consumer asks for it.
+  - Every read has a limit, by default 30 s from the request to its last page. When the limit
+    passes or the caller cancels, the caller gets its error at once and the thread stops at its
+    next check. A scan checks inside the statement with the SQL function `check_read()`, once in
+    many rows. A thread that is still busy 5 s later is replaced, at most two at a time.
+    `Worker.terminate()` is not used, because it waits for the running statement as well.
+  - A thread that crashes fails its read with `core.internal` (retryable). The next read starts
+    another. Three crashes in 1 min leave a single thread (L27 §6).
+  - Reports (L21) read here from M8. Search (L25), KNN and hybrid retrieval (L13, L11), exports,
+    integrity checks and backups move in M11, where L27 measures them. Until then they run as jobs
+    on the Core thread or in their own workers. AC 2 stays open until then.
 - **Statement timer.** The `SqliteDriver` times every statement; one over 25 ms is logged with its
   prepared-statement id and duration (never parameters) and fed to L27's `perf.slow` ring.
 - WAL checkpoints: automatic at 1 000 pages; a `wal_checkpoint(PASSIVE)` every 5 min when idle;
@@ -718,7 +727,7 @@ budgetMs: 5 })`, which commits each batch and yields with `setImmediate` between
      while it runs; the migrations themselves run on the Core thread, each bounded by the 1 s rule
      below, and progress is sent between them. The runner reports each step as it starts through
      `MigrateOptions.onStep` (`{ phase: 'backup' }`, then `{ phase: 'migrate', index, of, id }`),
-     and the boot maps it to `boot.progress`. M1: there is no reader pool yet (AC 2), so the
+     and the boot maps it to `boot.progress`. The backup does not use the reader pool yet (AC 2), so the
      pre-migrate `VACUUM INTO` still runs on the Core thread inside `runMigrations` (boot is
      synchronous); `boot.progress` goes out at each step boundary only (L01 §11).
 - A data change that plain SQL cannot express, or that is expected to take more than 1 s on a

@@ -1,36 +1,12 @@
 import { chmodSync } from 'node:fs';
-import { enableVectors } from './vectors';
 import Database from 'better-sqlite3';
 import { KodaError, type Clock, type Logger } from '../kernel';
+import { WRITER_PRAGMAS } from './pragmas.ts';
+import { enableVectors } from './vectors';
 import type { Db, WriteBatchesOptions, WriteTx } from './ports';
 
 const MIN_SQLITE = [3, 45, 0] as const;
 const SLOW_TX_MS = 25;
-/** L02 §5.2: a foreign process holding the write lock delays a write up to 2 s, then `db.busy`. */
-export const WRITER_BUSY_TIMEOUT_MS = 2_000;
-
-/** L02 §5.2. SQLite may reduce or disable mapping on some platforms. */
-const SHARED_PRAGMAS = [
-  'trusted_schema = OFF',
-  'foreign_keys = ON',
-  `busy_timeout = ${WRITER_BUSY_TIMEOUT_MS}`,
-  'temp_store = MEMORY',
-  'mmap_size = 268435456',
-] as const;
-export const READER_PRAGMAS = [
-  ...SHARED_PRAGMAS,
-  'cache_size = -16384',
-  'query_only = ON',
-] as const;
-const WRITER_PRAGMAS = [
-  'journal_mode = WAL',
-  'synchronous = NORMAL',
-  ...SHARED_PRAGMAS,
-  'cache_size = -65536',
-  'wal_autocheckpoint = 1000',
-  'journal_size_limit = 67108864',
-];
-
 function sqliteVersionOk(version: string): boolean {
   const parts = version.split('.').map(Number);
   for (let i = 0; i < MIN_SQLITE.length; i++) {
