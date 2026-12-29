@@ -27,9 +27,11 @@ for (const leg of LEGS) {
       backend = undefined;
     });
 
-    it('answers no link in a new workspace', async () => {
+    it('answers the links as the contract declares them', async () => {
       const links = await client().taskSources.list({});
-      expect(taskSourcesContract.list['~orpc'].outputSchema?.parse(links)).toEqual([]);
+      expect(taskSourcesContract.list['~orpc'].outputSchema?.parse(links)).toEqual(links);
+      // The mock starts with the link of its demo team.
+      expect(links).toHaveLength(leg.name === 'mock' ? 1 : 0);
     });
 
     it('needs a connected account to look at a team or link it', async () => {
