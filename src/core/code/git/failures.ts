@@ -29,6 +29,8 @@ export interface FailedCommand {
   hooks?: boolean;
   /** Hook output comes from the repository, so it stays out of an agent's context. */
   agent?: boolean;
+  /** It ran on a host that does not get the SSH agent of this computer. */
+  withoutAgent?: boolean;
 }
 
 const LOCKED = /Unable to create '[^\n]*\.lock': File exists/;
@@ -63,7 +65,9 @@ export function gitFailure(failed: FailedCommand): KodaError {
   if (cmd === 'lfs') return new KodaError('git.lfs_missing');
   if (protocol) {
     const fallback = cmd === 'clone' ? 'git.clone_failed' : 'git.network';
-    return new KodaError(transferCode(failed) ?? fallback);
+    const code = transferCode(failed) ?? fallback;
+    const other = failed.withoutAgent && code === 'git.ssh_auth_failed';
+    return new KodaError(code, other ? { params: { context: 'onHost' } } : {});
   }
   if (/not a git repository/i.test(text)) return new KodaError('git.not_a_repository');
   if (failed.restoring) return new KodaError('git.stash_conflict');

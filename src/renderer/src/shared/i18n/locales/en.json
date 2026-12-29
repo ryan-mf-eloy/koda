@@ -605,6 +605,11 @@
   "answers": {
     "dropped": "This request was closed before your answer went out, so it was not sent."
   },
+  "onHost": {
+    "git": {
+      "ssh_auth_failed": "Turn on agent forwarding for this host, or use an HTTPS remote."
+    }
+  },
   "partial": {
     "forge": {
       "action_unsupported": "Koda restarted {{done}} of {{total}} jobs. The service then refused to continue."

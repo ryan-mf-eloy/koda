@@ -13,3 +13,9 @@ it('L20 §5.9 / R4073: a partly completed command says how many jobs it restarte
   expect(unknown).not.toBe(stopped);
   expect(translateMessage({ key: 'forge.action_unsupported' })).not.toContain('jobs');
 });
+
+it('L20 §5.1: a refused key on a host names what helps there', () => {
+  const key = 'git.ssh_auth_failed';
+  expect(translateMessage({ key, params: { context: 'onHost' } })).toContain('agent forwarding');
+  expect(translateMessage({ key })).not.toContain('forwarding');
+});

@@ -605,6 +605,11 @@
   "answers": {
     "dropped": "Este pedido foi encerrado antes de a sua resposta sair, então ela não foi enviada."
   },
+  "onHost": {
+    "git": {
+      "ssh_auth_failed": "Ative o encaminhamento do agente SSH neste host ou use um remoto HTTPS."
+    }
+  },
   "partial": {
     "forge": {
       "action_unsupported": "O Koda reiniciou {{done}} de {{total}} jobs. Depois disso, o serviço recusou continuar."

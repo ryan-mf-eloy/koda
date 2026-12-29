@@ -2,7 +2,6 @@ import { appendFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { migratedTestDb } from '../../db/testing';
-import { KodaError } from '../../kernel';
 import type { Workspace } from '../../workspace';
 import type { GitInvocation } from '../ports';
 import { createProjectGit } from './index';
@@ -21,7 +20,11 @@ async function host(url = remote) {
   const exec: Workspace['exec'] = async (...args) => {
     calls.push(args);
     const [file, argv, options] = args;
-    if (options.env.GIT_ALLOW_PROTOCOL) throw new KodaError('git.ssh_auth_failed');
+    if (options.env.GIT_ALLOW_PROTOCOL)
+      return t.deps.workspace.exec('sh', ['-c', 'echo "Permission denied" >&2; exit 128'], {
+        ...options,
+        env: {},
+      });
     const env: Record<string, string> = { ...options.env, HOME: t.root, USERPROFILE: t.root };
     for (const name of ['PATH', 'SystemRoot', 'WINDIR', 'PATHEXT']) {
       const value = process.env[name];
@@ -63,6 +66,25 @@ it('L20 §5.1: host Git keeps desktop authority out of every child including the
       expect(env).not.toHaveProperty(key);
   }
   expect(t.authorize).not.toHaveBeenCalled();
+});
+it('L20 §5.1: only a transfer over SSH gets the agent, on a host that is set to have it', async () => {
+  const t = await host();
+  let on = true;
+  const git = createProjectGit({ ...t.deps, forwardAgent: () => on });
+  await t.commit('a.txt', 'text');
+  const run = () => git.run({ ...t.target, argv: push, transfer });
+  await expect(run()).rejects.toMatchObject({
+    code: 'git.ssh_auth_failed',
+    messageRef: { key: 'git.ssh_auth_failed' },
+  });
+  const given = t.calls.filter(([, , { forwardAgent }]) => forwardAgent);
+  expect(given.map(([, argv]) => argv.includes('push'))).toEqual([true]);
+  t.calls.length = 0;
+  on = false;
+  await expect(run()).rejects.toMatchObject({
+    messageRef: { key: 'git.ssh_auth_failed', params: { context: 'onHost' } },
+  });
+  expect(t.calls.some(([, , { forwardAgent }]) => forwardAgent)).toBe(false);
 });
 it('L20 §5.1: host mismatch, local trust or private desktop state stop before exec', async () => {
   const t = await host();

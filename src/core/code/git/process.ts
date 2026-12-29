@@ -8,7 +8,12 @@ import { fixed } from './fixed';
 
 type ProjectTarget =
   | { hostId?: undefined; workspace: KnowledgeGitDeps['workspace'] }
-  | { hostId: string; workspace: Pick<Workspace, 'target' | 'platform' | 'exec' | 'lstat'> };
+  | {
+      hostId: string;
+      workspace: Pick<Workspace, 'target' | 'platform' | 'exec' | 'lstat'>;
+      /** The setting of the host now. Only a transfer over SSH gets the agent (L20 §5.1). */
+      forwardAgent?(): boolean;
+    };
 export type ProjectGitDeps = ProjectTarget &
   Pick<KnowledgeGitDeps, 'env'> & {
     authorize(input: {
@@ -100,17 +105,15 @@ const TIMEOUTS: Readonly<Record<string, number>> = {
   clone: 1800000,
 };
 const OUTPUT_BYTES = 32 * 1024 * 1024;
-function failure(i: GitInvocation, cmd: string, options: Execution, text = '', killed = false) {
-  return gitFailure({
+function failureOf(i: GitInvocation, cmd: string, options: Execution) {
+  return {
     cmd,
-    text,
-    killed,
     protocol: options.protocol,
     restoring: cmd === 'stash' && ['pop', 'apply'].includes(i.argv[1] ?? ''),
     signed: !!i.identity && i.identity.signing.kind !== 'none',
     hooks: !!options.sandboxed,
     agent: !!i.agent,
-  });
+  };
 }
 // check-ignore takes pathnames on stdin and rejects all pathspec magic, including literal.
 export function literalPathspecs(argv: readonly string[]) {
@@ -127,6 +130,14 @@ export function executor(d: ProjectGitDeps, i: GitInvocation) {
     i.signal.throwIfAborted();
     const cmd = argv[0]!;
     const { primary, protocol } = options;
+    const forwardAgent = protocol === 'ssh' && d.hostId !== undefined && !!d.forwardAgent?.();
+    const failure = (text = '', killed = false) =>
+      gitFailure({
+        ...failureOf(i, cmd, options),
+        text,
+        killed,
+        withoutAgent: d.hostId !== undefined && !forwardAgent,
+      });
     const extra = [
       ...fixed,
       ...(protocol ? ['protocol.' + protocol + '.allow=always'] : []),
@@ -156,11 +167,12 @@ export function executor(d: ProjectGitDeps, i: GitInvocation) {
         onStderr: diagnostics.push,
         timeoutMs,
         sandboxed: options.sandboxed ?? false,
+        ...(forwardAgent ? { forwardAgent } : {}),
         ...(primary && i.stdin ? { stdin: i.stdin } : {}),
       })
       .catch((error: unknown) => {
         if (error instanceof KodaError) throw error;
-        throw failure(i, cmd, options);
+        throw failure();
       });
     if (primary) i.agent?.dispatched?.();
     const output = collectOutput(i, cmd, primary);
@@ -178,14 +190,14 @@ export function executor(d: ProjectGitDeps, i: GitInvocation) {
         killed ||
         !(options.exit ?? (primary ? i.acceptExit : undefined) ?? [0]).includes(exitCode)
       )
-        throw failure(i, cmd, options, diagnostics.text(), killed);
+        throw failure(diagnostics.text(), killed);
       return { stdout: output.finish(), exitCode };
     } catch (error) {
       if (!finished) proc.kill('SIGKILL');
       await proc.exited.catch(() => undefined);
       i.signal.throwIfAborted();
       if (error instanceof KodaError) throw error;
-      throw failure(i, cmd, options);
+      throw failure();
     }
   };
 }

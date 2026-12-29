@@ -14,9 +14,11 @@ export function translateMessage(ref: MessageRef): string {
     const key = `runLimit.${params['limit']}`;
     if (i18n.exists(key, { ns: 'common' })) return i18n.t(key, { ns: 'common' });
   }
-  // A command that stopped after some of its parts says how many were done (L20 §5.9).
-  if (params['context'] === 'partial') {
-    const key = `partial.${ref.key}`;
+  // A command that stopped after some of its parts says how many were done (L20 §5.9), and what
+  // helps on a host is not what helps on this computer (L20 §5.1).
+  const context = params['context'];
+  if (context === 'partial' || context === 'onHost') {
+    const key = `${context}.${ref.key}`;
     if (i18n.exists(key, { ns: 'common' })) return i18n.t(key, { ...params, ns: 'common' });
   }
   if (i18n.exists(ref.key, { ns: 'errors' })) return i18n.t(ref.key, { ...params, ns: 'errors' });

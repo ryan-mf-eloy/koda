@@ -609,7 +609,8 @@ Fix checks: creates or reuses a session and a run (L06 states apply).
   - **agentless SSH host:** only when the host's `agent_forwarding` is on — the forwarded socket of
     that exec channel, given to Koda's own `fetch`, `push` and `clone` calls and nothing else (L24b
     §5.2); with it off git runs with no agent and fails fast with `git.ssh_auth_failed` and the
-    guidance "turn on agent forwarding for this host or use an HTTPS remote";
+    guidance "turn on agent forwarding for this host or use an HTTPS remote". The error carries
+    `context: 'onHost'`, which chooses that text;
   - **remote-core host:** no agent (the desktop's socket is never forwarded to a host Core), so SSH
     remotes fail fast with the same code and the "use an HTTPS remote" guidance.
 
