@@ -54,6 +54,7 @@ import type {
   StreamRegistry,
 } from '../ports';
 import type { KodaRouter, ModuleFacades } from '../router';
+import type { HostsOwner } from './m7-hosts';
 
 /** L01 §5.2 step 12: a boot that ran this long without a crash is stable. */
 export const BOOT_STABLE_AFTER_MS = 60_000;
@@ -156,6 +157,8 @@ export interface CoreOverrides {
     testCimdUrl?: string;
   };
   facades?: Partial<ModuleFacades>;
+  /** The owner of hosts (L24b). M10 composes the real one; until then a test brings its own. */
+  hosts?: HostsOwner;
   guards?: Partial<RpcGuards>;
   recovery?: BootRecovery;
   storage?: Partial<

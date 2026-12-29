@@ -1536,6 +1536,10 @@ and the `host.*` events stay with L24b, and M10 repeats the criteria with a real
 
 Every destination is allowed; results are delivered when the runs sync back (§5.13.4).
 
+Two more reasons follow from what other hosts still hold (R4345): `installed_elsewhere` while another
+host has the automation, and `removal_owed` while a removal has not reached the last one, which may
+still fire.
+
 #### 5.13.2 What is installed
 
 L24b §5.33.4 carries the automation as `AutomationSpecV1` with the template run bundle (agent
@@ -1587,6 +1591,9 @@ firedThrough }`. `handled` lists every event the host ran or filtered for this a
   (the entry is consumed, §5.7.3 step 5); a delivery retried by the sender to the desktop URL
   answers 200 duplicate (§4.3 step 7). Deferred home calls never travel in it; they have their own
   replay step (§5.13.5).
+- **Bounds of what comes back** (R4343). The desktop parses it, moves its times to its own clock, and
+  leaves out entries that are older than 30 days or more than 15 minutes ahead. The rows of
+  `event_items` do not travel in either direction (R4342).
 - **Missed runs across the hand-over.** The host applies §5.2 from `resume_after`; occurrences
   held while the install was unconfirmed are the host's to fire or skip, never the desktop's.
 - **Event intakes stay separate** (R82). While installed, the host polls and receives with its own

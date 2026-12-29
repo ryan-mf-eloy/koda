@@ -92,7 +92,9 @@ export function createStates(
     move,
     byToken: (token: string) =>
       db.conn
-        .prepare<[string], SubscriptionRow>('select * from event_subscriptions where token = ?')
+        .prepare<[string], SubscriptionRow>(
+          "select * from event_subscriptions where token = ? and receiver = 'desktop'",
+        )
         .get(token),
     /** Every signed delivery proves the address, whatever the state was. */
     delivered(tx: WriteTx, row: SubscriptionRow): void {

@@ -14,6 +14,7 @@ import { buildRuntimes } from './compose/m6-runtimes';
 import { buildConnections } from './compose/m5-connections';
 import { buildAutomations } from './compose/m7-automations';
 import { buildEvents, buildEventSources, eventServices } from './compose/m7-events';
+import { buildHosts, hostServices } from './compose/m7-hosts';
 import { lateTools } from './compose/m5-dispatch';
 import { accessRows } from './compose/m5-checks';
 import { requiredIntegrations } from './compose/m5-grants';
@@ -664,7 +665,9 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     taint: m3.guardrails.policy.taint,
     directory: providers.directory,
   });
+  const hosts = buildHosts(k, overrides.hosts);
   const automations = buildAutomations(k, {
+    elsewhere: hosts?.elsewhere,
     events: eventParts.names,
     secrets,
     signing,
@@ -678,8 +681,15 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   automationsLate.set(automations);
   registerRoutineTools(k, { tools: m3.tools, automations, tasks });
-  const intake = buildEvents(k, { ...parts, links: taskSync }, eventParts, automations);
+  const intake = buildEvents(
+    k,
+    { ...parts, links: taskSync, receivers: hosts?.receivers },
+    eventParts,
+    automations,
+  );
   eventsLate.set(intake);
+  const { memory } = libraries;
+  hosts?.connect({ automations, intake, tasks, m3, memory, runs: engineRuns.runs });
   const usageUpkeep = buildUsageUpkeep(k, { settings, providers });
   const reports = buildReports(k, {
     storage,
@@ -702,6 +712,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       transfer.start();
       libraries.start();
       engineRuns.runs.scheduler.start();
+      hosts?.start();
       automations.start();
       intake.start();
       taskSync.start();
@@ -721,7 +732,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const fakeHost = __KODA_TEST_HOOKS__ ? (ports.fakeModel ?? providerNet.scripted) : undefined;
   const api = buildApi(k, {
     facades: {
-      automations: f.automations ?? eventServices(automations.service, intake),
+      automations:
+        f.automations ?? hostServices(k, eventServices(automations.service, intake), hosts),
       reports: f.reports ?? { ...reports.services, status: statusParts.services },
       code: f.code ?? code.service,
       runtimes: f.runtimes ?? cli.service,
@@ -825,6 +837,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
         : content.host.call(method, params),
     // L01 §5.5 drain (V): runs in flight are interrupted (row 32) and checkpointed in the budget.
     async drainWork(budgetMs) {
+      hosts?.stop();
       await Promise.all([intake.stop(), taskSync.stop(), automations.close()]);
       await Promise.all([recovery.drain(budgetMs), storage.stop()]);
       await cli.close();
@@ -839,6 +852,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     // the data key from memory and the Secure Form sweep (L03 §4.1). A Core abandoned like a
     // killed process writes nothing more (crash tests).
     closeModules: (mode) => {
+      hosts?.stop();
       void intake.stop();
       void taskSync.stop();
       void automations.close();
@@ -871,6 +885,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       await libraries.recover();
     },
     async abort() {
+      hosts?.stop();
       await Promise.all([intake.stop(), taskSync.stop(), automations.close()]);
       await cli.close();
       await code.close();
