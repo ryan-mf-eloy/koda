@@ -665,6 +665,10 @@ R52 a killed or lost `execute` call ends `cancelled` with result `terminated` an
 (the model is told it may have partly run); only a call whose classes include `send`, `spend`,
 `publish` or `delete` becomes outcome unknown and asks. Triggers: the wrapper and the link — `system`; cancel — the run's principal.
 
+"Re-attached" is for the Core that started the job. The next Core reads neither the output nor the
+end of a shell job of the last one: at its first connection every job that still runs is ended and
+its row becomes `lost` (R4681).
+
 ### 4.3 Host Core install (phase 2; `hosts.core_state`)
 
 | State \ Event    | install      | step ok (last) | step fails                                                                                                                                                                   | version differs on connect                             | update (idle)                                     | major incompatible with active runs | host schema newer than desktop | `hosts.forget` done / `resetNamespace` |
@@ -1098,7 +1102,11 @@ secrets only as a `secretFormId`, which `hosts.create`/`hosts.update` claim with
 ### 5.5 Execution target and `SshWorkspace`
 
 The execution target is L00 §4.8's (`host_id`, NULL = local). The target of a session is fixed at
-creation; a task's or automation's runs inherit it; a worktree lives on its repo's host. The
+creation; a task's or automation's runs inherit it; a worktree lives on its repo's host.
+`conversations.host_id` holds the target: the host of the worktree when there is one, else the one
+that was asked for. Another host than that of the worktree is refused, and an archived host is
+`host.not_found`. A fork, a worker and the conversation of a task or an automation take the target of
+where they come from. An automation whose host changes gets a new conversation (R4682). The
 `Workspace` interface is L08's (§5.7, with the R24 additions); this module provides
 `SshWorkspace` (agentless mode) and the `Workspaces.for(target)` port. In remote-core mode no
 `SshWorkspace` is used: tools run in the host Core on its own `LocalWorkspace`.
@@ -1113,10 +1121,23 @@ script sent on stdin:
 
 1. sets `umask 077` and exports the environment: the L01 §5.11 allow-list, the host's `env`
    entries, and secret values resolved per command — secrets appear only in this stdin stream and
-   the child's environment, never in argv, the SSH `env` request or any file;
+   the child's environment, never in argv, the SSH `env` request or any file. What the caller gives
+   comes last. A variable that tells about this computer, such as `PATH`, `HOME`, `LANG` or
+   `SSH_AUTH_SOCK`, is left out;
 2. `cd -- '<cwd>'` with POSIX single-quote escaping (`q`);
 3. launches the command through the durable wrapper (§5.6) as `exec`'d argv, each argument
    `q`-escaped, so no shell interprets arguments.
+
+**Where an agent works on a host (R4683).** Its folder is
+`<default_dir, else ~/koda>/agents/<name>-<last six characters of the agent id>`, where the name is
+that of its folder here. The temp folder of a run is `/tmp/koda-<run id>` (0700). Both are made
+before the first call of a run on a connection. A temp folder of this user that nobody touched for a
+week goes with the next connection. Folders of this computer (`outputDir`, `extraDirs`) are not in
+the scope of such a run.
+
+**A call needs its host (R4691).** A call waits for the link before it starts anything. When the link
+drops while something is only read, it is asked again over the next link, four times in all. A write
+that had begun fails with `host.offline`, because it may have been done. A command follows §4.2.
 
 POSIX `sh` reads a script from stdin one command at a time, so bytes sent after the script are the
 command's stdin when the command reads stdin directly; the wrapper instead feeds it from
@@ -1132,7 +1153,7 @@ command's stdin when the command reads stdin directly; the wrapper instead feeds
 | `spawn` with `{ streaming: true }`                  | streaming mode (§5.6): exec channel pipes, no files; used for MCP stdio servers                                                                                                                                                                                                                                                                                                                                                                         |
 | `spawn` with PTY options                            | the PTY variant of streaming mode (§5.6): an **exec** channel with `pty-req` (cols, rows, `TERM`, terminal modes `ECHO 0` and `ICANON 0`) and the same fixed string `/bin/sh -s`, never a shell channel; resize by SSH `window-change`; terminals use tmux (§5.7)                                                                                                                                                                                       |
 | `watch`                                             | native when the probe found it: `inotifywait -m -r --format` (Linux, `inotify-tools`) or `fswatch -r` (macOS) run in streaming mode, `mode: 'native'`; otherwise `mode: 'polling'`: a stat walk every max(setting `hosts.watchPollSeconds`, 5 s per 10 000 entries) while a watcher exists, with directory mtimes checked first so unchanged subtrees are skipped; no size limit (a large root only polls more slowly, and the view shows the interval) |
-| `listListeningPorts`                                | `ss -ltnpH` (Linux), `lsof -iTCP -sTCP:LISTEN -nP` (macOS), `sockstat -4 -6 -l` (other POSIX)                                                                                                                                                                                                                                                                                                                                                           |
+| `listListeningPorts`                                | `/proc/net/tcp`, `/proc/net/tcp6` and the open files of the given processes (Linux), `lsof -iTCP -sTCP:LISTEN -nP` (macOS), `sockstat -4 -6 -l` (other POSIX)                                                                                                                                                                                                                                                                                           |
 | `forward`                                           | SSH `direct-tcpip` local forward (§5.9)                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | credential side channel                             | the transport for L20 §5.6's git credential helper: L20 owns the helper, the host rule (the account's **forge** host, `getForgeCredential`) and the call dir; on a host the call dir is `~/.koda/n/<ns>/run/<id>.cred.d/` (0700) and its pipes are bridged over the SSH channel, so the token travels only inside it                                                                                                                                    |
 
@@ -1340,7 +1361,7 @@ signed in comes from L05's `runtimes.list { hostId }` (§5.31). Koda never copie
   (R4687). Forwarding happens
   only on `hosts.forwards.open` ("Open" in the Ports popover): a local listener on `127.0.0.1`,
   preferring the same port number, else a free one. ≤ 32 forwards per host. Forwards close with the
-  link and reopen on reconnect if they were open.
+  link and reopen on reconnect if they were open. Closing one deletes its row.
 - **Forward targets (edge3#26).** `remoteHost` must be `127.0.0.1`, `::1` or `localhost`, and
   `remotePort` a port currently in L20's detected list for that host; that is `remote-allowed`.
   Any other address or port is accepted only from `local-desktop` directly, and from a device it is
@@ -1355,18 +1376,18 @@ signed in comes from L05's `runtimes.list { hostId }` (§5.31). Koda never copie
 
 ### 5.10 Secrets policy
 
-| Secret                               | Agentless                                             | Remote-core (phase 2)                                                                                                                                                                                                                                                                                         |
-| ------------------------------------ | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Provider credentials                 | stay on the desktop (model calls are local)           | the credential of each connection in the run's model chain the bundle may use (primary, fallback hops its `allowCrossing` consent covers, role models; §5.15), sent with `hostlink.runs.credentials`, held in the host Core's memory for the run plus 10 min, zeroed after; never written to disk on the host |
-| Integration tokens                   | stay on the desktop                                   | only for integration tools granted to that run, and only tokens L16 §5.11 allows on hosts; same memory rule; tools whose token stays on the desktop run through `home.mcp.call` (§5.20)                                                                                                                       |
-| Agent CLI API keys                   | per spawn in the stdin script, child env only (§5.31) | an `api-key` credential bound to a CLI runtime travels like a provider credential; vendor subscription logins are the host's own and are never read or sent (ADR 0003, R68)                                                                                                                                   |
-| Vault login entries (L23 §5.9)       | never leave the desktop (fills happen locally)        | one value per approved fill, `kind: 'vault-fill'`, only for entries whose "Allow on hosts" is on; TOTP as the current code, never the seed; held in memory for the redactor until the page navigates or closes (§5.20)                                                                                        |
-| Credentials of installed automations | —                                                     | with "Run on its own" only: pushed into the host vault (§5.33.3), encrypted at rest under a key file readable only by the host user; the user acknowledged this at opt-in                                                                                                                                     |
-| MCP env values                       | per spawn, in the stdin script only (§5.7)            | values of `secret://` env entries of the run's host MCP servers, as credential refs only; the bundle carries the launch config without them (§5.15, L15 §5.15, R50 e)                                                                                                                                         |
-| Git push credentials                 | per-call credential side channel (§5.5, L20 §5.6)     | sent per run when a git push tool is granted; the host Core's helper answers only for the account's forge host (L20 §5.6); same memory rule                                                                                                                                                                   |
-| SSH credentials for this host        | never leave the desktop                               | same                                                                                                                                                                                                                                                                                                          |
-| Agent CLI logins on the host         | the host's own; never touched                         | same                                                                                                                                                                                                                                                                                                          |
-| Env values with `secret://` refs     | resolved per command, in the stdin script only        | resolved per run, sent with the credentials                                                                                                                                                                                                                                                                   |
+| Secret                               | Agentless                                                                                   | Remote-core (phase 2)                                                                                                                                                                                                                                                                                         |
+| ------------------------------------ | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Provider credentials                 | stay on the desktop (model calls are local)                                                 | the credential of each connection in the run's model chain the bundle may use (primary, fallback hops its `allowCrossing` consent covers, role models; §5.15), sent with `hostlink.runs.credentials`, held in the host Core's memory for the run plus 10 min, zeroed after; never written to disk on the host |
+| Integration tokens                   | stay on the desktop                                                                         | only for integration tools granted to that run, and only tokens L16 §5.11 allows on hosts; same memory rule; tools whose token stays on the desktop run through `home.mcp.call` (§5.20)                                                                                                                       |
+| Agent CLI API keys                   | per spawn in the stdin script, child env only (§5.31)                                       | an `api-key` credential bound to a CLI runtime travels like a provider credential; vendor subscription logins are the host's own and are never read or sent (ADR 0003, R68)                                                                                                                                   |
+| Vault login entries (L23 §5.9)       | never leave the desktop (fills happen locally)                                              | one value per approved fill, `kind: 'vault-fill'`, only for entries whose "Allow on hosts" is on; TOTP as the current code, never the seed; held in memory for the redactor until the page navigates or closes (§5.20)                                                                                        |
+| Credentials of installed automations | —                                                                                           | with "Run on its own" only: pushed into the host vault (§5.33.3), encrypted at rest under a key file readable only by the host user; the user acknowledged this at opt-in                                                                                                                                     |
+| MCP env values                       | per spawn, in the stdin script only (§5.7)                                                  | values of `secret://` env entries of the run's host MCP servers, as credential refs only; the bundle carries the launch config without them (§5.15, L15 §5.15, R50 e)                                                                                                                                         |
+| Git push credentials                 | per-call credential side channel (§5.5, L20 §5.6)                                           | sent per run when a git push tool is granted; the host Core's helper answers only for the account's forge host (L20 §5.6); same memory rule                                                                                                                                                                   |
+| SSH credentials for this host        | never leave the desktop                                                                     | same                                                                                                                                                                                                                                                                                                          |
+| Agent CLI logins on the host         | the host's own; never touched                                                               | same                                                                                                                                                                                                                                                                                                          |
+| Env values with `secret://` refs     | resolved per command, in the stdin script only; entered in a Secure Form, field `env_<key>` | resolved per run, sent with the credentials                                                                                                                                                                                                                                                                   |
 
 - **Credentials travel only in `hostlink.runs.credentials`, only in memory (R50 e)**, with one
   exception the user opts into knowingly: "Run on its own" (§5.33.3, R62), whose vault holds the
@@ -1395,6 +1416,9 @@ signed in comes from L05's `runtimes.list { hostId }` (§5.31). Koda never copie
 ### 5.11 Concurrency and backoff
 
 - `concurrency` runs per host (default 2, range 1–16); the next is held `task-limit` (L00 §5.1).
+- A run whose host is not connected is held `offline`, and Koda asks for the host once for each such
+  run. While a run, a terminal or a job of Koda is on a host, a lost link to it comes back on its own
+  (R4690).
 - Reconnect backoff: 1, 2, 4, 8, 16, 30, 60 s, then every 5 min; ±20 % jitter. `power.resumed` and
   `network.changed` reset the schedule and try at once. States with `link_block` never back off
   into a retry.

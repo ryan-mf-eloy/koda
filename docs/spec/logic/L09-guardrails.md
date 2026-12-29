@@ -1163,6 +1163,12 @@ L13, L14) link here. All failures use the `guardrail.*` namespace.
 `write outside write roots` in the base table. Roots are stored as realpaths; on a host they are
 host paths.
 
+A run on an SSH host has the folders of that host only: its output folder, its temp folder and its
+worktree (L24b §5.5). The denylist is made for the home folder of the host, with the entries that a
+person added. Koda resolves these places on the host with each new connection and at most a minute
+before a call. The shell of a host is judged with the last answer: a command whose operands lie
+outside the known folders asks, and so does every recursive delete there (R4684).
+
 For a code session, resolve the worktree and its primary checkout through
 the project service for both the session preview and the run. Check the
 stored canonical paths again before use. A redirect invalidates the scope.

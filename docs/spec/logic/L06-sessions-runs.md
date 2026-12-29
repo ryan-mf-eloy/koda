@@ -1393,6 +1393,8 @@ paths, endTreeSha, force, expectedConflictDigest })`, which sets each affected p
    absence) differs from the `after_sha256` of the **latest** checkpoint in K that has a row for it
    (absent when that value is null) → `rewind.conflict` listing them, unless `force`. Paths in no
    row are never touched. The same path checks as file tools apply (L09 §5.9).
+   A run on an SSH host has preimages too. They are kept here and written back through the workspace
+   of that host, which has to be connected (R4692).
    M3 (S2): K is ordered by the `ord` of each run's input message (times can tie); busy
    (`conversation.busy`) is checked before any file is touched; each path is written through a
    `LocalWorkspace` whose only root is the path's directory (handle re-checks, the machine

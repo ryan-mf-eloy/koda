@@ -971,7 +971,8 @@ The shell, process supervisor, file observer and sandbox probe use the same host
 Integration tests that launch a real child must exercise that host's process rules and check the
 file contents as well as the exit status.
 
-Shell behaviour: POSIX runs `/bin/bash -c` (or `/bin/sh -c` when bash is absent), Windows runs
+Shell behaviour: POSIX runs `/bin/bash -c` (or `/bin/sh -c` when bash is absent; on a host the first
+`bash` of its `PATH`, else `/bin/sh`), Windows runs
 `pwsh -NoProfile -NonInteractive -Command` (or `powershell.exe`). Default is pipes with merged
 stdout/stderr and stdin from `/dev/null` (so prompts fail instead of hanging); `tty: true` uses a
 120×40 PTY. Every process starts in its own process group (Job Object on Windows), inside the

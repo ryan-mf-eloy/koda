@@ -129,6 +129,22 @@ onPosix('a job on a host', () => {
     expect((await driver.inspect([runs]))[0]?.state).toBe('lost');
   });
 
+  it('L24b AC 12: another process with the same id is not the command, and nobody stops it', async () => {
+    const [mine, other] = [id(), id()];
+    const job = await driver.start(mine, sh('sleep 300'), {});
+    const reader = all(job);
+    const { pgid, startTime } = job.identity;
+    const before = startTime - 1;
+    writeFileSync(join(run(), `${other}.pid`), `${pgid} ${before}\n`);
+    const next = await t.open();
+    const states = await next.inspect([mine, other]);
+    expect(states.map(({ state }) => state)).toEqual(['alive', 'lost']);
+    await expect(next.stop({ ...job.identity, startTime: before }, 0)).resolves.toBe(false);
+    expect(alive(pgid)).toBe(true);
+    await expect(next.stop(job.identity, 0)).resolves.toBe(true);
+    await reader;
+  });
+
   it('keeps eight MiB of an output and lets the command end', async () => {
     const job = await driver.start(id(), sh('head -c 9000000 /dev/zero; echo done >&2'), {});
     const [out, err, end] = await Promise.all([buffer(job.stdout), text(job.stderr), job.ended]);
