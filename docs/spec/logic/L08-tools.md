@@ -1221,6 +1221,7 @@ An alternate spelling cannot substitute for the approved canonical target.
 
 L09 evaluates every listed class for the agent, with live forge grants and scopes (R3035). Panel actions remain separate (L20).
 Serial forge writes bind the reviewed object. Returned provider text taints the session. Cards reference only the producing session's project (R3036).
+List tools return the latest entries, about 100, and `more: true` when older ones were not read (R4071).
 
 Every ref, branch, revision, path, remote name and URL a git or forge tool receives from the model
 is validated with L20 §5.1's argument and URL rules (end-of-options placement, leading `-`,

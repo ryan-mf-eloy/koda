@@ -80,7 +80,7 @@ export async function pullAction(
 ): Promise<ForgeToolResult> {
   switch (a.kind) {
     case 'pr_list':
-      return { output: { items: await pulls(c, a.state) } };
+      return { output: await pulls(c, a.state) };
     case 'pr_get':
       return { output: await detail(c, a.number) };
     case 'pr_diff': {

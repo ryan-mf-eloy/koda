@@ -40,7 +40,9 @@ it('L20 AC 11: loopback peer sees conditional GET on a bound path through the gu
     const a = await f.service.listPulls(f.list, caller);
     expect(await f.service.listPulls(f.list, caller)).toEqual(a);
     expect(validated).toBe(true);
-    expect(paths).toEqual(Array(2).fill('/repos/org/project/pulls?state=all&per_page=100'));
+    expect(paths).toEqual(
+      Array(2).fill('/repos/org/project/pulls?state=open&sort=updated&direction=desc&per_page=100'),
+    );
   } finally {
     transport.close();
     server.closeAllConnections();

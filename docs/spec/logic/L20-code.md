@@ -1297,6 +1297,18 @@ documents use `pull`, topic `pulls`, key `<repoId>#<number>` and the repo as par
 | `git fetch`                                                 | —                     | setting `git.autoFetch` (L26)                          |
 | Resources an enabled L18 trigger needs (incl. releases)     | —                     | 60 s (L18 §5.7 owns the interval rules)                |
 
+- **List windows (R4071).** A list of pulls, issues or pipelines never needs the whole history. Ask
+  the provider for the wanted state, with the latest update first (pipelines: newest first), and read
+  pages of 100 only until the requested page is full. `nextCursor` is set while the provider has
+  more. One request reads at most 30 pages. A cursor is bound to the entries already delivered, so a
+  change among them ends the listing and later growth does not.
+- A poll reads one page of latest changes. When the provider has more, it also reads up to 300 open
+  entries, because an old one can still be open. Record what the cache does not hold. While a project
+  is visible, the cache answers a list only when it holds every entry of it. Otherwise read the
+  provider.
+- Files, jobs, comments and checks of one object are useful only when complete. More than 3,000 fail.
+- GitLab lists pipelines without commit messages. Read each commit once, at most 20 for one list, and
+  leave the rest blank until the next refresh.
 - Every GET sends `If-None-Match`/`If-Modified-Since` from `forge_objects`; 304 keeps the cached
   payload (GitHub does not count 304s against the rate limit).
 - Read `x-ratelimit-remaining`/`x-ratelimit-reset` (GitHub) and `RateLimit-Remaining`/

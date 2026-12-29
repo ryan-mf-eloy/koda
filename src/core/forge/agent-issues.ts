@@ -44,10 +44,11 @@ async function closeIssue(c: Client, n: number) {
 export async function issueAction(c: Client, a: ForgeAction): Promise<ForgeToolResult> {
   switch (a.kind) {
     case 'issue_list': {
-      const items = (await issues(c, a.state)).filter((i) =>
+      const { items: list, more } = await issues(c, a.state, 100, a.labels);
+      const items = list.filter((i) =>
         a.labels.every((name) => i.labels.some((label) => label.name === name)),
       );
-      return { output: { items }, blocks: items.slice(0, 10).map(card) };
+      return { output: { items, more }, blocks: items.slice(0, 10).map(card) };
     }
     case 'issue_get': {
       const { item } = await issue(c, a.number);

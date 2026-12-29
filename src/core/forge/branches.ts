@@ -2,7 +2,7 @@ import type { KodaInputs } from '@koda/contracts/rpc';
 import { validateRef } from '../code';
 import type { Client } from './client';
 import { fail, id, oid, row, text, type Row } from './protocol';
-import { branches, project, rawPull, sameRepository, state } from './pulls';
+import { branches, project, rawPull, sameRepository, stateOf } from './pulls';
 
 type DeleteBranch = KodaInputs['code']['deleteMergedBranch'];
 
@@ -45,7 +45,7 @@ async function branchRef(c: Client, branch: string, sha: string) {
   return path;
 }
 export async function removeMerged(c: Client, v: Row, branch: string, sha: string) {
-  if (state(v) !== 'merged') fail('forge.not_mergeable');
+  if (stateOf(v) !== 'merged') fail('forge.not_mergeable');
   const source = branches(c, v);
   if (source.headSha !== sha || source.sourceBranch !== branch) fail('forge.head_changed');
   if (!removable(c, await project(c), v)) fail('forge.action_unsupported');

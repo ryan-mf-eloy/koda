@@ -75,8 +75,8 @@ async function retryGitLab(c: Client, p: PipelineView, failedOnly: boolean) {
 export async function ciAction(c: Client, a: ForgeAction): Promise<ForgeToolResult> {
   switch (a.kind) {
     case 'ci_list': {
-      const items = await pipelines(c, a.ref);
-      return { output: { items }, blocks: items.slice(0, 10).map(card) };
+      const { items, more } = await pipelines(c, a.ref);
+      return { output: { items, more }, blocks: items.slice(0, 10).map(card) };
     }
     case 'ci_logs':
       return logs(c, a);
