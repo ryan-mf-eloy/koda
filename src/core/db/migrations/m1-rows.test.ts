@@ -162,12 +162,15 @@ const ROWS: Record<string, string> = {
   integration_postgres: `insert into integration_postgres(account_id,secret_ref,host,port,tls) values ('acc_1','secret://sec_1','db.test',5432,'verify-full')`,
   mcp_oauth_grants: `insert into mcp_oauth_grants(id,server_id,client_id,resource,issuer,access_token_ref,token_type,status,updated_at) values ('ogr_1','mcp_1','oac_1','https://a.test','https://as.test','secret://sec_01J0000000000000000000000A','Bearer','valid',0)`,
   ...M7_ROWS,
+  // M9 (L23 §2.1, §2.2).
+  browser_profiles: `insert into browser_profiles (id, kind, agent_id, created_at) values ('bpr_1', 'agent', 'agt_1', 0)`,
+  computer_sessions: `insert into computer_sessions (id, kind, run_id, session_id, agent_id, profile_id, driver, started_at) values ('cus_1', 'browser', 'run_1', 'ses_1', 'agt_1', 'bpr_1', 'playwright', 0)`,
 };
 
 let t: MigratedTestDb | undefined;
 afterEach(() => t?.close());
 
-describe('M1 through M8 schema with foreign_keys = ON (R98)', () => {
+describe('M1 through M9 schema with foreign_keys = ON (R98)', () => {
   it('takes a minimal row in every table', () => {
     t = migratedTestDb();
     const conn = t.db.conn;

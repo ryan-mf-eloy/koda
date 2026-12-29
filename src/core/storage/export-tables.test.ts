@@ -43,6 +43,8 @@ const SINCE_M7: Record<string, 'kept' | 'emptied'> = {
   usage_alert_rules: 'kept',
   usage_alert_state: 'kept',
   usage_projection_state: 'kept',
+  browser_profiles: 'kept',
+  computer_sessions: 'kept',
 };
 
 it('L02 §5.10: every table since M7 says whether an export keeps or empties it', () => {

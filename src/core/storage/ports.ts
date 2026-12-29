@@ -127,6 +127,7 @@ export const BLOB_OWNER_KINDS = [
   'avatar',
   'terminal_scrollback',
   'automation_payload',
+  'computer_frame',
   'export',
 ] as const;
 export type BlobOwnerKind = (typeof BLOB_OWNER_KINDS)[number];
