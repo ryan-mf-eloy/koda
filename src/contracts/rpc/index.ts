@@ -28,14 +28,23 @@ import { testHooksContract } from './test-hooks';
 import { toolsContract } from './tools';
 import { providersContract } from './providers';
 import * as feed from './feed';
-import { searchContract } from './search';
+import { conversationSearch, searchContract } from './search';
 import { settingsContract } from './settings';
 import { storageContract } from './storage';
 import * as system from './system';
 import { vaultContract } from './vault';
+import { automationsContract } from './automations';
+import { channelsContract, workersContract } from './channels';
+import { bridgeContract } from './chat-bridge';
+import { eventSubscriptionsContract } from './event-subscriptions';
+import { notificationsContract } from './notifications';
+import { routinesContract } from './routines';
+import { taskSourcesContract } from './task-sources';
+import { tasksContract } from './tasks';
+import { workflowContract } from './workflow';
 
 /**
- * The Koda RPC contract (L00 §4.3, L01 §3.3): every M1 through M4 procedure at its final path. Contract-first:
+ * The Koda RPC contract (L00 §4.3, L01 §3.3): every M1 through M7 procedure at its final path. Contract-first:
  * the Core implements it (`core/api/router.ts`), clients get their types from it. Renderer code
  * imports **types only** from this folder, so Zod never reaches the renderer bundle.
  *
@@ -65,6 +74,7 @@ export const applicationContract = {
   profile: { ...settingsContract.profile, setAvatar },
   app: { ...settingsContract.app, ...storageContract.app, pickGrants },
   ...searchContract,
+  search: { ...searchContract.search, ...conversationSearch },
   storage: storageContract.storage,
   jobs: storageContract.jobs,
   providers: providersContract,
@@ -90,6 +100,17 @@ export const applicationContract = {
   uploads: uploadsContract,
   blobs: blobsContract,
   voice: voiceContract,
+  // M7 (L17, L18, L19, L25)
+  tasks: tasksContract,
+  taskSources: taskSourcesContract,
+  workflow: workflowContract,
+  automations: automationsContract,
+  routines: routinesContract,
+  eventSubscriptions: eventSubscriptionsContract,
+  bridge: bridgeContract,
+  channels: channelsContract,
+  workers: workersContract,
+  notifications: notificationsContract,
 };
 
 export function contractWithTestHooks() {

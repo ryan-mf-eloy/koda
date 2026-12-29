@@ -154,6 +154,30 @@ describe('scopeFor and accessFor on parsed input (L01 §3.2, L26 §5.1)', () => 
     ).toBe('core.no_host');
   });
 
+  it('keeps a precheck on this computer, even in a patch with harmless fields (L18 §3.2)', async () => {
+    const id = 'aut_01JF0000000000000000000000';
+    const harmless = { id, patch: { name: 'New name', description: 'Same' } };
+    const mixed = { id, patch: { ...harmless.patch, precheck: null } };
+    const device = client(DEVICE, ['read', 'chat', 'manage']);
+    // The stub answers `rpc.not_found`: the guards let the call in.
+    expect(await code(device.automations.update(harmless))).toBe('rpc.not_found');
+    for (const call of [
+      device.automations.update(mixed),
+      device.routines.update({ ...mixed, id: 'rtn_01JF0000000000000000000000' }),
+      // No stored row says why it is off, so turning it on stays here.
+      device.automations.setEnabled({ id, enabled: true }),
+    ])
+      expect(await outcome(call)).toMatchObject({
+        code: 'rpc.forbidden',
+        messageRef: { params: { reason: 'local_only' } },
+      });
+    expect(await code(device.automations.setEnabled({ id, enabled: false }))).toBe('rpc.not_found');
+    t?.close();
+    const desktop = client('local-desktop');
+    expect(await code(desktop.automations.update(mixed))).toBe('rpc.not_found');
+    expect(await code(desktop.automations.setEnabled({ id, enabled: true }))).toBe('rpc.not_found');
+  });
+
   it("passes the owner's stored row to accessFor and fails closed without one", async () => {
     const loads: string[] = [];
     const device = client(DEVICE, ['read', 'manage'], {

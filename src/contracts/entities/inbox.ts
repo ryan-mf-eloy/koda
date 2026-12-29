@@ -159,3 +159,18 @@ export const NeedsYouCountSchema = z.object({
 export type NeedsYouReason = z.infer<typeof NeedsYouReasonSchema>;
 export type NeedsYouItem = z.infer<typeof NeedsYouItemSchema>;
 export type NeedsYouCount = z.infer<typeof NeedsYouCountSchema>;
+
+/** The notification switches of the settings (`notifications.*`, L25 §5.8). */
+export const NotificationKindSchema = z.enum(['needsYou', 'finished', 'failed', 'mentions']);
+
+/** What a window shows and when it was last used (L25 §5.10). Main and dev attach send it. */
+export const PresenceSchema = z.strictObject({
+  windowId: z.string().min(1).max(64),
+  focused: z.boolean(),
+  /** The route on screen, null while the window is hidden. */
+  visibleRoute: z.string().max(512).nullable(),
+  lastInputAt: z.iso.datetime(),
+});
+
+export type NotificationKind = z.infer<typeof NotificationKindSchema>;
+export type Presence = z.infer<typeof PresenceSchema>;

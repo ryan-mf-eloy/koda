@@ -1,6 +1,14 @@
 import type { CodeService } from '../code';
 import type { RuntimesService, SubscriptionService } from '../runtimes';
 import { codeRoutes, runtimesRoutes, subscriptionRoutes } from './routes/code';
+import type {
+  AutomationServices,
+  TeamServices,
+  WorkServices,
+} from '@koda/contracts/rpc/connection-service';
+import { automationsRoutes } from './routes/automations';
+import { teamRoutes } from './routes/team';
+import { workRoutes } from './routes/work';
 import type { McpService } from '../mcp';
 import type { IntegrationsService } from '../integrations';
 import { mcpRoutes } from './routes/mcp';
@@ -80,6 +88,10 @@ export interface ModuleFacades {
   /** M3 closing (L03 §3): `media.*`. */
   links?: LinksFacade | undefined;
   media?: MediaFacade | undefined;
+  /** M7 (L17, L18, L19 with L25): optional per namespace and per method until each package lands. */
+  work?: WorkServices | undefined;
+  automations?: AutomationServices | undefined;
+  team?: TeamServices | undefined;
 }
 
 /** What the router needs from the composed Core: one facade per routes file. */
@@ -104,6 +116,7 @@ export function createRouter(deps: RouterDeps) {
   const settings = settingsRoutes(os, deps.settings);
   const conversations = conversationsRoutes(os, deps.conversations);
   const search = searchRoutes(os, deps.search);
+  const team = teamRoutes(os, deps.team);
   const providers = {
     ...subscriptionRoutes(os, deps.subscription),
     ...catalogueRoutes(os, deps.catalogue),
@@ -125,6 +138,10 @@ export function createRouter(deps: RouterDeps) {
     profile: { ...settings.profile, ...account.profile },
     app: { ...settings.app, ...storage.app, ...account.app },
     ...search,
+    ...team,
+    search: { ...search.search, ...team.search },
+    ...workRoutes(os, deps.work),
+    ...automationsRoutes(os, deps.automations),
     storage: storage.storage,
     jobs: storage.jobs,
     providers,

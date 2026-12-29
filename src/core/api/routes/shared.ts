@@ -5,6 +5,7 @@ import {
   procedureMeta,
   type ProcedurePath,
 } from '@koda/contracts/rpc';
+import type { ConnectionCaller } from '@koda/contracts/rpc/connection-service';
 import { KodaError } from '../../kernel';
 import type { RpcContext } from '../context';
 
@@ -38,6 +39,21 @@ export function notImplemented(path: ProcedurePath): () => never {
   };
   STUBS.add(handler);
   return handler;
+}
+
+interface Invocation<I> {
+  input: I;
+  context: RpcContext;
+  signal?: AbortSignal | undefined;
+}
+/** A handler that calls one method of a module's service, or the stub while there is none. */
+export function call<I, O>(
+  path: ProcedurePath,
+  method: ((input: I, caller: ConnectionCaller) => MaybePromise<O>) | undefined,
+) {
+  if (!method) return notImplemented(path);
+  return ({ input, context, signal }: Invocation<I>) =>
+    method(input, { ...context, signal: context.stream?.signal ?? signal });
 }
 
 /**

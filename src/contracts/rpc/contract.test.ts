@@ -54,7 +54,7 @@ describe('contract', () => {
     }
   });
 
-  it('has the M1 through M6 procedure count per namespace', () => {
+  it('has the M1 through M7 procedure count per namespace', () => {
     expect(countBy(paths)).toEqual({
       system: 11,
       feed: 1,
@@ -69,7 +69,7 @@ describe('contract', () => {
       settings: 8,
       profile: 4,
       app: 5,
-      search: 2,
+      search: 4,
       inbox: 7,
       storage: 15,
       jobs: 1,
@@ -106,8 +106,22 @@ describe('contract', () => {
       context: 5,
       mcp: 35,
       integrations: 20,
+      // M7 (contract 0.8): 94 new, with the two of `search`
+      tasks: 29,
+      taskSources: 7,
+      workflow: 9,
+      automations: 22,
+      routines: 4,
+      eventSubscriptions: 5,
+      bridge: 4,
+      channels: 5,
+      workers: 5,
+      notifications: 2,
     });
-    expect(paths).toHaveLength(449);
+    expect(paths).toHaveLength(543);
+    // The three test hooks are not in the production contract.
+    expect(paths.filter((path) => !path.startsWith('test.'))).toHaveLength(540);
+    expect(Object.values(all).filter((entry) => entry.since === '0.8')).toHaveLength(94);
     expect(Object.values(all).filter((entry) => entry.since === '0.7')).toHaveLength(88);
     expect(Object.values(all).filter((entry) => entry.since === '0.6')).toHaveLength(55);
     expect(Object.values(all).filter((entry) => entry.since === '0.5')).toHaveLength(90);

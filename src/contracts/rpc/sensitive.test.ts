@@ -67,6 +67,19 @@ const L03_SENSITIVE = [
   'runtimes.addAcpAgent',
   'runtimes.trustAcpAgent',
   'runtimes.signIn',
+  // M7: webhook addresses and secrets, run payloads, pairing codes, words of messages
+  'automations.get',
+  'automations.runNow',
+  'automations.revealWebhookSecret',
+  'automations.rotateWebhookSecret',
+  'automations.setWebhookSecret',
+  'eventSubscriptions.list',
+  'eventSubscriptions.register',
+  'eventSubscriptions.setSecret',
+  'eventSubscriptions.verify',
+  'bridge.startPairing',
+  'workers.continue',
+  'search.inConversation',
 ];
 
 function procedures(router: object, prefix = ''): [string, AnyContractProcedure][] {
