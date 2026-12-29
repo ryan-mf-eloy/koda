@@ -111,7 +111,7 @@ export function createHostGround(deps: HostGroundDeps) {
      */
     async ready(
       hostId: string,
-      run: { outputDir: string | null; tempDir: string },
+      run: { outputDir: string | null; tempDir: string | null },
       driver: HostDriver,
       signal: AbortSignal,
     ): Promise<void> {
@@ -124,11 +124,11 @@ export function createHostGround(deps: HostGroundDeps) {
       const { outputDir, tempDir } = run;
       const text = `umask 077
 ${outputDir === null ? '' : `mkdir -p -- ${quoted(outputDir)} || exit 1`}
-t=${quoted(tempDir)}
+${tempDir === null ? 'exit 0' : `t=${quoted(tempDir)}`}
 mkdir -- "$t" 2> /dev/null || { [ -d "$t" ] && [ ! -h "$t" ] && chmod 700 -- "$t"; } || exit 1
 `;
       const { code } = await driver.script(text, { timeoutMs: SCRIPT_MS, signal });
-      if (code !== 0) throw new KodaError('host.path_denied', { detail: outputDir ?? tempDir });
+      if (code !== 0) throw new KodaError('host.path_denied', { detail: wanted[0] ?? '' });
       const leads = links.get(hostId) ?? new Map<string, string>();
       links.set(hostId, leads);
       const places = [TEMP, ...(outputDir === null ? [] : [outputDir])];

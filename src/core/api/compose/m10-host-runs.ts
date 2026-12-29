@@ -1,5 +1,6 @@
 import { dirname, posix } from 'node:path';
 import { workspaceRewindFiles, type EngineRuns, type RewindFiles } from '../../engine';
+import type { HostDriver } from '../../hosts';
 import { KodaError } from '../../kernel';
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
@@ -89,6 +90,31 @@ export function buildHostRuns(k: Kernel, deps: HostRunsDeps) {
     else await hosts.probe(hostId);
   }
 
+  /** The driver of a host for work without a run, however long it takes until the host is there. */
+  async function up(hostId: string, signal: AbortSignal): Promise<HostDriver> {
+    const hold = links.hold(hostId);
+    try {
+      return await untilUp(hostId, signal);
+    } finally {
+      hold.release();
+    }
+  }
+  async function untilUp(hostId: string, signal: AbortSignal): Promise<HostDriver> {
+    for (let silent = 0; ;) {
+      if (!servesWork(rows.find(hostId))) throw new KodaError('host.not_found');
+      const there = await meet(hostId).then(
+        () => ready(hostId),
+        () => false,
+      );
+      if (signal.aborted) throw new KodaError('rpc.cancelled');
+      if (there) return drivers.of(hostId).driver(signal);
+      // It is connected and does not say where its folders are.
+      if (links.status(hostId).state === 'online' && (silent += 1) > 1)
+        throw new KodaError('host.offline');
+      await drivers.of(hostId).whenUp(signal);
+    }
+  }
+
   function ask(runId: string, hostId: string): void {
     if (asked.has(runId) || !servesWork(rows.find(hostId))) return;
     asked.add(runId);
@@ -160,6 +186,7 @@ export function buildHostRuns(k: Kernel, deps: HostRunsDeps) {
     ground,
     workspaceOf,
     reach,
+    up,
     holdRun,
     rewindFiles,
     /** Connects a host, and learns what it has when nobody looked yet. */

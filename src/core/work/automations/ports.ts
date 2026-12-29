@@ -169,6 +169,8 @@ export type PrecheckResult =
 
 export type RunPrecheck = (input: {
   agentId: string;
+  /** The computer that the automation works on. Null for this one. */
+  hostId: string | null;
   argv: readonly [string, ...string[]];
   cwd: string | null;
   signal: AbortSignal;

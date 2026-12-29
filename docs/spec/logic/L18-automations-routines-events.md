@@ -790,6 +790,13 @@ unchanged and the next occurrence processes the same change again. Success reset
 stalled run ends, a held run cannot keep an `overlap: skip` automation skipping forever, and neither can one that
 recovery leaves `interrupted`.
 
+**On a host** (R4689). An automation with `host_id` checks where it works: the command runs on that
+host in the agent's folder there (L24b §5.5), under the policy of commands on that host, and
+`precheck_cwd` is a path in that folder. The precheck waits for the host as the run would, and the
+60 s begin when the command does. Its command is Koda's own work for the owner, so its `host.exec`
+row has the principal `system`. `hostId: 'hst_local'` in a draft means this computer and is stored
+as null.
+
 ### 4.3 Webhook delivery
 
 A request with an `Origin` header or an `Upgrade` is answered 404 before step 1 and does not count

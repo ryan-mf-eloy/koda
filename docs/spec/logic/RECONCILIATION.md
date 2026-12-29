@@ -2935,6 +2935,7 @@ separately in the M3 exit gate.
 | R4686 | A quit waits for background jobs, then closes the links to hosts | Every job is ended at the start of the drain and gets up to 2 s inside its margin. Its end is recorded, and a job on a host ends over the link that is still up (L08 §5.6).                                                                                                  |
 | R4687 | The ports of a host are those of Koda's own terminals and jobs   | L24b said "remote listening ports". The list is what a paired device may open without an approval (L24b §5.9), so it holds no SSH server and no database that was there before. A forward adds its `localUrl`, and `status.openPort` takes a `hostId` (L20 §5.14, L22 §5.4). |
 | R4688 | An open tab wants its host back after a new start                | The tab holds the link, and the new Core asks for the host once. Without an answer the tab stays `lost` (L20 §5.13.3).                                                                                                                                                       |
+| R4689 | The check of an automation on a host runs there                  | The specs named no computer for `precheck`, and here it would look at folders that the run never sees. It runs in the agent's folder on the host, waits for the host, and its `host.exec` row says `system` (L18 §4.2).                                                      |
 
 ## How to apply
 

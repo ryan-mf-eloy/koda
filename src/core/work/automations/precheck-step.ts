@@ -25,6 +25,7 @@ export function createPrechecks(ctx: AutomationsCtx, wanted: (run: RunRow) => bo
       const result = await ctx
         .precheck({
           agentId: automation.agent_id,
+          hostId: automation.host_id,
           argv,
           cwd: automation.precheck_cwd,
           signal: controller.signal,

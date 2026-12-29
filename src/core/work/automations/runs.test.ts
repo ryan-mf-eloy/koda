@@ -391,4 +391,9 @@ it('keeps one conversation for each host that it works on', async () => {
   await due(h);
   expect(place()).toMatchObject({ host: hostId });
   expect(place()).not.toMatchObject({ id: (here as { id: string }).id });
+  await h.end();
+
+  await h.service.update({ id, patch: { hostId: 'hst_local' } } as never, OWNER);
+  await due(h);
+  expect(place()).toMatchObject({ host: null });
 });

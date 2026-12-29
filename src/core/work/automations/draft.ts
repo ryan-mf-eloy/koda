@@ -163,7 +163,9 @@ export function columnsOf(
     ...(edit.prompt === undefined ? {} : { prompt: edit.prompt }),
     ...(edit.trigger === undefined ? {} : triggerColumns(ctx, edit.trigger, stored)),
     ...(edit.maxRunsPerHour === undefined ? {} : { max_runs_per_hour: edit.maxRunsPerHour }),
-    ...(edit.hostId === undefined ? {} : { host_id: edit.hostId }),
+    ...(edit.hostId === undefined
+      ? {}
+      : { host_id: edit.hostId === 'hst_local' ? null : edit.hostId }),
     ...(edit.precheck === undefined ? {} : precheckColumns(edit.precheck)),
     ...(owner === 'workspace' ? workspaceColumns(ctx, edit) : {}),
   };

@@ -95,6 +95,7 @@ import { buildReports } from './compose/m8-reports';
 import { createFocusedCode } from './compose/m8-focus';
 import { buildStatusParts } from './compose/m8-status';
 import { buildBrowser } from './compose/m9-browser';
+import { checkRooms } from './compose/m10-host-check';
 import { buildHostRuns, type HostRunsService } from './compose/m10-host-runs';
 import { hostTerminals } from './compose/m10-terminals';
 import { buildHostLinks } from './compose/m10-hosts';
@@ -737,6 +738,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     signing,
     storage,
     m3,
+    roomOnHost: checkRooms(hostRunsLate.get),
     providers,
     inbox,
     conversations: engine.service,

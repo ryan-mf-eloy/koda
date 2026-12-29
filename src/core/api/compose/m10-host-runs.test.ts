@@ -1,124 +1,21 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  symlinkSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
-import { tableForm } from '../../../../test/fixtures/agent-validation-table';
 import { gone } from '../../../../test/fixtures/processes';
-import { desktopFixture, POLL, turn } from './m4-fixture';
-import { hostsOf } from './m10-hosts-fixture';
+import { POLL, turn } from './m4-fixture';
+import { call, done, shell, withHostAgent } from './m10-host-agent-fixture';
 import { statusWindow } from './m8-status-fixture';
 
 /** Runs of an agent on an SSH host in the composed Core (L24b §5.7). */
 
-const desktop = desktopFixture(() => startFakeProviderServer([...defaultRoutes]));
-const call = (name: string, args: object) => ({ toolCall: { name, args } });
-const shell = (command: string) => turn([call('shell', { command })]);
-const done = turn([{ text: 'Done.' }]);
-
-async function open() {
-  const t = await desktop();
-  const hosts = hostsOf(t);
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'koda-host-')));
-  const fake = await hosts.server({ home });
-  const id = await hosts.add('studio', fake);
-  onTestFinished(() => {
-    for (const run of t.db.prepare('select id from runs').pluck().all() as string[])
-      rmSync(join(tmpdir(), `koda-${run}`), { recursive: true, force: true });
-    rmSync(home, { recursive: true, force: true });
-  });
-  await hosts.trust(id, fake);
-  await t.client.guardrails.setAllowUnsandboxed({ hostId: id, value: true, acknowledge: true });
-  const form = tableForm(t.model.providerId, {
-    name: 'Rune',
-    modelId: t.model.modelId,
-    permissions: {
-      mode: 'full-access',
-      canSendMessages: false,
-      canSpendMoney: false,
-      canDeleteFiles: true,
-      canPublish: false,
-      audience: 'only-me',
-    },
-  });
-  const { value: agent } = await t.client.agents.create({ form });
-  const folder = join(home, 'koda', 'agents', `rune-${agent.id.slice(-6).toLowerCase()}`);
-  const session = async () =>
-    (
-      await t.client.conversations.create({
-        kind: 'session',
-        title: 'Work there',
-        agentIds: [agent.id],
-        hostId: id,
-      })
-    ).value.id;
-  const send = async (conversationId: `cnv_${string}`, text: string) =>
-    (await t.client.sessions.send({ conversationId, text, uploadIds: [], delivery: 'queue' }))
-      .value;
-  const run = (runId: string) =>
-    t.db.prepare('select status, hold_reason from runs where id = ?').get(runId);
-  /** The clock of the desktop goes on while the test waits. */
-  const becomes = (runId: string, wanted: object) =>
-    expect
-      .poll(() => {
-        t.clock.advance(0);
-        return run(runId);
-      }, POLL)
-      .toMatchObject(wanted);
-  /** A link that was lost is tried again after a while. */
-  const reconnects = (runId: string) =>
-    expect
-      .poll(async () => {
-        if ((await hosts.state(id)) === 'backoff') t.clock.advance(5_000);
-        t.clock.advance(0);
-        return run(runId);
-      }, POLL)
-      .toMatchObject({ status: 'completed' });
-  const calls = (runId: string) =>
-    t.db
-      .prepare(
-        `select tool_name, status, error_code from tool_calls where run_id = ? order by rowid`,
-      )
-      .all(runId);
-  const results = () => t.calls().then((made) => JSON.stringify(made).replaceAll('\\n', '\n'));
-  const audit = () =>
-    (
-      t.db
-        .prepare("select principal, payload from events where name = 'host.exec' order by rowid")
-        .all() as { principal: string; payload: string }[]
-    ).map(({ principal, payload }) => ({ principal, ...(JSON.parse(payload) as object) }));
-  return {
-    t,
-    folder,
-    reconnects,
-    hosts,
-    home,
-    fake,
-    id,
-    agent,
-    session,
-    send,
-    run,
-    becomes,
-    calls,
-    results,
-    audit,
-  };
-}
+const agentWithHost = withHostAgent(() => startFakeProviderServer([...defaultRoutes]));
 
 describe.skipIf(process.platform === 'win32')('a run on an SSH host', () => {
   it('L24b AC 15: works in its folder of the host, and only its commands are in the log', async () => {
-    const { t, folder, id, agent, session, send, calls, results, audit } = await open();
+    const { t, folder, id, agent, session, send, calls, results, audit } = await agentWithHost();
     await t.load([
       turn([call('write_file', { path: 'note.md', content: 'from the host' })]),
       shell('pwd; cat note.md; echo "[$SSH_AUTH_SOCK]"; echo $TMPDIR'),
@@ -142,7 +39,7 @@ describe.skipIf(process.platform === 'win32')('a run on an SSH host', () => {
   });
 
   it('L24b AC 10: waits offline while the link is gone and goes on when it is back', async () => {
-    const { t, fake, session, send, becomes, calls, reconnects } = await open();
+    const { t, fake, session, send, becomes, calls, reconnects } = await agentWithHost();
     const later = { ...call('shell', { command: 'touch two' }), delayMs: 5_000 };
     await t.load([turn([call('list_dir', { path: '.' })]), turn([later]), done]);
     const { runId } = await send(await session(), 'Look around, then touch');
@@ -162,7 +59,7 @@ describe.skipIf(process.platform === 'win32')('a run on an SSH host', () => {
   });
 
   it('L24b AC 11: collects a command that ended while the link was gone', async () => {
-    const { t, fake, folder, session, send, becomes, calls, reconnects } = await open();
+    const { t, fake, folder, session, send, becomes, calls, reconnects } = await agentWithHost();
     await t.load([shell('touch begun; sleep 1; touch y'), done]);
     const { runId } = await send(await session(), 'Touch y');
     await expect
@@ -181,7 +78,8 @@ describe.skipIf(process.platform === 'win32')('a run on an SSH host', () => {
   });
 
   it('L24b AC 11: ends a command that still goes on, before the call is settled', async () => {
-    const { t, fake, folder, session, send, becomes, calls, reconnects, results } = await open();
+    const { t, fake, folder, session, send, becomes, calls, reconnects, results } =
+      await agentWithHost();
     await t.load([shell('echo $$ > begun; echo so far; sleep 30; touch x'), done]);
     const { runId } = await send(await session(), 'Touch x');
     const pid = () =>
@@ -205,7 +103,7 @@ describe.skipIf(process.platform === 'win32')('a run on an SSH host', () => {
   });
 
   it('L24b AC 16: a second run waits while the host has its one run', async () => {
-    const { t, folder, id, session, send, becomes, run } = await open();
+    const { t, folder, id, session, send, becomes, run } = await agentWithHost();
     await t.client.hosts.update({ id, patch: { concurrency: 1 } });
     const gate = join(folder, 'gate');
     mkdirSync(folder, { recursive: true });
@@ -222,7 +120,7 @@ describe.skipIf(process.platform === 'win32')('a run on an SSH host', () => {
   });
 
   it('L24b AC 8, 9: a command gets the secrets of the host, and nothing else tells them', async () => {
-    const { t, home, id, session, send, calls, results, audit } = await open();
+    const { t, home, id, session, send, calls, results, audit } = await agentWithHost();
     const canary = 'canary-7f3a9c51d2';
     const {
       value: { requestId },
@@ -265,7 +163,7 @@ describe.skipIf(process.platform === 'win32')('a run on an SSH host', () => {
   });
 
   it('L09 §5.9: a denied folder of a host that leads elsewhere is denied there too', async () => {
-    const { t, home, session, send, calls } = await open();
+    const { t, home, session, send, calls } = await agentWithHost();
     mkdirSync(join(home, 'keys'));
     await writeFile(join(home, 'keys', 'config'), 'Host secret');
     symlinkSync(join(home, 'keys'), join(home, '.ssh'));
@@ -288,7 +186,7 @@ describe.skipIf(process.platform === 'win32')('a run on an SSH host', () => {
   });
 
   it('L09 §5.15: a file that a tainted run wrote on a host is marked there, also after a move', async () => {
-    const { t, folder, id, session, send, calls } = await open();
+    const { t, folder, id, session, send, calls } = await agentWithHost();
     const marks = () =>
       t.db.prepare('select host_id, path from tainted_files order by path').all() as object[];
     const taintOf = (runId: string) =>
@@ -319,7 +217,7 @@ describe.skipIf(process.platform === 'win32')('a run on an SSH host', () => {
   });
 
   it('L07 §5.1: the agent is told about the host and not about this computer', async () => {
-    const { t, folder, session, send } = await open();
+    const { t, folder, session, send } = await agentWithHost();
     await t.load([done]);
     const { runId } = await send(await session(), 'Where are you?');
     await t.waitForRun(runId);
@@ -338,7 +236,7 @@ describe.skipIf(process.platform === 'win32')('a run on an SSH host', () => {
   });
 
   it('L24b §5.9: the server that an agent leaves running there is in the list of ports', async () => {
-    const { t, folder, id, session, send, calls } = await open();
+    const { t, folder, id, session, send, calls } = await agentWithHost();
     const bar = await statusWindow(t);
     mkdirSync(folder, { recursive: true });
     await writeFile(
@@ -373,7 +271,7 @@ server.listen(0, '127.0.0.1', () => {
   });
 
   it('L06 §5.13: a rewind puts the files of the host back as they were', async () => {
-    const { t, folder, session, send } = await open();
+    const { t, folder, session, send } = await agentWithHost();
     const file = (name: string) => join(folder, name);
     await t.load([
       shell('echo -n old > a.md'),

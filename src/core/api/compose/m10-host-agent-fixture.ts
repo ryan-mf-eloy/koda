@@ -1,0 +1,108 @@
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, onTestFinished } from 'vitest';
+import { tableForm } from '../../../../test/fixtures/agent-validation-table';
+import { desktopFixture, POLL, turn } from './m4-fixture';
+import { hostsOf } from './m10-hosts-fixture';
+
+/** An agent with full access and an SSH host that it may work on, in the composed Core. */
+
+export const call = (name: string, args: object) => ({ toolCall: { name, args } });
+export const shell = (command: string) => turn([call('shell', { command })]);
+export const done = turn([{ text: 'Done.' }]);
+
+export const withHostAgent = (start: Parameters<typeof desktopFixture>[0]) => {
+  const desktop = desktopFixture(start);
+  return () => agentWithHost(desktop);
+};
+
+async function agentWithHost(desktop: ReturnType<typeof desktopFixture>) {
+  const t = await desktop();
+  const hosts = hostsOf(t);
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'koda-host-')));
+  const fake = await hosts.server({ home });
+  const id = await hosts.add('studio', fake);
+  onTestFinished(() => {
+    for (const run of t.db.prepare('select id from runs').pluck().all() as string[])
+      rmSync(join(tmpdir(), `koda-${run}`), { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
+  });
+  await hosts.trust(id, fake);
+  await t.client.guardrails.setAllowUnsandboxed({ hostId: id, value: true, acknowledge: true });
+  const form = tableForm(t.model.providerId, {
+    name: 'Rune',
+    modelId: t.model.modelId,
+    permissions: {
+      mode: 'full-access',
+      canSendMessages: false,
+      canSpendMoney: false,
+      canDeleteFiles: true,
+      canPublish: false,
+      audience: 'only-me',
+    },
+  });
+  const { value: agent } = await t.client.agents.create({ form });
+  const folder = join(home, 'koda', 'agents', `rune-${agent.id.slice(-6).toLowerCase()}`);
+  const session = async () =>
+    (
+      await t.client.conversations.create({
+        kind: 'session',
+        title: 'Work there',
+        agentIds: [agent.id],
+        hostId: id,
+      })
+    ).value.id;
+  const send = async (conversationId: `cnv_${string}`, text: string) =>
+    (await t.client.sessions.send({ conversationId, text, uploadIds: [], delivery: 'queue' }))
+      .value;
+  const run = (runId: string) =>
+    t.db.prepare('select status, hold_reason from runs where id = ?').get(runId);
+  /** The clock of the desktop goes on while the test waits. */
+  const becomes = (runId: string, wanted: object) =>
+    expect
+      .poll(() => {
+        t.clock.advance(0);
+        return run(runId);
+      }, POLL)
+      .toMatchObject(wanted);
+  /** A link that was lost is tried again after a while. */
+  const reconnects = (runId: string) =>
+    expect
+      .poll(async () => {
+        if ((await hosts.state(id)) === 'backoff') t.clock.advance(5_000);
+        t.clock.advance(0);
+        return run(runId);
+      }, POLL)
+      .toMatchObject({ status: 'completed' });
+  const calls = (runId: string) =>
+    t.db
+      .prepare(
+        `select tool_name, status, error_code from tool_calls where run_id = ? order by rowid`,
+      )
+      .all(runId);
+  const results = () => t.calls().then((made) => JSON.stringify(made).replaceAll('\\n', '\n'));
+  const audit = () =>
+    (
+      t.db
+        .prepare("select principal, payload from events where name = 'host.exec' order by rowid")
+        .all() as { principal: string; payload: string }[]
+    ).map(({ principal, payload }) => ({ principal, ...(JSON.parse(payload) as object) }));
+  return {
+    t,
+    folder,
+    reconnects,
+    hosts,
+    home,
+    fake,
+    id,
+    agent,
+    session,
+    send,
+    run,
+    becomes,
+    calls,
+    results,
+    audit,
+  };
+}

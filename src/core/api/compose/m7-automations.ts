@@ -22,7 +22,7 @@ import {
   payloadStore,
   settingOf,
 } from './m7-automation-parts';
-import { precheckRunner } from './m7-automation-precheck';
+import { precheckRunner, type CheckRooms } from './m7-automation-precheck';
 import type { Outsiders } from './m7-outsiders';
 import type { Kernel } from './types';
 
@@ -33,6 +33,8 @@ export interface AutomationParts {
   signing: CoveredSigning;
   storage: Storage;
   m3: M3Area;
+  /** Where the check of an automation that works on a host runs. */
+  roomOnHost: CheckRooms;
   providers: Providers;
   conversations: ConversationsModule['service'];
   runs: EngineRuns;
