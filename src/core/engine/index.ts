@@ -11,7 +11,7 @@ export { emptyAgentDirectory, noJobs } from './defaults';
 export type * from './ports';
 export { CHANNEL_TURN } from './prompts/channel';
 export { joinConversation, type JoinInput } from './channels/join';
-export type { Channels } from './channels';
+export type { AskedCall, AskedCalls, Channels, HowItRuns } from './channels';
 export { handoffOf } from './channels/handoff';
 export type { ChannelLimits, ChannelsDeps } from './channels/ports';
 export { createCliEngine, type CliEngine } from './cli';
