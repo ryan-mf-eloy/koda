@@ -11,6 +11,8 @@ import {
 import type { Activity, MainToCoreMessage, MainToCoreMethod } from '@koda/contracts/host-bridge';
 import type { CorePortMessage } from '@koda/contracts/desktop-ipc';
 import { createBridgeHandlers, type HostApi } from './bridge-handlers';
+import type { Computer } from './computer';
+import { lateComputer } from './computer/handlers';
 import { desktopCoreEnvironment } from './child-env';
 import { LineRing, writeCrashFile } from './crash-file';
 import { realMainClock } from './crash-history';
@@ -38,6 +40,8 @@ export interface SupervisorOptions {
   strings: MainStrings;
   /** Notifications, the badge, idle time and wake timers. */
   desk?: DeskHandlers | undefined;
+  /** Desktop use (L23). Read at each call: it needs the app to be ready, and this object. */
+  computer?: () => Computer | undefined;
   ui: SupervisorUi;
   log: (message: string) => void;
 }
@@ -64,11 +68,13 @@ export class CoreSupervisor {
         clock: realMainClock,
         strings: options.strings,
         desk: options.desk,
+        computer: lateComputer(() => options.computer?.()),
       }),
       ui: options.ui,
       log: options.log,
       newClientId: () => randomUUID(),
       onActivity: createPowerBlocker(realMainClock, powerSaveBlocker, options.log),
+      onGone: () => options.computer?.()?.coreGone(),
       onSystemPort: (port) => this.system.setPort(port),
       onCrash: (info) => this.writeCrash(info),
     });
@@ -119,6 +125,17 @@ export class CoreSupervisor {
   /** Presence and clicks (L25 §5.9, §5.10); dropped while no Core is serving. */
   report(message: Extract<MainToCoreMessage, { type: 'presence' | 'notify.clicked' }>): void {
     this.machine.notify(message);
+  }
+
+  /** Computer use: the port of a driver, a changed screen, a pressed shortcut (L23). */
+  computer(
+    message: Extract<
+      MainToCoreMessage,
+      { type: 'computerDriver.port' | 'computer.displaysChanged' | 'shortcut.fired' }
+    >,
+    port?: MessagePortMain,
+  ): void {
+    this.machine.notify(message, port ? [port] : undefined);
   }
 
   networkChanged(online: boolean): void {

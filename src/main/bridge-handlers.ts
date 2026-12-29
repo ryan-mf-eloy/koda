@@ -3,6 +3,7 @@ import type { BridgeParams, BridgeResult, CoreToMainMethod } from '@koda/contrac
 import { KodaError } from '@koda/contracts/errors';
 import { isOpenableExternalUrl } from '@koda/contracts/security/external-url';
 import { createVaultAnchorHandlers, type AnchorKeychain } from './bridge/vault-anchor';
+import { NO_COMPUTER, type ComputerHandlers } from './computer/handlers';
 import type { MainClock } from './crash-history';
 import type { DeskHandlers } from './desk-handlers';
 import type { MainStrings } from './strings';
@@ -58,6 +59,8 @@ export function createBridgeHandlers(deps: {
   strings: MainStrings;
   /** Notifications, the badge, idle time and wake timers (`desk.ts`). */
   desk?: DeskHandlers | undefined;
+  /** Desktop use and the global shortcuts (`computer/`). */
+  computer?: ComputerHandlers | undefined;
   /** macOS only, with the `koda-keychain` addon loaded (L03 §5.14). */
   anchorKeychain?: AnchorKeychain;
 }): (method: CoreToMainMethod, params: unknown) => Promise<unknown> {
@@ -154,27 +157,10 @@ export function createBridgeHandlers(deps: {
     // not exist yet, m3-verify); otherwise `unsupported` and the Core keeps it in kernel_meta.
     ...createVaultAnchorHandlers(deps.anchorKeychain),
     'os.appMetrics': () => Promise.resolve(host.appMetrics()),
-    // M3 freeze: declared in the contract, built by their packages (A: tray and the kill-switch
-    // shortcut). Until then they refuse honestly.
-    'os.globalShortcut.register': () => notYet('os.globalShortcut.register'),
-    'os.globalShortcut.unregister': () => notYet('os.globalShortcut.unregister'),
+    // M3 freeze: the tray is declared in the contract and not built. It refuses honestly.
     'tray.setState': () => notYet('tray.setState'),
     ...(deps.desk ?? NO_DESK),
-    // M9 freeze: built by the desktop package.
-    'computer.displays': () => notYet('computer.displays'),
-    'computer.capture': () => notYet('computer.capture'),
-    'computer.startDriver': () => notYet('computer.startDriver'),
-    'computer.indicator.show': () => notYet('computer.indicator.show'),
-    'computer.indicator.update': () => notYet('computer.indicator.update'),
-    'computer.indicator.hide': () => notYet('computer.indicator.hide'),
-    'computer.browserProcess': () => notYet('computer.browserProcess'),
-    'computer.approvalPanel.show': () => notYet('computer.approvalPanel.show'),
-    'computer.approvalPanel.update': () => notYet('computer.approvalPanel.update'),
-    'computer.approvalPanel.hide': () => notYet('computer.approvalPanel.hide'),
-    'computer.selfTest': () => notYet('computer.selfTest'),
-    'computer.wasInjected': () => notYet('computer.wasInjected'),
-    'computer.permissions': () => notYet('computer.permissions'),
-    'computer.requestPermission': () => notYet('computer.requestPermission'),
+    ...(deps.computer ?? NO_COMPUTER),
   };
 
   return (method, params) => {

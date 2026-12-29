@@ -9,6 +9,7 @@ import {
 } from '@koda/contracts/desktop-ipc';
 import { AnswerBarrier } from './answer-flush';
 import { CoreSupervisor } from './core-supervisor';
+import { createDesktopComputer, isSurface, type Computer } from './computer';
 import { createDesk } from './desk';
 import { realMainClock } from './crash-history';
 import { askLeaveWithoutAnswers, askQuit, supervisorUi } from './dialogs';
@@ -99,6 +100,10 @@ if (!startDesktop) {
   });
   watchWindow = desk.watch;
 
+  let computer: Computer | undefined;
+  /** The windows of the app. The sign and the panel of computer use keep nothing open. */
+  const appWindows = () => BrowserWindow.getAllWindows().filter((window) => !isSurface(window));
+
   const supervisor: CoreSupervisor = new CoreSupervisor({
     dataDir,
     appVersion: app.getVersion(),
@@ -106,6 +111,7 @@ if (!startDesktop) {
     host: electronHost(),
     strings: live,
     desk: desk.handlers,
+    computer: () => computer,
     ui: supervisorUi(live, {
       dataDir,
       restart: () => supervisor.restart(),
@@ -121,7 +127,7 @@ if (!startDesktop) {
     const decision = await requestQuitDecision(trigger, process.platform, supervisor, () =>
       supervisor.system.confirmClose(),
     );
-    if (trigger === 'last-window-closed' && BrowserWindow.getAllWindows().length > 0) return;
+    if (trigger === 'last-window-closed' && appWindows().length > 0) return;
     switch (decision.kind) {
       case 'drain':
         await drainAndQuit(decision.reason, decision.deadlineMs);
@@ -131,7 +137,7 @@ if (!startDesktop) {
         if (answer === 'stop') await drainAndQuit('quit', 15_000);
         // Keep running in background: windows close, the Core keeps working.
         if (answer === 'keep-running' && (await answers.flushAll(false))) {
-          for (const w of BrowserWindow.getAllWindows()) w.destroy();
+          for (const w of appWindows()) w.destroy();
         }
         return;
       }
@@ -168,7 +174,7 @@ if (!startDesktop) {
   const network = createOnlineWatch({
     clock: realMainClock,
     online: () => net.isOnline(),
-    visible: () => BrowserWindow.getAllWindows().some((w) => w.isVisible() && !w.isMinimized()),
+    visible: () => appWindows().some((w) => w.isVisible() && !w.isMinimized()),
     post: (online) => supervisor.networkChanged(online),
   });
 
@@ -187,6 +193,13 @@ if (!startDesktop) {
       ),
     );
     if (!__KODA_TEST_HOOKS__) registerChatProtocol();
+    computer = createDesktopComputer({
+      strings: live,
+      toCore: (message, port) => supervisor.computer(message, port),
+      tellCore: (by, limitMs) => supervisor.callCore('computer.stopped', { by }, limitMs),
+      requestPort: (contents) => supervisor.requestPort(contents),
+      log,
+    });
     supervisor.start();
     startDesktop();
     network.check();
@@ -206,6 +219,11 @@ if (!startDesktop) {
     window.on('session-end', () => void gate('os-shutdown'));
     window.on('show', network.check);
     window.on('restore', network.check);
+    window.on('closed', () => {
+      // `window-all-closed` does not come while the sign or the panel is open.
+      if (!isSurface(window) && appWindows().length === 0 && BrowserWindow.getAllWindows().length)
+        void gate('last-window-closed');
+    });
   });
   app.on('window-all-closed', () => void gate('last-window-closed'));
 

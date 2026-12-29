@@ -147,11 +147,15 @@ export class Supervisor<P> {
           | 'screen.unlocked'
           | 'network.changed'
           | 'presence'
-          | 'notify.clicked';
+          | 'notify.clicked'
+          | 'shortcut.fired'
+          | 'computer.displaysChanged'
+          | 'computerDriver.port';
       }
     >,
+    transfer?: P[],
   ): void {
-    if (this.serving) this.child?.post(message);
+    if (this.serving) this.child?.post(message, transfer);
   }
 
   /** Quit, update or OS shutdown, from any state. Never restarts afterwards. */
@@ -261,6 +265,12 @@ export class Supervisor<P> {
   private onExit(child: CoreChild<P>, code: number | null): void {
     if (child !== this.child) return;
     this.child = undefined;
+    // Before anything else: the driver of a live desktop session may hold a key.
+    const released = this.deps.onGone?.();
+    const again = () => {
+      if (released) void released.finally(() => this.start());
+      else this.start();
+    };
     this.setActivity(undefined);
     for (const pending of this.calls.values()) {
       pending.cancel();
@@ -282,7 +292,7 @@ export class Supervisor<P> {
       // `system.leaveSafeMode` (or a Core-initiated restart): start normally, history cleared.
       this.history.clear();
       this.safe = false;
-      return this.start();
+      return again();
     }
     this.deps.onCrash?.({ code, state });
     if (code === CORE_EXIT.usage && (state === 'starting' || state === 'safe-starting')) {
@@ -295,14 +305,14 @@ export class Supervisor<P> {
         this.enter('failed');
         return this.deps.ui.failed(undefined);
       }
-      if (state === 'safe-running') return this.start();
+      if (state === 'safe-running') return again();
     }
     const delay = this.history.crash();
     this.state = 'backoff';
     this.timers.push(
       this.deps.clock.setTimer(delay, () => {
         if (this.history.isLooping()) this.safe = true;
-        this.start();
+        again();
       }),
     );
   }
