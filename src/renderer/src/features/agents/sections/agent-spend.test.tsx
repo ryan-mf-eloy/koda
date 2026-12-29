@@ -2,7 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TooltipProvider } from '@/design-system/primitives';
-import { DataLayerProvider, loadAgentViews } from '@/services';
+import { DataLayerProvider, loadAgentView, loadAgentViews } from '@/services';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { createHarness, wrapClient } from '@/services/data/test-harness';
 import { initI18n } from '@/shared/i18n';
@@ -29,7 +29,9 @@ async function mount(screenOf: 'agent' | 'team', path: string, over: (answer: An
       ),
   });
   setDataLayerForTests(harness.layer);
-  const [agent] = await loadAgentViews();
+  // The editor reads the whole agent, not its row in the list.
+  const [row] = await loadAgentViews();
+  const agent = await loadAgentView(row!.id);
   render(
     <TooltipProvider>
       <DataLayerProvider layer={harness.layer}>
@@ -67,6 +69,13 @@ describe('spend on the agent screens (usage.agentStats, L21 §5.3, §9)', () => 
     expect(cost(en.overview.cost)).toBe('Cost this week$0.00≈ $12.50 at API prices (estimate)');
     expect(screen.getByText('812')).toBeInTheDocument();
     expect(screen.getByLabelText(en.overview.tokensTrend)).toBeInTheDocument();
+  });
+
+  it('L10 §5.6.3: shows what the agent wrote and finished as the Core counts it', async () => {
+    const figures = { messages: 0, tasksDone: 9_041 };
+    await mount('agent', 'agents.get', (agent) => ({ ...agent, stats: figures }));
+    expect(cost(en.overview.messages)).toBe(`${en.overview.messages}0`);
+    expect(cost(en.overview.tasksDone)).toBe(`${en.overview.tasksDone}9041`);
   });
 
   it('marks a sum that misses prices, and an unknown amount is not zero', async () => {

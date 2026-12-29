@@ -57,6 +57,8 @@ it('answers a run with its provider, agent, session, steps and cost', async () =
     tokensThisWeek: 23,
     costPartial: false,
   });
+  // What the person wrote is no message of the agent (L10 §5.6.3).
+  expect((await client.agents.get({ id: agent.id })).stats).toEqual({ messages: 1, tasksDone: 0 });
   expect(await client.usage.costOf({ rootRunId: runId })).toMatchObject({
     tokens: 23,
     truncated: false,

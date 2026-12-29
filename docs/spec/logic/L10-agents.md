@@ -340,8 +340,7 @@ Consumed: `run.started`, `run.completed`, `run.failed`, `run.cancelled`, `run.wa
 `run.resumed`, `run.held`, `approval.requested`, `approval.resolved`, `approval.expired` (L06/L09)
 for mood, activity and counts; `task.status_changed` (L17); `automation.run_finished` for routines
 (L18); `memory.written` (L11); `skill.created`/`skill.revised` with `author = agent` (L12) for the
-activity feed; `usage.recorded` (L21, bus only) to invalidate the stats cache. Tool rows of the
-activity feed are not events: §5.6.4 reads them from the run's session log.
+activity feed. Tool rows of the activity feed are not events: §5.6.4 reads them from the run's session log.
 
 ### 3.5 Ports offered
 
@@ -648,22 +647,21 @@ is drawn. Team totals require a report for every agent included in the sum. An o
 remains zero. The routines shortcut stays navigable without advertising a count until routines
 have a source. Home panels distinguish an unavailable feed from an empty list.
 
-`stats` is L21's `usage.agentStats` (work#43): L21 §5.9.10 owns the token and cost fields
-(`tokensThisWeek`, `billedThisWeekUsd`, `equivalentThisWeekUsd`, `costPartial`, `tokensByDay` and
-how billed and API-equivalent cost and unpriced rows are reported, work#10, work3#2) and reads `usage_hourly`. This document defines the two
-non-ledger fields L21 takes from here. `usage.agentStats` arrives in M8. In M7 `stats` carries
-`tasksDone` and leaves the ledger fields unknown (R4124):
+Tokens and money come from `usage.agentStats` alone (work#43, R4506): L21 §5.9.10 owns
+`tokensThisWeek`, `billedThisWeekUsd`, `equivalentThisWeekUsd`, `costPartial` and `tokensByDay` and
+reads `usage_hourly`. `agents.get` carries only the two figures that are not in the ledger, in `stats`
+(R4507):
 
-| Field       | Query                                                                                                                                                                                   |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `messages`  | count of messages authored by the agent (L06 `messages`)                                                                                                                                |
-| `tasksDone` | count of **distinct tasks** whose latest transition into a done-category state inside the window had this agent as assignee (L17 `task_events`); a task moved to done twice counts once |
+| Field       | Query                                                                                                                                                                                                                    |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `messages`  | count of messages the agent wrote (L06 `messages`): its replies, also stopped or failed ones, and what it wrote into other chats. A copy in a fork, an earlier version of an answer and an imported history do not count |
+| `tasksDone` | count of **distinct tasks** whose latest transition into a done-category state inside the window had this agent as assignee (L17 `task_events`); a task moved to done twice counts once                                  |
 
 A task's assignee at a moment comes from its history, so a later reassignment moves no figure
 (R4230).
 
-Served by a read-only worker connection (L02); cached per agent for 60 s and invalidated by
-`usage.recorded` and `task.status_changed`.
+Both are read with each `agents.get`, from an index over the author and the time and from the task
+history. No cache can go stale.
 
 #### 5.6.4 Activity projection
 
@@ -1051,14 +1049,14 @@ snapshot they started with.
 
 ## 8. Performance
 
-| Operation             | Budget (p95, 200 agents)  | Technique                                                               |
-| --------------------- | ------------------------- | ----------------------------------------------------------------------- |
-| `agents.list`         | 30 ms                     | one query + grouped counts; no collections                              |
-| `agents.get`          | 60 ms                     | parallel port reads; previews capped                                    |
-| `agents.live` fan-out | ≤ 1 item / agent / 250 ms | coalesced in memory from run events                                     |
-| `stats`               | 50 ms cold, 1 ms cached   | worker read connection; token and cost fields from L21's `usage_hourly` |
-| Recount               | off the Core thread       | worker with `fs.stat` walk, yields every 500 entries                    |
-| Delete cascade        | ≤ 5 s for 10 000 rows     | batched deletes of 500 rows per transaction                             |
+| Operation             | Budget (p95, 200 agents)  | Technique                                            |
+| --------------------- | ------------------------- | ---------------------------------------------------- |
+| `agents.list`         | 30 ms                     | one query + grouped counts; no collections           |
+| `agents.get`          | 60 ms                     | parallel port reads; previews capped                 |
+| `agents.live` fan-out | ≤ 1 item / agent / 250 ms | coalesced in memory from run events                  |
+| `stats`               | 50 ms                     | two indexed reads on the writer connection           |
+| Recount               | off the Core thread       | worker with `fs.stat` walk, yields every 500 entries |
+| Delete cascade        | ≤ 5 s for 10 000 rows     | batched deletes of 500 rows per transaction          |
 
 ## 9. UI mapping
 
@@ -1088,7 +1086,7 @@ The agent grid accepts files and folders via picker grants. The review dialog is
 | Model section                                            | fallback, credential, temperature, max tokens, compact toggle (`auto`/`off`)                  | fallback shows L04's "may be billed / may send to <provider>" flag when the hop crosses that boundary                |
 | Limits section                                           | `limits` patch; daily budget via L09's budget command and `guardrails.budgets`                | budget field reads and writes L09's `agent_day` row                                                                  |
 | Permissions section                                      | `permissions` patch, `browserProfile`, `guardrails.enforcement` (L09)                         | widening controls disabled on remote devices (local-only); the `audience = anyone` dialog of §5.5.1                  |
-| Overview section                                         | `stats` (L21 `usage.agentStats`), `recentActivity`, `agents.activity`                         | `summary` becomes `{ key, params }`; cost labels as L21 §9 defines                                                   |
+| Overview section                                         | `stats`, `usage.agentStats` (L21), `recentActivity`, `agents.activity`                        | `summary` becomes `{ key, params }`; cost labels as L21 §9 defines                                                   |
 | Settings → Agents                                        | archived agents, workspace lead picker (§5.11)                                                | new lead picker                                                                                                      |
 | Storage section                                          | `storage`, `agents.storage { recount }`, `storage.clearCache` (L02)                           | —                                                                                                                    |
 | Danger zone                                              | `memory.clear` (L11), `archive`, `delete`                                                     | —                                                                                                                    |
@@ -1113,7 +1111,7 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
 10. Delete with a wrong `confirmName` returns `agent.confirm_mismatch`; from a `device:` principal it is refused.
 11. Mood follows the §5.6.1 table for each scripted fake-provider run phase, including `sleeping` when every non-terminal run is held, `success` expiring after 8 s (fake clock) and `error` after the inbox item is read.
 12. `workingCount` counts running and waiting runs and excludes queued and held runs.
-13. `stats.tasksDone` over a seeded task history counts a task moved to done, reopened and moved to done again once, and does not count a task whose latest done transition had another assignee; the ledger fields equal L21's `usage.agentStats` for the same seed (M7 compares L21's `UsageReader`, M8 repeats it with the procedure, R4124).
+13. `stats.tasksDone` over a seeded task history counts a task moved to done, reopened and moved to done again once, and does not count a task whose latest done transition had another assignee; `usage.agentStats` gives the ledger fields for the same agent (R4124, R4507).
 14. Storage counters equal a full recount after a scripted sequence of artifact, knowledge and memory writes and two inbound bridge attachments to the agent's bridge conversation (counted under `artifacts`); deleting that conversation releases them, and the counters still equal a recount.
 15. At 100 % of the limit a `create_artifact` call returns `storage.quota_exceeded` to the model and the run completes; exactly one `agent.storage_status_changed` to `full` is emitted per crossing.
 16. Clear cache removes cache files except those held by an active run and sets `lastCleanedAt`.

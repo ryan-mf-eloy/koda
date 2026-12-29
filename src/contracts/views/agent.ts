@@ -419,22 +419,13 @@ export interface Agent {
   /** M3: from `agents.live` `workingCount` (non-terminal runs). */
   workingCount: number;
   createdAt: ISODate;
-  /** Usage over the last seven days, for the agent overview. */
+  /** Over the last seven days, for the agent overview. */
   stats?: AgentStats;
 }
 
 export interface AgentStats {
-  /** `null` = not known, which is not the same as none. */
-  messages: number | null;
+  messages: number;
   tasksDone: number;
-  tokensThisWeek: number | null;
-  /** Billed money and the API price of subscription work are never added (L21 §5.3). */
-  billedThisWeekUsd: number | null;
-  equivalentThisWeekUsd: number | null;
-  /** Some calls have no price, so the amounts are a part of the cost. */
-  costPartial: boolean;
-  /** Tokens per day, oldest first (7 values). */
-  tokensByDay: number[] | null;
 }
 
 /**

@@ -131,13 +131,6 @@ it('L10 AC 13: a finished task counts once, for the agent that had it at the end
   await give(handed, bob.id);
   await move(handed, 'done');
   await move(await create('Dropped'), 'cancelled');
-  // The ledger is reported in M8: unknown, not zero (R4124).
-  expect(await stats(ada)).toEqual({
-    messages: null,
-    tasksDone: 1,
-    tokensThisWeek: null,
-    costThisWeekUsd: null,
-    tokensByDay: null,
-  });
+  expect(await stats(ada)).toEqual({ messages: 0, tasksDone: 1 });
   expect((await stats(bob))?.tasksDone).toBe(1);
 });

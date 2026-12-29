@@ -59,7 +59,7 @@ import { buildM3, messageFitsOf } from './compose/m3';
 import { createRunActivity } from '../status';
 import { createSpend } from '../usage';
 import { issueAssignments } from './compose/m7-task-issues';
-import { withTaskStats } from './compose/m7-task-stats';
+import { withAgentStats } from './compose/m7-agent-stats';
 import { registerRoutineTools } from './compose/m7-routines';
 import { buildTasks, type Tasks } from './compose/m7-tasks';
 import { searchServices } from './compose/m7-search';
@@ -710,7 +710,9 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       integrations: f.integrations ?? connections.integrations,
       secrets: f.secrets ?? secrets.api,
       storage: f.storage ?? transfer.storage,
-      agents: f.agents ?? withTaskStats(k, agents.service, tasks.board),
+      agents:
+        f.agents ??
+        withAgentStats(k, agents.service, { board: tasks.board, runs: engineRuns.runs }),
       settings: f.settings ?? { ...settings, clearAvatar: content.uploads.clearAvatar },
       contextServices: {
         ...content.services,

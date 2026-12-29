@@ -71,6 +71,7 @@ import { channelWork } from './20261225000900_channel_work';
 import { notificationLog } from './20261225001000_notification_log';
 import { runStart } from './20261225001100_run_start';
 import { usageReports } from './20261229000000_usage_reports';
+import { messageAuthors } from './20261229000100_message_authors';
 import type { Migration } from './types';
 
 export type { Migration } from './types';
@@ -150,6 +151,7 @@ export const MIGRATIONS: readonly Migration[] = [
   notificationLog,
   runStart,
   usageReports,
+  messageAuthors,
 ];
 
 /** The newest migration id: the `schema.head` of a database this binary has migrated. */

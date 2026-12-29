@@ -472,11 +472,6 @@ const nova = agent({
   stats: {
     messages: 412,
     tasksDone: 38,
-    tokensThisWeek: 2_840_000,
-    billedThisWeekUsd: 31.4,
-    equivalentThisWeekUsd: 0,
-    costPartial: false,
-    tokensByDay: [310_000, 420_000, 380_000, 460_000, 390_000, 510_000, 370_000],
   },
 });
 
@@ -690,11 +685,6 @@ const rune = agent({
   stats: {
     messages: 268,
     tasksDone: 54,
-    tokensThisWeek: 5_120_000,
-    billedThisWeekUsd: 58.9,
-    equivalentThisWeekUsd: 0,
-    costPartial: false,
-    tokensByDay: [620_000, 810_000, 740_000, 690_000, 920_000, 760_000, 580_000],
   },
 });
 
@@ -823,11 +813,6 @@ const echo = agent({
   stats: {
     messages: 133,
     tasksDone: 17,
-    tokensThisWeek: 1_310_000,
-    billedThisWeekUsd: 6.2,
-    equivalentThisWeekUsd: 0,
-    costPartial: false,
-    tokensByDay: [140_000, 220_000, 90_000, 310_000, 260_000, 180_000, 110_000],
   },
 });
 
@@ -965,11 +950,6 @@ const juno = agent({
   stats: {
     messages: 189,
     tasksDone: 46,
-    tokensThisWeek: 1_960_000,
-    billedThisWeekUsd: 18.7,
-    equivalentThisWeekUsd: 0,
-    costPartial: false,
-    tokensByDay: [240_000, 300_000, 280_000, 260_000, 330_000, 310_000, 240_000],
   },
 });
 
@@ -1119,11 +1099,6 @@ const pixel = agent({
   stats: {
     messages: 97,
     tasksDone: 21,
-    tokensThisWeek: 860_000,
-    billedThisWeekUsd: 5.1,
-    equivalentThisWeekUsd: 0,
-    costPartial: false,
-    tokensByDay: [60_000, 110_000, 140_000, 90_000, 200_000, 160_000, 100_000],
   },
 });
 
@@ -1194,11 +1169,6 @@ const sage = agent({
   stats: {
     messages: 24,
     tasksDone: 6,
-    tokensThisWeek: 140_000,
-    billedThisWeekUsd: 0,
-    equivalentThisWeekUsd: 0,
-    costPartial: false,
-    tokensByDay: [0, 30_000, 0, 50_000, 0, 60_000, 0],
   },
 });
 
@@ -1342,11 +1312,6 @@ const bolt = agent({
   stats: {
     messages: 76,
     tasksDone: 12,
-    tokensThisWeek: 620_000,
-    billedThisWeekUsd: 1.3,
-    equivalentThisWeekUsd: 0,
-    costPartial: false,
-    tokensByDay: [70_000, 90_000, 80_000, 110_000, 85_000, 95_000, 90_000],
   },
 });
 
