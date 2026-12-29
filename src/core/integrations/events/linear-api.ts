@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { KodaError } from '../../kernel';
 import { malformed, limited, send, vendorNow, withApi } from './http';
 import type { AccountEventDeps } from './ports';
 
@@ -29,6 +30,7 @@ export const IssueSchema = z.object({
   priority: z.number().nullable().optional(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
+  archivedAt: z.string().nullable().optional(),
   state: Named,
   assignee: Person,
   creator: Person,
@@ -52,7 +54,7 @@ export const CommentSchema = z.object({
 export type LinearIssue = z.infer<typeof IssueSchema>;
 export type LinearComment = z.infer<typeof CommentSchema>;
 
-const ISSUE = `id identifier url title priority createdAt updatedAt state { name }
+const ISSUE = `id identifier url title priority createdAt updatedAt archivedAt state { name }
   assignee { id name } creator { id name } team { id key } labels { nodes { name } }
   history(first: 20) { nodes { id createdAt actor { id name } fromState { name } toState { name }
     fromAssignee { id name } toAssignee { id name } } }`;
@@ -62,11 +64,12 @@ const QUERIES = {
   viewer: 'query KodaViewer { viewer { id name } }',
   issue: `query KodaIssue($id: String!) { issue(id: $id) { ${ISSUE} } }`,
   issues: `query KodaIssues($filter: IssueFilter, $after: String) {
-    page: issues(filter: $filter, after: $after, first: ${PAGE}, orderBy: updatedAt) {
+    page: issues(filter: $filter, after: $after, first: ${PAGE}, orderBy: updatedAt,
+      includeArchived: true) {
       nodes { ${ISSUE} } pageInfo { hasNextPage endCursor } } }`,
-  /** Both lists at once: what everybody asks of a team costs one request. */
+  /** Both lists at once, with what was archived or deleted since: what everybody asks of a team costs one request. */
   changes: `query KodaChanges($issues: IssueFilter, $comments: CommentFilter) {
-    issues(filter: $issues, first: ${PAGE}, orderBy: updatedAt) {
+    issues(filter: $issues, first: ${PAGE}, orderBy: updatedAt, includeArchived: true) {
       nodes { ${ISSUE} } pageInfo { hasNextPage endCursor } }
     comments(filter: $comments, first: ${PAGE}, orderBy: updatedAt) {
       nodes { ${COMMENT} } pageInfo { hasNextPage endCursor } } }`,
@@ -77,9 +80,66 @@ const QUERIES = {
 
 const Failure = z.object({
   errors: z
-    .array(z.object({ extensions: z.object({ code: z.string().optional() }).optional() }))
+    .array(
+      z.object({
+        message: z.string().optional(),
+        extensions: z.object({ code: z.string().optional() }).optional(),
+      }),
+    )
     .min(1),
 });
+/** Why Linear refused a request. Its words stay here: they can repeat what was sent. */
+export type LinearRefusal = 'missing' | 'forbidden' | 'invalid' | 'other';
+
+function refusalOf({ errors }: z.infer<typeof Failure>): LinearRefusal {
+  const codes = errors.map(({ extensions }) => extensions?.code);
+  if (errors.every(({ message }) => /^Entity not found/i.test(message ?? ''))) return 'missing';
+  if (codes.includes('FORBIDDEN')) return 'forbidden';
+  return codes.includes('INPUT_ERROR') || codes.includes('GRAPHQL_VALIDATION_FAILED')
+    ? 'invalid'
+    : 'other';
+}
+
+/** One GraphQL request. The answer is the `data` of Linear, or why there is none. */
+export async function linearRequest(
+  deps: Pick<AccountEventDeps, 'transport' | 'clock'>,
+  secret: string,
+  body: { query: string; variables: object },
+  signal: AbortSignal,
+): Promise<{ data: unknown; refused?: LinearRefusal; now: number }> {
+  const { data, headers } = await withApi(() =>
+    send(
+      deps,
+      {
+        origin: LINEAR,
+        path: '/graphql',
+        method: 'POST',
+        // A personal key goes without a scheme. Everything else is an OAuth token.
+        headers: { authorization: secret.startsWith('lin_api_') ? secret : `Bearer ${secret}` },
+        json: body,
+        secret,
+        signal,
+      },
+      // Linear answers its rate limit and a refused input with status 400 and a code.
+      [400],
+    ),
+  );
+  const now = vendorNow(headers, deps.clock.now());
+  const failed = Failure.safeParse(data);
+  if (!failed.success) {
+    const parsed = z.object({ data: z.unknown() }).safeParse(data);
+    if (!parsed.success) throw malformed();
+    return { data: parsed.data.data, now };
+  }
+  const codes = failed.data.errors.map(({ extensions }) => extensions?.code);
+  if (codes.includes('RATELIMITED')) {
+    const wait = Number(headers.get('x-ratelimit-requests-reset')) - deps.clock.now();
+    throw limited(Number.isFinite(wait) && wait > 0 ? wait : 60_000);
+  }
+  if (codes.includes('AUTHENTICATION_ERROR'))
+    throw new KodaError('integrations.api_credential_invalid');
+  return { data: null, refused: refusalOf(failed.data), now };
+}
 
 export function linearApi(
   deps: Pick<AccountEventDeps, 'transport' | 'clock' | 'credentials'>,
@@ -95,36 +155,11 @@ export function linearClient(
   signal: AbortSignal,
 ) {
   async function ask<T>(query: string, variables: object, schema: z.ZodType<T>) {
-    const secret = token();
-    const { data, headers } = await withApi(() =>
-      send(
-        deps,
-        {
-          origin: LINEAR,
-          path: '/graphql',
-          method: 'POST',
-          // A personal key goes without a scheme. Everything else is an OAuth token.
-          headers: { authorization: secret.startsWith('lin_api_') ? secret : `Bearer ${secret}` },
-          json: { query, variables },
-          secret,
-          signal,
-        },
-        // Linear answers its rate limit with status 400 and a code.
-        [400],
-      ),
-    );
-    const failed = Failure.safeParse(data);
-    if (failed.success) {
-      if (failed.data.errors.some(({ extensions }) => extensions?.code === 'RATELIMITED')) {
-        const reset = Number(headers.get('x-ratelimit-requests-reset'));
-        const wait = reset - deps.clock.now();
-        throw limited(Number.isFinite(wait) && wait > 0 ? wait : 60_000);
-      }
-      throw malformed();
-    }
-    const parsed = z.object({ data: schema }).safeParse(data);
+    const { data, refused, now } = await linearRequest(deps, token(), { query, variables }, signal);
+    if (refused) throw malformed();
+    const parsed = schema.safeParse(data);
     if (!parsed.success) throw malformed();
-    return { data: parsed.data.data, now: vendorNow(headers, deps.clock.now()) };
+    return { data: parsed.data, now };
   }
 
   const listOf = <T>(node: z.ZodType<T>) => z.object({ nodes: z.array(node), pageInfo: Page });

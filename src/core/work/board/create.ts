@@ -4,6 +4,7 @@ import type { TaskSource } from '@koda/contracts/entities/task-sync';
 import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
 import { announce, feedTask, publish, publishLinked } from './announce';
+import type { SyncColumns } from './change';
 import type { BoardCtx } from './context';
 import { writeEvent } from './history';
 import { trackerLabels, writeLabels } from './labels';
@@ -36,6 +37,8 @@ export interface NewTask {
     url: string;
     accountId: string | null;
     updatedAt: number;
+    /** The link it joins, and what its sync has to remember (§5.10.2). */
+    columns?: SyncColumns;
   };
 }
 
@@ -82,6 +85,7 @@ export function createTask(ctx: BoardCtx, tx: WriteTx, input: NewTask, writer: W
           external_url: imported.url,
           external_account_id: imported.accountId,
           external_updated_at: imported.updatedAt,
+          ...imported.columns,
         }
       : {}),
     ...origin,
@@ -102,7 +106,8 @@ export function createTask(ctx: BoardCtx, tx: WriteTx, input: NewTask, writer: W
   });
   feedTask(ctx, tx, id);
   publish(ctx, tx, 'task.created', writer, { taskId: id });
-  if (imported) publishLinked(ctx, tx, id, imported);
+  if (imported)
+    publishLinked(ctx, tx, id, { ...imported, linkId: imported.columns?.external_link_id });
   const row = requireTask(tx, id);
   const to = row.assignee_agent_id;
   if (to !== null || input.lead)

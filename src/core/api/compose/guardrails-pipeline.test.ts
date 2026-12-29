@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CreationForm } from '@koda/contracts/entities/agent';
 import type { PermissionMode } from '@koda/contracts/entities/common';
 import { SessionIdSchema } from '@koda/contracts/entities/session';
@@ -395,8 +395,18 @@ describe(
       const pending = await client.approvals.list({ state: 'pending' });
       const card = pending.items.find((row) => row.runId === out.runId);
       if (!card) throw new Error('pending delete approval missing');
+      // L25 §9: the inbox offers the same answers, and says which one was given.
+      const decision = async () =>
+        (await client.inbox.list({ filter: 'all' })).items.find(
+          (item) => item.approvalId === card.id,
+        )?.decision;
+      const asked = { approvalId: card.id, options: card.options };
+      await vi.waitFor(async () => expect(await decision()).toEqual(asked));
       const answer = await client.approvals.answer({ approvalId: card.id, answer: 'always-allow' });
       expect(answer.value.ruleCreated).toBe(true);
+      await vi.waitFor(async () =>
+        expect(await decision()).toEqual({ ...asked, resolvedOptionId: 'always-allow' }),
+      );
       await expect
         .poll(
           () =>

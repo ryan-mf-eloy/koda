@@ -287,6 +287,7 @@
       "table_emptied": "Data not carried over from the archive.",
       "file_skipped": "File skipped: its path points outside the agents folder.",
       "automation_paused": "Automation or routine paused. Review it before you turn it on.",
+      "task_source_paused": "Task sync paused. Turn it on again to import and send changes.",
       "subscription_removed": "Webhook of a connected app removed. It belonged to the other computer.",
       "work_cancelled": "Pending work from the previous database was cancelled.",
       "covered_reset": "A permission from the archive was reset to its default."
@@ -415,6 +416,7 @@
     "task_handoff": "{{agent}} was given {{key}} and waits for you to start it",
     "task_assigned_on_import": "{{key}} from {{source}} was assigned to {{agent}}",
     "routing_failed": "Koda could not choose an agent for {{key}}",
+    "task_source_removed": "Task sync with {{source}} for {{scope}} ended with its account. Changes not sent: {{count}}",
     "task_source_stopped": "Task sync with {{source}} stopped for {{scope}}",
     "mention": "{{agent}} mentioned you in {{place}}",
     "rule_pending": "Confirm the rule for {{agent}} that a device asked for",

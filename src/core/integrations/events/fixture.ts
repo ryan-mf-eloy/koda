@@ -17,7 +17,8 @@ export function eventFixture(source: string, vendor: (request: Request, url: URL
   const requests: { url: URL; request: Request; policy: ConnectionPolicy }[] = [];
   const actors = new Map<string, string>();
   const rejected: string[] = [];
-  const state = { api: true };
+  const state = { api: true, secret: TOKEN, origins: [] as string[] };
+  const hidden: string[] = [];
   const deps: AccountEventDeps = {
     clock,
     transport: {
@@ -31,7 +32,9 @@ export function eventFixture(source: string, vendor: (request: Request, url: URL
     },
     credentials: {
       hasApi: () => state.api,
-      api: () => TOKEN,
+      api: () => state.secret,
+      apiOrigins: () => state.origins,
+      hide: (_id, values) => void hidden.push(...values),
       account: () => Promise.resolve(TOKEN),
     },
     actors: {
@@ -47,6 +50,8 @@ export function eventFixture(source: string, vendor: (request: Request, url: URL
   const { signal } = new AbortController();
   const [resource = ''] = definition.resources?.('acc_1', '', null) ?? [];
   return {
+    deps,
+    hidden,
     clock,
     requests,
     actors,

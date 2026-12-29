@@ -7,6 +7,7 @@ import {
   TASK_SOURCE_LIMITS,
   TaskAssigneeMapSchema,
   TaskImportModeSchema,
+  TaskScopeSchema,
   TaskSourceIdSchema,
   TaskSourceLinkSchema,
   TaskSourcePreviewSchema,
@@ -37,6 +38,13 @@ export const taskSourcesContract = {
   list: oc
     .input(z.strictObject({}))
     .output(z.array(TaskSourceLinkSchema).max(TASK_SOURCE_LIMITS.links)),
+  /**
+   * The teams or projects that the account can see, by name. Empty when an MCP server lists none:
+   * `preview` takes an id or a key that was typed. Errors: `integrations.not_connected`.
+   */
+  scopes: oc
+    .input(z.strictObject({ source: scope.source, accountId: scope.accountId }))
+    .output(z.array(TaskScopeSchema).max(TASK_SOURCE_LIMITS.scopes)),
   /** Errors: `integrations.not_connected`. */
   preview: oc.input(z.strictObject(scope)).output(TaskSourcePreviewSchema),
   /**

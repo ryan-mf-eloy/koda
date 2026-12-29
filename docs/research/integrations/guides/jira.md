@@ -8,7 +8,7 @@ Review the connection methods in order. `oauth-mcp`.
 
 ## Permissions to review
 
-- Read issues (read). `getJiraIssue`, `searchJiraIssuesUsingJql`, `getJiraProjectIssueTypesMetadata`, `getTransitionsForJiraIssue`
-- Update issues (write). `createJiraIssue`, `editJiraIssue`, `transitionJiraIssue`, `addCommentToJiraIssue`
+- Read issues (read). `getAccessibleAtlassianResources`, `getJiraIssue`, `searchJiraIssuesUsingJql`, `listJiraIssueComments`, `listJiraProjects`, `listJiraProjectIssueTypesMetadata`, `listJiraIssueTransitions`
+- Update issues (write). `createJiraIssue`, `editJiraIssue`, `transitionJiraIssue`, `addOrEditJiraIssueComment`
 
 [manual] Confirm identity, granted permissions and actual tools on a controlled account. Check disconnect and rotation separately. No authenticated smoke is recorded here.

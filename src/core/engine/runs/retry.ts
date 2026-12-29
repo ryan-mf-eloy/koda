@@ -6,6 +6,7 @@ import { KodaError } from '../../kernel';
 import { requireMessage, type MessageRow } from '../messages/rows';
 import { attendedRun } from '../queue/check-run';
 import { enqueueRun } from '../queue/enqueue';
+import { moveAhead } from '../queue/order';
 import type { RunProvenance } from '../queue/ports';
 import type { SendResult } from '../queue/send';
 import type { WriteTx } from '../../db';
@@ -64,6 +65,11 @@ function retryProvenance(run: RunRow, principal: Principal): RunProvenance {
   };
 }
 
+const queueIsPaused = (tx: WriteTx, conversationId: string): boolean =>
+  tx.conn
+    .prepare("select 1 from conversations where id = ? and queue_state = 'paused_after_failure'")
+    .get(conversationId) !== undefined;
+
 type RetryResult = { value: { runId: Id<'run'>; rewound: boolean }; changeSeq: number };
 
 export function retry(
@@ -110,6 +116,12 @@ function retryNow(
         ...(run.input_message_id ? { inputMessageId: run.input_message_id } : {}),
       });
       ctx.channels()?.retried(tx, run.id, runId);
+      // What waited behind the failure was written for its answer (§5.3 rule 4).
+      if (queueIsPaused(tx, message.conversation_id)) {
+        moveAhead(ctx, tx, { id: runId, sessionId: message.session_id }, 'first');
+        const event = { type: 'queue.continued', principal, payload: {} } as const;
+        ctx.log.append(tx, message.session_id, event);
+      }
       return {
         value: { runId, rewound: false },
         changeSeq: ctx.touch(tx, message.conversation_id),

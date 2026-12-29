@@ -63,10 +63,14 @@ export const InboxActionSchema = z.strictObject({
   labelKey: z.string().min(1).max(200),
 });
 
-/** Answered with `approvals.answer`, never here. A form or choice has no approval and no options. */
+/**
+ * Answered with `approvals.answer`, never here. Only an item whose approval waits or was answered
+ * has it: a form has no approval, and one that expired or was withdrawn takes no answer.
+ */
 export const InboxDecisionSchema = z.strictObject({
   approvalId: idSchema('apr'),
-  options: z.array(ApprovalAnswerSchema).min(1).max(5),
+  /** Empty for a client that may not answer it (AC 25). */
+  options: z.array(ApprovalAnswerSchema).max(5),
   /** Set once it was answered anywhere. */
   resolvedOptionId: ApprovalAnswerSchema.optional(),
 });
@@ -94,6 +98,11 @@ export const InboxItemSchema = z.object({
   read: z.boolean(),
   snoozedUntil: z.iso.datetime().optional(),
   decision: InboxDecisionSchema.optional(),
+  /** What the commands of its actions take (§5.2.1). */
+  runId: idSchema('run').optional(),
+  messageId: idSchema('msg').optional(),
+  approvalId: idSchema('apr').optional(),
+  taskId: idSchema('tsk').optional(),
   actions: z.array(InboxActionSchema).max(4).optional(),
 });
 
