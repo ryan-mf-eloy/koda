@@ -197,6 +197,7 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
       ctx.db.conn
         .prepare(
           `select id, interrupted_at, recovery_count from runs r where status = 'interrupted'
+             and coalesce(error_code, '') <> 'run.user_stopped'
              and (id in (select value from json_each(?))
                   or (recovery_count = 0
                       and (boot_id = ?

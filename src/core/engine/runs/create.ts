@@ -18,6 +18,8 @@ export function createEngineRuns(deps: EngineRunsDeps & { readConversation(id: s
     external: core.external,
     /** L06 §5.3 rule 9: tasks, automations, channels and workers create runs here. */
     work: core.work,
+    /** L19: members, requests and workers. */
+    channels: core.channels,
     log: core.log,
     transitions: core.transitions,
     store: core.store,

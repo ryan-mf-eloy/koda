@@ -2,6 +2,7 @@ import type { HoldReason } from '@koda/contracts/entities/session';
 import type { WriteTx } from '../../db';
 import type { EngineCtx } from '../runs/context';
 import { NON_TERMINAL_SQL, type RunRow } from '../runs/rows';
+import { Lending, SlotUse } from './lending';
 
 /**
  * Slot accounting of L06 §5.4: only `running` holds a slot, plus an external runtime's run while
@@ -10,9 +11,13 @@ import { NON_TERMINAL_SQL, type RunRow } from '../runs/rows';
  */
 
 export interface Slots {
-  global: number;
-  agent: Map<string, number>;
-  connection: Map<string, number>;
+  /** Every running run has the same key here. */
+  global: SlotUse;
+  agent: SlotUse;
+  connection: SlotUse;
+  /** Workers at work, by the conversation they count in (L19 §5.3). */
+  conversation: SlotUse;
+  lending: Lending;
   writeTarget: Map<string, string>;
   writers: Map<string, string>;
 }
@@ -40,6 +45,8 @@ function keepsWriter(row: Occupant): boolean {
   );
 }
 
+const ALL = 'all';
+
 export function countSlots(tx: Pick<WriteTx, 'conn'>, excludeRunId?: string): Slots {
   const rows = tx.conn
     .prepare(
@@ -52,9 +59,11 @@ export function countSlots(tx: Pick<WriteTx, 'conn'>, excludeRunId?: string): Sl
     )
     .all() as Occupant[];
   const slots: Slots = {
-    global: 0,
-    agent: new Map(),
-    connection: new Map(),
+    global: new SlotUse(),
+    agent: new SlotUse(),
+    connection: new SlotUse(),
+    conversation: new SlotUse(),
+    lending: new Lending(tx),
     writeTarget: new Map(),
     writers: new Map(),
   };
@@ -65,21 +74,28 @@ export function countSlots(tx: Pick<WriteTx, 'conn'>, excludeRunId?: string): Sl
     if (row.target && keepsWriter(row)) slots.writers.set(row.target, row.id);
     if (row.has_slot) take(slots, row);
   }
+  for (const id of slots.lending.active()) if (id !== excludeRunId) takeConversation(slots, id);
   return slots;
 }
 
 export function take(slots: Slots, row: Candidate) {
   const tree = slots.writeTarget.get(row.id);
   if (tree) slots.writers.set(tree, row.id);
-  slots.global += 1;
-  slots.agent.set(row.agent_id, (slots.agent.get(row.agent_id) ?? 0) + 1);
-  const conn = row.provider_connection_id;
-  slots.connection.set(conn, (slots.connection.get(conn) ?? 0) + 1);
+  const { lending } = slots;
+  slots.global.take(row.id, ALL, lending.callers(row.id));
+  slots.agent.take(row.id, row.agent_id, lending.callersOfAgent(row));
+  slots.connection.take(row.id, row.provider_connection_id, lending.callersOnConnection(row));
+  takeConversation(slots, row.id);
+}
+
+function takeConversation(slots: Slots, id: string) {
+  const conversation = slots.lending.conversationOf(id);
+  if (conversation) slots.conversation.take(id, conversation, slots.lending.callersAtWork(id));
 }
 
 /** Return the blocking limit before admitting a new run or resuming a waiting one. */
 export function limitFull(
-  ctx: Pick<EngineCtx, 'agents' | 'settings' | 'limits' | 'git'>,
+  ctx: Pick<EngineCtx, 'agents' | 'settings' | 'limits' | 'git' | 'limitsOfChannels'>,
   slots: Slots,
   row: Candidate,
 ): HoldReason | null {
@@ -87,9 +103,21 @@ export function limitFull(
   const writer = tree ? slots.writers.get(tree) : undefined;
   if ((tree && ctx.git?.busy(tree)) || (writer && writer !== row.id)) return 'worktree-busy';
   const taskLimit = ctx.agents.get(row.agent_id)?.taskLimit ?? 2;
-  if ((slots.agent.get(row.agent_id) ?? 0) >= taskLimit) return 'agent-busy';
-  if (slots.global >= ctx.settings.globalLimit()) return 'task-limit';
+  const { lending } = slots;
+  if (slots.agent.full(row.id, row.agent_id, taskLimit, lending.callersOfAgent(row)))
+    return 'agent-busy';
+  if (slots.global.full(row.id, ALL, ctx.settings.globalLimit(), lending.callers(row.id)))
+    return 'task-limit';
   const conn = row.provider_connection_id;
-  if ((slots.connection.get(conn) ?? 0) >= ctx.limits.maxConcurrentRuns(conn)) return 'task-limit';
+  const most = ctx.limits.maxConcurrentRuns(conn);
+  if (slots.connection.full(row.id, conn, most, lending.callersOnConnection(row)))
+    return 'task-limit';
+  const place = lending.conversationOf(row.id);
+  const { activePerConversation } = ctx.limitsOfChannels();
+  if (
+    place &&
+    slots.conversation.full(row.id, place, activePerConversation, lending.callersAtWork(row.id))
+  )
+    return 'channel-limit';
   return null;
 }

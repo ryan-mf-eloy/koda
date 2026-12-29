@@ -239,6 +239,12 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
         finishMessage(st, statusOf(run.runId) === 'cancelled' ? 'stopped' : 'complete');
         return;
       }
+      // A transfer or a result ended the work (L19 §3.3): the model has nothing left to say.
+      if (ctx.channels()?.endsRun(run.runId)) {
+        finishMessage(st, 'complete');
+        transitions.apply(run.runId, 'final', 'system');
+        return;
+      }
       ports.urls?.noteUserUrls(run.runId);
       const stepCtl = new AbortController();
       st.stepCtl = stepCtl;

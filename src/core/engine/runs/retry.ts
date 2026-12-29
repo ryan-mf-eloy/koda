@@ -109,6 +109,7 @@ function retryNow(
         provenance: retryProvenance(run, principal),
         ...(run.input_message_id ? { inputMessageId: run.input_message_id } : {}),
       });
+      ctx.channels()?.retried(tx, run.id, runId);
       return {
         value: { runId, rewound: false },
         changeSeq: ctx.touch(tx, message.conversation_id),
