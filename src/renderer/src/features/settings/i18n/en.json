@@ -137,7 +137,8 @@
     "privacy": "Privacy & data",
     "about": "About",
     "labs": "Labs",
-    "tasks": "Tasks"
+    "tasks": "Tasks",
+    "automations": "Automations"
   },
   "sectionDescriptions": {
     "memory": "Choose how Koda searches your data and reads text in images.",
@@ -153,7 +154,8 @@
     "privacy": "What Koda stores and what leaves your machine.",
     "about": "Version, updates and the people behind Koda.",
     "labs": "Connect agent CLIs and manage their process limits.",
-    "tasks": "Where tasks come from besides Koda."
+    "tasks": "Where tasks come from besides Koda.",
+    "automations": "Limits, how Koda looks for events, and the address of your webhooks."
   },
   "groups": {
     "memorySearch": "Search",
@@ -184,7 +186,11 @@
     "imageHosts": "Remote images",
     "backups": "Backups",
     "agentRuntimes": "CLI runtimes",
-    "taskSources": "Sources"
+    "taskSources": "Sources",
+    "automationLimits": "Limits and schedule",
+    "automationEvents": "Events of connected apps",
+    "automationWebhooks": "Webhooks",
+    "escalation": "Paired devices"
   },
   "rows": {
     "addAgents": {
@@ -454,6 +460,46 @@
     "taskSources": {
       "label": "Sources",
       "description": "Linear teams and Jira projects whose issues are tasks here."
+    },
+    "maxRunsPerHour": {
+      "label": "Runs per hour",
+      "description": "For all automations together. Later runs wait or are skipped."
+    },
+    "autoPauseAfter": {
+      "label": "Pause after failures",
+      "description": "An automation pauses when it fails this many times in a row."
+    },
+    "wakeToRun": {
+      "label": "Wake this computer to run",
+      "description": "One wake timer for the next schedule in the coming 24 hours."
+    },
+    "eventPollSeconds": {
+      "label": "Check integrations every",
+      "description": "Used when an app cannot send its events to Koda. Jira is never checked more often than every 120 seconds."
+    },
+    "reconcileMinutes": {
+      "label": "Look for missed events every",
+      "description": "While an app sends its events, Koda still checks for missed ones."
+    },
+    "webhookBaseUrl": {
+      "label": "Webhook address",
+      "description": "The public address of a tunnel to this computer, such as Tailscale Funnel or Cloudflare Tunnel."
+    },
+    "webhookPort": {
+      "label": "Webhook port",
+      "description": "Open on this computer only while an automation has a webhook."
+    },
+    "relayWebhooks": {
+      "label": "Receive webhooks through the relay",
+      "description": "For computers without a tunnel."
+    },
+    "escalateAfterMinutes": {
+      "label": "Tell my devices after",
+      "description": "When something needs you and you are away. No device can be paired yet; the choice is kept."
+    },
+    "idleSeconds": {
+      "label": "Count me as away after",
+      "description": "Time without mouse or keyboard. While you are here, notifications show inside Koda."
     }
   },
   "options": {
@@ -514,36 +560,22 @@
       "performance": "Startup time and screen load times",
       "features": "Which features are used, as counts",
       "never": "Never your messages, code, files or keys."
-    }
+    },
+    "escalateNever": "Never",
+    "escalateNow": "Right away",
+    "escalateAfter_one": "{{count}} minute",
+    "escalateAfter_other": "{{count}} minutes",
+    "dndAllDay": "The same time twice means all day."
   },
   "preview": {
     "used": "{{value}} used",
     "left": "{{value}} left",
     "running_one": "{{count}} running",
     "running_other": "{{count}} running",
-    "toast": {
-      "needsYou": {
-        "title": "Rune needs you",
-        "description": "Approve running the checkout tests on acme/web?"
-      },
-      "finished": {
-        "title": "Juno finished the review",
-        "description": "PR #412 — Read pricing plans from config"
-      },
-      "failed": {
-        "title": "Pipeline failed on e2e",
-        "description": "Bolt is looking into it."
-      },
-      "mentions": {
-        "title": "Nova mentioned you in #launch",
-        "description": "“Maya, can you confirm the EU promo copy?”"
-      },
-      "sounds": {
-        "title": "This is how Koda sounds",
-        "description": "A soft chime, never more than once a minute."
-      }
-    },
-    "resets": "resets in {{time}}"
+    "resets": "resets in {{time}}",
+    "sent": "Sent to your system. If nothing appears, allow notifications of Koda in the settings of your system.",
+    "noSystem": "Notifications of the system need the Koda app on your computer.",
+    "failed": "The notification was not sent."
   },
   "actions": {
     "change": "Change",
@@ -556,7 +588,8 @@
     "removeHost": "Remove {{host}}",
     "backup": "Back up now",
     "restore": "Restore",
-    "deleteBackup": "Delete backup"
+    "deleteBackup": "Delete backup",
+    "previewOf": "Preview: {{name}}"
   },
   "toasts": {
     "folderChanged": "Workspace folder changed to {{path}}",
@@ -681,7 +714,8 @@
       "privacy": "Settings: Privacy & data",
       "about": "Settings: About",
       "labs": "Labs settings",
-      "tasks": "Settings: Tasks"
+      "tasks": "Settings: Tasks",
+      "automations": "Settings: Automations"
     },
     "themeDark": "Switch to dark theme",
     "themeLight": "Switch to light theme",
@@ -924,5 +958,30 @@
       "offConfirm": "Stop"
     },
     "keyRequired": "Koda needs an API key to read this account. It may have several sites, or the choice you made needs one."
+  },
+  "units": {
+    "runs_one": "run",
+    "runs_other": "runs",
+    "failures_one": "failure",
+    "failures_other": "failures",
+    "seconds_one": "second",
+    "seconds_other": "seconds",
+    "minutes_one": "minute",
+    "minutes_other": "minutes",
+    "port": "port"
+  },
+  "number": {
+    "range": "Enter a whole number from {{min}} to {{max}}."
+  },
+  "automations": {
+    "addressPlaceholder": "https://hooks.example.com",
+    "saveAddress": "Save address",
+    "addressInvalid": "Enter an address that starts with https:// and has no path.",
+    "addressSet": "Koda shows webhook URLs with this address. It does not check that the tunnel is up.",
+    "addressMissing": "Without an address, only programs on this computer can reach your webhooks.",
+    "thisComputerOnly": "Change these on the computer that runs Koda.",
+    "relayLater": "Not available yet.",
+    "relay_webhooks_risk": "Whoever runs the relay can read the content of your webhooks on their way. While this computer is off, senders are told to try again.",
+    "wake_to_run_note": "A closed laptop lid, battery saver and the rules of your system still win. This does not work on macOS and Linux yet."
   }
 }

@@ -2,6 +2,7 @@ import type { ComponentType } from 'react';
 import type { SettingsSectionId } from '../lib/settings-index';
 import { AboutSection } from '../sections/AboutSection';
 import { AppearanceSection } from '../sections/AppearanceSection';
+import { AutomationsSection } from '../sections/AutomationsSection';
 import { GeneralSection } from '../sections/GeneralSection';
 import { GitSection } from '../sections/GitSection';
 import { IntegrationsSection } from '../sections/IntegrationsSection';
@@ -25,6 +26,7 @@ export const sectionViews: Record<SettingsSectionId, ComponentType> = {
   providers: ProvidersSection,
   integrations: IntegrationsSection,
   tasks: TaskSourcesGroup,
+  automations: AutomationsSection,
   labs: LabsSection,
   memory: MemorySection,
   git: GitSection,

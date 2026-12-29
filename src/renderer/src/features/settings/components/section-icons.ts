@@ -1,6 +1,7 @@
 import {
   FlaskConical,
   UserRound,
+  Zap,
   Brain,
   Bell,
   Blocks,
@@ -27,6 +28,7 @@ export const sectionIcons: Record<SettingsSectionId, LucideIcon> = {
   providers: Cpu,
   integrations: Blocks,
   tasks: ListChecks,
+  automations: Zap,
   labs: FlaskConical,
   memory: Brain,
   git: GitBranch,

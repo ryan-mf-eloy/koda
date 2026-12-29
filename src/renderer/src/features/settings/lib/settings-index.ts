@@ -10,6 +10,7 @@ export type SettingsSectionId =
   | 'providers'
   | 'integrations'
   | 'tasks'
+  | 'automations'
   | 'labs'
   | 'memory'
   | 'git'
@@ -26,6 +27,7 @@ export const settingsSections: SettingsSectionId[] = [
   'providers',
   'integrations',
   'tasks',
+  'automations',
   'labs',
   'memory',
   'git',
@@ -62,9 +64,13 @@ export const settingsIndex: SettingEntry[] = [
   ...rows('language', 'formats', ['dateFormat', 'timeFormat', 'timezone']),
   ...rows('notifications', 'events', ['needsYou', 'finished', 'failed', 'mentions']),
   ...rows('notifications', 'delivery', ['sounds', 'doNotDisturb', 'badge']),
+  ...rows('notifications', 'escalation', ['escalateAfterMinutes', 'idleSeconds']),
   ...rows('providers', 'providers', ['providersList']),
   ...rows('integrations', 'integrations', ['integrationsList', 'mcpApps']),
   ...rows('tasks', 'taskSources', ['taskSources']),
+  ...rows('automations', 'automationLimits', ['maxRunsPerHour', 'autoPauseAfter', 'wakeToRun']),
+  ...rows('automations', 'automationEvents', ['eventPollSeconds', 'reconcileMinutes']),
+  ...rows('automations', 'automationWebhooks', ['webhookBaseUrl', 'webhookPort', 'relayWebhooks']),
   ...rows('labs', 'agentRuntimes', [
     'agentClis',
     'maxProcesses',
