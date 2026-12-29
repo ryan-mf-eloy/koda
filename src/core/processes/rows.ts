@@ -10,6 +10,8 @@ export interface NewProcessRow {
   owner: ProcessOwner;
   runId: string | null;
   stepId: string | null;
+  /** Null for this computer. */
+  hostId: string | null;
   pid: number;
   pgid: number | null;
   procStartTime: number | null;
@@ -34,13 +36,14 @@ export function createProcessRows(db: Db) {
           .prepare(
             `INSERT INTO processes (id, owner, run_id, step_id, host_id, pid, pgid, win_job,
                proc_start_time, command_hash, boot_id, started_at)
-             VALUES (?, ?, ?, ?, NULL, ?, ?, NULL, ?, ?, ?, ?)`,
+             VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)`,
           )
           .run(
             row.id,
             row.owner,
             row.runId,
             row.stepId,
+            row.hostId,
             row.pid,
             row.pgid,
             row.procStartTime,
@@ -64,10 +67,19 @@ export function createProcessRows(db: Db) {
       const rows = db.conn
         .prepare(
           `SELECT id, pid, pgid, proc_start_time AS procStartTime FROM processes
-           WHERE ended_at IS NULL AND boot_id <> ? ORDER BY started_at, id`,
+           WHERE ended_at IS NULL AND boot_id <> ? AND host_id IS NULL ORDER BY started_at, id`,
         )
         .all(bootId) as OpenProcessRow[];
       return rows;
+    },
+    /** What was started on a host and did not end, by this boot or an earlier one. */
+    openOnHost(hostId: string): { id: string; pgid: number; startTime: number }[] {
+      return db.conn
+        .prepare(
+          `SELECT id, coalesce(pgid, pid) AS pgid, coalesce(proc_start_time, 0) AS startTime
+             FROM processes WHERE host_id = ? AND ended_at IS NULL ORDER BY started_at, id`,
+        )
+        .all(hostId) as { id: string; pgid: number; startTime: number }[];
     },
     /** The children of this boot that have not ended, on this machine. */
     running(bootId: string): { pid: number; owner: ProcessOwner }[] {

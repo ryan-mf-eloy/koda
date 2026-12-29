@@ -1,6 +1,7 @@
 /** Processes (L06 §2.6): spawning, process groups and the `processes` table. */
 import type { Db } from '../db';
 import type { Clock, IdGenerator, Logger } from '../kernel';
+import { createHostProcesses } from './hosts';
 import { createGroupKiller } from './kill-tree';
 import type { ChildEnvPolicy, Confiner, ProcInfo } from './ports';
 import { createProbeRunner } from './probe';
@@ -14,6 +15,7 @@ export type * from './ports';
 export type * from './tree-ports';
 export { batchInvocation, isBatchInvocation } from './windows-batch';
 export { commandHash } from './rows';
+export type { HostProcesses } from './hosts';
 export { createProbeRunner } from './probe';
 export { createProcInfo } from './proc-info';
 export { createProcessProbe } from './tree';
@@ -66,6 +68,7 @@ export function createProcesses(deps: ProcessesDeps) {
   return {
     spawner,
     registry,
+    hosts: createHostProcesses({ rows, clock: deps.clock, bootId: deps.bootId }),
     probe: createProbeRunner(process.env),
     owners: { running: () => rows.running(deps.bootId) } satisfies ProcessOwners,
     setConfiner(next: Confiner) {

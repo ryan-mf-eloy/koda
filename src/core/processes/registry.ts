@@ -38,6 +38,7 @@ export function createProcessRegistry(deps: {
       owner,
       runId: null,
       stepId: null,
+      hostId: null,
       pid,
       pgid: posix ? pid : null,
       procStartTime,

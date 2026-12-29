@@ -212,3 +212,30 @@ describe.skipIf(!linux)('ProcessRegistry.adopt (L06 §2.6, L23 §5.1)', () => {
     expect(ended(adopted.processId).ended_at).not.toBeNull();
   });
 });
+
+describe('processes of a host (L24b §4.2)', () => {
+  it('are found by their host, and a start of this computer leaves them alone', async () => {
+    const before = build('boot-old');
+    const row = {
+      id: t.ids.next('prc'),
+      hostId: 'hst_a',
+      owner: 'tool' as const,
+      runId: null,
+      stepId: null,
+      // This number is a live process here.
+      identity: { pgid: process.pid, startTime: 7 },
+      argv: ['sleep', '30'],
+    };
+    before.hosts.started(row);
+    before.hosts.started({ ...row, id: t.ids.next('prc'), hostId: 'hst_b' });
+    const { registry, hosts, owners } = build('boot-new');
+    expect(registry.liveFromOtherBoots('boot-new')).toEqual([]);
+    expect(await registry.reapOrphans('boot-new', 100)).toEqual({ reaped: [], skipped: [] });
+    expect(before.owners.running()).toEqual([]);
+    expect(owners.running()).toEqual([]);
+    expect(hosts.open('hst_a')).toEqual([{ id: row.id, pgid: process.pid, startTime: 7 }]);
+    hosts.ended(row.id, 3);
+    expect(hosts.open('hst_a')).toEqual([]);
+    expect(ended(row.id).exit_code).toBe(3);
+  });
+});

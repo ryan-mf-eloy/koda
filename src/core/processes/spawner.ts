@@ -58,6 +58,7 @@ export function createProcessSpawner(deps: SpawnerDeps): ProcessSpawner {
         owner: request.owner,
         runId: request.runId,
         stepId: request.stepId,
+        hostId: null,
         pid,
         pgid,
         procStartTime: deps.procInfo.startTime(pid),
