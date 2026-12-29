@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  rmSync,
   readdirSync,
   statSync,
   symlinkSync,
@@ -294,6 +295,15 @@ describe.skipIf(windows)('koda-hook supervise on a terminal', () => {
     expect(realClock.now() - began).toBeGreaterThan(9000);
     expect(realClock.now() - began).toBeLessThan(15000);
   }, 25000);
+
+  it('L24b §5.6: ends a program that ignores every request once its stamp is gone', async () => {
+    const run = terminal(STUBBORN);
+    const [near, far] = [await noted('near'), await noted('far')];
+    rmSync(stamp());
+    await gone(near);
+    await gone(far);
+    await run.exited;
+  });
 
   it('starts nothing when somebody has already written its name', async () => {
     writeFileSync(identity(), '1 1\n');

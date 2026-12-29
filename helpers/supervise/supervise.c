@@ -191,7 +191,11 @@ static void feed(struct job *j) {
 
 static void look_at_stamp(struct job *j) {
   struct stat now;
-  if (stat(j->stamp, &now) != 0) return;
+  if (stat(j->stamp, &now) != 0) {
+    /* Whoever takes the file away wants the end, and a program can ignore a hangup. */
+    if (errno == ENOENT && j->leader > 0) ask(j);
+    return;
+  }
 #ifdef __linux__
   struct timespec time = now.st_mtim;
 #else

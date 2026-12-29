@@ -1256,7 +1256,7 @@ its first line). The script creates `run/<prc_id>.hb` (0600), restores the modes
 icanon`) and ends by starting the supervisor (either tier) with the child on the terminal; from then
 on the bytes are the terminal's, both ways, and a resize is an SSH `window-change`. The supervisor
 kills the child's process group on `SIGHUP` (sshd hangs up the pty when the connection ends), on the
-child's exit, and after ten seconds in which nobody touched the stamp, so that the program is gone within 15 s; the desktop touches the
+child's exit, when the stamp is gone (closing a terminal removes it, because a program can ignore a hangup) and after ten seconds in which nobody touched the stamp, so that the program is gone within 15 s; the desktop touches the
 stamp every 5 s through the host's open SFTP session (`setstat` of the mtime), so a half-open
 connection that never delivers `SIGHUP` is still caught within 15 s. The system transport's client
 for a PTY spawn passes `-tt` (§5.2). Echo and line-mode behaviour of the bootstrap: `m10-verify`.
