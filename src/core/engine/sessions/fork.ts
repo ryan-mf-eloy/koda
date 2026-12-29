@@ -4,6 +4,7 @@ import type { Principal } from '@koda/contracts/principal';
 import { KodaError } from '../../kernel';
 import type { WriteTx } from '../../db';
 import { appendMessage, nextOrd } from '../messages/append';
+import { stillWork } from '../messages/still';
 import { authorOf, requireMessage, type MessageRow } from '../messages/rows';
 import type { EngineCtx } from '../runs/context';
 import { requireConversation } from './maintenance';
@@ -66,7 +67,9 @@ function copyHistory(
         messageId,
         ord: nextOrd(tx, id),
         author: authorOf(row),
-        blocks: JSON.parse(row.blocks) as MessageBlockEntity[],
+        blocks: (JSON.parse(row.blocks) as MessageBlockEntity[]).map((block) =>
+          block.type === 'work' ? stillWork(block) : block,
+        ),
         copiedFromId: row.id,
         ...(row.imported === 1 || imported ? { imported: true as const } : {}),
         ...(replyTo ? { replyToId: replyTo } : {}),

@@ -1,5 +1,8 @@
 import type { MessageAuthor } from '@koda/contracts/entities/message';
-import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
+import type {
+  MessageBlockEntity,
+  ToolCallRowEntity,
+} from '@koda/contracts/entities/message-blocks';
 import type { Principal } from '@koda/contracts/principal';
 import type { WriteTx } from '../../db';
 import type { EngineLog } from '../log/log';
@@ -9,7 +12,7 @@ import type { EngineLog } from '../log/log';
  * at 64 KB (L06 §2.4), so a long message is split: text longer than `TEXT_BLOCK_CHARS` becomes
  * several consecutive `text` blocks (at a line break when one is near), the first events carry as
  * many blocks as fit in `message.created`, and each remaining block follows as its own
- * `message.block_closed` (L06 §5.1; spec note in §2.4). The projector joins them back.
+ * `message.block_closed` (L06 §5.1; spec note in §2.4). The rows of a large group follow one by one. The projector joins them back.
  */
 
 /** ≤ 4 bytes per UTF-16 unit pair keeps one text block well under 64 KB of JSON. */
@@ -43,6 +46,17 @@ export function splitBlocks(blocks: readonly MessageBlockEntity[]): MessageBlock
   );
 }
 
+/** The rows of a group that fit in one event, and the rest (L06 §3.4 `message.work_updated`). */
+function partOf(block: MessageBlockEntity): {
+  block: MessageBlockEntity;
+  rest: ToolCallRowEntity[];
+} {
+  if (block.type !== 'work' || bytes(block) <= PAYLOAD_BUDGET) return { block, rest: [] };
+  let used = 0;
+  const fits = block.calls.findIndex((call) => (used += bytes(call) + 1) > PAYLOAD_BUDGET - 1_000);
+  return { block: { ...block, calls: block.calls.slice(0, fits) }, rest: block.calls.slice(fits) };
+}
+
 export interface WholeMessage {
   messageId: string;
   ord: number;
@@ -72,7 +86,8 @@ export function appendMessage(
   message: WholeMessage,
   principal: Principal,
 ): number {
-  const blocks = splitBlocks(message.blocks);
+  const parts = splitBlocks(message.blocks).map(partOf);
+  const blocks = parts.map(({ block }) => block);
   const base: Record<string, unknown> = {
     messageId: message.messageId,
     ord: message.ord,
@@ -107,6 +122,16 @@ export function appendMessage(
       type: 'message.block_closed',
       payload: { messageId: message.messageId, index, block: blocks[index] },
     }).seq;
+  }
+  for (const [at, { block, rest }] of parts.entries()) {
+    if (block.type !== 'work') continue;
+    const { status, durationSeconds } = block;
+    for (const call of rest)
+      seq = log.append(tx, sessionId, {
+        ...meta,
+        type: 'message.work_updated',
+        payload: { messageId: message.messageId, index: at, call, status, durationSeconds },
+      }).seq;
   }
   return seq;
 }

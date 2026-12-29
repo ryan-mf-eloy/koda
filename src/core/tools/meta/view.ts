@@ -1,4 +1,5 @@
-import type { ToolCallKind } from '@koda/contracts/entities/message-blocks';
+import type { ToolCallKind, ToolCallRowEntity } from '@koda/contracts/entities/message-blocks';
+import { WORK_ROWS } from '@koda/contracts/work-meta';
 import type { ToolCallState } from '@koda/contracts/entities/tool';
 
 /**
@@ -19,18 +20,8 @@ export interface ToolCallRowInput {
   removed: number | null;
 }
 
-export interface ToolCallRowView {
-  id: string;
-  kind: ToolCallKind;
-  /** The tool name; the renderer shows the translation of `labelKey` instead. */
-  label: string;
-  labelKey?: string;
-  target?: string;
-  status: 'running' | 'done' | 'failed';
-  added?: number;
-  removed?: number;
-  output?: string;
-}
+/** `label` is the name of the tool; the renderer shows the translation of `labelKey` instead. */
+export type ToolCallRowView = ToolCallRowEntity;
 
 const KINDS: ReadonlySet<string> = new Set([
   'read',
@@ -128,7 +119,7 @@ export function workBlocks(
       durationSeconds:
         first === null || last === null ? 0 : Math.max(0, Math.round((last - first) / 1000)),
       status: 'done',
-      calls: group.map((g) => g.row).slice(0, 500),
+      calls: group.map((g) => g.row).slice(0, WORK_ROWS),
     });
     group = [];
   };
