@@ -69,17 +69,11 @@ export function ComputerBlock({ block }: { block: ComputerBlockData }) {
             agent={agent}
             open={open}
             onOpen={setOpen}
-          />
+          >
+            <StopButton sessionId={block.computerSessionId} />
+          </TakeoverPart>
         ) : null}
-        {watching ? (
-          <div className="w-full">
-            <LiveView session={live} agent={agent} />
-          </div>
-        ) : null}
-        {!watching && state !== 'taken_over' && block.lastFrame ? (
-          <FrameThumb blobId={block.lastFrame} />
-        ) : null}
-        {ended ? null : (
+        {ended || (state === 'taken_over' && takeover) ? null : (
           <div className="flex flex-wrap items-center gap-1.5">
             {canWatch ? (
               <Button
@@ -106,6 +100,14 @@ export function ComputerBlock({ block }: { block: ComputerBlockData }) {
             <StopButton sessionId={block.computerSessionId} />
           </div>
         )}
+        {watching ? (
+          <div className="w-full">
+            <LiveView session={live} agent={agent} />
+          </div>
+        ) : null}
+        {!watching && state !== 'taken_over' && block.lastFrame ? (
+          <FrameThumb blobId={block.lastFrame} />
+        ) : null}
       </div>
     </BlockCard>
   );

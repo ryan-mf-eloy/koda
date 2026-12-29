@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Kbd } from '@/design-system/primitives';
 import { useTakeoverInput } from '../hooks/use-takeover-input';
 import { usePictures } from '../hooks/use-pictures';
+import { useShown } from '../hooks/use-shown';
 import { formatClock } from '../lib/clock';
 import type { Picture } from '../lib/picture';
 import { PictureFrame } from './PictureFrame';
@@ -16,12 +17,14 @@ export interface TakeoverViewProps {
 /** The page in the hands of the person (L23 §5.8). The first window has it, the others its time. */
 export function TakeoverView({ sessionId, doneRef }: TakeoverViewProps) {
   const { t, i18n } = useTranslation('computer');
+  const root = useRef<HTMLElement>(null);
+  useShown(root);
   const hint = useId();
   const { picture, ended } = usePictures('computer.takeover.view', sessionId);
   const time = picture ? formatClock(picture.at, i18n.language) : undefined;
   const elsewhere = picture !== undefined && picture.jpeg === null;
   return (
-    <section aria-label={t('takeover.title')} className="flex flex-col gap-2">
+    <section ref={root} aria-label={t('takeover.title')} className="flex flex-col gap-2">
       <PictureFrame
         picture={picture}
         alt=""

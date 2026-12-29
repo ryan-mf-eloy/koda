@@ -49,10 +49,35 @@ export function PermissionRow({
     <SettingRow
       id={id}
       below={
-        hint || relaunch ? (
-          <p role="status" className="text-xs text-fg-secondary">
-            {hint} {relaunch ? t('computer.permission.relaunch') : null}
-          </p>
+        open || hint ? (
+          <div className="flex flex-col items-start gap-2">
+            {hint || relaunch ? (
+              <p role="status" className="text-xs text-fg-secondary">
+                {hint} {relaunch ? t('computer.permission.relaunch') : null}
+              </p>
+            ) : null}
+            {open ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={t('computer.permission.checkOf', { label })}
+                  loading={check.state === 'pending'}
+                  onClick={() => void check.run({})}
+                >
+                  {t('computer.permission.check')}
+                </Button>
+                <Button
+                  size="sm"
+                  aria-label={t('computer.permission.openOf', { label })}
+                  loading={request.state === 'pending'}
+                  onClick={() => void ask()}
+                >
+                  {t('computer.permission.open')}
+                </Button>
+              </div>
+            ) : null}
+          </div>
         ) : null
       }
     >
@@ -63,27 +88,6 @@ export function PermissionRow({
             : `computer.permission.state.${state}`,
         )}
       </Badge>
-      {open ? (
-        <>
-          <Button
-            size="sm"
-            variant="ghost"
-            aria-label={t('computer.permission.checkOf', { label })}
-            loading={check.state === 'pending'}
-            onClick={() => void check.run({})}
-          >
-            {t('computer.permission.check')}
-          </Button>
-          <Button
-            size="sm"
-            aria-label={t('computer.permission.openOf', { label })}
-            loading={request.state === 'pending'}
-            onClick={() => void ask()}
-          >
-            {t('computer.permission.open')}
-          </Button>
-        </>
-      ) : null}
     </SettingRow>
   );
 }

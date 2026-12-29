@@ -1,5 +1,5 @@
 import { Check, MousePointer2 } from 'lucide-react';
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TakeoverView } from '@/features/computer';
 import { Button } from '@/design-system/primitives';
@@ -14,13 +14,22 @@ export interface TakeoverPartProps {
   agent: string;
   open: boolean;
   onOpen: (open: boolean) => void;
+  /** Stop, beside the other two: above the page, so that it never leaves the screen for it. */
+  children: ReactNode;
 }
 
 /**
  * The agent asked the person to act in the page (L23 §5.8). The words of the agent and the address
  * are text of somebody else, so they are shown as they are. "I'm done" is outside the page.
  */
-export function TakeoverPart({ sessionId, takeover, agent, open, onOpen }: TakeoverPartProps) {
+export function TakeoverPart({
+  sessionId,
+  takeover,
+  agent,
+  open,
+  onOpen,
+  children,
+}: TakeoverPartProps) {
   const { t, i18n } = useTranslation('computer');
   const done = useCommand('computer.takeover.done');
   const doneRef = useRef<HTMLButtonElement>(null);
@@ -39,11 +48,6 @@ export function TakeoverPart({ sessionId, takeover, agent, open, onOpen }: Takeo
           {t('takeover.until', { time: formatTime(expiresAt, i18n.language) })}
         </p>
       </div>
-      {open ? (
-        <div className="w-full">
-          <TakeoverView sessionId={sessionId} doneRef={doneRef} />
-        </div>
-      ) : null}
       <div className="flex flex-wrap items-center gap-1.5">
         <Button
           size="sm"
@@ -63,7 +67,13 @@ export function TakeoverPart({ sessionId, takeover, agent, open, onOpen }: Takeo
         >
           {t('takeover.done')}
         </Button>
+        {children}
       </div>
+      {open ? (
+        <div className="w-full">
+          <TakeoverView sessionId={sessionId} doneRef={doneRef} />
+        </div>
+      ) : null}
     </div>
   );
 }

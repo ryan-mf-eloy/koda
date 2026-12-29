@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/design-system/primitives';
 import type { ComputerSession } from '@/services';
 import { formatClock } from '../lib/clock';
 import { usePictures } from '../hooks/use-pictures';
+import { useShown } from '../hooks/use-shown';
 import { useReducedMotion } from '@/shared/preferences';
 import { ActionLine } from './ActionLine';
 import { PictureFrame } from './PictureFrame';
@@ -14,6 +15,8 @@ import { PictureFrame } from './PictureFrame';
  */
 export function LiveView({ session, agent }: { session: ComputerSession; agent: string }) {
   const { t, i18n } = useTranslation('computer');
+  const root = useRef<HTMLElement>(null);
+  useShown(root);
   const reduced = useReducedMotion();
   const { picture: newest, ended } = usePictures('computer.live', session.id);
   const [held, setHeld] = useState<typeof newest>();
@@ -22,7 +25,7 @@ export function LiveView({ session, agent }: { session: ComputerSession; agent: 
   const picture = reduced ? held : newest;
   const time = picture ? formatClock(picture.at, i18n.language) : undefined;
   return (
-    <section aria-label={t('live.title', { agent })} className="flex flex-col gap-2">
+    <section ref={root} aria-label={t('live.title', { agent })} className="flex flex-col gap-2">
       <PictureFrame
         picture={picture}
         alt={t(`live.alt.${session.kind}`, { agent })}
