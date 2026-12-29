@@ -1,6 +1,7 @@
 import { isPullQuery } from '@koda/contracts/lib/pull-query';
 import type { SearchScope } from '@koda/contracts/entities/search';
 import { normalize } from '@koda/contracts/lib/fuzzy';
+import { exactTaskKey } from './task-key';
 
 /**
  * Turning user input into FTS5 queries (L25 §5.1 rules 1 and 3, §7). User text never reaches
@@ -28,6 +29,7 @@ const PREFIX_SCOPES: Record<string, ReadQuery['scope']> = {
 export function readQuery(q: string, scope: SearchScope | undefined): ReadQuery {
   const trimmed = q.trim();
   if (scope === undefined && isPullQuery(trimmed)) return { text: trimmed, scope: 'projects' };
+  if (scope === undefined && exactTaskKey(trimmed)) return { text: trimmed, scope: 'tasks' };
   const prefix = PREFIX_SCOPES[trimmed.charAt(0)];
   if (scope !== undefined || prefix === undefined) return { text: trimmed, scope };
   return { text: trimmed.slice(1).trim(), scope: prefix };

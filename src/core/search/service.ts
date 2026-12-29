@@ -6,7 +6,7 @@ import type { ChangeFeed, Db, KernelMeta } from '../db';
 import { currentDocument } from './documents';
 import { createIndexer } from './indexer';
 import type { SearchService, SearchSource } from './ports';
-import { messageMatches } from './messages';
+import { messageMatches, messagePage } from './messages';
 import { runQuery } from './ranking';
 
 export interface SearchDeps {
@@ -23,12 +23,16 @@ export interface SearchDeps {
 /**
  * The search module (L25 M1): a registry of owners' sources, the feed-following indexer and
  * `search.query`. The query reads the writer connection: M1 has no read workers (L02 §5.3 arrives
- * with them). Agents and conversations since M1, messages since M3.
+ * with them).
  */
 export function createSearch(deps: SearchDeps): SearchService {
   const sources: SearchSource[] = [];
   const indexer = createIndexer({ ...deps, sources: () => sources });
   let unsubscribe: (() => void) | undefined;
+
+  const canRead = (principal: Principal, kind: SearchHitKind, id: string) =>
+    deps.visible?.(principal, kind, id) ??
+    (principal === 'local-desktop' || principal === 'system');
 
   return {
     register(source) {
@@ -48,10 +52,8 @@ export function createSearch(deps: SearchDeps): SearchService {
     },
     query: (input, principal) =>
       runQuery(deps.db, deps.clock.now(), input, (kind, id) => {
-        const canRead =
-          deps.visible?.(principal, kind, id) ??
-          (principal === 'local-desktop' || principal === 'system');
-        if (!canRead || kind !== 'pull') return canRead;
+        const readable = canRead(principal, kind, id);
+        if (!readable || kind !== 'pull') return readable;
         // A number is stable across account changes. A stale index must not return another account's text.
         const source = sources.find((s) => s.kind === 'pull');
         try {
@@ -61,6 +63,11 @@ export function createSearch(deps: SearchDeps): SearchService {
         }
       }),
     messageMatches: (conversationId, q, limit) => messageMatches(deps.db, conversationId, q, limit),
+    inConversation(input, principal) {
+      if (!canRead(principal, 'conversation', input.conversationId))
+        throw new KodaError('conversation.not_found', { params: { id: input.conversationId } });
+      return messagePage(deps.db, input);
+    },
     rebuild() {
       indexer.rebuild();
       return { value: { ok: true }, changeSeq: deps.feed.head() };

@@ -1,17 +1,17 @@
 import type * as z from 'zod';
-import type { SearchResult } from '@koda/contracts/entities/search';
+import type { MessageMatch as DatedMatch, SearchResult } from '@koda/contracts/entities/search';
 import type { Principal } from '@koda/contracts/principal';
 import type { SearchQueryInputSchema } from '@koda/contracts/rpc/search';
 import type { CommandResult } from '../db';
 
 /**
  * Ports of the search module (L25 §2.1, §3, §5.1). M1 indexes agents and conversations, M3 adds
- * messages (L06 §5.19), M4 adds artifacts. Other kinds of `search_docs` register their sources at their
- * milestones.
+ * messages (L06 §5.19), M4 artifacts, M5 repositories and pulls, M7 tasks and automations.
  */
 
 /** `search_docs.kind` values indexed so far (L25 §2.1). */
-export type SearchDocKind = 'agent' | 'conversation' | 'message' | 'artifact' | 'repo' | 'pull';
+export type SearchDocKind =
+  'agent' | 'conversation' | 'message' | 'artifact' | 'repo' | 'pull' | 'task' | 'automation';
 
 /** What an owner returns for one entity (L25 §2.1); times are UTC ms. */
 export interface SearchDocument {
@@ -62,6 +62,18 @@ export interface MessageMatch {
   ranges: [number, number][];
 }
 
+/** `search.inConversation` (L25 §3.1). */
+export interface MessagePageInput {
+  conversationId: string;
+  q: string;
+  cursor?: string | undefined;
+  limit?: number | undefined;
+}
+export interface MessagePage {
+  items: DatedMatch[];
+  nextCursor: string | null;
+}
+
 export type SearchQueryInput = z.output<typeof SearchQueryInputSchema>;
 
 /** The search part of the `search.*` handlers' facade. */
@@ -78,6 +90,8 @@ export interface SearchService extends SearchSourceRegistry {
    * 4), at most `limit`, each with its snippet and highlight ranges: `messages.search` (L06 §3.1).
    */
   messageMatches(conversationId: string, q: string, limit: number): MessageMatch[];
+  /** The same matches with their time, newest first (`search.inConversation`, L25 §3.1). */
+  inConversation(input: MessagePageInput, principal: Principal): MessagePage;
   /** `search.rebuild`: every document re-read from its source, the FTS tables rebuilt. */
   rebuild(): CommandResult<{ ok: true }>;
   /** Stops following the feed. */
