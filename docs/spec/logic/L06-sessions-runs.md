@@ -1296,8 +1296,8 @@ worktrees, including in directories that happen to contain a Git repository.
 2. **Budget.** If L20 cannot produce the checkpoint within its deadline (2 s by default, L20 §5.6,
    L27) it throws `code.checkpoint_timeout`: the run proceeds, the row is stored with
    `status = 'skipped'`, and a later `restore` to that run returns `rewind.no_checkpoint`. Untracked
-   entries L20 leaves out (its `skipped` list: files over 10 MiB, nested repositories and names the
-   platform cannot address, R4054) are stored in `skipped_paths` and the rewind dialog
+   entries L20 leaves out (its `skipped` list: files over 10 MiB, nested repositories, names the
+   platform cannot address and files Git cannot read, R4054, R4058) are stored in `skipped_paths` and the rewind dialog
    names them. A retry may reuse a user input. If the first checkpoint for
    that input has expired or was pruned, return `rewind.no_checkpoint`
    before touching files. Never substitute a later retry's start (R2361).

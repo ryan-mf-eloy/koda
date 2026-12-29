@@ -955,6 +955,9 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
   capture. A nested repository (`dir/`), a denied file and, on Windows, a
   name with `\` or `:` go to `skipped` with a null size and to the same
   fingerprints. Other systems accept both characters in a name (R4054).
+  A file Git cannot read, for instance one that a container created as root,
+  goes to `skipped` too, tracked or not. A file that disappears between the
+  listing and the capture is left out. Neither fails the run (R4058).
   Restore compares each path by its kind: a link by its target, without
   following it, and a missing parent as an absent file. A path is **kept**,
   even with `force`, when the restore would remove something outside the
