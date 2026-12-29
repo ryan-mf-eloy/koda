@@ -43,11 +43,10 @@ describe('the start of a desktop session', () => {
     expect(JSON.stringify(question.details)).toContain('computer.desktop.start_warning');
     expect(t.status(actor.runId)?.status).toBe('waiting_approval');
     expect(t.computer.sessions.live()).toMatchObject([{ state: 'awaiting_approval' }]);
-    // The gate of the RPC layer is first. L09 refuses it with `approval.forbidden_principal` too.
     for (const answer of ['allow-once', 'deny'] as const)
       await expect(
         t.as(PHONE).approvals.answer({ approvalId: question.id, answer }),
-      ).rejects.toMatchObject(code('rpc.forbidden'));
+      ).rejects.toMatchObject(code('approval.forbidden_principal'));
     // "Always allow" is no answer to it either.
     await expect(
       t.client.approvals.answer({ approvalId: question.id, answer: 'always-allow', clickAt: 1 }),

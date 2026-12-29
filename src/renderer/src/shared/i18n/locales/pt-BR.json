@@ -491,7 +491,8 @@
     "bridge_reply_held": "Uma resposta de {{agent}} no WhatsApp está esperando. Escolha um modelo para responder depois de 24 horas.",
     "host_offline": "{{host}} está offline",
     "host_key_mismatch": "A chave de {{host}} mudou. Confira antes de conectar",
-    "host_cleanup_owed": "O Koda ainda tem arquivos em {{host}}. Ele os remove quando o host responder"
+    "host_cleanup_owed": "O Koda ainda tem arquivos em {{host}}. Ele os remove quando o host responder",
+    "push_test": "As notificações do Koda funcionam neste dispositivo"
   },
   "notify": {
     "many": "Mais atualizações na sua caixa de entrada: {{count}}",
@@ -517,6 +518,14 @@
       "pin": "Fixar esta memória",
       "result": "Resultado",
       "pinLimit": "Memória salva sem fixar. As 20 vagas de fixação estão ocupadas."
+    },
+    "remote": {
+      "device": "Dispositivo",
+      "action": "Ação",
+      "input": "Enviado",
+      "hidden": "Não exibido",
+      "bytes": "Bytes a digitar",
+      "truncated": "Encurtado"
     }
   },
   "approvals": {
