@@ -51,6 +51,7 @@
     "@fontsource-variable/inter": "^5.3.1",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@gitbeaker/rest": "43.8.0",
+    "@homebridge/dbus-native": "0.7.9",
     "@huggingface/transformers": "4.3.2",
     "@img/sharp-wasm32": "0.35.6",
     "@lobehub/icons-static-svg": "^1.107.0",
@@ -96,6 +97,7 @@
     "papaparse": "5.7.2",
     "pg": "8.23.1",
     "pg-cursor": "2.22.1",
+    "playwright-core": "1.63.0",
     "radix-ui": "^1.8.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -103,6 +105,7 @@
     "react-markdown": "^10.1.0",
     "react-router": "^8.5.4",
     "remark-gfm": "^4.0.1",
+    "robotjs": "0.9.1",
     "sharp": "0.35.6",
     "shiki": "^4.6.1",
     "simple-icons": "^16.40.0",
@@ -169,7 +172,8 @@
     ],
     "ignoredBuiltDependencies": [
       "better-sqlite3",
-      "koffi"
+      "koffi",
+      "robotjs"
     ],
     "overrides": {
       "@microsoft/copilot-sdk@2.0.15>@microsoft/copilot-sdk-linux-x64": "-",
@@ -225,7 +229,8 @@
       "**/node_modules/@img/sharp-wasm32/**",
       "node_modules/@vscode/ripgrep-*/bin/**",
       "**/node_modules/node-pty/prebuilds/**",
-      "**/node_modules/node-pty/build/Release/**"
+      "**/node_modules/node-pty/build/Release/**",
+      "**/node_modules/robotjs/prebuilds/**"
     ],
     "afterPack": "./scripts/after-pack.mjs"
   }
