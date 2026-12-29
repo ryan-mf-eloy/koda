@@ -64,8 +64,30 @@ export interface OpenProcessRow {
   procStartTime: number | null;
 }
 
+/** A child in the table that the Core did not spawn itself. */
+export interface AdoptedProcess {
+  processId: string;
+  /**
+   * SIGTERM to the group, then SIGKILL after `graceMs` (default 3,000). Only the first call
+   * signals, and only while the pid still is the process that was adopted.
+   */
+  stop(graceMs?: number): Promise<{ escalated: boolean }>;
+  /** Closes the row. Afterwards `stop` signals nothing. */
+  ended(exitCode: number | null): void;
+}
+
 /** V's boot reaping (L06 §6.1): the rows a previous boot left open. */
 export interface ProcessRegistry {
+  /**
+   * M9: a child that a library of the Core started (the browser, L23 §5.1). It leads its own group
+   * on POSIX. A child that is gone already gets a closed row.
+   */
+  adopt(input: {
+    owner: ProcessOwner;
+    pid: number;
+    command: string;
+    args: readonly string[];
+  }): AdoptedProcess;
   liveFromOtherBoots(bootId: string): readonly OpenProcessRow[];
   markEnded(id: string, exitCode: number | null): void;
   /**

@@ -245,7 +245,10 @@ contain only the command digest, never the argument environment (R753).
 `host_id`, `pid`, `pgid` (POSIX), `win_job` (Job Object name), `proc_start_time` (OS-reported start
 time, guards pid reuse), `command_hash`, `boot_id`, `started_at`, `ended_at`, `exit_code`. Partial
 index on `boot_id` where `ended_at IS NULL`. Shell background jobs (L08 `shell_jobs`) register here
-with `owner = 'tool'`.
+with `owner = 'tool'`. A library starts the browser itself (L23 §5.1), so the Core adopts that
+child after its start: the row gets the pid, the group and the start time. A child that is gone by
+then gets a closed row. The Core signals an adopted child only while its start time is the recorded
+one, and never after its end (R4520).
 
 `checkpoints` — rewind points (§5.13): `id` (`chk_`), `session_id`, `run_id`, `kind` (`git` \|
 `preimage`), `worktree_id`, `ref` (L20's ref for the start tree), `tree_sha` (tree at run start, 40 or

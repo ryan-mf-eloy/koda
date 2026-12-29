@@ -2603,6 +2603,12 @@ separately in the M3 exit gate.
 | R4496 | Secret of the portal                | The one secret the driver receives is the restore token of the Wayland portal, which only the portal understands. R4456 stands for everything else.                                                                                                                                                            |
 | R4497 | Local addresses in a shared context | The proxy cannot tell which run opened a connection. An address of this computer or of the local network is open only while every run with a page in the context may reach it.                                                                                                                                 |
 
+### M9 browser
+
+| #     | Topic              | Decision                                                                                                                                                                                                                                                               |
+| ----- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R4520 | Child of a library | `playwright-core` starts the browser itself, over a pipe. The Core adopts that child into `processes` after its start and signals it only while the pid still has the recorded start time. Before the adoption nothing is lost: the browser ends when its pipe closes. |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
