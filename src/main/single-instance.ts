@@ -19,6 +19,12 @@ export function registerChatProtocol(): void {
   }
 }
 
+export interface StartDesktop {
+  (): void;
+  /** Focuses the main window at `route`, or opens it there. */
+  show(route: string): void;
+}
+
 /**
  * Install the OS listeners before ready to catch a macOS launch URL. Only the winning process
  * receives a start function, called once its renderer protocol and Core supervisor are in place.
@@ -28,7 +34,7 @@ export function claimSingleInstance(
   navigate: (window: BrowserWindow, route: string) => void,
   argv: readonly string[] = process.argv,
   testHooks = __KODA_TEST_HOOKS__,
-): (() => void) | undefined {
+): StartDesktop | undefined {
   // Electron binds the singleton to userData. Moving the profile later leaves
   // Chromium storage outside the locked directory. Only the test harness supplies its own.
   const isolated = __KODA_TEST_HOOKS__ && testHooks && app.commandLine.hasSwitch('user-data-dir');
@@ -58,12 +64,13 @@ export function claimSingleInstance(
     const route = chatRoute(url);
     if (route) receive(route);
   });
-  return () => {
+  function start() {
     started = true;
     receive(initial);
     initial = undefined;
     app.on('activate', () => {
       if (!current()) receive();
     });
-  };
+  }
+  return Object.assign(start, { show: receive });
 }
