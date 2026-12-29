@@ -93,6 +93,7 @@ Index `(enabled, status, agent_id)`. Max 500 rows (`rule.limit_reached`). Only r
 | `answer`               | TEXT    | yes  | NULL      | One of `options`                                                                             |
 | `resolution_reason`    | TEXT    | yes  | NULL      | `answered` `expired` `superseded` `run_stopped` `kill_switch` `agent_deleted` `core_restart` |
 | `rule_id`              | TEXT    | yes  | NULL      | Rule created by `always-allow`                                                               |
+| `session_grant`        | INTEGER | no   | 0         | 1 when the answer was `allow-session`; `answer` then says `allow-once` (R4585)               |
 | `inbox_item_id`        | TEXT    | yes  | NULL      | L25                                                                                          |
 | `host_id`              | TEXT    | yes  | NULL      | FK `hosts.id` (L24b). Set on the desktop's copy of an approval a host Core created (§5.20)   |
 

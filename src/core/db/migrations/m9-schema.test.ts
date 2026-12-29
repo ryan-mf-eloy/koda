@@ -69,6 +69,24 @@ it('M8 to M9: adds profiles and sessions once, and they go with their agent', ()
   expect(t.db.conn.pragma('foreign_key_check')).toEqual([]);
 });
 
+it('L23 §5.5: an approval keeps its row and gets a mark for a session grant that only a yes can have', () => {
+  const { t, exec, upgrade, count } = schemaFixture();
+  exec(`insert into approvals(id,kind,blocking,run_id,reason_codes,details,options,requested_at,state,answer)
+    values('apr_1','tool',1,'run_1','[]','[]','[]',0,'answered','allow-once'),
+      ('apr_2','tool',1,'run_1','[]','[]','[]',0,'pending',null),
+      ('apr_3','tool',1,'run_1','[]','[]','[]',0,'answered','deny')`);
+  upgrade();
+  expect(count('approvals')).toBe(3);
+  expect(t.db.conn.prepare('select sum(session_grant) from approvals').pluck().get()).toBe(0);
+  const mark = (id: string) => () =>
+    exec(`update approvals set session_grant = 1 where id = '${id}'`);
+  mark('apr_1')();
+  expect(mark('apr_2')).toThrow(/check/i);
+  expect(mark('apr_3')).toThrow(/check/i);
+  expect(() => exec("update approvals set session_grant = 2 where id = 'apr_1'")).toThrow(/check/i);
+  expect(t.db.conn.pragma('foreign_key_check')).toEqual([]);
+});
+
 it('L23 §2.1: one shared profile and one of each agent for each machine, and names once', () => {
   const { exec, upgrade } = schemaFixture();
   upgrade();

@@ -548,6 +548,8 @@
       "grant_borrowed": "Usa uma conexão que o agente que chamou não tem.",
       "external_read": "Lê a conta que escreveu para o agente.",
       "rule_allow": "Uma das suas regras permite.",
+      "session_grant": "Você permitiu isto para a sessão.",
+      "computer_action": "Esta ação pergunta sempre.",
       "first_use": "A primeira vez que este agente usa esta ferramenta assim.",
       "too_many_approvals": "Há pedidos demais esperando nesta execução.",
       "decision_timeout": "A verificação demorou demais.",

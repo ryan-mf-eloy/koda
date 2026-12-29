@@ -30,9 +30,13 @@ export const ApprovalKindSchema = z.enum(APPROVAL_KINDS);
 /** L09 §4.1 `approvals.state`. */
 export const ApprovalStateSchema = z.enum(['pending', 'answered', 'expired', 'cancelled']);
 
-/** L09 §5.8 option ids; `ApprovalAnswer` is one of the approval's `options`. */
+/**
+ * L09 §5.8 option ids; `ApprovalAnswer` is one of the approval's `options`. `allow-session` allows the
+ * call and lasts as long as its browser or desktop session (L23 §5.5).
+ */
 export const ApprovalAnswerSchema = z.enum([
   'allow-once',
+  'allow-session',
   'always-allow',
   'deny',
   'continue',

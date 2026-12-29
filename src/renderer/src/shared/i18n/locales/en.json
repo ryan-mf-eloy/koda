@@ -548,6 +548,8 @@
       "grant_borrowed": "It uses a connection the calling agent does not hold.",
       "external_read": "It reads the account that wrote to the agent.",
       "rule_allow": "One of your rules allows it.",
+      "session_grant": "You allowed this for the session.",
+      "computer_action": "This action always asks.",
       "first_use": "The first time this agent uses this tool this way.",
       "too_many_approvals": "Too many requests are waiting in this run.",
       "decision_timeout": "The check took too long.",
