@@ -15,7 +15,8 @@ import {
   type EventRow,
   type NewEvent,
 } from './history';
-import type { TaskRunHooks, Writer } from './ports';
+import { externalReads, externalWrites, type ExternalReads, type ExternalWrites } from './external';
+import type { TaskRunHooks, TaskSyncHooks, Writer } from './ports';
 import { taskDetail } from './queries';
 import { requireTask, taskReads, type TaskReads, type TaskRow } from './rows';
 import { consumeRules } from './rules';
@@ -26,10 +27,12 @@ import { workflowServices } from './workflow';
 /** Tasks, their history and the workflow that moves them (L17). It starts no run. */
 export type { TaskBoardDeps } from './context';
 export { systemWriter, writerOf } from './context';
-export type { Move, TaskChange } from './change';
+export type { Move, SyncColumns, TaskChange } from './change';
 export type { NewTask } from './create';
 export type { EventRow, NewEvent } from './history';
-export { firstOf, isClosed } from './states';
+export type { PushState, UnsentComment } from './external';
+export { trackerLabels } from './labels';
+export { firstOf, isClosed, requireState, statesInOrder, type StateRow } from './states';
 export { keyOf, type TaskReads, type TaskRow } from './rows';
 export type * from './ports';
 
@@ -42,6 +45,7 @@ export interface TaskWrites {
   edit(tx: WriteTx, taskId: string, change: TaskChange, writer: Writer): TaskRow;
   /** Adds a history entry that changes no field. */
   log(tx: WriteTx, taskId: string, event: NewEvent, writer: Writer): EventRow;
+  external: ExternalWrites;
 }
 
 export interface TaskBoard {
@@ -52,6 +56,7 @@ export interface TaskBoard {
     comments(taskId: string, limit: number): TaskEvent[];
     externalComments(taskId: string): string[];
     upstreamState(taskId: string): 'open' | 'closed';
+    external: ExternalReads;
     /** When each task that the agent finished since then was finished (L10 §5.6.3). */
     doneBy(agentId: string, since: number): number[];
   };
@@ -61,6 +66,8 @@ export interface TaskBoard {
   follow(events: WorkEvents): void;
   /** Connects the module that starts and stops runs of a task. There is one. */
   attachRuns(hooks: TaskRunHooks): void;
+  /** Connects the module that sends local changes to a tracker. There is one. */
+  attachSync(hooks: TaskSyncHooks): void;
 }
 
 export function createTaskBoard(deps: TaskBoardDeps): TaskBoard {
@@ -75,9 +82,11 @@ export function createTaskBoard(deps: TaskBoardDeps): TaskBoard {
         feedTask(ctx, tx, taskId);
         return row;
       },
+      external: externalWrites(ctx),
     },
     reads: {
       ...taskReads(deps.db),
+      external: externalReads(deps.db),
       detail: (taskId) => taskDetail(ctx, taskId),
       comments: (taskId, limit) => newestComments(deps.db, taskId, limit),
       externalComments: (taskId) => externalComments(deps.db, taskId),
@@ -89,6 +98,9 @@ export function createTaskBoard(deps: TaskBoardDeps): TaskBoard {
     follow: (events) => consumeRules(ctx, events),
     attachRuns(hooks) {
       ctx.runHooks = hooks;
+    },
+    attachSync(hooks) {
+      ctx.syncHooks = hooks;
     },
   };
 }

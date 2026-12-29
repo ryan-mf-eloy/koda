@@ -6,7 +6,7 @@ import { isUser, type BoardCtx } from './context';
 import { statusCode, writeEvent, type NewEvent } from './history';
 import { trackerLabels, writeLabels } from './labels';
 import { rankAt, standsAt, type Place } from './place';
-import type { MoveCause, Writer } from './ports';
+import type { MoveCause, SyncedField, Writer } from './ports';
 import { provenanceAfter, type ProvenanceWrite } from './provenance';
 import { requireTask, type TaskRow } from './rows';
 import { isClosed, type StateRow } from './states';
@@ -25,7 +25,7 @@ export interface TaskChange {
   lead?: boolean;
   move?: Move | undefined;
   /** The tracker's values: it replaces them one way, and they never loosen anything (§5.10.3). */
-  upstream?: { updatedAt: number; labels: readonly string[] };
+  upstream?: { updatedAt: number; labels?: readonly string[]; columns?: SyncColumns };
   /** The question to the lead is over. */
   routingPrincipal?: null;
   /** Rows of the task were written beside it (subtasks, links); `text` when an agent wrote words. */
@@ -39,6 +39,17 @@ export interface Move {
   via?: NonNullable<NewEvent['via']>;
   /** The history entry when it is not a plain `::status:` (§5.7). */
   code?: string;
+}
+
+/** What the sync keeps about a task. The board stores it and reads none of it. */
+export interface SyncColumns {
+  external_key?: string;
+  external_url?: string;
+  external_link_id?: string | null;
+  external_state_id?: string;
+  external_assignee?: string | null;
+  external_hashes?: string;
+  external_field_times?: string;
 }
 
 type Sets = Partial<Record<keyof TaskRow, string | number | null>>;
@@ -110,7 +121,9 @@ export function applyChange(
     edited = true;
   }
   const codes = upstream
-    ? writeLabels(tx, row.id, trackerLabels(upstream.labels), 'upstream')
+    ? upstream.labels
+      ? writeLabels(tx, row.id, trackerLabels(upstream.labels), 'upstream')
+      : []
     : change.labels
       ? writeLabels(tx, row.id, change.labels)
       : [];
@@ -122,6 +135,8 @@ export function applyChange(
     if (edited) history.splice(0, history.length, { code: '::external:updated' });
     if (upstream.updatedAt !== row.external_updated_at)
       sets.external_updated_at = upstream.updatedAt;
+    for (const [name, value] of Object.entries(upstream.columns ?? {}))
+      if (value !== row[name as keyof SyncColumns]) sets[name as keyof SyncColumns] = value;
   }
   const move = change.move && moves(tx, row, change.move) ? change.move : undefined;
   const moved = move !== undefined && move.state.id !== row.state_id;
@@ -175,6 +190,17 @@ export function applyChange(
   sets.updated_at = ctx.clock.now();
   writeRow(tx, row.id, sets);
   const next = requireTask(tx, row.id);
+  if (!upstream && change.move?.cause !== 'external') {
+    const fields: SyncedField[] = [];
+    if (sets.title !== undefined) fields.push('title');
+    if (sets.description !== undefined) fields.push('description');
+    if (sets.priority !== undefined) fields.push('priority');
+    if ('due_at' in sets) fields.push('due');
+    if (codes.length > 0) fields.push('labels');
+    if (moved) fields.push('state');
+    if (assigned && to !== null) fields.push('assignee');
+    if (fields.length > 0) ctx.syncHooks?.edited({ task: next, fields, by: writer }, tx);
+  }
   for (const event of history) writeEvent(ctx, tx, row.id, writer, event);
   feedTask(ctx, tx, row.id);
   if (edited) publish(ctx, tx, 'task.updated', writer, { taskId: next.id });
