@@ -42,6 +42,8 @@ export interface SshContainerOptions {
   init?: boolean;
   /** Folders that hold no programs, as `noexec` mounts. */
   noexec?: readonly string[];
+  /** Folders on a disk of 1 MiB. */
+  small?: readonly string[];
 }
 
 const USERS: readonly ContainerUser[] = ['dev', 'bash', 'fish', 'csh', 'other'];
@@ -63,6 +65,7 @@ export async function startSshContainer(options: SshContainerOptions): Promise<S
           ]
         : []),
       ...(options.noexec ?? []).map((path) => `--tmpfs=${path}:rw,noexec,mode=1777`),
+      ...(options.small ?? []).map((path) => `--tmpfs=${path}:rw,exec,size=1m,mode=1777`),
       ...(options.init ? [] : ['--init']),
       options.image,
     ])

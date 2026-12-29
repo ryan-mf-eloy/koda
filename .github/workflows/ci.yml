@@ -144,6 +144,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # The sandbox of a host makes user namespaces inside the container, as in the job `check`.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # The installer brings the real helpers to the container.
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+          node scripts/helpers.mjs linux-x64
       - run: pnpm test:ssh
         env:
           # The container with an init needs `--privileged`. The machine ends with the job (R4488).
