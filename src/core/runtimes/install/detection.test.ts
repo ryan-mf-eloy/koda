@@ -1,6 +1,13 @@
-import { unlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { migratedTestDb } from '../../db/testing';
 import { isKodaError } from '../../kernel';
 import { installFixture } from './install-fixture';
@@ -66,5 +73,67 @@ it.skipIf(process.platform === 'win32')(
     unlinkSync(path);
     await detect();
     expect(read()).toBe('runtime.not_installed');
+  },
+);
+
+it.skipIf(process.platform === 'win32')(
+  'L05 §4.2 R4062: a login that lost its CLI is tested again when a boot pass finds it',
+  async () => {
+    const f = await connected();
+    unlinkSync(join(f.dir.path, 'claude'));
+    await f.detect();
+    expect(f.read()).toBe('runtime.not_installed');
+    f.peer();
+    f.changeDiscovery('path');
+    const { installs, t } = current();
+    installs.start();
+    t.clock.advance(5000);
+    await vi.waitFor(() => expect(installs.facts(f.id, null).credentialId).toBe(f.id));
+  },
+);
+
+it.skipIf(process.platform === 'win32').each(['background pass', 'first session'])(
+  'L05 §5.3 R4062: the %s of a new boot finds a CLI that only the login shell knows',
+  async (trigger) => {
+    const f = current();
+    const bin = join(f.dir.path, 'login-bin');
+    mkdirSync(bin);
+    renameSync(f.peer(), join(bin, 'claude'));
+    writeFileSync(
+      f.deps.shell,
+      `#!/bin/sh\necho read >> "$HOME/reads"\necho "KODA_PATH=${bin}"\n`,
+      { mode: 0o700 },
+    );
+    const reads = () => readFileSync(join(f.dir.path, 'reads'), 'utf8').split('\n').length - 1;
+    await f.detect();
+    await f.flag();
+    const id = await f.login();
+    expect(reads()).toBe(1);
+    f.changeDiscovery('system');
+    const { installs } = current();
+    if (trigger === 'first session') await installs.prepare(id, null);
+    else {
+      installs.start();
+      f.t.clock.advance(5000);
+      await vi.waitFor(() => expect(installs.facts(id, null).credentialId).toBe(id));
+    }
+    expect(installs.facts(id, null).credentialId).toBe(id);
+    expect(reads()).toBe(2);
+  },
+);
+
+it.skipIf(process.platform === 'win32')(
+  'L05 §5.3 R2565: a background pass leaves the login shell alone for a user without a CLI',
+  async () => {
+    const { deps, dir, installs, t, detect } = current();
+    writeFileSync(deps.shell, '#!/bin/sh\necho read >> "$HOME/reads"\n', { mode: 0o700 });
+    installs.start();
+    t.clock.advance(5000);
+    const rows = () =>
+      t.db.conn.prepare('select count(*) from runtime_installs').pluck().get() as number;
+    await vi.waitFor(() => expect(rows()).toBeGreaterThan(3));
+    expect(existsSync(join(dir.path, 'reads'))).toBe(false);
+    await detect();
+    expect(existsSync(join(dir.path, 'reads'))).toBe(true);
   },
 );

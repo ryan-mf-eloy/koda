@@ -8,7 +8,7 @@ import { installFixture, kind } from './install-fixture';
 const current = installFixture(migratedTestDb);
 
 it.skipIf(process.platform === 'win32')(
-  'L05 §4.2 the default connection disconnects once and needs a new login check after reinstall',
+  'L05 §4.2 R4062: the default connection disconnects once and a reinstall tests the login again',
   async () => {
     current().changeDiscovery('path');
     const { deps, installs, peer, detect, flag, login } = current();
@@ -22,11 +22,16 @@ it.skipIf(process.platform === 'win32')(
     await detect();
     await detect();
     expect(disconnected).toHaveBeenCalledOnce();
+    peer(undefined, 1);
+    expect((await detect()).value[0]?.credentials).toMatchObject([
+      { id: credentialId, status: 'signed-out' },
+    ]);
+    unlinkSync(path);
+    await detect();
     peer();
     expect((await detect()).value[0]?.credentials).toMatchObject([
-      { id: credentialId, status: 'error' },
+      { id: credentialId, status: 'ok' },
     ]);
-    expect((await installs.service.probe({ credentialId }, caller)).value.signedIn).toBe(true);
     expect(installs.facts(credentialId, null).credentialId).toBe(credentialId);
   },
 );

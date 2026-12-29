@@ -21,7 +21,11 @@ export function mediationFor(kind: InstallKind, entry: Entry, tested: boolean, h
   if (entry.mediation === 'http-hook' && entry.bridgeTokenVia === 'file') return 'helper';
   return entry.mediation;
 }
-export function discovery(d: InstallDeps, local: Machine, uninstalled: LoginState['uninstalled']) {
+export function discovery(
+  d: InstallDeps,
+  local: Machine & { discoverPath(): Promise<void> },
+  uninstalled: LoginState['uninstalled'],
+) {
   const entries = d.registry ?? registry;
   const definition = (kind: InstallKind) => entries[family(kind)];
   function machine(host: string | null) {
@@ -214,9 +218,26 @@ export function discovery(d: InstallDeps, local: Machine, uninstalled: LoginStat
         : d.db.write(save);
     return { value: view(kind, host), changeSeq };
   }
+  /**
+   * Unattended passes read the login shell only for a user who already has a CLI or an account here.
+   * They then search the same directories as an explicit detection (R4062).
+   */
+  async function searchKnown(host: string | null) {
+    if (host) return;
+    const known = d.db.conn
+      .prepare(
+        `select 1 from runtime_installs where host_id='hst_local' and json_extract(features_json,'$.installed')=1
+        union all select 1 from provider_credentials where kind='cli' and host_id is null limit 1`,
+      )
+      .get();
+    if (known) await local.discoverPath();
+  }
   async function ensure(kind: InstallKind, host: string | null) {
     active(kind);
-    if (!cache.has(key(kind, host))) await detect(kind, host);
+    if (!cache.has(key(kind, host))) {
+      await searchKnown(host);
+      await detect(kind, host);
+    }
     return verified(kind, host);
   }
   function supported(kind: InstallKind) {
@@ -230,7 +251,18 @@ export function discovery(d: InstallDeps, local: Machine, uninstalled: LoginStat
       }
     });
   }
-  return { view, kinds, detect, verified, ensure, active, machine, definition, supported };
+  return {
+    view,
+    kinds,
+    detect,
+    searchKnown,
+    verified,
+    ensure,
+    active,
+    machine,
+    definition,
+    supported,
+  };
 }
 function requireAuthPath(d: InstallDeps, id: string, path: string) {
   if (!authorized(d, id, digest(path))) throw new KodaError('runtime.not_executable');

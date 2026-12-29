@@ -422,6 +422,10 @@ When detection confirms an uninstall, mark every CLI login for that installation
 machine with `error` and `runtime.not_installed` in the same transaction. Retain consent.
 If the executable disappears during the version check, discard the partial result.
 A pending probe from before removal cannot reconnect the account (R3942).
+When a later detection finds the installation again, in the same boot or after a restart, it
+probes every login that carries `runtime.not_installed`. The table above then applies: only a
+successful probe makes the login `ok`. An inconclusive probe keeps the error for the next
+detection (R4062).
 
 ### 4.3 Handle on an agentless host (`drive = 'ssh-channel'`)
 
@@ -521,9 +525,11 @@ session still has access to the stored bytes. The text result keeps its untruste
 | `acp:<id>`   | user command                                    | none required       | —                                                      | ACP `initialize` response (`protocolVersion`, `agentCapabilities`, `authMethods`)                     |
 
 - Search the selected path exclusively if set. Otherwise use the sanitized inherited `PATH`
-  and known directories at boot. Only an explicit local `runtimes.detect` also reads the login
-  shell's search path (Windows user registry `Path`) once with a three-second limit, trying
-  absolute entries before inherited paths (R2565). Known directories include `~/.local/bin`, `~/.claude/local`,
+  and known directories. An explicit local `runtimes.detect` also reads the login shell's search
+  path (Windows user registry `Path`) once per boot with a three-second limit, trying absolute
+  entries before inherited paths (R2565). The background pass and the first session of a boot do
+  the same when this machine has a detected CLI or a CLI login, so they cannot report an
+  installation missing that an explicit detection finds (R4062). Known directories include `~/.local/bin`, `~/.claude/local`,
   `/opt/homebrew/bin`, `/usr/local/bin`, `~/.npm-global/bin`, `~/.bun/bin`, `%APPDATA%\npm`,
   `%LOCALAPPDATA%\Programs`.
 - Each candidate: realpath, must be a regular executable file not inside the data dir and not
@@ -578,6 +584,7 @@ session still has access to the stored bytes. The text result keeps its untruste
 - A nonzero Claude CLI status means signed out even when standard output contains a
   positive login record. Discard that record and its model list on every platform (R3283).
 - Runs on credential creation, on "Test connection", on the first session per boot per credential,
+  when a missing installation returns (§4.2, R4062),
   and after any `runtime.error` with an auth code. Result cached 24 h. A model call made by a probe
   goes to the ledger with purpose `probe` (L21).
 - Report `provider.cli_signed_out` when Claude’s last main assistant response carries

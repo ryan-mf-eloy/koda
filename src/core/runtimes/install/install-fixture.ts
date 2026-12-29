@@ -55,7 +55,7 @@ esac
   const login = async (isolated = true) =>
     (await installs.service.addLogin({ runtime: kind, isolated }, caller)).value.credentialId;
 
-  function changeDiscovery(discovery: 'disabled' | 'path') {
+  function changeDiscovery(discovery: 'disabled' | 'path' | 'system') {
     installs.close();
     installs = createRuntimeInstalls({ ...deps, discovery });
   }

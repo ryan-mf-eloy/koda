@@ -88,6 +88,22 @@ export function accounts(d: InstallDeps, s: Discovery, state: LoginState) {
     pending.set(id, task);
     return task;
   }
+  /** Detect, then test the logins that lost this installation while it was missing (R4062). */
+  async function detect(kind: InstallKind, host: string | null, path?: string) {
+    const result = await s.detect(kind, host, path);
+    if (!result.value.installed) return result;
+    const lost = d.db.conn
+      .prepare<[InstallKind, string | null], string>(
+        `select id from provider_credentials where kind='cli' and installation=? and host_id is ?
+        and status='error' and last_error='runtime.not_installed'`,
+      )
+      .pluck()
+      .all(kind, host);
+    if (!lost.length) return result;
+    // A login that cannot be tested yet keeps its error, so the next detection tries again.
+    await Promise.allSettled(lost.map((id) => probe(id)));
+    return { value: s.view(kind, host), changeSeq: d.feed.head() };
+  }
   async function create(
     kind: InstallKind,
     host: string | null,
@@ -176,6 +192,7 @@ export function accounts(d: InstallDeps, s: Discovery, state: LoginState) {
   return {
     providers,
     expired,
+    detect,
     probe,
     refresh(id: string) {
       invalidate(id);
