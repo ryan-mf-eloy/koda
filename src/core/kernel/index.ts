@@ -30,6 +30,7 @@ export {
   type Redactor,
 } from './logger';
 export { verifyMinisign, type MinisignResult } from './minisign';
+export { challengeProof, sameProof, type ChallengeParts } from './challenge';
 export { createEventBus, type EventBus, type Handler, type KernelEvents } from './event-bus';
 export {
   createDomainBus,
@@ -75,3 +76,4 @@ export { workerEntry } from './worker-entry';
 export { Waker, type WakeReason } from './waker';
 export { terminalScreen, type TerminalScreen } from './terminal-screen';
 export { quoted } from './shell';
+export { rpcPipe, type RpcPipe, type RpcSocket } from './rpc-pipe';

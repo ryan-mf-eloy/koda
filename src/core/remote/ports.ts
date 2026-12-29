@@ -4,6 +4,7 @@ import type { DeviceScope } from '@koda/contracts/procedure-meta';
 import type { Principal } from '@koda/contracts/principal';
 import type { DevicePlatform } from '@koda/contracts/views/remote';
 import type { WriteTx } from '../db';
+import type { RpcSocket } from '../kernel';
 
 /**
  * Remote access (L24): what this module offers to the others and what it needs from them.
@@ -122,13 +123,6 @@ export interface RemoteSecrets {
   write(name: RemoteSecretName, value: string): Promise<SecretRef>;
 }
 
-/** The part of a `ws` socket that the RPC server uses. */
-export interface RpcSocket {
-  send(data: string | Uint8Array): void;
-  addEventListener(type: 'message', listener: (event: { data: unknown }) => void): void;
-  addEventListener(type: 'close', listener: () => void): void;
-  once(type: 'close', listener: () => void): void;
-}
 /** Hands a channel to the API: calls come out of it, answers go into it. */
 export interface RemoteRpc {
   attach(socket: RpcSocket, client: { clientId: string; principal: Principal }): void;

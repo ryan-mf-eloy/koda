@@ -2,12 +2,11 @@ import type { RemoteChannel, RemoteLink, RemoteRpc } from './ports';
 import { DeviceIdSchema } from '@koda/contracts/entities/remote';
 import type { Principal } from '@koda/contracts/principal';
 import { publishEvent, type Db, type EventPublisher } from '../db';
-import type { CancelTimer, Clock, IdGenerator } from '../kernel';
+import { rpcPipe, type CancelTimer, type Clock, type IdGenerator, type RpcPipe } from '../kernel';
 import { CLOSE } from './close-codes';
 import type { Devices } from './devices';
 import type { Admission, OpenChannel, Wire } from './greeting';
 import type { ProvenPeer } from './pairing';
-import { rpcPipe, type RpcPipe } from './rpc-socket';
 
 /** The open channels, their limits, and the end of a device that is connected (L24 §4.3, §5.7). */
 

@@ -13,7 +13,6 @@ export type {
   RemoteSecrets,
   RemoteShell,
   RestoreSeal,
-  RpcSocket,
   TailnetFront,
 } from './ports';
 export { restoreSeal } from './restore';

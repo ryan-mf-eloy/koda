@@ -1,7 +1,13 @@
-import { KodaError } from '../kernel';
-import type { RpcSocket } from './ports';
+import { Buffer } from 'node:buffer';
+import { KodaError } from './errors';
 
-/** Text messages of the API over an encrypted channel. The API sees the part of `ws` that it uses. */
+/** Text messages of the API over another channel. The API sees the part of `ws` that it uses. */
+export interface RpcSocket {
+  send(data: string | Uint8Array): void;
+  addEventListener(type: 'message', listener: (event: { data: unknown }) => void): void;
+  addEventListener(type: 'close', listener: () => void): void;
+  once(type: 'close', listener: () => void): void;
+}
 
 /** `{ i, p: { s, b } }` is how oRPC writes an answer. Only the id is taken from the one it replaces. */
 function tooLarge(message: string | Uint8Array): Uint8Array | undefined {
