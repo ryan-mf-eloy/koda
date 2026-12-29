@@ -17,6 +17,8 @@ export interface Device {
   expect?(text: string): void;
   /** One character, as the person would have typed it. */
   character(character: string): Promise<void> | void;
+  /** The system took every event until here. Absent: a call returns when it did. */
+  settled?(): Promise<void>;
   /** Every button and every modifier goes up, also those another process pressed. */
   releaseAll(): void;
 }

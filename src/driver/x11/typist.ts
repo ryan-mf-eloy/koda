@@ -1,12 +1,12 @@
 import { Buffer } from 'node:buffer';
 import { DriverRefusal } from '../device';
 import type { XConnection } from './connection';
-import { readKeymap, spareSymbols, symbolOf, type Keymap } from './keymap';
+import { readKeyboard } from './keyboard';
+import { spareSymbols, symbolOf, type Keymap } from './keymap';
 import {
   changeKeyboardMapping,
   fakeKey,
   getInputFocus,
-  getKeyboardMapping,
   queryExtension,
   queryPointer,
 } from './wire';
@@ -38,7 +38,7 @@ export function createTypist(
   connection: XConnection,
   options: { wait(ms: number): Promise<void> },
 ): Typist {
-  const { minKeycode, maxKeycode, root } = connection.setup;
+  const { root } = connection.setup;
   let extension: number | undefined;
   let keymap: Keymap | undefined;
   /** Symbol to key, the one used last at the end. */
@@ -52,11 +52,7 @@ export function createTypist(
       extension = reply.readUInt8(9);
     }
     if (keymap && !connection.keyboardChanged()) return keymap;
-    const count = maxKeycode - minKeycode + 1;
-    const reply = await connection.ask(getKeyboardMapping(minKeycode, count));
-    const symbols: number[] = [];
-    for (let at = 32; at + 4 <= reply.length; at += 4) symbols.push(reply.readUInt32LE(at));
-    keymap = readKeymap(minKeycode, reply.readUInt8(1), symbols);
+    keymap = await readKeyboard(connection);
     return keymap;
   }
 

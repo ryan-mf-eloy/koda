@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { driverRig, settle } from './testing';
+import { driverRig, fakeDevice, settle } from './testing';
 
 const PANEL = { x: 100, y: 100, width: 200, height: 50 };
 const ok = { ok: true };
@@ -246,5 +246,66 @@ describe('the self-test', () => {
     const rig = driverRig();
     rig.state.dropped = true;
     expect(await ask(rig)).toEqual({ type: 'selfTest', id: 3, ok: false });
+  });
+});
+
+describe('a Wayland session', () => {
+  const stream = { widthPx: 100, heightPx: 50, displayId: '0,0' };
+  function wayland(opened: 'refused' | 'given', works = true) {
+    const tokens: unknown[] = [];
+    const fake = fakeDevice();
+    const rig = driverRig({
+      wayland: { works: async () => works },
+      open: async (_backend, token) => {
+        tokens.push(token);
+        return opened === 'refused' ? null : { device: fake.device, restoreToken: 'new', stream };
+      },
+    });
+    rig.windows(null);
+    const open = () => rig.ask({ op: 'open', backend: 'wayland-portal', restoreToken: 'old' });
+    return { ...rig, calls: fake.calls, tokens, open };
+  }
+
+  it('gives the new token once, and the stream', async () => {
+    const rig = wayland('given');
+    expect(await rig.open()).toMatchObject({ value: { restoreToken: 'new', stream } });
+    expect(await rig.open()).toMatchObject({ ok: true, value: { stream } });
+    expect(JSON.stringify(rig.replies.at(-1))).not.toContain('new');
+    expect(rig.tokens).toEqual(['old']);
+  });
+
+  it('answers a no without a stream, does nothing after it, and can ask again', async () => {
+    const rig = wayland('refused');
+    expect(await rig.open()).toEqual({ id: 1, ok: true, value: {} });
+    expect(await rig.ask({ op: 'key', chord: ['a'] })).toMatchObject(
+      refused('computer.driver_failed'),
+    );
+    await rig.open();
+    expect(rig.tokens).toEqual(['old', 'old']);
+  });
+
+  it('lets go without opening anything, and asks the desktop for the self-test', async () => {
+    for (const works of [true, false]) {
+      const rig = wayland('given', works);
+      rig.driver.fromMain({ type: 'releaseAll' });
+      rig.driver.fromMain({ type: 'selfTest', id: 4 });
+      await settle();
+      expect(rig.toMain).toEqual([{ type: 'released' }, { type: 'selfTest', id: 4, ok: works }]);
+      expect(rig.tokens).toEqual([]);
+    }
+  });
+
+  it('fails an action whose events the desktop did not take', async () => {
+    const fake = fakeDevice();
+    const rig = driverRig({
+      wayland: { works: async () => true },
+      open: async () => ({
+        device: { ...fake.device, settled: () => Promise.reject(new Error('typed text')) },
+      }),
+    });
+    rig.windows(null);
+    await rig.ask({ op: 'open', backend: 'wayland-portal' });
+    const reply = await rig.ask({ op: 'type', text: 'hi', delayMs: 0 });
+    expect(reply).toEqual({ id: 2, ok: false, code: 'computer.driver_failed' });
   });
 });
