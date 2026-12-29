@@ -2,7 +2,9 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router';
 import type { MessageBlock, MessageBlockType } from '@/domain';
 import { TooltipProvider } from '@/design-system/primitives';
-import { services } from '@/services';
+import { toMessageView } from '@/services';
+import { createHarness, fixtureId } from '@/services/data/test-harness';
+import { translateMessage } from '@/shared/i18n/translate-message';
 import { initI18n } from '@/shared/i18n';
 import { holdAnswer, flushHeldAnswers, resetAnswers } from '@/shared/lib/deferred-answers';
 import chatEn from '../../i18n/en.json';
@@ -43,7 +45,12 @@ const allTypes: MessageBlockType[] = [
 let blocks: MessageBlock[] = [];
 
 beforeAll(async () => {
-  blocks = (await services.chat.messages('dm-rune')).flatMap((message) => message.blocks);
+  const { client } = createHarness({ target: 'web' });
+  const page = await client.messages.list({
+    conversationId: fixtureId('cnv', 'dm-rune'),
+    limit: 100,
+  });
+  blocks = page.items.flatMap((item) => toMessageView(item, translateMessage).blocks);
 });
 
 function renderBlock(block: MessageBlock) {

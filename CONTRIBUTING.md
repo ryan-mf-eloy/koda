@@ -56,7 +56,7 @@ Outside the renderer: `src/contracts` (types, Zod schemas, the oRPC contract), `
 
 - **Feature:** create `features/<name>/` with `index.ts` exporting a `FeatureManifest`, then add it to `app/registry.ts`. Routes, translations and ⌘K commands all flow from the manifest.
 - **Primitive:** add to `design-system/primitives/<Name>.tsx`, export from `primitives/index.ts`, add a section in `features/gallery/sections/`.
-- **Data:** add the type to `domain/`, the method to `services/types.ts` + `services/mock.ts`, and fixtures to `mocks/`.
+- **Data:** read a Core procedure with `useQuery`, `usePagedQuery` or `readQuery` from `@/services` and write with `runCommand` (L30). For the web demo, answer the procedure in `services/mock-core/handlers/`, list it in `services/mock-core/implemented.ts`, and keep fixtures in `mocks/`.
 
 ## Docs
 

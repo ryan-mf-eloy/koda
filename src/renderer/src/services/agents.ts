@@ -5,7 +5,7 @@ import { usePagedQuery, useQuery, type QueryResult } from './data/hooks';
 import type { QueryStatus } from './data/entry';
 import { readQuery } from './data/read';
 import { coreEntityId } from './legacy/fixture-ids';
-import { LEGACY_UNAVAILABLE } from './legacy/adapters';
+import { LEGACY_UNAVAILABLE } from './legacy/unavailable';
 import type { Resource } from './use-resource';
 import { agentExtras, useAgentExtrasStore } from './views/agent-extras';
 import { toAgentView, type AgentView, type Translate } from './views/agents';

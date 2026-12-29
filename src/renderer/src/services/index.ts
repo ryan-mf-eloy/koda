@@ -1,10 +1,6 @@
-import { getDataLayer } from './data/runtime';
-import { legacyServices } from './legacy/adapters';
+import { legacyServices } from './legacy/work';
 import { KODA_TARGET } from './target';
-import { deferredClient } from './transport/lazy';
-import type { KodaServices } from './types';
 
-export type { KodaServices } from './types';
 export { useResource, type Resource } from './use-resource';
 export { coreClient } from './transport';
 export { useCoreInfo, type CoreInfoState } from './use-core-info';
@@ -60,8 +56,7 @@ export {
 export { itemFrame, type FrameHandler, type StreamFrame } from './data/streams';
 export type { CommandPath, InputOf, OutputOf, QueryPath, StreamPath } from './procedures';
 export { KODA_TARGET, type KodaTarget } from './target';
-export { isLegacyUnavailable, legacyServices } from './legacy/adapters';
-export { isUnavailable } from './legacy/unavailable';
+export { isLegacyUnavailable, isUnavailable } from './legacy/unavailable';
 export {
   importLegacySettings,
   LEGACY_KEYS,
@@ -136,12 +131,7 @@ export {
 } from './views/chat';
 export { activityLine, toolCallView } from './views/tools';
 export { reasonKey, toApprovalCard, type ApprovalCardView } from './views/approvals';
-export {
-  applyStatusItem,
-  toAgentLiveView,
-  toLegacyStatus,
-  type AgentLiveView,
-} from './views/status';
+export { applyStatusItem, toAgentLiveView, type AgentLiveView } from './views/status';
 export type {
   AgentLiveItem,
   StatusSnapshotEntity,
@@ -168,16 +158,8 @@ export type { RunView } from '@koda/contracts/entities/session';
 export type { Approval, ApprovalAnswer } from '@koda/contracts/entities/approval';
 export type { InboxItem as CoreInboxItem } from '@koda/contracts/entities/inbox';
 
-/**
- * The legacy read methods (L30 §5.3). Features import this, never src/mocks directly. Per target:
- * the web build serves the fixtures (chat and the status snapshot through the mock Core), and the
- * desktop and PWA serve none: every method of a screen not yet on the Core rejects "Coming soon"
- * (`isLegacyUnavailable`), so no number on a real build is made up (AGENTS.md rule 12).
- */
-export const services: KodaServices = legacyServices(
-  KODA_TARGET,
-  deferredClient(() => getDataLayer().transport.client),
-);
+/** The reads that wait for M7 (L30 §5.3): fixtures on the web, "Coming soon" elsewhere. */
+export const services = legacyServices(KODA_TARGET);
 // Providers and models (L30 §5.3 row "providers", §5.9 row 18; L04).
 export {
   allModels,
