@@ -49,7 +49,7 @@ function explain(i: InputOf<'code.explainFailure'>, ctx: MockContext) {
   const summary =
     p.summaries.get(account.id) ??
     failed
-      .map((v) => v.job + ' · ' + v.log.trim().split('\n').at(-1))
+      .map((v) => v.job + ' · ' + (v.log ?? '').trim().split('\n').at(-1))
       .join('\n')
       .slice(0, 65536);
   p.summaries.set(account.id, summary);

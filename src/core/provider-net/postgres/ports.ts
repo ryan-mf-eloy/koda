@@ -25,7 +25,12 @@ export interface SqlCommand {
 }
 export interface SqlSink<T> {
   add(names: string[], rows: unknown): void;
-  finish(count: number | null): T;
+  /** Counts rows that were received but not kept. */
+  skip(rows: number): void;
+  /** True once a row was left out, so later rows cannot be part of the result. */
+  full(): boolean;
+  /** `complete` is false when reading stopped before the last row. */
+  finish(count: number | null, complete: boolean): T;
 }
 export interface PgRequest<T> {
   accountId: string;

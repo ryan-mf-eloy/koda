@@ -18,7 +18,7 @@ filename previous_filename patch diff renamed_file new_file deleted_file too_lar
 blocking reviewDecision started_at started_on completed_at completed_on finished_at duration
 duration_in_seconds run_started_at run_attempt event trigger target ref_name head_branch head_commit
 stage context result conclusion run_id check_run_url details_url encoding
-task_status version object links clone href
+task_status version object links clone href auto_merge app slug actor creator
 `
     .trim()
     .split(/\s+/),

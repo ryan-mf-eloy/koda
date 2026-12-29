@@ -1,53 +1,23 @@
-import { boundFrames } from './frames';
+import { watchFrames } from './frames';
 import { Socket, isIP } from 'node:net';
 import pg from 'pg';
-import Cursor from 'pg-cursor';
 import * as z from 'zod';
 import { KodaError, isKodaError } from '../../kernel';
+import { BoundedCursor, drain } from './rows';
 import type { PgRequest, PostgresConnection, PostgresDeps } from './ports';
 
-const batchSize = 4;
-const metadata = z.object({
-  fields: z.array(z.object({ name: z.string() })),
-  rowCount: z.int().nonnegative().nullable(),
-});
-function read(cursor: Cursor<unknown>) {
-  return new Promise<{ rows: unknown[]; result: unknown }>((resolve, reject) => {
-    cursor.read(batchSize, (error, rows, result) =>
-      error ? reject(error) : resolve({ rows, result }),
-    );
-  });
-}
-async function drain<T>(cursor: Cursor<unknown>, req: PgRequest<T>) {
-  let count: number | null = null;
-  for (;;) {
-    const { rows, result } = await read(cursor);
-    req.guard();
-    if (result !== undefined) {
-      const { fields, rowCount } = metadata.parse(result);
-      req.sink.add(
-        fields.map((field) => field.name),
-        rows,
-      );
-      count = rowCount;
-    }
-    if (rows.length < batchSize) break;
-  }
-  await cursor.close();
-  return req.sink.finish(count);
-}
-function rejectedCommit(error: unknown) {
-  // A connection exception or an explicit statement_completion_unknown is not a verdict.
+function rejectedCommit(error: unknown, severity?: string) {
+  // FATAL and PANIC end the session, perhaps after the commit record. A connection exception or an explicit statement_completion_unknown is not a verdict.
   return (
     error instanceof pg.DatabaseError &&
-    error.severity === 'ERROR' &&
+    (severity ?? error.severity) === 'ERROR' &&
     !!error.code &&
     !error.code.startsWith('08') &&
     error.code !== '40003'
   );
 }
-export function failure(error: unknown, phase: 'open' | 'query' | 'commit') {
-  if (phase === 'commit' && !rejectedCommit(error))
+export function failure(error: unknown, phase: 'open' | 'query' | 'commit', severity?: string) {
+  if (phase === 'commit' && !rejectedCommit(error, severity))
     return new KodaError('run.outcome_unknown', { detail: 'commit_outcome_unknown' });
   if (isKodaError(error)) return error;
   const code = z.object({ code: z.string() }).safeParse(error).data?.code;
@@ -99,18 +69,16 @@ export function driver(deps: PostgresDeps, c: PostgresConnection, address: strin
     return client.query(query);
   }
   let committing = false;
+  let severity: () => string | undefined = () => undefined;
   async function run<T>(req: PgRequest<T>) {
-    const { write, text, values } = req.command;
+    const { write } = req.command;
     req.guard();
     await extended(write ? 'BEGIN READ WRITE' : 'BEGIN READ ONLY');
 
     let result: T;
     try {
       req.guard();
-      const cursor = new Cursor<unknown>(text, values, {
-        rowMode: 'array',
-        types: { getTypeParser: () => (value: string) => value },
-      });
+      const cursor = new BoundedCursor(req.command);
       client.query(cursor);
       result = await drain(cursor, req);
       req.guard();
@@ -125,7 +93,7 @@ export function driver(deps: PostgresDeps, c: PostgresConnection, address: strin
     if (write) {
       committing = true;
       const response = await extended('COMMIT').catch((error: unknown) => {
-        throw failure(error, 'commit');
+        throw failure(error, 'commit', severity());
       });
       committing = false;
       if (response.command !== 'COMMIT') throw new KodaError('tool.terminated');
@@ -136,7 +104,7 @@ export function driver(deps: PostgresDeps, c: PostgresConnection, address: strin
     run,
     open: async () => {
       await client.connect();
-      boundFrames(client.connection.stream);
+      severity = watchFrames(client.connection.stream);
     },
     close,
     alive: () => !socket.destroyed,

@@ -5,18 +5,18 @@ import { Client } from './client';
 import type { Pool } from './quota';
 import type { Sync } from './sync';
 import { fail, row, id, scope } from './protocol';
-import { pulls, detail, rawPull, present } from './pulls';
-import { issues, issue } from './issues';
-import { pipeline, pipelines } from './pipelines';
+import { refreshPulls, detail, rawPull, present } from './pulls';
+import { refreshIssues, issue } from './issues';
+import { pipeline, refreshPipelines } from './pipelines';
 import { savePull } from './cache';
 
 export function eventsFor(pool: Pool, sync: Sync) {
   const d = pool.deps;
   const active = new Map<string, Promise<void>>();
   async function refresh(c: Client, resource: string) {
-    if (resource === 'pulls') await pulls(c, 'all');
-    else if (resource === 'issues') await issues(c);
-    else if (resource === 'pipelines') await pipelines(c);
+    if (resource === 'pulls') await refreshPulls(c);
+    else if (resource === 'issues') await refreshIssues(c);
+    else if (resource === 'pipelines') await refreshPipelines(c);
     else if (resource === 'checks') {
       const keys = d.db.conn
         .prepare(

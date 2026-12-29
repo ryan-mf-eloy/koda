@@ -551,6 +551,14 @@
   "answers": {
     "dropped": "Este pedido foi encerrado antes de a sua resposta sair, então ela não foi enviada."
   },
+  "partial": {
+    "forge": {
+      "action_unsupported": "O Koda reiniciou {{done}} de {{total}} jobs. Depois disso, o serviço recusou continuar."
+    },
+    "run": {
+      "outcome_unknown": "O Koda reiniciou {{done}} de {{total}} jobs e não sabe se o próximo foi iniciado. Confira o pipeline antes de tentar de novo."
+    }
+  },
   "runLimit": {
     "max_output_tokens": "A resposta foi cortada: atingiu o limite de saída do modelo.",
     "loop_detected": "Esta execução parou porque ficou repetindo o mesmo passo."

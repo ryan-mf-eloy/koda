@@ -1,11 +1,13 @@
 import * as z from 'zod';
 import { InlineCommentShape } from '@koda/contracts/entities/code';
 import type { KodaInputs } from '@koda/contracts/rpc';
+import type { ReviewCommentView } from '@koda/contracts/entities/forge';
 import { savePull } from './cache';
 import type { Client } from './client';
 import { fail, id, oid, parse, row, rows, segment, text, type Row } from './protocol';
 import { rawPull, present, branches } from './pulls';
 import { comment, timeline } from './reviews';
+import { decide, decided, ownNotes, participant, postOnce } from './posts';
 import { files, context } from './diff';
 import { readReview, reviewedFiles, type ReviewRevision } from './revisions';
 type Code = KodaInputs['code'];
@@ -35,33 +37,21 @@ function position(c: Client, v: Row, note: Note) {
 async function post(c: Client, n: number, v: Row, note: Note) {
   const path = c.pulls + '/' + n + (c.gl ? '/discussions' : '/comments');
   const payload = position(c, v, note);
-  const pending = c.receipts.pending(path, 'POST', payload);
-  if (typeof pending === 'number') {
-    const selected = (await timeline(c, n)).items.filter(
-      (r) =>
-        r.path === note.path &&
-        r.side === note.side &&
-        r.line === note.line &&
-        r.body === note.body &&
-        r.author.name === c.t.handle &&
-        Date.parse(r.at) >= Math.floor(pending / 1000) * 1000,
-    );
-    if (selected.length !== 1) fail();
-    c.receipts.confirm(path, 'POST', payload);
-    return selected[0] ?? fail();
-  }
-  const response = row(await c.write(path, payload));
-  const result = c.gl
-    ? comment(rows(response.notes)[0] ?? fail(), id(response.id))
-    : comment(response);
-  if (
-    result.body !== note.body ||
-    result.path !== note.path ||
-    result.line !== note.line ||
-    result.side !== note.side
-  )
-    fail('forge.line_outdated');
-  return result;
+  const same = (r: ReviewCommentView) =>
+    r.path === note.path && r.side === note.side && r.line === note.line && r.body === note.body;
+  return postOnce(
+    c,
+    path,
+    payload,
+    () => ownNotes(c, n, same),
+    (response) => {
+      const result = c.gl
+        ? comment(rows(response.notes)[0] ?? fail(), id(response.id))
+        : comment(response);
+      if (!same(result)) fail('forge.line_outdated');
+      return result;
+    },
+  );
 }
 export async function inlineNote(c: Client, i: Code['addReviewComment']) {
   const { raw: v, revision } = await readReview(c, i.number);
@@ -81,33 +71,64 @@ export async function thread(
   const root = segment(item.id);
   const discussion = path + '/discussions/' + segment(i.threadId);
   if ('body' in i) {
-    const result = await c.write(
+    const { body } = i;
+    const own = async () =>
+      (item.replies ?? []).filter((r) => r.author.name === c.t.handle && r.body === body);
+    return postOnce(
+      c,
       c.gl
         ? discussion + '/notes'
         : c.bb
           ? path + '/comments'
           : path + '/comments/' + root + '/replies',
-      c.bb ? { content: { raw: i.body }, parent: { id: Number(root) } } : { body: i.body },
+      c.bb ? { content: { raw: body }, parent: { id: Number(root) } } : { body },
+      own,
+      (result) => comment(result, i.threadId),
     );
-    return comment(row(result), i.threadId);
   }
+  return resolve(c, i, item, path + '/comments/' + root, discussion);
+}
+async function resolve(
+  c: Client,
+  i: Code['resolveThread'],
+  item: ReviewCommentView,
+  note: string,
+  discussion: string,
+) {
+  const settled = { ...item, resolved: i.resolved };
+  const done = () => (item.resolved === i.resolved ? ('done' as const) : ('absent' as const));
   if (c.gh) {
     const verb = i.resolved ? 'resolveReviewThread' : 'unresolveReviewThread';
-    const data = await c.graph(
-      'mutation($id:ID!){' + verb + '(input:{threadId:$id}){thread{isResolved}}}',
-      { id: i.threadId.split(':')[0] },
-    );
+    const query = 'mutation($id:ID!){' + verb + '(input:{threadId:$id}){thread{isResolved}}}';
+    const variables = { id: i.threadId.split(':')[0] };
+    const write = { path: '@graphql', method: 'POST', body: { query, variables } };
+    if (await c.receipts.settle(write, done, 'set')) return settled;
+    const data = await c.graph(query, variables);
     if (row(row(data[verb]).thread).isResolved !== i.resolved) fail();
-  } else if (c.gl) {
-    const response = row(await c.write(discussion, { resolved: i.resolved }, 'PUT'));
-    if (rows(response.notes)[0]?.resolved !== i.resolved) fail();
-  } else
-    await c.write(
-      path + '/comments/' + root + '/resolve',
-      undefined,
-      i.resolved ? 'POST' : 'DELETE',
-    );
-  return { ...item, resolved: i.resolved };
+    return settled;
+  }
+  const write = c.gl
+    ? { path: discussion, method: 'PUT', body: { resolved: i.resolved } }
+    : { path: note + '/resolve', method: i.resolved ? 'POST' : 'DELETE', body: undefined };
+  if (await c.receipts.settle(write, done, 'set')) return settled;
+  const response = await c.write(write.path, write.body, write.method);
+  if (c.gl && rows(row(response).notes)[0]?.resolved !== i.resolved) fail();
+  return settled;
+}
+async function requestGitLabChanges(c: Client, n: number, note: string | undefined) {
+  const path = c.pulls + '/' + n + '/draft_notes/bulk_publish';
+  const body = { ids: [], reviewer_state: 'requested_changes', note };
+  const sent = await c.receipts.settle(
+    { path, method: 'POST', body },
+    async (first) => {
+      const own = await ownNotes(c, n, (r) => r.body === note);
+      return own.some((r) => first.includes(r.at)) ? 'done' : 'absent';
+    },
+    'event',
+  );
+  if (sent) return;
+  const published = row(await c.write(path, body));
+  if (published.reviewer_state !== 'requested_changes') fail('forge.action_unsupported');
 }
 const noteSchema = inline.extend({
   id: z.string(),
@@ -165,67 +186,48 @@ export async function submit(
     ];
     if (i.body || !notes.length || i.action !== 'comment') {
       if (notes.length) await readReview(c, n, revision);
-      const result = row(
-        await c.write(path + '/reviews', { event, body: i.body, commit_id: p.headSha }),
+      const review = (
+        {
+          approve: 'approved',
+          comment: 'commented',
+          'request-changes': 'changes-requested',
+        } as const
+      )[i.action];
+      const same = (r: ReviewCommentView) => r.review === review && r.body === (i.body ?? '');
+      const result = await postOnce(
+        c,
+        path + '/reviews',
+        { event, body: i.body, commit_id: p.headSha },
+        () => ownNotes(c, n, same),
+        (value) => (value.commit_id === p.headSha ? comment(value) : fail()),
       );
-      if (
-        result.state !==
-          { approve: 'APPROVED', comment: 'COMMENTED', 'request-changes': 'CHANGES_REQUESTED' }[
-            i.action
-          ] ||
-        result.commit_id !== p.headSha
-      )
-        fail();
-      p.comments.push(comment(result));
+      if (result.review !== review) fail();
+      p.comments.push(result);
     }
   } else {
     if (i.body && !(c.gl && i.action === 'request-changes')) {
       if (notes.length) await readReview(c, n, revision);
-      await c.write(
+      const text = i.body;
+      await postOnce(
+        c,
         path + (c.gl ? '/notes' : '/comments'),
-        c.gl ? { body: i.body } : { content: { raw: i.body } },
+        c.gl ? { body: text } : { content: { raw: text } },
+        () => ownNotes(c, n, (r) => !r.path && r.body === text),
+        // The final read of the pull shows the body. Its answer decides nothing.
+        () => undefined,
       );
     }
     if (i.action !== 'comment') {
       await readReview(c, n, revision);
       if (c.gl && i.action === 'request-changes') {
-        const published = row(
-          await c.write(path + '/draft_notes/bulk_publish', {
-            ids: [],
-            reviewer_state: 'requested_changes',
-            note: i.body,
-          }),
-        );
-        if (published.reviewer_state !== 'requested_changes') fail('forge.action_unsupported');
-      } else {
-        const value = row(
-          await c.write(
-            path + (i.action === 'approve' ? '/approve' : '/request-changes'),
-            c.gl ? { sha: p.headSha } : undefined,
-          ),
-        );
-        if (
-          c.bb &&
-          (i.action === 'approve' ? value.approved !== true : value.state !== 'changes_requested')
-        )
-          fail('forge.action_unsupported');
-        if (c.gl && !rows(value.approved_by).some((u) => row(u.user).username === c.t.handle))
-          fail('forge.action_unsupported');
-      }
+        await requestGitLabChanges(c, n, i.body);
+      } else await decide(c, path, v, i.action === 'approve', p.headSha);
     }
   }
   const final = await rawPull(c, n);
   if (c.bb && i.action !== 'comment') {
-    const author = rows(final.participants ?? []).find(
-      (r) =>
-        row(r.user).nickname === c.t.handle ||
-        (c.t.userId !== undefined && row(r.user).uuid === c.t.userId),
-    );
-    if (
-      !author ||
-      (i.action === 'approve' ? author.approved !== true : author.state !== 'changes_requested')
-    )
-      fail('forge.action_unsupported');
+    const author = participant(c, final);
+    if (!author || !decided(c, author, i.action === 'approve')) fail('forge.action_unsupported');
   }
   const result = present(c, final);
   result.comments = p.comments;

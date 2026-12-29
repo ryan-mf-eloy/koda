@@ -1,0 +1,15 @@
+import { beforeAll, expect, it } from 'vitest';
+import { initI18n } from './index';
+import { translateMessage } from './translate-message';
+
+beforeAll(() => initI18n({}, 'en'));
+
+it('L20 §5.9 / R4073: a partly completed command says how many jobs it restarted', () => {
+  const params = { context: 'partial', done: 1, total: 3 };
+  const stopped = translateMessage({ key: 'forge.action_unsupported', params });
+  expect(stopped).toContain('1 of 3');
+  const unknown = translateMessage({ key: 'run.outcome_unknown', params });
+  expect(unknown).toContain('1 of 3');
+  expect(unknown).not.toBe(stopped);
+  expect(translateMessage({ key: 'forge.action_unsupported' })).not.toContain('jobs');
+});

@@ -3,7 +3,7 @@ import { stripVTControlCharacters } from 'node:util';
 import type { PipelineView } from '@koda/contracts/entities/forge';
 import type { checkedPull } from './pulls';
 import type { Client } from './client';
-import { matchesGitLabPipeline, status } from './jobs';
+import { hasLog, matchesGitLabPipeline, status } from './jobs';
 import { fail, id, row, segment, text, wait, type Row } from './protocol';
 export function tail(value: string, max: number) {
   const b = Buffer.from(value);
@@ -12,7 +12,7 @@ export function tail(value: string, max: number) {
   return b.subarray(index).toString('utf8');
 }
 async function resolve(c: Client, value: string, sha?: string) {
-  if (!c.gh) return value;
+  if (!c.gh) return hasLog(value) ? value : fail('forge.log_unavailable');
   if (/^\d+$/.test(value)) return value;
   if (!/^check:\d+$/.test(value)) fail('forge.log_unavailable');
   const n = value.slice(6);
@@ -125,9 +125,14 @@ export async function tails(
         };
   const failed = jobs.filter((j) => j.status === 'failure' && (!ids || ids.includes(j.id)));
   if (!failed.length || (ids && new Set(ids).size !== failed.length)) fail('forge.not_found');
+  if (!failed.some((j) => hasLog(j.id))) fail('forge.log_unavailable');
   const parts = [];
   for (const j of failed) {
     if (max <= 0) break;
+    if (!hasLog(j.id)) {
+      parts.push({ name: j.name, log: null });
+      continue;
+    }
     const jobId = j.id;
     const log = await logTail(c, jobId, Math.min(max, 16384), sha, pipelineId);
     max -= Buffer.byteLength(log);

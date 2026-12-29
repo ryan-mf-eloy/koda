@@ -1205,7 +1205,7 @@ rest. Every native connector has the same shape:
 …)`), no `SELECT … INTO`, no `FOR UPDATE`/`FOR SHARE` locking clause, and no `COPY` of any form
     (`integrations.sql_not_read_only`). It runs on a session with `default_transaction_read_only =
 on`, inside `BEGIN READ ONLY`, with `statement_timeout` (default 30 s, 1–300 s per account) and
-    returns at most 1 000 rows / 1 MiB (the rest summarised by count). A function with side effects
+    returns at most 1 000 rows / 1 MiB and says whether more rows exist. A function with side effects
     called from a `SELECT` still meets the server's read-only transaction, which refuses writes;
     the guide recommends connecting with a role that has only `SELECT` grants, and the drawer shows
     whether the connected role can write (`has_table_privilege` probe at connect).
@@ -1232,6 +1232,14 @@ on`, inside `BEGIN READ ONLY`, with `statement_timeout` (default 30 s, 1–300 s
   - Results contain `columns`, ordered `rows` of text or null, the nullable command tag
     count `rowCount` and the exact number of remaining rows `omitted`. The byte cap covers
     the UTF-8 JSON object, including escaping, column names and counts.
+  - R4072. Fetch rows in batches that start at 8 and double up to 512. One batch keeps at most
+    32 MiB in memory and counts the rest of its rows. A read stops at the row or byte cap. If the
+    server had more rows, return `more: true` with `rowCount` and `omitted` null, because the total
+    is unknown. A write is always read to the end, so its effect and its counts are complete.
+  - R4076. An error answer to COMMIT proves a rejection only when its severity is `ERROR` and its
+    SQLSTATE is neither a connection exception (`08`) nor `40003`. Read the severity from the
+    field `V`, because the server translates the field `S`. In every other case the outcome is
+    unknown.
   - Authentication checks use a new session. Recheck account, signed settings and scope
     before sending SQL and before commit. Roll back reads and discard session state. Retire
     the connection after writes, cancellation or errors. Never automatically retry a write

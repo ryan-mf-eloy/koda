@@ -1,12 +1,17 @@
 import { attemptKey, summary } from './explanations';
 import { PipelineSchema, type PipelineView } from '@koda/contracts/entities/forge';
-import { all } from './pages';
+import * as z from 'zod';
+import { all, recent, type Window } from './pages';
+import { markPipelines, noteWindow } from './windows';
 import { savePipeline } from './cache';
-import { duration, job, matchesGitLabPipeline, status } from './jobs';
+import { duration, job, status } from './jobs';
 import { project } from './pulls';
 import { enrich, workflowPath } from './workflow';
 import { fail, id, oid, parse, row, segment, stamp, text, wrap, type Row } from './protocol';
 import type { Client } from './client';
+
+/** Commits one GitLab list may read. */
+const commitReads = 20;
 
 function trigger(value: unknown) {
   switch (value) {
@@ -43,16 +48,40 @@ function grouped(c: Client, jobs: Row[], pipelineId: string) {
   }
   return [...map.values()];
 }
-function runs(c: Client) {
+export function runs(c: Client) {
   return c.gh ? '/actions/runs' : '/pipelines';
 }
-async function view(c: Client, v: Row, full: boolean) {
+/** Commit messages for a GitLab list, which reports only object ids. A commit never changes. */
+async function messages(c: Client, list: Row[]) {
+  const shas = [...new Set(list.map((v) => oid(c.t, v.sha)))];
+  const known = c.d.db.conn
+    .prepare(
+      `select distinct head_sha,json_extract(payload_json,'$.commitMessage') message from forge_objects
+ where repo_id=? and kind='pipeline' and head_sha in (select value from json_each(?)) and message<>''`,
+    )
+    .all(c.t.repoId, JSON.stringify(shas));
+  const found = new Map(
+    parse(z.array(z.object({ head_sha: z.string(), message: z.string() })), known).map((v) => [
+      v.head_sha,
+      v.message,
+    ]),
+  );
+  // The rest stays blank until a later refresh, so one list costs a bounded number of requests.
+  for (const sha of shas.filter((v) => !found.has(v)).slice(0, commitReads))
+    found.set(sha, wrap(row(await c.get('/repository/commits/' + sha)).message));
+  return found;
+}
+/** One pipeline. `message` is known for a list entry. Without it, GitLab reads the commit. */
+async function view(c: Client, v: Row, full: boolean, message?: string) {
   const pipelineId = id(v.id ?? v.uuid),
     target = c.bb ? row(v.target) : v;
   const sha = oid(c.t, c.bb ? row(target.commit).hash : (v.sha ?? v.head_sha));
-  const commit = c.gl
-    ? row(await c.get('/repository/commits/' + sha))
-    : row(c.bb ? target.commit : v.head_commit);
+  const commit =
+    message !== undefined
+      ? { message }
+      : c.gl
+        ? row(await c.get('/repository/commits/' + sha))
+        : row(c.bb ? target.commit : v.head_commit);
   const path = runs(c) + '/' + segment(pipelineId);
   const list = full
     ? await all(c, path + (c.bb ? '/steps' : '/jobs'), c.gh ? 'jobs' : undefined)
@@ -91,78 +120,36 @@ export async function pipeline(c: Client, n: string) {
   if (id(v.id ?? v.uuid) !== n) fail();
   return view(c, v, true);
 }
-export async function pipelines(c: Client, branch?: string) {
-  if (c.gl) await project(c);
-  const path =
-    runs(c) +
-    (branch && !c.bb ? '?' + (c.gh ? 'branch' : 'ref') + '=' + encodeURIComponent(branch) : '');
-  const list = await all(c, path, c.gh ? 'workflow_runs' : undefined, true);
-  const result: PipelineView[] = [];
-  for (const v of list) {
-    const p = await view(c, v, false);
-    if (!branch || branch === p.branch) result.push(p);
-  }
-  return result;
-}
-export async function dispatch(
+/** The newest pipelines, of one branch when given. */
+export async function pipelines(
   c: Client,
-  workflow: string,
-  ref: string,
-  inputs: Record<string, unknown> = {},
-) {
-  if (c.gh)
-    return c.write('/actions/workflows/' + segment(workflow) + '/dispatches', { ref, inputs });
-  if (c.gl) {
-    if (workflow !== '.gitlab-ci.yml' && workflow !== 'default') fail('forge.action_unsupported');
-    return c.write('/pipeline', {
-      ref,
-      variables: Object.entries(inputs).map(([key, v]) => ({ key, value: String(v) })),
-    });
+  branch?: string,
+  want = 100,
+): Promise<Window<PipelineView>> {
+  if (c.gl) await project(c);
+  const name = c.gh ? 'branch' : c.gl ? 'ref' : 'target.ref_name';
+  const query = [
+    // The other providers list the newest first by default.
+    ...(c.bb ? ['sort=-created_on'] : []),
+    ...(branch ? [name + '=' + encodeURIComponent(branch)] : []),
+  ].join('&');
+  const matches = (v: Row) =>
+    !branch || branch === ((c.bb ? row(v.target).ref_name : null) ?? v.head_branch ?? v.ref);
+  const list = await recent(
+    c,
+    runs(c) + (query ? '?' + query : ''),
+    (values) => values.filter(matches).length >= want,
+    c.gh ? 'workflow_runs' : undefined,
+  );
+  const titles = c.gl ? await messages(c, list.items) : undefined;
+  const items: PipelineView[] = [];
+  for (const v of list.items) {
+    const p = await view(c, v, false, titles && (titles.get(oid(c.t, v.sha)) ?? ''));
+    if (matches(v)) items.push(p);
   }
-  return c.write('/pipelines/', {
-    target: {
-      type: 'pipeline_ref_target',
-      ref_type: 'branch',
-      ref_name: ref,
-      ...(workflow === 'default' ? {} : { selector: { type: 'custom', pattern: workflow } }),
-    },
-    variables: Object.entries(inputs).map(([key, v]) => ({ key, value: String(v) })),
-  });
+  if (branch || list.more) noteWindow(c, 'pipeline', true, true);
+  return { items, more: list.more };
 }
-export async function cancel(c: Client, n: string) {
-  return c.write(runs(c) + '/' + segment(n) + (c.bb ? '/stopPipeline' : '/cancel'));
-}
-type RetryTarget = Pick<PipelineView, 'id' | 'commitSha'>;
-async function stillFailed(c: Client, path: string, n: string, expected?: RetryTarget) {
-  const job = row(await c.get(path));
-  const failed = status(job) === 'failure';
-  if (!expected) {
-    if (id(job.id) !== n) fail();
-    return failed;
-  }
-  // The panel may skip resolved jobs. An agent must account for each approved effect.
-  if (!failed || id(job.id) !== n || !matchesGitLabPipeline(job, expected.id, expected.commitSha))
-    fail('forge.head_changed');
-  return true;
-}
-/** Where one retry goes. Only `run:<id>` names a workflow run; a bare number is a job (R4049). */
-function retryTarget(c: Client, raw: string, n: string) {
-  if (c.gl) return { path: '/jobs/' + n, action: '/retry' };
-  if (raw.startsWith('check:')) return { path: '/check-runs/' + n, action: '/rerequest' };
-  return { path: '/actions/jobs/' + n, action: '/rerun' };
-}
-export async function retry(c: Client, ids: string[], failedOnly = false, expected?: RetryTarget) {
-  if (c.bb) fail('forge.action_unsupported');
-  for (const raw of new Set(ids)) {
-    const n = segment(raw.replace(/^(check|run):/, ''));
-    if (!/^\d+$/.test(n)) fail('forge.action_unsupported');
-    if (c.gl && n !== raw) fail('forge.action_unsupported');
-    if (raw.startsWith('run:')) {
-      await c.write('/actions/runs/' + n + (failedOnly ? '/rerun-failed-jobs' : '/rerun'));
-      continue;
-    }
-    const { path, action } = retryTarget(c, raw, n);
-    if (failedOnly && !(await stillFailed(c, path, n, expected))) continue;
-    await c.write(path + action);
-  }
+export async function refreshPipelines(c: Client) {
+  markPipelines(c, (await pipelines(c, undefined, 1)).more);
 }

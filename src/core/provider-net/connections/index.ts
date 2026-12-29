@@ -1,10 +1,12 @@
+import type { ClientRequest } from 'node:http';
+import { TLSSocket } from 'node:tls';
 import { KodaError, isKodaError, type Clock } from '../../kernel';
 import { toResponse } from '../body';
-import type { ConnectionPolicy, OAuthTransport } from '../connection-transport';
+import { markUnsent, type ConnectionPolicy, type OAuthTransport } from '../connection-transport';
 import { systemResolver, type HostResolver } from '../egress';
 import { blocked } from '../guarded/address';
 import { guardedHop, asNetError } from '../guarded/guarded-fetch';
-import { createTransport, type ProxyConfig } from '../transport';
+import { createTransport, type ProxyConfig, type Transport } from '../transport';
 import { headersFor, limits, pin } from './policy';
 
 export interface ConnectionTransportDeps {
@@ -18,6 +20,13 @@ function netError(error: unknown) {
   if (isKodaError(mapped) && mapped.code.startsWith('net.')) return mapped;
   if (mapped instanceof DOMException && mapped.name === 'AbortError') return mapped;
   return new KodaError('net.unreachable');
+}
+/** Calls `onReady` once the request has a socket it can write to: after TCP and TLS are up. */
+function whenWritable(req: ClientRequest, onReady: () => void) {
+  req.once('socket', (socket) => {
+    if (!socket.connecting) onReady();
+    else socket.once(socket instanceof TLSSocket ? 'secureConnect' : 'connect', onReady);
+  });
 }
 async function readBody(request: Request, maxBytes: number) {
   if (!request.body) return undefined;
@@ -121,6 +130,21 @@ export function createConnectionTransport(
       const start = clock.now();
       const deadline = start + options.totalMs;
       const headers = headersFor(request, policy);
+      let sent = false;
+      const observed: Transport = {
+        ...transport,
+        send: (raw, onRequest, cut) =>
+          transport.send(
+            raw,
+            (req) => {
+              whenWritable(req, () => {
+                sent = true;
+              });
+              onRequest(req);
+            },
+            cut,
+          ),
+      };
       try {
         const [target, body] = await prepare(
           url,
@@ -132,7 +156,7 @@ export function createConnectionTransport(
         );
         const connectMs = Math.max(0, start + options.connectMs - clock.now());
         const res = await guardedHop(
-          { clock, transport },
+          { clock, transport: observed },
           url,
           target,
           headers,
@@ -161,7 +185,8 @@ export function createConnectionTransport(
         if (!response.body || streaming(request, policy)) return response;
         return new Response(await response.arrayBuffer(), { headers: response.headers, status });
       } catch (error) {
-        throw netError(error);
+        const failure = netError(error);
+        throw sent ? failure : markUnsent(failure);
       }
     },
     close() {

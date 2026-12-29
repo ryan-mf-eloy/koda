@@ -11,7 +11,8 @@ import { comment } from './reviews';
 import { detail, pulls, present } from './pulls';
 import { readReview, reviewSource } from './revisions';
 import { files } from './diff';
-import { fail, parse, row } from './protocol';
+import { fail, parse } from './protocol';
+import { ownNotes, postOnce } from './posts';
 import { savePull } from './cache';
 
 async function note(c: Client, a: Extract<ForgeAction, { kind: 'pr_comment' }>) {
@@ -28,7 +29,13 @@ async function note(c: Client, a: Extract<ForgeAction, { kind: 'pr_comment' }>) 
   const endpoint = c.gh
     ? '/issues/' + number + '/comments'
     : c.pulls + '/' + number + (c.gl ? '/notes' : '/comments');
-  return comment(row(await c.write(endpoint, c.bb ? { content: { raw: body } } : { body })));
+  return postOnce(
+    c,
+    endpoint,
+    c.bb ? { content: { raw: body } } : { body },
+    () => ownNotes(c, number, (r) => !r.path && r.body === body),
+    comment,
+  );
 }
 
 async function changed(c: Client, a: ForgeAction, s: Subject) {
@@ -73,7 +80,7 @@ export async function pullAction(
 ): Promise<ForgeToolResult> {
   switch (a.kind) {
     case 'pr_list':
-      return { output: { items: await pulls(c, a.state) } };
+      return { output: await pulls(c, a.state) };
     case 'pr_get':
       return { output: await detail(c, a.number) };
     case 'pr_diff': {

@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { startTlsUpstream, TEST_TLS } from '../../../../test/fake-provider-http';
 import { FakeClock } from '../../kernel';
+import { neverSent } from '../connection-transport';
 import { createConnectionTransport } from './index';
 
 const clock = new FakeClock();
@@ -187,4 +188,35 @@ it('L03 AC 45 a streaming challenge can be cancelled without waiting for an SSE 
     server.closeAllConnections();
     server.close();
   }
+});
+it('L03 §5.11 / R4070: marks only the failures that happen before the request can leave', async () => {
+  const received: string[] = [];
+  const server = await startTlsUpstream((req, res) => {
+    received.push(req.url ?? '');
+    res.destroy();
+  });
+  const origin = 'https://' + TEST_TLS.host + ':' + server.port;
+  const integration = { kind: 'integration', origins: [origin], configuredOrigin: origin } as const;
+  const failure = async (ca: string | undefined, addresses: string[], path: string) => {
+    const client = createConnectionTransport({
+      clock,
+      testCa: ca,
+      resolver: async () => addresses,
+    });
+    try {
+      const request = new Request(origin + path, { method: 'POST', body: '{}' });
+      return await client.send(request, integration).catch((e: unknown) => e);
+    } finally {
+      client.close();
+    }
+  };
+  const lost = await failure(TEST_TLS.cert, ['127.0.0.1'], '/lost');
+  const untrusted = await failure(undefined, ['127.0.0.1'], '/untrusted');
+  const unresolved = await failure(TEST_TLS.cert, [], '/unresolved');
+  await server.close();
+  const refused = await failure(TEST_TLS.cert, ['127.0.0.1'], '/refused');
+  for (const error of [lost, untrusted, unresolved, refused])
+    expect(error).toMatchObject({ code: 'net.unreachable' });
+  expect([lost, untrusted, unresolved, refused].map(neverSent)).toEqual([false, true, true, true]);
+  expect(received).toEqual(['/lost']);
 });

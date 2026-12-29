@@ -153,7 +153,8 @@ it('L20 AC 11: rejects cross-resource pages, cycles and changed accounts before 
     code: 'integrations.host_not_allowed',
   });
   expect(f.send).toHaveBeenCalledTimes(1);
-  next = 'https://api.github.com/repos/org/project/pulls?state=all&per_page=100';
+  next =
+    'https://api.github.com/repos/org/project/pulls?state=open&sort=updated&direction=desc&per_page=100';
   await expect(f.service.listPulls(f.list, caller)).rejects.toMatchObject({
     code: 'forge.unavailable',
   });
