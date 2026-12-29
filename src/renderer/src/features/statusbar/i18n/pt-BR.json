@@ -7,7 +7,6 @@
     "left": "{{percent}} restante",
     "resetsIn": "Renova em {{time}}",
     "plan": "Plano {{plan}}",
-    "apiKey": "Chave de API",
     "warning": "Perto do limite",
     "critical": "Quase no fim — os agentes param em 100%",
     "refresh": "Atualizar",
@@ -15,7 +14,10 @@
     "manage": "Gerenciar provedores",
     "showUsed": "Mostrar usado",
     "showRemaining": "Mostrar restante",
-    "moreSuffix": "provedores a mais"
+    "moreSuffix": "provedores a mais",
+    "asOf": "Atualizado às {{time}}",
+    "unknown": "Esta CLI não informa os limites de uso.",
+    "unknownShort": "Não informado"
   },
   "agents": {
     "label": "{{count}} em execução",
@@ -42,7 +44,6 @@
     "input": "Entrada",
     "output": "Saída",
     "cached": "Em cache",
-    "cost": "Custo",
     "topModels": "Modelos mais usados",
     "reports": "Abrir relatórios",
     "equivalent": "≈ {{cost}} a preços de API (estimativa)",
@@ -54,7 +55,9 @@
     "partialShort": "No mínimo:",
     "estimatedShort": "inclui estimativas",
     "estimated_one": "{{count}} requisição é uma estimativa (o provedor não informou o uso)",
-    "estimated_other": "{{count}} requisições são estimativas (o provedor não informou o uso)"
+    "estimated_other": "{{count}} requisições são estimativas (o provedor não informou o uso)",
+    "equivalentUnknown": "O trabalho da assinatura não tem preço de API conhecido.",
+    "excludesHostNever": "Não inclui o trabalho em {{host}}."
   },
   "branch": {
     "ahead": "{{count}} à frente",
@@ -76,10 +79,10 @@
     "unit": "terminais"
   },
   "ports": {
-    "title": "Portas encaminhadas",
+    "title": "Portas abertas",
     "open": "Abrir",
-    "opened": "Abrindo localhost:{{port}}",
-    "unit": "portas"
+    "unit": "portas",
+    "openPort": "Abrir a porta {{port}}"
   },
   "memory": {
     "title": "Memória",
@@ -87,11 +90,22 @@
       "renderer": "Interface",
       "main": "Processo do app",
       "agents": "Runtime dos agentes",
-      "lsp": "Servidores de linguagem",
       "terminals": "Terminais",
       "core": "Core"
     },
-    "unknown": "Ainda não medida."
+    "resident": "Memória residente",
+    "unavailable": "Não disponível neste sistema",
+    "staleAt": "Sem medição desde {{time}}",
+    "cpu": "{{percent}} de CPU",
+    "count_one": "{{count}} processo",
+    "count_other": "{{count}} processos",
+    "largest": "Maiores processos",
+    "columns": {
+      "group": "Parte do Koda",
+      "count": "Processos",
+      "cpu": "Processador",
+      "memory": "Memória"
+    }
   },
   "hosts": {
     "label": "{{online}} hosts online, {{total}} no total",
@@ -106,6 +120,14 @@
       "online": "Online",
       "offline": "Offline",
       "connecting": "Conectando"
+    },
+    "own": {
+      "linked_one": "{{count}} automação instalada",
+      "linked_other": "{{count}} automações instaladas",
+      "running-on-its-own_one": "Executa {{count}} automação por conta própria · última sincronização {{time}}",
+      "running-on-its-own_other": "Executa {{count}} automações por conta própria · última sincronização {{time}}",
+      "likely-stopped-offline-limit": "Provavelmente parou (limite sem conexão atingido {{time}})",
+      "paused-envelope": "Em pausa: orçamento de autonomia esgotado"
     }
   },
   "sync": {
@@ -117,16 +139,26 @@
       "offline": "Offline"
     },
     "last": "Última sincronização {{time}}",
-    "now": "Sincronizar agora"
+    "now": "Sincronizar agora",
+    "failing_one": "{{count}} com falha",
+    "failing_other": "{{count}} com falha",
+    "never": "nunca",
+    "kind": {
+      "forge": "Pull requests e verificações",
+      "knowledge": "Fontes de conhecimento",
+      "integration-events": "Eventos de integrações",
+      "task-sync": "Tarefas",
+      "host-log": "Atividade dos hosts",
+      "host-autonomy": "Trabalho feito nos hosts",
+      "catalogue": "Lista de modelos"
+    }
   },
   "notifications": {
     "label": "Notificações",
     "unread": "{{count}} notificações não lidas",
     "title": "Notificações",
     "empty": "Tudo em dia por aqui.",
-    "all": "Abrir caixa de entrada",
-    "unreadBody_one": "{{count}} notificação não lida",
-    "unreadBody_other": "{{count}} notificações não lidas"
+    "all": "Abrir caixa de entrada"
   },
   "commands": {
     "toggleDetail": "Barra de status: alternar compacta / detalhada",
@@ -153,10 +185,17 @@
       "not_applicable": "não necessário aqui"
     },
     "owed": {
-      "kill-switch": "Vai parar o trabalho em {{name}} quando ele reconectar",
-      "uninstall": "Vai desinstalar em {{name}} quando ele reconectar",
-      "pause": "Vai pausar {{name}} quando ele reconectar",
-      "control": "{{name}} vai seguir quando reconectar"
+      "kill-switch": "Vai parar o trabalho em {{name}} quando reconectar",
+      "uninstall_one": "{{name}} ainda pode executar {{count}} automação até reconectar",
+      "uninstall_other": "{{name}} ainda pode executar {{count}} automações até reconectar",
+      "pause_one": "{{name}} ainda pode executar {{count}} automação em pausa até reconectar",
+      "pause_other": "{{name}} ainda pode executar {{count}} automações em pausa até reconectar",
+      "control_one": "{{count}} mudança chegará a {{name}} quando reconectar",
+      "control_other": "{{count}} mudanças chegarão a {{name}} quando reconectar"
     }
-  }
+  },
+  "list": {
+    "failed": "Não foi possível carregar a lista."
+  },
+  "today_excludes_host": "Não inclui o trabalho em {{host}} desde a última sincronização ({{time}})."
 }

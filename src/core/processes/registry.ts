@@ -1,7 +1,7 @@
-import type { Clock, Logger } from '../kernel';
+import { KodaError, type Clock, type IdGenerator, type Logger } from '../kernel';
 import type { GroupKiller } from './kill-tree';
-import type { ProcInfo, ProcessRegistry } from './ports';
-import type { ProcessRows } from './rows';
+import type { AdoptedProcess, ProcInfo, ProcessRegistry } from './ports';
+import { commandHash, type ProcessRows } from './rows';
 
 /**
  * `ProcessRegistry` (L06 §6.1 step 1, AC 19 reap half): what a previous boot left running. A
@@ -12,13 +12,59 @@ import type { ProcessRows } from './rows';
 export function createProcessRegistry(deps: {
   rows: ProcessRows;
   clock: Clock;
+  ids: IdGenerator;
   logger: Logger;
+  bootId: string;
   platform: NodeJS.Platform;
   procInfo: ProcInfo;
   killer: GroupKiller;
 }): ProcessRegistry {
   const { rows, clock, procInfo } = deps;
+  const posix = deps.platform !== 'win32';
+
+  function adopt(input: Parameters<ProcessRegistry['adopt']>[0]): AdoptedProcess {
+    const { owner, pid } = input;
+    if (!Number.isSafeInteger(pid) || pid <= 1 || pid === process.pid)
+      throw new KodaError('core.internal', { detail: 'not a child to adopt' });
+    // Windows reports no start time, so there only the pid tells.
+    const procStartTime = procInfo.startTime(pid);
+    const here = () =>
+      posix
+        ? procStartTime !== null && procInfo.startTime(pid) === procStartTime
+        : procInfo.pidAlive(pid);
+    const processId = deps.ids.next('prc');
+    rows.insert({
+      id: processId,
+      owner,
+      runId: null,
+      stepId: null,
+      pid,
+      pgid: posix ? pid : null,
+      procStartTime,
+      commandHash: commandHash(input.command, input.args),
+      bootId: deps.bootId,
+      startedAt: clock.now(),
+    });
+    let closed = false;
+    let stopping: Promise<{ escalated: boolean }> | undefined;
+    const ended = (exitCode: number | null) => {
+      if (closed) return;
+      closed = true;
+      rows.end(processId, exitCode, clock.now());
+    };
+    if (!here()) ended(null);
+    return {
+      processId,
+      ended,
+      stop(graceMs = 3_000) {
+        if (!stopping && !closed && here()) stopping = deps.killer.stop(pid, graceMs);
+        return stopping ?? Promise.resolve({ escalated: false });
+      },
+    };
+  }
+
   return {
+    adopt,
     liveFromOtherBoots: (bootId) => rows.openFromOtherBoots(bootId),
     markEnded: (id, exitCode) => rows.end(id, exitCode, clock.now()),
     async reapOrphans(bootId, graceMs = 5_000) {

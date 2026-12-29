@@ -89,13 +89,24 @@ describe('L03 §5.5: desktop process environments', () => {
       ...UNLISTED,
       ...FIXTURES,
       CFFIXED_USER_HOME: '/temporary/home',
-      XAUTHORITY: '/temporary/.Xauthority',
       PATH: '/usr/bin',
     };
     for (const platform of ['darwin', 'linux', 'win32'] as const) {
       expect(desktopCoreEnvironment(source, platform, false)).toStrictEqual({ PATH: '/usr/bin' });
     }
   });
+
+  it.each([false, true])(
+    'R4499: the Core on Linux gets the path of the X authority file, and no other system does (%s)',
+    (testHooks) => {
+      const source = { PATH: '/usr/bin', XAUTHORITY: '/run/user/1000/gdm/Xauthority' };
+      expect(desktopCoreEnvironment(source, 'linux', testHooks)).toStrictEqual(source);
+      for (const platform of ['darwin', 'win32'] as const)
+        expect(desktopCoreEnvironment(source, platform, testHooks)).toStrictEqual({
+          PATH: '/usr/bin',
+        });
+    },
+  );
 
   it('starts the Core with explicit Linux paths, locale, proxy settings and test hooks', () => {
     const allowed = {

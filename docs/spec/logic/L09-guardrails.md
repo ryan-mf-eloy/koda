@@ -661,7 +661,8 @@ policy (work3#1):
    goes to needs-you with `waitingReason = 'chain_limit'` (L17).
 4. A run a person starts from the task (`local-desktop` or `device:*`) has `instruction_source =
 owner` and the assignee's mode with §5.1's device cap applied, but still starts tainted when
-   `origin_tainted = 1`, because the task text was written by a model.
+   `origin_tainted = 1`, because the task text was written by a model. On an imported task it is
+   also capped at `auto-edit` (L17 §5.13, AC 73, R4227).
 
 R794. The registry supplies a synchronous recheck of the call's original
 arguments, active account, effective grant and live classes for each decision.
@@ -1512,9 +1513,11 @@ credential on the same proxy and only the hosts in its consented configuration
   the destination is resolved and the resolved IP is checked at connect time (private, link-local
   and metadata ranges refused as in L03's SSRF guard), Koda's own loopback ports are refused, and
   loopback ports L20 detected for the session's coding processes and hosts on the egress list are
-  let through. It proxies plain HTTP, `CONNECT` tunnels and WebSocket upgrades. A refused
-  connection is recorded as `egress.blocked` with `context: 'browser'`; page navigation decisions
-  stay L23's.
+  let through. Metadata, link-local and unspecified addresses stay refused even then, as in L03
+  §5.11 (R4521). It proxies plain HTTP, `CONNECT` tunnels and WebSocket upgrades. It sends each
+  plain request on its own connection, so that a site never sees the credentials of the listener. A
+  refused connection is recorded as `egress.blocked` with `context: 'browser'`, once for each host
+  and at most 200 times for each context (R4522); page navigation decisions stay L23's.
 - **Per-forward credentials on macOS hosts (L24b §5.7).** The same credential mechanism covers the
   TCP remote forward a macOS SSH host's Seatbelt sandbox uses to reach this proxy: each forward has
   its own token, given only in that command's proxy variables
@@ -1667,6 +1670,17 @@ present in the automation's own instruction text, attachments only files this ru
 `outputDir`, and the vendor's no-preview option set where the catalogue has one (L16
 `suppressPreview`); otherwise it asks `tainted_sensitive` with the offending URL on the card
 (core4#12). Unattended posting of clean content to the fixed channel is unchanged.
+
+The instruction text is the one that the run got, without what its variables brought in: the
+message that started the run, minus every untrusted envelope. An edit of the automation changes
+nothing for a run that has started, and a routine that an agent wrote brings no URL of its own
+(R4323). The rule names a recipient and allows nothing but the marked send: another tool of the same
+server, or a class other than `send`, asks as if the rule were not there (R4324). The automation
+comes from the stored run, never from a tool input or a payload. A rule for an automation that does
+not exist is refused `rpc.not_found`, a card cannot create one (`ruleEdit` with an `automationId` is
+`approval.invalid_answer`), and a rule cannot move to another automation. Deleting the automation
+deletes its rules; while the vault is locked they wait for the unlock and allow nothing, because no
+run has that automation any more (R4322).
 
 ### 5.15 Taint and persistent prompt-injection controls
 

@@ -74,7 +74,8 @@ CREATE TABLE automations (
     WHEN 'rtn_' THEN 'agent' WHEN 'aut_' THEN 'workspace' ELSE '' END),
   CHECK (trigger_kind != 'schedule' OR (cron IS NOT NULL AND tz IS NOT NULL)),
   CHECK (trigger_kind != 'event' OR (event_source IS NOT NULL AND event_name IS NOT NULL)),
-  CHECK (trigger_kind != 'webhook' OR webhook_token IS NOT NULL),
+  CHECK (trigger_kind != 'webhook' OR webhook_token IS NOT NULL
+    OR (author_kind = 'agent' AND enabled = 0)),
   CHECK (skip_if_unchanged = 0 OR precheck_argv IS NOT NULL),
   CHECK (enabled = 0 OR paused_reason IS NULL),
   CHECK (author_kind = 'user' OR owner_kind = 'agent')

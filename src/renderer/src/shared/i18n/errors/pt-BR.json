@@ -320,7 +320,8 @@
     "invalid": "Uma configuração protegida falhou na verificação de integridade e foi redefinida."
   },
   "status": {
-    "too_many_subscribers": "Há janelas demais acompanhando o status. Feche uma e tente de novo."
+    "too_many_subscribers": "Há janelas demais acompanhando o status. Feche uma e tente de novo.",
+    "port_not_listed": "Esta porta não está mais aberta."
   },
   "data": {
     "replaced": "Esta execução foi cancelada porque os dados do Koda foram restaurados ou importados."
@@ -715,7 +716,10 @@
     "webauthn_not_allowed": "Permita antes o registro biométrico no seu computador."
   },
   "usage": {
-    "mirror_invalid": "O host enviou um consumo que o Koda não pôde aceitar."
+    "invalid_filter": "Este filtro cita algo que não existe mais.",
+    "mirror_invalid": "O host enviou um consumo que o Koda não pôde aceitar.",
+    "not_found": "Este registro de uso não existe mais.",
+    "report_timeout": "O relatório demorou demais. Tente de novo ou escolha um período menor."
   },
   "browser": {
     "crashed": "O navegador parou de funcionar. A próxima etapa o abre de novo.",

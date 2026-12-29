@@ -3,7 +3,7 @@ import type { ConversationsContext } from './context';
 
 /**
  * L06's `SearchSource.document` for conversations (L06 §5.19, L25 §2.1): title (`#title` for a
- * channel), no body, keywords = tag and member names (in M1 the lead only), `hidden` as stored,
+ * channel), no body, keywords = tag and member names, `hidden` as stored,
  * `updatedAt` = last activity. A deleted or purged conversation has no document. Message
  * documents arrive with messages (M3).
  */
@@ -11,8 +11,17 @@ export function conversationSearchSource(ctx: ConversationsContext): SearchSourc
   const ids = ctx.db.conn
     .prepare('select id from conversations where deleted_at is null order by id')
     .pluck();
-  const ledBy = ctx.db.conn
-    .prepare('select id from conversations where lead_agent_id = ? and deleted_at is null')
+  const withAgent = ctx.db.conn
+    .prepare(
+      `select id from conversations where deleted_at is null and (lead_agent_id = @agent or exists (
+         select 1 from conversation_members m
+          where m.conversation_id = conversations.id and m.agent_id = @agent))`,
+    )
+    .pluck();
+  const membersOf = ctx.db.conn
+    .prepare(
+      'select agent_id from conversation_members where conversation_id = ? order by position',
+    )
     .pluck();
   return {
     kind: 'conversation',
@@ -20,8 +29,10 @@ export function conversationSearchSource(ctx: ConversationsContext): SearchSourc
     document(entityId) {
       const row = ctx.find(entityId);
       if (!row) return null;
-      const lead = row.lead_agent_id ? ctx.directory.get(row.lead_agent_id) : undefined;
-      const keywords = [row.tag, lead?.name].filter((word): word is string => !!word);
+      const members = membersOf.all(entityId) as string[];
+      const ids = new Set(row.lead_agent_id ? [row.lead_agent_id, ...members] : members);
+      const names = [...ids].map((id) => ctx.directory.get(id)?.name);
+      const keywords = [row.tag, ...names].filter((word): word is string => !!word);
       return {
         title: row.kind === 'channel' ? `#${row.title}` : row.title,
         body: '',
@@ -32,7 +43,8 @@ export function conversationSearchSource(ctx: ConversationsContext): SearchSourc
       };
     },
     entityIds: () => ids.all() as string[],
-    // The lead's name is a keyword: an `agents` row (a rename) re-reads the conversations it leads.
-    dependents: (topic, entityId) => (topic === 'agents' ? (ledBy.all(entityId) as string[]) : []),
+    // A member's name is a keyword: an `agents` row (a rename) re-reads its conversations.
+    dependents: (topic, entityId) =>
+      topic === 'agents' ? (withAgent.all({ agent: entityId }) as string[]) : [],
   };
 }

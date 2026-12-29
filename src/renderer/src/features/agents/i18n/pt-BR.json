@@ -351,6 +351,10 @@
     "noKnowledge": "Nenhum conhecimento adicionado.",
     "openSettings": "Abrir todas as configurações"
   },
+  "cost": {
+    "equivalent": "≈ {{cost}} a preços de API (estimativa)",
+    "equivalentUnknown": "O trabalho da assinatura não tem preço de API conhecido."
+  },
   "overview": {
     "messages": "Mensagens",
     "tasksDone": "Tarefas concluídas",

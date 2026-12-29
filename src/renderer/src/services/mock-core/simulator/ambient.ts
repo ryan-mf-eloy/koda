@@ -149,7 +149,8 @@ export class MockAmbient {
 
   private isBusy(agentId: string, storedMood: string, state: string): boolean {
     if (state === 'archived' || this.deps.runs.driven(agentId) || this.muted(agentId)) return false;
-    return BUSY.has(this.deps.live.get(agentId)?.mood ?? storedMood);
+    // The sent item can be one window behind: a run that just ended would look like a worker.
+    return BUSY.has(this.deps.live.mood(agentId) ?? storedMood);
   }
 
   private agentOf(runId: string): string | undefined {

@@ -1,4 +1,7 @@
+import type { JoinConversation } from '../queue/ports';
 import type { HistoryEntry } from '../../context';
+import type { ChannelHooks, ChannelLimits, ChannelsDeps } from '../channels/ports';
+import { DEFAULT_CHANNEL_LIMITS } from '../channels/ports';
 import type { CliEngine } from '../cli';
 import type { RunGitSessions } from '../checkpoints/git';
 import { appendMessage, nextOrd } from '../messages/append';
@@ -53,6 +56,8 @@ export interface EngineRunsDeps {
   onCancelled?: (runId: string, tx: WriteTx) => void;
   bus: EngineEvents;
   models?: ModelCheck;
+  /** Replaces the membership of L19 §5.5 in tests. */
+  join?: JoinConversation;
   /** Current boot id (`runs.boot_id`, L01 §2). */
   bootId: string;
   exportTarget?: ExportTarget;
@@ -71,6 +76,8 @@ export interface EngineRunsDeps {
    * addressed agent's model (`context.message_too_large`). Absent in unit tests.
    */
   messageFits?: (text: string, agent: RunAgent) => void;
+  /** L19: limits, and what channels and workers read from other modules. */
+  channels?: ChannelsDeps;
 }
 
 /** Persisted domain events the engine writes (L18 §2.6 rows of L06 §3.4). */
@@ -89,9 +96,20 @@ export type EngineDomainEvent = Extract<
   | 'run.interrupted'
   | 'message.created'
   | 'message.deleted'
+  | 'conversation.archived'
+  | 'channel.member_added'
+  | 'channel.member_removed'
+  | 'channel.lead_changed'
+  | 'worker.started'
+  | 'worker.finished'
+  | 'worker.failed'
+  | 'worker.cancelled'
 >;
 
-export interface EngineCtx extends EngineRunsDeps {
+export interface EngineCtx extends Omit<EngineRunsDeps, 'channels'> {
+  /** Channels and workers (L19), late-bound: they are built over this context. */
+  channels(): ChannelHooks | undefined;
+  limitsOfChannels(): Pick<ChannelLimits, 'activePerConversation'>;
   git?: RunGitSessions;
   cli?: CliEngine;
   appendIn: BlockEffects['appendIn'];
@@ -144,12 +162,13 @@ export interface EngineCtx extends EngineRunsDeps {
 }
 
 export function createEngineCtx(
-  deps: EngineRunsDeps,
-  parts: Pick<EngineCtx, 'hub' | 'log' | 'driver' | 'poke' | 'appendIn'>,
+  { channels, ...deps }: EngineRunsDeps,
+  parts: Pick<EngineCtx, 'hub' | 'log' | 'driver' | 'poke' | 'appendIn' | 'channels'>,
 ): EngineCtx {
   return {
     ...deps,
     ...parts,
+    limitsOfChannels: () => channels?.limits() ?? DEFAULT_CHANNEL_LIMITS,
     maintenance: new Set<string>(),
     compactionNotice(tx, sessionId, conversationId, id, strategy) {
       const key =

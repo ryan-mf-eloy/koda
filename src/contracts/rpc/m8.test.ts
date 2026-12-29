@@ -1,7 +1,6 @@
 import { isContractProcedure } from '@orpc/contract';
 import { describe, expect, it } from 'vitest';
 import { M7_IDS as ids } from '../entities/m7-entities.fixtures';
-import { AgentStatsSchema } from '../entities/agent';
 import { AutomationRunSchema } from '../entities/automation-runs';
 import {
   AgentUsageStatsSchema,
@@ -161,7 +160,6 @@ describe('money in reports', () => {
     ['UsageReport', UsageReportSchema],
     ['UsagePoint', UsagePointSchema],
     ['TodayUsage', TodayUsageSchema],
-    ['AgentStats', AgentStatsSchema],
     ['AgentUsageStats', AgentUsageStatsSchema],
     ['AutomationRun', AutomationRunSchema],
     ['SessionUsageRow', SessionUsageRowSchema],

@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Reveal } from '@/design-system/motion';
 import { useAgentLiveStore, resolveAgentLive } from '@/shared/agents';
+import { formatMoney } from '@/shared/lib/format';
 import type { HomeData } from '../hooks/use-home-data';
 import { useShortWindow } from '../hooks/use-short-window';
 import {
@@ -28,6 +30,7 @@ export interface HomeSummaryProps {
  * work on the right (tasks, then git). No surfaces — a hairline between the columns and headings.
  */
 export function HomeSummary({ data, stillAgents = false }: HomeSummaryProps) {
+  const { i18n } = useTranslation('home');
   const live = useAgentLiveStore((state) => state.live);
   const now = useMemo(() => new Date(), []);
   const short = useShortWindow();
@@ -57,7 +60,11 @@ export function HomeSummary({ data, stillAgents = false }: HomeSummaryProps) {
         now={now}
         needsYou={tasks.needsYou.length}
         working={agents.working}
-        costUsd={data.status.todayCostUsd}
+        cost={formatMoney(
+          data.status.todayCostUsd,
+          { partial: data.status.today.unpricedRequests > 0 },
+          i18n.language,
+        )}
         limit={limit}
       />
       <div className="grid gap-y-8 @3xl/home:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">

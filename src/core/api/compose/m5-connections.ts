@@ -17,6 +17,7 @@ import {
   type McpOperation,
   type LaunchManager,
 } from '../../mcp';
+import type { WriteTx } from '../../db';
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
 import type { buildContent } from './content';
@@ -27,6 +28,7 @@ import { accountNotices } from './m5-account-notices';
 import { createAccountWait } from './m5-account-wait';
 import { buildMcpAuth } from './m5-auth';
 import { createM5Bridge } from './m5-bridge';
+import { eventProbe } from './m7-event-access';
 import { mcpChecks } from './m5-checks';
 import { buildForgeCli } from './m5-cli';
 import { buildNativeAccess } from './m6-native-access';
@@ -40,7 +42,9 @@ import { toolScope } from './m5-scope';
 import { searchPeers } from './m5-search-peers';
 import { accountServers } from './m5-servers';
 import { createMcpSignIn, type McpSignInDeps } from './m5-sign-in';
+import { borrowedGrant } from './m7-borrowed-grant';
 import { cryptoRandom } from './runner-tools';
+import { vendorCalls, type VendorCallDeps } from './m7-vendor-writes';
 import type { Kernel } from './types';
 
 interface Deps {
@@ -51,6 +55,11 @@ interface Deps {
   secrets: Secrets;
   signing: CoveredSigning;
   m3: M3Area;
+  /** The event intake (L18 §5.7), which is built later. */
+  events: Omit<VendorCallDeps, 'catalogue'> & {
+    /** The last step of removing an account, in its transaction. */
+    accountRemoving(tx: WriteTx, accountId: string): void;
+  };
 }
 type Bound = Omit<McpSignInDeps, 'm3'>;
 type Credentials = ReturnType<typeof createMcpSignIn>;
@@ -59,7 +68,7 @@ type Accounts = ReturnType<typeof createIntegrationAccounts>;
 
 export function buildConnections(
   k: Kernel,
-  { storage, content, secrets, signing, m3, projects, git }: Deps,
+  { storage, content, secrets, signing, m3, projects, git, events }: Deps,
 ) {
   const launcher = late<LaunchManager>('mcp-launcher');
   const accounts = late<Accounts>('accounts');
@@ -95,7 +104,12 @@ export function buildConnections(
     signing,
     untrusted: content.untrusted,
     secrets: secrets.store,
-    probeApi: createApiProbe({ db: k.db, catalogue, secrets, transport, native }),
+    probeApi: eventProbe(
+      k,
+      secrets,
+      transport,
+      createApiProbe({ db: k.db, catalogue, secrets, transport, native }),
+    ),
   });
   const hosts = createIntegrationHosts({ ...k, catalogue, view, secrets, random: randomBytes });
   const postgres = createPostgres({ clock: k.clock, kodaPorts });
@@ -167,7 +181,10 @@ export function buildConnections(
     notify: accountNotices(k, () => active.get().inbox),
     revokeHost: hosts.revokeHost,
     owedHostGrants: hosts.owed,
-    onAccountRemoving: servers.removeAccount,
+    onAccountRemoving(tx, accountId) {
+      servers.removeAccount(tx, accountId);
+      events.accountRemoving(tx, accountId);
+    },
     reindex: (id) => client.reindex({ origin: 'integration', ref: id }),
   });
   accounts.set(manager);
@@ -179,6 +196,7 @@ export function buildConnections(
     scope: toolScope(k.db, m3.guardrails.runs),
     tainted: (sessionId: string) => m3.guardrails.policy.taint.state(sessionId) === 'tainted',
     untrusted: content.untrusted,
+    borrowed: borrowedGrant(k.db, policy),
     reply: replyFacts.bind(null, k),
   };
   const { dynamic, dispatch } = dynamicTools({
@@ -190,6 +208,7 @@ export function buildConnections(
     tools: client,
     frames: frames.get,
     definitions,
+    vendorCalls: vendorCalls({ ...events, catalogue }),
     wait: wait.get,
     challenged,
   });

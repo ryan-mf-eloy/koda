@@ -58,6 +58,19 @@ export interface BrowserEgress {
 // ---------------------------------------------------------------------------------------------
 // Consumed
 
+/** M9: names and connections of a browser. The proxy checks the address between the two. */
+export interface BrowserDialer {
+  /** Every address of the name, in the order of the system. */
+  resolve(host: string): Promise<readonly string[]>;
+  /** `address` is a literal, so nothing resolves a second time. */
+  connect(address: string, port: number): Promise<Duplex>;
+}
+
+export interface BrowserEgressEvents {
+  /** The stored `egress.blocked` with `context: 'browser'` (L09 §5.11). */
+  blocked(payload: { host: string; contextId: string; reason: 'ssrf' | 'killed' }): void;
+}
+
 /** Why a connection is refused (the `egress.blocked` reasons of L09 §3.4). */
 export type EgressBlockReason = 'not_allowed' | 'write_on_fetch_only' | 'killed';
 

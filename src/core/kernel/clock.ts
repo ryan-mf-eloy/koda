@@ -97,10 +97,19 @@ export class FakeClock implements Clock {
         .sort((a, b) => a.at - b.at || a.order - b.order)[0];
       if (!next) break;
       this.timers.delete(next);
-      this.current = next.at;
+      this.current = Math.max(this.current, next.at);
       next.fn();
     }
     this.current = target;
+  }
+
+  /**
+   * Moves time forward as a computer that slept: timers due meanwhile fire once, at the end. Use it
+   * for days, which `advance` would fill with every pass of every periodic timer.
+   */
+  sleep(ms: number): void {
+    this.current += ms;
+    this.advance(0);
   }
 
   set(ms: number): void {

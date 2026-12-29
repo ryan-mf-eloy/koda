@@ -91,20 +91,12 @@ export const AgentSummarySchema = z.object({
 export type AgentSummary = z.infer<typeof AgentSummarySchema>;
 
 /**
- * The agent overview (L10 §3.1). `tasksDone` counts closed tasks. The other fields come from the
- * usage ledger (L21) and are null until its readers exist: unknown, never 0 (finding F25).
+ * The two figures of the overview that are not in the usage ledger, for the last seven local days
+ * (L10 §5.6.3). Tokens and money come from `usage.agentStats` (R4506).
  */
 export const AgentStatsSchema = z.strictObject({
-  messages: z.int().min(0).nullable(),
+  messages: z.int().min(0),
   tasksDone: z.int().min(0),
-  tokensThisWeek: z.int().min(0).nullable(),
-  /** Billed money and the API price of subscription work are never added (L21 §5.3). */
-  billedThisWeekUsd: z.number().min(0).nullable(),
-  equivalentThisWeekUsd: z.number().min(0).nullable(),
-  /** Some calls have no price, so the amounts are a part of the cost. */
-  costPartial: z.boolean(),
-  /** Oldest first. */
-  tokensByDay: z.array(z.int().min(0)).length(7).nullable(),
 });
 export type AgentStats = z.infer<typeof AgentStatsSchema>;
 

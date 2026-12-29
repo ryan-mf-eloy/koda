@@ -1,3 +1,4 @@
+import * as z from 'zod';
 import {
   AutoCompactSchema,
   ConversationSchema,
@@ -15,6 +16,8 @@ export interface ConversationRow {
   title_source: string;
   tag: string | null;
   lead_agent_id: string | null;
+  /** JSON array of the member ids, in member order (L19 §2.1). */
+  member_ids: string;
   origin: string;
   parent_conversation_id: string | null;
   worktree_id: string | null;
@@ -46,7 +49,10 @@ export const CONVERSATION_COLUMNS = `id, kind, title, title_source, tag, lead_ag
   parent_conversation_id, worktree_id, hidden, model_id, provider_connection_id, effort, permission_mode,
   auto_compact, status, archived_at, finished_at, pinned, muted, queue_state, preview,
   last_message_id, last_message_at, last_read_ord, unread_count, rev, created_at, updated_at,
-  deleted_at, ${markerColumn('conversation')}`;
+  deleted_at, ${markerColumn('conversation')},
+  (select json_group_array(agent_id) from (select m.agent_id from conversation_members m
+     where m.conversation_id = conversations.id
+     order by m.position, m.joined_at, m.agent_id)) as member_ids`;
 
 /** `auto_compact` is stored as text: a keyword or a threshold `0.50`…`0.95` (L06 §2.1). */
 export function autoCompactToColumn(value: AutoCompact): string {
@@ -59,12 +65,20 @@ export function autoCompactFromColumn(text: string): AutoCompact {
   return setting.data;
 }
 
+const MemberIdsSchema = z.array(z.string());
+
+function memberIds(row: ConversationRow): string[] {
+  const ids = MemberIdsSchema.parse(JSON.parse(row.member_ids));
+  if (ids.length > 0) return ids;
+  return row.lead_agent_id === null ? [] : [row.lead_agent_id];
+}
+
 const iso = (ms: number | null): string | null => (ms === null ? null : toIso(ms));
 
 /**
  * Maps a stored row to the contract shape, validated: a row the schema refuses is corrupt data and
- * fails `core.internal` (never leaked as a half-valid DTO). In M1 the only member of a DM is its
- * lead (`conversation_members` is L19's, M7).
+ * fails `core.internal` (never leaked as a half-valid DTO). A conversation without member rows has
+ * its lead as the only member (L19 §2.1).
  */
 export function toConversation(row: ConversationRow): Conversation {
   const markers = uncoveredKeys(row.uncovered_rows);
@@ -75,7 +89,7 @@ export function toConversation(row: ConversationRow): Conversation {
     title: row.title,
     titleSource: row.title_source,
     tag: row.tag,
-    agentIds: row.lead_agent_id === null ? [] : [row.lead_agent_id],
+    agentIds: memberIds(row),
     leadAgentId: row.lead_agent_id,
     origin: row.origin,
     parentConversationId: row.parent_conversation_id,

@@ -1305,7 +1305,7 @@ ISODate` and `stale: boolean`.
    and `effort`; `fast` and `title` become `ID | null`, and so do `chat` and `coding` until a
    connection is first connected (R99).
 7. `ModelProfile` contract type as in §2.6.
-8. `KodaServices.providers` gains the queries, commands and streams of §3.
+8. The renderer reads and writes providers with the queries, commands and streams of §3.
 
 ## 10. Acceptance criteria
 

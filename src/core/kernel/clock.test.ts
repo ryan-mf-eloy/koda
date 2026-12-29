@@ -21,6 +21,20 @@ describe('FakeClock', () => {
     expect(clock.pendingTimers()).toBe(0);
   });
 
+  it('sleeps through periodic timers, which fire once when it wakes', () => {
+    const clock = new FakeClock(0);
+    const fired: number[] = [];
+    const tick = () => {
+      fired.push(clock.now());
+      clock.setTimer(100, tick);
+    };
+    clock.setTimer(100, tick);
+    clock.sleep(1_000);
+    expect(fired).toEqual([1_000]);
+    clock.advance(100);
+    expect(fired).toEqual([1_000, 1_100]);
+  });
+
   it('formats ISO-8601', () => {
     expect(toIso(Date.UTC(2026, 11, 11, 10, 0, 0))).toBe('2026-12-11T10:00:00.000Z');
   });

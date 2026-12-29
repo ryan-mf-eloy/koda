@@ -29,6 +29,7 @@ it('L09 AC 25: compare the single account, sender and verbatim URLs of the trigg
   expect(facts()).toEqual({
     recipient: { integrationId: 'telegram', accountId: input.accountId, target: 'team' },
     urls: ['https://example.org/map?q=1#port'],
+    plain: true,
     replyInPlace: true,
   });
   expect(facts({ ...message, chat_id: 'guest' }).replyInPlace).toBe(true);

@@ -1,0 +1,116 @@
+import type { BrowserContext, BrowserType } from 'playwright-core';
+import type { BrowserEgress, BrowserListener } from '../../egress-proxy';
+import type { Clock, Logger } from '../../kernel';
+import type { LaunchOptions } from './launch-args';
+import { createRunPages, type RunPages } from './run-pages';
+
+/** The process of one browser, in the table of the Core and known to main (L23 §5.1, §5.7). */
+export interface BrowserProcess {
+  /** Ends the whole group. */
+  kill(): Promise<void>;
+  ended(): void;
+}
+
+export interface OpenContext {
+  readonly id: string;
+  readonly profileId: string;
+  readonly headless: boolean;
+  readonly pages: RunPages;
+  /** False from the moment it closes or its browser ends. */
+  alive(): boolean;
+  /** The browser ended without `close`. */
+  onLost(listener: () => void): () => void;
+  /** Resolves when nothing of it runs any more. */
+  close(): Promise<void>;
+}
+
+/** How long a browser may take to end by itself. The stop of the person waits a second at most. */
+const CLOSE_MS = 700;
+
+/** Everything a context needs exists before the browser starts, and goes when it ends. */
+export async function openContext(input: {
+  id: string;
+  profileId: string;
+  chromium: BrowserType;
+  egress: BrowserEgress;
+  allowPrivate: Parameters<BrowserEgress['openBrowser']>[0]['allowPrivate'];
+  profileDir: string;
+  optionsFor(listener: BrowserListener): LaunchOptions;
+  register(context: BrowserContext): Promise<BrowserProcess>;
+  /** After the browser ended, for the temporary folder of downloads and the size of the profile. */
+  cleanUp(): Promise<void>;
+  clock: Clock;
+  logger: Logger;
+}): Promise<OpenContext> {
+  const { id, profileId, clock } = input;
+  const listener = await input.egress.openBrowser({
+    contextId: id,
+    allowPrivate: input.allowPrivate,
+  });
+  let context: BrowserContext | undefined;
+  let child: BrowserProcess | undefined;
+  let pages: RunPages;
+  const options = input.optionsFor(listener);
+  let gone: () => void = () => undefined;
+  const disconnected = new Promise<void>((resolve) => (gone = resolve));
+
+  const finish = async () => {
+    child?.ended();
+    await listener.close();
+    await input.cleanUp();
+  };
+  const end = async () => {
+    if (context) {
+      const timeout = new Promise<'late'>((resolve) => {
+        const cancel = clock.setTimer(CLOSE_MS, () => resolve('late'));
+        void disconnected.then(cancel);
+      });
+      const closing = context.close().then(
+        () => 'closed' as const,
+        () => 'late' as const,
+      );
+      if ((await Promise.race([closing, timeout])) === 'late') await child?.kill();
+    }
+    await finish();
+  };
+
+  try {
+    context = await input.chromium.launchPersistentContext(input.profileDir, options);
+    context.once('close', () => gone());
+    child = await input.register(context);
+    pages = await createRunPages(context);
+  } catch (error) {
+    await end();
+    throw error;
+  }
+  listener.onBlocked(({ host, port }) => pages.refused(host, port));
+
+  let state: 'open' | 'closing' | 'lost' = 'open';
+  let closing: Promise<void> | undefined;
+  const losses = new Set<() => void>();
+  void disconnected.then(() => {
+    if (state !== 'open') return;
+    state = 'lost';
+    closing = child?.kill().then(finish);
+    input.logger.warn('browser.lost', { contextId: id });
+    for (const listener of losses) listener();
+  });
+  return {
+    id,
+    profileId,
+    headless: options.headless ?? true,
+    pages,
+    alive: () => state === 'open',
+    onLost(listener) {
+      losses.add(listener);
+      return () => losses.delete(listener);
+    },
+    close() {
+      if (state === 'open') {
+        state = 'closing';
+        closing = end();
+      }
+      return closing ?? Promise.resolve();
+    },
+  };
+}

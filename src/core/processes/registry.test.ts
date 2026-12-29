@@ -1,7 +1,8 @@
+import { spawn } from 'node:child_process';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../db/testing';
 import { realClock } from '../kernel';
-import { createProcesses } from './index';
+import { createProcesses, type ProcInfo } from './index';
 import { createProcInfo } from './proc-info';
 import { fakeEnvPolicy } from './testing';
 
@@ -10,7 +11,7 @@ const ENV = { PATH: process.env['PATH'] ?? '/usr/bin:/bin' };
 
 let t: MigratedTestDb;
 
-function build(bootId: string) {
+function build(bootId: string, procInfo?: ProcInfo, platform?: NodeJS.Platform) {
   return createProcesses({
     db: t.db,
     clock: realClock,
@@ -18,6 +19,8 @@ function build(bootId: string) {
     logger: t.logger,
     bootId,
     envPolicy: fakeEnvPolicy(),
+    ...(procInfo ? { procInfo } : {}),
+    ...(platform ? { platform } : {}),
   });
 }
 
@@ -95,5 +98,117 @@ describe.skipIf(!linux)('ProcessRegistry reaping (L06 §6.1 step 1)', () => {
     child.kill('SIGKILL');
     await child.exited;
     expect(ended(child.processId).exit_code).toBe(7);
+  });
+});
+
+describe.skipIf(!linux)('ProcessRegistry.adopt (L06 §2.6, L23 §5.1)', () => {
+  const started: number[] = [];
+  /** What a library does: a child of its own that leads a group and has a child too. */
+  function library() {
+    const child = spawn('/bin/sh', ['-c', 'sleep 30 & sleep 30'], {
+      detached: true,
+      env: ENV,
+      stdio: 'ignore',
+    });
+    const pid = child.pid ?? 0;
+    started.push(pid);
+    return { pid, gone: new Promise<void>((resolve) => child.once('exit', () => resolve())) };
+  }
+  const adopt = (pid: number, boot = 'boot-old', info?: ProcInfo) =>
+    build(boot, info).registry.adopt({ owner: 'browser', pid, command: 'chrome', args: ['-x'] });
+  const count = () => t.db.conn.prepare('SELECT count(*) FROM processes').pluck().get();
+
+  afterEach(() => {
+    for (const pid of started.splice(0)) {
+      try {
+        process.kill(-pid, 'SIGKILL');
+      } catch {
+        // Already gone.
+      }
+    }
+  });
+
+  it('puts the child in the table and stops its whole group once', async () => {
+    const child = library();
+    const adopted = adopt(child.pid);
+    const row = t.db.conn.prepare('SELECT * FROM processes').get();
+    expect(row).toMatchObject({
+      id: adopted.processId,
+      owner: 'browser',
+      run_id: null,
+      step_id: null,
+      pid: child.pid,
+      pgid: child.pid,
+      proc_start_time: createProcInfo().startTime(child.pid),
+      boot_id: 'boot-old',
+      ended_at: null,
+    });
+    const first = adopted.stop(1_000);
+    expect(adopted.stop(1_000)).toBe(first);
+    await first;
+    await child.gone;
+    expect(createProcInfo().groupAlive(child.pid)).toBe(false);
+    adopted.ended(0);
+    adopted.ended(9);
+    expect(ended(adopted.processId)).toMatchObject({ exit_code: 0 });
+    expect(ended(adopted.processId).ended_at).not.toBeNull();
+  });
+
+  it('signals nothing after the end, also when the pid is alive again', async () => {
+    const child = library();
+    const adopted = adopt(child.pid);
+    adopted.ended(0);
+    await adopted.stop(0);
+    expect(createProcInfo().groupAlive(child.pid)).toBe(true);
+  });
+
+  it('signals nothing when the system gave the pid to another process', async () => {
+    const child = library();
+    const real = createProcInfo();
+    let reused = false;
+    const info: ProcInfo = {
+      ...real,
+      startTime: (pid) => (reused ? 1 : real.startTime(pid)),
+    };
+    const adopted = adopt(child.pid, 'boot-old', info);
+    reused = true;
+    await adopted.stop(0);
+    expect(real.groupAlive(child.pid)).toBe(true);
+  });
+
+  it('closes the row of a child that is gone already', async () => {
+    const child = library();
+    process.kill(-child.pid, 'SIGKILL');
+    await child.gone;
+    const adopted = adopt(child.pid);
+    expect(ended(adopted.processId).ended_at).not.toBeNull();
+    await expect(adopted.stop(0)).resolves.toEqual({ escalated: false });
+  });
+
+  it('keeps the row open on Windows, which reports no start time', () => {
+    const info: ProcInfo = { startTime: () => null, groupAlive: () => true, pidAlive: () => true };
+    const adopted = build('boot-old', info, 'win32').registry.adopt({
+      owner: 'browser',
+      pid: 4_242,
+      command: 'chrome.exe',
+      args: [],
+    });
+    expect(ended(adopted.processId).ended_at).toBeNull();
+    expect(t.db.conn.prepare('SELECT pgid FROM processes').pluck().get()).toBeNull();
+  });
+
+  it.each([0, 1, -5, 1.5, Number.NaN, process.pid])('refuses the pid %s', (pid) => {
+    expect(() => adopt(pid)).toThrow('core.internal');
+    expect(count()).toBe(0);
+  });
+
+  it('L06 AC 19: the next boot ends an adopted child that a dead Core left', async () => {
+    const child = library();
+    const adopted = adopt(child.pid);
+    const result = await build('boot-new').registry.reapOrphans('boot-new', 1_000);
+    expect(result).toEqual({ reaped: [adopted.processId], skipped: [] });
+    await child.gone;
+    expect(createProcInfo().groupAlive(child.pid)).toBe(false);
+    expect(ended(adopted.processId).ended_at).not.toBeNull();
   });
 });

@@ -110,6 +110,11 @@ export interface CorePorts {
   resourcesDir?: string;
   /** How provider-net reaches vendors (L04 §7). Absent: no proxy, system DNS, no test hooks. */
   network?: CoreNetwork;
+  /**
+   * Linux: the X authority file of the desktop session (R4499). The host takes it out of its own
+   * environment, so that only the headed browser gets it.
+   */
+  xAuthority?: string;
   /** A test host reads crash points once, before child environments are prepared. */
   faults?: FaultPoints;
   /**

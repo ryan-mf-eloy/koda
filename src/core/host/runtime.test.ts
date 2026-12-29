@@ -145,6 +145,8 @@ describe('L03 AC 53: inherited environment of library helpers', () => {
           true,
         );
         expect(ports.network?.testProviderBase).toBe('http://127.0.0.1:9');
+        // R4499: kept for the headed browser only, and gone from what a helper inherits.
+        expect(ports.xAuthority).toBe(process.platform === 'linux' ? '/fixture/auth' : undefined);
         expect(Object.keys(env).sort()).toEqual(['HTTPS_PROXY', 'LC_MESSAGES', 'PATH']);
         expect(env.HTTPS_PROXY === 'http://proxy.example:3128').toBe(true);
         expect(() => ports.faults?.hit('tool.afterStarted')).toThrow(InjectedFault);

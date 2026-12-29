@@ -1290,10 +1290,11 @@ same branch and account started since. Inputs are not reported, so two such runs
 
 - GitHub issues (pull requests filtered out) and GitLab issues; label `hue` = OKLCH hue computed
   from the label colour hex; comments paged.
-- `assignIssue`: creates a worktree from the issue and a new coding session there, then calls L17's
-  internal `work.importIssue({ repoId, number, assigneeAgentId, conversationId })` (L17 §3.2) so the
-  task is created with the issue link and that session as its conversation, starts the agent's run
-  in it (a user-started run, L17 §5.13), and writes `issue_links`. `Issue.assigneeAgentId` comes from `issue_links`. Koda does not
+- `assignIssue`: imports the issue as an unassigned task, creates a worktree with that `taskId`, opens
+  a coding session there that is the task's conversation for this agent and writes `issue_links` with
+  it, then assigns the agent, which starts its run in that session (a user-started run, L17 §5.13).
+  The task comes first so that a retry finds the worktree by its task (R4229). An archived or
+  unknown agent is refused before the first step. `Issue.assigneeAgentId` comes from `issue_links`. Koda does not
   change the forge issue's assignee. One composition adapter runs this order, so no task code creates
   a worktree. A failure after the worktree leaves the session in place and reports it, and a retry
   continues with the existing import (R4129).

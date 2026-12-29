@@ -11,7 +11,7 @@ import type { ConversationsContext } from './context';
 import { autoCompactToColumn, toConversation, type ConversationRow } from './rows';
 
 type Changed = EventPayload<'conversation.updated'>['changed'][number];
-export type Column = Exclude<keyof ConversationRow, 'id'>;
+export type Column = Exclude<keyof ConversationRow, 'id' | 'member_ids'>;
 export type Value = string | number | null;
 
 /**

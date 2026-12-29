@@ -296,8 +296,15 @@ export type HistoryEntry =
     };
 
 export interface MessagesRead {
-  /** The session's model-visible history in order (own events, at M3 seed `empty` or `copy`). */
-  history(sessionId: string): readonly HistoryEntry[] | Promise<readonly HistoryEntry[]>;
+  /**
+   * The session's model-visible history in order (own events, at M3 seed `empty` or `copy`).
+   * `forAgent`: whose request it is for. In a channel the other agents' messages are attributed
+   * text to that agent (§5.1, L19 §5.8).
+   */
+  history(
+    sessionId: string,
+    forAgent?: string,
+  ): readonly HistoryEntry[] | Promise<readonly HistoryEntry[]>;
   /** The text of one message (the triggering message of a run, the reply-to quote). */
   text(messageId: string): string | undefined;
   /** The reply-to target of a message, if any. */

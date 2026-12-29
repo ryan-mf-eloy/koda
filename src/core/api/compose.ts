@@ -12,6 +12,8 @@ import type { Db } from '../db';
 import { buildCode } from './compose/m6-code';
 import { buildRuntimes } from './compose/m6-runtimes';
 import { buildConnections } from './compose/m5-connections';
+import { buildAutomations } from './compose/m7-automations';
+import { buildEvents, buildEventSources, eventServices } from './compose/m7-events';
 import { lateTools } from './compose/m5-dispatch';
 import { accessRows } from './compose/m5-checks';
 import { requiredIntegrations } from './compose/m5-grants';
@@ -49,12 +51,19 @@ import { buildApi } from './compose/api';
 import { buildCoreObject } from './compose/core-object';
 import { buildConversations, buildSearch } from './compose/engine';
 import { buildEngineRuns } from './compose/engine-runs';
+import { buildChannels, channelDeps } from './compose/m7-channels';
 import { consentHolds, createCoveredSigning, verifiedModelRefs } from './compose/covered';
 import { killJobsOnArchive } from './compose/tools';
 import { buildLive } from './compose/live';
 import { buildM3, messageFitsOf } from './compose/m3';
 import { createRunActivity } from '../status';
 import { createSpend } from '../usage';
+import { issueAssignments } from './compose/m7-task-issues';
+import { withAgentStats } from './compose/m7-agent-stats';
+import { registerRoutineTools } from './compose/m7-routines';
+import { buildTasks, type Tasks } from './compose/m7-tasks';
+import { searchServices } from './compose/m7-search';
+import { buildNotifications } from './compose/m7-notifications';
 import { buildNeedsYou } from './compose/needs-you';
 import { buildRecovery } from './compose/recovery';
 import { buildRunner, fakeModelFacade } from './compose/runner';
@@ -80,6 +89,7 @@ import { bootStorage, buildStorage } from './compose/storage';
 import { buildReports } from './compose/m8-reports';
 import { createFocusedCode } from './compose/m8-focus';
 import { buildStatusParts } from './compose/m8-status';
+import { buildBrowser } from './compose/m9-browser';
 import { buildUsageUpkeep } from './compose/m8-usage';
 import { buildUsage, callCostOf, priceRulesOf } from './compose/usage';
 import { buildAgentTransfer } from './compose/agent-transfer';
@@ -250,8 +260,12 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const contentLate = late<ReturnType<typeof buildContent>>('content');
   const librariesLate = late<ReturnType<typeof buildLibraries>>('libraries');
   const connectionsLate = late<ReturnType<typeof buildConnections>>('connections');
+  const eventsLate = late<ReturnType<typeof buildEvents>>('events');
+  const automationsLate = late<ReturnType<typeof buildAutomations>>('automations');
+  const browserLate = late<ReturnType<typeof buildBrowser>>('browser');
   const storage = buildStorage(k, {
     m5: {
+      removeVendorHooks: () => eventsLate.get().removeVendorHooks(),
       stopMcp: () => connectionsLate.get().storage.stopMcp(),
       mcpRevokeAll: () => connectionsLate.get().storage.mcpRevokeAll(),
       integrationsRevokeAll: () => connectionsLate.get().storage.integrationsRevokeAll(),
@@ -392,6 +406,14 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     m3,
     signing,
     secrets,
+    events: {
+      watched: (id) => eventsLate.get().reads(id),
+      writes: () => eventsLate.get().writes,
+      accountRemoving(tx, accountId) {
+        automationsLate.get().accountRemoving(tx, accountId);
+        eventsLate.get().accountRemoving(tx, accountId);
+      },
+    },
     git: () => codeLate.get().nativeGit,
     projects: () => (codeLate.isSet() ? codeLate.get().projects.trustedProjects() : []),
   });
@@ -415,9 +437,19 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   librariesLate.set(libraries);
   const agents = buildAgents(k, {
+    routines: {
+      adopt: (tx) => void automationsLate.get().adopt(tx),
+      copy: (...copied) => {
+        automationsLate.get().copyRoutines(...copied);
+      },
+    },
     grants: connections.policy.agentGrants,
     owners: {
-      removeAgentServers: connections.removeAgentServers,
+      async removeAgentServers(id, actor) {
+        await connections.removeAgentServers(id, actor);
+        // M9 (L23 §5.2): the agent's own browser profile goes with it.
+        await browserLate.get().profiles.removeOfAgent(id);
+      },
       skills: libraries.skills.agents,
       memory: libraries.memory,
       knowledge: libraries.knowledge,
@@ -479,8 +511,11 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
         searchLate.get().messageMatches(conversationId, q, limit),
     },
     storage,
+    channels: channelDeps(k, { policy: modelPolicy.policy, redactor }),
   });
   engineRunsLate.set(engineRuns.runs);
+  // M7 (C1): channels and workers (L19) over the engine's module.
+  const channels = buildChannels(k, { runs: engineRuns.runs, tools: m3.tools });
   recoverAgents(k, agents);
   m3.toolInputs.sessionLog.set(sessionLogSink(engineRunsLate));
   // --- M3 step 9 (N): the native runtime and the run driver over S, X, T, U, G and A. ---
@@ -499,8 +534,18 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     modelPolicy,
     m3,
     engineRuns: engineRuns.runs,
+    vendorWrites: {
+      wrote: (stepId) => eventsLate.get().writes.wrote(stepId),
+      record: (tx, stepId) => eventsLate.get().writes.record(tx, stepId),
+    },
   });
+  const tasksLate = late<Tasks>('tasks');
   const code = buildCode(k, {
+    issues: issueAssignments(k, {
+      tasks: tasksLate.get,
+      code: codeLate.get,
+      conversations: engine.service,
+    }),
     engine,
     runs: engineRuns.runs,
     runner,
@@ -511,6 +556,13 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     secrets,
   });
   codeLate.set(code);
+  // M9 (L23 §5.1, §5.2): the browser and its profiles. Nothing starts before the first use.
+  const browser = buildBrowser(k, {
+    m3,
+    runs: engineRuns.runs,
+    terminals: code.terminals,
+  });
+  browserLate.set(browser);
   // --- end step 9 ---
   const { search, inbox } = buildSearch(k, {
     projects: code.search,
@@ -543,7 +595,12 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     ports: code.status,
     code: createFocusedCode(k, code),
     providers,
-    sync: [catalogue.sync, code.forge.sync, libraries.resources.knowledge.sync],
+    sync: [
+      catalogue.sync,
+      code.forge.sync,
+      libraries.resources.knowledge.sync,
+      { kind: 'integration-events', runNow: (ids) => eventsLate.get().sync.runNow(ids) },
+    ],
   });
   // M3 step 10 (L): live facts, the status stream, `usage.today`; the activity consumer catches up.
   const live = buildLive(k, {
@@ -567,7 +624,25 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   agentLiveLate.set(live.agentLive);
   live.start();
   // M3 step 10 (A, wave 2): the inbox producers and the needs-you projection (R106).
-  const needsYou = buildNeedsYou(k, { inbox });
+  // M7 (L25 §5.8): the producers ask what is on screen, and the badge counts what they keep.
+  const notifications = buildNotifications(k, { inbox, needsYou: () => needsYou.count().count });
+  const needsYou = buildNeedsYou(k, { inbox, viewing: notifications.viewing });
+  // M7 (L17): the board and its rules. They only move rows, so safe mode keeps them too.
+  const tasks = buildTasks(k, {
+    policy: m3.guardrails.policy,
+    tools: m3.tools,
+    conversations: engine.service,
+    runs: engineRuns.runs,
+    untrusted: content.untrusted,
+    vault: secrets.vault,
+    code: () => ({
+      projects: code.projects,
+      issues: code.forge.issues,
+      resolve: code.nativeGit.resolve,
+    }),
+  });
+  tasksLate.set(tasks);
+  tasks.start();
   // --- M3 step 11 (V): L06 §6.1 boot recovery, before the RPC server accepts commands; the
   // scheduler now starts runs through the wrapper that finishes calls a dead Core left waiting. ---
   const recovery = buildRecovery(k, { engineRuns: engineRuns.runs, m3, runner });
@@ -580,6 +655,25 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     taint: m3.guardrails.policy.taint,
     directory: providers.directory,
   });
+  // M7 (E2, L18 §5.7): the events of connected apps, over the listener of the automations.
+  const parts = { secrets, storage, connections, code };
+  const eventParts = buildEventSources(k, parts);
+  const automations = buildAutomations(k, {
+    events: eventParts.names,
+    secrets,
+    signing,
+    storage,
+    m3,
+    providers,
+    inbox,
+    conversations: engine.service,
+    runs: engineRuns.runs,
+    untrusted: content.untrusted,
+  });
+  automationsLate.set(automations);
+  registerRoutineTools(k, { tools: m3.tools, automations, tasks });
+  const intake = buildEvents(k, parts, eventParts, automations);
+  eventsLate.set(intake);
   const usageUpkeep = buildUsageUpkeep(k, { settings, providers });
   const reports = buildReports(k, {
     storage,
@@ -589,10 +683,13 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     upkeep: usageUpkeep,
   });
   function start() {
+    browser.start();
     if (!overrides.recovery) {
       cli.recover();
       recovery.recover(k.facts);
+      channels.recover();
     }
+    channels.start();
     if (!k.config.safeMode) {
       cli.start();
       code.start();
@@ -600,6 +697,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       transfer.start();
       libraries.start();
       engineRuns.runs.scheduler.start();
+      automations.start();
+      intake.start();
       m3.safety.approvals.start();
       catalogue.start();
       usageUpkeep.start();
@@ -607,6 +706,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     }
     storage.start({ safeMode: k.config.safeMode });
     providers.start({ safeMode: k.config.safeMode });
+    notifications.start();
     return core;
   }
 
@@ -615,6 +715,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const fakeHost = __KODA_TEST_HOOKS__ ? (ports.fakeModel ?? providerNet.scripted) : undefined;
   const api = buildApi(k, {
     facades: {
+      automations: f.automations ?? eventServices(automations.service, intake),
+      computer: f.computer ?? browser.services,
       reports: f.reports ?? { ...reports.services, status: statusParts.services },
       code: f.code ?? code.service,
       runtimes: f.runtimes ?? cli.service,
@@ -623,7 +725,9 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       integrations: f.integrations ?? connections.integrations,
       secrets: f.secrets ?? secrets.api,
       storage: f.storage ?? transfer.storage,
-      agents: f.agents ?? agents.service,
+      agents:
+        f.agents ??
+        withAgentStats(k, agents.service, { board: tasks.board, runs: engineRuns.runs }),
       settings: f.settings ?? { ...settings, clearAvatar: content.uploads.clearAvatar },
       contextServices: {
         ...content.services,
@@ -648,6 +752,12 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       integrity: f.integrity ?? integrity,
       live: f.live ?? live.facade,
       needsYou: f.needsYou ?? needsYou,
+      work: f.work ?? tasks.services,
+      team: f.team ?? {
+        ...channels.services,
+        notifications: notifications.service,
+        search: searchServices(k.db, { search, needsYou }),
+      },
       // M3 (N): `test.fakeModel.*` over the host's fake model (test builds only).
       recovery: f.recovery ?? recovery.facade,
       // R125: the host's fake model, else the Core's own scripted player (test builds only).
@@ -665,6 +775,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     guards: {
       accessLoader: accessLoaders({
         ...accessRows(connections.policy),
+        'automations.setEnabled': (_path, input) =>
+          Promise.resolve(automations.accessRow(idOf(input) ?? '')),
         'agents.update': (path, input) => agents.accessLoader.load(path, input),
         'conversations.update': (_path, input) => {
           const id = idOf(input);
@@ -695,9 +807,10 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     lifecycle,
     info: identity.info,
     hello: identity.hello,
-    hostMessage: (message) => m3.hostMessage(message),
+    hostMessage: (message) => m3.hostMessage(message) || notifications.handle(message),
     clientChanged(change, client) {
       content.host.recordClient(change, client);
+      if (change === 'disconnected') notifications.release(client.clientId);
       if (change === 'disconnected') void connections.cancelClient(client.clientId);
     },
     hostCall: (method, params) =>
@@ -706,7 +819,9 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
         : content.host.call(method, params),
     // L01 §5.5 drain (V): runs in flight are interrupted (row 32) and checkpointed in the budget.
     async drainWork(budgetMs) {
+      await Promise.all([intake.stop(), automations.close()]);
       await Promise.all([recovery.drain(budgetMs), storage.stop()]);
+      await browser.close();
       await cli.close();
       await code.close();
       await connections.close();
@@ -719,9 +834,13 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     // the data key from memory and the Secure Form sweep (L03 §4.1). A Core abandoned like a
     // killed process writes nothing more (crash tests).
     closeModules: (mode) => {
+      void intake.stop();
+      void automations.close();
       engineRuns.runs.scheduler.stop();
+      channels.stop();
       live.stop();
       recovery.close();
+      void browser.close();
       void cli.close();
       void code.close();
       void connections.close();
@@ -747,6 +866,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       await libraries.recover();
     },
     async abort() {
+      await Promise.all([intake.stop(), automations.close()]);
+      await browser.close();
       await cli.close();
       await code.close();
       await connections.close();

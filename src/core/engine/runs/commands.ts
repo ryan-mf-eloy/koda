@@ -65,6 +65,7 @@ export function createRunCommands({ ctx, transitions, completeRun }: RunCommands
   const stopTree = (tx: WriteTx, runId: string, principal: Principal) => {
     const ids = tree(tx, runId);
     const person = PERSON.has(principalKind(principal));
+    ctx.channels()?.stopping(tx, runId);
     for (const id of ids) {
       completeRun(id, 'stopped', tx);
       transitions.apply(
@@ -127,6 +128,12 @@ export function createRunCommands({ ctx, transitions, completeRun }: RunCommands
     ) {
       return ctx.inTx(outer, (tx): Committed<{ ok: true }> => {
         let runId: string | undefined;
+        // In a channel the button stops everything the message set off (L19 §4.2).
+        if (
+          'conversationId' in input &&
+          ctx.channels()?.stopConversation(tx, input.conversationId, principal)
+        )
+          return { value: { ok: true }, changeSeq: ctx.feed.head() };
         if ('runId' in input) {
           const row = requireRun(tx, input.runId);
           if (!TERMINAL.has(row.status)) runId = row.id;

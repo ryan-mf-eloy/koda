@@ -142,6 +142,36 @@ it('R4104: a failed event leaves nothing behind, is tried three times and then p
   expect(handled('triggers')).toEqual([first, next]);
 });
 
+it('R4579: what other consumers do does not use up the attempts of a failed event', () => {
+  const events = hub();
+  const attempts: number[] = [];
+  let failing = true;
+  const base = recorder('triggers');
+  events.consume({
+    ...base,
+    handle(event, tx) {
+      attempts.push(event.seq);
+      if (failing) throw new Error('locked');
+      base.handle(event, tx);
+    },
+  });
+  events.consume(recorder('task-rules'));
+  events.start();
+  const first = store('agent.created');
+  const second = store('agent.archived');
+  store('agent.created');
+  events.drain();
+  expect(handled('task-rules')).toHaveLength(3);
+  expect(attempts).toEqual([first]);
+  t.clock.advance(RETRY_MS);
+  expect(attempts).toEqual([first, first]);
+  failing = false;
+  t.clock.advance(RETRY_MS);
+  expect(handled('triggers').slice(0, 2)).toEqual([first, second]);
+  expect(handled('triggers')).toHaveLength(3);
+  expect(t.clock.pendingTimers()).toBe(0);
+});
+
 it('R4104: a passed over event rebuilds a projection, and a failed rebuild does not stop the consumer', () => {
   const events = hub();
   const rebuild = vi.fn();

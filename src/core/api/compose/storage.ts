@@ -66,7 +66,7 @@ export function buildStorage(
   k: Kernel,
   deps: {
     secrets: Secrets;
-    m5?: Pick<WipeParticipants, 'mcpRevokeAll' | 'integrationsRevokeAll'> & {
+    m5?: Pick<WipeParticipants, 'removeVendorHooks' | 'mcpRevokeAll' | 'integrationsRevokeAll'> & {
       stopMcp(): Promise<void>;
     };
     search: Late<SearchService>;

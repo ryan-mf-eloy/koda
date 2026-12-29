@@ -23,6 +23,8 @@ export interface DefinitionDeps {
   scope(ctx: DynamicToolContext): ToolScope | null;
   tainted(sessionId: string): boolean;
   untrusted(content: string, source: string): string;
+  /** L09 step 24: an agent behind the run has no grant for the account. */
+  borrowed?(runId: string | null | undefined, tool: PolicyTool, accountId: string): boolean;
   reply(input: {
     run: RunPolicyFacts;
     integrationId: string;
@@ -31,7 +33,7 @@ export interface DefinitionDeps {
     args: Readonly<Record<string, unknown>>;
     recipientArgs: readonly string[];
     replyTool: boolean;
-  }): Pick<IntegrationDecision, 'recipient' | 'replyInPlace' | 'urls'>;
+  }): Pick<IntegrationDecision, 'recipient' | 'replyInPlace' | 'urls' | 'plain'>;
 }
 
 export interface Operation {

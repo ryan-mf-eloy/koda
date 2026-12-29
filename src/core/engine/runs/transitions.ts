@@ -78,7 +78,33 @@ function interruptedAutoResume(
   return !hasOrWillHaveUnknownStep(tx, row.id);
 }
 
-function runPayload(row: RunRow, target: Target, facts: TransitionFacts, autoResume: boolean) {
+const WAITS: Partial<Record<RunState, 'approval' | 'input'>> = {
+  waiting_approval: 'approval',
+  waiting_input: 'input',
+};
+
+/**
+ * How many waits the run has had. Counted from its own log, so a restart neither repeats nor skips
+ * a number; read after the transition was appended.
+ */
+function waitsOf(tx: WriteTx, runId: string): number {
+  return tx.conn
+    .prepare(
+      `select count(*) from session_events where run_id = ? and type = 'run.state_changed'
+          and payload ->> '$.to' in ('waiting_approval', 'waiting_input')
+          and payload ->> '$.from' <> payload ->> '$.to'`,
+    )
+    .pluck()
+    .get(runId) as number;
+}
+
+function runPayload(
+  tx: WriteTx,
+  row: RunRow,
+  target: Target,
+  facts: TransitionFacts,
+  autoResume: boolean,
+) {
   const payload: Record<string, JsonValue> = {
     runId: row.id,
     sessionId: row.session_id,
@@ -87,8 +113,14 @@ function runPayload(row: RunRow, target: Target, facts: TransitionFacts, autoRes
   };
   if (row.parent_run_id) payload['parentRunId'] = row.parent_run_id;
   if (target.state === 'held' && target.holdReason) payload['reason'] = target.holdReason;
-  if (target.state === 'waiting_approval') payload['wait'] = 'approval';
-  if (target.state === 'waiting_input') payload['wait'] = 'input';
+  // `run.waiting` names the wait that begins, `run.resumed` the one that ended.
+  const waiting = WAITS[target.state];
+  if (waiting || target.state === 'running' || target.state === 'queued') {
+    const wait = waiting ?? WAITS[row.status];
+    if (wait) payload['wait'] = wait;
+    const waits = waitsOf(tx, row.id);
+    if (waits > 0) payload['waitSeq'] = waits;
+  }
   if (target.state === 'failed' && (target.errorCode ?? facts.errorCode)) {
     payload['error'] = target.errorCode ?? facts.errorCode ?? 'core.internal';
   }
@@ -134,7 +166,7 @@ export function writeTransition(
     target.errorCode ??
     (terminal || holdReason === 'runtime-unavailable'
       ? (facts.errorCode ?? null)
-      : row.hold_reason === 'runtime-unavailable'
+      : row.hold_reason === 'runtime-unavailable' || row.error_code === 'run.user_stopped'
         ? null
         : row.error_code);
   const errorParams =
@@ -198,7 +230,7 @@ export function writeTransition(
   if (name) {
     const autoResume =
       target.state === 'interrupted' && interruptedAutoResume(ctx, tx, row, rule, facts);
-    ctx.record(tx, name, runPayload(row, target, facts, autoResume), principal, {
+    ctx.record(tx, name, runPayload(tx, row, target, facts, autoResume), principal, {
       kind: 'run',
       id: row.id,
     });
@@ -218,6 +250,8 @@ export function writeTransition(
   }
   invalidateProject(ctx.feed, tx, row.conversation_id);
   ctx.touch(tx, row.conversation_id, row.agent_id);
+  // The worker, its card and its request commit with the run (L19 §4).
+  if (target.state !== from) ctx.channels()?.moved(tx, row, target.state);
   if (terminal || (from === 'running' && target.state !== 'running'))
     tx.afterCommit(() =>
       ctx.compactions?.endRun(row.session_id, row.id, target.state === 'cancelled'),

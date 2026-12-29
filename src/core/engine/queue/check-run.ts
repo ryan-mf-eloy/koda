@@ -34,10 +34,17 @@ export interface EnqueueInput {
   provenance: RunProvenance;
   /** The run starts with a tainted session, before its taint row is written. */
   tainted?: boolean;
+  /** `sessionId` is new: its row is written with the run. */
+  opensSession?: boolean;
   startKey?: string;
   inputMessageId?: string;
   inputOrigin?: 'send' | 'rewind';
-  delivery?: { key: string; deny?(request: CliRequest): never };
+  delivery?: {
+    key: string;
+    deny?(request: CliRequest): never;
+    /** The model that the automation asks for: its thread has no row before the first delivery. */
+    model?: { modelId: string; connectionId: string };
+  };
 }
 
 /** What a user's own message, retry or project request answers for. */
@@ -108,8 +115,10 @@ function runSelection(ctx: EngineCtx, tx: WriteTx, input: EnqueueInput) {
   // The first delivery of a thread creates its conversation, so there is no row to compare yet.
   if (conv && conv.external_thread_key !== (input.delivery?.key ?? null))
     throw new KodaError('run.external_session_required');
-  const modelId = conv?.model_id ?? input.agent.modelId;
-  const connectionId = conv?.provider_connection_id ?? input.agent.providerConnectionId;
+  const chosen = input.delivery?.model;
+  const modelId = chosen?.modelId ?? conv?.model_id ?? input.agent.modelId;
+  const connectionId =
+    chosen?.connectionId ?? conv?.provider_connection_id ?? input.agent.providerConnectionId;
   if (!modelId || !connectionId) {
     throw new KodaError('agent.no_model', { params: { agentId: input.agent.id } });
   }
@@ -138,6 +147,7 @@ function intake(
         external: input.provenance.instructionSource === 'external',
         device: input.provenance.principal.startsWith('device:'),
         tainted: input.tainted === true,
+        ...(input.opensSession ? { opensSession: true } : {}),
       },
       input.delivery?.deny,
       command.requiresSkill,

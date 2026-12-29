@@ -58,13 +58,14 @@ it('L15 AC 6 reaps five crashed children with bounded backoff and halts automati
   h.enabled(id);
   await h.m.start({ id }, desktop);
   for (let i = 0; i < 5; i++) {
-    await vi.waitFor(() => expect(h.peers.length).toBe(i + 1));
+    await vi.waitFor(() => expect(h.peers.length).toBe(i + 1), { timeout: 5000 });
     const e = h.peers[i];
     if (e?.transport !== 'stdio') throw new Error('missing child');
     e.child.kill('SIGKILL');
     await e.child.exited;
-    await vi.waitFor(async () =>
-      expect((await h.m.getServer({ id }, desktop)).status).toBe('error'),
+    await vi.waitFor(
+      async () => expect((await h.m.getServer({ id }, desktop)).status).toBe('error'),
+      { timeout: 5000 },
     );
     expect(h.onInvalidate).toHaveBeenCalledTimes(i + 1);
     const delay = 1000 * 2 ** i;

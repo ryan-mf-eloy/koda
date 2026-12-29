@@ -4,6 +4,7 @@ import type { NewInboxItem } from '../item-input';
 import type { ConsumedEvent } from './events';
 import { approvalKey, chatHref } from './keys';
 import type { InboxConsumerDeps, RunSnapshot } from './ports';
+import { createWorkProducers } from './work';
 
 type Deps = Pick<InboxConsumerDeps, 'sources' | 'inbox'>;
 
@@ -11,11 +12,13 @@ type Deps = Pick<InboxConsumerDeps, 'sources' | 'inbox'>;
 const HELD_ITEM_REASONS = new Set(['credentials', 'runtime-unavailable', 'storage', 'budget']);
 
 /**
- * The `inbox` consumer's mapping of events to items (L25 §5.2, M3 rows: approvals, forms, run
- * failures, holds and interruptions). Items carry keys and params, never sentences (AC 17).
+ * The `inbox` consumer's mapping of events to items (L25 §5.2): approvals, forms, run failures,
+ * holds and interruptions here, connections in `connections.ts` and the rest in `work.ts`. Items carry keys and params, never sentences (AC 17).
  */
 export function createProducers(deps: Deps) {
   const { sources, inbox } = deps;
+
+  const work = createWorkProducers(deps);
 
   const agentOf = (agentId: string | null) => (agentId ? (sources.agentName(agentId) ?? '') : '');
 
@@ -160,7 +163,8 @@ export function createProducers(deps: Deps) {
           // A worker's failure is reported once, by the parent (§5.2: `worker.failed`, M7).
           if (event.payload.parentRunId !== undefined) return;
           const run = sources.run(event.payload.runId);
-          if (!run) return;
+          // An automation reports its own end: `automation.run_failed` (L18 §2.6).
+          if (!run || run.automationRunId !== null) return;
           inbox.add(
             runItem(run, event, {
               kind: 'failed',
@@ -173,8 +177,10 @@ export function createProducers(deps: Deps) {
           );
           return;
         }
+        case 'run.completed':
+          return work.finished(event, tx);
         default:
-          return;
+          return work.apply(event, tx);
       }
     },
 

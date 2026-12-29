@@ -120,7 +120,11 @@ export function matchingAllowRule(
   unattendedOnly = false,
 ): CompiledRule | null {
   const rules = ctx.rules.filter(
-    (r) => r.effect === 'allow' && (!unattendedOnly || r.appliesUnattended),
+    (r) =>
+      r.effect === 'allow' &&
+      (!unattendedOnly || r.appliesUnattended) &&
+      // It allows clean messages alone, which step 10a decides, and nothing else of that server.
+      !(r.ofAutomation && r.matcher.kind === 'recipient'),
   );
   if (rules.length === 0) return null;
   if (a.line) return lineAllowed(rules, a, ctx);

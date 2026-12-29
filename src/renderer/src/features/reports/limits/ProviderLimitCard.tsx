@@ -1,34 +1,20 @@
-import { BellRing } from 'lucide-react';
-import { knownWindows } from '@/shared/models';
 import { useTranslation } from 'react-i18next';
-import type { Provider } from '@/domain';
 import { ProviderIcon } from '@/design-system/brands';
-import { Sparkline } from '@/design-system/charts';
-import { seededRandom } from '@/design-system/mascots';
-import { Card, CardBody, CardHeader, Meter, Select, Switch } from '@/design-system/primitives';
-import { formatDuration } from '@/shared/lib/format';
-import { usePreferences } from '@/shared/preferences';
-import { defaultAlert, useReportsStore } from '../lib/reports-store';
-import { useFormatters } from '../lib/use-formatters';
+import { Card, CardBody, CardHeader } from '@/design-system/primitives';
+import type { Provider } from '@/domain';
+import type { ProviderLimits } from '@/services';
+import { AlertRuleRow } from './AlertRuleRow';
+import { LimitWindow } from './LimitWindow';
 
 export interface ProviderLimitCardProps {
   provider: Provider;
+  limits: ProviderLimits;
 }
 
-/** Use of the last seven windows, ending with the current one. */
-function history(id: string, current: number): number[] {
-  const random = seededRandom(id);
-  return [...Array.from({ length: 6 }, () => 0.25 + random() * 0.6), current];
-}
-
-const THRESHOLDS = ['0.5', '0.7', '0.8', '0.9'];
-
-export function ProviderLimitCard({ provider }: ProviderLimitCardProps) {
+/** The limits of one connection with their last periods, and when to notify about them. */
+export function ProviderLimitCard({ provider, limits }: ProviderLimitCardProps) {
   const { t } = useTranslation('reports');
-  const f = useFormatters();
-  const display = usePreferences((s) => s.usageDisplay);
-  const rule = useReportsStore((s) => s.alerts[provider.id]) ?? defaultAlert;
-  const setAlert = useReportsStore((s) => s.setAlert);
+  const { providerId, windows, history, rule } = limits;
 
   return (
     <Card>
@@ -36,7 +22,7 @@ export function ProviderLimitCard({ provider }: ProviderLimitCardProps) {
         <div className="flex min-w-0 items-center gap-2.5">
           <ProviderIcon brand={provider.brand} size={20} label={null} className="text-fg" />
           <div className="min-w-0">
-            <div className="truncate text-sm font-medium text-fg">{provider.name}</div>
+            <h2 className="truncate text-sm font-medium text-fg">{provider.name}</h2>
             <div className="truncate text-xs text-fg-muted">
               {provider.plan?.name ?? t(`limits.auth.${provider.auth}`)}
             </div>
@@ -44,56 +30,13 @@ export function ProviderLimitCard({ provider }: ProviderLimitCardProps) {
         </div>
       </CardHeader>
       <CardBody className="flex flex-col gap-4">
-        {knownWindows(provider.usage).map((window) => {
-          const shown = display === 'used' ? window.used : 1 - window.used;
-          return (
-            <div
-              key={window.id}
-              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5"
-            >
-              <div className="flex items-baseline justify-between gap-2 text-sm">
-                <span className="text-fg">{window.label}</span>
-                <span className="text-xs text-fg-muted tabular">
-                  {t(`limits.${display}`, { value: f.percent(shown) })}
-                </span>
-              </div>
-              <Sparkline
-                values={history(`${provider.id}-${window.id}`, window.used)}
-                width={64}
-                height={20}
-                className="row-span-2"
-                label={t('limits.history')}
-              />
-              <Meter
-                value={window.used}
-                size="md"
-                aria-label={window.label}
-                valueText={t('limits.used', { value: f.percent(window.used) })}
-              />
-              <span className="col-start-1 text-xs text-fg-muted tabular">
-                {t('limits.resets', { time: formatDuration(window.resetsInSeconds) })}
-              </span>
-            </div>
-          );
-        })}
-        <div className="flex items-center gap-3 pt-1">
-          <BellRing strokeWidth={1.75} className="size-4 text-fg-muted" />
-          <Switch
-            size="sm"
-            checked={rule.enabled}
-            onCheckedChange={(enabled) => setAlert(provider.id, { enabled })}
-            label={t('limits.alert')}
-          />
-          <Select
-            size="sm"
-            className="ml-auto w-24"
-            value={String(rule.threshold)}
-            disabled={!rule.enabled}
-            onValueChange={(value) => setAlert(provider.id, { threshold: Number(value) })}
-            options={THRESHOLDS.map((value) => ({ value, label: f.percent(Number(value)) }))}
-            aria-label={t('limits.threshold')}
-          />
-        </div>
+        {windows.length === 0 ? (
+          <p className="text-sm text-fg-muted">{t('limits.notReported')}</p>
+        ) : null}
+        {windows.map((window) => (
+          <LimitWindow key={window.id} window={window} history={history[window.id] ?? []} />
+        ))}
+        <AlertRuleRow providerId={providerId} name={provider.name} rule={rule} />
       </CardBody>
     </Card>
   );

@@ -9,12 +9,12 @@ export function desktopCoreEnvironment(
   platform: NodeJS.Platform,
   testHooks = __KODA_TEST_HOOKS__,
 ): Record<string, string> {
-  const names: string[] = [];
+  // The Core hands it to a headed browser and to nothing else (R4499).
+  const names: string[] = platform === 'linux' ? ['XAUTHORITY'] : [];
   // Tests can exercise the release policy. A caller cannot opt a release build into test hooks.
   if (__KODA_TEST_HOOKS__ && testHooks) {
     names.push('KODA_TEST_PROVIDER_BASE', 'KODA_FAULTS');
     if (platform === 'darwin') names.push('CFFIXED_USER_HOME');
-    if (platform === 'linux') names.push('XAUTHORITY');
   }
 
   return selectBaseEnvironment(source, platform, names);

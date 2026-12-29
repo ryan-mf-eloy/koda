@@ -55,6 +55,8 @@ export function createProcesses(deps: ProcessesDeps) {
   const registry = createProcessRegistry({
     rows,
     clock: deps.clock,
+    ids: deps.ids,
+    bootId: deps.bootId,
     logger: deps.logger,
     platform,
     procInfo,

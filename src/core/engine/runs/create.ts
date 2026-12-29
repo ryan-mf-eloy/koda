@@ -1,6 +1,7 @@
 import type { WriteTx } from '../../db';
 import type { Principal } from '@koda/contracts/principal';
 import { createCheckpointStore } from '../checkpoints/store';
+import { writtenBy } from '../messages/authored';
 import { messageSearchSource } from '../messages/search-source';
 import type { EngineRunsDeps } from './context';
 import { createEngineCore } from './module';
@@ -18,6 +19,17 @@ export function createEngineRuns(deps: EngineRunsDeps & { readConversation(id: s
     external: core.external,
     /** L06 §5.3 rule 9: tasks, automations, channels and workers create runs here. */
     work: core.work,
+    /**
+     * Stops a run and what it started inside the caller's transaction, so the row that no longer
+     * wants the run commits with its end. The driver is told after the commit.
+     */
+    stopIn(tx: WriteTx, runId: string, principal: Principal): void {
+      core.commands.stop({ runId }, principal, tx);
+    },
+    /** L19: members, requests and workers. */
+    channels: core.channels,
+    /** L06 §5.10: a finished run's result, written into another conversation. */
+    deliveries: core.deliveries,
     log: core.log,
     transitions: core.transitions,
     store: core.store,
@@ -30,6 +42,8 @@ export function createEngineRuns(deps: EngineRunsDeps & { readConversation(id: s
     checkpoints: createCheckpointStore(core.ctx),
     /** L06 §5.19 message documents (registered once L25 has a `message` kind). */
     messageSearch: messageSearchSource(core.ctx.db),
+    /** When an agent wrote its messages since then, for its overview (L10 §5.6.3). */
+    writtenBy: (agentId: string, since: number) => writtenBy(core.ctx.db, agentId, since),
     attachDriver: core.attachDriver,
     attachHolds: core.attachHolds,
     /** The engine context the run driver (N, `engine/runner`) works in. */

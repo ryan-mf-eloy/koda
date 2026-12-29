@@ -71,6 +71,8 @@ import { channelWork } from './20261225000900_channel_work';
 import { notificationLog } from './20261225001000_notification_log';
 import { runStart } from './20261225001100_run_start';
 import { usageReports } from './20261229000000_usage_reports';
+import { messageAuthors } from './20261229000100_message_authors';
+import { searchKind } from './20261229000200_search_kind';
 import { computerInit } from './20261230000000_computer_init';
 import { remoteInit } from './20261231000000_remote_init';
 import { hostsInit } from './20261231000100_hosts_init';
@@ -156,6 +158,8 @@ export const MIGRATIONS: readonly Migration[] = [
   notificationLog,
   runStart,
   usageReports,
+  messageAuthors,
+  searchKind,
   computerInit,
   remoteInit,
   hostsInit,

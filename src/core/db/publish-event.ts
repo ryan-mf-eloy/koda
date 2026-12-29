@@ -1,4 +1,5 @@
 import {
+  EVENT_CATALOGUE,
   EVENT_PAYLOAD_MAX_BYTES,
   isAuditEvent,
   parseEventPayload,
@@ -21,8 +22,10 @@ export function publishEvent<N extends EventName>(
   name: N,
   principal: Principal,
   payload: EventPayload<N>,
-  entity?: { entityKind: string; entityId: string },
+  entity?: { entityKind: string; entityId: string; runId?: string },
 ): void {
+  // A name from outside the types is refused, and not repeated in the error (L18 §5.11).
+  if (!Object.hasOwn(EVENT_CATALOGUE, name)) throw new KodaError('events.unknown_name');
   const parsed = parseEventPayload(name, payload);
   if (!parsed.success || Buffer.byteLength(JSON.stringify(parsed.data)) > EVENT_PAYLOAD_MAX_BYTES) {
     throw new KodaError('core.internal', { detail: `invalid ${name} payload` });

@@ -128,6 +128,8 @@ export interface DomainEventInput {
   audit?: boolean;
   entityKind?: string;
   entityId?: string;
+  /** The run whose call made the change. It names the cause of what the event starts (L18 §5.12). */
+  runId?: string;
 }
 
 /** Persisted domain events (L02 §2.2 `events`). */

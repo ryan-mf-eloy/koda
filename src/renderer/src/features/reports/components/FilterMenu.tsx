@@ -1,7 +1,6 @@
 import { Bot, Cpu, FolderGit2, ListFilter, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Fragment, type ReactNode } from 'react';
-import type { Agent, Model, UsageReport } from '@/domain';
 import { ModelIcon } from '@/design-system/brands';
 import {
   Button,
@@ -13,36 +12,36 @@ import {
   MenuSeparator,
   MenuSub,
 } from '@/design-system/primitives';
-import { useProviderViews } from '@/services';
+import {
+  coreEntityId,
+  coreModelId,
+  useAgentViews,
+  useModelViews,
+  useProviderViews,
+} from '@/services';
+import { useProjects } from '@/services/code';
 import { activeFilterCount, type ReportFilters } from '../lib/report-utils';
 import { useReportsStore } from '../lib/reports-store';
-
-export interface FilterMenuProps {
-  agents: Agent[];
-  models: Model[];
-  report?: UsageReport;
-}
 
 const ALL = '__all';
 const icon = (Icon: typeof Bot) => <Icon strokeWidth={1.75} className="size-4" />;
 
 /** Agent / Model / Project filters as radio sub-menus; models are grouped by provider with their icon. */
-export function FilterMenu({ agents, models, report }: FilterMenuProps) {
+export function FilterMenu() {
   const { t } = useTranslation('reports');
   const filters = useReportsStore((s) => s.filters);
   const setFilter = useReportsStore((s) => s.setFilter);
   const clearFilters = useReportsStore((s) => s.clearFilters);
   const count = activeFilterCount(filters);
   const providers = useProviderViews();
+  const { data: agents = [] } = useAgentViews();
+  const { data: models = [] } = useModelViews();
+  const { data: repos = [] } = useProjects();
   const providerRank = (id: string) => {
     const rank = providers.data?.findIndex((p) => p.id === id) ?? -1;
     return rank < 0 ? Number.MAX_SAFE_INTEGER : rank;
   };
 
-  const projects = (report?.byProject ?? []).map((row) => ({
-    id: row.id,
-    label: row.id === 'none' ? t('filters.noProject') : row.label,
-  }));
   const groups: {
     key: keyof ReportFilters;
     label: string;
@@ -53,7 +52,7 @@ export function FilterMenu({ agents, models, report }: FilterMenuProps) {
       key: 'agentId',
       label: t('filters.agent'),
       icon: Bot,
-      options: agents.slice(0, 7).map((a) => ({ id: a.id, label: a.name })),
+      options: agents.map((a) => ({ id: coreEntityId('agt', a.id), label: a.name })),
     },
     {
       key: 'modelId',
@@ -62,13 +61,18 @@ export function FilterMenu({ agents, models, report }: FilterMenuProps) {
       options: [...models]
         .sort((a, b) => providerRank(a.providerId) - providerRank(b.providerId))
         .map((m) => ({
-          id: m.id,
+          id: coreModelId(m.id),
           label: m.name,
           section: providers.data?.find((p) => p.id === m.providerId)?.name ?? m.providerId,
           icon: <ModelIcon model={m.id} size={14} label={null} color />,
         })),
     },
-    { key: 'projectId', label: t('filters.project'), icon: FolderGit2, options: projects },
+    {
+      key: 'projectId',
+      label: t('filters.project'),
+      icon: FolderGit2,
+      options: repos.map((repo) => ({ id: coreEntityId('rep', repo.id), label: repo.name })),
+    },
   ];
 
   const single = groups
@@ -95,7 +99,9 @@ export function FilterMenu({ agents, models, report }: FilterMenuProps) {
         <MenuSub key={group.key} label={group.label} icon={icon(group.icon)}>
           <MenuRadioGroup
             value={filters[group.key] ?? ALL}
-            onValueChange={(value) => setFilter(group.key, value === ALL ? undefined : value)}
+            onValueChange={(value) =>
+              setFilter(group.key, value === ALL ? undefined : (value as ReportFilters['agentId']))
+            }
           >
             <MenuRadioItem value={ALL}>{t('filters.all')}</MenuRadioItem>
             {group.options.map((option, index) => (

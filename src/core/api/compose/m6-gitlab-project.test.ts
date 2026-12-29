@@ -138,7 +138,7 @@ it.each(['sha1', 'sha256'] as const)(
     ]);
     expect(await code.getIssue({ repoId, number: 23 })).toMatchObject({
       number: 23,
-      assignmentAvailable: false,
+      assignmentAvailable: true,
       comments: [{ body: 'Reproducible' }],
     });
     const input = { repoId, pipelineId: '25' };

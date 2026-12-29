@@ -25,6 +25,31 @@ export const CONSUMED_EVENTS = [
   'step.outcome_unknown',
 ] as const satisfies readonly EventName[];
 
-export type ConsumedName = (typeof CONSUMED_EVENTS)[number];
+/** What both the items and the needs-you rows of held pushes follow (L17 §4.6). */
+export const PUSH_EVENTS = [
+  'task.push_pending',
+  'task.push_resolved',
+] as const satisfies readonly EventName[];
+
+/** What only makes, or closes, an item (L25 §5.2): tasks, workers, rules, mentions and drops. */
+export const WORK_EVENTS = [
+  'message.mentioned_user',
+  'rule.pending_confirmation',
+  'rule.updated',
+  'rule.deleted',
+  'task.assigned',
+  'task.routing_failed',
+  'task.sync_conflict',
+  'task_source.changed',
+  'worker.failed',
+  'worker.finished',
+  'automation.run_skipped',
+  'bridge.message_dropped',
+  'integration.events_failing',
+  'event_subscription.changed',
+] as const satisfies readonly EventName[];
+
+export type ConsumedName =
+  (typeof CONSUMED_EVENTS)[number] | (typeof PUSH_EVENTS)[number] | (typeof WORK_EVENTS)[number];
 
 export type ConsumedEvent = StoredEvent<ConsumedName>;

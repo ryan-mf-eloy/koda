@@ -1,21 +1,22 @@
 import { useTranslation } from 'react-i18next';
-import type { Agent, Model, SessionUsageRow } from '@/domain';
 import { ModelIcon } from '@/design-system/brands';
 import { AgentAvatar } from '@/design-system/mascots';
 import { DataTable, Timestamp, type DataTableColumn } from '@/design-system/primitives';
+import type { SessionUsageRow } from '@/services';
 import { formatDuration } from '@/shared/lib/format';
+import { sortable } from '../lib/report-utils';
 import { useFormatters } from '../lib/use-formatters';
+import type { Names } from '../lib/use-names';
 import { SessionStatusBadge } from './SessionStatusBadge';
 
 export interface SessionsTableProps {
   rows: SessionUsageRow[];
-  agents: Agent[];
-  models: Model[];
+  names: Names;
   selectedId?: string;
-  onOpen: (id: string) => void;
+  onOpen: (row: SessionUsageRow) => void;
 }
 
-export function SessionsTable({ rows, agents, models, selectedId, onOpen }: SessionsTableProps) {
+export function SessionsTable({ rows, names, selectedId, onOpen }: SessionsTableProps) {
   const { t } = useTranslation('reports');
   const f = useFormatters();
 
@@ -32,10 +33,16 @@ export function SessionsTable({ rows, agents, models, selectedId, onOpen }: Sess
             {s.title}
           </span>
           <span className="flex min-w-0 items-center gap-1 text-xs text-fg-muted">
-            <ModelIcon model={s.modelId} size={14} label={null} color className="shrink-0" />
-            <span className="truncate">
-              {models.find((m) => m.id === s.modelId)?.name ?? s.modelId}
-            </span>
+            {s.modelId ? (
+              <ModelIcon
+                model={s.modelId.slice(s.modelId.indexOf(':') + 1)}
+                size={14}
+                label={null}
+                color
+                className="shrink-0"
+              />
+            ) : null}
+            <span className="truncate">{names.modelName(s.modelId)}</span>
           </span>
         </span>
       ),
@@ -43,9 +50,9 @@ export function SessionsTable({ rows, agents, models, selectedId, onOpen }: Sess
     {
       id: 'agent',
       header: t('sessions.columns.agent'),
-      sortValue: (s) => s.agentId,
+      sortValue: (s) => names.agentName(s.agentId),
       cell: (s) => {
-        const agent = agents.find((a) => a.id === s.agentId);
+        const agent = names.agent(s.agentId);
         return (
           <span className="flex items-center gap-2">
             {agent ? (
@@ -57,7 +64,7 @@ export function SessionsTable({ rows, agents, models, selectedId, onOpen }: Sess
                 label={null}
               />
             ) : null}
-            <span className="text-fg-secondary">{agent?.name ?? s.agentId}</span>
+            <span className="text-fg-secondary">{names.agentName(s.agentId)}</span>
           </span>
         );
       },
@@ -85,11 +92,24 @@ export function SessionsTable({ rows, agents, models, selectedId, onOpen }: Sess
     },
     {
       id: 'cost',
-      header: t('sessions.columns.cost'),
+      header: t('table.billed'),
       numeric: true,
-      sortValue: (s) => s.costUsd,
-      cell: (s) => f.cost(s.costUsd),
+      sortValue: (s) => sortable(s.billedUsd),
+      cell: (s) => f.cost(s.billedUsd),
     },
+    ...(rows.some((row) => row.equivalentUsd !== 0)
+      ? [
+          {
+            id: 'equivalent',
+            header: t('table.equivalent'),
+            numeric: true,
+            sortValue: (s: SessionUsageRow) => sortable(s.equivalentUsd),
+            cell: (s: SessionUsageRow) =>
+              s.equivalentUsd === 0 ? null : `≈ ${f.cost(s.equivalentUsd)}`,
+            className: 'text-fg-secondary',
+          },
+        ]
+      : []),
     {
       id: 'status',
       header: t('sessions.columns.status'),
@@ -104,7 +124,7 @@ export function SessionsTable({ rows, agents, models, selectedId, onOpen }: Sess
       rows={rows}
       getRowId={(s) => s.id}
       selectedId={selectedId}
-      onRowClick={(s) => onOpen(s.id)}
+      onRowClick={onOpen}
       defaultSort={{ id: 'started', direction: 'desc' }}
       empty={t('sessions.empty')}
     />

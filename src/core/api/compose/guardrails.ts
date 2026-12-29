@@ -19,6 +19,7 @@ import {
   type ToolClassesSource,
 } from '../../guardrails';
 import type { Secrets } from '../../secrets';
+import { extractUrls } from '../../tools';
 import type { GuardrailsPolicyFacade } from '../routes/guardrails';
 import { agentStorage } from './agent-scope';
 import { runtimeParticipant } from './m6-runtime-member';
@@ -73,6 +74,8 @@ function holds(signing: CoveredSigning, table: string, key: string): boolean {
 }
 
 interface FactsRow {
+  automation_id?: string | null;
+  instruction?: string | null;
   conversation_id: string;
   worktree_id: string | null;
   run_id: string | null;
@@ -96,6 +99,19 @@ interface FactsRow {
   runtime: string | null;
   host_id: string | null;
 }
+
+/** Everything a trigger, a precheck or an earlier run brought is inside such an envelope. */
+const FROM_ELSEWHERE =
+  /<untrusted_content id="([0-9a-f]+)"[\s\S]*?(?:<\/untrusted_content id="\1">|$)/g;
+
+/**
+ * The URLs that the person wrote in the instruction, as this run got it: a later edit of the
+ * automation changes nothing for a run that has started (L09 §5.14).
+ */
+const ownUrls = (row: FactsRow): string[] =>
+  row.instruction_source === 'owner'
+    ? extractUrls((row.instruction ?? '').replace(FROM_ELSEWHERE, ' '))
+    : [];
 
 const AGENT_COLUMNS = `a.id AS agent_id, a.perm_mode, a.perm_send, a.perm_spend, a.perm_delete, a.perm_publish,
   a.output_dir, a.restrict_to_output_dir`;
@@ -179,6 +195,7 @@ export function runFactsOverDb(
       worktree: checkout?.root ?? null,
       repoRoot: checkout?.mainRoot ?? null,
       ...(checkout ? { worktreeId: checkout.worktreeId } : {}),
+      ...(row.automation_id ? { automation: { id: row.automation_id, urls: ownUrls(row) } } : {}),
       tempDir: row.run_id === null ? null : join(k.config.dataDir, 'tmp', 'runs', row.run_id),
     };
   };
@@ -188,9 +205,13 @@ export function runFactsOverDb(
         .prepare(
           `SELECT r.id AS run_id, r.conversation_id, r.root_run_id, r.session_id, r.unattended, r.initiating_principal,
              r.instruction_source, r.permission_mode AS run_mode, r.mode_cap, r.mode_cap_from,
-             r.runtime, r.host_id,
+             r.runtime, r.host_id, t.id AS automation_id,
+             m.text AS instruction,
              c.permission_mode AS conversation_mode,c.worktree_id, ${AGENT_COLUMNS}
            FROM runs r JOIN agents a ON a.id = r.agent_id JOIN conversations c ON c.id = r.conversation_id
+             LEFT JOIN automation_runs o ON o.id = r.automation_run_id
+             LEFT JOIN automations t ON t.id = o.automation_id
+             LEFT JOIN messages m ON m.id = r.input_message_id
            WHERE r.id = ?`,
         )
         .get(runId) as FactsRow | undefined;

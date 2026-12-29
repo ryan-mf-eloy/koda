@@ -165,20 +165,25 @@ function deliveryOf(k: Policy, input: Input) {
   return { accountId, target, sender, urls: chunks.join('').match(verbatimUrl) ?? [] };
 }
 
+/** A file that this run wrote. An agent's own file may be older, as long as this version is new. */
 function created(k: Policy, run: RunPolicyFacts, file: string) {
   const id = k.db.conn
     .prepare(
       `select a.id from artifacts a join artifact_versions v
     on v.artifact_id=a.id and v.version=a.current_version and v.content_hash=a.content_hash
       and v.size_bytes=a.size_bytes
-    where (a.id=? or a.path=?) and a.run_id=? and v.run_id=a.run_id and v.author='agent'`,
+    where (a.id=@file or a.path=@file) and v.run_id=@run and v.author='agent'
+      and (a.run_id=v.run_id or @external=0)`,
     )
     .pluck()
-    .get(file, file, run.runId);
+    .get({ file, run: run.runId, external: run.instructionSource === 'external' ? 1 : 0 });
   if (typeof id !== 'string' || !run.conversationId) return false;
   const item = blockTarget(k.db, run, id);
   if (!item || resolve(item.path) !== item.path) return false;
-  const root = runRoot(run.outputDir, { external: true, conversationId: run.conversationId });
+  const root = runRoot(run.outputDir, {
+    external: run.instructionSource === 'external',
+    conversationId: run.conversationId,
+  });
   const name = relative(root, item.path);
   return !!k.db.conn
     .prepare(
@@ -220,6 +225,13 @@ function reviewedPayload({ args, integrationId, name }: Input, target: string) {
   return actual === target;
 }
 
+/** What a recipient rule of an automation asks of a message while the run is tainted (§5.14). */
+function plain(k: Policy, input: Input, target: string): boolean {
+  if (!reviewedPayload(input, target)) return false;
+  const attachments = files.attachments.parse(input.args.attachments) ?? [];
+  return attachments.every((file) => created(k, input.run, file));
+}
+
 function qualifies(k: Policy, input: Input, target: string, urls: string[]) {
   const { run, args, accountId, replyTool } = input;
   if (!replyTool || !run.agentMacValid || !run.flags.send || run.instructionSource !== 'external')
@@ -245,12 +257,13 @@ function qualifies(k: Policy, input: Input, target: string, urls: string[]) {
 export function replyFacts(
   k: Policy,
   input: Input,
-): Pick<IntegrationDecision, 'recipient' | 'replyInPlace' | 'urls'> {
+): Pick<IntegrationDecision, 'recipient' | 'replyInPlace' | 'urls' | 'plain'> {
   const recipient = recipientOf(input);
   const urls = links(input.args);
   return {
     recipient,
     urls,
+    plain: !!recipient && plain(k, input, recipient.target),
     replyInPlace: !!recipient && qualifies(k, input, recipient.target, urls),
   };
 }

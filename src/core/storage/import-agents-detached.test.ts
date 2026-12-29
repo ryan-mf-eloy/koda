@@ -97,7 +97,7 @@ function media(agentId: string) {
   const insert = t.db.conn.prepare('insert into kernel_meta(key,value,updated_at) values(?,?,0)');
   insert.run(prefix + 'd'.repeat(64), JSON.stringify('Temporary transcript'));
   insert.run(prefix + 'pending', JSON.stringify('b'.repeat(64)));
-  return (copy: Database.Database) => {
+  return (copy: Database.Database, job: object | undefined) => {
     const count = (db: Database.Database) =>
       db
         .prepare("select count(*) from kernel_meta where key glob 'knowledge-media:*'")
@@ -120,7 +120,7 @@ function media(agentId: string) {
     expect(item(t.db.conn)).toMatchObject({ status: 'indexing' });
     expect(
       copy.prepare('select state,next_due_at from sync_jobs where target_id=?').get(id),
-    ).toEqual({ state: 'idle', next_due_at: null });
+    ).toEqual(job);
   };
 }
 
@@ -132,7 +132,7 @@ it('removes temporary reviews, upload receipts and transcription choices from ex
   const file = buildExportDb(t.db, dir, [], clean);
   const conn = new Database(file, { readonly: true });
   try {
-    checkMedia(conn);
+    checkMedia(conn, { state: 'idle', next_due_at: null });
     expect(conn.prepare('select owner_kind from blob_refs').pluck().all()).toEqual(['attachment']);
     expect(conn.prepare('select count(*) from uploads_pending').pluck().get()).toBe(0);
     expect(conn.prepare('select flags from message_attachments').pluck().get()).toBe(
@@ -173,7 +173,8 @@ it.each(['import', 'restore'] as const)(
     sealNext(layout, t, { source, instanceId: t.ids.ulid(), sanitizers: [clean] });
     const conn = new Database(layout.next, { readonly: true });
     try {
-      checkMedia(conn);
+      // Sealing drops what a status bar showed of the other database (L02 §4.4 step 4).
+      checkMedia(conn, undefined);
       expect(conn.prepare('select owner_kind from blob_refs').pluck().all()).toEqual([
         'attachment',
       ]);
@@ -196,7 +197,7 @@ it('keeps the media warning and original owner through repeated cleanup of the d
   try {
     for (let i = 0; i < 2; i++) {
       expect(clean.sanitize(copy)).toEqual([]);
-      check(copy);
+      check(copy, { state: 'idle', next_due_at: null });
     }
   } finally {
     copy.close();

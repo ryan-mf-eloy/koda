@@ -248,20 +248,34 @@ url, mirrorUrl, size, sha256 }` per platform in the build manifest (`browserBuil
   `browserBuilds`, then unpacks it into `PLAYWRIGHT_BROWSERS_PATH` in Playwright's layout
   (`chromium-<revision>/` plus its marker file), with progress on the `computer` topic. Any
   mismatch deletes the temporary file and the folder and fails with `computer.install_failed`;
-  the same pin is never retried automatically (a new pin arrives only with an app update; the user
-  may retry, which downloads again from scratch). After unpacking, the revision marker must equal
-  the pinned revision and the executable must launch and report a version, else the same failure.
+  only a server that does not give the whole file is asked again, with its mirror, after 2, 8 and
+  30 seconds (§7). After any other failure the same pin is never retried automatically (a new pin
+  arrives only with an app update; the user may retry, which downloads again from scratch). After
+  unpacking, the revision marker must equal the pinned revision and the executable must launch and report a version, else the same failure.
   A build without a `browserBuilds` entry for the platform offers only `chrome`/`msedge`.
+- What the archive may hold (R4524). Size and SHA-256 of the whole file are right before the first
+  entry is read. An absolute name, `..`, a backslash, a name that is there twice, and more bytes or
+  entries than the limit end the installation with `reason: 'unpack'`. Links are refused on Linux and
+  Windows. An archive for macOS may hold them, because a framework needs them, and the platform of the
+  pinned build decides that, not the archive. Such a link is relative, has at most 1,024 bytes, stays
+  inside the folder at each part of its path and ends at a real entry within 8 steps. No other entry
+  has a path through a link, the links are made last, and the real path of each is checked again.
+  The rules have tests with small archives on Linux. **The real archive for macOS is not verified
+  here**; it needs a Mac.
+- The marker file `INSTALLATION_COMPLETE` holds the revision. A folder without it, or with another
+  revision, is not an engine. A finished installation removes the folders of older revisions.
 - One persistent context per profile at a time (Chromium's own profile lock). Runs that share a
   profile share the context and get their own pages; each run may hold ≤ 4 pages.
 - ≤ 3 contexts open at once across the app. A fourth run needing a different profile is held with
   reason `computer-busy` until one closes. Inside the Core this is the error `computer.busy`, which
-  the engine turns into the hold and no model or client reads (R4498).
+  the engine turns into the hold and no model or client reads (R4498). A browser that no run uses does
+  not hold a place: the one unused for longest closes at once for the fourth profile (R4523).
 - A context closes after setting `computer.browser.contextIdleMinutes` with no action from any run,
   and on app quit. A context with a session in `taken_over` or `awaiting_approval` is not idle (the
   person is using it or deciding), so the timer starts only after that session leaves those states.
 - The browser process is spawned in its own process group and registered in the pid table (L01) so
-  boot reaps orphans; its pid is also reported to main so the stop path can kill it (§5.7).
+  boot reaps orphans. A window on Linux gets the path of the X authority file, and a headless browser
+  no display at all (L03 §5.5, R4499). Its pid is also reported to main so the stop path can kill it (§5.7).
 - **Network guard (edge3#21).** All browser traffic goes through a Koda loopback proxy, a
   dedicated listener of the L09 egress proxy (L09 §5.11) per context: the browser is launched with
   `--proxy-server=http://127.0.0.1:<port>` and no bypass list (`--proxy-bypass-list=<-loopback>`,
@@ -269,10 +283,12 @@ url, mirrorUrl, size, sha256 }` per platform in the build manifest (`browserBuil
   (`CONNECT`) and WebSocket connections — including those of subresources, workers and redirects —
   all reach the proxy, which resolves the name itself and applies the address rule **at connect
   time on the IP it connects to**: refused when the address is loopback (127.0.0.0/8, ::1), private
-  (RFC 1918, fc00::/7) or link-local (169.254/16, fe80::/10), unless the session is a coding
+  (RFC 1918, fc00::/7) or link-local (169.254/16, fe80::/10). A link-local, metadata or unspecified
+  address is always refused (L03 §5.11, R4521). The others pass when the session is a coding
   session whose worktree has that port detected (L20) or the agent's egress rules allow the host
   (L09). Runs on one profile share the listener, so such an address is open only while every run with a
-  page in the context may reach it (R4497). Loopback ports owned by Koda (remote server, OAuth callback listeners, the CLI bridge, the
+  page in the context may reach it (R4497). Only an egress entry or a `host` rule that the person made
+  allows it, never the list that Koda brings and never an "Allow once" (R4525). Loopback ports owned by Koda (remote server, OAuth callback listeners, the CLI bridge, the
   webhook listener) are refused even then. Because the check and the connection use the same
   resolved address, DNS rebinding cannot pass it. A refused connection fails the request; the tool
   returns `browser.url_blocked` with the host when the refused request was a document.
@@ -287,7 +303,8 @@ url, mirrorUrl, size, sha256 }` per platform in the build manifest (`browserBuil
     `webrtc.udp_port_range`) into the profile's `Preferences` file before each launch, beside the
     switches; managed policy is machine-level and needs administrator rights, so Koda does not
     use it (m8-verify: that Chrome and Edge honour the preference with the switch, recorded per
-    channel in the M8 spike). ICE then gathers no host or server-reflexive candidate and
+    channel in the M9 spike, `docs/research/spikes/browser-channels-webrtc.md`). In Chromium 159 the
+    second switch and the preference each work alone and the first has no effect. ICE then gathers no host or server-reflexive candidate and
     sends media and data only over a proxied TCP TURN relay, which reaches the proxy like any other
     connection and is subject to the same address rule. **No UDP leaves the browser.** The same
     flags and policy apply to host browsers (§5.11).
@@ -653,10 +670,10 @@ permissions }`).
 
 | Failure                                                        | User sees                                                                                                                                                                   | Recovery                                                                                                                                                                    |
 | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Browser engine missing / download fails                        | card "Installing browser… 42 %" / error with Retry                                                                                                                          | `computer.browser.install`; 3 automatic retries with backoff 2/8/30 s                                                                                                       |
+| Browser engine missing / download fails                        | card "Installing browser… 42 %" / error with Retry                                                                                                                          | `computer.browser.install`; 3 automatic retries with backoff 2/8/30 s, for a failure of the network only                                                                    |
 | Engine revision mismatch or launch failure                     | Settings row "Browser needs reinstalling"                                                                                                                                   | folder deleted; install again                                                                                                                                               |
 | Browser crashes                                                | tool error `browser.crashed` to the model; chat notice                                                                                                                      | next browser tool relaunches the context once per run; second crash fails the session                                                                                       |
-| Profile locked by a stray Chromium                             | `browser.profile_locked`                                                                                                                                                    | boot reaper kills pid-table orphans; otherwise ask the user to close it                                                                                                     |
+| Profile locked by a stray Chromium                             | `browser.profile_locked`, only while a browser runs here with the number of the lock (R4526)                                                                                | boot reaper kills pid-table orphans; a lock without such a browser is removed before the start, whatever host name it holds; otherwise ask the user to close it             |
 | Page redirects to a private or loopback address                | tool error `browser.url_blocked` with the blocked host                                                                                                                      | the user adds an egress rule (L09) if intended                                                                                                                              |
 | macOS permission missing                                       | permissions card with "Open System Settings"; needs-you item                                                                                                                | `computer.permissions.request`; after Screen Recording is granted the card says "Relaunch Koda" (macOS applies it only after relaunch)                                      |
 | macOS grant stale after an update (unsigned track)             | permissions card "Koda's permission needs to be renewed" with the reset steps; needs-you item; desktop start refused `computer.permission_stale`                            | user removes and re-adds Koda; the next self-test clears it (§5.4)                                                                                                          |

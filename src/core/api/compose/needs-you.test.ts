@@ -219,6 +219,26 @@ describe('inboxSourcesOf over the real tables', () => {
     expect(ny.list({}).items).toMatchObject([{ key: `run:${RUN}`, reason: 'unknown' }]);
   });
 
+  it('L18 §2.6: a failed run of an automation leaves its item to automation.run_failed', () => {
+    seedRun(t.db, RUN);
+    seedRun(t.db, RUN2);
+    set(
+      "update runs set status = 'failed', automation_run_id = ? where id = ?",
+      tid('arn', 1),
+      RUN,
+    );
+    set("update runs set status = 'failed' where id = ?", RUN2);
+    const failed = () =>
+      t.db.conn.prepare("select run_id from inbox_items where kind = 'failed'").pluck().all();
+    record('run.failed', runPayload(RUN, { trigger: 'automation', error: 'provider.unavailable' }));
+    expect(failed()).toEqual([]);
+    record('run.failed', runPayload(RUN2, { error: 'provider.unavailable' }));
+    expect(failed()).toEqual([RUN2]);
+    set("delete from event_cursors where consumer = 'needs-you'");
+    ny.rebuild();
+    expect(failed()).toEqual([RUN2]);
+  });
+
   it('rebuilds the same rows from the tables after the cursor is lost', () => {
     seedRun(t.db, RUN, [STEP]);
     seedRun(t.db, RUN2);

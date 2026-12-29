@@ -70,7 +70,7 @@ export function createCliEngine(engine: Omit<CliHost, 'deps'>, deps: CliDeps) {
           isKodaError(error) &&
           (error.code.startsWith('runtime.') || error.code === 'provider.cli_signed_out')
         )
-          deny(input);
+          deny({ ...input, opensSession: false });
         throw error;
       }
     },

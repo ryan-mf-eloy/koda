@@ -132,11 +132,23 @@ export class Supervisor<P> {
     this.broker.forget(id, this.child);
   }
 
-  /** OS power and session events (L01 §5.6), for a Core that is serving; dropped otherwise. */
+  /**
+   * OS power and session events (L01 §5.6), presence and clicks (L25 §5.9), for a Core that is
+   * serving; dropped otherwise.
+   */
   notify(
     message: Extract<
       MainToCoreMessage,
-      { type: 'suspend' | 'resume' | 'screen.locked' | 'screen.unlocked' | 'network.changed' }
+      {
+        type:
+          | 'suspend'
+          | 'resume'
+          | 'screen.locked'
+          | 'screen.unlocked'
+          | 'network.changed'
+          | 'presence'
+          | 'notify.clicked';
+      }
     >,
   ): void {
     if (this.serving) this.child?.post(message);

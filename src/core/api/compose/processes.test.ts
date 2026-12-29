@@ -3,6 +3,7 @@ import type { GuardrailsState } from '@koda/contracts/entities/guardrails';
 import { toKodaError } from '@koda/contracts/errors';
 import { createEventStore } from '../../db';
 import { migratedTestDb } from '../../db/testing';
+import { buildChildEnv } from '../../secrets';
 import { createUnsandboxedTargets, type CoveredWriter } from '../../sandbox';
 import { createInProcessClient } from '../client';
 import type { SandboxFacade } from '../routes/guardrails';
@@ -37,6 +38,24 @@ it('L03 AC 53 L05 AC 17 scopes special launch keys to the individual runtime chi
     );
   }
   expect(childEnvironment.isAllowedName('CLAUDE_CONFIG_DIR', { owner: 'runtime' })).toBe(true);
+});
+
+it('R4499: a shell command, an MCP server and a CLI runtime never get the X authority file', async () => {
+  const { childEnvironment } = await import('./processes');
+  const source = { PATH: '/usr/bin', XAUTHORITY: '/run/user/1000/gdm/Xauthority' };
+  const set = { XAUTHORITY: source.XAUTHORITY };
+  for (const consumer of ['agent-shell', 'mcp-stdio', 'agent-cli'] as const) {
+    expect(buildChildEnv({ consumer, source, platform: 'linux' })).toEqual({ PATH: '/usr/bin' });
+    expect(() => buildChildEnv({ consumer, source, platform: 'linux', set })).toThrow();
+  }
+  expect(buildChildEnv({ consumer: 'browser-driver', source, platform: 'linux', set })).toEqual(
+    source,
+  );
+  // The spawner asks again. The browser is started by its library and never passes here.
+  for (const owner of ['tool', 'terminal', 'mcp', 'runtime'] as const)
+    expect(
+      childEnvironment.isAllowedName('XAUTHORITY', { owner, runtimeEnvKeys: ['XAUTHORITY'] }),
+    ).toBe(false);
 });
 const DEVICE = 'device:dev_01JF0000000000000000000000';
 const KEY = '01JM0CK00000000000000000C1';

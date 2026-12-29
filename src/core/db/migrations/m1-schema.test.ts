@@ -224,6 +224,8 @@ const M1_TABLES: Record<string, readonly string[]> = {
     'usage_alert_state',
     'usage_projection_state',
   ],
+  '20261229000100_message_authors': [],
+  '20261229000200_search_kind': [],
   '20261230000000_computer_init': ['browser_profiles', 'computer_sessions'],
   '20261231000000_remote_init': [
     'remote_devices',
@@ -287,7 +289,7 @@ describe('M1 schema', () => {
   it('registers the migrations through M10 and applies them in id order', () => {
     const ids = MIGRATIONS.map((m) => m.id).sort();
     expect(ids).toEqual(Object.keys(M1_TABLES).sort());
-    expect(ids).toHaveLength(79);
+    expect(ids).toHaveLength(81);
     expect(SCHEMA_HEAD).toBe('20261231000400_host_side');
     expect(t.db.conn.prepare('select id from schema_migrations order by id').pluck().all()).toEqual(
       ids,

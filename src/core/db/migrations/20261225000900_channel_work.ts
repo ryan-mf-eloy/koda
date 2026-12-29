@@ -24,6 +24,7 @@ CREATE TABLE channel_requests (
 ) STRICT;
 CREATE INDEX channel_requests_conversation ON channel_requests (conversation_id, state);
 CREATE INDEX channel_requests_root ON channel_requests (root_run_id) WHERE root_run_id IS NOT NULL;
+CREATE INDEX channel_requests_open ON channel_requests (created_at) WHERE state = 'open';
 
 CREATE TABLE workers (
   run_id                 TEXT    NOT NULL PRIMARY KEY REFERENCES runs (id) ON DELETE CASCADE,
@@ -59,6 +60,7 @@ CREATE INDEX workers_root ON workers (root_run_id);
 CREATE INDEX workers_worker ON workers (worker_id);
 CREATE INDEX workers_request ON workers (request_id) WHERE request_id IS NOT NULL;
 CREATE INDEX workers_agent ON workers (agent_id) WHERE agent_id IS NOT NULL;
+CREATE INDEX workers_queued ON workers (run_id) WHERE state = 'queued';
 CREATE UNIQUE INDEX workers_deferred ON workers (deferred_call_id) WHERE deferred_call_id IS NOT NULL;
 
 INSERT INTO conversation_members

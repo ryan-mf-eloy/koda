@@ -320,7 +320,8 @@
     "invalid": "A protected setting failed its integrity check and was reset."
   },
   "status": {
-    "too_many_subscribers": "Too many windows are watching the status. Close one and try again."
+    "too_many_subscribers": "Too many windows are watching the status. Close one and try again.",
+    "port_not_listed": "This port is no longer open."
   },
   "data": {
     "replaced": "This run was cancelled because Koda's data was restored or imported."
@@ -715,7 +716,10 @@
     "webauthn_not_allowed": "Allow the biometric registration on your computer first."
   },
   "usage": {
-    "mirror_invalid": "The host sent usage that Koda could not accept."
+    "invalid_filter": "This filter names something that no longer exists.",
+    "mirror_invalid": "The host sent usage that Koda could not accept.",
+    "not_found": "This usage record no longer exists.",
+    "report_timeout": "The report took too long. Try again or choose a shorter period."
   },
   "browser": {
     "crashed": "The browser stopped working. The next step opens it again.",
