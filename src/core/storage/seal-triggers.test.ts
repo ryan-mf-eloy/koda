@@ -140,6 +140,9 @@ it('L18 AC 37: a restore moves every watermark to now and ends what was open', (
   ]);
   expect(all('select state from event_subscriptions')).toEqual([['pending']]);
   expect(all("select 1 from kernel_meta where key = 'intake.waiting'")).toEqual([]);
+  expect(all("select value from kernel_meta where key = 'task-runs.replacedAt'")).toEqual(
+    all('select cast(coalesce(max(seq), 0) as text) from events'),
+  );
 });
 
 it('L18 §5.2: an import also pauses every automation and gives up the addresses of vendors', () => {

@@ -10,6 +10,7 @@ import { useLabels } from '../../store/use-team-workflow';
 import { changeWorkflow } from '../../store/workflow-commands';
 import { RowCard } from '../components/RowCard';
 import { SectionHeading } from '../components/SectionHeading';
+import { useLatest } from '../lib/use-latest';
 import { checkLabelName } from '../lib/validate';
 import { DeleteLabelDialog } from './DeleteLabelDialog';
 import { LabelEditor, type LabelDraft } from './LabelEditor';
@@ -37,10 +38,14 @@ export function LabelsTab() {
   );
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
+  const editingNow = useLatest(editing);
   const [deleting, setDeleting] = useState<TaskLabel | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const newRef = useRef<HTMLButtonElement>(null);
-  const sections = groupLabels(labels.filter((label) => matches(label, query)));
+  // The label that is being edited stays: its text would be lost with it.
+  const sections = groupLabels(
+    labels.filter((label) => label.id === editing || matches(label, query)),
+  );
 
   // Focus goes back to where editing started once the editor closes.
   const close = (focusId: string) => {
@@ -74,7 +79,7 @@ export function LabelsTab() {
       toast({ title: t('workflow.labels.added', { name: draft.name }), tone: 'success' });
       // The new label may be hidden by the search; clear it so the user sees what they made.
       if (created && !matches(created, query)) setQuery('');
-      close(created?.id ?? NEW);
+      if (editingNow.current === NEW) close(created?.id ?? NEW);
       return;
     }
     const next = await changeWorkflow('workflow.updateLabel', {
@@ -85,7 +90,8 @@ export function LabelsTab() {
       ...(group === opened.group ? {} : { group }),
       ...(description === opened.description ? {} : { description }),
     });
-    if (next) close(label.id);
+    // Another editor can be open by now.
+    if (next && editingNow.current === label.id) close(label.id);
   };
 
   const editor = (label: TaskLabel | null) => (

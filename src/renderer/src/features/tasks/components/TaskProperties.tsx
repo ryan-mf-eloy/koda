@@ -7,6 +7,7 @@ import type { TaskView } from '@/services';
 import { Combobox, DatePicker, IconButton, Select } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 import { roleLabel } from '@/shared/lib/role-label';
+import { dayIn, eveningOf, useZone } from '../lib/due-day';
 import { UNASSIGNED } from '../lib/filters';
 import { priorities } from '../lib/meta';
 import { useStateName } from '../lib/use-state-name';
@@ -48,11 +49,10 @@ function Row({
   );
 }
 
-const toDateInput = (iso?: string) => (iso ? iso.slice(0, 10) : '');
-
 /** Status, assignee, priority, labels and due date — every one editable in place. */
 export function TaskProperties({ task, agents }: TaskPropertiesProps) {
   const { t } = useTranslation('tasks');
+  const zone = useZone();
   const id = (field: string) => `task-${task.id}-${field}`;
   const navigate = useNavigate();
   const assignee = agents.find((agent) => agent.id === task.assigneeAgentId);
@@ -153,10 +153,10 @@ export function TaskProperties({ task, agents }: TaskPropertiesProps) {
       <Row label={t('fields.due')} htmlFor={id('due')}>
         <DatePicker
           id={id('due')}
-          value={toDateInput(task.dueAt) || undefined}
+          value={task.dueAt ? dayIn(zone, task.dueAt) : undefined}
           onValueChange={(day) =>
             void editTask(task.id, {
-              dueAt: day ? new Date(`${day}T18:00:00`).toISOString() : null,
+              dueAt: day ? eveningOf(zone, day) : null,
             })
           }
           placeholder={t('fields.noDue')}

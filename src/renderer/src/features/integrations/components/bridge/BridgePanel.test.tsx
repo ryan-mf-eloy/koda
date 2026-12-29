@@ -312,6 +312,38 @@ it('sends a limit once with Enter and the blur that follows, and keeps a refused
   expect(field).toHaveValue(14);
 });
 
+it('R4747: a limit that is changed back elsewhere shows as it is, and can be saved again', async () => {
+  let limit = 30;
+  const { sent } = await panel('telegram', bridge(), {
+    instead: {
+      'bridge.pairings': () => bridge({ settings: { ...settings, senderHourlyLimit: limit } }),
+      'bridge.setSettings': (input) => {
+        limit = (input as { senderHourlyLimit: number }).senderHourlyLimit;
+        return { value: { ...settings, senderHourlyLimit: limit }, changeSeq: 1 };
+      },
+    },
+  });
+  const reload = async () => {
+    const { cache } = getDataLayer();
+    for (const entry of cache.all()) if (entry.path === 'bridge.pairings') cache.invalidate(entry);
+    await advance(500);
+  };
+  const field = screen.getByLabelText('Messages per person per hour');
+  const save = async () => {
+    fireEvent.change(field, { target: { value: '40' } });
+    fireEvent.blur(field);
+    await advance(100);
+    await reload();
+    expect(field).toHaveValue(40);
+  };
+  await save();
+  limit = 30;
+  await reload();
+  expect(field).toHaveValue(30);
+  await save();
+  expect(sent('bridge.setSettings')).toHaveLength(2);
+});
+
 it('shows a template that another window saved, and keeps what is typed during a save', async () => {
   let template: Bridge['settings']['whatsappTemplate'] = null;
   await panel('whatsapp', bridge(), {

@@ -775,7 +775,8 @@ loop. Keep a ledger row for each actual call and never log the vendor error body
   channel cannot receive injected text as trusted instructions.
 - Project instructions (`AGENTS.md`) are read only from trusted project folders (L03 folder trust).
   The first 128 KiB of a plain file at the root of the session's checkout are read for every run. A
-  link is not followed, and the next name of row 6 has its turn. The working directory and the branch
+  link is not followed, also on Windows, where the file that was opened is compared with the one that
+  has the name (R4740), and the next name of row 6 has its turn. The working directory and the branch
   of row 4 are those of that checkout; `none` when they are not known (R4736).
 - `context.inspect` is local-only. It exposes ordered section hashes, categories, token counts and
   cache segments. Prompt text and opaque provider items never appear in the result (R279).

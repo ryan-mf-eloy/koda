@@ -11,6 +11,8 @@ type Item = ImportReport['disabled'][number];
 
 /** The `kernel_meta` key of the intake: stored events that still wait for their automations. */
 const WAITING_EVENTS = 'intake.waiting';
+/** The `kernel_meta` key of `task-runs`: a comment up to this event starts no agent by itself. */
+const TASKS_REPLACED = 'task-runs.replacedAt';
 
 export function sealTriggers(
   conn: Database.Database,
@@ -124,6 +126,13 @@ export function sealTriggers(
     // No event says that the runs of the source ended here. Without a position the consumer reads
     // how each run of a task stands (L17 §4.3).
     conn.exec("delete from event_cursors where consumer = 'task-runs'");
+    conn
+      .prepare(
+        `insert into kernel_meta (key, value, updated_at)
+         select ?, coalesce(max(seq), 0), ? from events where true
+         on conflict (key) do update set value = excluded.value, updated_at = excluded.updated_at`,
+      )
+      .run(TASKS_REPLACED, now);
   }
   return items;
 }

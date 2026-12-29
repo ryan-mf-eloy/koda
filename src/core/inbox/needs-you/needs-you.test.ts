@@ -522,6 +522,17 @@ describe('inbox and snooze with the projection', () => {
 });
 
 describe('rebuild from the cursor (L25 §2.4, §6)', () => {
+  it('R4741: a start ends the items of runs that are gone, and no review of changed MCP tools', () => {
+    const add = (kind: 'decision' | 'review', needsYouKey: string) =>
+      inbox.add({ kind, titleKey: 'inbox.form', href: '/inbox', needsYouKey, eventSeq: 1 }).id;
+    const gone = add('decision', `run:${RUN2}`);
+    const review = add('review', 'mcp-review:github');
+    ny.stop();
+    ny = make();
+    ny.start();
+    expect(itemRow(gone)['read_at']).not.toBeNull();
+    expect(itemRow(review)['read_at']).toBeNull();
+  });
   it('L25 AC 23: deleting the needs-you cursor and restarting rebuilds the same rows', () => {
     run({ status: 'waiting_approval' });
     approval();

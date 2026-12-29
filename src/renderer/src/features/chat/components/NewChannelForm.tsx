@@ -86,6 +86,11 @@ export function NewChannelForm({ onDone }: { onDone: () => void }) {
             {t('channel.members')}
           </span>
           {agents.status === 'loading' ? <Skeleton lines={3} /> : null}
+          {agents.status === 'error' ? (
+            <p role="alert" className="text-sm text-fg-muted">
+              {t('channel.agentsFailed')}
+            </p>
+          ) : null}
           {agents.status === 'ready' && agents.data.length === 0 ? (
             <p className="text-sm text-fg-muted">{t('channel.noAgents')}</p>
           ) : null}

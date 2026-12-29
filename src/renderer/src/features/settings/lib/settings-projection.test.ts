@@ -3,8 +3,10 @@ import { createHarness, type Harness } from '@/services/data/test-harness';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { LEGACY_KEYS, importLegacySettings, runCommand } from '@/services';
 import { BOOT_KEY, preferenceDefaults, usePreferences } from '@/shared/preferences';
+import { renderHook } from '@testing-library/react';
 import { connectSettingsProjection } from './connect';
 import { settingsDefaults, useSettingsStore } from './settings-store';
+import { useSave } from './use-save';
 
 let harness: Harness;
 let disconnect: () => void;
@@ -102,12 +104,29 @@ describe('settings projection (L30 §5.9 rows 21 and 32)', () => {
     expect(harness.toasts).toHaveLength(1);
   });
 
+  it.each([
+    ['live=off&fail=settings.set', undefined],
+    ['live=off', 'row'],
+  ])('R4747: "Saved" shows once the Core has stored the value (%s)', async (params, saved) => {
+    await start(params);
+    const { result } = renderHook(() => useSave());
+    const { notifications } = usePreferences.getState();
+    const ticks: (string | undefined)[] = [];
+    const stop = useSettingsStore.subscribe((state) => ticks.push(state.lastSaved?.id));
+    result.current.preferences('row', { notifications: { ...notifications, sounds: true } });
+    result.current.settings('row', { badge: false });
+    expect(ticks.filter(Boolean)).toEqual([]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    stop();
+    expect([...new Set(ticks.filter(Boolean))]).toEqual(saved ? [saved] : []);
+  });
+
   it('writes Do Not Disturb as one value and the git keys under git.*', async () => {
     await start();
     useSettingsStore.getState().update('dnd', { doNotDisturb: true });
     useSettingsStore.getState().update('git', { branchPrefix: 'wip/' });
-    expect(useSettingsStore.getState().lastSaved?.id).toBe('git');
     await vi.advanceTimersByTimeAsync(0);
+    expect(useSettingsStore.getState().lastSaved?.id).toBe('git');
     expect(settingsWrites().map((call) => call.input)).toEqual([
       expect.objectContaining({
         key: 'notifications.doNotDisturb',

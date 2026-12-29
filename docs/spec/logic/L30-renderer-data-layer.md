@@ -561,7 +561,9 @@ Every write from every feature goes through `runCommand` (state machine §4.2). 
 9. A form that stays open keeps what was typed while its command was on the way. A form that closes
    when the command succeeds takes no input until then (`useHold`, `busy` of `Dialog`) and gives the
    focus back after a refusal. Enter twice, or Enter and the blur that follows, sends one command. A form that
-   was closed before the answer opens nothing (R4733).
+   was closed before the answer opens nothing (R4733). A button that sends for a whole list holds the
+   buttons of its rows as well (R4744). An answer closes only the form that asked, and a search hides no
+   row that is being edited (R4747).
    A form that edits a row sends the fields that the person changed (R4729).
 
 ### 5.5 Reconnect and resync
@@ -639,6 +641,9 @@ and disappears on `ready`. Budget: Core crash → window ready with fresh data �
   The upload receipt identifies the file. The local user owns the change. A command result
   or a matching feed item supersedes an older in-flight `profile.get`. Keep the latest
   confirmed profile visible while the usual 50 ms debounce coalesces new reads (R446).
+- A change that arrives while any query or a next page is on its way makes the entry stale again when
+  the answer is there: the answer shows, and the entry is read once more after the debounce (R4745).
+  A next page that was asked for with an old cursor is repaired the same way, from page 1.
 - Paged queries keep loaded pages; on invalidation, if ≤ 10 pages are loaded, all are refetched in
   order; otherwise the entry resets to page 1 and keeps the scroll anchor's id (L27).
 - High-frequency data (token deltas, terminal bytes, live mood, status samples) never goes through

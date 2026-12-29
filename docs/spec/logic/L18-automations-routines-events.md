@@ -958,7 +958,12 @@ non-portable job kind to L02's list.
   ahead of the clock was written while the clock was wrong and would silence the schedule until
   then: the scan goes on from now, and the unique instant keeps what already ran from running again
   (R4710). When the clock comes to that mark after all, as on a computer that starts years behind
-  until it reaches a time server, nothing up to the mark is due. A zone change of the OS does not change
+  until it reaches a time server, nothing up to the mark is due for any schedule. The mark is kept
+  in `kernel_meta` (`automations.clockMark`), so a shutdown in between changes nothing. A mark that
+  Koda worked more than a day before belonged to a clock that was ahead, and the next start forgets
+  it. An automation that is turned on while the clock is before the moment it was made owes nothing up
+  to that moment. The copy on a host is made at its hand-over and still owes the hours that waited for
+  it, so the moment of making alone never ends what is owed (R4738). A zone change of the OS does not change
   any automation (each carries its own `tz`).
 
 ### 5.4 App closed, asleep, background
@@ -1855,8 +1860,9 @@ message.
    connected or has no agent. `conflict`: another program reads the same Telegram bot (409).
    `no-address`: WhatsApp cannot reach this computer, so the bridge only sends. `failed`: the vendor
    refused the bot, and only a change of the account starts it again.
-   **Waits (R4304, R4308, R4310)**: a reply whose answer was lost is never sent again; one inbox
-   item asks the person to look. An account that was told to wait sends nothing before that time,
+   **Waits (R4304, R4308, R4310, R4737)**: a reply whose answer was lost is never sent again; one inbox
+   item asks the person to look. An account that was told to wait sends nothing before that time and
+   goes on by itself after it, also when the wall clock is a little behind the timer or was set back,
    also no notice of rules 5 to 7: a notice of that time is left out, not kept for later. A
    received message is stored before it is confirmed and waits until its run is queued: at most 500
    for an account, 24 hours and three tries, where a locked vault or an agent without a model uses
