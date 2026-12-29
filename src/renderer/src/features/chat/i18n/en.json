@@ -241,6 +241,7 @@
     "noFiles": "Files, images and links shared here will show up in this list.",
     "changedFiles": "Changed files",
     "changesUnavailable": "Changes are unavailable for this worktree.",
+    "truncated": "Only part of the file list is shown.",
     "noChanges": "No uncommitted changes yet.",
     "vsBase": "vs {{base}}"
   },

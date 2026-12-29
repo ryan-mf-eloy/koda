@@ -177,3 +177,71 @@ it('L20 AC 9: an unresolved first page never offers Create even when the other l
   });
   await waitFor(() => expect(create()).toBeEnabled());
 });
+
+const titleField = () => screen.queryByRole('textbox', { name: 'Pull request title' });
+const refresh = (topic: string) =>
+  act(() => peer.layer.cache.applyFeedItem({ topic, entityId: null, op: 'upsert', seq: 9 }));
+
+it('L20 AC 9: the form keeps its focus while the open lists refresh, and Create waits for them', async () => {
+  let release!: () => void;
+  let hold = Promise.resolve();
+  const listPulls = vi.fn(async () => {
+    await hold;
+    return empty;
+  });
+  show(listPulls);
+  await waitFor(() => expect(create()).toBeEnabled());
+  const title = titleField()!;
+  title.focus();
+  fireEvent.change(title, { target: { value: 'Half a tit' } });
+  hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const before = listPulls.mock.calls.length;
+  refresh('pulls');
+  await waitFor(() => expect(listPulls.mock.calls.length).toBeGreaterThan(before));
+  expect(titleField()).toBe(title);
+  expect(title).toHaveFocus();
+  expect(create()).toBeDisabled();
+  await act(async () => {
+    release();
+    await hold;
+  });
+  await waitFor(() => expect(create()).toBeEnabled());
+  expect(title).toHaveValue('Half a tit');
+});
+
+it('L20 AC 9: a failed list refresh keeps the form, blocks Create and offers Retry', async () => {
+  let fail = false;
+  show(async () => {
+    if (fail) throw new KodaError('forge.not_found');
+    return empty;
+  });
+  await waitFor(() => expect(create()).toBeEnabled());
+  const title = titleField()!;
+  fireEvent.change(title, { target: { value: 'My own title' } });
+  fail = true;
+  refresh('pulls');
+  const [retry] = await screen.findAllByRole('button', { name: 'Retry' });
+  expect(titleField()).toBe(title);
+  expect(create()).toBeDisabled();
+  fail = false;
+  refresh('pulls');
+  fireEvent.click(retry!);
+  await waitFor(() => expect(create()).toBeEnabled());
+  expect(title).toHaveValue('My own title');
+});
+
+it('L20 AC 9: a pull found by a refresh replaces the form with View', async () => {
+  let found = false;
+  show(async ({ state }) =>
+    found && state === 'open'
+      ? { items: [{ ...examplePull, sourceBranch: tree.branch }], nextCursor: null }
+      : empty,
+  );
+  await waitFor(() => expect(create()).toBeEnabled());
+  found = true;
+  refresh('pulls');
+  expect(await screen.findByRole('button', { name: 'View pull request #42' })).toBeEnabled();
+  expect(titleField()).toBeNull();
+});

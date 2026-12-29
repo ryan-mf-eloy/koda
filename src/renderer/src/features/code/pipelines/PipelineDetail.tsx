@@ -15,6 +15,7 @@ import { useAgents } from '../hooks/use-agents';
 import { CheckGlyph } from '../shared/CheckGlyph';
 import { HandoffAvatar } from '../shared/HandoffAvatar';
 import { ExplainFailure, ActiveExplanation } from './ExplainFailure';
+import { useAttemptExplanation } from './use-attempt-explanation';
 import { JobLogPanel } from './JobLogPanel';
 import { PipelineGraph } from './PipelineGraph';
 import { TriggerLabel } from './TriggerLabel';
@@ -26,57 +27,25 @@ export interface PipelineDetailProps {
 
 /** Run summary, actions, stage graph and the selected job's log. */
 export function PipelineDetail({ pipeline, repo }: PipelineDetailProps) {
-  const [settings, showSettings] = useState(false);
-  // A forge can reuse the run id and original start time when only failed jobs are retried.
-  const attemptJobs =
-    pipeline.status === 'failure'
-      ? pipeline.stages.flatMap((stage) => stage.jobs.map((job) => job.id)).sort()
-      : null;
-  const attempt = JSON.stringify([
-    repo.id,
-    pipeline.id,
-    pipeline.attemptKey,
-    pipeline.commitSha,
-    pipeline.startedAt,
-    attemptJobs,
-  ]);
-  return (
-    <>
-      <PipelineAttempt
-        key={attempt}
-        repo={repo}
-        pipeline={pipeline}
-        choose={() => showSettings(true)}
-      />
-      {settings && <ProjectSettings repoId={repo.id} onClose={() => showSettings(false)} />}
-    </>
-  );
-}
-
-function PipelineAttempt({ pipeline, repo, choose }: PipelineDetailProps & { choose: () => void }) {
   const { t } = useTranslation('code');
   const rerun = useCommand('code.rerunChecks');
   const cancel = useCommand('code.cancelPipeline');
-  const explain = useCommand('code.explainFailure');
+  const explanation = useAttemptExplanation(repo, pipeline);
+  const [settings, showSettings] = useState(false);
   const input = { ...projectInput(repo.id), pipelineId: pipeline.id };
-  const [explanation, setExplanation] = useState<string>();
   const agents = useAgents();
   const agent = repo.ciAgentId ? agents.byId.get(legacyEntityId(repo.ciAgentId)) : undefined;
   const busy = rerun.state === 'pending' || cancel.state === 'pending';
-  async function explainRun() {
-    if (!repo.ciAgentId) {
-      choose();
-      return;
-    }
-    const result = await explain.run(input);
-    if (result) setExplanation(result.explanationId);
-  }
-  const [selectedId, setSelectedId] = useState(() => defaultJob(pipeline)?.id);
-  const [explaining, setExplaining] = useState(false);
   const jobs = pipeline.stages.flatMap((stage) =>
     stage.jobs.map((job) => ({ job, stage: stage.name })),
   );
-  const selected = jobs.find(({ job }) => job.id === selectedId) ?? jobs[0];
+  const [selection, select] = useState<{ id: string; name: string }>();
+  // A retry can replace the job ids: follow the same job by name before the default one.
+  const selected =
+    jobs.find(({ job }) => job.id === selection?.id) ??
+    jobs.find(({ job }) => job.name === selection?.name) ??
+    jobs.find(({ job }) => job.id === defaultJob(pipeline)?.id);
+  if (selected && selected.job.id !== selection?.id) select(selected.job);
   const failed = jobs.filter(({ job }) => job.status === 'failure').map(({ job }) => job);
   const active = jobs
     .filter(({ job }) => job.status === 'running' || job.status === 'queued')
@@ -108,8 +77,8 @@ function PipelineAttempt({ pipeline, repo, choose }: PipelineDetailProps & { cho
             <Button
               variant="ghost"
               icon={<HandoffAvatar agent={agent} size={18} />}
-              loading={explain.state === 'pending'}
-              onClick={() => void explainRun()}
+              loading={explanation.pending}
+              onClick={() => (repo.ciAgentId ? void explanation.explain() : showSettings(true))}
             >
               {!repo.ciAgentId
                 ? t('pipelines.choose')
@@ -180,25 +149,25 @@ function PipelineAttempt({ pipeline, repo, choose }: PipelineDetailProps & { cho
               {t('pipelines.workflow')}
             </a>
           )}
-          {canExplain && pipeline.failureSummary && !explanation && !explaining && (
-            <Button size="sm" variant="ghost" onClick={() => setExplaining(true)}>
+          {canExplain && pipeline.failureSummary && !explanation.opened && (
+            <Button size="sm" variant="ghost" onClick={() => explanation.openSaved()}>
               {t('pipelines.saved')}
             </Button>
           )}
         </div>
-        <CommandError error={rerun.error ?? cancel.error ?? explain.error} />
-        {explanation ? (
+        <CommandError error={rerun.error ?? cancel.error ?? explanation.error} />
+        {canExplain && explanation.opened?.id ? (
           <ActiveExplanation
-            id={explanation}
-            key={explanation}
+            id={explanation.opened.id}
+            key={explanation.opened.id}
             agentId={repo.ciAgentId}
-            onClose={() => setExplanation(undefined)}
+            onClose={explanation.close}
           />
-        ) : explaining && pipeline.failureSummary ? (
+        ) : canExplain && explanation.opened && pipeline.failureSummary ? (
           <ExplainFailure
             agentId={repo.ciAgentId}
             summary={pipeline.failureSummary}
-            onClose={() => setExplaining(false)}
+            onClose={explanation.close}
           />
         ) : null}
         {github && pipeline.stagesInferred && (
@@ -208,7 +177,7 @@ function PipelineAttempt({ pipeline, repo, choose }: PipelineDetailProps & { cho
       <PipelineGraph
         pipeline={pipeline}
         selectedJobId={selected?.job.id}
-        onSelectJob={setSelectedId}
+        onSelectJob={(id) => select(jobs.find(({ job }) => job.id === id)?.job)}
       />
       {selected ? (
         <JobLogPanel
@@ -223,6 +192,7 @@ function PipelineAttempt({ pipeline, repo, choose }: PipelineDetailProps & { cho
           }
         />
       ) : null}
+      {settings && <ProjectSettings repoId={repo.id} onClose={() => showSettings(false)} />}
     </div>
   );
 }

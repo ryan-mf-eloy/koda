@@ -4,7 +4,7 @@ import type { PullRequestView } from '@koda/contracts/entities/forge';
 import type { Repo } from '@/domain';
 import { resolveRepoProfile } from '@/domain/git-profiles';
 import { readQuery } from './data/read';
-import { usePagedQuery, useQuery } from './data/hooks';
+import { usePagedQuery, useQuery, type PagedQueryResult, type QueryResult } from './data/hooks';
 import { coreEntityId, legacyEntityId } from './legacy/fixture-ids';
 
 export type {
@@ -31,6 +31,15 @@ export const projectInput = (repoId: string) => ({ repoId: coreEntityId('rep', r
 export const treeInput = (worktreeId: string) => ({ worktreeId: coreEntityId('wtr', worktreeId) });
 export const pullInput = (repoId: string, number: number) => ({ ...projectInput(repoId), number });
 
+/** A failed refetch keeps the last good value (L30 §2.1). The caller shows the error beside it. */
+export function lastValue<T>({ status, data }: Pick<QueryResult<T>, 'status' | 'data'>) {
+  return status === 'ready' || status === 'error' ? data : undefined;
+}
+/** The paged form: rows are worth showing after a success or beside a later failure. */
+export function hasRows({ status, items }: Pick<PagedQueryResult<unknown>, 'status' | 'items'>) {
+  return status === 'ready' || (status === 'error' && items.length > 0);
+}
+
 function treeView(row: WorktreeView) {
   return { ...row, id: legacyEntityId(row.id), repoId: legacyEntityId(row.repoId) };
 }
@@ -51,11 +60,8 @@ export function useProject(repoId: string, preview = false) {
     { ...projectInput(repoId), ...(preview ? { preview: true } : {}) },
     { enabled: !!repoId },
   );
-  const data = useMemo(
-    () =>
-      query.status === 'ready' && query.data ? projectView<RepoDetails>(query.data) : undefined,
-    [query.data, query.status],
-  );
+  const row = lastValue(query);
+  const data = useMemo(() => (row ? projectView<RepoDetails>(row) : undefined), [row]);
   return { ...query, data };
 }
 
@@ -66,10 +72,8 @@ export function useProjects() {
   useEffect(() => {
     if (status === 'ready' && hasMore && !refetching && !error) void fetchNext();
   }, [status, hasMore, refetching, error, fetchNext, items]);
-  const data = useMemo(
-    () => (status === 'ready' ? items.map(projectView) : undefined),
-    [status, items],
-  );
+  const loaded = hasRows(query);
+  const data = useMemo(() => (loaded ? items.map(projectView) : undefined), [loaded, items]);
   return { ...query, data };
 }
 

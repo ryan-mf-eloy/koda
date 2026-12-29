@@ -4,7 +4,8 @@ import { cn } from '@/shared/lib/cn';
 
 export interface SectionHeaderProps {
   title: ReactNode;
-  count?: number;
+  /** A string carries a lower bound, such as `500+`. */
+  count?: number | string;
   /** With `onToggle`, the header becomes a button and shows a rotating chevron. */
   collapsed?: boolean;
   onToggle?: () => void;

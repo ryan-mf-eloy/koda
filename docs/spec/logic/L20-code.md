@@ -1788,6 +1788,11 @@ the account id reported by Integrations. The Core reports profile usage and sign
 state. Settings also project `git.projectsFolder`, `git.autoCleanupWorktrees` and
 `terminal.scrollback` from the registered L26 settings (R2880–R2882).
 
+A failed refresh of a project, checkout, pull request, issue, pipeline or list leaves its last
+data and every open form in place, with the reason and Retry above it. Block a write that
+depends on the failed read: merge, commit-panel actions, issue assignment and project trust.
+`code.repo_not_found` still replaces the screen (R4090, L30 §5.6).
+
 ### 9.2 Local review and checkout recovery
 
 The project menu opens a local review that displays the previewed real path, Git entries,
@@ -1814,12 +1819,18 @@ Use the acknowledged worktree state for the primary action. Prefer a linked pull
 number. Otherwise follow open and draft pages until the branch matches or both lists end.
 Offer View for a match. Offer Create only after both lists confirm absence. A loading,
 unavailable or failed read cannot establish absence. Keep local actions available and offer
-Retry for the failed read (R4043).
+Retry for the failed read (R4043). Once the form has been offered, keep it mounted with its
+text and focus while the lists refresh or fail. Disable Create until both confirm absence
+again (R4094).
 
 Preserve a failed draft and any edits made while saving. Fork checkouts never offer Push
 or Commit and push. The stash menu uses Core indexes for Apply and drop. Chat, the
 worktree panel and the branch popover read the same checkout and source control as
 Changes (R2885–R2886).
+
+Offer Discard only on an unstaged row. The command acts on working tree changes, so on a
+staged row it could only fail or remove other edits of the same file. A staged change can be
+unstaged first (R4093).
 
 Unstage a renamed file by resetting both literal paths in one command.
 Bulk unstage keeps the pair together at a batch boundary. A single-row
@@ -1828,7 +1839,8 @@ action preserves unrelated index entries (R3985).
 In a session panel, show the file count and clean state only after a successful read for
 that checkout. Show loading while the project or changes are pending, unavailable for a
 missing checkout or unsupported query, and the reason and Retry after a failed read
-(R4045).
+(R4045). For a truncated list show the count as a lower bound (`N+`) with the partial-list
+notice, and never report a clean checkout (R4096).
 
 ### 9.4 Issue navigation
 
@@ -1866,6 +1878,10 @@ retry in progress. Continue to reset on a different start time, commit or set of
 IDs, including when the key is absent. A duration change or job reordering alone
 leaves the current explanation open (R4005).
 Close the old explanation and ignore late command replies and stream updates (R4042).
+Only the explanation belongs to an attempt. Keep the selected job, its log view and a refused
+command's reason when the attempt key changes, since a provider update can move the key while
+the pipeline runs. If a new attempt replaces the job ids, follow the selected job by name.
+Without a job of that name, show the default job (R4092).
 
 ### 9.6 Review and merge controls
 
@@ -1874,7 +1890,9 @@ and page through the review timeline. A draft note stays local to Koda until the
 selects it for publication. Publishing an inline comment immediately uses a separate
 button. Resolve or reply only when a forge thread id is available. A request to an agent
 names the selected project reviewer or CI agent. A reopened thread immediately shows its body,
-replies and available actions even if the resolved thread was collapsed (R4046).
+replies and available actions even if the resolved thread was collapsed (R4046). A thread
+resolved elsewhere stays open while its reply composer is open or holds text. Collapsing it
+by hand keeps the draft (R4091).
 
 A merge binds the displayed head. Bitbucket requires a separate acknowledgement of the
 non-atomic check. The method selector remains available before acknowledgement. A change

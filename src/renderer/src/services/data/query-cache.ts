@@ -103,6 +103,7 @@ export class QueryCache {
       retryTimer: undefined,
       refetchTimer: undefined,
       listeners: new Set(),
+      onDrop: new Set(),
       snapshot: {
         status: 'loading',
         data: undefined,
@@ -150,6 +151,11 @@ export class QueryCache {
     const entry = this.entry(path, input);
     if (!this.host.isAvailable(path)) return Promise.resolve();
     return this.fetch(entry);
+  }
+
+  /** One call whose answer no later change supersedes; it does not fill the cache. */
+  direct(path: ProcedurePath, input: unknown): Promise<unknown> {
+    return this.host.call(path, input);
   }
 
   /** Writes a server value (L30 §5.8 `seedCache`). */
@@ -483,6 +489,7 @@ export class QueryCache {
   private remove(entry: CacheEntry): void {
     this.cancel(entry);
     this.entries.delete(entry.key);
+    for (const drop of [...entry.onDrop]) drop();
   }
 
   notify(entry: CacheEntry): void {

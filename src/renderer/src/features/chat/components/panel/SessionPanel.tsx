@@ -52,6 +52,7 @@ export function SessionPanel() {
   const { t } = useTranslation('chat');
   const { worktree, sourceControl, repo } = useChat();
   const changes = sourceControl?.changes;
+  const truncated = sourceControl?.truncated;
   const changesUrl = worktree ? `/code/${worktree.repoId}/changes/${worktree.id}` : undefined;
 
   return (
@@ -75,11 +76,17 @@ export function SessionPanel() {
         </div>
       ) : null}
       <section className="flex flex-col gap-0.5">
-        <SectionHeader title={t('panel.changedFiles')} count={changes?.length} />
+        <SectionHeader
+          title={t('panel.changedFiles')}
+          count={truncated ? `${changes?.length}+` : changes?.length}
+        />
+        {truncated && <p className="px-2 text-xs text-warning">{t('panel.truncated')}</p>}
         {!changes ? (
           <ChangesStatus />
         ) : changes.length === 0 ? (
-          <p className="px-2 py-3 text-xs text-fg-muted">{t('panel.noChanges')}</p>
+          truncated ? null : (
+            <p className="px-2 py-3 text-xs text-fg-muted">{t('panel.noChanges')}</p>
+          )
         ) : (
           changes.map((change) => {
             const name = change.path.split('/').at(-1) ?? change.path;

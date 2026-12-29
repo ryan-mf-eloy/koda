@@ -64,7 +64,10 @@ export function CommitPanel({
   const head = state.recentCommits[0]?.sha ?? state.branch;
   const pull = draft?.head === head ? draft : { head, ...newPullInput(state) };
   const waiting = changes.stage === 'create-pr' && pullQuery;
-  const creating = changes.stage === 'create-pr' && !waiting;
+  // Once offered, the form outlives a refresh of the lists. Only Create waits for them.
+  const [offered, setOffered] = useState(false);
+  if (changes.stage === 'create-pr' && !waiting && !offered) setOffered(true);
+  const creating = changes.stage === 'create-pr' && (!waiting || offered);
   const total = changes.staged.length + changes.unstaged.length;
   const locked = busy || !!refreshing;
 
@@ -101,7 +104,7 @@ export function CommitPanel({
           toast({ title: t('commit.pushed', { branch: state.branch }), tone: 'success' });
         return;
       case 'create-pr': {
-        if (!creating || fork || !pull.title.trim() || !pull.base.trim()) return;
+        if (!creating || waiting || fork || !pull.title.trim() || !pull.base.trim()) return;
         setLast('create');
         const pr = await create.run({
           worktreeId,
@@ -146,9 +149,8 @@ export function CommitPanel({
           {t('commit.fetch')}
         </Button>
       </div>
-      {waiting ? (
-        <CodeQueryState query={waiting} />
-      ) : creating ? (
+      {waiting && (!creating || waiting.status !== 'loading') && <CodeQueryState query={waiting} />}
+      {creating ? (
         <div className="space-y-2">
           <Field label={t('commit.pullTitle')}>
             <Input
@@ -178,7 +180,7 @@ export function CommitPanel({
             />
           </Field>
         </div>
-      ) : (
+      ) : waiting ? null : (
         <Textarea
           autoGrow
           minRows={3}
@@ -192,7 +194,7 @@ export function CommitPanel({
         />
       )}
       <CommitIdentity repo={repo} />
-      {!waiting && (
+      {(!waiting || creating) && (
         <CommitButton
           stage={changes.stage}
           busy={busy}
@@ -202,6 +204,7 @@ export function CommitPanel({
           prNumber={prNumber}
           disabled={
             !!refreshing ||
+            !!waiting ||
             (creating && (!pull.title.trim() || !pull.base.trim())) ||
             (changes.stage === 'commit' && !message.trim())
           }

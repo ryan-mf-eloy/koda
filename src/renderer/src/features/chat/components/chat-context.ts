@@ -24,7 +24,7 @@ export interface ChatContextValue {
   providers: Provider[];
   repo?: Repo;
   worktree?: Worktree;
-  sourceControl?: Pick<SourceControlState, 'changes'>;
+  sourceControl?: Pick<SourceControlState, 'changes'> & { truncated?: boolean };
   sourceQuery?: Pick<QueryResult<unknown>, 'status' | 'error' | 'refetch'>;
   /** Paths offered by the @ menu in sessions. */
   files: string[];

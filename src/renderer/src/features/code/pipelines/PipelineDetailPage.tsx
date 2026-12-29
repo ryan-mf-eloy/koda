@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import { Mascot } from '@/design-system/mascots';
 import { EmptyState } from '@/design-system/primitives';
-import { usePipeline } from '@/services/code';
+import { lastValue, usePipeline } from '@/services/code';
 import { CodeQueryState } from '../shared/CodeQueryState';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { useRepo } from '../hooks/use-repo';
@@ -18,23 +18,23 @@ export function PipelineDetailPage() {
   const { t } = useTranslation('code');
   const { repo } = useRepo(repoId);
   const pipeline = usePipeline(repoId, pipelineId);
+  const run = lastValue(pipeline);
   usePageTab({
-    title: pipeline.data
-      ? `${pipeline.data.name} · ${pipeline.data.commitSha}`
-      : t('tabs.pipelines'),
+    title: run ? `${run.name} · ${run.commitSha}` : t('tabs.pipelines'),
     icon: <CirclePlay strokeWidth={1.75} />,
   });
 
   return (
     <CodeFrame repoId={repoId} tab="pipelines">
-      {pipeline.status !== 'ready' ? (
-        pipeline.status === 'loading' ? (
-          <ListSkeleton />
-        ) : (
+      {pipeline.status === 'loading' ? (
+        <ListSkeleton />
+      ) : run && repo ? (
+        <>
           <CodeQueryState query={pipeline} />
-        )
-      ) : pipeline.data && repo ? (
-        <PipelineDetail key={repo.id + pipeline.data.id} repo={repo} pipeline={pipeline.data} />
+          <PipelineDetail key={repo.id + run.id} repo={repo} pipeline={run} />
+        </>
+      ) : pipeline.status !== 'ready' ? (
+        <CodeQueryState query={pipeline} />
       ) : (
         <EmptyState
           className="h-full"

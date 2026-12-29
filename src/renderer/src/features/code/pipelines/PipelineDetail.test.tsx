@@ -5,6 +5,7 @@ import { TooltipProvider } from '@/design-system/primitives';
 import { DataLayerProvider } from '@/services';
 import type { PipelineView } from '@/services/code';
 import { codePeer, exampleRepo } from '@/services/data/code-test-peer';
+import { KodaError } from '@/services/integrations';
 import { createHarness, fixtureId, wrapClient, type Harness } from '@/services/data/test-harness';
 import { initI18n } from '@/shared/i18n';
 import en from '../i18n/en.json';
@@ -163,4 +164,70 @@ it('L20 AC 15: stage enrichment preserves an open explanation when the jobs are 
   fireEvent.click(await screen.findByRole('button', { name: 'View saved explanation' }));
   page.rerender(view({ ...failed, stages: [...stages].reverse(), stagesInferred: true }));
   expect(screen.getByText('Original failure')).toBeVisible();
+});
+
+const running: PipelineView = {
+  ...failed,
+  status: 'running',
+  attemptKey: '1'.repeat(64),
+  failureSummary: undefined,
+  stages: [
+    {
+      name: 'Test',
+      jobs: [
+        { id: 'unit', name: 'Unit', status: 'running' },
+        { id: 'lint', name: 'Lint', status: 'success' },
+      ],
+    },
+  ],
+};
+const log = (name: string) => screen.queryByRole('region', { name: 'Log of ' + name });
+
+it('L20 §9.5: a new attempt key alone keeps the selected job and its log view', () => {
+  peer = codePeer({});
+  const page = render(view(running));
+  fireEvent.click(screen.getByRole('button', { name: /Lint/, pressed: false }));
+  const region = log('Lint');
+  expect(region).toBeVisible();
+  // GitLab derives the attempt from `updated_at`, which moves while the pipeline runs.
+  page.rerender(view({ ...running, attemptKey: '2'.repeat(64) }));
+  expect(log('Lint')).toBe(region);
+  page.rerender(view({ ...running, status: 'failure', attemptKey: '3'.repeat(64) }));
+  expect(log('Lint')).toBe(region);
+});
+
+it('L20 §9.5: a new attempt key alone keeps the reason a cancel was refused', async () => {
+  peer = codePeer({
+    cancelPipeline: async () => {
+      throw new KodaError('forge.not_found');
+    },
+  });
+  const page = render(view(running));
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+  expect(await screen.findByRole('alert')).toBeVisible();
+  page.rerender(view({ ...running, attemptKey: '2'.repeat(64) }));
+  expect(screen.getByRole('alert')).toBeVisible();
+});
+
+it('L20 §9.5: a retry with new job ids follows the selected job by name, else shows the default job', () => {
+  peer = codePeer({});
+  const page = render(view(running));
+  fireEvent.click(screen.getByRole('button', { name: /Lint/, pressed: false }));
+  const stages = [
+    {
+      name: 'Test',
+      jobs: [
+        { id: 'unit-2', name: 'Unit', status: 'success' as const },
+        { id: 'lint-2', name: 'Lint', status: 'queued' as const },
+        { id: 'build-2', name: 'Build', status: 'running' as const },
+      ],
+    },
+  ];
+  page.rerender(view({ ...running, attemptKey: '2'.repeat(64), stages }));
+  expect(log('Lint')).toBeVisible();
+  const [stage] = stages;
+  const jobs = stage!.jobs.filter((job) => job.name !== 'Lint');
+  page.rerender(view({ ...running, attemptKey: '3'.repeat(64), stages: [{ ...stage!, jobs }] }));
+  expect(log('Lint')).toBeNull();
+  expect(log('Build')).toBeVisible();
 });
