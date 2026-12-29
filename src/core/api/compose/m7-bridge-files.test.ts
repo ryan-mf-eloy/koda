@@ -27,7 +27,7 @@ async function desk(vendor: VendorId = 'telegram', patch: object = {}) {
   await d.bind(agent.id);
   return { d, agentId: agent.id };
 }
-const heard = (d: { t: { server: { requests: { path: string }[] } } }) =>
+const heard = (d: { t: { server: { requests: readonly { path: string }[] } } }) =>
   d.t.server.requests.filter(({ path }) => path === '/v1/audio/transcriptions').length;
 
 it('L18 AC 60: a photo and a document of a chat become files of the agent', async () => {

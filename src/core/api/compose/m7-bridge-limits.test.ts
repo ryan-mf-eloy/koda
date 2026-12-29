@@ -1,4 +1,7 @@
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, it } from 'vitest';
+import { codexPeer } from '../../../../test/fixtures/m6-codex-peer';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { desktopFixture, turn } from './m4-fixture';
 import { done } from './m4-proposal-fixture';
@@ -99,7 +102,7 @@ it('L18 AC 76: an only-me agent works for its owner alone, and the drawer says s
 });
 
 it.skipIf(process.platform === 'win32')(
-  'L18 AC 81, L09 AC 76, L10 AC 33: an outsider waits until the owner allowed the runtime',
+  'L18 AC 81, L05 AC 39, L09 AC 76, L10 AC 33: an outsider waits until the owner allowed the runtime',
   { timeout: 60_000 },
   async () => {
     const d = await chatDesk(
@@ -109,6 +112,14 @@ it.skipIf(process.platform === 'win32')(
     const { id: agentId } = d.one<{ id: string }>('select id from agents') ?? { id: '' };
     const id = agentId as `agt_${string}`;
     await d.change(agentId, { permissions: { audience: 'anyone' } });
+    // The fake Codex also keeps what it is started with.
+    writeFileSync(
+      join(d.t.home, 'peer.cjs'),
+      codexPeer.replace(
+        '  open=true;\n',
+        `$&require('node:fs').writeFileSync(file('params'),JSON.stringify(params));\n`,
+      ),
+    );
     await d.bind(agentId);
     await pair(d, '8', false);
     await d.write('8', 'Hello?');
@@ -122,20 +133,35 @@ it.skipIf(process.platform === 'win32')(
     expect(await notices()).toMatchObject([{ agentId, count: 1 }]);
     const { external } = await d.t.client.guardrails.enforcement({ agentId: id });
     expect(external.ackRequired).toBe(true);
+    const externalRuntimeAcks = [
+      {
+        runtime: 'codex' as const,
+        targetKey: 'local' as const,
+        rows: external.unenforced.map((row) => ({ key: row.guardrail, letter: row.level })),
+      },
+    ];
+    // Agreeing to full access of the runtime says nothing about outsiders.
+    d.t.db.exec(
+      `insert into runtime_full_access_acks
+         (id, runtime, target_key, rows_json, ack_version, accepted_at, accepted_by)
+       values ('fac_1', 'codex', 'local', '[]', 1, 0, 'local-desktop')`,
+    );
+    await d.write('8', 'Hello again?');
+    expect(d.dropped()).toEqual({ audience: 2 });
 
-    await d.change(agentId, {
-      externalRuntimeAcks: [
-        {
-          runtime: 'codex',
-          targetKey: 'local',
-          rows: external.unenforced.map((row) => ({ key: row.guardrail, letter: row.level })),
-        },
-      ],
-    });
+    await d.change(agentId, { externalRuntimeAcks });
     await d.write('8', 'And now?');
     await d.answered(1);
-    expect(d.runs()).toMatchObject([{ status: 'completed', instruction_source: 'external' }]);
-    expect(d.dropped()).toEqual({ audience: 1 });
+    const [run] = d.runs();
+    expect(run).toMatchObject({ status: 'completed', instruction_source: 'external' });
+    expect(d.dropped()).toEqual({ audience: 2 });
+    const params = readFileSync(join(d.t.home, 'params'), 'utf8');
+    const { cwd, approvalPolicy } = JSON.parse(params) as Record<string, string>;
+    expect(cwd).toMatch(new RegExp(`/external/${run?.conversation_id ?? ''}/?$`));
+    expect(approvalPolicy).toBe('untrusted');
+    // No instructions of a project and no skill of the library wait there.
+    const found = readdirSync(cwd ?? '', { recursive: true, withFileTypes: true });
+    expect(found.filter((entry) => !entry.isDirectory())).toEqual([]);
   },
 );
 
