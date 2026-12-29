@@ -520,7 +520,7 @@ Errors (catalogue entries, R17): `status.too_many_subscribers` (retryable), `sta
 | renderer app shell                                   | calls `status.setFocus` on route change and `status.setVisibility` on `visibilitychange`/focus/blur                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
 The bar derives two things from its own clock: the time to `resetsAt`, and whether the sample is
-older than the limit of §4.1. Memory and the processor then show "?" and the popover says since when
+older than the limit of §4.1. Memory and the processor then show "—" and the popover says since when
 they were not measured. No other number changes without an item of the stream. While the Core cannot
 be reached the bar keeps its last snapshot, dimmed (R4504).
 

@@ -31,6 +31,25 @@ export function formatMoney(
   return `${partial ? '≥ ' : estimated ? '~' : ''}${formatCost(usd, locale)}`;
 }
 
+/** Digits without grouping, for a field: 1500.5 → "1500.5", "1500,5" in pt-BR. */
+export function formatAmount(value: number, locale = 'en'): string {
+  return new Intl.NumberFormat(locale, { useGrouping: false, maximumFractionDigits: 6 }).format(
+    value,
+  );
+}
+
+/**
+ * An amount as a person types it in their language: "1,500.50" in English and "1.500,50" in
+ * Portuguese are 1500.5. Anything else is NaN, because a wrong guess changes the amount.
+ */
+export function parseAmount(text: string, locale = 'en'): number {
+  const comma = formatAmount(0.5, locale).includes(',');
+  const [group, decimal] = comma ? ['.', ','] : [',', '.'];
+  const typed = new RegExp(`^(\\d+|\\d{1,3}(\\${group}\\d{3})+)(\\${decimal}\\d*)?$`);
+  if (!typed.test(text.trim())) return Number.NaN;
+  return Number(text.trim().replaceAll(group, '').replace(decimal, '.'));
+}
+
 /** Axis labels for money: whole amounts drop the cents ("$50"), the rest keep two ("$0.50"). */
 export function formatCostTick(usd: number, locale = 'en'): string {
   const digits = Number.isInteger(usd) ? 0 : 2;

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button, Field, Input, SegmentedControl, toast } from '@/design-system/primitives';
 import { useCommand, type UsageReport } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
+import { formatAmount, parseAmount } from '@/shared/lib/format';
 import { moneyOf } from '../lib/report-utils';
 import { useFormatters } from '../lib/use-formatters';
 
@@ -20,11 +21,11 @@ export function BudgetForm({ budget, onDone }: BudgetFormProps) {
   const { t } = useTranslation('reports');
   const f = useFormatters();
   const { monthlyLimitUsd: current } = budget;
-  const [value, setValue] = useState(current === null ? '' : String(current));
+  const [value, setValue] = useState(current === null ? '' : formatAmount(current, f.locale));
   const [basis, setBasis] = useState<Basis>(budget.basis);
   const save = useCommand('guardrails.setBudget');
   const pending = save.state === 'pending';
-  const amount = Number(value);
+  const amount = parseAmount(value, f.locale);
   const invalid = !Number.isFinite(amount) || amount <= 0;
   const projected = moneyOf(budget.projected, basis === 'billable' ? 'billed' : 'equivalent');
   const suggested = projected ? Math.ceil((projected * 1.1) / 50) * 50 : undefined;
@@ -66,7 +67,7 @@ export function BudgetForm({ budget, onDone }: BudgetFormProps) {
         <Input
           inputMode="decimal"
           value={value}
-          onChange={(event) => setValue(event.target.value.replace(/[^\d.]/g, ''))}
+          onChange={(event) => setValue(event.target.value.replace(/[^\d.,]/g, ''))}
           leading={<span className="text-fg-muted">{f.currency}</span>}
           trailing={<span className="text-xs text-fg-muted">{t('budget.dialog.perMonth')}</span>}
           autoFocus
@@ -79,7 +80,7 @@ export function BudgetForm({ budget, onDone }: BudgetFormProps) {
             type="button"
             size="sm"
             variant={amount === preset ? 'secondary' : 'outline'}
-            onClick={() => setValue(String(preset))}
+            onClick={() => setValue(formatAmount(preset, f.locale))}
           >
             {i === PRESETS.length
               ? t('budget.dialog.suggested', { amount: f.wholeCost(preset) })
