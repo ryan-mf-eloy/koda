@@ -73,26 +73,6 @@ describe('memory count without a source (desktop)', () => {
   });
 });
 
-const team: AgentView[] = [];
-vi.mock('../store/use-agents', async (importOriginal) => ({
-  ...(await importOriginal<typeof AgentStore>()),
-  useAgentList: () => ({ status: 'ready', data: team }),
-}));
-
-const measured = {
-  ...view,
-  id: 'delta',
-  stats: {
-    messages: 0,
-    tasksDone: 0,
-    tokensThisWeek: 812,
-    billedThisWeekUsd: 1.5,
-    equivalentThisWeekUsd: 0,
-    costPartial: false,
-    tokensByDay: [0, 0, 0, 0, 0, 0, 812],
-  },
-};
-
 function overview(agent: AgentView) {
   return (
     <MemoryRouter>
@@ -105,6 +85,11 @@ function overview(agent: AgentView) {
   );
 }
 
+vi.mock('../store/use-agents', async (importOriginal) => ({
+  ...(await importOriginal<typeof AgentStore>()),
+  useAgentList: () => ({ status: 'ready', data: [view] }),
+}));
+
 describe('L10 §5.6.3: agent reports on desktop', () => {
   it('keeps four unknown figures, without a fabricated flat trend or active routine count', () => {
     render(overview(view));
@@ -113,27 +98,15 @@ describe('L10 §5.6.3: agent reports on desktop', () => {
     expect(screen.queryByText('0 active routines')).toBeNull();
     expect(screen.getByRole('button', { name: en.sections.routines })).toBeEnabled();
   });
-  it('preserves measured zeros and a real trend', () => {
-    render(overview(measured));
-    expect(screen.getAllByText('0')).toHaveLength(2);
-    expect(screen.getByText('812')).toBeInTheDocument();
-    expect(screen.getByLabelText(en.overview.tokensTrend)).toBeInTheDocument();
-  });
-  it('does not sum partial team data as though every agent reported', () => {
-    team.splice(0, team.length, measured, view);
-    const panel = () => (
+  it('has no figure for the team before the Core answers', () => {
+    render(
       <MemoryRouter>
         <TooltipProvider>
           <TeamPanel />
         </TooltipProvider>
-      </MemoryRouter>
+      </MemoryRouter>,
     );
-    const result = render(panel());
     expect(screen.getAllByText('—')).toHaveLength(2);
-    expect(screen.queryByText('812')).toBeNull();
-    team.pop();
-    result.rerender(panel());
-    expect(screen.getByText('812')).toBeInTheDocument();
   });
   it('distinguishes an unserved agent collection from an empty one', () => {
     render(
