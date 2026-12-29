@@ -814,10 +814,11 @@ permissions }`).
 
 View type changes (R18): `MessageBlock` gains the `computer` variant above, the 28th block type,
 added at M9 (R39; `mcp-app` of L15 is the 27th); new
-`ComputerSessionView { id, kind, state, agentId, runId, conversationId, profileId?, askEveryAction,
+`ComputerSessionView { id, kind, state, agentId, runId, conversationId, profileId?, url?, askEveryAction,
 actionCount, startedAt, endedAt?, endReason?, pausedBy?, takeover?, hostId? }`; new
 `BrowserProfileView { id, kind, name?, agentId?, hostId?, engine, sizeBytes, lastUsedAt?, missing,
-inUse }`; `Agent.permissions.browserProfile` (L10).
+inUse }`; `Agent.permissions.browserProfile` (L10). `url` is the page of a live browser, redacted as in
+`browser_tabs`. `ToolCall` gains `actionClass?` and `frame?`, both from the action of its step (R4825).
 
 ## 10. Acceptance criteria
 

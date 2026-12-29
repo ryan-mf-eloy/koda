@@ -2970,6 +2970,7 @@ separately in the M3 exit gate.
 | R4591 | First call of `computer`               | A call without a session starts it and returns the screen, whatever action it named. The model had not seen the screen, and the answer to the start is no answer to a click.                                             |
 | R4592 | Who starts a take-over                 | Only the model asks. Signs of a CAPTCHA, a passkey or a foreign sign-in give it a hint. They are words of the page, which could otherwise hold a run at will.                                                            |
 | R4593 | Which secrets a page can get           | A `login` entry, or a secret that this agent asked for. The reference of any other secret is refused with `secret.wrong_agent`, so no text of a page can send a provider key to a site.                                  |
+| R4825 | Fields for the screens of L23 §9       | `ToolCall` gains `actionClass?` and `frame?`, and `ComputerSessionView` gains `url?`. The table of §9 asks for the class, the picture and the page, and the frozen shapes had no place for them.                         |
 
 ## How to apply
 
