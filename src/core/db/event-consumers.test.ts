@@ -35,7 +35,7 @@ const hub = () =>
     },
   });
 
-function store(name: string, payload: Record<string, string> = { agentId: AGENT }, wake = true) {
+function store(name: string, payload: Record<string, unknown> = { agentId: AGENT }, wake = true) {
   const { seq } = t.db.write((tx) =>
     createEventStore(t).append(tx, { name, principal: 'local-desktop', payload }),
   );
@@ -191,4 +191,22 @@ it('L18 §2.4: a row that does not decode or names another actor is skipped', ()
   store('agent.created', { agentId: 'nope' });
   const good = store('agent.created');
   expect(handled('triggers')).toEqual([good]);
+});
+
+it('L18 §2.4: an event whose actor is described, not a principal, reaches its consumer', () => {
+  const events = hub();
+  const actors: unknown[] = [];
+  events.consume({
+    name: 'tasks',
+    events: ['task.created'],
+    handle: (event) => void actors.push([event.principal, event.payload.actor]),
+  });
+  events.start();
+  const taskId = 'tsk_01J00000000000000000000001';
+  store('task.created', { taskId, actor: { kind: 'user' } });
+  store('task.created', { taskId, actor: { kind: 'agent', agentId: AGENT } });
+  expect(actors).toEqual([
+    ['local-desktop', { kind: 'user' }],
+    ['local-desktop', { kind: 'agent', agentId: AGENT }],
+  ]);
 });
