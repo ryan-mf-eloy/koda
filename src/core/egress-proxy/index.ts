@@ -7,6 +7,7 @@ export { createEgressProxy, type EgressProxyDeps } from './server';
 export { createDialer, isDeniedAddress } from './dialer';
 export { createBrowserEgress, type BrowserEgressDeps } from './browser';
 export { createBrowserDialer } from './browser-dialer';
+export { createPinnedDownload, type PinnedDownload } from './download';
 export { trackOwnPorts, type OwnPorts } from './own-ports';
 
 /** 16 random bytes as base64url: a listener credential nobody can guess or derive. */

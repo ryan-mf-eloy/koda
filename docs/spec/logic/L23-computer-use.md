@@ -252,6 +252,17 @@ url, mirrorUrl, size, sha256 }` per platform in the build manifest (`browserBuil
   may retry, which downloads again from scratch). After unpacking, the revision marker must equal
   the pinned revision and the executable must launch and report a version, else the same failure.
   A build without a `browserBuilds` entry for the platform offers only `chrome`/`msedge`.
+- What the archive may hold (R4524). Size and SHA-256 of the whole file are right before the first
+  entry is read. An absolute name, `..`, a backslash, a name that is there twice, and more bytes or
+  entries than the limit end the installation with `reason: 'unpack'`. Links are refused on Linux and
+  Windows. An archive for macOS may hold them, because a framework needs them, and the platform of the
+  pinned build decides that, not the archive. Such a link is relative, has at most 1,024 bytes, stays
+  inside the folder at each part of its path and ends at a real entry within 8 steps. No other entry
+  has a path through a link, the links are made last, and the real path of each is checked again.
+  The rules have tests with small archives on Linux. **The real archive for macOS is not verified
+  here**; it needs a Mac.
+- The marker file `INSTALLATION_COMPLETE` holds the revision. A folder without it, or with another
+  revision, is not an engine. A finished installation removes the folders of older revisions.
 - One persistent context per profile at a time (Chromium's own profile lock). Runs that share a
   profile share the context and get their own pages; each run may hold ≤ 4 pages.
 - ≤ 3 contexts open at once across the app. A fourth run needing a different profile is held with
