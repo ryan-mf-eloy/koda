@@ -342,8 +342,10 @@ Membership comes from L06's `processes` table (`owner` of each spawned child); a
 its nearest known ancestor's category; an unknown descendant of the Core counts as `core`. Empty
 categories are omitted.
 
-**Limits.** At most 2,000 descendants walked per tick; a sample taking > 500 ms is dropped and the
-interval doubles until a sample takes < 100 ms. Two failed samples in a row → fields `null` until
+**Limits.** At most 2,000 descendants walked per tick; a sample taking > 500 ms is dropped and
+doubles the interval, up to 40 s (20 s with the Memory list open), which is below the age at which the
+window calls the value unknown (§4.1). Each shorter sample halves the interval again, and `stopped`
+sets it back (R4675). Two failed samples in a row → fields `null` until
 the next success.
 
 ### 5.4 Listening ports
@@ -469,7 +471,7 @@ when it reconnects". The counts are L24b's `HostOwedView` (`uninstalls`, `pauses
 | Failure                                              | User sees                                                                  | Recovery                    |
 | ---------------------------------------------------- | -------------------------------------------------------------------------- | --------------------------- |
 | `os.appMetrics` bridge unavailable (main restarting) | Memory shows "—" after 2 failed samples                                    | next sample                 |
-| `ps` missing or timing out (macOS)                   | Memory shows "—" with tooltip "Not available on this system"               | retried every 60 s          |
+| `ps` missing or timing out (macOS)                   | Memory shows "—" with tooltip "Not available on this system"               | retried at the next sample  |
 | L20 port probe unavailable                           | Ports shows "—" with the same tooltip                                      | L20 retries                 |
 | Process exits mid-sample (ESRCH, ENOENT)             | nothing                                                                    | skipped for that tick       |
 | Forge unreachable                                    | CI glyph `unknown` (neutral) with tooltip                                  | L20 retries                 |
