@@ -793,25 +793,27 @@ recovery leaves `interrupted`.
 
 ### 4.3 Webhook delivery
 
-A request with an `Origin` header or an `Upgrade` is answered 404 before step 1 and does not count
-in the rate, because no webhook sender is a web page (R4134).
+A request with an `Origin` header or an `Upgrade` other than `h2c` is answered 404 before step 1 and
+does not count in the rate, because no webhook sender is a web page (R4134). An offer of `h2c` is
+ignored and the request is served over HTTP/1.1: clients that speak HTTP/2 send it with their first
+request (R4701).
 
 Checks run in order; the first failure answers. "Row" says whether a `webhook_deliveries` row is
 written (§2.3); only a written row reserves the delivery id for step 7.
 
-| Step | Check                                                                                                 | Failure response                                                                               | Row            |
-| ---- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------- |
-| 1    | method `POST`, path `/hooks/<token>` known and enabled                                                | 404 (same for unknown, disabled, deleted)                                                      | no             |
-| 2    | per-token rate ≤ 60 requests/min (`/events/` tokens: 600, see below), checked before the body is read | 429 with `Retry-After`                                                                         | no             |
-| 3    | `Content-Length` ≤ body limit; streamed count ≤ limit                                                 | 413                                                                                            | no             |
-| 4    | `Content-Type` `application/json` (charset utf-8)                                                     | 415                                                                                            | no             |
-| 5    | signature valid for the scheme (§5.5), constant-time compare                                          | 401                                                                                            | no             |
-| 6    | timestamp within ±300 s (`koda`, `standard`); delivery id present where the scheme requires it        | 401 / 400                                                                                      | no             |
-| 7    | no `accepted` or `filtered` row for this delivery id within its retention (§2.3)                      | 200 `{ duplicate: true }`                                                                      | no             |
-| 8    | kill switch not engaged (L09 §5.16)                                                                   | 503 with `Retry-After: 60`; one collapsed `skipped` (`kill-switch`) run row per hour (§5.10)   | no             |
-| 9    | JSON parses, depth ≤ 32                                                                               | 400                                                                                            | no             |
-| 10   | filter matches                                                                                        | 202, no run                                                                                    | yes `filtered` |
-| 11   | all passed                                                                                            | 202 `{ accepted: true, runId }` after the delivery row and queued run commit (one transaction) | yes `accepted` |
+| Step | Check                                                                                                                          | Failure response                                                                               | Row            |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- | -------------- |
+| 1    | method `POST`, path `/hooks/<token>` known and enabled                                                                         | 404 (same for unknown, disabled, deleted)                                                      | no             |
+| 2    | per-token rate ≤ 60 requests/min (`/events/` tokens: 600, see below), checked before the body is read                          | 429 with `Retry-After`                                                                         | no             |
+| 3    | `Content-Length` ≤ body limit; streamed count ≤ limit                                                                          | 413                                                                                            | no             |
+| 4    | `Content-Type` `application/json` (charset utf-8)                                                                              | 415                                                                                            | no             |
+| 5    | signature valid for the scheme (§5.5), constant-time compare                                                                   | 401                                                                                            | no             |
+| 6    | timestamp within ±300 s (`koda`, `standard`); delivery id present where the scheme requires it                                 | 401 / 400                                                                                      | no             |
+| 7    | no `accepted` or `filtered` row for this delivery id, or for the signed content of `koda` (R4643), within its retention (§2.3) | 200 `{ duplicate: true }`                                                                      | no             |
+| 8    | kill switch not engaged (L09 §5.16)                                                                                            | 503 with `Retry-After: 60`; one collapsed `skipped` (`kill-switch`) run row per hour (§5.10)   | no             |
+| 9    | JSON parses, depth ≤ 32                                                                                                        | 400                                                                                            | no             |
+| 10   | filter matches                                                                                                                 | 202, no run                                                                                    | yes `filtered` |
+| 11   | all passed                                                                                                                     | 202 `{ accepted: true, runId }` after the delivery row and queued run commit (one transaction) | yes `accepted` |
 
 A delivery refused at steps 8 or 9 is therefore accepted when the sender retries it after the kill
 switch is released or with a corrected body, and runs once; a retry of an accepted delivery is a
@@ -998,7 +1000,7 @@ secret authenticates the body. Signature schemes:
 
 | Scheme                         | Headers                                                                        | Signed bytes                                                                                                          | Replay window                                         | Delivery id                                                                      |
 | ------------------------------ | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `koda` (Stripe-compatible)     | `Koda-Signature: t=<unix>,v1=<hex>`, `Koda-Delivery: <id>`                     | `${t}.${rawBody}`                                                                                                     | ±300 s                                                | `Koda-Delivery`; when absent, hex sha256 of `${t}.${rawBody}`                    |
+| `koda` (Stripe-compatible)     | `Koda-Signature: t=<unix>,v1=<hex>`, `Koda-Delivery: <id>`                     | `${t}.${rawBody}`                                                                                                     | ±300 s                                                | `Koda-Delivery`, and always hex sha256 of `${t}.${rawBody}` (R4643)              |
 | `standard` (Standard Webhooks) | `webhook-id`, `webhook-timestamp`, `webhook-signature: v1,<base64>`            | `${id}.${ts}.${rawBody}`                                                                                              | ±300 s                                                | `webhook-id`, required (400 without)                                             |
 | `github`                       | `X-Hub-Signature-256: sha256=<hex>`, `X-GitHub-Delivery`                       | raw body                                                                                                              | none: delivery-id dedup for 90 days (declared weaker) | `X-GitHub-Delivery`, required (400 without)                                      |
 | `gitlab`                       | `X-Gitlab-Token` (shared token, constant-time equality), `X-Gitlab-Event-UUID` | — (no body signature; declared weaker, the URL token and the shared token must both match)                            | none: id dedup                                        | `X-Gitlab-Event-UUID`, required                                                  |
@@ -1008,6 +1010,13 @@ secret authenticates the body. Signature schemes:
 | `sentry`                       | `Sentry-Hook-Signature: <hex>`, `Request-ID`                                   | raw body                                                                                                              | none (id dedup)                                       | `Request-ID`                                                                     |
 | `jira`                         | `X-Hub-Signature: sha256=<hex>`, `X-Atlassian-Webhook-Identifier`              | raw body                                                                                                              | none (id dedup)                                       | `X-Atlassian-Webhook-Identifier`                                                 |
 | `gmail-pubsub`                 | `Authorization: Bearer <Google-signed OIDC JWT>`                               | JWT signature (Google's JWKS, cached 1 h), `aud` = the subscription URL, `email` = the service account the user named | JWT `exp`                                             | Pub/Sub `message.messageId`                                                      |
+
+The `Koda-Delivery` id is not part of what `koda` signs, so somebody who saw one request could send
+it again under another id inside the replay window. Koda therefore remembers the signed content of
+an accepted `koda` delivery as well as its id. Two deliveries with the same body that were signed in
+the same second count as one: a sender for which each counts puts something of its own in the body
+(R4643). `github` has the same limit on a `/hooks/` address without a remedy, because it signs no
+time: a repeat of the same body can be meant.
 
 The presets of the second table of §5.7.1 follow the same pattern, each with its vendor's header,
 signed bytes and replay rule recorded in its m5-verify entry: `bitbucket` (HMAC-SHA256,
@@ -1754,7 +1763,9 @@ message.
    stored hashed. A user who sends `/pair <code>` to the bot (Telegram, Discord DM) or the WhatsApp
    number is added to `bridge_pairings` with the `isOwner` value chosen when the code was made
    ("This is me" or "Someone else"). Wrong codes are counted; 5 wrong codes in 10 minutes invalidate
-   the open code. Pairings never travel in an archive: the export empties both tables, and `import.sanitize` (L02 §5.10) deletes every
+   the open code. In a group a code pairs nobody. A right code there was read by everybody, so it
+   ends at once and the bot says so in the group (key `bridge.code_exposed`); a wrong one gets no
+   answer and is not counted (R4645). Pairings never travel in an archive: the export empties both tables, and `import.sanitize` (L02 §5.10) deletes every
    `bridge_pairings` and `bridge_codes` row and lists the affected bridge accounts in the import
    report ("pair again"), because an archive could otherwise name any sender as an owner
    (storage-secrets #6).
@@ -1836,12 +1847,14 @@ message.
    `no-address`: WhatsApp cannot reach this computer, so the bridge only sends. `failed`: the vendor
    refused the bot, and only a change of the account starts it again.
    **Waits (R4304, R4308, R4310)**: a reply whose answer was lost is never sent again; one inbox
-   item asks the person to look. An account that was told to wait sends nothing before that time. A
+   item asks the person to look. An account that was told to wait sends nothing before that time,
+   also no notice of rules 5 to 7: a notice of that time is left out, not kept for later. A
    received message is stored before it is confirmed and waits until its run is queued: at most 500
    for an account, 24 hours and three tries, where a locked vault or an agent without a model uses
    up no try.
 9. Disconnecting the account (L16) deletes its pairings and stops polling; conversations stay.
-   Unpairing a sender keeps that sender's conversation, archived.
+   Unpairing a sender keeps that sender's conversation, archived. When the user deletes the
+   conversation of a paired sender, the next message starts a new one (R4700).
 
 Unpaired senders' messages are dropped and counted (`bridge_drops`, reason `unpaired`): they start
 nothing and become no turn; in a group chat on Telegram or WhatsApp they may still sit in
@@ -1954,6 +1967,12 @@ removal that needed it (§4.5). Removing the last trigger and task link that nee
 Koda-registered vendor hook after 7 days (so a quick edit does not churn the vendor). Agents never
 register or remove hooks: only the user's commands above do, and `register` from a device needs an
 approval (`remote-with-approval`), because it changes a third-party system.
+
+**A removal that the vendor did not confirm** (R4644). The row goes at once, because nothing in Koda
+waits for it, and the address answers 404 from then on. What is needed to remove the hook stays in
+`meta` (source, account, resource, `vendor_hook_id`; no secret) and the removal is tried again after
+1 minute, then at twice the time up to every 6 hours, for 30 days or until the account is removed.
+"Delete everything" tries these too and lists them in its results.
 
 **Delete everything** (storage-secrets #21). L18 offers `EventsPort.removeVendorHooks()`, which
 L02 §5.11 step 2 calls before the two `revokeAll()` calls (the hook APIs need the grants): it
@@ -2464,7 +2483,8 @@ import-paused row (local-only). L16 §5.9 already passes `{ source, accountId, v
   `automation.host_not_autonomous`, `automation.not_installable`, `automation.not_installed`,
   `integrations.api_credential_required`, `bridge.transcription_unavailable`; message keys
   `automation.host_install_lost`, `automations.pause_owed`, `automations.start_fresh_owed`,
-  `bridge.slow_down`, `bridge.paused_notice`, `bridge.voice_not_transcribed`.
+  `bridge.slow_down`, `bridge.paused_notice`, `bridge.voice_not_transcribed`,
+  `bridge.code_exposed`.
 - `AutomationIntakeV1` (§5.13.3, with the round-7 `handled` union and `firedThrough`) and the `hostInstall` fields of §3.1; `bridge.setSettings` (§3.2); message key `automations.changes_from_second_observation` (§5.7.3); events of §2.6 added in round 6 (`worker.deferred_waiting`,
   `host.deferred_needs_user`, `host.deferred_resolved`) and the widened payloads of
   `task.push_pending`, `task.push_resolved`, `bridge.message_dropped`, `worker.started`,
