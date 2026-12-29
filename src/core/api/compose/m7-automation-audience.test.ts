@@ -77,7 +77,11 @@ it('L18 AC 81: an outside instruction starts nothing on an only-me agent, also f
   expect(await x.deliver('d4')).toBe(202);
   expect(d.occurrences(x.id)[4]).toMatchObject({ status: 'queued' });
   await x.change({ permissions: { audience: 'only-me' } });
-  d.t.clock.advance(60_000);
+  // The wait of the model begins when its request arrives, which can be later than this line.
+  await d.until(() => {
+    d.t.clock.advance(5_000);
+    return d.occurrences(x.id)[3]?.status === 'success';
+  });
   expect(await d.ran(x.id, 4)).toMatchObject(refused);
   expect(runs()).toHaveLength(2);
 
