@@ -3,7 +3,7 @@ import { KodaError, type Clock } from '../../kernel';
 import { q } from '../install/shell';
 import type { HostLink } from '../ports';
 import { POSIX_COMMAND, runScript, WINDOWS_COMMAND, windowsLine } from '../script';
-import { readFacts, tempFolder, type Forwards } from './facts';
+import { readFacts, tempFolder, type Bridged, type Forwards } from './facts';
 import { POSIX_PROBE, POSIX_PROBE_END } from './posix-script';
 import { WINDOWS_PROBE } from './windows-script';
 
@@ -28,7 +28,7 @@ async function allows(
 export async function probeHost(
   link: Pick<HostLink, 'exec' | 'listen' | 'platform'>,
   clock: Clock,
-  signal?: AbortSignal,
+  { bridged = () => false, signal }: { bridged?: Bridged; signal?: AbortSignal | undefined } = {},
 ): Promise<HostCapabilities> {
   const posix = link.platform === 'posix';
   const run = (posixScript: string) =>
@@ -47,7 +47,7 @@ export async function probeHost(
     streamLocal: folder !== undefined && (await allows(link.listen, { socketPath: `${folder}/s` })),
   };
   if (folder !== undefined) await run(POSIX_PROBE_END(q(folder)));
-  const facts = readFacts(link.platform, stdout, { forwards, now: clock.now() });
+  const facts = readFacts(link.platform, stdout, { forwards, now: clock.now(), bridged });
   if (!facts) throw new KodaError('host.unreachable', { detail: 'the probe did not end' });
   return facts;
 }

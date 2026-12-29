@@ -112,7 +112,8 @@ const COUNTED =
  * Its arguments are its folder, the folder of the command, the way to the network, the program and
  * the folder of the door or nothing, a word when the command has a terminal, the paths each after
  * the name of its list, and after `--` the command. 125 with a file `refused` says that no sandbox
- * could be made. The command did not start then. A file `net` says that it missed the network.
+ * could be made, and one called `failed` that this host makes none at all. The command did not start
+ * then. A file `net` says that it missed the network.
  */
 export const LINUX_LAUNCH = `k_box=$1
 k_cwd=$2
@@ -142,7 +143,8 @@ done
 shift
 printf '%s %s\\n' "$$" "$(started "$$")" > "$k_box/pid"
 folders > "$k_box/was" || refuse
-k_bwrap=$(command -v bwrap) && fence || refuse
+k_bwrap=$(command -v bwrap) || { : > "$k_box/failed"; refuse; }
+fence || refuse
 boxed() {
   case $k_way in
     door) PATH=$k_want "$k_bwrap" --args 9 -- "$k_bridge" ${DOOR_PORT} ${DOOR}/${DOOR_NAME} -- "$@" ;;
@@ -151,7 +153,12 @@ boxed() {
   esac 9< "$k_box/args"
 }
 # The same sandbox, with nothing in it. When this ends well, a code is one of the command.
-boxed /bin/sh -c : < /dev/null > /dev/null 2> "$k_box/why" || refuse
+boxed /bin/sh -c : < /dev/null > /dev/null 2> "$k_box/why" || {
+  # What this command may use can be the reason. A sandbox around everything has none of it.
+  "$k_bwrap" --unshare-all --die-with-parent --ro-bind / / --proc /proc --dev /dev /bin/sh -c : \
+    < /dev/null > /dev/null 2>&1 || : > "$k_box/failed"
+  refuse
+}
 ( trap - HUP INT TERM; while nap 1; do glance; done ) < /dev/null > /dev/null 2>&1 &
 k_watch=$!
 k_code=143

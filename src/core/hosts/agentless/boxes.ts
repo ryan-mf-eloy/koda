@@ -91,8 +91,10 @@ export function createHostBoxes(deps: BoxDeps): HostBoxes {
     },
     async said(id) {
       const box = boxOf(run, id);
-      const [refused, blocked] = await Promise.all([there(`${box}/refused`), there(`${box}/net`)]);
-      return { refused, blocked };
+      const [refused, failed, blocked] = await Promise.all(
+        ['refused', 'failed', 'net'].map((name) => there(`${box}/${name}`)),
+      );
+      return { refused: !!refused, failed: !!failed, blocked: !!blocked };
     },
     async changed(id, signal = NEVER) {
       const box = boxOf(run, id);

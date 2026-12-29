@@ -3,8 +3,9 @@ import {
   HostCapabilitiesSchema,
   type HostCapabilities,
 } from '@koda/contracts/entities/host-capabilities';
+import type { HostTarget } from '@koda/contracts/host-builds';
 import { KodaError, toIso } from '../../kernel';
-import { HostPathSchema } from '../install';
+import { HostPathSchema, hostTargetOf } from '../install';
 import { AGENT_CLIS, FORGE_CLIS, PROBE_MARK } from './posix-script';
 
 /**
@@ -16,6 +17,9 @@ export interface Forwards {
   remoteTcp: boolean;
   streamLocal: boolean;
 }
+
+/** Whether this Koda has the program that leads out of a sandbox on such a host. */
+export type Bridged = (target: HostTarget) => boolean;
 
 /** The last value of each name. The lists keep all of theirs. */
 export function readLines(text: string) {
@@ -91,23 +95,29 @@ const SANDBOX_REASONS: Readonly<Record<string, string>> = {
 };
 
 /**
- * `relay` is the way of an allowed host out of the sandbox (§5.8). On Linux it needs a helper that
- * was uploaded and verified, so a probe alone never says yes there.
+ * `relay` is the way of an allowed host out of the sandbox (§5.7). On Linux that takes a program on
+ * the host. It goes there with the first command, which also takes back the yes of a host where it
+ * does not run.
  */
-function sandboxOf(lines: Lines, os: string, forwards: Forwards): HostCapabilities['sandbox'] {
+function sandboxOf(
+  lines: Lines,
+  { os, arch, bridged }: { os: string; arch: string; bridged: Bridged },
+  forwards: Forwards,
+): HostCapabilities['sandbox'] {
   const said = lines.one('sandbox') ?? 'unsupported';
-  if (said === 'bwrap') return { mechanism: 'bwrap', relay: false };
-  if (said === 'seatbelt')
-    return { mechanism: 'seatbelt', relay: os.startsWith('Darwin') && forwards.remoteTcp };
+  const target = hostTargetOf(os, arch, lines.one('glibc') !== undefined);
+  const relay =
+    os === 'Darwin' ? forwards.remoteTcp : forwards.streamLocal && !!target && bridged(target);
+  if (said === 'bwrap' || said === 'seatbelt') return { mechanism: said, relay };
   const reasonKey = SANDBOX_REASONS[said] ?? SANDBOX_REASONS['unsupported'];
-  return { mechanism: null, relay: false, ...(reasonKey ? { reasonKey } : {}) };
+  return { mechanism: null, relay, ...(reasonKey ? { reasonKey } : {}) };
 }
 
 /** Undefined when the probe did not come to its end. */
 export function readFacts(
   platform: 'posix' | 'windows',
   text: string,
-  { forwards, now }: { forwards: Forwards; now: number },
+  { forwards, now, bridged }: { forwards: Forwards; now: number; bridged: Bridged },
 ): HostCapabilities | undefined {
   const lines = readLines(text);
   if (lines.one('done') !== '1') return undefined;
@@ -117,6 +127,7 @@ export function readFacts(
 
   const tools = new Set(lines.all('tool'));
   const os = label(lines.one('os')) ?? 'unknown';
+  const arch = label(lines.one('arch')) ?? 'unknown';
   const windows = platform === 'windows';
   const memory =
     count(lines.one('memBytes'), Number.MAX_SAFE_INTEGER) ??
@@ -124,7 +135,7 @@ export function readFacts(
   return HostCapabilitiesSchema.parse({
     platform,
     os,
-    arch: label(lines.one('arch')) ?? 'unknown',
+    arch,
     shell: (lines.one('shell') ?? '').slice(0, 4_096),
     ...folders(lines),
     ...optional('glibc', lines.one('glibc') && version(lines.one('glibc'))),
@@ -135,7 +146,7 @@ export function readFacts(
     rg: tools.has('rg'),
     docker: tools.has('docker'),
     watch: tools.has('inotifywait') || tools.has('fswatch') ? 'native' : 'polling',
-    sandbox: sandboxOf(lines, os, forwards),
+    sandbox: sandboxOf(lines, { os, arch, bridged }, forwards),
     forwards,
     display: { kind: lines.one('display') === 'x11' ? 'x11' : null, permissions: null },
     agentClis: agents(lines, windows ? win32.isAbsolute : posix.isAbsolute),

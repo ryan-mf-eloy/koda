@@ -152,6 +152,8 @@ export function createHostRegistry(deps: RegistryDeps) {
       );
       return { online: up.length, total: all.length };
     },
+    /** What a command found out about the sandbox of its host. */
+    sandboxFound: probes.sandbox,
     stop(): void {
       probes.stop();
       leaving.stop();

@@ -238,6 +238,8 @@ cat ${home}/other/secret; ls -A ${home}; ls -A /`;
       mkdirSync(join(work, 'a\nb/.git'), { recursive: true });
       expect(run('echo ran')).toMatchObject({ code: 125, out: '' });
       expect(existsSync(join(box, 'refused'))).toBe(true);
+      // The next command somewhere else is not affected.
+      expect(existsSync(join(box, 'failed'))).toBe(false);
     });
   });
 
@@ -257,6 +259,7 @@ cat ${home}/other/secret; ls -A ${home}; ls -A /`;
     const done = spawnSync(program, [name ?? '', own, ...rest], { encoding: 'utf8' });
     expect([done.status, done.stdout]).toEqual([125, '']);
     expect(existsSync(join(box, 'refused'))).toBe(true);
+    expect(existsSync(join(box, 'failed'))).toBe(true);
   });
 
   it('refuses a folder that is not there', () => {

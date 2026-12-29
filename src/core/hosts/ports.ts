@@ -174,8 +174,11 @@ export interface HostBoxes {
   relay(): Promise<boolean>;
   /** Leads the door of one command to a port of this computer, until it is closed. */
   door(id: string, port: number): Promise<{ close(): Promise<void> }>;
-  /** `refused`: no sandbox could be made, and the command never ran. `blocked`: it had no network. */
-  said(id: string): Promise<{ refused: boolean; blocked: boolean }>;
+  /**
+   * `refused`: the command never ran, because it could not be confined. `failed`: that is so for
+   * every command there. `blocked`: it had no network and wanted one.
+   */
+  said(id: string): Promise<{ refused: boolean; failed: boolean; blocked: boolean }>;
   /** What it wrote or moved, each file once. `guardrail.scope_race` when the host cannot say all. */
   changed(id: string, signal?: AbortSignal): Promise<{ path: string; sha256: string }[]>;
 }

@@ -1,9 +1,15 @@
 import { posix } from 'node:path';
 import * as z from 'zod';
-import { HostTargetSchema, type HostTarget } from '@koda/contracts/host-builds';
 import { KodaError, type Clock, type IdGenerator } from '../../kernel';
 import { createHostBoxes } from '../agentless/boxes';
-import { HostPathSchema, NamespaceSchema, q, type HelperName, type InstallHost } from '../install';
+import {
+  HostPathSchema,
+  hostTargetOf,
+  NamespaceSchema,
+  q,
+  type HelperName,
+  type InstallHost,
+} from '../install';
 import type { HostDriver, HostJob, HostLink } from '../ports';
 import { POSIX_COMMAND, runScript } from '../script';
 import { createHostFiles } from './files';
@@ -37,18 +43,6 @@ const OPEN_MS = 60_000;
 const IDENTITY_TRIES = 100;
 
 const ProcessIdSchema = z.string().regex(/^prc_[0-9A-Za-z]{26}$/);
-
-const ARCH: Readonly<Record<string, string>> = {
-  x86_64: 'x64',
-  amd64: 'x64',
-  aarch64: 'arm64',
-  arm64: 'arm64',
-};
-function targetOf(os: string, arch: string, glibc: boolean): HostTarget | null {
-  const name = os === 'Darwin' ? 'darwin' : os === 'Linux' ? (glibc ? 'linux' : 'linux-musl') : os;
-  const target = HostTargetSchema.safeParse(`${name}-${ARCH[arch] ?? arch}`);
-  return target.success ? target.data : null;
-}
 
 /** Does the first work on a connection, and gives the driver for the rest of it. */
 export async function openPosixDriver(
@@ -103,7 +97,7 @@ export async function openPosixDriver(
   const own = `${at.data}/n/${namespace}`;
   const run = `${own}/run`;
   const place: jobs.PosixPlace = { os, path: path?.startsWith('/') ? path : null, run };
-  const target = targetOf(system, said('arch') ?? '', said('libc') !== '');
+  const target = hostTargetOf(system, said('arch') ?? '', said('libc') !== '');
 
   const files = createHostFiles(
     link,

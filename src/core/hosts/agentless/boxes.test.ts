@@ -215,7 +215,7 @@ describe.skipIf(!able)('a confined command on a host (L24b §5.7)', () => {
       way: 'none',
     });
     expect(await ended(name, command)).toMatchObject({ out: '', code: 125 });
-    expect(await driver.boxes.said(name)).toEqual({ refused: true, blocked: false });
+    expect(await driver.boxes.said(name)).toEqual({ refused: true, failed: false, blocked: false });
   });
 
   it('L09 AC 35: looks at the Git metadata also after a command that was killed', async () => {
