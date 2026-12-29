@@ -472,7 +472,8 @@
             "list_projects",
             "list_cycles",
             "list_comments",
-            "search_issues"
+            "search_issues",
+            "list_teams"
           ],
           "defaultEnabled": true,
           "riskClasses": ["read"]
@@ -536,6 +537,11 @@
         },
         {
           "match": "search_issues",
+          "classes": ["read"],
+          "taints": true
+        },
+        {
+          "match": "list_teams",
           "classes": ["read"],
           "taints": true
         },
@@ -614,10 +620,13 @@
           "description": "Issues, sprints and boards.",
           "access": "read",
           "tools": [
+            "getAccessibleAtlassianResources",
             "getJiraIssue",
             "searchJiraIssuesUsingJql",
-            "getJiraProjectIssueTypesMetadata",
-            "getTransitionsForJiraIssue"
+            "listJiraIssueComments",
+            "listJiraProjects",
+            "listJiraProjectIssueTypesMetadata",
+            "listJiraIssueTransitions"
           ],
           "defaultEnabled": true,
           "riskClasses": ["read"]
@@ -631,7 +640,7 @@
             "createJiraIssue",
             "editJiraIssue",
             "transitionJiraIssue",
-            "addCommentToJiraIssue"
+            "addOrEditJiraIssueComment"
           ],
           "defaultEnabled": false,
           "riskClasses": ["write"],
@@ -639,6 +648,11 @@
         }
       ],
       "toolPolicy": [
+        {
+          "match": "getAccessibleAtlassianResources",
+          "classes": ["read"],
+          "taints": true
+        },
         {
           "match": "getJiraIssue",
           "classes": ["read"],
@@ -650,12 +664,22 @@
           "taints": true
         },
         {
-          "match": "getJiraProjectIssueTypesMetadata",
+          "match": "listJiraIssueComments",
           "classes": ["read"],
           "taints": true
         },
         {
-          "match": "getTransitionsForJiraIssue",
+          "match": "listJiraProjects",
+          "classes": ["read"],
+          "taints": true
+        },
+        {
+          "match": "listJiraProjectIssueTypesMetadata",
+          "classes": ["read"],
+          "taints": true
+        },
+        {
+          "match": "listJiraIssueTransitions",
           "classes": ["read"],
           "taints": true
         },
@@ -675,10 +699,10 @@
           "taints": true
         },
         {
-          "match": "addCommentToJiraIssue",
+          "match": "addOrEditJiraIssueComment",
           "classes": ["write", "send"],
           "taints": true,
-          "recipientArgs": ["issueId"]
+          "recipientArgs": ["issueIdOrKey"]
         }
       ],
       "auth": [
@@ -692,14 +716,17 @@
       "mcp": {
         "url": "https://mcp.atlassian.com/v2/mcp?tools=all",
         "toolPrefix": [
+          "getAccessibleAtlassianResources",
           "getJiraIssue",
           "searchJiraIssuesUsingJql",
-          "getJiraProjectIssueTypesMetadata",
-          "getTransitionsForJiraIssue",
+          "listJiraIssueComments",
+          "listJiraProjects",
+          "listJiraProjectIssueTypesMetadata",
+          "listJiraIssueTransitions",
           "createJiraIssue",
           "editJiraIssue",
           "transitionJiraIssue",
-          "addCommentToJiraIssue"
+          "addOrEditJiraIssueComment"
         ]
       },
       "events": {
@@ -2619,8 +2646,14 @@
             "list_pull_requests",
             "list_pipelines",
             "get_diff",
+            "getAccessibleAtlassianResources",
             "getBitbucketRepository",
-            "listBitbucketRepositories"
+            "listBitbucketRepositories",
+            "listBitbucketWorkspaces",
+            "listBitbucketRepoPullRequests",
+            "getBitbucketRepoPullRequest",
+            "getBitbucketRepoPullRequestDiff",
+            "listBitbucketRepoPipelines"
           ],
           "defaultEnabled": true,
           "riskClasses": ["read"]
@@ -2636,7 +2669,8 @@
             "comment",
             "review_pull_request",
             "rerun_pipeline",
-            "createBitbucketPullRequest"
+            "createBitbucketRepoPullRequest",
+            "addBitbucketRepoPullRequestComment"
           ],
           "defaultEnabled": false,
           "riskClasses": ["write"],
@@ -2661,16 +2695,6 @@
         },
         {
           "match": "get_diff",
-          "classes": ["read"],
-          "taints": true
-        },
-        {
-          "match": "getBitbucketRepository",
-          "classes": ["read"],
-          "taints": true
-        },
-        {
-          "match": "listBitbucketRepositories",
           "classes": ["read"],
           "taints": true
         },
@@ -2701,9 +2725,55 @@
           "taints": true
         },
         {
-          "match": "createBitbucketPullRequest",
+          "match": "getAccessibleAtlassianResources",
+          "classes": ["read"],
+          "taints": true
+        },
+        {
+          "match": "getBitbucketRepository",
+          "classes": ["read"],
+          "taints": true
+        },
+        {
+          "match": "listBitbucketRepositories",
+          "classes": ["read"],
+          "taints": true
+        },
+        {
+          "match": "listBitbucketWorkspaces",
+          "classes": ["read"],
+          "taints": true
+        },
+        {
+          "match": "listBitbucketRepoPullRequests",
+          "classes": ["read"],
+          "taints": true
+        },
+        {
+          "match": "getBitbucketRepoPullRequest",
+          "classes": ["read"],
+          "taints": true
+        },
+        {
+          "match": "getBitbucketRepoPullRequestDiff",
+          "classes": ["read"],
+          "taints": true
+        },
+        {
+          "match": "listBitbucketRepoPipelines",
+          "classes": ["read"],
+          "taints": true
+        },
+        {
+          "match": "createBitbucketRepoPullRequest",
           "classes": ["write"],
           "taints": true
+        },
+        {
+          "match": "addBitbucketRepoPullRequestComment",
+          "classes": ["write", "send"],
+          "taints": true,
+          "recipientArgs": ["pullRequestId"]
         }
       ],
       "auth": [
@@ -2781,9 +2851,16 @@
       "mcp": {
         "url": "https://mcp.atlassian.com/v2/mcp?tools=all",
         "toolPrefix": [
+          "getAccessibleAtlassianResources",
           "getBitbucketRepository",
           "listBitbucketRepositories",
-          "createBitbucketPullRequest"
+          "listBitbucketWorkspaces",
+          "listBitbucketRepoPullRequests",
+          "getBitbucketRepoPullRequest",
+          "getBitbucketRepoPullRequestDiff",
+          "listBitbucketRepoPipelines",
+          "createBitbucketRepoPullRequest",
+          "addBitbucketRepoPullRequestComment"
         ]
       },
       "events": {
@@ -3132,10 +3209,12 @@
           "description": "Read what the app exposes to your account.",
           "access": "read",
           "tools": [
+            "getAccessibleAtlassianResources",
             "searchConfluence",
             "getConfluenceContent",
-            "getConfluencePage",
-            "getConfluenceSpaces"
+            "listConfluenceContent",
+            "listConfluenceSpaces",
+            "listConfluenceComments"
           ],
           "defaultEnabled": true,
           "riskClasses": ["read"]
@@ -3146,9 +3225,9 @@
           "description": "Create and update items on your behalf.",
           "access": "write",
           "tools": [
-            "createConfluencePage",
-            "updateConfluencePage",
-            "createConfluenceFooterComment"
+            "createConfluenceContent",
+            "updateConfluenceContent",
+            "createConfluenceComment"
           ],
           "defaultEnabled": false,
           "riskClasses": ["write"],
@@ -3156,6 +3235,11 @@
         }
       ],
       "toolPolicy": [
+        {
+          "match": "getAccessibleAtlassianResources",
+          "classes": ["read"],
+          "taints": true
+        },
         {
           "match": "searchConfluence",
           "classes": ["read"],
@@ -3167,30 +3251,35 @@
           "taints": true
         },
         {
-          "match": "getConfluencePage",
+          "match": "listConfluenceContent",
           "classes": ["read"],
           "taints": true
         },
         {
-          "match": "getConfluenceSpaces",
+          "match": "listConfluenceSpaces",
           "classes": ["read"],
           "taints": true
         },
         {
-          "match": "createConfluencePage",
+          "match": "listConfluenceComments",
+          "classes": ["read"],
+          "taints": true
+        },
+        {
+          "match": "createConfluenceContent",
           "classes": ["write"],
           "taints": true
         },
         {
-          "match": "updateConfluencePage",
+          "match": "updateConfluenceContent",
           "classes": ["write"],
           "taints": true
         },
         {
-          "match": "createConfluenceFooterComment",
+          "match": "createConfluenceComment",
           "classes": ["write", "send"],
           "taints": true,
-          "recipientArgs": ["issueId"]
+          "recipientArgs": ["contentId"]
         }
       ],
       "auth": [
@@ -3204,13 +3293,15 @@
       "mcp": {
         "url": "https://mcp.atlassian.com/v2/mcp?tools=all",
         "toolPrefix": [
+          "getAccessibleAtlassianResources",
           "searchConfluence",
           "getConfluenceContent",
-          "getConfluencePage",
-          "getConfluenceSpaces",
-          "createConfluencePage",
-          "updateConfluencePage",
-          "createConfluenceFooterComment"
+          "listConfluenceContent",
+          "listConfluenceSpaces",
+          "listConfluenceComments",
+          "createConfluenceContent",
+          "updateConfluenceContent",
+          "createConfluenceComment"
         ]
       }
     },

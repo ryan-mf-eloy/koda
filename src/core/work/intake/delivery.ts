@@ -25,7 +25,7 @@ const json = (status: number, body: object): HookResponse => ({
 const duplicate = () => json(200, { duplicate: true });
 
 export function createDeliveries(
-  deps: Pick<EventIntakeDeps, 'db' | 'clock' | 'secrets' | 'logger' | 'accounts' | 'receivers'> & {
+  deps: Pick<EventIntakeDeps, 'db' | 'clock' | 'secrets' | 'logger' | 'accounts' | 'chats'> & {
     interests: Interests;
     recorder: Recorder;
     states: States;
@@ -71,7 +71,7 @@ export function createDeliveries(
       }
       states.delivered(tx, current);
       const added = deps.recorder.commit(tx, staged);
-      const receiver = deps.receivers?.[row.source];
+      const receiver = deps.chats?.[row.source];
       if (receiver) {
         receiver.receive(tx, row.account_id, delivery.body);
         // Meta repeats a delivery after any other status.
@@ -96,7 +96,7 @@ export function createDeliveries(
     }
     let secret: string;
     try {
-      const receiver = deps.receivers?.[row.source];
+      const receiver = deps.chats?.[row.source];
       if (!receiver && row.secret_ref === null) return { status: 401 };
       secret = receiver
         ? await receiver.secret(row.account_id, deps.signal())

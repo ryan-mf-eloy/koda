@@ -22,7 +22,7 @@ const notFound = () => new KodaError('automation.subscription_not_found');
 export function createSubscriptions(
   deps: Pick<
     EventIntakeDeps,
-    'db' | 'clock' | 'ids' | 'feed' | 'secrets' | 'accounts' | 'listener' | 'token' | 'receivers'
+    'db' | 'clock' | 'ids' | 'feed' | 'secrets' | 'accounts' | 'listener' | 'token' | 'chats'
   > & {
     interests: Interests;
     states: States;
@@ -73,7 +73,7 @@ export function createSubscriptions(
     const shown = stored.registration === 'manual' && webhook.secret === 'koda';
     return {
       ...view(id),
-      events: [...hooks.eventsFor(resourceOf(stored))],
+      events: hooks.eventsOf(stored),
       ...(shown && secretId !== undefined
         ? { secretId: secretId as NonNullable<RegisteredSubscription['secretId']> }
         : {}),
@@ -90,7 +90,7 @@ export function createSubscriptions(
       throw new KodaError('integrations.not_connected');
     const needs = definition?.needs?.(resource.accountId);
     if (needs === 'api-credential') throw new KodaError('integrations.api_credential_required');
-    const reader = definition?.adapter ?? deps.receivers?.[resource.source];
+    const reader = definition?.adapter ?? deps.chats?.[resource.source];
     if (!reader || !webhook?.recorded || (registration === 'koda' && !webhook.koda))
       throw new KodaError('automation.unknown_event', {
         params: { source: resource.source, event: 'webhook' },
@@ -110,6 +110,55 @@ export function createSubscriptions(
     });
   }
 
+  /** Registers the resource, which was checked before, and leaves nothing behind when it fails. */
+  async function open(
+    { source, accountId, resource }: EventResource,
+    receiver: string,
+    registration: 'koda' | 'manual',
+    principal: Principal,
+  ): Promise<string> {
+    const webhook = deps.interests.sourceOf(source)?.webhook;
+    if (!webhook) throw new KodaError('core.internal');
+    const id = deps.ids.next('evs');
+    const secretRef =
+      webhook.secret === 'koda' || registration === 'koda'
+        ? await deps.secrets.create(id, principal)
+        : null;
+    // The row is first: a vendor may post to the address before it has answered.
+    db.write((tx) =>
+      tx.conn
+        .prepare(
+          `insert into event_subscriptions
+               (id, source, account_id, resource, receiver, token, secret_ref, scheme, registration,
+                reachability, created_at)
+             values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          id,
+          source,
+          accountId,
+          resource,
+          receiver,
+          deps.token(),
+          secretRef,
+          webhook.scheme,
+          registration,
+          receiver === 'desktop' ? 'tunnel' : 'host',
+          clock.now(),
+        ),
+    );
+    try {
+      if (registration === 'koda') await hooks.register(row(id), principal);
+      else hooks.pasted(row(id));
+    } catch (error) {
+      const stored = states.byId(id);
+      if (stored) await discard(stored, principal);
+      throw asKodaError(error);
+    }
+    deps.changed();
+    return id;
+  }
+
   const service: Required<Service> = {
     list: ({ accountId }) =>
       states
@@ -123,41 +172,7 @@ export function createSubscriptions(
       if (before && before.registration === registration)
         return done(registered(before.id, webhook));
       if (before) await discard(before, principal);
-      const id = deps.ids.next('evs');
-      const secretRef =
-        webhook.secret === 'koda' || registration === 'koda'
-          ? await deps.secrets.create(id, principal)
-          : null;
-      // The row is first: a vendor may post to the address before it has answered.
-      db.write((tx) =>
-        tx.conn
-          .prepare(
-            `insert into event_subscriptions
-               (id, source, account_id, resource, token, secret_ref, scheme, registration,
-                reachability, created_at)
-             values (?, ?, ?, ?, ?, ?, ?, ?, 'tunnel', ?)`,
-          )
-          .run(
-            id,
-            source,
-            accountId,
-            resource,
-            deps.token(),
-            secretRef,
-            webhook.scheme,
-            registration,
-            clock.now(),
-          ),
-      );
-      try {
-        if (registration === 'koda') await hooks.register(row(id), principal);
-        else hooks.pasted(row(id));
-      } catch (error) {
-        const stored = states.byId(id);
-        if (stored) await discard(stored, principal);
-        throw asKodaError(error);
-      }
-      deps.changed();
+      const id = await open(watched, 'desktop', registration, principal);
       return done(registered(id, webhook));
     },
     setSecret({ id, secretFormId }, { principal }) {
@@ -189,7 +204,7 @@ export function createSubscriptions(
     },
   };
 
-  return { service, discard };
+  return { service, open, discard };
 }
 
 export type Subscriptions = ReturnType<typeof createSubscriptions>;

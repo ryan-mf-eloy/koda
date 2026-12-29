@@ -20,7 +20,7 @@ async function setup() {
   onTestFinished(() => x.close());
   const receive = vi.fn();
   const secret = vi.fn(() => Promise.resolve(KEY));
-  x.receivers['whatsapp'] = { secret, receive };
+  x.chats['whatsapp'] = { secret, receive };
   await x.down();
   await x.up();
   const accountId = x.addAccount('whatsapp');

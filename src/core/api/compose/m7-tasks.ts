@@ -55,6 +55,8 @@ export interface Tasks {
   /** The run behind a tool call, for every tool that starts work (L09 §5.6.3). */
   facts(runId: string): RunFacts | undefined;
   maxChainDepth(): number;
+  /** Tasks that this run created with a tool. */
+  created(runId: string): number;
   /** The durable consumers of tasks and what follows them (L18 §2.5). */
   events: WorkEvents;
   /** Catches up with the stored events; every consumer has to be registered by then. */
@@ -95,6 +97,7 @@ export function buildTasks(
           and status in ('done', 'unknown')`,
     )
     .pluck();
+  const tasksCreated = (runId: string) => created.get(runId) as number;
   const toAgent = ({ id, name, state }: AgentRow): BoardAgent => ({
     id,
     name,
@@ -156,7 +159,7 @@ export function buildTasks(
     events: k.events,
     domainBus: k.domainBus,
     agents: { get: agentOf, all: () => (everyone.all() as AgentRow[]).map(toAgent), leadId },
-    runs: { facts, tasksCreated: (runId) => created.get(runId) as number },
+    runs: { facts, tasksCreated },
     repoExists: (id) => repo.get(id) !== undefined,
     maxChainDepth: () => limit(DEPTH),
     links: {
@@ -232,6 +235,7 @@ export function buildTasks(
   });
   const { tasks, workflow } = board.services;
   return {
+    created: tasksCreated,
     board,
     runs,
     development,

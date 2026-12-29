@@ -37,6 +37,9 @@ export function scan(ctx: AutomationsCtx, tx: WriteTx, automationId: string): vo
   const automation = readAutomation(tx.conn, automationId);
   if (!automation || automation.enabled === 0 || automation.cron === null || automation.tz === null)
     return;
+  // Without a next time the timer has nothing to wait for until the automation comes back.
+  if (ctx.elsewhere?.fires(automationId))
+    return patchAutomation(tx.conn, automationId, { next_run_at: null });
   const now = ctx.clock.now();
   const last = automation.last_scheduled_at ?? now;
   const listed = occurrencesUntil(automation.cron, automation.tz, {

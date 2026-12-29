@@ -27,7 +27,14 @@ export interface AutomationsCtx extends AutomationsDeps {
       | ({ kind: 'skipped'; reason: SkipReason } & UnallowedRuntime),
   ): void;
   /** Turns it off for `reason`. The schedule restarts from the moment it is turned on again. */
-  pause(tx: WriteTx, automation: AutomationRow, reason: PausedReason, principal?: Principal): void;
+  pause(
+    tx: WriteTx,
+    automation: AutomationRow,
+    reason: PausedReason,
+    principal?: Principal,
+    /** Where it stopped. */
+    on?: EventPayload<'automation.paused'>['pausedOn'],
+  ): void;
   /** After a commit that queued a run: dispatches what may start now. */
   dispatch(automationId: string): void;
   /** After a commit that changed a schedule. */
@@ -52,8 +59,11 @@ export function createContext(deps: AutomationsDeps, hooks: Hooks): AutomationsC
       id === null ? undefined : { entityKind: 'automation', entityId: id },
     );
   };
-  const touch: AutomationsCtx['touch'] = (tx, automationId, op = 'upsert') =>
-    void deps.feed.append(tx, [{ topic: 'automations', entityId: automationId, op }]);
+  const touch: AutomationsCtx['touch'] = (tx, automationId, op = 'upsert') => {
+    // Before a delete it was told already, while the row was there.
+    if (op === 'upsert') deps.elsewhere?.changed(tx, automationId, op);
+    deps.feed.append(tx, [{ topic: 'automations', entityId: automationId, op }]);
+  };
 
   return {
     ...deps,
@@ -84,20 +94,20 @@ export function createContext(deps: AutomationsDeps, hooks: Hooks): AutomationsC
           });
       }
     },
-    pause(tx, automation, reason, principal = 'system') {
+    pause(tx, automation, reason, principal = 'system', on = 'desktop') {
       const current = readAutomation(tx.conn, automation.id);
       if (!current || (current.enabled === 0 && current.paused_reason === reason)) return;
       patchAutomation(tx.conn, automation.id, {
         enabled: 0,
         paused_reason: reason,
-        paused_on: 'desktop',
+        paused_on: on,
         next_run_at: null,
         updated_at: deps.clock.now(),
       });
       emit(tx, 'automation.paused', principal, {
         ...baseOf(automation),
         reason,
-        pausedOn: 'desktop',
+        pausedOn: on,
       });
       touch(tx, automation.id);
       tx.afterCommit(hooks.reschedule);

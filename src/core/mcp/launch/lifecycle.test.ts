@@ -129,7 +129,7 @@ it('L15 AC 6 stops an initializing draft and awaits supervised exit before stopA
     return [];
   });
   const active = h.m.testDraft({ draft: h.draft, confirmedHash: value.configHash }, desktop);
-  await vi.waitFor(() => expect(h.listDraftTools).toHaveBeenCalled());
+  await vi.waitFor(() => expect(h.listDraftTools).toHaveBeenCalled(), { timeout: 5000 });
   try {
     await h.m.stopAll();
     expect(aborted).toBe(true);

@@ -142,7 +142,7 @@ export function buildBridges(k: Kernel, parts: BridgeParts) {
   };
   return {
     service: bridges.service,
-    receivers: { whatsapp: receiver },
+    chats: { whatsapp: receiver },
     accountRemoving: bridges.remove,
     idle: bridges.idle,
     start(): void {

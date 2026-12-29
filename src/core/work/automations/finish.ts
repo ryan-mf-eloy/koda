@@ -39,7 +39,11 @@ export function summaryOf(text: string): string {
 }
 
 /** Where the result is posted; null when it goes to the inbox or nowhere. */
-function placeOf(ctx: AutomationsCtx, tx: WriteTx, automation: AutomationRow): string | null {
+export function placeOf(
+  ctx: AutomationsCtx,
+  tx: WriteTx,
+  automation: AutomationRow,
+): string | null {
   // A routine reports to its agent's own chat (§1.1).
   if (automation.owner_kind === 'agent')
     return automation.agent_id === null ? null : ctx.engine.dm(tx, automation.agent_id);

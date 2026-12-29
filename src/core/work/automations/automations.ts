@@ -11,6 +11,7 @@ import { createContext } from './context';
 import { createDefinitions } from './definitions';
 import { createDispatcher } from './dispatch';
 import { createExternal } from './external';
+import { createHandOver } from './hand-over';
 import { createHooks } from './hooks';
 import { createHookSecrets } from './hook-secrets';
 import { createLifecycle } from './lifecycle';
@@ -75,7 +76,8 @@ export function createAutomations(
       },
       setEnabled({ id, enabled }, { principal }) {
         definitions.setEnabled(id, enabled, principal);
-        return done({ ...queries.automation(id), controlOwed: false });
+        const automation = queries.automation(id);
+        return done({ ...automation, controlOwed: automation.hostInstall?.controlOwed ?? false });
       },
       async duplicate({ id, name }, { principal }) {
         return row(await definitions.duplicate(id, name, principal));
@@ -136,6 +138,8 @@ export function createAutomations(
     external: createExternal(ctx),
     /** What the routine tools of an agent write (§5.15). */
     agentRoutines: createAgentRoutines(ctx, definitions),
+    /** For a place that fires automations instead of this computer (§5.13). */
+    handOver: createHandOver(ctx),
     /** What `automations.setEnabled` is allowed by (`accessFor`, §3.2). */
     accessRow(id: string) {
       const stored = readAutomation(ctx.db.conn, id);

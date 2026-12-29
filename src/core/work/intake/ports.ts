@@ -272,8 +272,8 @@ export interface EventIntakeDeps {
   meta: KernelMeta;
   settings: IntakeSettings;
   sources: readonly SourceDefinition[];
-  /** By source. */
-  receivers?: Readonly<Record<string, DeliveryReceiver>>;
+  /** By source: who takes deliveries that are messages of a chat and no events. */
+  chats?: Readonly<Record<string, DeliveryReceiver>>;
   accounts: {
     get(id: string): AccountFacts | undefined;
     list(): readonly AccountFacts[];
@@ -294,4 +294,17 @@ export interface EventIntakeDeps {
   listener: ListenerRoutes;
   /** 32 random bytes in base64url. */
   token(): string;
+  /** Other computers that events are delivered to. Absent: only this one. */
+  receivers?: EventReceivers | undefined;
+}
+
+export type ReceiverResource = EventResource & {
+  /** `event_subscriptions.receiver`; `desktop` is this computer. */
+  receiver: string;
+  events: string[];
+};
+export interface EventReceivers {
+  /** The public address of its listener; null while there is none. */
+  base(receiver: string): string | null;
+  wanted(): ReceiverResource[];
 }

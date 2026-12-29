@@ -21,7 +21,7 @@ const RATE = 60;
 const BODY_LIMIT = 256 * 1024;
 const DAY = 24 * 3_600_000;
 /** Without a signed time only the id can tell a repeat, so it is kept for longer. */
-const KEPT = { koda: 7 * DAY, standard: 7 * DAY, github: 90 * DAY } as const;
+export const DELIVERIES_KEPT = { koda: 7 * DAY, standard: 7 * DAY, github: 90 * DAY } as const;
 const RETRY_AFTER = { 'retry-after': '60' };
 
 interface Verdict {
@@ -37,10 +37,15 @@ const duplicate = () => json(200, { duplicate: true });
 
 export function createHooks(ctx: AutomationsCtx, intake: Intake) {
   const { conn } = ctx.db;
-  const byToken = conn.prepare<[string], AutomationRow>(
+  const stored = conn.prepare<[string], AutomationRow>(
     `select * from automations
       where webhook_token = ? and trigger_kind = 'webhook' and enabled = 1`,
   );
+  const listens = ({ id, enabled }: AutomationRow) => enabled === 1 && !ctx.elsewhere?.fires(id);
+  const byToken = (token: string) => {
+    const row = stored.get(token);
+    return row && listens(row) ? row : undefined;
+  };
   /** Samples Koda sends to itself, by delivery id. Nothing outside can guess one. */
   const samples = new Map<string, Verdict>();
 
@@ -73,8 +78,14 @@ export function createHooks(ctx: AutomationsCtx, intake: Intake) {
              (automation_id, delivery_id, received_at, outcome, status_code, size, expires_at)
            values (?, ?, ?, ?, 202, ?, ?) on conflict do nothing`,
         )
-        .run(automation.id, deliveryId, now, outcome, size, now + KEPT[automation.webhook_scheme])
-        .changes > 0
+        .run(
+          automation.id,
+          deliveryId,
+          now,
+          outcome,
+          size,
+          now + DELIVERIES_KEPT[automation.webhook_scheme],
+        ).changes > 0
     );
   }
 
@@ -122,7 +133,7 @@ export function createHooks(ctx: AutomationsCtx, intake: Intake) {
     let response: HookResponse = { status: 404 };
     await ctx.payloads.put(runId, JSON.stringify(payload), (tx, payloadBlob) => {
       const current = readAutomation(tx.conn, automation.id);
-      if (!current || current.enabled === 0) return ctx.payloads.drop(tx, payloadBlob, runId);
+      if (!current || !listens(current)) return ctx.payloads.drop(tx, payloadBlob, runId);
       if (seen(automation.id, deliveryId)) {
         ctx.payloads.drop(tx, payloadBlob, runId);
         response = duplicate();
@@ -165,7 +176,7 @@ export function createHooks(ctx: AutomationsCtx, intake: Intake) {
       if (sample) sample.step = step;
       return { status: response.status, headers: response.headers ?? {} };
     };
-    const known = byToken.get(token);
+    const known = byToken(token);
     if (!known) return refuse(1, { status: 404 });
     const read = await intake.body(request, { token, perMinute: RATE, bodyLimit: BODY_LIMIT });
     if ('status' in read) {
@@ -173,7 +184,7 @@ export function createHooks(ctx: AutomationsCtx, intake: Intake) {
       return refuse(read.step, read);
     }
     // It can be deleted, turned off or edited while the body arrives.
-    const automation = byToken.get(token);
+    const automation = byToken(token);
     if (!automation) return refuse(1, { status: 404 });
     const secret = secretOf(automation);
     if (typeof secret !== 'string') return refuse(5, secret);
