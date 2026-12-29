@@ -41,7 +41,7 @@ function failure(error: unknown, signal: AbortSignal, timedOut: boolean) {
     error instanceof SdkError &&
     error.code === SdkErrorCode.EraNegotiationFailed &&
     error.cause instanceof KodaError &&
-    (error.cause.code === 'net.timeout' || error.cause.code === 'net.unreachable')
+    ['net.timeout', 'net.unreachable', 'mcp.auth_required'].includes(error.cause.code)
   )
     return new KodaError(error.cause.code);
   return new KodaError(isKodaError(error) ? error.code : 'mcp.not_running');
