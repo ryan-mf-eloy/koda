@@ -194,7 +194,11 @@ export async function startFakeSsh(options: FakeSshOptions): Promise<FakeSsh> {
       ident: options.ident ?? 'OpenSSH_9.6',
       ...(options.banner === undefined ? {} : { banner: options.banner }),
     },
-    serve,
+    (client) => {
+      // The types of the library leave this out.
+      (client as Connection & { setNoDelay(on: boolean): void }).setNoDelay(true);
+      serve(client);
+    },
   );
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const link = await startLink({

@@ -199,6 +199,14 @@ describe('one SSH connection', () => {
     expect(what(await dial(server, {}, { check }))[0]).toBe('lost');
   });
 
+  it('sends small messages at once: a wait for more costs 40 ms for each', async () => {
+    const server = await serve({ users: { me: { password: 'right' } } });
+    const transport = connect(server.port, server.host);
+    const now = vi.spyOn(transport, 'setNoDelay');
+    await dial(server, { password: 'right' }, { transport });
+    expect(now).toHaveBeenCalledWith(true);
+  });
+
   it('says when the connection is over', async () => {
     const server = await serve({ users: { me: { password: 'pw' } } });
     const outcome = await dial(server, { password: 'pw' });

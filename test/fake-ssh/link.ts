@@ -1,4 +1,4 @@
-import { connect, createServer, type AddressInfo, type Socket } from 'node:net';
+import { connect, createServer, Socket, type AddressInfo } from 'node:net';
 import type { Duplex } from 'node:stream';
 
 /**
@@ -60,6 +60,8 @@ export async function startLink(to: LinkTarget | (() => Duplex)): Promise<Link> 
     total += 1;
     const far = typeof to === 'function' ? to() : connect(to);
     const pair = [socket, far] as const;
+    // As OpenSSH does on its own side.
+    for (const side of pair) if (side instanceof Socket) side.setNoDelay(true);
     pairs.add(pair);
     carry(socket, far);
     carry(far, socket);

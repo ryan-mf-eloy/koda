@@ -189,5 +189,7 @@ export function openConnection(request: ConnectRequest, clock: Clock): Promise<S
         else fail(unreachable('login before the key'));
       },
     });
+    // Small messages go back and forth. Waiting to fill a packet costs 40 ms for each of them.
+    client.setNoDelay(true);
   });
 }
