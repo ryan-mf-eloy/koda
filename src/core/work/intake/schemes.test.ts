@@ -50,6 +50,16 @@ const VECTORS: Vector[] = [
     id: 'd2',
   },
   {
+    scheme: 'whatsapp',
+    origin: 'synthetic',
+    body: '{}',
+    headers: {
+      'x-hub-signature-256':
+        'sha256=22f8eea909400af98adf3681a9f31923ef6b7fcba4abb553d92823a3e9d5c25e',
+    },
+    id: '44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a',
+  },
+  {
     scheme: 'sentry',
     origin: 'synthetic',
     body: '{"source":"sentry"}',

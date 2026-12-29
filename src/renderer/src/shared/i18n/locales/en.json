@@ -290,7 +290,8 @@
       "task_source_paused": "Task sync paused. Turn it on again to import and send changes.",
       "subscription_removed": "Webhook of a connected app removed. It belonged to the other computer.",
       "work_cancelled": "Pending work from the previous database was cancelled.",
-      "covered_reset": "A permission from the archive was reset to its default."
+      "covered_reset": "A permission from the archive was reset to its default.",
+      "bridge_pair_again": "Pair the people of this chat connection again"
     },
     "integrity_failed": "Koda found a problem in its database. Restore a backup to fix it.",
     "wipe": {
@@ -442,7 +443,8 @@
       "apply": "Apply now",
       "discard": "Discard",
       "run_now": "Run it now"
-    }
+    },
+    "bridge_reply_held": "A WhatsApp reply of {{agent}} is waiting. Choose a template to answer after 24 hours."
   },
   "notify": {
     "many": "More updates in your inbox: {{count}}",
@@ -610,8 +612,8 @@
     "loop_detected": "This run stopped because it kept repeating the same step."
   },
   "mcp": {
-    "review_tools": "Review tool changes from {{name}}",
-    "tool_limit": "Only the first 200 tools by name are available.",
+    "review_tools": "Review tool changes for {{name}}",
+    "tool_limit": "Only the first 200 tools in alphabetical order are available.",
     "app_available_off": "An interactive app is available. Turn on MCP Apps to use it.",
     "consent": {
       "runs_shell": "This server runs a shell. Its commands may load code that changes after approval.",
@@ -630,9 +632,7 @@
     },
     "app_unavailable": "This interactive app is unavailable.",
     "app_confirm_link": "Open this app’s link in your browser?",
-    "import_parse_failed": "Koda could not read this server configuration. Check the source file.",
-    "tool_limit": "Only the first 200 tools in alphabetical order are available.",
-    "review_tools": "Review tool changes for {{name}}"
+    "import_parse_failed": "Koda could not read this server configuration. Check the source file."
   },
   "integrations": {
     "revoke_manually": "Revoke or rotate the credential in the provider’s settings.",
@@ -669,5 +669,17 @@
       "review_submitted": "Submitted a review with {{title}}",
       "job_rerun": "Reran a job with {{title}}"
     }
+  },
+  "bridge": {
+    "slow_down": "You are sending messages too fast. Wait some time, then send your message again.",
+    "paused_notice": "All agents are stopped now. Nobody will answer this message. Send it again later.",
+    "voice_not_transcribed": "{{name}} was not transcribed. The agent received only the audio file.",
+    "file_too_large": "{{name}} is too large, so the agent did not receive it.",
+    "file_no_space": "There is no space left for {{name}}, so the agent did not receive it.",
+    "file_unavailable": "{{name}} could not be downloaded, so the agent did not receive it.",
+    "paired": "You can now talk to {{agent}} here.",
+    "send_refused": "The chat did not accept the reply of {{agent}}.",
+    "message_lost": "A chat message did not reach {{agent}}. Ask the person to send it again.",
+    "send_uncertain": "Check whether the reply of {{agent}} reached the chat. Koda did not send it again."
   }
 }

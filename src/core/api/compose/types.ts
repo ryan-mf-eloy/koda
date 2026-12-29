@@ -36,6 +36,7 @@ import type {
   ProxyConfig,
   TestModelFactory,
   OAuthTransport,
+  SocketTransport,
   OAuthListener,
 } from '../../provider-net';
 import type { SecretRedactor } from '../../secrets';
@@ -152,6 +153,7 @@ export interface CoreOverrides {
   /** In-process connection fixtures only. Never read from RPC, flags or the environment. */
   connections?: {
     transport?: OAuthTransport;
+    sockets?: SocketTransport;
     listen?: OAuthListener;
     openExternal?: McpAuthorizationDeps['openExternal'];
     testCimdUrl?: string;

@@ -19,6 +19,12 @@ export function buildExternalDelivery(
   };
   return {
     deliver: (input: ExternalDelivery, tx?: WriteTx) => runs.external.deliver(input, authority, tx),
+    open: (input: ExternalDelivery, tx?: WriteTx) => runs.external.open(input, authority, tx),
+    /** Archives the conversations and stops what still runs or waits in them. */
+    close(tx: WriteTx, match: Parameters<EngineRuns['external']['close']>[1]): void {
+      for (const id of runs.external.close(tx, match))
+        for (const run of runs.store.nonTerminal(id)) runs.stopIn(tx, run.id, 'system');
+    },
     disconnect: runs.external.disconnect,
   };
 }

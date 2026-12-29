@@ -23,6 +23,12 @@ export interface NativeDeps {
   catalogue: Pick<IntegrationCataloguePort, 'get'>;
   cliToken?: (binary: 'gh' | 'glab', host: string, signal: AbortSignal) => Promise<string>;
 }
+export interface ChatFacts {
+  list(): { to: string; name: string; lastMessageAt: string; windowOpen: boolean }[];
+  /** The WhatsApp Business account, from a signed delivery. Null before the first one. */
+  businessId(): string | null;
+  windowOpen(to: string): boolean;
+}
 export interface NativeContext {
   claim?(name: string, args: unknown): void;
   guard?(): void;
@@ -34,6 +40,13 @@ export interface NativeContext {
     mime: string;
     signal: AbortSignal;
   }) => Promise<string>;
+  /** A file of the agent, by its path or artifact id, for a tool that sends it. */
+  readAttachment?: (
+    file: string,
+    signal: AbortSignal,
+  ) => Promise<{ bytes: Uint8Array; name: string; mime: string }>;
+  /** What the chat bridge knows of a WhatsApp account. The vendor lists no conversations. */
+  chats?: ChatFacts;
   environmentValue?: (input: {
     origin: string;
     accountId: string;

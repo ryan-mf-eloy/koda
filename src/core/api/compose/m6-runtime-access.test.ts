@@ -68,6 +68,20 @@ it('R4190: a session that is about to open is judged by its conversation, once',
   db.conn.prepare("update agents set state='archived' where id=?").run(request.agentId);
   expect(() => access.authorize(opening)).toThrow(blocked);
 });
+it('R4307: a thread that is about to open is judged by its agent, once', async () => {
+  const { access, request, db, ids } = await setup();
+  const opening = {
+    ...request,
+    sessionId: ids.next('ses'),
+    conversationId: ids.next('cnv'),
+    opensSession: true,
+  };
+  expect(() => access.authorize(opening)).toThrow(blocked);
+  const target = access.authorize({ ...opening, opensThread: true });
+  expect(access.current({ ...opening, opensThread: true }, target)).toBe(false);
+  db.conn.prepare("update agents set state='archived' where id=?").run(request.agentId);
+  expect(() => access.authorize({ ...opening, opensThread: true })).toThrow(blocked);
+});
 it('L05 AC 14: the selected account, disclosure and launch agree after a pin change', async () => {
   const { access, request, primary, second, pin, net } = await setup();
   const setupCalls = net.calls.slice();

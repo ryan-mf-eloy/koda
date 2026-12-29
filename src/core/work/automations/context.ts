@@ -3,7 +3,7 @@ import type { PausedReason } from '@koda/contracts/entities/automations';
 import type { SkipReason } from '@koda/contracts/entities/automation-runs';
 import type { Principal } from '@koda/contracts/principal';
 import { publishEvent, type WriteTx } from '../../db';
-import type { AutomationsDeps } from './ports';
+import type { AutomationsDeps, UnallowedRuntime } from './ports';
 import { patchAutomation, readAutomation, type AutomationRow, type RunRow } from './rows';
 
 /** The dependencies plus the few writes every part of the module shares. */
@@ -24,7 +24,7 @@ export interface AutomationsCtx extends AutomationsDeps {
       | { kind: 'started' }
       | { kind: 'finished'; status: 'success' | 'skipped' }
       | { kind: 'failed'; code: EventPayload<'automation.run_failed'>['code'] }
-      | { kind: 'skipped'; reason: SkipReason },
+      | ({ kind: 'skipped'; reason: SkipReason } & UnallowedRuntime),
   ): void;
   /** Turns it off for `reason`. The schedule restarts from the moment it is turned on again. */
   pause(
@@ -89,6 +89,8 @@ export function createContext(deps: AutomationsDeps, hooks: Hooks): AutomationsC
           return emit(tx, 'automation.run_skipped', 'system', {
             ...payload,
             reason: outcome.reason,
+            ...(outcome.runtime ? { runtime: outcome.runtime } : {}),
+            ...(outcome.target ? { target: outcome.target } : {}),
           });
       }
     },

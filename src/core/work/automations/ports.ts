@@ -2,6 +2,7 @@ import type { PermissionMode } from '@koda/contracts/entities/common';
 import type { Automation, AutomationWebhook } from '@koda/contracts/entities/automations';
 import type { InstructionSource, RunTrigger } from '@koda/contracts/entities/session';
 import type { KodaErrorCode } from '@koda/contracts/errors';
+import type { EventPayload } from '@koda/contracts/events';
 import type { Principal } from '@koda/contracts/principal';
 import type { ChangeFeed, Db, EventPublisher, WriteTx } from '../../db';
 import type { Clock, IdGenerator, Logger } from '../../kernel';
@@ -34,9 +35,12 @@ export interface RunRequest {
   threadId: string | null;
 }
 
+/** Set when nobody allowed the runtime of the agent to work for outsiders (L10 §5.5.1). */
+export type UnallowedRuntime = Pick<EventPayload<'automation.run_skipped'>, 'runtime' | 'target'>;
+
 export type RunStarted =
   | { status: 'started'; runId: string; sessionId: string; conversationId: string }
-  | { status: 'skipped'; reason: 'audience' | 'kill-switch' }
+  | ({ status: 'skipped'; reason: 'audience' | 'kill-switch' } & UnallowedRuntime)
   | { status: 'refused'; code: KodaErrorCode; params?: Record<string, string | number> };
 
 export interface RunFacts {

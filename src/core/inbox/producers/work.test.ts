@@ -337,7 +337,7 @@ describe('external runtimes', () => {
       ...extra,
     });
 
-  it('L25 AC 38: three refused events of one agent on one runtime and target are one item', () => {
+  it('L05 AC 39, L25 AC 38: three refused events of one agent on one runtime and target are one item', () => {
     const at = { agentId: AGENT, runtime: 'codex', target: 'local' };
     dropped(at);
     dropped(at);
@@ -362,6 +362,9 @@ describe('external runtimes', () => {
       },
     ]);
     expect(actionsOf(items()[0])).toEqual(['review', 'open']);
+    // Another runtime of the same agent is another item.
+    dropped({ ...at, runtime: 'acp' });
+    expect(items()).toHaveLength(2);
   });
 
   it('L25 AC 38: an audience drop without a runtime, and a skip for another reason, are no item', () => {

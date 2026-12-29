@@ -1,6 +1,6 @@
 import http, { type ClientRequest, type IncomingMessage } from 'node:http';
 import https from 'node:https';
-import type { Socket } from 'node:net';
+import net, { type Socket } from 'node:net';
 import tls from 'node:tls';
 import { KodaError } from '../kernel';
 import type { PinnedTarget } from './egress';
@@ -60,7 +60,11 @@ export function bypassesProxy(host: string, noProxy: string | undefined): boolea
     });
 }
 
-function proxyFor(raw: RawRequest, config: ProxyConfig, tunnelHttp = false): URL | undefined {
+function proxyFor(
+  raw: Pick<RawRequest, 'url' | 'pinned'>,
+  config: ProxyConfig,
+  tunnelHttp = false,
+): URL | undefined {
   if (!config.httpsProxy) return undefined;
   if (raw.url.protocol !== 'https:' && !(tunnelHttp && raw.url.protocol === 'http:')) {
     return undefined;
@@ -161,6 +165,51 @@ function secureTunnel(
       reject(new KodaError('provider.unreachable', { detail: code }));
     });
   });
+}
+
+function directTunnel(address: string, port: number, signal: AbortSignal): Promise<Socket> {
+  return new Promise((resolve, reject) => {
+    const socket = net.connect({ host: address, port });
+    const stop = () => {
+      socket.destroy();
+      reject(cancelled());
+    };
+    signal.addEventListener('abort', stop, { once: true });
+    socket.on('error', () => {
+      signal.removeEventListener('abort', stop);
+      reject(new KodaError('provider.unreachable', { detail: 'connection failed' }));
+    });
+    socket.once('connect', () => {
+      signal.removeEventListener('abort', stop);
+      resolve(socket);
+    });
+  });
+}
+
+/** TLS to a checked address, direct or through the user's proxy, for a protocol other than HTTP. */
+export async function secureSocket(
+  proxy: ProxyConfig,
+  target: { host: string; address: string; port: number },
+  ca: string | undefined,
+  signal: AbortSignal,
+): Promise<tls.TLSSocket> {
+  if (signal.aborted) throw cancelled();
+  const { host, address, port } = target;
+  const url = new URL(`https://${literal(host)}`);
+  const via = proxyFor({ url, pinned: { host, address, trust: 'compiled' } }, proxy);
+  const tunnel = via
+    ? await connectTunnel(via, address, port, signal)
+    : await directTunnel(address, port, signal);
+  const stop = () => tunnel.destroy();
+  signal.addEventListener('abort', stop, { once: true });
+  try {
+    const secure = await secureTunnel(tunnel, host, isIpLiteral(host) ? undefined : host, ca);
+    if (!signal.aborted) return secure;
+    secure.destroy();
+    throw cancelled();
+  } finally {
+    signal.removeEventListener('abort', stop);
+  }
 }
 
 export interface TransportOptions {

@@ -122,7 +122,7 @@ export function createDispatcher(ctx: AutomationsCtx, follow: (runId: string) =>
         return true;
       }
       if (started.status === 'skipped') {
-        endRun(ctx, tx, run.id, { status: 'skipped', reason: started.reason });
+        endRun(ctx, tx, run.id, started);
         return true;
       }
       patchRun(tx.conn, run.id, {

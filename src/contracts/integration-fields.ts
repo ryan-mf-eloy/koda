@@ -30,7 +30,7 @@ export function integrationFields(id: string, auth: IntegrationAuthMethod) {
 
 function tokenFields(id: string, auth: Extract<IntegrationAuthMethod, { type: 'token' }>) {
   const result = [field('token')];
-  if (id === 'whatsapp') result.push(field('phoneNumberId', false), field('appSecret'));
+  if (id === 'whatsapp') result.push(field('phoneNumberId'), field('appSecret'));
   if (id === 'shopify') result.push(field('account', false));
   if (id === 'bitbucket') result.push(field('email'));
   for (const name of Object.values('extraHeaders' in auth ? (auth.extraHeaders ?? {}) : {}))
