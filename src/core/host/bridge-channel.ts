@@ -224,6 +224,10 @@ export function createHostChannel(deps: HostChannelDeps): HostChannel {
           opened.ports.logger.debug('host message not handled', { type: message.type });
         }
         return;
+      case 'presence':
+      case 'notify.clicked':
+        // Declared by the M7 freeze; the notifications package (L25 §5.9, §5.10) reads them.
+        return;
     }
   };
 

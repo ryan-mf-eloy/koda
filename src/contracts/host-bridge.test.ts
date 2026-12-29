@@ -209,6 +209,38 @@ describe('HostBridge protocol (L01 §3.6)', () => {
     expect(bridgeTimeoutMs('main-to-core', 'ping')).toBe(5_000);
   });
 
+  it('carries what M7 shows and hears, and keeps routes inside the app', () => {
+    const call = (method: string, params: object) =>
+      CoreToMainMessageSchema.safeParse({ type: 'call', id: 1, method, params }).success;
+    const show = { id: 'inb_1', titleKey: 'notify.finished', href: '/inbox', silent: true };
+    expect(call('notify.show', { ...show, titleParams: { count: 2 }, bodyText: 'Done' })).toBe(
+      true,
+    );
+    expect(call('notify.show', { ...show, href: 'https://example.com' })).toBe(false);
+    expect(call('notify.show', { ...show, bodyText: 'x'.repeat(141) })).toBe(false);
+    expect(call('notify.withdraw', { id: 'inb_1' })).toBe(true);
+    expect(call('os.idleTime', {})).toBe(true);
+    expect(call('os.setBadge', { count: 0 })).toBe(true);
+    expect(call('os.setBadge', { count: -1 })).toBe(false);
+    expect(call('power.scheduleWake', { at: '2026-12-29T08:58:00.000Z' })).toBe(true);
+    expect(call('power.scheduleWake', { at: 'tomorrow' })).toBe(false);
+    expect(call('power.cancelWake', {})).toBe(true);
+
+    const hears = (message: object) => MainToCoreMessageSchema.safeParse(message).success;
+    const presence = {
+      type: 'presence',
+      windowId: 'main',
+      focused: true,
+      visibleRoute: '/inbox',
+      lastInputAt: '2026-12-29T08:58:00.000Z',
+    };
+    expect(hears(presence)).toBe(true);
+    expect(hears({ ...presence, visibleRoute: null })).toBe(true);
+    expect(hears({ ...presence, focused: 'yes' })).toBe(false);
+    expect(hears({ type: 'notify.clicked', id: 'inb_1' })).toBe(true);
+    expect(hears({ type: 'notify.clicked' })).toBe(false);
+  });
+
   it('lists each L01 §3.6 message once, either in M1 or deferred', () => {
     const m1 = [...Object.keys(MAIN_TO_CORE_CALLS), ...Object.keys(CORE_TO_MAIN_CALLS)];
     for (const name of m1) expect(Object.keys(DEFERRED_BRIDGE_MESSAGES)).not.toContain(name);

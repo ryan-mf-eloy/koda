@@ -184,6 +184,18 @@ describe('host channel', () => {
     expect(core.lifecycle.state).toBe('suspended');
     channel.handle({ type: 'resume' }, []);
     channel.handle({ type: 'network.changed', online: false }, []);
+    // Accepted and ignored until the notifications package reads them (L25 §5.9, §5.10).
+    channel.handle({ type: 'notify.clicked', id: 'inb_1' }, []);
+    channel.handle(
+      {
+        type: 'presence',
+        windowId: 'main',
+        focused: true,
+        visibleRoute: null,
+        lastInputAt: '2026-12-29T09:00:00.000Z',
+      },
+      [],
+    );
     expect(core.lifecycle.state).toBe('ready');
     expect(seen).toEqual(['suspended', 'resumed', 'online:false']);
   });

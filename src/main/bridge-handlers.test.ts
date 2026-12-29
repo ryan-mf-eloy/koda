@@ -226,6 +226,22 @@ describe('quit gate (L01 §5.5)', () => {
   });
 });
 
+describe('messages declared before their package (M7 freeze)', () => {
+  it('refuses each one instead of inventing an answer', async () => {
+    const { call } = fakeHost();
+    const calls: Parameters<typeof call>[] = [
+      ['os.idleTime', {}],
+      ['os.setBadge', { count: 1 }],
+      ['notify.show', { id: 'inb_1', titleKey: 'k', href: '/inbox', silent: true }],
+      ['notify.withdraw', { id: 'inb_1' }],
+      ['power.scheduleWake', { at: '2026-12-29T09:00:00.000Z' }],
+      ['power.cancelWake', {}],
+    ];
+    for (const [method, params] of calls)
+      await expect(call(method, params), method).rejects.toMatchObject({ code: 'core.internal' });
+  });
+});
+
 describe('main strings', () => {
   it('uses pt-BR for Portuguese locales and fills params', () => {
     expect(mainStrings('pt-PT').t('shell.blocked.detail', { pid: 7 })).toBe(

@@ -3,6 +3,8 @@ import { PathGrantSchema } from './schemas/path-grant';
 import { AbsolutePathSchema } from './entities/vault';
 import { READ_BYTES } from './entities/uploads';
 import { BlobIdSchema } from './entities/storage';
+import { PresenceSchema } from './entities/inbox';
+import { InAppRouteSchema } from './entities/search';
 import { KodaErrorSchema } from './schemas/error';
 
 /**
@@ -18,8 +20,8 @@ import { KodaErrorSchema } from './schemas/error';
  *   in headless mode every Core → main call fails with `core.no_host`.
  *
  * The caller validates a reply's `result` with `parseBridgeResult(direction, method, result)`.
- * This file holds the M1 messages only; `DEFERRED_BRIDGE_MESSAGES` lists the rest of L01 §3.6 with
- * the milestone that adds each, so a later milestone extends the unions without changing these.
+ * `DEFERRED_BRIDGE_MESSAGES` lists the messages of L01 §3.6 that have no schema yet, with the
+ * milestone that adds each, so a later milestone extends the unions without changing these.
  */
 
 /** L01 §3.6 default call timeout. */
@@ -48,6 +50,8 @@ const Base64 = z
   .string()
   .max(16_384)
   .regex(/^[A-Za-z0-9+/]*={0,2}$/);
+/** The id the Core gave a notification; it names nothing outside the Core. */
+const NotificationId = z.string().min(1).max(64);
 const LegacyValue = z.string().max(1_048_576);
 
 /** Core lifecycle states (L01 §4.2); also `system.health.state`. */
@@ -452,6 +456,59 @@ export const CORE_TO_MAIN_CALLS = {
     result: z.object({ ok: z.boolean(), removed: z.number().int().min(0) }),
     timeoutMs: BRIDGE_TIMEOUT_MS,
   },
+  /** M7 (L25 §5.10): how long the computer has gone without input. */
+  'os.idleTime': {
+    params: NoParams,
+    result: z.object({ seconds: z.number().min(0) }),
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  /** M7 (L25 §5.12): what waits for the user. 0 removes the badge. */
+  'os.setBadge': {
+    params: z.strictObject({ count: z.int().min(0) }),
+    result: Ok,
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  /**
+   * M7 (L25 §5.9): one OS notification. Main translates the keys; `bodyText` is text the user is
+   * allowed to see there and is never logged. The same id replaces the notification.
+   */
+  'notify.show': {
+    params: z.strictObject({
+      id: NotificationId,
+      titleKey: MessageKey,
+      titleParams: Params.optional(),
+      bodyKey: MessageKey.optional(),
+      bodyParams: Params.optional(),
+      bodyText: z.string().max(140).optional(),
+      href: InAppRouteSchema,
+      silent: z.boolean(),
+    }),
+    result: Ok,
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  'notify.withdraw': {
+    params: z.strictObject({ id: NotificationId }),
+    result: Ok,
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  /**
+   * M7 (L01 §5.6, L18 §5.4): the only wake timer Koda keeps; a new one replaces it. macOS may ask
+   * for an administrator, so the call has no deadline.
+   */
+  'power.scheduleWake': {
+    params: z.strictObject({ at: z.iso.datetime() }),
+    result: z.object({
+      ok: z.boolean(),
+      method: z.string().max(64),
+      reason: z.enum(['permission', 'unsupported']).optional(),
+    }),
+    timeoutMs: null,
+  },
+  'power.cancelWake': {
+    params: NoParams,
+    result: z.object({ ok: z.boolean() }),
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
 } as const satisfies Record<string, CallSpec>;
 
 export type MainToCoreMethod = keyof typeof MAIN_TO_CORE_CALLS;
@@ -512,6 +569,12 @@ const CoreToMainCallSchema = z.discriminatedUnion('method', [
   callSchema('os.globalShortcut.register', C['os.globalShortcut.register'].params),
   callSchema('os.globalShortcut.unregister', C['os.globalShortcut.unregister'].params),
   callSchema('tray.setState', C['tray.setState'].params),
+  callSchema('os.idleTime', C['os.idleTime'].params),
+  callSchema('os.setBadge', C['os.setBadge'].params),
+  callSchema('notify.show', C['notify.show'].params),
+  callSchema('notify.withdraw', C['notify.withdraw'].params),
+  callSchema('power.scheduleWake', C['power.scheduleWake'].params),
+  callSchema('power.cancelWake', C['power.cancelWake'].params),
 ]);
 
 /** The answer to a call of the other direction; `result` is checked with `parseBridgeResult`. */
@@ -559,6 +622,10 @@ export const MainToCoreMessageSchema = z.discriminatedUnion('type', [
     type: z.literal('tray.action'),
     action: z.enum(['engage-kill-switch', 'open', 'quit']),
   }),
+  /** M7 (L25 §5.10): what a window shows. `PresenceSchema` is also `notifications.setPresence`. */
+  PresenceSchema.extend({ type: z.literal('presence') }),
+  /** M7 (L25): the user clicked the notification `notify.show` drew. */
+  z.object({ type: z.literal('notify.clicked'), id: NotificationId }),
   MainToCoreCallSchema,
   BridgeReplySchema,
 ]);
@@ -649,17 +716,9 @@ export function parseBridgeResult(
  */
 export const DEFERRED_BRIDGE_MESSAGES = {
   // main → Core
-  presence: 'M7',
-  'notify.clicked': 'M7',
   'computer.stopped': 'M9',
   'update.state': 'M11',
   // Core → main
-  'os.idleTime': 'M7',
-  'os.setBadge': 'M7',
-  'notify.show': 'M7',
-  'notify.withdraw': 'M7',
-  'power.scheduleWake': 'M7',
-  'power.cancelWake': 'M7',
   'update.check': 'M11',
   'update.download': 'M11',
   'update.install': 'M11',
