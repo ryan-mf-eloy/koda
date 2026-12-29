@@ -893,6 +893,8 @@ and what `detached` means) is L24b §4.5's (R50). L06 stores the column and show
    `conversation.busy` while the active session has a live run. The instruction of a run that Koda
    started may have a `system` author (L18 §5.8). The model reads it as the user turn of that run;
    every other `system` message stays out of the context. Its text never resolves a slash command.
+   When the run opens its session, the runtime's policy judges the agent in the conversation, because
+   the session has no row yet. The check before dispatch judges the stored session (R4190).
 
 ### 5.4 Concurrency limits
 

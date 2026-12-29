@@ -78,6 +78,7 @@ export function prepareWorkRun(
     agent,
     provenance: input,
     tainted: input.taint.length > 0,
+    opensSession: open,
     inputMessageId: messageId,
     ...(input.idempotencyKey === null ? {} : { startKey: input.idempotencyKey }),
     ...(place.delivery ? { delivery: place.delivery } : {}),
