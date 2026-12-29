@@ -99,6 +99,8 @@ export function createProjects(d: ProjectsDeps) {
     access,
     gitTools: agentGitTools(d, c),
     forgeSource: forgeSource(d, c),
+    /** The head of a worktree while a window shows it (L22 §5.2). */
+    heads: { hold: watch.hold, head: watch.head, onChanged: watch.onHeadChanged },
     trustedProjects() {
       return local.all().filter(({ id }) => c.trusted(c.row(id)));
     },
