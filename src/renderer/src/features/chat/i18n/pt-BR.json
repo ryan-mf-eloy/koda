@@ -236,7 +236,8 @@
     "diffStat": "{{added}} linhas adicionadas, {{removed}} removidas",
     "openChanges": "Ver alterações",
     "exportedTo": "Exportado para {{path}}",
-    "searching": "Buscando…"
+    "searching": "Buscando…",
+    "searchNewest": "Só os resultados mais recentes aparecem."
   },
   "panel": {
     "members": "Membros",
@@ -410,5 +411,28 @@
     "microphone": "Não foi possível gravar o áudio. Confira o acesso ao microfone.",
     "tooLong": "A gravação excede 25 MB. Tente uma gravação mais curta.",
     "failed": "Não foi possível transcrever a gravação."
+  },
+  "channel": {
+    "description": "Uma sala compartilhada em que vários agentes trabalham juntos, com um líder que distribui os pedidos.",
+    "name": "Nome do canal",
+    "placeholder": "lancamento-precos",
+    "members": "Agentes",
+    "noAgents": "Primeiro crie um agente. Um canal precisa de pelo menos um.",
+    "full": "Um canal comporta {{max}} agentes.",
+    "lead": "Líder",
+    "leadHint": "Responde às mensagens que não citam um agente e distribui o trabalho.",
+    "add": "Adicionar agente",
+    "actions": "Ações para {{name}}",
+    "makeLead": "Tornar líder",
+    "remove": "Remover do canal",
+    "removeTitle": "Remover {{name}} de #{{channel}}?",
+    "removeDescription": "O trabalho que este agente faz aqui é cancelado. Você pode adicioná-lo de novo depois.",
+    "archived": "Arquivado",
+    "archivedHint": "Não responde até você restaurar"
+  },
+  "worker": {
+    "readOnly": "Este é o registro de um trabalhador. É somente leitura.",
+    "backTo": "Voltar para {{name}}",
+    "back": "Voltar"
   }
 }

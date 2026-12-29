@@ -217,7 +217,22 @@
       "failed": "Falhou",
       "stopped": "Parado",
       "cancelled": "Cancelado"
-    }
+    },
+    "actions": "Ações para {{name}}",
+    "stop": "Parar",
+    "continue": "Continuar",
+    "reassign": "Reatribuir",
+    "cancel": "Cancelar este trabalho",
+    "keep": "Manter",
+    "cancelTitle": "Cancelar o trabalho de {{name}}?",
+    "cancelDescription": "Não dá para continuar depois. O que já foi escrito fica na conversa.",
+    "continueTitle": "Continuar {{name}}",
+    "note": "Nota (opcional)",
+    "noteHint": "Vai para o trabalhador antes de ele continuar.",
+    "reassignTitle": "Reatribuir o trabalho de {{name}}",
+    "reassignDescription": "Este trabalhador termina. O outro agente começa com um resumo do que foi feito.",
+    "reassignTo": "Agente que assume",
+    "nobodyElse": "Ninguém mais nesta conversa pode assumir o trabalho."
   },
   "links": {
     "showPreview": "Mostrar prévia",

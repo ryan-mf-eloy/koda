@@ -20,6 +20,7 @@ import { ChatHeader } from './header/ChatHeader';
 import { ChatRightPanel } from './panel/ChatRightPanel';
 import { Mention } from './transcript/Mention';
 import { LinkedHistory } from './transcript/LinkedHistory';
+import { WorkerConversation } from './WorkerConversation';
 import { Transcript } from './transcript/Transcript';
 
 const noCommands: SlashCommand[] = [];
@@ -112,12 +113,13 @@ export function ChatView({
           <ChatSession conversationId={conversation.id} />
           <LinkedHistory>
             <ChatHeader />
-            <div className="relative flex min-h-0 flex-1 flex-col">
-              <ConversationTaint conversationId={conversation.id}>
-                <Transcript empty={empty} />
-              </ConversationTaint>
-            </div>
-            <ComposerDock />
+            <WorkerConversation composer={<ComposerDock />}>
+              <div className="relative flex min-h-0 flex-1 flex-col">
+                <ConversationTaint conversationId={conversation.id}>
+                  <Transcript empty={empty} />
+                </ConversationTaint>
+              </div>
+            </WorkerConversation>
             <ChatRightPanel />
           </LinkedHistory>
         </div>

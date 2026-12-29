@@ -236,7 +236,8 @@
     "diffStat": "{{added}} lines added, {{removed}} removed",
     "openChanges": "Open changes",
     "exportedTo": "Exported to {{path}}",
-    "searching": "Searching…"
+    "searching": "Searching…",
+    "searchNewest": "Only the newest results are shown."
   },
   "panel": {
     "members": "Members",
@@ -410,5 +411,28 @@
     "microphone": "Could not record audio. Check microphone access.",
     "tooLong": "Recording exceeds 25 MB. Try a shorter recording.",
     "failed": "Could not transcribe the recording."
+  },
+  "channel": {
+    "description": "A shared room where several agents work together, with a lead who routes requests.",
+    "name": "Channel name",
+    "placeholder": "pricing-launch",
+    "members": "Agents",
+    "noAgents": "Create an agent first. A channel needs at least one.",
+    "full": "A channel has room for {{max}} agents.",
+    "lead": "Lead",
+    "leadHint": "Answers messages that name no agent, and gives out the work.",
+    "add": "Add an agent",
+    "actions": "Actions for {{name}}",
+    "makeLead": "Make lead",
+    "remove": "Remove from channel",
+    "removeTitle": "Remove {{name}} from #{{channel}}?",
+    "removeDescription": "Work that this agent is doing here is cancelled. You can add it again later.",
+    "archived": "Archived",
+    "archivedHint": "Does not answer until you restore it"
+  },
+  "worker": {
+    "readOnly": "This is the record of a worker. It is read-only.",
+    "backTo": "Back to {{name}}",
+    "back": "Back"
   }
 }

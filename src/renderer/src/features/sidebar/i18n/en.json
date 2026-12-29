@@ -104,10 +104,6 @@
   },
   "dialog": {
     "channelTitle": "New channel",
-    "channelDescription": "A shared room where several agents work together, with a lead who routes requests.",
-    "channelName": "Channel name",
-    "channelPlaceholder": "pricing-launch",
-    "channelCreated": "#{{name}} created",
     "projectTitle": "Add project",
     "projectDescription": "Point Koda at a git repository. Agents work in their own worktrees.",
     "projectSource": "Repository URL or local path",

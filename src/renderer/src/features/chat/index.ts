@@ -16,6 +16,7 @@ export {
   type ContextState,
 } from './lib/context-usage';
 
+export { NewChannelForm } from './components/NewChannelForm';
 export { splitMentions, type MentionSegment, type MentionTarget } from './lib/mentions';
 
 export const chatFeature: FeatureManifest = {
