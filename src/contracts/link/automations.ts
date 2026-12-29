@@ -1,0 +1,145 @@
+import * as z from 'zod';
+import { AutomationIdSchema, AutomationRunSchema } from '../entities/automation-runs';
+import { HookSchemeSchema, RoutineTriggerSchema } from '../entities/automation-trigger';
+import { DestinationSchema, PausedReasonSchema, PrecheckSchema } from '../entities/automations';
+import { InstallIdSchema } from '../entities/hosts';
+import { AccountIdSchema } from '../entities/integrations';
+import { MemoryIdSchema } from '../entities/memory';
+import { KnowledgeIdSchema } from '../entities/knowledge';
+import { ModelIdSchema } from '../entities/model';
+import { PermissionModeSchema } from '../entities/common';
+import {
+  AgentRef,
+  BlobIdSchema,
+  Count,
+  CredentialRefSchema,
+  Label,
+  Ms,
+  Sha256Schema,
+  Text,
+} from './shared';
+
+/** Automations that a host runs by itself (L18 §5.13, L24b §5.33.4). */
+
+const Generation = z.int().min(1);
+const Rev = z.int().min(1);
+const source = { source: Label, accountId: AccountIdSchema.or(z.literal('')) };
+
+/** What one side already handled for an automation, so the other does not do it again. */
+export const HandledEntrySchema = z.discriminatedUnion('form', [
+  z.strictObject({ form: z.literal('key'), ...source, dedupKey: Text(512), at: Ms }),
+  /** A source whose keys belong to one receiver: what changed, never its key. */
+  z.strictObject({
+    form: z.literal('value'),
+    ...source,
+    itemId: Text(512),
+    field: Label,
+    toValue: Text(1_024).nullable(),
+    at: Ms,
+  }),
+  z.strictObject({
+    form: z.literal('delivery'),
+    deliveryId: Text(256),
+    outcome: z.enum(['accepted', 'filtered']),
+    at: Ms,
+  }),
+]);
+
+export const AutomationIntakeV1Schema = z.strictObject({
+  automationId: AutomationIdSchema,
+  lastScheduledAt: Ms.nullable(),
+  /** At most 30 days. */
+  handled: z.array(HandledEntrySchema).max(50_000),
+  cursors: z
+    .array(
+      z.strictObject({
+        ...source,
+        resource: Text(512),
+        cursor: Text(8_192).nullable(),
+        etag: Text(1_024).optional(),
+        /** Item to version, so the first look does not see old items as new ones. */
+        vendorVersions: z.record(Text(512), Text(512)),
+      }),
+    )
+    .max(256),
+  /** The moment the host stopped the install, or the moment of the seed. */
+  firedThrough: Ms.nullable(),
+});
+
+export const AutomationSpecV1Schema = z.strictObject({
+  v: z.literal(1),
+  automationId: AutomationIdSchema,
+  agentId: AgentRef.nullable(),
+  rev: Rev,
+  name: Label,
+  prompt: Text(20_000),
+  trigger: RoutineTriggerSchema,
+  destination: DestinationSchema,
+  modelId: ModelIdSchema.optional(),
+  maxRunSeconds: z.int().min(1),
+  maxRunsPerHour: z.int().min(1),
+  skipIfUnchanged: z.boolean(),
+  precheck: PrecheckSchema.optional(),
+  authorKind: z.enum(['user', 'agent']),
+  originModeCap: PermissionModeSchema.optional(),
+  chainDepth: Count,
+  /** Text the previous runs left for the next one, and whether outside content touched it. */
+  handoff: z
+    .strictObject({ text: Text(200_000), tainted: z.boolean(), after: Ms.nullable() })
+    .optional(),
+  /** Agents that `@Agent` in the text of the user makes a target (L19 §5.4). */
+  delegateAgentIds: z.array(AgentRef).max(64),
+  memorySnapshot: z.array(z.strictObject({ id: MemoryIdSchema, text: Text(20_000) })).max(5_000),
+  /** Only with "Copy knowledge" (L13 §5.10). */
+  knowledge: z
+    .array(z.strictObject({ itemId: KnowledgeIdSchema, name: Label, blobId: BlobIdSchema }))
+    .max(5_000)
+    .optional(),
+  webhook: z
+    .strictObject({ scheme: HookSchemeSchema, secretRef: CredentialRefSchema.optional() })
+    .optional(),
+  intake: AutomationIntakeV1Schema.optional(),
+});
+
+/** Why the desktop wants an install the way it is (L18 §5.13.4). */
+export const DesiredReasonSchema = z.union([PausedReasonSchema, Label]);
+
+export const InstallDesiredV1Schema = z.strictObject({
+  installId: InstallIdSchema,
+  automationId: AutomationIdSchema,
+  generation: Generation,
+  desired: z.enum(['installed', 'paused', 'removed']),
+  reason: DesiredReasonSchema.optional(),
+  rev: Rev,
+  templateSha256: Sha256Schema,
+  /** Occurrences up to here belong to the desktop. */
+  resumeAfter: Ms.nullable(),
+  leaseUntil: Ms.nullable(),
+});
+
+export const InstallObservedV1Schema = z.strictObject({
+  installId: InstallIdSchema,
+  generationApplied: Count,
+  state: z.enum(['active', 'paused', 'removed', 'tombstoned', 'unknown']),
+  rev: Rev.optional(),
+  /** `failures`, `lease_expired`, `orphan_stopped`, or the reason the desktop gave. */
+  pausedReason: Label.optional(),
+  lastScheduledAt: Ms.optional(),
+  nextRunAt: Ms.optional(),
+  consecutiveFailures: Count.optional(),
+  leaseUntil: Ms.nullable().optional(),
+  intake: AutomationIntakeV1Schema.optional(),
+});
+
+/** A run the host started by itself, with what makes it unique (L24b §5.33.9). */
+export const HostAutomationRunSchema = z.strictObject({
+  run: AutomationRunSchema,
+  installId: InstallIdSchema,
+  generation: Generation,
+  occurrenceKey: Text(512).nullable(),
+});
+
+export type AutomationIntakeV1 = z.infer<typeof AutomationIntakeV1Schema>;
+export type AutomationSpecV1 = z.infer<typeof AutomationSpecV1Schema>;
+export type InstallDesiredV1 = z.infer<typeof InstallDesiredV1Schema>;
+export type InstallObservedV1 = z.infer<typeof InstallObservedV1Schema>;

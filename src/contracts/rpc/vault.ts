@@ -28,7 +28,7 @@ import { CursorSchema, OkResultSchema, commandInput, commandResult, page } from 
 /**
  * L03 M1 procedures (breakdown §2.2): `vault.*`, `secrets.*`, `folders.*`, `audit.list`. Access,
  * `sensitive` and `idempotent` follow L03 §3, which wins over the breakdown table. Deferred:
- * `secrets.setAllowOnHosts` (M10), `media.*` (M4, with the media proxy), `links.preview` and
+ * `media.*` (M4, with the media proxy), `links.preview` and
  * `frames.register` (M4).
  *
  * Sensitive procedures (L03 §3: input or output carries a secret value or a passphrase) never write
@@ -145,6 +145,14 @@ const set = oc
 
 /** §3 `secrets.delete`. Errors: `secret.not_found`, `secret.in_use`. */
 const deleteSecret = oc.input(commandInput({ id: SecretIdSchema })).output(OkResultSchema);
+
+/**
+ * §3 `secrets.setAllowOnHosts`, §5.3. Turning it on asks for a confirmation of the system first.
+ * Errors: `secret.not_found`, `secret.kind_not_host_allowed`.
+ */
+const setAllowOnHosts = oc
+  .input(commandInput({ id: SecretIdSchema, allow: z.boolean() }))
+  .output(OkResultSchema);
 
 /**
  * §3 `secrets.reveal`, §5.3 (`local-desktop` only, native confirm, 5 per minute, audit). Errors:
@@ -267,6 +275,7 @@ export const vaultContract = {
     list,
     set,
     delete: deleteSecret,
+    setAllowOnHosts,
     reveal,
     copy,
     createForm,
@@ -347,6 +356,12 @@ export const vaultMeta = {
     access: 'local-only',
     since: '0.2',
     allowedAtCriticalDisk: true,
+  },
+  'secrets.setAllowOnHosts': {
+    kind: 'command',
+    access: 'local-only',
+    since: '0.11',
+    timeoutMs: USER_WAIT_TIMEOUT_MS,
   },
   'secrets.reveal': {
     kind: 'command',

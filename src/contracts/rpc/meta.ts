@@ -2,6 +2,8 @@ import { automationMeta } from '../automation-meta';
 import { codeMeta } from '../code-meta';
 import { connectionMeta } from '../connection-meta';
 import { computerMeta } from '../computer-meta';
+import { hostMeta } from '../host-meta';
+import { remoteMeta } from '../remote-meta';
 import { contextDataMeta } from '../context-data-meta';
 import type { ProcedureMeta } from '../procedure-meta';
 import { reportMeta } from '../report-meta';
@@ -119,6 +121,8 @@ const applicationMeta = {
   ...liveMeta,
   ...reportMeta,
   ...computerMeta,
+  ...remoteMeta,
+  ...hostMeta,
   ...mediaMeta,
   ...connectionMeta,
   ...codeMeta,

@@ -1,0 +1,260 @@
+import type { ID, ISODate } from './common';
+import type { Host } from './code';
+
+/** What the interface shows of a remote host (L24b §3, §9). Zod-free. */
+
+export const HOST_MODES = ['agentless', 'remote-core'] as const;
+export type HostMode = (typeof HOST_MODES)[number];
+
+/** L24b §4.1. This computer has no link, so its row carries no state. */
+export const HOST_LINK_STATES = [
+  'idle',
+  'connecting',
+  'verifying',
+  'awaiting_trust',
+  'authenticating',
+  'online',
+  'backoff',
+  'blocked',
+  'failed',
+  'needs_user',
+] as const;
+export type HostLinkState = (typeof HOST_LINK_STATES)[number];
+
+/** L24b §4.3. */
+export const HOST_CORE_STATES = [
+  'none',
+  'installing',
+  'install_failed',
+  'installed',
+  'update_pending',
+  'incompatible',
+  'newer_on_host',
+] as const;
+export type HostCoreState = (typeof HOST_CORE_STATES)[number];
+
+export const HOST_AUTH_KINDS = ['agent', 'key', 'password'] as const;
+export type HostAuthKind = (typeof HOST_AUTH_KINDS)[number];
+export const HOST_TRANSPORTS = ['ssh2', 'system-ssh'] as const;
+export type HostTransport = (typeof HOST_TRANSPORTS)[number];
+export const BOOT_SERVICE_STATES = ['none', 'requested', 'installed', 'failed'] as const;
+export type BootServiceState = (typeof BOOT_SERVICE_STATES)[number];
+export const MANAGED_RUNTIMES = ['node', 'uv'] as const;
+export type ManagedRuntime = (typeof MANAGED_RUNTIMES)[number];
+
+/** Why no sandbox, or `null` when there is one (L24b §5.7, §5.8). */
+export interface HostSandbox {
+  mechanism: 'bwrap' | 'seatbelt' | null;
+  /** The egress relay can be built, so allowed hosts can be reached from inside. */
+  relay: boolean;
+  reasonKey?: string;
+}
+
+export interface HostMetrics {
+  cpuPct: number | null;
+  memUsedBytes: number | null;
+  memTotalBytes: number | null;
+  diskFreeBytes: number | null;
+  diskTotalBytes: number | null;
+  load1: number | null;
+  at: ISODate;
+}
+
+/** One host of `hosts.list`. `Host` with what the Hosts section shows (R18). */
+export interface HostView extends Host {
+  kind: 'local' | 'ssh';
+  mode?: HostMode;
+  linkState?: HostLinkState;
+  lastSeenAt?: ISODate;
+  error?: { key: string };
+  metrics?: HostMetrics;
+  coreVersion?: string;
+  coreState?: HostCoreState;
+  activeRuns?: number;
+  sandbox?: HostSandbox;
+  cleanupPending?: boolean;
+  platform?: 'posix' | 'windows';
+  autonomy?: { enabled: boolean; bootService: BootServiceState; installs: number };
+  /** A jump host made from `~/.ssh/config`. It is shown under its parent. */
+  hidden?: boolean;
+  archivedAt?: ISODate;
+}
+
+/** The Windows differences the host card lists (L24b §5.30). */
+export interface HostWindowsCaps {
+  driver: 'winsup' | 'powershell';
+  detach: 'wmi' | 'breakaway' | 'scheduled-task' | 'none';
+  treeKill: 'job' | 'taskkill';
+  atomicWrite: 'write-through' | 'replace';
+  durableTerminals: boolean;
+  gitCredential: 'helper' | 'env';
+  cliHelper: boolean;
+  crashDumpGuard: boolean;
+}
+
+export interface HostCapabilities {
+  platform: 'posix' | 'windows';
+  os: string;
+  arch: string;
+  shell: string;
+  glibc?: string;
+  git?: string;
+  tmux: boolean;
+  rg: boolean;
+  docker: boolean;
+  watch: 'native' | 'polling';
+  sandbox: HostSandbox;
+  forwards: { remoteTcp: boolean; streamLocal: boolean };
+  display: {
+    kind: 'aqua' | 'win-interactive' | 'x11' | 'wayland' | null;
+    permissions: { screen: string; accessibility: string } | null;
+  };
+  node?: string;
+  uv?: string;
+  agentClis: { name: string; version: string; path: string }[];
+  forgeClis: { name: string; version: string }[];
+  windows?: HostWindowsCaps;
+  posix?: { supervisor: 'hook' | 'sh' };
+  cpus: number;
+  memTotalBytes: number;
+  probedAt: ISODate;
+}
+
+export interface HostEnvEntry {
+  key: string;
+  /** Absent when the value is a secret. The interface never sees that value. */
+  value?: string;
+  secret?: boolean;
+}
+
+export interface HostDetailView extends HostView {
+  port: number;
+  username?: string;
+  auth: HostAuthKind;
+  keyPath?: string;
+  /** A passphrase or a password is stored. */
+  secretStored: boolean;
+  jumpHostId?: ID;
+  transport: HostTransport;
+  sshConfigAlias?: string;
+  /** The command that needs a yes before Koda runs it, expanded for this host. */
+  proxyCommand?: { command: string; sha256: string; confirmed: boolean };
+  hostKey?: { alg: string; sha256: string; confirmedAt?: ISODate };
+  defaultDir?: string;
+  concurrency: number;
+  env: HostEnvEntry[];
+  agentForwarding: boolean;
+  keepConnected: boolean;
+  capabilities?: HostCapabilities;
+  managedRuntimes: { kind: ManagedRuntime; version: string; consentedAt: ISODate }[];
+  webhookBase?: string;
+  /** Days. `null` = until the user changes it. */
+  maxOfflineDays: number | null;
+  /** Days. `null` = never. */
+  orphanDays: number | null;
+  devicePath: boolean;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
+export const HOST_TEST_STEPS = [
+  'resolve',
+  'proxy',
+  'tcp',
+  'jump',
+  'hostkey',
+  'auth',
+  'platform',
+  'shell',
+  'probe',
+  'core',
+] as const;
+export type HostTestStepId = (typeof HOST_TEST_STEPS)[number];
+export interface HostTestStep {
+  id: HostTestStepId;
+  ok: boolean;
+  ms: number;
+  errorCode?: string;
+  detail?: { key: string; params?: Record<string, string | number> };
+}
+
+export interface ForwardView {
+  id: ID;
+  hostId: ID;
+  remoteHost: string;
+  remotePort: number;
+  localPort: number;
+  localUrl: string;
+  label?: string;
+  state: 'open' | 'closed' | 'error';
+  createdAt: ISODate;
+}
+
+/** What still runs or stays on a host that Koda could not clean (L24b §5.23). No value is in it. */
+export interface HostOwedView {
+  hostId: ID;
+  name: string;
+  reachable: boolean;
+  lastSeenAt: ISODate | null;
+  uninstalls: { automationId: ID; name: string }[];
+  vaultRefs: { ref: string; kind: string; vendor?: string; rotateUrl?: string }[];
+  oauthGrants: {
+    grantId: ID;
+    vendor: string;
+    accountLabel: string;
+    status: 'push_owed' | 'active' | 'needs_reauthorize' | 'revoke_owed';
+    revocable: 'endpoint' | 'manual';
+    manualUrl?: string;
+  }[];
+  cleanupPending: boolean;
+  stopsOwed: number;
+  pausesOwed: number;
+  controlsOwed: number;
+}
+
+/** L24b §4.8. */
+export const HOST_INSTALL_STATES = [
+  'installing',
+  'installed',
+  'uninstall_owed',
+  'desktop',
+] as const;
+export type HostInstallState = (typeof HOST_INSTALL_STATES)[number];
+
+export interface HostAutonomyInstall {
+  installId: string;
+  automationId: ID;
+  state: HostInstallState;
+  desired: 'installed' | 'paused' | 'removed';
+  desiredReason?: string;
+  revWanted: number;
+  revInstalled: number | null;
+  observed?: { state: string; pausedReason?: string; nextRunAt?: ISODate; at: ISODate };
+  uninstallOwed: boolean;
+  leaseUntil: ISODate | null;
+}
+
+export interface HostAutonomyStatus {
+  enabled: boolean;
+  bootService: BootServiceState;
+  installs: HostAutonomyInstall[];
+  vaultRefs: number;
+  /** What the host may spend by itself. `null` until autonomy was on once. */
+  envelope: {
+    workspaceMonthMicroUsd: number | null;
+    agentDay: { agentId: ID; microUsd: number }[];
+    exhausted: boolean;
+  } | null;
+  lastSyncAt: ISODate | null;
+  /** The host waits for an update and starts nothing. */
+  quiesced: boolean;
+}
+
+/** A row of Settings, Hosts, Runtimes: `runtimes.list { hostId }` (L05) as the interface shows it. */
+export interface HostRuntimeView {
+  hostId: ID;
+  kind: string;
+  installed: boolean;
+  version: string | null;
+  signedIn: boolean;
+}

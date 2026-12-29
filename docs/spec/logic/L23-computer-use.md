@@ -904,7 +904,7 @@ desktop session; L24b §3.2 `hostlink.computer.screencast` carries JPEG chunks o
 - Frozen with contract 0.10: the procedures of §3.1, the views and the block of §9, 34 error codes,
   the seven events of §3.3, the bodies of the bridge messages, the messages of the driver process
   (`src/contracts/computer-driver.ts`) and `browserBuilds` (`src/contracts/browser-builds.ts`).
-  `secrets.setAllowOnHosts` follows with the hosts in M10.
+  `secrets.setAllowOnHosts` came with contract 0.11.
 - Round 8: procedures `computer.takeover.view` (stream) and `computer.takeover.input` (both
   local-only); error codes `approval.injected_input`, `browser.download_too_large`,
   `browser.filled_page_copy`; message key `computer.desktop.uinput_warning`; L01 bridge call

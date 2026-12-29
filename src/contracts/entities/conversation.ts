@@ -2,7 +2,7 @@ import * as z from 'zod';
 import { idSchema } from '../schemas/ids';
 import { EffortLevelSchema, PermissionModeSchema } from './common';
 import { ModelIdSchema } from './model';
-import { RunViewSchema, SessionViewSchema } from './session';
+import { RunViewSchema, SessionViewSchema, SyncStateSchema } from './session';
 
 /**
  * Conversations (L06 §2.1, §4.3, §5.10, §9), M1 subset. The view carries the columns of the M1
@@ -87,6 +87,8 @@ export const ConversationSchema = z.object({
   id: ConversationIdSchema,
   worktreeId: idSchema('wtr').optional(),
   notEnforced: SessionViewSchema.shape.notEnforced.optional(),
+  /** The session of the conversation is the copy of one on a host (L24b §5.24). */
+  mirror: z.object({ hostId: idSchema('hst'), syncState: SyncStateSchema }).optional(),
   kind: ConversationKindSchema,
   title: z.string().max(CONVERSATION_LIMITS.titleMax),
   titleSource: TitleSourceSchema,

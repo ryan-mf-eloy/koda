@@ -1,7 +1,8 @@
 /** Retrying an OAuth flow, a tool mutation or a failed integrity check needs a new user decision. */
 export const M5_ERROR_CATALOGUE = {
   'host.autonomy_not_installed': { retryable: false },
-  'host.credential_expired': { retryable: false },
+  /** The desktop sends a new one when the link is back (L24b §3.4). */
+  'host.credential_expired': { retryable: true },
   'integrations.account_mismatch': { retryable: false },
   'integrations.account_not_found': { retryable: false },
   'integrations.api_credential_invalid': { retryable: false },

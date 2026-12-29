@@ -5,7 +5,7 @@ import { PrincipalSchema } from '../schemas/principal';
 /**
  * Entities of L03 (secrets and application security) at M1: vault status, secret metadata (never a
  * value), the Secure Form, trusted folders and audit rows. Zod-backed: the renderer imports types
- * only. `allowOnHosts` arrives with the hosts (M10, L03 §11).
+ * only.
  */
 
 const IsoTime = z.iso.datetime();
@@ -185,6 +185,8 @@ export const SecretMetaSchema = z.object({
   requestedByAgent: idSchema('agt').nullable(),
   status: SecretStatusSchema,
   revealable: z.boolean(),
+  /** A login that a browser on a host may be given for one fill (L03 §5.3). */
+  allowOnHosts: z.boolean(),
   expiresAt: IsoTime.nullable(),
   lastUsedAt: IsoTime.nullable(),
   updatedAt: IsoTime,

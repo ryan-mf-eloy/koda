@@ -2606,12 +2606,17 @@ separately in the M3 exit gate.
 
 ## M10 freeze
 
-| Id    | Subject             | Decision                                                                                                                                                                                      |
-| ----- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| R4575 | Blocks in an export | `remote_blocks` is emptied like the devices: it names addresses of the network of this machine, and an archive could lock its reader out.                                                     |
-| R4477 | Host ids            | `host_id` stays plain text without a foreign key in the 20 tables that had it before M10. The new tables use real keys. Each owner checks the id when it writes. Replaces R2366.              |
-| R4478 | Copied approvals    | `host_approvals` holds how far the copy of a host approval came (L24b §4.7), its queued answer and the outcome on the host. The approval itself ends as `answered`, `expired` or `cancelled`. |
-| R4479 | One schema          | The desktop and the host Core run the same migrations. The tables of L24b §2.7 stay empty on a desktop and an export empties them.                                                            |
+| Id    | Subject                 | Decision                                                                                                                                                                                                |
+| ----- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R4575 | Blocks in an export     | `remote_blocks` is emptied like the devices: it names addresses of the network of this machine, and an archive could lock its reader out.                                                               |
+| R4477 | Host ids                | `host_id` stays plain text without a foreign key in the 20 tables that had it before M10. The new tables use real keys. Each owner checks the id when it writes. Replaces R2366.                        |
+| R4478 | Copied approvals        | `host_approvals` holds how far the copy of a host approval came (L24b §4.7), its queued answer and the outcome on the host. The approval itself ends as `answered`, `expired` or `cancelled`.           |
+| R4479 | One schema              | The desktop and the host Core run the same migrations. The tables of L24b §2.7 stay empty on a desktop and an export empties them.                                                                      |
+| R4576 | Who reads a pairing     | `remote.pairing.result` answers the device that claimed the code and the dialog of this computer. Both need the state, and the dialog also shows the digits, the name and the platform of the device.   |
+| R4578 | The model of a host run | `RunBundleV1.models` carries the whole profile of each model with the brand and the label of its connection. A host needs no catalogue, and the two ends cannot disagree about a limit or a capability. |
+| R4580 | References of a bundle  | The schema refuses a bundle that uses a credential it does not declare in `credentialRefs`. The run would wait for it without an end.                                                                   |
+| R4581 | Size of an answer       | `approvals.answer` accepts 32 KiB. The proof of a device can take 22 KiB (L24 §5.9), and the limit was 16 KiB.                                                                                          |
+| R4582 | Sign-ins on hosts       | `secrets.setAllowOnHosts` and its code were planned for M9. They come with the hosts in M10, because nothing reads the switch before.                                                                   |
 
 ## How to apply
 

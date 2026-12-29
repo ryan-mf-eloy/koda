@@ -181,6 +181,10 @@ calls are `code.getRepo`, `code.addProject`, `code.createGitProfile`,
 M9 protects the pictures of a page or of the screen and what the person types during a take-over
 (L23 §5.8). The sensitive calls are `computer.live`, `computer.sessions.frames`,
 `computer.takeover.view` and `computer.takeover.input`.
+M10 protects the pairing code, its digits, the proof of a device, the address of its push service and
+the variables of a host. The sensitive calls are `remote.pairing.start`, `remote.pairing.claim`,
+`remote.pairing.result`, `remote.verify`, `remote.push.subscribe`, `hosts.get`, `hosts.create`,
+`hosts.update` and `hosts.test`.
 A UI form stores its originating client, target kind and optional target id alongside its
 purpose. Check these before submit, cancel, probe or claim. A different client or an
 unrelated owner sees `secure_form.not_found`. Legacy UI requests without provenance
@@ -1926,9 +1930,9 @@ L14 §5.9, L24 §5.10, §5.12, L20 `code.trustProject`, L26 §4.1, L08 §3.3 and
 
 ### Contracts (coordinator, at the owning milestone)
 
-- Error codes `vault.key_file_insecure` and `vault.host_key_mismatch` (M10) and
-  `secret.kind_not_host_allowed` (M9) (§3.3); procedure `secrets.setAllowOnHosts` and
-  `allowOnHosts` in `secrets.list` (M9); secret kind `token` and owner kind `computer` (M9).
+- Frozen: secret kind `token` and owner kind `computer` with contract 0.10; the codes
+  `vault.key_file_insecure`, `vault.host_key_mismatch` and `secret.kind_not_host_allowed`, the
+  procedure `secrets.setAllowOnHosts` and `allowOnHosts` in `secrets.list` with contract 0.11.
 - `src/contracts/security/frame-csp.ts` with `frameCsp` and `ARTIFACT_CSP` (§5.10), M4.
 - Open (M1 implementation, §5.15): error code `secret.wrong_agent` in the catalogue (listed in
   §3.3, used from M3); an optional `passphrase` on `vault.reset` so a vault without a secure OS

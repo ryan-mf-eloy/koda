@@ -3,6 +3,8 @@ import { SEARCH_TOPICS } from '@koda/contracts/topics';
 import { codeMeta } from '@koda/contracts/code-meta';
 import { connectionMeta } from '@koda/contracts/connection-meta';
 import { computerMeta } from '@koda/contracts/computer-meta';
+import { hostMeta } from '@koda/contracts/host-meta';
+import { remoteMeta } from '@koda/contracts/remote-meta';
 import { contextDataMeta } from '@koda/contracts/context-data-meta';
 import { KodaError } from '@koda/contracts/errors';
 import { reportMeta } from '@koda/contracts/report-meta';
@@ -127,6 +129,8 @@ export const PROCEDURES: RuntimeTable = {
   ...teamMeta,
   ...reportMeta,
   ...computerMeta,
+  ...remoteMeta,
+  ...hostMeta,
   'system.ping': q,
   'system.info': q,
   'system.hello': q,

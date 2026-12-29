@@ -85,6 +85,16 @@ const L03_SENSITIVE = [
   'computer.sessions.frames',
   'computer.takeover.input',
   'computer.takeover.view',
+  // M10: the pairing code, digits and proofs of a device, push addresses, host variables
+  'remote.verify',
+  'remote.pairing.start',
+  'remote.pairing.claim',
+  'remote.pairing.result',
+  'remote.push.subscribe',
+  'hosts.get',
+  'hosts.create',
+  'hosts.update',
+  'hosts.test',
 ];
 
 function procedures(router: object, prefix = ''): [string, AnyContractProcedure][] {

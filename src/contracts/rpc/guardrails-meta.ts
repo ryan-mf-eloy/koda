@@ -105,7 +105,13 @@ export const guardrailsMeta = {
   'guardrails.reviewIntegrity': { ...local, nativeConfirm: true, timeoutMs: 600_000 },
   'approvals.list': read,
   'approvals.get': read,
-  'approvals.answer': { ...approve, idempotent: true, accessFor: answerAccessFor },
+  /** The proof of a device is up to 22 KB (L24 §5.9). */
+  'approvals.answer': {
+    ...approve,
+    idempotent: true,
+    accessFor: answerAccessFor,
+    maxInputBytes: 32_768,
+  },
   'approvals.retry': { ...approve, accessFor: answerAccessFor },
   'approvals.continueWithout': { ...approve, accessFor: answerAccessFor },
 } as const satisfies Record<string, ProcedureMeta>;

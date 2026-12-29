@@ -1,0 +1,279 @@
+import { isContractProcedure } from '@orpc/contract';
+import { describe, expect, it } from 'vitest';
+import { procedureMeta } from '../rpc';
+import {
+  AutomationIntakeV1Schema,
+  ClientHelloFrameSchema,
+  CredentialRefSchema,
+  desktopServesContract,
+  homeContract,
+  hostlinkContract,
+  hostServesContract,
+  InstallDesiredV1Schema,
+  linkMeta,
+  linkTimeoutMs,
+  MirroredUsageRowSchema,
+  RunBundleV1Schema,
+  RunTemplateV1Schema,
+  type LinkPath,
+} from '.';
+import { runBundle } from './bundle-fixture';
+
+const ULID = '01JF0000000000000000000000';
+const id = <P extends string>(prefix: P) => `${prefix}_${ULID}` as const;
+const HASH = 'a'.repeat(64);
+
+function pathsOf(router: object, prefix = ''): string[] {
+  return Object.entries(router).flatMap(([key, value]: [string, unknown]) => {
+    const path = prefix === '' ? key : `${prefix}.${key}`;
+    if (isContractProcedure(value)) return [path];
+    return typeof value === 'object' && value !== null ? pathsOf(value, path) : [];
+  });
+}
+const accepts = (procedure: unknown, value: unknown) =>
+  (procedure as { '~orpc': { inputSchema: { safeParse(v: unknown): { success: boolean } } } })[
+    '~orpc'
+  ].inputSchema.safeParse(value).success;
+
+describe('the link of two Cores (L24b §3.2)', () => {
+  it('has a metadata row for each call and no other', () => {
+    const paths = [...pathsOf(hostServesContract), ...pathsOf(desktopServesContract)];
+    expect(paths.sort()).toEqual(Object.keys(linkMeta).sort());
+    expect(paths.filter((path) => path.startsWith('home.'))).toHaveLength(10);
+  });
+
+  it('is no part of the contract of a client', () => {
+    const client = Object.keys(procedureMeta);
+    expect(client.filter((path) => /^(hostlink|home)\./.test(path))).toEqual([]);
+  });
+
+  it('waits 30 s for an answer, except where a person or a page decides', () => {
+    const own = (Object.keys(linkMeta) as LinkPath[]).filter(
+      (path) => linkTimeoutMs(path) !== 30_000,
+    );
+    expect(own.sort()).toEqual([
+      'home.mcp.call',
+      'home.vault.requestFill',
+      'hostlink.computer.screencast',
+      'hostlink.deferred.flush',
+      'hostlink.sessions.watch',
+    ]);
+  });
+});
+
+describe('challenge frames (L24b §5.14)', () => {
+  it('takes 32 random bytes and refuses anything more', () => {
+    const hello = { v: 1, role: 'client', nonceC: 'A'.repeat(43) };
+    expect(ClientHelloFrameSchema.safeParse(hello).success).toBe(true);
+    expect(ClientHelloFrameSchema.safeParse({ ...hello, nonceC: 'A'.repeat(42) }).success).toBe(
+      false,
+    );
+    expect(ClientHelloFrameSchema.safeParse({ ...hello, key: 'K' }).success).toBe(false);
+    expect(ClientHelloFrameSchema.safeParse({ ...hello, role: 'server' }).success).toBe(false);
+  });
+});
+
+describe('what a host is told (L24b §5.10, §5.15)', () => {
+  const usage = {
+    id: id('use'),
+    at: 2,
+    startedAt: 1,
+    idempotencyKey: `${id('run')}:1:0:sonnet:0`,
+    purpose: 'chat',
+    runtime: 'native',
+    source: 'api',
+    providerId: null,
+    credentialId: null,
+    providerBrand: 'anthropic',
+    providerLabel: 'Anthropic',
+    modelId: `${id('prv')}:sonnet`,
+    modelSlug: 'sonnet',
+    modelLabel: 'Sonnet',
+    agentId: id('agt'),
+    conversationId: null,
+    sessionId: null,
+    runId: id('run'),
+    stepId: null,
+    parentRunId: null,
+    rootRunId: null,
+    taskId: null,
+    automationId: null,
+    automationRunId: null,
+    projectId: null,
+    fallbackHop: 0,
+    calls: 1,
+    inputTokens: 10,
+    cacheReadTokens: 0,
+    cacheWrite5mTokens: 0,
+    cacheWrite1hTokens: 0,
+    outputTokens: 5,
+    reasoningTokens: 0,
+    audioInTokens: 0,
+    audioOutTokens: 0,
+    imageCount: 0,
+    toolFees: {},
+    costSource: 'computed',
+    costMicro: 12,
+    priceRuleId: null,
+    priceRuleVersion: null,
+    priceTier: null,
+    estimated: false,
+    estimateReason: null,
+    status: 'ok',
+    errorCode: null,
+    latencyMs: null,
+    ttftMs: null,
+  };
+
+  it('names a credential and never carries one', () => {
+    for (const ref of [`secret://${id('sec')}`, 'git:github.com', `integration:${id('acc')}`])
+      expect(CredentialRefSchema.safeParse(ref).success, ref).toBe(true);
+    for (const value of ['sk-live-0123456789', 'Bearer abc', `secret://${id('run')}`, 'git:a b'])
+      expect(CredentialRefSchema.safeParse(value).success, value).toBe(false);
+  });
+
+  it('a bundle is complete and has no field for a secret', () => {
+    expect(RunBundleV1Schema.parse(runBundle())).toEqual(runBundle());
+    const { run: _run, session: _session, ...template } = runBundle();
+    expect(RunTemplateV1Schema.parse(template)).toEqual(template);
+    expect(RunBundleV1Schema.safeParse({ ...runBundle(), token: 'x' }).success).toBe(false);
+    const [declared] = runBundle().credentialRefs;
+    const valued = { ...runBundle(), credentialRefs: [{ ...declared, value: 'sk-live' }] };
+    expect(RunBundleV1Schema.safeParse(valued).success).toBe(false);
+  });
+
+  it('a bundle declares each credential that it uses', () => {
+    const issues = (bundle: object) =>
+      RunBundleV1Schema.safeParse(bundle).error?.issues.map(({ path }) => path.join('.')) ?? [];
+    expect(issues(runBundle({ credentialRefs: [] }))).toEqual(['credentialRefs']);
+    const { tools } = runBundle();
+    const env = [{ key: 'TOKEN', ref: 'mcp-env:other' as const }];
+    expect(issues(runBundle({ tools: { ...tools, env } }))).toEqual(['credentialRefs']);
+    const server = {
+      id: id('mcp'),
+      name: 'notes',
+      launch: { kind: 'binary' as const, command: 'notes' },
+      args: ['--token', { ref: 'mcp-env:arg' }],
+      env: [],
+      tools: ['read'],
+      callTimeoutMs: 30_000,
+    };
+    expect(issues(runBundle({ tools: { ...tools, mcpServers: [server] } }))).toEqual([
+      'credentialRefs',
+    ]);
+  });
+
+  it('a skill stays in its folder and a run in its own', () => {
+    const skill = (path: string) => ({
+      id: id('skl'),
+      name: 'notes',
+      version: '1',
+      files: [{ path, blobId: `blb_${HASH}` as const }],
+    });
+    const fits = (path: string) =>
+      RunBundleV1Schema.safeParse(runBundle({ skills: [skill(path)] })).success;
+    expect(fits('scripts/run.py')).toBe(true);
+    for (const path of ['../run.py', 'a/../../b', '/etc/passwd', 'C:\\x', 'a\\..\\b', 'a\0b'])
+      expect(fits(path), path).toBe(false);
+    expect(RunBundleV1Schema.safeParse(runBundle({ cwd: 'a\0b' })).success).toBe(false);
+  });
+
+  it('gives only a filled sign-in a life and a call', () => {
+    const send = (item: object) =>
+      accepts(hostlinkContract.runs.credentials, {
+        runId: id('run'),
+        credentials: [{ ref: `secret://${id('sec')}`, value: 'v', ...item }],
+      });
+    const fillCallId = 'call-0123456789ab';
+    expect(send({ kind: 'provider' })).toBe(true);
+    expect(send({ kind: 'provider', ttlMs: 30_000, fillCallId })).toBe(false);
+    expect(send({ kind: 'vault-fill', ttlMs: 30_000, fillCallId })).toBe(true);
+    expect(send({ kind: 'vault-fill' })).toBe(false);
+    expect(send({ kind: 'vault-fill', ttlMs: 30_001, fillCallId })).toBe(false);
+  });
+
+  it('keeps a filled sign-in out of the vault of the host', () => {
+    const put = (kind: string) =>
+      accepts(hostlinkContract.vault.put, {
+        ref: `secret://${id('sec')}`,
+        kind,
+        value: 'v',
+        scope: [id('aut')],
+      });
+    expect(put('provider')).toBe(true);
+    expect(put('vault-fill')).toBe(false);
+  });
+
+  it('takes a ledger row only with a key of its own run and sane counts', () => {
+    expect(MirroredUsageRowSchema.safeParse(usage).success).toBe(true);
+    const bad = (patch: object) => MirroredUsageRowSchema.safeParse({ ...usage, ...patch }).success;
+    expect(bad({ idempotencyKey: `run_${'Z'.repeat(26)}:1` })).toBe(false);
+    expect(bad({ inputTokens: 1_000_000_001 })).toBe(false);
+    expect(bad({ outputTokens: -1 })).toBe(false);
+    expect(bad({ origin: 'local' })).toBe(false);
+    expect(bad({ hostId: id('hst') })).toBe(false);
+  });
+});
+
+describe('what a host may ask and answer', () => {
+  it('a call to the desktop names its run, its root and its own id', () => {
+    const call = {
+      rootRunId: id('run'),
+      runId: id('run'),
+      callId: 'call-0123456789ab',
+      tool: 'task_update',
+      input: { title: 'a' },
+    };
+    expect(accepts(homeContract.tasks.call, call)).toBe(true);
+    expect(accepts(homeContract.tasks.call, { ...call, callId: 'short' })).toBe(false);
+    expect(accepts(homeContract.tasks.call, { ...call, principal: 'local-desktop' })).toBe(false);
+    // Its own decision goes along to be shown and stays beside the input.
+    expect(
+      accepts(homeContract.mcp.call, { ...call, serverId: id('mcp'), hostDecision: undefined }),
+    ).toBe(false);
+  });
+
+  it('an install says what it should be and up to when', () => {
+    const desired = {
+      installId: ULID,
+      automationId: id('aut'),
+      generation: 1,
+      desired: 'installed',
+      rev: 1,
+      templateSha256: HASH,
+      resumeAfter: null,
+      leaseUntil: null,
+    };
+    expect(InstallDesiredV1Schema.safeParse(desired).success).toBe(true);
+    expect(InstallDesiredV1Schema.safeParse({ ...desired, generation: 0 }).success).toBe(false);
+    expect(InstallDesiredV1Schema.safeParse({ ...desired, desired: 'running' }).success).toBe(
+      false,
+    );
+  });
+
+  it('hands back what was handled in the form of its source', () => {
+    const source = { source: 'linear', accountId: id('acc'), at: 1 };
+    const intake = {
+      automationId: id('aut'),
+      lastScheduledAt: null,
+      handled: [
+        { form: 'key', ...source, dedupKey: 'issue:1:state:2' },
+        { form: 'value', ...source, itemId: '1', field: 'state', toValue: 'done' },
+        { form: 'delivery', deliveryId: 'd-1', outcome: 'filtered', at: 1 },
+      ],
+      cursors: [
+        {
+          source: 'linear',
+          accountId: id('acc'),
+          resource: 'issues',
+          cursor: null,
+          vendorVersions: {},
+        },
+      ],
+      firedThrough: 1,
+    };
+    expect(AutomationIntakeV1Schema.safeParse(intake).success).toBe(true);
+    const mixed = { ...intake, handled: [{ form: 'value', ...source, dedupKey: 'x' }] };
+    expect(AutomationIntakeV1Schema.safeParse(mixed).success).toBe(false);
+  });
+});

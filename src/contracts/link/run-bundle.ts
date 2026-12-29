@@ -1,0 +1,222 @@
+import * as z from 'zod';
+import {
+  AgentLimitsSchema,
+  AgentToolGrantsSchema,
+  ReasoningEffortSchema,
+} from '../entities/agent-parts';
+import { AutomationIdSchema } from '../entities/automation-runs';
+import { PermissionModeSchema } from '../entities/common';
+import { AccountIdSchema } from '../entities/integrations';
+import { KnowledgeIdSchema } from '../entities/knowledge';
+import { McpLaunchSchema, McpServerIdSchema } from '../entities/mcp';
+import { MemoryIdSchema } from '../entities/memory';
+import { ModelIdSchema, ModelProfileSchema } from '../entities/model';
+import { PriceRuleIdSchema, PriceRuleSchema } from '../entities/price';
+import { CliRuntimeSchema, ConnectionKindSchema, CredentialIdSchema } from '../entities/provider';
+import { InstructionSourceSchema, RunTriggerSchema } from '../entities/session';
+import { SkillIdSchema } from '../entities/skills';
+import { TaskIdSchema } from '../entities/tasks';
+import { ConversationIdSchema } from '../entities/conversation';
+import { PrincipalSchema } from '../schemas/principal';
+import { RunGuardrailsSchema } from './policy';
+import {
+  AgentRef,
+  BlobIdSchema,
+  CredentialKindSchema,
+  CredentialRefSchema,
+  Label,
+  Micro,
+  RunRef,
+  SessionRef,
+  Text,
+} from './shared';
+
+/**
+ * Everything a host needs to run by itself (L24b §5.15). It is stored with the run, so it holds no
+ * secret: `credentialRefs` names what `hostlink.runs.credentials` sends afterwards. The bytes it
+ * names travel first, as blobs.
+ */
+const RemotePath = z
+  .string()
+  .min(1)
+  .max(4_096)
+  .refine((value) => !value.includes('\0'));
+const EnvEntry = z.union([
+  z.strictObject({ key: Text(255), value: Text(32_768) }),
+  z.strictObject({ key: Text(255), ref: CredentialRefSchema }),
+]);
+/** A path inside the skill: no absolute one, no way out. */
+const RelativePath = z
+  .string()
+  .min(1)
+  .max(1_024)
+  .refine((value) => !/^[/\\]|^[A-Za-z]:|\0/.test(value))
+  .refine((value) => !value.split(/[/\\]/).includes('..'));
+
+export const BundleModelSchema = z.strictObject({
+  role: z.enum(['primary', 'fallback', 'title', 'compaction', 'tool']),
+  modelId: ModelIdSchema,
+  /** The model as this desktop knows it, so a host needs no catalogue (R4578). */
+  profile: ModelProfileSchema,
+  connection: z.strictObject({
+    kind: ConnectionKindSchema,
+    brand: Label,
+    label: Text(80),
+    baseUrl: Text(2_048).optional(),
+  }),
+  /** Absent for a connection without a credential. */
+  credentialRef: CredentialRefSchema.optional(),
+});
+
+export const BundleMcpServerSchema = z.strictObject({
+  id: McpServerIdSchema,
+  name: Label,
+  launch: McpLaunchSchema,
+  args: z.array(z.union([Text(32_768), z.strictObject({ ref: CredentialRefSchema })])).max(512),
+  cwd: RemotePath.optional(),
+  env: z.array(EnvEntry).max(256),
+  tools: z.array(Label).max(1_000),
+  callTimeoutMs: z.int().min(5_000).max(1_800_000),
+});
+
+/** What the run may ask of the desktop, and for which targets (L24b §3.2, §5.19). */
+export const HomeGrantsSchema = z.strictObject({
+  tools: z.array(Label).max(1_000),
+  memoryAgentId: AgentRef.optional(),
+  knowledgeItemIds: z.array(KnowledgeIdSchema).max(10_000),
+  taskId: TaskIdSchema.optional(),
+  skillIds: z.array(SkillIdSchema).max(1_000),
+  routineIds: z.array(AutomationIdSchema).max(1_000),
+  workerAgentIds: z.array(AgentRef).max(1_000),
+  mcp: z
+    .array(z.strictObject({ serverId: McpServerIdSchema, tools: z.array(Label).max(1_000) }))
+    .max(256),
+  /** Sign-ins the agent may have filled on that host (L23 §5.11). */
+  vaultEntries: z.array(CredentialRefSchema).max(256),
+});
+
+const shared = {
+  v: z.literal(1),
+  agent: z.strictObject({
+    id: AgentRef,
+    name: Label,
+    instructions: Text(200_000),
+    workspaceInstructions: Text(200_000),
+    runtime: z.union([z.literal('native'), CliRuntimeSchema]),
+    effort: ReasoningEffortSchema.optional(),
+    permissionMode: PermissionModeSchema,
+    limits: AgentLimitsSchema,
+  }),
+  /** Agents of a command-line runtime only. Never a token (ADR 0003). */
+  runtime: z
+    .strictObject({
+      kind: CliRuntimeSchema,
+      credentialId: CredentialIdSchema.optional(),
+      configDir: RemotePath.nullable(),
+      permissionMode: PermissionModeSchema,
+      fullAccessAckId: Label.optional(),
+      ackRows: z.array(Label).max(3).optional(),
+    })
+    .optional(),
+  models: z.array(BundleModelSchema).min(1).max(32),
+  skills: z
+    .array(
+      z.strictObject({
+        id: SkillIdSchema,
+        name: Label,
+        version: Label,
+        files: z.array(z.strictObject({ path: RelativePath, blobId: BlobIdSchema })).max(1_000),
+      }),
+    )
+    .max(200),
+  memory: z.array(z.strictObject({ id: MemoryIdSchema, text: Text(20_000) })).max(1_000),
+  tools: z.strictObject({
+    names: z.array(Label).max(1_000),
+    grants: AgentToolGrantsSchema,
+    accounts: z
+      .array(z.strictObject({ integrationId: Label, accountId: AccountIdSchema }))
+      .max(200),
+    mcpServers: z.array(BundleMcpServerSchema).max(64),
+    env: z.array(EnvEntry).max(256),
+  }),
+  guardrails: RunGuardrailsSchema,
+  home: HomeGrantsSchema,
+  budget: z.strictObject({
+    runCapMicroUsd: Micro,
+    basis: z.enum(['billable', 'equivalent']),
+    periodCapMicroUsd: Micro.nullable(),
+    maxWallMs: z.int().min(1),
+    maxTurns: z.int().min(1),
+  }),
+  /** The price of every model above, so the host counts as the desktop does. */
+  prices: z
+    .array(
+      z.strictObject({
+        id: PriceRuleIdSchema,
+        version: z.int().min(1),
+        modelId: ModelIdSchema,
+        rule: PriceRuleSchema,
+      }),
+    )
+    .max(256),
+  credentialRefs: z
+    .array(z.strictObject({ ref: CredentialRefSchema, kind: CredentialKindSchema }))
+    .max(512),
+};
+
+/** Every reference the bundle uses must be one it declares, or the run would wait for ever. */
+function undeclaredRefs(bundle: {
+  models: { credentialRef?: string | undefined }[];
+  tools: { env: object[]; mcpServers: { args: (string | object)[]; env: object[] }[] };
+  credentialRefs: { ref: string }[];
+}): string[] {
+  const declared = new Set(bundle.credentialRefs.map(({ ref }) => ref));
+  const entries = [
+    ...bundle.tools.env,
+    ...bundle.tools.mcpServers.flatMap(({ args, env }) => [...args, ...env]),
+  ];
+  const used = [
+    ...bundle.models.flatMap(({ credentialRef }) => (credentialRef ? [credentialRef] : [])),
+    ...entries.flatMap((entry) =>
+      typeof entry === 'object' && 'ref' in entry && typeof entry.ref === 'string'
+        ? [entry.ref]
+        : [],
+    ),
+  ];
+  return used.filter((ref) => !declared.has(ref));
+}
+const declared = { path: ['credentialRefs'] };
+
+export const RunBundleV1Schema = z
+  .strictObject({
+    ...shared,
+    run: z.strictObject({
+      id: RunRef,
+      trigger: RunTriggerSchema,
+      principal: PrincipalSchema,
+      instructionSource: InstructionSourceSchema,
+      unattended: z.boolean(),
+      input: z.strictObject({
+        text: Text(1_048_576),
+        attachmentBlobIds: z.array(BlobIdSchema).max(64),
+      }),
+    }),
+    session: z.strictObject({
+      conversationId: ConversationIdSchema,
+      /** Null for the first run of a session there. */
+      hostSessionId: SessionRef.nullable(),
+      seed: z.union([z.literal('none'), z.strictObject({ historyBlobId: BlobIdSchema })]),
+    }),
+    /** The folder the run works in. */
+    cwd: RemotePath.optional(),
+  })
+  .refine((bundle) => undeclaredRefs(bundle).length === 0, declared);
+
+/** The bundle of an installed automation: each run of it gets its own `run` and `session`. */
+export const RunTemplateV1Schema = z
+  .strictObject({ ...shared, cwd: RemotePath.optional() })
+  .refine((bundle) => undeclaredRefs(bundle).length === 0, declared);
+
+export type RunBundleV1 = z.infer<typeof RunBundleV1Schema>;
+export type RunTemplateV1 = z.infer<typeof RunTemplateV1Schema>;
+export type HomeGrants = z.infer<typeof HomeGrantsSchema>;

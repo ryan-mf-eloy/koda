@@ -161,7 +161,9 @@ calls it on a restore, §5.13).
 Emitted: `remote.server_started`, `remote.server_stopped`, `remote.pairing_started`,
 `remote.pairing_claimed`, `remote.device_paired`, `remote.device_renewed`,
 `remote.device_expired`, `remote.device_revoked` (`{ deviceId, reason: 'user' | 'self' |
-'restore' }`, §4.3, §5.13), `remote.handshake_failed` (source, reason), `remote.connection_opened`, `remote.connection_closed`, `remote.push_sent`. Consumed:
+'restore' }`, §4.3, §5.13), `remote.handshake_failed` (source, reason), `remote.connection_opened`, `remote.connection_closed`, `remote.push_sent`,
+`remote.webauthn_registered` (`{ deviceId, via: 'pairing' | 'desktop' }`) and
+`remote.webauthn_cleared` (§5.9). Consumed:
 `approval.requested`, `approval.resolved` (to refresh device views), `settings.changed`
 (`remote.*`), `network.changed` (from main via L01; rebind in `lan` mode).
 
@@ -882,12 +884,11 @@ calls answered `remote.desktop_confirm_only`, `deviceChallenge`, `verifiedUntil`
 
 ### Contracts (coordinator, at the owning milestone)
 
-- Relay frame type `ingress` and the attach flag `ingress` in `packages/relay`'s protocol types;
-  (Round 6, edge4#14) attach field `ingressPaths` and the control frame `ingress-paths`; (round 7,
-  edge5#7) the control frame `stream-verified { streamId }`; (round 8) `stream-verified` also for
-  the claimed pairing stream; procedure `remote.endInputGrant`; error params of
-  `remote.verification_required`; message key `remote.restore_revokes`;
-  `mcp.appToolCall` remote-allowed with scope `chat` (L15 §11).
+- Frozen with contract 0.11: the 22 procedures of §3.1, the views of §9, the codes of §3.3, the 14
+  events of §3.2, `userVerification` of `approvals.answer`, `deviceChallenge` of its view and
+  `mcp.appToolCall` with the scope `chat`. The relay frames (`ingress`, `ingress-paths`,
+  `stream-verified`) are types of `packages/relay`.
+- The text `remote.restore_revokes` comes with the restore of the devices.
 
 ### Other documents
 

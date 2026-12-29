@@ -8,3 +8,5 @@ export type * from './code';
 export type * from './reports';
 export type * from './sidebar';
 export type * from './computer';
+export type * from './hosts';
+export type * from './remote';

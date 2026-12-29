@@ -1,0 +1,122 @@
+import type { RunBundleV1 } from './run-bundle';
+
+/** A complete bundle of a small run, for the tests of both ends of the link. */
+const ULID = '01JF0000000000000000000000';
+const SECRET = `secret://sec_${ULID}` as const;
+
+export function runBundle(patch: Partial<RunBundleV1> = {}): RunBundleV1 {
+  const slug = 'sonnet';
+  const modelId = `prv_${ULID}:${slug}`;
+  return {
+    v: 1,
+    run: {
+      id: `run_${ULID}`,
+      trigger: 'user',
+      principal: 'local-desktop',
+      instructionSource: 'owner',
+      unattended: false,
+      input: { text: 'Hello', attachmentBlobIds: [] },
+    },
+    session: { conversationId: `cnv_${ULID}`, hostSessionId: null, seed: 'none' },
+    agent: {
+      id: `agt_${ULID}`,
+      name: 'Rune',
+      instructions: '',
+      workspaceInstructions: '',
+      runtime: 'native',
+      permissionMode: 'ask',
+      limits: { taskLimit: 1, maxSteps: 50, maxRunMinutes: 60 },
+    },
+    models: [
+      {
+        role: 'primary',
+        modelId,
+        profile: {
+          slug,
+          name: 'Sonnet',
+          family: 'claude',
+          kind: 'chat',
+          tier: 'balanced',
+          input: ['text'],
+          output: ['text'],
+          contextWindow: 200_000,
+          maxOutput: 8_192,
+          tools: true,
+          structuredOutput: true,
+          code: true,
+          promptCaching: 'none',
+          cacheTtls: [],
+          nativeCompaction: null,
+          contextEditing: false,
+          nativeToolSearch: false,
+          tokenCountEndpoint: false,
+          webSearch: false,
+          computerUse: null,
+          efforts: [],
+          defaultEffort: null,
+          effortMap: {},
+          runtime: 'native',
+          deprecated: false,
+          openWeights: false,
+        },
+        connection: { kind: 'catalog', brand: 'anthropic', label: 'Anthropic' },
+        credentialRef: SECRET,
+      },
+    ],
+    skills: [],
+    memory: [],
+    tools: { names: ['read_file'], grants: [], accounts: [], mcpServers: [], env: [] },
+    guardrails: {
+      rules: [],
+      limits: {
+        attendedMinutes: 480,
+        unattendedMinutes: 30,
+        remoteCallMinutes: 5,
+        unattendedWallMinutes: 60,
+        identicalCalls: 3,
+        repeatedCallResults: 3,
+        consecutiveFailures: 5,
+      },
+      egress: [],
+      permissions: {
+        mode: 'ask',
+        canSendMessages: false,
+        canSpendMoney: false,
+        canDeleteFiles: false,
+        canPublish: false,
+        audience: 'only-me',
+        browserProfile: 'shared',
+        externalMemory: 'off',
+        externalKnowledge: false,
+        externalRuntimeAcks: [],
+      },
+      taint: { state: 'clean', sources: [] },
+    },
+    home: {
+      tools: [],
+      knowledgeItemIds: [],
+      skillIds: [],
+      routineIds: [],
+      workerAgentIds: [],
+      mcp: [],
+      vaultEntries: [],
+    },
+    budget: {
+      runCapMicroUsd: 1_000_000,
+      basis: 'billable',
+      periodCapMicroUsd: null,
+      maxWallMs: 3_600_000,
+      maxTurns: 50,
+    },
+    prices: [
+      {
+        id: `prr_${ULID}`,
+        version: 1,
+        modelId,
+        rule: { base: { input: 3_000_000, output: 15_000_000 }, currency: 'USD' },
+      },
+    ],
+    credentialRefs: [{ ref: SECRET, kind: 'provider' }],
+    ...patch,
+  };
+}

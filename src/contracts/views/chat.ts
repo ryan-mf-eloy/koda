@@ -31,6 +31,8 @@ export interface Conversation {
   worktreeId?: ID;
   notEnforced?: string[];
   modelId?: ID;
+  /** The session of the conversation is the copy of one on a host (L24b §5.24). */
+  mirror?: { hostId: ID; syncState: 'live' | 'behind' | 'detached' };
 }
 
 export type ToolCallStatus = 'running' | 'done' | 'failed';

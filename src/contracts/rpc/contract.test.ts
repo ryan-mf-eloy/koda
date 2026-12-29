@@ -60,7 +60,7 @@ describe('contract', () => {
       feed: 1,
       streams: 2,
       vault: 6,
-      secrets: 8,
+      secrets: 9,
       folders: 3,
       audit: 1,
       agents: 30,
@@ -75,7 +75,7 @@ describe('contract', () => {
       jobs: 1,
       providers: 29,
       runtimes: 13,
-      code: 74,
+      code: 75,
       // M3 (contract 0.4): 75 new = the breakdown's 73 + `needsYou.list`/`count` (Q5, R110)
       messages: 6,
       sessions: 6,
@@ -122,11 +122,15 @@ describe('contract', () => {
       // M9 (contract 0.10)
       computer: 12,
       browser: 5,
+      // M10 (L24, L24b)
+      remote: 22,
+      hosts: 29,
     });
-    expect(paths).toHaveLength(572);
+    expect(paths).toHaveLength(625);
     // The three test hooks are not in the production contract.
-    expect(paths.filter((path) => !path.startsWith('test.'))).toHaveLength(569);
+    expect(paths.filter((path) => !path.startsWith('test.'))).toHaveLength(622);
     expect(Object.values(all).filter((entry) => entry.since === '0.9')).toHaveLength(12);
+    expect(Object.values(all).filter((entry) => entry.since === '0.11')).toHaveLength(53);
     expect(Object.values(all).filter((entry) => entry.since === '0.10')).toHaveLength(17);
     expect(Object.values(all).filter((entry) => entry.since === '0.8')).toHaveLength(94);
     expect(Object.values(all).filter((entry) => entry.since === '0.7')).toHaveLength(88);

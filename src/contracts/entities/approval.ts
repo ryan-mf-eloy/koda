@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { DeviceChallengeSchema } from './remote';
 import { SkillIdSchema } from './skills';
 import { PrincipalSchema } from '../schemas/principal';
 import { idSchema } from '../schemas/ids';
@@ -98,6 +99,8 @@ export const ApprovalSchema = z.object({
   answer: ApprovalAnswerSchema.nullable(),
   resolutionReason: ResolutionReasonSchema.nullable(),
   ruleId: RuleIdSchema.nullable(),
+  /** `remote_call`, for the device that may confirm it by itself (L24 §5.9). */
+  deviceChallenge: DeviceChallengeSchema.optional(),
 });
 
 export type ApprovalKind = z.infer<typeof ApprovalKindSchema>;

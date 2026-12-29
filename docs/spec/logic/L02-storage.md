@@ -1303,7 +1303,8 @@ The members declared at M3 (R113, R203) include revocation of image access
 commands `status.setFocus`, `status.setVisibility`.
 M4 adds `agents.importDiscard`, `uploads.cancel`, `memory.delete`, `memory.clear`, `skills.delete`,
 `knowledge.remove` and `artifacts.delete`.
-M9 adds `computer.stop`.
+M9 adds `computer.stop`. M10 adds `remote.disable`, `remote.endInputGrant`,
+`remote.devices.revoke`, `hosts.disconnect` and `hosts.forwards.close`.
 Later milestones add theirs with their procedures. A deny answer to an approval is exempt by its
 handler (L09 package A), since the flag is per procedure and an allow answer is not a narrowing.
 

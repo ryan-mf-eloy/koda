@@ -32,12 +32,11 @@ const input = (path: string) => schemaOf(path, 'inputSchema');
 const output = (path: string) => schemaOf(path, 'outputSchema');
 
 describe('vault contract metadata (L03 §3, L01 §3.2)', () => {
-  it('declares the 18 M1 procedures, each with metadata, and nothing deferred', () => {
+  it('declares the 18 procedures of M1 and `setAllowOnHosts` of M10, each with metadata', () => {
     const paths = all.map(([p]) => p).sort();
-    expect(paths).toHaveLength(18);
+    expect(paths).toHaveLength(19);
     expect(paths).toEqual(Object.keys(vaultMeta).sort());
     for (const deferred of [
-      'secrets.setAllowOnHosts',
       'media.listHosts',
       'media.addHost',
       'media.removeHost',
@@ -258,6 +257,7 @@ describe('secrets.* (L03 §3, §5.3–5.4)', () => {
       requestedByAgent: null,
       status: 'orphaned',
       revealable: true,
+      allowOnHosts: false,
       expiresAt: null,
       lastUsedAt: null,
       updatedAt: '2026-12-11T10:00:00.000Z',

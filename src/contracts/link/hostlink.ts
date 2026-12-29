@@ -1,0 +1,148 @@
+import { eventIterator, oc } from '@orpc/contract';
+import * as z from 'zod';
+import { ApprovalAnswerSchema } from '../entities/approval';
+import { TakeoverInputSchema } from '../entities/computer';
+import { RuntimeEntrySchema } from '../entities/runtime-access';
+import { ApprovalIdSchema } from '../entities/session';
+import { ComputerSessionIdSchema } from '../entities/computer';
+import { PrincipalSchema } from '../schemas/principal';
+import { streamFrame } from '../rpc/feed';
+import { hostAutonomy } from './hostlink-autonomy';
+import { hostRuns } from './hostlink-runs';
+import {
+  BlobIdSchema,
+  CallIdSchema,
+  ChunkSchema,
+  CodeSchema,
+  Count,
+  LINK_LIMITS,
+  Label,
+  Ms,
+  OkSchema,
+  OwnedJson,
+  RunRef,
+  pageOf,
+} from './shared';
+
+/**
+ * `hostlink.*` (L24b §3.2): what the desktop asks of the Core of a host. With `system.v1.*` this is
+ * the whole list: an operation without a row cannot be forwarded. Metadata: `meta.ts`.
+ */
+const none = z.strictObject({});
+
+export const hostlinkContract = {
+  ...hostRuns,
+  ...hostAutonomy,
+  hello: oc
+    .input(
+      z.strictObject({
+        contractVersion: Label,
+        desktopVersion: Label,
+        maxOfflineMs: Ms,
+        idleExitMs: Ms,
+        closedSessionRetentionMs: Ms,
+      }),
+    )
+    .output(
+      z.strictObject({
+        changeSeqHead: Count,
+        schemaVersion: Label,
+        dataDirId: Label,
+        killSwitch: z.boolean(),
+        offlinePausedRunIds: z.array(RunRef).max(1_000),
+        vault: z.enum(['none', 'ok', 'key_file_insecure', 'host_key_mismatch', 'orphan_deleted']),
+        quiesced: z.boolean(),
+      }),
+    ),
+  killSwitch: oc
+    .input(z.strictObject({ engaged: z.boolean() }))
+    .output(OkSchema.extend({ pausedRunIds: z.array(RunRef).max(1_000) })),
+  shutdown: oc.input(z.strictObject({ drain: z.boolean() })).output(OkSchema),
+  blobs: {
+    have: oc
+      .input(z.strictObject({ ids: z.array(BlobIdSchema).max(1_000) }))
+      .output(z.strictObject({ missing: z.array(BlobIdSchema).max(1_000) })),
+    /** The digest is checked with the last piece. */
+    put: oc
+      .input(
+        z.strictObject({ id: BlobIdSchema, offset: Count, chunk: ChunkSchema, final: z.boolean() }),
+      )
+      .output(OkSchema),
+    read: oc
+      .input(
+        z.strictObject({ id: BlobIdSchema, offset: Count, length: pageOf(LINK_LIMITS.chunkBytes) }),
+      )
+      .output(z.strictObject({ chunk: ChunkSchema, final: z.boolean() })),
+  },
+  usage: {
+    after: oc
+      .input(z.strictObject({ cursor: Label.optional(), limit: pageOf(LINK_LIMITS.usagePage) }))
+      .output(
+        z.strictObject({
+          /** Checked one by one, so a bad row does not hide the others (L21 §5.12). */
+          rows: z.array(OwnedJson).max(LINK_LIMITS.usagePage),
+          cursor: Label.nullable(),
+        }),
+      ),
+  },
+  approvals: {
+    answer: oc
+      .input(
+        z.strictObject({
+          approvalId: ApprovalIdSchema,
+          answer: ApprovalAnswerSchema,
+          answeredBy: PrincipalSchema,
+          answeredAt: Ms,
+        }),
+      )
+      .output(z.strictObject({ outcome: z.enum(['applied', 'expired', 'already_resolved']) })),
+  },
+  runtimes: {
+    list: oc.input(none).output(z.strictObject({ entries: z.array(RuntimeEntrySchema).max(256) })),
+  },
+  workers: {
+    result: oc
+      .input(z.strictObject({ callId: CallIdSchema, workerRunId: RunRef, result: OwnedJson }))
+      .output(OkSchema),
+  },
+  deferred: {
+    flush: oc
+      .input(z.strictObject({ limit: pageOf(LINK_LIMITS.flushPage), ackedSeq: Count }))
+      .output(
+        z.strictObject({
+          replayed: Count,
+          failed: z
+            .array(z.strictObject({ callId: CallIdSchema, code: CodeSchema }))
+            .max(LINK_LIMITS.flushPage),
+          remaining: Count,
+          storedThrough: Count,
+        }),
+      ),
+  },
+  computer: {
+    /** Pictures of a take-over. Never kept, logged or mirrored on either side (L23 §5.11). */
+    screencast: oc.input(z.strictObject({ sessionId: ComputerSessionIdSchema })).output(
+      eventIterator(
+        streamFrame(
+          z.strictObject({
+            jpeg: ChunkSchema,
+            final: z.boolean(),
+            width: z.int().min(1).max(16_384),
+            height: z.int().min(1).max(16_384),
+            seq: Count,
+          }),
+          Count,
+        ),
+      ),
+    ),
+    input: oc
+      .input(
+        z.strictObject({
+          sessionId: ComputerSessionIdSchema,
+          inputId: CallIdSchema,
+          event: TakeoverInputSchema,
+        }),
+      )
+      .output(OkSchema),
+  },
+};

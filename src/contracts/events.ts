@@ -2,6 +2,7 @@ import { M6_EVENT_CATALOGUE } from './events-m6';
 import { M7_EVENT_CATALOGUE } from './events-m7';
 import { M8_EVENT_CATALOGUE } from './events-m8';
 import { M9_EVENT_CATALOGUE } from './events-m9';
+import { M10_EVENT_CATALOGUE } from './events-m10';
 import { M5_EVENT_CATALOGUE } from './events-m5';
 import * as z from 'zod';
 import { M4_EVENT_CATALOGUE } from './events-m4';
@@ -558,6 +559,7 @@ export const EVENT_CATALOGUE = {
   ...M7_EVENT_CATALOGUE,
   ...M8_EVENT_CATALOGUE,
   ...M9_EVENT_CATALOGUE,
+  ...M10_EVENT_CATALOGUE,
 } as const satisfies Record<string, EventSpec>;
 
 export type EventName = keyof typeof EVENT_CATALOGUE;

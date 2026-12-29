@@ -1,0 +1,162 @@
+import { eventIterator, oc } from '@orpc/contract';
+import * as z from 'zod';
+import { ApprovalSchema } from '../entities/approval';
+import { InstallIdSchema } from '../entities/hosts';
+import { MessageIdSchema, RunStateSchema } from '../entities/session';
+import { SessionEventItemSchema } from '../entities/session-events';
+import { streamFrame } from '../rpc/feed';
+import { PrincipalSchema } from '../schemas/principal';
+import { RunBundleV1Schema } from './run-bundle';
+import {
+  AgentRef,
+  BlobIdSchema,
+  CallIdSchema,
+  Count,
+  CredentialKindSchema,
+  CredentialRefSchema,
+  LINK_LIMITS,
+  Micro,
+  Ms,
+  OkSchema,
+  pageOf,
+  RunRef,
+  SessionRef,
+  Sha256Schema,
+  Text,
+} from './shared';
+
+/** Runs on a host and the events of their sessions (L24b §3.2, §5.16, §5.24). */
+const hostSessionId = SessionRef;
+const runId = RunRef;
+const controlId = CallIdSchema;
+
+export const RunHeaderSchema = z.strictObject({
+  /** Given in the transaction that creates the run, so no run exists there without a header. */
+  runSeq: z.int().min(1),
+  runId,
+  rootRunId: RunRef,
+  parentRunId: RunRef.optional(),
+  kind: z.enum(['root', 'sub', 'worker', 'autonomous']),
+  agentId: AgentRef,
+  hostSessionId,
+  state: RunStateSchema,
+  installId: InstallIdSchema.optional(),
+  occurrenceKey: Text(512).optional(),
+  createdAt: Ms,
+  endedAt: Ms.optional(),
+});
+
+const credential = z.strictObject({
+  ref: CredentialRefSchema,
+  kind: CredentialKindSchema,
+  value: Text(65_536),
+  expiresAt: Ms.optional(),
+  /** Counted from the moment the host receives it, by its own clock (L24b §5.20). */
+  ttlMs: z.int().min(1).max(LINK_LIMITS.fillTtlMs).optional(),
+  fillCallId: CallIdSchema.optional(),
+});
+
+export const hostRuns = {
+  runs: {
+    after: oc.input(z.strictObject({ after: Count, limit: pageOf(LINK_LIMITS.runsPage) })).output(
+      z.strictObject({
+        runs: z.array(RunHeaderSchema).max(LINK_LIMITS.runsPage),
+        more: z.boolean(),
+      }),
+    ),
+    /** Errors: `host.run_tombstoned`, `host.bundle_too_large`, `host.provider_unreachable`. */
+    start: oc
+      .input(z.strictObject({ bundle: RunBundleV1Schema }))
+      .output(
+        z.strictObject({ hostSessionId, accepted: z.literal(true), bundleSha256: Sha256Schema }),
+      ),
+    /** Values stay in memory. A `vault-fill` names its call and its life, and nothing else does. */
+    credentials: oc
+      .input(
+        z.strictObject({
+          runId,
+          credentials: z
+            .array(
+              credential.refine(
+                (item) =>
+                  (item.kind === 'vault-fill') ===
+                  (item.ttlMs !== undefined && item.fillCallId !== undefined),
+              ),
+            )
+            .max(512),
+        }),
+      )
+      .output(OkSchema),
+    control: oc
+      .input(
+        z.discriminatedUnion('action', [
+          z.strictObject({ action: z.literal('stop'), runId, controlId }),
+          z.strictObject({ action: z.literal('pause'), runId, controlId }),
+          z.strictObject({ action: z.literal('resume'), runId, controlId }),
+          z.strictObject({ action: z.literal('promote'), runId, controlId }),
+          z.strictObject({
+            action: z.literal('steer'),
+            runId,
+            controlId,
+            payload: z.strictObject({
+              text: Text(1_048_576),
+              attachmentBlobIds: z.array(BlobIdSchema).max(64),
+            }),
+          }),
+        ]),
+      )
+      .output(OkSchema.extend({ known: z.boolean() })),
+    budget: oc.input(z.strictObject({ runId, periodCapMicroUsd: Micro })).output(OkSchema),
+  },
+  sessions: {
+    watch: oc.input(z.strictObject({ after: Count })).output(
+      eventIterator(
+        streamFrame(
+          z.strictObject({
+            changeSeq: Count,
+            runsHead: Count,
+            sessions: z.array(z.strictObject({ hostSessionId, lastSeq: Count })).max(1_000),
+            usageHead: Count,
+            /** Copies of what waits for an answer there (L24b §4.7). */
+            approvals: z.array(ApprovalSchema).max(1_000),
+          }),
+          Count,
+        ),
+      ),
+    ),
+    /** A gap, a repeated number or an id that is not of this host refuses the page (L24b §5.27). */
+    events: oc
+      .input(z.strictObject({ hostSessionId, after: Count, limit: pageOf(LINK_LIMITS.eventsPage) }))
+      .output(
+        z.strictObject({
+          events: z
+            .array(SessionEventItemSchema.extend({ principal: PrincipalSchema }).strict())
+            .max(LINK_LIMITS.eventsPage),
+          lastSeq: Count,
+          more: z.boolean(),
+        }),
+      ),
+    ack: oc.input(z.strictObject({ hostSessionId, seq: Count })).output(OkSchema),
+    close: oc.input(z.strictObject({ hostSessionId, delete: z.boolean() })).output(OkSchema),
+    rewind: oc
+      .input(
+        z.strictObject({
+          hostSessionId,
+          controlId,
+          toMessageId: MessageIdSchema,
+          files: z.enum(['restore', 'keep']),
+        }),
+      )
+      .output(z.strictObject({ newHostSessionId: SessionRef, composerText: Text(1_048_576) })),
+  },
+  messages: {
+    delete: oc
+      .input(z.strictObject({ hostSessionId, controlId, messageId: MessageIdSchema }))
+      .output(OkSchema),
+  },
+  queue: {
+    continue: oc.input(z.strictObject({ hostSessionId, controlId })).output(OkSchema),
+  },
+};
+
+export type RunHeader = z.infer<typeof RunHeaderSchema>;
