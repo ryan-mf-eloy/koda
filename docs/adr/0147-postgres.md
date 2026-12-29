@@ -25,8 +25,8 @@ Read transactions roll back, then discard session state outside the transaction.
 A write commits once after rechecking authority. Close the connection after any
 write, failure or cancellation. A disconnected client cannot establish the
 outcome of an outstanding commit. A database timeout limits server work after a
-disconnect. Output limits include JSON encoding and the cursor drains batches
-to count omissions. A frame over 8 MiB on the authenticated stream causes
+disconnect. Output limits include JSON encoding. A read
+stops at the limit and reports an unknown total, while a write is drained (R4072). A frame over 8 MiB on the authenticated stream causes
 a typed failure before the driver can buffer its body. The result size limit does not bound memory allocated by
 PostgreSQL itself or prevent an expensive plan.
 

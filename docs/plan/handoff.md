@@ -1,4 +1,4 @@
-# Logic phase handoff (2026-12-18)
+# Logic phase handoff (2026-12-29)
 
 ## State of the working branch
 
@@ -7,15 +7,14 @@ uses [`87103ff7`](https://github.com/ryan-mf-eloy/koda/actions/runs/50098037619)
 `claude/wizardly-archimedes-6qmdw3`. Confirm the branch and its latest
 workflow before integrating the next change.
 
-M6 is in progress. The [44 integration checks](m6-reports/integration-history.md)
+M6 is at its exit gate. The [44 integration checks](m6-reports/integration-history.md)
 cover 35 [initial deliveries](m6-reports/implementation.md) and nine merges
-after [round one](adversarial-m6-round1.md). Two reports described the same
-pull selection error. Retest all 45 distinct defects on the combined revision,
-including checkpoint recovery and pipeline explanations after a retry.
-The [exit gate](m6-work-breakdown.md#52-exit-gate) still needs the final
-review, test and platform evidence. Keep the [phase plan](logic-phase.pt-BR.md#5-implementação-em-loop-marcos-da-base-às-pontas)
-and the [retests by producer](m6-work-breakdown.md#53-later-producers-and-retests)
-in scope until the required producers are available.
+after [round one](adversarial-m6-round1.md). [Round two](adversarial-m6-round2.md) read all six
+areas again and found no blocker. Its corrections are merged with a regression for each finding.
+Round three may only verify blockers. The [exit gate](m6-work-breakdown.md#52-exit-gate)
+needs the serial local checks and the four CI jobs of one published revision. Keep the
+[retests by producer](m6-work-breakdown.md#53-later-producers-and-retests) in scope until
+the required producers are available.
 
 - The [acceptance index](m6-acceptance-evidence.md) maps 104 of the 107
   M6 assignments and 11 earlier criteria. L20 AC 34, 35 and 41 depend on
@@ -30,10 +29,36 @@ in scope until the required producers are available.
   and [runtime checks](m6-reports/runtimes.md) distinguish actual local
   processes from simulated peers and owner-only accounts.
 
-The M6 contract is 0.7.0. Before reserving numbers, check the decision log,
-[team brief](m6-team-brief.md), current migrations and outstanding branches.
-The last of the fourteen [M6 migrations](../spec/logic/L02-storage.md#54-migrations)
-is `20261224001300_native_tool_files`. It binds the retained file to its producing step.
+The M6 contract is 0.7.0. The last of the fourteen
+[M6 migrations](../spec/logic/L02-storage.md#54-migrations) is `20261224001300_native_tool_files`.
+The M7 plan, contract and migrations are prepared on top of this revision, with decisions from
+R4100 on, and are published after the gate. Before reserving numbers, check the decision log,
+current migrations and outstanding branches.
+
+## Change of computer
+
+The work moved from a Mac to a hosted Linux container on 2026-12-29. The branch, its history and the
+documents came along. The following stayed on the Mac and was not recovered:
+
+- the text of the original mission and the last long-form plan,
+- the evidence folder with logs of the M6 checks, so a number without a link to CI or to a file in
+  this repository cannot be verified again,
+- the notes of the first attempt at round two, replaced by a complete second reading,
+- 112 work trees. Every change they held that was reported as finished is in the branch.
+
+The mission was reconstructed from the [phase plan](logic-phase.pt-BR.md), this file, the exit
+records and the logic chapters: finish M6 to M11, with every acceptance criterion tested or
+listed with its reason, all 32 stores on Core data, no unimplemented production procedure and no open
+blocker. The owner confirmed the reconstruction and the branch.
+
+A Linux container needs these before `pnpm check` says anything about the code. Each one caused
+failures at first that looked like defects:
+
+- Git 2.44 or newer, because older versions cannot stash in a SHA-256 repository,
+- `ssh`, `bwrap` and `socat` on the path, with user namespaces allowed,
+- Node outside the home folder, so that a confined command can execute it,
+- an environment without the variables of an agent session or a proxy, `CI=1`, and
+  `KODA_REQUIRE_SANDBOX=1` to turn a skipped sandbox into a failure.
 
 ## M5 baseline
 

@@ -14,10 +14,12 @@ import { Sync } from './sync';
 import { search } from './cache';
 import { detail, pulls, source } from './pulls';
 import { timeline } from './reviews';
-import { slice } from './pages';
+import { reach, slice } from './pages';
 import { files } from './diff';
 import { issue, issues } from './issues';
-import { pipeline, pipelines, dispatch, retry, cancel } from './pipelines';
+import { pipeline, pipelines } from './pipelines';
+import { cancel, dispatch } from './pipeline-actions';
+import { partlyDone, retry } from './retries';
 import { deleteMergedBranch } from './branches';
 import { merge, auto } from './merge';
 import { create, request, update } from './changes';
@@ -69,9 +71,10 @@ export function createForge(d: ForgeDeps) {
         const cached = pullList(c, i.state, i.cursor);
         if (cached) return cached;
       }
-      return sync.poll(c, 'pulls', async () =>
-        slice(c, 'pulls:' + i.state, await pulls(c, i.state), i.cursor, 30),
-      );
+      return sync.poll(c, 'pulls', async () => {
+        const { items, more } = await pulls(c, i.state, reach(i.cursor, 30));
+        return slice(c, 'pulls:' + i.state, items, i.cursor, 30, more);
+      });
     },
     async getPull(i, a) {
       const c = client(i, a);
@@ -106,9 +109,10 @@ export function createForge(d: ForgeDeps) {
         const cached = issueList(c, i.state, i.cursor);
         if (cached) return cached;
       }
-      return sync.poll(c, 'issues', async () =>
-        slice(c, 'issues:' + i.state, await issues(c, i.state), i.cursor, 100),
-      );
+      return sync.poll(c, 'issues', async () => {
+        const { items, more } = await issues(c, i.state, reach(i.cursor, 100));
+        return slice(c, 'issues:' + i.state, items, i.cursor, 100, more);
+      });
     },
     async getIssue(i, a) {
       const { item } = await issue(client(i, a), i.number);
@@ -120,9 +124,10 @@ export function createForge(d: ForgeDeps) {
         const cached = pipelineList(c, i.branch, i.cursor);
         if (cached) return cached;
       }
-      return sync.poll(c, 'pipelines', async () =>
-        slice(c, 'pipelines:' + i.branch, await pipelines(c, i.branch), i.cursor, 100),
-      );
+      return sync.poll(c, 'pipelines', async () => {
+        const { items, more } = await pipelines(c, i.branch, reach(i.cursor, 100));
+        return slice(c, 'pipelines:' + i.branch, items, i.cursor, 100, more);
+      });
     },
     async getPipeline(i, a) {
       const c = client(i, a);
@@ -175,8 +180,12 @@ export function createForge(d: ForgeDeps) {
       return result(await write(client(i, a), (c) => auto(c, i)));
     },
     async rerunChecks(i, a) {
-      await write(client(i, a), (c) => retry(c, i.ids, i.failedOnly));
-      pool.background(events.poll(i.repoId, 'pipelines'));
+      const refresh = () => pool.background(events.poll(i.repoId, 'pipelines'));
+      await write(client(i, a), (c) => retry(c, i.ids, i.failedOnly)).catch((error: unknown) => {
+        if (partlyDone(error)) refresh();
+        throw error;
+      });
+      refresh();
       return ok();
     },
     async cancelPipeline(i, a) {

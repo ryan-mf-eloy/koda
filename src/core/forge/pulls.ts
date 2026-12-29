@@ -1,7 +1,9 @@
 import { PullRequestSchema, type PullRequestView } from '@koda/contracts/entities/forge';
+import type { Attempt } from './attempts';
 import type { Client } from './client';
 import { attribution, savePull } from './cache';
-import { all } from './pages';
+import { all, recent, type Window } from './pages';
+import { noteWindow, openWindow, refreshWindow } from './windows';
 import { fail, id, num, oid, parse, row, rows, stamp, text, wrap, type Row } from './protocol';
 import { suggested } from './target';
 import { login, timeline } from './reviews';
@@ -75,7 +77,7 @@ export async function source(c: Client, n: number): Promise<PullSource> {
     fail('git.url_refused');
   return { headSha, branch, source: 'fork', cloneUrl };
 }
-export function state(v: Row) {
+export function stateOf(v: Row) {
   switch (v.state) {
     case 'OPEN':
     case 'open':
@@ -122,7 +124,7 @@ export function present(c: Client, v: Row) {
     number,
     title: text(v.title),
     body: wrap(v.body ?? v.description),
-    state: state(v),
+    state: stateOf(v),
     author: {
       name: login(v.user ?? v.author),
       ...(a?.agent_id ? { kind: 'agent', agentId: a.agent_id } : { kind: 'human' }),
@@ -162,19 +164,63 @@ export async function rawPull(c: Client, n: number) {
   if (num(v.number ?? v.iid ?? v.id) !== n) fail();
   return v;
 }
-export async function pulls(c: Client, stateFilter: PullRequestView['state'] | 'all') {
-  if (c.gl) await project(c);
-  const values = await all(
+type Listed = PullRequestView['state'] | 'all';
+/** The provider's own state filter, then the order in which a bounded window stays useful. */
+function query(c: Client, state: Listed, order: 'created' | 'updated') {
+  const wanted = state === 'draft' ? 'open' : state;
+  if (c.bb) {
+    const states = {
+      all: ['OPEN', 'MERGED', 'DECLINED', 'SUPERSEDED'],
+      open: ['OPEN'],
+      merged: ['MERGED'],
+      closed: ['DECLINED', 'SUPERSEDED'],
+    }[wanted];
+    return '?' + states.map((v) => 'state=' + v + '&').join('') + 'sort=-' + order + '_on';
+  }
+  if (c.gl)
+    return (
+      '?state=' + (wanted === 'open' ? 'opened' : wanted) + '&order_by=' + order + '_at&sort=desc'
+    );
+  // GitHub reports a merged pull as closed.
+  const known = wanted === 'merged' ? 'closed' : wanted;
+  return '?state=' + known + '&sort=' + order + '&direction=desc';
+}
+/** Reads and caches the most recently updated pulls until `want` of them match `states`. */
+async function read(c: Client, state: Listed, states: readonly string[] | null, want: number) {
+  const matches = (v: string) => !states || states.includes(v);
+  const { items, more } = await recent(
     c,
-    c.pulls + (c.bb ? '?state=OPEN&state=MERGED&state=DECLINED&state=SUPERSEDED' : '?state=all'),
-    undefined,
-    true,
+    c.pulls + query(c, state, 'updated'),
+    (values) => values.filter((v) => matches(stateOf(v))).length >= want,
   );
-  const items = values.map((v) => present(c, v));
-  return items
-    .map((p) => savePull(c, p))
-    .filter((p) => stateFilter === 'all' || p.state === stateFilter)
-    .map(pullSummary);
+  const saved = items.map((v) => savePull(c, present(c, v)));
+  return { items: saved.filter((p) => matches(p.state)), more };
+}
+export async function pulls(
+  c: Client,
+  state: Listed,
+  want = 100,
+): Promise<Window<PullRequestView>> {
+  if (c.gl) await project(c);
+  const { items, more } = await read(c, state, state === 'all' ? null : [state], want);
+  noteWindow(c, 'pull', state === 'open' || state === 'draft', more);
+  return { items: items.map(pullSummary), more };
+}
+export async function refreshPulls(c: Client) {
+  if (c.gl) await project(c);
+  await refreshWindow(c, 'pull', (state) =>
+    state === 'all' ? read(c, 'all', null, 1) : read(c, 'open', ['open', 'draft'], openWindow),
+  );
+}
+/** Pulls in every state that can come from a create whose answer was lost, newest first. */
+export async function created(c: Client, first: Attempt) {
+  const recentEnough = (v: Row) => first.reaches(v.created_at ?? v.created_on);
+  const { items } = await recent(
+    c,
+    c.pulls + query(c, 'all', 'created'),
+    (values) => !values.every(recentEnough),
+  );
+  return items.filter(recentEnough);
 }
 export async function detail(c: Client, n: number) {
   return (await checkedPull(c, n)).pull;

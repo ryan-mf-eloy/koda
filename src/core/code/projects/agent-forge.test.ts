@@ -102,9 +102,12 @@ describe.each(['sha1', 'sha256'] as const)('%s agent tools', (format) => {
       expect(sent).toHaveLength(0);
       const current = await plan();
       expect(current.binding).not.toBe(first.binding);
-      expect((await current.perform(signal, () => {}, false)).output).toEqual({ items: [] });
+      expect((await current.perform(signal, () => {}, false)).output).toEqual({
+        items: [],
+        more: false,
+      });
       expect(sent).toEqual([
-        'https://forge.invalid/api/v3/repos/org/repo/pulls?state=all&per_page=100',
+        'https://forge.invalid/api/v3/repos/org/repo/pulls?state=open&sort=updated&direction=desc&per_page=100',
       ]);
       expect(f.transfers).toEqual([]);
     } finally {

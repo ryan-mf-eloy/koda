@@ -938,7 +938,9 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
   `ls-remote` before anything is retried.
 - **Checkpoint** (primitive for L06 rewind; L06 decides when, taking one at run start and one at
   run end, core#30): copies the real index to a temporary index file (`GIT_INDEX_FILE`), so
-  unchanged tracked files are not re-hashed; adds untracked, non-ignored files of ≤ 10 MiB with
+  unchanged tracked files are not re-hashed. The copy keeps the modification time of the real
+  index, because Git compares whole seconds and reads a file again only when its entry is not older
+  than the index (R4139). It adds untracked, non-ignored files of ≤ 10 MiB with
   `add -A` on that index (larger ones are skipped and listed in the result's `skipped`);
   `write-tree`, `commit-tree` on HEAD, and `update-ref refs/koda/checkpoints/<session>/<n>`. It
   never touches the branch, the user's index or the stash. Deadline 2 s (L27 budget: ≤ 2 s p95 on a
@@ -1050,8 +1052,8 @@ prevents publishing unrelated remote draft notes.
 Use the same write receipts as the Code panel. A missing acknowledgement,
 a partial multi-request write or an issue creation with
 [discarded labels](https://docs.github.com/en/rest/issues/issues#create-an-issue)
-leaves the effect uncertain. Retry can reconcile a unique create or inline
-comment. It cannot silently repeat an unconfirmed write. Normalize the
+leaves the effect uncertain. A retry follows the receipt rules of §5.8. An
+issue creation is never repeated. Normalize the
 order of workflow inputs and label sets before recording an agent request
 so equivalent arguments still match a pending receipt (R3039). GitLab
 [pipeline retry](https://docs.gitlab.com/api/pipelines/) includes cancelled
@@ -1078,8 +1080,25 @@ ambiguous tips with `git.not_pushed`.
 Code stores account-bound projection keys and conditional GET representations in
 `forge_objects`. A cursor names a position in one representation. If the account or page
 changes, restart pagination. A pending write stores only its fingerprint and dispatch time.
-An unconfirmed write is never automatically replayed. Reconcile a lost create or inline
-comment only against one matching current provider object. For GitLab, use individual
+An unconfirmed write is never automatically replayed.
+
+**Write receipts (R4070).** Record a receipt before each write.
+
+- Remove it when the provider refuses the write (any 4xx except 408), or when the transport proves
+  that the request never left this machine (L03 §5.11). A closed connection proves nothing.
+- Otherwise keep it. The first call returns its own error. When the user tries again, read the
+  current state of the object before anything is sent.
+- If the write took effect, finish the command and do not send it again.
+- If it did not take effect, wait until 120 s have passed since the lost request, because a
+  provider can still be working on it. Until then return `run.outcome_unknown`. A write that sets
+  one absolute state (close, assign, resolve, approve, cancel, auto-merge) needs no wait.
+- Compare times on the provider's clock, with the offset that the `Date` header of its responses
+  gives. Without that header, an equal entry up to 10 minutes older leaves the outcome unknown.
+- If several objects match, or the state cannot answer, return `run.outcome_unknown`.
+- One hour after a lost comment, review, run or retry, an equal request is a new one.
+- A lost merge covers every merge method of the same head commit.
+
+Match a lost create, comment or run by account, content and time. For GitLab, use individual
 discussions and separate approval. To request changes require the documented
 [selective publication](https://docs.gitlab.com/api/draft_notes/#publish-all-pending-draft-notes)
 support in 19.7 or later, send an empty draft ID list and verify the returned state.
@@ -1157,7 +1176,8 @@ A response that only marks a review as read cannot establish a change request.
   before deleting it. [GitHub](https://docs.github.com/en/rest/git/refs),
   GitLab and [Bitbucket](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-refs/)
   document deletion by name with HTTP 204. Never report a missing branch or
-  pending response as a confirmed deletion. Block repeats of an uncertain write.
+  pending response as a confirmed deletion. Repeat an uncertain deletion only by the
+  receipt rules above, after the exact branch and object id were read again.
 
 #### 5.8.1 Cached pull history (R2371)
 
@@ -1180,13 +1200,27 @@ The Code API uses `check:<id>` and `status:<id>` for GitHub checks and statuses,
 `run:<id>` for a workflow retry and bare numeric IDs for jobs. With `failedOnly`, a GitHub
 workflow uses its `rerun-failed-jobs` operation. Read a job or check run first and skip it when
 it no longer fails. Never send a bare job ID to a workflow endpoint. GitLab accepts job IDs only
-and refuses the GitHub prefixes with `forge.action_unsupported` (R4049). An Actions log linked
+and refuses the GitHub prefixes with `forge.action_unsupported` (R4049). A retried job or
+check keeps its old ID and its old failure. A failed-only retry also skips one that a newer attempt
+replaced (R4074). An Actions log linked
 from a check requires the same repository, check URL, run and head. A running GitHub
 job has no downloadable log. A [log redirect](https://docs.github.com/en/rest/actions/workflow-jobs#download-job-logs-for-a-workflow-run)
 is downloaded without account headers or cookies. The log cursor counts source bytes.
 Use `other` for triggers outside the four named categories. GitLab dispatch uses the
 authenticated project pipeline endpoint with variables. Unsupported Bitbucket retries
 cannot be converted to a fresh dispatch.
+
+GitLab answers a retry of a skipped, manual or active job with the same 403 as a missing scope. Read
+the latest jobs of the pipeline before the first write and retry only those that succeeded, failed
+or were cancelled. Refuse the command with `forge.action_unsupported` when none is left. If a later
+retry stops after some were accepted, report how many started (`context: partial`, `done`, `total`):
+`run.outcome_unknown` when the answer was lost, else `forge.action_unsupported`. Refresh the
+pipelines in both cases (R4073).
+
+A lost retry took effect when the run is active or started later, or when the provider replaced
+the job or check with a newer one. A lost dispatch took effect when exactly one manual run of the
+same branch and account started since. Inputs are not reported, so two such runs stay unknown
+(R4070).
 
 - PR checks (GitHub): check runs + commit statuses for the head SHA, mapped to `Check.status`
   (`queued`, `in_progress` → `running`, conclusions `success`, `failure`/`timed_out`/
@@ -1196,6 +1230,10 @@ cannot be converted to a fresh dispatch.
   before requesting its trace. If both a pull and a pipeline are selected,
   their commits must match. Use the selected pipeline's jobs and ID together.
   A mismatch stops delivery to the agent (R4023).
+- A check ID says whether the forge holds a log (R4077). A GitHub Actions job and a GitLab job have a
+  bare ID. `check:<id>` is a check of another app and `status:<id>` a commit status, on GitHub and on
+  Bitbucket. Accept the job of a check run only from the app `github-actions` with a link to a job of
+  this repository. The screen offers "Fix" only for a check with a log.
 - Pipelines: GitHub Actions workflow runs (`trigger` from `event`: `push`, `pull_request` →
   `pull-request`, `schedule`, `workflow_dispatch` → `manual`). GitLab: pipelines with native
   stages. Bitbucket: one stage per pipeline, steps as jobs (Bitbucket's own `stage` blocks map to
@@ -1232,7 +1270,9 @@ cannot be converted to a fresh dispatch.
 - **Fix failing checks** ("Fix with <agent>"): agent = the agent of the worktree's latest session,
   else the PR's author agent, else `ci_agent_id`; sends a message to that session (creating it in
   the PR's worktree, or a new worktree from the PR) containing failing check names, URLs and log
-  tails (≤ 16 KiB per check, ≤ 64 KiB total), marked untrusted.
+  tails (≤ 16 KiB per check, ≤ 64 KiB total), marked untrusted. A check without a log is
+  listed with `log: null`. Fail with `forge.log_unavailable` when no selected check has a log
+  (R4077).
 - `listPipelines` and `getPipeline` include the same opaque `attemptKey` for a given
   repository, forge account, pipeline and provider attempt (R4005). This is the SHA-256
   digest used to bind the explanation. Never return the raw attempt or the account binding.
@@ -1303,6 +1343,22 @@ documents use `pull`, topic `pulls`, key `<repoId>#<number>` and the repo as par
 | `git fetch`                                                 | —                     | setting `git.autoFetch` (L26)                          |
 | Resources an enabled L18 trigger needs (incl. releases)     | —                     | 60 s (L18 §5.7 owns the interval rules)                |
 
+- **List windows (R4071).** A list of pulls, issues or pipelines never needs the whole history. Ask
+  the provider for the wanted state, with the latest update first (pipelines: newest first), and read
+  pages of 100 only until the requested page is full. `nextCursor` is set while the provider has
+  more. One request reads at most 30 pages. Bitbucket allows 50 pull requests for each page, so ask
+  it for pages of 50 and read at most 60 (R4078). A cursor is bound to the entries already
+  delivered, so a change among them ends the listing and later growth does not.
+- A poll reads one page of latest changes. When the provider has more, it also reads up to 300 open
+  entries, because an old one can still be open. Record what the cache does not hold. While a project
+  is visible, the cache answers a list only when it holds every entry of it. Otherwise read the
+  provider.
+- Next pages (R4075). Use GitLab's documented page number. Otherwise follow the provider's link only
+  when it keeps the host, the scheme, the path and every parameter that Koda sent, and carries no
+  credentials. A provider may add parameters of its own.
+- Files, jobs, comments and checks of one object are useful only when complete. More than 3,000 fail.
+- GitLab lists pipelines without commit messages. Read each commit once, at most 20 for one list, and
+  leave the rest blank until the next refresh.
 - Every GET sends `If-None-Match`/`If-Modified-Since` from `forge_objects`; 304 keeps the cached
   payload (GitHub does not count 304s against the rate limit).
 - Read `x-ratelimit-remaining`/`x-ratelimit-reset` (GitHub) and `RateLimit-Remaining`/

@@ -3,6 +3,7 @@ import type { ForgeAction, ForgeToolResult } from './agent-ports';
 import type { Client } from './client';
 import { issue, issues, present } from './issues';
 import { fail, row } from './protocol';
+import { postOnce } from './posts';
 import { comment } from './reviews';
 
 function card({ repoId, number }: Pick<IssueView, 'repoId' | 'number'>) {
@@ -29,13 +30,12 @@ async function opened(c: Client, a: Extract<ForgeAction, { kind: 'issue_create' 
 }
 
 async function closeIssue(c: Client, n: number) {
-  const v = row(
-    await c.write(
-      '/issues/' + n,
-      c.gl ? { state_event: 'close' } : { state: 'closed' },
-      c.gl ? 'PUT' : 'PATCH',
-    ),
-  );
+  const path = '/issues/' + n;
+  const body = c.gl ? { state_event: 'close' } : { state: 'closed' };
+  const method = c.gl ? 'PUT' : 'PATCH';
+  // Closing twice has the same result, and the approved issue is read again before the request.
+  await c.receipts.settle({ path, method, body }, () => 'absent', 'set');
+  const v = row(await c.write(path, body, method));
   if ((v.iid ?? v.number) !== n || v.state !== 'closed') fail();
   const item = (await present(c, [v]))[0] ?? fail();
   return { output: { number: item.number, state: item.state } };
@@ -44,10 +44,11 @@ async function closeIssue(c: Client, n: number) {
 export async function issueAction(c: Client, a: ForgeAction): Promise<ForgeToolResult> {
   switch (a.kind) {
     case 'issue_list': {
-      const items = (await issues(c, a.state)).filter((i) =>
+      const { items: list, more } = await issues(c, a.state, 100, a.labels);
+      const items = list.filter((i) =>
         a.labels.every((name) => i.labels.some((label) => label.name === name)),
       );
-      return { output: { items }, blocks: items.slice(0, 10).map(card) };
+      return { output: { items, more }, blocks: items.slice(0, 10).map(card) };
     }
     case 'issue_get': {
       const { item } = await issue(c, a.number);
@@ -58,10 +59,16 @@ export async function issueAction(c: Client, a: ForgeAction): Promise<ForgeToolR
       return { output: { number: item.number }, blocks: [card(item)] };
     }
     case 'issue_comment': {
-      const result = comment(
-        row(
-          await c.write('/issues/' + a.number + (c.gl ? '/notes' : '/comments'), { body: a.body }),
-        ),
+      const own = async () =>
+        (await issue(c, a.number)).item.comments
+          .filter((r) => r.author === c.t.handle && r.body === a.body)
+          .map((r) => ({ at: r.at, body: r.body, author: { name: r.author } }));
+      const result = await postOnce<Awaited<ReturnType<typeof own>>[number]>(
+        c,
+        '/issues/' + a.number + (c.gl ? '/notes' : '/comments'),
+        { body: a.body },
+        own,
+        comment,
       );
       if (result.body !== a.body || result.author.name !== c.t.handle) fail();
       return { output: { accepted: true } };

@@ -4,6 +4,11 @@ export function canRerun(host: string) {
   return host === 'github' || host === 'gitlab';
 }
 
+/** A check of another app (`check:`) and a commit status (`status:`) keep their logs elsewhere. */
+export function hasLog(checkId: string) {
+  return !/^(check|status):/.test(checkId);
+}
+
 export function rerunIds(host: string, id: string, jobs: Pick<PipelineJob, 'id'>[]) {
   if (!canRerun(host)) return [];
   return host === 'github' ? ['run:' + id] : jobs.map((job) => job.id);

@@ -40,7 +40,9 @@ it('L20 AC 11: loopback peer sees conditional GET on a bound path through the gu
     const a = await f.service.listPulls(f.list, caller);
     expect(await f.service.listPulls(f.list, caller)).toEqual(a);
     expect(validated).toBe(true);
-    expect(paths).toEqual(Array(2).fill('/repos/org/project/pulls?state=all&per_page=100'));
+    expect(paths).toEqual(
+      Array(2).fill('/repos/org/project/pulls?state=open&sort=updated&direction=desc&per_page=100'),
+    );
   } finally {
     transport.close();
     server.closeAllConnections();
@@ -73,6 +75,7 @@ it('L20 AC 11: limits each account to four and stops signed requests on account 
 it('L20 AC 14: never replay an uncertain dispatch or send headers to an unrelated log redirect', async () => {
   const f = fixture((r, path) => {
     if (r.method === 'POST') throw new TypeError('lost response');
+    if (path.endsWith('/runs')) return Response.json({ workflow_runs: [] });
     if (path.endsWith('/logs'))
       return new Response(null, {
         status: 302,
@@ -81,11 +84,9 @@ it('L20 AC 14: never replay an uncertain dispatch or send headers to an unrelate
     return Response.json({ id: 1, status: 'completed', conclusion: 'failure' });
   });
   const i = { repoId: f.repoId, ref: 'main', workflow: 'deploy.yml', inputs: { env: 'fixture' } };
-  for (let n = 0; n < 2; n++)
-    await expect(f.service.dispatchWorkflow(i, caller)).rejects.toMatchObject({
-      code: 'forge.unavailable',
-    });
-  expect(f.send).toHaveBeenCalledTimes(1);
+  for (const code of ['forge.unavailable', 'run.outcome_unknown'])
+    await expect(f.service.dispatchWorkflow(i, caller)).rejects.toMatchObject({ code });
+  expect(f.send.mock.calls.filter(([r]) => r.method === 'POST')).toHaveLength(1);
   const log = await f.service.jobLog({ repoId: f.repoId, jobId: '1' }, caller);
   await expect(log.next()).rejects.toMatchObject({ code: 'forge.log_unavailable' });
   expect(f.send.mock.calls.every(([r]) => new URL(r.url).host === 'api.github.com')).toBe(true);

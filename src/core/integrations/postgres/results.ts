@@ -5,6 +5,14 @@ const limit = 1024 * 1024;
 const batch = z.array(z.array(z.string().nullable()));
 const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
 
+interface Table {
+  columns: string[];
+  rows: (string | null)[][];
+  rowCount: number | null;
+  /** Rows left out. Null when reading stopped at the cap, so nobody counted them. */
+  omitted: number | null;
+  more?: true;
+}
 export class Results {
   private columns: string[] | undefined;
   private rows: (string | null)[][] = [];
@@ -28,19 +36,26 @@ export class Results {
       this.lengths.push(length);
     }
   }
-  finish(rowCount: number | null) {
-    const result = {
+  skip(rows: number) {
+    this.count += rows;
+  }
+  full() {
+    return this.count > this.rows.length;
+  }
+  finish(rowCount: number | null, complete = true) {
+    const result: Table = {
       columns: this.columns ?? [],
-      rows: [] as (string | null)[][],
+      rows: [],
       rowCount,
-      omitted: this.count - this.rows.length,
+      omitted: complete ? this.count - this.rows.length : null,
+      ...(complete ? {} : { more: true as const }),
     };
     while (bytes(result) + this.used > limit) {
       const last = this.lengths.pop();
       if (last === undefined) throw new KodaError('net.too_large');
       this.used -= last;
       this.rows.pop();
-      result.omitted++;
+      if (result.omitted !== null) result.omitted++;
     }
     return { ...result, rows: this.rows };
   }

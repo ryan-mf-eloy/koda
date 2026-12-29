@@ -31,8 +31,13 @@ function retryTargets(i: InputOf<'code.rerunChecks'>, ctx: MockContext) {
     return jobs(target).map((job) => ({ job, pipeline: target }));
   });
 }
+const finished = new Set<Job['status']>(['success', 'failure', 'cancelled']);
 function rerun(i: InputOf<'code.rerunChecks'>, ctx: MockContext) {
-  const selected = retryTargets(i, ctx);
+  const all = retryTargets(i, ctx);
+  // GitLab retries only finished jobs, as in Core (R4073).
+  const gitlab = access(ctx, i.repoId).repo.host === 'gitlab';
+  const selected = gitlab ? all.filter(({ job }) => finished.has(job.status)) : all;
+  if (!selected.length && !i.failedOnly) fail('forge.action_unsupported');
   const retried = new Set<string>();
   for (const { job, pipeline } of selected) {
     if (i.failedOnly && job.status !== 'failure') continue;
@@ -82,10 +87,16 @@ function dispatch(i: InputOf<'code.dispatchWorkflow'>, ctx: MockContext) {
 export function tails(rows: Job[], ids?: string[]) {
   const failed = rows.filter((v) => v.status === 'failure' && (!ids || ids.includes(v.id)));
   if (!failed.length || (ids && new Set(ids).size !== failed.length)) fail('forge.not_found');
+  const readable = (job: Job) => !/^(check|status):/.test(job.id);
+  if (!failed.some(readable)) fail('forge.log_unavailable');
   const output = [];
   let budget = 65536;
   for (const job of failed) {
     if (!budget) break;
+    if (!readable(job)) {
+      output.push({ job: job.name, log: null });
+      continue;
+    }
     const bytes = new TextEncoder().encode(job.log ?? fail('forge.log_unavailable'));
     let offset = Math.max(0, bytes.length - Math.min(budget, 16384));
     while (((bytes[offset] ?? 0) & 192) === 128) offset++;

@@ -1,5 +1,6 @@
 import { IssueSchema } from '@koda/contracts/entities/forge';
-import { all } from './pages';
+import { all, recent } from './pages';
+import { noteWindow, openWindow, refreshWindow } from './windows';
 import type { Client } from './client';
 import { fail, id, num, parse, row, stamp, text, wrap, type Row } from './protocol';
 import { saveIssue } from './cache';
@@ -86,15 +87,35 @@ export async function present(c: Client, list: Row[], n?: number) {
       return i;
     });
 }
-export async function issues(c: Client, state?: string) {
-  if (c.bb) return [];
-  const list = await all(
+type Listed = 'open' | 'closed' | 'all';
+async function read(c: Client, state: Listed, want: number, labels: readonly string[] = []) {
+  const order = c.gl ? '&order_by=updated_at&sort=desc' : '&sort=updated&direction=desc';
+  // Both providers separate names with a comma, so such a name can only be matched locally.
+  const names = labels.filter((name) => !name.includes(','));
+  const { items, more } = await recent(
     c,
-    '/issues?state=' + (c.gl && state === 'open' ? 'opened' : (state ?? 'all')),
-    undefined,
-    true,
+    '/issues?state=' +
+      (c.gl && state === 'open' ? 'opened' : state) +
+      order +
+      (names.length ? '&labels=' + encodeURIComponent(names.join(',')) : ''),
+    (values) => values.filter((v) => !v.pull_request).length >= want,
   );
-  return (await present(c, list)).map(({ comments: _comments, ...item }) => item);
+  return { items: await present(c, items), more };
+}
+export async function issues(
+  c: Client,
+  state: Listed = 'all',
+  want = 100,
+  labels?: readonly string[],
+) {
+  if (c.bb) return { items: [], more: false };
+  const { items, more } = await read(c, state, want, labels);
+  if (!labels?.length) noteWindow(c, 'issue', state === 'open', more);
+  return { items: items.map(({ comments: _comments, ...item }) => item), more };
+}
+export async function refreshIssues(c: Client) {
+  if (c.bb) return;
+  await refreshWindow(c, 'issue', (state) => read(c, state, state === 'all' ? 1 : openWindow));
 }
 export async function issue(c: Client, n: number) {
   if (c.bb) fail('forge.action_unsupported');

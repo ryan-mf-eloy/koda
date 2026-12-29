@@ -20,7 +20,7 @@ function fakePool(sent: string[], marker: string, loseCommit: boolean) {
           throw new KodaError('run.outcome_unknown', { detail: 'commit_outcome_unknown' });
         req.sink.add(['label'], [['record'], [marker]]);
       }
-      return req.sink.finish(req.fresh ? 1 : 2);
+      return req.sink.finish(req.fresh ? 1 : 2, true);
     },
     retire: vi.fn(),
     close: vi.fn(),

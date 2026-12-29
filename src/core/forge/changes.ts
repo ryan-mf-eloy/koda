@@ -2,10 +2,11 @@ import type { KodaInputs } from '@koda/contracts/rpc';
 import { savePull } from './cache';
 import { agent } from './target';
 import type { Client } from './client';
-import { fail, id, row, rows, text } from './protocol';
-import { rawPull, project, present } from './pulls';
+import { fail, id, row, rows, text, type Row } from './protocol';
+import { created, rawPull, project, present } from './pulls';
 import { login } from './reviews';
 import { all } from './pages';
+import type { Write } from './receipts';
 type Code = KodaInputs['code'];
 export async function create(
   c: Client,
@@ -34,10 +35,9 @@ export async function create(
           source: { branch: { name: branch } },
           destination: { branch: { name: base } },
         };
-  const pending = c.receipts.pending(c.pulls, 'POST', body);
-  let result: Awaited<ReturnType<typeof rawPull>>;
-  if (typeof pending === 'number') {
-    const matches = (await all(c, c.pulls)).filter((v) => {
+  let result: Row | undefined;
+  await c.receipts.settle({ path: c.pulls, method: 'POST', body }, async (first) => {
+    const matches = (await created(c, first)).filter((v) => {
       const item = present(c, v);
       return (
         item.author.name === c.t.handle &&
@@ -46,12 +46,14 @@ export async function create(
         item.headSha === headSha &&
         item.title === body.title &&
         item.body === i.body &&
-        Date.parse(item.createdAt) >= Math.floor(pending / 1000) * 1000
+        first.includes(v.created_at ?? v.created_on)
       );
     });
-    if (matches.length !== 1) fail();
-    result = matches[0] ?? fail();
-  } else result = row(await c.write(c.pulls, body));
+    result = matches[0];
+    if (matches.length > 1) return 'unclear';
+    return result ? 'done' : 'absent';
+  });
+  result ??= row(await c.write(c.pulls, body));
   const p = present(c, result);
   if (p.sourceBranch !== branch || p.headSha !== headSha || p.targetBranch !== base)
     fail('forge.head_changed');
@@ -81,8 +83,12 @@ export async function create(
   );
   const authored = present(c, result);
   savePull(c, authored);
-  c.receipts.confirm(c.pulls, 'POST', body);
   return authored;
+}
+/** Sets one absolute state. The caller has read the object, so a lost earlier copy may be repeated. */
+async function assign(c: Client, write: Write) {
+  await c.receipts.settle(write, () => 'absent', 'set');
+  await c.write(write.path, write.body, write.method);
 }
 export async function update(c: Client, i: Code['updatePull']) {
   const v = await rawPull(c, i.number);
@@ -98,13 +104,18 @@ export async function update(c: Client, i: Code['updatePull']) {
   if (i.ready !== undefined && c.bb) changes.draft = !i.ready;
   if (i.state && c.gh) changes.state = i.state;
   if (i.state && c.gl) changes.state_event = i.state === 'open' ? 'reopen' : 'close';
-  if (Object.keys(changes).length) await c.write(path, changes, c.gh ? 'PATCH' : 'PUT');
-  if (c.bb && i.state === 'closed') await c.write(path + '/decline');
+  if (Object.keys(changes).length)
+    await assign(c, { path, body: changes, method: c.gh ? 'PATCH' : 'PUT' });
+  if (c.bb && i.state === 'closed' && v.state !== 'DECLINED')
+    await assign(c, { path: path + '/decline', method: 'POST' });
   if (c.gh && i.ready !== undefined) {
     const name = i.ready ? 'markPullRequestReadyForReview' : 'convertPullRequestToDraft';
-    await c.graph('mutation($id:ID!){' + name + '(input:{pullRequestId:$id}){pullRequest{id}}}', {
-      id: text(v.node_id),
-    });
+    const query = 'mutation($id:ID!){' + name + '(input:{pullRequestId:$id}){pullRequest{id}}}';
+    const variables = { id: text(v.node_id) };
+    const write = { path: '@graphql', method: 'POST', body: { query, variables } };
+    const done = i.ready === !v.draft;
+    if (!(await c.receipts.settle(write, () => (done ? 'done' : 'absent'), 'set')))
+      await c.graph(query, variables);
   }
   const p = present(c, await rawPull(c, i.number));
   if (
@@ -120,7 +131,12 @@ export async function update(c: Client, i: Code['updatePull']) {
 export async function request(c: Client, n: number, handle: string) {
   const path = c.pulls + '/' + n;
   const v = await rawPull(c, n);
-  if (c.gh) await c.write(path + '/requested_reviewers', { reviewers: [handle] });
+  if (c.gh)
+    await assign(c, {
+      path: path + '/requested_reviewers',
+      method: 'POST',
+      body: { reviewers: [handle] },
+    });
   else {
     const selected = (
       await all(c, c.gl ? '/members/all?query=' + encodeURIComponent(handle) : '/default-reviewers')
@@ -129,13 +145,13 @@ export async function request(c: Client, n: number, handle: string) {
     if (!user || selected.length !== 1) fail('forge.not_found');
     const existing = rows(v.reviewers ?? []);
     const reviewers = [...existing, user];
-    await c.write(
+    await assign(c, {
       path,
-      c.gl
+      method: 'PUT',
+      body: c.gl
         ? { reviewer_ids: reviewers.map((r) => Number(id(r.id))) }
         : { reviewers: reviewers.map((r) => ({ uuid: id(r.uuid) })) },
-      'PUT',
-    );
+    });
   }
   const p = present(c, await rawPull(c, n));
   if (!p.reviewers.some((r) => r.name === handle)) fail();

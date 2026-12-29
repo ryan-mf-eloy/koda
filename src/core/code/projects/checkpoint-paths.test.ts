@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmod, mkdir, readlink, rm, symlink } from 'node:fs/promises';
+import { chmod, mkdir, readlink, rm, symlink, utimes } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import type { KodaError } from '../../kernel';
 import { migratedTestDb, seedToolRun } from '../../db/testing';
@@ -82,6 +82,20 @@ describe('L06 §5.13 / R4054: what a checkpoint can capture', () => {
       expect(await read('note.txt')).toBe('user');
     },
   );
+  it('R4139: captures an edit of the same length made in the second of the last commit', async () => {
+    const { write, path, start, git } = await checkout('sha1');
+    // Git compares whole seconds and trusts an entry that is older than the index file itself.
+    const second = new Date('2026-12-29T03:00:00Z');
+    await git('config', 'core.trustctime', 'false');
+    await utimes(path('a.md'), second, second);
+    await git('add', '--renormalize', '--', 'a.md');
+    await git('update-index', '--refresh');
+    await utimes(path('.git/index'), second, second);
+    await write('a.md', 'agent');
+    await utimes(path('a.md'), second, second);
+    const { treeSha } = await start();
+    expect(await git('show', `${treeSha}:a.md`)).toBe('agent');
+  });
   it('R4058: a file that disappears during the capture does not fail the run', async () => {
     const { write, path, start, deps, git } = await checkout('sha1');
     await write('build.tmp', 'one moment');

@@ -75,6 +75,23 @@ export function job(v: Row, prefix = '') {
       : { steps: rows(v.steps).map((step) => ({ name: text(step.name), status: status(step) })) }),
   });
 }
+/**
+ * The ID tells whether a log exists (R4077): a bare ID names a job of the forge. `check:` is a check
+ * of another app and `status:` a commit status, whose logs live outside the forge.
+ */
+function check(c: Client, v: Row) {
+  if (c.gl) return job(v);
+  if (c.bb || v.context) return job(v, 'status:');
+  const own = v.app ? row(v.app).slug === 'github-actions' : false;
+  const root = 'https://' + c.t.host + '/' + c.t.path + '/actions/runs/';
+  const href = typeof v.details_url === 'string' ? v.details_url : '';
+  const target = own && href.startsWith(root) ? href.slice(root.length) : '';
+  const id = /^\d+\/job\/(\d+)$/.exec(target)?.[1];
+  return id ? job({ ...v, id }) : job(v, 'check:');
+}
+export function hasLog(id: string) {
+  return !/^(check|status):/.test(id);
+}
 export async function checks(c: Client, p: Row, sha: string) {
   let list: Row[] = [];
   let pipelineId: string | undefined;
@@ -100,7 +117,7 @@ export async function checks(c: Client, p: Row, sha: string) {
     .map(stamp)
     .sort();
   return {
-    items: list.map((v) => job(v, c.gh ? (v.context ? 'status:' : 'check:') : '')),
+    items: list.map((v) => check(c, v)),
     finished: times.at(-1),
     pipelineId,
   };

@@ -2,6 +2,7 @@ import { representation } from './representations';
 import { Receipts } from './receipts';
 import * as z from 'zod';
 import { KodaError } from '../kernel';
+import { neverSent } from '../provider-net';
 import { bytes, digest, fail, json, parse, route, row, scope, text, type Row } from './protocol';
 import type { ForgeTarget } from './ports';
 import type { Pool } from './quota';
@@ -146,6 +147,7 @@ export class Client {
     const previous = () => (old ? parse(page, json(old.payload_json)) : fail());
     const timeout = new AbortController();
     const stop = this.d.clock.setTimer(30000, () => timeout.abort());
+    let withdraw: (() => void) | undefined;
     try {
       if (this.pool.until(this.t)) fail('rpc.rate_limited');
       const signal = AbortSignal.any([timeout.signal, this.signal]);
@@ -167,8 +169,7 @@ export class Client {
         signal: active,
         body: call.body === undefined ? null : JSON.stringify(call.body),
       });
-      const denied =
-        call.method && !call.query ? this.receipts.begin(path, call.method, call.body) : undefined;
+      if (call.method && !call.query) withdraw = this.receipts.begin(path, call.method, call.body);
       const r = await this.d.transport.send(req, {
         kind: 'integration',
         origins: [origin],
@@ -178,6 +179,7 @@ export class Client {
       this.check();
       active.throwIfAborted();
       this.pool.observe(this.t, r);
+      this.receipts.time.observe(r.headers.get('date'));
       this.lastStatus = r.status;
       const remaining =
         r.headers.get('x-ratelimit-remaining') ?? r.headers.get('ratelimit-remaining');
@@ -194,7 +196,8 @@ export class Client {
         };
       }
       if (!r.ok) {
-        if ([400, 401, 403, 404, 405, 409, 422, 429].includes(r.status)) denied?.();
+        // The provider answered with a refusal. Only a timeout (408) leaves the outcome open.
+        if (r.status >= 400 && r.status < 500 && r.status !== 408) withdraw?.();
         await r.body?.cancel();
         await this.pool.denied(this.t, r.status, auth.verifyExpiry);
         if (r.status === 404) fail('forge.not_found');
@@ -231,6 +234,7 @@ export class Client {
       }
       return result;
     } catch (error) {
+      if (neverSent(error)) withdraw?.();
       if (this.signal.aborted) fail('rpc.cancelled');
       const code = this.failureCode(error, timeout.signal.aborted);
       if (
