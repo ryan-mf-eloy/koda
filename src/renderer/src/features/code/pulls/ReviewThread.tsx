@@ -9,7 +9,7 @@ import { cn } from '@/shared/lib/cn';
 
 import { CodeContext } from './CodeContext';
 import { CommentBody } from './CommentBody';
-import { ThreadReply } from './ThreadReply';
+import { ThreadReply, type ReplyDraft } from './ThreadReply';
 
 export interface ReviewThreadProps {
   thread: ReviewCommentView;
@@ -25,8 +25,11 @@ export function ReviewThread({ thread, subject, context, cacheKey, userName }: R
   const resolve = useCommand('code.resolveThread');
   const reply = useCommand('code.replyThread');
   const resolved = thread.resolved ?? false;
-  const [showResolved, setShowResolved] = useState(false);
-  const expanded = !resolved || showResolved;
+  const [draft, setDraft] = useState<ReplyDraft>({ open: false, body: '' });
+  /** The user's own choice for a resolved thread. */
+  const [shown, setShown] = useState<boolean>();
+  if (!resolved && shown !== undefined) setShown(undefined);
+  const expanded = !resolved || (shown ?? (draft.open || !!draft.body.trim()));
   const replies = thread.replies ?? [];
   const input = thread.threadId ? { ...subject, threadId: thread.threadId } : undefined;
   const diff = useQuery(
@@ -36,7 +39,14 @@ export function ReviewThread({ thread, subject, context, cacheKey, userName }: R
   );
   const file = context && diff.status === 'ready' ? diff.data : undefined;
   async function toggle() {
-    if (input && (await resolve.run({ ...input, resolved: !resolved }))) setShowResolved(false);
+    if (!input || !(await resolve.run({ ...input, resolved: !resolved }))) return;
+    setShown(undefined);
+    setDraft((current) => (current.body.trim() ? current : { open: false, body: '' }));
+  }
+  async function send(body: string) {
+    if (!input || !(await reply.run({ ...input, body }))) return;
+    setDraft({ open: false, body: '' });
+    setShown(true);
   }
   return (
     <article
@@ -59,7 +69,7 @@ export function ReviewThread({ thread, subject, context, cacheKey, userName }: R
         ) : null}
         <span className="flex-1" />
         {resolved ? (
-          <Button size="sm" variant="ghost" onClick={() => setShowResolved((v) => !v)}>
+          <Button size="sm" variant="ghost" onClick={() => setShown(!expanded)}>
             {expanded ? t('common:actions.collapse') : t('review.show')}
           </Button>
         ) : null}
@@ -80,7 +90,10 @@ export function ReviewThread({ thread, subject, context, cacheKey, userName }: R
                 <div className="min-w-0 flex-1">
                   <ThreadReply
                     userName={userName}
-                    onSubmit={async (body) => !!(await reply.run({ ...input, body }))}
+                    draft={draft}
+                    onDraft={setDraft}
+                    busy={reply.state === 'pending'}
+                    onSubmit={(body) => void send(body)}
                   />
                 </div>
                 <Button

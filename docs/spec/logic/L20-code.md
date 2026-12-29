@@ -1861,7 +1861,9 @@ and page through the review timeline. A draft note stays local to Koda until the
 selects it for publication. Publishing an inline comment immediately uses a separate
 button. Resolve or reply only when a forge thread id is available. A request to an agent
 names the selected project reviewer or CI agent. A reopened thread immediately shows its body,
-replies and available actions even if the resolved thread was collapsed (R4046).
+replies and available actions even if the resolved thread was collapsed (R4046). A thread
+resolved elsewhere stays open while its reply composer is open or holds text. Collapsing it
+by hand keeps the draft (R4091).
 
 A merge binds the displayed head. Bitbucket requires a separate acknowledgement of the
 non-atomic check. The method selector remains available before acknowledgement. A change

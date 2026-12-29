@@ -2435,6 +2435,7 @@ separately in the M3 exit gate.
 | #     | Topic          | Decision                                                                                                                                                                                                                                                                           | Documents          |
 | ----- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | R4090 | Failed refresh | Keep the loaded Code screens and their unsaved text when a refetch fails. Show the reason and Retry beside them and block the writes that depend on the failed read. Replace the screen only when nothing was loaded, the procedure is not served or the project no longer exists. | L20 §9.1, L30 §5.6 |
+| R4091 | Reply drafts   | Keep a thread open when someone else resolves it during a reply. The draft belongs to the thread, so collapsing and showing it again restores the text. Refines R4046.                                                                                                             | L20 §9.6           |
 
 ## How to apply
 
