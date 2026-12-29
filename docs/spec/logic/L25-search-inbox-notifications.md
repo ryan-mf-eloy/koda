@@ -274,6 +274,8 @@ The needs-you consumer marks the item of a removed row read in the transaction t
 #16). A run can go from one block to the next at once: the unread `failed` items of its key that say
 something else than its present state are marked read as well (R4717). `needs-you.rebuild` ends with
 the unread items whose row is gone, because a restore and an import end work without an event (R4718).
+Only keys of the families that have rows count (`run:`, `apr:`, `push:`): the review of changed MCP
+tools carries a key without a row, and only its owner settles it (R4741).
 `run.held` and `run.interrupted` create an item only while the run is still in that state when the
 event is read.
 
