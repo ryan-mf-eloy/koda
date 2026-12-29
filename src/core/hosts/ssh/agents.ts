@@ -69,9 +69,20 @@ export class UserAgent extends ssh2.BaseAgent<ParsedKey> {
     else reply?.(new Error('no agent'));
   }
 
-  /** For the calls of `agent_forwarding` (L24b §5.2). */
+  /** For the calls of `agent_forwarding` (L24b §5.2), also on a host with another login. */
   override getStream(done: Parameters<NonNullable<ssh2.BaseAgent['getStream']>>[0]): void {
-    if (this.#used?.getStream) this.#used.getStream(done);
-    else done(new Error('no agent'));
+    const next = (at: number): void => {
+      const path = this.paths[at];
+      if (path === undefined) return void done(new Error('no agent'));
+      let agent: ssh2.BaseAgent;
+      try {
+        agent = ssh2.createAgent(path);
+      } catch {
+        return next(at + 1);
+      }
+      if (!agent.getStream) return next(at + 1);
+      agent.getStream((error, stream) => (error ? next(at + 1) : done(undefined, stream)));
+    };
+    next(0);
   }
 }

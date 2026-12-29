@@ -3,6 +3,7 @@ import type { Duplex } from 'node:stream';
 import ssh2 from 'ssh2';
 import type { ServerHostKeyAlgorithm } from 'ssh2';
 import type { Clock } from '../../kernel';
+import type { UserAgent } from './agents';
 import { asFailure, unreachable, type LinkFailure } from './failure';
 import { createLogin, type AskPerson, type Credentials } from './login';
 
@@ -55,6 +56,8 @@ export interface ConnectRequest {
   /** Opened by the caller: a socket, a channel of a jump host or the pipes of a command. */
   transport: Duplex;
   username: string;
+  /** For the login and for the calls that forward it. Nothing is asked of it before the login. */
+  agent?: UserAgent | undefined;
   /** Kinds of key that are known of this host. */
   knownKinds: readonly string[];
   /** Undefined lets the login begin. Nothing goes to the server before the answer. */
@@ -152,6 +155,7 @@ export function openConnection(request: ConnectRequest, clock: Clock): Promise<S
     client.connect({
       sock: transport,
       username,
+      ...(request.agent ? { agent: request.agent } : {}),
       // Every phase has its own time above, so the one of the library is off.
       readyTimeout: 0,
       keepaliveInterval: request.keepaliveMs ?? TIMES.keepaliveMs,

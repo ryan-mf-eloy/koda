@@ -1,4 +1,5 @@
 import type { HostLinkState } from '@koda/contracts/views/hosts';
+import type { LinkBlock } from '../record';
 
 /** The state of one link, as the table of L24b §4.1 has it. No socket and no clock are here. */
 
@@ -53,8 +54,6 @@ export const LINK_TABLE: Readonly<Record<HostLinkState, Row>> = {
 export const nextState = (state: HostLinkState, event: LinkEvent): HostLinkState | undefined =>
   LINK_TABLE[state][event];
 
-/** What survives a restart, so that a restart is no new attempt (`hosts.link_block`). */
-export type LinkBlock = 'auth_failed' | 'key_mismatch' | 'needs_user';
 export const BLOCK_OF: Partial<Record<HostLinkState, LinkBlock>> = {
   failed: 'auth_failed',
   blocked: 'key_mismatch',

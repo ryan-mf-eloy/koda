@@ -1,10 +1,11 @@
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
-import { connect, createServer, type AddressInfo, type Server as NetServer } from 'node:net';
+import { connect, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import ssh2 from 'ssh2';
 import type { AuthContext, AuthenticationType, Connection, ServerChannel } from 'ssh2';
 import { fingerprintOf, makeSshKey, type TestKey } from './keys';
+import { createListeners } from './listen';
 import { startLink, type Link } from './link';
 import { serveSession } from './session';
 import type { AuthAttempt, FakeSshAccount, FakeSshLog, FakeSshOptions } from './types';
@@ -47,6 +48,15 @@ function sign(ctx: AuthContext): boolean | undefined {
   return ctx.method === 'publickey' ? ctx.signature !== undefined : undefined;
 }
 
+/** OpenSSH says "administratively prohibited". The library has no way to give a reason. */
+function prohibit(client: Connection): void {
+  const { _protocol: protocol } = client as unknown as {
+    _protocol: { channelOpenFail(channel: number, reason: number, text: string): void };
+  };
+  const refuse = protocol.channelOpenFail.bind(protocol);
+  protocol.channelOpenFail = (channel, _reason, text) => refuse(channel, 1, text);
+}
+
 export async function startFakeSsh(options: FakeSshOptions): Promise<FakeSsh> {
   const hostKeys = options.hostKeys ?? [makeSshKey()];
   const [hostKey] = hostKeys;
@@ -56,7 +66,6 @@ export async function startFakeSsh(options: FakeSshOptions): Promise<FakeSsh> {
   const log: FakeSshLog = { auth: [], commands: [], requests: [], forwards: [] };
   const children = new Set<{ kill(): void }>();
   const clients = new Set<Connection>();
-  const listeners = new Set<NetServer>();
   const forwarding = options.forwarding ?? true;
 
   function authenticate(ctx: AuthContext, login: Login): void {
@@ -121,6 +130,8 @@ export async function startFakeSsh(options: FakeSshOptions): Promise<FakeSsh> {
 
   function serve(client: Connection): void {
     clients.add(client);
+    if (!forwarding) prohibit(client);
+    const back = createListeners(client);
     let user = '';
     let sessions = 0;
     const login: Login = { failures: 0, factor: false, end: () => void client.end() };
@@ -151,21 +162,27 @@ export async function startFakeSsh(options: FakeSshOptions): Promise<FakeSsh> {
       })
       .on('request', (accept, reject, name, info) => {
         log.requests.push(name);
-        if (name !== 'tcpip-forward' || !forwarding) return reject?.();
-        const { bindAddr, bindPort } = info as { bindAddr: string; bindPort: number };
-        const back = createServer((socket) => {
-          const { port } = back.address() as AddressInfo;
-          client.forwardOut(bindAddr, port, '127.0.0.1', socket.remotePort ?? 0, (error, up) => {
-            if (error) return void socket.destroy();
-            socket.on('error', () => undefined);
-            up.on('error', () => undefined);
-            up.pipe(socket).pipe(up);
-          });
-        });
-        listeners.add(back);
-        client.once('close', () => back.close());
-        back.once('error', () => reject?.());
-        back.listen(bindPort, '127.0.0.1', () => accept?.((back.address() as AddressInfo).port));
+        const refuse = () => void reject?.();
+        if (!forwarding) return refuse();
+        const { bindAddr, bindPort, socketPath } = info as unknown as {
+          bindAddr: string;
+          bindPort: number;
+          socketPath: string;
+        };
+        const closed = (at: string) =>
+          void back.cancel(at).then((found) => (found ? accept?.() : refuse()));
+        switch (name as string) {
+          case 'tcpip-forward':
+            return back.tcp(bindAddr, bindPort, (port) => void accept?.(port), refuse);
+          case 'cancel-tcpip-forward':
+            return closed(`tcp:${bindPort}`);
+          case 'streamlocal-forward@openssh.com':
+            return back.socket(socketPath, () => void accept?.(), refuse);
+          case 'cancel-streamlocal-forward@openssh.com':
+            return closed(`socket:${socketPath}`);
+          default:
+            return refuse();
+        }
       })
       .on('error', () => undefined)
       .on('close', () => clients.delete(client));
@@ -195,7 +212,6 @@ export async function startFakeSsh(options: FakeSshOptions): Promise<FakeSsh> {
     async close() {
       for (const child of children) child.kill();
       for (const client of clients) client.end();
-      for (const listener of listeners) listener.close();
       await link.close();
       await new Promise<void>((resolve) => server.close(() => resolve()));
       if (made) await rm(home, { recursive: true, force: true });

@@ -20,12 +20,15 @@ export type TestKeyType = 'ed25519' | 'ecdsa' | 'rsa';
 export function makeSshKey(type: TestKeyType = 'ed25519', passphrase?: string): TestKey {
   const lock: KeyPairOptions =
     passphrase === undefined ? {} : { passphrase, cipher: 'aes256-ctr', rounds: 4 };
-  const pair =
+  const generate = () =>
     type === 'ed25519'
       ? ssh2.utils.generateKeyPairSync('ed25519', lock)
       : type === 'ecdsa'
         ? ssh2.utils.generateKeyPairSync('ecdsa', { bits: 256, ...lock })
         : ssh2.utils.generateKeyPairSync('rsa', { bits: 2048, ...lock });
+  let pair = generate();
+  // The library drops a zero at the start of a public key: one pair in 256 cannot be read again.
+  while (ssh2.utils.parseKey(pair.private, passphrase) instanceof Error) pair = generate();
   return {
     privateKey: pair.private,
     publicKey: pair.public.trim(),
