@@ -681,9 +681,16 @@ the standard locale categories `LC_ALL`, `LC_CTYPE`, `LC_COLLATE`, `LC_MESSAGES`
 `LC_NUMERIC`, `LC_TIME`, `LC_PAPER`, `LC_NAME`, `LC_ADDRESS`, `LC_TELEPHONE`, `LC_MEASUREMENT` and
 `LC_IDENTIFICATION`. Windows names are matched without regard to ASCII case and passed once with
 the spelling above, preferring the uppercase proxy aliases. Data directory and build ID travel by
-argument. Only test builds may also pass `KODA_TEST_PROVIDER_BASE`, `KODA_FAULTS`, the macOS
-fixture home (`CFFIXED_USER_HOME`) and the Linux Xvfb authorization file path (`XAUTHORITY`).
-These inputs are excluded from every child environment listed below.
+argument. Only test builds may also pass `KODA_TEST_PROVIDER_BASE`, `KODA_FAULTS` and the macOS
+fixture home (`CFFIXED_USER_HOME`). These inputs are excluded from every child environment listed
+below.
+
+On Linux main also passes `XAUTHORITY` to the Core in every build (R4499). It is the path of the file
+that signs a window in to the X server, not its content. The Core takes it out of its own environment
+at boot and gives it only to a headed browser (L23 §5.1), which cannot open a window without it when
+the file is not `~/.Xauthority`. The value has to be an absolute path. A headless browser gets neither
+`XAUTHORITY` nor `DISPLAY` nor `WAYLAND_DISPLAY`. No shell, MCP server or CLI runtime gets
+`XAUTHORITY`.
 
 For the POSIX lock-holder check, main starts `ps` with just `PATH=/usr/bin:/bin`, `LC_ALL=C` and
 the parent's `TZ` if present, so start time is parsed in the same timezone (L01 §5.1).

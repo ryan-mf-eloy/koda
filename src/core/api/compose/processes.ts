@@ -48,6 +48,8 @@ export const childEnvironment: ChildEnvPolicy = {
     if (scope.owner === 'runtime') return runtimeEnvironment.isAllowedName(name, scope);
     return (
       !CONSUMER_ENV['copilot-rpc'].some((key) => key === name.toUpperCase()) &&
+      // The browser is started by its library, so its own names never pass here (R4499).
+      !CONSUMER_ENV['browser-driver'].some((key) => key === name.toUpperCase()) &&
       isListedEnvName(name) &&
       !isNeverPassed(name)
     );

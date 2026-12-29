@@ -63,7 +63,8 @@ export const CONSUMER_ENV = {
   'mcp-stdio': ['TMPDIR', 'TMP', 'TEMP', 'UV_PYTHON_INSTALL_DIR', 'UV_CACHE_DIR'],
   'agent-cli': runtimeHomeNames,
   'copilot-rpc': ['COPILOT_CONNECTION_TOKEN'],
-  'browser-driver': ['PLAYWRIGHT_BROWSERS_PATH'],
+  /** `XAUTHORITY`: a window of the browser on Linux has to sign in to the X server (R4499). */
+  'browser-driver': ['PLAYWRIGHT_BROWSERS_PATH', 'XAUTHORITY'],
 } as const satisfies Record<string, readonly string[]>;
 
 /** Never passed, even when a user or server config names them (§5.5). */

@@ -82,13 +82,10 @@ it.each([false, true])(
   'L28 AC 12: desktop test environment names match the build mode (%s)',
   async (testHooks) => {
     const code = await bundle(testHooks, { supervisor: resolve(ROOT, 'src/main/child-env.ts') });
-    for (const name of [
-      'KODA_TEST_PROVIDER_BASE',
-      'KODA_FAULTS',
-      'CFFIXED_USER_HOME',
-      'XAUTHORITY',
-    ])
+    for (const name of ['KODA_TEST_PROVIDER_BASE', 'KODA_FAULTS', 'CFFIXED_USER_HOME'])
       expect(code.includes(name), name).toBe(testHooks);
     expect(code).toContain('XDG_CONFIG_HOME');
+    // R4499: a headed browser of a release needs it too.
+    expect(code).toContain('XAUTHORITY');
   },
 );

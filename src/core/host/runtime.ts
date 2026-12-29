@@ -154,6 +154,7 @@ export function productionPorts(
     eventLoop: eventLoopMonitor(),
     redactor,
     network: networkFromEnv(env),
+    ...(process.platform === 'linux' && env['XAUTHORITY'] ? { xAuthority: env['XAUTHORITY'] } : {}),
     ...(__KODA_TEST_HOOKS__ && (env['KODA_TEST_HOOKS'] === '1' || env['KODA_TEST_PROVIDER_BASE'])
       ? {}
       : {
