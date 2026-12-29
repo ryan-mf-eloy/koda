@@ -1236,6 +1236,10 @@ on`, inside `BEGIN READ ONLY`, with `statement_timeout` (default 30 s, 1–300 s
     32 MiB in memory and counts the rest of its rows. A read stops at the row or byte cap. If the
     server had more rows, return `more: true` with `rowCount` and `omitted` null, because the total
     is unknown. A write is always read to the end, so its effect and its counts are complete.
+  - R4076. An error answer to COMMIT proves a rejection only when its severity is `ERROR` and its
+    SQLSTATE is neither a connection exception (`08`) nor `40003`. Read the severity from the
+    field `V`, because the server translates the field `S`. In every other case the outcome is
+    unknown.
   - Authentication checks use a new session. Recheck account, signed settings and scope
     before sending SQL and before commit. Roll back reads and discard session state. Retire
     the connection after writes, cancellation or errors. Never automatically retry a write

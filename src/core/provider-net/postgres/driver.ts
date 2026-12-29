@@ -1,4 +1,4 @@
-import { boundFrames } from './frames';
+import { watchFrames } from './frames';
 import { Socket, isIP } from 'node:net';
 import pg from 'pg';
 import * as z from 'zod';
@@ -6,18 +6,18 @@ import { KodaError, isKodaError } from '../../kernel';
 import { BoundedCursor, drain } from './rows';
 import type { PgRequest, PostgresConnection, PostgresDeps } from './ports';
 
-function rejectedCommit(error: unknown) {
-  // A connection exception or an explicit statement_completion_unknown is not a verdict.
+function rejectedCommit(error: unknown, severity?: string) {
+  // FATAL and PANIC end the session, perhaps after the commit record. A connection exception or an explicit statement_completion_unknown is not a verdict.
   return (
     error instanceof pg.DatabaseError &&
-    error.severity === 'ERROR' &&
+    (severity ?? error.severity) === 'ERROR' &&
     !!error.code &&
     !error.code.startsWith('08') &&
     error.code !== '40003'
   );
 }
-export function failure(error: unknown, phase: 'open' | 'query' | 'commit') {
-  if (phase === 'commit' && !rejectedCommit(error))
+export function failure(error: unknown, phase: 'open' | 'query' | 'commit', severity?: string) {
+  if (phase === 'commit' && !rejectedCommit(error, severity))
     return new KodaError('run.outcome_unknown', { detail: 'commit_outcome_unknown' });
   if (isKodaError(error)) return error;
   const code = z.object({ code: z.string() }).safeParse(error).data?.code;
@@ -69,6 +69,7 @@ export function driver(deps: PostgresDeps, c: PostgresConnection, address: strin
     return client.query(query);
   }
   let committing = false;
+  let severity: () => string | undefined = () => undefined;
   async function run<T>(req: PgRequest<T>) {
     const { write } = req.command;
     req.guard();
@@ -92,7 +93,7 @@ export function driver(deps: PostgresDeps, c: PostgresConnection, address: strin
     if (write) {
       committing = true;
       const response = await extended('COMMIT').catch((error: unknown) => {
-        throw failure(error, 'commit');
+        throw failure(error, 'commit', severity());
       });
       committing = false;
       if (response.command !== 'COMMIT') throw new KodaError('tool.terminated');
@@ -103,7 +104,7 @@ export function driver(deps: PostgresDeps, c: PostgresConnection, address: strin
     run,
     open: async () => {
       await client.connect();
-      boundFrames(client.connection.stream);
+      severity = watchFrames(client.connection.stream);
     },
     close,
     alive: () => !socket.destroyed,

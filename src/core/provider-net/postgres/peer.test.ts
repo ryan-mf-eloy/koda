@@ -28,7 +28,9 @@ const cleanups: (() => void)[] = [];
 afterEach(() => {
   while (cleanups.length) cleanups.pop()?.();
 });
-async function fixture(commit?: '23503' | 'ROLLBACK' | '40003' | '08007') {
+/** The answer to COMMIT: a SQLSTATE, a rolled back tag, or the fields of a localized error. */
+type Commit = '23503' | 'ROLLBACK' | '40003' | '08007' | { localized: string };
+async function fixture(commit?: Commit) {
   const statements: string[] = [];
   const frames: string[] = [];
   const sockets = new Set<Socket>();
@@ -73,7 +75,14 @@ async function fixture(commit?: '23503' | 'ROLLBACK' | '40003' | '08007') {
             socket.write(
               commit === 'ROLLBACK'
                 ? packet('C', Buffer.from('ROLLBACK\0'))
-                : packet('E', Buffer.from('SERROR\0C' + commit + '\0Mfake-fixture\0\0')),
+                : packet(
+                    'E',
+                    Buffer.from(
+                      typeof commit === 'string'
+                        ? 'SERROR\0C' + commit + '\0Mfake-fixture\0\0'
+                        : commit.localized + '\0Mfake-fixture\0\0',
+                    ),
+                  ),
             );
             continue;
           }
@@ -290,4 +299,18 @@ it('L16 AC 28 checks authority after an async address lookup and blocks unsuppor
       code: 'tool.invalid_input',
     });
   expect(f.connects()).toBe(0);
+});
+it.each([
+  // `S` is translated by `lc_messages`; `V` never is.
+  ['SERRO\0VERROR\0C23503', 'tool.terminated'],
+  ['SFATAL\0VFATAL\0C57P01', 'run.outcome_unknown'],
+  ['SPÂNICO\0VPANIC\0CXX000', 'run.outcome_unknown'],
+  ['SERRO\0VERROR\0C40003', 'run.outcome_unknown'],
+  // A server without `V` whose severity Koda cannot read gives no verdict.
+  ['SERRO\0C23503', 'run.outcome_unknown'],
+] as const)('L16 §5 / R4076: a localized COMMIT error %j gives %s', async (localized, code) => {
+  const f = await fixture({ localized });
+  await expect(
+    f.pg.execute(f.ctx, 'execute', { sql: 'INSERT INTO t VALUES(1)' }, () => {}),
+  ).rejects.toMatchObject({ code });
 });
