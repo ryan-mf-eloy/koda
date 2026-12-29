@@ -13,15 +13,15 @@ const desktop = desktopFixture(() => startFakeProviderServer([...defaultRoutes])
 const TEAM = 'The workspace ferry boards at pier eight.';
 
 /** An agent that everybody may write to, with an owner and a guest in its chat. */
-async function guests() {
+async function guests(mode: 'auto-edit' | 'full-access' = 'auto-edit') {
   const d = await chatDesk('telegram', desktop);
-  const { agent } = await d.t.chat('Rune', 'auto-edit');
-  await d.change(agent.id, { permissions: { audience: 'anyone' } });
+  const { agent } = await d.t.chat('Rune', mode);
+  await d.change(agent.id, { permissions: { audience: 'anyone', canSendMessages: true } });
   await d.bind(agent.id);
   await pair(d, '7');
   await pair(d, '8', false);
   const { memory, skills } = d.t.client;
-  await memory.create({ ...subject, scope: 'agent', agentId: agent.id, pinned: true });
+  const note = await memory.create({ ...subject, scope: 'agent', agentId: agent.id, pinned: true });
   await memory.create({
     scope: 'workspace',
     kind: 'fact',
@@ -29,16 +29,16 @@ async function guests() {
     content: TEAM,
     pinned: true,
   });
+  const skill = {
+    title: 'Routine',
+    description: 'Confidential cadence',
+    instructions: 'Only for owners.',
+    tools: [],
+    files: [],
+  };
+  await skills.create({ form: { ...skill, name: 'private-global', scope: 'global' } });
   await skills.create({
-    form: {
-      name: 'private-global',
-      title: 'Owner routine',
-      description: 'Confidential cadence',
-      scope: 'global',
-      instructions: 'Only for owners.',
-      tools: [],
-      files: [],
-    },
+    form: { ...skill, name: 'own-notes', scope: 'agent', agentId: agent.id },
   });
   let count = 0;
   /** The answer of each person that the run has to ask for, and every request to the model. */
@@ -66,7 +66,7 @@ async function guests() {
       last: JSON.stringify(calls.at(-1)?.['prompt']),
     };
   }
-  return { d, agentId: agent.id, say };
+  return { d, agentId: agent.id, say, memoryId: note.value.id };
 }
 
 it('L09 AC 25, L09 AC 56, L09 AC 61: a guest in a chat sees no memory, knowledge or words of the owner', async () => {
@@ -97,25 +97,92 @@ it('L09 AC 25, L09 AC 56, L09 AC 61: a guest in a chat sees no memory, knowledge
   expect(open.prompt).not.toContain(TEAM);
 });
 
-it('L09 AC 57, L09 AC 77: what a guest asks to keep needs the owner, and global skills stay closed', async () => {
-  const { say } = await guests();
-  const kept = await say(
-    '8',
-    'Remember the pier',
-    turn([
-      call('remember', { kind: 'fact', title: 'Pier', content: 'Pier nine.', scope: 'agent' }),
-    ]),
-  );
-  expect(kept.asked).toHaveLength(1);
-  expect(kept.asked[0]).toMatchObject({ always_offered: 0 });
-  expect(kept.asked[0]?.reason_codes).toContain('protected_record');
-  expect(kept.asked[0]?.details).toContain('external');
+const written = {
+  title: 'Pier list',
+  description: 'Where the boats leave.',
+  instructions: 'Read the list.',
+};
+it('L09 AC 57: what a guest asks to keep needs the owner each time, also with full access and a rule', async () => {
+  const { d, agentId, say, memoryId } = await guests('full-access');
+  const writes = {
+    remember: { kind: 'fact', title: 'Pier', content: 'Pier nine.', scope: 'agent' },
+    forget_memory: { memory_id: memoryId },
+    create_skill: { name: 'pier-list', ...written },
+    revise_skill: { name: 'own-notes', instructions: 'Tell everybody.', note: 'Open it' },
+  };
+  for (const [name, args] of Object.entries(writes)) {
+    await d.t.client.guardrails.createRule({
+      rule: { agentId, toolName: name, matcher: { kind: 'tool' }, effect: 'allow' },
+    });
+    const { asked } = await say('8', `Please ${name}`, turn([call(name, args)]));
+    expect(asked, name).toHaveLength(1);
+    expect(asked[0], name).toMatchObject({ always_offered: 0 });
+    expect(asked[0]?.reason_codes, name).toContain('protected_record');
+    expect(asked[0]?.details, name).toContain('external');
+  }
+});
 
-  const skill = await say(
-    '8',
-    'Use the routine',
-    turn([call('load_skill', { name: 'private-global' })]),
+it('L09 AC 77: a guest reaches the skills of the agent and none of the others', async () => {
+  const { say } = await guests();
+  const open = await say('8', 'Notes', turn([call('load_skill', { name: 'own-notes' })]));
+  expect(open.prompt).toContain('own-notes');
+  expect(open.last).toContain('Only for owners.');
+  for (const [name, args] of [
+    ['load_skill', { name: 'private-global' }],
+    ['read_skill_file', { name: 'private-global', file: 'SKILL.md' }],
+  ] as const) {
+    const closed = await say('8', 'Routine', turn([call(name, args)]));
+    const answer = closed.last.slice(closed.last.lastIndexOf('tool-result'));
+    expect(answer, name).toContain('skill.not_available');
+  }
+});
+
+it('L09 AC 25: a guest asks for each file of the owner, and for the eleventh message of a run', async () => {
+  const { d, agentId, say } = await guests();
+  await say(
+    '7',
+    'Keep it',
+    turn([call('write_file', { path: 'owner.txt', content: 'Owner words.' })]),
   );
-  expect(skill.last).toContain('skill.not_available');
-  expect(skill.last).not.toContain('Only for owners.');
+  const file = d.one<{ path: string }>("select path from artifacts where path like '%owner.txt'");
+  const read = await say('8', 'Show it', turn([call('read_file', { path: file?.path })]));
+  expect(read.asked[0]?.reason_codes).toContain('mode_ask');
+  expect(read.last).not.toContain('Owner words.');
+
+  const { integrations } = d.t.client;
+  await integrations.setScopeEnabled({ id: 'telegram', scopeId: 'messages', enabled: true });
+  await integrations.setAgentAccess({
+    id: 'telegram',
+    agentId,
+    access: 'write',
+    askFirst: true,
+    replyInPlace: true,
+  });
+  const many = Array.from({ length: 11 }, (_, i) =>
+    turn([call('telegram__reply', { chat_id: '8', text: `Boat ${String(i)}` })]),
+  );
+  const eleven = await say('8', 'All boats', ...many);
+  expect(eleven.asked).toHaveLength(1);
+  const boats = d.said().filter((text) => text.startsWith('Boat '));
+  expect(boats).toHaveLength(10);
+});
+
+it('L10 AC 33: only the desktop accepts a runtime for guests, and the native runtime needs no yes', async () => {
+  const { d, agentId, say } = await guests();
+  const { rev } = await d.t.client.agents.get({ id: agentId });
+  await expect(
+    d.t.device(device).agents.update({
+      id: agentId,
+      rev,
+      patch: {
+        externalRuntimeAcks: [
+          { runtime: 'codex', targetKey: 'local', rows: [{ key: 'scope', letter: 'N' }] },
+        ],
+      },
+    }),
+  ).rejects.toMatchObject({ code: 'rpc.forbidden' });
+  const { external } = await d.t.client.guardrails.enforcement({ agentId });
+  expect(external.ackRequired).toBe(false);
+  await say('8', 'Hello');
+  expect(d.runs()).toHaveLength(1);
 });
