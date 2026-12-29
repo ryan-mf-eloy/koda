@@ -78,6 +78,17 @@ describe('InboxPage on the Core (L25 §9)', () => {
     expect((await harness.client.needsYou.count({})).count).toBe(before.count - 1);
   });
 
+  it('L25 §4.1: marks all as read only while something else than a pending decision is unread', async () => {
+    open();
+    const button = await screen.findByRole('button', { name: 'Mark all as read' });
+    await waitFor(() => expect(button).toBeEnabled(), slow);
+    fireEvent.click(button);
+    // The decisions are still there, still counted, and none of them can be marked.
+    await waitFor(() => expect(button).toBeDisabled(), slow);
+    expect(screen.getByRole('tab', { name: /Needs you/ })).toHaveTextContent(/[1-9]/);
+    expect(screen.getByRole('button', { name: /Ship the pricing page/ })).toBeVisible();
+  });
+
   it('says it is all caught up in an empty workspace', async () => {
     open('seed=empty');
     expect(await screen.findByText("You're all caught up", undefined, slow)).toBeVisible();

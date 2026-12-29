@@ -148,6 +148,7 @@
     "skip": "Skip if nothing changed",
     "skipHint": "Doesn't run when the check prints the same as last time.",
     "unsaved": "Unsaved changes",
+    "triggerReplaced": "Another window changed what starts this. Your changes are kept: save again to replace it, or discard to see it.",
     "save": "Save changes",
     "modelInheritHint": "Uses the model set on the agent",
     "modelInheritNamed": "{{agent}} uses {{model}}",

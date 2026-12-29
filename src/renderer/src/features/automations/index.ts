@@ -17,14 +17,16 @@ export { useTriggerLabel, type Triggered } from './components/use-trigger-label'
 export { WhenFields } from './components/WhenFields';
 export { useAutomationCommands } from './data/use-automation-commands';
 export { offerLaunchAtLogin } from './store/login-offer';
+export { newestDraft } from './data/newest-draft';
 export { useAutomation } from './data/use-automations';
 export {
   blankDraft,
   draftFromAutomation,
+  sameDraft,
   toCreate,
-  toPatch,
   type AutomationDraft,
 } from './lib/draft';
+export { prepareSave, rebaseDraft } from './lib/rebase';
 
 export const automationsFeature: FeatureManifest = {
   id: 'automations',

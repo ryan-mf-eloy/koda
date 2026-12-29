@@ -107,9 +107,13 @@ function toPreview(edit: TaskEdit): Partial<Task> {
 /**
  * Edits a task. `version` is the one the user was looking at: with it, a value someone else wrote
  * meanwhile is not replaced (`db.conflict`). A single choice (state, agent, priority, due date) is
- * sent without one, the last choice wins (R4361).
+ * sent without one, the last choice wins (R4361). Answers the version that the edit made, or false.
  */
-export async function editTask(taskId: string, edit: TaskEdit, version?: number): Promise<boolean> {
+export async function editTask(
+  taskId: string,
+  edit: TaskEdit,
+  version?: number,
+): Promise<number | false> {
   const change = { kind: 'patch', taskId, patch: toPreview(edit) } as const;
   const done = await inTurn(
     taskId,
@@ -121,7 +125,7 @@ export async function editTask(taskId: string, edit: TaskEdit, version?: number)
     }),
     change,
   );
-  return done !== undefined;
+  return done?.version ?? false;
 }
 
 /** Any other command on one task, in turn with its edits. */

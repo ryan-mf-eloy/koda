@@ -6,7 +6,7 @@ export function linkTarget(url: string) {
     const route = chatRoute(url);
     return route ? { href: '#' + route } : {};
   }
-  if (url.startsWith('#')) return { href: url };
+  // An anchor is a route of the app here, so it has no target either.
   if (!/^(https?:\/\/|mailto:)/i.test(url)) return {};
   return { href: url, target: '_blank', rel: 'noreferrer' };
 }

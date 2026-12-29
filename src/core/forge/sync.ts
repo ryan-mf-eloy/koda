@@ -44,15 +44,19 @@ function backoffFor(error: string | null, until: number, previous: unknown) {
   return Math.min(900000, Math.max(30000, Number(previous ?? 0) * 2));
 }
 
-/** Nothing is left to read: the project was removed or has no forge account any more (R4667). */
-function gone(c: Client): boolean {
-  const { repoId } = c.t;
-  if (!c.d.db.conn.prepare('select 1 from repos where id=?').get(repoId)) return true;
+/**
+ * What a project can be read with: nothing when it was removed (R4667) or has no account, and no
+ * poll starts for an account that waits for a new sign-in (R4731).
+ */
+function access(d: ForgeDeps, repoId: string): 'none' | 'lost' | 'ok' {
+  if (!d.db.conn.prepare('select 1 from repos where id=?').get(repoId)) return 'none';
   try {
-    return c.d.resolve(repoId) === null;
+    const target = d.resolve(repoId);
+    if (!target) return 'none';
+    return target.lost ? 'lost' : 'ok';
   } catch {
     // An account that cannot be read now is a failure of the job, not its end.
-    return false;
+    return 'ok';
   }
 }
 
@@ -62,18 +66,27 @@ function dropJob(d: ForgeDeps, tx: WriteTx, id: string) {
 }
 
 /**
+ * A project without a usable account gets no poll, so none would correct or remove its job (R4731).
+ * The next poll after a new sign-in writes the job again.
+ */
+export function dropUnusable(d: ForgeDeps) {
+  const jobs = d.db.conn
+    .prepare("select id, target_id as repoId from sync_jobs where kind='forge'")
+    .all() as { id: string; repoId: string }[];
+  const lost = jobs.filter(({ repoId }) => access(d, repoId) !== 'ok');
+  if (lost.length === 0) return;
+  d.db.write((tx) => {
+    for (const { id } of lost) dropJob(d, tx, id);
+  });
+}
+
+/**
  * A Core that stopped in the middle of a request is not reading any more, and polls start only on
- * demand, so no later poll would correct its rows (R4668). A row whose project is gone goes too.
+ * demand, so no later poll would correct its rows (R4668).
  */
 export function settleJobs(d: ForgeDeps) {
+  dropUnusable(d);
   d.db.write((tx) => {
-    const lost = tx.conn
-      .prepare(
-        "select id from sync_jobs where kind='forge' and target_id not in (select id from repos)",
-      )
-      .pluck()
-      .all() as string[];
-    for (const id of lost) dropJob(d, tx, id);
     const settled = tx.conn
       .prepare(
         `update sync_jobs set state=iif(last_error is null,'idle','failing')
@@ -98,7 +111,7 @@ export class Sync {
     const { db, clock } = c.d;
     const repoId = c.t.repoId;
     const start = clock.now();
-    if (gone(c)) return batch;
+    if (access(c.d, repoId) !== 'ok') return batch;
     try {
       db.write((tx) => {
         tx.conn
@@ -144,9 +157,10 @@ export class Sync {
       const interval = intervalFor(c, resource);
       // Only the repository job combines outcomes. Each resource keeps its own retry delay.
       if (failure) batch.failure = failure;
-      const ended = gone(c);
+      const left = access(c.d, repoId);
       db.write((tx) => {
-        if (ended) return dropJob(c.d, tx, id);
+        if (left !== 'ok') dropJob(c.d, tx, id);
+        if (left === 'none') return;
         tx.conn
           .prepare(
             `insert or replace into forge_sync(repo_id,resource,account_id,next_poll_at,interval_ms,backoff_ms,last_error,rate_reset_at,last_status,rate_remaining) values(?,?,?,?,?,?,?,?,?,?)`,
@@ -163,7 +177,7 @@ export class Sync {
             c.lastStatus,
             c.remaining,
           );
-        if (!count) updateJob(c, tx, batch, now, id);
+        if (!count && left === 'ok') updateJob(c, tx, batch, now, id);
       });
     }
   }

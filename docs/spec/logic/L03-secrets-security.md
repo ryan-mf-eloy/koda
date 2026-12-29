@@ -948,7 +948,11 @@ the expected origin for the build: `app://koda` when packaged, the dev-server or
   `chat.link_mismatch`). When markdown displays a different host, the label opens a review
   dialog. The only outbound link appears there with the actual address and an explicit cancel
   action. Valid chat links in markdown and link cards stay in the current renderer, and invalid
-  `koda:` targets have no link action. Image URL handling remains separate.
+  `koda:` targets have no link action. Image URL handling remains separate. Markdown outside of the
+  chat (a task description, an issue, a review, a skill, a file of an agent) uses the same link with
+  a shorter list: `http(s)` and `mailto:` as §5.12 allows them, and the mention of an agent.
+  Everything else, a relative link and an anchor too, keeps its text and has no address, because a
+  relative link resolves inside `app://koda` and would replace the app. Its images show their text.
 - **MCP Apps**: rendered in `<iframe sandbox="allow-scripts" referrerpolicy="no-referrer" allow="">`
   pointing at `koda-frame://<random 128-bit id>/`. No `allow-same-origin` (the frame origin is
   opaque), no `allow-top-navigation*`, `allow-popups`, `allow-forms`, `allow-modals`,

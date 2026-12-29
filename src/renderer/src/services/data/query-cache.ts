@@ -43,6 +43,7 @@ export class QueryCache {
     'mcp.getServer',
     'code.getRepo',
     'integrations.get',
+    'automations.get',
   ]);
   private readonly runtimeViews = new Set<ProcedurePath>([
     'runtimes.list',

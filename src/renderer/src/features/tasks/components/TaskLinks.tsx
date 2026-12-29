@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import type { Task } from '@/domain';
 import { Button, Input } from '@/design-system/primitives';
 import { isOpenableExternalUrl, type InputOf } from '@/services';
+import { useHold } from '@/shared/hooks/use-hold';
 import { onTask } from '../store/task-commands';
 
 export interface TaskLinksProps {
@@ -104,23 +105,28 @@ function AddLink({ taskId, onClose }: { taskId: string; onClose: () => void }) {
   const [href, setHref] = useState('');
   const [label, setLabel] = useState('');
   const [invalid, setInvalid] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const form = useHold<HTMLFormElement>(busy);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (busy) return;
     const address = href.trim();
     if (!isOpenableExternalUrl(address, 'link')) {
       setInvalid(true);
       return;
     }
+    setBusy(true);
     const added = await onTask(taskId, 'tasks.addLink', {
       kind: 'url',
       href: address,
       label: label.trim() || new URL(address).hostname,
     });
     if (added) onClose();
+    else setBusy(false);
   };
   return (
-    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-1.5">
+    <form ref={form} onSubmit={(event) => void submit(event)} className="flex flex-col gap-1.5">
       <div className="flex gap-1.5">
         <Input
           autoFocus

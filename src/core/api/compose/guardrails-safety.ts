@@ -179,12 +179,3 @@ export function buildSafety(k: Kernel, deps: SafetyDeps): SafetyArea {
     },
   };
 }
-
-/** The shortcut keys of the kill switch: the user's override, else the catalogue's (L26 §5.4). */
-export function killSwitchKeys(overrides: unknown, fallback: readonly string[]): readonly string[] {
-  if (typeof overrides === 'object' && overrides !== null && 'kill-switch' in overrides) {
-    const keys = (overrides as Record<string, unknown>)['kill-switch'];
-    if (Array.isArray(keys) && keys.every((key) => typeof key === 'string')) return keys;
-  }
-  return fallback;
-}

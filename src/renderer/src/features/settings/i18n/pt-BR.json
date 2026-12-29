@@ -760,6 +760,7 @@
     "unassigned": "Sem atalho",
     "conflict": "já é usado por “{{action}}”.",
     "replace": "Substituir",
+    "taken": "Em uso por outro app. Escolha outras teclas.",
     "empty": "Nenhum atalho encontrado.",
     "resetTitle": "Restaurar todos os atalhos?",
     "resetDescription": "Seus atalhos personalizados voltarão ao padrão."

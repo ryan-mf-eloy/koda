@@ -101,6 +101,7 @@ export async function gitLabProject(
     repoId,
     accountId,
     reconnect: () => tokenAccount(app, 'gitlab', token, accountId),
+    signIn: () => tokenAccount(app, 'gitlab', token),
   };
 }
 

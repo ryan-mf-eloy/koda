@@ -1,6 +1,5 @@
 import { blockTarget } from '../../artifacts';
 import type { MainToCoreMessage } from '@koda/contracts/host-bridge';
-import { shortcutSpec } from '@koda/contracts/shortcuts';
 import type { ProjectAccess } from '../../code';
 import type { ContextModule } from '../../context';
 import { familyOfBrand } from '../../context';
@@ -23,7 +22,7 @@ import type { CoveredSigning } from './covered';
 import { createApprovalBlocks, type ApprovalBlocks } from './approval-blocks';
 import { buildGuardrails, machineDenylist } from './guardrails';
 import { storageQuotaOf } from './guardrails-storage';
-import { buildSafety, killSwitchKeys, type SafetyArea, type SafetyDeps } from './guardrails-safety';
+import { buildSafety, type SafetyArea, type SafetyDeps } from './guardrails-safety';
 import { interimCalls } from './safety-adapters';
 import { late, type Late } from './late';
 import { egressPolicyOf, messageLookupOf } from './m3-wiring';
@@ -261,12 +260,6 @@ export function buildM3(
       k.logger.warn('kill switch not signed at unlock', { error });
     });
   });
-  // L09 §5.16: the global shortcut, from the user's override or the catalogue (not in safe mode).
-  if (safety.host && !k.config.safeMode) {
-    const fallback = shortcutSpec('kill-switch')?.defaultKeys.other ?? [];
-    const keys = killSwitchKeys(k.settings.get('shortcuts.overrides'), fallback);
-    void safety.host.register(keys);
-  }
   return {
     procs,
     egress,

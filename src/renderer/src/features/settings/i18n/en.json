@@ -760,6 +760,7 @@
     "unassigned": "Not set",
     "conflict": "is already used by “{{action}}”.",
     "replace": "Replace",
+    "taken": "Used by another app. Choose other keys.",
     "empty": "No shortcuts match.",
     "resetTitle": "Reset all shortcuts?",
     "resetDescription": "Your custom shortcuts will go back to the defaults."

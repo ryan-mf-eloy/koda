@@ -20,13 +20,14 @@ export interface InboxEntry extends Omit<CoreInboxItem, 'title' | 'body' | 'agen
 const text = (value: CoreInboxItem['title']) =>
   'raw' in value ? value.raw : translateMessage(value);
 
-const FORM = 'inbox.form';
+/** Decisions without options in the item: a form, and a sign-in that a run waits for (L25 §5.2). */
+const ASKS = new Set(['inbox.form', 'mcp.auth_required', 'integrations.account_expired']);
 const WAITS = new Set<InboxAction['id']>(['send-all', 'apply', 'run-now']);
 
 function isWaiting(item: CoreInboxItem): boolean {
   if (item.kind !== 'decision' || item.read) return false;
   if (item.decision) return item.decision.resolvedOptionId === undefined;
-  if ('key' in item.title && item.title.key === FORM) return true;
+  if ('key' in item.title && ASKS.has(item.title.key)) return true;
   return (item.actions ?? []).some((action) => WAITS.has(action.id));
 }
 
@@ -40,6 +41,15 @@ export function toEntry(item: CoreInboxItem): InboxEntry {
     ...(agentId ? { agentId: legacyEntityId(agentId) } : {}),
     waiting: isWaiting(item),
   };
+}
+
+/**
+ * Whether "Mark all read" would change something. Unread items come first and decisions before the
+ * rest, so a list with more pages that starts with nothing but decisions can still hold one.
+ */
+export function canMarkAllRead(rows: readonly InboxEntry[], hasMore: boolean): boolean {
+  if (rows.some((row) => !row.read && !row.waiting)) return true;
+  return hasMore && rows.length > 0 && rows.every((row) => !row.read);
 }
 
 /** The id `step` rows away from `currentId`, clamped to the list. */

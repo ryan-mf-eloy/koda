@@ -25,6 +25,7 @@ export function ContinueWorker({ worker, name, onClose }: Props) {
   return (
     <Dialog
       open
+      busy={state === 'pending'}
       size="sm"
       onOpenChange={(open) => !open && onClose()}
       title={t('worker.continueTitle', { name })}

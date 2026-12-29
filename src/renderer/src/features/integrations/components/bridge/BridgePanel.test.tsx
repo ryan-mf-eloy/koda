@@ -7,7 +7,8 @@ import { initI18n } from '@/shared/i18n';
 import automationsEn from '@/features/automations/i18n/en.json';
 import automationsPt from '@/features/automations/i18n/pt-BR.json';
 import { advance, mountScreen, type MountOptions } from '@/testing/mount-screen';
-import { setDataLayerForTests } from '@/services/data/runtime';
+import { KodaError } from '@koda/contracts/errors';
+import { getDataLayer, setDataLayerForTests } from '@/services/data/runtime';
 import en from '../../i18n/en.json';
 import ptBR from '../../i18n/pt-BR.json';
 import { BridgePanel } from './BridgePanel';
@@ -283,4 +284,54 @@ it('L30 §5.2: a Core without bridges says coming soon', async () => {
 it('shows Portuguese', async () => {
   await panel('telegram', bridge(), { locale: 'pt-BR' });
   expect(screen.getByRole('button', { name: 'Parear uma pessoa' })).toBeInTheDocument();
+});
+
+it('sends a limit once with Enter and the blur that follows, and keeps a refused one', async () => {
+  let refused = false;
+  const { sent } = await panel('telegram', bridge(), {
+    instead: {
+      'bridge.setSettings': () => {
+        if (refused) throw new KodaError('core.internal');
+        return { value: settings, changeSeq: 1 };
+      },
+    },
+  });
+  const field = screen.getByLabelText('Messages per person per hour');
+  fireEvent.change(field, { target: { value: '12' } });
+  fireEvent.keyDown(field, { key: 'Enter' });
+  expect(field).toHaveAttribute('readonly');
+  fireEvent.blur(field);
+  await advance(500);
+  fireEvent.blur(field);
+  await advance(500);
+  expect(sent('bridge.setSettings')).toHaveLength(1);
+  refused = true;
+  fireEvent.change(field, { target: { value: '14' } });
+  fireEvent.blur(field);
+  await advance(500);
+  expect(field).toHaveValue(14);
+});
+
+it('shows a template that another window saved, and keeps what is typed during a save', async () => {
+  let template: Bridge['settings']['whatsappTemplate'] = null;
+  await panel('whatsapp', bridge(), {
+    instead: {
+      'bridge.pairings': () => bridge({ settings: { ...settings, whatsappTemplate: template } }),
+      'bridge.setSettings': () => ({ value: settings, changeSeq: 1 }),
+    },
+  });
+  const name = screen.getByLabelText('Template name');
+  const reload = async () => {
+    const { cache } = getDataLayer();
+    for (const entry of cache.all()) if (entry.path === 'bridge.pairings') cache.invalidate(entry);
+    await advance(1_000);
+  };
+  template = { name: 'theirs', language: 'en' };
+  await reload();
+  expect(name).toHaveValue('theirs');
+  fireEvent.change(name, { target: { value: 'mine' } });
+  fireEvent.submit(name.closest('form')!);
+  fireEvent.change(name, { target: { value: 'mine_two' } });
+  await advance(500);
+  expect(name).toHaveValue('mine_two');
 });

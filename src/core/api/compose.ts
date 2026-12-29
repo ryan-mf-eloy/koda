@@ -58,6 +58,7 @@ import { buildChannels, channelDeps } from './compose/m7-channels';
 import { consentHolds, createCoveredSigning, verifiedModelRefs } from './compose/covered';
 import { killJobsOnArchive } from './compose/tools';
 import { buildLive } from './compose/live';
+import { KILL_SWITCH_SHORTCUT_ID } from '../guardrails';
 import { buildM3, messageFitsOf } from './compose/m3';
 import { createRunActivity } from '../status';
 import { createSpend } from '../usage';
@@ -373,6 +374,11 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     spend,
     activity: runActivity,
   });
+  // L09 §5.16: the global shortcut of the kill switch (not in safe mode, and headless has no main).
+  const releaseShortcut =
+    k.ports.hostBridge && !k.config.safeMode
+      ? settings.holdShortcut(KILL_SWITCH_SHORTCUT_ID)
+      : undefined;
 
   const models = mediaPolicy({
     db: k.db,
@@ -895,6 +901,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       void content.close();
       void k.readers.close();
       catalogue.stop();
+      releaseShortcut?.();
       m3.close();
       providerNet.close();
       secrets.close();

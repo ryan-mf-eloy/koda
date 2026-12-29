@@ -1817,6 +1817,9 @@ while engaged (the approval stays `expired`); a run that was `held(approval-expi
 §5.10). Remote-core hosts receive it per
 L24b §5.26 (§5.20). Engage is reachable from the status
 bar, tray menu, a global shortcut (`Ctrl+Alt+Shift+K` / `⌃⌥⇧K`, owned by main) and paired devices.
+The Core asks main for the keys that the desktop app of this computer has stored (L26 §5.4), or for
+the default of its system: at the start and after each change. It gives the old keys back first. Main
+registers none in safe mode or when the shortcut is unassigned (R4732).
 
 ### 5.17 Audit
 

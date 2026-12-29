@@ -14,7 +14,7 @@ corresponding live vendor behaviour open where stated. Each unavailable check na
 
 | Marker    | Location | Evidence                                                        | Result                                                                                                                    |
 | --------- | -------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| m3-verify | L03:1508 | [Anchor handoff](../plan/m3-integration-owed.md)                | Not verifiable here. The same-machine branch needs the macOS Keychain addon scheduled for M11.                            |
+| m3-verify | L03:1512 | [Anchor handoff](../plan/m3-integration-owed.md)                | Not verifiable here. The same-machine branch needs the macOS Keychain addon scheduled for M11.                            |
 | m3-verify | L08:1567 | [Platform tests](../../src/core/processes/platforms.test.ts)    | Not verifiable here. The Windows fallback can stop a running tree, but Job Objects require a native addon. See M3 item 7. |
 | m2-verify | L04:565  | [Catalogue snapshot](../../src/core/catalogue/snapshot.test.ts) | Verified against the models.dev snapshot in M2 item 1.                                                                    |
 | m2-verify | L04:651  | [Provider listing](../../src/core/provider-net/listing.test.ts) | Verified against the fake server. A live probe needs vendor accounts.                                                     |
@@ -65,8 +65,8 @@ and application coverage. The [runtime checks](../research/runtimes/verification
 | m6-verify | L08:1478 | [Merge drivers](../research/git/verification.md)                      | Verified by execution. The merge-file fallback produced conflict markers and retained the stash in all six cases.                                                                      | L08:1404    |
 | m6-verify | L08:1797 | [Configuration reference](../research/git/verification.md)            | Verified against the local snapshot. The independent list covers 261 names and patterns. Exercise policy completeness with a synthetic missing command.                                | L08:1706    |
 | m6-verify | L08:1865 | [Git and LFS](../research/git/verification.md)                        | Verified reference on Git 2.56.1, with local controls on 2.39.5 and 2.54.0. The newest build had no curl.                                                                              | L08:1774    |
-| m6-verify | L20:997  | [Pull requests and forks](../research/integrations/bitbucket-code.md) | Verified in vendor documentation. The Cloud API documents the draft flag separately from lifecycle state. No live account used.                                                        | L20:742     |
-| m6-verify | L20:1005 | [Credentials and scopes](../research/integrations/bitbucket-code.md)  | Verified in vendor documentation. OAuth uses x-token-auth. Scoped API tokens support x-bitbucket-api-token-auth. Live pushes require an owner account.                                 | L20:750     |
+| m6-verify | L20:1001 | [Pull requests and forks](../research/integrations/bitbucket-code.md) | Verified in vendor documentation. The Cloud API documents the draft flag separately from lifecycle state. No live account used.                                                        | L20:742     |
+| m6-verify | L20:1009 | [Credentials and scopes](../research/integrations/bitbucket-code.md)  | Verified in vendor documentation. OAuth uses x-token-auth. Scoped API tokens support x-bitbucket-api-token-auth. Live pushes require an owner account.                                 | L20:750     |
 | m6-verify | L28:275  | [Configuration reference](../research/git/verification.md)            | Verified against the local snapshot. The fixture inventory is pinned to 2.56.1. The bundled name list omits the empty line and the help footer.                                        | L28:249     |
 
 ## M5
@@ -149,7 +149,7 @@ Trello mentions at a single location. They share one authorization record.
 | m5-verify   | L18:1231 | [Events](../research/integrations/verification.md#events)                                    | Verified documented retry differences. Recovery past vendor retention is unproven.                                  | L18:1120    |
 | m5-verify   | L18:1276 | [Events](../research/integrations/verification.md#events)                                    | Not verifiable here. M7 needs real change histories to prove field-level versions.                                  | L18:1165    |
 | m5-verify   | L18:1649 | [Events](../research/integrations/verification.md#events)                                    | Not verifiable here. Per-app and resource quotas do not guarantee two independent receivers.                        | L18:1509    |
-| m5-verify   | L18:2458 | [Events](../research/integrations/verification.md#events)                                    | Not verifiable here. M7 and M10 need concurrent registrations and receiver handover.                                | L18:2280    |
+| m5-verify   | L18:2467 | [Events](../research/integrations/verification.md#events)                                    | Not verifiable here. M7 and M10 need concurrent registrations and receiver handover.                                | L18:2280    |
 | m5-verify   | L28:860  | [Manual accounts](../research/integrations/verification.md#manual-accounts)                  | Not verifiable here. M11 checklist M25 requires approved accounts and a TLS database.                               | L28:679     |
 
 ## M4

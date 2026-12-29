@@ -5,10 +5,16 @@ import { platform as currentPlatform, type Platform } from '@/shared/lib/platfor
 
 type CoreShortcut = OutputOf<'settings.shortcuts'>[number];
 
+/** `problem`: this computer refused the keys of a global shortcut. */
+export type ShortcutView = Shortcut & Pick<CoreShortcut, 'problem'>;
+
 const INPUT = {};
 
 /** A `settings.shortcuts` row as the screen shows it: effective keys for this platform. */
-export function shortcutView(row: CoreShortcut, platform: Platform = currentPlatform): Shortcut {
+export function shortcutView(
+  row: CoreShortcut,
+  platform: Platform = currentPlatform,
+): ShortcutView {
   const defaults = platform === 'mac' ? row.defaultKeys.mac : row.defaultKeys.other;
   return {
     id: row.id,
@@ -19,12 +25,13 @@ export function shortcutView(row: CoreShortcut, platform: Platform = currentPlat
     scope: row.scope,
     keys: [...(row.keys ?? defaults)],
     label: row.id,
+    ...(row.problem ? { problem: row.problem } : {}),
   };
 }
 
 export interface ShortcutsState {
   status: 'loading' | 'ready' | 'error' | 'unavailable';
-  shortcuts: Shortcut[];
+  shortcuts: ShortcutView[];
   /** Ids with a user override (`keys` not `null`), for the per-row reset. */
   overridden: ReadonlySet<string>;
   /** Message key of the failure (`status === 'error'`). */

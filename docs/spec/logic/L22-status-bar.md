@@ -278,7 +278,9 @@ choose an ambiguous branch by name. The terminal menu reads the global list
 once and uses the live PTY count from the status snapshot when available.
 
 A subscriber's focus is set by the renderer on navigation and each time its connection becomes ready,
-because the Core forgets it with the last stream of the window (R4666): the open conversation (its session's
+and goes in the input
+of `status.watch` with each opening, also one that replaces a stream on a live connection after `lagged`,
+`resync` or 45 quiet seconds (R4730), because the Core forgets it with the last stream of the window (R4666): the open conversation (its session's
 worktree, if a code session) or the open worktree route (`/code/:repo/changes/:worktree`). Focus
 precedence: worktree route > conversation's worktree > none. With no focus the Branch item is hidden.
 Focus is per client, so two windows can show different branches; the Core computes only the
@@ -413,7 +415,8 @@ synchronisation with outside sources** that Koda performs:
 port of each owner (R4413). A job that started less than 30 s ago does not start again. A due time
 alone would start nothing, because each owner has its own timer. The popover lists job
 kinds with state and last success. A row stands for something that "Sync now" can start or that is at
-work, so an uploaded file has none once it was read or failed (R4669, L13 §2). The popover also shows "{n} failing" when `failing > 0`.
+work, so an uploaded file has none once it was read or failed (R4669, L13 §2), and a
+project without a usable account has none (R4731, L20 §4.4). The popover also shows "{n} failing" when `failing > 0`.
 
 ### 5.7 Streaming and coalescing
 
@@ -523,7 +526,7 @@ Errors (catalogue entries, R17): `status.too_many_subscribers` (retryable), `sta
 | kill-switch item (new, per L09 §9)                   | `guardrails.killSwitch`; engage calls `guardrails.engageKillSwitch`; release opens L09's confirmation (desktop only); sandbox status in its tooltip; `owedOnHosts` lines (§5.8)                                                                                                                                                                                                                                                                                                                                                               |
 | remote item (new, per L24)                           | `remote`; hidden when absent                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `status-items.tsx`                                   | `sync = 'none'` omits the Sync entry; Ports omitted when `ports` is an empty list; Terminals and Hosts omitted when `null`                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| renderer app shell                                   | calls `status.setFocus` on route change and when the connection becomes ready, and `status.setVisibility` on `visibilitychange`/focus/blur                                                                                                                                                                                                                                                                                                                                                                                                    |
+| renderer app shell                                   | sends the focus with each `status.watch`, calls `status.setFocus` on route change and when the connection becomes ready, and `status.setVisibility` on `visibilitychange`/focus/blur                                                                                                                                                                                                                                                                                                                                                          |
 
 The bar derives two things from its own clock: the time to `resetsAt`, and whether the sample is
 older than the limit of §4.1. Memory and the processor then show "—" and the popover says since when
