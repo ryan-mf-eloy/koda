@@ -5,6 +5,7 @@ import { InstallKindSchema } from '@koda/contracts/entities/runtime-access';
 import { tableForm } from '../../../../test/fixtures/agent-validation-table';
 import { codexPeer } from '../../../../test/fixtures/m6-codex-peer';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
+import type { ToolCtx } from '../../tools';
 import { startCliSession } from './m6-cli-fixture';
 import { connectSubscription } from './m6-codex-client-fixture';
 import type { Desktop } from './m4-fixture';
@@ -62,7 +63,8 @@ async function acpMember(app: Desktop, trace: string): Promise<string> {
   return (await startCliSession(app.client, form)).agentId;
 }
 
-it('L19 AC 23, L05 AC 23: members on two runtimes read what was said since their last turn', async () => {
+/** A desktop whose first member works on Codex and writes down what it is asked. */
+async function codexTeam() {
   const d = await channelDesktop(async () => {
     const { app } = await connectSubscription('codex', () =>
       startFakeProviderServer([...defaultRoutes]),
@@ -71,21 +73,36 @@ it('L19 AC 23, L05 AC 23: members on two runtimes read what was said since their
   });
   const { t } = d;
   const heardByMoss = join(t.home, 'moss');
-  const heardByFern = join(t.home, 'fern');
+  const second = codexPeer.match(
+    /\{\s*id:'codex-fixture',[\s\S]*?defaultReasoningEffort:'medium'\s*\}/,
+  )?.[0];
+  if (!second) throw new Error('the Codex peer lists no model');
   writeFileSync(
     join(t.home, 'peer.cjs'),
-    codexPeer.replace(
-      'const turn=prompt=>{',
-      "const turn=prompt=>{appendFileSync(file('moss'),JSON.stringify(prompt)+'\\n');",
-    ),
+    codexPeer
+      .replace(
+        'const turn=prompt=>{',
+        "const turn=prompt=>{appendFileSync(file('moss'),JSON.stringify(prompt)+'\\n');",
+      )
+      .replace(second, second + ',' + second.replace('codex-fixture', 'codex-mini'))
+      .replace("params.model!=='codex-fixture'", "!params.model.startsWith('codex-')"),
   );
-  const fern = await acpMember(t, heardByFern);
-  const codex = d.rows<{ id: `agt_${string}`; rev: number }>(
-    "select a.id, a.rev from agents a join models m on m.id = a.model_id where m.slug = 'codex-fixture'",
+  const codex = d.rows<{ id: `agt_${string}`; rev: number; provider_id: string }>(
+    "select a.id, a.rev, a.provider_id from agents a join models m on m.id = a.model_id where m.slug = 'codex-fixture'",
   )[0];
   if (!codex) throw new Error('no Codex agent');
-  await t.client.agents.update({ id: codex.id, rev: codex.rev, patch: { name: 'Moss' } });
-  const moss = codex.id;
+  const { value } = await t.client.agents.update({
+    id: codex.id,
+    rev: codex.rev,
+    patch: { name: 'Moss' },
+  });
+  return { ...d, d, moss: codex.id, rev: value.rev, connectionId: codex.provider_id, heardByMoss };
+}
+
+it('L19 AC 23, L05 AC 23: members on two runtimes read what was said since their last turn', async () => {
+  const { d, t, moss, heardByMoss } = await codexTeam();
+  const heardByFern = join(t.home, 'fern');
+  const fern = await acpMember(t, heardByFern);
   const ada = await d.agent('Ada');
   const team = await d.channel([ada, moss, fern]);
 
@@ -128,5 +145,62 @@ it('L19 AC 23, L05 AC 23: members on two runtimes read what was said since their
   await expect.poll(bindings).toEqual([
     { agent_id: moss, runtime: 'codex', state: 'idle' },
     { agent_id: fern, runtime: 'acp', state: 'live' },
+  ]);
+});
+
+it('L19 AC 24, L09 AC 49: a subscription agent reaches a billed model only through its fallback', async () => {
+  const { d, t, moss, rev, connectionId } = await codexTeam();
+  await t.client.providers.syncModels({ connectionId });
+  const models = await t.client.providers.models({ connectionId });
+  const mini = models.find((m) => m.slug === 'codex-mini');
+  if (!mini) throw new Error('no second Codex model');
+  if (!mini.enabled) await t.client.providers.setModelEnabled({ modelId: mini.id, enabled: true });
+  const team = await d.channel([moss, await d.agent('Ada')]);
+  const { runId } = await d.send(team, 'Hello');
+  await t.waitForRun(runId);
+  const run = d.rows<{ session_id: string }>('select session_id from runs where id = ?', runId)[0];
+  let calls = 0;
+  const delegate = (model: string) => {
+    const known = {
+      runId,
+      stepId: `stp_${String(++calls)}`,
+      agentId: moss,
+      sessionId: run?.session_id,
+      conversationId: team,
+      signal: new AbortController().signal,
+    };
+    const tool = d.runs.channels.tools.delegate;
+    if (!tool) throw new Error('no delegate tool');
+    return tool.execute({ instruction: 'Weigh the anchor', model }, known as unknown as ToolCtx);
+  };
+  const billed = t.model.modelId;
+  await expect(delegate(billed)).rejects.toMatchObject({ code: 'worker.model_not_allowed' });
+  expect(d.workers()).toEqual([]);
+
+  const fallback = (allow: boolean, version: number) =>
+    t.client.agents.update({
+      id: moss,
+      rev: version,
+      patch: { fallbackModelId: billed, fallbackAllowCrossing: allow },
+    });
+  const { value: closed } = await fallback(false, rev);
+  await expect(delegate(billed)).rejects.toMatchObject({ code: 'worker.model_not_allowed' });
+  expect(d.workers()).toEqual([]);
+
+  await fallback(true, closed.rev);
+  await t.load([says('Weigh the anchor', 'It weighs 40 kg.')]);
+  const finished = async (model: string) => {
+    const before = d.workers().length;
+    const result = delegate(model);
+    await d.until(() => d.workers()[before]?.state === 'finished');
+    return result;
+  };
+  expect(await finished(billed)).toMatchObject({ output: { result: 'It weighs 40 kg.' } });
+  expect(await finished(mini.id)).toMatchObject({ output: { result: 'Reply 0 — received' } });
+  expect(
+    d.rows('select model_id, runtime from runs where parent_run_id = ? order by rowid', runId),
+  ).toEqual([
+    { model_id: billed, runtime: 'native' },
+    { model_id: mini.id, runtime: 'codex' },
   ]);
 });

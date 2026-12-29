@@ -287,7 +287,7 @@ it('L19 AC 24: a model the caller cannot reach starts nothing; a reachable one i
   await wait;
 });
 
-it('L19 AC 26: what replaces a tainted worker starts tainted', async () => {
+it('L19 AC 26, L09 AC 52: what replaces a tainted worker starts tainted', async () => {
   const { runId } = lead();
   const { workerId } = await assign(runId, bob);
   h.pass();

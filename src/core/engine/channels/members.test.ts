@@ -24,7 +24,7 @@ const code = (run: () => unknown) => {
 };
 
 describe('channels.create', () => {
-  it('L19 AC 24: one member works, a thirteenth and a lead outside the members are refused', () => {
+  it('one member works, a thirteenth and a lead outside the members are refused', () => {
     const ids = agents(13);
     const [a = '', b = ''] = ids;
     const alone = h.team(a);
@@ -38,7 +38,7 @@ describe('channels.create', () => {
     expect(h.db.conn.prepare('select count(*) from conversations').pluck().get()).toBe(before);
   });
 
-  it('L19 AC 24: an archived or unknown agent leaves no channel behind', () => {
+  it('an archived or unknown agent leaves no channel behind', () => {
     const [a = '', b = ''] = agents(2);
     h.agents.set(b, { ...h.agents.get(b)!, state: 'archived' });
     const before = h.db.conn.prepare('select count(*) from conversations').pluck().get();
@@ -49,7 +49,7 @@ describe('channels.create', () => {
 });
 
 describe('members', () => {
-  it('L19 AC 24: the lead cannot be removed until another member leads', () => {
+  it('L19 AC 16: the lead cannot be removed until another member leads', () => {
     const [a = '', b = ''] = agents(2);
     const id = h.team(a, b);
     const api = h.core.channels.members;

@@ -41,7 +41,7 @@ it('L19 AC 1: the lead gets the channel prompt with the members and the channel 
   expect(sent).not.toContain('"channel_result"');
 });
 
-it('L19 AC 4: a mention brings the agent in, and the members and the notice show it', async () => {
+it('L19 AC 4, AC 22: a mention brings the agent in, and the members and the notice show it', async () => {
   const d = await channelDesktop();
   const [ada, zoe] = [await d.agent('Ada'), await d.agent('Zoe')];
   const team = await d.channel([ada]);
@@ -58,6 +58,19 @@ it('L19 AC 4: a mention brings the agent in, and the members and the notice show
     ['system', 'agent-joined'],
     ['agent', null],
   ]);
+  expect(d.workers()).toMatchObject([
+    {
+      agent_id: zoe,
+      origin: 'mention',
+      state: 'finished',
+      block_message_id: null,
+      block_index: null,
+      parent_run_id: null,
+    },
+  ]);
+  // The new member is a word to find the channel by.
+  const { groups } = await d.t.client.search.query({ q: 'Zoe' });
+  expect(groups.flatMap((g) => g.items.map((item) => item.entityId))).toContain(team);
 });
 
 it('L19 AC 9: Stop and Continue through the client keep one session', async () => {
