@@ -958,7 +958,10 @@ non-portable job kind to L02's list.
   ahead of the clock was written while the clock was wrong and would silence the schedule until
   then: the scan goes on from now, and the unique instant keeps what already ran from running again
   (R4710). When the clock comes to that mark after all, as on a computer that starts years behind
-  until it reaches a time server, nothing up to the mark is due. A zone change of the OS does not change
+  until it reaches a time server, nothing up to the mark is due for any schedule. The mark is kept
+  in `kernel_meta` (`automations.clockMark`), so a shutdown in between changes nothing. A mark that
+  Koda worked more than a day before belonged to a clock that was ahead, and the next start forgets
+  it. No scan goes back before the moment the automation was made (R4738). A zone change of the OS does not change
   any automation (each carries its own `tz`).
 
 ### 5.4 App closed, asleep, background
