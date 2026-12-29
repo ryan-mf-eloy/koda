@@ -1,9 +1,10 @@
 import type { Socket } from 'node:net';
 
 /**
- * Reads the start of a connection (its first byte, a SOCKS5 frame, the head of an answer) without consuming what
- * follows: whatever arrives after the part a caller asked for is handed back with `rest()`. Bounded:
- * a client that sends more than `limit` bytes before its frame is complete is refused.
+ * Reads the start of a connection (its first byte, a SOCKS5 frame, the head of an answer) without
+ * consuming what follows: whatever arrives after the part a caller asked for is handed back with
+ * `rest()`. Bounded: a peer that sends more than `limit` bytes before its part is complete is
+ * refused.
  */
 export interface ConnectionReader {
   /** The first byte without consuming it, `null` when the client went away. */
