@@ -94,7 +94,11 @@ for each copied index. It measures the newly created agent outside its creation 
 reusing cached or indexed vectors. All four kinds use `max_attempts`
 5, progress `{ done, total, phase }` mirrored into the item's `stage`/`progress`. Each ingest or
 sync job also registers the L22 `sync_jobs` row `knowledge:<itemId>` and updates it on start,
-progress, success and failure, emitting `sync_job.changed` (work#42).
+progress, success and failure, emitting `sync_job.changed` (work#42). An upload is not a source that
+syncs: its row exists while the file is read, its automatic retries included, and goes when the item
+is indexed, failed or paused. "Sync now" does not start an upload again, so the item alone shows a
+failure and offers the retry (`knowledge.retry`). At its start the module drops the rows of uploads
+that are not being read (R4669).
 
 ## 3. Contract
 
@@ -1029,7 +1033,8 @@ unless tagged otherwise (core#42).
     with the workspace-month budget nearly spent, the next batch pauses the item with reason
     `budget`.
 21. An ingest job registers `sync_jobs` row `knowledge:<itemId>` and moves it through running,
-    success and failure with one `sync_job.changed` per change.
+    success and failure with one `sync_job.changed` per change. The row of an upload goes when its
+    ingest ends, also after a failure, which the item shows and can retry.
 22. On a host run with the link down (fake link) and no knowledge copy, `knowledge_search` returns
     `host.home_unreachable` with `retryable: true` and the run continues; a run of an automation
     installed with `copyKnowledge` finds a copied item's chunk and none of an item without

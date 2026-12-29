@@ -399,7 +399,7 @@ synchronisation with outside sources** that Koda performs:
 | Job kind             | Row id                        | Owner | What it syncs                                                          |
 | -------------------- | ----------------------------- | ----- | ---------------------------------------------------------------------- |
 | `forge`              | `forge:<rep_id>`              | L20   | pull requests, checks, issues of connected repos                       |
-| `knowledge`          | `knowledge:<kno_id>`          | L13   | connected knowledge sources (daily)                                    |
+| `knowledge`          | `knowledge:<kno_id>`          | L13   | connected knowledge sources (daily); an upload only while it is read   |
 | `integration-events` | `integration-events:<acc_id>` | L18   | polled integration events for triggers                                 |
 | `task-sync`          | `task-sync:<tsl_id>`          | L17   | two-way pushes and MCP-transport refresh of a Linear or Jira link      |
 | `host-log`           | `host-log:<hst_id>`           | L24b  | session event logs from remote Cores                                   |
@@ -409,7 +409,8 @@ synchronisation with outside sources** that Koda performs:
 "Sync now" (`status.syncNow`) starts every job, or the jobs of the given kinds, through the `SyncOwner`
 port of each owner (R4413). A job that started less than 30 s ago does not start again. A due time
 alone would start nothing, because each owner has its own timer. The popover lists job
-kinds with state and last success, and "{n} failing" when `failing > 0`.
+kinds with state and last success. A row stands for something that "Sync now" can start or that is at
+work, so an uploaded file has none once it was read or failed (R4669, L13 §2). The popover also shows "{n} failing" when `failing > 0`.
 
 ### 5.7 Streaming and coalescing
 
