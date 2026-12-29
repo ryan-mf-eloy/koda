@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { setup } from './testing-compaction';
 
+/** The windows leave room for the definitions of every tool that is always loaded (L08 §5.8). */
 it('L07 AC 14, L07 AC 24: a shorter tail is covered through the last displaced turn before committing a summary', async () => {
   const { t, agent, key, send, compact, resize, summaries, ledger } = await setup();
   await t.client.agents.update({
@@ -13,7 +14,7 @@ it('L07 AC 14, L07 AC 24: a shorter tail is covered through the last displaced t
   await send(marker + ' orange'.repeat(230));
   const latest = await send('retained-latest' + ' pear'.repeat(230));
   await t.client.conversations.update({ id: key.conversationId, autoCompact: 0.5 });
-  resize(11500);
+  resize(12_800);
   expect(await compact()).toMatchObject({ status: 'applied', strategy: 'summary' });
   const row = t.db
     .prepare(
@@ -40,7 +41,7 @@ it('L07 AC 11, L07 AC 24: a malformed summary on a small model still gets its se
   );
   await send('small-window-fact' + ' apple'.repeat(1800));
   await send('retained');
-  resize(8192);
+  resize(9_400);
   const result = await compact();
   expect(summaries()).toHaveLength(2);
   expect(summaries().every((body) => body.includes('small-window-fact'))).toBe(true);
