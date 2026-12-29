@@ -70,7 +70,12 @@ export const settingsIndex: SettingEntry[] = [
   ...rows('tasks', 'taskSources', ['taskSources']),
   ...rows('automations', 'automationLimits', ['maxRunsPerHour', 'autoPauseAfter', 'wakeToRun']),
   ...rows('automations', 'automationEvents', ['eventPollSeconds', 'reconcileMinutes']),
-  ...rows('automations', 'automationWebhooks', ['webhookBaseUrl', 'webhookPort', 'relayWebhooks']),
+  ...rows('automations', 'automationWebhooks', [
+    'webhookBaseUrl',
+    'webhookPort',
+    'relayWebhooks',
+    'subscriptions',
+  ]),
   ...rows('labs', 'agentRuntimes', [
     'agentClis',
     'maxProcesses',

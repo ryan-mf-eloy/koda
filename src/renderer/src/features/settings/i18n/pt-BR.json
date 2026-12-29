@@ -500,6 +500,10 @@
     "idleSeconds": {
       "label": "Considerar que estou longe após",
       "description": "Tempo sem mouse ou teclado. Enquanto você está aqui, as notificações aparecem dentro do Koda."
+    },
+    "subscriptions": {
+      "label": "Webhooks dos apps conectados",
+      "description": "O que os serviços enviam a este endereço e se chega."
     }
   },
   "options": {

@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { SubscriptionList } from '@/features/automations';
 import { ON_THIS_COMPUTER, useQuery } from '@/services';
 import { NumberSetting } from '../components/NumberSetting';
 import { QueryNotice } from '../components/QueryNotice';
@@ -108,6 +109,7 @@ export function AutomationsSection() {
             onCheckedChange={() => undefined}
           />
         </SettingRow>
+        <SettingRow id="subscriptions" below={<SubscriptionList />} />
       </SettingGroup>
     </>
   );

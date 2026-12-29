@@ -500,6 +500,10 @@
     "idleSeconds": {
       "label": "Count me as away after",
       "description": "Time without mouse or keyboard. While you are here, notifications show inside Koda."
+    },
+    "subscriptions": {
+      "label": "Webhooks of connected apps",
+      "description": "What services send to this address, and whether it arrives."
     }
   },
   "options": {
