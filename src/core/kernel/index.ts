@@ -11,6 +11,7 @@ export {
 export {
   createIdGenerator,
   createTestIdGenerator,
+  idTime,
   seededRandom,
   type IdGenerator,
   type RandomSource,

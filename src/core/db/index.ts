@@ -12,6 +12,7 @@ export {
 export { enableVectors, vectorAvailable } from './vectors';
 export { openDb, type OpenDbOptions } from './sqlite';
 export { READER_PRAGMAS } from './pragmas.ts';
+export type { ReadContext, ReadDefinition, StreamDefinition } from './reads.ts';
 export {
   createReaderPool,
   type ReaderPool,
