@@ -118,6 +118,8 @@ export function createWorkEvents(deps: WorkEventsDeps): WorkEvents {
 
     /** The newest event known to hold nothing for this consumer, so a drain reads no row twice. */
     let scanned = 0;
+    /** An event was passed over and the rebuild that makes up for it failed. */
+    let stale = false;
 
     function init(): boolean {
       try {
@@ -125,6 +127,7 @@ export function createWorkEvents(deps: WorkEventsDeps): WorkEvents {
           consumer.rebuild?.(tx);
           cursors.set(tx, name, head());
         });
+        stale = false;
         return true;
       } catch (error) {
         deps.warn('event consumer could not rebuild', {
@@ -160,7 +163,8 @@ export function createWorkEvents(deps: WorkEventsDeps): WorkEvents {
         }
         attempts = 0;
         deps.warn('event consumer passed over an event', fields);
-        if (!consumer.rebuild || !init()) db.write((tx) => cursors.set(tx, name, event.seq));
+        stale = consumer.rebuild !== undefined && !init();
+        if (stale || !consumer.rebuild) db.write((tx) => cursors.set(tx, name, event.seq));
         return true;
       }
     }
@@ -174,6 +178,7 @@ export function createWorkEvents(deps: WorkEventsDeps): WorkEvents {
       step(): boolean {
         if (cancelRetry) return false;
         if (cursors.get(name) === undefined && !init()) return false;
+        if (stale && head() > scanned) init();
         const from = Math.max(cursors.get(name) ?? 0, scanned);
         // Read before the page: a handler may store events of its own.
         const end = head();
@@ -188,7 +193,9 @@ export function createWorkEvents(deps: WorkEventsDeps): WorkEvents {
       },
       /** Its position limits the event trim, also when it never reads the newest events. */
       toHead(): void {
-        if (attempts > 0 || (cursors.get(name) ?? 0) >= head()) return;
+        const at = cursors.get(name);
+        // Without a position it was never built, and a position would say that it was.
+        if (at === undefined || attempts > 0 || at >= head()) return;
         db.write((tx) => cursors.set(tx, name, head()));
       },
     };
