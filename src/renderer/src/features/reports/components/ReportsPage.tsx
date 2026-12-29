@@ -5,7 +5,7 @@ import { Page, PageBody, PageHeader, TabPanel, TabPanels, Tabs } from '@/design-
 import { useQuery } from '@/services';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { BreakdownTab } from '../breakdown/BreakdownTab';
-import { activeFilterCount, isEmptyReport } from '../lib/report-utils';
+import { isEmptyReport } from '../lib/report-utils';
 import { useReportsStore } from '../lib/reports-store';
 import { useNames } from '../lib/use-names';
 import { LimitsTab } from '../limits/LimitsTab';
@@ -29,11 +29,7 @@ export function ReportsPage() {
   const names = useNames();
 
   const query = useQuery('reports.usage', { range, ...filters });
-  // The budget is of the whole workspace, so its card never compares a filtered part with it.
-  const filtered = activeFilterCount(filters) > 0;
-  const whole = useQuery('reports.usage', { range }, { enabled: filtered });
   const report = query.data;
-  const budget = filtered ? whole.data?.budget : report?.budget;
   const shown = report && !isEmptyReport(report) ? report : undefined;
 
   const body = () => {
@@ -43,7 +39,7 @@ export function ReportsPage() {
     return (
       <TabPanels value={tab}>
         <TabPanel value="overview">
-          <OverviewTab report={shown} budget={budget} names={names} />
+          <OverviewTab report={shown} names={names} />
         </TabPanel>
         <TabPanel value="models">
           <BreakdownTab kind="models" report={shown} names={names} />
@@ -77,7 +73,7 @@ export function ReportsPage() {
       <PageBody maxWidth="lg">
         <div aria-busy={query.status === 'loading' || query.refetching}>{body()}</div>
       </PageBody>
-      {budget ? <BudgetDialog budget={budget} /> : null}
+      {report ? <BudgetDialog budget={report.budget} /> : null}
       {shown ? (
         <RightPanelContent>
           <ReportsRightPanel report={shown} names={names} />

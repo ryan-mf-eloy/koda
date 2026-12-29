@@ -17,8 +17,6 @@ const sections = stagger({ step: 0.04 });
 
 export interface OverviewTabProps {
   report: UsageReport;
-  /** Of the whole workspace, also under a filter. */
-  budget?: UsageReport['budget'];
   names: Names;
 }
 
@@ -26,7 +24,7 @@ export interface OverviewTabProps {
  * Plans vs API per provider, spend by provider per day, headline stats, the usage chart, cost
  * breakdowns, activity heatmap and budget.
  */
-export function OverviewTab({ report, budget, names }: OverviewTabProps) {
+export function OverviewTab({ report, names }: OverviewTabProps) {
   // Another range or filter replays the entrance; a call that finishes only moves the numbers.
   const filters = useReportsStore((s) => s.filters);
   const animationKey = [report.range, ...Object.values(filters)].join();
@@ -74,7 +72,7 @@ export function OverviewTab({ report, budget, names }: OverviewTabProps) {
         className="grid gap-4 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
       >
         <ActivityHeatmapCard rows={report.activityHeatmap} />
-        {budget ? <BudgetCard budget={budget} /> : null}
+        <BudgetCard budget={report.budget} />
       </motion.div>
     </motion.div>
   );

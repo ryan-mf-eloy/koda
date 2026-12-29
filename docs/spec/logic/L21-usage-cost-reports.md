@@ -578,12 +578,12 @@ within the five seconds of one report.
 
 #### 5.9.7 `budget` (Reports budget card)
 
-| Field             | Definition                                                                                                                                   |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `monthlyLimitUsd` | L09 `budgets` row of scope `workspace-month`; `null` when off                                                                                |
-| `basis`           | that row's basis (L09 §5.13)                                                                                                                 |
-| `spent`           | `{ billedUsd, equivalentUsd }` month-to-date from `spend({ scope: 'workspace-month' })`; **calendar month, independent of the report range** |
-| `projected`       | `{ billedUsd, equivalentUsd }` by §5.5                                                                                                       |
+| Field             | Definition                                                                                                                                                      |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `monthlyLimitUsd` | L09 `budgets` row of scope `workspace-month`; `null` when off                                                                                                   |
+| `basis`           | that row's basis (L09 §5.13)                                                                                                                                    |
+| `spent`           | `{ billedUsd, equivalentUsd }` month-to-date from `spend({ scope: 'workspace-month' })`; **calendar month, independent of the report range and of its filters** |
+| `projected`       | `{ billedUsd, equivalentUsd }` by §5.5                                                                                                                          |
 
 The card shows the component(s) L09's basis uses, each with its own label; it writes the limit with
 `guardrails.setBudget` (L09).
@@ -798,8 +798,7 @@ Errors (catalogue entries, R17): `usage.invalid_filter`, `usage.not_found`, `usa
   "includes N CLI turns, counted as one request each" when `cliTurns > 0`.
 - Budget card: `monthlyLimitUsd = null` shows "Set budget" only; the spent label names the
   component ("billed this month" / "≈ at API prices this month"). The limit covers the workspace,
-  so the card reads the report without filters while a filter is on (R4502). A `null` projection
-  shows "Not enough data".
+  so a filter does not change the card (R4502). A `null` projection shows "Not enough data".
 - Sessions: status filter gains `stopped`; the drawer shows `overhead` as its own line.
 - Agent overview stats from `usage.agentStats`. `agents.get` carries no spend, so the agent
   overview reads this query, and the team panel the totals of `reports.usage` for 7 days (R4506). Both kinds of money and the partial mark follow the rules

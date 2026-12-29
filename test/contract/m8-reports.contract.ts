@@ -115,6 +115,9 @@ for (const leg of LEGS) {
       const { budget } = await client().reports.usage({ range });
       expect(budget.monthlyLimitUsd).toBe(25);
       if (leg.name === 'real') expect(budget.spent).toEqual({ billedUsd: 0, equivalentUsd: 0 });
+      // The limit covers the workspace, so a filter does not change what counts against it.
+      const filtered = await client().reports.usage({ range, agentId: work.agent.id });
+      expect(filtered.budget).toEqual(budget);
     });
 
     it('exports one line for each call', async () => {

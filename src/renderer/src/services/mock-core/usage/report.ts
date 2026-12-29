@@ -145,7 +145,10 @@ function heatmapOf(rows: readonly LedgerRow[]): number[][] {
   return cells.map((day) => day.map((count) => part(count, most)));
 }
 
-/** The calendar month and where it is heading, or null before a day of it has passed (§5.9.7). */
+/**
+ * The calendar month of the workspace and where it is heading, or null before a day of it has passed
+ * (§5.9.7). No filter changes it.
+ */
 export function budgetOf(state: MockState, rows: readonly LedgerRow[], now: number) {
   const today = dayStart(now);
   const first = monthStart(now);
@@ -207,6 +210,6 @@ export function reportOf(
       };
     }),
     activityHeatmap: heatmapOf(rows),
-    budget: budgetOf(state, all, now),
+    budget: budgetOf(state, ledger, now),
   };
 }
