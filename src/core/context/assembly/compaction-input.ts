@@ -13,7 +13,7 @@ export function compactionInput(deps: AssemblerDeps, turnOf: TurnOf) {
   async function inputFor(run: ContextRun, doc: FrozenDoc, ratio: number, signal?: AbortSignal) {
     const profile = deps.profiles.profileOf(run.modelId);
     if (!profile) throw new KodaError('model.unavailable');
-    const all = await deps.messages.history(run.sessionId);
+    const all = await deps.messages.history(run.sessionId, run.agentId);
     const attachments = deps.resources?.attachments;
     const toolImage = deps.resources?.toolImage;
     const visible =

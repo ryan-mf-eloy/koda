@@ -22,6 +22,7 @@ import type { Providers } from '../../providers';
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
 import { envelopeId, recoverModelResult, wrapUntrusted, type ToolsModule } from '../../tools';
+import { channelHistory } from './m7-channel-history';
 import { historyWindows } from './runner-history';
 import type { Late } from './late';
 import type { Kernel } from './types';
@@ -76,6 +77,7 @@ interface MessageRow {
   first_seq: number;
   id: string;
   author_kind: string;
+  author_agent_id: string | null;
   run_id: string | null;
   text: string;
   blocks: string;
@@ -171,6 +173,8 @@ export function assemblerPortsOf(
     policy: GuardrailsPolicy;
     tools: ToolsModule;
     sent: SentResults;
+    /** L19: what a follow-up or a transferred request starts from. */
+    channels?: { payload(runId: string): string | null };
     /** The envelope ids of wrapped text (injected: rule 4). */
     random: RandomSource;
     /** The machine facts of the environment section, read once by compose. */
@@ -204,7 +208,7 @@ export function assemblerPortsOf(
     )
     .pluck();
   const messageRows = db.conn.prepare(
-    `select m.id, m.author_kind, m.run_id, m.text, m.blocks, m.status, m.branch, m.first_seq,
+    `select m.id, m.author_kind, m.author_agent_id, m.run_id, m.text, m.blocks, m.status, m.branch, m.first_seq,
         e.principal, json_extract(e.payload,'$.deliveredBy') delivered, json_extract(e.payload,'$.imported') imported
       from messages m left join session_events e on e.session_id=m.session_id
         and e.seq=m.first_seq and e.type='message.created' and e.message_id=m.id
@@ -212,12 +216,12 @@ export function assemblerPortsOf(
           or exists (select 1 from runs i where i.input_message_id = m.id))
         and m.first_seq<=? and m.last_seq<=?
         and not exists (select 1 from runs q where q.session_id=m.session_id and q.input_message_id=m.id
-          and q.started_at is null and q.status in ('queued','held','paused'))
+          and q.started_at is null and q.status in ('queued','held','paused')
+          and not exists (select 1 from runs s where s.session_id=q.session_id
+            and s.input_message_id=m.id and s.started_at is not null))
         order by m.ord desc limit ?`,
   );
-  const triggered = db.conn
-    .prepare('select id from runs where input_message_id = ? order by queue_ord limit 1')
-    .pluck();
+  const shared = channelHistory(db);
   const appNotices = db.conn
     .prepare(
       `select json_extract(e.payload,'$.index') from session_events e
@@ -398,7 +402,8 @@ export function assemblerPortsOf(
       },
     },
     messages: {
-      async history(sessionId) {
+      async history(sessionId, forAgent) {
+        const view = shared(sessionId, forAgent);
         const out: HistoryEntry[] = [];
         // A message may be deleted while its blob is read. Only the fresh visible rows below
         // can publish a recovered result or restore its history copy.
@@ -419,6 +424,12 @@ export function assemblerPortsOf(
             const status = STATUS.parse(row.status);
             const branch = BRANCH.parse(row.branch);
             // A run that Koda started has a system message as its input (L18 §5.8).
+            const other = view.attributed(row);
+            if (other === 'left out') continue;
+            if (other) {
+              out.push({ ...other, status, branch });
+              continue;
+            }
             if (row.author_kind !== 'agent') {
               out.push({
                 kind: 'user',
@@ -426,8 +437,8 @@ export function assemblerPortsOf(
                 ...(row.principal === null
                   ? {}
                   : { principal: PrincipalSchema.parse(row.principal) }),
-                triggeredRunId: (triggered.get(row.id) as string | undefined) ?? null,
-                text: historyText(row, row.text),
+                triggeredRunId: view.runOf(row.id),
+                text: historyText(row, view.textOf(row)),
                 authorLabel: null,
                 deliveredBy: row.delivered
                   ? z
@@ -478,7 +489,7 @@ export function assemblerPortsOf(
           ? bytes.toString('utf8')
           : null;
       },
-      triggerPayload: () => null,
+      triggerPayload: (runId) => deps.channels?.payload(runId) ?? null,
     },
     turnContexts: {
       forRun(runId) {

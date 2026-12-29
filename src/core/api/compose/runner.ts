@@ -140,7 +140,8 @@ export function buildRunner(
   const assembly = assemblerPortsOf(k, {
     resources: {
       ...libraries,
-      groupContext: engineRuns.external.triggerPayload,
+      groupContext: (id) => engineRuns.external.triggerPayload(id) ?? engineRuns.channels.busy(id),
+      subagents: (run) => engineRuns.channels.roster(run.runId),
       attachments: {
         list: attachments.list,
         parts: attachments.parts,
@@ -151,6 +152,7 @@ export function buildRunner(
       },
       toolImage: (input) => m3.tools.toolImage(input),
     },
+    channels: engineRuns.channels,
     outputDir: m3.guardrails.outputDir,
     secrets: deps.secrets,
     storage: deps.storage,
