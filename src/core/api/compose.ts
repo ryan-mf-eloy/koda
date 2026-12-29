@@ -80,6 +80,7 @@ import { bootStorage, buildStorage } from './compose/storage';
 import { buildReports } from './compose/m8-reports';
 import { createFocusedCode } from './compose/m8-focus';
 import { buildStatusParts } from './compose/m8-status';
+import { buildBrowser } from './compose/m9-browser';
 import { buildUsageUpkeep } from './compose/m8-usage';
 import { buildUsage, callCostOf, priceRulesOf } from './compose/usage';
 import { buildAgentTransfer } from './compose/agent-transfer';
@@ -250,6 +251,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const contentLate = late<ReturnType<typeof buildContent>>('content');
   const librariesLate = late<ReturnType<typeof buildLibraries>>('libraries');
   const connectionsLate = late<ReturnType<typeof buildConnections>>('connections');
+  const browserLate = late<ReturnType<typeof buildBrowser>>('browser');
   const storage = buildStorage(k, {
     m5: {
       stopMcp: () => connectionsLate.get().storage.stopMcp(),
@@ -417,7 +419,11 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const agents = buildAgents(k, {
     grants: connections.policy.agentGrants,
     owners: {
-      removeAgentServers: connections.removeAgentServers,
+      async removeAgentServers(id, actor) {
+        await connections.removeAgentServers(id, actor);
+        // M9 (L23 §5.2): the agent's own browser profile goes with it.
+        await browserLate.get().profiles.removeOfAgent(id);
+      },
       skills: libraries.skills.agents,
       memory: libraries.memory,
       knowledge: libraries.knowledge,
@@ -511,6 +517,13 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     secrets,
   });
   codeLate.set(code);
+  // M9 (L23 §5.1, §5.2): the browser and its profiles. Nothing starts before the first use.
+  const browser = buildBrowser(k, {
+    m3,
+    runs: engineRuns.runs,
+    terminals: code.terminals,
+  });
+  browserLate.set(browser);
   // --- end step 9 ---
   const { search, inbox } = buildSearch(k, {
     projects: code.search,
@@ -589,6 +602,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     upkeep: usageUpkeep,
   });
   function start() {
+    browser.start();
     if (!overrides.recovery) {
       cli.recover();
       recovery.recover(k.facts);
@@ -615,6 +629,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const fakeHost = __KODA_TEST_HOOKS__ ? (ports.fakeModel ?? providerNet.scripted) : undefined;
   const api = buildApi(k, {
     facades: {
+      computer: f.computer ?? browser.services,
       reports: f.reports ?? { ...reports.services, status: statusParts.services },
       code: f.code ?? code.service,
       runtimes: f.runtimes ?? cli.service,
@@ -707,6 +722,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     // L01 §5.5 drain (V): runs in flight are interrupted (row 32) and checkpointed in the budget.
     async drainWork(budgetMs) {
       await Promise.all([recovery.drain(budgetMs), storage.stop()]);
+      await browser.close();
       await cli.close();
       await code.close();
       await connections.close();
@@ -722,6 +738,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       engineRuns.runs.scheduler.stop();
       live.stop();
       recovery.close();
+      void browser.close();
       void cli.close();
       void code.close();
       void connections.close();
@@ -747,6 +764,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       await libraries.recover();
     },
     async abort() {
+      await browser.close();
       await cli.close();
       await code.close();
       await connections.close();

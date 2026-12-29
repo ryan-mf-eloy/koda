@@ -4,7 +4,7 @@ import type { TokenSource } from './ports';
 
 export type * from './ports';
 export { createEgressProxy, type EgressProxyDeps } from './server';
-export { createDialer, isDeniedAddress } from './dialer';
+export { createDialer, isDeniedAddress, ownAddresses } from './dialer';
 export { createBrowserEgress, type BrowserEgressDeps } from './browser';
 export { createBrowserDialer } from './browser-dialer';
 export { createPinnedDownload, type PinnedDownload } from './download';
