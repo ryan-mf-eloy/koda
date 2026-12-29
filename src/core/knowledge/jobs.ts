@@ -5,7 +5,7 @@ import { lookup, invalidate, accountUpload, type Item } from './records';
 import { clearCheckpoints, Pause, type Runtime, interrupted, requireSettledMedia } from './media';
 import { plan } from './plan';
 import { write, clean, removeBatch, copyVectors } from './write';
-import { enqueue, progress, payload, detach, success, fail } from './states';
+import { enqueue, progress, payload, detach, dropUploadJobs, success, fail } from './states';
 import { approvedEmbedding, clearConsent, recoverDecisions, jobMode } from './consent';
 import { isForge } from './connectors';
 import { fetcher, digest } from './fetch';
@@ -235,6 +235,7 @@ export function jobs(d: Runtime) {
     start() {
       if (stop) return;
       recoverJobs();
+      dropUploadJobs(d);
       recoverDecisions(d);
       off = d.accountChange?.(account);
       stop = d.clock.setTimer(120000, tick);

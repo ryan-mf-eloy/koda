@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import type { Clock } from '../../kernel';
 import { flatRule, usageEvent, usageHarness, type UsageHarness } from '../testing';
 import { FIRST_NIGHTLY_MS, ZONE_CHECK_MS, createUsageLifecycle } from './index';
 import { MOVE_BATCH } from './zone-move';
@@ -140,6 +141,40 @@ describe('the zone of the projection', () => {
     expect(all(HOURLY)).toEqual(all(RAW));
     expect(state()).toMatchObject([{ zone: 'Asia/Kolkata', target_zone: null, cursor: null }]);
     expect(one("select count(*) from usage_events where local_bucket = '2026-06-15T17'")).toBe(3);
+  });
+
+  it('R4673: asks the machine for its zone again once a minute, and at once when compared', () => {
+    setup();
+    // As the runtime does it: the zone stays the first one until it is told to look again.
+    let known = 'UTC';
+    let machine = 'UTC';
+    let asked = 0;
+    const clock: Clock = {
+      now: () => h.clock.now(),
+      setTimer: (ms, fn) => h.clock.setTimer(ms, fn),
+      zone: () => known,
+      refreshZone() {
+        asked += 1;
+        known = machine;
+      },
+    };
+    const life = createUsageLifecycle({
+      ...h,
+      clock,
+      timezone: () => 'auto',
+      retentionDays: () => 400,
+    });
+    stop = () => life.stop();
+    life.start();
+    machine = 'Asia/Tokyo';
+    expect(life.bounds().zone).toBe('UTC');
+    h.clock.advance(ZONE_CHECK_MS);
+    expect(life.bounds().zone).toBe('Asia/Tokyo');
+    machine = 'Europe/Lisbon';
+    life.compareZone();
+    expect(life.bounds().zone).toBe('Europe/Lisbon');
+    for (let i = 0; i < 10; i += 1) life.bounds();
+    expect(asked).toBe(3);
   });
 
   it('R4402: finds the zone of a machine that moved, also while Koda was closed', () => {

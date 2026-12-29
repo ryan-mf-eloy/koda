@@ -10,7 +10,7 @@ import { agentTools } from './agent';
 import type { ForgeDeps, ForgeService, IssueSource, ProjectForge } from './ports';
 import { Pool } from './quota';
 import { Client } from './client';
-import { Sync } from './sync';
+import { settleJobs, Sync } from './sync';
 import { search } from './cache';
 import { detail, pulls, source } from './pulls';
 import { timeline } from './reviews';
@@ -45,6 +45,7 @@ function iter<T>(open: (s: AbortSignal) => AsyncGenerator<T, void, unknown>, sig
 export function createForge(d: ForgeDeps) {
   const pool = new Pool(d),
     sync = new Sync();
+  settleJobs(d);
   function client(i: { repoId: string }, caller: { signal?: AbortSignal | undefined }) {
     return new Client(pool, i.repoId, caller.signal);
   }

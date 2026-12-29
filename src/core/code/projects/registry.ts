@@ -76,6 +76,12 @@ function reconcile(
     c.feed(tx, id, tree);
   }
 }
+/** The sync job of a project ends with what it read (L20 §4.4, R4667). */
+function endForgeJob(d: ProjectsDeps, tx: WriteTx, repoId: string) {
+  const id = 'forge:' + repoId;
+  const { changes } = tx.conn.prepare('delete from sync_jobs where id=?').run(id);
+  if (changes > 0) publishEvent(d, tx, 'sync_job.changed', 'system', { id });
+}
 type Methods =
   | 'listHosts'
   | 'listRepos'
@@ -211,6 +217,7 @@ export function registry(
                 info?.name ?? basename(r.path),
                 id,
               );
+          if (input.remoteName && host === 'local') endForgeJob(d, tx, id);
           tx.conn
             .prepare(
               'update repos set git_profile_id=?,ci_agent_id=?,reviewer_agent_id=?,updated_at=? where id=?',
@@ -239,6 +246,7 @@ export function registry(
           }
           tx.conn.prepare('delete from review_notes where scope glob ?').run('pr:' + repoId + '#*');
           tx.conn.prepare('delete from repos where id=?').run(repoId);
+          endForgeJob(d, tx, repoId);
           tx.afterCommit(() => opened.delete(repoId));
           publishEvent(d, tx, 'repo.removed', principal, { repoId: r.id });
           return { value: { ok: true as const }, changeSeq: c.feed(tx, repoId, undefined, true) };

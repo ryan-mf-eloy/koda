@@ -9,6 +9,24 @@ import type { Plan } from './plan';
 import { clearCheckpoints, Pause, type Task } from './media';
 export const payload = (i: Item) => ({ itemId: i.id, agentId: i.agent_id });
 const key = (id: string) => 'knowledge:' + id;
+function dropJob(d: KnowledgeDeps, tx: WriteTx, itemId: string) {
+  const id = key(itemId);
+  if (tx.conn.prepare('DELETE FROM sync_jobs WHERE id=?').run(id).changes)
+    publishEvent(d, tx, 'sync_job.changed', 'system', { id });
+}
+/** Rows that earlier versions kept for uploads that are done (R4669). */
+export function dropUploadJobs(d: KnowledgeDeps) {
+  d.db.write((tx) => {
+    const done = tx.conn
+      .prepare(
+        `SELECT i.id FROM knowledge_items i JOIN sync_jobs s ON s.id='knowledge:'||i.id
+          WHERE i.origin='upload' AND i.status NOT IN ('queued','indexing','syncing')`,
+      )
+      .pluck()
+      .all() as string[];
+    for (const id of done) dropJob(d, tx, id);
+  });
+}
 function sync(
   d: KnowledgeDeps,
   tx: WriteTx,
@@ -18,6 +36,12 @@ function sync(
   error?: KodaError | 'knowledge.budget_paused',
 ) {
   const id = key(i.id);
+  if (i.origin === 'upload' && state !== 'running') {
+    // Nothing reads an upload again, so its job ends with the work. The item tells how it ended.
+    dropJob(d, tx, i.id);
+    invalidate(d, tx, i.agent_id);
+    return;
+  }
   const now = d.clock.now();
   const failure = error instanceof KodaError ? error : undefined;
   tx.conn
@@ -176,8 +200,7 @@ export function fail(d: KnowledgeDeps, tx: WriteTx, i: Item, error: KodaError | 
 }
 export function detach(d: KnowledgeDeps, tx: WriteTx, i: Item) {
   const id = key(i.id);
-  if (tx.conn.prepare('DELETE FROM sync_jobs WHERE id=?').run(id).changes)
-    publishEvent(d, tx, 'sync_job.changed', 'system', { id });
+  dropJob(d, tx, i.id);
   const job = tx.conn
     .prepare("SELECT id FROM jobs WHERE dedup_key=? AND status='queued'")
     .pluck()

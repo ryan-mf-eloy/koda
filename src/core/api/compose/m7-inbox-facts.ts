@@ -1,5 +1,5 @@
 import type { Db } from '../../db';
-import type { WorkFacts } from '../../inbox';
+import type { NoticeFacts, WorkFacts } from '../../inbox';
 
 const LINE_MAX = 280;
 /** Vendor names, the same in every language. */
@@ -19,8 +19,8 @@ function firstLine(text: string): string | undefined {
   return line?.slice(0, LINE_MAX).replace(/[\uD800-\uDBFF]$/, '');
 }
 
-/** The one place that reads the names the M7 items carry (L25 §5.2). */
-export function workFactsOf(db: Db): WorkFacts {
+/** The one place that reads the names the items of M7 and M8 carry (L25 §5.2). */
+export function workFactsOf(db: Db): WorkFacts & NoticeFacts {
   const { conn } = db;
   const text = (sql: string) => {
     const statement = conn.prepare(sql).pluck();
@@ -32,6 +32,11 @@ export function workFactsOf(db: Db): WorkFacts {
     `select coalesce(r.agent_id, a.agent_id) as agentId from guardrail_rules r
        left join approvals a on a.id = r.approval_id
       where r.id = ? and r.status = 'pending_confirmation'`,
+  );
+  const budget = conn.prepare('select scope, agent_id as agentId from budgets where id = ?');
+  const model = conn.prepare(
+    `select profile_json ->> '$.name' as name, enabled and available as usable
+       from models where id = ?`,
   );
   const words = text(
     `select text from messages where run_id = ? and author_kind = 'agent' and status = 'complete'
@@ -48,6 +53,13 @@ export function workFactsOf(db: Db): WorkFacts {
     accountIntegration: text('select integration_id from integration_accounts where id = ?'),
     subscriptionResource: text('select resource from event_subscriptions where id = ?'),
     pendingRule: (id) => rule.get(id) as { agentId: string | null } | undefined,
+    budget: (id) => budget.get(id) as ReturnType<NoticeFacts['budget']>,
+    providerName: text('select name from provider_connections where id = ?'),
+    model(id) {
+      const row = model.get(id) as { name: string; usable: number } | undefined;
+      return row && { name: row.name, usable: row.usable === 1 };
+    },
+    skillName: text("select name from skills where id = ? and state <> 'deleted'"),
     lastWords(runId) {
       const said = words(runId);
       return said === undefined ? undefined : firstLine(said);

@@ -97,6 +97,7 @@ export function createUsageLifecycle(deps: UsageLifecycleDeps): UsageLifecycle {
 
   function compareZone(): void {
     if (!running) return;
+    clock.refreshZone?.();
     const target = zone();
     const now = state.read();
     if (!now && hasRows.get() === 0) {

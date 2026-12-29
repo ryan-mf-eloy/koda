@@ -1,3 +1,4 @@
+import { UsageBreakdownRowSchema } from '@koda/contracts/entities/reports';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { createNameSource } from './m8-names';
@@ -280,6 +281,36 @@ describe('names for the reports (L21 §5.9.5)', () => {
         [tid('rep', 2), { name: 'koda' }],
       ]),
     );
+  });
+
+  it('R4671: shortens the names of a project in nested groups to what a report row holds', () => {
+    // Both parts are valid for a project (L20 §2.1).
+    const owner = `${'group-'.repeat(40)}team`;
+    const name = `${'service-'.repeat(27)}api`;
+    const { label, sublabel: slug } = UsageBreakdownRowSchema.shape;
+    const add = (id: string, forge: string, called: string) =>
+      run(
+        `insert into repos (id, path, name, owner, forge, object_format, default_branch, created_at,
+           updated_at) values (?, ?, ?, ?, ?, 'sha1', 'main', 0, 0)`,
+        id,
+        `/${id}`,
+        called,
+        owner,
+        forge,
+      );
+    add(tid('rep', 1), 'gitlab', name);
+    add(tid('rep', 2), 'local', name);
+    // The cut falls inside a character of two units.
+    add(tid('rep', 3), 'local', `x${'\u{1F680}'.repeat(100)}y`);
+    const found = names().projects([tid('rep', 1), tid('rep', 2), tid('rep', 3)]);
+    expect(found.size).toBe(3);
+    for (const row of found.values()) {
+      expect(label.safeParse(row.name).success).toBe(true);
+      expect(slug.safeParse(row.slug).success).toBe(true);
+      expect(row.name).not.toMatch(/[\uD800-\uDFFF]/u);
+      expect(row.name.startsWith('…')).toBe(true);
+    }
+    expect(found.get(tid('rep', 1))?.slug).toMatch(new RegExp(`^….*/${name}$`));
   });
 
   it('names a connection and says when it runs locally', () => {

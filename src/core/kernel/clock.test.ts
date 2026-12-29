@@ -1,3 +1,7 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { FakeClock, realClock, toIso } from './clock';
 
@@ -52,5 +56,48 @@ describe('Clock.zone (M2 breakdown §6 Q20)', () => {
   it('realClock reports a zone Intl accepts', () => {
     const zone = realClock.zone();
     expect(() => new Intl.DateTimeFormat('en', { timeZone: zone })).not.toThrow();
+  });
+});
+
+/** A mount namespace of its own: the machine that runs the test keeps its zone. */
+const isolated = process.platform === 'linux' && spawnSync('unshare', ['-rm', 'true']).status === 0;
+
+describe('the zone of the machine (L21 §5.6, R4673)', () => {
+  it.skipIf(!isolated).each([
+    [undefined, ['Europe/Berlin', 'Europe/Berlin', 'Asia/Tokyo', 'America/New_York']],
+    ['Europe/Lisbon', ['Europe/Lisbon', 'Europe/Lisbon', 'Europe/Lisbon', 'Europe/Lisbon']],
+  ])('is read again after a change on request, with TZ %s', (tz, zones) => {
+    const etc = mkdtempSync(join(tmpdir(), 'koda-zone-'));
+    const script = `
+      const { rmSync, symlinkSync } = await import('node:fs');
+      const { realClock } = await import(${JSON.stringify(new URL('./clock.ts', import.meta.url).href)});
+      const move = (zone) => {
+        rmSync('/etc/localtime', { force: true });
+        symlinkSync('/usr/share/zoneinfo/' + zone, '/etc/localtime');
+      };
+      move('Europe/Berlin');
+      const seen = [realClock.zone()];
+      move('Asia/Tokyo');
+      seen.push(realClock.zone());
+      realClock.refreshZone();
+      seen.push(realClock.zone());
+      move('America/New_York');
+      realClock.refreshZone();
+      seen.push(realClock.zone());
+      console.log(JSON.stringify([seen, process.env.TZ ?? null]));`;
+    const { TZ: _, ...env } = process.env;
+    const run = spawnSync(
+      'unshare',
+      ['-rm', 'sh', '-c', 'mount --bind "$0" /etc && exec "$@"', etc, process.execPath].concat([
+        '--no-warnings',
+        '--input-type=module',
+        '-e',
+        script,
+      ]),
+      { env: { ...env, ...(tz ? { TZ: tz } : {}) }, encoding: 'utf8' },
+    );
+    rmSync(etc, { recursive: true, force: true });
+    expect(run.stderr).toBe('');
+    expect(JSON.parse(run.stdout)).toEqual([zones, tz ?? null]);
   });
 });

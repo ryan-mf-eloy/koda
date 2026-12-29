@@ -37,6 +37,7 @@
     "pipeline": "Open pipeline",
     "automation": "Open automation",
     "item": "Open",
+    "skill": "Open skill",
     "agent": "Open agent",
     "integrations": "Open integrations",
     "providers": "Open models",

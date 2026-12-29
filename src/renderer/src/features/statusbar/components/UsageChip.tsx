@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { ProviderIcon } from '@/design-system/brands';
 import { AnimatedNumber, Meter } from '@/design-system/primitives';
 import { useUsageLabel } from '@/features/providers';
-import { formatDuration, formatPercent, formatTime } from '@/shared/lib/format';
+import { formatDuration, formatMoment, formatPercent } from '@/shared/lib/format';
 import { cn } from '@/shared/lib/cn';
 import { usePreferences } from '@/shared/preferences';
 import type { UsageLevel } from '../lib/overflow';
@@ -58,7 +58,7 @@ export function UsageChip({ limits, now, level, measure }: UsageChipProps) {
     ? [
         ...known.map((w) => `${usageLabel(w)} ${formatPercent(displayRatio(w.used, mode))}`),
         ...(limits.state === 'stale' && readAt
-          ? [t('usage.asOf', { time: formatTime(readAt, i18n.language) })]
+          ? [t('usage.asOf', { time: formatMoment(readAt, new Date(now), i18n.language) })]
           : []),
       ].join(', ')
     : t('usage.unknown');

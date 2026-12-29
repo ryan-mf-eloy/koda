@@ -2,6 +2,7 @@ import { publishEvent, type WriteTx } from '../db';
 import { KodaError } from '../kernel';
 
 import type { Client } from './client';
+import type { ForgeDeps } from './ports';
 
 type Refresh = { pending: number; failure?: { code: string; network: boolean } };
 
@@ -43,6 +44,47 @@ function backoffFor(error: string | null, until: number, previous: unknown) {
   return Math.min(900000, Math.max(30000, Number(previous ?? 0) * 2));
 }
 
+/** Nothing is left to read: the project was removed or has no forge account any more (R4667). */
+function gone(c: Client): boolean {
+  const { repoId } = c.t;
+  if (!c.d.db.conn.prepare('select 1 from repos where id=?').get(repoId)) return true;
+  try {
+    return c.d.resolve(repoId) === null;
+  } catch {
+    // An account that cannot be read now is a failure of the job, not its end.
+    return false;
+  }
+}
+
+function dropJob(d: ForgeDeps, tx: WriteTx, id: string) {
+  const { changes } = tx.conn.prepare('delete from sync_jobs where id=?').run(id);
+  if (changes > 0) publishEvent(d, tx, 'sync_job.changed', 'system', { id });
+}
+
+/**
+ * A Core that stopped in the middle of a request is not reading any more, and polls start only on
+ * demand, so no later poll would correct its rows (R4668). A row whose project is gone goes too.
+ */
+export function settleJobs(d: ForgeDeps) {
+  d.db.write((tx) => {
+    const lost = tx.conn
+      .prepare(
+        "select id from sync_jobs where kind='forge' and target_id not in (select id from repos)",
+      )
+      .pluck()
+      .all() as string[];
+    for (const id of lost) dropJob(d, tx, id);
+    const settled = tx.conn
+      .prepare(
+        `update sync_jobs set state=iif(last_error is null,'idle','failing')
+          where kind='forge' and state='running' returning id`,
+      )
+      .pluck()
+      .all() as string[];
+    for (const id of settled) publishEvent(d, tx, 'sync_job.changed', 'system', { id });
+  });
+}
+
 export class Sync {
   private active = new Map<string, Refresh>();
   private begin(c: Client, id: string) {
@@ -56,6 +98,7 @@ export class Sync {
     const { db, clock } = c.d;
     const repoId = c.t.repoId;
     const start = clock.now();
+    if (gone(c)) return batch;
     try {
       db.write((tx) => {
         tx.conn
@@ -101,11 +144,9 @@ export class Sync {
       const interval = intervalFor(c, resource);
       // Only the repository job combines outcomes. Each resource keeps its own retry delay.
       if (failure) batch.failure = failure;
+      const ended = gone(c);
       db.write((tx) => {
-        if (!tx.conn.prepare('select 1 from repos where id=?').get(repoId)) {
-          tx.conn.prepare('delete from sync_jobs where id=?').run(id);
-          return;
-        }
+        if (ended) return dropJob(c.d, tx, id);
         tx.conn
           .prepare(
             `insert or replace into forge_sync(repo_id,resource,account_id,next_poll_at,interval_ms,backoff_ms,last_error,rate_reset_at,last_status,rate_remaining) values(?,?,?,?,?,?,?,?,?,?)`,

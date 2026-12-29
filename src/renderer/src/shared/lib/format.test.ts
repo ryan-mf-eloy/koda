@@ -1,4 +1,5 @@
 import {
+  formatMoment,
   formatAmount,
   formatBytes,
   formatCost,
@@ -89,5 +90,18 @@ describe('an amount that a person types', () => {
     ['1e9', 'en'],
   ])('refuses %s in %s instead of guessing', (text, locale) => {
     expect(parseAmount(text, locale)).toBeNaN();
+  });
+});
+
+describe('formatMoment', () => {
+  const now = new Date(2026, 6, 20, 14, 30);
+  const iso = (...at: [number, number, number, number, number]) => new Date(...at).toISOString();
+  const plain = (text: string) => text.replaceAll('\u202f', ' ');
+
+  it('gives only the time of today, and the day as well for any other (L22 §5.5, R4676)', () => {
+    expect(plain(formatMoment(iso(2026, 6, 20, 0, 5), now))).toBe('12:05 AM');
+    expect(plain(formatMoment(iso(2026, 6, 19, 23, 55), now))).toBe('Jul 19, 11:55 PM');
+    expect(plain(formatMoment(iso(2025, 11, 31, 9, 12), now))).toBe('Dec 31, 2025, 9:12 AM');
+    expect(formatMoment(iso(2026, 6, 17, 14, 12), now, 'pt-BR')).toBe('17 de jul., 14:12');
   });
 });

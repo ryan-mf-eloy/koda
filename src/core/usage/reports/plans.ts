@@ -5,6 +5,8 @@ import { usd } from './views';
 
 /** What a subscription costs in a range (L21 §5.9.3). Only a price that the user typed counts. */
 
+/** The contract holds eight names of the longest kind; the newest come first. */
+const NAMES_MAX = 700;
 type Plan = NonNullable<ProviderUsageRow['plan']>;
 export interface ReportPlans {
   of(connectionId: string): Plan | undefined;
@@ -59,7 +61,7 @@ export function reportPlans(
       .filter((w) => w.connectionId === connectionId)
       .sort((a, b) => (b.used ?? 0) - (a.used ?? 0));
     return {
-      name: [...new Set(latest.flatMap((p) => p.name ?? []))].join(' + '),
+      name: [...new Set(latest.flatMap((p) => p.name ?? []))].join(' + ').slice(0, NAMES_MAX),
       monthlyUsd:
         current.length > 0 ? usd(current.reduce((n, p) => n + (p.monthlyMicro ?? 0), 0)) : null,
       costUsd: priced.length > 0 ? usd(Math.round(cost)) : null,

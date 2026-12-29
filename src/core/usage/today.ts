@@ -2,13 +2,15 @@ import type { TodayUsage } from '@koda/contracts/entities/usage';
 import type { Clock } from '../kernel';
 import type { Db } from '../db';
 import { localBucket, nextLocalDayAt, resolveZone } from './buckets';
+import { createPeriodGuard } from './local-period';
 
 /**
  * L21 §5.9.9 `TodayUsage` (`usage.today`, L22's today fields): the local day's `Usage` fields and
  * the top three models by tokens, read from `usage_hourly`. A money component is `null` when the
  * day holds rows of that source (`api` for billed, `subscription` for equivalent) and none of them
  * is priced, and 0 when it holds no row of that source (§5.3). Nothing is added across sources.
- * Tokens written to a cache are input (R4400).
+ * Tokens written to a cache are input (R4400). While a zone change moves the hours, the day is read
+ * from the ledger rows (R4665).
  */
 
 export interface TodaySource {
@@ -59,13 +61,26 @@ export function createToday(deps: {
        from usage_hourly where substr(local_bucket, 1, 10) = ?
       group by model_id, source`,
   );
+  const guard = createPeriodGuard(deps.db);
+  const rawGroups = deps.db.conn.prepare(
+    `select model_id, max(model_label) as label, source,
+            count(*) as rows, sum(cost_micro is null) as unpriced,
+            sum(coalesce(calls, 1)) as requests, sum(calls is null) as cli_turns,
+            sum(input_tokens + cache_write_5m_tokens + cache_write_1h_tokens) as input,
+            sum(cache_read_tokens) as cache, sum(output_tokens) as output,
+            sum(tokens_total) as tokens, coalesce(sum(billed_micro), 0) as billed,
+            coalesce(sum(equivalent_micro), 0) as equivalent, sum(estimated) as estimated
+       from usage_events where at >= ? and at < ?
+      group by model_id, source`,
+  );
   return {
     dayEndsAt: () =>
       nextLocalDayAt(deps.clock.now(), resolveZone(deps.timezone(), deps.clock.zone())),
     today() {
       const zone = resolveZone(deps.timezone(), deps.clock.zone());
       const day = localBucket(deps.clock.now(), zone).bucket.slice(0, 10);
-      const rows = groups.all(day) as Group[];
+      const at = guard(day, zone);
+      const rows = (at ? rawGroups.all(at.from, at.to) : groups.all(day)) as Group[];
       const billed = emptyMoney();
       const equivalent = emptyMoney();
       const sum = {
