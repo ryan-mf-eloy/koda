@@ -160,7 +160,8 @@ export function createProducers(deps: Deps) {
           // A worker's failure is reported once, by the parent (§5.2: `worker.failed`, M7).
           if (event.payload.parentRunId !== undefined) return;
           const run = sources.run(event.payload.runId);
-          if (!run) return;
+          // An automation reports its own end: `automation.run_failed` (L18 §2.6).
+          if (!run || run.automationRunId !== null) return;
           inbox.add(
             runItem(run, event, {
               kind: 'failed',

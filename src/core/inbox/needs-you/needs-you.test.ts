@@ -81,6 +81,7 @@ function run(patch: Partial<RunSnapshot> = {}, id = RUN): RunSnapshot {
     parentRunId: null,
     inputMessageId: MSG,
     taskId: null,
+    automationRunId: null,
     changedAt: t.clock.now(),
     hasUnknownStep: false,
     ...patch,
