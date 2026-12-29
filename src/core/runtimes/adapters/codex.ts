@@ -1,7 +1,7 @@
 import * as z from 'zod';
 import { KodaError } from '../../kernel';
 import { thread } from './config';
-import { decode, usageLimit } from './events';
+import { decode, signedOut, usageLimit } from './events';
 import { lines } from './lines';
 import type { Channel, Protocol } from './protocol';
 import { record } from './usage';
@@ -89,24 +89,28 @@ async function answer(c: Channel, method: string, id: string | number, p: Record
   const yes = !c.oneShot && (await c.permit(identifier.parse(p.itemId), tool, p));
   return { decision: yes ? 'accept' : 'decline' };
 }
+/** The codes of a failed turn that Koda acts on. Any other value stays a generic failure. */
+function refusal(info: unknown) {
+  if (info === 'usageLimitExceeded') return usageLimit();
+  return info === 'unauthorized' ? signedOut() : undefined;
+}
 export async function codex(c: Channel): Promise<Protocol> {
   const args = thread(c.start, c.launch, c.oneShot);
   let current: string | null = null;
-  let refused = false;
+  let refused: ReturnType<typeof refusal>;
   let threadId: string | null = null;
   function noteTurnError(p: Record<string, unknown>) {
     if (!current || p.turnId !== current) return;
-    refused =
-      p.willRetry === false && turnError.parse(p.error)?.codexErrorInfo === 'usageLimitExceeded';
+    refused = p.willRetry === false ? refusal(turnError.parse(p.error)?.codexErrorInfo) : undefined;
   }
   function finish(raw: unknown) {
     const turn = completed.parse(raw);
     if (turn.id !== current) return;
     current = null;
     const info = turn.error?.codexErrorInfo;
-    if (turn.status === 'failed' && (info === 'usageLimitExceeded' || (info == null && refused)))
-      c.emit(usageLimit());
-    refused = false;
+    const failure = info == null ? refused : refusal(info);
+    if (turn.status === 'failed' && failure) c.emit(failure);
+    refused = undefined;
     c.complete(
       turn.status === 'completed' ? 'end' : turn.status === 'interrupted' ? 'interrupted' : 'error',
     );

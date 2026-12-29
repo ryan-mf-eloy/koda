@@ -10,7 +10,7 @@ import { interrupt } from './host';
 import type { CliTarget, CliRequest } from './ports';
 import type { Processes } from './process';
 import { prompt } from './prompt';
-import { retire } from './state';
+import { needsHandoff, retire, saved } from './state';
 import { stream, subscriptionBudget } from './stream';
 import { cliFailure } from './usage';
 
@@ -114,7 +114,9 @@ export function createStep(host: CliHost, pool: Processes) {
           'runtime.version_unsupported',
         ].includes(error.code)
       ) {
-        if (approved) pool.denied.set(runId, approved);
+        // A change after the boundary can strand the history. The next dispatch transfers it (R4061).
+        const prior = saved(ctx, run);
+        if (approved && !(prior && needsHandoff(prior))) pool.denied.set(runId, approved);
         return held(host, runId, 'runtime-unavailable', error);
       }
       return cliFailure(error, ctx.clock.now());

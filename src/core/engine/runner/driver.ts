@@ -348,7 +348,9 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
         if (st.ctl.signal.aborted || statusOf(runId) !== 'running') return;
       }
       await ports.retries?.settled?.(runId);
-      const ready = ctx.cli ? await ctx.cli.boundary(run, st.ctl.signal) : run;
+      const ready = ctx.cli
+        ? await ctx.cli.boundary(run, st.ctl.signal, ports.routing?.select(run) ?? null)
+        : run;
       await loop(st, ready);
     } catch (error) {
       // A Core that closed under the run (quit, test teardown) has no database to record it in:

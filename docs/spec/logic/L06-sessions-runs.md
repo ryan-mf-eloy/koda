@@ -1077,7 +1077,8 @@ clears that authorization. Use L14 policy on every context assembly.
   summary is wrapped as untrusted content and the last 6 messages keep the envelopes they had (L07
   §5.13 owns the rule; work3#5), because a summary written from tainted text carries it.
   When no role model is callable one-shot (only `cli` credentials, L05 §5.13) or none is reachable,
-  the handoff uses L04's degraded rule, the last message truncated to 8,000 chars.
+  the handoff uses L04's degraded rule, the last message truncated to 8,000 chars. At dispatch this
+  is the last message with text before the one being sent, which the turn delivers itself (R4061).
   The same rule applies when a supported CLI one-shot fails to respond within the
   deadline (L05 §5.13, R3264). If the selected role changes, including during
   summary storage, return `handoff.failed` and preserve the original session
@@ -1088,7 +1089,8 @@ clears that authorization. Use L14 policy on every context assembly.
   a task is reassigned to an agent on another runtime.
 - A model switch on one CLI login also opens a handoff when the old process
   cannot resume and must be replaced. Apply the same check at dispatch after
-  a busy run has finished. A resumable thread can keep its session (R3921).
+  a busy run has finished. A resumable thread can keep its session (R3921). Other
+  settings that retire such a process follow the same rule (L05 §6, R4061).
 - A switch while a run is non-terminal applies to the next run. Effort applies to the next run.
   Permission mode: tightening (`→ plan`, `→ ask`) applies at the next step boundary, loosening at
   the next run.

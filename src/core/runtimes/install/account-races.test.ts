@@ -59,13 +59,14 @@ it.each(['lookup', 'recheck'])(
       { installed: false, credentials: [{ id: f.credentialId, status: 'error' }] },
     ]);
     expect(f.installs.facts(otherLogin.credentialId, other).hostId).toBe(other);
+    // Detection tests the returned installation. The result from before the removal stays void.
+    f.probe.mockResolvedValueOnce({ signedIn: false, models: 0, listing: [] });
     await service.detect(target, caller);
     await finish();
     expect(
       (await service.list({ hostId: f.hostId }, caller)).find((r) => r.kind === 'codex')
         ?.credentials,
-    ).toMatchObject([{ id: f.credentialId, status: 'error' }]);
-    await f.installs.prepare(f.credentialId, f.hostId);
+    ).toMatchObject([{ id: f.credentialId, status: 'signed-out' }]);
     expect(f.probe).toHaveBeenCalledTimes(4);
   },
 );

@@ -19,13 +19,13 @@ import type { CoveredSigning } from './covered';
 import { late } from './late';
 import type { buildLibraries } from './libraries';
 import type { M3Area } from './m3';
+import { loginShell } from './login-shell';
 import { createM6Bridge, type M6BridgeDeps } from './m6-bridge';
 import type { buildCode } from './m6-code';
 import { runtimeAccess } from './m6-runtime-access';
 import { externalRuntimeNotice, runtimeNotices } from './m6-runtime-notices';
 import { runtimeLeases } from './m6-runtime-lease';
 import type { RunnerArea } from './runner';
-import { localShell } from './tools';
 import type { Kernel } from './types';
 
 interface Deps {
@@ -62,7 +62,7 @@ function workspaceFolder(k: Kernel) {
   return join(home, 'Koda');
 }
 
-function accounts(k: Kernel, d: Deps, revoked: CliEngine['revoked']) {
+function accounts(k: Kernel, d: Deps, engine: () => Pick<CliEngine, 'revoked' | 'loginEnded'>) {
   const { secrets, providers, modelPolicy, libraries, m3, signing } = d;
   const installed = late<ReturnType<typeof createRuntimeInstalls>>('runtime installations');
   const consent = late<ReturnType<typeof createRuntimePolicy>>('runtime consent');
@@ -94,10 +94,11 @@ function accounts(k: Kernel, d: Deps, revoked: CliEngine['revoked']) {
     discovery: host?.discovery ?? 'disabled',
     env,
     platform: process.platform,
-    shell: localShell(process.platform, env, existsSync).shellPath,
+    shell: loginShell(process.platform, env, existsSync),
     enforcement: access.capabilities,
     agentCredential: access.agentCredential,
     sessionCredential: access.sessionCredential,
+    loginEnded: (...args) => engine().loginEnded(...args),
     notice: runtimeNotices(k, d.inbox),
   });
   installed.set(installs);
@@ -106,7 +107,7 @@ function accounts(k: Kernel, d: Deps, revoked: CliEngine['revoked']) {
     platform: process.platform,
     rowMac: secrets.rowMac,
     resolve: access.target,
-    revoked,
+    revoked: (...args) => engine().revoked(...args),
   });
   consent.set(policy);
   return { access, installs, policy };
@@ -115,7 +116,7 @@ function accounts(k: Kernel, d: Deps, revoked: CliEngine['revoked']) {
 export function buildRuntimes(k: Kernel, d: Deps) {
   const { runner, m3, providers, secrets, runs, storage, usage, modelPolicy } = d;
   const engine = late<CliEngine>('runtime engine');
-  const { access, installs, policy } = accounts(k, d, (...args) => engine.get().revoked(...args));
+  const { access, installs, policy } = accounts(k, d, engine.get);
   const files = d.libraries.runtimeFiles;
   const leases = runtimeLeases({ runner, m3, code: d.code, files, access });
   const providerFacade = { ...providers.facade, ...providers.attachCli(installs.providers) };

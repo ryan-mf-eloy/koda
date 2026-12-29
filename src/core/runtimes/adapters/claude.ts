@@ -1,6 +1,5 @@
 import * as z from 'zod';
-import { KodaError } from '../../kernel';
-import { decode, usageLimit } from './events';
+import { decode, signedOut, usageLimit } from './events';
 import { lines } from './lines';
 import type { Channel, Protocol } from './protocol';
 import { record } from './usage';
@@ -10,8 +9,7 @@ export function claude(c: Channel, id: string): Protocol {
   const writes = new Map<string, string>();
   let refusal: ReturnType<typeof usageLimit> | undefined;
   function assistantFailure(error: unknown): typeof refusal {
-    if (error === 'authentication_failed')
-      return { type: 'runtime.error', error: new KodaError('provider.cli_signed_out').toJSON() };
+    if (error === 'authentication_failed') return signedOut();
     if (error === 'rate_limit')
       return refusal?.error.code === 'provider.usage_limit' ? refusal : usageLimit();
     return undefined;

@@ -53,7 +53,7 @@ export function launch(
     throw new KodaError('runtime.blocked_by_policy');
   const e = s.definition(row.installation);
   const argv: [string, ...string[]] = [
-    executable.path,
+    ...(executable.launch ?? ([executable.path] as const)),
     ...(custom?.view.args ?? (login ? e.login : e.args)),
   ];
   const env = login

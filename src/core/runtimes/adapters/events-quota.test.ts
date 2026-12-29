@@ -256,3 +256,20 @@ it('L05 §5.4 only a failed main Claude reply confirms sign-out for the current 
   expect(await errors({ ...result(true), result: 'authentication_failed' })).toEqual([]);
   expect(await errors(auth, { ...result(true), subtype: 'error_max_turns' })).toEqual([]);
 });
+
+it('L05 §5.4 R4065: only the terminal error of a failed Codex turn confirms sign-out', async () => {
+  const send = await session('codex');
+  const errors = async (...frames: object[]) =>
+    (await send(...frames)).filter((event) => event.type === 'runtime.error');
+  const failed = codexEnd('failed', null);
+  const noted = (willRetry: boolean) => ({
+    method: 'error',
+    params: { threadId: 'T', turnId: 'turn', willRetry, error: { codexErrorInfo: 'unauthorized' } },
+  });
+  expect(await errors(codexEnd('failed', 'unauthorized'))).toMatchObject([signedOut]);
+  expect(await errors(noted(false), failed)).toMatchObject([signedOut]);
+  expect(await errors(noted(true), failed)).toEqual([]);
+  expect(await errors(codexEnd('completed', 'unauthorized'))).toEqual([]);
+  expect(await errors(codexEnd('interrupted', 'unauthorized'))).toEqual([]);
+  expect(await errors(noted(false), codexEnd('failed', 'badRequest'))).toEqual([]);
+});

@@ -2,7 +2,7 @@ import type { CreateSessionOptions, ResumeSessionOptions } from '@microsoft/copi
 import * as z from 'zod';
 import { KodaError } from '../../kernel';
 import { helper } from './config';
-import { decode } from './events';
+import { decode, signedOut } from './events';
 import { lines } from './lines';
 import type { Channel, Protocol } from './protocol';
 import { record } from './usage';
@@ -65,7 +65,14 @@ function settings(c: Channel, idle: () => void): CreateSessionOptions & ResumeSe
       onEvent(event) {
         try {
           if (event.type === 'session.idle') idle();
-          else if (event.type === 'session.error') c.fail();
+          else if (
+            event.type === 'session.error' &&
+            !event.agentId &&
+            event.data.errorType === 'authentication'
+          ) {
+            c.emit(signedOut());
+            c.complete('error');
+          } else if (event.type === 'session.error') c.fail();
           else if (event.type === 'assistant.usage') c.report(event.data);
           else for (const e of decode('copilot', event)) c.emit(e);
         } catch {

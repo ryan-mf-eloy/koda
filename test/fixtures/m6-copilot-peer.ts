@@ -49,6 +49,8 @@ const server=require('node:net').createServer(socket=>{
       reply({id,result:{messageId:'m'}});
       if(mode==='client'){
         const {text,usage}=turn(params.prompt);
+        if(require('node:fs').existsSync(file('sign-out')))
+          return event('session.error',{errorType:'authentication',message:'private diagnostics'});
         event('assistant.message_delta',{deltaContent:text});
         event('assistant.usage',{model:'copilot-fixture',...usage});
       }else event('assistant.message_delta',{deltaContent:'hello'});

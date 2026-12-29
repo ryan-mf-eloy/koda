@@ -12,7 +12,7 @@ import { isolatedEnv } from './local';
 export function terminals(
   d: InstallDeps,
   s: Discovery,
-  login: Pick<ReturnType<typeof accounts>, 'probe' | 'refresh'>,
+  login: Pick<ReturnType<typeof accounts>, 'detect' | 'probe' | 'refresh'>,
   closed: AbortSignal,
 ): Pick<RuntimesService, 'signIn' | 'openInstaller'> {
   function callbacks(row: Login, machine: Machine): SignInCallbacks {
@@ -95,7 +95,7 @@ export function terminals(
       });
       void terminal.exited
         .then(async () => {
-          if (!closed.aborted) await s.detect(input.kind, host);
+          if (!closed.aborted) await login.detect(input.kind, host);
         })
         .catch(() => {});
       return {

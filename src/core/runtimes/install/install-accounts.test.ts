@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { join } from 'node:path';
-import { writeFileSync, statSync, realpathSync, unlinkSync } from 'node:fs';
+import { existsSync, writeFileSync, statSync, realpathSync, unlinkSync } from 'node:fs';
 import { migratedTestDb } from '../../db/testing';
 import { caller } from './fixture';
 import { installFixture, kind } from './install-fixture';
@@ -8,7 +8,7 @@ import { installFixture, kind } from './install-fixture';
 const current = installFixture(migratedTestDb);
 
 it.skipIf(process.platform === 'win32')(
-  'L05 §4.2 the default connection disconnects once and needs a new login check after reinstall',
+  'L05 §4.2 R4062: the default connection disconnects once and a reinstall tests the login again',
   async () => {
     current().changeDiscovery('path');
     const { deps, installs, peer, detect, flag, login } = current();
@@ -22,11 +22,16 @@ it.skipIf(process.platform === 'win32')(
     await detect();
     await detect();
     expect(disconnected).toHaveBeenCalledOnce();
+    peer(undefined, 1);
+    expect((await detect()).value[0]?.credentials).toMatchObject([
+      { id: credentialId, status: 'signed-out' },
+    ]);
+    unlinkSync(path);
+    await detect();
     peer();
     expect((await detect()).value[0]?.credentials).toMatchObject([
-      { id: credentialId, status: 'error' },
+      { id: credentialId, status: 'ok' },
     ]);
-    expect((await installs.service.probe({ credentialId }, caller)).value.signedIn).toBe(true);
     expect(installs.facts(credentialId, null).credentialId).toBe(credentialId);
   },
 );
@@ -203,5 +208,27 @@ it.skipIf(process.platform === 'win32')(
         .find((r) => r.kind === kind)
         ?.credentials.find((c) => c.id === id)?.status,
     ).toBe('error');
+  },
+);
+
+it.skipIf(process.platform === 'win32').each(['exits', 'never exits'])(
+  'L05 §5.5 R4063: a removed directory waits for a process that %s, within a bound',
+  async (outcome) => {
+    const { t, deps, installs, peer, detect, flag, login } = current();
+    let exit!: () => void;
+    const stop = vi.fn(() => new Promise<void>((resolve) => (exit = resolve)));
+    deps.loginEnded = stop;
+    peer();
+    await detect();
+    await flag();
+    const id = await login();
+    const config = join(realpathSync(t.dir), 'runtimes', kind, id);
+    t.db.write((tx) => installs.providers.remove(tx, id));
+    expect(stop).toHaveBeenCalledWith(id, true);
+    await Promise.resolve();
+    expect(existsSync(config)).toBe(true);
+    if (outcome === 'exits') exit();
+    else t.clock.advance(5000);
+    await vi.waitFor(() => expect(existsSync(config)).toBe(false));
   },
 );

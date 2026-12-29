@@ -145,12 +145,15 @@ function permission(id: Id, foreign: boolean) {
 }
 
 function verifyModel(text: string, received: string) {
-  if (received === 'after-switch') {
-    if (mode !== 'switch-model' || model.currentValue !== 'first') invalid('model');
-    if (!text.includes('<handoff_summary>') || !text.includes(name + ' reply 2'))
-      invalid('history');
-    mark('first with history');
-  } else if (model.currentValue !== 'selected') invalid('model');
+  if (received !== 'after-switch' && received !== 'after-mode') {
+    if (model.currentValue !== 'selected') invalid('model');
+    return;
+  }
+  const expected = received === 'after-switch' ? 'first' : 'selected';
+  if ((expected === 'first' && mode !== 'switch-model') || model.currentValue !== expected)
+    invalid('model');
+  if (!text.includes('<handoff_summary>') || !text.includes(name + ' reply 2')) invalid('history');
+  mark(expected + ' with history');
 }
 
 function respond(id: Id, params: Record<string, unknown>) {
@@ -160,7 +163,7 @@ function respond(id: Id, params: Record<string, unknown>) {
   turn++;
   const message = turn === 1 ? text.split('\n\n').at(-1) : text;
   const received = z
-    .enum(['first', 'second', 'foreign', 'permission', 'after-switch'])
+    .enum(['first', 'second', 'foreign', 'permission', 'after-switch', 'after-mode'])
     .parse(message?.split('/').at(-1));
   if (message !== name + '/' + received || text.split(message).length !== 2) invalid('prompt');
   verifyModel(text, received);
