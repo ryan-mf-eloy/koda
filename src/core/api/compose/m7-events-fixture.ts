@@ -42,7 +42,7 @@ export async function vendorDesktop(
   return { t, requests };
 }
 
-const freePort = () =>
+export const freePort = () =>
   new Promise<number>((resolve) => {
     const server = createServer().listen(0, '127.0.0.1', () => {
       const address = server.address();

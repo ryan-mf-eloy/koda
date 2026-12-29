@@ -58,7 +58,8 @@ it('L18 AC 11: a signed delivery is accepted once, and a wrong one says only its
   const large = JSON.stringify('x'.repeat(300 * 1024));
   expect((await t.send(large, 'd5')).status).toBe(413);
   expect(t.h.runs(t.id)).toHaveLength(1);
-  expect(t.kept()).toBe(1);
+  // Under its id and under what the signature covers.
+  expect(t.kept()).toBe(2);
 
   // A delivery id outlives the run and a restart.
   await t.h.end();
@@ -66,6 +67,25 @@ it('L18 AC 11: a signed delivery is accepted once, and a wrong one says only its
   expect((await t.send('{"n":1}', 'd1')).status).toBe(200);
   t.h.service.setEnabled({ id: t.id, enabled: false } as never, OWNER);
   expect((await t.send('{}', 'd6')).status).toBe(404);
+});
+
+it('L18 §5.5: what was signed once is taken once, also under another delivery id', async () => {
+  const t = await hook();
+  const body = '{"pay":"100 EUR to Bob"}';
+  const { 'koda-signature': signature } = t.sign(body, 'd1');
+  const send = async (id?: string) => {
+    const headers = { 'koda-signature': signature, ...(id ? { 'koda-delivery': id } : {}) };
+    const { status } = await t.h.request(t.path, headers, body);
+    await t.h.flush();
+    return status;
+  };
+  expect(await send('d1')).toBe(202);
+  t.h.clock.advance(10_000);
+  // The id is no part of the signed text: whoever saw the request can make one up.
+  expect([await send('made-up'), await send(), await send('d1')]).toEqual([200, 200, 200]);
+  expect(t.h.runs(t.id)).toHaveLength(1);
+  // The same words at another time are another delivery.
+  expect((await t.send(body, 'd2')).status).toBe(202);
 });
 
 it('L18 AC 2: a delivery whose run did not start before the Core stopped runs once with its payload', async () => {
@@ -145,7 +165,7 @@ it('L18 §3.2: a test delivery takes the real path and leaves no trace', async (
   t.h.state.killed = true;
   expect(await sample()).toEqual({ status: 503, step: 8, matched: false });
   expect(t.h.runs(t.id)).toHaveLength(1);
-  expect(t.kept()).toBe(1);
+  expect(t.kept()).toBe(2);
 });
 
 it('L18 §3.2: a rotated secret ends the old one at once', async () => {
