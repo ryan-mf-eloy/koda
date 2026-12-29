@@ -188,6 +188,8 @@ export interface EnvironmentFacts {
   shell: string;
   hostAlias: string;
   workingDirectory: string | null;
+  /** Where the agent leaves its files, when that is not on this computer. */
+  outputDir?: string;
   branch: string | null;
   /** `AGENTS.md` (else `CLAUDE.md`) of a trusted worktree root, untruncated; null when none. */
   projectInstructions: { file: 'AGENTS.md' | 'CLAUDE.md'; text: string } | null;

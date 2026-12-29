@@ -1,5 +1,13 @@
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+} from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -210,6 +218,72 @@ describe.skipIf(process.platform === 'win32')('a run on an SSH host', () => {
     await writeFile(gate, '');
     await t.waitForRun(first.runId);
     await t.waitForRun(second.runId);
+  });
+
+  it('L24b AC 8, 9: a command gets the secrets of the host, and nothing else tells them', async () => {
+    const { t, home, id, session, send, calls, results, audit } = await open();
+    const canary = 'canary-7f3a9c51d2';
+    const {
+      value: { requestId },
+    } = await t.client.secrets.createForm({
+      target: { kind: 'host', id },
+      purposeKey: 'secure_form.purpose.host_question',
+      fields: [
+        {
+          name: 'env_BUILD_KEY',
+          label: 'K',
+          kind: 'secret',
+          required: true,
+          secretKind: 'generic',
+        },
+      ],
+    });
+    await t.client.secrets.submitRequested({ requestId, value: canary });
+    await t.client.hosts.update({
+      id,
+      patch: {
+        secretFormId: requestId,
+        env: [
+          { key: 'STAGE', value: 'test' },
+          { key: 'BUILD_KEY', secret: true },
+        ],
+      },
+    });
+    await t.load([shell('echo "$STAGE ${#BUILD_KEY} $BUILD_KEY"'), done]);
+    const { runId } = await send(await session(), 'Use the key');
+    await t.waitForRun(runId);
+    expect(calls(runId)).toMatchObject([{ status: 'done' }]);
+    const said = await results();
+    expect(said).toContain(`test ${canary.length} `);
+    expect(said).not.toContain(canary);
+    expect(JSON.stringify(audit())).not.toContain(canary);
+    const { stdout } = spawnSync('grep', ['-rlF', canary, home, join(t.home, 'data')], {
+      encoding: 'utf8',
+    });
+    expect(stdout).toBe('');
+  });
+
+  it('L09 §5.9: a denied folder of a host that leads elsewhere is denied there too', async () => {
+    const { t, home, session, send, calls } = await open();
+    mkdirSync(join(home, 'keys'));
+    await writeFile(join(home, 'keys', 'config'), 'Host secret');
+    symlinkSync(join(home, 'keys'), join(home, '.ssh'));
+    const read = (path: string) => call('read_file', { path: join(home, path) });
+    await writeFile(join(home, 'todo.md'), 'Nothing secret');
+    await t.load([
+      turn([read('.ssh/config')]),
+      turn([read('keys/config')]),
+      turn([read('todo.md')]),
+      done,
+    ]);
+    const { runId } = await send(await session(), 'Read the keys');
+    await t.waitForRun(runId);
+    expect(calls(runId)).toMatchObject([
+      { status: 'denied' },
+      { status: 'denied' },
+      // Not one of its folders, which is another reason.
+      { status: 'failed', error_code: 'guardrail.outside_scope' },
+    ]);
   });
 
   it('L09 §5.15: a file that a tainted run wrote on a host is marked there, also after a move', async () => {

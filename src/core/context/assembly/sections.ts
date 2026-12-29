@@ -103,6 +103,7 @@ export function systemSections(input: SystemSectionsInput): FrozenSystem[] {
   const { run, agent, env } = input;
   const external = run.instructionSource === 'external';
   const out: FrozenSystem[] = [];
+  const outputDir = env.outputDir ?? agent.outputDir;
   out.push({
     section: 3,
     category: 'system',
@@ -115,7 +116,7 @@ export function systemSections(input: SystemSectionsInput): FrozenSystem[] {
       agentLocale: agent.locale,
       memoryOrSkills: agent.memoryEnabled || !!input.skills,
       knowledge: !!input.knowledge,
-      outputDir: input.fileTools ? runtimeRoot(agent.outputDir, run) : null,
+      outputDir: input.fileTools ? runtimeRoot(outputDir, run) : null,
       coding: run.conversationKind === 'session',
       channel: run.conversationKind === 'channel',
       unattended: run.unattended,
@@ -129,7 +130,7 @@ export function systemSections(input: SystemSectionsInput): FrozenSystem[] {
       os: env.os,
       shell: env.shell,
       hostAlias: env.hostAlias,
-      cwd: external ? runtimeRoot(agent.outputDir, run) : (env.workingDirectory ?? 'none'),
+      cwd: external ? runtimeRoot(outputDir, run) : (env.workingDirectory ?? 'none'),
       branch: external ? 'none' : (env.branch ?? 'none'),
       mode: run.permissionMode,
     }),

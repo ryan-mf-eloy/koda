@@ -67,6 +67,7 @@ it.each(['win32', 'linux'] as const)(
       denylist: [],
       cwd: workingRoot,
       hostId: null,
+      outputDir: workingRoot,
       tempDir: null,
       caseInsensitive: windows,
     };

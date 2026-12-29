@@ -381,6 +381,7 @@ export function buildGuardrails(k: Kernel, deps: GuardrailsDeps) {
       return {
         ...scope,
         hostId,
+        outputDir: facts.outputDir,
         tempDir: facts.tempDir,
         ...(facts.instructionSource !== 'external' && facts.worktreeId
           ? { worktreeId: facts.worktreeId }

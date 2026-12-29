@@ -170,6 +170,16 @@ export function buildHostRuns(k: Kernel, deps: HostRunsDeps) {
   }
 
   return {
+    /** What an agent that works there is told about its computer (L07 §5.1 row 4). */
+    about(hostId: string) {
+      const row = rows.find(hostId);
+      // Commands run in bash where the host has one.
+      return {
+        os: row?.capabilities?.os ?? 'unknown',
+        shell: 'bash or sh',
+        hostAlias: row?.name ?? 'unknown',
+      };
+    },
     clock: k.clock,
     ground,
     workspaceOf,
