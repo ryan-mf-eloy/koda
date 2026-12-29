@@ -414,6 +414,29 @@ describe('projection (L06 §5.9)', () => {
     });
   });
 
+  it('L06 §5.3 rule 4: a retry after a failure runs at once, before what waits behind it', async () => {
+    const failed = h.send(conversationId, 'one');
+    const messageId = h.core.writer.startAgentMessage(failed.runId, agentId);
+    const waiting = [h.send(conversationId, 'two'), h.send(conversationId, 'three')];
+    h.core.writer.complete(messageId, 'failed');
+    h.core.transitions.apply(failed.runId, 'error', 'system', { errorCode: 'model.unavailable' });
+    h.core.scheduler.pass();
+    expect(h.conversations.get(conversationId)?.queueState).toBe('paused_after_failure');
+
+    const { value } = await service.retry({ runId: failed.runId }, 'local-desktop');
+    expect(h.conversations.get(conversationId)?.queueState).toBe('open');
+    h.core.scheduler.pass();
+    expect(h.status(value.runId)).toBe('running');
+    let ahead: string = value.runId;
+    for (const next of waiting) {
+      expect(h.status(next.runId)).toBe('queued');
+      h.core.transitions.apply(ahead, 'final', 'system');
+      h.core.scheduler.pass();
+      expect(h.status(next.runId)).toBe('running');
+      ahead = next.runId;
+    }
+  });
+
   it('adv-m3 engine #18: retry on an earlier message rewinds and sends in one commit; a refused send rewinds nothing', async () => {
     const first = reply('v1');
     reply('v2');
