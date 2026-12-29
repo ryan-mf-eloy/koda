@@ -29,6 +29,10 @@ export function secretsRoutes(os: Implementer, secrets: SecretsFacade | undefine
       delete: os.secrets.delete.handler(({ input, context }) =>
         s.deleteSecret(input, context.principal),
       ),
+      /** M10, D1 (L03 §5.3): nothing sends a sign-in to a host before. */
+      setAllowOnHosts: os.secrets.setAllowOnHosts.handler(
+        notImplemented('secrets.setAllowOnHosts'),
+      ),
       reveal: os.secrets.reveal.handler(({ input, context }) =>
         s.revealSecret(input, context.principal),
       ),
@@ -75,6 +79,9 @@ function stubs(os: Implementer) {
       list: os.secrets.list.handler(notImplemented('secrets.list')),
       set: os.secrets.set.handler(notImplemented('secrets.set')),
       delete: os.secrets.delete.handler(notImplemented('secrets.delete')),
+      setAllowOnHosts: os.secrets.setAllowOnHosts.handler(
+        notImplemented('secrets.setAllowOnHosts'),
+      ),
       reveal: os.secrets.reveal.handler(notImplemented('secrets.reveal')),
       copy: os.secrets.copy.handler(notImplemented('secrets.copy')),
       createForm: os.secrets.createForm.handler(notImplemented('secrets.createForm')),

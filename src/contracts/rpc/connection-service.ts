@@ -28,7 +28,8 @@ type Methods<I, O> = {
   [K in keyof I & keyof O]: (input: I[K], caller: ConnectionCaller) => O[K] | Promise<O[K]>;
 };
 type Service<N extends Namespace> = Methods<KodaInputs[N], KodaOutputs[N]>;
-export type CodeService = Service<'code'>;
+/** `code.cloneOnHost` belongs to the hosts (`HostServices`). */
+export type CodeService = Omit<Service<'code'>, 'cloneOnHost'>;
 export type RuntimesService = Service<'runtimes'>;
 export type SubscriptionService = Pick<Service<'providers'>, 'subscriptionOptions'>;
 export type McpService = Service<'mcp'>;
@@ -60,6 +61,28 @@ export interface ReportServices {
   usage?: Partial<Pick<Service<'usage'>, 'agentStats' | 'costOf' | 'setAlertRule'>>;
   status?: Partial<Pick<Service<'status'>, 'syncNow' | 'openPort' | 'processes'>>;
 }
+type HostsIn = KodaInputs['hosts'];
+type HostsOut = KodaOutputs['hosts'];
+/** L24b. */
+export interface HostServices {
+  hosts?: Partial<Omit<Methods<HostsIn, HostsOut>, 'forwards'>> & {
+    forwards?: Partial<Methods<HostsIn['forwards'], HostsOut['forwards']>>;
+  };
+  code?: Partial<Pick<Service<'code'>, 'cloneOnHost'>>;
+}
+type RemoteIn = KodaInputs['remote'];
+type RemoteOut = KodaOutputs['remote'];
+type RemoteGroup<G extends keyof RemoteIn & keyof RemoteOut> = Partial<
+  Methods<RemoteIn[G], RemoteOut[G]>
+>;
+/** L24. */
+export type RemoteService = Partial<
+  Omit<Methods<RemoteIn, RemoteOut>, 'pairing' | 'devices' | 'push'>
+> & {
+  pairing?: RemoteGroup<'pairing'>;
+  devices?: RemoteGroup<'devices'>;
+  push?: RemoteGroup<'push'>;
+};
 type ComputerIn = KodaInputs['computer'];
 type ComputerOut = KodaOutputs['computer'];
 /** One group of `computer.*`, such as `computer.takeover.*`. */

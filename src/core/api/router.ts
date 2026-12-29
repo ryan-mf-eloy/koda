@@ -4,12 +4,16 @@ import { codeRoutes, runtimesRoutes, subscriptionRoutes } from './routes/code';
 import type {
   AutomationServices,
   ComputerServices,
+  HostServices,
+  RemoteService,
   ReportServices,
   TeamServices,
   WorkServices,
 } from '@koda/contracts/rpc/connection-service';
 import { automationsRoutes } from './routes/automations';
 import { computerRoutes } from './routes/computer';
+import { hostsRoutes } from './routes/hosts';
+import { remoteRoutes } from './routes/remote';
 import { reportsRoutes } from './routes/reports';
 import { teamRoutes } from './routes/team';
 import { workRoutes } from './routes/work';
@@ -100,6 +104,9 @@ export interface ModuleFacades {
   reports?: ReportServices | undefined;
   /** M9 (L23): the same rule. */
   computer?: ComputerServices | undefined;
+  /** M10 (L24, L24b): the same rule. */
+  remote?: RemoteService | undefined;
+  hosts?: HostServices | undefined;
 }
 
 /** What the router needs from the composed Core: one facade per routes file. */
@@ -126,6 +133,7 @@ export function createRouter(deps: RouterDeps) {
   const search = searchRoutes(os, deps.search);
   const team = teamRoutes(os, deps.team);
   const reports = reportsRoutes(os, deps.reports);
+  const hosts = hostsRoutes(os, deps.hosts);
   const providers = {
     ...subscriptionRoutes(os, deps.subscription),
     ...catalogueRoutes(os, deps.catalogue),
@@ -159,7 +167,9 @@ export function createRouter(deps: RouterDeps) {
     runs: sessions.runs,
     queue: sessions.queue,
     ...contextRoutes(os, deps.context),
-    code: codeRoutes(os, deps.code),
+    code: { ...codeRoutes(os, deps.code), ...hosts.code },
+    hosts: hosts.hosts,
+    remote: remoteRoutes(os, deps.remote),
     runtimes: runtimesRoutes(os, deps.runtimes),
     mcp: mcpRoutes(os, deps.mcp, deps.secrets),
     integrations: integrationsRoutes(os, deps.integrations, deps.secrets),
