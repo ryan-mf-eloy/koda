@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { MessageChannel, type MessagePort } from 'node:worker_threads';
 import { build } from 'vite';
@@ -42,9 +42,12 @@ process.on('disconnect', () => process.exit(0));
 
 let built: Promise<string> | undefined;
 function entry(): Promise<string> {
+  if (built) return built;
   // Inside the project, so that the packages of the driver are found.
-  const out = mkdtempSync(join(ROOT, 'out/test-readers/driver-'));
-  built ??= build({
+  const parent = join(ROOT, 'out/test-readers');
+  mkdirSync(parent, { recursive: true });
+  const out = mkdtempSync(join(parent, 'driver-'));
+  built = build({
     root: ROOT,
     configFile: false,
     publicDir: false,
