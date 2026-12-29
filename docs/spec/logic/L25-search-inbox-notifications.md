@@ -310,7 +310,8 @@ polls the forge.
 1. Normalise the query (NFD, strip marks, lowercase) and read a scope prefix (`@ # > /`) as the UI
    does; `>` and `/` are answered by the renderer only.
 2. Exact key hits first: `KODA-\d+` and `#\d+` resolve to the task or PR directly (score 1,000).
-   Without a scope, a query that is only such a key returns only what has that key (R4265).
+   Without a scope, a query that is only a task key searches
+   the tasks, and one that is only a pull number searches the pulls (R4265).
 3. Title tier: FTS5 prefix match on all tokens (`tok*` AND); for queries of 3+ characters, union
    the trigram infix matches. Each candidate is re-scored with the shared fuzzy scorer (moved from
    `features/search/lib/fuzzy.ts` to `contracts/lib/fuzzy.ts`), which also returns highlight
