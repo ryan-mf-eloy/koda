@@ -86,6 +86,8 @@ type StaticKey =
   | 'automations.wakeToRun'
   | 'automations.webhookPort'
   | 'automations.webhookBaseUrl'
+  | 'automations.eventPollSeconds'
+  | 'automations.reconcileMinutes'
   | 'guardrails.limits.unattendedWallMinutes';
 
 /** The stored value, or the default of the registry. */

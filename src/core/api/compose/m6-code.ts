@@ -1,5 +1,6 @@
 import { hostname } from 'node:os';
 import { join } from 'node:path';
+import type { SecretRef } from '@koda/contracts/entities/vault';
 import { parseBridgeResult } from '@koda/contracts/host-bridge';
 import { createProjects, projectSearch, type CodeService } from '../../code';
 import {
@@ -21,6 +22,7 @@ import type { buildConnections } from './m5-connections';
 import { codeSessions } from './m6-code-sessions';
 import { forgeAccounts } from './m6-forge-accounts';
 import { forgeAuthorization } from './m6-forge-auth';
+import { eventRuns } from './m7-event-ports';
 import { terminalStatus } from './m6-terminal-status';
 import { codeWorkspace } from './m6-workspace';
 import type { RunnerArea } from './runner';
@@ -104,6 +106,8 @@ export function buildCode(k: Kernel, d: Deps) {
     ),
     pushed: (id, signal) => owner.get().forgeSource.pushed(id, signal),
     draftPrs: () => k.settings.get('git.draftPrs') !== false,
+    hookSecret: (ref) => secrets.store.resolve(ref as SecretRef),
+    pullRun: eventRuns(k).ofWorktree,
     run: feedback.run,
     activeAgent: feedback.activeAgent,
   });
@@ -162,6 +166,7 @@ export function buildCode(k: Kernel, d: Deps) {
     projects,
     terminals,
     forge,
+    forgeTarget: resolve,
     visibleProject,
     status: terminalStatus(terminals, (id) => names.get(id)?.name),
     search: { repos: projectSearch(k.db), pulls: forge.search },
