@@ -58,6 +58,17 @@ import { codeRetention } from './20261224000600_code_retention';
 import { mcpReviewFields } from './20261223000500_mcp_review_fields';
 import { integrationGrantKey } from './20261223000400_integration_grant_key';
 import { mcpGrants } from './20261223000300_mcp_grants';
+import { workflowInit } from './20261225000000_workflow_init';
+import { taskSources } from './20261225000100_task_sources';
+import { tasksInit } from './20261225000200_tasks_init';
+import { taskSync } from './20261225000300_task_sync';
+import { issueLinks } from './20261225000400_issue_links';
+import { automationsInit } from './20261225000500_automations_init';
+import { eventIntake } from './20261225000600_event_intake';
+import { bridgesInit } from './20261225000700_bridges_init';
+import { conversationWork } from './20261225000800_conversation_work';
+import { channelWork } from './20261225000900_channel_work';
+import { notificationLog } from './20261225001000_notification_log';
 import type { Migration } from './types';
 
 export type { Migration } from './types';
@@ -124,6 +135,17 @@ export const MIGRATIONS: readonly Migration[] = [
   channelMembers,
   cliCopies,
   nativeToolFiles,
+  workflowInit,
+  taskSources,
+  tasksInit,
+  taskSync,
+  issueLinks,
+  automationsInit,
+  eventIntake,
+  bridgesInit,
+  conversationWork,
+  channelWork,
+  notificationLog,
 ];
 
 /** The newest migration id: the `schema.head` of a database this binary has migrated. */

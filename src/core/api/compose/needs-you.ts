@@ -6,7 +6,7 @@ import {
   type NeedsYouService,
   type RunSnapshot,
 } from '../../inbox';
-import type { Db } from '../../db';
+import { createEventCursors, type Db } from '../../db';
 import type { Kernel } from './types';
 
 /**
@@ -127,7 +127,7 @@ export function buildNeedsYou(k: Kernel, deps: { inbox: InboxService }): NeedsYo
   const service = createNeedsYou({
     db: k.db,
     feed: k.feed,
-    meta: k.meta,
+    cursors: createEventCursors(k),
     clock: k.clock,
     inbox: deps.inbox,
     sources: inboxSourcesOf(k.db),

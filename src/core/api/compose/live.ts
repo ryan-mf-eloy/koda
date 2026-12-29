@@ -6,6 +6,7 @@ import {
   type AgentLive,
   type Agents,
 } from '../../agents';
+import { createEventCursors } from '../../db';
 import type { CancelTimer } from '../../kernel';
 import type { ContextModule } from '../../context';
 import type { EngineRuns } from '../../engine';
@@ -158,7 +159,7 @@ export function buildLive(
   });
   const consumer = createActivityConsumer({
     db: k.db,
-    meta: k.meta,
+    cursors: createEventCursors(k),
     clock: k.clock,
     bus: k.bus,
     logger: k.logger,

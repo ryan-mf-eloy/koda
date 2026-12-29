@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toKodaError } from '@koda/contracts/errors';
 import { meta as procedureMetas } from '@koda/contracts/meta';
 import { createInProcessClient, fakeHostBridge, openTestCore } from '../api/testing';
-import { createEventStore } from '../db';
+import { createEventCursors, createEventStore } from '../db';
 import { migratedTestDb } from '../db/testing';
 import { tempDir, testKernel } from '../kernel/testing';
 import { pruneKernelTables, RETENTION } from './maintenance';
@@ -246,6 +246,26 @@ describe('retention (L02 §5.7)', () => {
     t.clock.advance(RETENTION.auditMs);
     expect(pruneKernelTables(t.db, t.clock.now()).events).toBe(1);
     expect(t.db.conn.prepare('select count(*) from events').pluck().get()).toBe(0);
+    t.close();
+  });
+
+  it('L18 §2.4: keeps every event the slowest durable consumer has not read', () => {
+    const t = migratedTestDb();
+    const events = createEventStore({ db: t.db, clock: t.clock, ids: t.ids });
+    const cursors = createEventCursors(t);
+    const add = () =>
+      t.db.write((tx) => events.append(tx, { name: 'x.y', principal: 'system' }).seq);
+    const read = add();
+    const unread = add();
+    t.db.write((tx) => {
+      cursors.set(tx, 'fast', unread);
+      cursors.set(tx, 'slow', read);
+    });
+    t.clock.advance(RETENTION.eventsMs + 1);
+    expect(pruneKernelTables(t.db, t.clock.now()).events).toBe(1);
+    expect(t.db.conn.prepare('select seq from events').pluck().all()).toEqual([unread]);
+    t.db.write((tx) => cursors.set(tx, 'slow', unread));
+    expect(pruneKernelTables(t.db, t.clock.now()).events).toBe(1);
     t.close();
   });
 });

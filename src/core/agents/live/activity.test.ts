@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { activityPage } from '../queries';
-import { createEventStore, createKernelMeta } from '../../db';
+import { createEventStore, createEventCursors } from '../../db';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import {
-  ACTIVITY_CURSOR_KEY,
+  ACTIVITY_CONSUMER,
   ACTIVITY_KEEP_MS,
   ACTIVITY_KEEP_ROWS,
   createActivityConsumer,
@@ -21,7 +21,7 @@ type ConsumerHandle = ActivityConsumer;
 const build = (): ConsumerHandle => {
   consumer = createActivityConsumer({
     db: t.db,
-    meta: createKernelMeta({ db: t.db, clock: t.clock }),
+    cursors: createEventCursors({ db: t.db, clock: t.clock }),
     clock: t.clock,
     bus: t.bus,
     logger: t.logger,
@@ -165,7 +165,7 @@ describe('activity consumer', () => {
     seedRun(t.db, run, { status: 'failed' });
     runEvent('run.failed', run);
     t.db.write((tx) =>
-      createKernelMeta({ db: t.db, clock: t.clock }).set(tx, ACTIVITY_CURSOR_KEY, 0),
+      createEventCursors({ db: t.db, clock: t.clock }).set(tx, ACTIVITY_CONSUMER, 0),
     );
     expect(c.run()).toBe(0);
     expect(rows()).toHaveLength(1);

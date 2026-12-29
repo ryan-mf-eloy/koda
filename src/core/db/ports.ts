@@ -115,6 +115,12 @@ export interface KernelMeta {
   set(tx: WriteTx, key: string, value: JsonValue): void;
 }
 
+/** Positions of the durable consumers in the stored events (L18 §2.5). */
+export interface EventCursors {
+  get(consumer: string): number | undefined;
+  set(tx: WriteTx, consumer: string, seq: number): void;
+}
+
 export interface DomainEventInput {
   name: string;
   principal: Principal;

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createEventStore, createKernelMeta, type JsonValue } from '../../db';
+import { createEventStore, createEventCursors, type JsonValue } from '../../db';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { createInbox } from '../service';
 import type { InboxService } from '../ports';
@@ -36,7 +36,7 @@ function make(): NeedsYouService {
   return createNeedsYou({
     db: t.db,
     feed: t.feed,
-    meta: createKernelMeta({ db: t.db, clock: t.clock }),
+    cursors: createEventCursors({ db: t.db, clock: t.clock }),
     clock: t.clock,
     inbox,
     sources,
@@ -543,7 +543,7 @@ describe('rebuild from the cursor (L25 §2.4, §6)', () => {
     expect(before).toHaveLength(3);
     ny.stop();
     t.db.write((tx) =>
-      tx.conn.prepare("delete from kernel_meta where key = 'consumer.needs-you'").run(),
+      tx.conn.prepare("delete from event_cursors where consumer = 'needs-you'").run(),
     );
     t.db.write((tx) => tx.conn.exec('delete from needs_you'));
     ny = make();
@@ -569,5 +569,34 @@ describe('rebuild from the cursor (L25 §2.4, §6)', () => {
     ny.start();
     expect(items()).toHaveLength(1);
     expect(keys()).toEqual([`run:${RUN}`]);
+  });
+
+  it('L18 §2.5: an imported workspace starts at the newest event and repeats no old item', () => {
+    run({ status: 'held', holdReason: 'credentials' });
+    emitRun('run.held', { reason: 'credentials' });
+    expect(items()).toHaveLength(1);
+    ny.stop();
+    // An export empties `event_cursors`; the user deletes the item before the next start.
+    t.db.write((tx) => tx.conn.exec('delete from event_cursors; delete from inbox_items'));
+    ny = make();
+    ny.start();
+    expect(items()).toEqual([]);
+    expect(keys()).toEqual([`run:${RUN}`]);
+    run({ status: 'held', holdReason: 'storage' }, RUN2);
+    emitRun('run.held', { reason: 'storage' }, RUN2);
+    expect(items()).toHaveLength(1);
+  });
+
+  it('L18 §2.4: start moves both cursors past events no consumer reads, so pruning can go on', () => {
+    ny.stop();
+    record('app.started', {});
+    ny.start();
+    const head = t.db.conn.prepare('select max(seq) from events').pluck().get();
+    expect(
+      t.db.conn.prepare('select consumer, last_seq from event_cursors order by consumer').all(),
+    ).toEqual([
+      { consumer: 'inbox', last_seq: head },
+      { consumer: 'needs-you', last_seq: head },
+    ]);
   });
 });
