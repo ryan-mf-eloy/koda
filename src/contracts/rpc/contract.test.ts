@@ -108,7 +108,7 @@ describe('contract', () => {
       integrations: 20,
       // M7 (contract 0.8): 94 new, with the two of `search`
       tasks: 29,
-      taskSources: 7,
+      taskSources: 8,
       workflow: 9,
       automations: 22,
       routines: 4,
@@ -120,11 +120,11 @@ describe('contract', () => {
       // M8 (contract 0.9): 12 new, with three of `usage` and three of `status`
       reports: 6,
     });
-    expect(paths).toHaveLength(555);
+    expect(paths).toHaveLength(556);
     // The three test hooks are not in the production contract.
-    expect(paths.filter((path) => !path.startsWith('test.'))).toHaveLength(552);
+    expect(paths.filter((path) => !path.startsWith('test.'))).toHaveLength(553);
     expect(Object.values(all).filter((entry) => entry.since === '0.9')).toHaveLength(12);
-    expect(Object.values(all).filter((entry) => entry.since === '0.8')).toHaveLength(94);
+    expect(Object.values(all).filter((entry) => entry.since === '0.8')).toHaveLength(95);
     expect(Object.values(all).filter((entry) => entry.since === '0.7')).toHaveLength(88);
     expect(Object.values(all).filter((entry) => entry.since === '0.6')).toHaveLength(55);
     expect(Object.values(all).filter((entry) => entry.since === '0.5')).toHaveLength(90);

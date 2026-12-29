@@ -84,6 +84,14 @@ export interface UpstreamScope {
   users: readonly UpstreamUser[];
 }
 
+/** A team or project that a link can be made of. */
+export interface UpstreamScopeName {
+  id: string;
+  /** What its issue keys start with, when the answer says it. */
+  key: string | null;
+  name: string;
+}
+
 /** Who the credential belongs to. */
 export interface UpstreamSelf extends UpstreamUser {
   /** The first part of every `ref` of this account. */
@@ -131,6 +139,12 @@ export interface SourceDirectory {
   self(accountId: string, signal: AbortSignal): Promise<UpstreamSelf>;
   /** The site of the credential as it is now, when it can name another one tomorrow. */
   site?(accountId: string): string;
+  /** The first `limit` that the account can see. */
+  scopes(
+    accountId: string,
+    limit: number,
+    signal: AbortSignal,
+  ): Promise<readonly UpstreamScopeName[]>;
   scope(accountId: string, scopeId: string, signal: AbortSignal): Promise<UpstreamScope | null>;
   /** By id or key. */
   read(accountId: string, idOrKey: string, signal: AbortSignal): Promise<UpstreamIssue | null>;

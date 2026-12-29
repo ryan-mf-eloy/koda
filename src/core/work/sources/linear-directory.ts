@@ -5,7 +5,13 @@ import { filterOf, passes } from './linear-filter';
 import { toLinearPriority } from './mapping';
 import { FoundSchema, linearIssue, LINEAR_QUERIES, LinearIssueSchema } from './linear-queries';
 import { keyIn, parsed } from './parse';
-import type { SourceDirectory, SourceWrites, TrackerHttp, UpstreamValue } from './ports';
+import type {
+  SourceDirectory,
+  SourceWrites,
+  TrackerHttp,
+  UpstreamScopeName,
+  UpstreamValue,
+} from './ports';
 
 /** Linear over its GraphQL API (L17 §5.10.1). */
 
@@ -24,10 +30,10 @@ const TeamSchema = z.object({
     })
     .nullable(),
 });
-const LabelsSchema = z.object({
-  issueLabels: list(Named).extend({
-    pageInfo: z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() }),
-  }),
+const pageInfo = z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() });
+const LabelsSchema = z.object({ issueLabels: list(Named).extend({ pageInfo }) });
+const TeamsSchema = z.object({
+  teams: list(Named.extend({ key: z.string() })).extend({ pageInfo }),
 });
 const DoneSchema = z.object({ done: z.object({ success: z.literal(true) }) });
 
@@ -131,6 +137,27 @@ export function linearDirectory(http: Pick<TrackerHttp, 'linear'>): SourceDirect
       const found = await ask(SelfSchema, accountId, LINEAR_QUERIES.self, {}, signal);
       if (!found) throw new KodaError('tasks.external_unparseable');
       return { ...found.viewer, siteId: found.organization.id };
+    },
+    async scopes(accountId, limit, signal) {
+      const teams: UpstreamScopeName[] = [];
+      let after: string | null = null;
+      do {
+        const variables: Record<string, unknown> = {
+          first: Math.min(limit - teams.length, 250),
+          after,
+        };
+        const page: z.infer<typeof TeamsSchema> | null = await ask(
+          TeamsSchema,
+          accountId,
+          LINEAR_QUERIES.teams,
+          variables,
+          signal,
+        );
+        if (!page || page.teams.nodes.length === 0) break;
+        teams.push(...page.teams.nodes);
+        after = page.teams.pageInfo.hasNextPage ? page.teams.pageInfo.endCursor : null;
+      } while (after !== null && teams.length < limit);
+      return teams;
     },
     async scope(accountId, id, signal) {
       const team = (await ask(TeamSchema, accountId, LINEAR_QUERIES.team, { id }, signal))?.team;

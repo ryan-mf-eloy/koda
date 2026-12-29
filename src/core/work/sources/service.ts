@@ -116,6 +116,17 @@ export function sourceServices(deps: {
   const taskSources: SourceServices['taskSources'] = {
     list: () => ctx.links.all().map((link) => ctx.links.view(link)),
 
+    async scopes({ source, accountId }, caller) {
+      requireAccount(ctx, source, accountId);
+      const limit = TASK_SOURCE_LIMITS.scopes;
+      const directory = directoryOf(ctx, source, accountId);
+      const found = await directory.scopes(accountId, limit, caller.signal ?? never());
+      return found
+        .slice(0, limit)
+        .map(({ id, key, name }) => ({ id, key, name: name.slice(0, NAME) }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+    },
+
     async preview({ source, accountId, scopeId }, caller) {
       const scope = await requireScope(source, accountId, scopeId, caller.signal ?? never());
       const api = ctx.accounts.hasApi(accountId);

@@ -2,18 +2,19 @@ import * as z from 'zod';
 import { KodaError } from '../../kernel';
 import { clauseOf, quoted } from './jira-jql';
 import { ISSUE_FIELDS, jiraIssue, JiraCommentSchema, JiraIssueSchema } from './jira-issue';
-import { mcpReader, type McpRead } from './mcp-answer';
+import { mcpReader, orNone, type McpRead } from './mcp-answer';
 import { keyIn } from './parse';
 import type { FoundIssue, SourceDirectory } from './ports';
 
 /**
  * Jira over Atlassian's MCP server (L17 §5.10.8): `getJiraIssue` and `searchJiraIssuesUsingJql`,
  * whose documented answers are those of the REST API. A shape that differs is refused as a whole.
+ * Each call names the site by its `cloudId`, which the server tells.
  */
 
 const FIELDS = [...ISSUE_FIELDS.split(','), 'comment'];
-const Site = z.object({ self: z.url({ protocol: /^https$/ }) });
-const Issue = JiraIssueSchema.and(Site).and(
+const Self = z.object({ self: z.url({ protocol: /^https$/ }) });
+const Issue = JiraIssueSchema.and(Self).and(
   z.object({
     fields: z.object({
       comment: z.object({ comments: z.array(JiraCommentSchema) }).optional(),
@@ -24,6 +25,17 @@ const Issue = JiraIssueSchema.and(Site).and(
 const Found = z.object({
   issues: z.union([z.array(Issue), z.object({ nodes: z.array(Issue) }).transform((i) => i.nodes)]),
 });
+const Projects = z
+  .object({ values: z.array(z.object({ id: z.string(), key: z.string(), name: z.string() })) })
+  .transform(({ values }) => values);
+const Site = z
+  .object({ cloudId: z.string().min(1), url: z.string().optional() })
+  .or(z.object({ id: z.string().min(1), url: z.string().optional() }));
+const Sites = z.union([
+  z.array(Site),
+  z.object({ resources: z.array(Site) }).transform(({ resources }) => resources),
+  z.object({ sites: z.array(Site) }).transform(({ sites }) => sites),
+]);
 type Issue = z.infer<typeof Issue>;
 
 /** Only an address of the site itself tells which one it is. */
@@ -37,7 +49,37 @@ const issueOf = (issue: Issue) =>
   jiraIssue(siteOf(issue), issue, issue.fields.comment?.comments.slice(-50) ?? []);
 
 export function jiraMcp(read: McpRead): SourceDirectory {
-  const ask = mcpReader(read);
+  const plain = mcpReader(read);
+  const clouds = new Map<string, string>();
+  async function cloudOf(accountId: string, signal: AbortSignal): Promise<string> {
+    const known = clouds.get(accountId);
+    if (known !== undefined) return known;
+    const sites = await plain(Sites, accountId, 'getAccessibleAtlassianResources', {}, signal);
+    // One site is there once for each of its apps.
+    const ids = new Set(sites.map((site) => ('cloudId' in site ? site.cloudId : site.id)));
+    const [only] = ids;
+    if (only === undefined) throw new KodaError('integrations.scope_missing');
+    // An issue key can be on each of them. The credential for the API names the one that is meant.
+    if (ids.size > 1) throw new KodaError('integrations.api_credential_required');
+    clouds.set(accountId, only);
+    return only;
+  }
+  async function ask<T>(
+    schema: z.ZodType<T>,
+    accountId: string,
+    tool: string,
+    args: Record<string, unknown>,
+    signal: AbortSignal,
+  ): Promise<T> {
+    const cloudId = await cloudOf(accountId, signal);
+    try {
+      return await plain(schema, accountId, tool, { cloudId, ...args }, signal);
+    } catch (error) {
+      // The account can have been connected again to another site.
+      clouds.delete(accountId);
+      throw error;
+    }
+  }
   const search = async (accountId: string, jql: string, limit: number, signal: AbortSignal) =>
     (
       await ask(
@@ -51,6 +93,10 @@ export function jiraMcp(read: McpRead): SourceDirectory {
   return {
     // The two tools name neither, and a link without pushes needs neither.
     self: () => Promise.resolve({ id: '', name: '', siteId: '' }),
+    scopes: (accountId, limit, signal) =>
+      orNone(
+        ask(Projects, accountId, 'listJiraProjects', { maxResults: Math.min(limit, 50) }, signal),
+      ),
     async scope(accountId, id, signal) {
       const jql = `project = ${quoted(id)} ORDER BY updated DESC`;
       const issues = await search(accountId, jql, 50, signal);

@@ -21,7 +21,8 @@ import type {
 export const TEAM = 'team-1';
 export const SITE = 'org-1';
 
-type Op = 'self' | 'scope' | 'read' | 'find' | 'change' | 'comment' | 'findComment' | 'labels';
+type Op =
+  'self' | 'scopes' | 'scope' | 'read' | 'find' | 'change' | 'comment' | 'findComment' | 'labels';
 type Fault = { op: Op; when: 'before' | 'after'; error: Error; times: number };
 
 const STATES = [
@@ -156,6 +157,10 @@ export class FakeTracker {
   directory(canWrite = true): SourceDirectory {
     const directory: SourceDirectory = {
       self: () => this.run('self', null, () => ({ ...this.me, siteId: this.site })),
+      scopes: (_account, limit) =>
+        this.run('scopes', limit, () =>
+          [...this.scopes.values()].map(({ id, name }) => ({ id, name, key: null })),
+        ),
       scope: (_account, id) => this.run('scope', id, () => this.scopes.get(id) ?? null),
       read: (_account, id) =>
         this.run('read', id, () => {

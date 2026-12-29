@@ -209,3 +209,20 @@ it('L17 AC 37: the filter of a link chooses what is imported', async () => {
       code: 'tasks.invalid_filter',
     });
 });
+
+it('L17 §5.10.2: the teams of an account are listed page by page', async () => {
+  const team = (n: number) => ({ id: `t${n.toString()}`, key: `T${n.toString()}`, name: 'Team' });
+  const { directory, calls } = api({
+    teams: ({ after }: Record<string, unknown>) => ({
+      teams: {
+        nodes: after === null ? [team(1), team(2)] : [team(3)],
+        pageInfo: { hasNextPage: after === null, endCursor: 'next' },
+      },
+    }),
+  });
+  expect(await directory.scopes('acc', 500, signal)).toEqual([team(1), team(2), team(3)]);
+  expect(calls.map(({ variables }) => variables)).toEqual([
+    { first: 250, after: null },
+    { first: 250, after: 'next' },
+  ]);
+});

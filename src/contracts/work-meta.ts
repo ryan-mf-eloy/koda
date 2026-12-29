@@ -62,6 +62,7 @@ export const workMeta = {
   'tasks.searchExternal': { ...vendor, topics: () => ['tasks', 'integrations'] },
   'workflow.get': { ...query, topics: () => ['workflow'] },
   'taskSources.list': sources,
+  'taskSources.scopes': vendor,
   'taskSources.preview': vendor,
   'tasks.create': { ...chat, maxInputBytes: TEXT_INPUT },
   'tasks.update': { ...manage, maxInputBytes: TEXT_INPUT },

@@ -21,6 +21,9 @@ function server(answers: Record<string, unknown>) {
   return { calls, read };
 }
 
+const sites = (...ids: string[]) =>
+  wrap(ids.map((id) => ({ id, url: 'https://acme.atlassian.net', name: 'acme', scopes: [] })));
+const ONE = { getAccessibleAtlassianResources: sites('cloud-1', 'cloud-1') };
 const linearIssue = (n = 1, more: Record<string, unknown> = {}) => ({
   id: `ENG-${n.toString()}`,
   title: `Issue ${n.toString()}`,
@@ -103,6 +106,7 @@ it('L17 AC 47: an issue of Linear is read from the answers of its tools', async 
 
 it('L17 AC 47: an issue of Jira is read from the answers of its tools', async () => {
   const { read, calls } = server({
+    ...ONE,
     getJiraIssue: wrap(jiraIssue()),
     searchJiraIssuesUsingJql: wrap({ issues: { nodes: [jiraIssue(), jiraIssue(2)] } }),
   });
@@ -141,7 +145,7 @@ it.each([
 
 it('L17 AC 47: an address outside of the site names no issue of Jira', async () => {
   const self = 'https://api.example.com/rest/api/3/issue/10001';
-  const jira = jiraMcp(server({ getJiraIssue: wrap(jiraIssue(1, { self })) }).read);
+  const jira = jiraMcp(server({ ...ONE, getJiraIssue: wrap(jiraIssue(1, { self })) }).read);
   await expect(jira.read('acc', 'WEB-1', signal)).rejects.toMatchObject({
     code: 'tasks.external_unparseable',
   });
@@ -188,4 +192,50 @@ it('L17 §5.10.8: a task that came over MCP goes on over the API under its real 
   expect(s.tracker.require('i1').state.id).toBe('st-done');
   await s.sync.stop();
   t.close();
+});
+
+it('L17 §5.10.8: teams and projects are listed when the server lists them', async () => {
+  const teams = wrap({ teams: [{ id: 'team-1', name: 'Web', icon: 'Globe' }] });
+  expect(await linearMcp(server({ list_teams: teams }).read).scopes('acc', 500, signal)).toEqual([
+    { id: 'team-1', key: null, name: 'Web' },
+  ]);
+  const projects = wrap({ values: [{ id: '900', key: 'WEB', name: 'Web' }], isLast: true });
+  const jira = server({ ...ONE, listJiraProjects: projects });
+  expect(await jiraMcp(jira.read).scopes('acc', 500, signal)).toEqual([
+    { id: '900', key: 'WEB', name: 'Web' },
+  ]);
+  expect(jira.calls.at(-1)?.args).toEqual({ cloudId: 'cloud-1', maxResults: 50 });
+  const odd = server({
+    ...ONE,
+    list_teams: wrap('two teams'),
+    listJiraProjects: { isError: true },
+  });
+  expect(await linearMcp(odd.read).scopes('acc', 500, signal)).toEqual([]);
+  expect(await jiraMcp(odd.read).scopes('acc', 500, signal)).toEqual([]);
+  const down = server({ list_teams: new KodaError('net.unreachable') });
+  await expect(linearMcp(down.read).scopes('acc', 500, signal)).rejects.toMatchObject({
+    code: 'net.unreachable',
+  });
+});
+
+it('L17 §5.10.8: a call to Jira names the site, and several sites need the credential for the API', async () => {
+  const { read, calls } = server({ ...ONE, getJiraIssue: wrap(jiraIssue()) });
+  const jira = jiraMcp(read);
+  await jira.read('acc', 'WEB-1', signal);
+  await jira.read('acc', 'WEB-1', signal);
+  expect(calls.map(({ tool }) => tool)).toEqual([
+    'getAccessibleAtlassianResources',
+    'getJiraIssue',
+    'getJiraIssue',
+  ]);
+  expect(calls.at(-1)?.args).toMatchObject({ cloudId: 'cloud-1', issueIdOrKey: 'WEB-1' });
+
+  const two = server({ getAccessibleAtlassianResources: sites('cloud-1', 'cloud-2') });
+  await expect(jiraMcp(two.read).read('acc', 'WEB-1', signal)).rejects.toMatchObject({
+    code: 'integrations.api_credential_required',
+  });
+  const none = server({ getAccessibleAtlassianResources: sites() });
+  await expect(jiraMcp(none.read).read('acc', 'WEB-1', signal)).rejects.toMatchObject({
+    code: 'integrations.scope_missing',
+  });
 });
