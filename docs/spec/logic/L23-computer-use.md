@@ -793,8 +793,7 @@ Criteria without a tag run on `linux-ci` (L28 §1).
    receives no call.
 3. Desktop session start produces a `decision` in `full-access` mode whose text key is
    `computer.desktop.start_warning`, and answering it from a `device:` principal is rejected with
-   `approval.forbidden_principal` (L09 §5.8, `answerable_by = 'local-desktop'`). Over RPC the gate of
-   L01 is first and answers `rpc.forbidden`.
+   `approval.forbidden_principal` (L09 §5.8, `answerable_by = 'local-desktop'`).
 4. With the hotkey registration mocked to fail, starting a desktop session returns
    `computer.hotkey_unavailable`.
 5. With the fake main and a fake driver blocked inside a `type` call and the Core's event loop

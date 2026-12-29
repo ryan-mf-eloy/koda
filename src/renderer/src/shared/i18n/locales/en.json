@@ -491,7 +491,8 @@
     "bridge_reply_held": "A WhatsApp reply of {{agent}} is waiting. Choose a template to answer after 24 hours.",
     "host_offline": "{{host}} is offline",
     "host_key_mismatch": "The key of {{host}} changed. Check it before you connect",
-    "host_cleanup_owed": "Koda still has files on {{host}}. It removes them when the host answers"
+    "host_cleanup_owed": "Koda still has files on {{host}}. It removes them when the host answers",
+    "push_test": "Notifications from Koda work on this device"
   },
   "notify": {
     "many": "More updates in your inbox: {{count}}",
@@ -517,6 +518,14 @@
       "pin": "Pin this memory",
       "result": "Result",
       "pinLimit": "Saved without a pin. All 20 pins are in use."
+    },
+    "remote": {
+      "device": "Device",
+      "action": "Action",
+      "input": "Sent",
+      "hidden": "Not shown",
+      "bytes": "Bytes to type",
+      "truncated": "Shortened"
     }
   },
   "approvals": {
