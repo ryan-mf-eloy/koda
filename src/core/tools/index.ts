@@ -6,6 +6,8 @@ export type * from './ports';
 export { forgeBlock } from './forge/blocks';
 export type { ToolImageRequest } from './files/media';
 export type { ContextToolDeps } from './context/ports';
+export type { WorkTool, WorkTools } from './work/catalogue';
+export { WORK_TOOL_LIMITS, type WorkToolName } from './work/inputs';
 // Package U: web, UI and secret tools, agent inputs (`tools/{web,ui,secret}`).
 export * from './ui';
 export * from './web';

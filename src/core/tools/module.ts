@@ -38,6 +38,7 @@ import { createRegistry, type Registry } from './registry/registry';
 import type { AnyToolSpec } from './registry/spec';
 import { createResultStore, type ResultStore } from './result-store/result-store';
 import { shellChildEnv, shellTools } from './shell/catalogue';
+import { workTools, type WorkTools } from './work/catalogue';
 
 /**
  * The tools module (L08) as `compose/tools.ts` builds it: the registry with T's native groups
@@ -99,6 +100,8 @@ export interface ToolsModule {
     wait: ForgeAccountWait,
   ): void;
   registerContext(owners: ContextToolDeps & Omit<OutputOwner & FileMedia, 'db'>): void;
+  /** M7: tasks (L17), routines (L18), channels and delegation (L19), one call per owner. */
+  registerWork(owners: WorkTools): void;
   toolImage(input: ToolImageRequest): ReturnType<typeof imageForStep>;
   results: ResultStore;
   jobs: JobManager;
@@ -171,6 +174,10 @@ export function createToolsModule(deps: ToolsModuleDeps): ToolsModule {
     },
     registerGit(git, egress) {
       for (const spec of gitTools(git, egress)) registry.register(spec);
+      registry.sync();
+    },
+    registerWork(owners) {
+      for (const spec of workTools(owners)) registry.register(spec);
       registry.sync();
     },
     registerContext(owners) {
