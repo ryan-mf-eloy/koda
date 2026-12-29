@@ -54,6 +54,12 @@ const TEMPLATES: Record<string, string[]> = {
   'inbox.budget_warned.${scope}': ['run', 'agent-day', 'workspace-month'].map(
     (scope) => `inbox.budget_warned.${scope}`,
   ),
+  'inbox.budget_reached.${scope}': ['agent-day', 'workspace-month'].map(
+    (scope) => `inbox.budget_reached.${scope}`,
+  ),
+  'inbox.embedding_paused.${reason}': ['confirm', 'budget'].map(
+    (reason) => `inbox.embedding_paused.${reason}`,
+  ),
   'inbox.defaults_changed.${role}': ROLES.map((role) => `inbox.defaults_changed.${role}`),
   'inbox.defaults_cleared.${role}': ROLES.map((role) => `inbox.defaults_cleared.${role}`),
   'settings.chooseFolder.${input.purpose}': ['workspace', 'worktrees', 'projects'].map(

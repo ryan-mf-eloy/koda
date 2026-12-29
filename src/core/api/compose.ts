@@ -632,6 +632,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     approvals: m3.safety.approvals,
     viewing: notifications.viewing,
     heldPushes: heldPushes(k.db),
+    forgeLogin: (repoId) => code.forgeTarget(repoId)?.handle,
   });
   // M7 (L17): the board and its rules. They only move rows, so safe mode keeps them too.
   const tasks = buildTasks(k, {

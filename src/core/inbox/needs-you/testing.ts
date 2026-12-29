@@ -56,6 +56,10 @@ export function fakeSources(): FakeSources {
           ['waiting_input', 'held', 'interrupted'].includes(r.status) ||
           r.hasUnknownStep,
       ),
+    repoName: () => undefined,
+    openPull: () => undefined,
+    knowledgeStatus: () => undefined,
+    embeddingPaused: () => false,
     agentName: () => 'Ada',
   };
 }

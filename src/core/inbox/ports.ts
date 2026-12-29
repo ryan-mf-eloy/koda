@@ -49,6 +49,8 @@ export type InboxMatch =
 
 /** The write port that closes items when the thing they ask about is gone (L25 §4.1). */
 export interface InboxResolver {
+  /** True when an item with this key was made at or after `since`, read or not. */
+  seen(coalesceKey: string, since: number, tx: WriteTx): boolean;
   /**
    * Marks the matching unread items (snoozed too) read in `tx`; a `decision` gets
    * `resolved_option_id = resolution` (the answer, `expired`, `closed`). Returns the ids closed.

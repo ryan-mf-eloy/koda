@@ -2,21 +2,37 @@ import { connectionFailure } from './connections';
 import type { WriteTx } from '../../db';
 import type { NewInboxItem } from '../item-input';
 import { closePage } from './ended';
-import type { ConsumedEvent } from './events';
+import {
+  ENDED_EVENTS,
+  NOTICE_EVENTS,
+  PULL_EVENTS,
+  UPKEEP_EVENTS,
+  type ConsumedEvent,
+  type ConsumedName,
+} from './events';
 import { approvalKey, chatHref } from './keys';
 import { noticeOf } from './notices';
 import type { InboxConsumerDeps, RunSnapshot } from './ports';
+import { applyPull } from './pulls';
+import { applyUpkeep } from './upkeep';
 import { createWorkProducers } from './work';
 
 type Deps = Pick<InboxConsumerDeps, 'sources' | 'inbox'>;
+
+function among<const N extends readonly ConsumedName[]>(
+  names: N,
+  event: ConsumedEvent,
+): event is Extract<ConsumedEvent, { name: N[number] }> {
+  return (names as readonly string[]).includes(event.name);
+}
 
 /** Hold reasons that produce a `held` item (L25 §5.2); `usage-limit` only without a `hold_until`. */
 const HELD_ITEM_REASONS = new Set(['credentials', 'runtime-unavailable', 'storage', 'budget']);
 
 /**
  * The `inbox` consumer's mapping of events to items (L25 §5.2): approvals, forms, run failures,
- * holds and interruptions here, connections in `connections.ts`, news in `notices.ts` and
- * the rest in `work.ts`. Items carry keys and params, never sentences (AC 17).
+ * holds and interruptions here, connections in `connections.ts`, news in `notices.ts`,
+ * pull requests in `pulls.ts`, storage and indexes in `upkeep.ts` and the rest in `work.ts`. Items carry keys and params, never sentences (AC 17).
  */
 export function createProducers(deps: Deps) {
   const { sources, inbox } = deps;
@@ -44,6 +60,14 @@ export function createProducers(deps: Deps) {
 
   return {
     apply(event: ConsumedEvent, tx: WriteTx): void {
+      if (among(UPKEEP_EVENTS, event)) return applyUpkeep(deps, event, tx);
+      if (among(PULL_EVENTS, event)) return applyPull(deps, event, tx);
+      if (among(ENDED_EVENTS, event)) return closePage(inbox, event, tx);
+      if (among(NOTICE_EVENTS, event)) {
+        const notice = noticeOf(sources, event);
+        if (notice) inbox.add({ ...notice, eventSeq: event.seq, at: event.at }, tx);
+        return;
+      }
       switch (event.name) {
         case 'integration.account_expired':
         case 'integration.account_error':
@@ -183,19 +207,6 @@ export function createProducers(deps: Deps) {
         }
         case 'run.completed':
           return work.finished(event, tx);
-        case 'budget.warned':
-        case 'usage_alert.triggered':
-        case 'provider.defaults_changed':
-        case 'skill.external_edit_detected': {
-          const notice = noticeOf(sources, event);
-          if (notice) inbox.add({ ...notice, eventSeq: event.seq, at: event.at }, tx);
-          return;
-        }
-        case 'conversation.deleted':
-        case 'agent.deleted':
-        case 'automation.deleted':
-        case 'repo.removed':
-          return closePage(inbox, event, tx);
         default:
           return work.apply(event, tx);
       }

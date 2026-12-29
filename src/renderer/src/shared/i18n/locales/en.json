@@ -449,6 +449,30 @@
       "title": "{{from}} is no longer available. Koda now picks the model for titles"
     },
     "skill_external_edit": "The files of the skill {{skill}} were changed outside Koda",
+    "budget_reached": {
+      "agent-day": "{{agent}} reached its budget for today",
+      "workspace-month": "Koda reached its budget for this month"
+    },
+    "provider_auth": "{{provider}} no longer accepts the key or sign-in",
+    "index_failed": "Koda could not index a knowledge source of {{agent}}",
+    "knowledge_paused": "Indexing a knowledge source of {{agent}} waits for you",
+    "embedding_paused": {
+      "confirm": "Koda needs your confirmation to rebuild its search index",
+      "budget": "A budget stopped the rebuild of the search index"
+    },
+    "storage_warning": "{{agent}}'s storage is almost full",
+    "storage_exceeded": "{{agent}}'s storage is full",
+    "storage_dir_unavailable": "Koda cannot open the output folder of {{agent}}",
+    "disk_low": "The disk with the data of Koda is almost full",
+    "storage_integrity": "Koda found a problem in its database. Restore a backup to fix it.",
+    "backup_failed": "Koda could not make its daily backup",
+    "import_report": "Items that the import turned off for you to check: {{count}}",
+    "integrity_failed": "Data that protects you was changed outside Koda, and Koda set it to the safe value",
+    "worktree_setup_failed": "The setup script of a worktree of {{repo}} failed",
+    "worktree_cleanup": "Koda will remove an unused worktree of {{repo}}",
+    "review_requested": "Your review is requested on pull request #{{number}}",
+    "changes_requested": "{{reviewer}} requested changes on pull request #{{number}}",
+    "pr_merged": "Pull request #{{number}} was merged",
     "action": {
       "open": "Open",
       "open_budgets": "Open budgets",

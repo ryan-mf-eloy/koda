@@ -18,7 +18,7 @@ import type { Kernel } from './types';
  */
 
 /** What other modules offer the producers. */
-export type InboxPorts = Pick<InboxSources, 'heldPushes' | 'viewing'>;
+export type InboxPorts = Pick<InboxSources, 'heldPushes' | 'viewing' | 'forgeLogin'>;
 
 interface RunRow {
   id: string;
@@ -145,7 +145,11 @@ export function buildNeedsYou(
     cursors: createEventCursors(k),
     clock: k.clock,
     inbox: deps.inbox,
-    sources: inboxSourcesOf(k.db, { heldPushes: deps.heldPushes, viewing: deps.viewing }),
+    sources: inboxSourcesOf(k.db, {
+      heldPushes: deps.heldPushes,
+      viewing: deps.viewing,
+      forgeLogin: deps.forgeLogin,
+    }),
     bus: { emit: (name, payload) => k.domainBus.emit(name, payload) },
     warn: (message, fields) => k.logger.warn(message, fields),
     onFeedAppended: (handler) => k.bus.on('feed.appended', () => handler()),

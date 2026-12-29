@@ -58,6 +58,10 @@ export function createInbox(deps: InboxDeps): InboxService {
     unsnooze: (id) => unsnooze(ctx, id),
     add: (item, tx) => addItem(ctx, item, tx),
     resolve: (match, resolution, tx) => resolveItems(ctx, match, resolution, tx),
+    seen: (coalesceKey, since, tx) =>
+      tx.conn
+        .prepare('select 1 from inbox_items where coalesce_key = ? and at >= ? limit 1')
+        .get(coalesceKey, since) !== undefined,
     ...reader,
     attachNotices(next) {
       notices = next;

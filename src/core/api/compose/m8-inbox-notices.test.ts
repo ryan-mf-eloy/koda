@@ -137,7 +137,7 @@ it('L25 AC 21: a budget that is nearly used says which one, and for a day of whi
       title: { key: 'inbox.budget_warned.agent-day', params: { scope: 'agent-day', agent: 'Ada' } },
     },
   ]);
-  expect(keys()).toEqual(['budget:agent-day', 'budget:workspace-month']);
+  expect(keys()).toEqual([`budget:agent-day:${AGENT}`, 'budget:workspace-month']);
 });
 
 it('L25 AC 21: a default that moved because its model is gone names both models', () => {
