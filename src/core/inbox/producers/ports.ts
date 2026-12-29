@@ -49,7 +49,47 @@ export interface ApprovalSnapshot {
   expiresAt: number | null;
 }
 
-export interface InboxSources {
+/** Held pushes of one task (L17 §3.5). */
+export interface HeldPush {
+  taskId: string;
+  linkId: string;
+  /** Outbox rows that wait for the user. */
+  count: number;
+  /** When the oldest of them was held (UTC ms). */
+  oldestAt: number;
+}
+
+/**
+ * What L17 keeps of the pushes that wait for the user (R4116). The rows of `needs_you` come from
+ * here and never from counting events.
+ */
+export interface HeldPushSource {
+  list(): HeldPush[];
+  forTask(taskId: string): HeldPush | undefined;
+}
+
+/** Names behind the ids of the work events. Nothing here is a secret or a message. */
+export interface WorkFacts {
+  /** `source` is a vendor's name, or null for a task that lives in Koda only. */
+  task(taskId: string): { key: string; source: string | null } | undefined;
+  /** The team or project a task source is linked to. */
+  taskSourceScope(linkId: string): string | undefined;
+  conversationTitle(conversationId: string): string | undefined;
+  /** The agent of a routine or an automation. */
+  automationAgent(automationId: string): string | undefined;
+  accountIntegration(accountId: string): string | undefined;
+  subscriptionResource(subscriptionId: string): string | undefined;
+  /** A rule that still waits for the user, with the agent it is for. */
+  pendingRule(ruleId: string): { agentId: string | null } | undefined;
+  /** The first line of what the agent said last in a run. */
+  lastWords(runId: string): string | undefined;
+}
+
+export interface InboxSources extends WorkFacts {
+  /** Absent until L17's two-way sync offers it: no push is held, so no row and no item exists. */
+  heldPushes?: HeldPushSource | undefined;
+  /** A focused window shows this route (L25 §5.10). */
+  viewing?: ((href: string) => boolean) | undefined;
   run(runId: string): RunSnapshot | undefined;
   approval(approvalId: string): ApprovalSnapshot | undefined;
   /** Pending blocking approvals of a run, oldest first. */

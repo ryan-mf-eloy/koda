@@ -4,6 +4,7 @@ import type { NewInboxItem } from '../item-input';
 import type { ConsumedEvent } from './events';
 import { approvalKey, chatHref } from './keys';
 import type { InboxConsumerDeps, RunSnapshot } from './ports';
+import { createWorkProducers } from './work';
 
 type Deps = Pick<InboxConsumerDeps, 'sources' | 'inbox'>;
 
@@ -11,11 +12,13 @@ type Deps = Pick<InboxConsumerDeps, 'sources' | 'inbox'>;
 const HELD_ITEM_REASONS = new Set(['credentials', 'runtime-unavailable', 'storage', 'budget']);
 
 /**
- * The `inbox` consumer's mapping of events to items (L25 §5.2, M3 rows: approvals, forms, run
- * failures, holds and interruptions). Items carry keys and params, never sentences (AC 17).
+ * The `inbox` consumer's mapping of events to items (L25 §5.2): approvals, forms, run failures,
+ * holds and interruptions here, connections in `connections.ts` and the rest in `work.ts`. Items carry keys and params, never sentences (AC 17).
  */
 export function createProducers(deps: Deps) {
   const { sources, inbox } = deps;
+
+  const work = createWorkProducers(deps);
 
   const agentOf = (agentId: string | null) => (agentId ? (sources.agentName(agentId) ?? '') : '');
 
@@ -174,8 +177,10 @@ export function createProducers(deps: Deps) {
           );
           return;
         }
+        case 'run.completed':
+          return work.finished(event, tx);
         default:
-          return;
+          return work.apply(event, tx);
       }
     },
 

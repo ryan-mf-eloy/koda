@@ -2,6 +2,7 @@ import { InboxItemSchema, type InboxFilter, type InboxItem } from '@koda/contrac
 import { MessageParamsSchema } from '@koda/contracts/schemas/error';
 import { keyText, rawText, type Text } from '@koda/contracts/text';
 import { KodaError, toIso } from '../kernel';
+import { actionsOf } from './actions';
 
 /** `inbox_items` rows (L25 §2.2) and the SQL shared by the queries and commands. */
 
@@ -22,10 +23,17 @@ export interface InboxRow {
   at: number;
   read_at: number | null;
   snoozed_until: number | null;
+  /** Its needs-you row is still there, so what it offers can still be done. */
+  waiting: number;
+  /** `runs.runtime` of the item's run. */
+  runtime: string | null;
+  message_id: string | null;
 }
 
 export const INBOX_COLUMNS = `id, kind, variant, title_key, title_params, body_key, body_params,
-  body_text, detail, agent_id, href, source, count, at, read_at, snoozed_until`;
+  body_text, detail, agent_id, href, source, count, at, read_at, snoozed_until, message_id,
+  exists (select 1 from needs_you n where n.key = inbox_items.needs_you_key) as waiting,
+  (select runtime from runs where runs.id = inbox_items.run_id) as runtime`;
 
 /** Visible in lists and counts: not snoozed now (a woken item keeps its past `snoozed_until`). */
 export const AWAKE = '(snoozed_until is null or snoozed_until <= @now)';
@@ -95,6 +103,7 @@ export function toInboxItem(row: InboxRow, now: number): InboxItem {
     ...(row.snoozed_until !== null && row.snoozed_until > now
       ? { snoozedUntil: toIso(row.snoozed_until) }
       : {}),
+    actions: actionsOf(row),
   });
   if (!parsed.success) {
     throw new KodaError('core.internal', { detail: `inbox row ${row.id} is invalid` });

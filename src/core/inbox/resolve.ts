@@ -7,6 +7,7 @@ const MATCH_SQL = {
   reconnectHref:
     "kind='failed' and title_key in ('inbox.mcp_auth_required','inbox.account_expired') and href=@value",
   needsYouKey: 'needs_you_key = @value',
+  coalesceKey: 'coalesce_key = @value',
   formsOfRun: "kind = 'decision' and coalesce_key like @value escape '\\'",
 } as const;
 

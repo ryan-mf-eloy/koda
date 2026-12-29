@@ -15,3 +15,8 @@ export function chatHref(conversationId: string | null, messageId?: string | nul
   if (conversationId === null) return '/inbox';
   return messageId ? `/chat/${conversationId}?message=${messageId}` : `/chat/${conversationId}`;
 }
+
+/** The `needs_you.key` of a task's held pushes (L25 §5.13). */
+export const pushKey = (taskId: string): string => `push:${taskId}`;
+
+export const taskHref = (taskId: string): string => `/tasks/${taskId}`;
