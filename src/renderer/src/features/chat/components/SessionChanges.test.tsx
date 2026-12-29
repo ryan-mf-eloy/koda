@@ -139,3 +139,21 @@ it('L20 §9.3: retrying project discovery resolves the session checkout before r
   expect(sourceControl).toHaveBeenCalledTimes(1);
   expect(projects).toHaveBeenCalledTimes(2);
 });
+
+it('L20 §9.3: a truncated change list shows a lower bound and never a clean checkout', async () => {
+  const file = { path: 'a.ts', status: 'modified' as const, added: 1, removed: 0, staged: false };
+  let changes = [file];
+  peer = codePeer({
+    listRepos,
+    sourceControl: async () => ({ ...clean, truncated: true, changes }),
+  });
+  const panel = await show();
+  expect(await panel.findByText('1+')).toBeVisible();
+  expect(panel.getByText('Only part of the file list is shown.')).toBeVisible();
+  changes = [];
+  act(() =>
+    peer.layer.cache.applyFeedItem({ topic: 'worktrees', entityId: tree.id, op: 'upsert', seq: 9 }),
+  );
+  expect(await panel.findByText('0+')).toBeVisible();
+  expect(panel.queryByText(empty)).toBeNull();
+});

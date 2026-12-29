@@ -1821,7 +1821,8 @@ action preserves unrelated index entries (R3985).
 In a session panel, show the file count and clean state only after a successful read for
 that checkout. Show loading while the project or changes are pending, unavailable for a
 missing checkout or unsupported query, and the reason and Retry after a failed read
-(R4045).
+(R4045). For a truncated list show the count as a lower bound (`N+`) with the partial-list
+notice, and never report a clean checkout (R4096).
 
 ### 9.4 Issue navigation
 

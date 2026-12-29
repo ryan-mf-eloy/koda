@@ -241,6 +241,7 @@
     "noFiles": "Arquivos, imagens e links compartilhados aqui aparecem nesta lista.",
     "changedFiles": "Arquivos alterados",
     "changesUnavailable": "As alterações desta worktree estão indisponíveis.",
+    "truncated": "A lista de arquivos está incompleta.",
     "noChanges": "Nenhuma alteração pendente ainda.",
     "vsBase": "em relação a {{base}}"
   },
