@@ -46,7 +46,9 @@ UNIQUE `(kind, entity_id)`; index `(kind, updated_at DESC)`, `(parent_id)`. FTS5
 `tokenize = 'unicode61 remove_diacritics 2'`, `prefix = '2 3'`, columns `title, body, keywords`.
 A second FTS5 table `search_titles_tri` (`tokenize = 'trigram remove_diacritics 1'`, so infixes fold
 accents like words do; migration `20261214000800_search_trigram_fold`) over `title` only serves
-infix matches of 3+ characters. Both are derived and can be rebuilt (`search.rebuild`).
+infix matches of 3+ characters. Both are derived and can be rebuilt (`search.rebuild`). Both also index
+`kind` (R4508, migration `20261229000200_search_kind`), so a search within one kind reads only the
+documents of that kind. The word of the kind never matches a query and has no weight in the rank.
 
 What feeds each kind: the `search` consumer reads the stored L18 events below and fetches the
 text through the owner's read port `SearchSource.document(kind, entityId) → { title, body,
@@ -316,6 +318,7 @@ polls the forge.
    the trigram infix matches. Each candidate is re-scored with the shared fuzzy scorer (moved from
    `features/search/lib/fuzzy.ts` to `contracts/lib/fuzzy.ts`), which also returns highlight
    `ranges`. Candidates whose fuzzy score is below the query length are dropped, as today.
+   Each kind and tier reads at most 500 candidates, the last indexed first (R4508).
 4. Body tier: FTS5 `bm25(search_fts, 10.0, 1.0, 4.0)` on body and keywords; message hits fold
    into their conversation (best message per conversation, `snippet` of 120 chars around the match).
 5. Final score = tier score × kind weight (agent 1.2, task 1.1, conversation 1.0, automation 1.0,
@@ -674,7 +677,7 @@ between rows of the table and reset when it leaves the table. Holds that clear b
 | Event → OS notification shown                         | ≤ 500 ms                                              |
 | Badge update                                          | ≤ 100 ms after `needs_you.changed`                    |
 
-Techniques: external-content FTS with triggers, `prefix` indexes, trigram only on titles, snippet
+Techniques: external-content FTS with triggers, the kind as an indexed word, `prefix` indexes, trigram only on titles, snippet
 generation limited to the returned rows, message indexing from final snapshots (never deltas).
 
 ## 9. UI mapping
