@@ -287,7 +287,7 @@ wave 2, `HeldPushSource` with N2's fixture, the ready connector set before wave 
 before wave 4.
 
 - **`startWorkRun`** in the engine is the only way for M7 to create a run. Input: agent,
-  conversation or thread key, trigger, principal, attended flag, instruction source, start taint and
+  conversation or thread key, trigger, ledger purpose, principal, attended flag, instruction source, start taint and
   its sources, mode cap, chain depth, depth, parent and root run, task id, automation run id, slot
   lender, message and idempotency key. It joins a transaction the caller opened and returns
   `queued`, `duplicate` or a typed refusal. `sessions.send` and `deliver` move behind it (R4126,
@@ -320,8 +320,8 @@ Add none. Record the choice in an ADR that replaces the `croner` choice of ADR 0
 | Telegram, WhatsApp | The guarded HTTP transport of `provider-net`.                                                         | Bot frameworks open their own connections.                                                                                                                                                     |
 | Postgres LISTEN    | `pg`, already used by the connector.                                                                  | —                                                                                                                                                                                              |
 
-ADRs start at 0186: work module and ports, run start and provenance, storage, scheduler without a
-library, listener and verification schemes, bridge transports, notification delivery and host seam.
+ADRs 0186 (work module and event consumers) and 0187 (run start and provenance) are written. The
+others start at 0188: storage, scheduler without a library, listener and verification schemes, bridge transports, notification delivery and host seam.
 
 ## 3. Waves and acceptance
 
