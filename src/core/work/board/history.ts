@@ -127,6 +127,40 @@ export function toEvent(row: EventRow, undoableId?: string): TaskEvent {
   };
 }
 
+/** The newest comments, oldest of them first. They are what a run reads (§5.3). */
+export function newestComments({ conn }: Pick<Db, 'conn'>, taskId: string, limit: number) {
+  const rows = conn
+    .prepare(
+      `select ${COLUMNS} from task_events where task_id = ? and code = '::comment'
+        order by at desc, id desc limit ?`,
+    )
+    .all(taskId, limit) as EventRow[];
+  return rows.reverse().map((row) => toEvent(row));
+}
+
+/** Ids of the comments that were copied from the tracker. */
+export const externalComments = ({ conn }: Pick<Db, 'conn'>, taskId: string) =>
+  conn
+    .prepare(
+      `select external_id from task_events
+        where task_id = ? and code = '::comment' and external_id is not null`,
+    )
+    .pluck()
+    .all(taskId) as string[];
+
+/** Whether the tracker last said that the issue is closed. An import starts as open. */
+export function upstreamState({ conn }: Pick<Db, 'conn'>, taskId: string): 'open' | 'closed' {
+  const code = conn
+    .prepare(
+      `select code from task_events where task_id = ?
+          and code in ('::external:closed', '::external:reopened')
+        order by at desc, rowid desc limit 1`,
+    )
+    .pluck()
+    .get(taskId);
+  return code === '::external:closed' ? 'closed' : 'open';
+}
+
 const Cursor = z.tuple([z.number().int(), z.string()]);
 
 /** Newest first. A move that was taken back leaves the history, as on the board (R4147). */
