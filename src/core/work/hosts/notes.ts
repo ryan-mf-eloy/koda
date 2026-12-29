@@ -15,6 +15,8 @@ export interface Note {
   leftAt: number;
   /** The last event that was stored when it came back. Null while it is away. */
   backAt: number | null;
+  /** The same two numbers of earlier stays: an event of then can still wait for its consumer. */
+  before?: [leftAt: number, backAt: number][];
   rev: number;
   /** Of the definition that has this `rev`. */
   digest: string;

@@ -56,7 +56,8 @@ export function createElsewhere(deps: { seam: HostSeam; notes: Notes; moves: Mov
       const note = notes.get(id);
       if (!note) return install !== undefined;
       // What was stored before it left is this computer's, whenever it is read.
-      return eventSeq > note.leftAt && (note.backAt === null || eventSeq <= note.backAt);
+      const stays = [[note.leftAt, note.backAt ?? Infinity] as const, ...(note.before ?? [])];
+      return stays.some(([leftAt, backAt]) => eventSeq > leftAt && eventSeq <= backAt);
     },
     changed(tx, id, op) {
       if (op === 'delete') moves.remove(tx, id, 'automation-deleted');

@@ -113,3 +113,11 @@ it('L24b §5.19: a call names a tool that this computer decides, and nothing els
   expect(HomeCallSchema.safeParse({ ...call, tool: 'shell' }).success).toBe(false);
   expect(HomeCallSchema.safeParse({ ...call, callId: 'c'.repeat(129) }).success).toBe(false);
 });
+
+it('R4344: without a word of the host nobody can say up to when it fired', () => {
+  const nothing = (value: AutomationIntakeV1 | undefined, fallback: number | null) =>
+    readIntake(value, { now, clockAhead: 0, fallback }).through;
+  expect(nothing(undefined, null)).toBeNull();
+  expect(nothing(undefined, 7)).toBe(7);
+  expect(nothing(intake({ firedThrough: now + DAY }), null)).toBe(now);
+});
