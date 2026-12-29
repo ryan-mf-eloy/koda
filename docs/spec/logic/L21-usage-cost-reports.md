@@ -130,25 +130,34 @@ INTEGER, PRIMARY KEY (provider_id, credential_id, window_key))` — the period a
 for, so a restart neither re-fires nor forgets (§4.2). `period_key` = the window's `resets_at` as
 ms, or `'open'` when unknown.
 
-### 2.5 Tables owned elsewhere
+### 2.5 `usage_projection_state`
+
+One row: `(id INTEGER PK CHECK (id = 1), zone TEXT, target_zone TEXT, cursor TEXT, frozen_before
+TEXT)`. `zone` is the zone of the buckets that are not frozen. `target_zone` and `cursor` are set
+while rows move to another zone (§5.6): `cursor` is the last ledger row moved. `frozen_before` is
+the first bucket that still has all of its raw rows (§5.7), `null` before the first deletion. An
+export and a restore keep the three tables: an old alert row names an old period, so it holds back
+nothing.
+
+### 2.6 Tables owned elsewhere
 
 Budgets: the single `budgets` table is L09's (§2.3 there; R3). Plans: `plan_periods` and the
 bundled plan list are L04's (§2.8 there). L21 defines no budget or plan table.
 
 ## 3. Contract
 
-| Name                   | Kind    | Input                                                                                                     | Output                                                                                                         | Principal      | Errors                 |
-| ---------------------- | ------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | -------------- | ---------------------- |
-| `reports.usage`        | query   | `{ range: ReportRange, agentId?, modelId?, projectId? }`                                                  | `UsageReport`                                                                                                  | remote-allowed | `usage.invalid_filter` |
-| `reports.series`       | query   | `{ range, dimension: 'provider' \| 'model' \| 'agent' \| 'project', id, agentId?, modelId?, projectId? }` | `UsagePoint[]` for one breakdown row (§5.9.2 definitions)                                                      | remote-allowed | `usage.invalid_filter` |
-| `reports.sessions`     | query   | `{ range, agentId?, modelId?, projectId?, status?, query?, cursor?, limit≤100 }`                          | page of `SessionUsageRow`                                                                                      | remote-allowed | —                      |
-| `reports.sessionSteps` | query   | `{ sessionId }`                                                                                           | `{ steps: SessionStep[], overhead: Usage }` (§5.9.8)                                                           | remote-allowed | `usage.not_found`      |
-| `reports.limits`       | query   | —                                                                                                         | `{ providerId, windows: UsageWindow[], history: Record<windowKey, number[]>, rule: { enabled, threshold } }[]` | remote-allowed | —                      |
-| `reports.export`       | query   | `{ range, filters, format: 'csv' }`                                                                       | `{ blobId, rows }` (raw events, one row per ledger row)                                                        | local-only     | —                      |
-| `usage.today`          | query   | —                                                                                                         | `TodayUsage` (§5.9.9)                                                                                          | remote-allowed | —                      |
-| `usage.agentStats`     | query   | `{ agentId }`                                                                                             | ledger fields of `AgentStats` (§5.9.10)                                                                        | remote-allowed | —                      |
-| `usage.costOf`         | query   | exactly one of `{ rootRunId }`, `{ automationRunId }`, `{ taskId }`, `{ sessionId }`                      | `Usage & { truncated: boolean }` (raw; `truncated` when rows older than retention were deleted)                | remote-allowed | `usage.invalid_filter` |
-| `usage.setAlertRule`   | command | `{ providerId, enabled?, threshold? }`                                                                    | rule                                                                                                           | remote-allowed | `usage.invalid_filter` |
+| Name                   | Kind    | Input                                                                                                     | Output                                                                                                                                                          | Principal      | Errors                 |
+| ---------------------- | ------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ---------------------- |
+| `reports.usage`        | query   | `{ range: ReportRange, agentId?, modelId?, projectId? }`                                                  | `UsageReport`                                                                                                                                                   | remote-allowed | `usage.invalid_filter` |
+| `reports.series`       | query   | `{ range, dimension: 'provider' \| 'model' \| 'agent' \| 'project', id, agentId?, modelId?, projectId? }` | `UsagePoint[]` for one breakdown row (§5.9.2 definitions)                                                                                                       | remote-allowed | `usage.invalid_filter` |
+| `reports.sessions`     | query   | `{ range, agentId?, modelId?, projectId?, status?, query?, cursor?, limit≤100 }`                          | page of `SessionUsageRow`                                                                                                                                       | remote-allowed | —                      |
+| `reports.sessionSteps` | query   | `{ sessionId }`                                                                                           | `{ steps: SessionStep[], overhead: Usage }` (§5.9.8)                                                                                                            | remote-allowed | `usage.not_found`      |
+| `reports.limits`       | query   | —                                                                                                         | `{ providerId, windows: UsageWindow[], history: Record<windowKey, number[]>, rule: { enabled, threshold } }[]`                                                  | remote-allowed | —                      |
+| `reports.export`       | command | `{ range, filters, format: 'csv' }`                                                                       | `{ blobId, rows, truncated }` (raw events, one row per ledger row; a command because it stores a file; `truncated` when rows of the range were already deleted) | local-only     | —                      |
+| `usage.today`          | query   | —                                                                                                         | `TodayUsage` (§5.9.9)                                                                                                                                           | remote-allowed | —                      |
+| `usage.agentStats`     | query   | `{ agentId }`                                                                                             | ledger fields of `AgentStats` (§5.9.10)                                                                                                                         | remote-allowed | —                      |
+| `usage.costOf`         | query   | exactly one of `{ rootRunId }`, `{ automationRunId }`, `{ taskId }`, `{ sessionId }`                      | `Usage & { truncated: boolean }` (raw; `truncated` when rows older than retention were deleted)                                                                 | remote-allowed | `usage.invalid_filter` |
+| `usage.setAlertRule`   | command | `{ providerId, enabled?, threshold? }`                                                                    | rule                                                                                                                                                            | remote-allowed | `usage.invalid_filter` |
 
 `Usage` is the shared aggregate shape: `{ tokens, inputTokens, outputTokens, cachedTokens, requests,
 cliTurns, billedUsd: number | null, equivalentUsd: number | null, unpricedRequests,
@@ -380,11 +389,16 @@ Components are never added.
 - The workspace time zone is the setting `timezone` (L26; `auto` = the OS zone). `local_bucket`
   and `local_weekday` are computed at insert with it. Agent-day and workspace-month budgets
   use the same zone resolver and injected clock as the ledger and the Today view.
-- Changing the zone rewrites the two derived columns and rebuilds `usage_hourly` in a background job
-  (batches of 10,000 rows) for buckets at or after the raw retention cut-off only; frozen rows
-  (§5.7) keep the zone they were written in. Reports show `MascotLoader` until it finishes.
+- The Core compares the resolved zone with the stored one at start and when the setting or the zone
+  of the machine changes (R4402). On a difference, a background job moves the raw rows in batches. In
+  one transaction for each batch it writes the two derived columns, takes the contribution of each
+  row out of its old bucket and adds it to the new one. The projection equals the raw rows after
+  every batch, so reports and budgets stay right while it runs. New rows use the target zone. The
+  job resumes from `cursor` after a restart (R4401). Frozen rows (§5.7) keep their zone, and a row
+  that would move into a frozen bucket stays where it is.
 - A DST fall-back hour maps both clock hours to one bucket; spring-forward has no bucket for the
-  missing hour. Both are accepted and tested.
+  missing hour. Both are accepted and tested. The hourly series has one point for each distinct
+  bucket, so 24 hours that repeat one give 23 points (R4406).
 - Ranges (now = clock time, `B(t)` = local bucket of t):
   - `24h`: buckets `B(now − 23 h) … B(now)` (24 hourly points).
   - `7d`, `30d`, `90d`: local days `today − (N−1) … today` (N daily points; today partial).
@@ -392,7 +406,9 @@ Components are never added.
 
 ### 5.7 Retention
 
-Raw `usage_events` older than 400 days (range 90–3650, setting `usage.retentionDays`, L26) are
+Rows are deleted by whole buckets, and `frozen_before` keeps the bound (R4403). That stored bound, not
+the setting, decides which buckets are frozen and when an answer is `truncated`: a user can raise the
+setting after a deletion. Raw `usage_events` older than 400 days (range 90–3650, setting `usage.retentionDays`, L26) are
 deleted after their `usage_hourly` rows are confirmed present; `usage_hourly` is kept forever
 (~100 bytes per row). `usage_hourly` rows whose bucket is older than the raw retention cut-off are
 **frozen**: the nightly drift check (invariant 6), the from-scratch rebuild and the time-zone
@@ -631,6 +647,8 @@ WHERE source = 'subscription'` over the range (raw).
 
 - Evaluated on every `usage_window.updated` (L04) for each credential of the rule's connection, by
   §4.2. Thresholds: 0.5, 0.7, 0.8 or 0.9; default 0.8, enabled.
+- Reset times up to 60 seconds apart name the same period, here and in the window history (R4407): a
+  runtime may compute the reset from a relative delay, and each report would start a new period.
 - Fires at most once per (connection, credential, window, period); the period is the window's
   `resets_at`, or, when that is unknown, the span until `used` falls below the threshold or the
   window resets.
@@ -705,7 +723,7 @@ of L24b §5.16's rule that every id in mirrored data belongs to that host's mirr
 | Report query > 5 s                                          | cancelled; `usage.report_timeout` (retryable); UI shows the error state with Retry                                                    |
 | Projection drift detected (invariant 6 run nightly at idle) | rebuild `usage_hourly` for buckets at or after the raw retention cut-off (frozen rows untouched, §5.7); log once                      |
 | Time-zone rebuild interrupted                               | resumes from the last committed batch at boot                                                                                         |
-| Alert state lost (DB restored from backup)                  | a window above its threshold fires once more for the current period                                                                   |
+| Older alert state (database restored from a backup)         | a window above its threshold fires once more for the current period                                                                   |
 
 Errors (catalogue entries, R17): `usage.invalid_filter`, `usage.not_found`, `usage.report_timeout`,
 `usage.mirror_invalid`.
@@ -713,7 +731,9 @@ Errors (catalogue entries, R17): `usage.invalid_filter`, `usage.not_found`, `usa
 ## 7. Security
 
 - The ledger holds no prompt or output text, only counts, ids and labels; Export contains the same.
-- `reports.export` is `local-only` (bulk data leaves the machine as a file chosen in an OS dialog).
+- `reports.export` is `local-only` (bulk data leaves the machine as a file chosen in an OS dialog). A
+  text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets an apostrophe in
+  front, because a spreadsheet would run it as a formula (R4408). The columns have fixed English names.
 - Budget limits are changed only through L09's `local-only` `guardrails.setBudget`: a paired device
   cannot raise a spending limit.
 - Mirrored rows are untrusted input from a host (edge#25): validated, restricted to that host's

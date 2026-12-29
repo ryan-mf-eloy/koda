@@ -207,12 +207,12 @@ as unknown, except in `background`, where > 45 s is stale).
 
 ### 4.2 Aggregate sync state
 
-| Condition (evaluated in order on every `sync_job.changed` and network change)                        | `sync`                                                                         |
-| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| no rows in `sync_jobs`                                                                               | `none`                                                                         |
-| main reports the OS offline (L01 network event), or every job's last attempt has `network_error = 1` | `offline`                                                                      |
-| any job `running`                                                                                    | `syncing`                                                                      |
-| otherwise                                                                                            | `synced` (with `syncDetail.failing` = jobs in `failing` without network error) |
+| Condition (evaluated in order on every `sync_job.changed` and network change)                                                                                                  | `sync`                                                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| no rows in `sync_jobs`                                                                                                                                                         | `none`                                                                         |
+| main reports the OS offline (`network.changed`, or `os.appMetrics` before the first event; unknown is not offline, R4415), or every job's last attempt has `network_error = 1` | `offline`                                                                      |
+| any job `running`                                                                                                                                                              | `syncing`                                                                      |
+| otherwise                                                                                                                                                                      | `synced` (with `syncDetail.failing` = jobs in `failing` without network error) |
 
 ## 5. Rules and limits
 
@@ -291,11 +291,11 @@ runtimes, MCP stdio servers, PTY shells and their children, git, Playwright brow
 
 **Enumerating descendants** (one pass per tick, async, off the hot path):
 
-| OS      | Method                                                                                | Per process                                                 |
-| ------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Linux   | read `/proc/[0-9]*/stat` (ppid, utime+stime) and `/proc/<pid>/statm` (resident pages) | RSS = resident × page size; CPU time from ticks / `CLK_TCK` |
-| macOS   | one `ps -A -o pid=,ppid=,rss=,time=` (2 s timeout)                                    | RSS (KB); cumulative CPU time                               |
-| Windows | `@vscode/windows-process-tree` `getProcessTree` + `getProcessCpuUsage` + memory flag  | working set; CPU %                                          |
+| OS      | Method                                                                                                   | Per process                                                 |
+| ------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Linux   | read `/proc/[0-9]*/stat` (ppid, utime+stime) and `/proc/<pid>/statm` (resident pages)                    | RSS = resident × page size; CPU time from ticks / `CLK_TCK` |
+| macOS   | one `ps -A -o pid=,ppid=,rss=,time=` (2 s timeout)                                                       | RSS (KB); cumulative CPU time                               |
+| Windows | one PowerShell process that stays open while the sampler runs; one `Win32_Process` pass per tick (R4412) | working set; kernel and user time                           |
 
 On macOS this spawns one `ps` per tick: every 15 s while the bar is visible, every 2 s only while
 the Memory popover is open (work#42).
@@ -389,8 +389,9 @@ synchronisation with outside sources** that Koda performs:
 | `host-autonomy`      | `host-autonomy:<hst_id>`      | L24b  | sync back of runs an autonomous host fired (L24b §5.33.9, L18 §5.13.4) |
 | `catalogue`          | `catalogue:models.dev`        | L04   | model catalogue refresh (L04 §5.3)                                     |
 
-"Sync now" (`status.syncNow`) marks every job (or the given kinds) due now; each owner still enforces
-its own minimum interval (no job runs more than once per 30 s from "Sync now"). The popover lists job
+"Sync now" (`status.syncNow`) starts every job, or the jobs of the given kinds, through the `SyncOwner`
+port of each owner (R4413). A job that started less than 30 s ago does not start again. A due time
+alone would start nothing, because each owner has its own timer. The popover lists job
 kinds with state and last success, and "{n} failing" when `failing > 0`.
 
 ### 5.7 Streaming and coalescing
@@ -466,8 +467,9 @@ Errors (catalogue entries, R17): `status.too_many_subscribers` (retryable), `sta
   see `guardrails.killSwitch` and engage it through L09 (devices cannot release it, L09 §4.2).
 - `status.openPort` only opens loopback URLs for ports currently listed, from main, via
   `shell.openExternal`; the renderer never builds the URL.
-- Process enumeration reads only pid, ppid, cpu time and memory; no argv or environment is read or
-  sent. Port labels come from L20 (process names), not from command lines.
+- Process enumeration reads only pid, ppid, cpu time, memory and the name of the executable; no argv
+  or environment is read or sent. `status.processes` names a process by what Koda started it for, else
+  by its executable (R4411). Port labels come from L20 (process names), not from command lines.
 
 ## 8. Performance
 

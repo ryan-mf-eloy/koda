@@ -32,7 +32,7 @@ open.
 | R4401 | Time zone change           | Do not rebuild the projection beside the ledger. In batches, move the contribution of each raw row from its old bucket to its new one in the same transaction as its two derived columns. Reports and budgets stay equal to the raw rows after every batch. Persist the target zone and the cursor, and resume at start.         |
 | R4402 | Automatic zone             | Compare the resolved zone with the stored one at start and when the setting or the machine zone changes. A machine that moved while Koda was closed also needs the change.                                                                                                                                                       |
 | R4403 | Retention boundary         | Delete raw rows by whole buckets and store the first bucket that is still complete. That stored bound decides which rows are frozen and when an answer is `truncated`. The setting alone cannot, because a user can raise it after a deletion. A row that would move into a frozen bucket during a zone change stays put.        |
-| R4404 | Truncated export           | `reports.export` returns `truncated` like `usage.costOf`. The text of L21 §5.7 already asks for it.                                                                                                                                                                                                                              |
+| R4404 | Truncated export           | `reports.export` returns `truncated` like `usage.costOf`, as L21 §5.7 asks. It is a command, because it stores a file.                                                                                                                                                                                                           |
 | R4405 | Projection window          | Use the local dates of this month among today and the six days before. Divide by the days that have elapsed in that window, at least 1. Today counts as the elapsed fraction.                                                                                                                                                    |
 | R4406 | Hourly series              | Return one point for each distinct bucket. A day that repeats an hour gives 23 points, and the point of that bucket covers both hours.                                                                                                                                                                                           |
 | R4407 | Alert period               | Treat reset times up to 60 seconds apart as the same period, in the alert state and in the window history. A runtime can compute the reset from a relative delay, and each report would otherwise start a period and alert again.                                                                                                |
@@ -69,8 +69,8 @@ Errors: `usage.invalid_filter`, `usage.not_found`, `usage.report_timeout` and
 
 One migration, `usage_reports`: `usage_alert_rules`, `usage_alert_state` and the single row table
 `usage_projection_state (zone, target_zone, cursor, frozen_before)`. The first start fills `zone`
-from the resolved zone. The restore inventory of L02 lists the three. A restore keeps the rules and
-the bound and clears the alert state.
+from the resolved zone. An export and a restore keep the three: an old alert row names an old period,
+so it holds back nothing.
 
 ### 3.3 Ports
 
