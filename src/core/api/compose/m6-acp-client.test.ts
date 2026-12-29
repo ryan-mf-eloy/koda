@@ -170,59 +170,69 @@ async function approve(chat: Awaited<ReturnType<typeof connect>>, beforeAnswer?:
   return { runId, stepId: approval.stepId };
 }
 
-it(
-  'L05 AC 17, L05 AC 27, L09 §5.10: a foreign session and a changed launch cannot borrow another agent’s approval',
-  { timeout: 30_000 },
-  async () => {
-    const app = await acpDesktop();
-    const { client } = app;
-    const amber = await register(app, 'Amber');
-    const indigo = await register(app, 'Indigo', { alreadyEnabled: true });
-    await expect(
-      client.runtimes.trustAcpAgent({ ...amber.review, reviewHash: indigo.review.reviewHash }),
-    ).rejects.toMatchObject({ code: 'runtime.ack_stale' });
-    const left = await connect(app, amber.child, amber.kind, amber.connectionId);
-    const right = await connect(app, indigo.child, indigo.kind, indigo.connectionId);
-    const mixed = { sessionId: left.target.sessionId, agentId: right.target.agentId };
-    await expect(client.runtimes.capabilities(mixed)).rejects.toMatchObject({
-      code: 'runtime.blocked_by_policy',
-    });
-    await expect(client.guardrails.enforcement(mixed)).rejects.toMatchObject({
-      code: 'runtime.blocked_by_policy',
-    });
-    const leftPid = await twoTurns(left);
-    const rightPid = await twoTurns(right);
-    const foreign = (await left.send('foreign')).value.runId;
-    await app.waitForRun(foreign);
-    expect(amber.child.lines().at(-1)).toBe('permission cancelled');
-    expect((await client.approvals.list({ state: 'pending' })).items).toEqual([]);
+async function pair() {
+  const app = await acpDesktop();
+  const amber = await register(app, 'Amber');
+  const indigo = await register(app, 'Indigo', { alreadyEnabled: true });
+  await expect(
+    app.client.runtimes.trustAcpAgent({
+      ...amber.review,
+      reviewHash: indigo.review.reviewHash,
+    }),
+  ).rejects.toMatchObject({ code: 'runtime.ack_stale' });
+  const left = await connect(app, amber.child, amber.kind, amber.connectionId);
+  const right = await connect(app, indigo.child, indigo.kind, indigo.connectionId);
+  const status = (stepId: string | null) =>
+    app.db.prepare('select status from tool_calls where step_id=?').pluck().get(stepId);
+  return { app, amber, indigo, left, right, status };
+}
 
-    const status = (stepId: string | null) =>
-      app.db.prepare('select status from tool_calls where step_id=?').pluck().get(stepId);
-    const approved = await approve(right);
-    await app.waitForRun(approved.runId);
-    expect(indigo.child.lines().at(-1)).toBe('permission once');
-    expect(status(approved.stepId)).toBe('done');
-    const before = indigo.child.lines();
-    const stale = await approve(left, () => changeLaunch(app, amber.review.id, indigo.child.args));
-    await expect.poll(() => amber.child.lines().at(-1), POLL).toBe('permission deny');
-    await app.waitForRun(stale.runId, 'failed');
-    expect(status(stale.stepId)).toBe('denied');
-    await retired(left, leftPid);
-    expect(app.db.prepare('select error_code from runs where id=?').pluck().get(stale.runId)).toBe(
-      'guardrail.scope_race',
-    );
-    await refused(left, 'runtime.blocked_by_policy');
-    expect(indigo.child.lines()).toEqual(before);
-    await closeSession(right, rightPid);
+it('L05 AC 17, L05 AC 27, L09 §5.10: a foreign session cannot borrow another agent’s approval', async () => {
+  const { app, amber, indigo, left, right, status } = await pair();
+  const { client } = app;
+  const mixed = { sessionId: left.target.sessionId, agentId: right.target.agentId };
+  await expect(client.runtimes.capabilities(mixed)).rejects.toMatchObject({
+    code: 'runtime.blocked_by_policy',
+  });
+  await expect(client.guardrails.enforcement(mixed)).rejects.toMatchObject({
+    code: 'runtime.blocked_by_policy',
+  });
+  await twoTurns(left);
+  const rightPid = await twoTurns(right);
+  const foreign = (await left.send('foreign')).value.runId;
+  await app.waitForRun(foreign);
+  expect(amber.child.lines().at(-1)).toBe('permission cancelled');
+  expect((await client.approvals.list({ state: 'pending' })).items).toEqual([]);
+  const approved = await approve(right);
+  await app.waitForRun(approved.runId);
+  expect(indigo.child.lines().at(-1)).toBe('permission once');
+  expect(status(approved.stepId)).toBe('done');
+  await closeSession(right, rightPid);
+});
 
-    // The changed revision also revokes the live file scan. Only recovery can reconcile it.
-    const pending = () =>
-      app.db.prepare('select run_id from sandbox_commands where scan_complete=0').pluck().all();
-    expect(pending()).toEqual([stale.runId]);
-    await app.restart(false, { locked: true });
-    await app.unlock();
-    await expect.poll(pending, POLL).toEqual([]);
-    expect(indigo.child.lines()).toEqual(before);
-  },
-);
+it('L05 AC 17, L05 AC 27, L09 §5.10: a changed launch revokes its pending approval and leaves the other agent running', async () => {
+  const { app, amber, indigo, left, right, status } = await pair();
+  const leftPid = await twoTurns(left);
+  const rightPid = await twoTurns(right);
+  const before = indigo.child.lines();
+  const stale = await approve(left, () => changeLaunch(app, amber.review.id, indigo.child.args));
+  await expect.poll(() => amber.child.lines().at(-1), POLL).toBe('permission deny');
+  await app.waitForRun(stale.runId, 'failed');
+  expect(status(stale.stepId)).toBe('denied');
+  await retired(left, leftPid);
+  expect(app.db.prepare('select error_code from runs where id=?').pluck().get(stale.runId)).toBe(
+    'guardrail.scope_race',
+  );
+  await refused(left, 'runtime.blocked_by_policy');
+  expect(indigo.child.lines()).toEqual(before);
+  await closeSession(right, rightPid);
+
+  // The changed revision also revokes the live file scan. Only recovery can reconcile it.
+  const pending = () =>
+    app.db.prepare('select run_id from sandbox_commands where scan_complete=0').pluck().all();
+  expect(pending()).toEqual([stale.runId]);
+  await app.restart(false, { locked: true });
+  await app.unlock();
+  await expect.poll(pending, POLL).toEqual([]);
+  expect(indigo.child.lines()).toEqual(before);
+});
