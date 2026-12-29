@@ -2,7 +2,7 @@ import type { ContextService } from '@koda/contracts/rpc/context-service';
 import { KodaError } from '../kernel';
 import { ensureFamily, family } from './cli-root';
 import { checkouts } from './cli-store';
-import { canMaterialize, synced, type Verified } from './cli-ready';
+import { canMaterialize, synced, untouched, type Verified } from './cli-ready';
 import { syncRoot, warn, type Demand } from './checkout';
 import { resolveEdit, type Reader } from './external';
 import type { Library } from './library';
@@ -104,6 +104,7 @@ export function createMaterializer(lib: Library) {
           return false;
         }
       },
+      untouched: () => !released && all.has(live) && untouched(live.ready),
       async beforeTurn() {
         if (released) throw new KodaError('guardrail.denied');
         if (identity(ctx, agentId, sessionId).root !== root)

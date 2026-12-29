@@ -42,6 +42,8 @@ export interface SkillCli {
 }
 export interface SkillLease {
   synced(): boolean;
+  /** The verified files still have the same metadata. Reads no session, policy or database state. */
+  untouched(): boolean;
   root: string;
   beforeTurn(): Promise<void>;
   release(): Promise<void>;

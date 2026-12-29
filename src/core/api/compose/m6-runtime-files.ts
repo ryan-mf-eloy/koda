@@ -42,24 +42,36 @@ export function buildRuntimeFiles(k: Kernel, d: RuntimeFilesDeps, skills: () => 
     let paths: (() => readonly string[]) | undefined;
     let finish: (() => Promise<void>) | undefined;
     let released: Promise<void> | undefined;
+    let deciding = 0;
+    let known: boolean | undefined;
+    /** Nothing else runs inside one synchronous decision, so its checks share one read (R4050). */
+    function together(decide: () => boolean) {
+      deciding++;
+      try {
+        return decide();
+      } finally {
+        if (--deciding === 0) known = undefined;
+      }
+    }
     const reader: Reader = {
       input,
       warned: false,
       live: () => skill !== undefined,
-      synced: () => valid() && !reader.warned && !!skill?.synced(),
-      valid: () => scope.valid(current),
+      synced: () => together(() => valid() && !reader.warned && !!skill?.synced()),
+      valid: () => (deciding ? (known ??= scope.valid(current)) : scope.valid(current)),
       release,
     };
     const authorized = () => !closing && !released && reader.valid();
-    function valid() {
-      if (!authorized()) return false;
-      try {
-        paths?.();
-        return true;
-      } catch {
-        return false;
-      }
-    }
+    const valid = () =>
+      together(() => {
+        if (!authorized()) return false;
+        try {
+          paths?.();
+          return true;
+        } catch {
+          return false;
+        }
+      });
     const check = (signal: AbortSignal) => {
       if (signal.aborted) throw new KodaError('rpc.cancelled');
       if (!authorized()) refused();

@@ -2421,6 +2421,12 @@ separately in the M3 exit gate.
 | R4048 | Closed input  | Absorb asynchronous pipe errors in the spawner, since a child can close its input during a write. Stop a piped local process that closed its input and stays alive, so its turn ends instead of waiting for a reply. | L05 §5.6, L08 §5.7 |
 | R4049 | Retry targets | Send only `run:<id>` to workflow endpoints. Treat a bare number as a job. A failed-only retry reads the job or check first and skips one that recovered. GitLab refuses GitHub prefixes.                             | L20 §5.9           |
 
+### M6 idle cost of a live CLI session
+
+| #     | Topic            | Decision                                                                                                                                                                                                                                                       | Documents        |
+| ----- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| R4050 | Idle skill check | Compare verified file metadata in the two-second check without reading the session, policy or database. Resolve the authority only before a refresh, and once per synchronous dispatch decision. Refines R4002, which repeated three full reads on every tick. | L12 §5.6, L27 §5 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

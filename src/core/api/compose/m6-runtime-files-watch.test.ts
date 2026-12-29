@@ -4,6 +4,29 @@ import { expect, it, vi } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { fileDesktop, skillForm } from './m6-runtime-files-fixture';
 
+it('L12 §5.6 / R4050: an idle session checks its skill files without repeating the authority reads', async () => {
+  const f = await fileDesktop(() => startFakeProviderServer([...defaultRoutes]));
+  await f.t.client.skills.create({ form: { ...skillForm, scope: 'agent', agentId: f.agentId } });
+  const a = await f.turn();
+  const lease = a.start();
+  await lease.beforeTurn(a.runId, new AbortController().signal);
+  const authority = vi.spyOn(a.opts, 'valid');
+  expect(lease.valid()).toBe(true);
+  expect(authority).toHaveBeenCalledTimes(1);
+  await lease.afterTurn(a.runId);
+  authority.mockClear();
+  const prepare = vi.spyOn(f.t.db, 'prepare');
+  f.t.clock.advance(2_000 * 50);
+  expect(authority).not.toHaveBeenCalled();
+  expect(prepare.mock.calls.length).toBeLessThan(50);
+  const path = join(a.cwd, '.agents', 'skills', 'koda-map-points', 'SKILL.md');
+  writeFileSync(path, 'Edited while the native watcher missed it.');
+  f.t.clock.advance(2_000);
+  expect(authority).toHaveBeenCalled();
+  await expect.poll(() => f.taint.state(a.sessionId)).toBe('tainted');
+  await lease.release();
+});
+
 it.each(['silent', 'unavailable', 'busy'] as const)(
   'L09 AC 52 / L12 AC 16: preserve an idle skill edit when the watcher is %s',
   async (mode) => {
@@ -26,7 +49,7 @@ it.each(['silent', 'unavailable', 'busy'] as const)(
     expect(watch).toHaveBeenCalled();
     const skill = await materialize.mock.results[0]?.value;
     if (!skill) throw new Error('Missing skill lease');
-    const probe = vi.spyOn(skill, 'synced');
+    const probe = vi.spyOn(skill, 'untouched');
     const refresh = vi.spyOn(skill, 'beforeTurn');
     f.t.clock.advance(2_000);
     expect(probe).toHaveReturnedWith(true);

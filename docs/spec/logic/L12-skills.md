@@ -429,6 +429,9 @@ output folder), so materialisations belong to the root, not to a session (work#1
 - Watch each live runtime family and verify the stored tree when a change
   settles, at the end of a turn and before the next turn (R3181). While
   the lease is active, check its verified file metadata every two seconds.
+  This idle check reads files only. Resolve the session's authority when a
+  mismatch or event calls for a refresh, not on every tick. Checks made in
+  one synchronous dispatch decision share a single authority read (R4050).
   A mismatch or pending event triggers a tree check, including when native
   events go missing or never settle. Coalesce events while a check runs and
   cancel both timers on release. Keep the turn checks independent of watcher

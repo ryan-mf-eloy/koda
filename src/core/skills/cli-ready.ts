@@ -14,6 +14,8 @@ import type { Row } from './records';
 export interface Verified {
   proof: string;
   stamp: string;
+  dir: string;
+  paths: string[];
 }
 
 // Only metadata crosses the synchronous dispatch boundary. The asynchronous refresh
@@ -49,11 +51,12 @@ export function manifestStamp(dir: string, paths: string[]) {
   return hash(JSON.stringify(entries));
 }
 
+const materialized = (row: Row) => [
+  'SKILL.md',
+  ...(row.trusted ? row.files.map((file) => file.path) : []),
+];
 export function stamp(dir: string, row: Row) {
-  return manifestStamp(dir, [
-    'SKILL.md',
-    ...(row.trusted ? row.files.map((file) => file.path) : []),
-  ]);
+  return manifestStamp(dir, materialized(row));
 }
 
 function installed(dir: string, state: string) {
@@ -64,7 +67,20 @@ function installed(dir: string, state: string) {
 
 export function verified(item: Checkout, row: Row, prior?: string): Verified | undefined {
   if (!prior || !item.proof || stamp(item.dir, row) !== prior) return;
-  return { proof: item.proof, stamp: installed(item.dir, prior) };
+  const { dir, proof } = item;
+  return { proof, stamp: installed(dir, prior), dir, paths: materialized(row) };
+}
+
+/** File metadata alone. An idle check that finds nothing changed has no effect to authorize. */
+export function untouched(ready?: ReadonlyMap<string, Verified>) {
+  if (!ready) return false;
+  try {
+    return [...ready.values()].every(
+      ({ dir, paths, stamp }) => installed(dir, manifestStamp(dir, paths)) === stamp,
+    );
+  } catch {
+    return false;
+  }
 }
 
 function writable(path: string) {

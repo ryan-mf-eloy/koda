@@ -127,7 +127,8 @@ export function watchSkills(
     cancelProbe?.();
     const received = dirty;
     dirty = false;
-    if (!reader.valid() || (!received && lease.synced())) {
+    // This runs every two seconds in each live session. Read the authority only for a refresh (R4050).
+    if ((!received && lease.untouched()) || !reader.valid()) {
       arm();
       return;
     }
