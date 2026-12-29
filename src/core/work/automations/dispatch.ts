@@ -2,6 +2,7 @@ import type { Principal } from '@koda/contracts/principal';
 import type { WriteTx } from '../../db';
 import { asKodaError, KodaError } from '../../kernel';
 import type { AutomationsCtx } from './context';
+import { unconfirmed } from './enable';
 import { endRun, settle, type Outcome } from './finish';
 import { identityOf, readPayload, type Payload } from './identity';
 import { createPrechecks } from './precheck-step';
@@ -23,6 +24,8 @@ import {
  */
 
 const RETRY = 30_000;
+/** Somebody asks for these by name, also while the automation is off. */
+const BY_HAND: ReadonlySet<RunRow['cause']> = new Set(['manual', 'test']);
 const NEXT = `select * from automation_runs where automation_id = ? and status = ?
   order by cause = 'catch-up' desc, scheduled_at, created_at, rowid limit 1`;
 
@@ -47,12 +50,15 @@ export function createDispatcher(ctx: AutomationsCtx, follow: (runId: string) =>
   const prechecks = createPrechecks(ctx, (run) => current(run) !== null);
 
   /** What changed since the trigger was accepted. */
-  function obstacle(automation: AutomationRow): Outcome | null {
+  function obstacle(automation: AutomationRow, cause: RunRow['cause']): Outcome | null {
     if (ctx.killSwitch.isEngaged()) return { status: 'skipped', reason: 'kill-switch' };
     const agent = automation.agent_id === null ? undefined : ctx.agents.get(automation.agent_id);
     if (!agent) return { status: 'failed', code: 'automation.agent_missing' };
     if (agent.state === 'archived') return { status: 'failed', code: 'agent.archived' };
     if (agent.state === 'paused') return { status: 'skipped', reason: 'agent-paused' };
+    // Turned off, or written by somebody else and not reviewed since (R4640).
+    const unseen = automation.paused_reason === 'import' || unconfirmed(automation);
+    if (unseen || (automation.enabled === 0 && !BY_HAND.has(cause))) return { status: 'cancelled' };
     return null;
   }
 
@@ -103,7 +109,7 @@ export function createDispatcher(ctx: AutomationsCtx, follow: (runId: string) =>
       const automation = readAutomation(tx.conn, run.automation_id);
       const row = readRunRow(tx.conn, run.id);
       if (!automation || !row || row.ended_at !== null || row.status === 'running') return true;
-      const blocked = obstacle(automation);
+      const blocked = obstacle(automation, row.cause);
       if (blocked || automation.agent_id === null) {
         endRun(ctx, tx, run.id, blocked ?? { status: 'cancelled' });
         return true;
@@ -154,7 +160,7 @@ export function createDispatcher(ctx: AutomationsCtx, follow: (runId: string) =>
     const automation = readAutomation(db.conn, automationId);
     if (!run || !automation) return false;
     try {
-      const blocked = obstacle(automation);
+      const blocked = obstacle(automation, run.cause);
       if (blocked) {
         settle(ctx, run.id, blocked, {});
         return true;

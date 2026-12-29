@@ -191,6 +191,20 @@ it('L18 AC 7: overlap skips by default, and a queue holds three', async () => {
   expect(shape(queue)).toEqual(['success', 'running', 'queued', 'queued', 'overlap']);
 });
 
+it('what waits behind a run ends when a person turns the automation off', async () => {
+  const h = harness();
+  const agent = h.addAgent();
+  const id = await h.schedule(agent, '*/10 * * * *', { on: { overlap: 'queue' } });
+  h.clock.advance(10 * MINUTE);
+  await h.flush();
+  h.db.write(({ conn }) => conn.prepare("update runs set status = 'waiting_approval'").run());
+  h.clock.advance(10 * MINUTE);
+  await h.flush();
+  h.service.setEnabled({ id, enabled: false } as never, OWNER);
+  await h.end({}, h.runs(id)[0]?.run_id ?? '');
+  expect(h.runs(id).map((run) => run.status)).toEqual(['success', 'cancelled']);
+});
+
 it('L18 AC 8: the 21st run of an hour is refused in one row that the next refusals share', async () => {
   const h = harness();
   const id = await h.schedule(h.addAgent(), '0 0 1 1 *', { maxRunsPerHour: 20 });
