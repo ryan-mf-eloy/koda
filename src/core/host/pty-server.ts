@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { PtyCommand, portData, type PtyReply, type PtyPort } from '../api/pty';
 import type { Clock } from '../kernel';
 import { intake } from './pty-intake';
+import { endSession, holdTerminal } from './terminal-session';
 
 // The packages have CommonJS entry points and the native addon remains outside the archive.
 const load = createRequire(import.meta.url);
@@ -15,6 +16,15 @@ const { SerializeAddon } = load('@xterm/addon-serialize') as {
   };
 };
 const { spawn } = load('node-pty') as typeof native;
+
+function running(pid: number) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
 
 function run(
   clock: Clock,
@@ -33,21 +43,28 @@ function run(
     name: 'xterm-256color',
     useConpty: true,
   });
+  const release = holdTerminal(pty);
   let seq = 0,
     disposed = false,
     ended = false;
-  const input = intake(clock, pty, (data, parsed) => {
-    seq++;
-    screen.write(data, () => {
-      if (!disposed) send({ op: 'output', id, data });
-      parsed();
-    });
-  });
+  const input = intake(
+    clock,
+    pty,
+    (data, parsed) => {
+      seq++;
+      screen.write(data, () => {
+        if (!disposed) send({ op: 'output', id, data });
+        parsed();
+      });
+    },
+    () => running(pty.pid),
+  );
   pty.onData((data) => {
     if (!disposed) input.push(data);
   });
   pty.onExit(({ exitCode, signal }) => {
     ended = true;
+    release();
     if (disposed) return;
     input.flush();
     screen.write('', () => {
@@ -71,13 +88,7 @@ function run(
   }
   function kill() {
     if (ended) return;
-    if (process.platform !== 'win32') {
-      try {
-        process.kill(-pty.pid, 'SIGKILL');
-      } catch {
-        /* The leader may have exited. */
-      }
-    }
+    endSession(pty.pid);
     pty.kill();
   }
   function snapshot(ticket: number, lines = scrollback) {
@@ -125,6 +136,7 @@ function run(
       input.dispose();
       screen.dispose();
       kill();
+      release();
     },
   };
 }

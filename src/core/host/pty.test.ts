@@ -77,10 +77,15 @@ import { FakeClock } from '../kernel';
 it('L20 §8: coalesce a burst within its first frame and leave no idle timer', () => {
   const clock = new FakeClock(0);
   const frames: string[] = [];
-  const source = intake(clock, { pause: vi.fn(), resume: vi.fn() }, (data, parsed) => {
-    frames.push(data);
-    parsed();
-  });
+  const source = intake(
+    clock,
+    { pause: vi.fn(), resume: vi.fn() },
+    (data, parsed) => {
+      frames.push(data);
+      parsed();
+    },
+    () => true,
+  );
   expect(clock.pendingTimers()).toBe(0);
   source.push('a');
   clock.advance(15);
@@ -107,10 +112,15 @@ it('L20 AC 17, L27 AC 11: pauses at the producer and on unacknowledged output, s
   const clock = new FakeClock(0);
   const pty = { pause: vi.fn(), resume: vi.fn() };
   const frames: string[] = [];
-  const source = intake(clock, pty, (data, parsed) => {
-    frames.push(data);
-    parsed();
-  });
+  const source = intake(
+    clock,
+    pty,
+    (data, parsed) => {
+      frames.push(data);
+      parsed();
+    },
+    () => true,
+  );
   const block = 'a'.repeat(65535) + '界';
   source.push(block);
   clock.advance(16);

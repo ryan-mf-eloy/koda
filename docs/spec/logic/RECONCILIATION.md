@@ -2429,6 +2429,8 @@ separately in the M3 exit gate.
 | R4051 | Git LFS content                | Rewind, discard, stash, branch switch and new worktrees return the LFS content stored in the repository. An absent object keeps its pointer without a download. Leave pointers when the repository sets its own LFS transfer. Refines R2403.                   | L03 §5.5, L20 §§5.6, 5.22 |
 | R4052 | Inherited Git profile          | A default profile of another provider applies to neither forge reads nor Git commands of a project. The project then has no profile: the repository's own identity signs commits and the screens show it. Refines R3980, which covered reads only.             | L20 §§5.6, 5.7            |
 | R4053 | Account-dependent project list | Refresh `code.listRepos` when integrations change, since each worktree's pull and checks depend on the selected account.                                                                                                                                       | L20 §3.6                  |
+| R4080 | Last output of a terminal      | Lift a pause when the process ends and hold the terminal open until its output is read. The last lines were lost silently, with exit code 0.                                                                                                                   | L20 §5.13                 |
+| R4081 | Background jobs of a terminal  | Kill, Close and quit end every process of the terminal's session. Before, a job started with `&` kept its port and its folder in the worktree.                                                                                                                 | L20 §4.3, §5.13           |
 
 ## How to apply
 

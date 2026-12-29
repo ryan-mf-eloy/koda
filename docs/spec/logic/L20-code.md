@@ -517,7 +517,7 @@ branch exists on the forge (R3281).
 | ------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | `starting`    | PTY spawned                                                                                  | `running`                                                                      |
 | `starting`    | spawn fails                                                                                  | `exited` (`terminal.spawn_failed`)                                             |
-| `running`     | process exit / `killTerminal`                                                                | `exited`                                                                       |
+| `running`     | process exit / `killTerminal` (ends the whole session, §5.13)                                | `exited`                                                                       |
 | `running`     | host link lost (`host.disconnected`), terminal has `tmux_session`                            | `lost` (input refused with `terminal.lost`)                                    |
 | `running`     | host link lost, no tmux                                                                      | `exited` (`exit_code = null`, scrollback saved)                                |
 | `lost`        | `host.connected`                                                                             | `reattaching`                                                                  |
@@ -1309,6 +1309,20 @@ visibility and close handlers when the window closes or that host exits
 waits for its parser to drain before reporting exit and keeps the screen
 until the final read. Terminal PTYs never provide a path around a tool's
 sandbox.
+
+A pause must not outlive the process: node-pty closes the terminal 200 ms
+after the exit and drops what it has not read. While paused, check the
+process every 40 ms and lift the pause once it is gone. On macOS and Linux
+the host also keeps the child's side of the terminal open until then. Without
+it, the end of the stream overtook the last output in about one of nine short
+commands (R4080).
+
+Ending a terminal ends its whole session. An interactive shell puts each
+background job in a process group of its own, so a signal to the shell's
+group leaves `npm run dev &` running with its port. List the session on
+Linux and the holders of the terminal on macOS, and end the shell last. A
+program that moved to a session of its own, such as a tmux server, is no
+longer part of the terminal (R4081).
 
 ConPTY may reject a resize after the process exits while its output pipe
 is still draining. Ignore that late resize and wait for the final output
