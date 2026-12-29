@@ -93,6 +93,13 @@ function answer(res: ServerResponse, { status, headers, body }: LoopbackResponse
   res.end(text);
 }
 
+/**
+ * A client that speaks HTTP/2 offers `h2c` with its first request and takes an answer in HTTP/1.1.
+ * Without a listener for upgrades Node gives such a request to the handler like any other.
+ */
+const plain = ({ headers: { upgrade } }: IncomingMessage) =>
+  upgrade === undefined || upgrade.trim().toLowerCase() === 'h2c';
+
 const refuse = (socket: Duplex, status: string) => {
   socket.on('error', () => undefined);
   socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
@@ -101,6 +108,7 @@ const refuse = (socket: Duplex, status: string) => {
 export const listenLoopback: ListenLoopback = async (port, handle, limits) => {
   const receive = async (req: IncomingMessage, res: ServerResponse) => {
     if (ambiguous(req)) return answer(res, { status: 400 });
+    if (!plain(req)) return answer(res, { status: 404 });
     const headers: Record<string, string | undefined> = {};
     for (const [name, value] of Object.entries(req.headers))
       headers[name] = Array.isArray(value) ? value.join(', ') : value;
@@ -122,7 +130,6 @@ export const listenLoopback: ListenLoopback = async (port, handle, limits) => {
   );
   server.maxConnections = limits.connections;
   server.on('checkContinue', (_req, res: ServerResponse) => answer(res, { status: 417 }));
-  server.on('upgrade', (_req, socket) => refuse(socket, '404 Not Found'));
   server.on('connect', (_req, socket) => refuse(socket, '404 Not Found'));
   server.on('clientError', (error: NodeJS.ErrnoException, socket) => {
     if (!socket.writable) return;

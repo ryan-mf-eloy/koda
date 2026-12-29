@@ -33,7 +33,8 @@ export function createListener({ listen, settings, failed }: ListenerDeps): List
 
   async function handle(request: HookRequest): Promise<HookResponse> {
     // No webhook sender is a web page. Refused before anything is counted (R4134).
-    if (request.headers['origin'] !== undefined || request.headers['upgrade'] !== undefined)
+    const { origin, upgrade } = request.headers;
+    if (origin !== undefined || !['', 'h2c'].includes(upgrade?.trim().toLowerCase() ?? ''))
       return NOT_FOUND;
     if (request.method !== 'POST' && request.method !== 'GET') return NOT_FOUND;
     const path = request.path.split('?', 1)[0] ?? '';
@@ -92,7 +93,8 @@ export function createListener({ listen, settings, failed }: ListenerDeps): List
       routes.set(prefix, { route, needed, ...(ask ? { ask } : {}) });
     },
     sync() {
-      queue = queue.then(run);
+      // One failure is no reason to give up: the next change tries again.
+      queue = queue.then(run, run);
       return queue;
     },
     address() {
@@ -108,7 +110,7 @@ export function createListener({ listen, settings, failed }: ListenerDeps): List
     },
     async close() {
       closed = true;
-      await queue;
+      await queue.catch(() => undefined);
       await stop();
     },
   };
