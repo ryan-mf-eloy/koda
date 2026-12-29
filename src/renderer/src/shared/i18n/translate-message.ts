@@ -19,6 +19,11 @@ export function translateMessage(ref: MessageRef): string {
     const key = `partial.${ref.key}`;
     if (i18n.exists(key, { ns: 'common' })) return i18n.t(key, { ...params, ns: 'common' });
   }
+  // A refusal with a reason that the user can act on says it (`common` → `refused.<code>.<reason>`).
+  if (typeof params['reason'] === 'string') {
+    const key = `refused.${ref.key}.${params['reason']}`;
+    if (i18n.exists(key, { ns: 'common' })) return i18n.t(key, { ...params, ns: 'common' });
+  }
   if (i18n.exists(ref.key, { ns: 'errors' })) return i18n.t(ref.key, { ...params, ns: 'errors' });
   const dot = ref.key.indexOf('.');
   if (dot > 0) {

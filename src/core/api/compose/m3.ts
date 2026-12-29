@@ -81,6 +81,7 @@ export function buildM3(
     catalogue: CatalogueModule;
     providers: Late<Providers>;
     onResolved: SafetyDeps['onResolved'];
+    clickedByPerson: SafetyDeps['clickedByPerson'];
     engineRuns: Late<EngineRuns>;
     /** L's `Spend` (L21 §5.4) for A's budgets and the run table's counts for the tray. */
     spend: Spend;
@@ -226,6 +227,7 @@ export function buildM3(
   // 6. safety (A): approvals, budgets, limits and the kill switch.
   const safety = buildSafety(k, {
     onResolved: deps.onResolved,
+    clickedByPerson: deps.clickedByPerson,
     signing,
     policy: guardrails.policy,
     engineRuns: deps.engineRuns,

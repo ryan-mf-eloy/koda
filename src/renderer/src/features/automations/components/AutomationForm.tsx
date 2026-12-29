@@ -1,24 +1,25 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Agent } from '@/domain';
+import { Link } from 'react-router';
 import { Field, Input } from '@/design-system/primitives';
-import { loadConversationViews, loadProviderViews, useResource } from '@/services';
+import { useConversationViews, useProviderViews, type AgentView } from '@/services';
 import { cn } from '@/shared/lib/cn';
+import { useAgentSkills } from '../data/use-agent-skills';
+import type { AutomationDetail } from '../data/use-automations';
 import type { AutomationDraft } from '../lib/draft';
 import { AdvancedFields } from './AdvancedFields';
 import { AgentPicker } from './AgentPicker';
 import { DestinationFields } from './DestinationFields';
 import { FormSection } from './FormSection';
 import { PromptField } from './PromptField';
-import { useAgentSkills } from './use-agent-skills';
 import { WhenFields } from './WhenFields';
 
 export interface AutomationFormProps {
   draft: AutomationDraft;
   onChange: (patch: Partial<AutomationDraft>) => void;
-  agents: Agent[];
-  /** Used for the generated webhook URL. */
-  automationId: string;
+  agents: AgentView[];
+  /** The saved row; absent while a new one is written. */
+  automation?: AutomationDetail;
   className?: string;
 }
 
@@ -27,17 +28,14 @@ export function AutomationForm({
   draft,
   onChange,
   agents,
-  automationId,
+  automation,
   className,
 }: AutomationFormProps) {
   const { t } = useTranslation('automations');
   const id = useId();
-  const extras = useResource(
-    () => Promise.all([loadConversationViews(), loadProviderViews().catch(() => [])]),
-    [],
-  );
-  const [conversations, providers] = extras.data ?? [[], []];
-  const agent = agents.find((item) => item.id === draft.agentId);
+  const conversations = useConversationViews().data ?? [];
+  const providers = useProviderViews().data ?? [];
+  const agent = agents.find((item) => item.coreId === draft.agentId);
   const skills = useAgentSkills(agent);
 
   return (
@@ -61,7 +59,7 @@ export function AutomationForm({
         </Field>
       </div>
       <FormSection step={1} title={t('form.when')}>
-        <WhenFields draft={draft} automationId={automationId} onChange={onChange} />
+        <WhenFields draft={draft} automation={automation} onChange={onChange} />
       </FormSection>
       <FormSection step={2} title={t('form.who')}>
         <AgentPicker
@@ -69,7 +67,16 @@ export function AutomationForm({
           value={draft.agentId}
           onChange={(agentId) => onChange({ agentId })}
         />
-        <p className="text-xs text-fg-muted">{t('form.agentHint')}</p>
+        {agents.length > 0 ? (
+          <p className="text-xs text-fg-muted">{t('form.agentHint')}</p>
+        ) : (
+          <p className="text-sm text-fg-muted">
+            {t('form.noAgents')}{' '}
+            <Link to="/agents" className="font-medium text-fg underline underline-offset-2">
+              {t('form.openAgents')}
+            </Link>
+          </p>
+        )}
       </FormSection>
       <FormSection step={3} title={t('form.what')}>
         <PromptField
@@ -86,7 +93,13 @@ export function AutomationForm({
           onChange={(destination) => onChange({ destination })}
         />
       </FormSection>
-      <AdvancedFields value={draft} providers={providers} agent={agent} onChange={onChange} />
+      <AdvancedFields
+        value={draft}
+        automation={automation}
+        providers={providers}
+        agent={agent}
+        onChange={onChange}
+      />
     </div>
   );
 }

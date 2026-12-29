@@ -632,7 +632,7 @@ Principal rules: R = `remote-allowed`, A = `remote-with-approval`, L = `local-on
 | `automations.list`            | `{ tab?: all·scheduled·event·paused, cursor?, limit? (≤ 200) }` | page of `Automation`, each with at most its 10 newest runs and a capped summary. A page closes before 512 KiB, and `automations.runs` has the history (R4109)                                                                                                                                      | R    |
 | `automations.get`             | `{ id }`                                                        | `Automation` + `{ webhook?, pausedReason?, schedule? }`                                                                                                                                                                                                                                            | R    |
 | `automations.runs`            | `{ id, cursor?, limit? (≤ 100) }`                               | page of `AutomationRun`                                                                                                                                                                                                                                                                            | R    |
-| `automations.overview`        | `{}`                                                            | `{ active, runsThisWeek, successRate? }`                                                                                                                                                                                                                                                           | R    |
+| `automations.overview`        | `{}`                                                            | `{ active, runsThisWeek, successRate?, missedWhileOff }`                                                                                                                                                                                                                                           | R    |
 | `automations.upcoming`        | `{ count? (1–20, default 5) }`                                  | `{ automationId, at }[]`                                                                                                                                                                                                                                                                           | R    |
 | `automations.eventCatalog`    | `{}`                                                            | `{ source, accountIds, paths: { poll, webhook }, needs?, events: { name, fields[], scope }[] }[]` (every source of §5.7.1 plus `koda`; `needs` names what is missing: `account`, `api-credential`, `reachable-address`)                                                                            | R    |
 | `eventSubscriptions.list`     | `{ accountId? }`                                                | `{ id, source, accountId, resource, state, registration, url, scheme, lastDeliveryAt, lastError, usedBy: { automationIds, taskLinkIds } }[]`                                                                                                                                                       | R    |
@@ -965,9 +965,10 @@ turned off, and at uninstall (L29 removes the task or `pmset` entry). Wake event
 automation id, never with its prompt.
 "Launch at login" defaults off (L26 `launchAtLogin`); saving the first enabled schedule while it is
 off shows the one-time prompt of L26 §5.7. During an active run main holds
-`powerSaveBlocker('prevent-app-suspension')` (L01). The Upcoming strip shows the key
-`automations.needs_running` under the list when the app was not running at some time in the last
-7 days that had a scheduled occurrence.
+`powerSaveBlocker('prevent-app-suspension')` (L01). The Upcoming strip shows a
+note under the list, with a link to Settings → Automations, when the app was not running at some
+time in the last 7 days that had a scheduled occurrence (`missedWhileOff` of `automations.overview`:
+a run of cause `catch-up`, or a row that was skipped as `missed`).
 
 ### 5.5 Webhook listener
 

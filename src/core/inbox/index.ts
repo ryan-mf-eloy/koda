@@ -13,5 +13,6 @@ export type {
   InboxConsumers,
   InboxSources,
   RunSnapshot,
+  NoticeFacts,
   WorkFacts,
 } from './producers/ports';

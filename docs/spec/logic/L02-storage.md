@@ -689,6 +689,8 @@ budgetMs: 5 })`, which commits each batch and yields with `setImmediate` between
     next check. A scan checks inside the statement with the SQL function `check_read()`, once in
     many rows. A thread that is still busy 5 s later is replaced, at most two at a time.
     `Worker.terminate()` is not used, because it waits for the running statement as well.
+  - A stream that is left closes its statement and its snapshot before the thread takes another
+    read, also when the page that was on its way still arrives. It is not a crash (R4670).
   - A thread that crashes fails its read with `core.internal` (retryable). The next read starts
     another. Three crashes in 1 min leave a single thread (L27 §6).
   - Reports (L21) read here from M8. Search (L25), KNN and hybrid retrieval (L13, L11), exports,

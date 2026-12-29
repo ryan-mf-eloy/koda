@@ -32,6 +32,7 @@ export default defineConfig(({ command, mode }) => ({
           'ingest-worker': resolve(import.meta.dirname, 'src/core/knowledge/ingest-worker.ts'),
           'artifact-preview': resolve(import.meta.dirname, 'src/core/artifacts/preview-worker.ts'),
           'status-worker': resolve(import.meta.dirname, 'src/core/code/projects/status-worker.ts'),
+          'frame-worker': resolve(import.meta.dirname, 'src/core/computer/frames/worker.ts'),
           'reader-entry': resolve(import.meta.dirname, 'src/core/api/compose/reader-entry.ts'),
           'pty-host': resolve(import.meta.dirname, 'src/core/host/pty-entry.ts'),
           // The process that moves the pointer (L23 §5.4, ADR 0192).

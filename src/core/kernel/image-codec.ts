@@ -56,3 +56,12 @@ export async function imageSource(bytes: Uint8Array) {
   const input = svg ? await rasterizeSvg(bytes, width, height) : bytes;
   return { meta, raster: () => open(input) };
 }
+
+/** Pixels of a screen, top row first, three bytes each. */
+export function rawSource(rgb: Uint8Array, width: number, height: number) {
+  if (width * height > MAX_PIXELS) throw new Error();
+  return imageCodec()(rgb, {
+    limitInputPixels: MAX_PIXELS,
+    raw: { width, height, channels: 3 },
+  });
+}

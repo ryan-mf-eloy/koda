@@ -50,14 +50,17 @@ export function focusOf(pathname: string): Focus {
 
 /**
  * Tells the Core which conversation or worktree the window shows, on every route change (L22 §9),
- * so it samples what the person looks at first. The Core keeps one focus per window.
+ * so it samples what the person looks at first. The Core keeps one focus per window and forgets it
+ * with the stream of the window, so the focus is sent again each time the connection is `live`
+ * (R4666).
  */
-export function useStatusFocus(clientId: string): void {
+export function useStatusFocus(clientId: string, live: boolean): void {
   const { pathname } = useLocation();
   useEffect(() => {
+    if (!live) return;
     void runCommand('status.setFocus', {
       clientId,
       ...focusOf(pathname),
     }).catch(() => {});
-  }, [clientId, pathname]);
+  }, [clientId, live, pathname]);
 }

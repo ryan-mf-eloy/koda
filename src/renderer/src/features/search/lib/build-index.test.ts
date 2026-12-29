@@ -17,7 +17,7 @@ const data = (agents: Agent[]): SearchData => ({
   repos: [],
   pullRequests: [],
   providers: [],
-  inbox: [],
+  needsYou: [],
 });
 
 describe('buildIndex', () => {

@@ -430,6 +430,25 @@
     "events_failing": "O Koda não consegue receber eventos de {{resource}} de {{integration}}",
     "subscription_failing": "A assinatura de eventos de {{resource}} em {{integration}} está falhando",
     "routine_written": "{{agent}} escreveu a rotina {{routine}}",
+    "budget_warned": {
+      "run": "Uma execução de {{agent}} está perto do orçamento",
+      "agent-day": "{{agent}} está perto do orçamento de hoje",
+      "workspace-month": "O Koda está perto do orçamento deste mês"
+    },
+    "usage_alert": "Você usou {{percent}}% de um limite de uso de {{provider}}",
+    "defaults_changed": {
+      "chat": "O modelo padrão para conversas mudou de {{from}} para {{to}}",
+      "coding": "O modelo padrão para programação mudou de {{from}} para {{to}}",
+      "fast": "O modelo rápido mudou de {{from}} para {{to}}",
+      "title": "O modelo dos títulos mudou de {{from}} para {{to}}"
+    },
+    "defaults_cleared": {
+      "chat": "{{from}} não está mais disponível, e nenhum outro modelo pode ser o padrão para conversas",
+      "coding": "{{from}} não está mais disponível, e nenhum outro modelo pode ser o padrão para programação",
+      "fast": "{{from}} não está mais disponível. O Koda agora escolhe o modelo rápido de cada tarefa",
+      "title": "{{from}} não está mais disponível. O Koda agora escolhe o modelo dos títulos"
+    },
+    "skill_external_edit": "Os arquivos da habilidade {{skill}} foram alterados fora do Koda",
     "action": {
       "open": "Abrir",
       "open_budgets": "Abrir orçamentos",
@@ -681,6 +700,28 @@
     "send_refused": "A conversa não aceitou a resposta de {{agent}}.",
     "message_lost": "Uma mensagem de uma conversa não chegou a {{agent}}. Peça à pessoa para enviar de novo.",
     "send_uncertain": "Verifique se a resposta de {{agent}} chegou à conversa. O Koda não a enviou de novo."
+  },
+  "refused": {
+    "guardrail": {
+      "denied": {
+        "routine_owner": "Um agente só pode mudar as próprias rotinas.",
+        "routine_limit": "O agente criou tantas rotinas quanto uma execução permite.",
+        "chain_depth": "Agentes e automações se iniciaram vezes demais em sequência.",
+        "routine_on_host": "Esta rotina executa em um host, então um agente neste computador não pode iniciá-la."
+      }
+    },
+    "automation": {
+      "not_installable": {
+        "desktop_events": "Um host não vê o que acontece dentro do Koda. Mantenha esta automação neste computador.",
+        "runtime_unavailable": "O host não tem o que este agente usa para executar.",
+        "provider_unreachable": "O host não alcança o modelo desta automação.",
+        "integration_not_allowed_on_host": "Uma conta usada por esta automação não pode ir para hosts. Permita nas configurações da integração.",
+        "precheck_path": "A pasta da verificação que executa primeiro não existe no host.",
+        "not_confirmed": "Ligue a automação antes de movê-la para um host.",
+        "installed_elsewhere": "Ela já executa em outro host. Traga-a de volta primeiro.",
+        "removal_owed": "O host ainda não confirmou a última remoção. Tente de novo quando ele estiver online."
+      }
+    }
   },
   "computer": {
     "desktop": {

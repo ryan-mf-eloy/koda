@@ -430,6 +430,25 @@
     "events_failing": "Koda cannot receive events of {{resource}} from {{integration}}",
     "subscription_failing": "The event subscription of {{resource}} on {{integration}} is failing",
     "routine_written": "{{agent}} wrote the routine {{routine}}",
+    "budget_warned": {
+      "run": "A run of {{agent}} is close to its budget",
+      "agent-day": "{{agent}} is close to its budget for today",
+      "workspace-month": "Koda is close to its budget for this month"
+    },
+    "usage_alert": "You used {{percent}}% of a usage limit of {{provider}}",
+    "defaults_changed": {
+      "chat": "The default model for chat changed from {{from}} to {{to}}",
+      "coding": "The default model for coding changed from {{from}} to {{to}}",
+      "fast": "The fast model changed from {{from}} to {{to}}",
+      "title": "The model for titles changed from {{from}} to {{to}}"
+    },
+    "defaults_cleared": {
+      "chat": "{{from}} is no longer available, and no other model can be the default for chat",
+      "coding": "{{from}} is no longer available, and no other model can be the default for coding",
+      "fast": "{{from}} is no longer available. Koda now picks the fast model for each task",
+      "title": "{{from}} is no longer available. Koda now picks the model for titles"
+    },
+    "skill_external_edit": "The files of the skill {{skill}} were changed outside Koda",
     "action": {
       "open": "Open",
       "open_budgets": "Open budgets",
@@ -681,6 +700,28 @@
     "send_refused": "The chat did not accept the reply of {{agent}}.",
     "message_lost": "A chat message did not reach {{agent}}. Ask the person to send it again.",
     "send_uncertain": "Check whether the reply of {{agent}} reached the chat. Koda did not send it again."
+  },
+  "refused": {
+    "guardrail": {
+      "denied": {
+        "routine_owner": "An agent can change only its own routines.",
+        "routine_limit": "The agent made as many routines as one run allows.",
+        "chain_depth": "Agents and automations started each other too many times in a row.",
+        "routine_on_host": "This routine runs on a host, so an agent on this computer cannot start it."
+      }
+    },
+    "automation": {
+      "not_installable": {
+        "desktop_events": "A host cannot see what happens inside Koda. Keep this automation on this computer.",
+        "runtime_unavailable": "The host does not have what this agent runs on.",
+        "provider_unreachable": "The host cannot reach the model of this automation.",
+        "integration_not_allowed_on_host": "An account that this automation uses may not go to hosts. Allow it in the settings of the integration.",
+        "precheck_path": "The folder of the check that runs first does not exist on the host.",
+        "not_confirmed": "Turn the automation on before you move it to a host.",
+        "installed_elsewhere": "It already runs on another host. Take it back from there first.",
+        "removal_owed": "The host has not confirmed the last removal yet. Try again when it is online."
+      }
+    }
   },
   "computer": {
     "desktop": {

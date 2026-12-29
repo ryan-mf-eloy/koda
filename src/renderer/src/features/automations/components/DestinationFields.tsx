@@ -2,7 +2,8 @@ import { Inbox, MessageSquare, VolumeX } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Conversation } from '@/domain';
-import { Field, SegmentedControl, Select } from '@/design-system/primitives';
+import { Combobox, Field, SegmentedControl } from '@/design-system/primitives';
+import { coreEntityId } from '@/services';
 import type { AutomationDraft, DestinationKind } from '../lib/draft';
 
 export interface DestinationFieldsProps {
@@ -10,6 +11,8 @@ export interface DestinationFieldsProps {
   conversations: Conversation[];
   onChange: (destination: AutomationDraft['destination']) => void;
 }
+
+const coreId = (conversation: Conversation) => coreEntityId('cnv', conversation.id);
 
 const conversationLabel = (conversation: Conversation) =>
   conversation.kind === 'channel' ? `#${conversation.title}` : conversation.title;
@@ -20,16 +23,30 @@ export function DestinationFields({ value, conversations, onChange }: Destinatio
   const id = useId();
   const choices = conversations.filter((item) => item.kind !== 'session');
 
+  const options = choices.map((conversation) => ({
+    value: coreId(conversation) as string,
+    label: conversationLabel(conversation),
+    description: conversation.tag,
+  }));
+  // The saved place stays readable when the list does not have it, such as an archived channel.
+  if (value.conversationId && !options.some((row) => row.value === value.conversationId))
+    options.push({
+      value: value.conversationId,
+      label: value.label || value.conversationId,
+      description: undefined,
+    });
+
   const setKind = (kind: DestinationKind) => {
+    if (kind === value.kind) return;
     if (kind === 'conversation') {
-      const current = choices.find((item) => item.id === value.conversationId) ?? choices[0];
+      const current = choices.find((item) => coreId(item) === value.conversationId) ?? choices[0];
       onChange({
         kind,
-        conversationId: current?.id ?? value.conversationId,
+        conversationId: current ? coreId(current) : value.conversationId,
         label: current ? conversationLabel(current) : value.label,
       });
     } else {
-      onChange({ ...value, kind, label: kind === 'inbox' ? 'Inbox' : 'Silent' });
+      onChange({ kind, conversationId: '', label: '' });
     }
   };
 
@@ -52,22 +69,20 @@ export function DestinationFields({ value, conversations, onChange }: Destinatio
       />
       {value.kind === 'conversation' ? (
         <Field label={t('form.conversationLabel')} htmlFor={id}>
-          <Select
+          <Combobox
             id={id}
+            searchPlaceholder={t('form.search')}
+            emptyText={t('form.noMatch')}
             value={value.conversationId}
             onValueChange={(conversationId) => {
-              const conversation = choices.find((item) => item.id === conversationId);
+              const conversation = choices.find((item) => coreId(item) === conversationId);
               onChange({
                 kind: 'conversation',
                 conversationId,
                 label: conversation ? conversationLabel(conversation) : conversationId,
               });
             }}
-            options={choices.map((conversation) => ({
-              value: conversation.id,
-              label: conversationLabel(conversation),
-              description: conversation.tag,
-            }))}
+            options={options}
           />
         </Field>
       ) : (

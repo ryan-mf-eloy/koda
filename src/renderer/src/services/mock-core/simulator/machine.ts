@@ -5,14 +5,15 @@ import { fail, type MockKernel } from '../kernel';
 /** The computer of the demo: what a real Core samples (L22 §4.1) and what synchronizes (§5.6). */
 
 const MB = 1_024 ** 2;
+/** Named as the Core names them: the Electron type, what Koda started it for, or the executable. */
 const PROCESSES: readonly (Omit<ProcessRow, 'bytes'> & { megabytes: number })[] = [
-  { pid: 4_811, name: 'Koda', category: 'main', megabytes: 148 },
-  { pid: 4_818, name: 'Koda Helper (Renderer)', category: 'renderer', megabytes: 332 },
-  { pid: 4_822, name: 'Koda Core', category: 'core', megabytes: 221 },
-  { pid: 5_104, name: 'claude', category: 'agents', megabytes: 196 },
-  { pid: 5_139, name: 'claude', category: 'agents', megabytes: 158 },
+  { pid: 4_811, name: 'Browser', category: 'main', megabytes: 148 },
+  { pid: 4_818, name: 'Tab', category: 'renderer', megabytes: 332 },
+  { pid: 4_822, name: 'core', category: 'core', megabytes: 221 },
+  { pid: 5_104, name: 'runtime', category: 'agents', megabytes: 196 },
+  { pid: 5_139, name: 'runtime', category: 'agents', megabytes: 158 },
   { pid: 5_201, name: 'node', category: 'agents', megabytes: 64 },
-  { pid: 5_310, name: 'zsh', category: 'terminals', megabytes: 12 },
+  { pid: 5_310, name: 'terminal', category: 'terminals', megabytes: 12 },
   { pid: 5_316, name: 'node', category: 'terminals', megabytes: 98 },
 ];
 const CPU = { main: 1, renderer: 4, core: 2, agents: 9, terminals: 1 } as const;

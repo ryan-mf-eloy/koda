@@ -30,6 +30,7 @@ import type {
   Migration,
   SettingsRepository,
 } from '../../db';
+import type { DesktopPlatform } from '../../computer';
 import type { McpAuthorizationDeps } from '../../mcp';
 import type {
   HostResolver,
@@ -168,6 +169,8 @@ export interface CoreOverrides {
   hosts?: HostsOwner;
   guards?: Partial<RpcGuards>;
   recovery?: BootRecovery;
+  /** Main's half of desktop use (L23 §5.4), for tests. */
+  desktop?: DesktopPlatform;
   storage?: Partial<
     Pick<
       StorageDeps,

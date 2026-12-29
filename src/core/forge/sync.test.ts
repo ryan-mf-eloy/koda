@@ -141,3 +141,46 @@ it('L20 AC 30: a rejected job start leaves no pending refresh behind', async () 
   await refresh();
   expect(changes).toEqual(['running', 'idle']);
 });
+
+it('R4667: a poll that ends or goes on after its project was removed brings no job back', async () => {
+  let removed = false;
+  const f = fixture(() => {
+    if (!removed) f.db.conn.prepare('delete from repos where id=?').run(f.repoId);
+    removed = true;
+    return Response.json([]);
+  });
+  const jobs = () => f.db.conn.prepare('select state from sync_jobs').pluck().all();
+  const seen: unknown[] = [];
+  f.domainBus.on('sync_job.changed', () => seen.push(jobs()));
+  // The four lists of a project are read one after the other.
+  await f.events.poll(f.repoId).catch(() => undefined);
+  await f.events.poll(f.repoId, 'issues').catch(() => undefined);
+  expect(jobs()).toEqual([]);
+  expect(seen).toEqual([['running'], []]);
+});
+
+it('R4668: a Core that starts settles the jobs that a stopped one left running', () => {
+  const f = fixture(() => Response.json([]));
+  const insert = f.db.conn.prepare(
+    "insert into sync_jobs (id,kind,target_id,state,last_error) values (?,'forge',?,'running',?)",
+  );
+  const other = f.ids.next('rep');
+  f.db.conn
+    .prepare(
+      `insert into repos (id,path,name,owner,object_format,default_branch,created_at,updated_at)
+       values (?,'/other','other','org','sha1','main',0,0)`,
+    )
+    .run(other);
+  const lost = f.ids.next('rep');
+  insert.run('forge:' + f.repoId, f.repoId, null);
+  insert.run('forge:' + other, other, 'net.unreachable');
+  insert.run('forge:' + lost, lost, null);
+  const changed: string[] = [];
+  f.domainBus.on('sync_job.changed', ({ id }) => changed.push(id));
+  f.restart();
+  const rows = f.db.conn.prepare('select id,state from sync_jobs').all();
+  expect(rows).toHaveLength(2);
+  expect(rows).toContainEqual({ id: 'forge:' + f.repoId, state: 'idle' });
+  expect(rows).toContainEqual({ id: 'forge:' + other, state: 'failing' });
+  expect(changed.sort()).toEqual(['forge:' + f.repoId, 'forge:' + other, 'forge:' + lost].sort());
+});

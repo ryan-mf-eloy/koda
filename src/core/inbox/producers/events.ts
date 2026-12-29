@@ -49,7 +49,18 @@ export const WORK_EVENTS = [
   'event_subscription.changed',
 ] as const satisfies readonly EventName[];
 
+/** What only tells: budgets, plan limits, default models and skills (L25 §5.2, R4664). */
+export const NOTICE_EVENTS = [
+  'budget.warned',
+  'usage_alert.triggered',
+  'provider.defaults_changed',
+  'skill.external_edit_detected',
+] as const satisfies readonly EventName[];
+
 export type ConsumedName =
-  (typeof CONSUMED_EVENTS)[number] | (typeof PUSH_EVENTS)[number] | (typeof WORK_EVENTS)[number];
+  | (typeof CONSUMED_EVENTS)[number]
+  | (typeof PUSH_EVENTS)[number]
+  | (typeof WORK_EVENTS)[number]
+  | (typeof NOTICE_EVENTS)[number];
 
 export type ConsumedEvent = StoredEvent<ConsumedName>;

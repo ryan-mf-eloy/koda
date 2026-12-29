@@ -41,7 +41,7 @@ export function useStatusWatch(): StatusWatch {
   // The key of the stream is stable; `visible` and `focused` are replaced with the state of the
   // window each time the stream opens or re-opens (`windowStateOf`).
   useStream('status.watch', { clientId, visible: true, focused: true }, onFrame);
-  useStatusFocus(clientId);
+  useStatusFocus(clientId, live);
 
   const tell = useCallback(
     () =>

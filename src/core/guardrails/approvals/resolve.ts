@@ -96,6 +96,21 @@ export function cancelRuntime(ctx: ApprovalsContext, tx: WriteTx, id: string, st
   return true;
 }
 
+/**
+ * The question of a call that asked by itself (`stepId: null`, L23 §5.5) is over before an answer.
+ * No other question of the run changes; the run goes on when nothing else waits.
+ */
+export function withdraw(ctx: ApprovalsContext, tx: WriteTx, id: string): boolean {
+  const row = ctx.store.get(id);
+  if (!row || row.blocking !== 1 || row.kind !== 'tool' || row.step_id !== null || !row.run_id)
+    return false;
+  if (!cancelRow(ctx, row, 'superseded', tx)) return false;
+  const run = ctx.runs.facts(row.run_id);
+  if (run?.status === 'waiting_approval' && ctx.store.pendingCount(run.id) === 0)
+    ctx.runs.answered(run.id, { id, kind: 'tool', answer: 'deny' }, 'resume', tx);
+  return true;
+}
+
 /** Cancels one pending row with `reason`, denying its waiting call. */
 function cancelRow(
   ctx: ApprovalsContext,

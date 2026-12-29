@@ -143,6 +143,7 @@ it('L16 AC 4, 27: reconnect binds the Intercom account and region, and shows the
 });
 
 it('L30 AC 15: an unavailable bridge stays gated without fetching its methods', async () => {
+  harness.core.state.connections.entry('telegram').view.available = false;
   useIntegrations.getState().openConnect('telegram');
   render(<ConnectDialog />);
   expect(await screen.findByText('Coming soon')).toBeVisible();

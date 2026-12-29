@@ -5,7 +5,7 @@ import type { PendingPatch } from './entry';
 import { DATA_LAYER_KEYS, type CommandFeedback } from './feedback';
 import { queryKey } from './keys';
 import { invalidateCode } from './code-invalidation';
-import { invalidateTask } from './task-invalidation';
+import { invalidateAround } from './entity-invalidation';
 import type { QueryCache } from './query-cache';
 import type { Connection } from './connection';
 import type { ProcedurePath } from '../procedures';
@@ -185,7 +185,7 @@ export class CommandRunner {
     appliedSeq.set(entity, Math.max(appliedSeq.get(entity) ?? 0, result.changeSeq));
     if (path.startsWith('code.')) invalidateCode(cache, path, input);
     else cache.replaceEntity(result.value);
-    if (path.startsWith('tasks.')) invalidateTask(cache, entity, result.value);
+    invalidateAround(cache, path, entity, result.value);
     const collection = entity.slice(0, entity.indexOf('/'));
     if (collection !== 'procedure') cache.invalidateCollection(collection);
     this.host.onState?.(path, 'confirmed');

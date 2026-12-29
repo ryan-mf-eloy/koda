@@ -13,6 +13,7 @@ import {
   cancelApp,
   cancelPending,
   cancelRuntime,
+  withdraw,
   createExpiryTimer,
   expireDue,
   supersede,
@@ -37,6 +38,8 @@ export interface ApprovalsService {
   continueWithout(approvalId: string): { value: { ok: true }; changeSeq: number };
   cancelRuntime(tx: WriteTx, id: string, stepId: string): boolean;
   cancelApp(tx: WriteTx, approvalId: string): boolean;
+  /** Takes back one question without a step (L23 §5.5). */
+  withdraw(tx: WriteTx, approvalId: string): boolean;
   supersedeProposal(tx: WriteTx, approvalId: string): boolean;
   /** S on a steer (L06 rows 16, 16a): supersede the run's blocking approvals. */
   supersede(runId: string, tx: WriteTx): { superseded: string[]; steerWaits: boolean };
@@ -95,6 +98,7 @@ export function createApprovals(deps: ApprovalsDeps): ApprovalsService {
     continueWithout: (approvalId) => continueWithout(ctx, approvalId),
     cancelRuntime: (tx, id, stepId) => cancelRuntime(ctx, tx, id, stepId),
     cancelApp: (tx, id) => cancelApp(ctx, tx, id),
+    withdraw: (tx, id) => withdraw(ctx, tx, id),
     supersedeProposal: (tx, id) => supersedeProposal(ctx, tx, id),
     supersede: (runId, tx) => supersede(ctx, runId, tx),
     cancel(scope, reason, tx) {

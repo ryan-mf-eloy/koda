@@ -1,3 +1,6 @@
+import { seedAutomations } from './automations/seed';
+import { MockAutomations } from './automations/state';
+import type { MockBridge } from './handlers/bridge';
 import { MockRuntimes } from './runtimes/state';
 import { MockCode } from './code/state';
 import { Connections } from './connections/state';
@@ -26,6 +29,7 @@ import { modelStatusOf } from './providers-ops';
 import { MockScripts } from './simulator/scripted-model';
 import { MockTools } from './tool-calls';
 import { MockPolicy } from './policy';
+import { seedPolicy } from './policy-seed';
 import { MockProviders } from './providers-state';
 import type { MockSeed } from './seed';
 import { MOCK_SETTING_DEFAULTS } from './settings-defaults';
@@ -47,6 +51,10 @@ export class MockState {
   readonly tools: MockTools;
   readonly connections: Connections;
   readonly code: MockCode;
+  readonly automations: MockAutomations;
+  readonly bridges = new Map<string, MockBridge>();
+  /** Window id → the client that named it (`notifications.setPresence`). */
+  readonly windows = new Map<string, string>();
   /** Tasks and their workflow (L17). */
   readonly work: MockWork;
   readonly files: MockFiles;
@@ -116,6 +124,8 @@ export class MockState {
     seed: MockSeed,
   ) {
     this.code = new MockCode(kernel, seed.agents.length > 0);
+    this.automations = new MockAutomations(kernel);
+    if (seed.agents.length > 0) seedAutomations(this.automations);
     this.work = new MockWork(kernel);
     seedWork(this.work, seed.agents.length > 0);
     this.inbox = new MockInbox(seed.agents.length > 0);
@@ -125,6 +135,7 @@ export class MockState {
     this.files = new MockFiles(kernel);
     this.skills = new MockSkills(kernel);
     this.agents = seed.agents;
+    seedPolicy(this);
     for (const tree of seed.worktrees) this.worktrees.set(tree, tree);
     this.templates = seed.templates.map((template) => ({ ...template, deletedAt: null }));
     for (const conversation of seed.conversations)

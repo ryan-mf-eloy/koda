@@ -542,7 +542,10 @@ Renderer detach/attach does not change state.
 | `unauthorized` | account reconnected                      | `idle`                                       |
 
 Each polled repo registers the L22 `sync_jobs` row `forge:<rep_id>` when its first `forge_sync`
-row is created and removes it with the repo; it sets `running` on `fetching`, `idle` with
+row is created. It removes the row, with `sync_job.changed`, in the transaction that removes the
+project or points it at a remote without a forge, and a poll that ends later writes none back (R4667).
+At its start the forge module sets a row that a stopped Core left `running` to `idle` or `failing`, by
+`last_error`, and drops a row without a project (R4668). While it polls, it sets `running` on `fetching`, `idle` with
 `last_success_at` on 200/304, `failing` with `last_error` (and `network_error`) on `backoff`,
 `unauthorized` or `rate-limited`, `next_due_at` = the earliest `next_poll_at`, and emits
 `sync_job.changed` on each change.

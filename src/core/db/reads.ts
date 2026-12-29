@@ -95,8 +95,11 @@ export function serveReads(definitions: readonly AnyDefinition[]): void {
     return 1;
   });
 
+  /** Leaves the connection free. An open cursor would refuse the rollback and the next read. */
   function finish(): void {
+    const left = active;
     active = undefined;
+    left?.pages.return?.();
     if (conn.inTransaction) conn.exec('ROLLBACK');
   }
 
@@ -154,10 +157,6 @@ export function serveReads(definitions: readonly AnyDefinition[]): void {
     if (message.type === 'run') return run(message.id, message.name, message.input);
     if (active?.id !== message.id) return;
     const { pages } = active;
-    if (message.type === 'next') return answer(message.id, () => page(pages));
-    answer(message.id, () => {
-      pages.return?.();
-      return { done: true };
-    });
+    answer(message.id, () => (message.type === 'next' ? page(pages) : { done: true }));
   });
 }

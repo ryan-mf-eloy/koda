@@ -51,6 +51,35 @@ export interface ActionStep {
    * and when the person moved the pointer or pressed a key (L23 §5.4, §5.7).
    */
   checkpoint(): Promise<void>;
+  /**
+   * A new picture for the model, for a tool that shows one. It is the picture of the action in the
+   * session log. `region` is a part of the screen, in the coordinates of the model (`zoom`).
+   */
+  picture(options?: { region?: PictureRegion }): Promise<ActionPicture>;
+  /**
+   * A coordinate of the model as a point of the driver (L23 §5.3). Rejects with
+   * `computer.out_of_bounds`, and the third time in a row ends the session with `failed`.
+   */
+  point(at: { x: number; y: number }): DriverPoint;
+  /** Where the pointer is on the picture of the model, or null. Null for a browser. */
+  cursor(): Promise<{ x: number; y: number } | null>;
+  /** Types at most `MAX_TYPED` characters in parts, with a checkpoint between two of them. */
+  type(text: string): Promise<void>;
+  /**
+   * The driver of a desktop session. It rejects once the session stopped, was paused or was taken
+   * over. A browser session has none and rejects with `computer.unsupported`.
+   */
+  readonly input: Omit<InputDriver, 'type'>;
+}
+
+/** Two corners in the coordinates of the model. */
+export type PictureRegion = readonly [x0: number, y0: number, x1: number, y1: number];
+
+export interface ActionPicture {
+  bytes: Uint8Array;
+  mime: 'image/png' | 'image/webp' | 'image/jpeg';
+  widthPx: number;
+  heightPx: number;
 }
 
 /** The state machine of L23 §4.1. No other code changes the state of a session. */
@@ -84,6 +113,8 @@ export interface ComputerSessions {
   endAll(reason: ComputerEndReason, filter?: { runId?: string; hostId?: string }): Promise<number>;
   get(computerSessionId: string): ComputerSessionView | undefined;
   live(filter?: { runId?: string; conversationId?: string }): readonly ComputerSessionView[];
+  /** The person denied a call of this session, for the replay. Nothing was done. */
+  denied(computerSessionId: string, call: Omit<ComputerAction<unknown>, 'run'>): void;
 }
 
 /** What L09 needs to decide one call (L23 §5.5). Read again after an answer (R4449). */

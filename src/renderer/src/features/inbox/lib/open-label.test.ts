@@ -13,6 +13,7 @@ describe('openLabelKey', () => {
     expect(openLabelKey('/integrations?integration=x&account=y')).toBe('open.integrations');
     expect(openLabelKey('/agents/nova?dialog=audience')).toBe('open.review');
     expect(openLabelKey('/agents/nova')).toBe('open.agent');
+    expect(openLabelKey('/agents/skills?skill=skl_1')).toBe('open.skill');
     expect(openLabelKey('/inbox')).toBe('open.item');
   });
 });

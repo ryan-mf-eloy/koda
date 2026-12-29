@@ -1,6 +1,7 @@
 import { CalendarClock, Webhook, Zap } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { SegmentedControl } from '@/design-system/primitives';
+import type { AutomationDetail } from '../data/use-automations';
 import type { AutomationDraft, TriggerKind } from '../lib/draft';
 import { EventFields } from './EventFields';
 import { ScheduleFields } from './ScheduleFields';
@@ -8,12 +9,13 @@ import { WebhookFields } from './WebhookFields';
 
 export interface WhenFieldsProps {
   draft: AutomationDraft;
-  automationId: string;
+  /** The saved automation: its address and how its events arrive. Absent for a new one. */
+  automation: AutomationDetail | undefined;
   onChange: (patch: Partial<AutomationDraft>) => void;
 }
 
 /** Trigger type, then the fields for that type. Other types keep their values while hidden. */
-export function WhenFields({ draft, automationId, onChange }: WhenFieldsProps) {
+export function WhenFields({ draft, automation, onChange }: WhenFieldsProps) {
   const { t } = useTranslation('automations');
   return (
     <>
@@ -35,9 +37,17 @@ export function WhenFields({ draft, automationId, onChange }: WhenFieldsProps) {
       {draft.triggerKind === 'schedule' ? (
         <ScheduleFields value={draft.schedule} onChange={(schedule) => onChange({ schedule })} />
       ) : draft.triggerKind === 'event' ? (
-        <EventFields value={draft.event} onChange={(event) => onChange({ event })} />
+        <EventFields
+          value={draft.event}
+          delivery={automation?.eventDelivery}
+          onChange={(event) => onChange({ event })}
+        />
       ) : (
-        <WebhookFields automationId={automationId} />
+        <WebhookFields
+          value={draft.webhook}
+          automation={automation}
+          onChange={(webhook) => onChange({ webhook })}
+        />
       )}
     </>
   );

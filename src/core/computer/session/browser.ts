@@ -1,0 +1,48 @@
+import type { Locator, Page } from 'playwright-core';
+import { KodaError } from '../../kernel';
+import type { BrowserEngine, BrowserProfiles } from '../ports';
+import type { BrowserPages } from '../browser/ports';
+import type { SessionBrowser } from './ports';
+
+/** The fields of a page that a picture has to cover. */
+export type MaskOf = (runId: string, page: Page) => readonly Locator[];
+
+/** Longer than the session waits, so that its own limit speaks first. */
+const SCREENSHOT_MS = 6_000;
+
+export interface SessionBrowserDeps {
+  engine: Pick<BrowserEngine, 'acquire' | 'setInUse' | 'closeAll'> & {
+    pages: Pick<BrowserPages, 'active' | 'during'>;
+  };
+  profiles: Pick<BrowserProfiles, 'forAgent'>;
+}
+
+/** The pages of a run as a session uses them (L23 §5.1, §5.3). */
+export function sessionBrowser(
+  { engine, profiles }: SessionBrowserDeps,
+  maskOf: MaskOf = () => [],
+): SessionBrowser {
+  return {
+    async acquire(actor, signal) {
+      const { id: profileId } = await profiles.forAgent(actor.agentId, actor.hostId);
+      return engine.acquire({ actor, profileId, signal });
+    },
+    setInUse: (contextId, id, inUse) => engine.setInUse(contextId, id, inUse),
+    async capture(runId, signal) {
+      const active = engine.pages.active(runId);
+      if (!active) return null;
+      const data = await engine.pages.during(runId, active.id, (page) =>
+        page
+          .screenshot({ type: 'png', timeout: SCREENSHOT_MS, mask: [...maskOf(runId, page)] })
+          .catch((error: unknown) => {
+            // The text of the library can hold the address of the page.
+            if (error instanceof KodaError || page.isClosed()) throw error;
+            throw new KodaError('computer.capture_timeout');
+          }),
+      );
+      if (signal.aborted) throw new KodaError('computer.capture_timeout');
+      return { format: 'encoded', data };
+    },
+    close: (runId) => engine.closeAll({ runId }),
+  };
+}

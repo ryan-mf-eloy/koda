@@ -1,5 +1,6 @@
 import { runCommand } from './data/hooks';
 import { coreEntityId } from './legacy/fixture-ids';
+import type { InputOf } from './procedures';
 
 /**
  * The Secure Form path of L03 §5.4 for a key typed in the UI (L04 §5.2, L30 §5.9 row 18): a form
@@ -20,19 +21,11 @@ const API_KEY_FIELD = {
   secretKind: 'api-key' as const,
 };
 
-/** Opens a one-field form for a provider key and submits `value` to it. */
-export async function submitProviderKey(
-  value: string,
-  connectionId?: string,
-): Promise<SecretFormId> {
-  const form = await runCommand('secrets.createForm', {
-    purposeKey: 'providers.add_key',
-    fields: [API_KEY_FIELD],
-    target: {
-      kind: 'provider-credential',
-      ...(connectionId ? { id: coreEntityId('prv', connectionId) } : {}),
-    },
-  });
+type FormInput = Omit<InputOf<'secrets.createForm'>, 'idempotencyKey'>;
+
+/** Opens a one-field form and submits `value` to it. Only the id of the form comes back. */
+export async function submitSecret(value: string, input: FormInput): Promise<SecretFormId> {
+  const form = await runCommand('secrets.createForm', input);
   try {
     await runCommand('secrets.submitRequested', { requestId: form.requestId, value });
   } catch (error) {
@@ -40,4 +33,34 @@ export async function submitProviderKey(
     throw error;
   }
   return form.requestId as SecretFormId;
+}
+
+/** A provider key. */
+export function submitProviderKey(value: string, connectionId?: string): Promise<SecretFormId> {
+  return submitSecret(value, {
+    purposeKey: 'providers.add_key',
+    fields: [API_KEY_FIELD],
+    target: {
+      kind: 'provider-credential',
+      ...(connectionId ? { id: coreEntityId('prv', connectionId) } : {}),
+    },
+  });
+}
+
+/** The signing secret that a sender or a service chose (L18 §3.2). `id`: `aut_`, `rtn_` or `evs_`. */
+export function submitWebhookSecret(value: string, id: string): Promise<SecretFormId> {
+  return submitSecret(value, {
+    purposeKey: 'automations.webhook_secret',
+    fields: [
+      {
+        name: 'secret',
+        label: 'Signing secret',
+        labelKey: 'automations:form.secret',
+        kind: 'secret',
+        required: true,
+        secretKind: 'webhook-secret',
+      },
+    ],
+    target: { kind: 'automation', id },
+  });
 }

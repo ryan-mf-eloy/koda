@@ -226,3 +226,40 @@ it('L16 AC 23: Redis keeps its Secure Form and never receives Postgres options',
     input: { secretFormId: 'sfm_stub' },
   });
 });
+
+const jiraForm = (site: string) => {
+  const element = form('token');
+  for (const [name, value] of Object.entries({ site, email: ' ana@acme.test ' })) {
+    const field = document.createElement('input');
+    field.name = name;
+    field.value = value;
+    element.append(field);
+  }
+  return element;
+};
+
+it.each(['acme', 'Acme.atlassian.net', 'https://acme.atlassian.net/jira/software'])(
+  'R4281: the site "%s", the e-mail and the token of Jira make one secret',
+  async (site) => {
+    const element = jiraForm(site);
+    await saveEventKey('jira', 'acc_one', element);
+    expect(execute).toHaveBeenCalledWith('secrets.submitRequested', {
+      requestId: 'sfm_stub',
+      values: {
+        token:
+          '{"site":"https://acme.atlassian.net","email":"ana@acme.test","token":"ephemeral-canary"}',
+      },
+    });
+    expect(element.querySelector('input')?.value).toBe('');
+  },
+);
+
+it.each(['https://evil.test', 'acme.atlassian.net.evil.test', 'a b', ''])(
+  'R4281: "%s" is no site of Jira, and nothing leaves the page',
+  async (site) => {
+    await expect(saveEventKey('jira', 'acc_one', jiraForm(site))).rejects.toMatchObject({
+      code: 'rpc.invalid_input',
+    });
+    expect(execute).not.toHaveBeenCalled();
+  },
+);

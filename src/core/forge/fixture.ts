@@ -3,7 +3,7 @@ import { createEventStore } from '../db';
 import type { Db, ChangeFeed } from '../db';
 import type { FakeClock, IdGenerator } from '../kernel';
 import { createDomainBus } from '../kernel';
-import { createForge, type ForgeTarget, type ForgeRun, type IssueImport } from '.';
+import { createForge, type ForgeDeps, type ForgeTarget, type ForgeRun, type IssueImport } from '.';
 
 export const caller = { principal: 'local-desktop', clientId: 'fixture' } as const;
 export const sha = '1'.repeat(40);
@@ -64,7 +64,7 @@ export function setup<
     }));
     const domainBus = createDomainBus();
     const resolve = vi.fn((_repo: string, _tree?: string): ForgeTarget | null => ({ ...target }));
-    const forge = createForge({
+    const deps = {
       ...t,
       events: createEventStore(t),
       ...(issues ? { issues } : {}),
@@ -86,14 +86,21 @@ export function setup<
       draftPrs: () => false,
       hookSecret: () => 'fixture',
       run,
-    });
+    } satisfies ForgeDeps;
+    let forge = createForge(deps);
+    const first = forge;
     cleanups.push(async () => {
-      await forge.close();
+      await first.close();
+      if (forge !== first) await forge.close();
       t.close();
     });
     return {
       ...t,
-      ...forge,
+      ...first,
+      /** What the next start of the Core builds over the same database. */
+      restart() {
+        forge = createForge(deps);
+      },
       resolve,
       domainBus,
       agentId,

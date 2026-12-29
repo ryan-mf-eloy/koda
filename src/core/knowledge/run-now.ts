@@ -3,8 +3,8 @@ import { invalidate, type Item } from './records';
 import { enqueue } from './states';
 
 /**
- * "Sync now" for knowledge sources (L22 §5.6, R4413). A file has no source to read again, and a
- * paused item waits for an answer about its cost.
+ * "Sync now" for knowledge sources (L22 §5.6, R4413). An upload has no source to read again and
+ * is retried from its item. A paused item waits for an answer about its cost.
  */
 export function runNow(d: KnowledgeDeps) {
   return (ids?: readonly string[]): { started: number } =>

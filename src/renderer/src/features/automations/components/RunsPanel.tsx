@@ -1,42 +1,49 @@
-import { History } from 'lucide-react';
+import { History, RotateCcw } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Automation } from '@/domain';
-import { EmptyState } from '@/design-system/primitives';
+import { Button, EmptyState, Skeleton, toast } from '@/design-system/primitives';
 import { listItem, useVariants } from '@/design-system/motion';
+import { runCommand, type usePagedQuery } from '@/services';
+import { translateMessage } from '@/shared/i18n/translate-message';
 import { formatCost, formatDuration, formatPercent } from '@/shared/lib/format';
-import { averageCost, averageDuration, successRate } from '../lib/stats';
-import { useAutomationsStore } from '../store/automations-store';
+import type { AutomationDetail } from '../data/use-automations';
+import { average, successRate } from '../lib/stats';
 import { RunItem } from './RunItem';
 
+export type RunsQuery = ReturnType<typeof usePagedQuery<'automations.runs'>>;
+
 export interface RunsPanelProps {
-  automation: Automation;
+  automation: AutomationDetail;
+  query: RunsQuery;
 }
 
-/** Summary chips, then the run history, newest first. */
-export function RunsPanel({ automation }: RunsPanelProps) {
+/** Figures of the runs that are listed, then the history, newest first, a page at a time. */
+export function RunsPanel({ automation, query }: RunsPanelProps) {
   const { t, i18n } = useTranslation('automations');
-  const conversationId = useAutomationsStore(
-    (state) => state.extras[automation.id]?.conversationId,
-  );
   const [open, setOpen] = useState<string | null>(null);
   const item = useVariants(listItem);
-  const rate = successRate(automation.runs);
-  const avgDuration = averageDuration(automation.runs);
-  const avgCost = averageCost(automation.runs);
-
+  const { items: runs, hasMore, status, error } = query;
+  const rate = successRate(runs);
+  const time = average(runs, (run) => run.durationSeconds);
+  const cost = average(runs, (run) => run.billedUsd);
   const chips = [
     { label: t('summary.successRate'), value: rate === undefined ? '—' : formatPercent(rate) },
-    {
-      label: t('summary.avgDuration'),
-      value: avgDuration === undefined ? '—' : formatDuration(avgDuration),
-    },
+    { label: t('summary.avgDuration'), value: time === undefined ? '—' : formatDuration(time) },
     {
       label: t('summary.avgCost'),
-      value: avgCost === undefined ? '—' : formatCost(avgCost, i18n.language),
+      value: cost === undefined ? '—' : formatCost(cost, i18n.language),
     },
   ];
+
+  const startFresh = () =>
+    runCommand('automations.update', {
+      id: automation.id as `aut_${string}`,
+      patch: { resetHandoff: true },
+    }).then(
+      () => toast({ title: t('toast.fresh'), tone: 'success' }),
+      () => undefined,
+    );
 
   return (
     <section aria-labelledby="automation-runs" className="flex min-h-0 flex-col gap-3">
@@ -44,48 +51,83 @@ export function RunsPanel({ automation }: RunsPanelProps) {
         <h2 id="automation-runs" className="text-sm font-medium">
           {t('detail.runs')}
         </h2>
-        <span className="text-xs text-fg-muted tabular">{automation.runs.length}</span>
-      </div>
-      <div className="grid grid-cols-3 gap-2">
-        {chips.map((chip) => (
-          <div
-            key={chip.label}
-            className="flex flex-col rounded-lg border border-line bg-surface px-3 py-2"
+        <span className="flex-1 text-xs text-fg-muted tabular">
+          {status === 'ready' ? `${runs.length}${hasMore ? '+' : ''}` : null}
+        </span>
+        {runs.length > 0 ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<RotateCcw strokeWidth={1.75} />}
+            title={t('detail.freshHint')}
+            onClick={() => void startFresh()}
           >
-            <span className="text-2xs text-fg-muted">{chip.label}</span>
-            <span className="text-base font-medium tabular">{chip.value}</span>
-          </div>
-        ))}
+            {t('detail.fresh')}
+          </Button>
+        ) : null}
       </div>
-      {automation.runs.length === 0 ? (
+      {error ? (
         <EmptyState
           size="sm"
-          icon={<History strokeWidth={1.75} className="size-5" />}
-          title={t('detail.noRuns')}
-          description={t('detail.noRunsHint')}
+          title={translateMessage(error.messageRef)}
+          action={
+            <Button size="sm" onClick={() => void query.refetch()}>
+              {t('common:actions.retry')}
+            </Button>
+          }
         />
+      ) : status !== 'ready' ? (
+        <Skeleton className="h-40 w-full" />
       ) : (
-        <ol className="flex flex-col">
-          <AnimatePresence initial={false}>
-            {automation.runs.map((run) => (
-              <motion.li
-                key={run.id}
-                variants={item}
-                initial="hidden"
-                animate="visible"
-                layout="position"
+        <>
+          <div className="grid grid-cols-3 gap-2">
+            {chips.map((chip) => (
+              <div
+                key={chip.label}
+                className="flex flex-col rounded-lg border border-line bg-surface px-3 py-2"
               >
-                <RunItem
-                  run={run}
-                  automation={automation}
-                  conversationId={conversationId}
-                  expanded={open === run.id}
-                  onToggle={() => setOpen((current) => (current === run.id ? null : run.id))}
-                />
-              </motion.li>
+                <span className="text-2xs text-fg-muted">{chip.label}</span>
+                <span className="text-base font-medium tabular">{chip.value}</span>
+              </div>
             ))}
-          </AnimatePresence>
-        </ol>
+          </div>
+          {runs.length === 0 ? null : (
+            <p className="text-2xs text-fg-muted">{t('summary.shown', { count: runs.length })}</p>
+          )}
+          {runs.length === 0 ? (
+            <EmptyState
+              size="sm"
+              icon={<History strokeWidth={1.75} className="size-5" />}
+              title={t('detail.noRuns')}
+              description={t('detail.noRunsHint')}
+            />
+          ) : (
+            <ol className="flex flex-col">
+              <AnimatePresence initial={false}>
+                {runs.map((run) => (
+                  <motion.li
+                    key={run.id}
+                    variants={item}
+                    initial="hidden"
+                    animate="visible"
+                    layout="position"
+                  >
+                    <RunItem
+                      run={run}
+                      expanded={open === run.id}
+                      onToggle={() => setOpen((current) => (current === run.id ? null : run.id))}
+                    />
+                  </motion.li>
+                ))}
+              </AnimatePresence>
+            </ol>
+          )}
+          {hasMore ? (
+            <Button size="sm" variant="ghost" onClick={() => void query.fetchNext()}>
+              {t('detail.moreRuns')}
+            </Button>
+          ) : null}
+        </>
       )}
     </section>
   );

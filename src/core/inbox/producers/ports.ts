@@ -68,6 +68,17 @@ export interface HeldPushSource {
   forTask(taskId: string): HeldPush | undefined;
 }
 
+/** Names behind the ids of the notices (R4664). Undefined: the row is gone, so there is no news. */
+export interface NoticeFacts {
+  budget(
+    budgetId: string,
+  ): { scope: 'run' | 'agent-day' | 'workspace-month'; agentId: string | null } | undefined;
+  providerName(connectionId: string): string | undefined;
+  /** `usable`: enabled and offered by its connection, so nothing forced a change away from it. */
+  model(modelId: string): { name: string; usable: boolean } | undefined;
+  skillName(skillId: string): string | undefined;
+}
+
 /** Names behind the ids of the work events. Nothing here is a secret or a message. */
 export interface WorkFacts {
   /** `source` is a vendor's name, or null for a task that lives in Koda only. */
@@ -85,7 +96,7 @@ export interface WorkFacts {
   lastWords(runId: string): string | undefined;
 }
 
-export interface InboxSources extends WorkFacts {
+export interface InboxSources extends WorkFacts, NoticeFacts {
   /** Absent until L17's two-way sync offers it: no push is held, so no row and no item exists. */
   heldPushes?: HeldPushSource | undefined;
   /** A focused window shows this route (L25 §5.10). */

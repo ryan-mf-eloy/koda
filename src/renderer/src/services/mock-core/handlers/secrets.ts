@@ -2,7 +2,7 @@ import { postgresDestination } from '../connections/postgres';
 import { maskKey } from '../../mask-key';
 import { fail, optionalKey, record, result, str } from '../kernel';
 import type { MockSecureForm, ScriptedOutcome } from '../providers-state';
-import type { MockHandlers } from './types';
+import type { MockContext, MockHandlers } from './types';
 
 /** L03 §2: a form expires 30 minutes after it is created. */
 const FORM_TTL_MS = 30 * 60_000;
@@ -17,6 +17,24 @@ export function classifyKey(value: string): ScriptedOutcome {
   if (/timeout/i.test(value)) return 'timeout';
   return 'ok';
 }
+
+/** The API credential of Jira is one JSON secret, as the Core reads it (R4281). */
+function classifyJira(value: string): ScriptedOutcome {
+  try {
+    const { site, email, token, ...rest } = record(JSON.parse(value));
+    const fits =
+      Object.keys(rest).length === 0 &&
+      /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.atlassian\.net$/.test(String(site)) &&
+      /^[^\s:@]+@[^\s:@]+$/.test(String(email)) &&
+      /^[!-~]{8,2048}$/.test(String(token));
+    return fits ? classifyKey(String(token)) : 'auth';
+  } catch {
+    return 'auth';
+  }
+}
+
+const isJira = ({ state }: MockContext, { targetId }: MockSecureForm) =>
+  state.connections.catalogue.get('jira')?.view.accounts.some(({ id }) => id === targetId) === true;
 
 function form(
   forms: Map<string, MockSecureForm>,
@@ -88,7 +106,7 @@ export const secretHandlers: MockHandlers = {
       if (pg) target.postgres = pg;
     }
     target.hint = target.kind === 'provider-credential' ? maskKey(first) : null;
-    target.outcome = classifyKey(first);
+    target.outcome = isJira(ctx, target) ? classifyJira(first) : classifyKey(first);
     target.state = 'submitted';
     const refs = Object.fromEntries(
       names.map((name) => [name, `secret://${ctx.kernel.newId('sec')}`]),

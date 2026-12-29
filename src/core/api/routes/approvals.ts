@@ -39,7 +39,12 @@ export interface SafetyFacade {
     }): { items: Approval[]; nextCursor: string | null };
     get(approvalId: string): Approval;
     answer(
-      input: { approvalId: string; answer: ApprovalAnswer; ruleEdit?: RuleFields | undefined },
+      input: {
+        approvalId: string;
+        answer: ApprovalAnswer;
+        ruleEdit?: RuleFields | undefined;
+        clickAt?: number | undefined;
+      },
       principal: Principal,
     ): Promise<{
       approval: Approval;
@@ -120,6 +125,7 @@ export function safetyRoutes(os: Implementer, safety: SafetyFacade | undefined) 
             approvalId: input.approvalId,
             answer: input.answer,
             ...(input.ruleEdit === undefined ? {} : { ruleEdit: input.ruleEdit }),
+            clickAt: input.clickAt,
           },
           context.principal,
         );

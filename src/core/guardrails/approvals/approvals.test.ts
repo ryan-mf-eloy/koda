@@ -316,6 +316,59 @@ describe('answer', () => {
     );
   });
 
+  it('L23 AC 3: a request can keep an approval for this computer, and nothing can widen it', async () => {
+    addRun(RUN1, []);
+    const id = raise('tool', RUN1, null, { answerableBy: 'local-desktop' });
+    expect(approvals.accessRow(id)).toEqual({ answerableBy: 'local-desktop' });
+    const answer = (by: Parameters<typeof approvals.answer>[1]) =>
+      code(approvals.answer({ approvalId: id, answer: 'allow-once' }, by));
+    expect(await answer(DEVICE)).toBe('approval.forbidden_principal');
+    expect(approvals.get(id).state).toBe('pending');
+    const said = t.db.conn
+      .prepare("select payload from events where name = 'approval.requested' order by seq desc")
+      .pluck()
+      .get() as string;
+    expect(JSON.parse(said)).toMatchObject({ approvalId: id, answerableBy: 'local-desktop' });
+    await approvals.answer({ approvalId: id, answer: 'allow-once' }, 'local-desktop');
+    expect(approvals.get(id).state).toBe('answered');
+  });
+
+  it('a retry of an expired question without a step lets the run ask again itself', () => {
+    addRun(RUN1, []);
+    approvals.start();
+    const id = raise('tool', RUN1, null, { answerableBy: 'local-desktop' });
+    t.clock.advance(TEST_LIMITS.attendedMinutes * MIN);
+    expect(approvals.get(id).state).toBe('expired');
+    // A copy would be a question that nobody waits for.
+    approvals.retry(id, 'local-desktop');
+    expect(approvals.list({ state: 'pending' }).items).toEqual([]);
+    expect(runs.get(RUN1)?.status).toBe('queued');
+  });
+
+  it('without that request the kind decides, as before', async () => {
+    addRun(RUN1, [STP1]);
+    addRun(RUN2, [STP2]);
+    const id = raise('tool', RUN1, STP1);
+    expect(approvals.accessRow(id)).toEqual({ answerableBy: 'any' });
+    await approvals.answer({ approvalId: id, answer: 'allow-once' }, DEVICE);
+    expect(approvals.get(id).state).toBe('answered');
+    const unknown = raise('outcome_unknown', RUN2, STP2);
+    expect(approvals.accessRow(unknown)).toEqual({ answerableBy: 'local-desktop' });
+  });
+
+  it('a question without a step can be taken back and does not touch the others', () => {
+    addRun(RUN1, [STP1]);
+    const own = raise('tool', RUN1, null);
+    const other = raise('tool', RUN1, STP1);
+    expect(t.db.write((tx) => approvals.withdraw(tx, other))).toBe(false);
+    expect(t.db.write((tx) => approvals.withdraw(tx, own))).toBe(true);
+    expect(t.db.write((tx) => approvals.withdraw(tx, own))).toBe(false);
+    expect([approvals.get(own).state, approvals.get(other).state]).toEqual([
+      'cancelled',
+      'pending',
+    ]);
+  });
+
   it('L06 AC 36: extend on a budget approval resumes the run and extends the root run; stop cancels', async () => {
     addRun(RUN1, []);
     addRun(RUN2, []);

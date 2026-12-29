@@ -360,6 +360,15 @@ describe('guardrails policy over the database (L09)', () => {
     expect(g.guardrails.decide(input('slack__post')).reasonCodes).toContain('tainted_sensitive');
   });
 
+  it('lists a source once, so a page that is read again pushes no other source out', () => {
+    t.db.write((tx) => {
+      g.taint.raise(S1, 'tainted', 'web_fetch', tx);
+      for (let n = 0; n < 200; n += 1) g.taint.raise(S1, 'tainted', 'computer:cus_1', tx);
+    });
+    expect(g.taint.sources(S1)).toEqual(['web_fetch', 'computer:cus_1']);
+    expect(g.taint.sources('ses_other')).toEqual([]);
+  });
+
   it('L09 AC 23: /clear makes the session clean; a file a tainted run wrote stays marked until it changes or is cleared', () => {
     t.db.write((tx) => {
       g.taint.raise(S1, 'tainted', 'web_fetch', tx);

@@ -80,7 +80,9 @@ function electronMembers({ electron, corePid }: MetricsInput): Member[] {
     // One unknown part makes the sum unknown, never smaller.
     if (memoryBytes === null) throw new KodaError('core.internal', { detail: 'no memory' });
     const category = pid === corePid ? 'core' : type === 'Tab' ? 'renderer' : 'main';
-    return { pid, name: type, category, bytes: memoryBytes, cpu: cpuPercent };
+    // For Electron the Core is one utility process among others.
+    const name = pid === corePid ? 'core' : type;
+    return { pid, name, category, bytes: memoryBytes, cpu: cpuPercent };
   });
 }
 

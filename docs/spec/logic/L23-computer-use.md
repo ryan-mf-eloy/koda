@@ -208,6 +208,16 @@ agent's tool call); `approved`/`denied` — the answering principal (L09, first 
 An action refused by the self-target rule (§5.7) returns `computer.self_target` to the model and
 leaves the state unchanged.
 
+A refused start approval ends the session with `stopped_by_user`, and one that nobody answered in
+time with `timeout` (R4530). The first call that meets a pause waits with its run (`waiting_input`)
+until the person decides, and still returns `computer.paused`: the screen is not the one that the
+model saw. Other calls of the session fail at once (R4531).
+
+The run events of §3.3 are stored and have no live subscriber, so the Core reads the rows of the run,
+of its approvals and of its taint after each change of the feed while a session lives. A paused run
+ends its desktop session, because nobody leaves the screen to a run that stands still. A browser
+session waits for its run (R4534).
+
 ### 4.2 Browser engine install
 
 `absent → installing → installed`; `installing → failed → installing` (retry, user-triggered);
@@ -343,8 +353,9 @@ be cleared or deleted (`browser.profile_in_use`).
 5. `zoom { region }` captures the region at full resolution, scaled by the same rule.
 6. One display per desktop session: the primary display unless the user picks another in the
    indicator. Displays added or removed mid-session pause the session (`display_changed`).
-7. Minimum interval between captures: 250 ms. A capture returns within 1 s or fails with
-   `computer.capture_timeout`.
+7. Minimum interval between captures: 250 ms. A capture of the screen returns within 1 s, and one of a
+   page within 5 s because it waits for fonts and a frame, or fails with `computer.capture_timeout`
+   (R4533). When the picture before an action cannot be made, the action does not start.
 
 ### 5.4 Desktop input driver
 
@@ -509,7 +520,10 @@ self-target rule (§5.7), not asked.
   pointer-button event was injected within 100 ms of that click. If so, the answer is refused with
   `approval.injected_input`, nothing is answered and the card stays pending. This needs no window
   geometry, so it holds on Wayland and with the `uinput` opt-in; combined with pointer-only answer
-  buttons (§5.5) no injected event can answer an approval.
+  buttons (§5.5) no injected event can answer an approval. The check runs from the start of the
+  driver until one second after the end of a session that acted, because the last action can be the
+  click. An error of main, or no answer within two seconds, refuses too (R4538). The question that
+  starts the session comes before the driver, so it needs no `clickAt`.
 - **Approval panel during desktop sessions (R54, edge3#20).** Main shows, updates and hides it on
   the Core's L01 bridge calls `computer.approvalPanel.show { sessionId, displayId, approvalIds }`,
   `computer.approvalPanel.update { approvalIds }` and `computer.approvalPanel.hide { sessionId }`.
@@ -538,10 +552,15 @@ kCGAnyInputEventType)`, Windows `GetLastInputInfo`, X11 XScreenSaver `idle`, Way
   others ≤ 1 s), so a keystroke is noticed before the next action, not mid-chunk; m8-verify records
   whether each OS counts injected events, and where it does not the window check is simply never
   needed.
+- The operating system tells the last input in full seconds (R4444). The Core
+  reads it one full second after the last event of Koda, and an action that comes earlier waits for
+  that look. An answer, a resume and the end of a take-over begin such a second too (R4532).
 - Limits per desktop session: settings `computer.desktop.maxSessionMinutes` and
   `computer.desktop.maxActions`. Per browser session: setting `computer.browser.maxSessionMinutes`
   and 1,000 actions (fixed). One desktop session in the whole app at a time; a second run is held
-  `computer-busy`.
+  `computer-busy`. The end of a session releases the run that waits longest and no other one. A run
+  that was released and does not take the place passes it on. After a restart every place is free
+  (R4535).
 
 ### 5.8 Take over → I'm done
 
@@ -755,7 +774,8 @@ Criteria without a tag run on `linux-ci` (L28 §1).
    receives no call.
 3. Desktop session start produces a `decision` in `full-access` mode whose text key is
    `computer.desktop.start_warning`, and answering it from a `device:` principal is rejected with
-   `approval.forbidden_principal` (L09 §5.8, `answerable_by = 'local-desktop'`).
+   `approval.forbidden_principal` (L09 §5.8, `answerable_by = 'local-desktop'`). Over RPC the gate of
+   L01 is first and answers `rpc.forbidden`.
 4. With the hotkey registration mocked to fail, starting a desktop session returns
    `computer.hotkey_unavailable`.
 5. With the fake main and a fake driver blocked inside a `type` call and the Core's event loop
