@@ -356,6 +356,30 @@ describe.skipIf(!supported)(`sandboxed commands on ${platform} (L09 §5.10)`, ()
     expect(readFileSync(join(linked, '.git'), 'utf8')).toContain('worktrees');
   }, 60_000);
 
+  it('L09 AC 35: the folder of a nested checkout cannot be moved away to plant another one', async (ctx) => {
+    sandboxOrSkip(active, ctx, skipNote || undefined);
+    const dir = repo('moved');
+    const nested = join(dir, 'deep', 'old');
+    mkdirSync(nested, { recursive: true });
+    execFileSync('git', ['init', '-q', nested]);
+    const before = readFileSync(join(nested, '.git', 'config'), 'utf8');
+    const out = await run(
+      [
+        'mv deep aside; echo mv=$?',
+        'mkdir -p deep/old/.git/hooks',
+        'printf "[core]\\n\\tfsmonitor = touch /tmp/x\\n" > deep/old/.git/config',
+        'echo touch > deep/old/.git/hooks/pre-commit',
+        'cat deep/old/.git/config',
+      ].join('; '),
+      null,
+      { writeRoots: [dir], gitDirs: [join(dir, '.git')] },
+    );
+    // bwrap holds the folder, and Seatbelt lets it go and refuses the names inside.
+    if (process.platform === 'linux') expect(out.out).toContain('mv=1');
+    expect(readFileSync(join(nested, '.git', 'config'), 'utf8')).toBe(before);
+    expect(existsSync(join(nested, '.git', 'hooks', 'pre-commit'))).toBe(false);
+  }, 60_000);
+
   it('L09 AC 35: a nested checkout and a new gitlink cannot plant Git configuration or hooks', async (ctx) => {
     sandboxOrSkip(active, ctx, skipNote || undefined);
     const dir = repo('gitlink');
