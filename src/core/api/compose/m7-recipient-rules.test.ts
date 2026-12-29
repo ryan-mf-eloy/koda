@@ -58,7 +58,11 @@ async function ready(prompt = 'Tell the team. The board is at https://board.exam
    * A run in which the model makes these calls. Answers with the reasons of the first question,
    * or null when nothing was asked. The person says no.
    */
-  async function posts(id: string, calls: [name: string, args: object][], payload?: unknown) {
+  async function posts(
+    id: string,
+    calls: [name: string, args: object][],
+    payload?: Record<string, string>,
+  ) {
     await s.t.load([...calls.map(([name, args]) => turn([{ toolCall: { name, args } }])), DONE]);
     // Ask for the hour in which nothing has run yet.
     s.t.clock.advance(HOUR);

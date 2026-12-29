@@ -155,7 +155,7 @@ it('L09 AC 62: after a tainted result in the chat, the next message to others as
     );
     return { status: call?.status, asked: asked.map((row) => row.reason_codes).join() };
   };
-  const run = async (index: number, payload?: unknown) => {
+  const run = async (index: number, payload?: Record<string, string>) => {
     await d.t.load([answers('The rounds are done.')]);
     await client.automations.runNow({
       id: routine.id,

@@ -46,7 +46,11 @@ describe('L18 §2.6 transaction delivery', () => {
     t.db.conn.pragma('foreign_keys = OFF');
     const runId = t.ids.next('run');
     t.db.write((tx) => {
-      publishEvent(t.deps, tx, 'skill.created', 'system', t.authored, { runId });
+      publishEvent(t.deps, tx, 'skill.created', 'system', t.authored, {
+        entityKind: 'skill',
+        entityId: t.authored.skillId,
+        runId,
+      });
       publishEvent(t.deps, tx, 'skill.revised', 'system', t.authored);
     });
     expect(t.db.conn.prepare('select run_id from events order by id').pluck().all()).toEqual([

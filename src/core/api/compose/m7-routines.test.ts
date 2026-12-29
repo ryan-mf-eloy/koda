@@ -37,7 +37,7 @@ it('L18 AC 33: an agent writes an enabled routine of its own, and nothing of ano
   const { inbox, agents, routines } = d.t.client;
   const notices = async () =>
     (await inbox.list({ filter: 'all' })).items.filter(
-      ({ title }) => title.key === 'inbox.routine_written',
+      ({ title }) => 'key' in title && title.key === 'inbox.routine_written',
     );
   const told = {
     kind: 'notice',
