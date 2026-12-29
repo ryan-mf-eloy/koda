@@ -555,7 +555,9 @@ connector (§5.12) with the same order.
 Hugging Face (`token`) verified by the spike and the job. Every other row has a `delivery`
 milestone (M5 for the remote-MCP and token rows, M6 for the native connectors that need code,
 M7 for the chat bridges); a row whose milestone has not arrived is listed with the dialog's
-"Coming in a later update" state and the "Add MCP server" alternative, never absent.
+"Coming in a later update" state and the "Add MCP server" alternative, never absent. In M7 a set of
+ready entries stands beside the milestone. Each bridge and the Webhooks entry join it when their own
+code is connected, and the mock uses the same set (R4132).
 
 Apply delivery per path (R559). M5 owns local and remote MCP, including token-backed
 MCP, and the two native forge accounts above. Intercom's US MCP path and Vercel's
@@ -909,7 +911,9 @@ Per account, in order:
    `integrations.confirmHostGrantRevoked`). The host's own vault delete is owed separately (`hostlink.vault.delete`, L24b) and never delays this.
 4. Before the account row is deleted, in the same transaction, call the task-sync port of L17
    (`taskSync.onAccountRemoving(accountId)`, L17 §5.10.7) so linked tasks are unlinked and their
-   unsent outbox rows are recorded as `dropped` before the cascade.
+   unsent outbox rows are recorded as `dropped` before the cascade. Call L18's port of the same
+   name too (`EventsPort.onAccountRemoving`, L18 §3.4), which pauses the automations that use the
+   account. The events of step 6 are bus only, so nothing durable may depend on them (R4110).
 5. Delete its secrets (`secrets.deleteOwned`, L03), its `integration_host_grants` rows in
    `revoked`, its agent links and activity, then the account row (`revoke_owed` host-grant rows
    survive through `ON DELETE SET NULL`).

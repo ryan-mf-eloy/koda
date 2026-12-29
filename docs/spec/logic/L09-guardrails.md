@@ -37,24 +37,24 @@ L09:
 
 ### 2.1 `guardrail_rules`
 
-| Column               | Type    | Null | Default | Notes                                                                 |
-| -------------------- | ------- | ---- | ------- | --------------------------------------------------------------------- |
-| `id`                 | TEXT    | no   | —       | PK `rul_…`                                                            |
-| `agent_id`           | TEXT    | yes  | NULL    | FK `agents.id` ON DELETE CASCADE; NULL = every agent                  |
-| `automation_id`      | TEXT    | yes  | NULL    | FK `automations.id` ON DELETE CASCADE; set = only runs of it (§5.14)  |
-| `effect`             | TEXT    | no   | —       | `allow` \| `ask`                                                      |
-| `matcher`            | TEXT    | no   | —       | JSON, §5.7                                                            |
-| `tool_name`          | TEXT    | yes  | NULL    | Only for matcher kind `tool`                                          |
-| `applies_unattended` | INTEGER | no   | 0       | Allow rules only; set only by `local-desktop` (§5.14)                 |
-| `status`             | TEXT    | no   | —       | `active` \| `pending_confirmation` (from a device, §5.8) \| `invalid` |
-| `source`             | TEXT    | no   | —       | `approval` \| `settings` \| `automation_editor`                       |
-| `approval_id`        | TEXT    | yes  | NULL    | FK `approvals.id`                                                     |
-| `created_by`         | TEXT    | no   | —       | Principal                                                             |
-| `enabled`            | INTEGER | no   | 1       |                                                                       |
-| `match_count`        | INTEGER | no   | 0       |                                                                       |
-| `last_matched_at`    | INTEGER | yes  | NULL    |                                                                       |
-| `created_at`         | INTEGER | no   | —       |                                                                       |
-| `mac`                | TEXT    | no   | —       | Integrity tag (§5.19)                                                 |
+| Column               | Type    | Null | Default | Notes                                                                                                                 |
+| -------------------- | ------- | ---- | ------- | --------------------------------------------------------------------------------------------------------------------- |
+| `id`                 | TEXT    | no   | —       | PK `rul_…`                                                                                                            |
+| `agent_id`           | TEXT    | yes  | NULL    | FK `agents.id` ON DELETE CASCADE; NULL = every agent                                                                  |
+| `automation_id`      | TEXT    | yes  | NULL    | plain reference to `automations.id`, deleted with the automation by its module (R4115); set = only runs of it (§5.14) |
+| `effect`             | TEXT    | no   | —       | `allow` \| `ask`                                                                                                      |
+| `matcher`            | TEXT    | no   | —       | JSON, §5.7                                                                                                            |
+| `tool_name`          | TEXT    | yes  | NULL    | Only for matcher kind `tool`                                                                                          |
+| `applies_unattended` | INTEGER | no   | 0       | Allow rules only; set only by `local-desktop` (§5.14)                                                                 |
+| `status`             | TEXT    | no   | —       | `active` \| `pending_confirmation` (from a device, §5.8) \| `invalid`                                                 |
+| `source`             | TEXT    | no   | —       | `approval` \| `settings` \| `automation_editor`                                                                       |
+| `approval_id`        | TEXT    | yes  | NULL    | FK `approvals.id`                                                                                                     |
+| `created_by`         | TEXT    | no   | —       | Principal                                                                                                             |
+| `enabled`            | INTEGER | no   | 1       |                                                                                                                       |
+| `match_count`        | INTEGER | no   | 0       |                                                                                                                       |
+| `last_matched_at`    | INTEGER | yes  | NULL    |                                                                                                                       |
+| `created_at`         | INTEGER | no   | —       |                                                                                                                       |
+| `mac`                | TEXT    | no   | —       | Integrity tag (§5.19)                                                                                                 |
 
 Index `(enabled, status, agent_id)`. Max 500 rows (`rule.limit_reached`). Only rows with
 `status = 'active'`, `enabled = 1` and a valid `mac` are evaluated.
@@ -525,7 +525,8 @@ or assigned the task the run works on, wrote the routine that fired, or started 
 from the start and counted in the chain depth until the user edits or confirms the routine's prompt
 at `local-desktop`; L18 §5.15 owns the tool rules; R55, work3#6), or `external` (the instruction text was authored by
 a third party: a Slack message or email addressed to the agent, a webhook whose automation forwards
-the payload as the request, L18).
+the payload as the request, L18). Source, principal, cap, depth and start taint are fixed when the
+run is created, through `startWorkRun` (L06 §5.3 rule 9, R4127).
 
 | `audience`  | Accepts `owner` | Accepts `agent`                                                      | Accepts `external`               |
 | ----------- | --------------- | -------------------------------------------------------------------- | -------------------------------- |

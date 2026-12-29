@@ -1,7 +1,8 @@
 # L17 — Tasks and workflow
 
-Milestone M7. Module `core/work` (tasks, workflow). Depends on L06 (runs), L09 (guardrails), L10
-(agents), L18 (domain events), L20 (git, worktrees, forges), L25 (search, inbox).
+Milestone M7. Modules `core/work/board`, `task-runs`, `development` and `sources` (R4113). Depends
+on L06 (runs), L09 (guardrails), L10 (agents), L18 (domain events), L20 (git, worktrees, forges),
+L25 (search, inbox).
 
 ## 1. Purpose and scope
 
@@ -176,7 +177,11 @@ on tasks only through the tools in §3.4, never through these commands. "User" b
 | `tasks.searchExternal` | `{ source, accountId, query (key, URL or words, ≤ 200), scopeId? }`                                | `{ ref, key, title, url, state, imported: taskId \| null }[]` (≤ 25)                                                                         | R    |
 
 `filters` = the UI's `TaskFilters` (`states`, `assignees` with `'unassigned'`, `priorities`,
-`labels`, `sources`); semantics in §5.8. Errors: `tasks.not_found`, `contract.invalid_input`.
+`labels`, `sources`); semantics in §5.8. Errors: `tasks.not_found`, `rpc.invalid_input` (R4116).
+An unknown source link answers `rpc.not_found` (R4123).
+
+Device scopes for §3.2 and §3.3 (R4119): `chat` creates, comments on, starts and stops a task,
+`approve` resolves a held push, and every other command needs `manage`.
 
 `tasks.counts.needsYou` is the number of open tasks in the `needs-you` state. It is a task count,
 named as such in the UI (sidebar Tasks dot, Home Tasks column); it is not L25's needs-you
@@ -219,7 +224,9 @@ Internal port for L20 (not RPC): `work.importIssue({ repoId, number, assigneeAge
 conversationId? })` does what `tasks.importIssue` does and, with `conversationId`, records that
 conversation (a coding session created by `code.assignIssue`, L20 §5.10) as the task conversation
 for `(task, assignee)` instead of creating a DM. `code.assignIssue` is a user command, so the run it
-starts there is started by that user (§5.13).
+starts there is started by that user (§5.13). This port creates no worktree and starts no run. One
+composition adapter runs the order of L20 §5.10 around it. A retry finds the imported task, and a
+second assignment of the same issue reassigns that task (R4129).
 
 ### 3.3 Workflow commands
 
@@ -259,19 +266,20 @@ upstream only through the outbox; text written by a tainted run, a closed value 
 task than the run's own, and an agent comment when `push_agent_comments` is off are held for the
 user (§5.10.5); closed values on the run's own task are pushed.
 
-**Host runs** (R29, R70 4). These tools reach the desktop through home services (L24b §5.19, inputs
-`{ rootRunId, runId, callId }`); the desktop applies this section with the calling run's agent (`runId`); `rootRunId` is used only
-for the fan-out count (work5#13). While
-the Core link is down, `task_get` and `task_list` fail with the retryable `host.home_unreachable`,
-and `task_create`, `task_update` and `task_comment` are deferred (L18 §5.13.5): the model receives
-`{ status: 'deferred' }`, and at the next link the write is replayed with its `callId` and decided
-by this section then, against the task as it is then (a `task_update` whose task moved in between
-is applied field by field; `expectedVersion` is not used for replays). The replay is decided with
-the caller's recorded provenance (R77, R79): the taint, instruction source, effective mode and
-chain depth the host stored with the call, taint being the stricter of the recorded and the
-desktop-known value of the run (L24b §5.19, replayed at §5.28 step 6). A replayed write from a tainted run therefore records
-tainted agent provenance (§5.13) and its text is held under §5.10.5 like a live one; a replay the
-desktop refuses becomes a needs-you item with the payload (L18 §5.13.5, L25).
+**Host runs** (R29, R70 4). In M7 a fake host proves this paragraph over the `HostSeam` port, and
+M10 repeats it with a real one (R4100). These tools reach the desktop through home services (L24b
+§5.19, inputs `{ rootRunId, runId, callId }`); the desktop applies this section with the calling
+run's agent (`runId`); `rootRunId` is used only for the fan-out count (work5#13). While the Core
+link is down, `task_get` and `task_list` fail with the retryable `host.home_unreachable`, and
+`task_create`, `task_update` and `task_comment` are deferred (L18 §5.13.5): the model receives `{
+status: 'deferred' }`, and at the next link the write is replayed with its `callId` and decided by
+this section then, against the task as it is then (a `task_update` whose task moved in between is
+applied field by field; `expectedVersion` is not used for replays). The replay is decided with the
+caller's recorded provenance (R77, R79): the taint, instruction source, effective mode and chain
+depth the host stored with the call, taint being the stricter of the recorded and the desktop-known
+value of the run (L24b §5.19, replayed at §5.28 step 6). A replayed write from a tainted run
+therefore records tainted agent provenance (§5.13) and its text is held under §5.10.5 like a live
+one; a replay the desktop refuses becomes a needs-you item with the payload (L18 §5.13.5, L25).
 
 ### 3.5 Domain events
 
@@ -414,6 +422,10 @@ that does not start a run shows a Start button in the drawer and an inbox `notic
 | `disconnected` | 30 days pass                                                                                                                        | stays `disconnected`; its `pending` outbox rows are `dropped` (§4.6)                                                                                             | system |
 | any            | `taskSources.remove`                                                                                                                | removed; tasks unlinked, outbox rows `dropped` (§5.10.7)                                                                                                         | user   |
 
+A workspace import (L02 §5.10) sets every link `paused` (`import`) with `two_way = 0` and its open
+outbox rows `dropped`, before the first start. The user resumes the link and turns two-way on again
+(R4130).
+
 Every change emits `task_source.changed`.
 
 ### 4.6 Outbox row (`task_sync_outbox.state`, two-way links)
@@ -439,7 +451,7 @@ from the row's `base_hash` in the whole-issue read taken before the push (§5.10
 | `pending`·`sending`            | transient vendor error (429, 5xx, network)                                                                                                                                      | `pending`, retried with ×2 backoff up to 1 h; 10 attempts then `conflict` with `last_error` (a comment: `awaiting-user`, below)                                                                                                                                                          |
 | `pending`·`sending`            | permanent vendor error (403, 404, validation, Jira `no_transition`), field write                                                                                                | `conflict` with `last_error`                                                                                                                                                                                                                                                             |
 | `pending`·`sending`            | permanent vendor error, or the 10th transient one, comment (work5#9)                                                                                                            | `awaiting-user` with `last_error`, no hold row; "Not sent — Retry / Discard" through `tasks.resolvePush`; `task.push_pending` (`send_failed`)                                                                                                                                            |
-| `sending`                      | the vendor's answer is lost (crash, timeout) — field write                                                                                                                      | `pending`; the write is repeated (a field write is idempotent)                                                                                                                                                                                                                           |
+| `sending`                      | the vendor's answer is lost (crash, timeout) — field write                                                                                                                      | `pending`; the write is repeated (a field write is idempotent). A restore leaves every open push in this state (L02 §4.4, R4130)                                                                                                                                                         |
 | `sending`                      | the vendor's answer is lost — comment                                                                                                                                           | the marker is looked up upstream (§5.10.5): found → `sent`, `remote_id` adopted; not found → `pending` and retried                                                                                                                                                                       |
 | `sending`                      | a newer Koda write to the same field (not comments)                                                                                                                             | the in-flight row is not touched; the new row is created `pending` (or `awaiting-user` when held) and waits behind it — the one exception to one non-final row per field — and is decided by the rows above once the in-flight row is final (it is re-based on the read after that push) |
 | `conflict`                     | `tasks.resolveConflict` keep `koda`                                                                                                                                             | `pending` with `base_hash` = the current upstream hash; a hold of the field is deleted (the user chose to send that text)                                                                                                                                                                |
@@ -786,7 +798,9 @@ resolves ends `dropped` after 30 days with an inbox notice.
   the effect of `taskSources.remove` to every link of the account (below): tasks unlinked, outbox rows
   `dropped`, `task_source.changed`, and one inbox notice per link naming how many changes were not
   sent. Only then does the foreign-key cascade remove the link rows, so no unsent change disappears
-  without a `dropped` record. A later sign-in is a new account; the user links again.
+  without a `dropped` record. A later sign-in is a new account; the user links again. The account
+  events are bus only (L18 §2.6), so a link also compares its state with the account at boot and at
+  every `sync_jobs` wake-up. The event only makes that faster (R4110).
 - **Reconnected:** the first sync re-reads every task of the link (not only changes after the
   cursor) and applies §5.10.4 and §5.10.6, then drains the outbox; nothing is pushed blindly.
 - **`taskSources.remove`:** the link is deleted, its tasks keep `source`, `external_key` and
@@ -857,7 +871,7 @@ instruction about third-party text: `origin_source = owner` (the user chose to i
 `origin_tainted = 1` (its text is delimited data), and `origin_mode_cap = 'auto-edit'` so a run the
 user did not start on it cannot run in `full`.
 
-A task run records, at start:
+A task run records, at start, through `startWorkRun` (L06 §5.3 rule 9, R4127):
 
 - initiating principal = the user who started it (`task_runs.started_by`), or `routing_principal`
   for a run started by the lead's routing assignment; the run is attended or unattended per L09
@@ -1218,15 +1232,16 @@ hold is remote-with-approval.
 
 ### Contracts (coordinator, at the owning milestone)
 
-- `domain/work.ts` (R18): `TaskDevelopment.run.state` adds `'stopped'`;
-  `Task.repoId?`, `Task.version`, `Task.linkSuggestions?`; `TaskEvent.undoable?`,
-  `TaskEvent.actor` adds `{ kind: 'system' }` and `{ kind: 'external', name }`; `Task.source` is
-  `koda·github·gitlab·linear·jira`; `Task.external?` (§9); new `TaskSourceLink`; RPC procedures of
-  §3.1–§3.2 (`taskSources.*`, `tasks.importExternal`, `tasks.searchExternal`, `tasks.resolvePush`,
-  `tasks.resolveConflict`, `tasks.unlinkExternal`); error codes `tasks.external_not_found`,
-  `tasks.external_unparseable`, `tasks.not_external`, `tasks.push_not_found`, `tasks.no_conflict`,
-  `tasks.source_exists`, `tasks.source_limit`, `tasks.invalid_filter`,
-  `tasks.transport_read_only`, `tasks.outbox_full` (round 8); message keys `tasks.two_way_risk`, `tasks.push_agent_text_risk`;
-  `tasks.resolvePush` input `{ id, outboxIds?, action, edited? }`; `taskSources.setTwoWay` gains
-  `pushAgentText`; `TaskSourceLink.pushAgentText`; `task.push_pending` payload gains `field` and
-  `reason`, `task.push_resolved.outcome` gains `replaced` (L18 §2.6).
+- `src/contracts/views/work.ts` (R18; new DTOs go to `entities/`, R4118):
+  `TaskDevelopment.run.state` adds `'stopped'`; `Task.repoId?`, `Task.version`,
+  `Task.linkSuggestions?`; `TaskEvent.undoable?`, `TaskEvent.actor` adds `{ kind: 'system' }` and `{
+kind: 'external', name }`; `Task.source` is `koda·github·gitlab·linear·jira`; `Task.external?`
+  (§9); new `TaskSourceLink`; RPC procedures of §3.1–§3.2 (`taskSources.*`, `tasks.importExternal`,
+  `tasks.searchExternal`, `tasks.resolvePush`, `tasks.resolveConflict`, `tasks.unlinkExternal`);
+  error codes `tasks.external_not_found`, `tasks.external_unparseable`, `tasks.not_external`,
+  `tasks.push_not_found`, `tasks.no_conflict`, `tasks.source_exists`, `tasks.source_limit`,
+  `tasks.invalid_filter`, `tasks.transport_read_only`, `tasks.outbox_full` (round 8); message keys
+  `tasks.two_way_risk`, `tasks.push_agent_text_risk`; `tasks.resolvePush` input `{ id, outboxIds?,
+action, edited? }`; `taskSources.setTwoWay` gains `pushAgentText`; `TaskSourceLink.pushAgentText`;
+  `task.push_pending` payload gains `field` and `reason`, `task.push_resolved.outcome` gains
+  `replaced` (L18 §2.6).

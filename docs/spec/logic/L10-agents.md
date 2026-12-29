@@ -198,12 +198,17 @@ deselected (§5.10).
 **`agent_imports`** — `id` `imp_<ulid>`, `client_id` TEXT, `job_id` TEXT NULL, `staging_dir` TEXT, `manifest` TEXT JSON, `review` TEXT JSON,
 `state` (`staged`\|`committed`\|`discarded`\|`expired`), `created_at`, `expires_at` (+1 h).
 
-The one-hour deadline applies to open reviews. Until M7 provides the routine tables, a
-committed row retains only `{agentId, routines}` in its manifest, with each routine
-`enabled: false` and `pausedReason: 'import'`. The client binding, job, path and review text
-are cleared. Only portable trigger fields survive. No scheduler reads these rows. Duplicating
-an agent copies these definitions disabled. Deletion removes them in the final transaction.
-M7 must adopt them into L18 with fresh ids and require local review before activation (R277).
+The one-hour deadline applies to open reviews. Until M7 provides the routine tables, a committed row
+retains only `{agentId, routines}` in its manifest, with each routine `enabled: false` and
+`pausedReason: 'import'`. The client binding, job, path and review text are cleared. Only portable
+trigger fields survive. No scheduler reads these rows. Duplicating an agent copies these definitions
+disabled. Deletion removes them in the final transaction. M7 adopts them into L18 with fresh ids and
+requires local review before activation (R277). The automations module does it at its start, in one
+transaction, because a migration is SQL only (ADR 0004) and cannot parse a schedule or take an id.
+It parses each committed manifest with Zod and the cron parser and inserts paused `rtn_` rows (L18
+§5.15 "Adopted imports"). It then deletes the manifest it consumed, so a second start finds nothing.
+A trigger it cannot use stays in the import report. From then on import and duplicate write routine
+rows directly (R4120).
 
 The Core keeps a private copy of each review and the prepared writes for its verified skills.
 List reviews in ascending creation time and id, for the same local client only. The optional
@@ -645,7 +650,8 @@ have a source. Home panels distinguish an unavailable feed from an empty list.
 `stats` is L21's `usage.agentStats` (work#43): L21 §5.9.10 owns the token and cost fields
 (`tokensThisWeek`, `billedThisWeekUsd`, `equivalentThisWeekUsd`, `costPartial`, `tokensByDay` and
 how billed and API-equivalent cost and unpriced rows are reported, work#10, work3#2) and reads `usage_hourly`. This document defines the two
-non-ledger fields L21 takes from here:
+non-ledger fields L21 takes from here. `usage.agentStats` arrives in M8. In M7 `stats` carries
+`tasksDone` and leaves the ledger fields unknown (R4124):
 
 | Field       | Query                                                                                                                                                                                   |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -657,15 +663,16 @@ Served by a read-only worker connection (L02); cached per agent for 60 s and inv
 
 #### 5.6.4 Activity projection
 
-The `activity` consumer is durable (L18 §2.5), so it reads only persisted catalogue events. As
-built (`core/agents/live/activity.ts`): its cursor is the `events.seq` it last processed, kept in
-`kernel_meta` (`consumer.activity.cursor`) and advanced in the transaction that inserts the rows;
-it runs at boot and after every change-feed append (a stored event and its feed row commit
-together). M3 writes the run rows (`run.completed` with an assistant message, `run.failed`, the
-send/publish/spend/delete tool rows of ended runs). M4 adds active agent memory and agent-authored
-skills. An activity row stores the memory ID only. The title is resolved at read time and the
-entry disappears when the note is hidden or removed. A skill entry names the writing tool.
-Tasks and routines join with their producers.
+The `activity` consumer is durable (L18 §2.5), so it reads only persisted catalogue events. As built
+(`core/agents/live/activity.ts`): its cursor is the `events.seq` it last processed, kept in
+`kernel_meta` (`consumer.activity.cursor`) and advanced in the transaction that inserts the rows; it
+runs at boot and after every change-feed append (a stored event and its feed row commit together).
+M7 moves that position to `event_cursors` (L18 §2.5, R4104). A missing row replays the stored
+events, and rows already there are not inserted twice. M3 writes the run rows (`run.completed` with
+an assistant message, `run.failed`, the send/publish/spend/delete tool rows of ended runs). M4 adds
+active agent memory and agent-authored skills. An activity row stores the memory ID only. The title
+is resolved at read time and the entry disappears when the note is hidden or removed. A skill entry
+names the writing tool. Tasks and routines join with their producers.
 
 | Event                                                                                                                                                                                                             | `kind`    | key                                              |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ------------------------------------------------ |
@@ -1100,7 +1107,7 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
 10. Delete with a wrong `confirmName` returns `agent.confirm_mismatch`; from a `device:` principal it is refused.
 11. Mood follows the §5.6.1 table for each scripted fake-provider run phase, including `sleeping` when every non-terminal run is held, `success` expiring after 8 s (fake clock) and `error` after the inbox item is read.
 12. `workingCount` counts running and waiting runs and excludes queued and held runs.
-13. `stats.tasksDone` over a seeded task history counts a task moved to done, reopened and moved to done again once, and does not count a task whose latest done transition had another assignee; the ledger fields equal L21's `usage.agentStats` for the same seed.
+13. `stats.tasksDone` over a seeded task history counts a task moved to done, reopened and moved to done again once, and does not count a task whose latest done transition had another assignee; the ledger fields equal L21's `usage.agentStats` for the same seed (M7 compares L21's `UsageReader`, M8 repeats it with the procedure, R4124).
 14. Storage counters equal a full recount after a scripted sequence of artifact, knowledge and memory writes and two inbound bridge attachments to the agent's bridge conversation (counted under `artifacts`); deleting that conversation releases them, and the counters still equal a recount.
 15. At 100 % of the limit a `create_artifact` call returns `storage.quota_exceeded` to the model and the run completes; exactly one `agent.storage_status_changed` to `full` is emitted per crossing.
 16. Clear cache removes cache files except those held by an active run and sets `lastCleanedAt`.

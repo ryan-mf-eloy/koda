@@ -594,6 +594,10 @@ From `usage_hourly` filtered by `agent_id` over the last 7 local days including 
 `costPartial` (`unpriced > 0`), `tokensByDay[7]` (oldest first). `messages` and `tasksDone` are
 defined in L10 §5.6.3; `usage.agentStats` returns only the ledger fields and L10 assembles the view.
 
+`usage.costOf` and `usage.agentStats` are M8 procedures. M7 adds the internal `UsageReader` they will
+use: `costOfTree(rootRunId)`, `costOfAutomationRun(id)` and `agentTotals(agentId, window)`. It
+answers unknown, never zero, for a missing price (R4124).
+
 ### 5.10 Reconciliation invariants
 
 The generated ledger uses the on-disk writer. Drain the pending usage notification on
