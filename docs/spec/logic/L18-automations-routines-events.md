@@ -779,6 +779,7 @@ desktop row above, owed to the host like a pause.
 | `running`                        | L06 run enters `waiting_*`, `held` or `paused`                                                                                                                                                                             | `running`; the max-time clock stops; the hold or wait is shown in the run row                                                                                    |
 | `running`                        | L06 run `held` for 30 min with reason `approval-expired`, or `held`/`paused` for 24 h with any other reason, or `interrupted` for 24 h (R4169)                                                                             | `failed` (`automation.stalled`); the L06 run is cancelled; counts toward auto-pause                                                                              |
 | `queued`·`prechecking`·`running` | cancel by user                                                                                                                                                                                                             | `cancelled`                                                                                                                                                      |
+| `queued`·`prechecking`           | the automation was turned off since the trigger was accepted (not for `manual` and `test`), or it waits for a person to review it (`needs-confirmation`, `import`) (R4640)                                                 | `cancelled`, when its turn comes                                                                                                                                 |
 | `queued`·`running`               | Core restart                                                                                                                                                                                                               | resumed per L06 recovery; `prechecking` restarts the precheck                                                                                                    |
 
 `success`, `failed`, `skipped`, `cancelled` are terminal. **Fingerprint** (automations #13): the
@@ -1609,6 +1610,13 @@ firedThrough }`. `handled` lists every event the host ran or filtered for this a
   (the entry is consumed, §5.7.3 step 5); a delivery retried by the sender to the desktop URL
   answers 200 duplicate (§4.3 step 7). Deferred home calls never travel in it; they have their own
   replay step (§5.13.5).
+- **Events that nobody fired** (R4642). In the transaction that takes the automation back, the
+  desktop looks again at the events it stored between the install and the return, from 15 minutes
+  before `firedThrough` on, for this automation only and with the handled keys above. An install the
+  host never confirmed counts from the moment it left. When the host had it and returned nothing,
+  nobody can say how far it came and no event is looked at again. The desktop remembers earlier
+  stays, so an event of one that is still in front of its consumer when the automation leaves again
+  stays the host's.
 - **Bounds of what comes back** (R4343). The desktop parses it, moves its times to its own clock, and
   leaves out entries that are older than 30 days or more than 15 minutes ahead. The rows of
   `event_items` do not travel in either direction (R4342).
@@ -1680,7 +1688,8 @@ pausedReason?, generation }`. Merge: a pause wins from either side — a host au
    history only (no inbox flood after a long absence) and one inbox notice counts them.
 5. **Run now and test.** For an installed automation, `runNow` and `test` are dispatched to the host
    while its link is up (the run is the host's, synced back as above) and refused `host.offline`
-   while it is down; the dialog offers "Take over now" instead.
+   while it is down; the dialog offers "Take over now" instead. This computer checks the kill
+   switch, the agent, the overlap and the hourly limit first, exactly as for a run of its own.
 
 `automation.host_runs_synced` is emitted once per sync.
 

@@ -368,7 +368,9 @@ user comment as listed below, and the lead's routing run assigning the task it r
 thing a routing run can start, R55). Moves and assignments by `system` (rules, external sync, undo,
 imports) and by any other agent never start one. No run of any kind starts for an archived agent
 (L10 §4.1): every row below that would start a run refuses with `agent.archived` instead when the
-assignee is archived, and the task stays as it was.
+assignee is archived, and the task stays as it was. The kill switch (L09 §5.16) has the same effect on
+these rows (R4641): a start or an assignment that would start a run is refused with
+`guardrail.killed`, a move or a comment is applied, and no run starts for it later.
 
 | State                 | Event                                                                                      | Next                                                                                                                           | Who                    |
 | --------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------- |
