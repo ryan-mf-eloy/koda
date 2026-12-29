@@ -98,6 +98,7 @@ import { buildBrowser } from './compose/m9-browser';
 import { buildHostRuns, type HostRunsService } from './compose/m10-host-runs';
 import { hostTerminals } from './compose/m10-terminals';
 import { buildHostLinks } from './compose/m10-hosts';
+import { buildRemote, type RemoteAccess } from './compose/m10-remote';
 import { buildUsageUpkeep } from './compose/m8-usage';
 import { buildUsage, callCostOf, priceRulesOf } from './compose/usage';
 import { buildAgentTransfer } from './compose/agent-transfer';
@@ -275,12 +276,14 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const taskSyncLate = late<ReturnType<typeof buildTaskSync>>('task sync');
   const automationsLate = late<ReturnType<typeof buildAutomations>>('automations');
   const browserLate = late<ReturnType<typeof buildBrowser>>('browser');
+  const remoteLate = late<RemoteAccess>('remote');
   const storage = buildStorage(k, {
     m5: {
       removeVendorHooks: () => eventsLate.get().removeVendorHooks(),
       stopMcp: () => connectionsLate.get().storage.stopMcp(),
       mcpRevokeAll: () => connectionsLate.get().storage.mcpRevokeAll(),
       integrationsRevokeAll: () => connectionsLate.get().storage.integrationsRevokeAll(),
+      devicesRevokeAll: () => remoteLate.get().revokeAll(),
     },
     libraryPaths: (id) => librariesLate.get().pathsHeldOpen(id),
     content: contentLate,
@@ -357,10 +360,14 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   // M3 step 10 (L), the part A and the tray read first: `Spend` over the ledger, the run counts.
   const spend = createSpend({ db: k.db });
   const codeLate = late<ReturnType<typeof buildCode>>('code');
-  const runActivity = createRunActivity({
+  const workActivity = createRunActivity({
     db: k.db,
     activeTerminals: () => (codeLate.isSet() ? codeLate.get().terminals.activeCount() : 0),
   });
+  const runActivity = () => {
+    const activity = workActivity();
+    return remoteLate.isSet() ? remoteLate.get().activity(activity) : activity;
+  };
   const sessionTarget = (id: string) => codeLate.get().projects.access.sessionTarget(id);
   const cliLate = late<ReturnType<typeof buildRuntimes>>('runtimes');
   const hostRunsLate = late<HostRunsService>('host runs');
@@ -624,6 +631,15 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   cliLate.set(cli);
   connections.bind({ runner, inbox, engineRuns: engineRuns.runs });
+  // M10 (A1): the way in for the devices of the user (L24).
+  const remote = buildRemote(k, {
+    secrets,
+    settings,
+    processes: m3.procs.processes,
+    buildId: identity.buildId,
+    participants: [],
+  });
+  remoteLate.set(remote);
   // M8 (L22): what the bar shows of the machine, the sources and the worktree on screen.
   const statusParts = buildStatusParts(k, {
     processes: m3.procs.processes,
@@ -632,6 +648,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     code: createFocusedCode(k, code),
     providers,
     hosts: hostLinks,
+    remote,
     sync: [
       catalogue.sync,
       code.forge.sync,
@@ -782,6 +799,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     hostLinks.start();
     hostRuns.start();
     tabsOfHosts.start();
+    remote.start();
     storage.start({ safeMode: k.config.safeMode });
     providers.start({ safeMode: k.config.safeMode });
     notifications.start();
@@ -798,6 +816,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
         bridgeServices(hostServices(k, eventServices(automations.service, intake), hosts), bridges),
       computer: f.computer ?? browser.services,
       hosts: f.hosts ?? hostLinks.services,
+      remote: f.remote ?? remote.service,
       reports: f.reports ?? { ...reports.services, status: statusParts.services },
       code: f.code ?? code.service,
       runtimes: f.runtimes ?? cli.service,
@@ -854,6 +873,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     activity: runActivity,
     settings,
     guards: {
+      scopes: remote.remote.devices,
       accessLoader: accessLoaders({
         ...accessRows(connections.policy),
         'tasks.resolveConflict': (_path, input) => Promise.resolve(taskSync.accessRow(input)),
@@ -903,6 +923,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     // L01 §5.5 drain (V): runs in flight are interrupted (row 32) and checkpointed in the budget.
     async drainWork(budgetMs) {
       hosts?.stop();
+      await remote.stop();
       hostRuns.stop();
       tabsOfHosts.stop();
       await Promise.all([intake.stop(), taskSync.stop(), automations.close(), bridges.close()]);
@@ -927,6 +948,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       hostRuns.stop();
       tabsOfHosts.stop();
       hostLinks.stop();
+      remote.close();
       void intake.stop();
       void bridges.close();
       void taskSync.stop();
@@ -952,6 +974,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       secrets.close();
     },
   });
+  remote.connect(core);
   abandonHooks.set(core, abandon);
   vaults.set(core, secrets.vault);
   return {
@@ -965,6 +988,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       hostRuns.stop();
       tabsOfHosts.stop();
       hostLinks.stop();
+      await remote.stop();
       await Promise.all([intake.stop(), taskSync.stop(), automations.close(), bridges.close()]);
       await browser.close();
       await cli.close();

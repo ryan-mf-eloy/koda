@@ -105,6 +105,19 @@ describe('L01 AC 9: main follows the Core activity signal', () => {
     expect(os.start).toHaveBeenCalledTimes(2);
   });
 
+  it('L24 AC 27: blocks while the remote server listens with keep awake on, and not with it off', () => {
+    const { activity } = setup();
+    activity(0, { remoteListening: true });
+    expect(os.start).not.toHaveBeenCalled();
+    activity(0, { remoteListening: true, keepAwake: true });
+    expect(os.start).toHaveBeenCalledExactlyOnceWith('prevent-app-suspension');
+    vi.advanceTimersByTime(3_600_000);
+    expect(os.stop).not.toHaveBeenCalled();
+    activity(0);
+    vi.advanceTimersByTime(30_000);
+    expect(os.stop).toHaveBeenCalledExactlyOnceWith(0);
+  });
+
   it('keeps supervising the Core when a native call fails and retries on fresh activity', () => {
     const { activity, supervisor, child } = setup();
     child.emit('message', { type: 'activity', activity: { keepAwake: true } });

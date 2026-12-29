@@ -4,7 +4,7 @@ import type { Db } from '../db';
 /**
  * L01 §5.5 `Activity` from the run table: the tray, `system.activity` and the quit gate read it.
  * Live terminals participate in the quit decision. Computer use arrives with L23.
- * `keepAwake` follows `runningRuns` (the remote-server and host-link terms are M10's).
+ * `keepAwake` follows `runningRuns` (compose adds the term of the remote server, L24 §5.11).
  */
 export function createRunActivity(deps: {
   db: Pick<Db, 'conn'>;

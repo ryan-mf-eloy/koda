@@ -14,6 +14,7 @@ import {
 } from '../../status';
 import type { TerminalSessions } from '../../terminals';
 import type { HostLinks } from './m10-hosts';
+import type { RemoteAccess } from './m10-remote';
 import type { Kernel } from './types';
 
 /** The machine, sync, focus and limits of the status bar (L22) over the other modules. */
@@ -21,7 +22,7 @@ import type { Kernel } from './types';
 const LISTED = 50;
 
 export interface StatusParts {
-  sources: Pick<StatusDeps, 'code' | 'sync' | 'metrics' | 'chips' | 'hosts'>;
+  sources: Pick<StatusDeps, 'code' | 'sync' | 'metrics' | 'chips' | 'hosts' | 'remote'>;
   services: NonNullable<ReportServices['status']>;
   /** Called when a part without an event of its own has another value. */
   onChanged(listener: () => void): void;
@@ -39,6 +40,7 @@ export function buildStatusParts(
     hosts: Pick<HostLinks, 'counts' | 'onStatus'> & {
       forwards: Pick<HostLinks['forwards'], 'open' | 'onChange'>;
     };
+    remote: Pick<RemoteAccess, 'snapshot'>;
   },
 ): StatusParts {
   const bridge = k.ports.hostBridge;
@@ -81,6 +83,7 @@ export function buildStatusParts(
       metrics: sampler,
       chips: deps.providers.chips,
       hosts: deps.hosts,
+      remote: deps.remote,
     },
     services: {
       syncNow: ({ kinds }) => ({ value: sync.now(kinds), changeSeq: k.feed.head() }),

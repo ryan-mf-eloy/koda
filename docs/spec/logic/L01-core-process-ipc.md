@@ -552,7 +552,7 @@ answer in parallel. OS shutdown never shows this warning and counts the exchange
 its 5 s deadline. A crashed renderer has already lost its in-memory queue.
 
 `Activity` = `{ runningRuns, waitingRuns (approval/input), queuedRuns, heldRuns, activeTerminals,
-activeComputerUse: boolean, keepAwake: boolean }`; `active = runningRuns + activeTerminals > 0 ||
+activeComputerUse: boolean, keepAwake: boolean, remoteListening?: boolean }`; `active = runningRuns + activeTerminals > 0 ||
 activeComputerUse`.
 
 | Trigger                                                    | Condition                                                                                                                                                                                                     | Behaviour                                                                                                   |

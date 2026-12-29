@@ -56,7 +56,7 @@ const reason = (work: () => unknown): string => {
   return 'none';
 };
 
-describe('L24 AC 8: the published vectors of Noise IK', () => {
+describe('L24 AC 9: the published vectors of Noise IK', () => {
   it.each(vectors)('$source gives and reads the same bytes on both sides', (v) => {
     const client = new Initiator(
       {
@@ -136,11 +136,22 @@ describe('L24 AC 8: the published vectors of Noise IK', () => {
   });
 });
 
-describe('L24 AC 9: what a handshake refuses', () => {
+describe('L24 AC 8: what a handshake refuses', () => {
   it('ends for a device that has the key of another Core', () => {
     const { client, server } = pair({ remote: newKeyPair(random).publicKey });
     expect(reason(() => server.read(client.write()))).toBe('message');
     expect(reason(() => server.write())).toBe('state');
+  });
+
+  it('fails on the device when the answer comes from a Core with another key', () => {
+    const { client } = pair();
+    client.write();
+    // The impostor has a key of its own, so the best it can send is the answer to somebody else.
+    const impostor = pair();
+    impostor.server.read(impostor.client.write());
+    const { message } = impostor.server.write();
+    expect(reason(() => client.read(message))).toBe('message');
+    expect(reason(() => client.read(message))).toBe('state');
   });
 
   it('ends when the two sides stand on different origins', () => {

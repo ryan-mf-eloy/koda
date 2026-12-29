@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import Database from 'better-sqlite3';
 import { ImportReportSchema, type ImportReport } from '@koda/contracts/entities/storage';
 import type { ChangeFeed, KernelMeta } from '../db';
 import { KodaError } from '../kernel';
@@ -7,7 +8,7 @@ import type { BackupFile, Backups } from './backups';
 import type { ArchiveRegistry, ImportDeps } from './imports';
 import { appStorageStats, storageStats } from './stats';
 import type { StorageLayout } from './layout';
-import type { PathGrants, StorageBridge, StorageService } from './ports';
+import type { DeviceSeal, PathGrants, StorageBridge, StorageService } from './ports';
 import type { Jobs, DiskMonitor, AgentAccounting } from './ports';
 import { runRestore } from './restore';
 import type { KnownSchemas } from './schema-hash';
@@ -32,6 +33,7 @@ export interface ServiceDeps {
   paths: PathGrants | undefined;
   importDeps: ImportDeps;
   wipeDeps: WipeDeps;
+  devices?: DeviceSeal | undefined;
   /** `storage.export` jobs enqueued here from a redeemed grant (`handlers.ts`). */
   exportGrants: Set<string>;
   /** Last measured `<workspace>/agents` path (stats are synchronous). */
@@ -39,13 +41,33 @@ export interface ServiceDeps {
 }
 
 /** Native confirmation through main (L03 §3); No fails `rpc.cancelled`. */
-async function confirm(bridge: StorageBridge, action: string, params?: Record<string, number>) {
+async function confirm(
+  bridge: StorageBridge,
+  action: string,
+  params?: Record<string, number>,
+  detailKey = `storage.confirm.${action}.detail`,
+) {
   const { confirmed } = await bridge.call('os.confirm', {
     titleKey: `storage.confirm.${action}.title`,
-    detailKey: `storage.confirm.${action}.detail`,
+    detailKey,
     ...(params ? { params } : {}),
   });
   if (!confirmed) throw new KodaError('rpc.cancelled', { detail: action });
+}
+
+/** L02 §4.4 step 7: how many devices the person will have to pair again. */
+async function confirmRestore(deps: ServiceDeps, backup: BackupFile) {
+  const next = new Database(backup.path, { readonly: true, fileMustExist: true });
+  let count: number;
+  try {
+    next.pragma('trusted_schema = OFF');
+    count = deps.devices?.countRestore(deps.db.conn, next) ?? 0;
+  } finally {
+    next.close();
+  }
+  if (count === 0) return confirm(deps.bridge, 'restore', { devices: 0 });
+  const key = count === 1 ? 'remote.restore_revokes_one' : 'remote.restore_revokes_other';
+  return confirm(deps.bridge, 'restore', { count }, key);
 }
 
 function redeem(paths: PathGrants | undefined, token: string, clientId: string) {
@@ -115,9 +137,16 @@ export function createStorageService(deps: ServiceDeps): StorageService {
       }
       const { guard } = deps.importDeps;
       guard.check('restore');
-      await confirm(bridge, 'restore', { devices: 0 });
+      await confirmRestore(deps, backup);
       await guard.run('restore', () =>
-        runRestore({ ...deps.importDeps, schemas: deps.schemas }, backup),
+        runRestore(
+          {
+            ...deps.importDeps,
+            schemas: deps.schemas,
+            devices: deps.devices && { seal: deps.devices, current: deps.db.conn },
+          },
+          backup,
+        ),
       );
       return { ok: true };
     },

@@ -55,6 +55,7 @@ function parts() {
       onStatus: () => () => undefined,
       forwards: { open: forward, onChange: () => () => undefined },
     },
+    remote: { snapshot: () => undefined },
     sync: [{ kind: 'catalogue', runNow }],
   });
   const changed = vi.fn();

@@ -43,13 +43,17 @@ export type QuitDecision =
   | { kind: 'stay-in-dock' };
 
 /**
- * The stay-alive conditions of L01 §5.5 that M1 can know: `active`, or runs queued, held or
- * waiting. Enabled automations (L18), a listening remote server (L24) and host links (L24b) join
- * when those modules land. An unknown activity (Core not running) keeps nothing alive.
+ * The stay-alive conditions of L01 §5.5 that the activity carries: `active`, runs queued, held or
+ * waiting, or a remote server that listens (L24). Enabled automations (L18) and host links (L24b)
+ * join when it carries them. An unknown activity (Core not running) keeps nothing alive.
  */
 export function staysAlive(activity: Activity | undefined): boolean {
   if (!activity) return false;
-  return isActive(activity) || activity.queuedRuns + activity.heldRuns + activity.waitingRuns > 0;
+  return (
+    isActive(activity) ||
+    activity.queuedRuns + activity.heldRuns + activity.waitingRuns > 0 ||
+    activity.remoteListening === true
+  );
 }
 
 export async function requestQuitDecision(

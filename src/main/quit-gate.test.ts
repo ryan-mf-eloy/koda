@@ -76,6 +76,27 @@ describe('L01 AC 7: current activity at quit', () => {
     expect(confirm).not.toHaveBeenCalled();
     expect(decision.kind).toBe('stay-alive');
   });
+  it('L01 AC 7: a last-window close keeps the app while the remote server listens', async () => {
+    const close = (current: unknown, activity = idle) =>
+      requestQuitDecision(
+        'last-window-closed',
+        'linux',
+        { activity, callCore: async () => current },
+        async () => true,
+      );
+    const listening = { ...idle, remoteListening: true };
+    expect((await close(listening)).kind).toBe('stay-alive');
+    expect((await close({ ...idle, remoteListening: false })).kind).toBe('drain');
+    expect((await close(idle)).kind).toBe('drain');
+    // What does not parse says nothing: the last known state decides.
+    const broken = { ...idle, remoteListening: 'no' };
+    expect((await close(broken, listening)).kind).toBe('stay-alive');
+    expect((await close(broken)).kind).toBe('drain');
+    // It is no work in progress: a person who quits is not asked about it.
+    const source = { activity: listening, callCore: async () => listening };
+    const quit = await requestQuitDecision('quit', 'linux', source, async () => true);
+    expect(quit.kind).toBe('drain');
+  });
   it('never delays OS shutdown for either read', async () => {
     const read = vi.fn(async () => true);
     await expect(

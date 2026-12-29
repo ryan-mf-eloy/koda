@@ -1,3 +1,8 @@
+const RESTORE_EN =
+  'Koda restarts and replaces your current data with the backup. You lose changes made since the backup. You will need to grant permissions again for trusted folders, always-allow rules and security acknowledgements.';
+const RESTORE_PT_BR =
+  'O Koda reinicia e substitui seus dados atuais pelo backup. Você perderá as alterações feitas desde o backup. Será preciso conceder as permissões novamente para pastas confiáveis, regras de permissão permanente e confirmações de segurança.';
+
 /**
  * The strings main shows itself: its own windows and dialogs (L01 §4.1, §5.1, §5.5) and the native
  * dialogs the Core asks for over the host bridge (`os.confirm`, `os.pick*`), whose keys arrive as
@@ -33,8 +38,10 @@ export const MAIN_STRINGS_EN = {
   'artifact.confirm.workbook.detail':
     'This file can contain macros. Only open it if you trust the source.',
   'storage.confirm.restore.title': 'Restore this backup?',
-  'storage.confirm.restore.detail':
-    'Koda restarts and replaces your current data with the backup. You lose changes made since the backup. You will need to grant permissions again for trusted folders, always-allow rules and security acknowledgements.',
+  'storage.confirm.restore.detail': RESTORE_EN,
+  // The same, when the restore takes devices away (L02 §4.4 step 7, L24 §5.13)
+  'remote.restore_revokes_one': `${RESTORE_EN} {count} device will have to be paired again.`,
+  'remote.restore_revokes_other': `${RESTORE_EN} {count} devices will have to be paired again.`,
   'storage.confirm.delete_backup.title': 'Delete this backup?',
   'storage.confirm.delete_backup.detail':
     "The backup file is removed from this computer. This can't be undone.",
@@ -121,8 +128,10 @@ export const MAIN_STRINGS_PT_BR: Record<MainStringKey, string> = {
   'artifact.confirm.workbook.detail':
     'Este arquivo pode conter macros. Abra apenas se você confia na origem.',
   'storage.confirm.restore.title': 'Restaurar este backup?',
-  'storage.confirm.restore.detail':
-    'O Koda reinicia e substitui seus dados atuais pelo backup. Você perderá as alterações feitas desde o backup. Será preciso conceder as permissões novamente para pastas confiáveis, regras de permissão permanente e confirmações de segurança.',
+  'storage.confirm.restore.detail': RESTORE_PT_BR,
+  // The same, when the restore takes devices away (L02 §4.4 step 7, L24 §5.13)
+  'remote.restore_revokes_one': `${RESTORE_PT_BR} {count} dispositivo precisará ser pareado novamente.`,
+  'remote.restore_revokes_other': `${RESTORE_PT_BR} {count} dispositivos precisarão ser pareados novamente.`,
   'storage.confirm.delete_backup.title': 'Excluir este backup?',
   'storage.confirm.delete_backup.detail':
     'O arquivo de backup é removido deste computador. Não é possível desfazer.',

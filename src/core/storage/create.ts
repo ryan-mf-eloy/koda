@@ -22,6 +22,7 @@ import type {
   CoreRestart,
   FaultPoint,
   ImportSanitizer,
+  DeviceSeal,
   PrepareSeal,
   JobRunner,
   Jobs,
@@ -67,6 +68,8 @@ export interface StorageDeps extends AccountingPorts {
   /** Temporary owners cleared on detached copies only, including exports. */
   temporary?: ImportSanitizer;
   prepareSeal?: PrepareSeal;
+  /** Which devices of a backup stay (L24 §5.13). Absent: a build without remote access. */
+  devices?: DeviceSeal;
   projections?: ProjectionRebuilders;
   restart: CoreRestart;
   /** OS temp dir; default `os.tmpdir()` (L02 §5.1 run temp root). */
@@ -240,6 +243,7 @@ export function createStorage(deps: StorageDeps): Storage {
     schemas,
     bridge: deps.bridge,
     paths: deps.paths,
+    devices: deps.devices,
     importDeps,
     wipeDeps: {
       clock,

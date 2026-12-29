@@ -687,5 +687,9 @@
     "send_refused": "The chat did not accept the reply of {{agent}}.",
     "message_lost": "A chat message did not reach {{agent}}. Ask the person to send it again.",
     "send_uncertain": "Check whether the reply of {{agent}} reached the chat. Koda did not send it again."
+  },
+  "remote": {
+    "restore_revokes_one": "Koda restarts and replaces your current data with the backup. You lose changes made since the backup. You will need to grant permissions again for trusted folders, always-allow rules and security acknowledgements. {{count}} device will have to be paired again.",
+    "restore_revokes_other": "Koda restarts and replaces your current data with the backup. You lose changes made since the backup. You will need to grant permissions again for trusted folders, always-allow rules and security acknowledgements. {{count}} devices will have to be paired again."
   }
 }

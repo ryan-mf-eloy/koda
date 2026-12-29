@@ -4,6 +4,7 @@ import { clearMediaCheckpoints } from '../../knowledge';
 import { clearSkillReviews } from '../../skills';
 import { sanitizeUploads } from '../../uploads';
 import { KodaError } from '../../kernel';
+import { restoreSeal } from '../../remote';
 import { providersImportSanitizer } from '../../providers';
 import { createCoveredSanitizer, createSecretsRegistry, prepareBootSeal } from '../../secrets';
 import {
@@ -11,6 +12,7 @@ import {
   sealLocalRestore,
   sealReplacement,
   stageRestoreRequest,
+  type SealDevices,
   type StorageLayout,
 } from '../../storage';
 import { registerCoveredRows } from './row-mac';
@@ -41,6 +43,13 @@ export function bootRestore(layout: StorageLayout, ports: CorePorts, known: Read
     source: 'restore' as const,
     instanceId,
     sanitizers: [transientContent, providersImportSanitizer],
+    // A damaged database can still open, and then a device that was removed could be missing in it.
+    sealDevices: ((next, sealing) =>
+      readCurrent((current) =>
+        current.pragma('quick_check', { simple: true }) === 'ok'
+          ? restoreSeal.sealRestore(current, next, sealing)
+          : undefined,
+      ) ?? restoreSeal.sealRestore(null, next, sealing)) satisfies SealDevices,
   };
   function local() {
     if (ports.runtime.platform === 'darwin' && hostBridge) {
