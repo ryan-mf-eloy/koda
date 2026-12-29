@@ -15,6 +15,7 @@ import type {
   AgentFacts,
   AutomationEngine,
   AutomationSettings,
+  AutomationsDeps,
   PrecheckResult,
   RunFacts,
   RunRequest,
@@ -33,7 +34,12 @@ export const OWNER = { principal: 'local-desktop', clientId: 'test' } as const;
 type Start = RunRequest & { conversationId: string; runId: string; external: boolean };
 
 /** A test file hands in its `migratedTestDb()`: only a test may import it. */
-export function automationHarness(base: TestDb) {
+const TEST_EVENTS: AutomationsDeps['events'] = {
+  knows: (source) => source === 'test',
+  fields: () => ['assignee'],
+};
+
+export function automationHarness(base: TestDb, known = TEST_EVENTS) {
   const { db, ids, feed, bus, logger } = base;
   /** The wall clock can be set while the timers run on, as on a real computer. */
   let offset = 0;
@@ -43,6 +49,7 @@ export function automationHarness(base: TestDb) {
     setTimer: (ms: number, fn: () => void) => base.clock.setTimer(ms, fn),
   };
   const events = createEventStore({ db, clock, ids });
+  const publisher = { events, domainBus: createDomainBus() };
   const agents = new Map<string, AgentFacts>();
   const settings = { maxRunsPerHour: 100, autoPauseAfter: 5, wakeToRun: false, unattended: 1_800 };
   const state = {
@@ -65,6 +72,7 @@ export function automationHarness(base: TestDb) {
   const deliveries: { conversationId: string; messageId: string; tainted: boolean }[] = [];
   const secrets = new Map<string, string>();
   const blobs = new Map<string, string>();
+  const shares: { id: string; runId: string }[] = [];
 
   function addAgent(name = 'Ada'): string {
     const id = ids.next('agt');
@@ -184,6 +192,7 @@ export function automationHarness(base: TestDb) {
   /** One network listener per harness, without a network. */
   let handler: ((request: HookRequest) => Promise<HookResponse>) | undefined;
   const taken = new Set<number>();
+  let baseUrl: () => string | null = () => null;
   const failures: { code: string; port: number }[] = [];
   let bodyReads = 0;
 
@@ -215,17 +224,35 @@ export function automationHarness(base: TestDb) {
       onFeedAppended: (fn) => bus.on('feed.appended', () => fn()),
       warn: (message, fields) => logger.warn(message, fields),
     });
+    const listener = createListener({
+      listen(port, handle) {
+        if (taken.has(port)) return Promise.resolve(null);
+        handler = handle;
+        return Promise.resolve({
+          port,
+          async post(path, headers, body) {
+            return (await request(path, headers, body)).status;
+          },
+          close() {
+            handler = undefined;
+            return Promise.resolve();
+          },
+        });
+      },
+      settings: { port: () => 47_823, baseUrl: () => baseUrl() },
+      failed: (failure) => void failures.push(failure),
+    });
     const automations = createAutomations({
       db,
       clock,
       ids,
       feed,
-      publisher: { events, domainBus: createDomainBus() },
+      publisher,
       logger,
       settings: readers,
       agents: { get: (id) => agents.get(id) },
       accounts: { connected: (id) => state.connected.has(id) },
-      events: { knows: (source) => source === 'test' },
+      events: known,
       killSwitch: { isEngaged: () => state.killed },
       engine,
       secrets: {
@@ -253,6 +280,7 @@ export function automationHarness(base: TestDb) {
           db.write((tx) => bind(tx, id));
         },
         read: (id) => Promise.resolve(blobs.get(id) ?? null),
+        share: (_tx, id, runId) => void shares.push({ id, runId }),
         drop: (_tx, id) => void blobs.delete(id),
       },
       precheck({ signal }) {
@@ -264,24 +292,7 @@ export function automationHarness(base: TestDb) {
       },
       cost: () => ({ tokens: null, billedUsd: null, equivalentUsd: null }),
       wake: (at) => void wakes.push(at),
-      listener: createListener({
-        listen(port, handle) {
-          if (taken.has(port)) return Promise.resolve(null);
-          handler = handle;
-          return Promise.resolve({
-            port,
-            async post(path, headers, body) {
-              return (await request(path, headers, body)).status;
-            },
-            close() {
-              handler = undefined;
-              return Promise.resolve();
-            },
-          });
-        },
-        settings: { port: () => 47_823, baseUrl: () => null },
-        failed: (failure) => void failures.push(failure),
-      }),
+      listener,
       untrusted: (text, source) => `<untrusted ${source}>${text}</untrusted>`,
       turnedOn: () => undefined,
       token: () => ids.ulid().padEnd(43, 'x'),
@@ -296,7 +307,7 @@ export function automationHarness(base: TestDb) {
     });
     automations.start();
     workEvents.start();
-    return { ...automations, workEvents };
+    return { ...automations, workEvents, listener };
   }
 
   let current = boot();
@@ -309,6 +320,7 @@ export function automationHarness(base: TestDb) {
 
   const h = {
     ...base,
+    publisher,
     engine,
     agents,
     settings,
@@ -318,8 +330,14 @@ export function automationHarness(base: TestDb) {
     wakes,
     deliveries,
     secrets,
+    blobs,
+    shares,
     taken,
     failures,
+    /** A tunnel to the listener. */
+    setBaseUrl(read: () => string | null) {
+      baseUrl = read;
+    },
     addAgent,
     addConversation,
     request,

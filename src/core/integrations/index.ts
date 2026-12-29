@@ -10,3 +10,4 @@ export * from './native';
 export * from './accounts';
 export * from './hosts';
 export * from './postgres';
+export * from './events';

@@ -259,5 +259,6 @@
     "move": "move",
     "pick": "insert",
     "dismiss": "close"
-  }
+  },
+  "changes_from_second_observation": "Changes start from the second observation of an item"
 }

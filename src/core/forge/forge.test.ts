@@ -87,15 +87,32 @@ it('L20 AC 31, 37, 45: poll and verified hook share vendor keys, close remains d
   await f.service.updatePull({ ...f.subject, state: 'closed' }, caller);
   expect(events()).toContain('pr.closed');
   value = { ...value, merged: true, updated_at: '2026-01-01T02:00:00Z' };
-  await f.events.ingest(repoId, { kind: 'pull', number: 3, accountId: f.target.accountId });
+  const watched = {
+    source: 'github',
+    accountId: f.target.accountId,
+    resource: `repo:${repoId}`,
+  };
+  const { signal } = new AbortController();
+  const delivery = {
+    id: 'd1',
+    headers: { 'x-github-event': 'pull_request' },
+    body: { action: 'closed', pull_request: { number: 3, merged: true } },
+    cursor: JSON.stringify({ seq: 0, since: Date.parse('2025-12-31T00:00:00Z') }),
+  };
+  const told = await f.events.source.ingest(watched, delivery, signal);
+  expect(told.at(-1)).toMatchObject({
+    kind: 'occurrence',
+    event: 'pull_request.merged',
+    fields: { author: 'alice', base: 'main' },
+  });
   await f.events.poll(repoId, 'pulls');
   expect(events().filter((n) => n === 'pr.merged')).toHaveLength(1);
   await expect(
-    f.events.registerHook(repoId, {
-      url: 'https://receiver.example/hook',
-      secret: 'fixture',
-      accountId: f.target.accountId,
-    }),
+    f.events.source.registerHook?.(
+      watched,
+      { url: 'https://receiver.example/hook', secretRef: 'secret://sec_1', events: [] },
+      signal,
+    ),
   ).rejects.toMatchObject({ code: 'forge.hook_permission' });
 });
 it('L20 §3.3: unknown totals stay unknown and GitLab links always use the configured origin', async () => {

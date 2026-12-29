@@ -74,6 +74,7 @@ export function payloadStore(blobs: Storage['blobs']): PayloadStore {
       const blob = blobs.resolve(blobId);
       return blob ? readFile(blob.path, 'utf8') : null;
     },
+    share: (tx, blobId, automationRunId) => blobs.addRef(tx, blobId, owner(automationRunId)),
     drop: (tx, blobId, automationRunId) => blobs.removeRef(tx, blobId, owner(automationRunId)),
   };
 }
@@ -85,6 +86,8 @@ type StaticKey =
   | 'automations.wakeToRun'
   | 'automations.webhookPort'
   | 'automations.webhookBaseUrl'
+  | 'automations.eventPollSeconds'
+  | 'automations.reconcileMinutes'
   | 'guardrails.limits.unattendedWallMinutes';
 
 /** The stored value, or the default of the registry. */

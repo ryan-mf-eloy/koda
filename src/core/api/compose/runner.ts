@@ -1,3 +1,4 @@
+import type { VendorWrites } from '../../work/intake';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { hostname } from 'node:os';
@@ -100,6 +101,7 @@ export function buildRunner(
     modelPolicy: ModelPolicyModule;
     m3: M3Area;
     engineRuns: EngineRuns;
+    vendorWrites?: Pick<VendorWrites, 'wrote' | 'record'>;
   },
 ): RunnerArea {
   const { m3, engineRuns } = deps;
@@ -421,6 +423,8 @@ export function buildRunner(
       ...driver.toolLog,
       recordedResult: deps.context.sentResults.get,
       recordResult(tx, stepId, text) {
+        // Only for a call that made something at a vendor, with its result (L18 §5.12).
+        if (deps.vendorWrites?.wrote(stepId)) deps.vendorWrites.record(tx, stepId);
         if (frameStep.get(stepId)) return;
         try {
           deps.context.sentResults.record(stepId, text, tx);

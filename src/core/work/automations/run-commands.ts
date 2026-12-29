@@ -5,7 +5,7 @@ import { accept, assertRunnable, type Accepted } from './accept';
 import type { AutomationsCtx } from './context';
 import type { Dispatcher } from './dispatch';
 import { unconfirmed } from './enable';
-import { callerRef, type Payload } from './identity';
+import { callerRef, readPayload, type Payload } from './identity';
 import { readRunRow, requireAutomation, type AutomationRow } from './rows';
 
 /** Run now, test and cancel (L18 §3.2). */
@@ -62,7 +62,7 @@ export function createRunCommands(ctx: AutomationsCtx, dispatcher: Pick<Dispatch
       .pluck()
       .get(id) as string | undefined;
     const text = blob === undefined ? null : await ctx.payloads.read(blob);
-    return text === null ? SAMPLE : (JSON.parse(text) as Payload);
+    return text === null ? SAMPLE : readPayload(text);
   }
 
   return {

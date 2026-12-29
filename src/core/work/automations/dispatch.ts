@@ -3,7 +3,7 @@ import type { WriteTx } from '../../db';
 import { asKodaError, KodaError } from '../../kernel';
 import type { AutomationsCtx } from './context';
 import { endRun, settle, type Outcome } from './finish';
-import { identityOf, type Payload } from './identity';
+import { identityOf, readPayload, type Payload } from './identity';
 import { createPrechecks } from './precheck-step';
 import { expandPrompt, handoffOf } from './prompt';
 import type { RunStarted } from './ports';
@@ -61,7 +61,7 @@ export function createDispatcher(ctx: AutomationsCtx, follow: (runId: string) =>
     const json = await ctx.payloads.read(run.payload_blob);
     // Never without it: the run would follow the owner's rules on a stranger's behalf.
     if (json === null) throw new KodaError('core.internal', { detail: 'payload is gone' });
-    return JSON.parse(json) as Payload;
+    return readPayload(json);
   }
 
   function conversationOf(tx: WriteTx, automation: AutomationRow, agentId: string): string {

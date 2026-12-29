@@ -89,6 +89,10 @@ export interface ForgeDeps extends EventPublisher {
   pushed(worktreeId: string, signal: AbortSignal): Promise<{ branch: string; headSha: string }>;
   activeAgent(worktreeId: string): string | undefined;
   draftPrs(): boolean;
+  /** The secret of a webhook, read at the moment of the call. */
+  hookSecret?(ref: string): string;
+  /** The run that worked in a worktree when a pull request came out of it. */
+  pullRun?(worktreeId: string, agentId: string, at: number): string | undefined;
   run(
     input: ForgeRun,
     signal: AbortSignal,

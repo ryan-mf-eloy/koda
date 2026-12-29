@@ -36,8 +36,8 @@ export interface AutomationParts {
   runs: EngineRuns;
   inbox: InboxService;
   untrusted: AutomationsDeps['untrusted'];
-  /** Events that E2's sources publish. None before it exists. */
-  events?: AutomationsDeps['events'];
+  /** The names of the intake's table (§5.7.1). */
+  events: AutomationsDeps['events'];
 }
 
 type AgentRow = {
@@ -109,7 +109,7 @@ export function buildAutomations(k: Kernel, parts: AutomationParts) {
       },
     },
     accounts: { connected: (id) => account.get(id) !== undefined },
-    events: parts.events ?? { knows: () => false },
+    events: parts.events,
     killSwitch: parts.m3.safety.killSwitch,
     engine: automationEngine(k, {
       ...parts,
@@ -142,7 +142,11 @@ export function buildAutomations(k: Kernel, parts: AutomationParts) {
     service: automations.service,
     accessRow: automations.accessRow,
     adopt: automations.adopt,
-    /** For L16's `onAccountRemoving`, once event triggers exist. */
+    /** What the event intake starts runs with, listens on and consumes from. */
+    external: automations.external,
+    listener,
+    workEvents,
+    /** For L16's `onAccountRemoving`. */
     accountRemoving: automations.accountRemoving,
     idle: automations.idle,
     start() {
