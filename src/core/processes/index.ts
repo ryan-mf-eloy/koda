@@ -15,6 +15,7 @@ export type * from './tree-ports';
 export { batchInvocation, isBatchInvocation } from './windows-batch';
 export { commandHash } from './rows';
 export { createProbeRunner } from './probe';
+export { createProcInfo } from './proc-info';
 export { createProcessProbe } from './tree';
 
 export interface ProcessesDeps {

@@ -1,0 +1,92 @@
+import { q } from './shell';
+
+/** Start, stop and bookkeeping of one namespace on a POSIX host (L24b §2.6, §5.13). */
+
+/** \`<pid> <start time>\` in \`run/core.pid\`, written by the Core of the host when it listens. */
+const RUNNING = `
+running() {
+  [ -f "$ns/run/core.pid" ] && [ ! -h "$ns/run/core.pid" ] || return 1
+  read -r pid began rest < "$ns/run/core.pid" || return 1
+  case $pid$began in '' | *[!0-9]*) return 1 ;; esac
+  [ "$pid" -gt 1 ] && [ -n "$began" ] || return 1
+  [ "$(started "$pid")" = "$began" ]
+}
+started() {
+  if [ -r "/proc/$1/stat" ]; then
+    awk '{ sub(/^.*[)] /, ""); print $20 }' "/proc/$1/stat" 2> /dev/null
+  else
+    stamp=$(TZ=UTC0 ps -o lstart= -p "$1" 2> /dev/null | sed 's/ *$//')
+    [ -n "$stamp" ] && date -ju -f '%a %b %e %T %Y' "$stamp" '+%s' 2> /dev/null
+  fi
+}
+`;
+
+const space = (namespace: string) => `
+root
+ns=n/${namespace}
+folder n
+folder "$ns"
+folder "$ns/run"
+folder "$ns/data"
+`;
+
+/** \`--detach\` returns when the Core listens, so the exit code is the result. */
+export const start = (namespace: string, version: string, sha256: string) => `
+${space(namespace)}
+complete ${q(`core/${version}`)} ${q(sha256)} || die incomplete
+here=$(pwd -P)
+ulimit -c 0
+"core/${version}/bin/koda-core" serve --data-dir "$here/$ns/data" \\
+  --socket "$here/$ns/run/core.sock" --detach < /dev/null > /dev/null 2>&1 || die failed
+say ok
+`;
+
+export const stop = (namespace: string) => `
+root
+ns=n/${namespace}
+${RUNNING}
+running || { say 'ok absent'; exit 0; }
+kill -TERM "-$pid" 2> /dev/null || kill -TERM "$pid" 2> /dev/null
+left=20
+while running && [ "$left" -gt 0 ]; do sleep 1; left=$((left - 1)); done
+running && { kill -KILL "-$pid" 2> /dev/null || kill -KILL "$pid" 2> /dev/null; sleep 1; }
+running && die failed
+say 'ok stopped'
+`;
+
+export const record = (namespace: string, version: string, temporary: string) => `
+${space(namespace)}
+old=
+[ -f "$ns/core-version" ] && [ ! -h "$ns/core-version" ] && read -r now before rest < "$ns/core-version" \\
+  && { if [ "$now" = ${q(version)} ]; then old=\${before-}; else old=$now; fi; }
+e=$( (printf '%s\\n' "${version}\${old:+ $old}" > "$ns/"${q(temporary)}) 2>&1) || why "$e" failed
+e=$(mv "$ns/"${q(temporary)} "$ns/core-version" 2>&1) || why "$e" failed
+say ok
+`;
+
+/**
+ * A version goes when its name is one of a version, its mark is a day old and no namespace names it.
+ * One without a mark was never complete under its own name, so it goes too.
+ */
+export const prune = `
+root
+folder core
+folder n
+gone=
+for dir in core/*; do
+  name=\${dir#core/}
+  case $name in *.tmp-* | *.old-* | *[!0-9A-Za-z.-]*) continue ;; [0-9]*.[0-9]*.[0-9]*) ;; *) continue ;; esac
+  [ ! -h "$dir" ] && [ -d "$dir" ] || continue
+  [ ! -e "$dir/.complete" ] || [ -n "$(find "$dir/.complete" -prune -mtime +0)" ] || continue
+  used=
+  for file in n/*/core-version; do
+    [ -f "$file" ] && [ ! -h "$file" ] || continue
+    now= before=
+    read -r now before rest < "$file"
+    if [ "$now" = "$name" ] || [ "$before" = "$name" ]; then used=1; fi
+  done
+  [ -z "$used" ] || continue
+  rm -rf "$dir" && gone="$gone $name"
+done
+say "ok$gone"
+`;
