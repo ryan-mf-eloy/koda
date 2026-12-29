@@ -1,7 +1,7 @@
 import type { InboxKind } from '@koda/contracts/entities/inbox';
 import { createInbox, type NewInboxItem } from '../inbox';
 import { createNotifications } from './index';
-import type { NotificationSettings, SystemNotification } from './ports';
+import type { NotificationsDeps, NotificationSettings, SystemNotification } from './ports';
 
 /** Test-only: a desktop that keeps what it was asked to draw. Reached only from `*.test.ts`. */
 export function fakeDesktop() {
@@ -37,9 +37,10 @@ export const DEFAULTS: NotificationSettings = {
 };
 
 /** A migrated database with fake IDs and a clock the test can set. */
-type KitDeps = Omit<Parameters<typeof createInbox>[0], 'bus'> & {
-  clock: { set(ms: number): unknown };
-};
+type KitDeps = Omit<Parameters<typeof createInbox>[0], 'bus'> &
+  Omit<NotificationsDeps, 'host' | 'inbox' | 'settings' | 'needsYou'> & {
+    clock: { set(ms: number): unknown };
+  };
 
 /** The notifications over the real inbox and a database. */
 export function notificationsKit(t: KitDeps, options: { attached?: boolean } = {}) {
