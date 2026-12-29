@@ -23,6 +23,7 @@ import {
   settingOf,
 } from './m7-automation-parts';
 import { precheckRunner } from './m7-automation-precheck';
+import type { Outsiders } from './m7-outsiders';
 import type { Kernel } from './types';
 
 /** Automations, routines and the webhook listener over the rest of the Core (L18, M7). */
@@ -39,6 +40,7 @@ export interface AutomationParts {
   untrusted: AutomationsDeps['untrusted'];
   /** The names of the intake's table (§5.7.1). */
   events: AutomationsDeps['events'];
+  outsiders: Outsiders;
 }
 
 type AgentRow = {

@@ -63,6 +63,7 @@ import { withAgentStats } from './compose/m7-agent-stats';
 import { registerRoutineTools } from './compose/m7-routines';
 import { buildTasks, type Tasks } from './compose/m7-tasks';
 import { searchServices } from './compose/m7-search';
+import { outsiders } from './compose/m7-outsiders';
 import { buildNotifications } from './compose/m7-notifications';
 import { buildNeedsYou } from './compose/needs-you';
 import { buildRecovery } from './compose/recovery';
@@ -645,7 +646,9 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   // M7 (E2, L18 §5.7): the events of connected apps, over the listener of the automations.
   const parts = { secrets, storage, connections, code };
   const eventParts = buildEventSources(k, parts);
+  const outside = outsiders(signing, cliLate.get);
   const automations = buildAutomations(k, {
+    outsiders: outside,
     events: eventParts.names,
     secrets,
     signing,
