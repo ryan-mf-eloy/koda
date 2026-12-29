@@ -42,7 +42,8 @@ pnpm format        # Prettier
 
 `pnpm typecheck` covers three configs: `tsconfig.node.json` (main, preload, e2e, configs),
 `tsconfig.web.json` (renderer) and `tsconfig.core.json` (Core and contracts, with
-`exactOptionalPropertyTypes`). The Electron binary downloads on first use; to fetch it up front run
+`exactOptionalPropertyTypes`). It runs the native compiler, `typescript-native` (ADR 0195);
+`pnpm typecheck core` checks one of them. The Electron binary downloads on first use; to fetch it up front run
 `node node_modules/electron/install.js`. Core and contract tests run behind an egress guard
 (`test/setup/egress-guard.ts`): any socket to a non-loopback address fails. Use `test/fake-model`
 and `test/fake-provider-http` instead of a vendor. Set `KODA_DATA_DIR` to point an unpackaged app or the
