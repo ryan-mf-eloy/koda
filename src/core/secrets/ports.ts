@@ -191,6 +191,10 @@ export interface SecretStore extends FormAccess {
     refs: Record<string, SecretRef>,
     options: { childId: string },
   ): Record<string, string>;
+  /** The `token` that Koda keeps for a service of this computer (L03 §5.3). */
+  computerToken(ownerId: string): SecretRef | undefined;
+  /** Stores it. The one before is replaced in the same step. Throws while the vault is locked. */
+  setComputerToken(ownerId: string, value: string): SecretRef;
   /** Deletes every secret of an owner in the owner's transaction (L03 §5.3). Returns the count. */
   deleteOwned(
     tx: WriteTx,
