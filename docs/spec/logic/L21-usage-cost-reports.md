@@ -528,7 +528,7 @@ credentials (L04).
 
 `plan` reads L04 `plan_periods` of the connection overlapping the range:
 
-- `name`: names of the periods' credentials, latest first, joined by " + ";
+- `name`: names of the periods' credentials, latest first, joined by " + ", at most 700 characters;
 - the range counts each of its buckets whole, today included, so seven days cost seven days of the plan;
 - `monthlyUsd`: sum of the current periods' `monthly_micro` that are known; `null` when none is
   known (Koda never substitutes a list price);
@@ -551,6 +551,9 @@ Periods survive credential removal (L04 §2.8), so past ranges keep their plan c
 | `Usage` fields | sums, including `inputTokens`, `outputTokens`, `cachedTokens`                                 | same                                              | same                        |
 | `share`        | `{ billed, equivalent, tokens }` as in §5.9.3                                                 | same                                              | same                        |
 | `trend`        | `{ tokens, billed, equivalent }`: `(cur − prev)/prev`, each `null` when its base is 0 or null | same                                              | same                        |
+
+A repo name over 200 characters, or an `owner/name` over 256, keeps its end after "…": projects in nested
+groups differ there, and one long name must not fail the report (R4671).
 
 Rows sorted by `billed` desc, then `equivalent`, then `tokens`; zero rows are omitted. Σ of each
 list equals the totals (§5.10 invariants 1–4) because `system` and `none` rows are included.
