@@ -2,7 +2,8 @@ import type { CancelTimer } from '../kernel';
 import { addItem, markAllRead, markRead, snooze, unsnooze } from './commands';
 import { resolveItems } from './resolve';
 import { createInboxContext, type InboxDeps } from './context';
-import type { InboxService } from './ports';
+import { createNoticeReader } from './notices';
+import type { InboxNotices, InboxService } from './ports';
 import { countItems, latestItems, listItems } from './queries';
 
 /**
@@ -15,6 +16,8 @@ export function createInbox(deps: InboxDeps): InboxService {
   let cancel: CancelTimer | undefined;
   let started = false;
   let projection = false;
+  let notices: InboxNotices | undefined;
+  const reader = createNoticeReader(deps.db, () => deps.clock.now());
 
   const nextWake = deps.db.conn
     .prepare('select min(snoozed_until) from inbox_items where snoozed_until > ?')
@@ -33,7 +36,13 @@ export function createInbox(deps: InboxDeps): InboxService {
       rearm();
     });
   };
-  const ctx = createInboxContext(deps, rearm, () => projection);
+  const ctx = createInboxContext(
+    deps,
+    rearm,
+    () => projection,
+    () => notices,
+    reader.notice,
+  );
 
   return {
     list: (input) => listItems(deps.db, deps.clock.now(), input, projection),
@@ -45,6 +54,10 @@ export function createInbox(deps: InboxDeps): InboxService {
     unsnooze: (id) => unsnooze(ctx, id),
     add: (item, tx) => addItem(ctx, item, tx),
     resolve: (match, resolution, tx) => resolveItems(ctx, match, resolution, tx),
+    ...reader,
+    attachNotices(next) {
+      notices = next;
+    },
     attachNeedsYou() {
       projection = true;
     },
