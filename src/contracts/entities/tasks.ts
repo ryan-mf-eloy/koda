@@ -209,6 +209,8 @@ export const TaskRefSchema = z.strictObject({
 export const TaskCountsSchema = z.strictObject({
   byState: z.partialRecord(WorkflowStateIdSchema, Count),
   byLabel: z.record(z.string().max(40), Count),
+  /** Open tasks per assigned agent. An agent without one is absent (R4511). */
+  openByAgent: z.partialRecord(AgentIdSchema, Count),
   needsYou: Count,
   open: Count,
 });
