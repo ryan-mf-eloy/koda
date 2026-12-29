@@ -99,12 +99,19 @@ export interface EgressRequest {
   host: string;
   hostClass: 'fetch-only' | 'write-capable';
   stepId: string | null;
+  /** On a host where no proxy stands in between, one command would get the whole network (§5.10). */
+  unconfined?: {
+    /** Who is asked about: this command on this host. */
+    subject: string;
+    hostName: string;
+    command: string;
+  };
 }
 
 /** P's blocked connections, collected per run until the step's calls have ended. */
 export interface RunnerEgress {
   next(runId: string): EgressRequest | undefined;
-  asked(runId: string, host: string): void;
+  asked(runId: string, request: EgressRequest): void;
   end(runId: string): void;
 }
 

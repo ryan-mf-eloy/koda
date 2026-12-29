@@ -489,7 +489,7 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
       egress: {
         next: () => (blocked ? { host, hostClass: 'fetch-only', stepId: null } : undefined),
         asked: (_, value) => {
-          accepted.push(value);
+          accepted.push(value.host);
           blocked = false;
         },
         end: () => undefined,

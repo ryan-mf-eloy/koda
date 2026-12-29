@@ -161,7 +161,7 @@ describe('the probe of a host', () => {
   }, 20_000);
 
   it('L24b AC 6: a server without forwarding is a fact of the host, and no failure', async () => {
-    const at = await programs({ bwrap: 'shift 4; exec "$@"' });
+    const at = await programs({ bwrap: 'shift 9; exec "$@"' });
     const { link } = await open({ home: at.home, env: at.env, forwarding: false });
     expect(await probeHost(link, realClock)).toMatchObject({
       forwards: { remoteTcp: false, streamLocal: false },
@@ -174,6 +174,7 @@ const read = (platform: 'posix' | 'windows', lines: string[]) =>
   readFacts(platform, [...lines, 'done 1'].map((line) => `koda-probe ${line}`).join('\n'), {
     forwards: { remoteTcp: true, streamLocal: false },
     now: 0,
+    bridged: () => true,
   });
 
 describe('what a probe says', () => {
@@ -203,8 +204,32 @@ describe('what a probe says', () => {
       readFacts('posix', 'koda-probe os Linux', {
         forwards: { remoteTcp: true, streamLocal: true },
         now: 0,
+        bridged: () => true,
       }),
     ).toBeUndefined();
+  });
+
+  it('L24b AC 66: the way out of a sandbox takes a forward and a program for the host', () => {
+    const of = (streamLocal: boolean, bridged: boolean, sandbox = 'bwrap') =>
+      readFacts(
+        'posix',
+        ['os Linux', 'arch aarch64', 'glibc 2.31', `sandbox ${sandbox}`, 'done 1']
+          .map((line) => `koda-probe ${line}`)
+          .join('\n'),
+        {
+          forwards: { remoteTcp: true, streamLocal },
+          now: 0,
+          bridged: (target) => bridged && target === 'linux-arm64',
+        },
+      )?.sandbox;
+    expect(of(true, true)).toEqual({ mechanism: 'bwrap', relay: true });
+    expect(of(false, true)).toEqual({ mechanism: 'bwrap', relay: false });
+    expect(of(true, false)).toEqual({ mechanism: 'bwrap', relay: false });
+    expect(of(true, true, 'bwrap_missing')).toEqual({
+      mechanism: null,
+      relay: true,
+      reasonKey: 'guardrails.sandbox.reason.bwrap_missing',
+    });
   });
 
   it('L24b §5.30: a Windows host starts with the tier that uploads nothing', () => {

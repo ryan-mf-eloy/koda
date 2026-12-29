@@ -13,6 +13,7 @@ import {
 } from '../../workspace';
 import type { M3Area } from './m3';
 import type { HostLinks } from './m10-hosts';
+import { hostAround, type HostAroundDeps, type HostRoom } from './m10-host-around';
 import { servesWork } from './m10-host-use';
 import type { Kernel } from './types';
 
@@ -38,6 +39,8 @@ export interface HostWorkspaceOptions {
   reading?: SshWorkspaceDeps['reading'];
   /** A command began and the host went away. The command waits for it. */
   lost?: () => void;
+  /** What a confined command may use. Without it none can be confined (L09 §5.10). */
+  room?: HostRoom;
 }
 
 export function buildHostWorkspaces(
@@ -46,6 +49,7 @@ export function buildHostWorkspaces(
     hosts: Pick<HostLinks, 'rows' | 'drivers' | 'forwards'>;
     targets: Pick<M3Area['procs']['targets'], 'admitExecute'>;
     secrets: Pick<Secrets['store'], 'resolve'>;
+    around: Omit<HostAroundDeps, 'homeOf' | 'relays'>;
   },
 ) {
   const { rows, drivers, forwards } = deps.hosts;
@@ -58,6 +62,16 @@ export function buildHostWorkspaces(
     if (!row || !servesWork(row)) throw new KodaError('host.not_found');
     return row;
   }
+
+  const aroundDeps: HostAroundDeps = {
+    ...deps.around,
+    homeOf(hostId) {
+      const home = rows.find(hostId)?.capabilities?.folders?.home;
+      if (!home) throw new KodaError('host.offline');
+      return home;
+    },
+    relays: (hostId) => rows.find(hostId)?.capabilities?.sandbox.relay ?? false,
+  };
 
   function auditOf(hostId: HostId, principal: Principal): NonNullable<HostProcessEnv['audit']> {
     return ({ runId, argv, cwd, exitCode, durationMs }) => {
@@ -105,6 +119,7 @@ export function buildHostWorkspaces(
         return Promise.resolve(env);
       },
       ...(principal === null ? {} : { audit: auditOf(hostId, principal) }),
+      ...(options.room ? { around: hostAround(aroundDeps, hostId, options.room) } : {}),
     };
     const admission = deps.targets.admitExecute(hostId);
     return createSshWorkspace({

@@ -85,6 +85,8 @@ export function createHttpSide<S>(deps: HttpSideDeps<S>): { accept(client: Socke
     if (!deps.admit(state, to.host, to.port)) return refuse(403, `blocked ${to.host}`);
     const site = await deps.dial(state, to.host, to.port);
     if (!site) return refuse(502, 'upstream_unreachable');
+    // From here on both sides may be silent for as long as they like.
+    message.socket.setTimeout(0);
     client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
     deps.tunnel(client, site, first);
   }

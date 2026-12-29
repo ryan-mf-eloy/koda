@@ -129,7 +129,7 @@ export function createWaits(deps: {
       ctx.db.write((tx) => {
         ports.approvals.raiseEgress({ runId: run.runId, request, messageId }, tx);
         transitions.apply(run.runId, 'approval_requested', 'system', {}, tx);
-        tx.afterCommit(() => egress.asked(run.runId, request.host));
+        tx.afterCommit(() => egress.asked(run.runId, request));
       });
       if (!(await awaitAnswers(st, run))) return false;
     }

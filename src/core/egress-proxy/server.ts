@@ -32,6 +32,8 @@ export interface EgressProxyDeps {
   dialer: EgressDialer;
   token: TokenSource;
   logger: Logger;
+  /** How long a client may be silent before its request is complete. */
+  handshakeIdleMs?: number;
 }
 
 interface ListenerState {
@@ -43,7 +45,6 @@ interface ListenerState {
   sockets: Set<Duplex>;
 }
 
-/** Idle limit before a client has finished its request (head or SOCKS handshake). */
 const HANDSHAKE_IDLE_MS = 10_000;
 
 export function createEgressProxy(deps: EgressProxyDeps): EgressProxy {
@@ -57,7 +58,8 @@ export function createEgressProxy(deps: EgressProxyDeps): EgressProxy {
       if (address && typeof address === 'object') return Promise.resolve(address.port);
     }
     starting ??= new Promise<number>((resolve, reject) => {
-      const next = createServer((socket) => {
+      // A client may end its side first, with the answer still to come.
+      const next = createServer({ allowHalfOpen: true }, (socket) => {
         handle(socket).catch(() => socket.destroy());
       });
       next.once('error', reject);
@@ -141,7 +143,7 @@ export function createEgressProxy(deps: EgressProxyDeps): EgressProxy {
   const http = createHttpSide<ListenerState>({ lookup, keep, admit, dial, tunnel });
 
   async function handle(client: Socket): Promise<void> {
-    client.setTimeout(HANDSHAKE_IDLE_MS, () => client.destroy());
+    client.setTimeout(deps.handshakeIdleMs ?? HANDSHAKE_IDLE_MS, () => client.destroy());
     client.on('error', () => client.destroy());
     const reader = createReader(client);
     const first = await reader.peek();

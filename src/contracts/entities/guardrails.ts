@@ -55,6 +55,7 @@ export const REASON_CODES = [
   'dangerous_command',
   'unattended_sensitive',
   'tainted_new_url',
+  'host_network',
   'grant_borrowed',
   'external_read',
   'rule_allow',

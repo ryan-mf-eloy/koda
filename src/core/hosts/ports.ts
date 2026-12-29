@@ -140,6 +140,55 @@ export interface HostFiles {
   touch(path: string, seconds: number): Promise<void>;
 }
 
+/** What a confined command of an agent may touch on a host (L09 §5.10), as real paths there. */
+export interface HostFence {
+  read: readonly string[];
+  write: readonly string[];
+  /** Closed whatever else is open. */
+  denied: readonly string[];
+  /** Folders inside a denied one that can be read all the same. */
+  kept: readonly string[];
+}
+
+/**
+ * The network of a confined command: none, that of the host, or a port of this computer alone. The
+ * command finds that one at its own loopback, at the number of the door.
+ */
+export type HostWay = 'none' | 'host' | { door: number };
+
+/**
+ * What goes around a command of an agent (L24b §5.7, L09 §5.15). Each command has a private folder
+ * on the host for it, which goes away with the other files of the command (`discard`).
+ */
+export interface HostBoxes {
+  /** Runs it as it is. `quiet` are folders inside the roots whose files `changed` leaves out. */
+  noted(
+    id: string,
+    command: HostCommand,
+    look: { roots: readonly string[]; quiet?: readonly string[] },
+  ): HostCommand;
+  /** Runs it in the sandbox of the host. `guardrail.denied` where there is none. */
+  confined(
+    id: string,
+    command: HostCommand,
+    use: { fence: HostFence; way: HostWay; quiet?: readonly string[]; terminal?: boolean },
+  ): Promise<HostCommand>;
+  /** Whether a door can be made on this host. */
+  relay(): Promise<boolean>;
+  /**
+   * Leads the door of one command to a port of this computer, until it is closed. A command that
+   * runs already knows the number of its door, so after a cut it gets that one again.
+   */
+  door(id: string, port: number, again?: number): Promise<{ at: number; close(): Promise<void> }>;
+  /**
+   * `refused`: the command never ran, because it could not be confined. `failed`: that is so for
+   * every command there. `blocked`: it had no network and wanted one.
+   */
+  said(id: string): Promise<{ refused: boolean; failed: boolean; blocked: boolean }>;
+  /** What it wrote or moved, each file once. `guardrail.scope_race` when the host cannot say all. */
+  changed(id: string, signal?: AbortSignal): Promise<{ path: string; sha256: string }[]>;
+}
+
 /** What starts on a host. No shell reads `argv`, and nobody but the program sees `env`. */
 export interface HostCommand {
   argv: readonly string[];
@@ -208,6 +257,7 @@ export interface HostDriver extends Omit<InstallHost, 'target'> {
   /** A private folder for small files. What is older than a week goes away with a connection. */
   readonly scratch: string;
   readonly files: HostFiles;
+  readonly boxes: HostBoxes;
   /**
    * A command of Koda itself, such as a search. It ends with its channel, and no file is written
    * for it. The streams have nothing of the login in them. `input` is what the command reads.

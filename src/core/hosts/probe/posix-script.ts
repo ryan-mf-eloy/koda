@@ -61,7 +61,7 @@ case $u in
     say cpus "$(getconf _NPROCESSORS_ONLN 2>/dev/null || grep -c ^processor /proc/cpuinfo)"
     say memKiB "$(sed -n 's/^MemTotal: *\\([0-9]*\\) kB$/\\1/p' /proc/meminfo)"
     if [ -z "$(where bwrap)" ]; then say sandbox bwrap_missing
-    elif lim 5 bwrap --ro-bind / / --unshare-user true; then say sandbox bwrap
+    elif lim 5 bwrap --unshare-all --die-with-parent --ro-bind / / --proc /proc --dev /dev true; then say sandbox bwrap
     else say sandbox userns_restricted; fi
     ;;
   Darwin)

@@ -42,6 +42,7 @@ import type {
 } from '../../provider-net';
 import type { RemoteDeps } from '../../remote';
 import type { SecretRedactor } from '../../secrets';
+import type { EgressDialer } from '../../egress-proxy';
 import type { StorageDeps } from '../../storage';
 import type { Lifecycle } from '../lifecycle';
 import type {
@@ -178,6 +179,8 @@ export interface CoreOverrides {
   recovery?: BootRecovery;
   /** Main's half of desktop use (L23 §5.4), for tests. */
   desktop?: DesktopPlatform;
+  /** Where the egress proxy finds an allowed name, for a test that stays on this computer. */
+  egressDialer?: EgressDialer;
   storage?: Partial<
     Pick<
       StorageDeps,

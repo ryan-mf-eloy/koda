@@ -42,7 +42,7 @@ export function displayEvaluation(
 export function approvalDetails(
   call: CallFacts,
   e: Evaluation,
-  external: boolean,
+  { external, confined }: { external: boolean; confined: boolean },
   redactor: SecretRedactor,
 ): ApprovalDetails {
   // Clipping first can split a pattern and expose its prefix, including on a Retry card.
@@ -63,9 +63,8 @@ export function approvalDetails(
   for (const target of e.targets) rows.push({ labelKey: detailKey('target'), value: cut(target) });
   return {
     rows: rows.slice(0, MAX_ROWS),
-    ...(call.unconfinedRuntime && e.classes.includes('execute')
-      ? { noSandbox: true as const }
-      : {}),
+    // §5.10: every question about a command says that nothing holds it.
+    ...(!confined && e.classes.includes('execute') ? { noSandbox: true as const } : {}),
     external,
     global:
       call.protectedRecord?.global === true ||

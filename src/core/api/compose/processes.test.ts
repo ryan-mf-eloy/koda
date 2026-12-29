@@ -95,7 +95,7 @@ function coreWithFacade() {
     clock: t.clock,
     platform: 'linux',
     sandbox: { status: () => 'unavailable', reasonKey: () => null },
-    hosts: { status: () => null },
+    hosts: { status: () => null, reasonKey: () => null, ids: () => [] },
     covered,
     feed: t.core.feed,
   });

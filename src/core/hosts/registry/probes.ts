@@ -1,4 +1,5 @@
-import { publishEvent } from '../../db';
+import { isDeepStrictEqual } from 'node:util';
+import { publishEvent, type WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
 import type { HostLink } from '../ports';
 import type { RegistryDeps } from './deps';
@@ -6,6 +7,7 @@ import { entity } from './edit';
 import { hostChanged } from './records';
 
 type HostCapabilities = Awaited<ReturnType<RegistryDeps['probe']>>;
+type HostSandbox = HostCapabilities['sandbox'];
 const DAY = 24 * 3_600_000;
 
 /** What a host can do: at the first connect, when asked, and each day while connected (§5.8). */
@@ -33,9 +35,13 @@ export function createProbes(deps: RegistryDeps) {
         publishEvent(deps, tx, 'host.platform_detected', 'system', found, entity(hostId));
       }
       hostChanged(deps, tx, hostId);
+      if (!isDeepStrictEqual(row.capabilities?.sandbox, facts.sandbox)) guardrailsChanged(tx);
     });
     return facts;
   }
+  /** The state of the guardrails names the sandbox of each host (L09 §5.10). */
+  const guardrailsChanged = (tx: WriteTx) =>
+    deps.feed.append(tx, [{ topic: 'guardrails', entityId: null, op: 'invalidate' }]);
 
   /** Callers at the same time share one. */
   function run(link: HostLink): Promise<HostCapabilities> {
@@ -92,6 +98,18 @@ export function createProbes(deps: RegistryDeps) {
       const link = links.current(id) ?? (await links.need(id, signal));
       if (signal?.aborted) throw new KodaError('rpc.cancelled');
       return run(link);
+    },
+    /** What a command found out about the sandbox of its host. It counts until the next probe. */
+    sandbox(id: string, found: Partial<HostSandbox>): void {
+      db.write((tx) => {
+        const { capabilities } = rows.get(id);
+        if (!capabilities) return;
+        const sandbox = { ...capabilities.sandbox, ...found };
+        if (isDeepStrictEqual(sandbox, capabilities.sandbox)) return;
+        rows.update(tx, id, { capabilities: { ...capabilities, sandbox } });
+        hostChanged(deps, tx, id);
+        guardrailsChanged(tx);
+      });
     },
     stop() {
       unlisten();

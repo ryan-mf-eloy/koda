@@ -102,8 +102,9 @@ import { confirmsUinput } from './compose/m9-wayland';
 import { buildBrowser } from './compose/m9-browser';
 import { checkRooms } from './compose/m10-host-check';
 import { buildHostRuns, type HostRunsService } from './compose/m10-host-runs';
+import { hostSandboxes } from './compose/m10-host-sandbox';
 import { hostTerminals } from './compose/m10-terminals';
-import { buildHostLinks } from './compose/m10-hosts';
+import { buildHostLinks, type HostLinks } from './compose/m10-hosts';
 import { buildRemote, type RemoteAccess } from './compose/m10-remote';
 import { buildSessions, type SessionsArea } from './compose/m9-sessions';
 import { buildUsageUpkeep } from './compose/m8-usage';
@@ -387,10 +388,12 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const sessionTarget = (id: string) => codeLate.get().projects.access.sessionTarget(id);
   const cliLate = late<ReturnType<typeof buildRuntimes>>('runtimes');
   const hostRunsLate = late<HostRunsService>('host runs');
+  const hostLinksLate = late<HostLinks>('hosts');
   const m3 = buildM3(k, {
     runtimeEnforcement: (...args) => cliLate.get().enforcement(...args),
     sessionTarget,
     hosts: () => hostRunsLate.get().ground,
+    hostSandboxes: hostSandboxes(() => hostLinksLate.get().rows),
     dynamic: lateTools(() => connectionsLate.get().dynamic),
     onResolved: (tx, id) => librariesLate.get().resolveApproval(tx, id),
     clickedByPerson: (clickAt) => computerLate.get().clickedByPerson(clickAt),
@@ -597,6 +600,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     procs: m3.procs,
     listeners: () => (codeLate.isSet() ? codeLate.get().terminals.hostListeners() : []),
   });
+  hostLinksLate.set(hostLinks);
   const hostRuns = buildHostRuns(k, {
     ...{ hosts: hostLinks, m3, secrets, storage, runner },
     engine: engineRuns.runs,

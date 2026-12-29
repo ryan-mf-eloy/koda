@@ -1,8 +1,8 @@
 import { BASE_ENV, PLATFORM_ENV } from '@koda/contracts/security/child-env';
 import type { ProcessOwner } from '@koda/contracts/entities/session';
 import { KodaError, type Clock } from '../../kernel';
-import type { HostDriver, HostIdentity } from '../../hosts';
-import type { ProcessHandle, SpawnOpts } from '../ports';
+import type { HostCommand, HostDriver, HostIdentity } from '../../hosts';
+import type { ProcessEgress, ProcessHandle, SpawnOpts } from '../ports';
 
 /** What the processes of a host need from the rest of the Core (L24b §5.6). */
 
@@ -14,6 +14,19 @@ export interface HostProcessRow {
   stepId: string | null;
   identity: HostIdentity;
   argv: readonly string[];
+}
+
+/** What goes around one command: its sandbox, its way out and the look at what it did (L09 §5.10). */
+export interface HostAround {
+  command: HostCommand;
+  egress: ProcessEgress | null;
+  /** The host is back, and the output is about to be read again. */
+  again(driver: HostDriver): Promise<void>;
+  /**
+   * Before the caller hears of the end. What is done is not done again, so a call that lost the host
+   * is repeated with the next driver. Without one only this computer puts its part away.
+   */
+  after(driver: HostDriver | null, exitCode: number | null): Promise<void>;
 }
 
 export interface HostProcessEnv {
@@ -28,6 +41,13 @@ export interface HostProcessEnv {
   whenUp(signal: AbortSignal): Promise<HostDriver>;
   /** The variables of the host's own settings, each secret looked up for this one command. */
   variables(): Promise<Readonly<Record<string, string>>>;
+  /** Null for a command that stays as it is. Without this no command can be confined. */
+  around?(call: {
+    id: string;
+    command: HostCommand;
+    opts: SpawnOpts;
+    driver: HostDriver;
+  }): Promise<HostAround | null>;
   rows: {
     newId(): string;
     started(row: HostProcessRow): void;
@@ -59,15 +79,52 @@ export function forHost(env: Readonly<Record<string, string>>): Record<string, s
 }
 
 /** The command of a call, with the settings of the host below what the caller gives. */
-export async function commandOf(env: HostProcessEnv, argv: readonly string[], opts: SpawnOpts) {
-  if (opts.sandboxed)
-    throw new KodaError('guardrail.denied', { params: { reason: 'sandbox_unavailable' } });
+export async function commandOf(
+  env: HostProcessEnv,
+  argv: readonly string[],
+  opts: SpawnOpts,
+): Promise<HostCommand> {
   return {
     argv,
     cwd: opts.cwd,
     env: { ...(await env.variables()), ...forHost(opts.env) },
     ...(opts.forwardAgent ? { agent: true } : {}),
   };
+}
+
+const settled = () => Promise.resolve();
+
+/** The command with what goes around it, on its host. */
+export async function around(
+  env: HostProcessEnv,
+  id: string,
+  argv: readonly string[],
+  opts: SpawnOpts,
+): Promise<HostAround & { driver: HostDriver }> {
+  const command = await commandOf(env, argv, opts);
+  const driver = await env.driver(opts.signal);
+  const found = await env.around?.({ id, command, opts, driver });
+  if (found) return { ...found, driver };
+  if (opts.sandboxed)
+    throw new KodaError('guardrail.denied', { params: { reason: 'sandbox_unavailable' } });
+  return { command, egress: null, again: settled, after: settled, driver };
+}
+
+/** A command that did not start leaves nothing behind. The first error is the one that counts. */
+export async function begun<T>(
+  { after, driver }: Pick<HostAround, 'after'> & { driver: HostDriver },
+  id: string,
+  starting: Promise<T>,
+): Promise<T> {
+  try {
+    return await starting;
+  } catch (error) {
+    await after(driver, null)
+      .catch(() => undefined)
+      .then(() => driver.discard([id]))
+      .catch(() => undefined);
+    throw error;
+  }
 }
 
 export type Exit = Awaited<ProcessHandle['exited']>;

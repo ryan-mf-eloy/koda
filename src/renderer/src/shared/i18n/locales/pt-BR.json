@@ -549,6 +549,7 @@
         "rg_missing": "O sandbox precisa do ripgrep (rg) e não o encontrou. Reinstale o Koda ou continue sem sandbox.",
         "userns_restricted": "Este sistema não permite os namespaces de usuário de que o sandbox precisa. Permita-os ou continue sem sandbox.",
         "seatbelt_failed": "O sandbox do macOS não pôde iniciar. Reinicie o Koda ou continue sem sandbox.",
+        "start_failed": "O sandbox deste host não iniciou no último comando. Teste o host de novo ou continue sem sandbox.",
         "host_unsupported": "Este host não tem um sandbox que o Koda possa usar. Instale o bubblewrap (bwrap) nele ou continue sem sandbox."
       }
     },
@@ -583,6 +584,7 @@
       "dangerous_command": "O comando corresponde a um padrão perigoso.",
       "unattended_sensitive": "Ninguém está acompanhando esta execução.",
       "tainted_new_url": "Um endereço que a conversa não recebeu de você nem de uma pesquisa.",
+      "host_network": "Este host não tem como passar pelo filtro do Koda. Só este comando usaria toda a rede do host.",
       "grant_borrowed": "Usa uma conexão que o agente que chamou não tem.",
       "external_read": "Lê a conta que escreveu para o agente.",
       "rule_allow": "Uma das suas regras permite.",
@@ -616,6 +618,7 @@
       "target": "Alvo",
       "command": "Comando",
       "url": "Endereço",
+      "host": "Host",
       "nonAtomicHead": "Se a branch mudar, o Bitbucket pode mesclar um commit mais recente.",
       "recipient": "Destinatário"
     }

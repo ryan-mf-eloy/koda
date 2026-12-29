@@ -11,19 +11,27 @@ export function egressCollector(db: Db) {
     `select 1 from approvals where run_id = ? and kind = 'egress' and target = ?
        and state in ('pending', 'answered') limit 1`,
   );
+  /** A yes that was used is no answer for the next time. A no stays one. */
+  const requestedOnce = db.conn.prepare(
+    `select 1 from approvals where run_id = ? and kind = 'egress' and subject_ref = ?
+       and state in ('pending', 'answered') limit 1`,
+  );
+  const keyOf = ({ host, unconfined }: EgressRequest) => unconfined?.subject ?? host;
   return {
     add(runId: string, request: EgressRequest) {
       const hosts = pending.get(runId) ?? new Map<string, EgressRequest>();
-      if (hosts.has(request.host) || requested.get(runId, request.host)) return;
-      hosts.set(request.host, request);
+      const key = keyOf(request);
+      const before = request.unconfined ? requestedOnce : requested;
+      if (hosts.has(key) || before.get(runId, key)) return;
+      hosts.set(key, request);
       pending.set(runId, hosts);
     },
     next(runId: string) {
       return pending.get(runId)?.values().next().value;
     },
-    asked(runId: string, host: string) {
+    asked(runId: string, request: EgressRequest) {
       const hosts = pending.get(runId);
-      hosts?.delete(host);
+      hosts?.delete(keyOf(request));
       if (!hosts?.size) pending.delete(runId);
     },
     end(runId: string) {

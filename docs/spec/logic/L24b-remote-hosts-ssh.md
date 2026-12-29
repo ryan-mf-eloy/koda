@@ -255,8 +255,9 @@ L05, L15, L20 and L23 link here.
     run/                       0700: <prc_id>.pid .status .out .err .in .hb ; <id>.cred.d/ (L20 §5.6) ;
                                core.sock (0600) or core.port (Windows fallback, §5.30) ;
                                desk.sock (0600, macOS hosts with computer use, L23 §5.11) ;
-                               egress-<prc_id>.sock (§5.7) ; provider-<run_id>.sock (§5.15) ;
+                               <prc_id>.box/ (§5.7) ; provider-<run_id>.sock (§5.15) ;
                                rts/<prc_id>/ (0700) per CLI process, named by its L06 `processes` id
+    d/<end of the prc_id>/     0700: s, the door of one sandboxed command on a Linux host (§5.7)
     cli/<crd_id>/              isolated CLI config dirs for host sign-ins (§5.31, L05 §5.5)
     mcp/pkgs/<kind>/<name>@<v>/ npm and PyPI servers installed for this namespace (§5.34)
     data/                      phase 2: the host Core's data directory (L02 layout); link.key (0600)
@@ -270,7 +271,7 @@ L05, L15, L20 and L23 link here.
 | `bin/<sha256>/<helper>`              | the desktop over SFTP to `<name>.tmp-<ulid>` (open flags carry mode 0700, so no wider window exists), then rename                            | directory 0700, file 0700                                                                                                      | SHA-256 against the build manifest at every first use per connect                                                                                                       | `hosts.forget` and `storage.wipe` (L02 §5.11) when no other namespace's `core-version` or `run/` names it      |
 | `run/rts/<prc_id>/` and its files    | the stdin script of the CLI spawn (§5.31), under `umask 077`: directory, bridge token file, MCP config, settings, appended system prompt     | 0700 directory, 0600 files, created by the script before the CLI starts; never written over SFTP (no create-then-chmod window) | —                                                                                                                                                                       | the supervisor on exit; the next connect's sweep of `run/` (§5.6 step 6)                                       |
 | `run/rts/<prc_id>/bridge.sock`       | sshd, as the listener of the stream-local forward the desktop requests (§5.31)                                                               | `StreamLocalBindMask` 0177 (sshd default) inside the 0700 directory                                                            | —                                                                                                                                                                       | sshd when the forward closes; the supervisor unlinks a stale socket before the forward is requested            |
-| `run/egress-<prc_id>.sock`           | sshd (stream-local forward, §5.7)                                                                                                            | as above                                                                                                                       | —                                                                                                                                                                       | with the process                                                                                               |
+| `d/<prc>/s`                          | sshd (stream-local forward, §5.7)                                                                                                            | as above                                                                                                                       | —                                                                                                                                                                       | with the process                                                                                               |
 | `run/<prc_id>.*`, `run/<id>.cred.d/` | the durable wrapper (§5.6) / the L20 §5.6 helper                                                                                             | `umask 077`                                                                                                                    | —                                                                                                                                                                       | after collection; files older than 7 days at each connect                                                      |
 | `run/core.sock`, `run/core.pid`      | the host Core (§5.13); `core.pid` holds `<pid> <start time>` (R4654)                                                                         | 0600 in the 0700 `run/`                                                                                                        | §5.14 challenge                                                                                                                                                         | the host Core on exit; `hosts.forget`                                                                          |
 | `run/core.port`                      | the host Core on Windows without stream-local forwarding (§5.30): `<port> <pid> <creationTime>`                                              | user-only DACL                                                                                                                 | pid and creation time checked before connecting (§5.14)                                                                                                                 | as `core.sock`                                                                                                 |
@@ -1277,31 +1278,48 @@ terminal becomes `exited` with a null exit code (L20 §4.3).
   | Host                                                                           | `sandbox` reported                                                                        | `execute` on that host                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
   | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
   | Linux with `bwrap` whose user-namespace smoke test passes                      | `{ mechanism: 'bwrap', relay }`                                                           | wrapped by the durable wrapper as `bwrap` with L09 §5.10's Linux profile computed on the desktop and sent in the stdin script (the profile of L09 §5.10 for the host's paths: write and read scope as there — the rest of the home directory is not readable —, the L09 §5.9 denylist masked, including `~/.koda/` except the three exceptions below; always its own network namespace (`--unshare-all`), whose only exit is the egress relay below; `--share-net` only for the one call of an `egress` approval's "Allow once" on a host without the relay) |
-  | macOS 13+ (`/usr/bin/sandbox-exec` present)                                    | `{ mechanism: 'seatbelt', relay }`                                                        | wrapped as `sandbox-exec -f /dev/fd/3` with L09 §5.10's Seatbelt profile supplied on fd 3 from a here-document of the stdin script (`m10-verify`), so it is not in argv; it holds paths, not secrets                                                                                                                                                                                                                                                                                                                                                         |
+  | macOS 13+ (`/usr/bin/sandbox-exec` present)                                    | `{ mechanism: 'seatbelt', relay }`                                                        | wrapped as `sandbox-exec -f <file>` with L09 §5.10's Seatbelt profile. The launcher writes the file (0600) into the folder of the command from the paths that it finds on the host (R4801). It holds paths, not secrets                                                                                                                                                                                                                                                                                                                                      |
   | Linux without `bwrap` or with user namespaces restricted; other POSIX; Windows | `{ mechanism: null, relay, reason: 'no_bwrap' \| 'userns_restricted' \| 'no_mechanism' }` | "No sandbox": L09 §5.10's unsandboxed card; a tainted `execute` asks; only the tool-level directory scope applies (L09 §5.9, `partial`). The host row says what to install (`bubblewrap`) or which sysctl/AppArmor setting blocks it                                                                                                                                                                                                                                                                                                                         |
 
+  **What the launcher does.** One script of the host makes the sandbox, because only the host knows
+  what is there (R4797). It notes the folders of the run, holds what Git reads its commands from (L09
+  §5.9), tries the sandbox with an empty command and only then runs the real one. Exit 125 with the
+  file `refused` means that nothing ran. The file `failed` beside it means that the host makes no
+  sandbox at all. The call is then `guardrail.denied {reason: 'sandbox_unavailable'}`, and the target
+  is `unavailable` until the next probe or an accepted "Allow without a sandbox" (L09 §5.10, R4798).
+  What a command changed is asked of the host after it ended, so L09 §5.15 marks those files.
+
   **Egress on a sandboxed agentless host.** The L09 egress allow-list is enforced by the desktop's
-  own L09 egress proxy, reached from the host through the SSH connection: for each sandboxed
-  `execute` whose grant includes `network`, the desktop opens a stream-local remote forward
-  (`streamlocal-forward@openssh.com`) at `~/.koda/n/<ns>/run/egress-<prc_id>.sock` (0600) to its
-  egress proxy, closed when the process ends. Linux: the sandbox has its own network namespace
-  (`--unshare-net`), the socket is bound into it, and `koda-netbridge` (a static helper from
-  `~/.koda/bin/<sha256>/`, L29 §5.2) listens on `127.0.0.1:3128` inside the namespace, relays to
-  the socket, starts the command and ends with its code (R4648); macOS: the Seatbelt profile allows outbound connections only to the loopback port of
-  a TCP remote forward to the same proxy, and because any host user can reach that port, the proxy
-  variables carry a per-forward credential (`http://koda:<token>@127.0.0.1:<port>`, the token in
-  the command's environment only) and the desktop proxy refuses a connection arriving on that
-  forward without it — the mechanism of L09 §5.11's per-context browser listeners.
-  `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY` point at it, so a program that ignores proxy variables has
-  no network at all (fail closed). **Koda's own files on the host** (`~/.koda/`: CLI logins under
-  `cli/`, bridge tokens under `run/rts/`, other processes' egress sockets, `vault.key`) are on the
-  L09 §5.9 denylist and are not visible in the sandbox; three exceptions are bound into a sandboxed
-  command: `~/.koda/bin/<sha256>/` and `~/.koda/runtime/` read-only, and that command's own
-  `run/egress-<prc_id>.sock`. A grant without
-  `network` gets no forward and no network. When the host's sshd refuses remote forwarding (probe
-  `forwards`), a sandboxed `execute` with `network` asks, and the card says the allow-list cannot be
-  applied on that host until forwarding is allowed. Remote-core hosts apply the host Core's own L09
-  OS row with the host Core's own egress proxy.
+  own L09 egress proxy, reached from the host through the SSH connection. For each sandboxed command
+  of a run (R4795) the desktop opens one forward to a listener of that proxy, which is closed when the
+  process ends. A command without a run, such as the check of an automation, gets none.
+
+  - **Linux:** a stream-local remote forward (`streamlocal-forward@openssh.com`) at
+    `~/.koda/n/<ns>/d/<last 10 of the prc id>/s`. The folder is 0700, and its name is short because a
+    socket name has to fit into 104 bytes (R4796). The sandbox has its own network namespace, the
+    folder is bound into it, and `koda-netbridge` (a static helper from `~/.koda/bin/<sha256>/`, L29
+    §5.2) listens on `127.0.0.1:3128` inside the namespace, relays to the socket, starts the command
+    and ends with its code (R4648).
+  - **macOS:** a TCP remote forward at a loopback port that the host chooses. The Seatbelt profile
+    allows outbound connections to that port only. After a cut the desktop asks for the same port. If
+    somebody else has it by then, the command goes on without a way out (R4801).
+
+  `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` point at the door, so a program that ignores proxy
+  variables has no network at all (fail closed). They carry the credential of this one command
+  (`http://koda:<token>@127.0.0.1:<port>`, in its environment only), and the proxy refuses a
+  connection without it: any user of a Mac host can reach the port. **Koda's own files on the host**
+  (`~/.koda/`: CLI logins under `cli/`, bridge tokens under `run/rts/`, the doors of other processes,
+  `vault.key`) are on the L09 §5.9 denylist and are not visible in the sandbox. Three exceptions are
+  open to a sandboxed command: the folder of `koda-netbridge` and `~/.koda/runtime/` read-only, and
+  its own door.
+
+  **Without a door.** The host's sshd may refuse the forward (probe `forwards`), or no
+  `koda-netbridge` is built for the host. The command then runs without a network. On Linux the
+  launcher sees that it missed one, and Koda asks once: the `egress` approval names no host, has the
+  reason `host_network` and states that Allow once gives this one command the whole network of the
+  host (`--share-net`, L09 §5.10, R4799). macOS tells only its administrators what it refused, so
+  there the command just fails, and the host row says that forwarding is off (R4802). Remote-core
+  hosts apply the host Core's own L09 OS row with the host Core's own egress proxy.
 
 - **Terminals:** create with `tmux new-session -d -s koda-<terminalId>` and use `attach-session`
   on reconnect. Target the exact session (`=koda-<terminalId>`) for attach and `kill-session`.
@@ -3534,7 +3552,7 @@ per-forward credential; L28 §5.3 "Fake CLIs on hosts" and S18):
 - **L09 §5.9 denylist, row "Koda"** (hosts-a #7): add "on an SSH host, `~/.koda/`
   (`%USERPROFILE%\.koda\`) and everything in it". **L09 §5.10, agentless row:** add "three
   exceptions are bound into a sandboxed command on a host: `~/.koda/bin/<sha256>/` and
-  `~/.koda/runtime/` read-only, and that command's own `~/.koda/n/<ns>/run/egress-<prc_id>.sock`;
+  `~/.koda/runtime/` read-only, and that command's own door in `~/.koda/n/<ns>/d/` (§5.7);
   the sandbox always has its own network namespace, `--share-net` only for the one call of an
   `egress` approval's 'Allow once' on a host without the relay (L24b §5.7)". **L09 §5.11:** the
   per-context listener credential also covers the per-forward credential of a macOS host's egress

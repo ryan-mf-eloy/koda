@@ -56,7 +56,9 @@ describe('call facts derived from args (adv-m3 guardrails #4)', () => {
     const e = evaluate(call, ctx, { agentId: null, dynamicClasses: false });
     expect(e.decision).toBe('ask');
     expect(e.alwaysOffered).toBe(false);
-    expect(approvalDetails(call, e, false, createRedactor()).rows).toContainEqual({
+    expect(
+      approvalDetails(call, e, { external: false, confined: true }, createRedactor()).rows,
+    ).toContainEqual({
       labelKey: 'guardrails.detail.nonAtomicHead',
       value: nonAtomicHead,
     });

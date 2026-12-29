@@ -87,6 +87,10 @@ export async function hostToolScope(
     guard,
     principal: `agent:${agentId}`,
     tempDir,
+    room: {
+      ...{ read: scope.read, write: scope.write, denylist: scope.denylist },
+      run: { runId, agentId, tempDir },
+    },
     driver: (now = signal) => reach(place, now),
     reading,
     lost: () => {

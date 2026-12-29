@@ -1,6 +1,8 @@
+import { GIT_SCRIPT } from '../agentless/git-script';
+import { DOORS } from '../agentless/names';
 import { prelude, q, STARTED } from '../install/shell';
 import { LIMIT } from '../probe';
-import { LOOK } from './job-scripts';
+import { LOOK, UNBOX } from './job-scripts';
 
 /**
  * The first script of a connection that does work on a POSIX host: the folders of this desktop
@@ -32,6 +34,7 @@ ns=n/${namespace}
 folder "$ns"
 folder "$ns/run"
 folder "$ns/trash"
+folder "$ns/${DOORS}"
 open=${q(` ${open.join(' ')} `)}
 # No program lives longer than ten seconds without its connection, so these folders are left over.
 for entry in "$ns"/run/prc_*.d; do [ ! -d "$entry" ] || [ -h "$entry" ] || rm -rf "$entry"; done
@@ -62,6 +65,16 @@ rm -f "$o"
 say "path $path"
 k_mark=${q(mark)}
 k_run=$at/$ns/run
+${GIT_SCRIPT}${UNBOX}# What was around a command that Koda knows the end of. Its own shell may still be at work.
+for box in "$k_run"/prc_*.box; do
+  [ -d "$box" ] && [ ! -h "$box" ] || continue
+  id=\${box##*/}
+  id=\${id%.box}
+  case $open in *" $id "*) continue ;; esac
+  pid= began=
+  [ ! -f "$box/pid" ] || read -r pid began < "$box/pid"
+  [ -n "$began" ] && [ "$(started "$pid")" = "$began" ] || unbox "$id"
+done
 for file in "$k_run"/prc_*.pid; do
   [ -f "$file" ] || continue
   id=\${file##*/}

@@ -5,7 +5,7 @@ import { hostname } from 'node:os';
 import type { ContextModule } from '../../context';
 import { createCompactions, familyOfBrand, resolveAutoCompact } from '../../context';
 import type { CatalogueModule } from '../../catalogue';
-import type { EngineRuns } from '../../engine';
+import type { EgressRequest, EngineRuns } from '../../engine';
 import {
   autoCompactFromColumn,
   createCallApprovals,
@@ -70,6 +70,8 @@ export interface RunnerArea {
   scopes: ReturnType<typeof toolScopesOf>;
   assembly: ReturnType<typeof assemblerPortsOf>;
   driver: ReturnType<typeof createRunDriver>;
+  /** Asks for a way to the network after the calls of the step (L09 §5.11). */
+  askEgress(runId: string, request: EgressRequest): void;
   /** T's pipeline as built here, and the approval wait it uses (boot recovery, package V). */
   pipeline(): ReturnType<M3Area['tools']['pipeline']>;
   waits: ReturnType<typeof createCallApprovals>['tool'];
@@ -318,6 +320,25 @@ export function buildRunner(
         const agentId = agentOfRun.get(runId) as string | undefined;
         const sessionId = sessionOfRun.get(runId) as string | undefined;
         const tainted = sessionId !== undefined && policy.taint.state(sessionId) === 'tainted';
+        const { unconfined } = request;
+        if (unconfined)
+          return m3.safety.approvals.raise(
+            {
+              ...{ kind: 'egress', runId, stepId: null, messageId },
+              subjectRef: unconfined.subject,
+              details: {
+                rows: [
+                  { labelKey: 'guardrails.detail.host', value: unconfined.hostName },
+                  { labelKey: 'guardrails.detail.command', value: unconfined.command },
+                ],
+                external: false,
+                global: false,
+              },
+              options: ['allow-once', 'deny'],
+              reasonCodes: ['host_network'],
+            },
+            tx,
+          );
         // §5.11: never offered in a tainted run for a write-capable host (A drops it unattended).
         const always = !(tainted && request.hostClass === 'write-capable');
         return m3.safety.approvals.raise(
@@ -557,6 +578,7 @@ export function buildRunner(
   return {
     guarded: web.guarded,
     compactions,
+    askEgress: egressAsks.add,
     media,
     previews: web.previews,
     runtimes: createRuntimeRegistry(runtime),

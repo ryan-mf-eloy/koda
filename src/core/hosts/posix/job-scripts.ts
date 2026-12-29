@@ -1,3 +1,5 @@
+import { GIT_SCRIPT } from '../agentless/git-script';
+import { DOORS } from '../agentless/names';
 import { q, STARTED } from '../install/shell';
 import type { HostCommand, HostIdentity } from '../ports';
 import { preamble, speak, words } from './preamble';
@@ -218,8 +220,21 @@ printf '%s ended\\n' "$k_mark"`);
 /** The names of the files of one command. */
 const FILES = 'pid pid.tmp status status.tmp out err in o e full hb hb.seen';
 
+/**
+ * Takes away what was around one command, in the folder of this desktop on the host. A sandbox whose
+ * own shell was killed has not looked at the Git metadata yet, so that comes first.
+ */
+export const UNBOX = `unbox() {
+  k_box=$k_run/$1.box
+  [ ! -d "$k_box" ] || [ -h "$k_box" ] || { finish; rm -rf "$k_box"; }
+  k_door=\${1#"\${1%??????????}"}
+  rm -rf "$k_run/../${DOORS}/$k_door"
+}
+`;
+
 export const discardJobs = (place: PosixPlace, ids: readonly string[]) =>
   whole(`fail() { exit 0; }
-${folder(place.run)}for k_id in ${words(ids)}; do
+${folder(place.run)}${GIT_SCRIPT}${UNBOX}for k_id in ${words(ids)}; do
   for k_end in ${FILES}; do rm -f "$k_run/$k_id.$k_end"; done
+  unbox "$k_id"
 done`);
