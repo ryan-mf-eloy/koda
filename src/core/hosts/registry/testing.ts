@@ -1,0 +1,131 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { createEventStore, type ChangeFeed, type Db } from '../../db';
+import { createDomainBus, type FakeClock, type IdGenerator } from '../../kernel';
+import type { ProcessSpawner, SpawnedProcess } from '../../processes';
+import { makeSshKey, type FakeSsh } from '../../../../test/fake-ssh';
+import { createAttempts, createConnections, systemDialer, type Dialer } from '../ssh';
+import { createLinkRecords, DEFAULTS } from './records';
+import { createHostRows, type HostSettings } from './rows';
+
+/** Hosts of a real database, reached over real sockets, with a home folder of their own. */
+
+export interface HostRigDeps {
+  db: Db;
+  feed: ChangeFeed;
+  clock: FakeClock;
+  ids: IdGenerator;
+  /** A temporary folder. */
+  dir: string;
+}
+
+export function hostRig(t: HostRigDeps) {
+  const home = join(t.dir, 'home');
+  mkdirSync(join(home, '.ssh'), { recursive: true, mode: 0o700 });
+  const file = (name: string, text: string) => {
+    const path = join(home, '.ssh', name);
+    writeFileSync(path, text, { mode: 0o600 });
+    return path;
+  };
+  /** The key that opens every account `ada` of these tests. */
+  const pair = makeSshKey();
+  const keyPath = file('test_key', pair.privateKey);
+
+  const events = createEventStore(t);
+  let count = 0;
+  const random = (size: number) => Uint8Array.from({ length: size }, () => (count += 7) % 256);
+  const rows = createHostRows({ ...t, random });
+  const records = createLinkRecords({ ...t, events, domainBus: createDomainBus(), rows });
+
+  const dials: { host: string; port: number; at: number }[] = [];
+  const dialer: Dialer = {
+    ...systemDialer,
+    connect(to, signal) {
+      dials.push({ ...to, at: t.clock.now() });
+      return systemDialer.connect(to, signal);
+    },
+  };
+  const spawned: Parameters<ProcessSpawner['spawn']>[0][] = [];
+  const env: Record<string, string> = {};
+  const state = {
+    env,
+    secrets: new Map<string, string>(),
+    /** What a started command is connected to. */
+    child: undefined as (() => SpawnedProcess) | undefined,
+    random: () => 0.5,
+  };
+  const attempts = createAttempts({
+    clock: t.clock,
+    home,
+    localUser: 'ada',
+    env: () => env,
+    platform: 'linux',
+    dialer,
+    proxy: {
+      spawner: {
+        spawn(options) {
+          spawned.push(options);
+          if (!state.child) throw new Error('no child in this test');
+          return Promise.resolve(state.child());
+        },
+      },
+      env: () => env,
+      cwd: home,
+      platform: 'linux',
+    },
+    secret(ref) {
+      const value = state.secrets.get(ref);
+      if (value === undefined) throw new Error(`no secret ${ref}`);
+      return value;
+    },
+  });
+  const make = () =>
+    createConnections({ clock: t.clock, random: () => state.random(), attempts, records });
+  let links = make();
+
+  return {
+    home,
+    file,
+    pair,
+    keyPath,
+    rows,
+    records,
+    attempts,
+    dials,
+    spawned,
+    state,
+    random,
+    events,
+    get links() {
+      return links;
+    },
+    /** What the next start of the Core sees: the rows and nothing else. */
+    restart() {
+      links.stop();
+      links = make();
+      return links;
+    },
+    /** The account that `ada` has on a fake host. */
+    users: { ada: { keys: [pair.publicKey] } },
+    add(name: string, values: Partial<HostSettings> & { hidden?: boolean } = {}) {
+      const id = t.ids.next('hst');
+      const login = { auth: 'key', key_path: keyPath, username: 'ada' } as const;
+      t.db.write((tx) => rows.insert(tx, id, { ...DEFAULTS, ...login, name, ...values }));
+      return id;
+    },
+    /** A person said yes to the key of this server. */
+    trust(id: string, { hostKey }: Pick<FakeSsh, 'hostKey'>) {
+      records.save(id, { hostKey: { alg: 'ssh-ed25519', sha256: hostKey.fingerprint } }, []);
+    },
+    told: (type?: string) =>
+      (
+        t.db.conn.prepare('select name type, payload from events order by seq').all() as {
+          type: string;
+          payload: string;
+        }[]
+      )
+        .map((row) => ({ type: row.type, ...(JSON.parse(row.payload) as { hostId?: string }) }))
+        .filter((event) => type === undefined || event.type === type),
+  };
+}
+export type HostRig = ReturnType<typeof hostRig>;

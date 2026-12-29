@@ -28,7 +28,7 @@ export interface HostChannel {
   readonly stdout: Readable;
   readonly stderr: Readable;
   /**
-   * Both are null when the host named neither. Rejects with `host.offline` when the connection
+   * After both outputs were read to their end. Both are null when the host named neither. Rejects with `host.offline` when the connection
    * ended first: then nobody knows whether the command ended.
    */
   readonly exited: Promise<{ code: number | null; signal: string | null }>;

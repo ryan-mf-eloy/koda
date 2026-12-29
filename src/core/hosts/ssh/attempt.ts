@@ -1,0 +1,184 @@
+import type { Duplex } from 'node:stream';
+import type { Clock } from '../../kernel';
+import { KodaError } from '../../kernel';
+import type { HostLink } from '../ports';
+import type { HostRecord } from '../record';
+import { readConfig, readKnownHosts, type KnownKey } from '../ssh-config';
+import { agentPaths, UserAgent } from './agents';
+import { openConnection, type ShownKey, type SshConnection } from './connection';
+import { LinkFailure } from './failure';
+import { defaultKeyFiles, openKeys, publicHalves, requireKey } from './keys';
+import type { AskPerson, Credentials } from './login';
+import { resolveTarget, type Hop, type Target } from './target';
+import { DIAL_MS, startProxyCommand, within, type Dialer, type ProxyRunner } from './transport';
+import { judgeKey, knownKinds, type KeyVerdict } from './trust';
+
+/** One attempt to reach a host: the way there, its key, the login (L24b §5.1–§5.3). */
+
+export interface AttemptDeps {
+  clock: Clock;
+  home: string;
+  /** The user of this computer, for a host without a user of its own. */
+  localUser: string;
+  env(): Readonly<Record<string, string | undefined>>;
+  platform: NodeJS.Platform;
+  dialer: Dialer;
+  proxy: ProxyRunner;
+  /** Throws `vault.locked` and `secret.not_found`. */
+  secret(ref: string): string;
+}
+
+export type Stage = 'resolve' | 'proxy' | 'tcp' | 'jump' | 'hostkey' | 'auth';
+
+export interface Plan {
+  host: HostRecord;
+  target: Target;
+  known: readonly KnownKey[];
+}
+
+export interface AttemptRequest {
+  signal: AbortSignal;
+  /** Only while a person looks at the screen. */
+  ask?: AskPerson | undefined;
+  /** The link to the host in front of this one. */
+  through(hops: readonly Hop[] | undefined, signal: AbortSignal): Promise<HostLink>;
+  onStage?(stage: Stage): void;
+  /** The key that the server showed, before anything follows from it. */
+  onKey?(key: ShownKey, verdict: KeyVerdict): void;
+}
+
+export function createAttempts(deps: AttemptDeps) {
+  const { clock, home } = deps;
+
+  /** Reads the user's file. It may change between two attempts. */
+  async function target(host: HostRecord): Promise<Target> {
+    const env = deps.env();
+    try {
+      const items = host.alias === null ? [] : await readConfig(home);
+      return resolveTarget(host, items, { home, localUser: deps.localUser, env });
+    } catch (error) {
+      if (!(error instanceof KodaError) || error instanceof LinkFailure) throw error;
+      // Another attempt reads the same file, so this waits for a person.
+      throw new LinkFailure('needs-user', error.code, { params: error.messageRef.params ?? {} });
+    }
+  }
+
+  async function plan(host: HostRecord): Promise<Plan> {
+    const to = await target(host);
+    const { keys } = await readKnownHosts(home, to.file?.knownHostsFiles, to.known);
+    return { host, target: to, known: keys };
+  }
+
+  async function transport({ host, target }: Plan, request: AttemptRequest): Promise<Duplex> {
+    const { signal, onStage } = request;
+    const to = { host: target.address, port: target.port };
+    if (host.jumpHostId !== null || target.hops) {
+      onStage?.('jump');
+      const link = await request.through(target.hops, signal);
+      return within(clock, DIAL_MS.connect, signal, (inner) => link.dial(to, inner));
+    }
+    if (target.proxy) {
+      const { command, confirmed } = target.proxy;
+      onStage?.('proxy');
+      if (!confirmed)
+        throw new LinkFailure('needs-user', 'host.proxy_command_unconfirmed', {
+          reason: 'proxy-command',
+        });
+      return within(clock, DIAL_MS.proxy, signal, () => startProxyCommand(command, deps.proxy));
+    }
+    onStage?.('resolve');
+    await within(clock, DIAL_MS.resolve, signal, () => deps.dialer.resolve(to.host));
+    onStage?.('tcp');
+    return within(clock, DIAL_MS.connect, signal, (inner) => deps.dialer.connect(to, inner));
+  }
+
+  function secret(ref: string | null): string | undefined {
+    if (ref === null) return undefined;
+    try {
+      return deps.secret(ref);
+    } catch (error) {
+      if (error instanceof KodaError && error.code === 'secret.not_found') return undefined;
+      throw error;
+    }
+  }
+
+  function agentOf({ target }: Plan, only?: readonly Buffer[]): UserAgent | undefined {
+    const paths = agentPaths(target.file?.identityAgent, deps.env(), deps.platform);
+    return paths.length > 0 ? new UserAgent(paths, only) : undefined;
+  }
+
+  async function credentials(plan: Plan, agent: UserAgent | undefined): Promise<Credentials> {
+    const { host, target } = plan;
+    const { username, file } = target;
+    switch (host.auth) {
+      case 'key': {
+        if (host.keyPath === null)
+          throw new LinkFailure('needs-user', 'host.secret_missing', { reason: 'secret' });
+        return { username, keys: [await requireKey(host.keyPath, secret(host.passphraseSecret))] };
+      }
+      case 'password': {
+        const password = secret(host.passwordSecret);
+        if (password === undefined)
+          throw new LinkFailure('needs-user', 'host.secret_missing', { reason: 'secret' });
+        return { username, keys: [], password };
+      }
+      case 'agent': {
+        const files = file?.identityFiles.length ? file.identityFiles : defaultKeyFiles(home);
+        return { username, keys: await openKeys(files), ...(agent ? { agent } : {}) };
+      }
+    }
+  }
+
+  async function connect(
+    plan: Plan,
+    request: AttemptRequest,
+    check: (key: ShownKey) => LinkFailure | undefined,
+  ): Promise<SshConnection> {
+    const { host, target, known } = plan;
+    const only =
+      host.auth === 'agent' && target.file?.identitiesOnly
+        ? await publicHalves(target.file.identityFiles)
+        : undefined;
+    const agent = agentOf(plan, only);
+    const alive = target.file?.serverAliveSeconds;
+    const stream = await transport(plan, request);
+    request.onStage?.('hostkey');
+    return openConnection(
+      {
+        transport: stream,
+        username: target.username,
+        agent,
+        knownKinds: knownKinds(host.hostKey, known),
+        check,
+        credentials: () => credentials(plan, agent),
+        ask: request.ask,
+        ...(alive ? { keepaliveMs: alive * 1_000 } : {}),
+        signal: request.signal,
+        onStage: () => request.onStage?.('auth'),
+      },
+      clock,
+    );
+  }
+
+  return {
+    target,
+    plan,
+    open: (plan: Plan, request: AttemptRequest) =>
+      connect(plan, request, (key) => {
+        const verdict = judgeKey(plan.host.hostKey, plan.known, key);
+        request.onKey?.(key, verdict);
+        if (verdict === 'mismatch') return new LinkFailure('key-mismatch', 'host.key_mismatch');
+        if (verdict === 'unknown') return new LinkFailure('key-unknown', 'host.untrusted_key');
+        return undefined;
+      }),
+    /** One more connection to a host whose key and login are known to be good. */
+    again: (plan: Plan, key: ShownKey, request: Pick<AttemptRequest, 'signal' | 'through'>) =>
+      connect(plan, request, (shown) =>
+        shown.blob.equals(key.blob)
+          ? undefined
+          : new LinkFailure('key-mismatch', 'host.key_mismatch'),
+      ),
+  };
+}
+
+export type Attempts = ReturnType<typeof createAttempts>;
