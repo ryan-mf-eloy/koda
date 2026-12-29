@@ -1,14 +1,12 @@
 import { visibility } from './visibility';
 import type { ForgeResource } from '@koda/contracts/entities/forge';
-import { KodaError } from '../kernel';
 import { Client } from './client';
 import type { Pool } from './quota';
 import type { Sync } from './sync';
-import { fail, row, id, scope } from './protocol';
-import { refreshPulls, detail, rawPull, present } from './pulls';
-import { refreshIssues, issue } from './issues';
+import { fail, scope } from './protocol';
+import { refreshPulls, detail } from './pulls';
+import { refreshIssues } from './issues';
 import { pipeline, refreshPipelines } from './pipelines';
-import { savePull } from './cache';
 
 export function eventsFor(pool: Pool, sync: Sync) {
   const d = pool.deps;
@@ -78,69 +76,5 @@ export function eventsFor(pool: Pool, sync: Sync) {
     }
     schedule();
   }
-  async function ingest(
-    repoId: string,
-    input: { accountId: string; kind: 'pull' | 'issue' | 'pipeline'; number: number },
-  ) {
-    const c = new Client(pool, repoId);
-    if (c.t.accountId !== input.accountId) fail('integrations.account_expired');
-    if (input.kind === 'issue') await issue(c, input.number);
-    else if (input.kind === 'pipeline') await pipeline(c, id(input.number));
-    else savePull(c, present(c, await rawPull(c, input.number)));
-  }
-  async function registerHook(
-    repoId: string,
-    input: { url: string; secret: string; accountId: string },
-  ) {
-    const c = new Client(pool, repoId);
-    if (c.t.accountId !== input.accountId || !input.secret || !input.url.startsWith('https://'))
-      fail('forge.hook_permission');
-    const { url, secret } = input;
-    try {
-      const hook = row(
-        await c.write(
-          '/hooks',
-          c.gh
-            ? {
-                name: 'web',
-                active: true,
-                events: [
-                  'pull_request',
-                  'pull_request_review',
-                  'issues',
-                  'workflow_run',
-                  'release',
-                ],
-                config: { url, secret, content_type: 'json' },
-              }
-            : c.gl
-              ? {
-                  url,
-                  token: secret,
-                  merge_requests_events: true,
-                  issues_events: true,
-                  pipeline_events: true,
-                }
-              : {
-                  url,
-                  secret,
-                  description: 'Koda',
-                  active: true,
-                  events: [
-                    'pullrequest:created',
-                    'pullrequest:updated',
-                    'pullrequest:fulfilled',
-                    'pullrequest:rejected',
-                  ],
-                },
-        ),
-      );
-      return id(hook.id ?? hook.uuid);
-    } catch (e) {
-      if (e instanceof KodaError && e.code === 'integrations.scope_missing')
-        fail('forge.hook_permission');
-      throw e;
-    }
-  }
-  return { watching, visible, start, poll, ingest, registerHook };
+  return { watching, visible, start, poll, refresh: one };
 }

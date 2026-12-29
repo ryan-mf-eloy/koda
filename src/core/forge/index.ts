@@ -28,6 +28,7 @@ import { pullNotes, comments, explain, fix, review, stream } from './sessions';
 import { log } from './logs';
 import { fail, parse } from './protocol';
 import { eventsFor } from './events';
+import { createEventSource } from './event-source';
 function iter<T>(open: (s: AbortSignal) => AsyncGenerator<T, void, unknown>, signal?: AbortSignal) {
   const cancel = new AbortController();
   const reader = open(signal ? AbortSignal.any([cancel.signal, signal]) : cancel.signal);
@@ -259,7 +260,7 @@ export function createForge(d: ForgeDeps) {
       return pullNotes(client({ repoId }, caller), number, notes, caller);
     },
     search: search(d),
-    events,
+    events: { ...events, ...createEventSource(pool, events.refresh) },
     start: events.start,
     visible: events.visible,
     close: () => pool.close(),

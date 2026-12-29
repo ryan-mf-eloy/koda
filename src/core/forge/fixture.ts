@@ -84,6 +84,7 @@ export function setup<
       transport: { send, checkOAuth: async () => {} },
       pushed: async () => ({ branch: 'topic', headSha: sha }),
       draftPrs: () => false,
+      hookSecret: () => 'fixture',
       run,
     });
     cleanups.push(async () => {
