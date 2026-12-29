@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { ModelProfile } from '@koda/contracts/entities/model';
 import type { Id } from '@koda/contracts/ids';
 import { createDomainBus, isKodaError, KodaError } from '../kernel';
-import { createKernelMeta } from '../db';
+import { createEventStore, createKernelMeta } from '../db';
 import { migratedTestDb, type MigratedTestDb } from '../db/testing';
 import { createCatalogue, type CatalogueModule } from './service';
 import type { CatalogueFetchResult, ModelDirectory } from './ports';
@@ -58,6 +58,8 @@ interface Harness {
   fetches: { etag: string | null }[];
   events: { name: string; payload: unknown }[];
   settings: { networkRefresh: boolean };
+  /** The state of the `sync_jobs` row at each `sync_job.changed`. */
+  jobs: unknown[];
 }
 
 let open: Harness[] = [];
@@ -78,6 +80,8 @@ function harness(t: MigratedTestDb = migratedTestDb()): Harness {
   for (const name of ['catalogue.refreshed', 'price_rule.added'] as const) {
     domainBus.on(name, (payload) => events.push({ name, payload }));
   }
+  const jobs: unknown[] = [];
+  domainBus.on('sync_job.changed', () => jobs.push(jobRow(t)?.state));
   const files: Record<string, Uint8Array> = {
     'catalogue.json.gz': gzipSync(body([['sonnet', 15]])),
     'models.overrides.json': new TextEncoder().encode(
@@ -92,6 +96,7 @@ function harness(t: MigratedTestDb = migratedTestDb()): Harness {
     ids: t.ids,
     logger: t.logger,
     domainBus,
+    events: createEventStore(t),
     resources: { read: (name) => files[name] },
     settings: {
       refreshHours: () => Promise.resolve(24),
@@ -107,7 +112,7 @@ function harness(t: MigratedTestDb = migratedTestDb()): Harness {
       },
     },
   });
-  const h = { t, module, answers, fetches, events, settings };
+  const h = { t, module, answers, fetches, events, settings, jobs };
   open.push(h);
   return h;
 }
@@ -117,6 +122,22 @@ const remote = (models: [string, number][], etag = 'e1'): CatalogueFetchResult =
   body: body(models),
   etag,
 });
+
+interface JobRow {
+  state: string;
+  last_error: string | null;
+  network_error: number;
+  last_started_at: number | null;
+  last_success_at: number | null;
+  next_due_at: number | null;
+}
+const jobRow = (t: MigratedTestDb) =>
+  t.db.conn
+    .prepare(
+      `select state, last_error, network_error, last_started_at, last_success_at, next_due_at
+         from sync_jobs where id = 'catalogue:models.dev'`,
+    )
+    .get() as JobRow | undefined;
 
 const priceRows = (t: MigratedTestDb) =>
   t.db.conn.prepare('SELECT * FROM price_rules ORDER BY catalogue_key, version').all();
@@ -260,6 +281,91 @@ describe('catalogue refresh (L04 §5.3)', () => {
     const again = harness(first.t);
     expect(again.module.priceRules.current('anthropic/sonnet')?.version).toBe(2);
     expect(again.module.catalogue.lookup('anthropic', 'sonnet')).toBe('anthropic/sonnet');
+  });
+});
+
+describe('the catalogue sync job (L04 §5.3, L22 §2.1)', () => {
+  /** Lets a refresh that nobody awaits settle. */
+  const settle = async () => {
+    for (let i = 0; i < 5; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+  };
+
+  it('L04 AC 31: goes from running to failing without a network, then from running to idle', async () => {
+    const { t, module, answers, jobs } = harness();
+    expect(jobRow(t)).toBeUndefined();
+    await expect(module.refresh()).rejects.toMatchObject({ code: 'provider.unreachable' });
+    const failedAt = t.clock.now();
+    expect(jobs).toEqual(['running', 'failing']);
+    expect(jobRow(t)).toEqual({
+      state: 'failing',
+      last_error: 'provider.unreachable',
+      network_error: 1,
+      last_started_at: failedAt,
+      last_success_at: null,
+      next_due_at: null,
+    });
+    t.clock.advance(1_000);
+    answers.push(remote([['sonnet', 20]]), { notModified: true });
+    await module.refresh();
+    expect(jobs.slice(2)).toEqual(['running', 'idle']);
+    expect(jobRow(t)).toMatchObject({
+      state: 'idle',
+      last_error: null,
+      network_error: 0,
+      last_success_at: failedAt + 1_000,
+    });
+    await module.refresh();
+    expect(jobs.slice(4)).toEqual(['running', 'idle']);
+  });
+
+  it('a server that answered badly is a failure of the source, not of the network', async () => {
+    const { t, module, answers } = harness();
+    answers.push(new KodaError('provider.overloaded'));
+    await expect(module.refresh()).rejects.toMatchObject({ code: 'provider.overloaded' });
+    expect(jobRow(t)).toMatchObject({ state: 'failing', network_error: 0 });
+    answers.push({ notModified: false, body: new TextEncoder().encode('no'), etag: null });
+    await expect(module.refresh()).rejects.toMatchObject({ code: 'provider.catalogue_invalid' });
+    expect(jobRow(t)).toMatchObject({ last_error: 'provider.catalogue_invalid', network_error: 0 });
+  });
+
+  it('says when the next refresh is due, and a restart ends a refresh that was running', async () => {
+    const first = harness();
+    const { t } = first;
+    first.answers.push(remote([['sonnet', 20]]));
+    first.module.start();
+    t.clock.advance(60_000);
+    await settle();
+    const day = 24 * 60 * 60_000;
+    expect(jobRow(t)).toMatchObject({ state: 'idle', next_due_at: t.clock.now() + day });
+    first.module.stop();
+    t.db.conn.prepare("update sync_jobs set state = 'running'").run();
+    const second = harness(t);
+    expect(jobRow(t)).toMatchObject({ state: 'idle' });
+    second.module.start();
+    expect(jobRow(t)).toMatchObject({ next_due_at: t.clock.now() + 60_000 });
+    t.db.conn
+      .prepare("update sync_jobs set state = 'running', last_error = 'provider.unreachable'")
+      .run();
+    harness(t);
+    expect(jobRow(t)).toMatchObject({ state: 'failing' });
+  });
+
+  it('"Sync now" starts one refresh, and nothing for another job or without the network refresh', async () => {
+    const { t, module, answers, fetches, settings } = harness();
+    expect(module.sync.runNow()).toEqual({ started: 0 });
+    answers.push(remote([['sonnet', 20]]), { notModified: true });
+    await module.refresh();
+    expect(module.sync.runNow(['forge:rep_1'])).toEqual({ started: 0 });
+    expect(module.sync.runNow(['catalogue:models.dev'])).toEqual({ started: 1 });
+    expect(module.sync.runNow()).toEqual({ started: 1 });
+    await settle();
+    expect(fetches).toHaveLength(2);
+    settings.networkRefresh = false;
+    module.sync.runNow();
+    await settle();
+    expect(jobRow(t)).toBeUndefined();
+    expect(module.sync.runNow()).toEqual({ started: 0 });
+    expect(fetches).toHaveLength(2);
   });
 });
 
