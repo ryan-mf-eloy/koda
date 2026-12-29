@@ -30,9 +30,9 @@ with `SIGSTOP`. It reads the pointer from the X server without a pause between t
 | Driver at the press     | Last move of the pointer | Mouse button let go |
 | ----------------------- | ------------------------ | ------------------- |
 | moves without end       | 0 to 2 ms                | 132 to 271 ms       |
-| stopped inside its work | 0 ms                     | 130 to 219 ms       |
+| stopped inside its work | 0 ms                     | 114 to 219 ms       |
 
-Four runs. The browser process that the Core had named got `SIGKILL` after one second.
+Five runs with a working driver and five with a stopped one. The browser process that the Core had named got `SIGKILL` after one second.
 
 ## Not verified here
 
