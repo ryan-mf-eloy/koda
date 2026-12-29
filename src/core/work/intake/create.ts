@@ -3,14 +3,17 @@ import { asKodaError } from '../../kernel';
 import { createCatalog } from './catalog';
 import { createDeliveries } from './delivery';
 import { createDispatch } from './dispatch';
+import { createEventHandOver } from './hand-over';
 import { createHooksAtVendor } from './hooks';
 import { createInterests } from './interest';
 import { createJobs } from './jobs';
 import { createMatcher } from './match';
 import { createNotes } from './notes';
+import { createPaths } from './paths';
 import { createPoller } from './poller';
 import type { EventIntakeDeps } from './ports';
 import { createAccountQueue } from './queue';
+import { createOtherReceivers } from './receivers';
 import { createRecorder } from './record';
 import type { KeySet } from './google-jwt';
 import { createSchemes } from './schemes';
@@ -43,7 +46,7 @@ export function createEventIntake(
   const recorder = createRecorder({ ...deps, sourceOf: interests.sourceOf, writes });
   const matcher = createMatcher({ ...deps, interests, writes });
   const dispatch = createDispatch({ ...deps, matcher, interests, writes });
-  const states = createStates({ ...deps, jobs, notes, changed: refresh });
+  const states = createStates({ ...deps, interests, jobs, notes, changed: refresh });
   const hooks = createHooksAtVendor({ ...deps, interests, notes });
   const poller = createPoller({
     ...deps,
@@ -83,8 +86,23 @@ export function createEventIntake(
         waiters.add(end);
       }),
   });
-  const upkeep = createUpkeep({ ...deps, interests, states, notes, hooks, subscriptions });
+  const others = createOtherReceivers({ ...deps, interests, states, subscriptions });
+  const upkeep = createUpkeep({
+    ...deps,
+    interests,
+    states,
+    notes,
+    hooks,
+    subscriptions,
+    others,
+  });
   const streams = createStreams({ ...deps, interests, recorder, queue });
+  const pathOf = createPaths({
+    ...deps,
+    interests,
+    delivered: (resource, receiver) => states.of(resource, receiver)?.state === 'verified',
+    pollSeconds: (resource) => poller.pace({ ...resource, pollOnly: true }).interval_s,
+  });
   const deliveries = createDeliveries({
     ...deps,
     interests,
@@ -135,6 +153,10 @@ export function createEventIntake(
   return {
     service: subscriptions.service,
     catalog: createCatalog(deps),
+    /** How the events of a trigger arrive now (§3.1 `eventDelivery`). */
+    pathOf,
+    /** For a place that fires event automations instead of this computer (§5.13.3). */
+    handOver: createEventHandOver({ ...deps, interests, matcher, load: dispatch.load }),
     /** For the calls of integration tools (§5.12). */
     writes,
     refresh,

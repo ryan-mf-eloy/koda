@@ -35,8 +35,9 @@ export function createInterests(deps: Deps) {
     return all.find((account) => account.isDefault) ?? all[0];
   }
 
-  function triggers(): ResolvedTrigger[] {
-    return deps.automations.triggers().flatMap((trigger) => {
+  /** `eventSeq`: also those that a stored event still meets, although they left meanwhile. */
+  function triggers(eventSeq?: number): ResolvedTrigger[] {
+    return deps.automations.triggers(eventSeq).flatMap((trigger) => {
       const account = accountOf(trigger);
       return account ? [{ ...trigger, accountId: account.id }] : [];
     });
@@ -88,6 +89,35 @@ export function createInterests(deps: Deps) {
     sourceOf: (source: string) => sources.get(source),
     triggers,
     all,
+    /** What one trigger watches, also while it is off. Undefined without an account. */
+    targetsOf(trigger: EventTrigger): EventResource[] | undefined {
+      const definition = sources.get(trigger.source);
+      const account = accountOf(trigger);
+      if (!definition || !account) return undefined;
+      const resolved = { ...trigger, accountId: account.id };
+      return resourcesOf(definition, resolved).map((resource) => ({
+        source: trigger.source,
+        accountId: account.id,
+        resource,
+      }));
+    },
+    /** The resources that one automation watches. `eventSeq` as above. */
+    watchedBy(automationId: string, eventSeq?: number): (EventResource & { events: string[] })[] {
+      return triggers(eventSeq)
+        .filter((trigger) => trigger.automationId === automationId)
+        .flatMap((trigger) => {
+          const { source, accountId, event } = trigger;
+          const definition = sources.get(source);
+          return definition
+            ? resourcesOf(definition, trigger).map((resource) => ({
+                source,
+                accountId,
+                resource,
+                events: [event],
+              }))
+            : [];
+        });
+    },
     of: (resource: EventResource) => all().get(resourceKey(resource)),
     /** Whether a trigger watches the resource an event happened in. `*` stands for all of a kind. */
     covers(trigger: ResolvedTrigger, resource: string): boolean {
