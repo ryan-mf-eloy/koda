@@ -30,8 +30,17 @@ const onTime = (seconds: string, now: number) =>
 const named = (id: string | undefined): id is string =>
   id !== undefined && id.length <= DELIVERY_ID_MAX && /^[\x21-\x7e]+$/.test(id);
 
-/** The secret of Standard Webhooks is base64 behind an optional prefix. */
-const standardKey = (secret: string) => Buffer.from(secret.replace(/^whsec_/, ''), 'base64');
+const KEY_MIN = 16;
+/**
+ * The secret of Standard Webhooks is base64 behind an optional prefix. Null for anything else: it
+ * would decode to a short or empty key, and anybody can sign with that.
+ */
+function standardKey(secret: string): Buffer | null {
+  const text = secret.replace(/^whsec_/, '');
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(text)) return null;
+  const key = Buffer.from(text, 'base64');
+  return key.length >= KEY_MIN ? key : null;
+}
 
 const SCHEMES: Readonly<
   Record<HookScheme, (headers: Headers, body: Uint8Array, secret: string, now: number) => Verdict>
@@ -55,7 +64,9 @@ const SCHEMES: Readonly<
     // The id is part of the signed text, so a request without one cannot be checked at all.
     if (!named(id)) return unnamed;
     if (time === undefined || !/^\d{1,12}$/.test(time)) return unsigned;
-    const expected = hmac(standardKey(secret), `${id}.${time}.`, body);
+    const key = standardKey(secret);
+    if (key === null) return unsigned;
+    const expected = hmac(key, `${id}.${time}.`, body);
     const sent = (headers['webhook-signature'] ?? '').split(' ');
     if (!sent.some((part) => part.startsWith('v1,') && same(expected, part.slice(3), 'base64')))
       return unsigned;
@@ -98,7 +109,7 @@ export function signHook(
       return {
         'webhook-id': deliveryId,
         'webhook-timestamp': time,
-        'webhook-signature': `v1,${sign(standardKey(secret), `${deliveryId}.${time}.`, 'base64')}`,
+        'webhook-signature': `v1,${sign(standardKey(secret) ?? '', `${deliveryId}.${time}.`, 'base64')}`,
       };
     case 'github':
       return {
