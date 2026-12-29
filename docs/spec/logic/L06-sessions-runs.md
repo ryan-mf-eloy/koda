@@ -828,7 +828,8 @@ and what `detached` means) is L24b §4.5's (R50). L06 stores the column and show
    own run (row 16b; L09 §5.1).
 4. After a run with `unattended = 0` ends `failed`, the conversation's `queue_state` becomes
    `paused_after_failure` (`queue.paused`); the next runs stay `queued` until `queue.continue` or a
-   new `sessions.send`, which also continues the queue. The failure of a run with `unattended = 1`
+   new `sessions.send`, which also continues the queue. `runs.retry` of the last answer of a paused
+   queue continues it too, and the new run goes before the ones that wait (R4660). The failure of a run with `unattended = 1`
    (an automation, routine or bridge run, L09 §5.14) leaves the queue `open`: the pause exists so a
    person decides whether queued follow-ups still make sense, and an unattended run has no such
    person; L18's run record and L25's inbox item already report the failure.

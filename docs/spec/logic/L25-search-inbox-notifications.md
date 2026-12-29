@@ -208,8 +208,9 @@ inboxItemId?, title: Text, href, pendingSince, expiresAt? }`.
 | `search.rebuild`            | `{}`                                                                                                                                                                                                                                                                      | L    |                                       |
 
 The inbox read and snooze commands change only the user's own read state and need device scope
-`read` (L24 §5.6), like the queries. `InboxItem.decision` (the approval's options) and `actions`
-(§5.2.1) arrive with their producers at M7; M1 ships the inbox with no producers.
+`read` (L24 §5.6), like the queries. `InboxItem.decision` is there while the approval waits and after it
+was answered (`resolvedOptionId`), never for a form or an approval that expired or was withdrawn. The ids
+of §9 are what the commands of `actions` (§5.2.1) take (R4512).
 
 There is no inbox-specific answer command. A `decision` item backed by an approval is answered with
 `approvals.answer` (L09 §3.2) using its `approval_id`; one backed by an agent input (form, choice)
@@ -699,8 +700,8 @@ search results. An indexed query failure offers Retry while local commands remai
 
 Domain changes: `InboxItem.title` and `body` become `Text` (`{ key, params } | { raw }`);
 `InboxItem.kind` adds `'notice'`; `InboxItem` gains `count`, `snoozedUntil?`,
-`decision?: { approvalId, options, resolvedOptionId? }`, `actions?: { id, labelKey }[]`; new
-`NeedsYouItem`.
+`decision?: { approvalId, options, resolvedOptionId? }`, `actions?: { id, labelKey }[]`, `runId?`,
+`messageId?`, `approvalId?`, `taskId?`; new `NeedsYouItem`.
 
 ## 10. Acceptance criteria
 

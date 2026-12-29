@@ -84,7 +84,8 @@ it('sends the selected receipt only on explicit submission', async () => {
   const { box, choose, user, harness } = await open();
   await choose('README');
   await advance(3500);
-  await screen.findByRole('button', { name: 'Remove resource.txt' });
+  // The digest of the file runs outside the fake timers, and a busy machine takes its time.
+  await screen.findByRole('button', { name: 'Remove resource.txt' }, { timeout: 5000 });
   expect(harness.callsTo('sessions.send')).toHaveLength(0);
   await user.click(box);
   await user.keyboard('{Enter}');

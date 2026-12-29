@@ -157,6 +157,8 @@ export function intakeHarness(t: TestBase, sources: readonly SourceDefinition[])
   const blobs = new Map<string, { json: string; owners: Set<string> }>();
   const values = new Map<string, string>();
   const links: LinkInterest[] = [];
+  /** Resources whose changes the links were not told. */
+  const missed: string[] = [];
   const settings = {
     pollSeconds: 60,
     reconcileMinutes: 15,
@@ -197,7 +199,10 @@ export function intakeHarness(t: TestBase, sources: readonly SourceDefinition[])
         fire: (tx, id, start) => h.automations.external.fire(tx, id, start),
         skip: (tx, id, skip) => h.automations.external.skip(tx, id, skip),
       },
-      links: { interests: () => links },
+      links: {
+        interests: () => links,
+        missed: (_tx, { resource }) => void missed.push(resource),
+      },
       runs: {
         get(runId) {
           const row = h.db.conn
@@ -297,6 +302,7 @@ export function intakeHarness(t: TestBase, sources: readonly SourceDefinition[])
     accounts,
     blobs,
     links,
+    missed,
     settings,
     state,
     values,

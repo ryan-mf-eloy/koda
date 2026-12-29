@@ -52,6 +52,8 @@ it('L18 AC 50: triggers and a task link on one resource share one poll and one s
     events: ['issue.status_changed'],
   });
   await x.watch('linear', 'issue.created', scope());
+  // What changed before the first position was told to nobody, so the link reads it itself.
+  expect(x.missed).toEqual([TEAM]);
   await x.watch('linear', 'comment.created', scope());
   await x.watch('linear', 'comment.created', scope());
   expect(x.polls()).toHaveLength(1);
@@ -81,6 +83,7 @@ it('L18 AC 49: a position the vendor lost starts no run and says so once for eac
   for (const id of [a, b])
     expect(x.h.runs(id)).toMatchObject([{ status: 'skipped', skip_reason: 'missed' }]);
   expect(x.polls()).toMatchObject([{ cursor: 'fresh' }]);
+  expect(x.missed).toHaveLength(2);
 });
 
 it('L18 §5.7.2: a failing poll waits longer each time and honours the time the vendor asks', async () => {

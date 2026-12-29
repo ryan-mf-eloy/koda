@@ -213,7 +213,8 @@ export interface RunFacts {
 
 /** A task link that follows a resource (L17). */
 export interface LinkInterest extends EventResource {
-  linkId: string;
+  /** Null for an issue that was imported alone. */
+  linkId: string | null;
   events: readonly string[];
 }
 
@@ -280,7 +281,11 @@ export interface EventIntakeDeps {
     actorOf(id: string): string | null;
   };
   automations: ExternalStarts;
-  links: { interests(): readonly LinkInterest[] };
+  links: {
+    interests(): readonly LinkInterest[];
+    /** The resource has a position now, and what changed before it was told to nobody. */
+    missed?(tx: WriteTx, resource: EventResource): void;
+  };
   runs: { get(runId: string): RunFacts | undefined };
   /** Null when what the event is about is gone. */
   koda: { describe(event: KodaEvent): KodaFacts | null };

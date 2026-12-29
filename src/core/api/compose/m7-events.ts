@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { AutomationServices } from '@koda/contracts/rpc/connection-service';
-import type { EventIntakeDeps, LinkInterest, SourceDefinition } from '../../work/intake';
+import type { EventIntakeDeps, SourceDefinition } from '../../work/intake';
 import { createEventIntake, eventNames, KeySetSchema } from '../../work/intake';
 import { fetchGoogleKeys } from '../../integrations';
 import type { Secrets } from '../../secrets';
@@ -29,18 +29,22 @@ export interface EventParts {
   storage: Storage;
   connections: ReturnType<typeof buildConnections>;
   code: ReturnType<typeof buildCode>;
-  /** The task links that follow a resource. None before L17 has its sources. */
-  links?: () => readonly LinkInterest[];
+  /** The task links that follow a resource. */
+  links: EventIntakeDeps['links'];
 }
 
 /** The sources first: automations ask for their names before the intake can start runs with them. */
-export function buildEventSources(k: Kernel, { secrets, connections, code }: EventParts) {
+export function buildEventSources(
+  k: Kernel,
+  { secrets, connections, code }: Omit<EventParts, 'links'>,
+) {
   const accounts = eventAccounts(k);
+  const access = eventAccess(k, accounts, secrets, connections.knowledge);
   const sources: SourceDefinition[] = eventSources(
     { source: code.forge.events.source, repositories: repositoriesOf(k, code.forgeTarget) },
-    eventAccess(k, accounts, secrets, connections.knowledge),
+    access,
   );
-  return { accounts, sources, names: eventNames(sources) };
+  return { access, accounts, sources, names: eventNames(sources) };
 }
 
 export function buildEvents(
@@ -64,7 +68,7 @@ export function buildEvents(
     receivers,
     accounts,
     automations: automations.external,
-    links: { interests: () => parts.links?.() ?? [] },
+    links: parts.links,
     runs,
     koda: kodaFacts(k, runs),
     payloads: eventPayloads(k, parts.storage.blobs),
@@ -83,7 +87,7 @@ export function buildEvents(
   // What is wanted follows from triggers, accounts and settings. All of them say so in the feed.
   const changed = k.db.conn.prepare(
     `select 1 from change_feed where change_seq > ?
-      and topic in ('automations', 'integration', 'integrations', 'settings') limit 1`,
+      and topic in ('automations', 'integration', 'integrations', 'settings', 'taskSources') limit 1`,
   );
   let head = k.feed.head();
   const off = [

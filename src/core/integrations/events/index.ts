@@ -1,5 +1,6 @@
 import type { SourceDefinition } from '../../work/intake';
 import { gmailSource } from './gmail';
+import { jiraSource } from './jira';
 import { linearSource } from './linear';
 import type { AccountEventDeps } from './ports';
 import { sentrySource } from './sentry';
@@ -11,13 +12,13 @@ export { fetchGoogleKeys } from './google-keys';
 export { createdIdPath } from './created';
 export type { AccountEventDeps } from './ports';
 export { eventApiProbe } from './probe';
+export { trackerHttp } from './trackers';
 
 /**
  * The sources of §5.7.1 that nothing reads yet. The picker lists them for a connected account and
  * offers no event, so nobody can save a trigger that would never start.
  */
 const LISTED = [
-  'jira',
   'notion',
   'asana',
   'clickup',
@@ -38,7 +39,6 @@ const LISTED = [
 ] as const;
 /** The API of these takes a credential of its own (L16 §5.13). */
 const OWN_CREDENTIAL = new Set<string>([
-  'jira',
   'notion',
   'asana',
   'clickup',
@@ -63,6 +63,7 @@ const WHATSAPP: SourceDefinition = {
 export function accountSources(deps: AccountEventDeps): SourceDefinition[] {
   return [
     linearSource(deps),
+    jiraSource(deps),
     slackSource(deps),
     sentrySource(deps),
     gmailSource(deps),

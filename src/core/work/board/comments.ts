@@ -45,6 +45,7 @@ export function addComment(
   writeRow(tx, row.id, { updated_at: ctx.clock.now(), origin_tainted });
   feedTask(ctx, tx, row.id);
   publish(ctx, tx, 'task.commented', writer, { taskId: row.id, eventId: event.id, mentions });
+  ctx.syncHooks?.commented({ task: row, eventId: event.id, text: input.text, by: writer }, tx);
   ctx.runHooks?.commented(
     { task: factsOf(row), by: writer, eventId: event.id, mentions, reopened },
     tx,

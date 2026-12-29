@@ -18,7 +18,7 @@ const NETWORK = new Set(['net.unreachable', 'net.timeout']);
 
 export interface PollerDeps extends Pick<
   EventIntakeDeps,
-  'db' | 'clock' | 'logger' | 'settings' | 'accounts'
+  'db' | 'clock' | 'logger' | 'settings' | 'accounts' | 'links'
 > {
   interests: Interests;
   recorder: Recorder;
@@ -139,6 +139,7 @@ export function createPoller(deps: PollerDeps) {
           poll.resource,
         );
       if (result.gap && poll.cursor !== null) deps.missed(tx, interest, now);
+      if (result.gap || poll.cursor === null) deps.links.missed?.(tx, resource);
       if (poll.mode === 'reconcile') deps.reconciled(tx, resource, found);
       jobs.recovered(tx, resource, 'poll');
       jobs.ended(tx, poll.account_id, null);
