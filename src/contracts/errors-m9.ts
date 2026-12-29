@@ -21,6 +21,8 @@ export const M9_ERROR_CATALOGUE = {
   'browser.too_many_pages': { retryable: false },
   /** `params.host`: refused by its address or its scheme. */
   'browser.url_blocked': { retryable: false },
+  /** Three browsers are open, or another run has the screen. The engine holds the run (L06 §4.4). */
+  'computer.busy': { retryable: true },
   'computer.capture_timeout': { retryable: true },
   /** Browser or desktop use is off in the settings, or three drivers died in ten minutes. */
   'computer.disabled': { retryable: false },
