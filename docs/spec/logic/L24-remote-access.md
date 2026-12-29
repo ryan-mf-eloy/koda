@@ -203,9 +203,7 @@ Creating or restarting a terminal requires one approval per call.
 
 **Remote-input grant (round 8).** Allowing a device's `code.writeTerminal` `remote_call` at the
 desktop creates an in-memory grant `(deviceId, terminalId)` valid for 8 h; later writes from that
-device to that terminal run without parking while the grant lives. The grant ends earlier when the
-terminal exits or is restarted (L20 §4.3, same `trm_` id, new shell), the device is revoked or
-expires (§4.3), the Core restarts (never persisted, §2.4), or the user chooses "Stop remote input"
+device to that terminal run without parking while the grant lives. The grant ends earlier when the terminal exits or is restarted (L20 §4.3, same `trm_` id, new shell), the last connection of the device closes, the device loses a scope, is revoked or expires (§4.3), the kill switch is engaged, the Core restarts (never persisted, §2.4), or the user chooses "Stop remote input"
 on the terminal header (`remote.endInputGrant`), which shows the device name while a grant is live
 (L20 `TerminalView.remoteInput`). Nothing else creates or extends a grant; a denied or expired
 approval creates none. A run a device starts
@@ -219,9 +217,8 @@ the first desktop authorization. Neither a later write nor another pending
 answer extends that interval. A pending answer belongs to one operation.
 Stopping input cancels matching requests even when no grant has begun.
 A device answer to a desktop-only request leaves the request pending.
-M10 supplies the authenticated identity, revocation signal, approval
-producer and public errors. Until then the binding is absent in production
-and the R104 refusal still applies.
+Input ends with the last connection because a phone that is put away is no longer in the hand of
+the person who asked (R4754). Every write asks again whether the grant holds.
 
 **Default scope per procedure** (a document may name a stricter one for its procedure): queries and
 streams `read`, except live computer-use frames (L23) and terminal output (L20), which need
@@ -614,12 +611,24 @@ userVerification)`, which checks the signature against `webauthn_public_key`, th
   After registration the desktop turns on "Confirm on this device with biometrics" (local-only).
   If the browser does not offer WebAuthn on the device's origin (for example in `lan` mode with a
   certificate exception), the option stays unavailable and the device is desktop-confirm only.
+- **What a registration signs (R4751).** The Core gives no challenge for a registration. Both ends
+  compute it: `base64url(SHA-256("koda-remote-webauthn" ‖ handshakeHash))`, with the hash of the
+  handshake of the connection that carries the call. An answer for another connection is refused.
+  Algorithms are ES256, EdDSA and RS256. CBOR is read with limits on size, depth and count, and
+  bytes after the end are refused. The window of 5 min is used up by one call, also by one that
+  fails.
+- **What a device sees of questions that it may not answer (R4755).** All of them, read-only:
+  `approvals.list` and `approvals.get` give the same view to everybody, with `deviceChallenge` only
+  for the device that made the call. A decision in `inbox.list` and `inbox.latest` has an empty list
+  of `options` for a device that may not answer it, so that no app shows a button that fails.
+  `needsYou.*` and `search.home` hold no options. A device without the scope `approve` gets none
+  either.
 - **Idle re-verification (per device, round 8).** The state is per device, in memory:
   `verifiedUntil` (§2.4). For a device with `confirm_on_device = 1`, a command other than
   `remote.verify` is refused with `remote.verification_required { challengeId, challenge }` (single
   use, 2 min) unless `now < verifiedUntil`; a successful `remote.verify` or a biometric
   `approvals.answer` sets `verifiedUntil = now + 15 min`, and each accepted command extends it to
-  `now + 15 min`. Every connection of the device reads the same value: a new connection inherits it
+  `now + 15 min`. A read, `streams.ack` and `streams.cancel` neither need it nor extend it. A command that waited for the person is not asked for it again. Every connection of the device reads the same value: a new connection inherits it
   and never resets it, and a Core restart starts the device locked. The PWA shows a lock screen.
   Devices without the opt-in cannot confirm anything themselves, so they carry no lock.
 - The answering principal is recorded on the approval and in the event log; a device answer that
@@ -634,7 +643,12 @@ userVerification)`, which checks the signature against `webauthn_public_key`, th
   the agent name), encrypted per RFC 8291 and VAPID-signed by the Core: the push service sees only
   ciphertext, size and timing. The service worker shows a localized notification from the key and
   opens `href` on tap; content is fetched over the encrypted channel.
-- 404/410 from the push service deletes the subscription.
+- 404/410 from the push service deletes the subscription. Another failure is not tried again.
+- Of the items of the two minutes the newest one that still waits is sent when they are over, and
+  nothing when none does. `remote.push.test` does not wait and does not count. Nothing is sent while
+  remote access is off (R4756).
+- The VAPID key pair is made when the server listens and the vault is open. Until then
+  `remote.status` has no `vapidPublicKey` and a phone cannot subscribe.
 - **Endpoint checks (round 8).** The endpoint comes from a device, not from the user's
   configuration. `remote.push.subscribe` refuses with `remote.push_invalid` unless `endpoint` parses
   as an `https:` URL on port 443, `p256dh` is 65 bytes and `auth` is 16 bytes. Every send goes
@@ -690,6 +704,13 @@ have to be paired again", keys `remote.restore_revokes_one` and `remote.restore_
 param `count`), and `sealRestore` returns
 that count for L02's `storage.lastImportReport.devicesRevoked` and `storage.restored`. A current
 database that opens but fails `quick_check` counts as one that cannot be read (R4627).
+
+What was taken from a device that stays is not given back either (R4757). For each device in both
+databases `sealRestore` keeps the scopes that both have, the earlier `expires_at`, the higher
+signature counter, `confirm_on_device` only when both have it, and the credential only when both have
+the same one. A credential that was removed or replaced after the backup is deleted and the opt-in
+with it. An open window to register is closed. What a device was given after the backup is not in the
+backup, so it is gone. The confirmation does not count these devices: they stay paired.
 
 ## 6. Failure and recovery
 

@@ -33,6 +33,7 @@ export const DEFAULTS: NotificationSettings = {
   badge: true,
   doNotDisturb: { enabled: false, from: '22:00', to: '08:00' },
   idleSeconds: 60,
+  escalateAfterMinutes: null,
   timezone: 'UTC',
 };
 
@@ -43,7 +44,10 @@ type KitDeps = Omit<Parameters<typeof createInbox>[0], 'bus'> &
   };
 
 /** The notifications over the real inbox and a database. */
-export function notificationsKit(t: KitDeps, options: { attached?: boolean } = {}) {
+export function notificationsKit(
+  t: KitDeps,
+  options: { attached?: boolean; escalation?: NotificationsDeps['escalation'] } = {},
+) {
   const events: string[] = [];
   const inbox = createInbox({ ...t, bus: { emit: (name) => void events.push(name) } });
   const desktop = fakeDesktop();
@@ -55,6 +59,7 @@ export function notificationsKit(t: KitDeps, options: { attached?: boolean } = {
       host: options.attached === false ? undefined : desktop,
       inbox,
       settings: () => settings,
+      ...(options.escalation ? { escalation: options.escalation } : {}),
       needsYou: () => waiting.count,
     });
   let n = 0;

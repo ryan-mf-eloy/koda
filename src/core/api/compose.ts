@@ -105,6 +105,7 @@ import { buildHostRuns, type HostRunsService } from './compose/m10-host-runs';
 import { hostSandboxes } from './compose/m10-host-sandbox';
 import { hostTerminals } from './compose/m10-terminals';
 import { buildHostLinks, type HostLinks } from './compose/m10-hosts';
+import { callApprovals, callCard, lateDeviceCalls } from './compose/m10-device-calls';
 import { buildRemote, type RemoteAccess } from './compose/m10-remote';
 import { buildSessions, type SessionsArea } from './compose/m9-sessions';
 import { buildUsageUpkeep } from './compose/m8-usage';
@@ -386,6 +387,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     return remoteLate.isSet() ? remoteLate.get().activity(activity) : activity;
   };
   const sessionTarget = (id: string) => codeLate.get().projects.access.sessionTarget(id);
+  const deviceCalls = lateDeviceCalls(remoteLate);
   const cliLate = late<ReturnType<typeof buildRuntimes>>('runtimes');
   const hostRunsLate = late<HostRunsService>('host runs');
   const hostLinksLate = late<HostLinks>('hosts');
@@ -397,6 +399,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     dynamic: lateTools(() => connectionsLate.get().dynamic),
     onResolved: (tx, id) => librariesLate.get().resolveApproval(tx, id),
     clickedByPerson: (clickAt) => computerLate.get().clickedByPerson(clickAt),
+    remoteCalls: deviceCalls.answers,
     secrets,
     signing,
     storage,
@@ -610,6 +613,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const code = buildCode(k, {
     hosts: hostLinks,
     hostTerminals: tabsOfHosts,
+    devices: deviceCalls.terminals,
     issues: issueAssignments(k, {
       tasks: tasksLate.get,
       code: codeLate.get,
@@ -693,8 +697,13 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     processes: m3.procs.processes,
     buildId: identity.buildId,
     participants: [],
+    calls: callApprovals(k, m3.safety.approvals, m3.safety.limits),
+    card: callCard(k, redactor),
+    pushTransport: runner.guarded.push,
+    killSwitch: m3.safety.killSwitch,
   });
   remoteLate.set(remote);
+  deviceCalls.connect();
   // M8 (L22): what the bar shows of the machine, the sources and the worktree on screen.
   const statusParts = buildStatusParts(k, {
     processes: m3.procs.processes,
@@ -735,11 +744,16 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   live.start();
   // M3 step 10 (A, wave 2): the inbox producers and the needs-you projection (R106).
   // M7 (L25 §5.8): the producers ask what is on screen, and the badge counts what they keep.
-  const notifications = buildNotifications(k, { inbox, needsYou: () => needsYou.count().count });
+  const notifications = buildNotifications(k, {
+    inbox,
+    needsYou: () => needsYou.count().count,
+    escalation: { push: remote.remote.trust.push.push, waiting: () => needsYou.waiting() },
+  });
   const needsYou = buildNeedsYou(k, {
     inbox,
     approvals: m3.safety.approvals,
     viewing: notifications.viewing,
+    scopesOf: (principal) => remote.remote.devices.scopesOf(principal),
     heldPushes: heldPushes(k.db),
     forgeLogin: (repoId) => code.forgeTarget(repoId)?.handle,
   });
@@ -943,6 +957,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     settings,
     guards: {
       scopes: remote.remote.devices,
+      devices: remote.remote.trust.calls.api,
       accessLoader: accessLoaders({
         ...accessRows(connections.policy),
         'tasks.resolveConflict': (_path, input) => Promise.resolve(taskSync.accessRow(input)),

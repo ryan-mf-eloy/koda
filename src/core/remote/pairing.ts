@@ -226,6 +226,15 @@ export function createPairing(deps: PairingDeps) {
       });
     },
 
+    /** Where the phone that claimed this pairing stands. Nobody else has a place in it. */
+    claimedPlace(id: string, peer: ProvenPeer): { origin: string } {
+      expireDue();
+      const row = rows.get(id);
+      if (row?.state !== 'claimed' || !sameKey(row.key, peer.key))
+        throw new KodaError('remote.pairing_invalid');
+      return { origin };
+    },
+
     /** `peer` is undefined for the dialog on this computer. */
     watch(id: string, peer: ProvenPeer | undefined) {
       const read = () => {

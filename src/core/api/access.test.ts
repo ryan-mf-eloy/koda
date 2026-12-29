@@ -93,9 +93,9 @@ describe('principals (L01 §5.9)', () => {
     expect(await code(client(HOST, ['read']).system.info({}))).toBe('rpc.forbidden');
   });
 
-  it('refuses remote-with-approval procedures while no approval flow exists', async () => {
-    const device = client(DEVICE, ['read', 'manage']);
-    const error = await outcome(device.agents.duplicate({ id: AGENT_ID }));
+  it('L09 §5.8.3: refuses remote-with-approval procedures to a host, for which nobody answers', async () => {
+    const host = client(HOST, ['read', 'manage']);
+    const error = await outcome(host.agents.duplicate({ id: AGENT_ID }));
     expect(error).toMatchObject({
       code: 'rpc.forbidden',
       messageRef: { params: { reason: 'approval' } },

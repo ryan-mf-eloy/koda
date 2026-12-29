@@ -2,7 +2,7 @@ import { codeMeta } from '@koda/contracts/code-meta';
 import { idSchema } from '@koda/contracts/schemas/ids';
 import type { ConnectionCaller } from '@koda/contracts/rpc/connection-service';
 import type { TerminalView } from '@koda/contracts/entities/terminals';
-import { KodaError, type Clock } from '../kernel';
+import { KodaError, isKodaError, type Clock } from '../kernel';
 import { terminalInput } from './remote-input';
 import type { TerminalAction, TerminalDeps, TerminalRemote, TerminalRequest } from './ports';
 
@@ -10,6 +10,8 @@ type Live = { input: AbortSignal; generation?: number };
 type Pending = { action: TerminalAction; deviceId: string; stop: AbortController };
 const deviceIdSchema = idSchema('dev');
 const APPROVAL_MS = 10 * 60 * 1000;
+/** The call waited, and the answer was not a yes. */
+const refusal = (code: 'remote.call_denied' | 'remote.call_expired') => new KodaError(code);
 const denied = () => new KodaError('rpc.forbidden', { params: { reason: 'approval' } });
 
 function deviceIdentity(principal: ConnectionCaller['principal']) {
@@ -38,20 +40,22 @@ function ask(
   return new Promise<number>((resolve, reject) => {
     const { signal, principal, desktopApprovalOnly } = call;
     let pending = true;
-    const cancel = clock.setTimer(expiresAt - clock.now(), refuse);
+    const late = () => refuse('remote.call_expired');
+    const gone = () => refuse('remote.call_denied');
+    const cancel = clock.setTimer(expiresAt - clock.now(), late);
     function finish() {
       pending = false;
       cancel();
-      signal.removeEventListener('abort', refuse);
+      signal.removeEventListener('abort', gone);
     }
-    function refuse() {
+    function refuse(code: Parameters<typeof refusal>[0]) {
       finish();
-      reject(denied());
+      reject(refusal(code));
     }
     const answer: TerminalRequest['answer'] = (decision) => {
       if (!pending) return 'closed';
-      if (clock.now() >= expiresAt || signal.aborted) {
-        refuse();
+      if (decision.expired || clock.now() >= expiresAt) {
+        late();
         return 'closed';
       }
       const refused = permittedAnswer(principal, desktopApprovalOnly, decision);
@@ -59,14 +63,15 @@ function ask(
       if (decision.answer === 'allow-once') {
         finish();
         resolve(clock.now());
-      } else refuse();
+      } else gone();
       return 'accepted';
     };
-    signal.addEventListener('abort', refuse, { once: true });
+    signal.addEventListener('abort', gone, { once: true });
     try {
       remote.request({ ...call, answer });
-    } catch {
-      refuse();
+    } catch (error) {
+      finish();
+      reject(isKodaError(error) ? error : refusal('remote.call_denied'));
     }
   });
 }
@@ -105,9 +110,10 @@ export function terminalAuthorization(d: TerminalDeps) {
     if (caller.signal) signals.push(caller.signal);
     if (live) signals.push(live.input);
     const signal = AbortSignal.any(signals);
+    const valid = () =>
+      !closed && !signal.aborted && input.device(deviceId)?.signal === current.signal;
     const check = () => {
-      if (closed || signal.aborted || input.device(deviceId)?.signal !== current.signal)
-        throw denied();
+      if (!valid()) throw denied();
     };
     const meta = codeMeta[action.path];
     const request = {
@@ -122,6 +128,7 @@ export function terminalAuthorization(d: TerminalDeps) {
       current,
       deviceId,
       check,
+      valid,
       request,
       remote: d.remote,
       call: { deviceId, action, stop },
@@ -154,7 +161,7 @@ export function terminalAuthorization(d: TerminalDeps) {
   ): Promise<T> {
     if (caller.principal === 'local-desktop') return execute(() => {});
     const prepared = prepare(caller, action, live);
-    const { call, current, deviceId, check, remote, request } = prepared;
+    const { call, current, deviceId, check, valid, remote, request } = prepared;
     const approval = needsApproval(action, prepared, live, row);
     check();
     if (!approval) return execute(check);
@@ -165,12 +172,12 @@ export function terminalAuthorization(d: TerminalDeps) {
         remote,
         request,
         d.clock,
-        Math.min(current.expiresAt, d.clock.now() + APPROVAL_MS),
+        Math.min(current.expiresAt, d.clock.now() + (remote.approvalMs?.() ?? APPROVAL_MS)),
       );
-      check();
-    } catch {
+      if (!valid()) throw refusal('remote.call_denied');
+    } catch (error) {
       call.stop.abort();
-      throw denied();
+      throw error;
     } finally {
       pending.delete(call);
     }

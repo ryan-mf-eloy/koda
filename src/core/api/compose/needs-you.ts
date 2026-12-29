@@ -1,4 +1,5 @@
 import type { Approval } from '@koda/contracts/entities/approval';
+import type { Principal } from '@koda/contracts/principal';
 import {
   createNeedsYou,
   type ApprovalSnapshot,
@@ -136,7 +137,8 @@ export function buildNeedsYou(
   k: Kernel,
   deps: {
     inbox: InboxService;
-    approvals: { accessRow(id: string): unknown; get(id: string): Approval };
+    approvals: { accessRow(id: string): unknown; get(id: string, viewer?: Principal): Approval };
+    scopesOf(principal: Principal): readonly string[];
   } & InboxPorts,
 ): NeedsYouService {
   const service = createNeedsYou({
@@ -155,7 +157,16 @@ export function buildNeedsYou(
     onFeedAppended: (handler) => k.bus.on('feed.appended', () => handler()),
   });
   const { approvals } = deps;
-  deps.inbox.attachNeedsYou((id) => (approvals.accessRow(id) ? approvals.get(id) : undefined));
+  deps.inbox.attachNeedsYou((id, viewer = 'local-desktop') => {
+    if (!approvals.accessRow(id)) return undefined;
+    const approval = approvals.get(id, viewer);
+    // A device sees each question, and buttons only where its answer can count (L25 AC 25).
+    const mayAnswer =
+      viewer === 'local-desktop' ||
+      (deps.scopesOf(viewer).includes('approve') &&
+        (approval.answerableBy === 'any' || approval.deviceChallenge !== undefined));
+    return mayAnswer ? approval : { state: approval.state, options: [] };
+  });
   service.start();
   k.bus.on('core.stopping', () => service.stop());
   return service;

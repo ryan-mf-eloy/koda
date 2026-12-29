@@ -4,7 +4,12 @@ import { KodaError } from '../../kernel';
 import type { ProcessSpawner } from '../../processes';
 import { buildChildEnv, type SecretRedactor } from '../../secrets';
 import type { Blobs } from '../../storage';
-import { createNodePtyBridge, createTerminals, type TerminalProjects } from '../../terminals';
+import {
+  createNodePtyBridge,
+  createTerminals,
+  type TerminalProjects,
+  type TerminalRemote,
+} from '../../terminals';
 import type { HostTerminals } from './m10-terminals';
 import { createLocalWorkspace } from '../../workspace';
 import { streamingSpawnerOf } from './streaming-spawner';
@@ -19,6 +24,7 @@ export function composeTerminals(
   redactor: SecretRedactor,
   projects: () => TerminalProjects,
   remote?: Pick<HostTerminals, 'hosts' | 'workspace' | 'projects'>,
+  devices?: TerminalRemote,
 ) {
   const home = k.ports.osUser.homeDir ?? process.env['HOME'] ?? process.env['USERPROFILE'] ?? '';
   const env = buildChildEnv({
@@ -51,6 +57,7 @@ export function composeTerminals(
     windowsShell: () =>
       localShell('win32', env, (file) => isAbsolute(file) && existsSync(file)).shellPath,
     ...(remote ? { hosts: remote.hosts } : {}),
+    ...(devices ? { remote: devices } : {}),
     workspace(hostId, by) {
       if (!hostId) return workspace;
       if (!remote) throw new KodaError('core.no_host');

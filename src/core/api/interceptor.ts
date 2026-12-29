@@ -4,6 +4,7 @@ import { principalKind, type Principal } from '@koda/contracts/principal';
 import { procedureMeta, type ProcedurePath } from '@koda/contracts/rpc';
 import { KodaError, type Clock, type Logger } from '../kernel';
 import { authorizeCall, authorizeInput } from './access';
+import { askFirst } from './ask-first';
 import type { RpcContext } from './context';
 import { assertAccepting, type Lifecycle } from './lifecycle';
 import type { RpcGuards, StreamHandle } from './ports';
@@ -100,7 +101,8 @@ function settleLate(
  * §3.2, §4.2, §5.7, §5.9 and §5.10, in this order: principal, base `access` and static `scope`;
  * the per-client rate limit; `maxInputBytes`; the draining gate; `scopeFor` and `accessFor` on
  * parsed input for remote principals; the idempotency store for commands with a key (never for a
- * `sensitive` procedure); the stream registry for streams; `timeoutMs`. Maps every failure to a
+ * `sensitive` procedure); for a device the lock of L24 §5.9 and the question of L24 §3.4, which no
+ * `timeoutMs` cuts short; the stream registry for streams; `timeoutMs`. Maps every failure to a
  * `KodaError` on the wire and logs one line per call, never with input or output, and for a
  * `sensitive` procedure without any error text.
  *
@@ -127,6 +129,8 @@ export function createCallInterceptor(deps: InterceptorDeps): CallInterceptor {
       if (retryAfterMs !== null) {
         throw new KodaError('rpc.rate_limited', { params: { retryAfterMs } });
       }
+      const { devices } = deps.guards;
+      if (meta.kind === 'command') devices?.checkOpen(principal, path);
       if (
         meta.kind === 'command' &&
         !meta.allowedAtCriticalDisk &&
@@ -157,7 +161,7 @@ export function createCallInterceptor(deps: InterceptorDeps): CallInterceptor {
       if (needsInput || rawKey !== undefined || meta.kind === 'stream') {
         input = await parseInput(options);
       }
-      if (needsInput) await authorizeInput(path, meta, principal, input, deps.guards);
+      const asks = needsInput && (await authorizeInput(path, meta, principal, input, deps.guards));
       if (rawKey !== undefined) {
         const stored = await deps.guards.idempotency.lookup({
           key: rawKey,
@@ -167,6 +171,14 @@ export function createCallInterceptor(deps: InterceptorDeps): CallInterceptor {
         });
         if (stored) return stored.result;
         claimed = { key: rawKey, input };
+      }
+      if (meta.kind === 'command') devices?.accepted(principal, path);
+      if (asks && devices && !devices.askedByOwner(path)) {
+        await askFirst(devices, deps, {
+          ...{ path, meta, principal, input },
+          signal: options.signal,
+          readAgain: () => parseInput(options),
+        });
       }
       let context = options.context;
       let handle: StreamHandle | undefined;

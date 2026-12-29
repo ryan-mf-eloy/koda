@@ -50,9 +50,7 @@ it('L24 AC 5: every other procedure names a scope, and a device without it is re
     expect(['remote-allowed', 'remote-with-approval'], path).toContain(access);
     if (scope === 'observe') continue;
     t.clock.advance(20);
-    expect(await refusal(at(client, path)({})), path).toMatchObject(
-      forbidden(access === 'remote-with-approval' ? 'approval' : 'scope'),
-    );
+    expect(await refusal(at(client, path)({})), path).toMatchObject(forbidden('scope'));
   }
   expect(procedureMeta('blobs.read')?.scope).toBe('read');
   expect(await refusal(at(client, 'blobs.read')({}))).toMatchObject(forbidden('scope'));

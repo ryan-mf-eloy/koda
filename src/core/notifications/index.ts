@@ -7,6 +7,7 @@ import { KodaError } from '../kernel';
 import { createBadge } from './badge';
 import { decide } from './decide';
 import { createDelivery } from './delivery';
+import { createEscalation } from './escalation';
 import { createNotificationLog } from './log';
 import type { NotificationsDeps } from './ports';
 import { createPresence, MAIN_CLIENT } from './presence';
@@ -38,6 +39,8 @@ export interface Notifications {
   release(clientId: string): void;
   /** The number of things that need the user, or the badge setting, changed. */
   refreshBadge(): void;
+  /** What needs the user, or when a device hears of it, changed (L25 §5.11). */
+  escalate(): void;
   /** Announces what came up while nobody could, and sets the badge. */
   start(): void;
   stop(): void;
@@ -49,6 +52,7 @@ export function createNotifications(deps: NotificationsDeps): Notifications {
   const log = createNotificationLog(db);
   const badge = createBadge(deps);
   const delivery = deps.host ? createDelivery({ ...deps, host: deps.host }, log) : undefined;
+  const escalation = deps.escalation && createEscalation(deps, deps.escalation, presence, log);
   let running = false;
 
   function added(item: NoticeItem, tx: WriteTx): boolean {
@@ -114,14 +118,19 @@ export function createNotifications(deps: NotificationsDeps): Notifications {
     },
     release: presence.release,
     refreshBadge,
+    escalate() {
+      if (running) escalation?.check();
+    },
     start() {
       running = true;
       refreshBadge();
       for (const item of inbox.unreadSince(clock.now() - FRESH_MS))
         if (!log.get(item.id) && db.write((tx) => added(item, tx))) inbox.markRead([item.id], true);
+      escalation?.check();
     },
     stop() {
       running = false;
+      escalation?.stop();
     },
   };
 }

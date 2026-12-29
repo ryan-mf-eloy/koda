@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer';
 import * as z from 'zod';
 import type { Approval, ApprovalKind, ApprovalState } from '@koda/contracts/entities/approval';
+import type { Principal } from '@koda/contracts/principal';
 import { KodaError } from '../../kernel';
 import type { ApprovalsContext } from './context';
 import { APPROVAL_COLUMNS, toApproval, type ApprovalRow } from './rows';
@@ -32,8 +33,9 @@ const encode = (row: ApprovalRow) =>
   Buffer.from(JSON.stringify([row.requested_at, row.id])).toString('base64url');
 
 export function listApprovals(
-  ctx: Pick<ApprovalsContext, 'db' | 'runs' | 'calls'>,
+  ctx: Pick<ApprovalsContext, 'db' | 'runs' | 'calls' | 'remoteCalls'>,
   input: ListApprovalsInput,
+  viewer?: Principal,
 ): { items: Approval[]; nextCursor: string | null } {
   const where = ['state = @state'];
   const params: Record<string, unknown> = { state: input.state, limit: APPROVALS_PAGE + 1 };
@@ -60,7 +62,7 @@ export function listApprovals(
   const page = rows.slice(0, APPROVALS_PAGE);
   const last = page.at(-1);
   return {
-    items: page.map((row) => toApproval(ctx, row)),
+    items: page.map((row) => toApproval(ctx, row, viewer)),
     nextCursor: rows.length > APPROVALS_PAGE && last ? encode(last) : null,
   };
 }

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { toKodaError } from '@koda/contracts/errors';
 import type { Principal } from '@koda/contracts/principal';
+import { refusedHere } from '../../../../test/fixtures/parked-call';
 import { createEventStore } from '../../db';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { createInProcessClient, openTestCore } from '../../api/testing';
@@ -9,8 +10,8 @@ import { createConversations } from './service';
 
 /**
  * `conversations.update` from a paired device through the router and interceptor (L06 §3.2,
- * L04 §7): a model change that is a crossing hop waits for a `remote_call` approval (refused while
- * no approval flow exists, `rpc.forbidden`); one within the connection applies at once.
+ * L04 §7): a model change that is a crossing hop waits for a `remote_call` approval (L24
+ * §3.4) and writes nothing after a no; one within the connection applies at once.
  */
 
 const DEVICE: Principal = 'device:dev_01JF0000000000000000000000';
@@ -76,17 +77,13 @@ describe('conversations.update model crossing from a device (L06 §3.2, L04 §7)
     const id = (await local.conversations.create({ kind: 'dm', agentIds: [ada] })).value.id;
 
     // The hostile input: send this conversation to another (billed) provider without approval.
-    expect(
-      await code(
-        phone.conversations.update({
-          id,
-          modelId: `${OPENAI}:gpt-5`,
-          providerConnectionId: OPENAI,
-        }),
-      ),
-    ).toBe('rpc.forbidden');
-    expect(await code(phone.conversations.update({ id, providerConnectionId: OPENAI }))).toBe(
-      'rpc.forbidden',
+    const path = 'conversations.update';
+    const billed = { id, modelId: `${OPENAI}:gpt-5`, providerConnectionId: OPENAI };
+    await refusedHere(local, path, phone.conversations.update(billed));
+    await refusedHere(
+      local,
+      path,
+      phone.conversations.update({ id, providerConnectionId: OPENAI }),
     );
     expect(engine.get(id)).toMatchObject({ modelId: null, providerConnectionId: null, rev: 1 });
 

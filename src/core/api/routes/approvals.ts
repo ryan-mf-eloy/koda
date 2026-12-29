@@ -12,6 +12,7 @@ import type {
   GuardrailsState,
   RuleFields,
 } from '@koda/contracts/entities/guardrails';
+import type { UserVerification } from '@koda/contracts/entities/remote';
 import type { Principal } from '@koda/contracts/principal';
 import type { Implementer, MaybePromise } from './shared';
 
@@ -31,19 +32,23 @@ type Result<T> = { value: T; changeSeq: number };
 
 export interface SafetyFacade {
   approvals: {
-    list(input: {
-      state: ApprovalState;
-      kind?: ApprovalKind | undefined;
-      sessionId?: string | undefined;
-      cursor?: string | undefined;
-    }): { items: Approval[]; nextCursor: string | null };
-    get(approvalId: string): Approval;
+    list(
+      input: {
+        state: ApprovalState;
+        kind?: ApprovalKind | undefined;
+        sessionId?: string | undefined;
+        cursor?: string | undefined;
+      },
+      viewer: Principal,
+    ): { items: Approval[]; nextCursor: string | null };
+    get(approvalId: string, viewer: Principal): Approval;
     answer(
       input: {
         approvalId: string;
         answer: ApprovalAnswer;
         ruleEdit?: RuleFields | undefined;
         clickAt?: number | undefined;
+        userVerification?: UserVerification | undefined;
       },
       principal: Principal,
     ): Promise<{
@@ -117,8 +122,10 @@ export function safetyRoutes(os: Implementer, safety: SafetyFacade | undefined) 
       ),
     },
     approvals: {
-      list: a.list.handler(({ input }) => s.approvals.list(input)),
-      get: a.get.handler(({ input }) => s.approvals.get(input.approvalId)),
+      list: a.list.handler(({ input, context }) => s.approvals.list(input, context.principal)),
+      get: a.get.handler(({ input, context }) =>
+        s.approvals.get(input.approvalId, context.principal),
+      ),
       answer: a.answer.handler(async ({ input, context }) => {
         const out = await s.approvals.answer(
           {
@@ -126,6 +133,7 @@ export function safetyRoutes(os: Implementer, safety: SafetyFacade | undefined) 
             answer: input.answer,
             ...(input.ruleEdit === undefined ? {} : { ruleEdit: input.ruleEdit }),
             clickAt: input.clickAt,
+            userVerification: input.userVerification,
           },
           context.principal,
         );

@@ -8,4 +8,6 @@ export interface NeedsYouFacade {
     nextCursor: string | null;
   };
   count(): NeedsYouCount;
+  /** What waits for the person, with the item that says so (L25 §5.11). Oldest first. */
+  waiting(): { itemId: string; since: number }[];
 }

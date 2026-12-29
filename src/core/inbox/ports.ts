@@ -6,6 +6,7 @@ import type {
   InboxVariant,
 } from '@koda/contracts/entities/inbox';
 import type { EventPayload } from '@koda/contracts/events';
+import type { Principal } from '@koda/contracts/principal';
 import type { MessageParamsSchema } from '@koda/contracts/schemas/error';
 import type { InboxListInputSchema } from '@koda/contracts/rpc/search';
 import type { CommandResult, WriteTx } from '../db';
@@ -98,9 +99,13 @@ export type InboxListInput = z.output<typeof InboxListInputSchema>;
 
 /** The `inbox.*` handlers' facade. */
 export interface InboxService extends InboxWriter, InboxResolver, NoticeSource {
-  list(input: InboxListInput): { items: InboxItem[]; nextCursor: string | null };
+  /** `viewer` decides which decisions have options: a device answers fewer of them. */
+  list(
+    input: InboxListInput,
+    viewer?: Principal,
+  ): { items: InboxItem[]; nextCursor: string | null };
   counts(): InboxCounts;
-  latest(count: number | undefined): InboxItem[];
+  latest(count: number | undefined, viewer?: Principal): InboxItem[];
   markRead(ids: readonly string[], read: boolean): CommandResult<{ ok: true }>;
   markAllRead(filter: InboxFilter): CommandResult<{ ok: true }>;
   snooze(id: string, until: string | undefined): CommandResult<{ until: string }>;
@@ -108,7 +113,7 @@ export interface InboxService extends InboxWriter, InboxResolver, NoticeSource {
   /**
    * Switches `needs-you` filtering and counting to the projection (L25 §5.4, §5.7), once the
    * `needs_you` consumer runs (M3). Until then the M1 definition (unread decisions and reviews).
-   * `approvals` gives a decision its options.
+   * `approvals` gives a decision its options, as the viewer may give them.
    */
   attachNeedsYou(approvals?: ApprovalLookup): void;
   /** The daily retention (L25 §2.2). Returns how many items went. */
