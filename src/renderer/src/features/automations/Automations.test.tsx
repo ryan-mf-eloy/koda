@@ -41,7 +41,7 @@ describe('the list', () => {
   it('shows what the Core counts and plans, and no figure of its own', async () => {
     const harness = await list({
       answers: {
-        'automations.overview': () => ({ active: 3, runsThisWeek: 41 }),
+        'automations.overview': () => ({ active: 3, runsThisWeek: 41, missedWhileOff: false }),
         'automations.upcoming': () => [],
       },
     });
@@ -51,6 +51,19 @@ describe('the list', () => {
     expect(screen.getByText('Success rate').nextSibling).toHaveTextContent('—');
     expect(screen.getByText(/Nothing scheduled/)).toBeInTheDocument();
     expect(harness.callsTo('automations.previewSchedule')).toHaveLength(0);
+  });
+
+  it('L18 §5.4: says when a scheduled time passed while Koda was off, and where to change that', async () => {
+    await list({
+      answers: {
+        'automations.overview': () => ({ active: 1, runsThisWeek: 0, missedWhileOff: true }),
+      },
+    });
+    expect(screen.getByText(/A scheduled time passed while Koda was not running/)).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Keep Koda running' })).toHaveAttribute(
+      'href',
+      '/settings/automations',
+    );
   });
 
   it('gives the reason of a pause and does not start text that nobody here has read', async () => {

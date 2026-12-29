@@ -38,6 +38,9 @@ function overview(ctx: MockContext): OutputOf<'automations.overview'> {
   return {
     active: rows.filter((row) => row.enabled).length,
     runsThisWeek: runs.length,
+    missedWhileOff: rows.some((row) =>
+      row.runs.some((run) => run.skipReason === 'missed' && Date.parse(run.startedAt) >= since),
+    ),
     ...(finished > 0 ? { successRate: success / finished } : {}),
   };
 }

@@ -19,6 +19,7 @@ export function UpcomingStrip({ automations, agents }: UpcomingStripProps) {
   const { t, i18n } = useTranslation('automations');
   const now = useNow();
   const { data } = useQuery('automations.upcoming', { count: 5 });
+  const { data: overview } = useQuery('automations.overview', {});
   const byId = new Map(automations.map((row) => [row.id, row]));
   // A routine of an agent has its own screen; the strip links to automations.
   const runs = (data ?? []).flatMap(({ automationId, at }) => {
@@ -80,6 +81,14 @@ export function UpcomingStrip({ automations, agents }: UpcomingStripProps) {
           })}
         </motion.ol>
       )}
+      {overview?.missedWhileOff ? (
+        <p className="text-xs text-fg-muted">
+          {t('upcoming.needsRunning')}{' '}
+          <Link to="/settings/automations" className="underline underline-offset-2">
+            {t('upcoming.keepRunning')}
+          </Link>
+        </p>
+      ) : null}
     </section>
   );
 }

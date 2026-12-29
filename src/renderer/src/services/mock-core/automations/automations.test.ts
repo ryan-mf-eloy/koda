@@ -23,7 +23,11 @@ describe('the demo automations', () => {
     expect(paused.items).toMatchObject([{ id: aut(8), pausedReason: 'failures' }]);
     const empty = createMockCore({ params: new URLSearchParams('seed=empty') });
     expect(await empty.client.automations.list({})).toEqual({ items: [], nextCursor: null });
-    expect(await empty.client.automations.overview({})).toEqual({ active: 0, runsThisWeek: 0 });
+    expect(await empty.client.automations.overview({})).toEqual({
+      active: 0,
+      runsThisWeek: 0,
+      missedWhileOff: false,
+    });
     empty.dispose();
   });
 

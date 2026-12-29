@@ -63,7 +63,40 @@ it('L18 §3.1: the address of a webhook is in its detail only, and the numbers o
   const run = h.service.get({ id } as never).runs[0];
   expect(run).toMatchObject({ status: 'success' });
   expect(run?.billedUsd ?? null).toBeNull();
-  expect(h.service.overview()).toEqual({ active: 1, runsThisWeek: 1, successRate: 1 });
+  expect(h.service.overview()).toEqual({
+    active: 1,
+    runsThisWeek: 1,
+    successRate: 1,
+    missedWhileOff: false,
+  });
+});
+
+it('L18 §5.4: the overview says for seven days that a scheduled time passed while Koda was off', async () => {
+  const h = harness();
+  const agent = h.addAgent();
+  await h.schedule(agent, '0 9 * * *', { on: { missed: 'run-once' } });
+  const off = async (ms: number) => {
+    await h.down();
+    h.clock.advance(ms);
+    await h.up();
+    await h.flush();
+  };
+  const said = () => (h.service.overview() as { missedWhileOff: boolean }).missedWhileOff;
+  // Nothing was planned between midnight and three.
+  await off(3 * HOUR);
+  expect(said()).toBe(false);
+  await off(7 * HOUR);
+  expect(said()).toBe(true);
+  // It was running at every time after that.
+  for (let day = 0; day < 6; day += 1) {
+    h.clock.advance(24 * HOUR);
+    await h.flush();
+    await h.end();
+  }
+  expect(said()).toBe(true);
+  h.clock.advance(24 * HOUR);
+  await h.flush();
+  expect(said()).toBe(false);
 });
 
 it('L18 §5.4: a run waits while its model cannot be reached yet, and starts when it can', async () => {

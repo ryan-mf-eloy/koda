@@ -18,6 +18,8 @@
   },
   "upcoming": {
     "title": "Próximas",
+    "needsRunning": "Um horário agendado passou enquanto o Koda não estava aberto, nos últimos 7 dias.",
+    "keepRunning": "Manter o Koda aberto",
     "none": "Nada agendado. Ative uma automação agendada para ver as próximas execuções aqui.",
     "now": "Agora"
   },

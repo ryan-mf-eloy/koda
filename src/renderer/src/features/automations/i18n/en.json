@@ -18,6 +18,8 @@
   },
   "upcoming": {
     "title": "Upcoming",
+    "needsRunning": "A scheduled time passed while Koda was not running in the last 7 days.",
+    "keepRunning": "Keep Koda running",
     "none": "Nothing scheduled. Turn on a scheduled automation to see its next runs here.",
     "now": "Now"
   },
