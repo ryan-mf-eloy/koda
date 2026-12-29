@@ -12,7 +12,7 @@ export type * from './ports';
 export { CHANNEL_TURN } from './prompts/channel';
 export { joinConversation, type JoinInput } from './channels/join';
 export type { Channels } from './channels';
-export type { ChannelLimits, ChannelsDeps, Deliveries } from './channels/ports';
+export type { ChannelLimits, ChannelsDeps } from './channels/ports';
 export { createCliEngine, type CliEngine } from './cli';
 export type * from './cli/ports';
 export { bridgeThread } from './sessions/delivery-input';

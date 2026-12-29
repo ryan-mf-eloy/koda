@@ -1,7 +1,5 @@
-import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
 import type { RunState } from '@koda/contracts/entities/session';
 import type { WorkerState } from '@koda/contracts/entities/workers';
-import type { KodaErrorCode } from '@koda/contracts/errors';
 import type { Principal } from '@koda/contracts/principal';
 import type { SendInput } from '@koda/contracts/rpc/sessions';
 import type { WriteTx } from '../../db';
