@@ -2,7 +2,7 @@ import * as z from 'zod';
 import { idSchema } from '../schemas/ids';
 import { SkillIdSchema } from './skills';
 import { BlobIdSchema } from './storage';
-import { MessageBlockSchema } from './message-blocks';
+import { MessageBlockSchema, WorkChangeSchema } from './message-blocks';
 import { ConversationNoticeSchema, MessageAuthorSchema, SessionCursorSchema } from './message';
 import { COMPUTER_EVENT_PAYLOADS } from './computer-events';
 import {
@@ -88,6 +88,8 @@ export const SESSION_EVENT_PAYLOADS = {
     block: MessageBlockSchema,
     by: z.string().min(1).max(128),
   }),
+  /** One row of a `work` block. The whole block would be stored again for each call of the group. */
+  'message.work_updated': WorkChangeSchema.extend({ messageId: MessageIdSchema, index: Count }),
   'message.blocks_discarded': z.object({
     messageId: MessageIdSchema,
     fromIndex: Count,
