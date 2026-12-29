@@ -734,6 +734,13 @@
       "stop_hint": "ou pressione {{keys}}",
       "approval_title": "{{agent}} pergunta antes de continuar",
       "approval_failed": "Sua resposta não chegou. Clique de novo."
+    },
+    "takeover": {
+      "captcha": "{{agent}} precisa que você resolva uma verificação que só uma pessoa pode fazer",
+      "sign_in": "{{agent}} precisa que você entre na conta",
+      "passkey": "{{agent}} precisa da sua chave de acesso",
+      "payment": "{{agent}} precisa que você conclua um pagamento",
+      "other": "{{agent}} precisa que você faça uma etapa na página"
     }
   }
 }

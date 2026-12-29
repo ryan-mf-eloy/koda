@@ -89,6 +89,7 @@ import { buildProviders } from './compose/providers';
 import { bootRestore } from './compose/restore';
 import { buildRowMac } from './compose/row-mac';
 import { buildSecrets } from './compose/secrets';
+import { buildComputerMemory, buildComputerTools } from './compose/m9-tools';
 import { buildSettings } from './compose/settings';
 import { bootStorage, buildStorage } from './compose/storage';
 import { buildReports } from './compose/m8-reports';
@@ -583,6 +584,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   browserLate.set(browser);
   // M9 (L23 §4.1): the sessions, which are the only way to a page or to the screen.
   const desktop = buildDesktop(k, settings.settings);
+  const pageMemory = buildComputerMemory(k, { redactor, store: secrets.store });
   const computer = buildSessions(k, {
     m3,
     engine: engineRuns.runs,
@@ -591,8 +593,23 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     directory: providers.directory,
     browser,
     desktop: overrides.desktop ?? desktop.platform,
+    maskOf: pageMemory.maskOf,
   });
   computerLate.set(computer);
+  // M9 (L23 §3.2, §5.8, §5.9): the tools of a page and of the screen, and the take-over.
+  const computerTools = buildComputerTools(k, {
+    memory: pageMemory,
+    m3,
+    redactor,
+    storage,
+    content,
+    browser,
+    computer,
+    screen: () => {
+      const support = (overrides.desktop ?? desktop.platform)?.support();
+      return support !== undefined && support !== 'unavailable' && support !== 'wayland-no-portal';
+    },
+  });
   // --- end step 9 ---
   const { search, inbox } = buildSearch(k, {
     projects: code.search,
@@ -790,7 +807,10 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       automations:
         f.automations ??
         bridgeServices(hostServices(k, eventServices(automations.service, intake), hosts), bridges),
-      computer: f.computer ?? { ...browser.services, ...computer.services },
+      computer: f.computer ?? {
+        ...browser.services,
+        computer: { ...computer.services.computer, ...computerTools.services },
+      },
       reports: f.reports ?? { ...reports.services, status: statusParts.services },
       code: f.code ?? code.service,
       runtimes: f.runtimes ?? cli.service,
@@ -899,6 +919,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       hosts?.stop();
       await Promise.all([intake.stop(), taskSync.stop(), automations.close(), bridges.close()]);
       await Promise.all([recovery.drain(budgetMs), storage.stop()]);
+      computerTools.close();
       await computer.close();
       desktop.close();
       await browser.close();
@@ -923,6 +944,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       channels.stop();
       live.stop();
       recovery.close();
+      computerTools.close();
       void computer.close(mode);
       desktop.close();
       void browser.close();
@@ -954,6 +976,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     async abort() {
       hosts?.stop();
       await Promise.all([intake.stop(), taskSync.stop(), automations.close(), bridges.close()]);
+      computerTools.close();
       await computer.close();
       desktop.close();
       await browser.close();

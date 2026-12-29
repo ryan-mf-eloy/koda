@@ -734,6 +734,13 @@
       "stop_hint": "or press {{keys}}",
       "approval_title": "{{agent}} asks before it goes on",
       "approval_failed": "Your answer did not arrive. Click again."
+    },
+    "takeover": {
+      "captcha": "{{agent}} needs you to solve a check that only a person can do",
+      "sign_in": "{{agent}} needs you to sign in",
+      "passkey": "{{agent}} needs your passkey",
+      "payment": "{{agent}} needs you to finish a payment",
+      "other": "{{agent}} needs you to do a step in the page"
     }
   }
 }

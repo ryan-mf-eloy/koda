@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { COMPUTER_END_REASONS } from '@koda/contracts/entities/computer';
 import { migratedTestDb, seedToolRun } from '../../db/testing';
 import type { ComputerAction } from '../ports';
 import { codeOf, sessionBench, type BenchOptions } from './testing';
@@ -125,4 +126,19 @@ describe('what L09 learns of a session', () => {
     b.sessions.facts.grant(id, { class: 'pointer', domain: 'example.com' });
     expect(await codeOf(b.settle(b.sessions.act(id, look)))).toBe('computer.ended');
   });
+
+  it.each(COMPUTER_END_REASONS)(
+    'L23 §5.5: no answer for the session is left after its end as %s',
+    async (reason) => {
+      const b = bench();
+      const actor = b.actor();
+      const { id } = await b.open('browser', actor);
+      b.sessions.facts.grant(id, { class: 'pointer', domain: 'example.com' });
+      expect(facts(b, actor.runId, 'example.com').granted).toBe(true);
+      // Another run has no part in it while the session lives.
+      expect(facts(b, b.actor().runId, 'example.com').granted).toBe(false);
+      await b.settle(b.sessions.end(id, reason));
+      expect(facts(b, actor.runId, 'example.com').granted).toBe(false);
+    },
+  );
 });

@@ -8,12 +8,12 @@ import { LEGS } from './transport';
 // L28 §5.4. Both test builds include the three test hooks.
 
 /** Declared by a freeze and not served yet. A work package that serves one takes it out of here. */
-const DESKTOP = /^computer\.(permissions|takeover)\..+$/;
+const DESKTOP = /^computer\.permissions\..+$/;
 const MISSING: Record<string, (path: string, since: string) => boolean> = {
   mock: (_path, since) => since === '0.10',
   real: (path) => DESKTOP.test(path),
 };
-const SERVED: Record<string, number> = { mock: 556, real: 568 };
+const SERVED: Record<string, number> = { mock: 556, real: 571 };
 
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {

@@ -1247,10 +1247,10 @@ ref-format and URL-scheme checks) before git runs; a failure returns `git.invali
 | `browser_tabs { op: list \| open \| switch \| close }`                                                                                                                                             | read, network; taint                                                                                                     |
 | `browser_click { ref }`, `browser_hover { ref }`, `browser_type { ref, text, submit?=false }`, `browser_press { keys }`, `browser_select { ref, values }`, `browser_scroll { direction, amount? }` | computer; _send_ / _spend_ / _publish_ when L23 classifies the target form                                               |
 | `browser_fill_secret { ref, secret_ref, field? }` (`field`: `username` \| `password` \| `totp` for a `login` entry, L23 §5.9)                                                                      | computer, send; `acceptsSecretRefs` on `secret_ref`, destination = the page's origin (value never enters the transcript) |
-| `browser_upload { ref, uploadId \| artifactId }`                                                                                                                                                   | computer, send                                                                                                           |
-| `browser_download { ref }` (→ `art_`, L14)                                                                                                                                                         | write                                                                                                                    |
-| `browser_take_over { reason }`                                                                                                                                                                     | inert; waits for "I'm done" (L23)                                                                                        |
-| `computer { action, coordinate?, text?, keys?, scroll? }` (screenshot, click, double_click, type, key, scroll, move, drag, zoom, wait)                                                             | computer; `screenshot` and `zoom` alone are read; taint for `screenshot` and `zoom` (§5.5)                               |
+| `browser_upload { ref, artifactId \| attachment: { message_id, ord } }`                                                                                                                            | computer, send                                                                                                           |
+| `browser_download { ref }` (→ `art_`, L14)                                                                                                                                                         | write; computer, _send_ / _spend_ / _publish_ / _delete_ when it is a click and no plain link (L23 §5.1, R4589)          |
+| `browser_take_over { reason, kind? }`                                                                                                                                                              | inert; waits for "I'm done" (L23)                                                                                        |
+| `computer { action, coordinate?, to?, region?, text?, keys?, scroll?, seconds? }` (screenshot, click, double_click, type, key, scroll, move, drag, zoom, wait)                                     | computer; `screenshot` and `zoom` alone are read; taint for `screenshot` and `zoom` (§5.5)                               |
 
 When the model's profile has a provider-native computer tool (L04, L23), `computer` is presented in
 the native shape and mapped onto the same executor and classes.
@@ -1723,7 +1723,8 @@ classes = '["read"]'` on `gmail__send` still decides with `send` (declared class
 24. A `shell` call that connects to the network through the egress proxy taints the session; one
     that does not, with the sandbox active, does not; `job_output` of a tainting job is wrapped.
 25. `request_secret` without `host` fails validation; it is not exposed in a tainted session;
-    `browser_fill_secret` with that ref on a page of another origin fails `secret.origin_mismatch`,
+    `browser_fill_secret` with that ref on a page of another origin fails
+    `browser.credential_origin_mismatch` (L23 §5.9),
     and another agent using the ref fails `secret.wrong_agent` (L03 AC 24: the agent check runs
     before the origin check, so the narrower code names the cause).
 26. `web_fetch` of `http://localhost:<port>` succeeds when a shell job of the session listens on
