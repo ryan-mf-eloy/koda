@@ -62,6 +62,8 @@ export interface JobManager {
   kill(jobId: string, sessionId?: string): number;
   killForSession(sessionId: string): number;
   killAll(): void;
+  /** Before the end of the Core: ends every job and waits for that, but not for ever. */
+  drain(budgetMs: number): Promise<void>;
   /** Boot: rows still `running` belong to a previous Core; their pids are gone (or reaped by V). */
   reconcileAtBoot(): number;
   get(jobId: string): JobRow;
@@ -81,6 +83,9 @@ export function createJobManager(deps: JobDeps): JobManager {
     [...live.values()].filter((j) => j.exit === null && (!sessionId || j.sessionId === sessionId))
       .length;
 
+  /** The Core ends. A job that still goes on is `lost` at the next start. */
+  let drained = false;
+
   const notify = (job: LiveJob) => {
     for (const w of job.wake) w();
     job.wake.clear();
@@ -91,6 +96,7 @@ export function createJobManager(deps: JobDeps): JobManager {
     const { aborted, reason } = job.controller.signal;
     const status: JobRow['status'] = aborted ? 'killed' : 'exited';
     job.exit = { exitCode, status };
+    if (drained) return;
     deps.db.write((tx) => {
       tx.conn
         .prepare(
@@ -175,8 +181,8 @@ export function createJobManager(deps: JobDeps): JobManager {
         tx.conn
           .prepare(
             `insert into shell_jobs (id, session_id, step_id, command, cwd, pty, untrusted, status,
-               started_at, expires_at, output_path)
-             values (?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?)`,
+               started_at, expires_at, output_path, host_id)
+             values (?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?)`,
           )
           .run(
             id,
@@ -189,6 +195,7 @@ export function createJobManager(deps: JobDeps): JobManager {
             now,
             now + s.lifetimeMs,
             job.ring.path,
+            s.workspace.target.kind === 'host' ? s.workspace.target.hostId : null,
           );
         deps.events.append(tx, {
           name: 'shell_job.started',
@@ -254,6 +261,18 @@ export function createJobManager(deps: JobDeps): JobManager {
     },
     killAll() {
       for (const j of live.values()) if (!j.exit) manager.kill(j.id);
+    },
+    async drain(budgetMs) {
+      manager.killAll();
+      const enough = new AbortController();
+      const cancel = deps.clock.setTimer(Math.max(0, budgetMs), () => enough.abort());
+      await Promise.all(
+        [...live.keys()].map(async (id) => {
+          while (await manager.waitForChange(id, enough.signal));
+        }),
+      );
+      cancel();
+      drained = true;
     },
     reconcileAtBoot() {
       return deps.db.write((tx) => {

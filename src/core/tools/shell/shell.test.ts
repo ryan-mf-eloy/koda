@@ -374,6 +374,34 @@ describe('background jobs (L08 §2.3, §4.2)', () => {
     expect(fresh.read(jobId, 0, 1000).text).toContain('listening on 5173');
   });
 
+  it('L08 §5.6: the end of the Core waits for its jobs, but not for ever', async () => {
+    script = () => undefined;
+    const start = async () => {
+      const out = await run({ command: 'sleep 120', background: true });
+      const child = lastChild();
+      if (!child) throw new Error('expected a child');
+      return { id: /shj_[0-9A-Z]{26}/.exec(out.modelResult)?.[0] ?? '', child };
+    };
+    const good = await start();
+    const stuck = await start();
+    const over = vi.fn();
+    const drained = jobs.drain(2_000).then(over);
+    expect([good.child.signals, stuck.child.signals]).toEqual([['SIGTERM'], ['SIGTERM']]);
+    good.child.exit(0);
+    await vi.waitFor(() =>
+      expect(jobs.get(good.id)).toMatchObject({ status: 'killed', ended_at: t.clock.now() }),
+    );
+    expect(over).not.toHaveBeenCalled();
+    t.clock.advance(2_000);
+    await drained;
+    expect(jobs.get(stuck.id)).toMatchObject({ status: 'killed', ended_at: null });
+    // The database is closed by now.
+    const write = vi.spyOn(t.db, 'write');
+    stuck.child.exit(0);
+    await vi.waitFor(() => expect(jobs.live(stuck.id)?.exit).not.toBeNull());
+    expect(write).not.toHaveBeenCalled();
+  });
+
   it('adv-m3 tools #18 / #22: a stored output_path is never followed; a lost job with no byte count still pages', async () => {
     script = (c) => c.emit(`listening on 5173\n${'.'.repeat(300)}\n`);
     const out = await run({ command: 'npm run dev', background: true });

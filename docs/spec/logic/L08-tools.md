@@ -664,7 +664,8 @@ Background jobs: max 8 running per session and 32 per workspace (one more fails 
 with `{ reason: 'job_limit' }`); output ring file 4 MB, written
 through the streaming redactor (§3.3); all jobs of a session
 are killed when it is archived, and all jobs when the Core quits (pids are tracked in the L06
-`processes` table and reaped at boot).
+`processes` table and reaped at boot). A quit waits up to 2 s for their end, so that it is
+recorded and a job on a host ends before the link to the host does (R4686).
 
 **Replay** (adv-m3 round 2 tools N7). `run_again`, a Retry grant (L06 row 13) and a call resumed
 while awaiting its approval run the call **exactly as it was recorded**: the pipeline reads the exact
