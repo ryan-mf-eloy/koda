@@ -2,6 +2,7 @@ import { KodaError } from '../../kernel';
 import type { GitInvocation, ProjectGit } from '../ports';
 import { checkInvocation, command, destination, oid, validate } from './arguments';
 import { checkTarget, executor, type ProjectGitDeps } from './process';
+import { storedContent } from './lfs';
 import { mergeDriver, policy } from './registry';
 import { configuration, review } from './review';
 import { endpoint, transfer } from './transfer';
@@ -76,7 +77,13 @@ export function createProjectGit(d: ProjectGitDeps): ProjectGit {
       const { args, sandboxed } = policy(settings, i, hooksPath);
       if (i.agent && i.agent.execute !== sandboxed) throw new KodaError('guardrail.denied');
       if (i.transfer) return transfer(d, i, i.transfer, exec, settings, args, sandboxed);
-      return exec(command(i.argv), { primary: true, overrides: args, sandboxed });
+      const content = storedContent(settings, i.argv);
+      return exec(command(i.argv), {
+        primary: true,
+        overrides: content ? [...args, ...content] : args,
+        sandboxed,
+        lfsContent: !!content,
+      });
     },
   };
 }

@@ -52,9 +52,14 @@ interface Execution {
   protocol?: 'https' | 'ssh';
   sandboxed?: boolean;
   primary?: boolean;
+  lfsContent?: boolean;
   exit?: readonly number[];
 }
-function environment(d: ProjectGitDeps, i: GitInvocation, { protocol, primary }: Execution) {
+function environment(
+  d: ProjectGitDeps,
+  i: GitInvocation,
+  { protocol, primary, lfsContent }: Execution,
+) {
   const { workspace } = d;
   const env: ProjectGitDeps['env'] = d.hostId === undefined ? d.env : {};
   const signing = primary && i.argv[0] === 'commit' ? i.identity?.signing.kind : undefined;
@@ -65,7 +70,7 @@ function environment(d: ProjectGitDeps, i: GitInvocation, { protocol, primary }:
     GIT_NO_LAZY_FETCH: '1',
     GIT_ALLOW_PROTOCOL: protocol ?? '',
     GIT_CEILING_DIRECTORIES: workspacePaths(workspace).dirname(i.cwd),
-    GIT_LFS_SKIP_SMUDGE: '1',
+    ...(lfsContent ? {} : { GIT_LFS_SKIP_SMUDGE: '1' }),
   };
   if ((ssh || signing === 'ssh') && env.SSH_AUTH_SOCK) set.SSH_AUTH_SOCK = env.SSH_AUTH_SOCK;
   if (signing === 'gpg') {

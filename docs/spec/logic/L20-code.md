@@ -1592,6 +1592,12 @@ Git receives `GIT_INDEX_FILE` only for a Core-owned alternate index.
 The Git consumer also accepts `GIT_LFS_SKIP_SMUDGE` for transfers that
 must leave LFS pointers in place. Both names belong to the central L03
 Git allowlist. The checkpoint fixture uses that policy directly (R2449).
+A command that rewrites the working tree (`restore`, `stash`, `switch`,
+`worktree add`) omits it, so the user's global filter returns the content
+already stored in the repository. An absent object keeps its pointer. Give
+the filter an endpoint that cannot answer, so none of these commands
+downloads anything. A repository that sets its own LFS transfer program,
+option or HTTP setting receives pointers alone (R4051).
 
 ## 6. Failure and recovery
 

@@ -2423,9 +2423,10 @@ separately in the M3 exit gate.
 
 ### M6 idle cost of a live CLI session
 
-| #     | Topic            | Decision                                                                                                                                                                                                                                                       | Documents        |
-| ----- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
-| R4050 | Idle skill check | Compare verified file metadata in the two-second check without reading the session, policy or database. Resolve the authority only before a refresh, and once per synchronous dispatch decision. Refines R4002, which repeated three full reads on every tick. | L12 §5.6, L27 §5 |
+| #     | Topic            | Decision                                                                                                                                                                                                                                                       | Documents                 |
+| ----- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| R4050 | Idle skill check | Compare verified file metadata in the two-second check without reading the session, policy or database. Resolve the authority only before a refresh, and once per synchronous dispatch decision. Refines R4002, which repeated three full reads on every tick. | L12 §5.6, L27 §5          |
+| R4051 | Git LFS content  | Rewind, discard, stash, branch switch and new worktrees return the LFS content stored in the repository. An absent object keeps its pointer without a download. Leave pointers when the repository sets its own LFS transfer. Refines R2403.                   | L03 §5.5, L20 §§5.6, 5.22 |
 
 ## How to apply
 

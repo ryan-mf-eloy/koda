@@ -7,6 +7,38 @@ import type { Setting } from './registry';
 const files = z.array(z.string().min(1)).max(500000);
 const branch = z.string().regex(/^refs\/heads\/[^\r\n]+$/);
 
+const ownSetting =
+  /^lfs\.(?:(?:push)?url|repositoryformatversion|fetch(?:in|ex)clude|.+\.(?:access|locksverify))$/i;
+
+/**
+ * Options that give files the content already stored in this repository. An absent object keeps
+ * its pointer: the only endpoint left is a port that cannot listen, so nothing is downloaded.
+ * A repository that names its own transfer program, proxy or option gets pointers alone.
+ */
+export function storedContent(settings: Setting[], [cmd, action]: readonly string[]) {
+  const writes =
+    cmd === 'restore' ||
+    cmd === 'stash' ||
+    cmd === 'switch' ||
+    (cmd === 'worktree' && action === 'add');
+  if (
+    !writes ||
+    !settings.some((s) => !s.local && /^filter\.lfs\.(?:process|smudge)$/i.test(s.key))
+  )
+    return;
+  if (
+    settings.some(
+      (s) => s.local && /^(?:lfs|git-lfs|http)\./i.test(s.key) && !ownSetting.test(s.key),
+    )
+  )
+    return;
+  return [
+    'lfs.url=http://127.0.0.1:0/',
+    'lfs.skipDownloadErrors=true',
+    'lfs.transfer.maxRetries=1',
+  ];
+}
+
 async function sourceRef(exec: Execute, refspec: string, overrides: string[]) {
   const source = refspec.split(':')[0]!;
   validate(source, 'ref');
