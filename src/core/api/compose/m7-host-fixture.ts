@@ -1,3 +1,4 @@
+import type { HostCapabilities } from '@koda/contracts/entities/host-capabilities';
 import { expect, onTestFinished, vi } from 'vitest';
 import { autonomousHost, type AutonomousHost } from '../../../../test/fixtures/m7-autonomous-host';
 import { hostCore } from '../../../../test/fixtures/m7-host-core';
@@ -47,6 +48,33 @@ export async function hostDesktop<D extends Pick<ChannelDesktop, 't' | 'runs' | 
   Object.assign(core, await hostCore(base, { sources: sources(), start: d.t.clock.now() + skew }));
   onTestFinished(() => core.close());
   const { t } = d;
+  // What this computer knows of the host since its first probe (L24b §5.8).
+  const capabilities = {
+    platform: 'posix',
+    os: 'Linux',
+    arch: 'x64',
+    shell: '/bin/sh',
+    folders: { home: '/home/dev' },
+    tmux: false,
+    rg: false,
+    docker: false,
+    watch: 'polling',
+    sandbox: { mechanism: null, relay: false },
+    forwards: { remoteTcp: true, streamLocal: true },
+    display: { kind: null, permissions: null },
+    agentClis: [],
+    forgeClis: [],
+    posix: { supervisor: 'sh' },
+    cpus: null,
+    memTotalBytes: null,
+    probedAt: '2026-01-01T00:00:00.000Z',
+  } satisfies HostCapabilities;
+  t.db
+    .prepare(
+      `insert into hosts (id, name, kind, address, namespace, capabilities, created_at, updated_at)
+        values (?, 'studio', 'ssh', 'studio.test', '01J0000000000000000000HOST', ?, 0, 0)`,
+    )
+    .run(made().id, JSON.stringify(capabilities));
   const desk = eventDesk(t);
 
   /** A run and a poll take real time, and no hour of the fake clock may go by in them. */
