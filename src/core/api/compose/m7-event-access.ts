@@ -18,6 +18,12 @@ const resolver =
   (ref: string, targetOrigin: string): string =>
     secrets.store.resolve(ref as SecretRef, { targetOrigin });
 
+/** A credential of several parts is one secret. Each part has to stay out of texts as well. */
+const hider =
+  ({ redactor }: Secrets) =>
+  (accountId: string, values: readonly string[]): void =>
+    redactor.prime(`api:${accountId}`, values, 'api credential');
+
 /** `probeApi` of the policy, with the vendors whose API credential only events use (§5.13). */
 export function eventProbe(
   k: Kernel,
@@ -27,7 +33,13 @@ export function eventProbe(
 ): IntegrationPolicyDeps['probeApi'] {
   const accounts = eventAccounts(k);
   const probe = eventApiProbe(
-    { transport, clock: k.clock, externalId: accounts.externalId, resolve: resolver(secrets) },
+    {
+      transport,
+      clock: k.clock,
+      externalId: accounts.externalId,
+      resolve: resolver(secrets),
+      hide: hider(secrets),
+    },
     otherwise,
   );
   return async (input) => {
@@ -50,6 +62,8 @@ export function eventAccess(
     clock: k.clock,
     credentials: {
       hasApi: accounts.hasApi,
+      apiOrigins: accounts.apiOrigins,
+      hide: hider(secrets),
       api(_integrationId, accountId, origin) {
         const ref = accounts.apiRef(accountId);
         if (ref === null) throw new KodaError('integrations.api_credential_required');

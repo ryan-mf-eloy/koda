@@ -1,3 +1,4 @@
+import * as z from 'zod';
 import type { Task } from '@koda/contracts/entities/tasks';
 import type { WorkServices } from '@koda/contracts/rpc/connection-service';
 import { settingDef } from '@koda/contracts/settings';
@@ -10,6 +11,7 @@ import {
   type BoardAgent,
   type RunFacts,
   type TaskBoard,
+  type TaskFacets,
   type TaskRunHooks,
   type Writer,
 } from '../../work/board';
@@ -72,6 +74,8 @@ export function buildTasks(
     runs: EngineRuns;
     untrusted(text: string, source: string): string;
     vault: { onUnlocked(handler: () => void): () => void };
+    /** The tracker of a task (L17 §5.10). */
+    external(): TaskFacets | undefined;
     code(): TaskCode & ReturnType<Parameters<typeof taskProjects>[1]>;
   },
 ): Tasks {
@@ -101,6 +105,12 @@ export function buildTasks(
     return row ? toAgent(row) : undefined;
   };
 
+  const taint = conn
+    .prepare<[string], string>('select sources from session_taint where session_id = ?')
+    .pluck();
+  const readFrom = (sessionId: string) =>
+    z.array(z.string()).parse(JSON.parse(taint.get(sessionId) ?? '[]'));
+
   function facts(runId: string): RunFacts | undefined {
     const row = run.get(runId) as RunRow | undefined;
     if (!row) return undefined;
@@ -111,6 +121,8 @@ export function buildTasks(
       chainDepth: row.chain_depth,
       mode: deps.policy.guardrails.effectiveMode(runId),
       tainted: deps.policy.taint.state(row.session_id) === 'tainted',
+      worksOnTaskId: row.task_id,
+      taintSources: readFrom(row.session_id),
       // A stopped search answers nothing any more: the person chose otherwise meanwhile.
       routesTaskId: row.purpose === 'routing' && !ENDED.has(row.status) ? row.task_id : null,
     };
@@ -154,14 +166,19 @@ export function buildTasks(
       otherPullOpen: (...input) => parts.development.get().links.otherPullOpen(...input),
     },
     facets: {
-      of(ids) {
+      of(ids, detail) {
+        const external = deps.external()?.of(ids, detail);
         const runs = parts.runs.get().facets(ids);
         const code = parts.development.get().facets(ids);
         return new Map(
-          ids.flatMap((id): [string, Pick<Task, 'development'>][] => {
+          ids.flatMap((id): [string, Pick<Task, 'development' | 'external' | 'pushes'>][] => {
             const run = runs.get(id);
             const found = { ...code.get(id), ...(run ? { run } : {}) };
-            return Object.keys(found).length === 0 ? [] : [[id, { development: found }]];
+            const all = {
+              ...external?.get(id),
+              ...(Object.keys(found).length === 0 ? {} : { development: found }),
+            };
+            return Object.keys(all).length === 0 ? [] : [[id, all]];
           }),
         );
       },

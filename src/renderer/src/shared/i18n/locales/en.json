@@ -415,6 +415,7 @@
     "task_handoff": "{{agent}} was given {{key}} and waits for you to start it",
     "task_assigned_on_import": "{{key}} from {{source}} was assigned to {{agent}}",
     "routing_failed": "Koda could not choose an agent for {{key}}",
+    "task_source_removed": "Task sync with {{source}} for {{scope}} ended with its account. Changes not sent: {{count}}",
     "task_source_stopped": "Task sync with {{source}} stopped for {{scope}}",
     "mention": "{{agent}} mentioned you in {{place}}",
     "rule_pending": "Confirm the rule for {{agent}} that a device asked for",
