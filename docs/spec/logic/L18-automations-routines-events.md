@@ -961,7 +961,9 @@ non-portable job kind to L02's list.
   until it reaches a time server, nothing up to the mark is due for any schedule. The mark is kept
   in `kernel_meta` (`automations.clockMark`), so a shutdown in between changes nothing. A mark that
   Koda worked more than a day before belonged to a clock that was ahead, and the next start forgets
-  it. No scan goes back before the moment the automation was made (R4738). A zone change of the OS does not change
+  it. An automation that is turned on while the clock is before the moment it was made owes nothing up
+  to that moment. The copy on a host is made at its hand-over and still owes the hours that waited for
+  it, so the moment of making alone never ends what is owed (R4738). A zone change of the OS does not change
   any automation (each carries its own `tz`).
 
 ### 5.4 App closed, asleep, background

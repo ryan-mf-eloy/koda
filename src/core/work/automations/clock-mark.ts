@@ -41,12 +41,12 @@ export function dropPassed(ctx: Ctx): void {
 /**
  * Where a schedule goes on from. A mark ahead of the clock would keep it silent until then, so it is
  * put aside. When the clock comes to it after all, the wrong time was the one in between, and
- * nothing up to the mark is due again. Nothing is owed from before the automation was made.
+ * nothing up to the mark is due again.
  */
 export function resume(
   ctx: Ctx,
   tx: WriteTx,
-  automation: Pick<AutomationRow, 'last_scheduled_at' | 'created_at'>,
+  automation: Pick<AutomationRow, 'last_scheduled_at'>,
   now: number,
 ): number {
   const last = automation.last_scheduled_at ?? now;
@@ -57,6 +57,5 @@ export function resume(
   }
   if (mark && !mark.doubtful && mark.at > now && now - mark.since > DAY)
     write(ctx, tx, { ...mark, doubtful: true });
-  const known = [automation.created_at, mark?.at ?? 0].filter((at) => at <= now);
-  return Math.max(last, ...known);
+  return mark && mark.at <= now ? Math.max(last, mark.at) : last;
 }
