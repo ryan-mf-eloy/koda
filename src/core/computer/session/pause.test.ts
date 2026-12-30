@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { migratedTestDb, seedToolRun } from '../../db/testing';
 import type { ComputerAction } from '../ports';
-import { codeOf, sessionBench, type BenchOptions } from './testing';
+import { codeOf, RETINA, sessionBench, type BenchOptions } from './testing';
 
 const bench = (options?: BenchOptions) => sessionBench(migratedTestDb(), seedToolRun, options);
 const apr = (n: number) => `apr_01JF000000000000000000000${String(n)}`;
@@ -101,6 +101,86 @@ describe('the person at the desk', () => {
       b.sessions.act(id, { ...click, run: async (step) => step.point({ x: 0, y: 0 }) }),
     );
     expect(at).toEqual({ x: -1_920, y: 0 });
+    // The sign goes to the screen that the agent controls now.
+    expect(b.desk.named('computer.indicator.show').at(-1)?.params).toMatchObject({
+      displayId: '7',
+    });
+  });
+
+  /** The same screen in another mode of the same shape: a capture of the old size still fits. */
+  const scaled = { ...RETINA, widthPx: 1_680, heightPx: 1_050, scale: 1 };
+
+  it.each(['allowed', 'denied', 'cancelled'] as const)(
+    'L23 §4.1: the screens change while a question waits, so a click that was %s does not start',
+    async (news) => {
+      const b = bench();
+      const { id, runId } = await b.open('desktop');
+      b.sessions.onApproval(runId, apr(1), 'requested');
+      b.desk.facts.displays = [scaled];
+      b.desk.changeDisplays();
+      expect(state(b, id)).toBe('awaiting_approval');
+      const work = codeOf(b.sessions.act(id, click));
+      b.sessions.onApproval(runId, apr(1), news);
+      expect(b.sessions.get(id)).toMatchObject({ state: 'paused', pausedBy: 'display_changed' });
+      expect(b.log.at(-1)).toMatchObject({
+        type: 'computer.paused',
+        payload: { cause: 'display_changed' },
+      });
+      await pass(b, 1_500);
+      await b.settle(b.sessions.resume(id, 'local-desktop'));
+      expect(await b.settle(work)).toBe('computer.paused');
+      expect([state(b, id), b.desk.inputs()]).toEqual(['active', []]);
+      // Once is enough: the next question ends in an active session.
+      b.sessions.onApproval(runId, apr(2), 'requested');
+      b.sessions.onApproval(runId, apr(2), 'allowed');
+      expect(state(b, id)).toBe('active');
+    },
+  );
+
+  it('L23 §4.1: the screens change before the start is allowed, so nothing starts', async () => {
+    const b = bench({
+      approval: async () => {
+        b.desk.changeDisplays();
+        return 'allowed';
+      },
+    });
+    const { id } = await b.open('desktop');
+    expect(b.sessions.get(id)).toMatchObject({ state: 'paused', pausedBy: 'display_changed' });
+    expect((await b.settle(b.sessions.resume(id, 'local-desktop'))).state).toBe('active');
+    expect(await codeOf(b.settle(b.sessions.act(id, click)))).toBe('ok');
+  });
+
+  it('L23 §4.1: the screens change again while the person resumes', async () => {
+    const b = bench();
+    const { id } = await b.open('desktop');
+    b.desk.changeDisplays();
+    b.desk.facts.displays = [scaled];
+    b.desk.facts.answer = (method) => {
+      if (method !== 'computer.indicator.show') return undefined;
+      b.desk.changeDisplays();
+      return { ok: true };
+    };
+    const view = await b.settle(b.sessions.resume(id, 'local-desktop'));
+    expect(view).toMatchObject({ state: 'paused', pausedBy: 'display_changed' });
+    b.desk.facts.answer = undefined;
+    expect((await b.settle(b.sessions.resume(id, 'local-desktop'))).state).toBe('active');
+  });
+
+  it.each([
+    ['another resolution', [scaled]],
+    ['another place', [{ ...RETINA, x: 1_920 }]],
+    ['gone', []],
+  ])('looks at the screen before each action, also when nobody told: %s', async (_, displays) => {
+    const b = bench();
+    const { id } = await b.open('desktop');
+    await b.settle(b.sessions.act(id, click));
+    b.desk.facts.displays = displays;
+    const work = codeOf(b.sessions.act(id, click));
+    await pass(b, 2_000);
+    expect(b.sessions.get(id)).toMatchObject({ state: 'paused', pausedBy: 'display_changed' });
+    await b.settle(b.sessions.end(id, 'stopped_by_user'));
+    expect(await work).toBe('computer.ended');
+    expect(b.desk.inputs()).toHaveLength(1);
   });
 
   it('only the person at this computer resumes', async () => {

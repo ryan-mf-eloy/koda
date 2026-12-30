@@ -1,12 +1,16 @@
 import type { DriverPoint } from '@koda/contracts/computer-driver';
+import type { ComputerActionClass, ComputerPause } from '@koda/contracts/views/computer';
 import { KodaError, isKodaError } from '../../kernel';
+import { sameScreen } from '../desktop/place';
 import { pictureSize, toDriver, toModel, toPixel } from '../frames/scale';
 import type { ActionStep, ComputerAction, ComputerSessions } from '../ports';
 import { guardedInput, MAX_TYPED, typedParts } from './input';
 import { assertActive, orEnd, until, type LiveSession, type RunningAction } from './live-session';
 import type { Machine } from './machine';
+import { pauseOf } from './pause';
 import type { Pictures } from './pictures';
 import type { SessionDeps } from './ports';
+import { screenWindows } from './screen';
 import type { Taints } from './taint';
 
 /** Fixed for a browser (L23 §5.7). */
@@ -16,7 +20,7 @@ const MAX_MISSED = 3;
 export interface Actor {
   act: ComputerSessions['act'];
   /** Pauses the session and tells the person. */
-  pause(live: LiveSession, cause: 'user_input' | 'display_changed'): void;
+  pause(live: LiveSession, cause: ComputerPause): void;
 }
 
 /**
@@ -31,29 +35,13 @@ export function createActions(
   pictures: Pictures,
 ): Actor {
   const { clock, runs, settings } = deps;
+  const windows = deps.desktop && screenWindows(deps.desktop.host);
 
   const maxActions = (live: LiveSession) =>
     live.kind === 'browser' ? BROWSER_MAX_ACTIONS : settings.desktopMaxActions();
 
-  function pause(live: LiveSession, cause: 'user_input' | 'display_changed') {
-    machine.apply(live, cause, {
-      pause_cause: cause,
-      write(tx) {
-        deps.records.log(tx, live.actor, 'computer.paused', 'system', {
-          computerSessionId: live.id,
-          cause,
-        });
-        if (cause === 'user_input')
-          deps.records.publish(
-            tx,
-            'computer.user_input_detected',
-            'system',
-            { computerSessionId: live.id, runId: live.actor.runId },
-            live.actor.runId,
-          );
-      },
-    });
-  }
+  const pause = (live: LiveSession, cause: ComputerPause) =>
+    void machine.apply(live, cause, pauseOf(deps.records, live, cause));
 
   /**
    * The first call that meets a pause waits with its run until the person decides (R4531). It still
@@ -146,7 +134,14 @@ export function createActions(
     return step;
   }
 
-  /** The state, the limits, the taint and the person. Leaves an active session. */
+  /** The screen of the session is there and is the one that its places are counted for. */
+  async function onItsScreen({ desktop }: LiveSession): Promise<boolean> {
+    if (!desktop || !deps.desktop) return true;
+    const { displays } = await deps.desktop.host.call('computer.displays', {});
+    return displays.some((now) => sameScreen(now, desktop.display));
+  }
+
+  /** The state, the limits, the taint, the person and the screen. Leaves an active session. */
   async function admit(live: LiveSession, action: ComputerAction<unknown>) {
     // An answer of the run is open: the call was decided, but the person looks at the card.
     await until(
@@ -160,13 +155,13 @@ export function createActions(
     if (live.kind === 'browser') {
       live.lease = await orEnd(live, deps.browser.acquire(live.actor, live.stop.signal));
     }
-    const pointer = action.class === 'pointer';
-    if (
-      live.desktop &&
-      (await orEnd(live, live.desktop.person.touched(pointer, live.stop.signal))) &&
-      live.row.state === 'paused'
-    )
-      await resumed(live);
+    if (live.desktop) {
+      const { person } = live.desktop;
+      await orEnd(live, person.touched(action.class === 'pointer', live.stop.signal));
+      if (live.row.state === 'active' && !(await orEnd(live, onItsScreen(live))))
+        pause(live, 'display_changed');
+      if ((live.row.state as string) === 'paused') await resumed(live);
+    }
     assertActive(live);
   }
 
@@ -213,6 +208,13 @@ export function createActions(
     deps.frames.thin(live.id);
   }
 
+  /** The sign says what runs. An action does not wait for it. */
+  function tell(live: LiveSession, action: ComputerActionClass | null): void {
+    if (!live.desktop || !windows || live.row.state === 'ended') return;
+    const name = deps.agentName(live.actor.agentId);
+    void windows.showAction(live, name, action).catch(() => undefined);
+  }
+
   async function once<T>(live: LiveSession, action: ComputerAction<T>): Promise<T> {
     await admit(live, action);
     const running: RunningAction = {
@@ -225,6 +227,7 @@ export function createActions(
       target: null,
     };
     live.action = running;
+    tell(live, action.class);
     let failure: unknown;
     let result: T | undefined;
     try {
@@ -235,6 +238,7 @@ export function createActions(
     await look(live, action);
     store(live, failure === undefined ? undefined : codeOf(failure));
     delete live.action;
+    tell(live, null);
     // What the model reads next comes from the screen or from a page.
     if (running.began) runs.markSeen(live.actor.runId, live.id);
     if (live.missed >= MAX_MISSED) await machine.finish(live, 'error', 'failed');

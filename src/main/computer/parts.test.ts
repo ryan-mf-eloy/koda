@@ -266,6 +266,15 @@ describe('words', () => {
     expect(computerText(pt, 'pending.option.deny')).not.toBe(
       computerText(en, 'pending.option.deny'),
     );
+    // What the Core says about the action that runs (`core/computer/session/screen.ts`).
+    for (const kind of ['observe', 'pointer', 'keyboard', 'system']) {
+      const [one, other] = [en, pt].map((strings) =>
+        computerText(strings, `computer.desktop.action.${kind}`),
+      );
+      expect(one).toBeTruthy();
+      expect(other).toBeTruthy();
+      expect(one).not.toBe(other);
+    }
     for (const key of ['nope', 'pending', '__proto__.x', 'pending.constructor.name'])
       expect(computerText(en, key)).toBeNull();
     expect(WordsRequestSchema.safeParse([{ key: 'a', html: 'x' }]).success).toBe(false);

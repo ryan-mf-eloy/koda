@@ -15,8 +15,11 @@ export interface Device {
   chord(key: string, modifiers: readonly string[]): void;
   /** The text that `character` gets one by one. */
   expect?(text: string): void;
-  /** One character, as the person would have typed it. */
-  character(character: string): Promise<void> | void;
+  /**
+   * One character, as the person would have typed it. A device that waits before it presses asks
+   * `stopped` after the wait, and presses nothing then.
+   */
+  character(character: string, stopped?: () => boolean): Promise<void> | void;
   /** The system took every event until here. Absent: a call returns when it did. */
   settled?(): Promise<void>;
   /** Every button and every modifier goes up, also those another process pressed. */

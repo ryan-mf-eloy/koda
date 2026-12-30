@@ -192,19 +192,25 @@ catalogue.
 
 ### 4.1 Computer session
 
-| State \ Event       | `ready`  | `action` | `needs_approval`    | `approved` | `denied`                      | `tainted` | `takeover_requested` | `takeover_done` | `user_input` / `display_changed` | `resume` | `stop` / hotkey | `limit`           | `run_ended` | `error` |
-| ------------------- | -------- | -------- | ------------------- | ---------- | ----------------------------- | --------- | -------------------- | --------------- | -------------------------------- | -------- | --------------- | ----------------- | ----------- | ------- |
-| `starting`          | `active` | —        | `awaiting_approval` | —          | `ended`                       | same      | —                    | —               | —                                | —        | `ended`         | —                 | `ended`     | `ended` |
-| `active`            | —        | `active` | `awaiting_approval` | —          | —                             | same      | `taken_over`         | —               | `paused`                         | —        | `ended`         | `ended`           | `ended`     | `ended` |
-| `awaiting_approval` | —        | —        | —                   | `active`   | `active` (tool gets `denied`) | same      | —                    | —               | —                                | —        | `ended`         | `ended`           | `ended`     | —       |
-| `taken_over`        | —        | rejected | —                   | —          | —                             | same      | —                    | `active`        | —                                | —        | `ended`         | `ended` (timeout) | `ended`     | —       |
-| `paused`            | —        | rejected | —                   | —          | —                             | same      | —                    | —               | —                                | `active` | `ended`         | `ended`           | `ended`     | —       |
+| State \ Event       | `ready`  | `action` | `needs_approval`    | `approved` | `denied`                      | `tainted` | `takeover_requested` | `takeover_done` | `user_input` | `display_changed` | `resume` | `stop` / hotkey | `limit`           | `run_ended` | `error` |
+| ------------------- | -------- | -------- | ------------------- | ---------- | ----------------------------- | --------- | -------------------- | --------------- | ------------ | ----------------- | -------- | --------------- | ----------------- | ----------- | ------- |
+| `starting`          | `active` | —        | `awaiting_approval` | —          | `ended`                       | same      | —                    | —               | —            | same (late)       | —        | `ended`         | —                 | `ended`     | `ended` |
+| `active`            | —        | `active` | `awaiting_approval` | —          | —                             | same      | `taken_over`         | —               | `paused`     | `paused`          | —        | `ended`         | `ended`           | `ended`     | `ended` |
+| `awaiting_approval` | —        | —        | —                   | `active`   | `active` (tool gets `denied`) | same      | —                    | —               | —            | same (late)       | —        | `ended`         | `ended`           | `ended`     | —       |
+| `taken_over`        | —        | rejected | —                   | —          | —                             | same      | —                    | `active`        | —            | same (late)       | —        | `ended`         | `ended` (timeout) | `ended`     | —       |
+| `paused`            | —        | rejected | —                   | —          | —                             | same      | —                    | —               | —            | same (late)       | `active` | `ended`         | `ended`           | `ended`     | —       |
 
 `—` means the event cannot occur in that state and is ignored; "rejected" means the agent's tool
 call returns `computer.taken_over` or `computer.paused`; "same" means the state does not change;
 when the taint's source is not this session itself (source other than
 `{ kind: 'computer', ref: <this cus_> }`), `ask_every_action` becomes 1 and `grants` is emptied. The
 session's own observations (§5.1) taint the run but leave `ask_every_action` at 0 (§5.5).
+
+"same (late)" means that the change of the screens is remembered. When the question is over, when the
+person gives the screen back or resumes, the session that would become `active` goes to `paused` with
+`display_changed`, whatever the answer was. The action that was allowed does not start, and its call
+returns `computer.paused` (R5195). A resume reads the screens again, so only a change after that
+counts.
 
 Triggers: `action`, `needs_approval`, `takeover_requested`, `limit`, `error` — the Core (on the
 agent's tool call); `approved`/`denied` — the answering principal (L09, first answer wins);
@@ -370,7 +376,11 @@ be cleared or deleted (`browser.profile_in_use`).
    `computer.out_of_bounds` (the model gets the error, nothing is clicked).
 5. `zoom { region }` captures the region at full resolution, scaled by the same rule.
 6. One display per desktop session: the primary display unless the user picks another in the
-   indicator. Displays added or removed mid-session pause the session (`display_changed`).
+   indicator. Displays added or removed mid-session pause the session (`display_changed`), and so does a
+   change of place, size or scale. News that comes while a question is open is kept until the answer
+   (§4.1). Before each action the Core also compares the display of the session with the ones that main
+   has now, so an action never uses the geometry of a screen that is gone (R5195). A resume takes the
+   display that is there and moves the indicator to it.
 7. Minimum interval between captures: 250 ms. A capture of the screen returns within 1 s, and one of a
    page within 5 s because it waits for fonts and a frame, or fails with `computer.capture_timeout`
    (R4533). When the picture before an action cannot be made, the action does not start.
@@ -532,11 +542,23 @@ action cannot answer an approval that has focus. Screen readers announce the rea
 
 ### 5.6 System chords
 
-The `system` class covers: macOS `cmd+q`, `cmd+tab`, `cmd+space`, `cmd+option+esc`, `ctrl+cmd+q`,
-`cmd+shift+3/4/5`; Windows `win`, `alt+f4`, `alt+tab`, `ctrl+alt+delete`, `win+l`, `win+r`;
-Linux `super`, `alt+f4`, `ctrl+alt+t`, `ctrl+alt+fN`; and the `open`/`launch` actions of the generic
-tool. The list lives in `core/computer/chords.ts`. Chords aimed at Koda are refused outright by the
-self-target rule (§5.7), not asked.
+The `system` class covers every chord that leaves the program in front: it opens something of the
+system, changes, hides or ends the program or its desktop, or takes a picture of the screen. The
+lists are the defaults that each system documents. They live in `core/computer/chords.ts` (R5201).
+
+- **macOS**: `cmd+q`, `cmd+tab`, `cmd+space`, `cmd+esc`, `cmd+shift+3/4/5/6` and `cmd+f5`, also with
+  more modifiers (`ctrl+cmd+q` locks, `cmd+option+esc` forces to quit). Exactly as written: `cmd+h`,
+  `cmd+option+d`, `ctrl` with an arrow, `ctrl+f3/f4/f8` and `f11`.
+- **Windows**: `win` alone and with every key, `alt+tab`, `alt+esc`, `ctrl+esc`, `alt+f4`,
+  `alt+space`, `ctrl+alt+delete` and `printscreen`, also with more modifiers (`ctrl+shift+esc`,
+  `ctrl+alt+tab`).
+- **Linux**: `super` alone and with every key, the chords of Windows, `alt+f1/f2/f3/f9`, `ctrl+fN`,
+  `ctrl+alt+fN`, and `ctrl+alt` with `t`, `d`, `l`, `backspace`, an arrow, `pageup` or `pagedown`,
+  also with more modifiers, and `ctrl+alt+shift+r`. The lists of GNOME, KDE Plasma and Xfce count
+  together, because the Core does not know which one runs.
+
+The `open`/`launch` actions of the generic tool are in the class too. Chords aimed at Koda are
+refused outright by the self-target rule (§5.7), not asked.
 
 ### 5.7 Indicator, stop path, self-target rule and user-input detection
 
@@ -546,6 +568,9 @@ self-target rule (§5.7), not asked.
   `setContentProtection(true)` so it is excluded from captures on macOS and Windows, and
   `setIgnoreMouseEvents(true, { forward: true })` except over its button. The tray icon switches to
   a "controlling" variant. The indicator cannot be hidden while the session lives.
+  The Core says when an action begins and ends (`computer.indicator.update`). The sign shows only the
+  kind of the action (`computer.desktop.action.observe`, `pointer`, `keyboard` or `system`): never a
+  text, a key, a place or the name of a window. An action does not wait for the sign (R5200).
 - Browser sessions show no OS-level indicator; the chat card and the status bar Agents popover mark
   them. A headed window also gets the mark `[Koda · <agent>]` from the `--window-name` switch, where
   the browser honours it. Koda never writes it into the page title, which a page can read (R4454).
@@ -553,6 +578,11 @@ self-target rule (§5.7), not asked.
   others `Control+Alt+Shift+S`; L26 §5.4), registered by main whenever desktop use is enabled. The settings hold it like every global key (R4732). If
   registration fails, `hotkeyRegistered=false` and **desktop sessions refuse to start**
   (`computer.hotkey_unavailable`) until the user picks a free accelerator.
+  No session lives without its hotkey. When desktop use is turned off, every desktop session ends with
+  `stopped_by_user`, also one whose question waits, and the keys are given back after that. A session
+  ends as well when the keys are unassigned or the system refuses the new ones, and it lives on with
+  new keys that the system gave. A start looks at both once more right before the session exists
+  (R5199).
 - Stop path (hotkey and indicator Stop), owned by main so it works while the Core is busy:
   1. main kills the driver utility process at once (no message to the Core first);
   2. main starts a fresh driver whose only job is `releaseAll()`. It ends when it has answered
@@ -565,6 +595,9 @@ self-target rule (§5.7), not asked.
      A second press during a stop is the same stop. A session that was stopped cannot show its sign
      again, and main starts no driver for a session without a sign (R4547). When main loses the
      window of the sign, it stops too.
+- A release also ends what the driver does. The driver asks after each wait, and before each press,
+  button, scroll and key, whether it was stopped. It sends nothing after the release, not even a
+  button that goes up, because that button can be the one of the person by then (R5196).
 - The Core has no hold on a driver that hangs inside a call. At the end of a session it closes the
   port and hides the sign, and main kills a driver that is still there after 500 ms. A driver that
   leaves by itself is reported after one second, which is the time a stop of main needs to say who
@@ -694,7 +727,11 @@ totpSeed?, origins[] }`. The agent sees only `{ credentialId, label, origins }` 
   rewritten (the log is append-only, L00 principle 3): its frame reference then resolves as "no
   longer kept", as for a frame released by retention.
 - Frames older than the retention setting (`computer.frames.retentionDays`, L26) are released by a
-  daily job (L02 GC).
+  daily job (L02 GC). The same job lets go the pictures that these actions gave to the model, which are
+  the ones in the rows of the chat (L08 §9.1). A row stays as it is in the log and says that its
+  picture is no longer kept, also after a rebuild, and a later model call gets the text of the result
+  without the picture. A picture that the user sent, or that another tool made, is not touched. `0`
+  keeps both kinds as long as the conversation exists (R5198).
 - The replay is the ordered `computer.action` events; no video is encoded.
 
 ### 5.11 Computer use on SSH hosts

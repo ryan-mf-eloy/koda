@@ -3,6 +3,7 @@ import { KodaError } from '@koda/contracts/errors';
 import { expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/design-system/primitives';
 import { startComputer } from '@/services/data/test-harness';
+import { i18n } from '@/shared/i18n';
 import { ShortcutsSection } from '../sections/ShortcutsSection';
 import { setupSection } from '../sections/settings-test';
 import { ComputerGroups } from './ComputerGroups';
@@ -165,6 +166,22 @@ it('L23 §9: a profile is added and renamed, and a taken name stays in the field
   fireEvent.click(screen.getByRole('button', { name: 'Rename Work' }));
   await name('Clients', 'Rename');
   expect(await screen.findByRole('listitem', { name: 'Clients' })).toBeVisible();
+});
+
+it('L26 §5.3: the row of the pictures says that 0 keeps them, in both languages', async () => {
+  const h = await setupSection();
+  h.show(<ComputerGroups />);
+  const words = {
+    en: /in the chat too\. 0 keeps them as long as their conversation exists/,
+    'pt-BR': /no chat também\. 0 guarda enquanto a conversa existir/,
+  };
+  expect(await screen.findByText(words.en)).toBeVisible();
+  try {
+    await act(() => i18n.changeLanguage('pt-BR'));
+    expect(await screen.findByText(words['pt-BR'])).toBeVisible();
+  } finally {
+    await act(() => i18n.changeLanguage('en'));
+  }
 });
 
 it('L26 §7: a paired device sees the settings and changes nothing', async () => {
