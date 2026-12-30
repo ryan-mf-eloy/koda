@@ -157,3 +157,13 @@ export function extendRunCap(tx: WriteTx, runId: string): void {
     )
     .run(runId);
 }
+
+/** The first model of the bundle is another one while the own model of the run has a limit. */
+export function startsWith(tx: WriteTx, runId: string, modelId: string | undefined): void {
+  if (modelId === undefined) return;
+  tx.conn
+    .prepare(
+      'update runs set model_id = @modelId, provider_connection_id = @connection where id = @runId and model_id <> @modelId',
+    )
+    .run({ runId, modelId, connection: modelId.slice(0, modelId.indexOf(':')) });
+}

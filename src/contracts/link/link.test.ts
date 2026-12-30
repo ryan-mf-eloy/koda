@@ -189,6 +189,16 @@ describe('what a host is told (L24b §5.10, §5.15)', () => {
     expect(fits('host')).toBe(false);
   });
 
+  it('a model that the host cannot use is not one of its models', () => {
+    const [model] = runBundle().models;
+    const other = `prv_${id('prv').slice(4)}:other` as const;
+    const fits = (blockedModels: string[]) =>
+      RunBundleV1Schema.safeParse({ ...runBundle(), blockedModels }).success;
+    expect(fits([other])).toBe(true);
+    expect(fits([model!.modelId])).toBe(false);
+    expect(fits(Array.from({ length: 9 }, (_, i) => `${other}${i}`))).toBe(false);
+  });
+
   it('the address of an account carries no name and no password', () => {
     const { tools } = runBundle();
     const fits = (baseUrl: string) =>

@@ -71,6 +71,14 @@ export interface HostRunsDeps {
   meet(hostId: string): void;
   /** The state of the session there. A mirror never knows less than its host. */
   raiseTaint(tx: WriteTx, sessionId: string, state: Exclude<TaintState, 'clean'>): void;
+  /** A host met the limit of an account of this desktop. */
+  limited(limit: {
+    modelId: string;
+    /** Absent for a connection without a key. */
+    credentialRef?: string | undefined;
+    resetAt: number | null;
+    usageLimit: boolean;
+  }): void;
   /** The log of a host says that a run went well. */
   completed?(runId: string): void;
 }

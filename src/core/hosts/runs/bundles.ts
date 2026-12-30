@@ -11,7 +11,7 @@ import { canonicalJson, KodaError } from '../../kernel';
 import { createKeyedMutex } from '../../storage';
 import { bundleOwner } from './outbox';
 import type { HostRunsDeps } from './ports';
-import { hostRun, mirrorRow, patchHostRun, type HostRunRow } from './rows';
+import { hostRun, mirrorRow, patchHostRun, startsWith, type HostRunRow } from './rows';
 
 /**
  * The bundle of each run (L24b §4.6 rule 1). It is made once and kept as a file with its digest for
@@ -21,11 +21,11 @@ import { hostRun, mirrorRow, patchHostRun, type HostRunRow } from './rows';
 
 const sha256Of = (bytes: Uint8Array | string) => createHash('sha256').update(bytes).digest('hex');
 
-export function createBundles({
-  db,
-  blobs,
-  bundles,
-}: Pick<HostRunsDeps, 'db' | 'blobs' | 'bundles'>) {
+export function createBundles(
+  { db, blobs, bundles }: Pick<HostRunsDeps, 'db' | 'blobs' | 'bundles'>,
+  /** What a run before found out about the models is known. */
+  settled: () => Promise<void>,
+) {
   const here = (id: string) => blobs.info(id)?.status === 'ok';
 
   /**
@@ -61,6 +61,7 @@ export function createBundles({
     const { run_id: runId, host_id: hostId, session_id: sessionId, input_json: input } = row;
     const mirror = mirrorRow(db, sessionId);
     if (!input || !mirror) throw new KodaError('run.not_found', { params: { id: runId } });
+    await settled();
     let kept = 0;
     const keep = async (bytes: Uint8Array) => {
       kept += 1;
@@ -89,6 +90,7 @@ export function createBundles({
           // A skill or a message may go while its run waits for the host.
           for (const [i, id] of files.entries())
             blobs.addRef(tx, id, { kind: 'host_run', id: `${bundleOwner(runId)}:file-${i}` });
+          startsWith(tx, runId, bundle.models[0]?.modelId);
           patchHostRun(tx, runId, {
             bundle_sha256: sha256,
             model_ids: JSON.stringify([...new Set(models.map(({ modelId }) => modelId))]),
@@ -110,6 +112,7 @@ export function createBundles({
         ? stored(row.run_id, row.bundle_sha256)
         : turns.run('caps', () => made(row)),
     filesOf,
+    stored,
   };
 }
 export type Bundles = ReturnType<typeof createBundles>;

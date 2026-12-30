@@ -24,13 +24,19 @@ const USAGE_LIMIT_CODES: ReadonlySet<string> = new Set([
   'provider.rate_limited',
 ]);
 
-export function noteCredentialLimit(routing: RunnerRouting, model: RoutedModel, failure: Failed) {
+export function noteCredentialLimit(
+  routing: RunnerRouting,
+  model: RoutedModel,
+  failure: Failed,
+): number | null {
   const { error, cliAttempt, resetAt } = failure;
   if (USAGE_LIMIT_CODES.has(error.code) || (error.retryable && resetAt !== null)) {
     // A remote turn can run under a different login from the one selected locally.
     const account = cliAttempt ? { ...model, credentialId: cliAttempt.credentialId } : model;
     failure.resetAt = routing.limit(account, error.code, resetAt);
+    return failure.resetAt;
   }
+  return null;
 }
 
 /** L06 §5.8. A permission callback can commit a call without an item in the CLI stream. */

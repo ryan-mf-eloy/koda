@@ -9,6 +9,7 @@ import type { CoreSession } from '../link/ports';
 import { createBundles } from './bundles';
 import { createLinkBytes } from './bytes';
 import { createHostCommands } from './commands';
+import { createCooled } from './cooled';
 import { createDelivery } from './delivery';
 import { createDispatch } from './dispatch';
 import { createFeed } from './feed';
@@ -74,7 +75,8 @@ export function createHostRuns(deps: HostRunsDeps) {
   });
   const ledger = createLedgerPull(deps, (session) => feed.read(session));
   const pull = createPull(deps, { settling, ledger });
-  const bundles = createBundles(deps);
+  const cooled = createCooled(deps, (runId, sha256) => bundles.stored(runId, sha256));
+  const bundles = createBundles(deps, cooled.settled);
   const bytes = createLinkBytes(deps);
   const delivery = createDelivery(deps, { owed, outbox, bundles, pull, approvals });
   const refresh = createRefresh(deps, (hostId, runId) => {
@@ -97,7 +99,10 @@ export function createHostRuns(deps: HostRunsDeps) {
   const follow = createFollow(deps, { feed, pull, ledger, readers: [questions] });
   const jobs = createLogJobs(deps);
   const caps = createPeriodCaps(deps);
-  const port: HostRuns = { ...outbox.port, ...createHostCommands(deps, { pull, bytes }) };
+  const port: HostRuns = {
+    ...{ ...outbox.port, fell: cooled.fell },
+    ...createHostCommands(deps, { pull, bytes }),
+  };
 
   /** A key, a budget or an answer that came after its own step and before the link was open. */
   async function missed(session: CoreSession): Promise<void> {

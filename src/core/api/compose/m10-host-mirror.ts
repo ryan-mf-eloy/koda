@@ -5,6 +5,7 @@ import type { EngineRuns, MirrorArtifacts, MirrorFiles } from '../../engine';
 import type { Spend } from '../../guardrails';
 import { createCommittedSpend, createHostRuns, logJob, type HostRunsModule } from '../../hosts';
 import { KodaError } from '../../kernel';
+import type { Providers } from '../../providers';
 import type { Secrets } from '../../secrets';
 import type { SyncOwner } from '../../status';
 import type { Storage } from '../../storage';
@@ -49,6 +50,7 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
     closed: (tx, id, options) => port().closed(tx, id, options),
     shown: (tx, id, messageId) => port().shown(tx, id, messageId),
     moved: (tx, runId, to) => port().moved(tx, runId, to),
+    fell: (tx, runId, change) => port().fell(tx, runId, change),
   };
   const hostsOfFile = k.db.conn
     .prepare(
@@ -78,7 +80,8 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
     }),
 
     build(
-      deps: Omit<RunBundleDeps, 'files' | 'secrets'> & {
+      deps: Omit<RunBundleDeps, 'files' | 'secrets' | 'providers'> & {
+        providers: Pick<Providers, 'directory' | 'selection' | 'cooldowns'>;
         secrets: Pick<Secrets, 'store' | 'vault'>;
         storage: Pick<Storage, 'blobs'>;
         files: MirroredFiles;
@@ -117,6 +120,13 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
         killEngaged: () => k.config.safeMode || killSwitch.isEngaged(),
         raiseTaint: (tx, sessionId, state) =>
           m3.guardrails.policy.taint.raise(sessionId, state, 'host', tx),
+        limited({ modelId, credentialRef: ref, resetAt, usageLimit }) {
+          const { directory, cooldowns } = deps.providers;
+          const connectionId = directory.model(modelId)?.connectionId;
+          if (connectionId === undefined || ref === undefined) return;
+          const account = directory.credentials(connectionId).find(({ secret }) => secret === ref);
+          if (account) cooldowns.note(modelId, account.id, resetAt, usageLimit);
+        },
         completed(runId) {
           deps.titles.afterFirstReply(runId).catch((error: unknown) => {
             logger.warn('no title for a conversation on a host', { runId, error });

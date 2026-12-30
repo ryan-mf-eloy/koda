@@ -88,6 +88,15 @@ export interface HostRuns {
   shown(tx: WriteTx, sessionId: string, messageId: string): void;
   /** The log of the host moved the run. */
   moved(tx: WriteTx, runId: string, to: RunState): void;
+  /** The run left a model for another one. False when that is no model of its bundle. */
+  fell(tx: WriteTx, runId: string, change: ModelChange): boolean;
+}
+
+export interface ModelChange {
+  from: string;
+  to: string;
+  reason: string;
+  resetsAt?: string | undefined;
 }
 
 /** The files of a message that lives on a host. */

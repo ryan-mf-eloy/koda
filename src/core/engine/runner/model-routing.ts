@@ -42,7 +42,7 @@ function cooling(
 ): Moving | null {
   if (model.cooldownUntil === null || retryingHold(d, run.runId)) return null;
   return (
-    fallback(d, routing, run, model, 'cooldown') ?? {
+    fallback(d, routing, run, model, { code: 'cooldown', resetAt: model.cooldownUntil }) ?? {
       kind: 'failed',
       error: new KodaError('provider.rate_limited'),
       resetAt: model.cooldownUntil,
@@ -72,7 +72,7 @@ function loginFailed(
   const stop = preventCliReplay(d.ctx.db, run.runId, outcome);
   if (stop) return stop;
   if (permitted) {
-    const move = fallback(d, routing, run, model, code, outcome.discardPartial);
+    const move = fallback(d, routing, run, model, { code, resetAt: null }, outcome.discardPartial);
     if (move) return move;
   }
   d.transitions.apply(run.runId, 'condition', 'system', {
@@ -95,7 +95,7 @@ function afterFailure(
     return loginFailed(d, routing, run, model, outcome);
   }
   if (code === 'provider.auth_failed') routing.rejectCredential(model.credentialId);
-  noteCredentialLimit(routing, model, outcome);
+  const resetAt = noteCredentialLimit(routing, model, outcome);
   const stop = preventCliReplay(d.ctx.db, run.runId, outcome);
   if (stop) return stop;
   if (!routing.permitted(run.runId, run.agentId, model)) {
@@ -115,7 +115,7 @@ function afterFailure(
     }
   }
   unavailable.clear();
-  return fallback(d, routing, run, model, code, outcome.discardPartial) ?? outcome;
+  return fallback(d, routing, run, model, { code, resetAt }, outcome.discardPartial) ?? outcome;
 }
 
 /** Failed credentials are local to this dispatch and model. Another model may share a key. */

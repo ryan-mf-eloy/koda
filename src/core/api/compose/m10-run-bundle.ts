@@ -21,7 +21,7 @@ import type { CoveredSigning } from './covered';
 import type { M3Area } from './m3';
 import { bundleHistory } from './m10-bundle-history';
 import { bundleLibrary } from './m10-bundle-library';
-import { bundleModels, type BundleModelsDeps } from './m10-bundle-models';
+import { bundleModels, noneSignedIn, type BundleModelsDeps } from './m10-bundle-models';
 import { bundlePolicy } from './m10-bundle-policy';
 import type { Kernel } from './types';
 
@@ -72,7 +72,7 @@ const RUN = `select r.agent_id, r.root_run_id, r.conversation_id, r.trigger, r.i
   where r.id = ?`;
 const MINUTE = 60_000;
 
-export interface RunBundleDeps extends Omit<BundleModelsDeps, 'clock'> {
+export interface RunBundleDeps extends Omit<BundleModelsDeps, 'clock' | 'signedIn'> {
   m3: M3Area;
   signing: Pick<CoveredSigning, 'effective'>;
   secrets: Pick<Secrets, 'store'>;
@@ -90,7 +90,7 @@ export function runBundles(k: Kernel, deps: RunBundleDeps): RunBundles {
   const lastOrd = db.conn
     .prepare('select max(ord) from messages where conversation_id = ?')
     .pluck();
-  const models = bundleModels({ ...deps, clock: k.clock });
+  const models = bundleModels({ ...deps, clock: k.clock, signedIn: noneSignedIn });
   const policy = bundlePolicy(k, deps);
   const library = bundleLibrary({ ...deps, db });
   const history = bundleHistory(db, (messageId) => deps.files.of(messageId));
@@ -176,7 +176,7 @@ export function runBundles(k: Kernel, deps: RunBundleDeps): RunBundles {
         },
         ...(checkout ? { checkout } : {}),
         agent: agentOf(row, runId),
-        ...models(agentId, row.model_id),
+        ...models(agentId, row.model_id, hostId),
         ...{ skills, memory },
         // The accounts, the MCP servers and the variables of an agent stay here for now (C3, D1).
         tools: {

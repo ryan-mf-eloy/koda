@@ -46,6 +46,13 @@ const MoveSchema = z.object({
   errorParams: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
 });
 
+const ChangeSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  reason: z.string(),
+  resetsAt: z.iso.datetime().optional(),
+});
+
 /** These name sessions of the host, which nobody here can open. */
 const THERE = ['parentSessionId', 'parentSeq', 'predecessorSessionId', 'copiedFrom'] as const;
 
@@ -132,6 +139,15 @@ export function createMirrorPages(ctx: EngineCtx) {
     });
   }
 
+  /** The run works with another model of its bundle, as it does here after a fallback. */
+  function fell(tx: WriteTx, runId: string | null, payload: Record<string, unknown>) {
+    const change = ChangeSchema.parse(payload);
+    if (runId === null || !ctx.hosts?.fell(tx, runId, change)) return;
+    tx.conn
+      .prepare('update runs set model_id = ?, provider_connection_id = ? where id = ?')
+      .run(change.to, change.to.slice(0, change.to.indexOf(':')), runId);
+  }
+
   function deleted(tx: WriteTx, page: MirrorPage, conversationId: string, event: MirroredEvent) {
     const messageId = String(event.payload['messageId']);
     ctx.log.scrubMessage(tx, messageId);
@@ -176,6 +192,8 @@ export function createMirrorPages(ctx: EngineCtx) {
         return;
       case 'run.state_changed':
         return moved(tx, page, event, payload);
+      case 'model.fallback':
+        return fell(tx, event.runId, payload);
       case 'step.started':
       case 'tool.requested':
         tx.conn

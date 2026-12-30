@@ -911,13 +911,17 @@ those events reach the desktop through the mirror (L24b §5.16). A model the bun
 never called on the host. Differences, each a consequence of where the run is, not a limit on it:
 
 - A `cli` hop is included when the host's own CLI runtime is signed in (L24b §5.31, R59); it uses
-  the host's login, never a token from the desktop (ADR 0003). A hop the host cannot reach at
-  dispatch is left out and named in a `model.fallback_blocked` notice at the run's start.
+  the host's login, never a token from the desktop (ADR 0003). One that is not signed in there is in
+  `blockedModels` of the bundle (R4967). A hop the host cannot reach at dispatch is left out. The
+  host names both in `model.fallback_blocked` right after `run.queued`, before it asks a model.
 - A `local` connection on the desktop's loopback is reached through the run's SSH forward (L24b
   §5.15 "Providers"); while the link is down its calls fail retryably and the chain moves on.
 - Cool-downs (below) are learned on whichever side saw the limit: the host's `model.fallback` with
-  reason `usage_limit` or a known `retry-after` updates the desktop's `usage_windows` when mirrored,
-  and the next bundle skips the cooled-down primary the same way a local run would.
+  reason `usage_limit` or a known `retry-after` updates the desktop's `usage_windows` when mirrored.
+  Its `resetsAt` counts only for a model of that run's bundle, for the account whose key was lent,
+  and only between now and eight days ahead. Any other time is ignored (R4968). The next bundle
+  begins with the first model that has something to give; when none has, it keeps its order and the
+  host waits as a local run would (R4969).
 - A run that keeps running while the desktop is off (L18 §5.13, L24b §5.26) keeps the chain it was
   dispatched with; credentials expire per L24b §5.10, and a hop whose credential expired is skipped
   like a missing fallback.

@@ -48,23 +48,30 @@ export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
     });
     const { t } = p;
     const { providers, agents, conversations } = t.client;
-    const connection = await providers.addConnection({
-      ...{ kind: 'catalog', brand: 'anthropic', name: 'Cloud' },
-    });
-    const connectionId = connection.value.id;
-    const secretFormId = await t.providerForm();
-    const key = await providers.addCredential({
-      ...{ connectionId, secretFormId, kind: 'api-key', label: 'Key' },
-    });
-    expect((await providers.test({ credentialId: key.value.id })).value.ok).toBe(true);
-    await providers.syncModels({ connectionId });
-    const [model] = await providers.models({ connectionId, kind: 'chat' });
-    await providers.setModelEnabled({ modelId: model!.id, enabled: true });
-    const modelId = model!.id;
-    // The list of the fake vendor says nothing about its size.
-    t.db
-      .prepare("update models set profile_json = json_set(profile_json, '$.contextWindow', 131072)")
-      .run();
+    /** An account of a vendor, with a key and one model. */
+    const cloud = async (name: string) => {
+      const connection = await providers.addConnection({
+        ...{ kind: 'catalog', brand: 'anthropic', name },
+      });
+      const connectionId = connection.value.id;
+      const secretFormId = await t.providerForm();
+      const key = await providers.addCredential({
+        ...{ connectionId, secretFormId, kind: 'api-key', label: 'Key' },
+      });
+      const credentialId = key.value.id;
+      expect((await providers.test({ credentialId })).value.ok).toBe(true);
+      await providers.syncModels({ connectionId });
+      const [model] = await providers.models({ connectionId, kind: 'chat' });
+      await providers.setModelEnabled({ modelId: model!.id, enabled: true });
+      // The list of the fake vendor says nothing about its size.
+      t.db
+        .prepare(
+          "update models set profile_json = json_set(profile_json, '$.contextWindow', 131072)",
+        )
+        .run();
+      return { connectionId, credentialId, modelId: model!.id };
+    };
+    const { connectionId, credentialId, modelId } = await cloud('Cloud');
     const permissions = {
       ...{ mode: writes ? 'auto-edit' : 'ask', audience: 'only-me' },
       ...{ canSendMessages: false, canSpendMoney: false, canDeleteFiles: false, canPublish: false },
@@ -114,7 +121,20 @@ export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
     let rules = 0;
     if (!offline) await connected();
     return {
-      ...{ p, t, connectionId, modelId, agentId: agent.id, until, connected, talk, run, mirror },
+      ...{
+        p,
+        t,
+        cloud,
+        connectionId,
+        credentialId,
+        modelId,
+        agentId: agent.id,
+        until,
+        connected,
+        talk,
+        run,
+        mirror,
+      },
       /** The link is gone, and stays that way until `back`. */
       async away() {
         p.server.link.cut({ refuse: true });
@@ -214,13 +234,13 @@ export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
             JSON.stringify({ base: { input, output }, currency: 'USD' }),
           );
       },
-      load: (turns: object[]) =>
+      load: (turns: object[], id = connectionId) =>
         createInProcessClient(p.host.core).test.fakeModel.load({
-          connectionId,
+          connectionId: id,
           script: { turns },
         }),
-      calls: async () =>
-        (await createInProcessClient(p.host.core).test.fakeModel.calls({ connectionId })).calls,
+      calls: async (id = connectionId) =>
+        (await createInProcessClient(p.host.core).test.fakeModel.calls({ connectionId: id })).calls,
       /** What the desktop and the host have of a session, side by side. */
       logs(conversationId: string) {
         const { id, mirror_of } = mirror(conversationId);

@@ -34,13 +34,16 @@ export function createStart(deps: HostRunsDeps) {
   }
 
   /** The models that this host can use, in the order of the desktop. */
-  async function chainOf({ models }: RunBundleV1) {
+  async function chainOf({ models, blockedModels = [] }: RunBundleV1) {
     const asked = models.filter(({ role }) => CHAIN.has(role));
     const reached = await snapshot.reach(asked);
     const chain = asked.filter(({ modelId }) => reached.has(modelId));
     if (!chain.length) throw new KodaError('host.provider_unreachable');
     const lost = asked.filter(({ modelId }) => !reached.has(modelId));
-    return { chain, unreachable: [...new Set(lost.map(({ modelId }) => modelId))] };
+    return {
+      chain,
+      unreachable: [...new Set([...blockedModels, ...lost.map(({ modelId }) => modelId)])],
+    };
   }
 
   function refuse(bundle: RunBundleV1, bytes: number): void {
