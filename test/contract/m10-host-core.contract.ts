@@ -1,12 +1,13 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { join } from 'node:path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import WebSocket from 'ws';
 import { hostServesContract } from '@koda/contracts/link';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
+import { MIGRATIONS } from '../../src/core/db';
 import { EXIT_CODES, realClock } from '../../src/core/kernel';
 import { tempDir } from '../../src/core/kernel/testing';
 import {
@@ -23,7 +24,6 @@ import { REAL_CORE_LEG } from './transport';
 /** The program that an SSH host starts, as its own process (L24b §5.13). */
 
 const NAMESPACE = '01J00000000000000000000H0T';
-const migrations = join(import.meta.dirname, '../../src/core/db/migrations');
 
 function fixture() {
   const dir = tempDir('koda-host-core-');
@@ -62,15 +62,11 @@ function fixture() {
     onTestFinished(() => ws.terminate());
     const wire = wireOf(ws, realClock);
     await new Promise((resolve, reject) => ws.once('open', resolve).once('error', reject));
-    const newest = readdirSync(migrations)
-      .filter((name) => name.endsWith('.sql'))
-      .sort()
-      .at(-1);
     await challengeHost(wire, {
       ...{ clock: realClock, key, namespace: NAMESPACE, random: (size) => randomBytes(size) },
       meta: {
         contractMajor: compatibilityOf(CONTRACT_VERSION),
-        schemaVersion: (newest ?? '').replace(/\.sql$/, ''),
+        schemaVersion: MIGRATIONS.at(-1)?.id ?? '',
       },
     });
     const channel = openChannel(wire, realClock);
