@@ -9,3 +9,4 @@ export type * from './sidebar';
 export type * from './computer';
 export type * from './hosts';
 export type * from './remote';
+export type * from './release';

@@ -68,7 +68,7 @@ describe('contract', () => {
       conversations: 13,
       settings: 8,
       profile: 4,
-      app: 5,
+      app: 9,
       search: 4,
       inbox: 7,
       storage: 15,
@@ -125,11 +125,15 @@ describe('contract', () => {
       // M10 (L24, L24b)
       remote: 22,
       hosts: 29,
+      // M11 (L27, L29), with four of `app`
+      updates: 7,
+      diagnostics: 3,
     });
-    expect(paths).toHaveLength(627);
+    expect(paths).toHaveLength(641);
     // The three test hooks are not in the production contract.
-    expect(paths.filter((path) => !path.startsWith('test.'))).toHaveLength(624);
+    expect(paths.filter((path) => !path.startsWith('test.'))).toHaveLength(638);
     expect(Object.values(all).filter((entry) => entry.since === '0.9')).toHaveLength(12);
+    expect(Object.values(all).filter((entry) => entry.since === '0.12')).toHaveLength(14);
     expect(Object.values(all).filter((entry) => entry.since === '0.11')).toHaveLength(54);
     expect(Object.values(all).filter((entry) => entry.since === '0.10')).toHaveLength(17);
     expect(Object.values(all).filter((entry) => entry.since === '0.8')).toHaveLength(95);

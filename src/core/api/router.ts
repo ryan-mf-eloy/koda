@@ -5,6 +5,7 @@ import type {
   AutomationServices,
   ComputerServices,
   HostServices,
+  ReleaseServices,
   RemoteService,
   ReportServices,
   TeamServices,
@@ -13,6 +14,7 @@ import type {
 import { automationsRoutes } from './routes/automations';
 import { computerRoutes } from './routes/computer';
 import { hostsRoutes } from './routes/hosts';
+import { releaseRoutes } from './routes/release';
 import { remoteRoutes } from './routes/remote';
 import { reportsRoutes } from './routes/reports';
 import { teamRoutes } from './routes/team';
@@ -107,6 +109,8 @@ export interface ModuleFacades {
   /** M10 (L24, L24b): the same rule. */
   remote?: RemoteService | undefined;
   hosts?: HostServices | undefined;
+  /** M11 (L27, L29): the same rule. */
+  release?: ReleaseServices | undefined;
 }
 
 /** What the router needs from the composed Core: one facade per routes file. */
@@ -144,6 +148,7 @@ export function createRouter(deps: RouterDeps) {
   const live = liveRoutes(os, deps.live);
   const recovery = v1Routes(os, deps.recovery);
   const account = contextAccounts(os, deps.contextServices);
+  const release = releaseRoutes(os, deps.release);
   const handlers = {
     ...system,
     system: { ...system.system, v1: { ...system.system.v1, ...recovery } },
@@ -153,7 +158,9 @@ export function createRouter(deps: RouterDeps) {
     conversations: { ...conversations.conversations, ...sessions.conversations },
     settings: settings.settings,
     profile: { ...settings.profile, ...account.profile },
-    app: { ...settings.app, ...storage.app, ...account.app },
+    app: { ...settings.app, ...storage.app, ...account.app, ...release.app },
+    updates: release.updates,
+    diagnostics: release.diagnostics,
     ...search,
     ...team,
     search: { ...search.search, ...team.search },

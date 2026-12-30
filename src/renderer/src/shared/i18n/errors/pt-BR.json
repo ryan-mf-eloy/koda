@@ -759,5 +759,18 @@
     "target_elevated": "Esta janela é de um app com direitos de administrador, então o Koda não pode controlá-la.",
     "unattended_denied": "O Koda não controla a tela quando não há ninguém presente.",
     "unsupported": "O uso do computador não está disponível neste sistema."
+  },
+  "app": {
+    "export_failed": "O Koda não conseguiu gravar os diagnósticos nessa pasta. Escolha outra e tente de novo.",
+    "runs_active": "Ainda há agentes trabalhando. Espere por eles ou pare-os primeiro."
+  },
+  "update": {
+    "network": "O Koda não conseguiu procurar atualizações. Verifique sua conexão e tente de novo.",
+    "no_recovery": "Não há uma cópia dos seus dados de antes da última atualização.",
+    "not_available": "Não há versão nova no momento.",
+    "not_ready": "A versão nova ainda não foi baixada.",
+    "off": "Esta é uma versão de desenvolvimento. Ela não procura atualizações.",
+    "verify_failed": "A atualização não passou na verificação, então o Koda não a usou.",
+    "wrong_mode": "Esta cópia do Koda não instala atualizações sozinha. Baixe a versão nova na página de download."
   }
 }

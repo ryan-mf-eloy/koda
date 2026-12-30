@@ -979,7 +979,8 @@ profile path at boot without trusting a path from a marker (R1312).
 - **Pre-update backup** (L29 §5.5). When the binary's version differs from the `app_version` of
   the newest `schema_migrations` row and migrations are pending, the pre-migrate backup of §5.4 is
   written instead as `backups/pre-update-<fromVersion>-<ts>.db` and kept until the next
-  successful update (one at a time). L29's guided recovery restores it; that restore keeps the
+  successful update (one at a time). L29's guided recovery restores it at the start of a Core
+  (`restore-request.json` with `op: 'go-back'`, R5289); that restore keeps the
   replaced database as `backups/rolled-back-<version>-<ts>.db` (instead of `pre-restore-`),
   never deleted automatically.
 - Restore runs the replacement of §4.4 with the chosen backup as the source: the current database

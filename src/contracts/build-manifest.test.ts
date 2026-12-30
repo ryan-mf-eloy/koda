@@ -11,7 +11,7 @@ const manifest = {
   arch: 'x64',
   signingTrack: 'unsigned',
   updateMode: 'notify',
-  contractVersion: '0.11.0',
+  contractVersion: '0.12.0',
   schemaVersion: '20261231000500_link_runs',
   coreBundles: {},
   hostHelpers: { 'linux-x64': { kodaHook: { size: 1, sha256 } } },

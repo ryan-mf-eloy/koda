@@ -759,5 +759,18 @@
     "target_elevated": "This window belongs to an app with administrator rights, so Koda cannot control it.",
     "unattended_denied": "Koda does not control the screen when nobody is present.",
     "unsupported": "Computer use is not available on this system."
+  },
+  "app": {
+    "export_failed": "Koda could not write the diagnostics to that folder. Choose another one and try again.",
+    "runs_active": "Agents are still working. Wait for them, or stop them first."
+  },
+  "update": {
+    "network": "Koda could not check for updates. Look at your connection and try again.",
+    "no_recovery": "There is no copy of your data from before the last update.",
+    "not_available": "There is no new version at the moment.",
+    "not_ready": "The new version has not been downloaded yet.",
+    "off": "This is a development build. It does not look for updates.",
+    "verify_failed": "The update failed verification, so Koda did not use it.",
+    "wrong_mode": "This copy of Koda cannot install updates by itself. Get the new version from the download page."
   }
 }

@@ -6,6 +6,7 @@ import { createVaultAnchorHandlers, type AnchorKeychain } from './bridge/vault-a
 import { NO_COMPUTER, type ComputerHandlers } from './computer/handlers';
 import type { MainClock } from './crash-history';
 import type { DeskHandlers } from './desk-handlers';
+import type { ReleaseHandlers } from './release-handlers';
 import type { MainStrings } from './strings';
 
 /** What main's side of the bridge needs from Electron (`electron-host.ts` in production). */
@@ -61,6 +62,8 @@ export function createBridgeHandlers(deps: {
   desk?: DeskHandlers | undefined;
   /** Desktop use and the global shortcuts (`computer/`). */
   computer?: ComputerHandlers | undefined;
+  /** The updater and the crash reports (L29). */
+  release?: ReleaseHandlers | undefined;
   /** macOS only, with the `koda-keychain` addon loaded (L03 §5.14). */
   anchorKeychain?: AnchorKeychain;
 }): (method: CoreToMainMethod, params: unknown) => Promise<unknown> {
@@ -161,6 +164,7 @@ export function createBridgeHandlers(deps: {
     'tray.setState': () => notYet('tray.setState'),
     ...(deps.desk ?? NO_DESK),
     ...(deps.computer ?? NO_COMPUTER),
+    ...(deps.release ?? NO_RELEASE),
   };
 
   return (method, params) => {
@@ -178,6 +182,16 @@ const NO_DESK: DeskHandlers = {
   'power.scheduleWake': () => notYet('power.scheduleWake'),
   'power.cancelWake': () => notYet('power.cancelWake'),
   'power.cancelAllWakes': () => Promise.resolve({ ok: true, removed: 0 }),
+};
+
+const NO_RELEASE: ReleaseHandlers = {
+  'update.check': () => notYet('update.check'),
+  'update.download': () => notYet('update.download'),
+  'update.install': () => notYet('update.install'),
+  'update.openDownloadPage': () => notYet('update.openDownloadPage'),
+  'update.recovery': () => notYet('update.recovery'),
+  'update.goBack': () => notYet('update.goBack'),
+  'crash.uploadStatus': () => notYet('crash.uploadStatus'),
 };
 
 // Electron includes local paths in both rejected promises and openPath's error string.

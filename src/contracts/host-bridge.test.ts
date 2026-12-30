@@ -5,7 +5,6 @@ import {
   CORE_TO_MAIN_CALLS,
   CoreToMainMessageSchema,
   CoreToMainSchema,
-  DEFERRED_BRIDGE_MESSAGES,
   MAIN_TO_CORE_CALLS,
   MainToCoreMessageSchema,
   bridgeTimeoutMs,
@@ -51,7 +50,7 @@ describe('HostBridge protocol (L01 §3.6)', () => {
     expect(CoreToMainMessageSchema.safeParse(fatal).success).toBe(true);
   });
 
-  it('accepts the bridge-internal system client only without a window', () => {
+  it('L01 §3.6: the system client has no window, and a client of the desktop can do without one', () => {
     const base = { type: 'attachClient', clientId: 'main-internal' };
     expect(
       MainToCoreMessageSchema.safeParse({ ...base, windowId: null, principal: 'system' }).success,
@@ -62,7 +61,7 @@ describe('HostBridge protocol (L01 §3.6)', () => {
     expect(
       MainToCoreMessageSchema.safeParse({ ...base, windowId: null, principal: 'local-desktop' })
         .success,
-    ).toBe(false);
+    ).toBe(true);
     expect(
       MainToCoreMessageSchema.safeParse({ ...base, windowId: 1, principal: 'device:dev_x' })
         .success,
@@ -241,15 +240,34 @@ describe('HostBridge protocol (L01 §3.6)', () => {
     expect(hears({ type: 'notify.clicked' })).toBe(false);
   });
 
-  it('lists each L01 §3.6 message once, either in M1 or deferred', () => {
-    const m1 = [...Object.keys(MAIN_TO_CORE_CALLS), ...Object.keys(CORE_TO_MAIN_CALLS)];
-    for (const name of m1) expect(Object.keys(DEFERRED_BRIDGE_MESSAGES)).not.toContain(name);
-    for (const name of Object.keys(DEFERRED_BRIDGE_MESSAGES)) {
-      expect(
-        CoreToMainMessageSchema.safeParse({ type: 'call', id: 1, method: name, params: {} })
-          .success,
-        name,
-      ).toBe(false);
-    }
+  it('knows every call of the tables as a message', () => {
+    const isKnown = (schema: typeof CoreToMainMessageSchema | typeof MainToCoreMessageSchema) => {
+      return (method: string) => {
+        const { error } = schema.safeParse({ type: 'call', id: 1, method, params: {} });
+        return !error?.issues.some(({ path }) => path.join('.') === 'method');
+      };
+    };
+    expect(isKnown(CoreToMainMessageSchema)('update.other')).toBe(false);
+    for (const method of Object.keys(CORE_TO_MAIN_CALLS))
+      expect(isKnown(CoreToMainMessageSchema)(method), method).toBe(true);
+    for (const method of Object.keys(MAIN_TO_CORE_CALLS))
+      expect(isKnown(MainToCoreMessageSchema)(method), method).toBe(true);
+  });
+
+  it('carries the updater of M11', () => {
+    const call = (method: string, params: object) =>
+      CoreToMainMessageSchema.safeParse({ type: 'call', id: 1, method, params }).success;
+    expect(call('update.check', { installAnyway: false })).toBe(true);
+    expect(call('update.check', {})).toBe(false);
+    expect(call('update.install', { force: true })).toBe(true);
+    expect(call('update.goBack', { version: '1.4.0' })).toBe(true);
+    expect(call('update.goBack', { version: '../1.4.0' })).toBe(false);
+    expect(bridgeTimeoutMs('core-to-main', 'update.goBack')).toBeNull();
+
+    const hears = (update: object) =>
+      MainToCoreMessageSchema.safeParse({ type: 'update.state', update }).success;
+    expect(hears({ state: 'off', reason: 'dev-build' })).toBe(true);
+    expect(hears({ state: 'ready', mode: 'install', version: '1.5.0' })).toBe(true);
+    expect(hears({ state: 'ready', mode: 'notify', version: '1.5.0' })).toBe(false);
   });
 });

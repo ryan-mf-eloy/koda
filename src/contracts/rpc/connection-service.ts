@@ -23,7 +23,10 @@ type Namespace =
   | 'search'
   | 'reports'
   | 'usage'
-  | 'status';
+  | 'status'
+  | 'updates'
+  | 'diagnostics'
+  | 'app';
 type Methods<I, O> = {
   [K in keyof I & keyof O]: (input: I[K], caller: ConnectionCaller) => O[K] | Promise<O[K]>;
 };
@@ -104,4 +107,15 @@ export interface ComputerServices {
       Methods<KodaInputs['browser']['profiles'], KodaOutputs['browser']['profiles']>
     >;
   };
+}
+/** L27 §3 and L29 §3. */
+export interface ReleaseServices {
+  updates?: Partial<Service<'updates'>>;
+  diagnostics?: Partial<Service<'diagnostics'>>;
+  app?: Partial<
+    Pick<
+      Service<'app'>,
+      'exportDiagnostics' | 'crashUploadStatus' | 'previewCrashEnvelope' | 'prepareRemoval'
+    >
+  >;
 }

@@ -9,6 +9,7 @@ import { AbsolutePathSchema } from './entities/vault';
 import { READ_BYTES } from './entities/uploads';
 import { BlobIdSchema } from './entities/storage';
 import { PresenceSchema } from './entities/inbox';
+import { CrashSenderSchema, UpdateRecoverySchema, UpdateStateSchema } from './entities/release';
 import { InAppRouteSchema } from './entities/search';
 import { KodaErrorSchema } from './schemas/error';
 
@@ -25,12 +26,13 @@ import { KodaErrorSchema } from './schemas/error';
  *   in headless mode every Core → main call fails with `core.no_host`.
  *
  * The caller validates a reply's `result` with `parseBridgeResult(direction, method, result)`.
- * `DEFERRED_BRIDGE_MESSAGES` lists the messages of L01 §3.6 that have no schema yet, with the
- * milestone that adds each, so a later milestone extends the unions without changing these.
+ * Every message of L01 §3.6 has a schema here.
  */
 
 /** L01 §3.6 default call timeout. */
 export const BRIDGE_TIMEOUT_MS = 10_000;
+/** A feed and its signature come from the internet. Shorter than the deadline of `updates.check`. */
+export const UPDATE_CHECK_TIMEOUT_MS = 45_000;
 /** Main pings every 5 s; 3 consecutive missed pongs (15 s) kill the Core (L01 §4.1). */
 export const PING_INTERVAL_MS = 5_000;
 export const MISSED_PONGS_LIMIT = 3;
@@ -521,6 +523,40 @@ export const CORE_TO_MAIN_CALLS = {
   },
   /** M9 (L23 §5.3, §5.4, §5.7). */
   ...COMPUTER_TO_MAIN_CALLS,
+  /** M11 (L29 §3): main owns the updater. An answer can be an error of `update.*`. */
+  'update.check': {
+    params: z.strictObject({ installAnyway: z.boolean() }),
+    result: UpdateStateSchema,
+    timeoutMs: UPDATE_CHECK_TIMEOUT_MS,
+  },
+  'update.download': {
+    params: NoParams,
+    result: UpdateStateSchema,
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  'update.install': {
+    params: z.strictObject({ force: z.boolean() }),
+    result: Ok,
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  'update.openDownloadPage': { params: NoParams, result: Ok, timeoutMs: BRIDGE_TIMEOUT_MS },
+  'update.recovery': {
+    params: NoParams,
+    result: z.strictObject({ recovery: UpdateRecoverySchema.nullable() }),
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  /** Asks the person, so it has no deadline. Main stops the Core after its answer. */
+  'update.goBack': {
+    params: z.strictObject({ version: UpdateRecoverySchema.shape.previousVersion }),
+    result: Ok,
+    timeoutMs: null,
+  },
+  /** M11 (L29 §5.9.2): the reports in `crash/outbox/` and the last answer of their server. */
+  'crash.uploadStatus': {
+    params: NoParams,
+    result: CrashSenderSchema,
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
 } as const satisfies Record<string, CallSpec>;
 
 export type MainToCoreMethod = keyof typeof MAIN_TO_CORE_CALLS;
@@ -602,6 +638,13 @@ const CoreToMainCallSchema = z.discriminatedUnion('method', [
   callSchema('computer.wasInjected', C['computer.wasInjected'].params),
   callSchema('computer.permissions', C['computer.permissions'].params),
   callSchema('computer.requestPermission', C['computer.requestPermission'].params),
+  callSchema('update.check', C['update.check'].params),
+  callSchema('update.download', C['update.download'].params),
+  callSchema('update.install', C['update.install'].params),
+  callSchema('update.openDownloadPage', C['update.openDownloadPage'].params),
+  callSchema('update.recovery', C['update.recovery'].params),
+  callSchema('update.goBack', C['update.goBack'].params),
+  callSchema('crash.uploadStatus', C['crash.uploadStatus'].params),
 ]);
 
 /** The answer to a call of the other direction; `result` is checked with `parseBridgeResult`. */
@@ -617,7 +660,8 @@ export const MainToCoreMessageSchema = z.discriminatedUnion('type', [
   /**
    * A client port is transferred with this message (L01 §3.1). `local-desktop` for a window;
    * `system` for main's bridge-internal client, which may call only `feed.changes` and
-   * `settings.all` (L01 §3.6, §5.9) and has no window (`windowId: null`).
+   * `settings.all` (L01 §3.6, §5.9) and has no window (`windowId: null`). A `local-desktop`
+   * without a window is `--prepare-removal`: nobody is there to answer a dialog (L29 §5.11).
    */
   z
     .object({
@@ -626,8 +670,8 @@ export const MainToCoreMessageSchema = z.discriminatedUnion('type', [
       windowId: z.number().int().nullable(),
       principal: z.enum(['local-desktop', 'system']),
     })
-    .refine((m) => (m.principal === 'system') === (m.windowId === null), {
-      message: 'windowId is null exactly for the system client',
+    .refine((m) => m.principal !== 'system' || m.windowId === null, {
+      message: 'the system client has no window',
     }),
   z.object({ type: z.literal('detachClient'), clientId: ClientId }),
   z.strictObject({ type: z.literal('ptyHost.port'), ptyEpoch: z.int().positive() }),
@@ -655,6 +699,8 @@ export const MainToCoreMessageSchema = z.discriminatedUnion('type', [
   PresenceSchema.extend({ type: z.literal('presence') }),
   /** M7 (L25): the user clicked the notification `notify.show` drew. */
   z.object({ type: z.literal('notify.clicked'), id: NotificationId }),
+  /** M11 (L29 §4.1): after each change of the updater, and once when the Core is ready. */
+  z.object({ type: z.literal('update.state'), update: UpdateStateSchema }),
   MainToCoreCallSchema,
   BridgeReplySchema,
 ]);
@@ -738,17 +784,3 @@ export function parseBridgeResult(
   if (!spec) return z.never().safeParse(result);
   return spec.result.safeParse(result);
 }
-
-/**
- * The rest of L01 §3.6, not in the M1 schemas: message → milestone that adds it. A message not in
- * the unions above or in this list does not exist (R25).
- */
-export const DEFERRED_BRIDGE_MESSAGES = {
-  // main → Core
-  'update.state': 'M11',
-  // Core → main
-  'update.check': 'M11',
-  'update.download': 'M11',
-  'update.install': 'M11',
-  'update.openDownloadPage': 'M11',
-} as const;

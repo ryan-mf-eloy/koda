@@ -4,6 +4,7 @@ import { codeMeta } from '@koda/contracts/code-meta';
 import { connectionMeta } from '@koda/contracts/connection-meta';
 import { computerMeta } from '@koda/contracts/computer-meta';
 import { hostMeta } from '@koda/contracts/host-meta';
+import { releaseMeta } from '@koda/contracts/release-meta';
 import { remoteMeta } from '@koda/contracts/remote-meta';
 import { contextDataMeta } from '@koda/contracts/context-data-meta';
 import { KodaError } from '@koda/contracts/errors';
@@ -130,6 +131,7 @@ export const PROCEDURES: RuntimeTable = {
   ...reportMeta,
   ...computerMeta,
   ...remoteMeta,
+  ...releaseMeta,
   ...hostMeta,
   'system.ping': q,
   'system.info': q,

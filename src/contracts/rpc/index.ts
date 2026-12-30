@@ -41,6 +41,7 @@ import { channelsContract, workersContract } from './channels';
 import { bridgeContract } from './chat-bridge';
 import { eventSubscriptionsContract } from './event-subscriptions';
 import { notificationsContract } from './notifications';
+import { diagnosticsContract, releaseAppContract, updatesContract } from './release';
 import { reportsContract, usageReportsContract } from './reports';
 import { routinesContract } from './routines';
 import { taskSourcesContract } from './task-sources';
@@ -48,11 +49,11 @@ import { tasksContract } from './tasks';
 import { workflowContract } from './workflow';
 
 /**
- * The Koda RPC contract (L00 §4.3, L01 §3.3): every M1 through M10 procedure at its final path. Contract-first:
+ * The Koda RPC contract (L00 §4.3, L01 §3.3): every M1 through M11 procedure at its final path. Contract-first:
  * the Core implements it (`core/api/router.ts`), clients get their types from it. Renderer code
  * imports **types only** from this folder, so Zod never reaches the renderer bundle.
  *
- * Namespaces two modules share are merged here: `app` (L26 + L02's `app.storageStats`),
+ * Namespaces that modules share are merged here: `app` (L26 + L02's `app.storageStats` + L29),
  * `onboarding` (L26 status/complete + L10 starter team), `agents` (L10 + `agents.live`) and
  * `conversations` (M1 + the M3 `fork`, `switchModel`, `export`). `rpc/meta.ts` holds the metadata of
  * exactly these paths (`rpc/contract.test.ts`).
@@ -76,7 +77,7 @@ export const applicationContract = {
   conversations: { ...conversationsContract.conversations, ...conversationsM3Contract },
   settings: settingsContract.settings,
   profile: { ...settingsContract.profile, setAvatar },
-  app: { ...settingsContract.app, ...storageContract.app, pickGrants },
+  app: { ...settingsContract.app, ...storageContract.app, ...releaseAppContract, pickGrants },
   ...searchContract,
   search: { ...searchContract.search, ...conversationSearch },
   storage: storageContract.storage,
@@ -121,6 +122,9 @@ export const applicationContract = {
   channels: channelsContract,
   workers: workersContract,
   notifications: notificationsContract,
+  // M11 (L27, L29)
+  updates: updatesContract,
+  diagnostics: diagnosticsContract,
 };
 
 export function contractWithTestHooks() {

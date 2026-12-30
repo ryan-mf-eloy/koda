@@ -44,17 +44,19 @@ that is there and still on the list. The smoke run compares again. A signed buil
 
 ## 3. Contract
 
-| Name                       | Shape   | Input → Output                                                                                                                                                                                | Principal      | Errors                                                        |
-| -------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ------------------------------------------------------------- |
-| `updates.status`           | stream  | `{}` → `UpdateState` (below) on each change                                                                                                                                                   | remote-allowed | —                                                             |
-| `updates.check`            | command | `{}` → `UpdateState`                                                                                                                                                                          | local-only     | `update.off`, `update.network`, `update.verify_failed`        |
-| `updates.download`         | command | `{}` → `UpdateState` (install mode, when `updates.auto` is off)                                                                                                                               | local-only     | `update.network`, `update.verify_failed`, `update.wrong_mode` |
-| `updates.install`          | command | `{ force?: boolean }` → `{ ok }` — quits and installs; runs the L01 active-runs gate unless `force` after the user confirmed in the gate                                                      | local-only     | `update.not_ready`, `app.runs_active`, `update.wrong_mode`    |
-| `updates.openDownloadPage` | command | `{}` → `{ ok }` — main opens the release page of the offered version in the default browser (notify mode)                                                                                     | local-only     | `update.not_available`                                        |
-| `app.exportDiagnostics`    | command | `{ destination, includeCrashDumps: boolean = false }` → `{ path, files: string[] }` (§5.9)                                                                                                    | local-only     | `app.export_failed`                                           |
-| `app.crashUploadStatus`    | query   | `{}` → `{ enabled, endpointHost?, queued, lastSentAt?, lastError?: { status } }` (§5.9.2)                                                                                                     | local-only     | —                                                             |
-| `app.previewCrashEnvelope` | query   | `{}` → an example envelope built from a synthetic error by the same builder (§5.9.2)                                                                                                          | local-only     | —                                                             |
-| `app.prepareRemoval`       | command | `{ wipeData: boolean, forgetHosts: boolean }` → `{ steps: { key, ok }[] }` — cancels wake timers, removes the login item, optionally forgets hosts (L24b §5.23) and runs the L02 wipe (§5.11) | local-only     | `app.runs_active`                                             |
+| Name                       | Shape   | Input → Output                                                                                                                                                                                                                                                                                                                                                            | Principal                    | Errors                                                                                |
+| -------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------- |
+| `updates.status`           | stream  | `{ streamId? }` → `UpdateState` (below) now and on each change                                                                                                                                                                                                                                                                                                            | remote-allowed, scope `read` | —                                                                                     |
+| `updates.check`            | command | `{ installAnyway?: boolean }` → `UpdateState`. `installAnyway` clears the rolled-back marker of §4.1 first                                                                                                                                                                                                                                                                | local-only                   | `update.off`, `update.network`, `update.verify_failed`                                |
+| `updates.download`         | command | `{}` → `UpdateState`, when the download began (install mode, when `updates.auto` is off)                                                                                                                                                                                                                                                                                  | local-only                   | `update.network`, `update.verify_failed`, `update.wrong_mode`, `update.not_available` |
+| `updates.install`          | command | `{ force?: boolean }` → `{ ok }` — quits and installs; runs the L01 active-runs gate unless `force` after the user confirmed in the gate                                                                                                                                                                                                                                  | local-only                   | `update.not_ready`, `app.runs_active`, `update.wrong_mode`                            |
+| `updates.openDownloadPage` | command | `{}` → `{ ok }` — main opens the release page of the offered version in the default browser (notify mode)                                                                                                                                                                                                                                                                 | local-only                   | `update.not_available`                                                                |
+| `updates.recovery`         | query   | `{}` → `{ recovery: UpdateRecovery \| null }`: what "Go back" of §5.5 would do. `null` when there is no copy from before the update                                                                                                                                                                                                                                       | local-only                   | —                                                                                     |
+| `updates.goBack`           | command | `{ version }` → `{ ok }` — `version` is the `previousVersion` that the screen showed. Asks in a dialog of the system, then does §5.5 and quits (R5289)                                                                                                                                                                                                                    | local-only                   | `update.no_recovery`                                                                  |
+| `app.exportDiagnostics`    | command | `{ destination: PathGrant \| { pick: true }, includeCrashDumps: boolean = false }` → `{ path, files: string[] }` (§5.9)                                                                                                                                                                                                                                                   | local-only                   | `app.export_failed`                                                                   |
+| `app.crashUploadStatus`    | query   | `{}` → `{ enabled, endpointHost?, queued, lastSentAt?, lastError?: { status } }` (§5.9.2). `status: null` means that nobody answered                                                                                                                                                                                                                                      | local-only                   | —                                                                                     |
+| `app.previewCrashEnvelope` | query   | `{}` → `{ envelope }`: the text of an example built from a synthetic error by the same builder (§5.9.2)                                                                                                                                                                                                                                                                   | local-only                   | —                                                                                     |
+| `app.prepareRemoval`       | command | `{ wipeData: boolean, forgetHosts: boolean }` → `{ steps: { key, ok }[] }` with the keys `wake-timers`, `login-item`, `hosts`, `secrets`, `data` in this order — cancels wake timers, removes the login item, optionally forgets hosts (L24b §5.23) and runs the L02 wipe (§5.11). A window is asked first, and the client without a window of `--prepare-removal` is not | local-only                   | `app.runs_active`                                                                     |
 
 ```ts
 type UpdateState =
@@ -72,13 +74,37 @@ type UpdateState =
   | { state: 'error'; mode: UpdateMode; error: KodaError }
   | { state: 'off'; reason: 'dev-build' };
 type UpdateMode = 'install' | 'notify';
+
+type UpdateRecovery = {
+  version: string; // the one that would be left
+  previousVersion: string;
+  updatedAt: ISODate; // everything written later is lost
+  backupBytes: number;
+};
 ```
 
-Events: `update.available`, `update.downloaded`, `update.failed`, `app.started { version,
-previousVersion? }` (first launch after an update triggers the "What's new" toast, L25).
+Every state but `off` can also have `stale: true` (the feed is genuine and more than 45 days old, §5.5)
+and `rolledBack: <version>` (§4.1: somebody went back from it and the feed still has it).
+
+| Error                  | Retryable | When                                                                                 |
+| ---------------------- | --------- | ------------------------------------------------------------------------------------ |
+| `update.off`           | no        | a build of the source code                                                           |
+| `update.network`       | yes       | the feed or the file did not answer, 404 aside (§4.1)                                |
+| `update.verify_failed` | no        | a wrong signature, hash, version or channel, or a feed older than an accepted one    |
+| `update.wrong_mode`    | no        | a notify-mode build was asked to download or to install                              |
+| `update.not_available` | no        | there is no offer                                                                    |
+| `update.not_ready`     | no        | the offer is not downloaded                                                          |
+| `update.no_recovery`   | no        | there is no copy from before the update, or it is not of the version in the question |
+| `app.runs_active`      | no        | runs would be stopped (`count`)                                                      |
+| `app.export_failed`    | yes       | the folder could not be written; nothing half-made stays                             |
+
+Events, none of them stored: `update.available { version, mode }`, `update.downloaded { version }`,
+`update.failed { code }`, `app.started { version, previousVersion? }` (first launch after an update
+triggers the "What's new" toast, L25).
 
 These procedures are served by main through the Core's main bridge (L01 `update.*`): main owns
-`electron-updater` and the notify-mode checker; the Core relays state to clients.
+`electron-updater` and the notify-mode checker; the Core relays state to clients. The sender of the
+crash reports is in main too, so `app.crashUploadStatus` asks it (`crash.uploadStatus`, R5290).
 `app.exportDiagnostics` is a Core procedure that reads the paths main reports.
 
 ## 4. State machines
@@ -402,6 +428,13 @@ for every public release on both tracks.
      the per-OS reinstall steps; in install mode the user installs it by hand, because
      `allowDowngrade` stays false for automatic updates.
   4. The older version starts on the restored database (schema ≤ its own).
+
+  The swap happens at the start of a Core, before any database is open, because the Core of the bad
+  version may never come further (R5289). Main leaves `restore-request.json` with
+  `{ op: 'go-back', backup, leaving }` in the data folder and starts the Core once. The Core keeps the
+  database, puts the backup in its place and, since its own migrations would change that backup again,
+  ends with exit code 76 instead of opening it. Main then opens the page, shows the steps and quits. A
+  Core whose newest migration is the one of the backup has nothing to change and goes on.
 
 ### 5.6 `koda-core` bundles for remote hosts
 

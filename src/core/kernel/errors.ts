@@ -51,6 +51,11 @@ export const EXIT_CODES = {
    * (`system.leaveSafeMode`, L01 §4.1 `safe-running` → `starting`). Main resets the crash history.
    */
   restartNormally: 75,
+  /**
+   * Not a failure: "Go back" put the database of an older version in place, and this version would
+   * change it again (L29 §5.5). Main opens the download page of that version and quits.
+   */
+  wentBack: 76,
 } as const;
 
 export function exitCodeFor(error: KodaError): number {

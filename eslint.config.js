@@ -344,6 +344,7 @@ const CONTRACT_VALUE_IMPORTS = [
   'report-meta',
   'computer-meta',
   'remote-meta',
+  'release-meta',
   'host-meta',
   'errors',
   'topics',

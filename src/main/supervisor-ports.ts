@@ -17,7 +17,7 @@ export type SupervisorState =
   | 'blocked';
 
 /** Mirrors the Core's `EXIT_CODES` (main cannot import the Core). */
-export const CORE_EXIT = { usage: 2, restartNormally: 75 } as const;
+export const CORE_EXIT = { usage: 2, restartNormally: 75, wentBack: 76 } as const;
 /** A Core that is not yet `ready` gets this long to honour `prepareShutdown` (L01 §4.1). */
 export const UNREADY_STOP_MS = 3_000;
 /** `fatal` codes that cannot succeed on a retry (L01 §4.1). */

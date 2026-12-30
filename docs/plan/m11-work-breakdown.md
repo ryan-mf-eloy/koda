@@ -1,10 +1,10 @@
 # M11: release
 
-Planning baseline `d7769afb`, written before M7 to M10 are complete. Check every row again at the start of M11. See the
-[handoff](handoff.md) for inherited work. [L27](../spec/logic/L27-performance.md),
+Written at `d7769afb` and checked again at the freeze, when P1 and the first half of H1 were done. See the [handoff](handoff.md) for
+inherited work. [L27](../spec/logic/L27-performance.md),
 [L28](../spec/logic/L28-testing-quality.md) and [L29](../spec/logic/L29-packaging-release.md) own the detailed behavior.
-Decisions R4560 to R4574 below enter the [reconciliation log](../spec/logic/RECONCILIATION.md) with the contract freeze. All
-exit checks are open.
+The decisions below are in the [reconciliation log](../spec/logic/RECONCILIATION.md) too, with those that the packages add. All exit
+checks are open.
 
 ## 1. Baseline and risk
 
@@ -46,15 +46,19 @@ exit checks are open.
 
 ## 3. Freeze
 
-- Contract minor version with `updates.*` (five), `app.exportDiagnostics`, `app.crashUploadStatus`,
-  `app.previewCrashEnvelope`, `app.prepareRemoval` and `diagnostics.*` (three). Error codes `update.*` and `app.*`. Events
-  `update.available`, `update.downloaded`, `update.failed` and `app.started`. Compare with what `system` and `app` already declare
-  and freeze only the missing part.
-- Bridge messages `update.*`, `power.cancelAllWakes`, `loginItem.remove` and the native crash envelope. The flags `--smoke` and
-  `--prepare-removal`.
-- Build manifest schema with every field of L29 §2, parsed with Zod by the app and by the scripts.
-- No table. Main owns `update-state.json` and `update-bucket`.
-- Strings in both languages for updates, first launch, removal, crash upload and the rolled-back notice.
+Contract 0.12.0, frozen on 30 December 2026 on top of the bundles of H1.
+
+- Fourteen procedures: seven of `updates`, three of `diagnostics` and four of `app`. `updates.recovery` and `updates.goBack` are
+  new against the first list (R5289). `updates.status` is the only one that a phone can read. The inventory is 641 procedures, 638
+  without the test hooks.
+- Nine error codes and five events, none of them stored.
+- The bridge carries `update.state` to the Core and seven calls to main. The list of messages without a schema is empty and gone.
+  A client of the desktop may have no window (R5291).
+- `restore-request.json` has a second form, `go-back`, and the Core a new exit code, 76.
+- No table and no migration. Main owns `update-state.json` and `update-bucket`.
+- `releaseRoutes` answers `rpc.not_found` for a method that no package has built. A package that serves one adds it to `SERVES` in
+  `test/contract/m3-coverage.contract.ts`, and to `implemented.ts` when the mock has it.
+- A package brings the strings of its own screens and dialogs in both languages. The freeze has those of the errors.
 
 ## 4. Work packages
 

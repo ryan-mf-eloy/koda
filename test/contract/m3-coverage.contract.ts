@@ -8,24 +8,15 @@ import { LEGS } from './transport';
 // L28 §5.4. Both test builds include the three test hooks.
 
 /** Declared by a freeze and not served yet. A work package that serves one takes it out of here. */
-/** B1 and B2 of M10 serve the hosts, their links and what goes over them. */
-const LINKS =
-  /^hosts\.(archive|browse|confirmProxyCommand|connect|create|disconnect|forget|forwards\.(close|list|open)|get|installCore|installRuntime|job|list|metrics|probe|reattachMirror|resolveDeferred|sshConfigAliases|test|trustKey|update|updateCore)$/;
-/** A1 and A2 of M10 serve the way in: the server, the pairing, the devices and their push. */
-const WAY_IN = /^remote\./;
-/** C4 of M10 serves "Run on its own" and what is left on a host. */
-const ALONE =
-  /^(automations\.hostCopies|hosts\.(abandon|autonomyStatus|owed|setAutonomy|takeOverAutomation))$/;
-/** D1b of M10 serves the switch that lets a sign-in leave for the browser of a host. */
-const SIGN_INS = /^secrets\.setAllowOnHosts$/;
+/** Packages D1 and U1 of M11 name here what they serve. */
+const SERVES: RegExp[] = [];
+const served = (path: string) => SERVES.some((area) => area.test(path));
 /** What only a phone calls. The mock is the window of the computer, so it does not serve these. */
 const PHONE_ONLY =
   /^remote\.(verify|pairing\.(claim|registerWebauthn)|devices\.registerWebauthn|push\.(subscribe|unsubscribe))$/;
-const SERVES = [LINKS, WAY_IN, ALONE, SIGN_INS, /^code\.cloneOnHost$/];
-const served = (path: string) => SERVES.some((area) => area.test(path));
 const MISSING: Record<string, (path: string, since: string) => boolean> = {
-  mock: (path, since) => since === '0.11' && (!served(path) || PHONE_ONLY.test(path)),
-  real: (path, since) => since === '0.11' && !served(path),
+  mock: (path, since) => PHONE_ONLY.test(path) || (since === '0.12' && !served(path)),
+  real: (path, since) => since === '0.12' && !served(path),
 };
 const SERVED: Record<string, number> = { mock: 621, real: 627 };
 const connections = new Set(Object.keys(connectionMeta));
@@ -44,7 +35,7 @@ for (const leg of LEGS) {
           contractVersion: CONTRACT_VERSION,
           client: { kind: 'dev', version: '1' },
         });
-        expect(Object.keys(meta)).toHaveLength(627);
+        expect(Object.keys(meta)).toHaveLength(641);
         expect(expected).toHaveLength(SERVED[leg.name] ?? 0);
         expect(m6.size).toBe(88);
         expect(
