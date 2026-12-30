@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/design-system/primitives';
 import { useCommand, type OutputOf } from '@/services';
-import { formatCost } from '@/shared/lib/format';
+import { formatCost, formatNumber } from '@/shared/lib/format';
 import { translateMessage } from '@/shared/i18n/translate-message';
 
 type Item = OutputOf<'knowledge.get'>;
@@ -11,7 +11,7 @@ type Estimate = NonNullable<Item['paused']>;
 function Quantity({ estimate }: { estimate: Estimate }) {
   const { t, i18n } = useTranslation('agents');
   const { pages, durationMs, tokens, purpose } = estimate;
-  const number = (n: number) => n.toLocaleString(i18n.language);
+  const number = (n: number) => formatNumber(n, i18n.language);
   if (purpose === 'ocr')
     return pages === undefined ? null : t('indexing.pages', { count: pages, value: number(pages) });
   if (purpose === 'transcription')

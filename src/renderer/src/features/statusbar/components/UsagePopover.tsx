@@ -6,8 +6,7 @@ import { Badge, Button, IconButton, PopoverClose, Tooltip } from '@/design-syste
 import { useCommand } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { cn } from '@/shared/lib/cn';
-import { formatMoment } from '@/shared/lib/format';
-import { usePreferences } from '@/shared/preferences';
+import { usePreferences, useDates } from '@/shared/preferences';
 import { knownLimits, observedAt, usageTone, type UsageLimits } from '../lib/usage';
 import { PopoverSection } from './PopoverSection';
 import { UsageWindowRow } from './UsageWindowRow';
@@ -19,7 +18,8 @@ export interface UsagePopoverProps {
 
 /** Provider name and plan, then each reported window as a full-width meter, tightest first. */
 export function UsagePopover({ limits, now }: UsagePopoverProps) {
-  const { t, i18n } = useTranslation('statusbar');
+  const { t } = useTranslation('statusbar');
+  const dates = useDates();
   const navigate = useNavigate();
   const mode = usePreferences((state) => state.usageDisplay);
   const setPreferences = usePreferences((state) => state.set);
@@ -101,7 +101,7 @@ export function UsagePopover({ limits, now }: UsagePopoverProps) {
       )}
       {limits.state === 'stale' && readAt ? (
         <p className="text-xs text-fg-muted tabular">
-          {t('usage.asOf', { time: formatMoment(readAt, new Date(now), i18n.language) })}
+          {t('usage.asOf', { time: dates.moment(readAt, now) })}
         </p>
       ) : null}
       {refresh.error ? (

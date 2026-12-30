@@ -1,10 +1,10 @@
 import { RadioTower } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import { useNavigate } from 'react-router';
 import { Button } from '@/design-system/primitives';
 import { useQuery, type StatusSnapshotEntity } from '@/services';
 import { cn } from '@/shared/lib/cn';
-import { formatRelative } from '@/shared/lib/format';
 import { ListState } from './ListState';
 import { PopoverSection } from './PopoverSection';
 import { StatusItem } from './StatusItem';
@@ -48,7 +48,8 @@ function RemotePopover({
   broken: boolean;
   now: number;
 }) {
-  const { t, i18n } = useTranslation('statusbar');
+  const { t } = useTranslation('statusbar');
+  const dates = useDates();
   const navigate = useNavigate();
   const query = useQuery('remote.devices.list', {});
   const paired = query.data
@@ -70,7 +71,7 @@ function RemotePopover({
           <span className="shrink-0 text-2xs text-fg-muted">
             {device.lastSeenAt
               ? t('remote.seen', {
-                  time: formatRelative(device.lastSeenAt, new Date(now), i18n.language),
+                  time: dates.relative(device.lastSeenAt, now),
                 })
               : t('remote.never')}
           </span>

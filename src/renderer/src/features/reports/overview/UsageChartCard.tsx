@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import { AreaChart, ChartLegend } from '@/design-system/charts';
 import { Card, CardBody, CardDescription, CardHeader, CardTitle } from '@/design-system/primitives';
 import type { UsageReport } from '@/services';
@@ -16,6 +17,7 @@ export interface UsageChartCardProps {
 /** The main chart: stacked token kinds, one kind of money, or requests, over the range. */
 export function UsageChartCard({ report, animationKey }: UsageChartCardProps) {
   const { t } = useTranslation('reports');
+  const dates = useDates();
   const f = useFormatters();
   const metric = useReportsStore((s) => s.metric);
   const series = usageSeries(report.series, metric, t);
@@ -46,7 +48,7 @@ export function UsageChartCard({ report, animationKey }: UsageChartCardProps) {
         <AreaChart
           key={`${animationKey}-${metric}`}
           series={series}
-          labels={report.series.map((p) => pointLabel(p.date, report.range, f.locale))}
+          labels={report.series.map((p) => pointLabel(p.date, report.range, dates))}
           height={280}
           stacked
           formatValue={f.metric(metric)}

@@ -1,3 +1,4 @@
+import { createDates } from '@/shared/lib/dates';
 import type { UsagePoint, UsageReport } from '@/services';
 import {
   activeFilterCount,
@@ -47,7 +48,12 @@ describe('report-utils', () => {
   it('counts filters, shortens labels and sorts unknown amounts last', () => {
     expect(activeFilterCount({})).toBe(0);
     expect(activeFilterCount({ projectId: 'none' })).toBe(1);
-    expect(pointLabel('2026-11-11T12:00:00.000Z', '30d', 'en')).toBe('Nov 11');
+    expect(pointLabel('2026-11-11T12:00:00.000Z', '30d', createDates({ locale: 'en' }))).toBe(
+      'Nov 11',
+    );
+    expect(pointLabel('2026-11-11T12:00:00.000Z', '30d', createDates({ locale: 'pt-BR' }))).toBe(
+      '11 nov.',
+    );
     expect([0, null, 2].map(sortable)).toEqual([0, -1, 2]);
   });
 

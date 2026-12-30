@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import type { Message, MessageBlock } from '@/domain';
-import { formatTime } from '@/shared/lib/format';
 import { BlockRenderer } from '../blocks';
 import { useChat } from '../chat-context';
 import { MessageAttachments } from './MessageAttachments';
@@ -31,10 +31,11 @@ export interface UserMessageProps {
 
 /** Your message: right-aligned bubble, its images and files above it. */
 export const UserMessage = memo(function UserMessage({ message }: UserMessageProps) {
-  const { t, i18n } = useTranslation('chat');
+  const { t } = useTranslation('chat');
+  const dates = useDates();
   const { conversation } = useChat();
   const context = { conversationId: conversation.id, messageId: message.id };
-  const time = formatTime(message.createdAt, i18n.language);
+  const time = dates.time(message.createdAt);
 
   return (
     <article

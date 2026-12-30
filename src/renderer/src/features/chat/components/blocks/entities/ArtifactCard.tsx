@@ -2,7 +2,8 @@ import { Button } from '@/design-system/primitives';
 import { ArtifactThumbnail, openArtifactById } from '@/features/agents';
 import { useHostName } from '@/features/hosts';
 import { coreEntityId, isId, useQuery } from '@/services';
-import { formatBytes, formatRelative } from '@/shared/lib/format';
+import { formatBytes } from '@/shared/lib/format';
+import { useDates } from '@/shared/preferences';
 import { BlockCard } from '../BlockCard';
 import { useBlocksT } from '../use-blocks-t';
 import { EntitySkeleton, EntityUnavailable } from './EntityState';
@@ -22,7 +23,8 @@ export function ArtifactCard({ artifactId, agentId }: ArtifactCardProps) {
 }
 
 function LiveArtifact({ artifactId, agentId }: { artifactId: `art_${string}`; agentId: string }) {
-  const { t, i18n } = useBlocksT();
+  const { t } = useBlocksT();
+  const dates = useDates();
   const hostName = useHostName();
   const { data: artifact, status } = useQuery('artifacts.get', { id: artifactId });
   if (status === 'loading') return <EntitySkeleton label={t('entity.loading')} />;
@@ -41,8 +43,7 @@ function LiveArtifact({ artifactId, agentId }: { artifactId: `art_${string}`; ag
         <p className="truncate text-sm font-medium text-fg">{artifact.title}</p>
         <p className="line-clamp-1 text-xs text-fg-secondary">{artifact.summary}</p>
         <p className="text-xs text-fg-muted tabular">
-          {t(`artifact.kind.${artifact.kind}`)} ·{' '}
-          {formatRelative(artifact.updatedAt, new Date(clockNow()), i18n.language)}
+          {t(`artifact.kind.${artifact.kind}`)} · {dates.relative(artifact.updatedAt, clockNow())}
           {artifact.sizeBytes ? ` · ${formatBytes(artifact.sizeBytes)}` : ''}
           {artifact.onHost ? ` · ${t('artifact.onHost', { host: hostName(artifact.hostId) })}` : ''}
         </p>

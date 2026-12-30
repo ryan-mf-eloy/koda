@@ -85,16 +85,3 @@ export function originPath(artifact: Pick<Artifact, 'origin'>): string | undefin
     ? `/chat/${artifact.origin.id}`
     : `/tasks/${artifact.origin.id}`;
 }
-
-/** "14:20" for today, "Dec 8" this year, "Dec 8, 2025" before. */
-export function formatArtifactDate(iso: string, now: Date = new Date(), locale = 'en'): string {
-  const date = new Date(iso);
-  if (date.toDateString() === now.toDateString()) {
-    return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(date);
-  }
-  return new Intl.DateTimeFormat(locale, {
-    month: 'short',
-    day: 'numeric',
-    ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
-  }).format(date);
-}

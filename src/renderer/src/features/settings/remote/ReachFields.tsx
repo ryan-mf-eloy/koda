@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import { RelaySetup } from '@/features/remote';
 import type { RemoteReach, RemoteStatus } from '@/services';
 import { NumberSetting } from '../components/NumberSetting';
@@ -16,7 +17,8 @@ export interface ReachFieldsProps {
 
 /** The values that the picked way asks for. The others keep theirs and are not shown. */
 export function ReachFields({ status, reach, configure }: ReachFieldsProps) {
-  const { t, i18n } = useTranslation('settings');
+  const { t } = useTranslation('settings');
+  const dates = useDates();
   return (
     <>
       {reach === 'tunnel' ? (
@@ -79,9 +81,7 @@ export function ReachFields({ status, reach, configure }: ReachFieldsProps) {
                 </p>
                 <p className="text-xs text-fg-muted">
                   {t('remoteAccess.certificateUntil', {
-                    date: new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }).format(
-                      new Date(status.tls.expiresAt),
-                    ),
+                    date: dates.date(status.tls.expiresAt),
                   })}
                 </p>
               </div>

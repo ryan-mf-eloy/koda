@@ -1,5 +1,6 @@
 import { Bell } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import { useNavigate } from 'react-router';
 import type { Agent } from '@/domain';
 import { AgentAvatar } from '@/design-system/mascots';
@@ -7,7 +8,6 @@ import { Button, PopoverClose } from '@/design-system/primitives';
 import { legacyEntityId, legacyRoute, useQuery } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { cn } from '@/shared/lib/cn';
-import { formatRelative } from '@/shared/lib/format';
 import { toBellRows } from '../lib/bell';
 import { ListState } from './ListState';
 import { PopoverSection } from './PopoverSection';
@@ -19,7 +19,8 @@ export interface NotificationsPopoverProps {
 
 /** The latest five items of the inbox (`inbox.latest`, L25). */
 export function NotificationsPopover({ agents, now }: NotificationsPopoverProps) {
-  const { t, i18n } = useTranslation('statusbar');
+  const { t } = useTranslation('statusbar');
+  const dates = useDates();
   const navigate = useNavigate();
   const query = useQuery('inbox.latest', { count: 5 });
   const latest = toBellRows(query.data ?? [], {
@@ -67,7 +68,7 @@ export function NotificationsPopover({ agents, now }: NotificationsPopoverProps)
                 <span className="truncate text-xs text-fg-muted">{item.body}</span>
               </span>
               <span className="shrink-0 text-2xs text-fg-muted tabular">
-                {formatRelative(item.at, new Date(now), i18n.language)}
+                {dates.relative(item.at, now)}
               </span>
             </button>
           </PopoverClose>

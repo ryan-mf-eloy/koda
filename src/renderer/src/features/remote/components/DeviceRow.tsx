@@ -1,6 +1,7 @@
 import { Laptop, MoreHorizontal, Smartphone, type LucideIcon } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import {
   Badge,
   IconButton,
@@ -34,8 +35,8 @@ export interface DeviceRowProps {
 
 /** One paired device: what it may do, when it was here, and until when it can come back. */
 export function DeviceRow({ device, biometrics, onAction }: DeviceRowProps) {
-  const { t, i18n } = useTranslation('remote');
-  const day = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' });
+  const { t } = useTranslation('remote');
+  const dates = useDates();
   const id = useId();
   const update = useCommand('remote.devices.update');
   const push = useCommand('remote.push.test');
@@ -89,7 +90,7 @@ export function DeviceRow({ device, biometrics, onAction }: DeviceRowProps) {
             {live ? (
               <>
                 {' '}
-                · {t('devices.until')} {day.format(new Date(device.expiresAt))}
+                · {t('devices.until')} {dates.date(device.expiresAt)}
               </>
             ) : null}
           </p>

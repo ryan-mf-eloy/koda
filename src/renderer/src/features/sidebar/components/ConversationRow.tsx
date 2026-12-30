@@ -1,10 +1,10 @@
 import { SidebarWarning } from '@/features/providers';
 import { BellOff, Pin } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import type { Conversation } from '@/domain';
 import { AgentAvatar, AgentStack } from '@/design-system/mascots';
 import { cn } from '@/shared/lib/cn';
-import { formatRelative } from '@/shared/lib/format';
 import { useRowDrop } from '../hooks/use-drop';
 import { useSidebarContext } from '../hooks/sidebar-context';
 import { useSidebarNav } from '../hooks/use-sidebar-nav';
@@ -39,7 +39,8 @@ export function ConversationRow({
   pinned,
   muted,
 }: ConversationRowProps) {
-  const { t, i18n } = useTranslation('sidebar');
+  const { t } = useTranslation('sidebar');
+  const dates = useDates();
   const { agents } = useSidebarContext();
   const { go, pathname } = useSidebarNav();
   const drop = useRowDrop(section, index);
@@ -68,7 +69,7 @@ export function ConversationRow({
             <UnreadBadge count={unread} muted={muted} label={t('row.unread', { count: unread })} />
           ) : (
             <span className="text-2xs text-fg-muted tabular">
-              {formatRelative(conversation.updatedAt, new Date(clockNow()), i18n.language)}
+              {dates.relative(conversation.updatedAt, clockNow())}
             </span>
           )}
         </>

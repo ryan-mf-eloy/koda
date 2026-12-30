@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import type { Agent, Task } from '@/domain';
-import { formatRelative } from '@/shared/lib/format';
 import { cn } from '@/shared/lib/cn';
 import { AssigneeAvatar } from './AssigneeAvatar';
 import { LabelTags } from './LabelTags';
@@ -32,7 +32,8 @@ export function TaskListRow({
   onOpen,
   statusBadge = true,
 }: TaskListRowProps) {
-  const { t, i18n } = useTranslation('tasks');
+  const { t } = useTranslation('tasks');
+  const dates = useDates();
   const nameOf = useStateName();
   const state = stateOf(task, useStates());
   const closed = state.category === 'cancelled';
@@ -83,7 +84,7 @@ export function TaskListRow({
         </span>
       </span>
       <span className="text-right text-xs text-fg-muted tabular">
-        {formatRelative(task.updatedAt, new Date(), i18n.language)}
+        {dates.relative(task.updatedAt, new Date())}
       </span>
     </button>
   );

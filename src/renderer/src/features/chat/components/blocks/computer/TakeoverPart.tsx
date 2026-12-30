@@ -1,12 +1,12 @@
 import { Check, MousePointer2 } from 'lucide-react';
 import { useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import { TakeoverView } from '@/features/computer';
 import { hostState, useHostName, useRemoteHost } from '@/features/hosts';
 import { Button } from '@/design-system/primitives';
 import { useCommand } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
-import { formatTime } from '@/shared/lib/format';
 import type { ComputerBlockData } from './ComputerBlock';
 
 export interface TakeoverPartProps {
@@ -35,7 +35,8 @@ export function TakeoverPart({
   onOpen,
   children,
 }: TakeoverPartProps) {
-  const { t, i18n } = useTranslation('computer');
+  const { t } = useTranslation('computer');
+  const dates = useDates();
   const done = useCommand('computer.takeover.done');
   const doneRef = useRef<HTMLButtonElement>(null);
   const { reasonKey, reason, url, expiresAt } = takeover;
@@ -54,7 +55,7 @@ export function TakeoverPart({
           {url ?? <span className="font-sans">{t('live.addressUnknown')}</span>}
         </p>
         <p className="text-xs text-fg-muted">
-          {t('takeover.until', { time: formatTime(expiresAt, i18n.language) })}
+          {t('takeover.until', { time: dates.time(expiresAt) })}
         </p>
         <p role="status" className="text-xs text-warning empty:hidden">
           {away ? t('takeover.reconnecting', { host }) : null}

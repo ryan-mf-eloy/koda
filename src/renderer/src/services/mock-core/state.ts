@@ -257,6 +257,8 @@ export class MockState {
 
   setting(key: string): unknown {
     if (this.settings.has(key)) return this.settings.get(key);
+    // The only default that follows another setting (`locale-time-format` of the registry).
+    if (key === 'timeFormat') return this.setting('locale') === 'en' ? '12h' : '24h';
     return MOCK_SETTING_DEFAULTS[key]?.default;
   }
 }

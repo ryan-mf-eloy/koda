@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHarness, type Harness } from '@/services/data/test-harness';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { LEGACY_KEYS, importLegacySettings, runCommand } from '@/services';
-import { BOOT_KEY, preferenceDefaults, usePreferences } from '@/shared/preferences';
-import { renderHook } from '@testing-library/react';
+import { BOOT_KEY, preferenceDefaults, useDates, usePreferences } from '@/shared/preferences';
+import { act, renderHook } from '@testing-library/react';
 import { connectSettingsProjection } from './connect';
 import { settingsDefaults, useSettingsStore } from './settings-store';
 import { useSave } from './use-save';
@@ -61,6 +61,19 @@ describe('settings projection (L30 §5.9 rows 21 and 32)', () => {
     await vi.advanceTimersByTimeAsync(250);
     expect(harness.core.state.settings.get('backup.auto')).toBe(false);
     expect(harness.core.state.settings.get('backup.keep')).toBe(13);
+  });
+
+  it('R5400: changes the times on the screens with the settings', async () => {
+    await start();
+    const { result } = renderHook(() => useDates());
+    const at = '2026-12-24T23:30:00Z';
+    await act(async () => {
+      await runCommand('settings.set', { key: 'timezone', value: 'Asia/Tokyo' });
+      await runCommand('settings.set', { key: 'timeFormat', value: '24h' });
+      await runCommand('settings.set', { key: 'dateFormat', value: 'dmy' });
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(result.current.dateTime(at)).toBe('25/12/2026, 08:30');
   });
 
   it('makes no settings command just by loading', async () => {

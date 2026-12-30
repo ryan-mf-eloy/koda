@@ -1,5 +1,6 @@
 import { GitBranch } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { formatNumber } from '@/shared/lib/format';
 import { Link } from 'react-router';
 import type { SourceControlState } from '@/domain';
 import type { HomePull, HomePipeline } from '../lib/summary';
@@ -41,7 +42,7 @@ export function GitSection({
   now,
 }: GitSectionProps) {
   const { t, i18n } = useTranslation('home');
-  const number = (value: number) => value.toLocaleString(i18n.language);
+  const number = (value: number) => formatNumber(value, i18n.language);
   const to = current ? `/code/${current.repo.id}` : '/code';
 
   if (!current) {

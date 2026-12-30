@@ -1,10 +1,10 @@
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import { useNavigate } from 'react-router';
 import { Button } from '@/design-system/primitives';
 import { HostDot, hostState, useHosts, useMetricsText } from '@/features/hosts';
 import type { HostView, StatusSnapshotEntity } from '@/services';
 import { cn } from '@/shared/lib/cn';
-import { formatRelative } from '@/shared/lib/format';
 import { ListState } from './ListState';
 import { PopoverSection } from './PopoverSection';
 
@@ -20,7 +20,8 @@ export interface HostsPopoverProps {
 
 /** Each host with its state, and what a host does on its own. */
 export function HostsPopover({ online, total, autonomous, now }: HostsPopoverProps) {
-  const { t, i18n } = useTranslation('statusbar');
+  const { t } = useTranslation('statusbar');
+  const dates = useDates();
   const navigate = useNavigate();
   const { query, hosts } = useHosts();
   const away = new Map<string, OwnHost>(autonomous.map((host) => [host.hostId, host]));
@@ -29,7 +30,7 @@ export function HostsPopover({ online, total, autonomous, now }: HostsPopoverPro
     const at = host.state === 'likely-stopped-offline-limit' ? host.leaseEndsAt : host.lastSyncAt;
     return t(`hosts.own.${host.state}`, {
       count: host.installed,
-      time: at ? formatRelative(at, new Date(now), i18n.language) : t('sync.never'),
+      time: at ? dates.relative(at, now) : t('sync.never'),
     });
   };
 
@@ -61,12 +62,13 @@ export function HostsPopover({ online, total, autonomous, now }: HostsPopoverPro
 
 /** What the host runs now, or when it was last seen. */
 function HostLine({ host, now, own }: { host: HostView; now: number; own: string | null }) {
-  const { t, i18n } = useTranslation('statusbar');
+  const { t } = useTranslation('statusbar');
+  const dates = useDates();
   const metrics = useMetricsText(host.metrics);
   const seen =
     host.status === 'offline' && host.lastSeenAt
       ? t('hosts.lastSeen', {
-          time: formatRelative(host.lastSeenAt, new Date(now), i18n.language),
+          time: dates.relative(host.lastSeenAt, now),
         })
       : undefined;
   const runs = host.activeRuns ? t('hosts.runs', { count: host.activeRuns }) : undefined;

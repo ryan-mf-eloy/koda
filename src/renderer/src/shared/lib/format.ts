@@ -1,4 +1,4 @@
-/** Locale-aware formatters. Keep every number/date shown in the UI going through here. */
+/** Locale-aware formatters. Every number of the UI goes through here, and every date through `dates.ts`. */
 import { i18n } from '@/shared/i18n';
 
 /** 950 → "950", 1799 → "1.8k" ("1,8k" in pt-BR), 2_400_000 → "2.4M". */
@@ -77,46 +77,9 @@ export function formatDuration(totalSeconds: number): string {
   return h % 24 ? `${d}d ${h % 24}h` : `${d}d`;
 }
 
-/**
- * Compact relative time for lists: "now", "6m", "3h", "2d", then a short date. Portuguese spells
- * it "há 6 min", "há 3 h", "há 2 d", because a bare "15h" reads as a time of day there.
- */
-export function formatRelative(iso: string, now: Date = new Date(), locale = 'en'): string {
-  const seconds = (now.getTime() - new Date(iso).getTime()) / 1000;
-  const pt = locale.startsWith('pt');
-  if (seconds < 45) return pt ? 'agora' : 'now';
-  if (seconds < 3600) {
-    const minutes = Math.round(seconds / 60);
-    return pt ? `há ${minutes} min` : `${minutes}m`;
-  }
-  if (seconds < 86_400) {
-    const hours = Math.round(seconds / 3600);
-    return pt ? `há ${hours} h` : `${hours}h`;
-  }
-  if (seconds < 7 * 86_400) {
-    const days = Math.round(seconds / 86_400);
-    return pt ? `há ${days} d` : `${days}d`;
-  }
-  return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(new Date(iso));
-}
-
-export function formatTime(iso: string, locale = 'en'): string {
-  return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(
-    new Date(iso),
-  );
-}
-
-/** The time, with its day when that is not today: "9:12 AM", then "Dec 26, 9:12 AM". */
-export function formatMoment(iso: string, now: Date, locale = 'en'): string {
-  const at = new Date(iso);
-  if (at.toDateString() === now.toDateString()) return formatTime(iso, locale);
-  return new Intl.DateTimeFormat(locale, {
-    month: 'short',
-    day: 'numeric',
-    ...(at.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(at);
+/** A count or an exact amount with the separators of the language: 1234.5 → "1,234.5". */
+export function formatNumber(value: number, locale = 'en'): string {
+  return new Intl.NumberFormat(locale).format(value);
 }
 
 export function formatBytes(bytes: number, locale: string = i18n.language ?? 'en'): string {

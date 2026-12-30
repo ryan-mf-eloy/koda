@@ -1,4 +1,4 @@
-import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import type { LinkPreview } from '@/domain';
 import { cn } from '@/shared/lib/cn';
 import { BlockCard } from '../BlockCard';
@@ -20,10 +20,10 @@ export interface LinkBlockProps {
  * text row with a thumbnail on the right. The title is the link; the whole text area is its target.
  */
 export function LinkBlock({ block: source, messageId }: LinkBlockProps) {
-  const { i18n } = useTranslation();
+  const dates = useDates();
   const { link: block, action } = useLinkPreview(source, messageId);
   const layout = source.layout ?? (block.image || block.remoteImage ? 'large' : 'compact');
-  const meta = linkMeta(block, i18n.language);
+  const meta = linkMeta(block, dates);
   const target = linkTarget(block.url);
 
   const text = (

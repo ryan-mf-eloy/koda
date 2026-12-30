@@ -1,3 +1,4 @@
+import type { Dates } from '@/shared/lib/dates';
 import type { ReportFilter, UsageBreakdownRow, UsagePoint, UsageReport } from '@/services';
 
 /**
@@ -47,16 +48,10 @@ export const activeFilterCount = (filters: ReportFilters): number =>
   [filters.agentId, filters.modelId, filters.projectId].filter(Boolean).length;
 
 /** Axis label for a point: hour for 24h, short date otherwise. */
-export function pointLabel(iso: string, range: ReportRange, locale: string): string {
-  const date = new Date(iso);
-  if (range === '24h') return new Intl.DateTimeFormat(locale, { hour: 'numeric' }).format(date);
-  // Keep only the day and month parts so labels stay short in every locale
-  // ("Nov 11", and "11 nov." instead of "11 de nov." in pt-BR).
-  return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' })
-    .formatToParts(date)
-    .filter((part) => part.type === 'day' || part.type === 'month')
-    .map((part) => part.value)
-    .join(' ');
+export function pointLabel(iso: string, range: ReportRange, dates: Dates): string {
+  if (range === '24h') return dates.hour(iso);
+  // An axis has no room for the "de" of "11 de nov.".
+  return dates.day(iso).replace(' de ', ' ');
 }
 
 /** Buckets for a sparkline: at most `buckets` sums of the metric. */

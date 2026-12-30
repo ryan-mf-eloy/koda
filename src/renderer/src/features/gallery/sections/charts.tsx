@@ -12,13 +12,13 @@ import { chartSeries } from '@/design-system/tokens';
 import { formatCost, formatCostTick, formatTokens } from '@/shared/lib/format';
 import { Specimen } from '../components/Specimen';
 import type { GallerySection } from '../section';
+import { createDates } from '@/shared/lib/dates';
 
 const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 /** 30 days ending Dec 10, labelled "Nov 11" … "Dec 10". */
 const month = Array.from({ length: 30 }, (_, i) => {
-  const date = new Date(2026, 10, 11 + i);
-  return date.toLocaleDateString('en', { month: 'short', day: 'numeric' });
+  return createDates({ locale: 'en' }).day(new Date(2026, 10, 11 + i));
 });
 
 /** Deterministic, plausible daily wave: busy weekdays, quiet weekends, a little noise. */

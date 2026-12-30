@@ -1,8 +1,8 @@
 import { ArrowUpRight } from 'lucide-react';
+import { useDates } from '@/shared/preferences';
 import { Link } from 'react-router';
 import { ModelIcon } from '@/design-system/brands';
 import { legacyEntityId } from '@/services/legacy/fixture-ids';
-import { formatTime } from '@/shared/lib/format';
 import { cn } from '@/shared/lib/cn';
 import { BlockCard } from '../BlockCard';
 import { BrandMark, isProviderBrand } from '../shared/BrandMark';
@@ -24,11 +24,12 @@ export interface WorkerBlockProps {
  * get one coloured mark.
  */
 export function WorkerBlock({ block, context }: WorkerBlockProps) {
-  const { t, i18n } = useBlocksT();
+  const { t } = useBlocksT();
+  const dates = useDates();
   // The worker's own record; an older card has only the conversation of its agent.
   const target = block.workerConversationId ?? block.conversationId;
   const failed = block.event === 'failed';
-  const time = formatTime(block.at, i18n.language);
+  const time = dates.time(block.at);
   const name = <span className="truncate text-sm font-medium text-fg">{block.name}</span>;
 
   return (

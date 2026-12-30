@@ -1,12 +1,12 @@
 import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import { Link } from 'react-router';
 import { AgentAvatar } from '@/design-system/mascots';
 import { listItem, stagger, useVariants } from '@/design-system/motion';
 import { useQuery, type AgentView, type CoreAutomation } from '@/services';
 import { cn } from '@/shared/lib/cn';
 import { useNow } from '@/shared/live';
-import { formatClock, weekdayName } from '../lib/schedule';
 import { formatNextRun } from '../lib/stats';
 
 export interface UpcomingStripProps {
@@ -16,7 +16,8 @@ export interface UpcomingStripProps {
 
 /** The next five runs that the Core has planned, soonest on the left. */
 export function UpcomingStrip({ automations, agents }: UpcomingStripProps) {
-  const { t, i18n } = useTranslation('automations');
+  const { t } = useTranslation('automations');
+  const dates = useDates();
   const now = useNow();
   const { data } = useQuery('automations.upcoming', { count: 5 });
   const { data: overview } = useQuery('automations.overview', {});
@@ -72,8 +73,7 @@ export function UpcomingStrip({ automations, agents }: UpcomingStripProps) {
                     {automation.name}
                   </span>
                   <span className="text-2xs text-fg-muted tabular">
-                    {weekdayName(at.getDay(), i18n.language, 'short')}{' '}
-                    {formatClock(at.getHours(), at.getMinutes(), i18n.language)}
+                    {dates.words(at, { weekday: 'short' })} {dates.time(at)}
                   </span>
                 </Link>
               </motion.li>

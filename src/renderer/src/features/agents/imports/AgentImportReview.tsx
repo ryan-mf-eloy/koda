@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import type { ImportReview } from './types';
 import { runCommand, type CoreAgent } from '@/services';
 import { Button, Checkbox, Dialog, Field, Input } from '@/design-system/primitives';
@@ -28,6 +29,7 @@ export function AgentImportReview({
 
 function Review({ review, onImported, onClose }: Parameters<typeof AgentImportReview>[0]) {
   const { t } = useTranslation('agents');
+  const dates = useDates();
   const text = useMessageText();
   const [name, rename] = useState(review.name);
   const skills = useChoices(),
@@ -87,7 +89,7 @@ function Review({ review, onImported, onClose }: Parameters<typeof AgentImportRe
     >
       <div className="flex flex-col gap-4 text-sm">
         <p>{t('transfer.warning')}</p>
-        <p>{t('transfer.progress', { time: new Date(review.expiresAt).toLocaleString() })}</p>
+        <p>{t('transfer.progress', { time: dates.dateTime(review.expiresAt) })}</p>
         {review.warnings.map((warning, i) => (
           <p key={i}>{text(warning) || warning.key}</p>
         ))}

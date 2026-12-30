@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatNumber } from '@/shared/lib/format';
 import { Button, Input } from '@/design-system/primitives';
 import { useQuery, type OutputOf } from '@/services';
 import { emptyDraft, type McpDraft } from '../../lib/mcp';
@@ -69,7 +70,7 @@ function Results({ query, pick }: Props & { query: string }) {
   return (
     <>
       <p className="text-xs text-fg-muted">
-        {t('mcpManage.age', { age: ageMs.toLocaleString(i18n.language) })}
+        {t('mcpManage.age', { age: formatNumber(ageMs, i18n.language) })}
       </p>
       {!items.length && <p>{t('mcpManage.noItems')}</p>}
       <div className="divide-y divide-line">

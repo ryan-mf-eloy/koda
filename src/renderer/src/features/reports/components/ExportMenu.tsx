@@ -1,5 +1,6 @@
 import { Download, FileSpreadsheet, Image } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import { Button, Menu, MenuItem, toast } from '@/design-system/primitives';
 import { readBlob, runCommand, useDataLayer, type UsageReport } from '@/services';
 import { pictureBlob } from '../lib/chart-png';
@@ -16,6 +17,7 @@ export interface ExportMenuProps {
 /** One line for each call as CSV, from the Core, or a picture of the chart on screen. */
 export function ExportMenu({ report }: ExportMenuProps) {
   const { t } = useTranslation('reports');
+  const dates = useDates();
   const f = useFormatters();
   const layer = useDataLayer();
   const range = useReportsStore((s) => s.range);
@@ -46,7 +48,7 @@ export function ExportMenu({ report }: ExportMenuProps) {
     try {
       const picture = await pictureBlob({
         title: `${t('usage.title')} · ${t(`usage.metric.${metric}`)} · ${t(`range.${range}`)}`,
-        labels: data.series.map((point) => pointLabel(point.date, range, f.locale)),
+        labels: data.series.map((point) => pointLabel(point.date, range, dates)),
         series: usageSeries(data.series, metric, t),
         format: f.metric(metric),
       });

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, ConfirmDialog, Switch } from '@/design-system/primitives';
 import { useCommand, useConnection, useQuery, useStream, type OutputOf } from '@/services';
-import { formatBytes } from '@/shared/lib/format';
+import { formatBytes, formatNumber } from '@/shared/lib/format';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import type { RuntimeEvent } from '../../lib/mcp-stream';
 import { McpQueryState } from './McpQueryState';
@@ -29,7 +29,7 @@ function Progress({ jobId, finish }: { jobId: string; finish: () => void }) {
   return (
     <p role="status">
       {event
-        ? t('mcpManage.step-' + event.step) + ' · ' + event.pct.toLocaleString(i18n.language) + '%'
+        ? t('mcpManage.step-' + event.step) + ' · ' + formatNumber(event.pct, i18n.language) + '%'
         : t('mcpManage.step-download')}
     </p>
   );

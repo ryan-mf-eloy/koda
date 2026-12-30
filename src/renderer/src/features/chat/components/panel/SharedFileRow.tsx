@@ -1,7 +1,8 @@
 import { AttachmentImage } from '../attachments/AttachmentImage';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatBytes, formatRelative } from '@/shared/lib/format';
+import { formatBytes } from '@/shared/lib/format';
+import { useDates } from '@/shared/preferences';
 import { middleTruncate } from '../blocks/simple/file-kind';
 import { FileMark } from '../blocks/simple/FileMark';
 import type { SharedFile } from './shared-files';
@@ -17,11 +18,12 @@ export interface SharedFileRowProps {
 /** One shared file: a real thumbnail for images or the format mark, then name and size · time. */
 export function SharedFileRow({ file, onOpen, hint }: SharedFileRowProps) {
   const { i18n } = useTranslation('chat');
+  const dates = useDates();
   const hintId = useId();
   const meta = [
     file.detail,
     file.sizeBytes ? formatBytes(file.sizeBytes, i18n.language) : null,
-    formatRelative(file.at, new Date(clockNow()), i18n.language),
+    dates.relative(file.at, clockNow()),
   ]
     .filter(Boolean)
     .join(' · ');

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import { Button, KeyValue, Timestamp } from '@/design-system/primitives';
 import { useHostName } from '@/features/hosts';
 import { ON_THIS_COMPUTER, type CoreAutomation, type HostInstall } from '@/services';
@@ -16,7 +17,8 @@ export function HostInstallState({
   automation: Pick<CoreAutomation, 'id' | 'name'>;
   install: HostInstall;
 }) {
-  const { t, i18n } = useTranslation('automations');
+  const { t } = useTranslation('automations');
+  const dates = useDates();
   const nameOf = useHostName();
   const [taking, setTaking] = useState(false);
   const { desired, desiredReason, observed, leaseEndsAt, lastHostRunAt, lastSyncAt } = install;
@@ -43,12 +45,7 @@ export function HostInstallState({
           { label: t('host.lastSync'), value: when(lastSyncAt, t('host.neverSynced')) },
           {
             label: t('host.lease'),
-            value: leaseEndsAt
-              ? new Intl.DateTimeFormat(i18n.language, {
-                  dateStyle: 'medium',
-                  timeStyle: 'short',
-                }).format(new Date(leaseEndsAt))
-              : t('host.noLease'),
+            value: leaseEndsAt ? dates.dateTime(leaseEndsAt) : t('host.noLease'),
           },
         ]}
       />

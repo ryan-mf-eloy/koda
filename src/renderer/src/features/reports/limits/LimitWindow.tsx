@@ -2,8 +2,8 @@ import { useTranslation } from 'react-i18next';
 import { Sparkline } from '@/design-system/charts';
 import { Meter } from '@/design-system/primitives';
 import type { ProviderLimits } from '@/services';
-import { formatDuration, formatRelative } from '@/shared/lib/format';
-import { usePreferences } from '@/shared/preferences';
+import { formatDuration } from '@/shared/lib/format';
+import { usePreferences, useDates } from '@/shared/preferences';
 import { useFormatters } from '../lib/use-formatters';
 
 export interface LimitWindowProps {
@@ -15,6 +15,7 @@ export interface LimitWindowProps {
 /** One limit: how full it is, when it starts again, and its last periods. */
 export function LimitWindow({ window, history }: LimitWindowProps) {
   const { t } = useTranslation('reports');
+  const dates = useDates();
   const f = useFormatters();
   const display = usePreferences((s) => s.usageDisplay);
   const { used } = window;
@@ -23,7 +24,7 @@ export function LimitWindow({ window, history }: LimitWindowProps) {
       ? undefined
       : t('limits.resets', { time: formatDuration(window.resetsInSeconds) }),
     window.stale && window.observedAt
-      ? t('limits.asOf', { time: formatRelative(window.observedAt, undefined, f.locale) })
+      ? t('limits.asOf', { time: dates.relative(window.observedAt, new Date()) })
       : undefined,
   ].filter(Boolean);
 

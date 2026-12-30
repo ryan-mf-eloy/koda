@@ -1,10 +1,10 @@
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import { Link } from 'react-router';
 import type { HomePipeline as Pipeline } from '../lib/summary';
 import { pipelineHref } from '@/services/code';
 import { StatusGlyph, type AgentStatus } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
-import { formatRelative } from '@/shared/lib/format';
 import { rowLink } from '../lib/styles';
 
 export interface PipelineRowProps {
@@ -29,7 +29,8 @@ const stateText: Partial<Record<Pipeline['status'], string>> = {
 
 /** `✕ Hoist loadPlans out of render   feature/checkout-flow-v2  CI · Failed  48m`. Opens the run. */
 export function PipelineRow({ pipeline, now }: PipelineRowProps) {
-  const { t, i18n } = useTranslation('home');
+  const { t } = useTranslation('home');
+  const dates = useDates();
   return (
     <Link to={pipelineHref(pipeline.repoId, pipeline.id)} className={rowLink}>
       <StatusGlyph status={glyph[pipeline.status]} size={14} />
@@ -41,7 +42,7 @@ export function PipelineRow({ pipeline, now }: PipelineRowProps) {
         {pipeline.name} · {t(`git.ci.${pipeline.status}`)}
       </span>
       <span className="shrink-0 text-xs text-fg-muted tabular">
-        {formatRelative(pipeline.startedAt, now, i18n.language)}
+        {dates.relative(pipeline.startedAt, now)}
       </span>
     </Link>
   );

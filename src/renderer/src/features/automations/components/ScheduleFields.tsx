@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import { Combobox, Field, Input, SegmentedControl, Select } from '@/design-system/primitives';
 import {
   activeDays,
@@ -27,7 +28,8 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
 /** Preset, time, days and time zone, the sentence echo with the Core's next times, missed runs. */
 export function ScheduleFields({ value, onChange }: ScheduleFieldsProps) {
-  const { t, i18n } = useTranslation('automations');
+  const { t } = useTranslation('automations');
+  const dates = useDates();
   const id = useId();
   const set = (patch: Partial<AutomationDraft['schedule']>) => onChange({ ...value, ...patch });
 
@@ -87,7 +89,7 @@ export function ScheduleFields({ value, onChange }: ScheduleFieldsProps) {
               }
               options={timeSlots(value.hour * 60 + value.minute).map((minutes) => ({
                 value: String(minutes),
-                label: formatClock(Math.floor(minutes / 60), minutes % 60, i18n.language),
+                label: formatClock(Math.floor(minutes / 60), minutes % 60, dates),
               }))}
             />
           </Field>

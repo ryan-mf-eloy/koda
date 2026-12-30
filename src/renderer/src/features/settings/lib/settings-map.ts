@@ -8,9 +8,6 @@ const SAME_NAME = [
   'confirmClose',
   'permissionMode',
   'workspaceFolder',
-  'dateFormat',
-  'timeFormat',
-  'timezone',
 ] as const;
 
 /** Store fields stored under another registry key. */
@@ -66,9 +63,6 @@ export function settingsFromCore(
       'plan',
     ] as const),
     workspaceFolder: str(values['workspaceFolder']),
-    dateFormat: oneOf(values['dateFormat'], ['auto', 'dmy', 'mdy', 'ymd'] as const),
-    timeFormat: oneOf(values['timeFormat'], ['12h', '24h'] as const),
-    timezone: str(values['timezone']),
     doNotDisturb: window?.enabled,
     dndFrom: window?.from,
     dndTo: window?.to,

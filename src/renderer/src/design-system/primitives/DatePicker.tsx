@@ -1,7 +1,8 @@
 import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import { cn } from '@/shared/lib/cn';
+import { createDates } from '@/shared/lib/dates';
+import { useDates } from '@/shared/preferences';
 import { Button } from './Button';
 import { IconButton } from './IconButton';
 import { controlFrame, controlSize, type ControlSize } from './Input';
@@ -21,8 +22,6 @@ export interface DatePickerProps {
   id?: string;
   placeholder?: string;
   size?: ControlSize;
-  /** BCP 47 tag for month, weekday and value text. Defaults to the app language. */
-  locale?: string;
   labels?: Partial<DatePickerLabels>;
   /** Hide "Clear" when the date is required. */
   clearable?: boolean;
@@ -67,32 +66,22 @@ export function DatePicker({
   id,
   placeholder,
   size = 'md',
-  locale,
   labels,
   clearable = true,
   disabled,
   className,
   'aria-label': ariaLabel,
 }: DatePickerProps) {
-  const { i18n } = useTranslation();
-  const language = locale ?? i18n.language ?? 'en';
+  const dates = useDates();
   const text = { ...defaults, ...labels };
   const [open, setOpen] = useState(false);
   const selected = value ? fromKey(value) : undefined;
   const [cursor, setCursor] = useState(() => selected ?? new Date());
   const grid = useRef<HTMLDivElement>(null);
-  const todayKey = toKey(new Date());
+  const todayKey = dates.dayKey(new Date());
 
-  const format = useMemo(
-    () => ({
-      value: new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short', year: 'numeric' }),
-      month: new Intl.DateTimeFormat(language, { month: 'long', year: 'numeric' }),
-      weekday: new Intl.DateTimeFormat(language, { weekday: 'narrow' }),
-      weekdayLong: new Intl.DateTimeFormat(language, { weekday: 'long' }),
-      day: new Intl.DateTimeFormat(language, { dateStyle: 'full' }),
-    }),
-    [language],
-  );
+  // The days of the grid are dates of this computer, and only their names are shown.
+  const names = createDates({ locale: dates.locale });
 
   const days = monthGrid(cursor.getFullYear(), cursor.getMonth());
   const focusKey = toKey(cursor);
@@ -139,7 +128,7 @@ export function DatePicker({
           )}
         >
           <span className={cn('truncate', !selected && 'text-fg-faint')}>
-            {selected ? format.value.format(selected) : placeholder}
+            {value ? dates.in('UTC').date(value) : placeholder}
           </span>
           <Calendar strokeWidth={1.75} aria-hidden className="size-3.5 shrink-0 text-fg-muted" />
         </button>
@@ -147,7 +136,7 @@ export function DatePicker({
     >
       <div className="flex items-center gap-1 pb-1.5">
         <span className="flex-1 pl-1.5 text-sm font-medium text-fg first-letter:uppercase">
-          {format.month.format(cursor)}
+          {names.words(cursor, { month: 'long', year: 'numeric' })}
         </span>
         <IconButton
           label={text.previousMonth}
@@ -166,8 +155,8 @@ export function DatePicker({
       </div>
       <div className="grid grid-cols-7 text-center text-2xs text-fg-muted">
         {days.slice(0, 7).map((day) => (
-          <span key={day.getDay()} title={format.weekdayLong.format(day)} className="py-1">
-            {format.weekday.format(day)}
+          <span key={day.getDay()} title={names.words(day, { weekday: 'long' })} className="py-1">
+            {names.words(day, { weekday: 'narrow' })}
           </span>
         ))}
       </div>
@@ -183,7 +172,7 @@ export function DatePicker({
               type="button"
               data-day={key}
               tabIndex={key === focusKey ? 0 : -1}
-              aria-label={format.day.format(day)}
+              aria-label={names.words(day, { dateStyle: 'full' })}
               aria-pressed={isSelected}
               aria-current={key === todayKey ? 'date' : undefined}
               onClick={() => pick(key)}

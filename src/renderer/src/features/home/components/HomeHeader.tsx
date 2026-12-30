@@ -1,5 +1,6 @@
 import { Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import { Link } from 'react-router';
 import { Reveal } from '@/design-system/motion';
 import { Button } from '@/design-system/primitives';
@@ -21,11 +22,8 @@ export interface HomeHeaderProps {
 /** Greeting, date and the day in one sentence: what needs you, who works, spend and plan limit. */
 export function HomeHeader({ name, now, needsYou, working, cost, limit }: HomeHeaderProps) {
   const { t, i18n } = useTranslation('home');
-  const date = new Intl.DateTimeFormat(i18n.language, {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-  }).format(now);
+  const dates = useDates();
+  const date = dates.words(now, { weekday: 'long', month: 'long', day: 'numeric' });
   const day = date.charAt(0).toLocaleUpperCase(i18n.language) + date.slice(1);
   const facts = [
     needsYou ? (
@@ -45,7 +43,7 @@ export function HomeHeader({ name, now, needsYou, working, cost, limit }: HomeHe
       <header className="flex items-center justify-between gap-6">
         <div className="flex min-w-0 flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight text-fg">
-            {t(`greeting.${dayPart(now.getHours())}`, { name: firstName(name) })}
+            {t(`greeting.${dayPart(dates.hourOf(now))}`, { name: firstName(name) })}
           </h1>
           <p className="text-sm text-fg-secondary">
             <span className="text-fg-muted">{day}</span>

@@ -2,10 +2,9 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/design-system/primitives';
 import type { ComputerSession } from '@/services';
-import { formatClock } from '../lib/clock';
 import { usePictures } from '../hooks/use-pictures';
 import { useShown } from '../hooks/use-shown';
-import { useReducedMotion } from '@/shared/preferences';
+import { useReducedMotion, useDates } from '@/shared/preferences';
 import { ActionLine } from './ActionLine';
 import { PictureFrame } from './PictureFrame';
 
@@ -14,7 +13,8 @@ import { PictureFrame } from './PictureFrame';
  * person who wants less motion gets the first one and asks for each next one.
  */
 export function LiveView({ session, agent }: { session: ComputerSession; agent: string }) {
-  const { t, i18n } = useTranslation('computer');
+  const { t } = useTranslation('computer');
+  const dates = useDates();
   const root = useRef<HTMLElement>(null);
   useShown(root);
   const reduced = useReducedMotion();
@@ -23,7 +23,7 @@ export function LiveView({ session, agent }: { session: ComputerSession; agent: 
   // The first picture stays until the person asks for another one.
   if (reduced && !held && newest) setHeld(newest);
   const picture = reduced ? held : newest;
-  const time = picture ? formatClock(picture.at, i18n.language) : undefined;
+  const time = picture ? dates.exactTime(picture.at) : undefined;
   return (
     <section ref={root} aria-label={t('live.title', { agent })} className="flex flex-col gap-2">
       <PictureFrame

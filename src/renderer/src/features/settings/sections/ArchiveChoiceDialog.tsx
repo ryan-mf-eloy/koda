@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Checkbox, Dialog } from '@/design-system/primitives';
 import { formatBytes } from '@/shared/lib/format';
+import { useDates } from '@/shared/preferences';
 import type { OutputOf, InputOf } from '@/services';
 
 export type Archive = OutputOf<'storage.inspectImport'>['value'];
@@ -10,12 +11,10 @@ type Includes = NonNullable<Selection['include']>;
 const choices = ['memory', 'knowledgeFiles', 'conversations'] as const;
 
 function Summary({ source }: { source: Archive }) {
-  const { t, i18n } = useTranslation('settings');
+  const { t } = useTranslation('settings');
+  const dates = useDates();
   const { manifest, warnings } = source;
-  const when = new Intl.DateTimeFormat(i18n.language, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(new Date(manifest.createdAt));
+  const when = dates.dateTime(manifest.createdAt);
   return (
     <div className="flex flex-col gap-1 text-xs text-fg-muted">
       <span>

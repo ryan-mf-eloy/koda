@@ -2,7 +2,8 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { KeyValue, ListRow, SectionHeader } from '@/design-system/primitives';
 import type { CoreAutomation } from '@/services';
-import { formatMoney, formatRelative, formatTokens } from '@/shared/lib/format';
+import { formatMoney, formatTokens } from '@/shared/lib/format';
+import { useDates } from '@/shared/preferences';
 import { useNow } from '@/shared/live';
 import { lastWeek, runTotal } from '../lib/stats';
 import { RunStatusGlyph } from './RunStatusGlyph';
@@ -20,6 +21,7 @@ const RUNS_IN_ROW = 10;
 /** Right panel: this week's spend and the latest failures to look at. */
 export function AutomationsSidePanel({ automations, runs }: AutomationsSidePanelProps) {
   const { t, i18n } = useTranslation('automations');
+  const dates = useDates();
   const navigate = useNavigate();
   const summary = useRunSummary();
   const now = useNow();
@@ -71,7 +73,7 @@ export function AutomationsSidePanel({ automations, runs }: AutomationsSidePanel
               leading={<RunStatusGlyph status="failed" />}
               title={runs ? summary(run) : (names.get(run.automationId) ?? '')}
               subtitle={runs ? undefined : summary(run)}
-              meta={formatRelative(run.startedAt, new Date(now), i18n.language)}
+              meta={dates.relative(run.startedAt, now)}
               onClick={runs ? undefined : () => navigate(`/automations/${run.automationId}`)}
             />
           ))

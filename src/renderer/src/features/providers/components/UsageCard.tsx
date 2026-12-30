@@ -10,6 +10,7 @@ import {
   Meter,
 } from '@/design-system/primitives';
 import { formatDuration, formatPercent } from '@/shared/lib/format';
+import { useDates } from '@/shared/preferences';
 import { useUsageLabel } from '../lib/use-usage-label';
 
 export interface UsageCardProps {
@@ -18,7 +19,8 @@ export interface UsageCardProps {
 
 /** Each reported usage window as a meter with its reset time. */
 export function UsageCard({ provider }: UsageCardProps) {
-  const { t, i18n } = useTranslation('providers');
+  const { t } = useTranslation('providers');
+  const dates = useDates();
   const usageLabel = useUsageLabel();
   const windows = knownWindows(provider.usage);
   if (windows.length === 0)
@@ -49,10 +51,7 @@ export function UsageCard({ provider }: UsageCardProps) {
               <p className="text-xs text-fg-muted">
                 {window.observedAt
                   ? t('runtime.staleAt', {
-                      time: new Intl.DateTimeFormat(i18n.language, {
-                        dateStyle: 'medium',
-                        timeStyle: 'short',
-                      }).format(new Date(window.observedAt)),
+                      time: dates.dateTime(window.observedAt),
                     })
                   : t('runtime.stale')}
               </p>

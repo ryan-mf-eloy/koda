@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import { ProviderIcon } from '@/design-system/brands';
 import { BarChart, ChartLegend, type ChartSeries } from '@/design-system/charts';
 import { AnimatedNumber, Card, CardBody, CardTitle } from '@/design-system/primitives';
@@ -25,6 +26,7 @@ const BY_PROVIDER = { billed: 'billedByProvider', equivalent: 'equivalentByProvi
  */
 export function SpendCard({ report, basis, names, animationKey }: SpendCardProps) {
   const { t } = useTranslation('reports');
+  const dates = useDates();
   const f = useFormatters();
   const { totals, byProvider: rows } = report;
   const colors = providerColors(rows);
@@ -87,7 +89,7 @@ export function SpendCard({ report, basis, names, animationKey }: SpendCardProps
             key={`${animationKey}-${basis}`}
             stacked
             series={series}
-            labels={report.series.map((p) => pointLabel(p.date, report.range, f.locale))}
+            labels={report.series.map((p) => pointLabel(p.date, report.range, dates))}
             height={300}
             formatValue={f.cost}
             formatTick={f.costTick}

@@ -13,6 +13,9 @@ const SAME_NAME = [
   'sendWith',
   'fontSize',
   'chatWidth',
+  'dateFormat',
+  'timeFormat',
+  'timezone',
 ] as const;
 
 const NOTIFICATIONS = ['needsYou', 'finished', 'failed', 'mentions', 'sounds'] as const;
@@ -28,7 +31,7 @@ export function preferencesFromSettings(
   values: SettingValues,
   current: AppPreferences,
 ): Partial<AppPreferences> {
-  const { oneOf, bool, num } = pickValue;
+  const { oneOf, bool, num, str } = pickValue;
   const read = defined<AppPreferences>({
     theme: oneOf(values['theme'], ['dark', 'light', 'system'] as const),
     density: oneOf(values['density'], ['compact', 'comfortable'] as const),
@@ -40,6 +43,9 @@ export function preferencesFromSettings(
     sendWith: oneOf(values['sendWith'], ['enter', 'mod-enter'] as const),
     fontSize: num(values['fontSize']),
     chatWidth: oneOf(values['chatWidth'], ['narrow', 'comfortable', 'wide'] as const),
+    dateFormat: oneOf(values['dateFormat'], ['auto', 'dmy', 'mdy', 'ymd'] as const),
+    timeFormat: oneOf(values['timeFormat'], ['12h', '24h'] as const),
+    timezone: str(values['timezone']),
     notifications: undefined,
     telemetry: undefined,
   });

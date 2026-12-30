@@ -1,10 +1,10 @@
 import { CloudAlert, CloudCheck, CloudOff, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import { Button } from '@/design-system/primitives';
 import { useCommand, type StatusSnapshotEntity } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { cn } from '@/shared/lib/cn';
-import { formatRelative } from '@/shared/lib/format';
 import { groupJobs } from '../lib/sync-jobs';
 import { PopoverSection } from './PopoverSection';
 import { StatusItem } from './StatusItem';
@@ -19,7 +19,8 @@ export interface SyncItemProps {
 
 /** What Koda keeps in step with other services, by kind; "Sync now" starts every job (L22 §5.6). */
 export function SyncItem({ sync, detail, now, measure }: SyncItemProps) {
-  const { t, i18n } = useTranslation('statusbar');
+  const { t } = useTranslation('statusbar');
+  const dates = useDates();
   const start = useCommand('status.syncNow');
   const { failing } = detail;
   const Icon =
@@ -34,7 +35,7 @@ export function SyncItem({ sync, detail, now, measure }: SyncItemProps) {
     t(`sync.state.${sync}`),
     ...(failing > 0 ? [t('sync.failing', { count: failing })] : []),
   ].join(', ');
-  const ago = (iso: string) => formatRelative(iso, new Date(now), i18n.language);
+  const ago = (iso: string) => dates.relative(iso, now);
 
   return (
     <StatusItem

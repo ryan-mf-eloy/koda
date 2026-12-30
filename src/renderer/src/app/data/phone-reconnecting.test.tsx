@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { DataLayerProvider } from '@/services';
 import { createHarness, fixtureId } from '@/services/data/test-harness';
-import { formatMoment } from '@/shared/lib/format';
+import { createDates } from '@/shared/lib/dates';
 import { initI18n } from '@/shared/i18n';
 import { ReconnectingBanner } from './ReconnectingBanner';
 
@@ -34,7 +34,7 @@ it('L30 AC 28: a phone without its Core refuses a command at once and says how o
   expect(h.states).toEqual([]);
 
   await act(() => vi.advanceTimersByTimeAsync(5 * 60_000));
-  const time = formatMoment(new Date(seen ?? 0).toISOString(), new Date(), 'en');
+  const time = createDates({ locale: 'en' }).moment(seen ?? 0, new Date());
   expect(screen.getByRole('status')).toHaveTextContent(`Last connected ${time}`);
   expect(screen.getByText(/Last connected/)).toHaveAttribute(
     'datetime',

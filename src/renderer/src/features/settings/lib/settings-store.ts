@@ -10,9 +10,6 @@ export interface SettingsValues {
   confirmClose: boolean;
   permissionMode: PermissionMode;
   workspaceFolder: string;
-  dateFormat: 'auto' | 'dmy' | 'mdy' | 'ymd';
-  timeFormat: '12h' | '24h';
-  timezone: string;
   doNotDisturb: boolean;
   dndFrom: string;
   dndTo: string;
@@ -40,9 +37,6 @@ export const settingsDefaults: SettingsValues = {
   confirmClose: true,
   permissionMode: 'ask',
   workspaceFolder: '',
-  dateFormat: 'auto',
-  timeFormat: '12h',
-  timezone: 'auto',
   doNotDisturb: false,
   dndFrom: '22:00',
   dndTo: '08:00',

@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import type { Message } from '@/domain';
 import { clockNow } from '@/shared/live';
 import { groupMessages } from '../model';
@@ -21,9 +22,10 @@ export function TranscriptRows({
   expanded,
 }: TranscriptRowsProps) {
   const { t } = useTranslation('chat');
+  const dates = useDates();
   const items = useMemo(
-    () => groupMessages(messages, new Date(clockNow()), !expanded),
-    [messages, expanded],
+    () => groupMessages(messages, new Date(clockNow()), !expanded, dates),
+    [messages, expanded, dates],
   );
   return items.map((item, index) => {
     if (item.kind === 'day') return <DaySeparator key={item.key} item={item} />;

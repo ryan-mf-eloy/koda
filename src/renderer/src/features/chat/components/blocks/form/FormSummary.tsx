@@ -1,5 +1,5 @@
 import { CircleCheck, Pencil } from 'lucide-react';
-import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import type { FormField } from '@/domain';
 import { Button } from '@/design-system/primitives';
 import { BlockCard } from '../BlockCard';
@@ -18,16 +18,13 @@ export interface FormSummaryProps {
 /** Read-only answers after submitting, with "Edit" to reopen the form. */
 export function FormSummary({ title, fields, values, onEdit, compact }: FormSummaryProps) {
   const { t } = useBlocksT();
-  const { i18n } = useTranslation();
+  const dates = useDates();
   const labels = {
     yes: t('form.yes'),
     no: t('form.no'),
     empty: '—',
     secret: t('form.secretSent'),
-    formatDate: (iso: string) =>
-      new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }).format(
-        new Date(`${iso}T00:00:00`),
-      ),
+    formatDate: (day: string) => dates.in('UTC').date(day),
   };
 
   return (

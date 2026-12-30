@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import { AreaChart } from '@/design-system/charts';
 import { AgentAvatar, mascotHueColor } from '@/design-system/mascots';
 import { Card, CardBody, Skeleton } from '@/design-system/primitives';
@@ -25,6 +26,7 @@ const HEIGHT = 200;
 /** The selected model or agent over the range, as the Core counted it, with its numbers. */
 export function BreakdownDetail({ kind, range, row, names }: BreakdownDetailProps) {
   const { t } = useTranslation('reports');
+  const dates = useDates();
   const f = useFormatters();
   const metric = useReportsStore((s) => s.metric);
   const filters = useReportsStore((s) => s.filters);
@@ -75,7 +77,7 @@ export function BreakdownDetail({ kind, range, row, names }: BreakdownDetailProp
           <AreaChart
             key={`${row.id}-${range}-${metric}`}
             series={[{ name: label, values: query.data.map((p) => metricValue(p, metric)), color }]}
-            labels={query.data.map((p) => pointLabel(p.date, range, f.locale))}
+            labels={query.data.map((p) => pointLabel(p.date, range, dates))}
             height={HEIGHT}
             stacked
             formatValue={f.metric(metric)}

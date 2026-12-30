@@ -2,9 +2,9 @@ import { useTranslation } from 'react-i18next';
 import { ProviderIcon } from '@/design-system/brands';
 import { AnimatedNumber, Meter } from '@/design-system/primitives';
 import { useUsageLabel } from '@/features/providers';
-import { formatDuration, formatMoment, formatPercent } from '@/shared/lib/format';
+import { formatDuration, formatPercent } from '@/shared/lib/format';
 import { cn } from '@/shared/lib/cn';
-import { usePreferences } from '@/shared/preferences';
+import { usePreferences, useDates } from '@/shared/preferences';
 import type { UsageLevel } from '../lib/overflow';
 import {
   CRITICAL_AT,
@@ -45,7 +45,8 @@ export function resetText(window: { resetsAt: string | null }, now: number): str
  * fit without a wall of numbers. A provider that reports nothing shows "?", never 0%.
  */
 export function UsageChip({ limits, now, level, measure }: UsageChipProps) {
-  const { t, i18n } = useTranslation('statusbar');
+  const { t } = useTranslation('statusbar');
+  const dates = useDates();
   const usageLabel = useUsageLabel();
   const mode = usePreferences((state) => state.usageDisplay);
   const compact = usePreferences((state) => state.statusBarDetail === 'compact');
@@ -58,7 +59,7 @@ export function UsageChip({ limits, now, level, measure }: UsageChipProps) {
     ? [
         ...known.map((w) => `${usageLabel(w)} ${formatPercent(displayRatio(w.used, mode))}`),
         ...(limits.state === 'stale' && readAt
-          ? [t('usage.asOf', { time: formatMoment(readAt, new Date(now), i18n.language) })]
+          ? [t('usage.asOf', { time: dates.moment(readAt, now) })]
           : []),
       ].join(', ')
     : t('usage.unknown');

@@ -7,7 +7,8 @@ import { useTranslation } from 'react-i18next';
 import type { Artifact, MascotSpec } from '@/domain';
 import { Dialog, IconButton } from '@/design-system/primitives';
 import { formatBytes } from '@/shared/lib/format';
-import { formatArtifactDate, neighbour } from '../../lib/artifacts';
+import { useDates } from '@/shared/preferences';
+import { neighbour } from '../../lib/artifacts';
 import type { ArtifactActions } from '../artifact-actions';
 import { useFormatLabel } from '../use-format-label';
 import { ArtifactPreviewBody } from './ArtifactPreviewBody';
@@ -43,7 +44,8 @@ export function ArtifactViewer({
   agentName,
   ...actions
 }: ArtifactViewerProps) {
-  const { t, i18n } = useTranslation('agents');
+  const { t } = useTranslation('agents');
+  const dates = useDates();
   const format = useFormatLabel();
   const current = useQuery('artifacts.get', { id: openId ?? '' }, { enabled: !!openId });
   const artifact = current.data;
@@ -73,7 +75,7 @@ export function ArtifactViewer({
         format(artifact),
         formatBytes(artifact.sizeBytes),
         t('viewer.updated', {
-          date: formatArtifactDate(artifact.updatedAt, new Date(), i18n.language),
+          date: dates.timeOrDay(artifact.updatedAt, new Date()),
         }),
         agentName ? t('viewer.by', { name: agentName }) : null,
       ]

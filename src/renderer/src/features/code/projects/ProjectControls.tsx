@@ -1,6 +1,7 @@
 import { Settings2, GitBranchPlus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import { useNavigate } from 'react-router';
 import { Button, IconButton, MenuItem } from '@/design-system/primitives';
 import { useCommand } from '@/services';
@@ -57,7 +58,8 @@ export function ProjectControls({ repo }: { repo: Project<RepoDetails> }) {
 }
 
 export function ForgeNotice({ repo }: { repo: Project<RepoDetails> }) {
-  const { t, i18n } = useTranslation('code');
+  const { t } = useTranslation('code');
+  const dates = useDates();
   const navigate = useNavigate();
   const refresh = useCommand('code.refreshForge');
   const { state, resetAt } = repo.forgeStatus;
@@ -68,9 +70,7 @@ export function ForgeNotice({ repo }: { repo: Project<RepoDetails> }) {
       role="status"
     >
       <span className="rounded-full bg-hover px-2 py-1">{t(`forge.${state}`)}</span>
-      {resetAt && (
-        <span>{t('forge.reset', { time: new Date(resetAt).toLocaleString(i18n?.language) })}</span>
-      )}
+      {resetAt && <span>{t('forge.reset', { time: dates.dateTime(resetAt) })}</span>}
       {state === 'expired' || state === 'no-account' ? (
         <Button size="sm" variant="ghost" onClick={() => void navigate('/integrations')}>
           {t('forge.connect')}

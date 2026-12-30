@@ -1,5 +1,5 @@
 import { Play } from 'lucide-react';
-import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import type { LinkPreview } from '@/domain';
 import { RemoteImage } from '../media/RemoteImage';
 import { LinkFavicon } from './LinkFavicon';
@@ -10,7 +10,7 @@ import { useLinkPreview } from './use-link-preview';
 /** One link in a stack: favicon tile, title, meta line and a small thumbnail (play mark on videos). */
 export function LinkRow({ link: source, messageId }: { link: LinkPreview; messageId?: string }) {
   const { link, action } = useLinkPreview(source, messageId);
-  const { i18n } = useTranslation();
+  const dates = useDates();
   return (
     <li className="flex items-center gap-2 pr-2">
       <a
@@ -22,7 +22,7 @@ export function LinkRow({ link: source, messageId }: { link: LinkPreview; messag
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm font-medium text-fg">{link.title}</span>
-          <span className="truncate text-xs text-fg-muted">{linkMeta(link, i18n.language)}</span>
+          <span className="truncate text-xs text-fg-muted">{linkMeta(link, dates)}</span>
         </span>
         {link.image ? (
           <span className="relative h-9 w-14 shrink-0 overflow-hidden rounded-md bg-inset">

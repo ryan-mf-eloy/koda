@@ -1,11 +1,11 @@
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import { Kbd } from '@/design-system/primitives';
 import { newCommandKey, runCommand } from '@/services';
 import { useTakeoverInput } from '../hooks/use-takeover-input';
 import { usePictures } from '../hooks/use-pictures';
 import { useShown } from '../hooks/use-shown';
-import { formatClock } from '../lib/clock';
 import type { Picture } from '../lib/picture';
 import { PageQuestion } from './PageQuestion';
 import { PictureFrame } from './PictureFrame';
@@ -18,12 +18,13 @@ export interface TakeoverViewProps {
 
 /** The page in the hands of the person (L23 §5.8). The first window has it, the others its time. */
 export function TakeoverView({ sessionId, doneRef }: TakeoverViewProps) {
-  const { t, i18n } = useTranslation('computer');
+  const { t } = useTranslation('computer');
+  const dates = useDates();
   const root = useRef<HTMLElement>(null);
   useShown(root);
   const hint = useId();
   const { picture, ended } = usePictures('computer.takeover.view', sessionId);
-  const time = picture ? formatClock(picture.at, i18n.language) : undefined;
+  const time = picture ? dates.exactTime(picture.at) : undefined;
   const dialog = picture?.dialog;
   const [answered, setAnswered] = useState<string>();
   const asks = dialog && dialog.id !== answered ? dialog : undefined;

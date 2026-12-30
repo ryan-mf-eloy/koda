@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import { Link } from 'react-router';
 import { AgentAvatar } from '@/design-system/mascots';
 import type { AgentView, CoreAutomation } from '@/services';
 import { cn } from '@/shared/lib/cn';
-import { formatRelative } from '@/shared/lib/format';
 import { useNow } from '@/shared/live';
 import { formatNextRun } from '../lib/stats';
 import { AutomationMenu } from './AutomationMenu';
@@ -23,7 +23,8 @@ export interface AutomationRowProps {
  * trigger, last run, next run, recent history, switch and `⋯`.
  */
 export function AutomationRow({ automation, agent }: AutomationRowProps) {
-  const { t, i18n } = useTranslation('automations');
+  const { t } = useTranslation('automations');
+  const dates = useDates();
   const triggerLabel = useTriggerLabel();
   const now = useNow();
   const last = automation.runs[0];
@@ -78,7 +79,7 @@ export function AutomationRow({ automation, agent }: AutomationRowProps) {
           {last ? (
             <>
               <RunStatusGlyph status={last.status} size={12} />
-              {formatRelative(last.startedAt, new Date(now), i18n.language)}
+              {dates.relative(last.startedAt, now)}
             </>
           ) : (
             t('run.never')

@@ -1,8 +1,8 @@
 import { CirclePause, Clock3, TriangleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import { Button } from '@/design-system/primitives';
 import { useQuery } from '@/services';
-import { formatTime } from '@/shared/lib/format';
 import { cn } from '@/shared/lib/cn';
 import {
   continueQueue,
@@ -35,7 +35,8 @@ const CONTINUABLE: ReadonlySet<string> = new Set(['tool', 'instructions.write', 
  * the pending card's.
  */
 export function RunBanner() {
-  const { t, i18n } = useTranslation('chat');
+  const { t } = useTranslation('chat');
+  const dates = useDates();
   const { conversation, hostLink } = useChat();
   const id = conversation.id;
   const run = useChatStore((state) => state.chats[id]?.run);
@@ -76,7 +77,7 @@ export function RunBanner() {
   if (run?.state === 'held' && !(run.holdReason === 'offline' && hostLink)) {
     const reason = run.holdReason ?? 'other';
     const until = run.holdUntil
-      ? ` · ${t('run.heldUntil', { time: formatTime(run.holdUntil, i18n.language) })}`
+      ? ` · ${t('run.heldUntil', { time: dates.time(run.holdUntil) })}`
       : '';
     return (
       <Banner

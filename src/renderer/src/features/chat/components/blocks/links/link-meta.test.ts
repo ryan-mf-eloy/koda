@@ -1,3 +1,4 @@
+import { createDates } from '@/shared/lib/dates';
 import { linkHost, linkMeta } from './link-meta';
 
 describe('linkMeta', () => {
@@ -12,13 +13,15 @@ describe('linkMeta', () => {
           publishedAt: '2026-12-07T10:00:00Z',
           video: { durationSeconds: 225 },
         },
-        'en',
+        createDates({ locale: 'en' }),
       ),
     ).toBe('Example · Ana Lima · Dec 7 · 3:45');
   });
 
   it('is just the site when nothing else is known', () => {
-    expect(linkMeta({ url: 'https://x.dev', site: 'x.dev', title: 'X' }, 'en')).toBe('x.dev');
+    expect(
+      linkMeta({ url: 'https://x.dev', site: 'x.dev', title: 'X' }, createDates({ locale: 'en' })),
+    ).toBe('x.dev');
   });
 });
 

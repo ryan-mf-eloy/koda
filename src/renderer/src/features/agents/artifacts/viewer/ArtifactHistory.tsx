@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import { Button, Dialog, IconButton } from '@/design-system/primitives';
 import { ExternalLink, History } from 'lucide-react';
 import { runCommand, useDataLayer, type OutputOf } from '@/services';
 import { downloadFile } from '../use-artifact-actions';
 export function ArtifactHistory({ artifact }: { artifact: OutputOf<'artifacts.get'> }) {
   const { t } = useTranslation('agents');
+  const dates = useDates();
   const layer = useDataLayer();
   const [open, set] = useState(false);
   const { id, versions, currentVersion } = artifact;
@@ -36,7 +38,7 @@ export function ArtifactHistory({ artifact }: { artifact: OutputOf<'artifacts.ge
             className="flex flex-wrap items-center justify-between gap-2 py-1 text-sm"
           >
             <span>
-              v{row.version} · {row.author} · {new Date(row.createdAt).toLocaleString()}
+              v{row.version} · {row.author} · {dates.dateTime(row.createdAt)}
             </span>
             <Button
               size="sm"

@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import { useHostName } from '@/features/hosts';
 import type { ApprovalCardView } from '@/services';
 
@@ -9,7 +10,8 @@ export interface DecisionFactsProps {
 
 /** What an approval is about: why it asks, its target and details, and when it ends (L09 §5.8). */
 export function DecisionFacts({ card, noSandbox }: DecisionFactsProps) {
-  const { t, i18n } = useTranslation('inbox');
+  const { t } = useTranslation('inbox');
+  const dates = useDates();
   const { target, reasons, expiresAt } = card;
   const says = card.details.filter((row) => row.value === '');
   const details = card.details.filter((row) => row.value !== '');
@@ -26,10 +28,7 @@ export function DecisionFacts({ card, noSandbox }: DecisionFactsProps) {
       ? [
           {
             label: t('decision.expires'),
-            value: new Intl.DateTimeFormat(i18n.language, {
-              dateStyle: 'medium',
-              timeStyle: 'short',
-            }).format(new Date(expiresAt)),
+            value: dates.dateTime(expiresAt),
           },
         ]
       : []),

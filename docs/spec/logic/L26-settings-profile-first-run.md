@@ -415,7 +415,15 @@ space up down left right [ ] , . / \ ; ' \` - = @`. `mod` = Cmd on macOS, Ctrl e
   `agentLocale` is per workspace because agents' prompts are shared. Changing `locale` on the
   desktop does not change `agentLocale`; the Language section shows both rows.
 - Formatting uses `Intl` with `locale`, `dateFormat`, `timeFormat`, `timezone`. Durations and
-  relative times follow `locale`.
+  relative times follow `locale`. Every date and time of a screen comes from one place
+  (`shared/lib/dates.ts`, through `useDates()`), and a lint rule refuses any other format, so a
+  changed setting changes them all at once (R5400):
+  - `dateFormat` orders the numbers of a date. A short date keeps that order and drops the year. With
+    `auto` the language writes it, as in "Dec 24, 2026".
+  - Names of days and months that are written out follow `locale` alone.
+  - A day without a time, such as a due date in a list, is the same day in every zone.
+  - `timezone` is an IANA name. `auto`, or a name that this system does not know, is the zone of this
+    computer. "Today", "tomorrow at 9:00" and the greeting use that zone too.
 
 ### 5.6 Privacy and data
 

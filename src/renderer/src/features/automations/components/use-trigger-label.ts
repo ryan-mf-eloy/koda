@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { CoreTrigger } from '@/services';
+import { useDates } from '@/shared/preferences';
 import { eventKey } from '../lib/draft';
 import { parseCron, scheduleChip } from '../lib/schedule';
 
@@ -13,10 +14,11 @@ export interface Triggered {
  * issue"). An event that has no name here shows the vendor's own.
  */
 export function useTriggerLabel(): (automation: Triggered) => string {
-  const { t, i18n } = useTranslation('automations');
+  const { t } = useTranslation('automations');
+  const dates = useDates();
   return ({ trigger }) => {
     if (trigger.kind === 'schedule')
-      return scheduleChip(parseCron(trigger.cron, trigger.tz), t, i18n.language);
+      return scheduleChip(parseCron(trigger.cron, trigger.tz), t, dates);
     if (trigger.kind === 'event')
       return t(eventKey(trigger.integrationId, trigger.event), { defaultValue: trigger.event });
     return t('chip.webhook');

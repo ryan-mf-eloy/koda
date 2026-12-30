@@ -2,6 +2,7 @@ import { CheckCheck, Inbox } from 'lucide-react';
 import { useMemo, useRef } from 'react';
 import { useScreenControl } from '@/features/computer';
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import { useNavigate } from 'react-router';
 import {
   Button,
@@ -30,7 +31,8 @@ const WIDE = 820;
 
 /** /inbox — everything that happened while you were away, most urgent first. */
 export function InboxPage() {
-  const { t, i18n } = useTranslation('inbox');
+  const { t } = useTranslation('inbox');
+  const dates = useDates();
   const navigate = useNavigate();
   const agentList = useAgentViews();
   const lead = useLeadAgent();
@@ -69,11 +71,7 @@ export function InboxPage() {
   const snoozeItem = async (item: InboxEntry) => {
     const until = await snooze(item.id);
     if (!until) return;
-    const time = new Intl.DateTimeFormat(i18n.language, {
-      weekday: 'long',
-      hour: 'numeric',
-      minute: '2-digit',
-    }).format(new Date(until));
+    const time = `${dates.words(until, { weekday: 'long' })}, ${dates.time(until)}`;
     toast({
       title: t('snoozed.title', { time }),
       description: item.title,

@@ -1,4 +1,6 @@
 import type { TFunction } from 'i18next';
+import { createDates, type Dates } from '@/shared/lib/dates';
+import { currentDates } from '@/shared/preferences';
 
 export type SchedulePreset = 'hourly' | 'daily' | 'weekdays' | 'weekly' | 'custom' | 'cron';
 
@@ -23,8 +25,8 @@ export interface ScheduleSpec {
   cron: string;
 }
 
-/** The zone of this computer: what a new schedule starts with. */
-export const localTimezone = (): string => new Intl.DateTimeFormat().resolvedOptions().timeZone;
+/** The zone of the settings: what a new schedule starts with. */
+export const localTimezone = (): string => currentDates().zone;
 
 /** Every zone of the system, with `current` among them when the system does not list it. */
 export function timezones(current?: string): string[] {
@@ -97,17 +99,15 @@ export function timeSlots(current?: number): number[] {
   return slots.sort((a, b) => a - b);
 }
 
-export function formatClock(hour: number, minute: number, locale: string): string {
-  const date = new Date(2026, 0, 5, hour, minute);
-  // 24-hour locales read "09:00"; 12-hour ones "9:00 AM".
-  const cycle = new Intl.DateTimeFormat(locale, { hour: 'numeric' }).resolvedOptions().hourCycle;
-  const hourStyle = cycle === 'h23' || cycle === 'h24' ? '2-digit' : 'numeric';
-  return new Intl.DateTimeFormat(locale, { hour: hourStyle, minute: '2-digit' }).format(date);
+/** A time of day on the clock that the person chose; it belongs to no day and to no zone. */
+export function formatClock(hour: number, minute: number, dates: Dates): string {
+  return dates.in('UTC').time(Date.UTC(2026, 0, 5, hour, minute));
 }
 
 /** Localized weekday name; 2026-01-04 was a Sunday. */
 export function weekdayName(day: number, locale: string, width: 'long' | 'short' = 'long'): string {
-  return new Intl.DateTimeFormat(locale, { weekday: width }).format(new Date(2026, 0, 4 + day));
+  const names = createDates({ locale, timezone: 'UTC' });
+  return names.words(Date.UTC(2026, 0, 4 + day), { weekday: width });
 }
 
 function dayList(days: number[], locale: string): string {
@@ -119,8 +119,9 @@ function dayList(days: number[], locale: string): string {
  * Full sentence echoed under the schedule form, e.g.
  * "Runs on weekdays at 9:00 AM (São Paulo)".
  */
-export function describeSchedule(spec: ScheduleSpec, t: TFunction, locale: string): string {
-  const time = formatClock(spec.hour, spec.minute, locale);
+export function describeSchedule(spec: ScheduleSpec, t: TFunction, dates: Dates): string {
+  const { locale } = dates;
+  const time = formatClock(spec.hour, spec.minute, dates);
   const zone = timezoneCity(spec.timezone);
   switch (spec.preset) {
     case 'hourly':
@@ -144,8 +145,9 @@ export function describeSchedule(spec: ScheduleSpec, t: TFunction, locale: strin
 }
 
 /** Short trigger chip, e.g. "Weekdays 9:00 AM". */
-export function scheduleChip(spec: ScheduleSpec, t: TFunction, locale: string): string {
-  const time = formatClock(spec.hour, spec.minute, locale);
+export function scheduleChip(spec: ScheduleSpec, t: TFunction, dates: Dates): string {
+  const { locale } = dates;
+  const time = formatClock(spec.hour, spec.minute, dates);
   switch (spec.preset) {
     case 'hourly':
       return t('automations:chip.hourly', { minute: String(spec.minute).padStart(2, '0') });

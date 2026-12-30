@@ -1,9 +1,10 @@
-import { act, fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { readQuery, type TaskView } from '@/services';
+import type { TaskView } from '@/services';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { fixtureId } from '@/services/data/test-harness';
 import { initI18n } from '@/shared/i18n';
+import { usePreferences } from '@/shared/preferences';
 import { advance, mountScreen } from '@/testing/mount-screen';
 import { tasksFeature } from '..';
 import { DueDate } from './DueDate';
@@ -21,20 +22,14 @@ beforeEach(() => {
 });
 afterEach(() => {
   setDataLayerForTests(undefined);
+  usePreferences.setState({ timezone: 'auto' });
   vi.useRealTimers();
 });
 
 async function inZone(zone: string, screenOf: React.ReactNode) {
-  const harness = await mountScreen(screenOf);
-  const settings = await readQuery('settings.all', {});
-  await act(async () =>
-    harness.layer.cache.seed(
-      'settings.all',
-      {},
-      { ...settings, workspace: { ...settings.workspace, timezone: zone } },
-    ),
-  );
-  return harness;
+  // The app copies the settings into this store (`connectSettingsProjection`).
+  usePreferences.setState({ timezone: zone });
+  return mountScreen(screenOf);
 }
 const task = (dueAt: string) =>
   ({

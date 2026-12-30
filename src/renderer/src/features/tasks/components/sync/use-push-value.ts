@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { Agent, TaskPush, WorkflowState } from '@/domain';
 import { legacyEntityId } from '@/services';
+import { useDates } from '@/shared/preferences';
 import { useStateName } from '../../lib/use-state-name';
 
 /** Fields a person can reword before they are sent. */
@@ -12,7 +13,8 @@ export function usePushValue(
   states: WorkflowState[],
   agents: Map<string, Agent>,
 ): (push: TaskPush) => string {
-  const { t, i18n } = useTranslation('tasks');
+  const { t } = useTranslation('tasks');
+  const dates = useDates();
   const nameOf = useStateName();
   return ({ field, value }) => {
     if (isText(field)) return value;
@@ -26,7 +28,7 @@ export function usePushValue(
     if (field === 'due') {
       const day = new Date(value);
       if (Number.isNaN(day.getTime())) return value;
-      return new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }).format(day);
+      return dates.date(day);
     }
     return value;
   };

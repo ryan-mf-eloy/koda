@@ -1,9 +1,9 @@
 import { SidebarWarning } from '@/features/providers';
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import type { AgentMood, Conversation } from '@/domain';
 import { StatusGlyph, type AgentStatus } from '@/design-system/primitives';
 import { useLiveMood } from '@/shared/agents';
-import { formatRelative } from '@/shared/lib/format';
 import { useSidebarContext } from '../hooks/sidebar-context';
 import { useNow } from '@/shared/live';
 import { useSidebarNav } from '../hooks/use-sidebar-nav';
@@ -24,7 +24,8 @@ const statusForMood: Partial<Record<AgentMood, AgentStatus>> = {
 
 /** A coding session inside a worktree: 28px, indented, with model slug and time. */
 export function SessionRow({ session }: SessionRowProps) {
-  const { t, i18n } = useTranslation('sidebar');
+  const { t } = useTranslation('sidebar');
+  const dates = useDates();
   const { agents } = useSidebarContext();
   const { go, pathname } = useSidebarNav();
   const href = `/chat/${session.id}`;
@@ -42,7 +43,7 @@ export function SessionRow({ session }: SessionRowProps) {
       onActivate={(event) => go(href, event)}
       trailing={
         <span className="text-2xs text-fg-muted tabular">
-          {formatRelative(session.updatedAt, new Date(now), i18n.language)}
+          {dates.relative(session.updatedAt, now)}
         </span>
       }
     >

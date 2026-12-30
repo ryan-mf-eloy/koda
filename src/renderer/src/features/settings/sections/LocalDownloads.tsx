@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, ConfirmDialog } from '@/design-system/primitives';
 import { useCommand, useDataLayer, useQuery, type OutputOf } from '@/services';
-import { formatBytes } from '@/shared/lib/format';
+import { formatBytes, formatNumber } from '@/shared/lib/format';
 import { useDialogTrigger } from '../lib/use-dialog-trigger';
 import { QueryNotice } from '../components/QueryNotice';
 
@@ -39,7 +39,7 @@ function DownloadButton({ kind, file }: { kind: keyof Assets; file: Assets['e5']
   const trigger = useDialogTrigger(open);
   const size = t('memory.exactSize', {
     size: formatBytes(file.bytes),
-    bytes: file.bytes.toLocaleString(i18n.language),
+    bytes: formatNumber(file.bytes, i18n.language),
   });
   return (
     <>

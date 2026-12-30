@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Agent } from '@/domain';
+import { useDates } from '@/shared/preferences';
 import type { ParsedEvent } from '../lib/history';
-import { useZone } from '../lib/due-day';
 import { eventState } from '../lib/meta';
 import { useStateName } from '../lib/use-state-name';
 import { useStates } from '../store/use-team-workflow';
@@ -20,7 +20,7 @@ export function HistoryLine({ event, auto, agents }: HistoryLineProps): ReactNod
   const { t, i18n } = useTranslation('tasks');
   const nameOf = useStateName();
   const states = useStates();
-  const timeZone = useZone();
+  const dates = useDates();
   switch (event.kind) {
     case 'created':
       return event.source && event.source !== 'koda'
@@ -48,11 +48,7 @@ export function HistoryLine({ event, auto, agents }: HistoryLineProps): ReactNod
     case 'due': {
       const day = new Date(event.at ?? '');
       if (Number.isNaN(day.getTime())) return t('activity.dueCleared');
-      const date = new Intl.DateTimeFormat(i18n.language, {
-        dateStyle: 'medium',
-        timeZone,
-      }).format(day);
-      return t('activity.due', { date });
+      return t('activity.due', { date: dates.date(day) });
     }
     case 'labels': {
       const list = (names: string[]) => new Intl.ListFormat(i18n.language).format(names);

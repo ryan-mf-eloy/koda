@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { formatNumber } from '@/shared/lib/format';
 import { Link } from 'react-router';
 import type { OutputOf } from '@/services/procedures';
 
@@ -23,7 +24,7 @@ export function DroppedCounts({ dropped, agentId }: Props) {
       <ul className="flex flex-col gap-1 text-fg-secondary">
         {rows.map(({ reason, count }) => (
           <li key={reason} className="flex flex-wrap gap-x-2">
-            <span className="tabular">{count.toLocaleString(i18n.language)}</span>
+            <span className="tabular">{formatNumber(count, i18n.language)}</span>
             <span>{t(`bridge.reason.${reason}`)}</span>
             {reason === 'audience' && agentId ? (
               <Link

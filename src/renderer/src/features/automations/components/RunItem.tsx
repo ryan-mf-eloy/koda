@@ -5,7 +5,8 @@ import { collapse, useVariants } from '@/design-system/motion';
 import { IconButton } from '@/design-system/primitives';
 import type { CoreAutomationRun } from '@/services';
 import { cn } from '@/shared/lib/cn';
-import { formatDuration, formatMoney, formatRelative, formatTokens } from '@/shared/lib/format';
+import { formatDuration, formatMoney, formatTokens } from '@/shared/lib/format';
+import { useDates } from '@/shared/preferences';
 import { useNow } from '@/shared/live';
 import { useAutomationCommands } from '../data/use-automation-commands';
 import { isActive } from '../lib/stats';
@@ -23,6 +24,7 @@ export interface RunItemProps {
 /** One run: status, started, duration, tokens, cost, summary; expands to its details. */
 export function RunItem({ run, expanded, onToggle }: RunItemProps) {
   const { t, i18n } = useTranslation('automations');
+  const dates = useDates();
   const variants = useVariants(collapse);
   const now = useNow();
   const summary = useRunSummary();
@@ -49,9 +51,7 @@ export function RunItem({ run, expanded, onToggle }: RunItemProps) {
         className="grid h-9 w-full grid-cols-[14px_56px_56px_56px_60px_minmax(0,1fr)_14px] items-center gap-3 rounded-md px-2 text-left text-xs outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
       >
         <RunStatusGlyph status={run.status} size={13} />
-        <span className="text-fg-secondary tabular">
-          {formatRelative(run.startedAt, new Date(now), i18n.language)}
-        </span>
+        <span className="text-fg-secondary tabular">{dates.relative(run.startedAt, now)}</span>
         <span className="text-fg-muted tabular">
           {running ? (
             <LiveTimer since={run.startedAt} className="text-warning" />

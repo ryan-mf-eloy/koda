@@ -1,6 +1,7 @@
 import i18next from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { CoreAutomation, CoreAutomationRun } from '@/services';
+import { createDates } from '@/shared/lib/dates';
 import en from '../i18n/en.json';
 import ptBR from '../i18n/pt-BR.json';
 import { joinArgs, splitArgs } from './args';
@@ -25,6 +26,8 @@ import {
 import { templateDraft } from './templates';
 
 const i18n = i18next.createInstance();
+const EN = createDates({ locale: 'en' });
+const PT = createDates({ locale: 'pt-BR' });
 
 beforeAll(async () => {
   await i18n.init({
@@ -50,44 +53,42 @@ const spec = (patch: Partial<ScheduleSpec>): ScheduleSpec => ({
 describe('schedule sentence', () => {
   it('describes each preset in English', () => {
     const t = tEn();
-    expect(describeSchedule(spec({}), t, 'en')).toBe('Runs on weekdays at 9:00 AM (São Paulo)');
-    expect(describeSchedule(spec({ preset: 'daily', hour: 7 }), t, 'en')).toBe(
+    expect(describeSchedule(spec({}), t, EN)).toBe('Runs on weekdays at 9:00 AM (São Paulo)');
+    expect(describeSchedule(spec({ preset: 'daily', hour: 7 }), t, EN)).toBe(
       'Runs every day at 7:00 AM (São Paulo)',
     );
-    expect(describeSchedule(spec({ preset: 'hourly', minute: 5 }), t, 'en')).toBe(
+    expect(describeSchedule(spec({ preset: 'hourly', minute: 5 }), t, EN)).toBe(
       'Runs every hour at :05',
     );
     expect(
       describeSchedule(
         spec({ preset: 'weekly', days: [1], hour: 14, minute: 30, timezone: 'Europe/Lisbon' }),
         t,
-        'en',
+        EN,
       ),
     ).toBe('Runs every Monday at 2:30 PM (Lisbon)');
-    expect(describeSchedule(spec({ preset: 'custom', days: [5, 1, 3] }), t, 'en')).toBe(
+    expect(describeSchedule(spec({ preset: 'custom', days: [5, 1, 3] }), t, EN)).toBe(
       'Runs on Mon, Wed, and Fri at 9:00 AM (São Paulo)',
     );
-    expect(describeSchedule(spec({ preset: 'custom', days: [] }), t, 'en')).toBe(
+    expect(describeSchedule(spec({ preset: 'custom', days: [] }), t, EN)).toBe(
       'Pick at least one day',
     );
   });
 
   it('localizes time format, weekdays and wording', () => {
     const t = tPt();
-    expect(describeSchedule(spec({}), t, 'pt-BR')).toBe(
-      'Executa em dias úteis às 09:00 (São Paulo)',
-    );
-    expect(describeSchedule(spec({ preset: 'weekly', days: [3], hour: 6 }), t, 'pt-BR')).toBe(
+    expect(describeSchedule(spec({}), t, PT)).toBe('Executa em dias úteis às 09:00 (São Paulo)');
+    expect(describeSchedule(spec({ preset: 'weekly', days: [3], hour: 6 }), t, PT)).toBe(
       'Executa toda quarta-feira às 06:00 (São Paulo)',
     );
   });
 
   it('builds short chips', () => {
-    expect(scheduleChip(spec({}), tEn(), 'en')).toBe('Weekdays 9:00 AM');
-    expect(scheduleChip(spec({ preset: 'weekly', days: [1], hour: 8 }), tEn(), 'en')).toBe(
+    expect(scheduleChip(spec({}), tEn(), EN)).toBe('Weekdays 9:00 AM');
+    expect(scheduleChip(spec({ preset: 'weekly', days: [1], hour: 8 }), tEn(), EN)).toBe(
       'Mon 8:00 AM',
     );
-    expect(scheduleChip(spec({ preset: 'daily', hour: 7 }), tPt(), 'pt-BR')).toBe('Diário 07:00');
+    expect(scheduleChip(spec({ preset: 'daily', hour: 7 }), tPt(), PT)).toBe('Diário 07:00');
   });
 });
 
@@ -102,7 +103,7 @@ describe('cron', () => {
     const read = parseCron('*/5 * 1 * *', 'Asia/Tokyo');
     expect(read).toMatchObject({ preset: 'cron', cron: '*/5 * 1 * *', timezone: 'Asia/Tokyo' });
     expect(toCron(read)).toBe('*/5 * 1 * *');
-    expect(describeSchedule(read, tEn(), 'en')).toBe('Runs on the schedule */5 * 1 * * (Tokyo)');
+    expect(describeSchedule(read, tEn(), EN)).toBe('Runs on the schedule */5 * 1 * * (Tokyo)');
   });
 });
 

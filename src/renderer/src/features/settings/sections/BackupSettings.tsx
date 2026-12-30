@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button, Select, toast } from '@/design-system/primitives';
 import { storageJobSucceeded, useCommand, useQuery } from '@/services';
 import { formatBytes } from '@/shared/lib/format';
+import { useDates } from '@/shared/preferences';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
 import { SettingSwitch } from '../components/SettingSwitch';
@@ -36,7 +37,8 @@ export function useStorageJob(success: string) {
 }
 
 export function BackupSettings({ onChange }: { onChange: () => Promise<void> }) {
-  const { t, i18n } = useTranslation('settings');
+  const { t } = useTranslation('settings');
+  const dates = useDates();
   const { automaticBackups, backupRetention, loaded } = useSettingsStore();
   const save = useSave();
   const backups = useQuery('storage.listBackups', {});
@@ -53,10 +55,6 @@ export function BackupSettings({ onChange }: { onChange: () => Promise<void> }) 
   };
   const rows = backups.data?.items ?? [];
   const pending = remove.state === 'pending' || restore.state === 'pending';
-  const format = new Intl.DateTimeFormat(i18n.language, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
   return (
     <SettingGroup id="backups">
       <SettingRow id="automaticBackups">
@@ -90,7 +88,7 @@ export function BackupSettings({ onChange }: { onChange: () => Promise<void> }) 
               {rows.map(({ id, createdAt, bytes }) => (
                 <li key={id} className="flex flex-wrap items-center gap-2">
                   <span className="min-w-0 flex-1 text-xs text-fg-secondary">
-                    {format.format(new Date(createdAt))} · {formatBytes(bytes)}
+                    {dates.dateTime(createdAt)} · {formatBytes(bytes)}
                   </span>
                   <Button
                     size="sm"

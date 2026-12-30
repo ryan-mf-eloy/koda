@@ -1,10 +1,10 @@
 import { ArrowDown, ArrowRight, ArrowUp, GitCommitHorizontal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import { useNavigate } from 'react-router';
 import { Button, PopoverClose, StatusGlyph } from '@/design-system/primitives';
 import { useProjects } from '@/services/code';
 import { legacyEntityId, useQuery, type StatusSnapshotEntity } from '@/services';
-import { formatRelative } from '@/shared/lib/format';
 import { PopoverSection } from './PopoverSection';
 import { ciStatus } from '../lib/ci';
 import { clockNow } from '@/shared/live';
@@ -17,7 +17,8 @@ export interface BranchPopoverProps {
 
 /** Ahead/behind, last commit and checks of the worktree on the current branch. */
 export function BranchPopover({ worktreeId, branch, ci }: BranchPopoverProps) {
-  const { t, i18n } = useTranslation('statusbar');
+  const { t } = useTranslation('statusbar');
+  const dates = useDates();
   const navigate = useNavigate();
   const scm = useQuery('code.sourceControl', { worktreeId });
   const id = legacyEntityId(worktreeId);
@@ -76,7 +77,7 @@ export function BranchPopover({ worktreeId, branch, ci }: BranchPopoverProps) {
             <span className="truncate text-fg">{commit.message}</span>
             <span className="truncate text-2xs text-fg-muted">
               <span className="font-mono">{commit.sha.slice(0, 7)}</span> · {commit.author} ·{' '}
-              {formatRelative(commit.at, new Date(clockNow()), i18n.language)}
+              {dates.relative(commit.at, clockNow())}
             </span>
           </span>
         </div>

@@ -4,7 +4,9 @@ import type { StatusSnapshotEntity } from '@/services';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { fixtureId } from '@/services/data/test-harness';
 import { initI18n } from '@/shared/i18n';
-import { formatMoment } from '@/shared/lib/format';
+import { createDates } from '@/shared/lib/dates';
+
+const { moment } = createDates({ locale: 'en' });
 import * as live from '@/shared/live';
 import en from '../i18n/en.json';
 import ptBR from '../i18n/pt-BR.json';
@@ -65,7 +67,7 @@ describe('what the bar does not know (L22 §5.1, §6)', () => {
     await patch({ needsYou: 1 });
     expect(item()).toHaveTextContent('—');
     expect(item()).not.toHaveTextContent('500 MB');
-    const note = `Not measured since ${formatMoment(sampledAt, new Date(Date.parse(sampledAt) + 46_000))}`;
+    const note = `Not measured since ${moment(sampledAt, new Date(Date.parse(sampledAt) + 46_000))}`;
     expect(item()).toHaveAccessibleDescription(note);
     fireEvent.click(item());
     await advance(300);
@@ -161,9 +163,9 @@ describe('usage chips (L22 §5.5)', () => {
     });
     expect(screen.getByRole('button', { name: /Claude Code usage/ })).toHaveTextContent('42%');
     await open(/Claude Code usage/);
-    expect(
-      screen.getAllByText(`As of ${formatMoment(readAt, new Date(at()))}`).length,
-    ).toBeGreaterThan(0);
+    expect(screen.getAllByText(`As of ${moment(readAt, new Date(at()))}`).length).toBeGreaterThan(
+      0,
+    );
     const refresh = vi.spyOn(harness.layer, 'runCommand');
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     await advance(300);

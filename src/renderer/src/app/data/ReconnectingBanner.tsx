@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import { Spinner } from '@/design-system/primitives';
 import { useConnection, useDataLayer, useReconnectingBanner } from '@/services';
-import { formatMoment } from '@/shared/lib/format';
 import { useNow } from '@/shared/live';
 
 /**
@@ -29,14 +29,15 @@ export function ReconnectingBanner() {
 }
 
 function LastSeen() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const dates = useDates();
   const { lastSeenAt } = useConnection();
   const now = useNow(60_000);
   if (lastSeenAt === null || lastSeenAt === undefined) return null;
   const iso = new Date(lastSeenAt).toISOString();
   return (
     <time dateTime={iso} className="text-fg-muted">
-      {t('core_last_seen', { time: formatMoment(iso, new Date(now), i18n.language) })}
+      {t('core_last_seen', { time: dates.moment(iso, now) })}
     </time>
   );
 }

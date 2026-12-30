@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useHostName } from '@/features/hosts';
 import type { CoreAutomationRun } from '@/services';
-import { formatCost } from '@/shared/lib/format';
+import { formatCost, formatNumber } from '@/shared/lib/format';
+import { useDates } from '@/shared/preferences';
 import { useRunSummary } from './use-run-summary';
 
 export interface RunDetailsProps {
@@ -15,19 +16,17 @@ const icon = { strokeWidth: 1.75, className: 'size-3.5' } as const;
 /** What a run says when it is open: its text, when and why it started, its cost and its chat. */
 export function RunDetails({ run }: RunDetailsProps) {
   const { t, i18n } = useTranslation('automations');
+  const dates = useDates();
   const summary = useRunSummary();
   const nameOf = useHostName();
   const { conversationId, sessionId, equivalentUsd, missedCount } = run;
-  const started = new Intl.DateTimeFormat(i18n.language, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(new Date(run.startedAt));
+  const started = dates.dateTime(run.startedAt);
   const facts = [
     t(`cause.${run.cause}`),
     t('detail.started', { time: started }),
     ...(run.tokens === null
       ? []
-      : [t('detail.tokens', { value: run.tokens.toLocaleString(i18n.language) })]),
+      : [t('detail.tokens', { value: formatNumber(run.tokens, i18n.language) })]),
     ...(run.billedUsd === null && run.status !== 'skipped' ? [t('detail.costUnknown')] : []),
     ...(equivalentUsd === null
       ? []

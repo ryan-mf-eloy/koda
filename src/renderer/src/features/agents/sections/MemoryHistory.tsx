@@ -1,10 +1,12 @@
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import { Link } from 'react-router';
 import { runCommand, useQuery, legacyEntityId } from '@/services';
 import { Button, Skeleton } from '@/design-system/primitives';
 import { Retry } from '../common/Retry';
 export function MemoryHistory({ id, close }: { id: string; close: () => void }) {
   const { t } = useTranslation('agents');
+  const dates = useDates();
   const { data, status, refetch } = useQuery('memory.get', { id });
   if (!data) return status === 'loading' ? <Skeleton lines={2} /> : <Retry retry={refetch} />;
   const conversation = data.provenance.conversationId;
@@ -33,7 +35,7 @@ export function MemoryHistory({ id, close }: { id: string; close: () => void }) 
           <div className="flex flex-col gap-1 py-2" key={row.rev}>
             <strong>{row.title}</strong>
             <p>
-              {row.changedBy} · {new Date(row.at).toLocaleString()}
+              {row.changedBy} · {dates.dateTime(row.at)}
             </p>
             <p className="whitespace-pre-wrap">{row.content}</p>
             <Button

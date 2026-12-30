@@ -2,12 +2,12 @@ import { Zap } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import type { Agent, Task, TaskEvent } from '@/domain';
 import { Avatar, Button } from '@/design-system/primitives';
 import { AgentAvatar } from '@/design-system/mascots';
 import { listItem, useVariants } from '@/design-system/motion';
 import { useTaskEvents } from '@/services';
-import { formatRelative } from '@/shared/lib/format';
 import { cn } from '@/shared/lib/cn';
 import { parseEvent } from '../lib/history';
 import { undoMove } from '../store/task-commands';
@@ -62,7 +62,8 @@ interface EntryProps {
 }
 
 function Entry({ event, agents, userName }: EntryProps) {
-  const { t, i18n } = useTranslation('tasks');
+  const { t } = useTranslation('tasks');
+  const dates = useDates();
   const variants = useVariants(listItem);
   const { actor } = event;
   const agent = actor.kind === 'agent' ? agents.get(actor.agentId) : undefined;
@@ -111,7 +112,7 @@ function Entry({ event, agents, userName }: EntryProps) {
           ) : null}
           <span className="text-fg-faint"> · </span>
           <time dateTime={event.at} className="tabular">
-            {formatRelative(event.at, new Date(), i18n.language)}
+            {dates.relative(event.at, new Date())}
           </time>
           {event.undoable ? (
             <Button

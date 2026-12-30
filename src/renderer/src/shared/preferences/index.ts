@@ -17,4 +17,5 @@ export {
   type SettingValues,
 } from './values';
 export { PreferencesEffects } from './PreferencesEffects';
+export { currentDates, useDates } from './use-dates';
 export { useReducedMotion } from './use-reduced-motion';

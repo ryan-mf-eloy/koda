@@ -1,6 +1,7 @@
 import { MemoryStick } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { formatBytes, formatMoment } from '@/shared/lib/format';
+import { formatBytes } from '@/shared/lib/format';
+import { useDates } from '@/shared/preferences';
 import { sampleAt, type MachineSample } from '../lib/sample';
 import { MemoryPopover } from './MemoryPopover';
 import { Hidden, StatusItem } from './StatusItem';
@@ -16,14 +17,15 @@ export interface MemoryItemProps {
 
 /** `1.2 GB` in use by Koda and what it started; "—" when it is not measured or the sample is old. */
 export function MemoryItem({ sample, now, open = false, onOpenChange, measure }: MemoryItemProps) {
-  const { t, i18n } = useTranslation('statusbar');
+  const { t } = useTranslation('statusbar');
+  const dates = useDates();
   const current = sampleAt(sample, now, open);
   const note =
     current.memoryBytes !== null
       ? undefined
       : current.sampledAt
         ? t('memory.staleAt', {
-            time: formatMoment(current.sampledAt, new Date(now), i18n.language),
+            time: dates.moment(current.sampledAt, now),
           })
         : t('memory.unavailable');
 

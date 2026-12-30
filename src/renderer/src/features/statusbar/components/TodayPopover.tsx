@@ -4,7 +4,8 @@ import { useNavigate } from 'react-router';
 import { ModelIcon } from '@/design-system/brands';
 import { AnimatedNumber, Button, PopoverClose } from '@/design-system/primitives';
 import type { StatusSnapshotEntity } from '@/services';
-import { formatCost, formatPercent, formatRelative, formatTokens } from '@/shared/lib/format';
+import { formatCost, formatPercent, formatTokens } from '@/shared/lib/format';
+import { useDates } from '@/shared/preferences';
 import { todayMark } from '../lib/counts';
 import { PopoverSection } from './PopoverSection';
 
@@ -20,6 +21,7 @@ export interface TodayPopoverProps {
  */
 export function TodayPopover({ status, now }: TodayPopoverProps) {
   const { t, i18n } = useTranslation('statusbar');
+  const dates = useDates();
   const navigate = useNavigate();
   const { today: data, todayCostUsd, todayEquivalentUsd, autonomousHosts } = status;
   const away = autonomousHosts.filter((host) => host.state !== 'linked');
@@ -94,7 +96,7 @@ export function TodayPopover({ status, now }: TodayPopoverProps) {
           {host.lastSyncAt
             ? t('today_excludes_host', {
                 host: host.name,
-                time: formatRelative(host.lastSyncAt, new Date(now), i18n.language),
+                time: dates.relative(host.lastSyncAt, now),
               })
             : t('today.excludesHostNever', { host: host.name })}
         </p>

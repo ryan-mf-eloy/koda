@@ -1,11 +1,10 @@
 import {
-  formatMoment,
   formatAmount,
   formatBytes,
   formatCost,
   formatCostTick,
   formatDuration,
-  formatRelative,
+  formatNumber,
   formatTokens,
   parseAmount,
 } from './format';
@@ -33,22 +32,6 @@ describe('format', () => {
     expect(formatDuration(4 * 86_400 + 6 * 3600)).toBe('4d 6h');
   });
 
-  it('formats relative time compactly', () => {
-    const now = new Date('2026-12-10T12:00:00Z');
-    expect(formatRelative('2026-12-10T11:59:50Z', now)).toBe('now');
-    expect(formatRelative('2026-12-10T11:54:00Z', now)).toBe('6m');
-    expect(formatRelative('2026-12-10T09:00:00Z', now)).toBe('3h');
-    expect(formatRelative('2026-12-08T12:00:00Z', now)).toBe('2d');
-  });
-
-  it('spells relative time out in Portuguese, where a bare "15h" reads as a time of day', () => {
-    const now = new Date('2026-12-10T12:00:00Z');
-    expect(formatRelative('2026-12-10T11:59:50Z', now, 'pt-BR')).toBe('agora');
-    expect(formatRelative('2026-12-10T11:54:00Z', now, 'pt-BR')).toBe('há 6 min');
-    expect(formatRelative('2026-12-09T21:00:00Z', now, 'pt-BR')).toBe('há 15 h');
-    expect(formatRelative('2026-12-08T12:00:00Z', now, 'pt-BR')).toBe('há 2 d');
-  });
-
   it('rounds spend to cents, with a third decimal only below one cent', () => {
     expect(formatCost(0.184)).toBe('$0.18');
     expect(formatCost(0.21)).toBe('$0.21');
@@ -66,6 +49,11 @@ describe('format', () => {
   it('formats bytes', () => {
     expect(formatBytes(1.2 * 1024 ** 3)).toBe('1.2 GB');
   });
+});
+
+it('groups the digits of a number as the language does', () => {
+  expect(formatNumber(1_234_567.5, 'en')).toBe('1,234,567.5');
+  expect(formatNumber(1_234_567.5, 'pt-BR')).toBe('1.234.567,5');
 });
 
 describe('an amount that a person types', () => {
@@ -90,18 +78,5 @@ describe('an amount that a person types', () => {
     ['1e9', 'en'],
   ])('refuses %s in %s instead of guessing', (text, locale) => {
     expect(parseAmount(text, locale)).toBeNaN();
-  });
-});
-
-describe('formatMoment', () => {
-  const now = new Date(2026, 6, 20, 14, 30);
-  const iso = (...at: [number, number, number, number, number]) => new Date(...at).toISOString();
-  const plain = (text: string) => text.replaceAll('\u202f', ' ');
-
-  it('gives only the time of today, and the day as well for any other (L22 §5.5, R4676)', () => {
-    expect(plain(formatMoment(iso(2026, 6, 20, 0, 5), now))).toBe('12:05 AM');
-    expect(plain(formatMoment(iso(2026, 6, 19, 23, 55), now))).toBe('Jul 19, 11:55 PM');
-    expect(plain(formatMoment(iso(2025, 11, 31, 9, 12), now))).toBe('Dec 31, 2025, 9:12 AM');
-    expect(formatMoment(iso(2026, 6, 17, 14, 12), now, 'pt-BR')).toBe('17 de jul., 14:12');
   });
 });

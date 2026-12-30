@@ -1,6 +1,7 @@
 import { errorMessage, runCommand, type CoreInboxItem } from '@/services';
 import { approvalFacts } from '@/shared/lib/approval-facts';
 import { answerEntry, holdAnswer, isUnloading } from '@/shared/lib/deferred-answers';
+import { currentDates } from '@/shared/preferences';
 import { useInboxStore } from '../store';
 import type { DecisionOption, InboxAction, InboxEntry } from './inbox-view';
 
@@ -24,9 +25,11 @@ export async function markAllRead(): Promise<void> {
     useInboxStore.getState().setShowRead(false);
 }
 
-/** 9:00 of the next day where the person is. */
-export function tomorrowMorning(now: Date = new Date()): string {
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9).toISOString();
+/** 9:00 of the next day in the zone of the person. */
+export function tomorrowMorning(now: Date = new Date(), dates = currentDates()): string {
+  const today = Date.parse(dates.dayKey(now) ?? '');
+  const tomorrow = new Date(today + 86_400_000).toISOString().slice(0, 10);
+  return dates.momentOf(tomorrow, '09:00').toISOString();
 }
 
 /** Snoozes until tomorrow morning. The answer is the time the Core chose: a request can end first. */

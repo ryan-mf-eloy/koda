@@ -1,8 +1,8 @@
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import { AgentAvatar } from '@/design-system/mascots';
 import type { Agent, AgentMood, Message } from '@/domain';
-import { formatTime } from '@/shared/lib/format';
 import { cn } from '@/shared/lib/cn';
 import { AgentBlocks } from './AgentBlocks';
 import { AgentLink } from './AgentLink';
@@ -35,8 +35,9 @@ export const AgentMessage = memo(function AgentMessage({
   mood,
   streaming,
 }: AgentMessageProps) {
-  const { t, i18n } = useTranslation('chat');
-  const time = formatTime(message.createdAt, i18n.language);
+  const { t } = useTranslation('chat');
+  const dates = useDates();
+  const time = dates.time(message.createdAt);
   const name = agent?.name ?? t('transcript.unknownAgent');
   const animated = live.includes(mood);
 

@@ -24,6 +24,22 @@ const nondeterminism = [
   },
 ];
 
+/** L26 §5.5: a screen writes dates and numbers as the person set them, so one place does it. */
+const ownFormats = [
+  {
+    selector: "NewExpression[callee.object.name='Intl'][callee.property.name='DateTimeFormat']",
+    message: 'Use useDates() of shared/preferences (L26 §5.5).',
+  },
+  {
+    selector: "CallExpression[callee.object.name='Intl'][callee.property.name='DateTimeFormat']",
+    message: 'Use useDates() of shared/preferences (L26 §5.5).',
+  },
+  {
+    selector: 'CallExpression[callee.property.name=/^toLocale(Date|Time)?String$/]',
+    message: 'Use useDates() of shared/preferences, or formatNumber of shared/lib/format.',
+  },
+];
+
 /**
  * Process-side boundaries (L30 §5.12): `contracts` imports only itself (plus zod and
  * @orpc/contract); Core modules import other modules only through `index.ts`/`ports.ts`; the
@@ -559,7 +575,13 @@ export default tseslint.config(
     // simulator into the mock Core (`services/mock-core/simulator`), so no file outside
     // `app/activity` may import it, `App.tsx` included.
     files: [`${renderer}/**/*.{ts,tsx}`],
-    ignores: [`${renderer}/app/activity/**`, '**/*.test.{ts,tsx}'],
+    ignores: [
+      `${renderer}/app/activity/**`,
+      '**/*.test.{ts,tsx}',
+      // The one place that formats, and the mock Core, which knows no person.
+      `${renderer}/shared/lib/dates.ts`,
+      `${renderer}/services/mock-core/**`,
+    ],
     rules: {
       'no-restricted-syntax': [
         'error',
@@ -568,6 +590,7 @@ export default tseslint.config(
             'ImportDeclaration[source.value=/^(@\\/app\\/activity|(\\.{1,2}\\/)+(.*\\/)?app\\/activity)(\\/|$)/]',
           message: 'app/activity is browser-only and never in the desktop build (L06 AC 30).',
         },
+        ...ownFormats,
       ],
     },
   },
@@ -583,6 +606,7 @@ export default tseslint.config(
             'ImportDeclaration[source.value=/^(@\\/app\\/activity|(\\.{1,2}\\/)+(.*\\/)?activity)(\\/|$)/]',
           message: 'app/activity is browser-only and never in the desktop build (L06 AC 30).',
         },
+        ...ownFormats,
       ],
     },
   },

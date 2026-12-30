@@ -1,10 +1,10 @@
 import type { LogItem as Line } from '../lib/mcp-stream';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import type { McpServer } from '@/domain';
 import { Button, Dialog } from '@/design-system/primitives';
 import { useConnection, useStream } from '@/services';
-import { formatTime } from '@/shared/lib/format';
 
 export interface McpLogDialogProps {
   server: McpServer | null;
@@ -13,7 +13,8 @@ export interface McpLogDialogProps {
 
 const LIMIT = 500;
 function LogLines({ serverId }: { serverId: string }) {
-  const { t, i18n } = useTranslation('integrations');
+  const { t } = useTranslation('integrations');
+  const dates = useDates();
   const [lines, setLines] = useState<Line[]>([]);
   const [ended, setEnded] = useState(false);
   const { state, capabilities } = useConnection();
@@ -38,7 +39,7 @@ function LogLines({ serverId }: { serverId: string }) {
         {lines.map((line) => (
           <div key={line.seq} className="flex gap-3">
             <span className="shrink-0 text-fg-muted tabular">
-              {formatTime(line.at, i18n.language)} {line.source} {line.level}
+              {dates.time(line.at)} {line.source} {line.level}
             </span>
             <span
               className={
