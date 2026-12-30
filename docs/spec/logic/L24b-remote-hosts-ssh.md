@@ -1008,7 +1008,7 @@ that made it.
 
 - A host is created by the user only. With `ssh_config_alias`, the Core parses `~/.ssh/config`
   (and `Include`d files) at each connect and honours `HostName`, `User`, `Port`, `IdentityFile`,
-  `IdentitiesOnly`, `IdentityAgent` (socket path or `none`), `HostKeyAlias` (name used for
+  `IdentitiesOnly`, `IdentityAgent` (socket path, named pipe on Windows, or `none`; R5244), `HostKeyAlias` (name used for
   known_hosts lookup), `ProxyJump` (chains ≤ 3, each hop resolved the same way),
   `ProxyCommand` (after confirmation), `ServerAliveInterval`, `UserKnownHostsFile`. What the user
   wrote in the row wins over the file; the port of the row counts when it is not 22. `Include`,
