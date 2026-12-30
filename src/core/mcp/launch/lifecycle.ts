@@ -109,7 +109,9 @@ export function createLifecycle(d: Deps) {
   }
   /** A server that ended with the link to its host did not fail: the next call starts it again. */
   async function ended(e: Entry, s: Session) {
-    if (await s.open.gone) await stop(s.row.id);
+    const { gone } = s.open;
+    // Only a host needs the wait. Here a retry can be due in this very turn.
+    if (gone && (await gone)) await stop(s.row.id);
     else await fail(e, s.row, new KodaError('mcp.spawn_failed'));
   }
   async function recordFailure(e: Entry, row: Server, error: KodaError) {
