@@ -49,7 +49,10 @@ describe.skipIf(process.platform === 'win32')('two agents on a host', { timeout:
     await h.load([{ error: { kind: 'rate_limit', retryAfterS: 3_600 } }], other.connectionId);
     const { runId } = await homeOf(h).starts('Work', team);
     await h.until(() => h.run(runId)).toMatchObject({ status: 'completed' });
-    expect(workersOf(h).here()).toMatchObject([{ agent_id: target, state: 'finished' }]);
+    // The end of a worker may come here after the end of its caller.
+    await h
+      .until(() => workersOf(h).here())
+      .toMatchObject([{ agent_id: target, state: 'finished' }]);
     expect(accounts(h)).toContainEqual({ agent: target, model: h.modelId });
   });
 
