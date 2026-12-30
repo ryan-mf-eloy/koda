@@ -74,6 +74,7 @@ export function hostDesks(
       if (known || !rows.find(hostId)) return known;
       const made = createDeskPlatform({
         clock: k.clock,
+        platform: 'linux',
         screen: () => has(hostId),
         locale: localeOf(k, 'locale'),
         open: () => open(hostId),
@@ -125,6 +126,7 @@ export function deskHere(
   });
   const made = createDeskPlatform({
     clock: k.clock,
+    platform: 'linux',
     screen: () => look()?.kind === 'x11',
     // The desktop says in which language its agents speak, and nothing about its own.
     locale: localeOf(k, 'agentLocale'),

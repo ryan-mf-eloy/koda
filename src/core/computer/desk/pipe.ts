@@ -21,11 +21,20 @@ const LINE_MAX = 64 * 1024;
 
 const News = z.discriminatedUnion('event', [
   z.strictObject({ event: z.literal('ready'), protocol: z.literal(PROTOCOL) }),
+  // An X server that does not answer.
   z.strictObject({ event: z.literal('no-display'), protocol: z.literal(PROTOCOL) }),
+  // macOS and Windows: nobody is at the screen, or it is locked. There is no picture of that.
+  z.strictObject({ event: z.literal('no-person'), protocol: z.literal(PROTOCOL) }),
   z.strictObject({ event: z.literal('stopped') }),
   z.strictObject({ event: z.literal('displays') }),
 ]);
 type News = z.infer<typeof News>['event'];
+/** What it says in place of `ready`. */
+const REFUSED = {
+  'no-display': 'computer.unsupported',
+  'no-person': 'computer.unattended_denied',
+} as const;
+type Refusal = (typeof REFUSED)[keyof typeof REFUSED];
 const Picture = z.object({ id: z.int(), ok: z.literal(true), value: z.object({ bytes: z.int() }) });
 
 export interface DeskLine extends Pick<DriverCalls, 'ask'> {
@@ -41,7 +50,7 @@ export interface DeskLine extends Pick<DriverCalls, 'ask'> {
 export function connectDesk(deps: {
   pipe: DeskPipe;
   clock: Clock;
-  onNews(news: Exclude<News, 'ready' | 'no-display'>): void;
+  onNews(news: Exclude<News, 'ready' | keyof typeof REFUSED>): void;
   /** It ended, hangs or talks nonsense. Called once, never after `close`. */
   onLost(): void;
 }): Promise<DeskLine> {
@@ -71,7 +80,7 @@ export function connectDesk(deps: {
   return new Promise<DeskLine>((resolve, reject) => {
     const cancel = clock.setTimer(READY_MS, () => lose());
     const early = lose;
-    const refuse = (code: 'computer.driver_failed' | 'computer.unsupported') => {
+    const refuse = (code: 'computer.driver_failed' | Refusal) => {
       cancel();
       drop();
       reject(new KodaError(code));
@@ -80,7 +89,7 @@ export function connectDesk(deps: {
     let ready = false;
 
     function news(event: News) {
-      if (event === 'no-display') return refuse('computer.unsupported');
+      if (event === 'no-display' || event === 'no-person') return refuse(REFUSED[event]);
       if (event !== 'ready') {
         deps.onNews(event);
         return;

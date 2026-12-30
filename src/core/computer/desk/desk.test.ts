@@ -1,74 +1,13 @@
-import { PassThrough } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
 import { testKernel } from '../../kernel/testing';
-import { createDeskHost } from './host';
 import { createDeskWatch, type DeskActivity } from './person';
-import type { DeskPipe } from './pipe';
 import { qoiLimit, readQoi } from './qoi';
+import { file, ops, READY, rig, usual } from './testing';
 
 /** What the Core makes of a `koda-desk` (L23 §5.11). The real program: `test/helpers`. */
 
-const READY = '{"event":"ready","protocol":1}\n';
-const SCREENS = [{ name: 'DP-1', primary: true, x: 0, y: 0, width: 2, height: 2 }];
 const FAILED = { code: 'computer.driver_failed' };
 const settled = () => new Promise((done) => setImmediate(done));
-
-const word = (value: number) =>
-  [value >>> 24, value >>> 16, value >>> 8, value].map((b) => b & 255);
-const file = (width: number, height: number, ...body: number[]) =>
-  Uint8Array.from([
-    ...[...Buffer.from('qoif'), ...word(width), ...word(height), 3, 0],
-    ...body,
-    ...[0, 0, 0, 0, 0, 0, 0, 1],
-  ]);
-
-type Asked = { id: number; op: string } & Record<string, unknown>;
-
-function rig(answer: (asked: Asked) => unknown = () => null, first = READY) {
-  const { clock } = testKernel();
-  const asked: Asked[] = [];
-  const pipes: { out: PassThrough; closed: boolean }[] = [];
-  const open = vi.fn((): Promise<DeskPipe> => {
-    const [stdin, out] = [new PassThrough(), new PassThrough()];
-    const one = { out, closed: false };
-    pipes.push(one);
-    stdin.on('data', (data: Buffer) => {
-      for (const line of data.toString().trim().split('\n')) {
-        const request = JSON.parse(line) as Asked;
-        asked.push(request);
-        const said = answer(request);
-        if (said === undefined) continue;
-        if (said instanceof Uint8Array) {
-          out.write(JSON.stringify({ id: request.id, ok: true, value: { bytes: said.length } }));
-          out.write('\n');
-          // A picture comes in pieces, and another line can follow it at once.
-          out.write(said.subarray(0, 5));
-          out.write(said.subarray(5));
-        } else if (typeof said === 'string') out.write(said);
-        else out.write(JSON.stringify({ id: request.id, ok: true, value: said }) + '\n');
-      }
-    });
-    if (first) out.write(first);
-    return Promise.resolve({ stdin, stdout: out, close: () => void (one.closed = true) });
-  });
-  const host = createDeskHost({ clock, open, locale: () => 'pt-BR' });
-  const lost = vi.fn();
-  host.onDriverLost(lost);
-  const last = () => pipes.at(-1)!;
-  const show = () =>
-    host.call('computer.indicator.show', {
-      ...{ sessionId: 'cus_00000000000000000000000000' as never, displayId: 'DP-1' },
-      ...{ agentName: 'Ada', actionKey: null },
-    });
-  return { clock, asked, open, host, lost, last, show };
-}
-const ops = (asked: Asked[]) => asked.map(({ op }) => op);
-const known: Record<string, unknown> = {
-  displays: SCREENS,
-  open: {},
-  activity: { cursor: { x: 1, y: 1 }, injectedAgoMs: 40, personAgoMs: null },
-};
-const usual = ({ op }: Asked) => known[op] ?? null;
 
 describe('a picture of koda-desk', () => {
   it('is read pixel for pixel, in every form that a pixel can have', () => {
