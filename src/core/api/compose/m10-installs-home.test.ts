@@ -11,6 +11,7 @@ import {
   install,
   installRow,
   optIn,
+  pass,
   type Pair,
   runsHere,
   together,
@@ -209,5 +210,118 @@ describe.skipIf(process.platform === 'win32')('an automation that asks from a ho
     const texts = home.results(second!).map(({ text }) => text);
     expect(texts).toHaveLength(2);
     expect(texts.join()).not.toMatch(/seven|red/);
+  });
+
+  const comment = (task_id: string) =>
+    ['task_comment', { task_id, text: 'It is painted' }] as [string, object];
+  const comments = (h: Pair) =>
+    homeOf(h).all<{ text: string }>('select text from task_events where text is not null');
+  /** What `look` says each time that a row comes into this table of the desktop. */
+  function seen(h: Pair, table: string, look: string) {
+    h.t.db.exec(`create table zz_${table} (said text);
+      create trigger zz_on_${table} after insert on ${table}
+        begin insert into zz_${table} select ${look}; end;`);
+    return () => h.t.db.prepare(`select said from zz_${table}`).pluck().all() as string[];
+  }
+
+  it('L24b AC 69: a run that is over has its row before its calls come, and so has its helper', async () => {
+    const h = await pair({ writes: true });
+    const { target } = await teamOf(h, true);
+    const { value: task } = await h.t.client.tasks.create({ title: 'Paint the door' });
+    await optIn(h);
+    const { id } = await give(h, { prompt: 'Ask @Sol to paint the door.' });
+    const work = { agent_id: target, instruction: 'Paint the door.' };
+    await h.load([
+      calls(['remember', NOTE], ['delegate', work]),
+      calls(comment(task.id)),
+      said('Painted'),
+      said('Done'),
+    ]);
+    await h.away();
+    const [{ run_id: runId, status } = {}] = await fire(h, id, 1);
+    expect(status).toBe('success');
+    const home = homeOf(h);
+    const [helper] = workersOf(h).there();
+    expect(home.waiting().map(({ service }) => service)).toEqual(['remember', 'task_comment']);
+    const rows = seen(
+      h,
+      'host_home_calls',
+      `new.run_id || ' ' || (select state from host_runs where run_id = new.run_id)`,
+    );
+
+    await h.back();
+    await h.until(rows).toEqual([`${runId!} ended`, `${helper!.run_id} ended`]);
+    await h.until(() => comments(h)).toEqual([{ text: 'It is painted' }]);
+    const [{ id: approvalId } = {}] = home.approvals();
+    await h.t.client.approvals.answer({ approvalId: approvalId as never, answer: 'allow-once' });
+    const kept = () => home.memories().filter(({ title }) => title === NOTE.title);
+    await h.until(kept).toMatchObject([{ status: 'active' }]);
+    await h.away();
+    await h.back();
+    await h.until(() => home.waiting().every(({ state }) => state === 'stored')).toBe(true);
+    expect([rows(), comments(h), kept()].map(({ length }) => length)).toEqual([2, 1, 1]);
+  });
+
+  it('L24b AC 86: a run that begins during a reconnect is read before its calls, and before its search is judged', async () => {
+    const h = await pair({ writes: true });
+    const home = homeOf(h);
+    await h.t.client.memory.create({ ...NOTE, title: 'Of all', scope: 'workspace' } as never);
+    await optIn(h);
+    const { id } = await give(h);
+    await h.load([
+      calls(['remember', NOTE], ['memory_search', { query: 'green door' }]),
+      said('Done'),
+    ]);
+    await h.away();
+    const { clock } = h.p.host;
+    await pass(h, HOUR - (clock.now() % HOUR) - 2_000, HOUR / 4);
+    expect(firedBy(h, id)).toEqual([]);
+    h.p.cores().step({
+      ...{ number: 5, name: 'the hour comes' },
+      async run() {
+        clock.advance(3_000);
+        await h.until(() => home.waiting().length).toBe(1);
+      },
+    });
+    const rows = seen(
+      h,
+      'host_home_calls',
+      `new.run_id || ' ' || (select count(*) from host_runs where run_id = new.run_id)`,
+    );
+    await h.back();
+    const [{ run_id: runId } = {}] = firedBy(h, id);
+    await h.until(rows).toEqual([`${runId!} 1`]);
+    await h.until(() => home.results(runId!).length).toBe(2);
+    const [wrote, found] = home.results(runId!);
+    expect(JSON.parse(wrote!.text)).toMatchObject({ status: 'deferred' });
+    // Only this desktop has the note of all agents.
+    expect(found!.text).toContain('Of all');
+    expect(home.approvals()).toMatchObject([{ kind: 'memory.write', run_id: runId }]);
+  });
+
+  it('L24b AC 86: the log of a helper comes when its row is here, and the log of its caller stays live', async () => {
+    const h = await pair();
+    const { target, id, home } = await asksSol(h);
+    await h.load([asks(target), said('It is green'), said('Thanks')]);
+    const events = seen(
+      h,
+      'session_events',
+      `iif(new.run_id is null, 'none', (select count(*) from host_runs where run_id = new.run_id))`,
+    );
+    h.t.db.exec(`create table zz_states (state text);
+      create trigger zz_on_states after update of sync_state on sessions
+        begin insert into zz_states values (new.sync_state); end;`);
+    await together(h, HOUR);
+    await h
+      .until(() =>
+        workersOf(h)
+          .here()
+          .map(({ state }) => state),
+      )
+      .toEqual(['finished']);
+    await h.until(() => runsHere(h, id)).toMatchObject([{ run: 'completed' }]);
+    expect(events().filter((said) => said === '1').length).toBeGreaterThan(5);
+    expect(events()).not.toContain('0');
+    expect(home.all('select * from zz_states where state <> ?', 'live')).toEqual([]);
   });
 });
