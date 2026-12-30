@@ -30,7 +30,7 @@ it('L29 AC 2: has every format of the three systems, with the ids and names of L
   expect(nsis).toMatchObject({ perMachine: false, allowElevation: false });
 });
 
-it('L29 AC 3: leaves no package out that a process of the app loads', () => {
+it('L29 AC 2: leaves no package out that a process of the app loads', () => {
   const sources = ['src/main', 'src/preload', 'src/core', 'src/driver', 'src/contracts'].flatMap(
     (folder) =>
       readdirSync(join(root, folder), { recursive: true, encoding: 'utf8' })
@@ -63,7 +63,7 @@ function program(states: string): Buffer {
 }
 const RIGHT = FUSE_NAMES.map((name) => (FUSES[name] ? '1' : '0')).join('');
 
-it('L03 AC 12: the fuses are those of L29 §5.3', () => {
+it('L29 AC 3, L03 AC 12: the fuses are those of L29 §5.3', () => {
   expect(FUSES).toMatchObject({
     RunAsNode: false,
     EnableCookieEncryption: true,
@@ -74,7 +74,7 @@ it('L03 AC 12: the fuses are those of L29 §5.3', () => {
   });
 });
 
-it('L03 AC 12: reads the fuses back from the program and names a wrong one', async ({
+it('L29 AC 3, L03 AC 12: reads the fuses back from the program and names a wrong one', async ({
   onTestFinished,
 }) => {
   const dir = mkdtempSync(join(tmpdir(), 'koda-fuses-'));
@@ -105,11 +105,11 @@ const report = (change: Partial<SmokeReport> = {}): SmokeReport => ({
   ...change,
 });
 
-it('L29 AC 3: accepts a report in which every step ran and was right', () => {
+it('L29 AC 2: accepts a report in which every step ran and was right', () => {
   expect(failedSteps(report())).toEqual([]);
 });
 
-it('L29 AC 3: names the module of a failing step, and a step that did not run', () => {
+it('L29 AC 2: names the module of a failing step, and a step that did not run', () => {
   const steps = report().steps.filter(({ name }) => name !== 'sqlite-vec');
   const broken = steps.map((step) =>
     step.name === 'node-pty' ? { ...step, ok: false, error: 'no echo' } : step,

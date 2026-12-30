@@ -48,7 +48,7 @@ it('takes the flag, with the file for a system without output', () => {
   expect(smokeFlags(['koda', '--smoke-report=a.json'])).toBeUndefined();
 });
 
-it('L29 AC 3: a failing step is named and the next ones still run', async () => {
+it('L29 AC 2: a failing step is named and the next ones still run', async () => {
   const { fake, timers } = clock();
   const broken = { name: 'sqlite-vec', run: () => Promise.reject(new Error('no such module')) };
   const done = await runSteps(fake, [right('core'), broken, right('node-pty')]);
@@ -60,7 +60,7 @@ it('L29 AC 3: a failing step is named and the next ones still run', async () => 
   expect(timers.size).toBe(0);
 });
 
-it('L29 AC 3: a step that hangs has the blame, and the run ends in time', async () => {
+it('L29 AC 2: a step that hangs has the blame, and the run ends in time', async () => {
   const { fake, advance } = clock();
   const later = vi.fn(() => Promise.resolve('fine'));
   const run = runSteps(fake, [
@@ -76,7 +76,7 @@ it('L29 AC 3: a step that hangs has the blame, and the run ends in time', async 
   expect(later).not.toHaveBeenCalled();
 });
 
-it('L29 AC 3: a helper has to be the file of the manifest, with one name', () => {
+it('L29 AC 2: a helper has to be the file of the manifest, with one name', () => {
   const dir = mkdtempSync(join(tmpdir(), 'koda-pin-'));
   dirs.push(dir);
   const file = join(dir, 'koda-hook');
