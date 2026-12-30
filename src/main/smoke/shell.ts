@@ -60,7 +60,7 @@ export const devToolsStep: Step = {
     try {
       await window.loadURL('data:text/html,<title>Koda</title>');
       window.webContents.openDevTools({ mode: 'detach', activate: false });
-      await wait(500);
+      await wait(2_000);
       if (window.webContents.isDevToolsOpened()) throw new Error('DevTools opened');
       return 'closed';
     } finally {
