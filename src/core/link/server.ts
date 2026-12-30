@@ -20,6 +20,15 @@ function kodaOf(error: unknown): KodaError {
  * Answers the calls of the other side. One line of log for each, never with an input, an output or,
  * for a sensitive call, the text of an error (L24b §3.2).
  */
+/** Where a call with secret content failed. The words of the error may repeat the content. */
+const placeOf = (error: unknown): string[] =>
+  error instanceof Error
+    ? (error.stack ?? '')
+        .split('\n')
+        .filter((line) => line.startsWith('    at '))
+        .slice(0, 8)
+    : [];
+
 export function serveLink(
   channel: LinkChannel,
   router: AnyRouter,
@@ -41,8 +50,11 @@ export function serveLink(
         } catch (raw) {
           const error = kodaOf(raw);
           ({ code } = error);
-          if (code === 'core.internal' && !meta?.sensitive)
-            logger.error('link call failed', { procedure, error: raw });
+          if (code === 'core.internal')
+            logger.error('link call failed', {
+              procedure,
+              ...(meta?.sensitive ? { stack: placeOf(raw) } : { error: raw }),
+            });
           const shown = meta?.sensitive
             ? new KodaError(error.code, {
                 retryable: error.retryable,
