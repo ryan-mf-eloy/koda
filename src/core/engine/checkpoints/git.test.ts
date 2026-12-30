@@ -207,7 +207,7 @@ describe('Git checkpoints and writer ownership', () => {
       h.db.conn
         .prepare('select host_id,mirror_of,sync_state from sessions where conversation_id=?')
         .get(copy.value.id),
-    ).toEqual({ host_id: hostId, mirror_of: null, sync_state: 'behind' });
+    ).toEqual({ host_id: hostId, mirror_of: null, sync_state: null });
   });
   it.each(['desktop', 'other host', 'pruned', 'other run target'] as const)(
     'L20 AC 39: refuse a mirror fork before dispatch on %s',

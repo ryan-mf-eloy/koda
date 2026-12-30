@@ -196,6 +196,14 @@ function errorOf(row: RunRow) {
 const iso = (ms: number | null) => (ms === null ? null : toIso(ms));
 
 /** The contract `RunView` of a row, validated (a row the schema refuses is `core.internal`). */
+/** Its host has been asked to stop it and has not said so yet (L24b §4.6). */
+function stopsOnHost(db: Pick<Db, 'conn'>, runId: string): boolean {
+  const asked = db.conn.prepare(
+    "select 1 from host_runs where run_id = ? and state = 'accepted' and pending_control = 'stop'",
+  );
+  return asked.get(runId) !== undefined;
+}
+
 export function toRunView(db: Pick<Db, 'conn'>, row: RunRow): RunView {
   const resumeTo = resumeToOf(row);
   const unknown = db.conn
@@ -238,6 +246,7 @@ export function toRunView(db: Pick<Db, 'conn'>, row: RunRow): RunView {
     endedAt: iso(row.ended_at),
     updatedAt: toIso(row.updated_at),
     sessionTaint: taint ?? 'clean',
+    ...(row.host_id !== null && stopsOnHost(db, row.id) ? { stopping: true } : {}),
   });
   if (!parsed.success) {
     throw new KodaError('core.internal', { detail: `run row ${row.id} is invalid` });

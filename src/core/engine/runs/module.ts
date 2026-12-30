@@ -11,6 +11,7 @@ import { projectEvent } from '../messages/projector';
 import { createMessageWriter } from '../messages/writer';
 import { send } from '../queue/send';
 import { createScheduler } from '../scheduler/scheduler';
+import { createMirrors } from '../mirror';
 import { createLiveHub } from '../streams/hub';
 import { createRunCommands } from './commands';
 import { createEngineCtx, type EngineCtx, type EngineRunsDeps } from './context';
@@ -128,6 +129,7 @@ export function createEngineCore(deps: EngineRunsDeps) {
     hub,
     log,
     transitions,
+    mirrors: createMirrors(ctx),
     scheduler: {
       ...sched,
       start() {

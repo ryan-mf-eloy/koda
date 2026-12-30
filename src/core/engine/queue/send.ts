@@ -6,6 +6,8 @@ import type { SendInput } from '@koda/contracts/rpc/sessions';
 import { KodaError } from '../../kernel';
 import type { WriteTx } from '../../db';
 import { appendMessage, nextOrd } from '../messages/append';
+import { mirrorFor } from '../mirror/open';
+import { sendOnHost } from '../mirror/send';
 import type { EngineCtx } from '../runs/context';
 import type { RunAgent, RunTransitions } from '../runs/ports';
 import { hasUnknownStep } from '../runs/rows';
@@ -67,18 +69,14 @@ function attachSend(
   for (const block of attachments.audio?.(messageId) ?? []) ctx.appendIn(tx, messageId, block);
 }
 
-function reopenAndContinue(ctx: EngineCtx, tx: WriteTx, conv: ConversationLite, sessionId: string) {
-  if (conv.status !== 'active') {
-    tx.conn
-      .prepare(
-        `update conversations set status = 'active', finished_at = null, archived_at = null,
-           rev = rev + 1, updated_at = ? where id = ?`,
-      )
-      .run(ctx.clock.now(), conv.id);
-  }
-  if (conv.queue_state === 'paused_after_failure') {
-    ctx.log.append(tx, sessionId, { type: 'queue.continued', principal: 'system', payload: {} });
-  }
+function reopen(ctx: EngineCtx, tx: WriteTx, conv: ConversationLite) {
+  if (conv.status === 'active') return;
+  tx.conn
+    .prepare(
+      `update conversations set status = 'active', finished_at = null, archived_at = null,
+         rev = rev + 1, updated_at = ? where id = ?`,
+    )
+    .run(ctx.clock.now(), conv.id);
 }
 
 function trySteer(
@@ -177,8 +175,24 @@ export function sendIn(
   if (ctx.messageFits && input.text.length > 0) {
     for (const agent of agents) ctx.messageFits(input.text, agent);
   }
+  const mirror = mirrorFor(ctx, tx, conv.id, principal);
+  if (mirror) {
+    reopen(ctx, tx, conv);
+    const sent = sendOnHost(ctx, tx, {
+      mirror,
+      input,
+      principal,
+      agents,
+      blocks,
+      origin: inputOrigin,
+    });
+    const disposition = input.delivery === 'steer' ? 'queued_no_steer' : 'queued';
+    return { ...sent, disposition, changeSeq: ctx.touch(tx, conv.id) };
+  }
   const session = ensureActive(ctx, tx, conv.id, principal);
-  reopenAndContinue(ctx, tx, conv, session.id);
+  reopen(ctx, tx, conv);
+  if (conv.queue_state === 'paused_after_failure')
+    ctx.log.append(tx, session.id, { type: 'queue.continued', principal: 'system', payload: {} });
   const messageId = ctx.ids.next('msg');
   const delivery = trySteer(ctx, agents, tx, transitions, session.id, input, principal);
   const { disposition } = delivery;

@@ -2,6 +2,7 @@ import type { Principal } from '@koda/contracts/principal';
 import { KodaError } from '../../kernel';
 import type { WriteTx } from '../../db';
 import { READ_PAGE } from '../log/log';
+import { closeChain } from '../mirror/open';
 import { refreshConversation } from '../messages/conversation-projection';
 import { PROJECTION_NAME, PROJECTION_VERSION, projectEvent } from '../messages/projector';
 import type { EngineCtx } from '../runs/context';
@@ -38,6 +39,7 @@ export function clearSession(ctx: EngineCtx, conversationId: string, principal: 
     const current = activeSession(tx, conversationId);
     if (current && ctx.compactions?.busy(current.id)) throw new KodaError('conversation.busy');
     if (current) requireIdle(tx, current.id);
+    if (current) closeChain(ctx, tx, current.id);
     const sessionId = openSession(ctx, tx, {
       conversationId,
       reason: 'clear',
@@ -58,6 +60,13 @@ function rebuildOne(ctx: EngineCtx, tx: WriteTx, sessionId: string, conversation
     join messages m on a.message_id=m.id where m.session_id=?`,
     )
     .run(sessionId).changes;
+  tx.conn.exec('create temp table replay_blobs as select * from mirror_blobs where 0');
+  tx.conn
+    .prepare(
+      `insert into temp.replay_blobs select b.* from mirror_blobs b
+         join messages m on b.message_id = m.id where m.session_id = ?`,
+    )
+    .run(sessionId);
   tx.conn.prepare('delete from messages where session_id = ?').run(sessionId);
   let after = 0;
   for (;;) {
@@ -74,6 +83,11 @@ function rebuildOne(ctx: EngineCtx, tx: WriteTx, sessionId: string, conversation
     )
     .run(sessionId);
   tx.conn.exec('drop table temp.replay_files');
+  tx.conn.exec(
+    `insert into mirror_blobs select b.* from temp.replay_blobs b
+       join messages m on m.id = b.message_id where m.status != 'deleted'`,
+  );
+  tx.conn.exec('drop table temp.replay_blobs');
   if (restored.changes !== held)
     throw new KodaError('db.corrupt', { detail: 'missing attachment owner after replay' });
 }

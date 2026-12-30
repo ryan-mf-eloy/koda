@@ -368,6 +368,17 @@ it('L07 AC 9, L07 AC 39: starts no compaction for an empty range or a disabled p
   await f.c.beforeCall({ sessionId: f.sessionId, trigger: 'auto', targetTokens: 100 });
   expect(f.rows()).toHaveLength(0);
 });
+it('L24b §5.24: the history of a session on a host is not folded here', async () => {
+  const f = fixture();
+  f.h.db.write(({ conn }) =>
+    conn
+      .prepare("update sessions set host_id=?, sync_state='live' where id=?")
+      .run('hst_local', f.sessionId),
+  );
+  await expect(f.manual()).rejects.toMatchObject({ code: 'host.unsupported_operation' });
+  await f.c.prepareSwitch(f.conversationId, MODEL_B);
+  expect(f.rows()).toEqual([]);
+});
 it('L07 AC 28: rewind chooses a parent boundary only when it precedes the selected point', async () => {
   const f = fixture();
   const initial = f.history(f.sessionId);

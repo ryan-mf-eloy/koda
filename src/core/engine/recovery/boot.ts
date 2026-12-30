@@ -1,5 +1,6 @@
 import * as z from 'zod';
 import type { Logger } from '../../kernel';
+import { OWN_RUNS_SQL } from '../mirror/rows';
 import type { EngineCtx } from '../runs/context';
 import type { RunTransitions } from '../runs/ports';
 import { hasOpenAgentInput, hasOrWillHaveUnknownStep, hasUnknownStep } from '../runs/rows';
@@ -99,7 +100,8 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
     const out: string[] = [];
     const external: string[] = [];
     const running = rows(
-      "select id, runtime, status from runs where status = 'running' and coalesce(boot_id, '') <> ?",
+      `select r.id, r.runtime, r.status from runs r
+        where r.status = 'running' and coalesce(r.boot_id, '') <> ? and ${OWN_RUNS_SQL}`,
       bootId,
     );
     for (const run of running) {
@@ -113,7 +115,8 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
       if (moved === 'interrupted') out.push(run.id);
     }
     const waiting = rows(
-      `select id, runtime, status from runs where status in ${WAITING} and runtime <> 'native'`,
+      `select r.id, r.runtime, r.status from runs r
+        where r.status in ${WAITING} and r.runtime <> 'native' and ${OWN_RUNS_SQL}`,
     );
     for (const run of waiting) {
       ctx.db.write((tx) => {
@@ -147,8 +150,8 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
     );
     const interrupted: string[] = [];
     for (const run of rows(
-      `select id, runtime, status from runs where runtime = 'native' and
-        (status in ${WAITING} or (status = 'paused' and resume_to = 'waiting_input'))`,
+      `select r.id, r.runtime, r.status from runs r where r.runtime = 'native' and ${OWN_RUNS_SQL}
+        and (r.status in ${WAITING} or (r.status = 'paused' and r.resume_to = 'waiting_input'))`,
     )) {
       // A crash after the call's classification can leave an orphan even on a later boot.
       const orphan =
@@ -197,6 +200,7 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
       ctx.db.conn
         .prepare(
           `select id, interrupted_at, recovery_count from runs r where status = 'interrupted'
+             and ${OWN_RUNS_SQL}
              and coalesce(error_code, '') <> 'run.user_stopped'
              and (id in (select value from json_each(?))
                   or (recovery_count = 0

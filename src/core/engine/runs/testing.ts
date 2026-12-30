@@ -41,6 +41,7 @@ export function engineHarness(
     globalLimit?: number;
     connectionLimit?: number;
     channels?: EngineRunsDeps['channels'];
+    hosts?: EngineRunsDeps['hosts'];
   } = {},
 ) {
   const directory = fakeAgentDirectory(t.db, t.ids);
@@ -88,6 +89,7 @@ export function engineHarness(
     settings: { globalLimit: () => globalLimit, autoResume: () => autoResume },
     holds: { blocking: (run) => holds.get(run.agentId) ?? null },
     ...(options.channels ? { channels: options.channels } : {}),
+    ...(options.hosts ? { hosts: options.hosts } : {}),
     exportTarget: {
       write: (fileName, content) => {
         exported.push({ fileName, content });

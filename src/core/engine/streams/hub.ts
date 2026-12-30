@@ -16,7 +16,7 @@ export const MAX_ITEMS_PER_FRAME = 500;
 /** Items the hub carries live (`live.snapshot`, `lagged`, `heartbeat`, `resync` are per stream). */
 export type LiveItem = Extract<
   SessionStreamItem,
-  { kind: 'event' | 'delta' | 'tool.output' | 'session.switched' }
+  { kind: 'event' | 'delta' | 'tool.output' | 'session.switched' | 'session.pending' }
 >;
 
 export interface OpenBlock {

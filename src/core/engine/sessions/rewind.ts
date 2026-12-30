@@ -3,6 +3,7 @@ import { KodaError } from '../../kernel';
 import type { Db, WriteTx } from '../../db';
 import { planRestore, reviewRestore } from '../checkpoints/store';
 import { requireMessage, type MessageRow } from '../messages/rows';
+import { rewindOnHost } from '../mirror/rewind';
 import type { EngineCtx } from '../runs/context';
 import { requireConversation, requireIdle } from './maintenance';
 import { activeSession, openSession, readSession } from './sessions';
@@ -39,7 +40,7 @@ function inheritChain(db: Pick<Db, 'conn'>, conversationId: string): string[] {
   return out;
 }
 
-function validate(
+export function validateRewind(
   db: Pick<Db, 'conn'>,
   input: RewindInput,
 ): { target: MessageRow; chain: string[] } {
@@ -72,6 +73,39 @@ function laterRuns(db: Pick<Db, 'conn'>, chain: string[], target: MessageRow): s
     .all(JSON.stringify(chain), target.ord) as string[];
 }
 
+/** The last event of its session before the message. */
+export function seqBefore(tx: Pick<WriteTx, 'conn'>, target: MessageRow): number {
+  const created = tx.conn
+    .prepare(
+      `select seq from session_events
+        where session_id = ? and message_id = ? and type = 'message.created'`,
+    )
+    .pluck()
+    .get(target.session_id, target.id) as number | undefined;
+  return Math.max(0, (created ?? 1) - 1);
+}
+
+/** Folds what the session holds from the target on. */
+export function markRewound(
+  ctx: EngineCtx,
+  tx: WriteTx,
+  sessionId: string,
+  target: MessageRow,
+  principal: Principal,
+) {
+  const affected = tx.conn
+    .prepare(
+      `select 1 from messages where session_id = ? and ord >= ? and branch = 'current' limit 1`,
+    )
+    .get(sessionId, target.ord);
+  if (!affected) return;
+  ctx.log.append(tx, sessionId, {
+    type: 'messages.rewound',
+    principal,
+    payload: { fromOrd: target.ord },
+  });
+}
+
 /** The rewind's writes in the caller's transaction (re-validated there; `files` is not read). */
 export function commitRewind(
   ctx: EngineCtx,
@@ -79,37 +113,17 @@ export function commitRewind(
   input: RewindInput,
   principal: Principal,
 ) {
-  const { target, chain } = validate(tx, input);
+  const { target, chain } = validateRewind(tx, input);
   const active = chain[0];
   if (active) requireIdle(tx, active);
-  const createdSeq = tx.conn
-    .prepare(
-      `select seq from session_events
-        where session_id = ? and message_id = ? and type = 'message.created'`,
-    )
-    .pluck()
-    .get(target.session_id, target.id) as number | undefined;
-  for (const sessionId of chain) {
-    const affected = tx.conn
-      .prepare(
-        `select 1 from messages where session_id = ? and ord >= ? and branch = 'current' limit 1`,
-      )
-      .get(sessionId, target.ord);
-    if (affected) {
-      ctx.log.append(tx, sessionId, {
-        type: 'messages.rewound',
-        principal,
-        payload: { fromOrd: target.ord },
-      });
-    }
-  }
+  for (const sessionId of chain) markRewound(ctx, tx, sessionId, target, principal);
   const sessionId = openSession(ctx, tx, {
     conversationId: input.conversationId,
     reason: 'rewind',
     seed: 'inherit',
     principal,
     parentSessionId: target.session_id,
-    parentSeq: Math.max(0, (createdSeq ?? 1) - 1),
+    parentSeq: seqBefore(tx, target),
     ...(active ? { taintFrom: active } : {}),
   });
   return { sessionId, composerText: target.text, changeSeq: ctx.touch(tx, input.conversationId) };
@@ -118,7 +132,9 @@ export function commitRewind(
 export async function rewind(ctx: EngineCtx, input: RewindInput, principal: Principal) {
   const conv = requireConversation(ctx.db, input.conversationId);
   if (conv.origin === 'import') throw new KodaError('conversation.read_only');
-  const { target, chain } = validate(ctx.db, input);
+  const there = rewindOnHost(ctx, input, principal);
+  if (there) return there;
+  const { target, chain } = validateRewind(ctx.db, input);
   // Busy is checked again in the commit; checking it first keeps a refused rewind from touching
   // any file. From here until the commit (or a failure) the conversation is under maintenance:
   // a send or an enqueue is refused `conversation.busy`, so no run can write the files being

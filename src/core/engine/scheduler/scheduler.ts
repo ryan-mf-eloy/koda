@@ -39,7 +39,7 @@ function heads(tx: Pick<WriteTx, 'conn'>): RunRow[] {
       `select r.* from runs r
          join sessions s on s.id = r.session_id
          join conversations c on c.id = r.conversation_id
-        where r.status in ('queued', 'held')
+        where r.status in ('queued', 'held') and s.sync_state is null
           and ((r.status = 'held' and r.hold_reason = 'budget')
            or (r.queue_ord = (select min(x.queue_ord) from runs x
                                where x.session_id = r.session_id and x.status in ${NON_TERMINAL_SQL})

@@ -2,7 +2,9 @@ import type { WriteTx } from '../../db';
 import type { Principal } from '@koda/contracts/principal';
 import { createCheckpointStore } from '../checkpoints/store';
 import { writtenBy } from '../messages/authored';
+import { startGivenRun, type GivenRun } from '../queue/given-run';
 import { messageSearchSource } from '../messages/search-source';
+import { closeMirrors } from '../mirror/open';
 import type { EngineRunsDeps } from './context';
 import { createEngineCore } from './module';
 import { createSessionsService } from './service';
@@ -28,9 +30,14 @@ export function createEngineRuns(deps: EngineRunsDeps & { readConversation(id: s
     },
     /** L19: members, requests and workers. */
     channels: core.channels,
+    /** L24b §5.15: a run that the desktop of this host asks for. */
+    startGiven: (tx: WriteTx, input: GivenRun) =>
+      startGivenRun(core.ctx, tx, input, core.ctx.mirrorFiles),
     /** L06 §5.10: a finished run's result, written into another conversation. */
     deliveries: core.deliveries,
     log: core.log,
+    /** Sessions whose log is a host's (§5.17). */
+    mirrors: core.mirrors,
     transitions: core.transitions,
     store: core.store,
     scheduler: core.scheduler,
@@ -54,6 +61,7 @@ export function createEngineRuns(deps: EngineRunsDeps & { readConversation(id: s
       purge(tx: WriteTx, conversationId: string) {
         core.ctx.compactions?.purge(tx, conversationId);
         core.ctx.cli?.purge(tx, conversationId);
+        closeMirrors(core.ctx, tx, conversationId);
         const attachments = core.ctx.attachments;
         if (attachments?.release) {
           const messages = tx.conn

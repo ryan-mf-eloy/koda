@@ -23,7 +23,7 @@ export function insertRun(
     .prepare('select coalesce(max(queue_ord), -1) + 1 from runs where session_id = ?')
     .pluck()
     .get(input.sessionId) as number;
-  const id = ctx.ids.next('run');
+  const id = input.runId ?? ctx.ids.next('run');
   const now = ctx.clock.now();
   tx.conn
     .prepare(
@@ -67,18 +67,19 @@ export function insertRun(
       now,
       input.sessionId,
     );
-  ctx.log.append(tx, input.sessionId, {
-    type: 'run.queued',
-    principal: from.principal,
-    runId: id,
-    payload: {
+  if (!input.mirror)
+    ctx.log.append(tx, input.sessionId, {
+      type: 'run.queued',
+      principal: from.principal,
       runId: id,
-      trigger: from.trigger,
-      queueOrd: ord,
-      ...command.payload,
-      ...(input.inputMessageId ? { inputMessageId: input.inputMessageId } : {}),
-    },
-  });
+      payload: {
+        runId: id,
+        trigger: from.trigger,
+        queueOrd: ord,
+        ...command.payload,
+        ...(input.inputMessageId ? { inputMessageId: input.inputMessageId } : {}),
+      },
+    });
   ctx.record(
     tx,
     'run.queued',
@@ -92,6 +93,7 @@ export function insertRun(
     from.principal,
     { kind: 'run', id },
   );
+  ctx.onQueued?.(tx, id);
   invalidateProject(ctx.feed, tx, input.conversationId);
   ctx.touch(tx, input.conversationId, input.agent.id);
   ctx.poke(tx);

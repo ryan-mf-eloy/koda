@@ -3,6 +3,7 @@ import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks
 import { isKodaError, KodaError } from '../../kernel';
 import type { WriteTx } from '../../db';
 import type { Deliveries, DeliveryResult, JoinConversation, RunDelivery } from '../queue/ports';
+import { livesOnHost } from '../mirror/open';
 import type { EngineCtx } from '../runs/context';
 import { ensureActive } from '../sessions/sessions';
 import { appendMessage, nextOrd } from './append';
@@ -35,6 +36,8 @@ function requirePlace(ctx: EngineCtx, tx: WriteTx, id: string): void {
   if (!row || row.deleted_at !== null) throw new KodaError('conversation.not_found');
   if (row.origin === 'import') throw new KodaError('conversation.read_only');
   if (ctx.maintenance.has(id)) throw new KodaError('conversation.busy');
+  // Its log is the host's. Nothing is written into it from here (L06 §5.17).
+  if (livesOnHost(ctx, id)) throw new KodaError('host.unsupported_operation');
 }
 
 function prepare(

@@ -1,5 +1,6 @@
 import type { HoldReason } from '@koda/contracts/entities/session';
 import type { WriteTx } from '../../db';
+import { OWN_RUNS_SQL } from '../mirror/rows';
 import type { EngineCtx } from '../runs/context';
 import { NON_TERMINAL_SQL, type RunRow } from '../runs/rows';
 import { Lending, SlotUse } from './lending';
@@ -58,7 +59,7 @@ export function countSlots(tx: Pick<WriteTx, 'conn'>, excludeRunId?: string): Sl
               r.status = 'running' or
               (r.runtime <> 'native' and r.status in ('waiting_approval', 'waiting_input')) as has_slot
          from runs r join conversations c on c.id = r.conversation_id
-        where r.status in ${NON_TERMINAL_SQL} and (has_slot or c.worktree_id is not null)`,
+        where r.status in ${NON_TERMINAL_SQL} and ${OWN_RUNS_SQL} and (has_slot or c.worktree_id is not null)`,
     )
     .all() as Occupant[];
   const slots: Slots = {

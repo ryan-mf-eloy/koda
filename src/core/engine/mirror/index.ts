@@ -1,0 +1,29 @@
+import type { WriteTx } from '../../db';
+import type { EngineCtx } from '../runs/context';
+import { requireRun } from '../runs/rows';
+import { createMirrorPages } from './apply';
+import { detachMirror } from './detach';
+import { mirrorFor } from './open';
+import { moveMirrored, type MirroredMove } from './state';
+import { publishPending } from './view';
+
+export type * from './ports';
+
+/** What the owner of the link to a host does to the mirrors (L24b §4.5, §5.16). */
+export function createMirrors(ctx: EngineCtx) {
+  return {
+    apply: createMirrorPages(ctx),
+    /** A step of a run that the log of the host does not tell, because the run is not there. */
+    move: (tx: WriteTx, runId: string, move: MirroredMove) =>
+      moveMirrored(ctx, tx, requireRun(tx, runId), move),
+    detach: (tx: WriteTx, sessionId: string, code: string) =>
+      detachMirror(ctx, tx, sessionId, code),
+    /** The next mirror of a conversation, which goes on from the one that was cut. */
+    reopen: (tx: WriteTx, conversationId: string) =>
+      mirrorFor(ctx, tx, conversationId, 'local-desktop', { again: true }),
+    /** What waits for the host has changed. */
+    changed: (tx: WriteTx, sessionId: string) => publishPending(ctx, tx, sessionId),
+  };
+}
+
+export type Mirrors = ReturnType<typeof createMirrors>;
