@@ -6,8 +6,11 @@ import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { migratedTestDb } from '../../db/testing';
+import type { BrowserType } from 'playwright-core';
 import { actor, chromiumWorld, installedChromium, profile } from './chromium-fixture';
 import type { EngineDeps } from './engine';
+import type { LaunchOptions } from './launch-args';
+import { loadChromium } from './vendor';
 import { lockedByBrowser } from './profile-lock';
 
 interface Site {
@@ -336,6 +339,42 @@ describe.skipIf(executable === null)(
         for (const url of urls) expect(url).toMatch(/^(?:http:\/\/a\.test\/|about:blank|)$/);
       });
       expect(pages.list(RUN).some((p) => p.id === id)).toBe(true);
+    });
+
+    it('R5224: a browser that a policy sends through another proxy ends before any page of an agent', async () => {
+      const asked: string[] = [];
+      const other = await site((path, reply) => {
+        asked.push(path);
+        html(reply, 'the proxy of somebody else');
+      });
+      // As a policy does, the last switch wins over the one of Koda.
+      const chromium = async () => {
+        const real = await loadChromium();
+        return {
+          launchPersistentContext: (dir: string, options: LaunchOptions) =>
+            real.launchPersistentContext(dir, {
+              ...options,
+              args: [
+                ...(options.args ?? []),
+                `--proxy-server=http://127.0.0.1:${String(other.port)}`,
+              ],
+            }),
+        } as BrowserType;
+      };
+      const engine = start({ chromium });
+      try {
+        const start = engine.acquire({ actor: actor(1), profileId: profile(1), signal });
+        await expect(start).rejects.toMatchObject({
+          code: 'browser.page_failed',
+          messageRef: { params: { reason: 'proxy' } },
+        });
+        expect(engine.contextsOf(profile(1))).toBe(0);
+        expect(engine.pages.list(RUN)).toEqual([]);
+        const mine = asked.filter((url) => url.includes('koda-'));
+        expect(mine).toEqual([expect.stringMatching(/^http:\/\/koda-[0-9a-f]{32}\.invalid\/$/)]);
+      } finally {
+        await other.close();
+      }
     });
 
     it.skipIf(process.platform === 'win32')(

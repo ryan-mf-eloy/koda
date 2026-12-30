@@ -37,6 +37,11 @@ export interface BrowserListener {
   port: number;
   username: string;
   password: string;
+  /**
+   * An address that this listener alone can answer, once and without the network (R5224). A browser
+   * that gets `answer` from it uses this listener. Another proxy knows neither.
+   */
+  proof(): { url: string; answer: string; asked(): boolean };
   /** The last refused host, for `browser.url_blocked`. */
   onBlocked(listener: (blocked: { host: string; port: number }) => void): () => void;
   close(): Promise<void>;

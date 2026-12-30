@@ -735,6 +735,11 @@
     "send_uncertain": "Verifique se a resposta de {{agent}} chegou à conversa. O Koda não a enviou de novo."
   },
   "refused": {
+    "browser": {
+      "page_failed": {
+        "proxy": "Uma política deste computador faz o navegador passar por outro proxy, por isso o Koda não o abriu. Escolha o Chromium nas configurações ou fale com quem administra este computador."
+      }
+    },
     "guardrail": {
       "denied": {
         "routine_owner": "Um agente só pode mudar as próprias rotinas.",

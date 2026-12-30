@@ -15,6 +15,8 @@ export type PageFailure =
   | 'download'
   | 'launch'
   | 'preferences'
+  /** A policy of this computer gives the browser another proxy than that of Koda (R5224). */
+  | 'proxy'
   | 'timeout'
   | 'unknown';
 

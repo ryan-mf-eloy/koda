@@ -319,3 +319,25 @@ describe('trackOwnPorts', () => {
     expect(ports.list()).toEqual([]);
   });
 });
+
+it('R5224: the proof is answered once, to the browser of this listener alone, and never dialled', async () => {
+  const mine = await listener();
+  const { url, answer, asked } = mine.proof();
+  const host = new URL(url).host;
+  expect(url).not.toContain(answer);
+  const get = async (auth: string) =>
+    (
+      await exchange(
+        mine.port,
+        [`GET ${url} HTTP/1.1\r\nHost: ${host}\r\n${auth}\r\n`],
+        () => false,
+      )
+    ).toString('latin1');
+  expect(await get('')).toMatch(/^HTTP\/1\.1 407/);
+  expect(asked()).toBe(false);
+  names[host] = [[]];
+  expect(await get(sign(mine))).toContain(answer);
+  expect(asked()).toBe(true);
+  expect(await get(sign(mine))).toMatch(/^HTTP\/1\.1 502/);
+  expect(dialled).toEqual([]);
+});
