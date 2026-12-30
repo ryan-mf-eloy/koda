@@ -15,6 +15,7 @@ import {
   type Release,
 } from '../../../../test/fixtures/host-bundle';
 import { buildImage, startSshContainer, type SshContainer } from '../../../../test/ssh-container';
+import { KodaError } from '../../kernel';
 import { coreLinksOf } from '../compose';
 import { desktopFixture } from './m4-fixture';
 import { hostsOf } from './m10-hosts-fixture';
@@ -36,14 +37,19 @@ function held(reply: FakeReply) {
   const until = new Promise<void>((resolve) => (go = resolve));
   return { reply: { ...reply, pause: { chunks: 1, until } }, go: () => go() };
 }
-/** What the caller gets first, what the worker gets, and how often each of them asked. */
+/** What the caller gets first, what the worker gets, how often each of them asked, and what the
+ * caller sent with the result of its call. */
 let caller = held(chatCompletionStream('llama'));
 let worker = held(chatCompletionStream('llama'));
 let asked = { caller: 0, worker: 0 };
+let read: string[] = [];
 const model: FakeRoute = ({ path, body }) => {
   // A title has no tools.
   if (path !== CHAT || !body.includes('"tools":[')) return undefined;
-  if (body.includes('"role":"tool"')) return chatCompletionStream('llama', 'Thanks');
+  if (body.includes('"role":"tool"')) {
+    read.push(body);
+    return chatCompletionStream('llama', 'Thanks');
+  }
   const who = body.includes(TASK) ? 'worker' : 'caller';
   asked[who] += 1;
   return who === 'worker' ? worker.reply : caller.reply;
@@ -66,7 +72,7 @@ describe.runIf(hasHostBundle)('a worker of a run on a real host', { timeout: 180
   afterEach(() => container?.close());
 
   /** The run on the host has asked its model, which will want `args` of `delegate`. */
-  async function open(args: (agentId: string) => object) {
+  async function open(args: (agentId: string) => object, isLost = false) {
     release = thisRelease();
     await publish(container, release);
     const t = await desktop();
@@ -93,6 +99,7 @@ describe.runIf(hasHostBundle)('a worker of a run on a real host', { timeout: 180
     ).run(talk.id, other);
 
     asked = { caller: 0, worker: 0 };
+    read = [];
     worker = held(chatCompletionStream('llama', FOUND));
     caller = held(chatCompletionCall('llama', 'delegate', { instruction: TASK, ...args(other) }));
     const how = { uploadIds: [], delivery: 'queue' as const };
@@ -100,29 +107,21 @@ describe.runIf(hasHostBundle)('a worker of a run on a real host', { timeout: 180
     const runId = sent.value.runId!;
     await until(() => asked.caller).toBe(1);
 
-    /** Each result that this computer hands over, for the link that is there now. */
-    const results: unknown[] = [];
     const links = () => coreLinksOf(t.core);
-    replaced({ p: { id, cores: links } } as never, 'workers', 'result', (honest, input) => {
-      results.push(input);
-      return honest(input);
-    });
+    // What this computer tells the host about a worker never gets there.
+    if (isLost)
+      replaced({ p: { id, cores: links } } as never, 'workers', 'result', () => {
+        throw new KodaError('host.offline');
+      });
     const row = (sql: string, ...values: string[]) =>
       db.prepare(sql).get(...values) as Record<string, unknown> | undefined;
     return {
-      ...{ t, runId, other, results, until },
+      ...{ t, runId, other, until },
       run: () => row('select status, host_id from runs where id = ?', runId),
       worker: () => row('select * from workers where parent_run_id = ?', runId),
       owed: () => row('select state from host_delegations'),
-      /** What the caller read, as often as it is in its log. */
-      told: () =>
-        db
-          .prepare(
-            `select e.payload from session_events e join runs r on r.session_id = e.session_id
-              where r.id = ? and e.type like 'tool.%' and e.payload like ?`,
-          )
-          .all(runId, `%${FOUND}%`).length,
       link: () => links().status(id).state,
+      connect: () => client.hosts.connect({ id }),
       /** The connection ends, and the Core of the host goes on. */
       cut: async () => {
         await container.run(['sh', '-c', "pkill -f '^sshd: dev' || pkill -f 'sshd.*dev'"]);
@@ -132,8 +131,8 @@ describe.runIf(hasHostBundle)('a worker of a run on a real host', { timeout: 180
     };
   }
 
-  it('S19a: works on the host for another agent, and this computer hands nothing over', async () => {
-    const h = await open((agentId) => ({ agent_id: agentId, wait: true }));
+  it('S19a: works on the host for another agent, and its caller needs nothing of this computer', async () => {
+    const h = await open((agentId) => ({ agent_id: agentId, wait: true }), true);
     caller.go();
     await h.until(() => asked.worker).toBe(1);
     worker.go();
@@ -145,8 +144,8 @@ describe.runIf(hasHostBundle)('a worker of a run on a real host', { timeout: 180
     expect(
       h.t.db.prepare('select kind, state from host_runs where run_id = ?').get(workerRun),
     ).toMatchObject({ state: 'ended' });
-    expect(h.results).toEqual([]);
-    expect(h.told()).toBeGreaterThan(0);
+    expect(read).toHaveLength(1);
+    expect(read[0]!.split(FOUND)).toHaveLength(2);
   });
 
   it('S19b: works here, and its result crosses a link that broke once', async () => {
@@ -161,15 +160,17 @@ describe.runIf(hasHostBundle)('a worker of a run on a real host', { timeout: 180
     await h.until(h.link).toBe('linked');
     await h.until(h.run).toMatchObject({ status: 'completed' });
     await h.until(h.owed).toEqual({ state: 'delivered' });
-    const told = h.told();
-    expect(told).toBeGreaterThan(0);
+    expect(read).toHaveLength(1);
+    expect(read[0]!.split(FOUND)).toHaveLength(2);
 
     // As if the answer of the host had been lost: it hears of it again, and nothing comes of it.
     await h.cut();
-    h.t.db.exec(`update host_delegations set state = 'result_owed'`);
+    h.t.db.exec(`update host_delegations set state = 'result_owed', delivered_at = null`);
+    // No work is left there that would bring the link back.
+    void h.connect();
     await h.until(h.link).toBe('linked');
     await h.until(h.owed).toEqual({ state: 'delivered' });
-    expect(h.told()).toBe(told);
+    expect(read).toHaveLength(1);
     expect(asked).toEqual({ caller: 1, worker: 1 });
     expect(h.run()).toMatchObject({ status: 'completed' });
   });
