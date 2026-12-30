@@ -12,6 +12,7 @@ import type { ApprovalRequest, CancelReason } from './ports';
 import { raiseApproval } from './raise';
 import {
   cancelApp,
+  cancelHostCall,
   cancelPending,
   cancelRuntime,
   withdraw,
@@ -51,6 +52,8 @@ export interface ApprovalsService {
   cancelApp(tx: WriteTx, approvalId: string): boolean;
   /** Takes back one question without a step (L23 §5.5). */
   withdraw(tx: WriteTx, approvalId: string): boolean;
+  /** The question of a call that a run on a host made here, when that run is over (L24b §5.20). */
+  cancelHostCall(tx: WriteTx, approvalId: string): boolean;
   supersedeProposal(tx: WriteTx, approvalId: string): boolean;
   /** S on a steer (L06 rows 16, 16a): supersede the run's blocking approvals. */
   supersede(runId: string, tx: WriteTx): { superseded: string[]; steerWaits: boolean };
@@ -117,6 +120,7 @@ export function createApprovals(deps: ApprovalsDeps): ApprovalsService {
     cancelRuntime: (tx, id, stepId) => cancelRuntime(ctx, tx, id, stepId),
     cancelApp: (tx, id) => cancelApp(ctx, tx, id),
     withdraw: (tx, id) => withdraw(ctx, tx, id),
+    cancelHostCall: (tx, id) => cancelHostCall(ctx, tx, id),
     withdrawCall: (tx, id) => withdrawCall(ctx, tx, id),
     loseCalls: (tx) => loseCalls(ctx, tx),
     refreshCall(tx, id) {

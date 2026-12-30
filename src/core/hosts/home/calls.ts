@@ -2,6 +2,7 @@ import * as z from 'zod';
 import { ErrorCodeSchema } from '@koda/contracts/schemas/error';
 import { publishEvent, type Db, type EventPublisher, type WriteTx } from '../../db';
 import type { Clock } from '../../kernel';
+import { createStanding } from './standing';
 
 /**
  * `host_home_calls` (L24b §2.8, §5.19): the answer to every write of a host, stored with its effect.
@@ -121,6 +122,8 @@ export function createHomeCalls(deps: { db: Db; clock: Clock; publisher: EventPu
   return {
     find: (hostId: string, callId: string) => RowSchema.optional().parse(find.get(hostId, callId)),
     save,
+    /** Whether the run that asked may still have its call made. */
+    isServed: createStanding(deps.db),
     applied: (runId: string, tool: string) => count.get(runId, tool) as number,
     /** What a person still has to decide, for the list of L25 §5.13. */
     open: () =>
@@ -138,6 +141,19 @@ export function createHomeCalls(deps: { db: Db; clock: Clock; publisher: EventPu
         const state = known.success ? stateOf(known.data.approvalId) : 'ended';
         if (state === 'pending') continue;
         save(tx, { ...row, outcome: state === 'allowed' ? 'applied' : 'denied', payload: null });
+      }
+    },
+    /**
+     * The tree of these calls was stopped, and with it the questions that nobody answered. A call
+     * that a person applied is that person's own, and stays.
+     */
+    stopped(tx: WriteTx, runId: string, cancel: (approvalId: string) => void): void {
+      for (const row of z.array(RowSchema).parse(waiting.all('pending_approval'))) {
+        if (MADE_LATER.has(row.tool) || (row.runId !== runId && row.rootRunId !== runId)) continue;
+        const { data } = Waiting.safeParse(row.payload);
+        if (!data || data.asked) continue;
+        cancel(data.approvalId);
+        save(tx, { ...row, outcome: 'denied', payload: null });
       }
     },
     /** The host has the answers of its backlog up to this number, so it never asks again. */

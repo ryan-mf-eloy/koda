@@ -63,7 +63,7 @@ type State = 'pending' | 'allowed' | 'ended';
 export function createFills(deps: {
   db: Db;
   logger: Logger;
-  calls: Pick<HomeCalls, 'find' | 'save' | 'pending'>;
+  calls: Pick<HomeCalls, 'find' | 'save' | 'pending' | 'isServed'>;
   cores: Pick<CoreLinks, 'current'>;
   owner: FillOwner;
 }) {
@@ -88,12 +88,19 @@ export function createFills(deps: {
   }
   function end(job: Job, answer: FillReply): void {
     db.write((tx) => save(tx, job, { answer }));
+    tell(job, answer);
+  }
+  function tell(job: Job, answer: FillReply): void {
     const key = keyOf(job);
-    for (const tell of waiting.get(key) ?? []) tell(answer);
+    for (const done of waiting.get(key) ?? []) done(answer);
     waiting.delete(key);
   }
   const refuse = (job: Job, error: unknown) =>
     end(job, { status: 'denied', code: asKodaError(error).code });
+  /** The run may have been stopped since it asked. Then no value leaves for it any more. */
+  function requireServed({ run }: Job): void {
+    if (!calls.isServed(run)) throw new KodaError('guardrail.denied');
+  }
 
   function begin(job: Job): Promise<void> {
     const { run, call } = job;
@@ -101,6 +108,7 @@ export function createFills(deps: {
     const { agentId, sessionId } = run;
     const { secretRef, origin, frameOrigin, fields } = call;
     db.write((tx) => {
+      requireServed(job);
       const approvalId = owner.raise(tx, run, call);
       const payload = { agentId, sessionId, secretRef, origin, frameOrigin, approvalId };
       save(tx, job, { payload: { ...payload, fields: [...fields] } });
@@ -117,6 +125,7 @@ export function createFills(deps: {
     const values: string[] = [];
     for (const field of call.fields) values.push(await owner.value(run, call, field));
     db.writeDurable((tx) => {
+      requireServed(job);
       owner.still(tx, run, call);
       save(tx, job, { payload: { ...parked, started: true } });
     });
@@ -188,6 +197,22 @@ export function createFills(deps: {
         const state = stateOf(parked.approvalId);
         if (state === 'allowed') work(job, () => send(job, parked));
         if (state === 'ended') refuse(job, new KodaError('guardrail.denied'));
+      }
+    },
+    /** A run is over, and so are its questions that nobody answered (see `createMcpCalls`). */
+    over(
+      tx: WriteTx,
+      { runId, stopped }: { runId: string; stopped: boolean },
+      cancel: (approvalId: string) => void,
+    ): void {
+      for (const { job, parked } of open()) {
+        const { run } = job;
+        if (parked.started || !(run.runId === runId || (stopped && run.rootRunId === runId)))
+          continue;
+        cancel(parked.approvalId);
+        const answer: FillReply = { status: 'denied', code: 'guardrail.denied' };
+        save(tx, job, { answer });
+        tx.afterCommit(() => tell(job, answer));
       }
     },
     /** What the Core before this one had begun to send. Nobody heard that it arrived. */

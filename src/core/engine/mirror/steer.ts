@@ -6,6 +6,7 @@ import { capForPrincipal } from '../queue/check-run';
 import { directive, resolveDirective } from '../queue/directive';
 import { headRun } from '../queue/enqueue';
 import type { EngineCtx } from '../runs/context';
+import { NON_TERMINAL_SQL, type RunRow } from '../runs/rows';
 import { activeMirror, hostFor, requireLive } from './open';
 import type { Mirror } from './rows';
 import { linkInput, uploadsOf } from './send';
@@ -38,6 +39,11 @@ const arrived = (ctx: EngineCtx, mirror: Mirror, messageId: string) =>
     .prepare('select 1 from messages where id = ? and session_id = ?')
     .get(messageId, mirror.id) !== undefined;
 
+const stillOpen = (ctx: EngineCtx, runId: string) =>
+  ctx.db.conn
+    .prepare(`select * from runs where id = ? and status in ${NON_TERMINAL_SQL}`)
+    .get(runId) as RunRow | undefined;
+
 /**
  * A word to the run at work on a host. The host decides whether the run can take it; undefined when
  * it goes to the queue as any other message. No row is written: its log shows the message.
@@ -61,8 +67,11 @@ export async function steerOnHost(ctx: EngineCtx, input: SendInput, principal: P
   };
   if (again && arrived(ctx, mirror, again.messageId))
     return steered(again.messageId, again.runId, ctx.feed.head());
-  const head = headRun(ctx.db, mirror.id);
-  if (!head || !STEERABLE.has(head.status)) return;
+  // A log that is behind may show its run as one that takes no word, and the word not at all. The
+  // host knows what it made of that name, so the same run gets it again (R5335).
+  const sameRun = again && stillOpen(ctx, again.runId);
+  const head = sameRun ?? headRun(ctx.db, mirror.id);
+  if (!head || (!sameRun && !STEERABLE.has(head.status))) return;
   const mode = head.permission_mode as PermissionMode;
   if (capForPrincipal(mode, principal) !== mode) return;
   if (resolveDirective(ctx, directive(input.text, principal), head.agent_id)) return;
