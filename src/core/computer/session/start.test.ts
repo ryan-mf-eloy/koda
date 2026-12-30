@@ -73,6 +73,8 @@ describe('the start of a desktop session', () => {
         (b) => (b.desk.facts.permissions = { screen: 'granted', accessibility: 'stale' }),
       ],
       ['computer.unsupported', (b) => (b.desk.facts.displays = [])],
+      // Nobody knows whether the desktop has a portal, which is no "no".
+      ['computer.driver_failed', (b) => (b.desk.facts.known = false)],
     ];
     for (const [code, breakIt] of cases) {
       const b = bench();

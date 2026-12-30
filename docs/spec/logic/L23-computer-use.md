@@ -471,9 +471,15 @@ thumbnailSize: physical size })` over the main bridge (L01), because the Core do
     pixel: 1920 pixels at 1.25 are 1536. The Core maps a pixel of the session's screen with the size
     of the stream. The size, and between screens of one size the place, must fit that screen, else
     the start is refused as below (R4596).
-  - _States._ `platformSupport` comes from asking the portal, without a dialog, when Koda starts and
-    when desktop use is turned on (R4594). No portal, or one without pointer, keyboard or monitor:
-    `wayland-no-portal` and `computer.unsupported`. The user refuses, keeps the input or gives
+  - _States._ `platformSupport` comes from asking the portal, without a dialog, when Koda starts,
+    when desktop use is turned on (R4594), after the end of a driver and before each start. There are
+    three answers (R5203). A portal: `wayland-portal`. No portal, or one without pointer, keyboard or
+    monitor: `wayland-no-portal` and `computer.unsupported`; only the driver's own refusal says that.
+    No answer, for example while the desktop or its portal starts: `wayland-portal` with
+    `permissions.accessibility = 'not-determined'`. Settings says that Koda does not know yet and
+    "Check" asks again. A start is refused with `computer.driver_failed`, and `uinput` does not take
+    the place of the portal. Koda asks again after 5 s, then after twice the time, at most ten
+    minutes; a desktop without a portal is asked again every ten minutes. The user refuses, keeps the input or gives
     another screen: `computer.permission_missing`. The user ends the sharing, the portal or
     compositor ends, or the screen changes: the driver ends, the session is `failed` and the next
     start is a new one (R4598). Nothing takes the portal's place by itself, and the driver never
@@ -512,7 +518,7 @@ thumbnailSize: physical size })` over the main bridge (L01), because the Core do
   ("Remove Koda from Screen Recording and Accessibility, then add it again", or
   `tccutil reset ScreenCapture dev.koda.app` and `tccutil reset Accessibility dev.koda.app`) and a
   needs-you item (event `computer.permission_missing` with `{ permission, state: 'stale' }`), and desktop
-  sessions refuse to start with tool error `computer.permission_stale` until a self-test passes. The signed track keeps its grants across updates; the self-test still runs.
+  sessions refuse to start with tool error `computer.permission_stale` until a self-test passes. While a session has the screen no test runs, because it would move the pointer of the agent: "Check" answers from the flags and the last test (R5208). The signed track keeps its grants across updates; the self-test still runs.
 
 ### 5.5 Approvals per action class
 

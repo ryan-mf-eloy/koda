@@ -63,10 +63,12 @@ async function waylandCore(told: Parameters<typeof waylandDesktop>[0], displays 
     }),
     'computer.displays': () => ({ displays: answers.displays }),
     'computer.startDriver': async () => ({ driverEpoch: await desk.drivers.start() }),
-    'computer.selfTest': async () =>
-      (await desk.drivers.selfTest())
-        ? { ok: true as const }
-        : { ok: false as const, reason: 'input_dropped' as const },
+    'computer.selfTest': async () => {
+      const works = await desk.drivers.selfTest();
+      if (works) return { ok: true as const };
+      const reason = works === null ? 'driver_unavailable' : 'input_dropped';
+      return { ok: false as const, reason };
+    },
     'os.confirm': (params) => {
       confirms.push(params);
       return { confirmed: answers.confirm };
@@ -153,8 +155,7 @@ describe.runIf(process.platform === 'linux')('desktop use on Wayland', () => {
 
   it('L23 AC 15: without a portal desktop use is not there, and `uinput` is a choice of the person', async () => {
     const t = await waylandCore(null);
-    await expect.poll(() => callsOf('computer.selfTest', t).length).toBeGreaterThan(0);
-    expect((await t.platform()).platformSupport).toBe('wayland-no-portal');
+    await expect.poll(async () => (await t.platform()).platformSupport).toBe('wayland-no-portal');
     const run = await oneRun(t);
     await expect(t.desktop(run)).rejects.toMatchObject({ code: 'computer.unsupported' });
     // Not a try with another way in.
@@ -172,6 +173,24 @@ describe.runIf(process.platform === 'linux')('desktop use on Wayland', () => {
     const { conversationId } = run;
     await t.client.sessions.send({ conversationId, text: 'go', uploadIds: [], delivery: 'queue' });
     await expect.poll(offered, { timeout: 15_000 }).toEqual([false, true]);
+  }, 60_000);
+
+  it('L23 §5.4: `uinput` does not take the place of a portal that gives no answer', async () => {
+    const t = await waylandCore(script({ propertyError: 'org.freedesktop.DBus.Error.NoReply' }));
+    t.answers.confirm = true;
+    await t.client.settings.set({ key: 'computer.desktop.uinputOptIn', value: true });
+    const unknown = { platformSupport: 'wayland-portal' };
+    const asked = { accessibility: 'not-determined' };
+    expect(await t.platform()).toMatchObject({ ...unknown, permissions: asked });
+    const run = await oneRun(t);
+    await expect(t.desktop(run)).rejects.toMatchObject({ code: 'computer.driver_failed' });
+    expect(callsOf('computer.startDriver', t)).toEqual([]);
+    expect((await t.client.computer.sessions.list({})).items).toEqual([]);
+    // The portal is up now. The start asks it by itself.
+    if (t.wayland.portal) t.wayland.portal.told.propertyError = undefined;
+    await started(t, run);
+    expect(t.wayland.portal?.named('Start')).toHaveLength(1);
+    expect((await t.platform()).permissions.accessibility).toBe('unsupported');
   }, 60_000);
 
   it('L23 AC 40: the opt-in to `uinput` is stored after the person read what it means', async () => {

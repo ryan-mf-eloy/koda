@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { busPaths } from './address';
+import { BusError } from './bus';
 import { portalDevice } from './device';
 import { openSession } from './portal';
 import { busAndPortal, option, peer, privateBus, REQUEST, script, SESSION } from './testing';
@@ -73,6 +74,19 @@ onLinux('the portal of a Wayland session', () => {
       openSession(alone, { restoreToken: undefined, random: () => 'x' }),
     ).rejects.toMatchObject(UNSUPPORTED);
   });
+
+  it.each(['NoReply', 'TimedOut', 'Disconnected', 'NameHasNoOwner', 'LimitsExceeded', 'Failed'])(
+    'L23 §5.4: does not read the error %s as "no portal"',
+    async (name) => {
+      const t = await rig(script({ propertyError: `org.freedesktop.DBus.Error.${name}` }));
+      const failed: unknown = await t.start().catch((error: unknown) => error);
+      expect(failed).toBeInstanceOf(BusError);
+      expect(failed).not.toMatchObject(UNSUPPORTED);
+      // The same desktop a moment later.
+      t.portal.told.propertyError = undefined;
+      expect(await t.start()).not.toBeNull();
+    },
+  );
 
   it('does not hear another process that answers first', async () => {
     const told = script();

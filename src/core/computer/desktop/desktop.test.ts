@@ -190,10 +190,12 @@ describe('what this computer can do', () => {
       'computer.permissions': () => ({ ...flags }),
       'computer.selfTest': ({ kind }: { kind: string }) => results[kind],
     });
+    let working = false;
     const platform = createDesktopPlatform({
       platform: 'darwin',
       support: 'native',
       host: createDesktopHost({ clock: new FakeClock(0) }).host(bridge),
+      controlling: () => working,
       hotkeyRegistered: () => true,
     });
     const granted = { screen: 'granted', accessibility: 'granted' };
@@ -211,5 +213,44 @@ describe('what this computer can do', () => {
       screen: 'granted',
       accessibility: 'stale',
     });
+    // An agent works on the screen: no test moves its pointer, and the last answers count.
+    working = true;
+    results['input'] = { ok: true };
+    calls.length = 0;
+    expect(await platform.permissions({ test: true })).toEqual({
+      screen: 'granted',
+      accessibility: 'stale',
+    });
+    expect(calls.map(({ method }) => method)).toEqual(['computer.permissions']);
+    working = false;
+    expect(await platform.permissions({ test: true })).toEqual(granted);
+  });
+
+  it('L23 §5.4: says that it does not know yet whether a Wayland desktop has a portal', async () => {
+    const flags = { screen: 'unsupported', accessibility: 'unsupported' };
+    const { bridge } = bridgeOf({ 'computer.permissions': () => flags });
+    let known = false;
+    const refresh = vi.fn(async () => undefined);
+    const platform = createDesktopPlatform({
+      platform: 'linux',
+      support: 'wayland-no-portal',
+      wayland: {
+        support: () => 'wayland-portal',
+        backend: () => 'wayland-portal',
+        known: () => known,
+        refresh,
+        watch: refresh,
+        stop: () => undefined,
+      },
+      host: createDesktopHost({ clock: new FakeClock(0) }).host(bridge),
+      controlling: () => false,
+      hotkeyRegistered: () => true,
+    });
+    const unknown = { ...flags, accessibility: 'not-determined' };
+    expect(await platform.permissions({ test: false })).toEqual(unknown);
+    expect(refresh).not.toHaveBeenCalled();
+    refresh.mockImplementation(async () => void (known = true));
+    expect(await platform.permissions({ test: true })).toEqual(flags);
+    expect(refresh).toHaveBeenCalledOnce();
   });
 });

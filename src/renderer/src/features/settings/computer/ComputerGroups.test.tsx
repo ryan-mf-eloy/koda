@@ -84,6 +84,23 @@ it('L23 §5.4: the virtual input shows its rule, asks the system first and store
   await waitFor(() => expect(control).toBeChecked());
 });
 
+it('L23 §5.4: says when Koda does not know yet whether the desktop asks, and asks it again', async () => {
+  const h = await setupSection();
+  platformOf(h).support = 'wayland-portal';
+  act(() => platformOf(h).permit('accessibility', 'not-determined'));
+  const view = h.show(<ComputerGroups />);
+  expect(await screen.findByText(/Koda does not know yet/)).toBeVisible();
+  expect(screen.queryByText(/Your desktop asks for permission/)).toBeNull();
+  expect(screen.queryByRole('switch', { name: 'Use a virtual mouse and keyboard' })).toBeNull();
+  // Wayland has no page for it in the settings of the system.
+  const [check, ...others] = rowOf(view, 'permissionAccessibility').getAllByRole('button');
+  expect(others).toEqual([]);
+  if (check) fireEvent.click(check);
+  await waitFor(() => expect(h.callsTo('computer.permissions.check')).toHaveLength(1));
+  act(() => platformOf(h).permit('accessibility', 'unsupported'));
+  expect(await screen.findByText(/Your desktop asks for permission/)).toBeVisible();
+});
+
 it('L23 §5.4: another desktop does not offer the virtual input, and one without a screen says so', async () => {
   const h = await setupSection();
   platformOf(h).support = 'unavailable';

@@ -24,12 +24,15 @@ export function PermissionRow({
   kind,
   state,
   unavailable,
+  noSettings = false,
 }: {
   id: string;
   kind: keyof Permissions;
   state: State;
   /** Koda cannot control this computer at all, so no permission helps. */
   unavailable: boolean;
+  /** The system has no page for this permission. */
+  noSettings?: boolean;
 }) {
   const { t } = useTranslation('settings');
   const request = useCommand('computer.permissions.request');
@@ -67,14 +70,16 @@ export function PermissionRow({
                 >
                   {t('computer.permission.check')}
                 </Button>
-                <Button
-                  size="sm"
-                  aria-label={t('computer.permission.openOf', { label })}
-                  loading={request.state === 'pending'}
-                  onClick={() => void ask()}
-                >
-                  {t('computer.permission.open')}
-                </Button>
+                {noSettings ? null : (
+                  <Button
+                    size="sm"
+                    aria-label={t('computer.permission.openOf', { label })}
+                    loading={request.state === 'pending'}
+                    onClick={() => void ask()}
+                  >
+                    {t('computer.permission.open')}
+                  </Button>
+                )}
               </div>
             ) : null}
           </div>

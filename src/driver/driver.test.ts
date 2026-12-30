@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DriverRefusal } from './device';
 import { driverRig, fakeDevice, settle } from './testing';
 
 const PANEL = { x: 100, y: 100, width: 200, height: 50 };
@@ -270,11 +271,16 @@ describe('the self-test', () => {
 
 describe('a Wayland session', () => {
   const stream = { widthPx: 100, heightPx: 50, displayId: '0,0' };
-  function wayland(opened: 'refused' | 'given', works = true) {
+  function wayland(opened: 'refused' | 'given', works: boolean | Error = true) {
     const tokens: unknown[] = [];
     const fake = fakeDevice();
     const rig = driverRig({
-      wayland: { works: async () => works },
+      wayland: {
+        works: async () => {
+          if (works instanceof Error) throw works;
+          return works;
+        },
+      },
       open: async (_backend, token) => {
         tokens.push(token);
         return opened === 'refused' ? null : { device: fake.device, restoreToken: 'new', stream };
@@ -312,6 +318,16 @@ describe('a Wayland session', () => {
       expect(rig.toMain).toEqual([{ type: 'released' }, { type: 'selfTest', id: 4, ok: works }]);
       expect(rig.tokens).toEqual([]);
     }
+  });
+
+  it('L23 §5.4: only a refusal is a no, and after another error main gets no answer', async () => {
+    const no = wayland('given', new DriverRefusal('computer.unsupported'));
+    no.driver.fromMain({ type: 'selfTest', id: 4 });
+    const silent = wayland('given', new Error('koda.no_answer'));
+    silent.driver.fromMain({ type: 'selfTest', id: 4 });
+    await settle();
+    expect(no.toMain).toEqual([{ type: 'selfTest', id: 4, ok: false }]);
+    expect(silent.toMain).toEqual([]);
   });
 
   it('fails an action whose events the desktop did not take', async () => {

@@ -38,10 +38,13 @@ export function createChecks(deps: Pick<SessionDeps, 'db' | 'desktop' | 'records
   async function run(actor: ComputerActor): Promise<Ready> {
     const platform = deps.desktop;
     if (!settings.desktopEnabled()) throw new KodaError('computer.disabled');
-    if (!platform || !canUseScreen(platform) || actor.hostId !== null)
+    if (!platform || platform.support() === 'unavailable' || actor.hostId !== null)
       throw new KodaError('computer.unsupported');
     allowed(platform);
+    // This also asks a Wayland desktop again: its portal can be another one than the last time.
     const permissions = await platform.permissions({ test: true });
+    if (!platform.known()) throw new KodaError('computer.driver_failed');
+    if (!canUseScreen(platform)) throw new KodaError('computer.unsupported');
     for (const permission of ['screen', 'accessibility'] as const) {
       const state = permissions[permission];
       // `unsupported`: this system has no such permission.

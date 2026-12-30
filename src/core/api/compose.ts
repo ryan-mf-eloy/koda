@@ -595,8 +595,12 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   browserLate.set(browser);
   // M9 (L23 §4.1): the sessions, which are the only way to a page or to the screen.
-  const desktop = buildDesktop(k, settings, secrets.store, () =>
-    computer.sessions.endAll('stopped_by_user', { kind: 'desktop' }),
+  const desktop = buildDesktop(
+    k,
+    settings,
+    secrets.store,
+    () => computer.sessions.endAll('stopped_by_user', { kind: 'desktop' }),
+    () => computer.sessions.live().some(({ kind }) => kind === 'desktop'),
   );
   const screenHost = overrides.desktop ?? desktop.platform;
   const pageMemory = buildComputerMemory(k, { redactor, store: secrets.store });

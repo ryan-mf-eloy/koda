@@ -86,6 +86,7 @@ export function fakeDesktop(clock: FakeClock, options: { platform?: string } = {
   const facts = {
     displays: [RETINA] as Display[],
     hotkey: true,
+    known: true,
     support: 'native' as ReturnType<DesktopPlatform['support']>,
     permissions: { screen: 'granted', accessibility: 'granted' } as Awaited<
       ReturnType<DesktopPlatform['permissions']>
@@ -125,6 +126,7 @@ export function fakeDesktop(clock: FakeClock, options: { platform?: string } = {
     platform: options.platform ?? 'darwin',
     support: () => facts.support,
     backend: () => 'robotjs',
+    known: () => facts.known,
     hotkeyRegistered: () => facts.hotkey,
     permissions: async () => facts.permissions,
     host,

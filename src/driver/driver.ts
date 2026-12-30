@@ -170,8 +170,11 @@ export function createDriver(deps: DriverDeps): Driver {
           });
         case 'selfTest':
           void selfTest()
-            .catch(() => false)
-            .then((ok) => deps.toMain({ type: 'selfTest', id: message.id, ok }));
+            // Only a refusal is a no. After another error nobody knows, so main gets no answer (R5203).
+            .catch((error: unknown) => (error instanceof DriverRefusal ? false : undefined))
+            .then((ok) => {
+              if (ok !== undefined) deps.toMain({ type: 'selfTest', id: message.id, ok });
+            });
           return;
       }
     },
