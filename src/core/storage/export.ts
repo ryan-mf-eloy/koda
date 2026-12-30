@@ -57,6 +57,8 @@ export const EXPORT_REMOVED_META_KEYS = [
   'guardrail.anchor',
   'vault.unlockAttempts',
   'import.lastReport',
+  // It speaks of the clock of the computer that wrote it (L18 §5.3).
+  'automations.clockMark',
 ];
 
 function tableCounts(conn: Database.Database): Record<string, number> {

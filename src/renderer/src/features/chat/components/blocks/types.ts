@@ -19,7 +19,7 @@ export interface BlockContext {
  * resolved in the transcript. Absent, the blocks answer on their own (gallery, previews).
  */
 export interface BlockAnswers {
-  decide: (blockId: string, optionId: string) => Promise<boolean>;
+  decide: (blockId: string, optionId: string, clickAt?: number) => Promise<boolean>;
   /** `values` leave through this call only: nothing keeps them (Secure Forms, L03 §5.4). */
   submit: (
     blockId: string,

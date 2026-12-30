@@ -11,15 +11,18 @@ export interface PushRowProps {
   push: TaskPush;
   value: string;
   source: string;
+  /** A command for all of them is on its way. */
+  held: boolean;
 }
 
 type PushIds = [string];
 
 /** One value that has not reached the tracker: what it is, why it waits and what to do with it. */
-export function PushRow({ taskId, push, value, source }: PushRowProps) {
+export function PushRow({ taskId, push, value, source, held }: PushRowProps) {
   const { t } = useTranslation('tasks');
   const [draft, setDraft] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [settling, setBusy] = useState(false);
+  const busy = settling || held;
   const outboxIds = [push.id] as PushIds as never;
 
   const settle = async (action: 'push' | 'discard', edited?: string) => {

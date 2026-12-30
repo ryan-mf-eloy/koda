@@ -419,6 +419,7 @@
     "placeholder": "pricing-launch",
     "members": "Agents",
     "noAgents": "Create an agent first. A channel needs at least one.",
+    "agentsFailed": "Couldn’t load the agents.",
     "full": "A channel has room for {{max}} agents.",
     "lead": "Lead",
     "leadHint": "Answers messages that name no agent, and gives out the work.",

@@ -62,6 +62,8 @@ export interface CacheEntry {
   /** Internal: request sequence (a stale response never overwrites a newer one). */
   requestSeq: number;
   inflight: boolean;
+  /** Internal: a change arrived while a request was on its way, so its answer may be old. */
+  overtaken: boolean;
   /** Internal: bumped on every value written from the server (rollback check). */
   serverVersion: number;
   /** Internal: last subscribe/read time, for "most recently used first" and the LRU. */

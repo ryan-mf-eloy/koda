@@ -10,6 +10,7 @@ import {
   chatPhase,
   emptyTranscript,
   queuedRuns,
+  toMessageView,
   toSlashCommandView,
 } from './chat';
 import { applyStatusItem, toAgentLiveView } from './status';
@@ -54,6 +55,37 @@ describe('chat view mapper (L06 §5.2, §9)', () => {
     event('message.created', { messageId: msg, author: { kind: 'agent', agentId: 'agt_x' } }),
     event('step.started', { stepIndex: 0 }),
   ];
+
+  it('L08 AC 17: folds the rows of a work block, and shows no reasoning as text', () => {
+    const row = { id: 'stp_1', kind: 'read', label: 'read_file', labelKey: 'tool.label.read' };
+    const block = { type: 'work', status: 'running', durationSeconds: 0, calls: [] };
+    const change = { messageId: msg, index: 0, durationSeconds: 3 };
+    const state = [
+      ...started,
+      event('message.block_closed', { messageId: msg, index: 0, block }),
+      { ...delta(0, 'a thought'), blockIndex: 1, channel: 'reasoning' } as SessionStreamItem,
+      event('message.work_updated', {
+        ...change,
+        status: 'running',
+        call: { ...row, status: 'running' },
+      }),
+      event('message.work_updated', {
+        ...change,
+        status: 'done',
+        call: { ...row, status: 'done' },
+      }),
+    ].reduce(applySessionItem, emptyTranscript(cnv));
+    expect(state.streaming).toEqual([]);
+    const [message] = state.messages;
+    expect(message && toMessageView(message, translate).blocks).toEqual([
+      {
+        type: 'work',
+        status: 'done',
+        durationSeconds: 3,
+        calls: [{ ...row, status: 'done', label: 'tool.label.read{"tool":"read_file"}' }],
+      },
+    ]);
+  });
 
   it('derives the chat phase: thinking, streaming, working, idle', () => {
     let state = started.reduce(applySessionItem, emptyTranscript(cnv));
@@ -262,6 +294,15 @@ describe('tool and approval view mappers (L08 §9, L09 §5.8)', () => {
       'tool.label.shell{"tool":"shell"}',
     );
     expect(toolCallView(row, translate).label).toBe('shell');
+  });
+
+  it('L08 AC 17: a failed row shows the text of its code, and other output stays', () => {
+    const row = { id: 'c1', kind: 'run', label: 'shell', labelKey: 'tool.label.ran' } as const;
+    const shown = (status: 'done' | 'failed', output: string) =>
+      toolCallView({ ...row, status, output }, (ref) => `text of ${ref.key}`).output;
+    expect(shown('failed', 'guardrail.denied')).toBe('text of guardrail.denied');
+    expect(shown('failed', 'No such file')).toBe('No such file');
+    expect(shown('done', 'guardrail.denied')).toBe('guardrail.denied');
   });
 
   it('hides always-allow unless offered and translates reasons', () => {

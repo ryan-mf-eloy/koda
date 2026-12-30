@@ -70,7 +70,7 @@ export function runTitle(
         params: { agent, title: found.approval?.title ?? '' },
       };
     case 'input':
-      return { key: 'inbox.form', params: { agent } };
+      return { key: run.takeover?.reasonKey ?? 'inbox.form', params: { agent } };
     case 'expired':
       return { key: 'inbox.approval_expired', params: { agent } };
     case 'interrupted':

@@ -20,6 +20,8 @@ export interface Attempt {
   started: boolean;
   interrupt?: InterruptReason;
   flush?: () => void;
+  /** Writes the text that the redactor holds back. A plan stays the same block. */
+  release?: () => void;
   steer?: Promise<void>;
 }
 export interface Instance extends Binding {

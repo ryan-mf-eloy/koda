@@ -406,3 +406,34 @@ it('L14 §5.5 / L16 AC 27: repairs native ownership without rendering a digest a
   await service.expire();
   expect(u.deps.blobs.info(id)?.refs).toBe(0);
 });
+
+it('L23 §9: only the desktop reads the picture of an action, and only in a visible reply', async () => {
+  const { step, sessionId, runId, agentId } = seedImageRead(t, 'done');
+  const { conn } = t.db;
+  const messageId = t.ids.next('msg');
+  conn
+    .prepare(
+      `insert into messages(id,conversation_id,session_id,run_id,ord,author_kind,author_agent_id,status,blocks,first_seq,last_seq,created_at,updated_at)
+    select ?,conversation_id,?,?,1,'agent',?,'complete','[]',1,1,0,0 from runs where id=?`,
+    )
+    .run(messageId, sessionId, runId, agentId, runId);
+  conn.prepare('update steps set message_id=? where id=?').run(messageId, step);
+  const owner = { kind: 'tool_result' as const, id: step };
+  const { id } = await u.deps.blobs.put(Buffer.from('screen'), owner, { mime: 'image/png' });
+  const loose = await u.deps.blobs.put(Buffer.from('page text'), owner, { mime: 'text/plain' });
+  conn.prepare('insert into tool_result_images values(?,0,?)').run(step, id);
+  visible = true;
+  const read = (blobId: string, principal = desktop) =>
+    service.blobs.read({ blobId, offset: 0, length: 1 }, principal);
+  const refused = { code: 'blob.forbidden' };
+
+  await expect(read(id)).rejects.toMatchObject(refused); // a file that the agent read
+  conn.prepare("update tool_calls set tool_name='browser_screenshot' where step_id=?").run(step);
+  await expect(read(id)).resolves.toMatchObject({ mime: 'image/png' });
+  await expect(read(id, device)).rejects.toMatchObject(refused);
+  await expect(read(loose.id)).rejects.toMatchObject(refused);
+  for (const status of ['superseded', 'deleted']) {
+    conn.prepare('update messages set status=? where id=?').run(status, messageId);
+    await expect(read(id)).rejects.toMatchObject(refused);
+  }
+});

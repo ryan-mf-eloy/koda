@@ -3,17 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { Button, Dialog } from '@/design-system/primitives';
 import { isOpenableExternalUrl } from '@/services';
 import { linkTarget } from '../links/link-target';
+import { namesOtherHost } from './displayed-host';
 import { textOf } from './text-of';
 
 const appearance =
   'rounded-xs text-info underline decoration-info/30 underline-offset-2 transition-colors duration-(--duration-fast) hover:decoration-info';
-
-function displayedHost(label: string) {
-  const text = label.trim();
-  const value = /^(www\.|\/\/)/i.test(text) ? 'https://' + text.replace(/^\/\//, '') : text;
-  if (!URL.canParse(value)) return undefined;
-  return new URL(value).host || undefined;
-}
 
 interface Props {
   href: string | undefined;
@@ -25,8 +19,7 @@ export function MarkdownLink({ href, label, children }: Props) {
   if (!href) return <>{children}</>;
   const target = linkTarget(href);
   if (!target.href) return <>{children}</>;
-  const shown = displayedHost(label);
-  if (shown && (!URL.canParse(href) || shown !== new URL(href).host)) {
+  if (namesOtherHost(label, href)) {
     return (
       <ReviewLink key={href} href={href}>
         {children}

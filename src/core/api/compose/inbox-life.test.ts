@@ -202,6 +202,14 @@ it('L25 AC 22: Retry repeats the last failure of the conversation, and only whil
   expect(actionsOf(item?.id)).toEqual(['open']);
 });
 
+it('R4748: Retry is over once the conversation has a new session', () => {
+  fail(RUN, 1);
+  const [item] = failed();
+  expect(actionsOf(item?.id)).toEqual(['retry', 'open']);
+  set("update sessions set status = 'closed', closed_at = 1 where id = ?", SESSION);
+  expect(actionsOf(item?.id)).toEqual(['open']);
+});
+
 it('an expired approval is over once Retry asked the question again (L25 §4.1)', () => {
   seedRun(t.db, RUN, [STEP]);
   insertApproval(APR, RUN);

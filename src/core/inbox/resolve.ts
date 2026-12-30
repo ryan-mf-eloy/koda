@@ -1,9 +1,10 @@
 import type { WriteTx } from '../db';
 import type { InboxContext } from './context';
 import type { InboxMatch } from './ports';
+import { hasRow } from './producers/keys';
 
 /** Its needs-you row is still there, so the user still has to decide. */
-const PENDING = 'exists (select 1 from needs_you n where n.key = inbox_items.needs_you_key)';
+export const PENDING = 'exists (select 1 from needs_you n where n.key = inbox_items.needs_you_key)';
 
 /** The unread items a match means, and the values its condition reads. */
 function conditionOf(match: InboxMatch): [sql: string, values: Record<string, string | null>] {
@@ -32,7 +33,7 @@ function conditionOf(match: InboxMatch): [sql: string, values: Record<string, st
          and not ${PENDING}`,
       { value: match.page },
     ];
-  return [`needs_you_key is not null and not ${PENDING}`, {}];
+  return [`${hasRow('needs_you_key')} and not ${PENDING}`, {}];
 }
 
 /** `InboxResolver.resolve`: reads the unread items out of the inbox when their subject is gone. */

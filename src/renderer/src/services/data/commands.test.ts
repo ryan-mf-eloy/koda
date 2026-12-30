@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { KodaError } from '@koda/contracts/errors';
+import { KodaError } from '@koda/contracts/errors';
 import { fixtureId } from '../mock-core';
 import { COMMAND_LIMITS } from './commands';
 import { createHarness, delayReplies, wrapClient, type Harness } from './test-harness';
@@ -84,6 +84,19 @@ describe('runCommand (L30 §4.2, §5.4)', () => {
     expect(error?.code).toBe('agent.invalid_transition');
     expect(entry.data).toBe(previous);
     expect(h.toasts).toEqual([{ key: 'agent.invalid_transition' }]);
+  });
+
+  it('L23 §5.4: "no" to a question of the system shows no words where the caller needs none', async () => {
+    const h = createHarness();
+    const set = vi.spyOn(h.core.client.settings, 'set');
+    set.mockRejectedValue(new KodaError('rpc.cancelled'));
+    const input = { key: 'computer.desktop.uinputOptIn', value: true } as const;
+    await expect(
+      h.layer.runCommand('settings.set', input, { cancelNotice: false }),
+    ).rejects.toMatchObject({ code: 'rpc.cancelled' });
+    expect(h.toasts).toEqual([]);
+    await expect(h.layer.runCommand('settings.set', input)).rejects.toThrow();
+    expect(h.toasts).toEqual([{ key: 'rpc.cancelled' }]);
   });
 
   it('L30 AC 9: a validation error is returned to the caller with no toast', async () => {

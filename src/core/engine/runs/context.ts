@@ -12,6 +12,7 @@ import type { Principal } from '@koda/contracts/principal';
 import { KodaError, type Clock, type IdGenerator, type Logger } from '../../kernel';
 import type { ChangeEntry, ChangeFeed, Db, EventStore, JsonValue, WriteTx } from '../../db';
 import type { BlockEffects } from '../messages/blocks';
+import type { WorkRows } from '../messages/work';
 import type { Attachments } from '../../uploads';
 import type { EngineEvents, ModelCheck } from '../ports';
 import type { EngineLog } from '../log/log';
@@ -115,6 +116,8 @@ export interface EngineCtx extends Omit<EngineRunsDeps, 'channels'> {
   git?: RunGitSessions;
   cli?: CliEngine;
   appendIn: BlockEffects['appendIn'];
+  /** The rows of the steps of a run in its reply (L08 §9.1). */
+  work: WorkRows;
   compactionNotice(
     tx: WriteTx,
     sessionId: string,
@@ -165,7 +168,7 @@ export interface EngineCtx extends Omit<EngineRunsDeps, 'channels'> {
 
 export function createEngineCtx(
   { channels, ...deps }: EngineRunsDeps,
-  parts: Pick<EngineCtx, 'hub' | 'log' | 'driver' | 'poke' | 'appendIn' | 'channels'>,
+  parts: Pick<EngineCtx, 'hub' | 'log' | 'driver' | 'poke' | 'appendIn' | 'work' | 'channels'>,
 ): EngineCtx {
   return {
     ...deps,

@@ -170,7 +170,8 @@ export function createSessionLog(deps: {
         .prepare(
           `select session_id, seq, type, payload from session_events
             where message_id = ? and type in ('message.created', 'message.block_snapshot',
-              'message.block_closed', 'message.block_updated', 'message.blocks_discarded')`,
+              'message.block_closed', 'message.block_updated', 'message.work_updated',
+              'message.blocks_discarded')`,
         )
         .all(messageId) as Pick<EventRow, 'session_id' | 'seq' | 'type' | 'payload'>[];
       const update = tx.conn.prepare(

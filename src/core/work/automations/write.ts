@@ -96,7 +96,7 @@ export function insert(
     ...(by.agent ? authored(null, by.agent) : {}),
     enabled: on ? 1 : 0,
     paused_reason: on ? null : waits ? 'needs-confirmation' : 'user',
-    ...fromNow({ trigger_kind: kind, cron: null, tz: null, ...columns }, now),
+    ...fromNow({ trigger_kind: kind, cron: null, tz: null, ...columns, created_at: now }, now),
     ...(on ? {} : { next_run_at: null }),
     created_at: now,
     updated_at: now,

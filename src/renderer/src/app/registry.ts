@@ -2,6 +2,7 @@ import { agentsFeature } from '@/features/agents';
 import { automationsFeature } from '@/features/automations';
 import { chatFeature } from '@/features/chat';
 import { codeFeature } from '@/features/code';
+import { computerFeature } from '@/features/computer';
 import { galleryFeature } from '@/features/gallery';
 import { homeFeature } from '@/features/home';
 import { inboxFeature } from '@/features/inbox';
@@ -35,6 +36,7 @@ export const features: FeatureManifest[] = [
   sidebarFeature,
   statusbarFeature,
   searchFeature,
+  computerFeature,
 ];
 
 export const shellRoutes = features.flatMap((feature) => feature.routes ?? []);

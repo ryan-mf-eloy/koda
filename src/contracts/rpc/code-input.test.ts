@@ -11,6 +11,11 @@ describe('Code and external runtimes at the RPC boundary', () => {
     const add = api.addProject['~orpc'].inputSchema;
     expect(add?.safeParse({ path: '/some/path' }).success).toBe(false);
     expect(add?.safeParse({ path: 'a'.repeat(22) }).success).toBe(true);
+    // Only the folder of a named host is typed (R4856).
+    const hostId = `hst_${ulid}`;
+    for (const path of ['/srv/app', '~/app', 'C:\\app'])
+      expect(add?.safeParse({ hostId, path }).success).toBe(true);
+    expect(add?.safeParse({ hostId, path: 'app' }).success).toBe(false);
     expect(api.trustProject['~orpc'].inputSchema?.safeParse({ repoId }).success).toBe(false);
     for (const [schema, input] of [
       [api.commit['~orpc'].inputSchema, { worktreeId, message: 'test' }],

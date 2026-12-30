@@ -67,7 +67,9 @@ export function createProjection(deps: Deps) {
       titleParams: title.params,
       href: chatHref(run.conversationId, approval?.messageId),
       pendingSince: getRow(tx, key)?.pendingSince ?? approval?.requestedAt ?? at,
-      expiresAt: approval?.expiresAt ?? null,
+      expiresAt:
+        approval?.expiresAt ??
+        (found.reason === 'input' ? (run.takeover?.expiresAt ?? null) : null),
     });
   }
 

@@ -108,6 +108,7 @@ import { hostTerminals } from './compose/m10-terminals';
 import { buildHostLinks, type HostLinks } from './compose/m10-hosts';
 import { callApprovals, callCard, lateDeviceCalls } from './compose/m10-device-calls';
 import { buildRemote, type RemoteAccess } from './compose/m10-remote';
+import { watchPermissions } from './compose/m9-permission-news';
 import { buildSessions, type SessionsArea } from './compose/m9-sessions';
 import { buildUsageUpkeep } from './compose/m8-usage';
 import { buildUsage, callCostOf, priceRulesOf } from './compose/usage';
@@ -639,6 +640,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   browserLate.set(browser);
   // M9 (L23 §4.1): the sessions, which are the only way to a page or to the screen.
   const desktop = buildDesktop(k, settings, secrets.store);
+  const screenHost = overrides.desktop ?? desktop.platform;
   const pageMemory = buildComputerMemory(k, { redactor, store: secrets.store });
   const computer = buildSessions(k, {
     m3,
@@ -647,8 +649,9 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     storage,
     directory: providers.directory,
     browser,
-    desktop: overrides.desktop ?? desktop.platform,
+    desktop: screenHost && watchPermissions(k, screenHost, inboxLate),
     maskOf: pageMemory.maskOf,
+    addressOf: pageMemory.addressOf,
   });
   computerLate.set(computer);
   // M9 (L23 §3.2, §5.8, §5.9): the tools of a page and of the screen, and the take-over.
@@ -660,10 +663,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     content,
     browser,
     computer,
-    screen: () => {
-      const platform = overrides.desktop ?? desktop.platform;
-      return platform !== undefined && canUseScreen(platform);
-    },
+    screen: () => screenHost !== undefined && canUseScreen(screenHost),
   });
   // --- end step 9 ---
   const { search, inbox } = buildSearch(k, {

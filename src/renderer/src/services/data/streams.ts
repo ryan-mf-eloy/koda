@@ -34,9 +34,28 @@ const REPLAY: ReadonlySet<StreamPath> = new Set<StreamPath>([
   'code.explanation',
 ]);
 
+/**
+ * Pictures of a page or of the screen (L23 §3.1). Only the newest one counts, so a cursor is never
+ * sent back, and the stream closes with its last viewer: nothing is drawn that nobody sees.
+ */
+const PICTURES: ReadonlySet<StreamPath> = new Set<StreamPath>([
+  'computer.live',
+  'computer.takeover.view',
+]);
+
 function isNotServed(error: unknown): boolean {
   return (
     typeof error === 'object' && error !== null && 'code' in error && error.code === 'rpc.not_found'
+  );
+}
+
+/** The stream opens again after the next hello. */
+function linkDropped(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    error.code === 'core.unavailable'
   );
 }
 
@@ -166,6 +185,10 @@ export class StreamRegistry {
     return () => {
       stream.handlers.delete(handler);
       if (stream.handlers.size > 0) return;
+      if (PICTURES.has(path)) {
+        this.close(stream);
+        return;
+      }
       stream.closeTimer = this.host.timers.setTimeout(
         () => this.close(stream),
         STREAM_TIMING.closeAfterMs,
@@ -213,7 +236,9 @@ export class StreamRegistry {
     const input = {
       ...(this.host.refreshInput?.(stream.path, stream.input) ?? stream.input),
       streamId,
-      ...(stream.cursor === undefined || REPLAY.has(stream.path) ? {} : { after: stream.cursor }),
+      ...(stream.cursor === undefined || REPLAY.has(stream.path) || PICTURES.has(stream.path)
+        ? {}
+        : { after: stream.cursor }),
     };
     this.armWatchdog(stream);
     const replay = stream.path === 'code.explanation' && stream.cursor !== undefined;
@@ -264,7 +289,11 @@ export class StreamRegistry {
           generation,
           isNotServed(error) ? 'unavailable' : 'failed',
         );
-      else if (isNotServed(error)) this.disarm(stream);
+      else if (PICTURES.has(stream.path) && !linkDropped(error)) {
+        const end = { type: 'end', reason: 'failed' } as const;
+        await this.deliver(stream, end);
+        if (stream.generation === generation) this.afterFrame(stream, end);
+      } else if (isNotServed(error)) this.disarm(stream);
     }
   }
 

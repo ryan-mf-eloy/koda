@@ -14,7 +14,9 @@ import {
   unknownSetOf,
   stripAnsi,
   toolDigest,
+  toolCallRow,
 } from '../../tools';
+import { pendingKey } from '../runner/step-row';
 import { toolSessionLog } from '../runner/step-rows';
 import type { Attempt, CliHost } from './host';
 
@@ -33,7 +35,7 @@ const pending = z.object({
   at: z.int().nonnegative(),
 });
 type Pending = z.infer<typeof pending>;
-const key = (p: Pending) => 'runtime.pending.' + p.runId + '.' + p.providerCallId;
+const key = (p: Pending) => pendingKey(p.runId, p.providerCallId);
 const seen = (tx: WriteTx, p: Pending) =>
   tx.conn
     .prepare('select 1 from tool_calls where run_id=? and provider_call_id=?')
@@ -62,7 +64,11 @@ function save(
   const unknownClass = unknownSetOf(classes, { processSet: classes.includes('execute') }) !== null;
   const unknown = ctx.db.writeDurable((tx) => {
     tx.conn.prepare('delete from kernel_meta where key=?').run(key(p));
-    if (mediated || seen(tx, p)) return false;
+    if (mediated || seen(tx, p)) {
+      // The row of the mediated call took the place of this one, if there was a call.
+      ctx.work.remove(tx, p.messageId, stepId);
+      return false;
+    }
     insertCall(log, tx, {
       request: call,
       argsJson: '{}',
@@ -126,6 +132,20 @@ function save(
     );
   return unknown;
 }
+/** The call has no row in `tool_calls` before its owner is known. */
+const startedRow = (p: Pending) =>
+  toolCallRow({
+    stepId: p.stepId,
+    toolName: p.toolName,
+    status: 'running',
+    viewKind: 'tool',
+    target: null,
+    preview: null,
+    errorCode: null,
+    added: null,
+    removed: null,
+  });
+
 /** Permission callbacks can arrive after item/started. Keep only digests until ownership is known. */
 export function notifications(host: CliHost, a: Attempt, sessionId: string, agentId: string) {
   const { ctx, deps } = host;
@@ -189,7 +209,14 @@ export function notifications(host: CliHost, a: Attempt, sessionId: string, agen
         if (!first) return;
       }
     }
-    if (p.started) ctx.db.writeDurable((tx) => meta.set(tx, key(p), p));
+    if (!p.started) return;
+    // What the agent said before the call stands before its row.
+    a.release?.();
+    ctx.db.writeDurable((tx) => {
+      meta.set(tx, key(p), p);
+      const row = startedRow(p);
+      if (row) ctx.work.row(tx, p.messageId, row, { create: true });
+    });
   }
   return {
     accept,

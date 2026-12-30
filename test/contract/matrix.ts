@@ -9,6 +9,8 @@ export interface Observation {
   path: string;
   result: 'missing' | 'pending' | 'output' | 'open' | 'frame' | 'empty' | 'error';
   code?: KodaErrorCode;
+  /** `rpc.not_found` from a backend that offers the procedure: it means the row, not the procedure. */
+  offered?: true;
 }
 export interface ContractMeta extends TaskMeta {
   rpcCalls?: Observation[];
@@ -122,7 +124,16 @@ export const m4 = new Set([
 function cell(cases: RunCase[], path: string, leg: Leg) {
   const files = new Set<string>();
   const errors = new Set<string>();
-  const counts = { called: 0, validated: 0, frames: 0, open: 0, empty: 0, setup: 0, ignored: 0 };
+  const counts = {
+    called: 0,
+    validated: 0,
+    frames: 0,
+    open: 0,
+    empty: 0,
+    unknownRow: 0,
+    setup: 0,
+    ignored: 0,
+  };
   const applies = (call: Observation) =>
     call.leg === leg && call.path === path && call.result !== 'missing';
   for (const row of cases) {
@@ -139,6 +150,7 @@ function cell(cases: RunCase[], path: string, leg: Leg) {
       if (call.result === 'frame') counts.frames++;
       if (call.result === 'open') counts.open++;
       if (call.result === 'empty') counts.empty++;
+      if (call.offered) counts.unknownRow++;
       if (call.code) errors.add(call.code);
     }
   }
@@ -162,10 +174,14 @@ export function coverageRows(paths: Iterable<string>, cases: RunCase[]) {
 
 type Cell = ReturnType<typeof cell>;
 
-/** A domain rejection is a case. A connection failure or an unread stream proves no shape. */
+/**
+ * A domain rejection is a case. A connection failure or an unread stream proves no shape, and
+ * `rpc.not_found` counts only from a backend that offers the procedure (then the row is unknown).
+ */
 export function answered(data: Cell): boolean {
   return (
     data.validated > 0 ||
+    data.unknownRow > 0 ||
     data.errors.some(
       (code) => code !== 'core.internal' && code !== 'core.unavailable' && code !== 'rpc.not_found',
     )

@@ -1,6 +1,7 @@
 import type { NeedsYouItem } from '@koda/contracts/entities/inbox';
 import type { MockContext } from '../handlers/types';
 import { fail } from '../kernel';
+import { takenPages, takeoverItemId, takeoverTitle } from './computer-rows';
 import { heldPushes, heldSince, heldTasks } from './pushes';
 import {
   agentName,
@@ -52,13 +53,30 @@ function pushes(ctx: MockContext): NeedsYouItem[] {
   }));
 }
 
+function takeovers(ctx: MockContext): NeedsYouItem[] {
+  return takenPages(ctx).map((view) => ({
+    key: `run:${view.runId}`,
+    reason: 'input',
+    runId: view.runId,
+    approvalId: null,
+    agentId: view.agentId,
+    conversationId: view.conversationId,
+    taskId: null,
+    inboxItemId: takeoverItemId(view.runId),
+    title: takeoverTitle(ctx, view),
+    href: `/chat/${view.conversationId}`,
+    pendingSince: view.takeover.requestedAt,
+    expiresAt: view.takeover.expiresAt,
+  }));
+}
+
 /**
  * What waits for the person, as the Core projects it (L25 §5.13), oldest first: an approval that
  * blocks a run shares that run's row (`run:<id>`), any other has its own (`apr:<id>`), and held
  * changes have one per task (`push:<id>`).
  */
 export function needsYou(ctx: MockContext): NeedsYouItem[] {
-  return [...approvals(ctx), ...pushes(ctx)].sort(
+  return [...approvals(ctx), ...takeovers(ctx), ...pushes(ctx)].sort(
     (a, b) => Date.parse(a.pendingSince) - Date.parse(b.pendingSince) || (a.key < b.key ? -1 : 1),
   );
 }

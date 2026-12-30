@@ -6,6 +6,8 @@ import type { EngineCtx } from '../runs/context';
 import type { MessageWriter } from '../runs/ports';
 import { requireRun } from '../runs/rows';
 import type { OpenBlock } from '../streams/hub';
+import { createLiveWork } from './live-work';
+import { createWorkRows, type WorkRows } from './work';
 import { TEXT_BLOCK_CHARS, appendMessage, nextOrd } from './append';
 
 /**
@@ -22,6 +24,7 @@ export function createMessageWriter(ctx: EngineCtx): MessageWriter &
   BlockEffects & {
     /** Completes every streaming message of the run (stop, failure). */
     completeRun(runId: string, status: 'stopped' | 'failed', tx?: WriteTx): void;
+    work: WorkRows;
   } {
   const open = new Map<string, Streaming>();
 
@@ -51,11 +54,17 @@ export function createMessageWriter(ctx: EngineCtx): MessageWriter &
     state.snapshotted = state.live.text.length;
   };
 
-  const { closeText, appendIn, updateIn } = createBlockWriter(ctx, open);
+  const { closeText, appendIn, updateIn } = createBlockWriter(ctx, open, (tx, messageId) =>
+    liveWork.endGroup(tx, messageId),
+  );
+  const rows = createWorkRows(ctx, open, appendIn);
+  const liveWork = createLiveWork(ctx, open, rows);
+  const { endThought, endGroup } = liveWork;
 
   const finish = (tx: WriteTx, messageId: string, status: string) => {
     const state = open.get(messageId);
     if (!state) return;
+    if (status !== 'stopped' && status !== 'failed') endThought(tx, messageId);
     closeText(tx, state);
     if (status === 'complete' && state.live.runId && ctx.citations) {
       const answer = tx.conn
@@ -70,6 +79,7 @@ export function createMessageWriter(ctx: EngineCtx): MessageWriter &
       const sources = ctx.citations(state.live.runId, answer);
       if (sources) appendIn(tx, messageId, sources);
     }
+    rows.close(tx, messageId);
     ctx.log.deleteSnapshots(tx, messageId);
     ctx.log.append(tx, state.live.sessionId, {
       type: 'message.completed',
@@ -93,6 +103,7 @@ export function createMessageWriter(ctx: EngineCtx): MessageWriter &
   };
 
   return {
+    work: liveWork.work,
     startAgentMessage(runId, agentId) {
       if (!isId('agt', agentId))
         throw new KodaError('agent.not_found', { params: { id: agentId } });
@@ -150,6 +161,8 @@ export function createMessageWriter(ctx: EngineCtx): MessageWriter &
           snapshotted: 0,
           timer: undefined,
           offsets: new Map(),
+          group: false,
+          thought: undefined,
         });
         tx.afterCommit(() => ctx.hub.open(live));
         return messageId;
@@ -159,6 +172,9 @@ export function createMessageWriter(ctx: EngineCtx): MessageWriter &
     delta(messageId, channel, text) {
       const state = must(messageId);
       const { live } = state;
+      if (channel === 'reasoning') liveWork.think(state, text);
+      else if (channel === 'text' && text !== '' && (state.group || state.thought))
+        ctx.db.write((tx) => endGroup(tx, messageId));
       const afterSeq = ctx.log.lastSeq(live.sessionId);
       if (channel !== 'text') {
         const offset = state.offsets.get(channel) ?? 0;
@@ -232,6 +248,7 @@ export function createMessageWriter(ctx: EngineCtx): MessageWriter &
         state.textOpen = false;
         state.nextIndex = fromIndex;
         state.offsets.clear();
+        state.thought = undefined;
         live.blockIndex = fromIndex;
         live.text = '';
       });
@@ -243,11 +260,15 @@ export function createMessageWriter(ctx: EngineCtx): MessageWriter &
         payload: { messageId, fromIndex, reason: 'retry' },
       });
       ctx.attachments?.discardImages?.(tx, messageId, fromIndex);
+      rows.reopen(tx, messageId);
     },
 
     endStep(tx, messageId) {
       const state = open.get(messageId);
-      if (state) closeText(tx, state);
+      if (state) {
+        endThought(tx, messageId);
+        closeText(tx, state);
+      }
       // A stopped run may have closed the message before the provider unwinds.
       return blockCount(tx, messageId);
     },

@@ -157,6 +157,7 @@ jobs:
   # Remote hosts against the OpenSSH Server of the runner, once for each default shell
   # (L28 §5.3 (d)).
   ssh-windows:
+    needs: helpers
     strategy:
       fail-fast: false
       matrix:
@@ -179,6 +180,10 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: helpers
+          path: out/helpers
       - shell: pwsh
         run: ./test/ssh-windows/setup.ps1 -Report "$env:RUNNER_TEMP/koda-ssh-windows.json" -Shell ${{ matrix.shell }}
       - run: pnpm test:ssh:windows

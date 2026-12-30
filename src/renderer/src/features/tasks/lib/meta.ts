@@ -62,12 +62,6 @@ export function subtaskProgress(task: Pick<Task, 'subtasks'>): { done: number; t
   };
 }
 
-/** True when the task has a due date in the past and is still open. */
-export function isOverdue(task: Pick<Task, 'dueAt' | 'status'>, now: Date = new Date()): boolean {
-  if (!task.dueAt || closedStatuses.has(task.status)) return false;
-  return new Date(task.dueAt).getTime() < now.getTime();
-}
-
 /** The state an activity entry points at: a state id, or (older entries) a kind. */
 export function eventState(id: string, states: WorkflowState[]): WorkflowState | undefined {
   const list = statesOrBuiltin(states);

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Display } from '@koda/contracts/computer-bridge';
 import type { DriverPoint } from '@koda/contracts/computer-driver';
 import type { BridgeParams, BridgeResult } from '@koda/contracts/host-bridge';
+import type { ComputerSessionView } from '@koda/contracts/entities/computer';
 import { COMPUTER_EVENT_PAYLOADS } from '@koda/contracts/entities/computer-events';
 import { parseEventPayload } from '@koda/contracts/events';
 import type { ChangeFeed, Db } from '../../db';
@@ -138,6 +139,7 @@ export function fakeDesktop(clock: FakeClock, options: { platform?: string } = {
 export function fakeBrowser() {
   const facts = {
     page: true,
+    url: 'https://page.test/',
     busy: false,
     /** The person of the page can make a picture wait. */
     before: (): Promise<void> | void => undefined,
@@ -161,6 +163,7 @@ export function fakeBrowser() {
       shots += 1;
       return facts.page ? screen(1, 1) : null;
     },
+    address: () => (facts.page ? facts.url : undefined),
     close: async (runId) => void closed.push(runId),
   };
   return { browser, facts, inUse, closed, shots: () => shots };
@@ -236,6 +239,8 @@ export function sessionBench<T extends BenchDb>(
   const held: string[] = [];
   const log: { type: string; payload: Record<string, unknown> }[] = [];
   const news: { name: string; payload: Record<string, unknown> }[] = [];
+  const shown: { view: ComputerSessionView; started?: boolean; lastFrame?: string | undefined }[] =
+    [];
   const settings: Record<string, number | boolean> = {
     desktopEnabled: true,
     desktopMaxMinutes: 30,
@@ -272,6 +277,7 @@ export function sessionBench<T extends BenchDb>(
         if (!parsed.success) throw new Error(`bad ${name}`);
         news.push({ name, payload: parsed.data as Record<string, unknown> });
       },
+      show: (_tx, view, options = {}) => void shown.push({ view, ...options }),
     },
     runs: {
       setWaiting: (runId, waiting) => void waits.push({ runId, waiting }),
@@ -319,6 +325,7 @@ export function sessionBench<T extends BenchDb>(
     held,
     log,
     news,
+    shown,
     actor,
     open: (kind: 'browser' | 'desktop', who: ComputerActor = actor(), signal?: AbortSignal) =>
       settleOnClock(

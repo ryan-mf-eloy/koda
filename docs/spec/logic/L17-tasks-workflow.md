@@ -408,7 +408,8 @@ locked vault at boot), it is tried again when the vault opens or a connection co
 
 A restore or an import ends the runs of the backup without an event (L02 §4.4). The first boot
 closes their rows as `stopped`, and a task that waited for an answer of such a run returns to
-where it was (§5.4, R4709). Nothing starts by itself: the task shows Start.
+where it was (§5.4, R4709). Nothing starts by itself: the task shows Start. A comment of the copy
+that waited for another run, or for a model, stays on the task and is part of the next run (R4739).
 
 ### 4.4 `TaskDevelopment.run.state` mapping
 
@@ -512,7 +513,8 @@ a named place (R4141). While no module that starts runs is composed, `start: tru
 `reopenAndStart` answer `rpc.not_found` and write nothing (R4140). `version` counts edits and moves
 between states; a comment and a change of order leave it alone (R4142). Limits: 100,000 tasks per workspace
 (`tasks.limit_reached`). `due_at` is displayed and filtered only: M7 has no due-date reminder,
-notification or rule.
+notification or rule. A due date is a day: every screen reads it, and stores a picked one, in the zone
+of the setting `timezone`, and a task is overdue once that day is over (R4746).
 
 ### 5.3 Run start
 

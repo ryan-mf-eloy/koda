@@ -1,5 +1,6 @@
 import { CheckCheck, Inbox } from 'lucide-react';
 import { useMemo, useRef } from 'react';
+import { useScreenControl } from '@/features/computer';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import {
@@ -82,6 +83,7 @@ export function InboxPage() {
   const select = (item: InboxEntry) =>
     wide || previewInPanel ? store.select(item.id) : open(item);
 
+  const screen = useScreenControl();
   useInboxKeys({
     onMove: (step) => {
       const next = stepSelection(
@@ -96,6 +98,8 @@ export function InboxPage() {
     onToggleRead: () => selected && toggleRead(selected),
     onOpen: () => selected && open(selected),
     onChoose: (index) => {
+      // The decision says that only the pointer answers while an agent has the screen.
+      if (screen) return;
       const option = selected?.decision?.options[index];
       if (selected && option) answer(selected, option);
     },

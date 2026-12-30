@@ -98,6 +98,13 @@ export const HOST_EVENTS = [
   'host.disconnected',
   'host.key_mismatch',
   'host.archived',
+] as const;
+
+/** Computer use (L25 §5.2, R4828, R4829): a permission that is missing, and the end of a take-over. */
+export const COMPUTER_EVENTS = [
+  'computer.permission_missing',
+  'computer.takeover_ended',
+  'computer.session_ended',
 ] as const satisfies readonly EventName[];
 
 /** Everything the `inbox` consumer reads. */
@@ -108,6 +115,7 @@ export const INBOX_EVENTS = [
   ...NOTICE_EVENTS,
   ...UPKEEP_EVENTS,
   ...PULL_EVENTS,
+  ...COMPUTER_EVENTS,
   ...ENDED_EVENTS,
   ...HOST_EVENTS,
 ] as const;

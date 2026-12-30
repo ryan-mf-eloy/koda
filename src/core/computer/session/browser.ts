@@ -7,6 +7,9 @@ import type { SessionBrowser } from './ports';
 /** The fields of a page that a picture has to cover. */
 export type MaskOf = (runId: string, page: Page) => readonly Locator[];
 
+/** The address of a page as anybody may read it, without what Koda typed and without a secret. */
+export type AddressOf = (page: Page) => string | undefined;
+
 /** Longer than the session waits, so that its own limit speaks first. */
 const SCREENSHOT_MS = 6_000;
 
@@ -21,6 +24,7 @@ export interface SessionBrowserDeps {
 export function sessionBrowser(
   { engine, profiles }: SessionBrowserDeps,
   maskOf: MaskOf = () => [],
+  addressOf: AddressOf = () => undefined,
 ): SessionBrowser {
   return {
     async acquire(actor, signal) {
@@ -42,6 +46,10 @@ export function sessionBrowser(
       );
       if (signal.aborted) throw new KodaError('computer.capture_timeout');
       return { format: 'encoded', data };
+    },
+    address(runId) {
+      const active = engine.pages.active(runId);
+      return active && !active.page.isClosed() ? addressOf(active.page) : undefined;
     },
     close: (runId) => engine.closeAll({ runId }),
   };

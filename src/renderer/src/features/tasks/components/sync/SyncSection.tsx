@@ -20,13 +20,18 @@ export interface SyncSectionProps {
 export function SyncSection({ task, agents }: SyncSectionProps) {
   const { t } = useTranslation('tasks');
   const [unlinking, setUnlinking] = useState(false);
+  const [busy, setBusy] = useState(false);
   const valueOf = usePushValue(useStates(), agents);
   const { external } = task;
   if (!external) return null;
   const source = t(`source.${task.source}`);
   const pushes = task.pushes ?? [];
   const held = pushes.filter((push) => push.state === 'awaiting-user');
-  const all = (action: 'push' | 'discard') => void onTask(task.id, 'tasks.resolvePush', { action });
+  const all = async (action: 'push' | 'discard') => {
+    setBusy(true);
+    await onTask(task.id, 'tasks.resolvePush', { action });
+    setBusy(false);
+  };
 
   return (
     <DrawerSection
@@ -73,15 +78,16 @@ export function SyncSection({ task, agents }: SyncSectionProps) {
                 push={push}
                 value={valueOf(push)}
                 source={source}
+                held={busy}
               />
             ))}
           </ul>
           {held.length > 1 ? (
             <div className="flex gap-1.5">
-              <Button size="xs" onClick={() => all('push')}>
+              <Button size="xs" disabled={busy} onClick={() => void all('push')}>
                 {t('sync.sendAll', { count: held.length })}
               </Button>
-              <Button size="xs" variant="ghost" onClick={() => all('discard')}>
+              <Button size="xs" variant="ghost" disabled={busy} onClick={() => void all('discard')}>
                 {t('sync.discardAll')}
               </Button>
             </div>
