@@ -13,7 +13,8 @@
     "channel": "New channel",
     "task": "New task",
     "automation": "New automation",
-    "project": "Add project"
+    "project": "Add project",
+    "session": "New chat on a host"
   },
   "destinations": {
     "home": "Home",
@@ -109,7 +110,8 @@
     "projectSource": "Repository URL or local path",
     "projectPlaceholder": "git@github.com:acme/mobile.git",
     "projectAdded": "Cloning {{name}}…",
-    "projectAddedHint": "It shows up under Projects when the clone finishes."
+    "projectAddedHint": "It shows up under Projects when the clone finishes.",
+    "sessionTitle": "New chat on a host"
   },
   "commands": {
     "toggle": "Toggle sidebar",

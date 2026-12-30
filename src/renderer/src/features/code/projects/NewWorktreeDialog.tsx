@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Button, Dialog, Field, Input, Select } from '@/design-system/primitives';
 import { legacyEntityId, useCommand } from '@/services';
-import { projectInput } from '@/services/code';
+import { projectInput, useProjects } from '@/services/code';
+import { useRemoteHost } from '@/features/hosts';
 import { CommandError } from '../shared/CommandError';
 import { AgentChoice } from './AgentChoice';
 
@@ -22,6 +23,9 @@ export function NewWorktreeDialog({ repoId, defaultBranch, initial, onClose }: P
   const [kind, setKind] = useState<Origin>(initial?.kind ?? 'ref');
   const [start, setStart] = useState(initial ? String(initial.number) : defaultBranch);
   const [agentId, setAgent] = useState<string | null>(null);
+  // A worktree is always where its project is (L20 §3.2).
+  const project = useProjects().data?.find(({ id }) => id === repoId);
+  const machine = useRemoteHost(project?.hostId);
   const pending = create.state === 'pending';
   const valid =
     kind === 'ref'
@@ -103,6 +107,9 @@ export function NewWorktreeDialog({ repoId, defaultBranch, initial, onClose }: P
           disabled={pending}
           onChange={setAgent}
         />
+        {machine ? (
+          <p className="text-xs text-fg-muted">{t('trees.runsOn', { name: machine.name })}</p>
+        ) : null}
         <CommandError error={create.error} />
         <div className="flex justify-end gap-2">
           <Button variant="ghost" type="button" onClick={onClose} disabled={pending}>

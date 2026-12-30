@@ -436,5 +436,10 @@
     "readOnly": "This is the record of a worker. It is read-only.",
     "backTo": "Back to {{name}}",
     "back": "Back"
+  },
+  "session": {
+    "agent": "Agent",
+    "title": "Title",
+    "start": "Start chat"
   }
 }

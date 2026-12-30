@@ -18,6 +18,7 @@ export {
 
 export { ExternalMarkdownLink } from './components/blocks/text/MarkdownLink';
 export { NewChannelForm } from './components/NewChannelForm';
+export { NewSessionForm } from './components/NewSessionForm';
 export { splitMentions, type MentionSegment, type MentionTarget } from './lib/mentions';
 
 export const chatFeature: FeatureManifest = {

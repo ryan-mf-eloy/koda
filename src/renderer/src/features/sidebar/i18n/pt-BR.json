@@ -13,7 +13,8 @@
     "channel": "Novo canal",
     "task": "Nova tarefa",
     "automation": "Nova automação",
-    "project": "Adicionar projeto"
+    "project": "Adicionar projeto",
+    "session": "Nova conversa em um host"
   },
   "destinations": {
     "home": "Início",
@@ -109,7 +110,8 @@
     "projectSource": "URL do repositório ou caminho local",
     "projectPlaceholder": "git@github.com:acme/mobile.git",
     "projectAdded": "Clonando {{name}}…",
-    "projectAddedHint": "Ele aparece em Projetos quando o clone terminar."
+    "projectAddedHint": "Ele aparece em Projetos quando o clone terminar.",
+    "sessionTitle": "Nova conversa em um host"
   },
   "commands": {
     "toggle": "Mostrar ou esconder a barra lateral",
