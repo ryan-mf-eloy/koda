@@ -57,8 +57,11 @@ it.skipIf(process.platform === 'win32')(
   async () => {
     const { t, home, id } = await open();
     mkdirSync(join(home, 'code'));
+    // Koda asks the programs of the host for their versions, and some write in the home then.
     const names = async () =>
-      (await t.client.hosts.browse({ id, path: '~' })).entries.map(({ name }) => name);
+      (await t.client.hosts.browse({ id, path: '~' })).entries
+        .map(({ name }) => name)
+        .filter((name) => !['.local', '.cache', '.config'].includes(name));
     expect(await names()).toEqual(['.koda', 'code']);
     const stop = new AbortController();
     const frames = await t.client.hosts.metrics({ id }, { signal: stop.signal });
