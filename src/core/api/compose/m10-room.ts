@@ -57,7 +57,7 @@ export function hostRoom(
 
 /** What the desktop calls, with the room beside it: it shares the vault and ends with it. */
 export function withRoom(
-  services: Pick<AloneArea['services'], 'autonomy' | 'vault'>,
+  services: Omit<AloneArea['services'], 'deviceRoom'>,
   room: HostRoom,
 ): AloneArea['services'] {
   const { autonomy } = services;

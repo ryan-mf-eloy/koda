@@ -1,9 +1,9 @@
+import type { InstallContentV1 } from '@koda/contracts/link/automations';
 import type { RunBundleV1 } from '@koda/contracts/link/run-bundle';
 import type { Db, WriteTx } from '../../db';
 import type { EngineRuns } from '../../engine';
 import type { Clock, IdGenerator, Logger } from '../../kernel';
 import type { HeldSecrets } from '../../secrets';
-import type { Blobs } from '../../storage';
 import type { RunRequest, RunStarted } from '../../work/automations';
 import type { HostlinkServices } from '../link';
 import type { RunSnapshot } from '../runs';
@@ -42,8 +42,13 @@ export interface AutonomyDeps {
   killSwitch: { isEngaged(): boolean; engage(): Promise<void> };
   engine: Pick<EngineRuns, 'given' | 'service'>;
   snapshot: RunSnapshot;
-  held: Pick<HeldSecrets, 'lend' | 'has'>;
-  blobs: Pick<Blobs, 'info' | 'pathOf'>;
+  held: Pick<HeldSecrets, 'lend' | 'has' | 'drop'>;
+  installs: {
+    /** What the desktop put, when it is here whole. */
+    contentOf(sha256: string): Promise<InstallContentV1 | undefined>;
+    /** The references that the listener and the poller of each install read. */
+    standing(): { installId: string; automationId: string; refs: string[] }[];
+  };
   refresh: RefreshGrant;
   /** An install that may fire again. Its schedule goes on from now. */
   wake(): void;
@@ -55,6 +60,8 @@ export interface HostFiring {
   prepare(automationId: string): Promise<boolean>;
   open(tx: WriteTx, automationId: string): string;
   start(tx: WriteTx, request: RunRequest & { conversationId: string }): RunStarted;
+  /** The words of an outsider. The engine finds its thread, as on a desktop (L18 §5.8). */
+  startExternal(tx: WriteTx, request: RunRequest, deliver: () => RunStarted): RunStarted;
 }
 
 export type BundleRun = Pick<RunBundleV1, 'run' | 'session'>;

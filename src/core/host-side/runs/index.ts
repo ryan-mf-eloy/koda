@@ -12,7 +12,7 @@ import { createSessions } from './sessions';
 import { createStart } from './start';
 import { createWatch } from './watch';
 
-export { chainRows } from './rows';
+export { chainRows, createReplies } from './rows';
 export { createGivenCaps } from './budget';
 export type { HostRunsDeps, RunSnapshot } from './ports';
 

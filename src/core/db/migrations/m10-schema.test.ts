@@ -364,7 +364,7 @@ it('L24b §2.8: an install record is kept when its table is built again, and out
     ...{ backupDir: t.dir, dbFile: t.file },
   });
   expect(t.db.conn.prepare('select * from host_installs').all()).toMatchObject([
-    { install_id: 'i1', install_sent_at: 7, generation: 3, generation_acked: 2, refs_json: '[]' },
+    { install_id: 'i1', install_sent_at: 7, generation: 3, generation_acked: 2, facts_json: null },
   ]);
   run(
     "update host_installs set desired='removed',desired_reason='automation_deleted',uninstall_owed=1",

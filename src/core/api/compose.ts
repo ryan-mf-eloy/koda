@@ -663,6 +663,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     hostAlone(k, {
       ...{ engine: engineRuns.runs, snapshot: runsOfDesktop.snapshot, storage, secrets },
       killSwitch: m3.safety.killSwitch,
+      catalogue: () => connections.carried.catalogue,
       remote: () => remoteLate.get(),
     });
   // M7 (C1): channels and workers (L19) over the engine's module.
@@ -951,6 +952,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     runs: engineRuns.runs,
     untrusted: content.untrusted,
     relayBase: remote.relay.base,
+    bind: alone?.bind,
   });
   automationsLate.set(automations);
   remote.relay.take(automations.listener);
@@ -1005,8 +1007,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       engineRuns.runs.scheduler.start();
       hosts?.start();
       automations.start();
-      alone?.connect(automations);
       intake.start();
+      alone?.connect(automations, intake);
       bridges.start();
       taskSync.start();
       m3.safety.approvals.start();
@@ -1252,7 +1254,11 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   computers.set(core, computer);
   coreLinks.set(core, hostLinks.cores);
   if (autonomyLate.value) autonomies.set(core, autonomyLate.value);
-  if (alone) reconciles.set(core, alone.reconciled);
+  if (alone)
+    reconciles.set(core, () => {
+      alone.autonomy.returned();
+      alone.autonomy.reconciled();
+    });
   if (asks) homes.set(core, asks);
   return {
     start,

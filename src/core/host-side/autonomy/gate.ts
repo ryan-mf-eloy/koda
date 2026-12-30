@@ -9,13 +9,18 @@ export function createGate({ clock, state }: { clock: Clock; state: AutonomyStat
     if (state.get('orphaned')) return 'orphan_stopped';
     return leaseUntil !== null && leaseUntil <= clock.now() ? 'lease_expired' : undefined;
   }
+  const fires = (automationId: string, desired: HeldInstall['desired']): boolean => {
+    if (state.get('enabled') !== true || state.quiesced()) return false;
+    const install = state.install(automationId);
+    return install?.desired === desired && stopOf(install) === undefined;
+  };
   return {
     stopOf,
-    fires(automationId: string): boolean {
-      if (state.get('enabled') !== true || state.quiesced()) return false;
-      const install = state.install(automationId);
-      return install?.desired === 'installed' && stopOf(install) === undefined;
-    },
+    fires: (automationId: string) => fires(automationId, 'installed'),
+    /** A person at the desktop can also ask for a run of one that is paused. */
+    starts: (automationId: string) =>
+      fires(automationId, 'installed') ||
+      (fires(automationId, 'paused') && state.askedByHand(automationId)),
   };
 }
 export type Gate = ReturnType<typeof createGate>;

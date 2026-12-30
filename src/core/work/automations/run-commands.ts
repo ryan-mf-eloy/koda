@@ -27,6 +27,7 @@ export function createRunCommands(ctx: AutomationsCtx, dispatcher: Pick<Dispatch
     cause: 'manual' | 'test',
     payload: Payload | null,
     principal: Principal,
+    bind?: (tx: WriteTx, runId: string) => void,
   ): Promise<string> {
     const runId = ctx.ids.next('arn');
     const write = (tx: WriteTx, payloadBlob?: string) => {
@@ -41,6 +42,7 @@ export function createRunCommands(ctx: AutomationsCtx, dispatcher: Pick<Dispatch
       });
       if (result.status !== 'queued')
         throw new KodaError('core.internal', { detail: 'run was not queued' });
+      bind?.(tx, runId);
     };
     if (payload) {
       // Before the payload is written: a refusal is common and has to be cheap.
@@ -78,6 +80,17 @@ export function createRunCommands(ctx: AutomationsCtx, dispatcher: Pick<Dispatch
         return away.start(id, 'manual');
       }
       return start(id, 'manual', value === undefined ? null : { value }, principal);
+    },
+    /** On this computer, whoever fires it by itself. For what a desktop asks of its host. */
+    async here(
+      id: string,
+      cause: 'manual' | 'test',
+      principal: Principal,
+      bind: (tx: WriteTx, runId: string) => void,
+    ): Promise<string> {
+      const automation = requireAutomation(db.conn, id);
+      const sample = cause === 'test' && automation.trigger_kind !== 'schedule';
+      return start(id, cause, sample ? await lastPayload(id) : null, principal, bind);
     },
     async test(id: string, principal: Principal): Promise<string> {
       const automation = requireAutomation(db.conn, id);

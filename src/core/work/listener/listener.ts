@@ -78,11 +78,11 @@ export function createListener({
   }
 
   async function run(): Promise<void> {
-    if (closed || ![...routes.values()].some(({ needed }) => needed())) {
+    const port = settings.port();
+    if (closed || port === null || ![...routes.values()].some(({ needed }) => needed())) {
       reported = null;
       return stop();
     }
-    const port = settings.port();
     if (server && wanted !== port) await stop();
     if (server && server.port !== port) {
       // The configured port may be free again. The old one stays until the new one is bound.
@@ -129,7 +129,7 @@ export function createListener({
       return queue;
     },
     address() {
-      const port = settings.port();
+      const port = settings.port() ?? 0;
       const base = settings.baseUrl();
       // A tunnel still points at the configured port when another one is in use.
       if (base !== null && (server === null || server.port === port))

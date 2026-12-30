@@ -41,7 +41,13 @@ export function createAutonomyState(db: Db) {
     `${INSTALL} where automation_id = ? and desired <> 'removed'`,
   );
 
+  const byHand = conn.prepare(
+    `select 1 from automation_runs where automation_id = ? and cause in ('manual', 'test')
+       and ended_at is null limit 1`,
+  );
+
   return {
+    askedByHand: (automationId: string) => byHand.get(automationId) !== undefined,
     get<K extends keyof Values>(key: K): Values[K] | undefined {
       const text = read.get(key) as string | undefined;
       if (text === undefined) return undefined;

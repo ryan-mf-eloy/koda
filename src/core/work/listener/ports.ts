@@ -41,8 +41,8 @@ export interface ListenerAddress {
 }
 
 export interface ListenerSettings {
-  /** `automations.webhookPort`. */
-  port(): number;
+  /** `automations.webhookPort`. Null: nothing listens here. */
+  port(): number | null;
   /** `automations.webhookBaseUrl`, null when the user gave none. */
   baseUrl(): string | null;
   /** The address of this Core at its relay (L24 §5.8.1), null while webhooks do not come that way. */

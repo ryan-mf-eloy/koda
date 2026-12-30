@@ -34,10 +34,10 @@ export function seedOf(
   return {
     automationId: row.id as AutomationIntakeV1['automationId'],
     lastScheduledAt: row.last_scheduled_at,
-    handled: [
+    handled: newest([
       ...(watched.handled as HandledEntry[]),
       ...deliveries.map((delivery) => ({ form: 'delivery' as const, ...delivery })),
-    ].slice(0, HANDLED_MAX),
+    ]),
     cursors: watched.cursors.map((at) => ({
       ...at,
       accountId: at.accountId as `acc_${string}`,
@@ -76,6 +76,19 @@ export function readIntake(
     lastScheduledAt: occurrence(intake?.lastScheduledAt ?? null, now),
     through: through === null ? null : Math.min(now, through),
   };
+}
+
+/** What fits into one message of the link next to everything else. The newest is worth the most. */
+export const INTAKE_BYTES = 1_500_000;
+export function newest<T extends { at: number }>(entries: readonly T[], bytes = INTAKE_BYTES): T[] {
+  let left = bytes;
+  return [...entries]
+    .sort((a, b) => b.at - a.at)
+    .slice(0, HANDLED_MAX)
+    .filter((entry) => {
+      left -= Buffer.byteLength(JSON.stringify(entry)) + 1;
+      return left >= 0;
+    });
 }
 
 /** An occurrence is an instant of the schedule and the same on every clock. */

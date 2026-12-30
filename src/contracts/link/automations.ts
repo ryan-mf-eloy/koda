@@ -4,7 +4,7 @@ import { HookSchemeSchema, RoutineTriggerSchema } from '../entities/automation-t
 import { DestinationSchema, PausedReasonSchema, PrecheckSchema } from '../entities/automations';
 import { InstallIdSchema } from '../entities/hosts';
 import { AccountIdSchema } from '../entities/integrations';
-import { RunTemplateV1Schema, BundleAccountSchema } from './run-bundle';
+import { BundleAccountSchema, blobsOfTemplate, RunTemplateV1Schema } from './run-bundle';
 import { MemoryIdSchema } from '../entities/memory';
 import { KnowledgeIdSchema } from '../entities/knowledge';
 import { ModelIdSchema } from '../entities/model';
@@ -131,6 +131,8 @@ export const InstallObservedV1Schema = z.strictObject({
   leaseUntil: Ms.nullable().optional(),
   /** Where the listener of the host takes the webhook of this install, with the token it gave. */
   webhookPath: Text(512).startsWith('/hooks/').optional(),
+  /** Why this one could not be applied. The others were. */
+  error: Label.optional(),
   intake: AutomationIntakeV1Schema.optional(),
 });
 
@@ -162,6 +164,17 @@ export const InstallContentV1Schema = z.strictObject({
     .max(64),
   trigger: InstallTriggerV1Schema,
 });
+
+/** The bytes that are on the host before the content of an install (`hostlink.blobs.put`). */
+export function blobsOfContent({ spec, template, delegateTemplates }: InstallContentV1): string[] {
+  const templates = [template, ...delegateTemplates.map((one) => one.template)];
+  return [
+    ...new Set([
+      ...templates.flatMap(blobsOfTemplate),
+      ...(spec.knowledge ?? []).map(({ blobId }) => blobId),
+    ]),
+  ];
+}
 
 /** A run the host started by itself, with what makes it unique (L24b §5.33.9). */
 export const HostAutomationRunSchema = z.strictObject({

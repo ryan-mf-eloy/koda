@@ -53,6 +53,8 @@ export interface AutomationParts {
   engine?: ((base: AutomationEngine) => AutomationEngine) | undefined;
   /** Where a relay takes webhooks for this Core, or null (L24 §5.8.1). */
   relayBase(): string | null;
+  /** Where a host listens. Its desktop says it (L24b §5.33.5), and no setting. */
+  bind?: (() => { port: number; baseUrl: string } | undefined) | undefined;
 }
 
 type AgentRow = {
@@ -89,8 +91,10 @@ export function buildAutomations(k: Kernel, parts: AutomationParts) {
   const listener = createListener({
     listen: listenLoopback,
     settings: {
-      port: () => settingOf(k, 'automations.webhookPort'),
-      baseUrl: () => settingOf(k, 'automations.webhookBaseUrl'),
+      port: () =>
+        parts.bind ? (parts.bind()?.port ?? null) : settingOf(k, 'automations.webhookPort'),
+      baseUrl: () =>
+        parts.bind ? (parts.bind()?.baseUrl ?? null) : settingOf(k, 'automations.webhookBaseUrl'),
       relayBase: parts.relayBase,
     },
     failed: (payload) =>
@@ -183,6 +187,10 @@ export function buildAutomations(k: Kernel, parts: AutomationParts) {
     /** How an automation leaves this computer and comes back (§5.13.3). */
     handOver: automations.handOver,
     modelsChanged: automations.modelsChanged,
+    /** On a host: what its desktop installed, and the runs of it (L24b §5.33). */
+    installed: automations.installed,
+    runView: automations.runView,
+    runHere: automations.runHere,
     listener,
     workEvents,
     /** For L16's `onAccountRemoving`. */

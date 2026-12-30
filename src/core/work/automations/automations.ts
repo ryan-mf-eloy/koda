@@ -144,6 +144,7 @@ export function createAutomations(
     handOver: createHandOver(ctx),
     /** For a host: what a desktop put here (§5.13.2). */
     installed: createInstalled(ctx, definitions),
+    runHere: runs.here,
     runView: (row: RunRow) => runView(ctx, row),
     /** What `automations.setEnabled` is allowed by (`accessFor`, §3.2). */
     accessRow(id: string) {

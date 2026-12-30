@@ -11,12 +11,15 @@ import { KodaError } from '../../kernel';
 import { createConnectionTransport, type ConnectionTransport } from '../../provider-net';
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
+import type { IntegrationCataloguePort } from '../../integrations';
 import type { AutomationEngine, AutomationsDeps } from '../../work/automations';
 import type { HostRoom } from '../../host-side/room';
 import { late } from './late';
+import { hostInstalls } from './m10-host-installs';
 import type { RemoteAccess } from './m10-remote';
 import { hostRoom, withRoom } from './m10-room';
 import type { buildAutomations } from './m7-automations';
+import type { buildEvents } from './m7-events';
 import type { Kernel } from './types';
 
 /**
@@ -27,15 +30,18 @@ import type { Kernel } from './types';
 export interface AloneArea {
   vault: HostVault;
   autonomy: HostAutonomy;
-  services: Pick<HostlinkServices, 'autonomy' | 'vault' | 'deviceRoom'>;
+  services: Pick<HostlinkServices, 'automations' | 'autonomy' | 'vault' | 'deviceRoom'>;
   /** Where paired devices answer this host (§5.18.1). */
   room: HostRoom;
   /** For `buildAutomations`: this host fires only what it may fire now. */
   elsewhere: NonNullable<AutomationsDeps['elsewhere']>;
   engine(base: AutomationEngine): AutomationEngine;
-  /** After every reconcile (package E1). */
-  reconciled(): void;
-  connect(automations: ReturnType<typeof buildAutomations>): void;
+  /** Where the desktop lets it listen for webhooks. */
+  bind(): { port: number; baseUrl: string } | undefined;
+  connect(
+    automations: ReturnType<typeof buildAutomations>,
+    intake: ReturnType<typeof buildEvents>,
+  ): void;
   stop(): void;
 }
 
@@ -74,6 +80,7 @@ export function hostAlone(
     storage: Storage;
     secrets: Secrets;
     killSwitch: Pick<KillSwitchService, 'isEngaged' | 'engage'>;
+    catalogue(): IntegrationCataloguePort;
     remote(): RemoteAccess;
   },
 ): AloneArea {
@@ -108,7 +115,11 @@ export function hostAlone(
           });
       },
     },
-    ...{ engine: deps.engine, snapshot: deps.snapshot, blobs: deps.storage.blobs },
+    ...{ engine: deps.engine, snapshot: deps.snapshot },
+    installs: {
+      contentOf: (sha256) => installs.contentOf(sha256),
+      standing: () => installs.standing(),
+    },
     killSwitch: {
       isEngaged: () => deps.killSwitch.isEngaged(),
       engage: async () => void (await deps.killSwitch.engage(`host:${namespace}`)),
@@ -125,14 +136,31 @@ export function hostAlone(
           for (const id of idle) handOver.restart(tx, id, now);
         });
       modelsChanged();
+      listen();
     },
+  });
+  /** The port and what it answers follow the installs and what the desktop allows. */
+  function listen(): void {
+    if (automations.isSet()) void automations.get().listener.sync();
+  }
+
+  const installs = hostInstalls(k, {
+    ...{ logger, blobs: deps.storage.blobs, catalogue: deps.catalogue },
+    autonomy: () => autonomy,
   });
 
   return {
     ...{ vault, autonomy, room },
     services: withRoom(
       {
-        autonomy: autonomy.services,
+        automations: installs.services,
+        autonomy: {
+          async set(input, caller) {
+            const answer = await autonomy.services.set(input, caller);
+            listen();
+            return answer;
+          },
+        },
         vault: {
           put: (input) => {
             vault.put(input);
@@ -147,10 +175,11 @@ export function hostAlone(
       },
       room,
     ),
-    reconciled: () => autonomy.reconciled(),
+    bind: autonomy.bind,
     elsewhere: {
       fires: (id) => !autonomy.fires(id),
-      changed: () => undefined,
+      changed: (tx, id) => installs.changed(tx, id),
+      unseen: installs.unseen,
       start: () => Promise.reject(new KodaError('host.offline')),
       view: () => ({}),
       webhook: () => undefined,
@@ -163,12 +192,20 @@ export function hostAlone(
       open: (tx, { automationId }) => autonomy.firing.open(tx, automationId),
       setModel: () => undefined,
       start: (tx, request) => autonomy.firing.start(tx, request),
-      // The intake of a host comes with its installs (package E1).
-      startExternal: () => ({ status: 'refused', code: 'host.unsupported_operation' }),
+      startExternal: (tx, request) =>
+        autonomy.firing.startExternal(tx, request, () => base.startExternal(tx, request)),
+      handedOver: installs.handedOver,
     }),
-    connect(made) {
+    connect(made, intake) {
       automations.set(made);
-      if (!k.config.safeMode) autonomy.start();
+      installs.connect(made, intake);
+      autonomy.start();
+      void installs
+        .start()
+        .then(() => autonomy.lend())
+        .catch((error: unknown) =>
+          logger.error('the installs of this host are not read', { error }),
+        );
     },
     stop() {
       autonomy.stop();

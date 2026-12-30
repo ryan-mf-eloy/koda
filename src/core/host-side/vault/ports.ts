@@ -34,7 +34,8 @@ export type VaultStep = 'rotate.written' | 'rotate.encrypted' | 'rotate.renamed'
 
 /** A run of an installed automation asks for what its template names. */
 export interface VaultUse {
-  runId: string;
+  /** Undefined for what the listener and the poller of the automation read. */
+  runId?: string | undefined;
   automationId: string;
   refs: readonly string[];
 }
@@ -82,9 +83,13 @@ export interface HostVault {
   list(): VaultEntry[];
   /**
    * The values that this automation may use, with one audit row. What is not there is left out. A
-   * grant gives its access token, never the refresh token; `stale` needs a new one first.
+   * grant gives its access token and the end of it, never the refresh token; `stale` needs a new
+   * one first.
    */
-  use(use: VaultUse): { values: { ref: string; value: string }[]; stale: string[] };
+  use(use: VaultUse): {
+    values: { ref: string; value: string; expiresAt?: number }[];
+    stale: string[];
+  };
   grant(ref: string): VaultGrant | undefined;
   /** The vendor answered. A new refresh token is on the disk before anybody has the access token. */
   refreshed(ref: string, next: VaultAccess & { refreshToken?: string | undefined }): void;

@@ -23,5 +23,5 @@ export {
   type HostObserved,
   type HostRun,
 } from './schemas';
-export { valueText } from './intake';
+export { newest, readIntake, valueText } from './intake';
 export { createHostWork, noHosts, type HostWork } from './hosts';

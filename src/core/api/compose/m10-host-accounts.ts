@@ -33,20 +33,10 @@ export function writeAccounts(
   const given = tools.accounts.filter(({ credentials }) => credentials.length > 0);
 
   for (const [at, account] of given.entries()) {
-    const { integrationId, accountId, credentials, forgeHost } = account;
+    const { integrationId, accountId, forgeHost } = account;
     const entry = catalogue.entries().find(({ id }) => id === integrationId);
-    const method = entry?.auth[account.method];
-    // A desktop of the same version never sends one that this host does not know.
-    if (!entry || !method) throw refused();
-    const fields = Object.fromEntries(credentials.map(({ field, ref }) => [field, ref]));
+    if (!entry) throw refused();
     const git = forgeHost !== undefined;
-    // The person connected the same account again, so it has another name now.
-    conn
-      .prepare(
-        `delete from integration_accounts where integration_id = ? and external_id = ?
-           and ifnull(base_url, '') = ? and id <> ?`,
-      )
-      .run(integrationId, account.externalId, account.baseUrl ?? '', accountId);
     const usual = git || !given.some((one) => one !== account && first(one, account, given));
     if (usual)
       conn
@@ -55,33 +45,8 @@ export function writeAccounts(
     const named = entry.scopes.filter(
       ({ id: scopeId }) => git || scopesOf(entry, tools.names).has(scopeId),
     );
-    conn
-      .prepare(
-        `insert into integration_accounts (id, integration_id, external_id, name, handle, base_url,
-           region, auth_method, secret_ref, granted_scopes, status, is_default, connected_at)
-         values (@accountId, @integrationId, @externalId, @label, @label, @baseUrl, @region,
-           @method, @secret, @scopes, 'connected', @usual, @at)
-         on conflict (id) do update set external_id = excluded.external_id, name = excluded.name,
-           handle = excluded.handle, base_url = excluded.base_url, region = excluded.region,
-           auth_method = excluded.auth_method, secret_ref = excluded.secret_ref,
-           granted_scopes = excluded.granted_scopes, status = 'connected', status_reason = null,
-           is_default = excluded.is_default, connected_at = excluded.connected_at`,
-      )
-      .run({
-        ...{ accountId, integrationId, externalId: account.externalId, label: account.label },
-        ...{ baseUrl: account.baseUrl ?? null, region: account.region ?? null },
-        ...{ method: method.type, secret: fields['token'] ?? credentials[0]?.ref },
-        scopes: [...new Set(named.flatMap(({ oauthScopes }) => oauthScopes ?? []))].join(' '),
-        // The order of the bundle is the one in which the desktop would choose.
-        ...{ usual: Number(usual), at: at + 1 },
-      });
-    conn
-      .prepare(
-        `insert into integration_connection_details (account_id, method_index, fields_json)
-         values (?, ?, ?) on conflict (account_id) do update set
-           method_index = excluded.method_index, fields_json = excluded.fields_json`,
-      )
-      .run(accountId, account.method, JSON.stringify(fields));
+    // The order of the bundle is the one in which the desktop would choose.
+    placeAccount(entry, tx, account, { named, usual, at: at + 1 });
     if (account.via === 'host')
       conn
         .prepare('insert into integration_account_agents (account_id, agent_id) values (?, ?)')
@@ -113,6 +78,74 @@ export function writeAccounts(
       now,
     );
   }
+}
+
+/**
+ * The account that the trigger of an installed automation reads (L24b §5.33.4). The listener and
+ * the poller use it, and no agent gets it by this.
+ */
+export function writeTriggerAccount(
+  { catalogue, clock }: { catalogue: IntegrationCataloguePort; clock: Clock },
+  tx: WriteTx,
+  account: Account,
+): void {
+  const entry = catalogue.entries().find(({ id }) => id === account.integrationId);
+  if (!entry || !account.credentials.length) throw refused();
+  const before = tx.conn
+    .prepare('select is_default from integration_accounts where id = ?')
+    .pluck()
+    .get(account.accountId);
+  placeAccount(entry, tx, account, {
+    ...{ named: entry.scopes, usual: before === 1, at: clock.now() },
+  });
+}
+
+/** The row of an account and where its values are. */
+function placeAccount(
+  entry: Entry,
+  tx: WriteTx,
+  account: Account,
+  { named, usual, at }: { named: Entry['scopes']; usual: boolean; at: number },
+): void {
+  const { integrationId, accountId, credentials } = account;
+  const method = entry.auth[account.method];
+  // A desktop of the same version never sends one that this host does not know.
+  if (!method) throw refused();
+  const fields = Object.fromEntries(credentials.map(({ field, ref }) => [field, ref]));
+  const { conn } = tx;
+  // The person connected the same account again, so it has another name now.
+  conn
+    .prepare(
+      `delete from integration_accounts where integration_id = ? and external_id = ?
+         and ifnull(base_url, '') = ? and id <> ?`,
+    )
+    .run(integrationId, account.externalId, account.baseUrl ?? '', accountId);
+  conn
+    .prepare(
+      `insert into integration_accounts (id, integration_id, external_id, name, handle, base_url,
+         region, auth_method, secret_ref, granted_scopes, status, is_default, connected_at)
+       values (@accountId, @integrationId, @externalId, @label, @label, @baseUrl, @region,
+         @method, @secret, @scopes, 'connected', @usual, @at)
+       on conflict (id) do update set external_id = excluded.external_id, name = excluded.name,
+         handle = excluded.handle, base_url = excluded.base_url, region = excluded.region,
+         auth_method = excluded.auth_method, secret_ref = excluded.secret_ref,
+         granted_scopes = excluded.granted_scopes, status = 'connected', status_reason = null,
+         is_default = excluded.is_default, connected_at = excluded.connected_at`,
+    )
+    .run({
+      ...{ accountId, integrationId, externalId: account.externalId, label: account.label },
+      ...{ baseUrl: account.baseUrl ?? null, region: account.region ?? null },
+      ...{ method: method.type, secret: fields['token'] ?? credentials[0]?.ref },
+      scopes: [...new Set(named.flatMap(({ oauthScopes }) => oauthScopes ?? []))].join(' '),
+      ...{ usual: Number(usual), at },
+    });
+  conn
+    .prepare(
+      `insert into integration_connection_details (account_id, method_index, fields_json)
+       values (?, ?, ?) on conflict (account_id) do update set
+         method_index = excluded.method_index, fields_json = excluded.fields_json`,
+    )
+    .run(accountId, account.method, JSON.stringify(fields));
 }
 
 type Entry = ReturnType<IntegrationCataloguePort['entries']>[number];

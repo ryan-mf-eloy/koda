@@ -26,7 +26,7 @@ export const outputFolder = (home: string, { id, name }: { id: string; name: str
 export function writeAgent(
   { clock, home }: { clock: Clock; home: string },
   tx: WriteTx,
-  { agent, guardrails, memory }: RunBundleV1,
+  { agent, guardrails, memory }: Pick<RunBundleV1, 'agent' | 'guardrails' | 'memory'>,
   primary: BundleModel,
 ): void {
   const now = clock.now();

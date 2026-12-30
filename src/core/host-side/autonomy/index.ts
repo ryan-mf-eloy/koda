@@ -30,10 +30,16 @@ export function createHostAutonomy(deps: AutonomyDeps) {
       const install = state.install(automationId);
       return install && gate.stopOf(install);
     },
-    /** The installs were changed by a reconcile, so their desktop is here and leases are new. */
+    /** Where the desktop lets it listen for webhooks (L24b §5.33.5). */
+    bind: () => (state.get('enabled') === true && state.get('webhookBind')) || undefined,
+    /** What the installs need is known now, or is new. */
+    lend: lending.retry,
+    /** The desktop is here: what an install may do is decided as it says now. */
+    returned: () => state.set({ orphaned: false }),
+    /** The installs were changed by a reconcile, and their leases are new. */
     reconciled(): void {
-      state.set({ orphaned: false });
       clocks.look();
+      lending.retry();
       deps.wake();
     },
     /** Installed automations keep this Core up (L24b §5.13). */
@@ -50,6 +56,7 @@ export function createHostAutonomy(deps: AutonomyDeps) {
     stop() {
       off();
       clocks.stop();
+      lending.stop();
     },
   };
 }

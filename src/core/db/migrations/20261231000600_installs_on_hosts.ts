@@ -4,8 +4,10 @@ import type { Migration } from './types';
  * What the desktop and the host keep about an installed automation (L24b §2.7, §2.8, §4.8).
  *
  * `host_installs` is built again. A record outlives its automation while the host has not confirmed
- * the removal, so it holds the name itself and does not refer to the row (R5120). The reasons are
- * the ones of L18, which decides them. No row can have been written before this version.
+ * the removal, so it holds the name itself and does not refer to the row (R5120). `facts_json` is
+ * what this desktop reads of the content that it made last: the credentials it names, and what its
+ * runs may ask for and cost. The reasons are the ones of L18, which decides them. No row can have
+ * been written before this version.
  *
  * On the host, `link_templates` is what the desktop sent and the next reconcile puts to work, and
  * `link_automation_runs` numbers the runs in the order in which they are told, because a clock can
@@ -29,7 +31,7 @@ CREATE TABLE host_installs_new (
   rev_wanted          INTEGER NOT NULL,
   rev_installed       INTEGER,
   template_sha256     TEXT    CHECK (template_sha256 IS NULL OR length(template_sha256) = 64),
-  refs_json           TEXT    NOT NULL DEFAULT '[]' CHECK (json_type(refs_json) = 'array'),
+  facts_json          TEXT    CHECK (facts_json IS NULL OR json_type(facts_json) = 'object'),
   install_sent_at     INTEGER,
   owed_at             INTEGER,
   uninstall_owed      INTEGER NOT NULL DEFAULT 0 CHECK (uninstall_owed IN (0, 1)),

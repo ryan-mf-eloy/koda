@@ -420,15 +420,20 @@ export function blobsOfBundle(bundle: RunBundleV1): string[] {
   const { seed } = bundle.session;
   const ids = [
     ...bundle.run.input.attachments.map(({ blobId }) => blobId),
-    ...bundle.skills.flatMap(({ instructions, files }) => [
-      instructions,
-      ...files.map(({ blobId }) => blobId),
-    ]),
-    ...bundle.tools.mcpServers.flatMap(({ pins }) => (pins.lock ? [pins.lock] : [])),
+    ...blobsOfTemplate(bundle),
     ...(seed === 'none' ? [] : [seed.historyBlobId]),
   ];
   return [...new Set(ids)];
 }
+
+/** The same for the content of an install, without a run and its history. */
+export const blobsOfTemplate = ({ skills, tools }: RunTemplateV1): string[] => [
+  ...skills.flatMap(({ instructions, files }) => [
+    instructions,
+    ...files.map(({ blobId }) => blobId),
+  ]),
+  ...tools.mcpServers.flatMap(({ pins }) => (pins.lock ? [pins.lock] : [])),
+];
 
 export type RunBundleV1 = z.infer<typeof RunBundleV1Schema>;
 export type BundleCheckout = z.infer<typeof BundleCheckoutSchema>;

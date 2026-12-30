@@ -28,7 +28,14 @@ export interface HostFacts {
   clockAhead: number;
 }
 
-export type DesiredReason = PausedReason | 'agent-paused' | 'taken-over' | 'automation-deleted';
+export type DesiredReason =
+  | PausedReason
+  | 'agent-paused'
+  | 'taken-over'
+  | 'automation-deleted'
+  | 'agent-deleted'
+  | 'autonomy-off'
+  | 'host-archived';
 
 export interface Desired {
   desired: HostInstall['desired'];

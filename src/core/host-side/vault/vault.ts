@@ -216,15 +216,18 @@ export function createHostVault(deps: VaultDeps): HostVault {
     },
     use(use) {
       const at = checked();
-      const values: { ref: string; value: string }[] = [];
+      const values: { ref: string; value: string; expiresAt?: number }[] = [];
       const stale: string[] = [];
       if (!at) return { values, stale };
       for (const ref of new Set(use.refs)) {
         const row = allowed(ref, use.automationId);
         if (!row) continue;
         const grant = rows.grant(ref) !== undefined;
-        const value = grant ? (accessOf(ref)?.accessToken ?? null) : rows.read(row, [at]);
-        if (value !== null) values.push({ ref, value });
+        const token = grant ? accessOf(ref) : undefined;
+        const value = grant ? (token?.accessToken ?? null) : rows.read(row, [at]);
+        const expiresAt = grant ? token?.expiresAt : row.expires_at;
+        if (value !== null)
+          values.push({ ref, value, ...(expiresAt == null ? {} : { expiresAt }) });
         else if (grant) stale.push(ref);
       }
       if (values.length > 0)
