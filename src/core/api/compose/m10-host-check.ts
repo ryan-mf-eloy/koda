@@ -1,5 +1,4 @@
-import { posix } from 'node:path';
-import { isWithin, rootsGuard } from '../../workspace';
+import { isWithin, rootsGuard, rulesOf } from '../../workspace';
 import type { CheckRooms } from './m7-automation-precheck';
 import type { HostRunsService } from './m10-host-runs';
 
@@ -13,8 +12,9 @@ export function checkRooms(hosts: () => HostRunsService): CheckRooms {
     const driver = await up(hostId, signal);
     // A host says where its folders are at the first connection.
     const { outputDir } = ground.folders(hostId, agent, null);
-    const dir = posix.normalize(cwd ?? outputDir);
-    if (!isWithin(dir, outputDir)) return null;
+    const dir = rulesOf(outputDir).normalize(cwd ?? outputDir);
+    const windows = driver.os === 'windows';
+    if (!isWithin(dir, outputDir, windows)) return null;
     await ground.ready(hostId, { outputDir, tempDir: null }, driver, signal);
     const { realpath, denylist, caseInsensitive } = ground.machine(hostId);
     const roots = [realpath?.(outputDir) ?? outputDir];

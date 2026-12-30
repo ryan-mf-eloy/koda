@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { connect as dial, createServer, type Socket } from 'node:net';
 import { WebSocket } from 'ws';
+import { RefusedTextSchema, type RefusedText } from '@koda/contracts/entities/remote';
 import { Initiator, type KeyPair, type Transport } from '@koda/noise';
 
 /** The phone's side of remote access (L24 §5.5), written from the document and not from the Core. */
@@ -16,6 +17,9 @@ export function freePort(): Promise<number> {
     });
   });
 }
+/** macOS gives a program no other loopback address than 127.0.0.1 without a setting of the system. */
+export const ONE_LOOPBACK = process.platform === 'darwin';
+
 export interface Ended {
   code: number;
   reason: string;
@@ -38,7 +42,7 @@ export interface PhoneOptions {
   headers?: Record<string, string>;
   /** TLS to the name in the origin, checked against this certificate. */
   ca?: string;
-  /** Another address of this computer to come from (127.0.0.2). */
+  /** Another address of this computer to come from (127.0.0.2), where it has one (`ONE_LOOPBACK`). */
   from?: string;
 }
 
@@ -96,9 +100,7 @@ export async function connect(options: PhoneOptions): Promise<Phone | Ended> {
   const answer = await message();
   if (!answer) return ended;
   const { transport, payload } = initiator.read(answer);
-  const hello = JSON.parse(Buffer.from(payload).toString('utf8')) as { refused?: string };
-  // The code comes from whoever holds the socket. The word comes from the Core itself.
-  if (hello.refused) return { code: (await ended).code, reason: hello.refused };
+  const hello: unknown = JSON.parse(Buffer.from(payload).toString('utf8'));
   return {
     ws,
     ended,
@@ -123,6 +125,16 @@ export async function connected(options: PhoneOptions): Promise<Phone> {
   const phone = await connect(options);
   if ('code' in phone) throw new Error(`refused: ${phone.code.toString()} ${phone.reason}`);
   return phone;
+}
+
+/** What the Core says to a key that it knew, once the phone showed that it has it (R4788). */
+export async function turnedAway(
+  options: PhoneOptions,
+): Promise<{ word: RefusedText; ended: Ended }> {
+  const phone = await connected(options);
+  phone.say('x');
+  const word = RefusedTextSchema.parse(JSON.parse(await phone.hear()));
+  return { word, ended: await phone.ended };
 }
 
 /** One plain request, byte for byte, and all of the answer. */

@@ -1,4 +1,3 @@
-import { posix } from 'node:path';
 import { KodaError } from '../../kernel';
 import type { HostFiles } from '../../hosts';
 import { MAX_WHOLE_READ_BYTES, sha256Hex } from '../local/fs-ops';
@@ -10,16 +9,18 @@ import {
   locate,
   missing,
   recheck,
+  rulesOf,
+  stays,
   taken,
   toStat,
   wrongKind,
   type HostFilesEnv,
 } from './paths';
 
-/** Reading and writing one file on a POSIX host (L24b §5.5). */
+/** Reading and writing one file on a host (L24b §5.5). */
 
 const refused = (reason: string, path: string) =>
-  new KodaError('tool.invalid_input', { params: { reason }, detail: posix.basename(path) });
+  new KodaError('tool.invalid_input', { params: { reason }, detail: rulesOf(path).basename(path) });
 
 export async function readFile(
   env: HostFilesEnv,
@@ -40,7 +41,7 @@ export async function readFile(
       length: Math.max(0, Math.min(length, size - offset)),
     });
     // Opening follows a link. One that took the place of the file meanwhile shows here.
-    if ((await files.realpath(at.path)) !== at.path) throw scopeRace(path);
+    if (!(await stays(files, at.path))) throw scopeRace(path);
     return { bytes: new Uint8Array(bytes), stat: toStat(at.stat) };
   } catch (error) {
     throw hostFailure(error, path);
@@ -57,7 +58,8 @@ export async function readOrNull(env: HostFilesEnv, path: string): Promise<Works
   }
 }
 
-const stale = (path: string) => new KodaError('tool.stale_file', { detail: posix.basename(path) });
+const stale = (path: string) =>
+  new KodaError('tool.stale_file', { detail: rulesOf(path).basename(path) });
 
 /** A new file beside the old one, which then takes its place in one step. */
 export async function writeFile(
@@ -115,6 +117,7 @@ export async function makeFolder(files: HostFiles, path: string, mode: number): 
 /** Creates what is missing of a folder path, one name at a time. */
 export async function makeFolders(env: HostFilesEnv, path: string): Promise<void> {
   const { files } = await env.driver();
+  const rules = rulesOf(path);
   const names: string[] = [];
   let current = path;
   for (;;) {
@@ -122,13 +125,13 @@ export async function makeFolders(env: HostFilesEnv, path: string): Promise<void
       throw hostFailure(error, path);
     });
     if (stat && stat.kind !== 'dir') throw wrongKind('ENOTDIR', current);
-    const parent = posix.dirname(current);
+    const parent = rules.dirname(current);
     if (stat || parent === current) break;
-    names.push(posix.basename(current));
+    names.push(rules.basename(current));
     current = parent;
   }
   for (const name of names.reverse()) {
-    current = posix.join(current, name);
+    current = rules.join(current, name);
     await makeFolder(files, (await locate(env, files, current, 'write')).path, 0o755);
     await folderAt(env, files, current, 'write');
   }

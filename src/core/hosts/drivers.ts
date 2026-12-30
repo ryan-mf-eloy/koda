@@ -159,6 +159,8 @@ export function createHostDrivers(deps: HostDriversDeps) {
   };
 
   return {
+    /** The driver of a link that is in use. A link that only tests a host has none. */
+    opened: (link: HostLink): Promise<HostDriver> | undefined => opened.get(link),
     /** Runs before anybody uses a new link. Only a lost link ends the attempt. */
     async prepare(link: HostLink, signal: AbortSignal): Promise<void> {
       if (!deps.serves(link.hostId)) return;

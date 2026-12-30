@@ -10,6 +10,7 @@ import type {
   BrowserEgress,
   BrowserEgressEvents,
   BrowserListener,
+  LentPort,
   TokenSource,
 } from './ports';
 
@@ -35,6 +36,7 @@ export interface BrowserEgressDeps {
 }
 
 const USER = 'koda';
+const LOOPBACK = '127.0.0.1';
 /** A page can invent names without end. After this many, a refusal is no longer stored. */
 const MAX_RECORDED = 200;
 type Refusal = 'blocked' | 'unreachable';
@@ -84,15 +86,29 @@ async function openBrowser(
     }
     if (addresses.length === 0) return { refused: 'unreachable' };
     const own = deps.ownAddresses();
+    let lent: LentPort | undefined;
+    let direct = false;
     for (const address of addresses) {
       const judged = judgeAddress(address, own);
-      if (judged.kind === 'open') continue;
       if (judged.kind === 'never') return refuse(host, port, 'ssrf');
-      if (judged.local && (await deps.ownPorts()).includes(port)) return refuse(host, port, 'ssrf');
-      if (!input.allowPrivate({ host, address, port })) return refuse(host, port, 'ssrf');
+      if (judged.kind !== 'open') {
+        const answer = await input.allowPrivate({ host, address, port });
+        if (!answer) return refuse(host, port, 'ssrf');
+        if (answer !== true) {
+          if (lent && lent.port !== answer.port) return refuse(host, port, 'ssrf');
+          lent = answer;
+          continue;
+        }
+        if (judged.local && (await deps.ownPorts()).includes(port))
+          return refuse(host, port, 'ssrf');
+      }
+      direct = true;
     }
-    for (const address of addresses) {
-      const to = await deps.dialer.connect(address, port).catch(() => null);
+    // One name cannot mean this computer and another one.
+    if (lent && (direct || !lent.live())) return refuse(host, port, 'ssrf');
+    const targets = lent ? [LOOPBACK] : addresses;
+    for (const address of targets) {
+      const to = await deps.dialer.connect(address, lent?.port ?? port).catch(() => null);
       if (!to) continue;
       if (closed || deps.killEngaged()) {
         to.destroy();

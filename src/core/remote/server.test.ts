@@ -13,6 +13,7 @@ import {
   connected,
   openSocket,
   random,
+  turnedAway,
   serverRig,
   silent,
   turns,
@@ -224,9 +225,13 @@ describe('a paired device', () => {
     // The API sees the end before the call is back, so no stream of the device goes on.
     expect(clients[0]?.ended).toBe(true);
     expect(remote.status().connections).toBe(0);
-    expect(await device.ended).toEqual({ code: 4401, reason: 'revoked' });
+    expect(await device.hear()).toBe('{"refused":"revoked"}');
+    expect(await device.ended).toEqual({ code: 4401, reason: '' });
     expect(performance.now() - from).toBeLessThan(1_000);
-    expect(await connect(phone(key))).toEqual({ code: 4401, reason: 'revoked' });
+    expect(await turnedAway(phone(key))).toEqual({
+      word: { refused: 'revoked' },
+      ended: { code: 4401, reason: '' },
+    });
     await until(() => events('remote.connection_closed').length === 1);
     expect(events('remote.connection_closed')).toMatchObject([{ deviceId: id, reason: 'revoked' }]);
   });
@@ -254,8 +259,9 @@ describe('a paired device', () => {
     device.say('x');
     await device.hear();
     t.clock.advance(DAY);
-    expect(await device.ended).toEqual({ code: 4401, reason: 'expired' });
-    expect(await connect(phone(key))).toEqual({ code: 4401, reason: 'expired' });
+    expect(await device.hear()).toBe('{"refused":"expired"}');
+    expect(await device.ended).toEqual({ code: 4401, reason: '' });
+    expect(await turnedAway(phone(key))).toMatchObject({ word: { refused: 'expired' } });
     remote.devices.renew(id, 30, 'local-desktop');
     const back = await connected(phone(key));
     back.say('again');
@@ -469,10 +475,12 @@ describe('sources', () => {
       expect(await connect(phone(testKey(20 + i), from('203.0.113.9')))).toMatchObject({
         code: 4401,
       });
-    expect(await connect(phone(testKey(31), from('203.0.113.9')))).toEqual({
-      code: 0,
-      reason: 'Unexpected server response: 429',
-    });
+    const blocked = t.db.conn.prepare('select subject from remote_blocks').pluck();
+    expect(blocked.all()).toEqual(['src:203.0.113.9']);
+    // A stranger of that address is refused even while a pairing would let one in.
+    rigs[0]?.remote.startPairing({ scopes: [...scopes] }, 'local-desktop');
+    expect(await connect(phone(testKey(31), from('203.0.113.9')))).toMatchObject({ code: 4401 });
+    await connected(phone(testKey(31), from('203.0.113.11')));
     const other = await connected(phone(key, from('203.0.113.10')));
     other.say('x');
     expect(await other.hear()).toBe('x');

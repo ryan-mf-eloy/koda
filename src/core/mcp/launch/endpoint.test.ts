@@ -125,6 +125,7 @@ it('L15 AC 33 and L15 AC 37 withhold private arguments from remote review until 
       launch: h.draft.launch,
       pins: { files: [], integrity: 'a'.repeat(64) },
     }),
+    install: vi.fn(),
     start: vi.fn().mockRejectedValue(new Error('fixture host offline')),
   };
   const m = createMcpLauncher({ ...h, host });

@@ -1,7 +1,7 @@
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { BrowserType, Download } from 'playwright-core';
-import type { BrowserEgress } from '../../egress-proxy';
+import type { BrowserEgress, PrivateReach } from '../../egress-proxy';
 import { KodaError, type Clock, type IdGenerator, type Logger } from '../../kernel';
 import type { ProcessRegistry } from '../../processes';
 import type { BrowserEngine, BrowserLease, ComputerActor } from '../ports';
@@ -32,8 +32,12 @@ export interface EngineDeps {
   env(headless: boolean): Record<string, string>;
   chromium(): Promise<BrowserType>;
   settings(): { enabled: boolean; headless: boolean; idleMinutes: number };
-  /** R4497: asked for each run with a page in the browser. */
-  mayReach(actor: ComputerActor, target: { host: string; address: string; port: number }): boolean;
+  /** R4497: asked for each run with a page in the browser. `ended`: the pages of the run. */
+  mayReach(
+    actor: ComputerActor,
+    target: { host: string; address: string; port: number },
+    ended: AbortSignal,
+  ): PrivateReach | Promise<PrivateReach>;
   /** The name for the title of the window: that of the agent whose own profile it is. */
   windowAgent(profileId: string): string | null;
   /** After a browser ended: the size and the last use of its profile. */
@@ -66,7 +70,7 @@ export function createBrowserEngine(deps: EngineDeps): Browser {
   const free = new Set<() => void>();
   const leases = new Map<
     string,
-    { actor: ComputerActor; context: OpenContext; lease: BrowserLease }
+    { actor: ComputerActor; context: OpenContext; lease: BrowserLease; ends: AbortController }
   >();
   let stopped = false;
   let swept: Promise<void> = Promise.resolve();
@@ -96,10 +100,17 @@ export function createBrowserEngine(deps: EngineDeps): Browser {
         profileId,
         chromium: await deps.chromium(),
         egress: deps.egress,
-        allowPrivate: (target) => {
+        allowPrivate: async (target) => {
           const runs = slots.find(id)?.pages.runs() ?? [];
-          const actors = runs.flatMap((runId) => leases.get(runId)?.actor ?? []);
-          return actors.length > 0 && actors.every((actor) => deps.mayReach(actor, target));
+          const held = runs.flatMap((runId) => leases.get(runId) ?? []);
+          const answers = await Promise.all(
+            held.map(({ actor, ends }) => deps.mayReach(actor, target, ends.signal)),
+          );
+          // Nothing tells whose page asks, so the address has to mean the same for each of them.
+          const [first = false, ...others] = answers;
+          const port = (answer: PrivateReach) =>
+            typeof answer === 'object' ? answer.port : answer;
+          return others.every((other) => port(other) === port(first)) && first;
         },
         profileDir,
         optionsFor: (listener) =>
@@ -138,6 +149,11 @@ export function createBrowserEngine(deps: EngineDeps): Browser {
     }
   }
 
+  function forgetAll(): void {
+    for (const { ends } of leases.values()) ends.abort();
+    leases.clear();
+  }
+
   function leaseOf(actor: ComputerActor, context: OpenContext): BrowserLease {
     const { runId } = actor;
     const lease: BrowserLease = {
@@ -146,6 +162,7 @@ export function createBrowserEngine(deps: EngineDeps): Browser {
       headless: context.headless,
       async release() {
         if (leases.get(runId)?.lease !== lease) return;
+        leases.get(runId)?.ends.abort();
         leases.delete(runId);
         await context.pages.drop(runId);
         for (const listener of free) listener();
@@ -248,7 +265,7 @@ export function createBrowserEngine(deps: EngineDeps): Browser {
         (context) => {
           if (signal.aborted || stopped) return;
           lease = leaseOf(actor, context);
-          leases.set(actor.runId, { actor, context, lease });
+          leases.set(actor.runId, { actor, context, lease, ends: new AbortController() });
           context.pages.add(actor.runId);
         },
       );
@@ -260,7 +277,7 @@ export function createBrowserEngine(deps: EngineDeps): Browser {
     contextsOf: (profileId) => slots.of(profileId),
     async closeAll(filter) {
       const runId = filter?.runId;
-      if (runId === undefined) leases.clear();
+      if (runId === undefined) forgetAll();
       const work = runId === undefined ? slots.closeAll() : leases.get(runId)?.lease.release();
       let cancel: () => void = () => undefined;
       const limit = new Promise<void>((resolve) => {
@@ -283,7 +300,7 @@ export function createBrowserEngine(deps: EngineDeps): Browser {
     closeProfile: (profileId) => slots.closeProfile(profileId),
     async shutdown() {
       stopped = true;
-      leases.clear();
+      forgetAll();
       await Promise.all([slots.closeAll(), deps.installer.stop()]);
       free.clear();
     },

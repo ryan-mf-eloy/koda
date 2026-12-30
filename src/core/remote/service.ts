@@ -89,13 +89,12 @@ export function createRemote(deps: RemoteDeps) {
 
   function admit(key: Uint8Array, source: string | null): Admission {
     const device = devices.byKey(key);
+    if (device?.state !== 'active' && limits.blocked(source)) return { refused: 'unknown' };
     if (device)
       return device.state === 'active'
         ? { as: 'device', deviceId: device.id }
         : { refused: device.state };
     if (pairing.claimedBy(key)) return { as: 'pairing', claimed: true };
-    // Elsewhere a blocked source does not come this far.
-    if (limits.blocked(source)) return { refused: 'unknown' };
     return pairing.open() ? { as: 'pairing', claimed: false } : { refused: 'unknown' };
   }
   const accept = (link: RemoteLink, keys: KeyPair) =>
@@ -104,6 +103,7 @@ export function createRemote(deps: RemoteDeps) {
       random: deps.random,
       keys,
       hello: deps.hello,
+      mayGreet: limits.mayGreet,
       admit,
       failed,
       broke: (error) =>
@@ -113,7 +113,6 @@ export function createRemote(deps: RemoteDeps) {
 
   const server = createServer({
     ...deps,
-    blocked: limits.blocked,
     accept,
     closeAll: () => connections.closeAll(),
     stopPairing: () => pairing.stop(),

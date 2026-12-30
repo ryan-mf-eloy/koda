@@ -89,6 +89,16 @@ function otherSockets(text: string): ListeningSocket[] {
 }
 
 export async function hostListeners(driver: HostDriver): Promise<HostListeners> {
+  if (driver.native) {
+    const { sockets, processes } = await driver.native.listeners();
+    return {
+      sockets: sockets.map((socket) => ({ ...socket, inode: '' })),
+      families: new Map(
+        // Windows has no groups. A process stands for itself.
+        processes.map(({ pid, parent, name }) => [pid, { parent, pgid: pid, name }]),
+      ),
+    };
+  }
   const linux = driver.os === 'linux';
   const { signal } = new AbortController();
   const { stdout, code } = await driver.script(linux ? LINUX : OTHERS, {
@@ -112,17 +122,20 @@ export function ownedBy(
 ): (OwnedListener & { socket: ListeningSocket })[] {
   const parent = new Map([...families].map(([pid, family]) => [pid, family.parent]));
   return roots.flatMap((rootPid) => {
+    // Without the helper a terminal is led by the login shell, and its program has that group.
+    const group = families.get(rootPid)?.pgid;
     const pids = descendants(parent, [rootPid]);
     return sockets
       .filter(({ pid }) => pids.has(pid))
       .map((socket) => {
         const { pid, port, address } = socket;
         const family = families.get(pid);
+        const groupOf = (pgid = pid) => (pgid === group ? rootPid : pgid);
         return {
           pid,
           port,
           label: family?.name || String(pid),
-          binding: { hostId, rootPid, pgid: family?.pgid ?? pid, address },
+          binding: { hostId, rootPid, pgid: groupOf(family?.pgid), address },
           socket,
         };
       });

@@ -17,7 +17,8 @@ function checked(command: HostCommand): HostCommand {
   const [program] = command.argv;
   if (program === undefined || program === '' || program.startsWith('-'))
     throw new KodaError('core.internal', { detail: 'no program for the host' });
-  const texts = [...command.argv, command.cwd, ...Object.values(command.env)];
+  const files = (command.files ?? []).map(({ body }) => body);
+  const texts = [...command.argv, command.cwd, ...Object.values(command.env), ...files];
   if (texts.some((text) => text.includes('\0')))
     throw new KodaError('tool.invalid_input', { params: { reason: 'nul' } });
   for (const name of Object.keys(command.env))

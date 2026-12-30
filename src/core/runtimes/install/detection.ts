@@ -97,6 +97,8 @@ export function discovery(
     const custom = family(kind) === 'acp' ? reviewed(d, kind.slice(4)) : null;
     const path = override ?? selected(kind, host);
     if (path && !override) requireAuthPath(d, key(kind, host), path);
+    // The review of an own agent covers a file of this computer.
+    if (custom && host) throw new KodaError('runtime.not_installed');
     const executable = m.executable(path ?? custom?.view.command ?? definition(kind).binary ?? '');
     if (custom && executable.path !== custom.view.command)
       throw new KodaError('runtime.blocked_by_policy');
@@ -104,7 +106,7 @@ export function discovery(
   }
   async function inspect(m: Machine, kind: InstallKind, executable: Executable) {
     const e = definition(kind);
-    const scratch = m.scratch(d.ids.ulid());
+    const scratch = await m.scratch(d.ids.ulid());
     try {
       const run = (...args: string[]) =>
         m.run({
@@ -131,7 +133,7 @@ export function discovery(
       const effort = kind === 'claude-cli' ? help.includes('--effort') : true;
       return { executable, version, supported, mediation, effort, tested };
     } finally {
-      scratch.close();
+      await scratch.close();
     }
   }
   const cache = new Map<string, Awaited<ReturnType<typeof inspect>>>();
@@ -156,9 +158,15 @@ export function discovery(
     return { ...location, ...current };
   }
   async function candidate(m: Machine, kind: InstallKind, host: string | null, override?: string) {
+    const look = async () => {
+      const name = override ?? selected(kind, host) ?? definition(kind).binary;
+      if (name) await m.look?.(name);
+    };
     try {
+      await look();
       const { executable } = locate(kind, host, override);
       const result = await inspect(m, kind, executable);
+      await look();
       if (digest(executable) !== digest(locate(kind, host, override).executable))
         throw new KodaError('runtime.not_executable');
       if (override && !result.supported) throw new KodaError('runtime.version_unsupported');
@@ -232,8 +240,15 @@ export function discovery(
       .get();
     if (known) await local.discoverPath();
   }
+  /** Nobody watches the programs of a host. One that was replaced is detected again. */
+  async function lookAgain(kind: InstallKind, host: string) {
+    const name = selected(kind, host) ?? definition(kind).binary;
+    if (name) await machine(host).look?.(name);
+    dropReplaced(kind, host);
+  }
   async function ensure(kind: InstallKind, host: string | null) {
     active(kind);
+    if (host) await lookAgain(kind, host);
     if (!cache.has(key(kind, host))) {
       await searchKnown(host);
       await detect(kind, host);

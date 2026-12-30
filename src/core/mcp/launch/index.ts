@@ -245,5 +245,6 @@ export function createMcpLauncher(deps: McpLauncherDeps): LaunchManager {
   };
   return launcher;
 }
+export { createHostLaunch, type HostLaunchDeps, type McpHostMachine } from './remote';
 export { clearMcpReview } from './reset';
 export { executable as resolveLaunchExecutable } from './review';

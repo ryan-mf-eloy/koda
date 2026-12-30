@@ -2,6 +2,7 @@ import { migratedTestDb } from '../../db/testing';
 import { appendFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
+import { KodaError } from '../../kernel';
 import { matchesGitCredential } from './index';
 import { transfers, url, fetch, push, transfer, reply } from './transfer-fixture';
 
@@ -59,6 +60,19 @@ describe.each(['sha1', 'sha256'] as const)('%s', (format) => {
     expect(state.authorized).toBe(0);
     expect(operations).toHaveLength(0);
   });
+  it.each(['net.unreachable', 'net.timeout'] as const)(
+    'R4834: without a network (%s) Git says so, as for a host that did not answer',
+    async (code) => {
+      const { deps, run, operations } = await network(format);
+      const attempt = () => run(fetch, { transfer: { ...transfer, direction: 'fetch' } });
+      deps.authorize = () => Promise.reject(new KodaError(code));
+      await expect(attempt()).rejects.toMatchObject({ code: 'git.network' });
+      deps.authorize = () => Promise.reject(new KodaError('net.ssrf_blocked'));
+      await expect(attempt()).rejects.toMatchObject({ code: 'net.ssrf_blocked' });
+      expect(operations).toEqual([]);
+    },
+  );
+
   it('L20 AC 7, 23, 45: bind authority, reset all helpers and release the grant after success, mismatch and failure', async () => {
     const { run, state, operations, config, inspect } = await network(format);
     await appendFile(config, '[credential "https://forge.invalid:8443"]\nhelper = untrusted\n');

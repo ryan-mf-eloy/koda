@@ -1160,7 +1160,8 @@ challenge, expiresAt }` (L24 §5.9; refreshed on expiry or use through the `appr
   answer ended (R4752).
 - The card of a `remote_call` names the device, the procedure and each field of the input as the
   Core parsed it, with the names of agents, tasks and projects beside their ids. Secrets are
-  redacted, addresses lose their user, query and fragment, and what is left out is named: the fields
+  redacted, addresses lose their user, query and fragment, and what is left out is named: those
+  parts with their field, `source (query, fragment)`, and a mark in their place (R4789), the fields
   of a `sensitive` procedure that are not on the list of `core/remote/call-card.ts`, more than 14
   fields and texts over 600 characters (R4753).
 - A `remote_call` that was still pending when the Core ended is `cancelled` (`core_restart`) at the

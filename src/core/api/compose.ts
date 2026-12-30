@@ -101,6 +101,7 @@ import { buildDesktop } from './compose/m9-desktop';
 import { confirmsUinput } from './compose/m9-wayland';
 import { buildBrowser } from './compose/m9-browser';
 import { checkRooms } from './compose/m10-host-check';
+import { hostMachines } from './compose/m10-host-machines';
 import { buildHostRuns, type HostRunsService } from './compose/m10-host-runs';
 import { hostSandboxes } from './compose/m10-host-sandbox';
 import { hostTerminals } from './compose/m10-terminals';
@@ -451,6 +452,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   contentLate.set(content);
   const connections = buildConnections(k, {
+    hostMcp: () => ({ hosts: hostLinksLate.get(), runs: hostRunsLate.get(), procs: m3.procs }),
     storage,
     content,
     m3,
@@ -635,6 +637,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     m3,
     runs: engineRuns.runs,
     terminals: code.terminals,
+    forwards: hostLinks.forwards,
   });
   browserLate.set(browser);
   // M9 (L23 §4.1): the sessions, which are the only way to a page or to the screen.
@@ -674,7 +677,10 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   searchLate.set(search);
   inboxLate.set(inbox);
+  // M10 (B3b): the agent CLIs of the hosts (L24b §5.31).
+  const machines = hostMachines(k, { hosts: hostLinks, runs: hostRuns, terminals: tabsOfHosts });
   const cli = buildRuntimes(k, {
+    ...{ machines, hosts: hostLinks, hostRuns },
     inbox,
     code,
     m3,

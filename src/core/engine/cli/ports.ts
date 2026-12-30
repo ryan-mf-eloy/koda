@@ -51,6 +51,8 @@ export interface CliTarget {
   mediation: 'http-hook' | 'helper' | 'none' | 'handler' | 'acp';
   mode: PermissionMode;
   ackId: string | null;
+  /** Why it works without the bridge, on a host that has no way back (L05 §5.14.2 items 4, 6). */
+  unbridged?: 'runtime.bridge_forward_refused' | 'runtime.helper_unavailable' | null;
   view: EnforcementView;
   providerLabel: string;
 }

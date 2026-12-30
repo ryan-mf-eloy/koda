@@ -1,7 +1,8 @@
-import { posix } from 'node:path';
+import { posix, win32 } from 'node:path';
 import type { HostServices } from '@koda/contracts/rpc/connection-service';
 import { isKodaError, KodaError } from '../kernel';
 import type { HostDriver, HostEntry } from './ports';
+import { isWindowsPath } from './windows/places';
 
 type Folders = Awaited<
   ReturnType<NonNullable<NonNullable<HostServices['hosts']>['browse']>>
@@ -19,11 +20,12 @@ export async function browseHost(
   path: string,
 ): Promise<{ entries: Folders; truncated: boolean }> {
   const { files, home } = driver;
-  const asked = path === '~' || path.startsWith('~/') ? home + path.slice(1) : path;
+  const rules = isWindowsPath(home) ? win32 : posix;
+  const asked = path === '~' || /^~[/\\]/.test(path) ? home + path.slice(1) : path;
   let folder: string;
   let found: HostEntry[];
   try {
-    folder = await files.realpath(posix.resolve(home, asked));
+    folder = await files.realpath(rules.resolve(home, asked));
     found = await files.list(folder);
   } catch (error) {
     // Nothing there, no folder or no right to look: the same choice is left to the user.
@@ -37,7 +39,7 @@ export async function browseHost(
   for (let at = 0; at < links.length && folders.length <= LIMIT; at += AT_ONCE)
     await Promise.all(
       links.slice(at, at + AT_ONCE).map(async ({ name }) => {
-        const to = await files.stat(posix.join(folder, name)).catch((error: unknown) => {
+        const to = await files.stat(rules.join(folder, name)).catch((error: unknown) => {
           if (isKodaError(error)) throw error;
           return null;
         });

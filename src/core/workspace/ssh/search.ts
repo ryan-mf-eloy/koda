@@ -1,4 +1,3 @@
-import { posix } from 'node:path';
 import type { Readable } from 'node:stream';
 import { KodaError } from '../../kernel';
 import type { HostDriver } from '../../hosts';
@@ -14,11 +13,11 @@ import {
 import type { SearchMatch, SearchOpts } from '../ports';
 import { readFile } from './file-ops';
 import { ignoreRules, walk } from './list';
-import { folderAt, type HostFilesEnv } from './paths';
+import { folderAt, rulesOf, type HostFilesEnv } from './paths';
 
 /**
- * `search` on a POSIX host (L08 §5.7): its own `rg`, else its `grep`, else one file after the
- * other over the link. All three give the same shape and leave out what `.gitignore` names.
+ * `search` on a host (L08 §5.7): its own `rg`, else its `grep` where it is a POSIX one, else one
+ * file after the other over the link. All three give the same shape and leave out what `.gitignore` names.
  */
 
 const MAX_TEXT = 500;
@@ -148,7 +147,7 @@ async function* withFiles(
       continue;
     }
     if (entry.size > FALLBACK_FILE_MAX) continue;
-    const file = await readFile(env, posix.join(root, entry.name)).catch(() => null);
+    const file = await readFile(env, rulesOf(root).join(root, entry.name)).catch(() => null);
     if (!file) continue;
     for (const { match } of linesOf(
       Buffer.from(file.bytes),
@@ -193,8 +192,8 @@ export async function* searchHost(env: HostFilesEnv, opts: SearchOpts): AsyncIte
   }
 
   if (yield* attempt('rg', withRg(driver, root, opts))) return;
-  if (opts.mode === 'content') {
-    const rules = await readFile(env, posix.join(root, '.gitignore')).catch(() => null);
+  if (opts.mode === 'content' && driver.os !== 'windows') {
+    const rules = await readFile(env, rulesOf(root).join(root, '.gitignore')).catch(() => null);
     const text = rules ? Buffer.from(rules.bytes).toString('utf8') : '';
     const ignore = await ignoreRules(env, root);
     const kept = async function* () {

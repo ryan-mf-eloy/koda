@@ -103,9 +103,12 @@ static DWORD WINAPI hear(void *given) {
 
 static bool touched(struct stream *s, FILETIME *last) {
   WIN32_FILE_ATTRIBUTE_DATA now;
-  if (!GetFileAttributesExW(s->stamp, GetFileExInfoStandard, &now) ||
-      CompareFileTime(&now.ftLastWriteTime, last) == 0)
+  if (!GetFileAttributesExW(s->stamp, GetFileExInfoStandard, &now)) {
+    /* The desktop takes the file away to end the terminal at once. */
+    lose(s);
     return false;
+  }
+  if (CompareFileTime(&now.ftLastWriteTime, last) == 0) return false;
   *last = now.ftLastWriteTime;
   return true;
 }
@@ -134,11 +137,17 @@ static BOOL WINAPI on_console(DWORD event) {
   return TRUE;
 }
 
-static bool name_it(const struct request *r, const struct stream *s) {
+static const struct request *request_of;
+/* Before the program can say a word, so that the first line is always this one. */
+static bool name_it(const struct child *c) {
+  const struct request *r = request_of;
   char line[80];
-  int len = snprintf(line, sizeof line, "%lu %lld\n", s->child.pid, (long long)s->child.created);
+  int len = snprintf(line, sizeof line, "%lu %lld\n", c->pid, (long long)c->created);
   DWORD put = 0;
-  if (s->stamp == NULL)
+  bool console;
+  if (!want_flag(r, "console", &console)) return false;
+  if (!console && marked() && (!mark_output() || !mark_say(NULL))) return false;
+  if (!console)
     return WriteFile(GetStdHandle(STD_ERROR_HANDLE), line, (DWORD)len, &put, NULL) && put == (DWORD)len;
   wchar_t *path = file_of(r, L".pid");
   bool good = path != NULL && put_file(path, line);
@@ -150,6 +159,7 @@ int run_streaming(const struct request *r) {
   static struct stream s;
   struct wanted w;
   HANDLE theirs = NULL;
+  wchar_t name[160];
   bool console;
   DWORD code = ENDED_BY_US;
   memset(&s, 0, sizeof s);
@@ -158,11 +168,17 @@ int run_streaming(const struct request *r) {
   s.heard = now_ms();
   if (!want_flag(r, "console", &console)) return refuse("request", 0);
   if (!wanted_read(r, &w)) return refuse_last();
+  request_of = r;
+  wchar_t *job = want_text(r, "job");
+  bool named = job != NULL && job_name(job, name);
+  bool wrong = job != NULL && !named;
+  free(job);
   struct start start = {&w.command, w.folder, GetStdHandle(STD_INPUT_HANDLE), GetStdHandle(STD_OUTPUT_HANDLE),
-                        GetStdHandle(STD_ERROR_HANDLE), NULL, NULL, true, console};
+                        GetStdHandle(STD_ERROR_HANDLE), NULL, named ? name : NULL, true, console, name_it};
   bool good = console ? (s.stamp = file_of(r, L".hb")) != NULL : CreatePipe(&theirs, &s.input, NULL, 0);
   if (!console) start.in = theirs;
-  good = good && child_start(&start, &s.child);
+  if (wrong) SetLastError(ERROR_BAD_ARGUMENTS);
+  good = good && !wrong && child_start(&start, &s.child);
   if (!good) code = GetLastError();
   if (theirs != NULL) (void)CloseHandle(theirs);
   wanted_free(&w);
@@ -172,7 +188,7 @@ int run_streaming(const struct request *r) {
   }
   of_console = &s;
   if (console) (void)SetConsoleCtrlHandler(on_console, TRUE);
-  good = name_it(r, &s) && CreateThread(NULL, 0, count_down, &s, 0, NULL) != NULL &&
+  good = CreateThread(NULL, 0, count_down, &s, 0, NULL) != NULL &&
          (console || (CreateThread(NULL, 0, feed, &s, 0, NULL) != NULL &&
                       CreateThread(NULL, 0, hear, &s, 0, NULL) != NULL));
   if (!good) end_now(&s);

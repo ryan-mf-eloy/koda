@@ -18,7 +18,7 @@ export function wsLink(
     clock: Clock;
     aliveMs: number;
   },
-  verified: () => void,
+  guest: { named(): boolean; verified(): void },
 ): RemoteLink {
   const { clock, aliveMs } = options;
   let closed = false;
@@ -47,10 +47,10 @@ export function wsLink(
     get bufferedAmount() {
       return ws.bufferedAmount;
     },
-    close(code, reason) {
+    close(code) {
       if (closed) return;
       closed = true;
-      ws.close(code, reason);
+      ws.close(code);
       cancelAlive?.();
       const cancel = clock.setTimer(GOODBYE_MS, () => ws.terminate());
       ws.once('close', cancel);
@@ -70,9 +70,10 @@ export function wsLink(
         listener();
       });
     },
+    named: () => guest.named(),
     verified() {
       if (cancelAlive === undefined && !closed) watch();
-      verified();
+      guest.verified();
     },
   };
 }

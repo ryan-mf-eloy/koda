@@ -9,7 +9,7 @@ import {
   type Address,
   type ReachConfig,
 } from './addresses';
-import { createCrowd } from './crowd';
+import { createRooms } from './crowd';
 import type { GateRules } from './gate';
 import { certificateFor } from './keys';
 import { relayRoomKey } from './relay/room';
@@ -18,16 +18,12 @@ import type { RelayFront, RelayState, RemoteLink, RemoteSecrets, TailnetFront } 
 
 /** Opens what one reach needs, and gives one way to close all of it (L24 §5.1). */
 
-/** Strangers that may wait at the same time. */
-const CROWD = 64;
-
 export interface FrontDeps {
   clock: Clock;
   secrets: RemoteSecrets;
   random: RandomBytes;
   hostname(): string;
   shell: ListenerOptions['shell'];
-  blocked: GateRules['blocked'];
   tailnet?: TailnetFront | undefined;
   relay?: RelayFront | undefined;
   accept(link: RemoteLink, keys: KeyPair): void;
@@ -89,14 +85,13 @@ export async function openFront(
     },
     outside: config.reach === 'lan',
     clientHeader: config.reach === 'tunnel' ? config.tunnelClientHeader : null,
-    blocked: deps.blocked,
   };
   const listener = await openListener({
     binds: bindsOf(config.reach),
     port: config.port,
     certificate,
     rules,
-    crowd: createCrowd(CROWD),
+    rooms: createRooms(deps.clock),
     shell: deps.shell,
     clock: deps.clock,
     accept: (link) => deps.accept(link, keys),

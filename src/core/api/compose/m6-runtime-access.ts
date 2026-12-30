@@ -185,7 +185,7 @@ export function runtimeAccess(d: Access) {
     const { mode, ackId, view } = d
       .enforcement()
       .dispatch(facts(login, i.agentId, minMode(i.mode, modeOf(subject))), i);
-    const { runtime, credentialId, hostId, installation, revision, mediation } = login;
+    const { runtime, credentialId, hostId, installation, revision, mediation, unbridged } = login;
     return {
       runtime,
       credentialId,
@@ -193,6 +193,7 @@ export function runtimeAccess(d: Access) {
       installation,
       revision,
       mediation,
+      ...(unbridged ? { unbridged } : {}),
       mode,
       ackId,
       view,

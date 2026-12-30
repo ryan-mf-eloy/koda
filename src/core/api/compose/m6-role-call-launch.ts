@@ -41,6 +41,7 @@ const blocked = () => new KodaError('runtime.blocked_by_policy');
 export function checkInstallation(target: Target, facts: RoleInstallation) {
   if (!facts.oneShot || !facts.version) throw new KodaError('runtime.one_shot_unsupported');
   if (
+    // A one-shot call has no folder and no tools, so nothing of a host is needed for it.
     facts.hostId !== null ||
     target.credentialId !== facts.credentialId ||
     target.connectionId !== facts.connectionId ||

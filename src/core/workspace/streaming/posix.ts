@@ -6,6 +6,7 @@
 export const POSIX_STREAM_SUPERVISOR = `
 set -uf
 set +m
+k_mask=$(umask)
 umask 077
 [ "$#" -ge 2 ] || exit 125
 k_run=$1
@@ -103,7 +104,8 @@ rm "$k_run/input" || exit 125
 trap lost HUP PIPE TERM
 watchdog &
 printf '%s %s\\n' "$$" "$k_start" >&2 || exit 125
-PATH="$k_path" "$@" <&5 5<&- 4>&- &
+# The private folder is for the supervisor alone. The program gets the mask of the host back.
+( umask "$k_mask"; PATH=$k_path; exec "$@" ) <&5 5<&- 4>&- &
 k_child=$!
 exec 5<&-
 

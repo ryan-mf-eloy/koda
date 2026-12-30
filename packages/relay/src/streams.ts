@@ -1,5 +1,5 @@
 import type { Clock } from './clock';
-import { createCrowd } from './limits';
+import { createCrowd, createSourceRates } from './limits';
 import type { Log } from './log';
 import type { Pipe, PipeEvents } from './pipe';
 import {
@@ -18,6 +18,11 @@ import { createReader, type Reader } from './reader';
 
 /** What may wait for a device that reads too slowly. The Core has the same limit for a direct one. */
 export const DEVICE_WAITING_BYTES = 16 * 1024 * 1024;
+/**
+ * New sockets of one address in a second. The Core cannot tell the addresses apart and reads the
+ * first messages of all of them, so one address must not use up what it has for everybody (R4894).
+ */
+export const OPENED_PER_SECOND = 20;
 const LAST_ID = 0xffff_ffff;
 const NOTHING: Uint8Array = new Uint8Array(0);
 
@@ -49,6 +54,7 @@ export function createStreams(deps: StreamsDeps) {
   const { clock, log } = deps;
   const live = new Map<number, Stream>();
   const strangers = createCrowd(RELAY_LIMITS.unverifiedStreams);
+  const mayOpen = createSourceRates(clock, OPENED_PER_SECOND);
   let nextId = deps.firstId ?? 1;
 
   const tell = (kind: StreamKind, streamId: number, payload = NOTHING, code?: number) =>
@@ -70,6 +76,11 @@ export function createStreams(deps: StreamsDeps) {
   return {
     /** Undefined when the numbers are used up. The room then needs a new socket of the Core. */
     open(device: Pipe, source: string): PipeEvents | undefined {
+      if (!mayOpen(source)) {
+        log.count('device.too_often');
+        device.close(RELAY_CLOSE.tooMany);
+        return { message: () => undefined, closed: () => undefined };
+      }
       if (nextId > LAST_ID) return undefined;
       const id = nextId;
       nextId += 1;

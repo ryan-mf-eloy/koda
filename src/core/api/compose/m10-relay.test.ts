@@ -1,7 +1,12 @@
 import { expect, it } from 'vitest';
 import { newKeyPair } from '@koda/noise';
 import { RUN_FIXTURES } from '../../../../test/fixtures/runs';
-import { connect, openSocket, random } from '../../../../test/fixtures/m10-remote-phone';
+import {
+  ONE_LOOPBACK,
+  connect,
+  openSocket,
+  random,
+} from '../../../../test/fixtures/m10-remote-phone';
 import { toThisComputer } from '../../../../test/fixtures/m10-remote-relay';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { POLL, desktopFixture, turn, type Desktop } from './m4-fixture';
@@ -78,36 +83,40 @@ it('L24 AC 23: who knows the room cannot be a device, and learns nothing of the 
   expect(await relay.state()).toBe('attached');
 });
 
-it('L24 AC 35: strangers who come again and again do not keep a phone from an answer', async () => {
-  const { t, relay } = await open();
-  const { key } = await relay.pair(EVERY);
-  const { runId, approvalId } = await question(t);
-  let flooding = true;
-  let strangers = 0;
-  const flood = async () => {
-    while (flooding) {
-      const one = openSocket({ ...relay.options(key), from: '127.0.0.2' });
-      if (await one.opened) strangers += 1;
-      await one.ended;
-    }
-  };
-  const all = Array.from({ length: 6 }, flood);
-  await expect.poll(() => strangers, POLL).toBeGreaterThan(12);
-  const { client, phone } = await relay.open(key);
-  await client.approvals.answer({ approvalId, answer: 'allow-once' });
-  const before = strangers;
-  await expect.poll(() => strangers, POLL).toBeGreaterThan(before + 6);
-  expect((await client.approvals.get({ approvalId })).state).not.toBe('pending');
-  flooding = false;
-  // One of them may still be on its way in, and its five seconds start when it is there.
-  let gone = false;
-  void Promise.all(all).then(() => (gone = true));
-  while (!gone) await pass(t, 1_000);
-  // The strangers are gone and the phone is not: the Core told the relay of it.
-  expect((await client.remote.status({})).connections).toBe(1);
-  phone.close();
-  expect(await t.terminalRun(runId)).toBe('completed');
-}, 30_000);
+it.skipIf(ONE_LOOPBACK)(
+  'L24 AC 35: strangers who come again and again do not keep a phone from an answer',
+  async () => {
+    const { t, relay } = await open();
+    const { key } = await relay.pair(EVERY);
+    const { runId, approvalId } = await question(t);
+    let flooding = true;
+    let strangers = 0;
+    const flood = async () => {
+      while (flooding) {
+        const one = openSocket({ ...relay.options(key), from: '127.0.0.2' });
+        if (await one.opened) strangers += 1;
+        await one.ended;
+      }
+    };
+    const all = Array.from({ length: 6 }, flood);
+    await expect.poll(() => strangers, POLL).toBeGreaterThan(12);
+    const { client, phone } = await relay.open(key);
+    await client.approvals.answer({ approvalId, answer: 'allow-once' });
+    const before = strangers;
+    await expect.poll(() => strangers, POLL).toBeGreaterThan(before + 6);
+    expect((await client.approvals.get({ approvalId })).state).not.toBe('pending');
+    flooding = false;
+    // One of them may still be on its way in, and its five seconds start when it is there.
+    let gone = false;
+    void Promise.all(all).then(() => (gone = true));
+    while (!gone) await pass(t, 1_000);
+    // The strangers are gone and the phone is not: the Core told the relay of it.
+    expect((await client.remote.status({})).connections).toBe(1);
+    phone.close();
+    expect(await t.terminalRun(runId)).toBe('completed');
+  },
+  30_000,
+);
 
 it('L24 AC 35: a fifth phone is closed by the relay when the Core knows it', async () => {
   const { t, relay } = await open();

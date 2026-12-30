@@ -4,9 +4,12 @@ import { FakeClock, isKodaError } from '../../kernel';
 import { settleOnClock } from '../../kernel/testing';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { testKey, tokenOf } from '../testing';
-import { connect, connected, openSocket, serverRig, until } from '../testing-server';
+import { connect, connected, openSocket, serverRig, turnedAway, until } from '../testing-server';
+import { createLimits } from '../limits';
+import { RELAY_SOURCE } from '../source';
 import { createRelayClient, relayWait } from './client';
 import { roomIdOf } from './room';
+import { ONE_LOOPBACK } from '../../../../test/fixtures/m10-remote-phone';
 import {
   testRelay,
   toThisComputer,
@@ -106,10 +109,42 @@ describe('the Core at its relay', () => {
     expect(await one.hear()).toBe('still here');
     remote.devices.revoke(device.id, 'local-desktop');
     expect(await one.ended).toMatchObject({ code: 4401 });
-    // The relay hands on no reason, so the Core says it itself the next time.
-    expect(await connect(phone(key))).toEqual({ code: 4401, reason: 'revoked' });
+    // The word is for the owner of the key and not for the relay.
+    expect(await turnedAway(phone(key))).toEqual({
+      word: { refused: 'revoked' },
+      ended: { code: 4401, reason: '' },
+    });
     expect(await connect(phone(newKey()))).toEqual({ code: 4401, reason: '' });
   });
+
+  it.skipIf(ONE_LOOPBACK)(
+    'R4894: a flood over the relay costs a paired phone nothing, there or on a direct way',
+    async () => {
+      const relay = await relayOf();
+      const { remote, phone, pair } = await core(relay.url);
+      await remote.enable('local-desktop');
+      const key = newKey();
+      pair(key);
+      const flood = (count: number) =>
+        Promise.all(
+          Array.from({ length: count }, () => connect({ ...phone(newKey()), from: '127.0.0.2' })),
+        );
+      const limits = createLimits(t);
+      while (!limits.blocked(RELAY_SOURCE)) await flood(4);
+      // The relay hands on 20 in a second, and the Core reads five times as many of everybody.
+      const codes = (await flood(80)).map((one) => ('code' in one ? one.code : 0));
+      expect(codes).toContain(4429);
+      const one = await connected(phone(key));
+      one.say('here');
+      expect(await one.hear()).toBe('here');
+      // The other ways have counters, blocks and rooms of their own.
+      while (limits.mayGreet(RELAY_SOURCE));
+      for (const source of [null, '192.168.0.7']) {
+        expect(limits.blocked(source)).toBe(false);
+        expect(limits.mayGreet(source)).toBe(true);
+      }
+    },
+  );
 
   it('L24 AC 28: says that its room is not allowed, and does not stay on', async () => {
     const relay = await relayOf([roomIdOf('b'.repeat(43))]);
@@ -197,8 +232,6 @@ describe('the Core at its relay', () => {
     await remote.enable('local-desktop');
     const key = newKey();
     pair(key);
-    for (let at = 0; at < 30; at += 1)
-      expect(await connect(phone(newKey()))).toMatchObject({ code: 4401 });
     const lines = () =>
       Number(
         t.db.conn
@@ -206,8 +239,17 @@ describe('the Core at its relay', () => {
           .pluck()
           .get(),
       );
+    /** The Core's answer. The relay takes 20 of one address in a second. */
+    const refused = async () => {
+      for (;;) {
+        const one = await connect(phone(newKey()));
+        if (!('code' in one)) throw new Error('a stranger got in');
+        if (one.code !== 4429) return one.code;
+      }
+    };
+    for (let at = 0; at < 30; at += 1) expect(await refused()).toBe(4401);
     expect(lines()).toBe(30);
-    expect(await connect(phone(newKey()))).toMatchObject({ code: 4401 });
+    expect(await refused()).toBe(4401);
     expect(lines()).toBe(30);
     expect(await connected(phone(key))).toHaveProperty('hello');
     // A new pairing on this computer opens it again.
@@ -216,24 +258,27 @@ describe('the Core at its relay', () => {
     expect(state().state).toBe('listening');
   });
 
-  it('L24 AC 35: a device gets in while strangers hold every place', async () => {
-    const relay = await relayOf();
-    const { remote, phone, pair } = await core(relay.url);
-    await remote.enable('local-desktop');
-    const key = newKey();
-    pair(key);
-    const stranger = () => openSocket({ ...phone(newKey()), from: '127.0.0.2' });
-    const strangers = [1, 2, 3, 4, 5].map(stranger);
-    await Promise.all(strangers.map(({ opened }) => opened));
-    expect(await strangers[0]?.ended).toMatchObject({ code: 4429 });
-    const one = await connected(phone(key));
-    for (let at = 0; at < 20; at += 1) await stranger().opened;
-    one.say('through');
-    expect(await one.hear()).toBe('through');
-    for (let at = 0; at < 20; at += 1) await stranger().opened;
-    one.say('and again');
-    expect(await one.hear()).toBe('and again');
-  });
+  it.skipIf(ONE_LOOPBACK)(
+    'L24 AC 35: a device gets in while strangers hold every place',
+    async () => {
+      const relay = await relayOf();
+      const { remote, phone, pair } = await core(relay.url);
+      await remote.enable('local-desktop');
+      const key = newKey();
+      pair(key);
+      const stranger = () => openSocket({ ...phone(newKey()), from: '127.0.0.2' });
+      const strangers = [1, 2, 3, 4, 5].map(stranger);
+      await Promise.all(strangers.map(({ opened }) => opened));
+      expect(await strangers[0]?.ended).toMatchObject({ code: 4429 });
+      const one = await connected(phone(key));
+      for (let at = 0; at < 20; at += 1) await stranger().opened;
+      one.say('through');
+      expect(await one.hear()).toBe('through');
+      for (let at = 0; at < 20; at += 1) await stranger().opened;
+      one.say('and again');
+      expect(await one.hear()).toBe('and again');
+    },
+  );
 });
 
 it('waits 1 s, then twice as long each time up to a minute, 20 % around it', () => {

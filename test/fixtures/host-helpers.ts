@@ -15,6 +15,16 @@ const root = resolve(import.meta.dirname, '../..');
 /** What is in the manifest of the app: the name of a file follows from its helper. */
 const Built = z.record(z.string(), z.object({ size: z.number(), sha256: z.string() }));
 
+/**
+ * True where the helpers of a Linux host were built and run on this machine. The CI job `helpers`
+ * builds them and sets `KODA_REQUIRE_HELPERS`, so a build that is missing there fails its tests.
+ */
+export const hasHostHelpers =
+  process.platform === 'linux' &&
+  process.arch === 'x64' &&
+  (!!process.env.KODA_REQUIRE_HELPERS ||
+    existsSync(join(root, 'out/helpers/linux-x64/manifest.json')));
+
 /** The resources of an app with the programs that `pnpm helpers` built for the hosts of `target`. */
 export function resourcesWithHelpers(target: string): string {
   const built = join(root, 'out/helpers', target);

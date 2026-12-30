@@ -27,6 +27,26 @@ export function createRate(clock: Clock, limit: number): Rate {
   };
 }
 
+/** Addresses that are remembered. The one that was quiet the longest is forgotten first. */
+const SOURCES = 1_024;
+
+/** At most `limit` of each source in any second. The result is false for one too many. */
+export function createSourceRates(clock: Clock, limit: number): (source: string) => boolean {
+  const rates = new Map<string, Rate>();
+  return (source) => {
+    const rate = rates.get(source) ?? createRate(clock, limit);
+    rates.delete(source);
+    rates.set(source, rate);
+    if (rates.size > SOURCES) {
+      const [oldest] = rates.keys();
+      if (oldest !== undefined) rates.delete(oldest);
+    }
+    if (rate.wait() > 0) return false;
+    rate.take();
+    return true;
+  };
+}
+
 /**
  * Places for strangers. A new one always gets in and pushes out the oldest of the source that holds
  * the most places. So a flood from one address pushes itself out, and a phone that connects keeps

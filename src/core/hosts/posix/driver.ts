@@ -16,6 +16,7 @@ import { createHostFiles } from './files';
 import * as jobs from './job-scripts';
 import { startPipes, startTerminal, TERMINAL_SUPERVISOR } from './live-scripts';
 import { openHost } from './open-script';
+import { createHostPrograms, FileNameSchema } from './programs';
 import { begin, identityOf, listening, Refused } from './start';
 
 /** The driver of a POSIX host (L24b §5.5, §5.6): fixed commands, and everything else on their input. */
@@ -26,7 +27,7 @@ export interface PosixDriverDeps {
   /** Puts a helper on the host. Undefined where it cannot run. */
   helper(host: InstallHost, name: HelperName, signal: AbortSignal): Promise<string | undefined>;
   /** The program that keeps pipes where the helper cannot run (L24b §5.6, tier 2). */
-  streamSupervisor: string;
+  streamSupervisor: string | undefined;
 }
 
 export interface OpenOptions {
@@ -159,6 +160,8 @@ export async function openPosixDriver(
     });
   const withSignal = (signal: AbortSignal | undefined) => (signal ? { signal } : {});
 
+  const programs = createHostPrograms({ link, ask, run, idOf: (id) => ProcessIdSchema.parse(id) });
+
   return {
     hostId: link.hostId,
     namespace,
@@ -169,7 +172,10 @@ export async function openPosixDriver(
     scratch: run,
     files,
     boxes: createHostBoxes({ link, files, script, newMark, os, run, bridge }),
+    programs,
+    hook: supervisor,
     found,
+    traits: async () => ({ posix: { supervisor: (await supervisor()) ? 'hook' : 'sh' } }),
     script,
     upload,
     async run(command, { input, ...use }) {
@@ -227,10 +233,18 @@ export async function openPosixDriver(
       const mark = newMark();
       const folder = `${run}/${ProcessIdSchema.parse(id)}.d`;
       const helper = await supervisor();
+      // Without one of the two nothing would end the program with its link.
+      if (!helper && !deps.streamSupervisor)
+        throw new KodaError('tool.unavailable', { detail: 'no supervisor for the pipes' });
       const under = helper
         ? [helper, 'supervise', '--']
-        : ['/bin/sh', '-c', deps.streamSupervisor, 'koda', folder];
-      const text = startPipes(command, place, { mark, folder, under });
+        : ['/bin/sh', '-c', deps.streamSupervisor ?? '', 'koda', folder];
+      const { files } = command;
+      for (const { name } of files ?? []) FileNameSchema.parse(name);
+      const text = startPipes(command, place, {
+        ...{ mark, folder, under },
+        ...(files ? { files: programs.at(id) } : {}),
+      });
       const use = { class: 'long', ...withSignal(signal) } as const;
       const { channel } = await start({ ...use, script: text, mark, on: 'stderr' });
       return { ...channel, supervisor: helper ? 'hook' : 'sh' };

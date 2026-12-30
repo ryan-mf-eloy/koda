@@ -1,5 +1,5 @@
 import { GIT_SCRIPT } from '../agentless/git-script';
-import { DOORS } from '../agentless/names';
+import { DOORS, PROGRAMS } from '../agentless/names';
 import { prelude, q, STARTED } from '../install/shell';
 import { LIMIT } from '../probe';
 import { LOOK, UNBOX } from './job-scripts';
@@ -37,6 +37,10 @@ folder "$ns/trash"
 folder "$ns/${DOORS}"
 open=${q(` ${open.join(' ')} `)}
 # No program lives longer than ten seconds without its connection, so these folders are left over.
+# So are those of agent CLIs, with the key of a bridge in them.
+for entry in "$ns"/${PROGRAMS}/*; do
+  [ ! -d "$entry" ] || [ -h "$entry" ] || { rm -rf "$entry"; rm -rf "$ns/${DOORS}/\${entry#"\${entry%??????????}"}"; }
+done
 for entry in "$ns"/run/prc_*.d; do [ ! -d "$entry" ] || [ -h "$entry" ] || rm -rf "$entry"; done
 find "$ns/run" -type f -name 'prc_*' -mtime +${RUN_DAYS - 1} 2> /dev/null | while read -r file; do
   id=\${file##*/}

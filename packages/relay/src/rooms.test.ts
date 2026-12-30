@@ -3,7 +3,7 @@ import { CORE_WAITING_BYTES } from './attached';
 import { RELAY_CLOSE } from './protocol';
 import { STRANGER_BYTES } from './reader';
 import { CORE_STRANGERS, roomIdOf } from './rooms';
-import { DEVICE_WAITING_BYTES } from './streams';
+import { DEVICE_WAITING_BYTES, OPENED_PER_SECOND } from './streams';
 import { KEY, ROOM, fakePipe, rig } from './testing';
 
 const bytes = (length: number, value = 7) => new Uint8Array(length).fill(value);
@@ -165,6 +165,22 @@ describe('the streams of devices', () => {
     expect(phone.state.closed).toBeUndefined();
     phone.say(bytes(1));
     expect(data(desktop, 5)).toHaveLength(1);
+  });
+
+  it('R4894: hands on 20 new sockets of one address in a second, and those of the others', () => {
+    const { core, device, clock } = rig();
+    const desktop = core();
+    const opened = () => desktop.streams.filter((frame) => frame?.kind === 'open').length;
+    const flood = Array.from({ length: 50 }, () => device('flood'));
+    expect(opened()).toBe(OPENED_PER_SECOND);
+    expect(flood.at(-1)?.state.closed).toBe(RELAY_CLOSE.tooMany);
+    flood.at(-1)?.say(bytes(1));
+    flood.at(-1)?.leave();
+    const phone = device('phone');
+    expect(phone.state.closed).toBeUndefined();
+    expect(opened()).toBe(OPENED_PER_SECOND + 1);
+    clock.pass(1_000);
+    expect(device('flood').state.closed).toBeUndefined();
   });
 
   it('L24 AC 35: the fifth verified stream is closed and the four stay', () => {

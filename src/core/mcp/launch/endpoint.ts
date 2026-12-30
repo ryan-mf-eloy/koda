@@ -4,9 +4,9 @@ import { KodaError } from '../../kernel';
 import { batchInvocation, type SpawnedProcess } from '../../processes';
 import type { McpEndpoint, McpServerPolicy } from '../ports';
 import { boundValues } from './binding';
-import { masked } from './views';
 import type { Server } from './records';
 import { childEnv } from './commands';
+import { openOnHost } from './remote/endpoint';
 import { privateValues, endpointUrl } from './fields';
 import { binaryPins, invalid } from './review';
 import { engine, containerInvocation } from './packages';
@@ -225,15 +225,13 @@ export async function openEndpoint(
       : privateValues(d, row);
     let endpoint: McpEndpoint;
     let firstStart = false;
+    let gone: Promise<boolean> | undefined;
     if (row.config.transport === 'http') endpoint = await http(d, row, values, signal);
     else {
       if (row.config.hostId) {
-        if (!d.host) throw new KodaError('mcp.host_kind_unsupported');
-        child = await d.host.start(
-          { id: row.id, config: masked(row), pins: row.pins },
-          { args: values.args, env: values.env },
-          signal,
-        );
+        const there = await openOnHost(d, row, values, signal, cleanup, preview);
+        ({ child, firstStart } = there);
+        gone = there.lost;
       } else ({ child, firstStart } = await local(d, row, values, controller, cleanup, preview));
       logs.stderr(child.stderr, [
         ...Object.values(values.env),
@@ -241,7 +239,7 @@ export async function openEndpoint(
       ]);
       endpoint = { transport: 'stdio', child };
     }
-    return { endpoint, close, firstStart };
+    return { endpoint, close, firstStart, gone };
   } catch (e) {
     await close();
     throw e;

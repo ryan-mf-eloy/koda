@@ -12,6 +12,8 @@ import {
 /** Which of the two drivers fits a host (L24b §5.29). One round trip at each connection. */
 
 const TIMEOUT_MS = 10_000;
+/** The first PowerShell of a Windows computer starts slowly. */
+const WINDOWS_MS = 30_000;
 const MARK = 'koda-ok';
 const POSIX_SCRIPT = `printf '${MARK} posix %s\\n' "$(uname -s)"\n`;
 const WINDOWS_SCRIPT = `'${MARK} windows ' + [Environment]::OSVersion.Version`;
@@ -43,18 +45,18 @@ export async function detectPlatform(
   clock: Clock,
   signal?: AbortSignal,
 ): Promise<Platform> {
-  const run = (command: string, input: string) =>
-    runScript(host.exec, command, input, { timeoutMs: TIMEOUT_MS, signal }, clock);
+  const run = (command: string, input: string, timeoutMs: number) =>
+    runScript(host.exec, command, input, { timeoutMs, signal }, clock);
   const tried: ScriptResult[] = [];
   const windowsServer = /OpenSSH_for_Windows/i.test(host.server);
   // No POSIX command ever goes to a server that says it runs on Windows.
   if (!windowsServer) {
-    const posix = await run(POSIX_COMMAND, POSIX_SCRIPT);
+    const posix = await run(POSIX_COMMAND, POSIX_SCRIPT, TIMEOUT_MS);
     const found = answer(posix, 'posix');
     if (found) return found;
     tried.push(posix);
   }
-  const windows = await run(WINDOWS_COMMAND, windowsLine(WINDOWS_SCRIPT));
+  const windows = await run(WINDOWS_COMMAND, windowsLine(WINDOWS_SCRIPT), WINDOWS_MS);
   const found = answer(windows, 'windows');
   if (found) return found;
   tried.push(windows);

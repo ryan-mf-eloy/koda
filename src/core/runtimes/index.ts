@@ -8,6 +8,7 @@ import type { NativeRuntime, Runtime, RuntimeRegistry } from './ports';
 export type * from './ports';
 export { createRuntimeInstalls, type InstallDeps, type InstallFacts } from './install';
 export { createRuntimePolicy, type PolicyFacts, type PolicyTarget } from './policy';
+export { remoteMachine, type RemoteHost } from './install/remote';
 export { runtimeEnvironment } from './install/environment';
 export {
   createExternalRuntimes,
@@ -26,10 +27,14 @@ export {
   createRuntimeMediation,
   createRuntimeScratch,
   openRuntimeBridge,
+  openForwardedRuntimeBridge,
   runRuntimeHelper,
   riskClasses,
   runtimeKindOf,
   type RuntimeMediation,
+  type BridgeReason,
+  type ForwardChannel,
+  type ForwardReservation,
   type MediationDeps,
 } from './policy';
 export { createNativeRuntime } from './native/runtime';

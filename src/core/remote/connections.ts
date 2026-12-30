@@ -1,9 +1,10 @@
-import type { RemoteChannel, RemoteLink, RemoteRpc } from './ports';
+import type { RefusedWord, RemoteChannel, RemoteLink, RemoteRpc } from './ports';
 import { DeviceIdSchema } from '@koda/contracts/entities/remote';
 import type { Principal } from '@koda/contracts/principal';
 import { publishEvent, type Db, type EventPublisher } from '../db';
 import type { CancelTimer, Clock, IdGenerator } from '../kernel';
 import { CLOSE } from './close-codes';
+import { createRoom, type RoomRule } from './crowd';
 import type { Devices } from './devices';
 import type { Admission, OpenChannel, Wire } from './greeting';
 import type { ProvenPeer } from './pairing';
@@ -14,6 +15,8 @@ import { rpcPipe, type RpcPipe } from './rpc-socket';
 
 export const MAX_CONNECTIONS = 8;
 export const MAX_PER_PEER = 3;
+/** Channels that claimed nothing. A phone claims with its first message (R4790). */
+export const UNCLAIMED: RoomRule = { limit: 8, share: 3, keepMs: 0 };
 /** After the last state of a pairing its stream still has to arrive. */
 const FAREWELL_MS = 2_000;
 /** A timer cannot wait longer than 24 days, and a computer that slept may be late. */
@@ -38,9 +41,11 @@ interface Entry extends RemoteChannel {
   readonly pipe: RpcPipe;
   claimed: boolean;
   why: string | undefined;
+  /** Gives back the place among the ones that claimed nothing. */
+  leave: (() => void) | undefined;
 }
 export type Goodbye = 'revoked' | 'expired' | 'scopes' | 'stopped';
-const WORDS: Record<Goodbye, [code: number, reason?: string]> = {
+const WORDS: Record<Goodbye, [code: number, word?: RefusedWord]> = {
   revoked: [CLOSE.auth, 'revoked'],
   expired: [CLOSE.auth, 'expired'],
   scopes: [CLOSE.again],
@@ -52,6 +57,7 @@ export function createConnections(deps: ConnectionsDeps) {
   const open = new Map<string, Entry>();
   let cancelExpiry: CancelTimer | undefined;
   const farewells = new Set<CancelTimer>();
+  const unclaimed = createRoom(clock, UNCLAIMED);
   const all = () => [...open.values()];
   const devices = () => all().filter((entry) => entry.deviceId !== null);
 
@@ -93,6 +99,7 @@ export function createConnections(deps: ConnectionsDeps) {
   }
   function closed(entry: Entry, code: number | null): void {
     if (!open.delete(entry.id)) return;
+    entry.leave?.();
     entry.pipe.closed();
     if (entry.deviceId === null) {
       if (!entry.claimed && entry.why === undefined) deps.failed(entry.source, 'unknown');
@@ -137,13 +144,16 @@ export function createConnections(deps: ConnectionsDeps) {
         source: link.source,
         openedAt: clock.now(),
         deviceId,
-        close: (code, reason) => wire.close(code, reason),
+        close: (code, word) => wire.close(code, word),
         peer,
         wire,
         pipe: rpcPipe(wire.send, () => wire.close(CLOSE.tooLarge)),
         claimed: who.as === 'pairing' && who.claimed,
         why: undefined,
+        leave: undefined,
       };
+      if (deviceId === null && !entry.claimed)
+        entry.leave = unclaimed.enter(link.source, () => wire.close(CLOSE.tooMany));
       open.set(id, entry);
       if (entry.claimed) replaceClaimed(entry);
       deps.rpc.attach(entry.pipe.socket, { clientId: id, principal });
@@ -171,6 +181,7 @@ export function createConnections(deps: ConnectionsDeps) {
       const entry = open.get(clientId);
       if (!entry || entry.claimed) return;
       entry.claimed = true;
+      entry.leave?.();
       replaceClaimed(entry);
       entry.wire.known();
     },

@@ -14,6 +14,7 @@ export type Counted =
   | 'device.pushed_out'
   | 'device.timed_out'
   | 'device.over_limit'
+  | 'device.too_often'
   | 'device.slow'
   | 'request.failed';
 export type Fact =

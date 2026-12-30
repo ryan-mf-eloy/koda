@@ -1243,6 +1243,12 @@ may run on a host and how they are pinned there.
     `--network none` unless hosts are listed, as locally.
   - `npm`, `pypi`: as locally, with `--ignore-scripts` / wheels only unless `run_install_scripts`
     was consented first.
+  - An installation has a folder of its own below that one, `<mcp_id>-<ulid>/`, as locally. The
+    installer gets an environment with `HOME` in that folder and the proxy variables of the host,
+    nothing else of its user. The desktop keeps the lock. A Core uses its installation again while a
+    checksum that the host makes of the files stays the same, and else installs again from the lock.
+    The first installation after a start of the Core removes older folders of the same server
+    (R4847).
   - The sandbox switch on a host follows the host's mechanism (L24b §5.7 for agentless hosts, the
     host Core's L09 row for remote-core).
 - **HTTP servers** are reached from wherever the run executes: desktop runs connect from the
@@ -1253,7 +1259,12 @@ may run on a host and how they are pinned there.
   the `/bin/sh` supervisor; on Windows L24b §5.30's tier; channel pipes, no files; the process group
   is killed on channel EOF, SIGHUP or 15 s without a heartbeat, R73); env and secret-arg values
   are resolved on the desktop per spawn and sent only in the spawn's stdin script, never stored on
-  the host.
+  the host. A secret argument is part of the server's own argument list there, as it is locally;
+  users of the host can read that list, so a value belongs in `env`.
+  A server that ended with its link did not fail: it is `stopped`, counts no failure, and the next
+  call connects the host and starts it again (R4848).
+  Every run whose loop is on this desktop may use the server, also one that works elsewhere. The
+  folder of a run is an MCP root only for a server of the same machine (R4849).
 - **Remote-core run** (M10 phase 2): servers "marked to run on that host" (stdio servers whose
   `host_id` equals the run's host and that the agent may use) run in the host Core. The run bundle
   (L24b §5.15) carries each such server's consented launch config, its lock, its env **names** and

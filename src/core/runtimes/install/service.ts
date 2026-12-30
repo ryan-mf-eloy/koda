@@ -184,6 +184,20 @@ export function createRuntimeInstalls(d: InstallDeps) {
       })();
     });
   }
+  /** A host is there again. What it had is looked at once more, as at a start of the app. */
+  async function hostUp(hostId: string) {
+    if (d.discovery === 'disabled') return;
+    const known = d.db.conn
+      .prepare<[string, string], string>(
+        `select kind from runtime_installs where host_id=? union
+         select installation from provider_credentials where kind='cli' and host_id=?`,
+      )
+      .pluck();
+    for (const kind of s.kinds().filter((one) => known.all(hostId, hostId).includes(one))) {
+      if (closed.signal.aborted) return;
+      await a.detect(kind, hostId).catch(() => {});
+    }
+  }
   const release = (id: string) => d.redactor.release(`child:${id}`);
   return {
     service,
@@ -193,6 +207,7 @@ export function createRuntimeInstalls(d: InstallDeps) {
     tokenVia: (kind: ExternalStart['installation']) => s.definition(kind).bridgeTokenVia,
     release,
     start,
+    hostUp,
     facts: (id: string, host: string | null) => facts(s, select(d, id, canonicalHost(host))),
     hostFacts(id: string, hostId: string) {
       if (closed.signal.aborted || !isId('hst', hostId) || !canonicalHost(hostId))

@@ -16,8 +16,7 @@ static wchar_t *inside(const wchar_t *folder, const wchar_t *name) {
   return out;
 }
 
-/* Calls `each` with every entry of a folder until it fails. */
-static bool walk(const wchar_t *folder, bool (*each)(const wchar_t *name, void *given), void *given) {
+bool tree_list(const wchar_t *folder, bool (*each)(const WIN32_FIND_DATAW *entry, void *given), void *given) {
   WIN32_FIND_DATAW entry;
   wchar_t *all = inside(folder, L"*");
   if (all == NULL) return false;
@@ -26,7 +25,7 @@ static bool walk(const wchar_t *folder, bool (*each)(const wchar_t *name, void *
   if (found == INVALID_HANDLE_VALUE) return GetLastError() == ERROR_FILE_NOT_FOUND;
   bool good = true;
   do {
-    if (wcscmp(entry.cFileName, L".") != 0 && wcscmp(entry.cFileName, L"..") != 0) good = each(entry.cFileName, given);
+    if (wcscmp(entry.cFileName, L".") != 0 && wcscmp(entry.cFileName, L"..") != 0) good = each(&entry, given);
   } while (good && FindNextFileW(found, &entry));
   DWORD code = GetLastError();
   (void)FindClose(found);
@@ -42,10 +41,10 @@ struct pair {
 
 static bool copy_one(const wchar_t *from, const wchar_t *to, int64_t *count);
 
-static bool copy_entry(const wchar_t *name, void *given) {
+static bool copy_entry(const WIN32_FIND_DATAW *entry, void *given) {
   const struct pair *p = given;
-  wchar_t *from = inside(p->from, name);
-  wchar_t *to = inside(p->to, name);
+  wchar_t *from = inside(p->from, entry->cFileName);
+  wchar_t *to = inside(p->to, entry->cFileName);
   bool good = from != NULL && to != NULL && copy_one(from, to, p->count);
   DWORD code = GetLastError();
   free(from);
@@ -80,7 +79,7 @@ static bool copy_one(const wchar_t *from, const wchar_t *to, int64_t *count) {
     return copy_link(from, to, folder);
   if (!folder) return CopyFileExW(from, to, NULL, NULL, NULL, COPY_FILE_FAIL_IF_EXISTS) != 0;
   struct pair p = {from, to, count};
-  return CreateDirectoryW(to, NULL) && walk(from, copy_entry, &p);
+  return CreateDirectoryW(to, NULL) && tree_list(from, copy_entry, &p);
 }
 
 /* `to` may not lie in `from`, or the copy would never end. */
@@ -134,8 +133,8 @@ bool tree_copy(const wchar_t *from, const wchar_t *to, int64_t *count) {
   return false;
 }
 
-static bool remove_entry(const wchar_t *name, void *given) {
-  wchar_t *path = inside(given, name);
+static bool remove_entry(const WIN32_FIND_DATAW *entry, void *given) {
+  wchar_t *path = inside(given, entry->cFileName);
   bool good = path != NULL && tree_remove(path);
   DWORD code = GetLastError();
   free(path);
@@ -151,7 +150,7 @@ bool tree_remove(const wchar_t *path) {
   /* Of a link to a folder only the link goes. */
   if ((kind & FILE_ATTRIBUTE_REPARSE_POINT) == 0) {
     wchar_t *folder = _wcsdup(path);
-    bool good = folder != NULL && walk(folder, remove_entry, folder);
+    bool good = folder != NULL && tree_list(folder, remove_entry, folder);
     DWORD code = GetLastError();
     free(folder);
     SetLastError(code);

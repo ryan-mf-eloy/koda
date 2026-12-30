@@ -77,6 +77,7 @@ export async function accessFixture() {
     mediation: 'handler',
     sandboxed: true,
     bridge: true,
+    unbridged: null,
     reportsUsage: true,
     ackVersion: 1,
     oneShot: true,
