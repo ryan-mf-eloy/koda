@@ -125,7 +125,7 @@ export class MockComputer {
     this.changed(session);
   }
 
-  /** One action of the agent. The answer is the picture after it. */
+  /** One action of the agent. The answer is the picture after it. A denied one has none. */
   act(
     session: MockSession,
     action: Pick<ComputerAction, 'class' | 'action' | 'result'>,
@@ -133,6 +133,13 @@ export class MockComputer {
   ): ComputerAction['frame'] {
     const { files, kernel } = this.state;
     const { kind, id, actionCount } = session.view;
+    const n = actionCount + 1;
+    if (action.result === 'denied') {
+      session.view = { ...session.view, actionCount: n };
+      session.actions.push({ n, at: kernel.iso(), ...action, hadPicture: false, frame: null });
+      this.changed(session);
+      return null;
+    }
     const picture = kind === 'browser' ? SAMPLE_PAGE : SAMPLE_SCREEN;
     const { blobId } = picture;
     if (!files.blobs.has(blobId))
@@ -140,8 +147,8 @@ export class MockComputer {
         { name: 'sample.jpg', bytes: decodeBase64(picture.jpeg), blobId, mime: 'image/jpeg' },
         id,
       );
-    session.view = { ...session.view, actionCount: actionCount + 1, ...(url ? { url } : {}) };
-    session.actions.push({ n: actionCount + 1, at: kernel.iso(), ...action, frame: blobId });
+    session.view = { ...session.view, actionCount: n, ...(url ? { url } : {}) };
+    session.actions.push({ n, at: kernel.iso(), ...action, hadPicture: true, frame: blobId });
     this.changed(session);
     return blobId;
   }

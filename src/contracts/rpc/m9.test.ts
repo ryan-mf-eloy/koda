@@ -120,8 +120,14 @@ describe('the M9 contract (contract 0.10)', () => {
       live: [session],
     };
     expect(ComputerStatusSchema.parse(status)).toEqual(status);
-    const frame = { n: 1, at, class: 'pointer', action: 'click', result: 'ok', frame: null };
-    expect(ComputerFrameSchema.parse(frame)).toEqual(frame);
+    const action = { n: 1, at, class: 'pointer', action: 'click', result: 'ok', frame: null };
+    // No longer kept, or never there: a client can tell one from the other.
+    for (const hadPicture of [true, false])
+      expect(ComputerFrameSchema.parse({ ...action, hadPicture })).toEqual({
+        ...action,
+        hadPicture,
+      });
+    expect(ComputerFrameSchema.safeParse(action).success).toBe(false);
     expectTypeOf<
       Defined<ComputerSessionView> extends views.ComputerSessionView ? true : false
     >().toEqualTypeOf<true>();

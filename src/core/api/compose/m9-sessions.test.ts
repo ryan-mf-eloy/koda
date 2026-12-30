@@ -327,9 +327,9 @@ describe('pictures', () => {
     const frames = async () =>
       (await t.client.computer.sessions.frames({ computerSessionId: id })).items;
     const items = await frames();
-    expect(items.map(({ n, result }) => [n, result])).toEqual([
-      [1, 'ok'],
-      [2, 'ok'],
+    expect(items.map(({ n, result, hadPicture }) => [n, result, hadPicture])).toEqual([
+      [1, 'ok', true],
+      [2, 'ok', true],
     ]);
     for (const { frame } of items) {
       expect(frame).toMatch(/^blb_/);
@@ -341,7 +341,23 @@ describe('pictures', () => {
     await vi.waitFor(async () => {
       expect((await frames()).map(({ frame }) => frame)).toEqual([null, null]);
     }, POLL);
+    // It had one, which is something else than an action without a picture.
+    expect((await frames()).map(({ hadPicture }) => hadPicture)).toEqual([true, true]);
     expect(events(t, actor.runId, 'computer.action')).toEqual(before);
+  });
+
+  it('L23 §3.1: the actions of a session have the one that the person denied, without a picture', async () => {
+    const t = await sessionCore();
+    const [actor] = await t.runs(1);
+    if (!actor) throw new Error('no run');
+    const { id } = await started(t, actor);
+    await click(t, id);
+    t.computer.sessions.denied(id, { class: 'keyboard', name: 'type', params: { characters: 12 } });
+    const { items } = await t.client.computer.sessions.frames({ computerSessionId: id });
+    expect(items).toMatchObject([
+      { n: 1, result: 'ok', hadPicture: true, frame: expect.stringMatching(/^blb_/) as string },
+      { n: 2, action: 'type', result: 'denied', hadPicture: false, frame: null },
+    ]);
   });
 
   it('the live view gives the last picture, and ends with the session', async () => {
