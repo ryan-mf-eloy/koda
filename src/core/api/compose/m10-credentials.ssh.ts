@@ -133,7 +133,7 @@ describe.runIf(hasHostBundle)('credentials on a real host', { timeout: 180_000 }
     const { tool } = await approve({
       ...{ name: 'there', transport: 'stdio', launch: { kind: 'binary', command: NODE } },
       ...{ args: ['server.mjs'], cwd: HOME, hostId: id },
-      env: [{ key: 'SERVER_KEY', secretFormId: await form(key) }],
+      env: [{ secretFormId: await form(key), key: 'SERVER_KEY' }],
     });
 
     const { providerId, modelId } = t.model;
@@ -273,7 +273,7 @@ describe.runIf(hasHostBundle)('credentials on a real host', { timeout: 180_000 }
       ...['integration', 'mcp-env', 'provider'],
     ]);
     expect(bundle.tools.mcpServers).toMatchObject([
-      { name: 'there', env: [{ key: 'SERVER_KEY', ref: expect.stringMatching(/^secret:\/\//) }] },
+      { name: 'there', env: [{ ref: expect.stringMatching(/^secret:\/\//), key: 'SERVER_KEY' }] },
     ]);
     // Each of them went there, and nothing else did.
     const sent = h.t.db
