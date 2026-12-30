@@ -42,6 +42,8 @@ export function buildEngineRuns(
     attachments: Attachments;
     citations: NonNullable<EngineRunsDeps['citations']>;
     onFinished(runId: string): void;
+    /** M10 (L24b §5.14, §5.15): the runs that live on a host, or on this one. */
+    link?: Pick<EngineRunsDeps, 'hosts' | 'mirrorFiles' | 'onQueued' | 'onLogged'>;
     onCancelled(runId: string, tx: WriteTx): void;
     engine: ConversationsModule;
     settings: SettingsService;
@@ -117,6 +119,7 @@ export function buildEngineRuns(
     killSwitch: deps.killSwitch,
     citations: deps.citations,
     onFinished: deps.onFinished,
+    ...deps.link,
     onCancelled: deps.onCancelled,
     taint: deps.taint,
     messageFits: deps.messageFits,

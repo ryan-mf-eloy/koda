@@ -30,7 +30,7 @@ import {
 } from '../agents';
 import type { ModelPolicyModule } from '../model-policy';
 import type { ProviderNet } from '../provider-net';
-import type { Providers } from '../providers';
+import { providerNetOf, type Providers } from '../providers';
 import { triggerSession, type ConversationsModule, type EngineRuns } from '../engine';
 import type { InboxService } from '../inbox';
 import type { SearchService } from '../search';
@@ -107,6 +107,7 @@ import { buildHostRuns, type HostRunsService } from './compose/m10-host-runs';
 import { hostSandboxes } from './compose/m10-host-sandbox';
 import { hostTerminals } from './compose/m10-terminals';
 import { buildHostLinks, type HostLinks } from './compose/m10-hosts';
+import { servedByHost } from './compose/m10-host-served';
 import { callApprovals, callCard, lateDeviceCalls } from './compose/m10-device-calls';
 import { buildRemote, type RemoteAccess } from './compose/m10-remote';
 import { watchPermissions } from './compose/m9-permission-news';
@@ -375,12 +376,15 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   providersLate.set(providers);
   // 6. model-policy over providers' directory; agents and the engine consume its checks.
-  const modelPolicy = buildModelPolicy(k, {
+  const localPolicy = buildModelPolicy(k, {
     installs: () => cliLate.get().installs,
     directory: providers.directory,
     agentRefs,
     crossingConsent: () => consentHolds(signing, 'model_defaults', '1', 'fallback_allow_crossing'),
   });
+  // M10 (C1): a host works for its desktop alone, with what a run brings along (L24b §5.15).
+  const served = servedByHost(k);
+  const modelPolicy = served?.policy(localPolicy) ?? localPolicy;
   policyLate.set(modelPolicy);
   // --- end M2 ---
   // --- M3 (breakdown §2.5). Steps 4–6 (P, T, U, G, A) in `compose/m3.ts`, 7 (X) above, 8 (S)
@@ -409,6 +413,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     hosts: () => hostRunsLate.get().ground,
     hostSandboxes: hostSandboxes(() => hostLinksLate.get().rows),
     dynamic: lateTools(() => connectionsLate.get().dynamic),
+    ...(served ? { offered: served.offered } : {}),
     onResolved: (tx, id) => librariesLate.get().resolveApproval(tx, id),
     clickedByPerson: (clickAt) => computerLate.get().clickedByPerson(clickAt),
     remoteCalls: deviceCalls.answers,
@@ -565,7 +570,11 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     modelCheck: modelPolicy.modelCheck,
     killSwitch: m3.safety.killSwitch,
     citations: libraries.knowledge.citations,
-    onFinished: libraries.finishRun,
+    onFinished(runId) {
+      libraries.finishRun(runId);
+      served?.onFinished(runId);
+    },
+    ...(served ? { link: served } : {}),
     onCancelled(runId, tx) {
       m3.safety.approvals.cancel({ runId }, 'run_stopped', tx);
       m3.toolInputs.inputs.cancelForRun(runId, tx);
@@ -581,6 +590,11 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     channels: channelDeps(k, { policy: modelPolicy.policy, redactor }),
   });
   engineRunsLate.set(engineRuns.runs);
+  const runsOfDesktop = served?.serve({
+    ...{ engine: engineRuns.runs, storage, secrets, skills: libraries.skills },
+    net: providerNetOf(providerNet),
+    files: content.uploads.mirrored,
+  });
   // M7 (C1): channels and workers (L19) over the engine's module.
   const channels = buildChannels(k, { runs: engineRuns.runs, tools: m3.tools });
   recoverAgents(k, agents);
@@ -879,7 +893,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       bridges.start();
       taskSync.start();
       m3.safety.approvals.start();
-      catalogue.start();
+      if (!served) catalogue.start();
       usageUpkeep.start();
       reports.start();
     }
@@ -888,7 +902,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     tabsOfHosts.start();
     remote.start();
     storage.start({ safeMode: k.config.safeMode });
-    providers.start({ safeMode: k.config.safeMode });
+    // A host asks no provider for its models: they come with each run.
+    providers.start({ safeMode: k.config.safeMode || served !== undefined });
     notifications.start();
     return core;
   }
@@ -1006,6 +1021,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     recovery: recovery.facade,
     system: { version: () => api.system.version(), metrics: () => api.system.metrics() },
     running: () => runActivity().runningRuns,
+    ...(runsOfDesktop ? { services: runsOfDesktop.services } : {}),
   });
   const { core, abandon } = buildCoreObject(k, {
     ...api,
@@ -1028,6 +1044,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     // L01 §5.5 drain (V): runs in flight are interrupted (row 32) and checkpointed in the budget.
     async drainWork(budgetMs) {
       hostSide?.stop();
+      runsOfDesktop?.stop();
       hosts?.stop();
       await remote.stop();
       hostRuns.stop();
@@ -1054,6 +1071,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     // killed process writes nothing more (crash tests).
     closeModules: (mode) => {
       hostSide?.stop();
+      runsOfDesktop?.stop();
       hosts?.stop();
       hostRuns.stop();
       tabsOfHosts.stop();
