@@ -101,6 +101,7 @@ export function createStart(deps: HostRunsDeps) {
     const text = canonicalJson(bundle);
     const bundleSha256 = createHash('sha256').update(text).digest('hex');
     return turns.run(bundle.run.id, async () => {
+      if (tombstoned(db, bundle.run.id)) throw new KodaError('host.run_tombstoned');
       const there = linkRun(db, bundle.run.id);
       if (there?.bundle_sha256)
         // The desktop compares the digest: a run of another bundle is not the one it asks for.
@@ -109,7 +110,6 @@ export function createStart(deps: HostRunsDeps) {
           accepted: true as const,
           bundleSha256: there.bundle_sha256,
         };
-      if (tombstoned(db, bundle.run.id)) throw new KodaError('host.run_tombstoned');
       const hostSessionId = await begin(bundle, bundleSha256, text);
       return { hostSessionId, accepted: true as const, bundleSha256 };
     });

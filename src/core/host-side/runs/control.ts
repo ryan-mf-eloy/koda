@@ -29,15 +29,15 @@ export function createControl(deps: HostRunsDeps, replies: Replies) {
         throw new KodaError('blob.not_found', { params: { id: blobId } });
   }
 
+  /** The name of a stopped run is used up, so a start that is sent again does nothing. */
   function stop(runId: string): boolean {
     const there = linkRun(db, runId) !== undefined;
+    db.write((tx) =>
+      tx.conn
+        .prepare('insert or ignore into link_tombstones (run_id, at) values (?, ?)')
+        .run(runId, deps.clock.now()),
+    );
     if (there) engine.service.stop({ runId }, PERSON);
-    else
-      db.write((tx) =>
-        tx.conn
-          .prepare('insert or ignore into link_tombstones (run_id, at) values (?, ?)')
-          .run(runId, deps.clock.now()),
-      );
     return there;
   }
 

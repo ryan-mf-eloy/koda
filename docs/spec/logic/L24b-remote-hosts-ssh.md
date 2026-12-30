@@ -801,9 +801,9 @@ Rules (edge3#2, R50 a):
 2. A stop before acceptance cannot assume "nothing started on the host": the host may have accepted
    the bundle just before the link dropped. So it is a **tombstone**: the local run is `cancelled`
    at once and, if `start_sent_at` is set, `runs.control(stop)` is owed and is the first run
-   command sent after reconnect (§5.28). The host stops the run if it has it, or records a
-   `link_tombstones` row so a late or repeated `runs.start` for that id is refused
-   (`host.run_tombstoned`).
+   command sent after reconnect (§5.28). The host stops the run if it has it, and in both
+   cases records a `link_tombstones` row, so a late or repeated `runs.start` for that id is refused
+   (`host.run_tombstoned`, R4906).
 3. Credentials are sent only to a row in `accepted` with `pending_control` NULL, never to a
    `tombstoned` or `ended` row (so never to a run of a detached mirror), and never before the
    host's acceptance (§5.10).
@@ -2140,7 +2140,7 @@ Approvals of host runs are answered through L09 as usual and forwarded (§4.7, �
   If the host may have seen it (`start_sent_at` set) the row is kept as `tombstoned` and a
   `runs.control(stop)` is owed and sent first after reconnect; a row still in `outbox` (the host
   never saw it) goes straight to `ended`. The host Core records a
-  `link_tombstones` row for an unknown run id it is told to stop, and refuses a later `runs.start`
+  `link_tombstones` row for each run id it is told to stop, and refuses a later `runs.start`
   for it with `host.run_tombstoned`, which the desktop treats as success. Credentials are never sent
   for a tombstoned run.
 - **Removal from the outbox** (a row that goes to `ended` or `tombstoned` by a stop) clears `input_json`; the message was
