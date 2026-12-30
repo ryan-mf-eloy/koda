@@ -66,7 +66,7 @@ export const secretTool = (env: Env): AnyToolSpec =>
           // First the memory, so that nothing can read the page between the two.
           env.memories.of(page).fill({ field, value, frame: target.frame, scopeId });
           if (run.ctx.signal.aborted) throw new KodaError('rpc.cancelled');
-          await writeText(target.handle, value, originFor(target));
+          await writeText(target.handle, value, { origin: originFor(target), field });
           return `Filled the ${field}.`;
         },
       });

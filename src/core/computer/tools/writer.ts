@@ -26,15 +26,16 @@ const refusal = (why: Exclude<Written, { done: true }>['why']): KodaError => {
 };
 
 /**
- * Puts text into a field without the keyboard (R5181). `origin` is the one that was checked for a
- * value of the vault. Returns how many characters the field took.
+ * Puts text into a field without the keyboard (R5181). `secret` is for a value of the vault: the
+ * origin that was checked, and the part of the entry. Returns how many characters the field took.
  */
 export async function writeText(
   handle: ElementHandle<unknown>,
   text: string,
-  origin: string | null = null,
+  secret: { origin: string; field: string } | null = null,
 ): Promise<number> {
-  const written = await askElement(handle, 'write', Result, { text, origin });
+  const { origin = null, field = null } = secret ?? {};
+  const written = await askElement(handle, 'write', Result, { text, origin, field });
   if (!written.done) throw refusal(written.why);
   return written.characters;
 }

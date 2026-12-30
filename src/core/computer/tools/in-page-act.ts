@@ -8,13 +8,14 @@ export type Written =
 
 /**
  * Sets the value of a field on the field itself (R5181). It uses no keyboard, so it does not matter
- * who has the focus: the value reaches this element of this document, or nothing.
+ * who has the focus: the value reaches this element of this document, or nothing. `field` is the
+ * part of a vault entry, which the document remembers with the element.
  */
 export function write(
   dom: PageDom,
-  _state: PageState,
+  state: PageState,
   start: Dom,
-  { text, origin }: { text: string; origin: string | null },
+  { text, origin, field }: { text: string; origin: string | null; field: string | null },
 ): Written {
   const page = globalThis as unknown as {
     location: { origin: string };
@@ -46,6 +47,11 @@ export function write(
   const old = dom.get<string>(el, 'value') ?? '';
   const most = strict || type === 'number' ? -1 : (dom.get<number>(el, 'maxLength') ?? -1);
   const value = most < 0 ? text : text.slice(0, most);
+  if (field !== null) {
+    // Before the value, so that nothing reads the one without the other.
+    state.filled.set(el, field);
+    state.known = [...state.known, text];
+  }
   dom.set(el, 'value', value);
   const now = dom.get<string>(el, 'value') ?? '';
   if (strict ? now !== value.trim() : now === '' && value.trim() !== '') {

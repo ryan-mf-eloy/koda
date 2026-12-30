@@ -187,11 +187,14 @@ const download = (env: Env) =>
         },
         async act(_target, again, run) {
           const { download: from, bytes } = await receive(env, run, id, await again());
-          if (env.memories.of(page).holds(bytes)) throw new KodaError('browser.filled_page_copy');
+          const memory = env.memories.of(page);
+          const [suggestedName, sourceUrl] = [from.suggestedFilename(), from.url()];
+          const says = [suggestedName, sourceUrl].some((text) => memory.scrub(text) !== text);
+          if (says || memory.holds(bytes)) throw new KodaError('browser.filled_page_copy');
           const saved = await env.downloads.save({
             actor: env.actorOf(run.ctx.runId),
-            suggestedName: from.suggestedFilename(),
-            sourceUrl: from.url(),
+            suggestedName,
+            sourceUrl,
             content: Readable.from([bytes]),
             maxBytes: env.maxFileBytes,
           });

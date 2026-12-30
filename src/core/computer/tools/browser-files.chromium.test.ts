@@ -176,9 +176,10 @@ describe.skipIf(executable === null)('files and secrets of a page', { timeout: 4
     ].join('\n');
     expect(seen).not.toContain('canary');
     expect(seen).toContain('[filled:password]');
-    // The copy that the script made is in a form field, so the picture covers it too.
-    expect(w.memories.maskOf('run', w.page())).toHaveLength(1);
-    expect(await w.memories.maskOf('run', w.page())[0]?.count()).toBe(2);
+    // The picture covers the copy that the script made in another field and in the text too.
+    const mask = await w.memories.maskOf('run', w.page());
+    expect(mask).toHaveLength(1);
+    expect(await mask[0]?.count()).toBe(3);
   });
 
   it('L23 AC 8: nothing copies out of a filled page until it shows another site', async () => {

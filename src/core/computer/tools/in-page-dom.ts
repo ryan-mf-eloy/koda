@@ -33,8 +33,16 @@ export interface PageDom {
   field(el: Dom): Dom;
   /** The element that takes the text for a reference, and its editor when it is a part of one. */
   entry(el: Dom): { field: Dom; editor: Dom | null };
+  /** A field that shows what somebody typed. */
+  isText(el: Dom): boolean;
   /** Whether nobody but the person should read the value. */
   isSecret(el: Dom): boolean;
+  /** The elements of the document and of every open component in it. */
+  everywhere(selector: string): Dom[];
+  /** Whether a text shows one of the values, also in groups. */
+  finder(values: string[]): (text: string) => boolean;
+  /** The elements whose text shows a value, each with its own text. `whole`: it has all of it. */
+  showing(values: string[]): { el: Dom; text: string; whole: boolean }[];
 }
 
 /** What the isolated world of one document remembers. It ends with the document. */
@@ -44,6 +52,10 @@ export interface PageState {
   /** What this document refuses for now (`in-page-guard.ts`). */
   guard: { until: number; only: Dom[]; caught: boolean } | null;
   guards: boolean;
+  /** The fields that got a value of the vault, each with the name of its part. */
+  filled: Map<Dom, string>;
+  /** The values themselves, to cover what shows them. */
+  known: string[];
 }
 
 export function pageState(): PageState {
@@ -54,6 +66,8 @@ export function pageState(): PageState {
     token: Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'),
     guard: null,
     guards: false,
+    filled: new Map(),
+    known: [],
   };
 }
 
@@ -105,6 +119,32 @@ export function pageDom(): PageDom {
   const field = (el: Dom) => (tag(el) === 'label' ? get<Dom | null>(el, 'control') : null) ?? el;
   const edits = (el: Dom | null | undefined) =>
     el ? get<boolean>(el, 'isContentEditable') === true : false;
+  const all = (root: Dom, selector: string) =>
+    Array.from(call<ArrayLike<Dom>>(root, 'querySelectorAll', selector));
+  const roots = (from: Dom): Dom[] => [
+    from,
+    ...all(from, '*').flatMap((el) => {
+      const root = get<Dom | null>(el, 'shadowRoot');
+      return root ? roots(root) : [];
+    }),
+  ];
+  // The same as `value-text.ts` does in the Core: only letters and digits count.
+  const small = (text: string) => text.toLowerCase();
+  const words = (text: string) => small(text).replace(/[^\p{L}\p{N}]+/gu, '');
+  const isLong = (value: string) => Array.from(words(value)).length >= 6;
+  const finder = (values: string[]) => {
+    const long = values.filter(isLong).map(words);
+    const short = values.filter((value) => value !== '' && !isLong(value)).map(small);
+    return (text: string) =>
+      long.some((value) => words(text).includes(value)) ||
+      short.some((value) =>
+        value.length < 4
+          ? small(text)
+              .split(/[^\p{L}\p{N}]+/u)
+              .includes(value)
+          : small(text).includes(value),
+      );
+  };
   return {
     doc,
     get,
@@ -115,7 +155,7 @@ export function pageDom(): PageDom {
     attr,
     matches: (el, selector) => call<boolean>(el, 'matches', selector),
     closest,
-    all: (root, selector) => Array.from(call<ArrayLike<Dom>>(root, 'querySelectorAll', selector)),
+    all,
     here: (el) => get<boolean>(el, 'isConnected') === true && get(el, 'ownerDocument') === doc,
     active,
     near,
@@ -130,10 +170,47 @@ export function pageDom(): PageDom {
         editor = around;
       }
     },
+    isText: (el) =>
+      tag(el) === 'textarea' ||
+      (tag(el) === 'input' &&
+        !/^(?:button|submit|reset|image|checkbox|radio|file|range|color|hidden)$/.test(type(el))),
     isSecret: (el) =>
       type(el) === 'password' ||
       /(?:^|\s)(?:current-password|new-password|one-time-code|cc-number|cc-csc)(?:\s|$)/i.test(
         attr(el, 'autocomplete') ?? '',
       ),
+    everywhere: (selector) => roots(doc).flatMap((root) => all(root, selector)),
+    finder,
+    showing(values) {
+      if (values.length === 0) return [];
+      const shows = finder(values);
+      return roots(doc).flatMap((root) => {
+        const parts: { el: Dom; text: string; from: number; whole: boolean }[] = [];
+        let read = '';
+        const walker = call<Dom>(doc, 'createTreeWalker', root, 4);
+        for (;;) {
+          const node = call<Dom | null>(walker, 'nextNode');
+          if (!node) break;
+          const el = get<Dom | null>(node, 'parentElement') ?? get<Dom | null>(root, 'host');
+          if (!el || /^(?:script|style|noscript|template|title|textarea)$/.test(tag(el))) continue;
+          const text = get<string>(node, 'data') ?? '';
+          parts.push({ el, text, from: read.length, whole: shows(text) });
+          read += words(text);
+        }
+        // A value can stand in groups, each in an element of its own.
+        const spans = values.filter(isLong).flatMap((value) => {
+          const chars = words(value);
+          const found: [number, number][] = [];
+          for (let at = read.indexOf(chars); at >= 0; at = read.indexOf(chars, at + 1))
+            found.push([at, at + chars.length]);
+          return found;
+        });
+        return parts.filter(({ from, text, whole }) => {
+          const to = from + words(text).length;
+          if (to === from) return whole;
+          return whole || spans.some(([start, end]) => from < end && to > start);
+        });
+      });
+    },
   };
 }

@@ -47,8 +47,9 @@ const Reading: z.ZodType<ElementReading> = z.object({
   body: z.boolean(),
 });
 const Token = z.object({ token: z.string() });
-/** As much of one text of an element as the facts take. */
+/** As much of one text of an element as the facts take, and as the page gives before the value goes. */
 const TEXT_CHARS = 300;
+const RAW_CHARS = 10_000;
 
 async function read(
   handle: ElementHandle<unknown>,
@@ -56,13 +57,15 @@ async function read(
   role: string,
   intent: Intent,
 ): Promise<Target> {
+  if (memory.knows()) await memory.refresh();
   // The library asks the page for the document of the element. The document itself confirms it.
   const frame = await handle.ownerFrame();
   if (!frame) throw stale();
-  const reading = await askElement(handle, 'read', Reading, { chars: TEXT_CHARS });
+  const reading = await askElement(handle, 'read', Reading, { chars: RAW_CHARS });
   const { token } = await askFrame(frame, 'token', Token, { timeout: FIND_MS });
   if (reading.token !== token) throw stale();
-  const [name = '', ...texts] = reading.texts.map((text) => memory.scrub(text));
+  const clip = (text: string) => memory.clip(text, TEXT_CHARS, text.length < RAW_CHARS);
+  const [name = '', ...texts] = reading.texts.map(clip);
   const sends = intent === 'enter' ? reading.tag !== 'textarea' : reading.submits;
   const { form } = reading;
   return {
@@ -74,8 +77,7 @@ async function read(
       name,
       texts,
       type: reading.type,
-      form:
-        intent !== 'none' && sends && form ? { ...form, button: memory.scrub(form.button) } : null,
+      form: intent !== 'none' && sends && form ? { ...form, button: clip(form.button) } : null,
       frameUrl: addressOf(frame),
     },
   };

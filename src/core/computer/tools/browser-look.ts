@@ -51,14 +51,15 @@ const back = (env: Env) =>
     input: z.strictObject({}),
     listed: LOOKS,
     async plan(_input, { runId }) {
-      const { id } = activePage(env, runId);
+      const { id, page } = activePage(env, runId);
       const url = await previous(env, runId, id);
       if (url === null)
         throw new KodaError('browser.page_failed', {
           params: { reason: 'unknown' },
           detail: 'There is no page before this one in the tab.',
         });
-      return navigation('back', url, async (run) => {
+      // A form can have put a filled value into the address, and the card and the log show it.
+      return navigation('back', env.memories.of(page).scrub(url), async (run) => {
         // The page can write its own history while the person reads the question.
         if ((await previous(env, runId, id)) !== url) throw new KodaError('browser.stale_ref');
         await inPage(env, run, id, async (page) => {

@@ -116,11 +116,6 @@ export const tokenOf = (_dom: PageDom, state: PageState) => ({ token: state.toke
 /** The element that gets a key now. */
 export const focusedElement = (dom: PageDom) => ({ nodes: [dom.active()] });
 
-/** What the value of a field may show. */
-export const readField = (dom: PageDom, _state: PageState, el: Dom) => ({
-  secret: dom.isSecret(el),
-});
-
 export const viewport = () => {
   const { innerWidth: width, innerHeight: height } = globalThis as unknown as {
     innerWidth: number;

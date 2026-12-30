@@ -9,13 +9,13 @@ import {
   optionTexts,
   readableHtml,
   readElement,
-  readField,
   tokenOf,
   viewport,
 } from './in-page';
 import { focus, follow, write } from './in-page-act';
 import { pageDom, pageState, type Dom, type PageDom, type PageState } from './in-page-dom';
 import { guard, unguard } from './in-page-guard';
+import { covered, readField, readValues } from './in-page-secret';
 
 /**
  * How the Core asks a document something (L23 §5.1). `evaluate` of the library runs beside the code of
@@ -35,6 +35,8 @@ const ASKS = {
   token: tokenOf,
   focused: focusedElement,
   field: readField,
+  values: readValues,
+  covered,
   viewport,
   options: optionTexts,
   html: readableHtml,
@@ -146,6 +148,9 @@ async function askAt<T>(at: Locator, schema: z.ZodType<T>, timeout: number): Pro
     throw lost(error);
   }
 }
+
+/** What a picture of this frame has to cover. The selector says nothing about the values. */
+export const coveredIn = (frame: Frame): Locator => frame.locator(question('covered', {}));
 
 /** The element that has the focus in the document of a frame. */
 export async function focusedIn(
