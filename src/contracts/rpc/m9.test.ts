@@ -8,6 +8,7 @@ import {
   ComputerFrameSchema,
   ComputerSessionViewSchema,
   ComputerStatusSchema,
+  TakeoverFrameSchema,
   type BrowserProfileView,
   type ComputerSessionView,
 } from '../entities/computer';
@@ -147,6 +148,18 @@ describe('the M9 contract (contract 0.10)', () => {
     expect(send({ kind: 'text', text: 'x'.repeat(2_001) })).toBe(false);
     expect(send({ kind: 'mouse', type: 'down', x: -1, y: 0, button: 'left' })).toBe(false);
     expect(send({ kind: 'script', code: 'alert(1)' })).toBe(false);
+    expect(send({ kind: 'dialog', id: '1', accept: true, text: '' })).toBe(true);
+    expect(send({ kind: 'dialog', id: '1' })).toBe(false);
+    expect(send({ kind: 'dialog', id: '1', accept: true, text: 'x'.repeat(2_001) })).toBe(false);
+  });
+
+  it('R5225: a picture of a take-over can carry what the page asks', () => {
+    const picture = { jpeg: null, at: '2026-08-01T10:00:00.000Z', widthPx: 1_280, heightPx: 800 };
+    const ok = (more: object) => TakeoverFrameSchema.safeParse({ ...picture, ...more }).success;
+    expect(ok({})).toBe(true);
+    expect(ok({ dialog: { id: '1', kind: 'prompt', text: 'Name?', defaultText: '' } })).toBe(true);
+    expect(ok({ dialog: { id: '1', kind: 'select', text: 'Name?' } })).toBe(false);
+    expect(ok({ fileRefused: true })).toBe(true);
   });
 
   it('names a profile by its id and never by a path', () => {

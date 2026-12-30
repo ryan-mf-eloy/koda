@@ -125,12 +125,29 @@ export const ComputerLiveFrameSchema = z.strictObject({
   heightPx: Size,
 });
 
+/** What a page asks in a window of the browser. The texts are those of the page. */
+export const PageDialogSchema = z.strictObject({
+  id: z.string().min(1).max(64),
+  kind: z.enum(['alert', 'confirm', 'prompt', 'beforeunload']),
+  text: z.string().max(2_000),
+  /** What the field of a `prompt` holds at first. */
+  defaultText: z.string().max(2_000).optional(),
+});
+export type PageDialog = z.infer<typeof PageDialogSchema>;
+
 /** `jpeg` is null for every viewer after the first (R4452). Never stored or logged. */
 export const TakeoverFrameSchema = z.strictObject({
   jpeg: Jpeg.nullable(),
   at: IsoTime,
   widthPx: Size,
   heightPx: Size,
+  /**
+   * Of a browser without a window, for the first viewer: the question that is open now (R5225). The
+   * page shows no new picture until it has its answer, so `jpeg` can be null beside it.
+   */
+  dialog: PageDialogSchema.optional(),
+  /** The page asked for a file during this take-over and got none: only the agent gives files. */
+  fileRefused: z.literal(true).optional(),
 });
 
 const Modifiers = z.array(z.enum(['alt', 'control', 'meta', 'shift'])).max(4);
@@ -164,5 +181,13 @@ export const TakeoverInputSchema = z.discriminatedUnion('kind', [
   }),
   /** Text from the clipboard or from an input method. */
   z.strictObject({ kind: z.literal('text'), text: z.string().min(1).max(2_000) }),
+  /** The answer to the `dialog` with this id. Any other id does nothing. */
+  z.strictObject({
+    kind: z.literal('dialog'),
+    id: z.string().min(1).max(64),
+    accept: z.boolean(),
+    /** For a `prompt` that is accepted. */
+    text: z.string().max(2_000).optional(),
+  }),
 ]);
 export type TakeoverInput = z.infer<typeof TakeoverInputSchema>;
