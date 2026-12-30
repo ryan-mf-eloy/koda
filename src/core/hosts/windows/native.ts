@@ -10,7 +10,7 @@ import { isWindowsPath, placeOf } from './places';
 
 /** Copies, moves, links, changes and ports of a Windows host (L24b §5.30). */
 
-const PORTS_MS = 15_000;
+const PORTS_MS = 30_000;
 const PortsSchema = z.object({
   sockets: z.array(
     z.object({

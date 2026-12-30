@@ -180,7 +180,7 @@ foreach($file in Get-ChildItem -LiteralPath (Join-Path $env:USERPROFILE '.koda')
       const born = await createdOf(pid);
       expect(born).toBeGreaterThan(0);
       pipes.close();
-      await expect.poll(() => createdOf(pid), { timeout: 15_000, interval: 500 }).not.toBe(born);
+      await expect.poll(() => createdOf(pid), { timeout: 60_000, interval: 500 }).not.toBe(born);
     },
   );
 

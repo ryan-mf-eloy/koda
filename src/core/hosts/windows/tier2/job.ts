@@ -1,4 +1,4 @@
-import { windowsLine } from '../../script';
+import { POWERSHELL_START, windowsLine } from '../../script';
 import { COMMON, psq } from '../shell';
 import { PREPARE, REQUEST } from './common';
 
@@ -70,7 +70,7 @@ Put-File "$at.status" "$words\`n"
 `;
 
 /** What the action of the task runs. `NAME` is the only thing that differs from task to task. */
-const TASK = `$ErrorActionPreference='Stop'
+const TASK = `${POWERSHELL_START}$ErrorActionPreference='Stop'
 $kodaIn=New-Object IO.Pipes.NamedPipeClientStream '.','NAME','InOut'
 $kodaIn.Connect(20000)
 $owner=$kodaIn.GetAccessControl().GetOwner([Security.Principal.SecurityIdentifier]).Value

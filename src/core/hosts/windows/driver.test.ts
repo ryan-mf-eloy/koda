@@ -240,6 +240,14 @@ describe.each([
         { class: 'short' },
       );
       expect(await text(spoken.stdout)).toBe(ODD.join('\n') + '\n');
+      // Our own choice of module folders is not one for the program.
+      const all = await host.driver.run(
+        { argv: [windowsName('/usr/bin/env')], cwd: windowsName(at), env: { SEEN: 'yes' } },
+        { class: 'short' },
+      );
+      const seen = await text(all.stdout);
+      expect(seen).toContain('SEEN=yes');
+      expect(seen).not.toMatch(/PSModulePath/i);
     },
   );
 

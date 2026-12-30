@@ -16,7 +16,7 @@ it(
   async () => {
     const { host, port, user: username, key, hostKey } = windowsHost();
     const fingerprint = fingerprintOf(hostKey);
-    const t = await desktop();
+    const t = await desktop(undefined, process.platform);
     const hosts = hostsOf(t, {
       privateKey: readFileSync(key, 'utf8'),
       publicKey: '',

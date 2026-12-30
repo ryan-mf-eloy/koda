@@ -2345,6 +2345,12 @@ the consumers named below — never hidden, never silently weaker. The `Workspac
 (L28) runs against both tiers; a member whose guarantee a tier does not meet is tested against the
 stated capability instead.
 
+**Modules.** The first command of a module makes PowerShell look through every module folder of the
+computer, which can take longer than a script may. The bootstrap therefore sets `PSModulePath` to
+`$PSHOME\Modules` alone, which also keeps modules of the user's profile out, and each script imports
+what it uses at its start (R4778). A command of an agent does not get that variable. The first
+answers of a Windows host (detection, `hosts.test`, probe, measurements, ports) may take 30 s.
+
 **Language mode.** The bootstrap reads its line with .NET types that Constrained Language mode
 (AppLocker/WDAC) refuses, and it comes before either tier. So a host in that mode, or one with a
 blocked `powershell.exe`, fails detection with `host.windows_policy` and the policy name (R4771); the
