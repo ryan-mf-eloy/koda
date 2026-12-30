@@ -172,6 +172,9 @@ export function applyUpkeep(
     case 'storage.backup_created':
       inbox.resolve({ coalesceKey: 'storage:backup' }, 'closed', tx);
       return;
+    case 'storage.disk_recovered':
+      inbox.resolve({ coalesceKey: 'storage:disk' }, 'closed', tx);
+      return;
     default:
       add(itemOf(sources, event));
   }

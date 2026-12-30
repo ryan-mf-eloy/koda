@@ -470,8 +470,7 @@ Details of the notices (R4664):
 
 Details of what Koda keeps in order (R4721–R4724):
 
-- `storage.disk_low` says what was true at its time. No event tells that there is space again, so the
-  notice stays until it is read (R4748).
+- `storage.disk_recovered` closes the notice of `storage.disk_low`, read or not (R5401).
 - A budget of one agent, or of one run, has its own item, so two agents near the same limit do not
   share one. `budget.exceeded` of a run creates no item: that run is on hold and has its own.
 - `agent.storage_status_changed` warns on the way up only. A lower state marks the item read, and

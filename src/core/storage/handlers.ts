@@ -2,7 +2,7 @@ import type { ChangeFeed, Db, EventStore } from '../db';
 import { KodaError, asKodaError, type Clock, type Logger } from '../kernel';
 import type { BlobMaintenance } from './blob-gc';
 import type { Backups } from './backups';
-import { diskStateOf } from './disk';
+import { DISK_RECOVERED, diskStateOf } from './disk';
 import { emitEvent } from './emit';
 import { runExport, type ExportDeps } from './export';
 import { runImport, type ArchiveRegistry, type ImportDeps } from './imports';
@@ -73,12 +73,20 @@ export function registerHandlers(deps: HandlerDeps): void {
   recurring('feed.prune', () => pruneFeed(deps.feed));
   recurring('storage.disk', () => {
     const freeBytes = deps.disk.freeBytes();
-    if (freeBytes === undefined || diskStateOf(freeBytes) === 'ok') return;
-    const told = db.conn.prepare(
-      "select 1 from events where name = 'storage.disk_low' and at > ? limit 1",
-    );
-    if (told.get(clock.now() - DAY) !== undefined) return;
-    db.write((tx) => emitEvent(events, tx, 'storage.disk_low', { freeBytes }));
+    if (freeBytes === undefined) return;
+    const last = db.conn
+      .prepare<[], { name: string; at: number }>(
+        `select name, at from events where name in ('storage.disk_low', 'storage.disk_recovered')
+         order by seq desc limit 1`,
+      )
+      .get();
+    const low = last?.name === 'storage.disk_low';
+    if (diskStateOf(freeBytes) !== 'ok') {
+      if (low && last.at > clock.now() - DAY) return;
+      db.write((tx) => emitEvent(events, tx, 'storage.disk_low', { freeBytes }));
+    } else if (low && freeBytes >= DISK_RECOVERED) {
+      db.write((tx) => emitEvent(events, tx, 'storage.disk_recovered', { freeBytes }));
+    }
   });
   recurring('storage.retention', async () => {
     await deps.content?.retain();

@@ -67,6 +67,7 @@ export const UPKEEP_EVENTS = [
   'agent.storage_status_changed',
   'agent.output_dir_unavailable',
   'storage.disk_low',
+  'storage.disk_recovered',
   'storage.integrity_failed',
   'storage.backup_failed',
   'storage.backup_created',

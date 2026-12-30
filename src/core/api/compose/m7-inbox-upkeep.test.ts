@@ -173,6 +173,9 @@ it('L25 §5.2: Koda tells about its own storage, and a backup that works ends th
   ]);
   record('storage.backup_created', { kind: 'daily', bytes: 1 });
   expect(items()).not.toContain('failed inbox.backup_failed /settings/privacy');
+  expect(items()).toContain('notice inbox.disk_low /settings/privacy');
+  record('storage.disk_recovered', { freeBytes: 3 * 1024 ** 3 });
+  expect(items()).not.toContain('notice inbox.disk_low /settings/privacy');
 });
 
 it('L25 §5.2: a source, an index, a key and a worktree that need a look', () => {
