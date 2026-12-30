@@ -60,6 +60,9 @@ const TEMPLATES: Record<string, string[]> = {
   'inbox.embedding_paused.${reason}': ['confirm', 'budget'].map(
     (reason) => `inbox.embedding_paused.${reason}`,
   ),
+  'inbox.usage_mirror_flagged.${reason}': ['model_not_in_bundle', 'cost_mismatch'].map(
+    (reason) => `inbox.usage_mirror_flagged.${reason}`,
+  ),
   'inbox.defaults_changed.${role}': ROLES.map((role) => `inbox.defaults_changed.${role}`),
   'inbox.defaults_cleared.${role}': ROLES.map((role) => `inbox.defaults_cleared.${role}`),
   'settings.chooseFolder.${input.purpose}': ['workspace', 'worktrees', 'projects'].map(

@@ -134,7 +134,7 @@ export async function withServers(pair: Pair, options: Parameters<Pair>[0] = {})
       ...{ name, transport: 'stdio', launch: { kind: 'binary', command: process.execPath } },
       ...{ args: ['server.mjs', name], cwd: folder },
       ...(hostId ? { hostId } : {}),
-      env: [{ key: 'SERVER_KEY', secretFormId: await form(secret) }],
+      env: [{ secretFormId: await form(secret), key: 'SERVER_KEY' }],
     });
     const started = () =>
       existsSync(log)

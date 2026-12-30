@@ -63,7 +63,8 @@ describe('what stays as it was', () => {
         call('search_files', { pattern: `folder-${String(n)}/part-${String(m)}/*.md` }),
       ),
     }));
-    await ended(t, await w.start([...many, last]));
+    // 200 calls take more than 15 s on a slow computer.
+    await ended(t, await w.start([...many, last]), { timeout: 50_000 });
     const [reply] = await w.replies();
     const [group] = reply?.blocks ?? [];
     expect(group?.type === 'work' && group.calls.length).toBe(200);

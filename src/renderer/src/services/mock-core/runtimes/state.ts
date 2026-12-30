@@ -78,8 +78,8 @@ export function forBrand(brand: ProviderBrand) {
 /** The computer that a command is about. One that is away answers nothing. */
 export function reached({ state }: Pick<MockContext, 'state'>, hostId: string = HERE) {
   if (hostId === HERE) return HERE;
-  const host = state.hosts.requireTarget(hostId);
-  if (statusOf(host) !== 'online') fail('host.offline');
+  const host = state.hosts.findTarget(hostId);
+  if (!host || statusOf(host) !== 'online') return fail('host.offline');
   return host.id;
 }
 

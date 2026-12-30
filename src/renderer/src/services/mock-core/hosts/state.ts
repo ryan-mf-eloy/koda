@@ -166,9 +166,11 @@ export class MockHosts {
 
   /** A new session or automation may be put there. */
   requireTarget(id: string): MockHost {
-    const row = this.get(id);
-    if (row.kind !== 'ssh' || row.archivedAt) fail('host.not_found', id);
-    return row;
+    return this.findTarget(id) ?? fail('host.not_found', id);
+  }
+  findTarget(id: string): MockHost | undefined {
+    const row = this.rows.get(id);
+    return row?.kind === 'ssh' && !row.archivedAt ? row : undefined;
   }
 
   changed(id: string): number {

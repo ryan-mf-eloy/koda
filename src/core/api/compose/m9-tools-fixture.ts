@@ -97,14 +97,14 @@ export async function agentOf(
   };
 }
 
-export const ended = (t: SessionCore, runId: string) =>
+export const ended = (t: SessionCore, runId: string, patience: { timeout: number } = POLL) =>
   t.drive(
     vi.waitFor(() => {
       const status = t.status(runId)?.status;
       if (status !== 'completed' && status !== 'failed' && status !== 'cancelled')
         throw new Error(`${status ?? 'no run'} ${JSON.stringify(calls(t, runId))}`);
       return status;
-    }, POLL),
+    }, patience),
   );
 
 /** The end of a run whose every question the person answers with "Allow once". */
