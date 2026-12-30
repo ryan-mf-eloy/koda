@@ -2937,8 +2937,8 @@ the actual encrypted link, host index and host vault.
 
 **5.33.4 Installation, updates and conflicts (R78, R82).** The desktop's `host_installs` rows are
 the desired state; `hostlink.automations.reconcile` sends all of them in one call at reconnect step 3,
-whenever one changes while linked, and at least once a day while linked (so leases renew, §4.8 rule
-2):
+whenever one changes while linked, at once when the length of the lease changes (R5165), and at least
+once a day while linked (so leases renew, §4.8 rule 2):
 
 - `InstallDesiredV1 = { installId, automationId, generation, desired: 'installed' | 'paused' |
 'removed', reason?, rev, templateSha256, resumeAfter, leaseUntil | null }`.
