@@ -1,7 +1,7 @@
 import type { Clock, IdGenerator, Logger } from '../kernel';
 import type { SecretRedactor, SecretStore } from '../secrets';
 import { createEgress, systemResolver, type HostResolver } from './egress';
-import { createFunnel } from './funnel';
+import { createFunnel, type DesktopServer } from './funnel';
 import { createConcurrencyLimiter } from './limiter';
 import { createListing } from './listing';
 import { createLocal } from './local';
@@ -55,6 +55,8 @@ export interface ProviderNetDeps {
   userHosts: UserEndpointHosts;
   /** `HTTPS_PROXY` / `NO_PROXY` as the Core's environment gives them. */
   proxy?: ProxyConfig | undefined;
+  /** Only on the Core of a host (L24b §5.15). */
+  desktopServer?: DesktopServer | undefined;
   /** DNS; tests inject one. Default: the system resolver. */
   resolver?: HostResolver | undefined;
   /** `KODA_TEST_PROVIDER_BASE`: honoured only in test builds (`__KODA_TEST_HOOKS__`). */
@@ -81,7 +83,10 @@ export function createProviderNet(deps: ProviderNetDeps): ProviderNet {
     testBaseHost: testBase === undefined ? undefined : new URL(testBase).hostname,
   });
   const transport = createTransport(deps.proxy ?? {});
-  const funnel = createFunnel({ egress, transport, secrets: deps.secrets, clock: deps.clock });
+  const funnel = createFunnel({
+    ...{ egress, transport, secrets: deps.secrets, clock: deps.clock },
+    desktopServer: deps.desktopServer,
+  });
   const json = { funnel, redactor: deps.redactor, clock: deps.clock };
   const limiter = createConcurrencyLimiter(deps.clock);
   const languageModel = createSdkFactory({
@@ -162,7 +167,8 @@ export {
 export type { ProviderFailure } from './error-map';
 export { createConcurrencyLimiter, AIMD, type ConcurrencyLimiter, type Slot } from './limiter';
 export type { HostResolver } from './egress';
-export { secureSocket, type ProxyConfig } from './transport';
+export type { DesktopServer } from './funnel';
+export { secureSocket, type ProxyConfig, type ServerWay } from './transport';
 export type { TestModelFactory } from './sdk';
 export {
   SCRIPTED_MODEL_SENTINEL,

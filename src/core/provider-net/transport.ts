@@ -20,12 +20,17 @@ export interface ProxyConfig {
   noProxy?: string | undefined;
 }
 
+/** Where a server listens that is not on this computer, as this computer reaches it. */
+export type ServerWay = { socketPath: string } | { port: number };
+
 export interface RawRequest {
   url: URL;
   method: string;
   headers: Record<string, string>;
   body: Uint8Array | undefined;
   pinned: PinnedTarget;
+  /** Instead of the address and the port of the URL. */
+  way?: ServerWay | undefined;
 }
 
 export interface Transport {
@@ -41,6 +46,8 @@ export interface Transport {
   ): Promise<IncomingMessage>;
   close(): void;
 }
+
+const LOOPBACK = '127.0.0.1';
 
 function literal(address: string): string {
   return address.includes(':') ? `[${address}]` : address;
@@ -248,8 +255,9 @@ export function createTransport(proxy: ProxyConfig, options: TransportOptions = 
       headers,
       host: raw.pinned.address,
       port,
+      ...(raw.way && 'port' in raw.way ? { host: LOOPBACK, port: raw.way.port } : raw.way),
     };
-    const via = proxyFor(raw, proxy, options.tunnelHttp === true);
+    const via = raw.way ? undefined : proxyFor(raw, proxy, options.tunnelHttp === true);
     let req: ClientRequest;
     if (via && !isHttps) {
       const tunnel = await connectTunnel(via, raw.pinned.address, port, signal);

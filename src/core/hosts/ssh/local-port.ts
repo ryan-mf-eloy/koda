@@ -43,8 +43,8 @@ function join(socket: Socket, stream: Duplex): void {
 }
 
 /** Leads a connection that came over the link to a port of this computer. */
-export function toLocalPort(port: number, stream: Duplex): void {
-  join(connect({ host: LOOPBACK, port, allowHalfOpen: true }), stream);
+export function toLocalPort(port: number, stream: Duplex, host = LOOPBACK): void {
+  join(connect({ host, port, allowHalfOpen: true }), stream);
 }
 
 /** Port 0 takes any free one. `host.local_port_unavailable` when the port has another owner. */
