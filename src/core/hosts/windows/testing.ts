@@ -6,7 +6,13 @@ import { dirname, join } from 'node:path';
 import { spawn as spawnPty } from 'node-pty';
 import { createIdGenerator, realClock, type Clock } from '../../kernel';
 import type { ExecRequest } from '../../../../test/fake-ssh';
-import { HELPER, runner, startProgram } from '../../../../test/fake-windows';
+import {
+  HELPER,
+  hasPowerShell as pwshIsThere,
+  hasWine as wineIsThere,
+  runner,
+  startProgram,
+} from '../../../../test/fake-windows';
 import type { HostBuilds } from '../install';
 import type { HostDriver, HostLink } from '../ports';
 import { WINDOWS_COMMAND, windowsLine } from '../script';
@@ -74,7 +80,13 @@ tree() { for one in $(cat /proc/$1/task/*/children 2>/dev/null); do tree "$one";
 kill -9 $(tree "$pid") 2>/dev/null
 `;
 
-export { hasPowerShell, hasWine } from '../../../../test/fake-windows';
+/**
+ * The stand-in for a Windows host asks Linux for what Windows would say: `/proc` for the start time
+ * and the children of a process, `setsid` for a scheduled task. Its other half, the desktop, is the
+ * same code everywhere.
+ */
+export const hasPowerShell = process.platform === 'linux' && pwshIsThere;
+export const hasWine = hasPowerShell && wineIsThere;
 
 export interface FakeWindows {
   link: HostLink;
@@ -130,6 +142,8 @@ export async function windowsSystem(
     // PowerShell on this computer asks for a library otherwise.
     DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: '1',
     POWERSHELL_TELEMETRY_OPTOUT: '1',
+    // A named pipe is a socket in this folder here, and the name of a socket has a limit.
+    TMPDIR: '/tmp',
     ...more,
   };
 
