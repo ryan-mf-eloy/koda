@@ -4,7 +4,7 @@ import { checkoutFixture } from '../../../../test/fixtures/git';
 import * as testing from '../testing';
 import type { Desktop } from './m4-fixture';
 import { tokenAccount } from './m5-grants-fixture';
-import { api, host, pinned, branch, type Format } from './m6-native-gitlab-fixture';
+import { api, host, branch, type Format } from './m6-native-gitlab-fixture';
 
 const at = '2026-01-01T00:00:00Z';
 const author = { username: 'tester' };
@@ -58,7 +58,9 @@ export async function gitLabProject(
         ...options?.ports,
         network: {
           ...options?.ports?.network,
-          resolver: async (name) => (name === host ? [pinned] : []),
+          // Git is a program of its own, which no guard of this process holds back. A name without
+          // an address keeps it off the real host; the API goes through `transport`.
+          resolver: async () => [],
         },
       },
     }),

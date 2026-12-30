@@ -29,7 +29,7 @@ describe('no fake model in production code (L28 §5.2)', () => {
   it('L28 AC 12: no production source imports the fake model or ai/test', async () => {
     const offenders: string[] = [];
     for (const file of await sources(resolve(ROOT, 'src'))) {
-      const rel = relative(ROOT, file);
+      const rel = relative(ROOT, file).replaceAll('\\', '/');
       if (TEST_ONLY.has(rel)) continue;
       const text = await readFile(file, 'utf8');
       if (/from\s+['"][^'"]*(test\/fake-model|ai\/test)['"]/.test(text)) offenders.push(rel);

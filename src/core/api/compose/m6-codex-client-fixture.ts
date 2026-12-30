@@ -29,6 +29,9 @@ export async function withLauncher(kind: Kind, start: ProviderServer) {
   return app;
 }
 
+/** The stand-in for a CLI starts with `#!`, which Windows does not run (L05 §5.3). */
+export const noLauncher = process.platform === 'win32';
+
 export async function connectSubscription(kind: Kind, start: ProviderServer) {
   const app = await withLauncher(kind, start);
   const { client } = app;
