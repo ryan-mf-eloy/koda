@@ -153,7 +153,9 @@ guided restore (§5.5).
   checks the same again and lists the largest files.
 - Packages that only the renderer uses, and builds of a package for other loaders, stay out of the
   archive (`scripts/package/left-out.ts`). A test compares the list with the imports of the processes.
-  The AppImage is compressed with zstd. Without both it was 256 MB (R5265).
+  The AppImage is compressed with zstd, which needs `toolsets.appimage`: the default tool of
+  electron-builder takes gzip without a word. The first AppImage had 256 MB, and 218 MB without those
+  packages (R5265).
 - Two packages have no build for one of the six systems: `sqlite-vec` for ARM Windows, where search
   finds words and no meanings, and `onnxruntime-node` for Intel Macs, where no local embedding model
   runs. The smoke run says "not available" there and fails everywhere else (R5266).
@@ -506,7 +508,7 @@ module that ends its process is named. The run has 60 s and exits 0 or 1.
 It uses temporary folders and a mock keychain, sends every request to a closed port of this computer
 and deletes what it made. `--smoke-report=<file>` also writes the report to a file, because a program
 with windows has no output on Windows. `pnpm package:smoke` (`scripts/package/smoke.ts`) is what CI
-starts. It gives the app a home folder of its own, checks that nothing is left there, and adds the
+starts. It gives the app a home folder of its own, checks that the app leaves nothing in it, and adds the
 checks from outside: binaries, fuses and the size of each installer (R5268). Not yet: the signature
 checks of the signed track (`codesign`, `spctl`, `signtool`) and a confined command under the AppArmor
 profile of the installed `deb`.
