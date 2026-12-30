@@ -163,4 +163,91 @@ describe.skipIf(process.platform === 'win32')('commands on a mirror', TIME, () =
     expect(h.linkCalls().slice(calls)).not.toContain('hostlink.sessions.rewind');
     expect(await texts(h, conversationId)).toEqual(['Hello', 'Fine']);
   });
+
+  it('L24b AC 44: a clear works without a link, and the next message starts another session', async () => {
+    const h = await pair();
+    await h.load([said('Old'), said('New')]);
+    const conversationId = await h.talk();
+    await h.ask(conversationId, 'A walrus');
+    const before = h.mirror(conversationId);
+    await h.away();
+    const { value } = await h.t.client.sessions.clear({ conversationId });
+    expect(value.sessionId).not.toBe(before.id);
+    await h.back();
+    await h.ask(conversationId, 'After');
+    const after = h.mirror(conversationId);
+    expect(after.id).toBe(value.sessionId);
+    const status = (id: string | null) =>
+      h.host.prepare('select status from sessions where id = ?').pluck().get(id);
+    await h.until(() => status(before.mirror_of)).toBe('closed');
+    expect(status(after.mirror_of)).toBe('active');
+    expect(JSON.stringify((await h.calls()).at(-1))).not.toContain('walrus');
+  });
+
+  it('L24b AC 44: steer, pause, resume and stop reach the run of the host, or say that it is away', async () => {
+    const h = await pair();
+    await h.load([
+      { ...said('One'), delayMs: 60_000 },
+      { ...said('Two'), delayMs: 60_000 },
+    ]);
+    const conversationId = await h.talk();
+    const { runId: first } = await h.send(conversationId, 'Work');
+    await h.until(() => h.run(first)).toMatchObject({ status: 'running' });
+    const { runId: second } = await h.send(conversationId, 'Then this');
+    await h.until(() => h.hostRunsOf(second)).toMatchObject([{ status: 'queued' }]);
+    const { runs, sessions } = h.t.client;
+    await runs.pause({ runId: second });
+    await h.until(() => h.hostRunsOf(second)).toMatchObject([{ status: 'paused' }]);
+    await h.until(() => h.run(second)).toMatchObject({ status: 'paused' });
+    const steer = (text: string) =>
+      sessions.send({ conversationId, text, uploadIds: [], delivery: 'steer' });
+    await steer('Be quick');
+    await h.until(() => JSON.stringify(h.logs(conversationId).here)).toContain('Be quick');
+
+    await h.away();
+    for (const asked of [steer('Lost'), runs.resume({ runId: second })])
+      await expect(asked).rejects.toMatchObject({ code: 'host.offline' });
+    await runs.stop({ runId: first });
+    await h.back();
+    await h.until(() => h.hostRunsOf(first)).toMatchObject([{ status: 'cancelled' }]);
+    await runs.resume({ runId: second });
+    await h.until(() => h.hostRunsOf(second)).not.toMatchObject([{ status: 'paused' }]);
+    expect(JSON.stringify(h.logs(conversationId).there)).not.toContain('Lost');
+  });
+
+  it('L24b AC 44: a retry is a new run with the same input, and a reaction is on both sides', async () => {
+    const h = await pair();
+    await h.load([...Array.from({ length: 6 }, () => ({ error: { kind: 'context_length' } }))]);
+    const conversationId = await h.talk();
+    const { runId } = await h.send(conversationId, 'Try');
+    await h.until(() => h.run(runId)).toMatchObject({ status: 'failed' });
+    await h.load([said('This time')]);
+    const { value } = await h.t.client.runs.retry({ runId });
+    expect(value).toMatchObject({ rewound: false });
+    expect(value.runId).not.toBe(runId);
+    await h.until(() => h.run(value.runId)).toMatchObject({ status: 'completed' });
+    const answer = (await h.said(conversationId)).find(({ text }) => text === 'This time')!;
+    await h.t.client.messages.react({ messageId: answer.id, emoji: '👍', on: true });
+    await h.until(() => h.logs(conversationId).here.at(-1)?.type).toBe('reaction.set');
+    const { here, there } = h.logs(conversationId);
+    expect(here).toEqual(there);
+  });
+
+  it('L25 AC 26: a message of a host is found, and gone with its conversation', async () => {
+    const h = await pair();
+    await h.load([said('The heron is by the pond')]);
+    const conversationId = await h.talk();
+    await h.ask(conversationId, 'Where is it?');
+    const found = async () => {
+      const { groups } = await h.t.client.search.query({ q: 'heron' });
+      return groups.flatMap(({ items }) => items);
+    };
+    expect(await found()).toMatchObject([{ href: expect.stringContaining(conversationId) }]);
+    await h.t.client.conversations.delete({ id: conversationId });
+    expect(await found()).toEqual([]);
+    const rows = h.t.db
+      .prepare('select count(*) from search_docs where ? in (parent_id, entity_id)')
+      .pluck();
+    expect(rows.get(conversationId)).toBe(0);
+  });
 });

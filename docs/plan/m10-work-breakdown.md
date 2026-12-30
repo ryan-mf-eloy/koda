@@ -104,7 +104,7 @@ Relay frames are the types of `packages/relay/src/protocol.ts`: attach, stream, 
 
 ### 3.2 Storage
 
-The search of the migrations found none of the tables below. All five migrations only add. Their
+The search of the migrations found none of the tables below. All six migrations only add. Their
 prefixes follow the last one of M9.
 
 | Migration                           | Content                                                                                                                                                                             |
@@ -114,6 +114,7 @@ prefixes follow the last one of M9.
 | `host_link` (L24b §2.3, §2.4, §2.8) | `host_sync`, `host_runs`, `host_approvals` (R4478), `host_delegations`, `host_home_calls`                                                                                           |
 | `host_autonomy` (L24b §2.8)         | `host_installs`, `host_vault_index`                                                                                                                                                 |
 | `host_side` (L24b §2.7)             | `link_state`, `link_tombstones`, `link_dedupe`, `deferred_home_calls`, `worker_results`, `host_vault`, `autonomy_state`, `host_oauth_grants`, `link_installs`, `install_tombstones` |
+| `link_runs` (L24b §2.7, §5.16)      | `link_runs`, `link_sessions`, `mirror_blobs`                                                                                                                                        |
 
 Already present: `host_id` in 20 tables, among them sessions, runs, processes, approvals, usage,
 tasks, automations, repositories, terminals and MCP servers. `mirror_of`, `sync_state` and

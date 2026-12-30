@@ -441,9 +441,9 @@ owners' definitions. The message key of each code is
 
 ### 3.3 Streams
 
-| Name              | Input                                            | Items                                                                                                                             | Principal      |
-| ----------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| `sessions.events` | `{ conversationId, after?: { sessionId, seq } }` | `event` (persisted, with `seq`), `delta`, `tool.output`, `live.snapshot`, `session.switched`, plus L01's `lagged` and `heartbeat` | remote-allowed |
+| Name              | Input                                            | Items                                                                                                                                                                                                                                                                              | Principal      |
+| ----------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| `sessions.events` | `{ conversationId, after?: { sessionId, seq } }` | `event` (persisted, with `seq`), `delta`, `tool.output`, `live.snapshot`, `session.switched`, `session.pending` (the messages of a mirror that its host has not taken yet, and those whose deletion is owed: the whole list each time, R4883), plus L01's `lagged` and `heartbeat` | remote-allowed |
 
 `agents.live` (mood, activity, `workingCount`) is owned by L10 §3.3 and computed from L06's run
 facts (§5.14).
@@ -1499,7 +1499,8 @@ and commands do with them.
    their work rows are projected from mirrored events with the same projector as local ones.
 2. **Sending.** `sessions.send` on a mirror creates the local `runs` row and calls
    `HostRuns.send(tx, …)` in the same writer transaction; the message is shown from
-   `HostRuns.pendingInputs` (`MessageView.pending: true`) until it is mirrored (L24b §5.25). No
+   `HostRuns.pendingInputs` (`MessageView.pending`: `sending`, `waiting` or `failed`) until it is
+   mirrored (L24b §5.25). No
    `session_events` row is written locally, since a mirror's `seq` is the host's.
 3. **Commands.** L06 asks `HostRuns.isSupported(command)` and returns
    `host.unsupported_operation` for the others; supported ones go through `HostRuns` (L24b §5.24).
@@ -2058,6 +2059,6 @@ tasks-usage #4 (§5.4, criterion 72).
 - M3: error codes `run.user_stopped`, `run.external_session_required`, `conversation.read_only`
   (§3.5); column `conversations.external_thread_key` (§2.1); removal of `steps.origin` (core3#15);
   `accessFor` on the two procedures of §3.2 (L01 §3.2); `SessionView.notEnforced` (L05 §5.15).
-- M10: `MessageView.pending?: boolean` (§5.17 item 2); hold reason `home` in `HoldReason`.
+- M10: `MessageView.pending?: { state, hostId, runId, code? }` (§5.17 item 2); hold reason `home` in `HoldReason`.
 - Round 6: `message.created` payload `deliveredBy?: { runId, taint }`; taint source kind
   `delivered` (L09 §4.3).
