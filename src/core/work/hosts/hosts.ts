@@ -41,9 +41,13 @@ export function createHostWork(deps: HostWorkDeps) {
       return viewOf(automationId);
     },
     takeOver: moves.takeOver,
+    removeAll: moves.removeAll,
+    lost: moves.lost,
 
     /** What the reconcile call sends for an install that is wanted (L24b §5.33.4). */
     spec: specs.of,
+    /** What the trigger of an installed automation watches, also while it is paused. */
+    watches: (automationId: string) => notes.get(automationId)?.watches ?? [],
     observed: sync.observed,
     /** The run sync, in pages, and its end (L24b §5.33.9). */
     runs: sync.runs,

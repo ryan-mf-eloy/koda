@@ -1,7 +1,7 @@
 import type { PolicySnapshotV1 } from '@koda/contracts/link/policy';
 import type { ChangeFeed, Db, EventStore, WriteTx } from '../../db';
 import type { Clock, DomainBus, Logger } from '../../kernel';
-import type { CoreLinks, CoreSession, HostHello } from '../link/ports';
+import type { CoreLinks, CoreSession } from '../link/ports';
 import type { HostRow, HostRows } from '../registry';
 import type { DesktopVault } from '../vault';
 
@@ -39,14 +39,20 @@ export interface Install {
   uninstallOwed: boolean;
 }
 
-/** The owner of the installs (`core/work/hosts`). Everything here has a plain stand-in. */
+/** The installs of the hosts (`hosts/installs`). */
 export interface HostInstalls {
   /** Every install of the host is to be removed, for this reason. */
-  removeAll(tx: WriteTx, hostId: string): void;
+  removeAll(tx: WriteTx, hostId: string, reason: 'autonomy-off' | 'host-archived'): void;
   /** The host will never answer again (§4.8 rule 5). */
   settle(tx: WriteTx, hostId: string): void;
+  /** Something that goes into them may have changed. */
+  changed(): void;
+  /** What they are made of now, before the policy that has to name their agents (§5.28 step 2). */
+  prepare(session: CoreSession): Promise<void>;
   /** `hostlink.automations.reconcile`, after the credentials and before the end (§5.28 step 3). */
-  reconcile?(session: CoreSession, hello: HostHello): Promise<void>;
+  reconcile(session: CoreSession): Promise<void>;
+  /** The same after a change, and only when there is one. `next`: the policy and the credentials. */
+  deliver(session: CoreSession, next: () => Promise<void>): Promise<void>;
 }
 
 export interface AutonomyDeps {
@@ -62,6 +68,8 @@ export interface AutonomyDeps {
   installs: HostInstalls;
   /** What the person's rules say now, for the agents that may run there. */
   policy(hostId: string, agentIds: readonly string[], at: number): PolicySnapshotV1;
+  /** The port that a listener for webhooks takes, here and on every host. */
+  webhookPort(): number;
   /** The budgets that apply, whole. The share of the host is taken here. */
   budgets(agentIds: readonly string[]): Amounts;
   grants: {

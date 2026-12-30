@@ -33,9 +33,15 @@ export function createTelling(
     const policy = deps.policy(row.id, agents, at);
     const envelope = envelopeOf(deps.budgets(agents), row.autonomy_envelope_pct);
     const orphanAfterMs = row.autonomy_orphan_days === null ? null : row.autonomy_orphan_days * DAY;
-    const known = canonicalJson({ envelope, orphanAfterMs, policy: { ...policy, at: 0 } });
+    const { autonomy_webhook_base: baseUrl } = row;
+    const input = {
+      ...{ enabled: true, orphanAfterMs, envelope, policy },
+      // Where the vendors reach the listener of the host. It has none of its own to ask (§5.33.6).
+      ...(baseUrl === null ? {} : { webhookBind: { port: deps.webhookPort(), baseUrl } }),
+    } as const;
+    const known = canonicalJson({ ...input, policy: { ...policy, at: 0 } });
     const digest = createHash('sha256').update(known).digest('hex');
-    return { at, digest, input: { enabled: true, orphanAfterMs, envelope, policy } as const };
+    return { at, digest, input };
   }
 
   /** The current policy, whole. `rotateKey` is only sent for a person who asked for it (R5000). */
@@ -104,12 +110,21 @@ export function createTelling(
         if (gone) deps.feed.append(tx, [{ topic: 'hosts', entityId: hostId, op: 'upsert' }]);
       });
       await deps.room?.send(session);
+      await deps.installs.prepare(session);
       await tell(session);
     },
     /** §5.28 step 3: credentials, installs, and at the very end what is turned off. */
-    async installs(session: CoreSession, hello: HostHello): Promise<void> {
+    async installs(session: CoreSession): Promise<void> {
       await vault.settle(session);
-      await deps.installs.reconcile?.(session, hello);
+      await deps.installs.reconcile(session);
+      await end(session);
+    },
+    /** What changed while the link was up, in the same order. */
+    async news(session: CoreSession): Promise<void> {
+      await deps.installs.deliver(session, async () => {
+        await tell(session, { onlyNew: true });
+        await vault.settle(session);
+      });
       await end(session);
     },
   };

@@ -50,6 +50,8 @@ export function createLedgerPull(
   }
 
   return {
+    /** Everything that the host has by now. */
+    all: (session: CoreSession): Promise<void> => turns.run(session.hostId, () => read(session)),
     /** The head of the ledger there, from the stream of the host. */
     follow: (session: CoreSession, head: number): Promise<void> =>
       turns.run(session.hostId, async () => {

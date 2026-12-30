@@ -51,6 +51,7 @@ export {
   type McpCall,
   type McpOwner,
 } from './home';
+export { createInstalls, type Built, type HostInstallsModule, type InstallsDeps } from './installs';
 export { createHostMetrics, type HostMetricsSampler } from './metrics';
 export { doorVariables } from './agentless/launch';
 export { openPosixDriver, type PosixDriverDeps } from './posix/driver';
@@ -81,7 +82,6 @@ export {
 export { createCommittedSpend } from './ledger';
 export {
   createAutonomy,
-  plainInstalls,
   type AutonomyDeps,
   type AutonomyModule,
   type HostGrant,

@@ -39,22 +39,31 @@ export function bundleHome(db: Db) {
   );
 
   return {
+    /** The task that a conversation is about, and the agents whose work it can ask for. */
+    about(conversationId: string, agentId: string): { taskId?: string; workers: string[] } {
+      const taskId = task.get(conversationId);
+      return {
+        ...(typeof taskId === 'string' ? { taskId } : {}),
+        workers: members(conversationId).filter((id) => id !== agentId),
+      };
+    },
     grants({
       agentId,
-      conversationId,
+      taskId,
+      workers,
       tools,
       carried,
       mcpTools,
     }: {
       agentId: string;
-      conversationId: string;
+      taskId?: string;
+      workers: readonly string[];
       tools: readonly string[];
       /** The skills that travel with the run. */
       carried: readonly string[];
       /** What the bundle offers of MCP servers and integrations. */
       mcpTools: readonly BundleMcpTool[];
     }): HomeGrants {
-      const taskId = task.get(conversationId);
       const servers = new Map<string, string[]>();
       for (const { via, serverId, name } of mcpTools)
         if (via === 'home') servers.set(serverId, [...(servers.get(serverId) ?? []), name]);
@@ -62,10 +71,10 @@ export function bundleHome(db: Db) {
         tools: [...tools],
         memoryAgentId: agentId,
         knowledgeItemIds: Ids.parse(knowledge.all(agentId)),
-        ...(typeof taskId === 'string' ? { taskId } : {}),
+        ...(taskId === undefined ? {} : { taskId }),
         skillIds: [...new Set([...carried, ...skills(agentId)])].slice(0, MOST),
         routineIds: routines(agentId),
-        workerAgentIds: members(conversationId).filter((id) => id !== agentId),
+        workerAgentIds: [...workers],
         mcp: [...servers].map(([serverId, names]) => ({ serverId, tools: names })),
         // The sign-ins come with their owner (C4).
         vaultEntries: [],

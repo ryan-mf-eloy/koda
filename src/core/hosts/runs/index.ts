@@ -220,6 +220,14 @@ export function createHostRuns(deps: HostRunsDeps) {
       if (!session) throw new KodaError('host.offline', { params: { hostId } });
       await feed.read(session);
     },
+    /** The files that an install names, before its content (L24b §5.33.4). */
+    push: bytes.push,
+    /** All that the host has now of its runs, of what they cost and of their logs. */
+    async catchUp(session: CoreSession): Promise<void> {
+      await feed.read(session);
+      await ledger.all(session);
+      for (const { id } of mirrorsOf(db, session.hostId)) await pull.toHead(session, id);
+    },
     /** Reads again what the host has, when it is there. */
     look(hostId: string): void {
       if (isOpen(hostId))

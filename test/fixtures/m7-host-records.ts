@@ -157,6 +157,8 @@ export function hostRecords(db: Db, now: () => number) {
         owed: row.sent,
       });
     },
+    // The host of these tests never goes for good.
+    lost: () => [],
   };
 
   const find = conn.prepare<

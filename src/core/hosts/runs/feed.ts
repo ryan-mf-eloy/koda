@@ -19,7 +19,7 @@ import { addHostRun, hostRun, mirrorOfSession, patchHostRun } from './rows';
 const TERMINAL: ReadonlySet<string> = new Set(['completed', 'failed', 'cancelled']);
 
 export function createFeed(
-  deps: Pick<HostRunsDeps, 'db' | 'clock' | 'publisher' | 'sync' | 'mirrors'>,
+  deps: Pick<HostRunsDeps, 'db' | 'clock' | 'publisher' | 'sync' | 'mirrors' | 'installs'>,
   { owed, openedAs }: { owed: Owed; openedAs: Dispatch['openedAs'] },
 ) {
   const { db, sync } = deps;
@@ -79,9 +79,45 @@ export function createFeed(
     return true;
   }
 
+  /** A run that an installed automation began there. Its template says what it may ask for. */
+  function installed(tx: WriteTx, hostId: string, header: RunHeader): boolean {
+    const { runId, rootRunId, parentRunId, agentId, hostSessionId, createdAt } = header;
+    if (!header.installId || rootRunId !== runId || parentRunId !== undefined) return false;
+    if (tx.conn.prepare('select 1 from runs where id = ?').get(runId)) return false;
+    const install = deps.installs.of(hostId, header.installId, agentId);
+    if (!install) return false;
+    const there = mirrorOfSession(tx, hostId, hostSessionId);
+    const its = tx.conn.prepare('select automation_id from conversations where id = ?').pluck();
+    // Such a run stays among those of its automation, whatever session the host names.
+    if (there && its.get(there.conversation_id) !== install.automationId) return false;
+    const sessionId = deps.mirrors.adoptInstalled(tx, {
+      ...{ runId, agentId, hostId, hostSessionId, createdAt, sessionId: there?.id },
+      ...{ automationId: install.automationId, modelId: install.modelIds[0] ?? 'none:none' },
+      instructionSource: header.instructionSource ?? 'external',
+    });
+    if (!sessionId) return false;
+    const over = TERMINAL.has(header.state);
+    const now = deps.clock.now();
+    addHostRun(tx, {
+      ...{ run_id: runId, host_id: hostId, session_id: sessionId, kind: 'autonomous' },
+      ...{ root_run_id: runId, grants_run_id: runId, input_json: null },
+      ...{ state: over ? 'ended' : 'accepted', dispatched_at: now, created_at: now },
+      ended_at: over ? now : null,
+      given: {
+        model_ids: JSON.stringify(install.modelIds),
+        home_grants: JSON.stringify(install.homeGrants),
+        ...{ run_cap_micro_usd: install.runCapMicroUsd, cap_basis: install.capBasis },
+      },
+    });
+    return true;
+  }
+
   function place(tx: WriteTx, hostId: string, header: RunHeader): void {
     const row = hostRun(tx, header.runId);
-    if (!row) return child(tx, hostId, header) ? undefined : skip(tx, hostId, header);
+    if (!row) {
+      const began = header.kind === 'autonomous' ? installed : child;
+      return began(tx, hostId, header) ? undefined : skip(tx, hostId, header);
+    }
     // A run that was never sent, or that another host has.
     if (row.host_id !== hostId || row.state === 'outbox') return skip(tx, hostId, header);
     if (row.state !== 'dispatching' && row.state !== 'tombstoned') return;

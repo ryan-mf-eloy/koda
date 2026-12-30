@@ -55,7 +55,7 @@ export function bundleModels(deps: BundleModelsDeps) {
   const prices = priceRulesOf(catalogue, known);
 
   /** A model without a key that works now is no hop. */
-  function usable(agentId: string, modelId: string) {
+  function usable(agentId: string, modelId: string, steady: boolean) {
     const model = directory.model(modelId);
     const connection = model && directory.connection(model.connectionId);
     if (!model?.enabled || !model.available || !connection?.enabled) return undefined;
@@ -67,7 +67,8 @@ export function bundleModels(deps: BundleModelsDeps) {
       const credential = routeCredential(providers, policy, agentId, modelId, tried);
       if (!credential) return first && { ...first, cooling: true };
       const found = { model, connection, credential };
-      if (cooldowns.until(modelId, credential.id) === null) return { ...found, cooling: false };
+      if (steady || cooldowns.until(modelId, credential.id) === null)
+        return { ...found, cooling: false };
       first ??= found;
       tried.add(credential.id);
     }
@@ -100,9 +101,17 @@ export function bundleModels(deps: BundleModelsDeps) {
     return open.length ? open : chain;
   };
 
-  return async ({ modelId, ...run }: LoginRun & { modelId: string }): Promise<Parts> => {
+  return async ({
+    modelId,
+    steady = false,
+    ...run
+  }: LoginRun & {
+    modelId: string;
+    /** For runs of any later time. What rests now is not left out, and the host sees it by itself. */
+    steady?: boolean;
+  }): Promise<Parts> => {
     const { agentId } = run;
-    const primary = usable(agentId, modelId);
+    const primary = usable(agentId, modelId, steady);
     if (!primary) throw new KodaError('model.unavailable');
     const logins = new Map<string, { login: BundleLogin; connectionId: string }>();
     /** With the login that an agent program has there. */
@@ -122,7 +131,7 @@ export function bundleModels(deps: BundleModelsDeps) {
     const blocked = new Set<string>();
     for (const { modelId: id, allowCrossing } of policy.fallbacks(agentId)) {
       const runtime = directory.model(id)?.profile.runtime;
-      const hop = chain.has(id) ? undefined : usable(agentId, id);
+      const hop = chain.has(id) ? undefined : usable(agentId, id, steady);
       const credentialId = hop?.credential.id ?? policy.pin(agentId, id);
       const crosses = policy.policy.isCrossingHop(from, { modelId: id, credentialId });
       if (runtime === undefined || chain.has(id) || (crosses && !allowCrossing)) continue;

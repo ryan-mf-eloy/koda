@@ -1,0 +1,143 @@
+import type { WriteTx } from '../../db';
+import { isKodaError } from '../../kernel';
+import type { Installs } from '../../work/hosts';
+import type { CoreSession, ReconnectStep } from '../link/ports';
+import type { InstalledTemplate } from '../runs/ports';
+import type { VaultWant } from '../vault';
+import { createAnswers } from './answers';
+import { createContents } from './contents';
+import type { InstallsDeps } from './ports';
+import { createReconcile } from './reconcile';
+import { createRecords } from './records';
+import { createInstallRows, type InstallRow } from './rows';
+import { createRunSync } from './runs';
+import { tellWaiting } from './waiting';
+
+export type { Built, InstallsDeps } from './ports';
+
+const HOUR = 3_600_000;
+/** A lease lasts for days, and it is given again at least once in each (§4.8 rule 2). */
+const REPEAT_MS = 20 * HOUR;
+
+/** The automations of this desktop on its hosts (L24b §4.8, §5.33.4). */
+export function createInstalls(deps: InstallsDeps) {
+  const { db, clock, cores, sync, logger } = deps;
+  const rows = createInstallRows(deps);
+  const contents = createContents(deps, rows);
+  const answers = createAnswers(deps, { rows, contents });
+  const reconcile = createReconcile(deps, { rows, contents, answers, prepare });
+  const runs = createRunSync(deps, rows);
+  /** The place of the last run that each link told of. */
+  const heads = new WeakMap<CoreSession, number>();
+  let tick: (() => void) | undefined;
+
+  /** What the host has to have before the installs: their credentials, and no others (§5.33.3). */
+  function want(hostId: string): void {
+    const wants = new Map<string, VaultWant & { scope: string[] }>();
+    for (const row of rows.ofHost(hostId)) {
+      if (row.removed_at !== null) continue;
+      for (const { ref, kind, expiresAt } of rows.factsOf(row)?.refs ?? []) {
+        // Those leave by what the module of integrations decides (L16 §5.11).
+        if (kind === 'integration') continue;
+        const one = wants.get(ref) ?? {
+          ...{ ref, kind: kind as VaultWant['kind'], scope: [] },
+          ...(expiresAt === undefined ? {} : { expiresAt }),
+        };
+        if (!one.scope.includes(row.automation_id)) one.scope.push(row.automation_id);
+        wants.set(ref, one);
+      }
+    }
+    db.write((tx) => deps.vault.want(tx, hostId, [...wants.values()]));
+  }
+
+  async function prepare(hostId: string): Promise<void> {
+    if (await contents.refresh(hostId)) want(hostId);
+  }
+
+  /** Something here is not there, or the lease is to be given again. */
+  function isDue(hostId: string): boolean {
+    const last = sync.get(hostId).reconciled_at;
+    const all = rows.ofHost(hostId);
+    if (all.length === 0) return false;
+    if (last === null || clock.now() - last >= REPEAT_MS) return true;
+    const isOwed = (row: InstallRow) =>
+      row.removed_at !== null ||
+      row.uninstall_owed === 1 ||
+      (row.desired !== 'removed' && row.template_sha256 !== null && row.owed_at !== null);
+    return all.some(isOwed);
+  }
+
+  async function run(session: CoreSession): Promise<void> {
+    const over = await reconcile.run(session);
+    if (over.length > 0) await runs.pull(session, over);
+  }
+
+  const steps: ReconnectStep[] = [
+    // After the logs, because a result is the last message of its run (§5.28 step 5).
+    { number: 5, name: 'automation runs', run: (session) => runs.pull(session) },
+  ];
+
+  return {
+    steps,
+    /** The record of each, for L18, which decides about them. */
+    records: createRecords(deps, rows) satisfies Installs,
+    /** The clock of the host minus this one, from the last answer. */
+    ahead: reconcile.ahead,
+    /** What a run is that the host began with an install (§4.6 rule 5). */
+    of(hostId: string, installId: string, agentId: string): InstalledTemplate | undefined {
+      const row = rows.get(installId);
+      const given = row?.host_id === hostId ? rows.factsOf(row)?.given[agentId] : undefined;
+      return row && given && { automationId: row.automation_id, ...given };
+    },
+    /** The host told how many runs of its automations have ended. */
+    ended(session: CoreSession, head: number): void {
+      const before = heads.get(session);
+      heads.set(session, head);
+      // The first one comes inside the steps, and those read all of them.
+      if (before === undefined || before === head) return;
+      const { hostId } = session;
+      runs.pull(session).then(
+        () => {
+          if (rows.ofHost(hostId).some((row) => row.removed_at !== null)) deps.deliver(hostId);
+        },
+        (error: unknown) => {
+          if (!isKodaError(error)) throw error;
+          logger.info('runs of a host come later', { hostId, code: error.code });
+        },
+      );
+    },
+    idOf: (hostId: string, automationId: string): string | undefined => {
+      const row = rows.newest(automationId);
+      return row?.host_id === hostId && row.desired !== 'removed' ? row.install_id : undefined;
+    },
+    /** What goes into the installs may be another thing now. */
+    changed: contents.changed,
+    /** Before the policy, which has to name every agent of them (§5.28 step 2). */
+    async prepare(session: CoreSession): Promise<void> {
+      contents.changed();
+      await contents.refresh(session.hostId);
+      want(session.hostId);
+    },
+    reconcile: run,
+    /** After a change. At a new link all of them are said again, whatever this side thinks. */
+    async deliver(session: CoreSession, next: () => Promise<void>): Promise<void> {
+      await prepare(session.hostId);
+      await next();
+      if (isDue(session.hostId)) await run(session);
+    },
+    removeAll: (tx: WriteTx, hostId: string, reason: 'autonomy-off' | 'host-archived') =>
+      deps.work().removeAll(tx, hostId, reason),
+    settle: (tx: WriteTx, hostId: string) => deps.work().lost(tx, hostId),
+    start(): void {
+      const look = () => {
+        tick = clock.setTimer(HOUR, look);
+        tellWaiting(deps, rows);
+        for (const hostId of rows.hosts())
+          if (cores.current(hostId) && isDue(hostId)) deps.deliver(hostId);
+      };
+      look();
+    },
+    stop: () => tick?.(),
+  };
+}
+export type HostInstallsModule = ReturnType<typeof createInstalls>;

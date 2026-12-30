@@ -23,7 +23,7 @@ export type WatchItem = Extract<Frame, { type: 'items' }>['items'][number];
 export type ItemReader = (session: CoreSession, item: WatchItem, first: boolean) => void;
 
 export function createFollow(
-  deps: Pick<HostRunsDeps, 'db' | 'clock' | 'sync' | 'raiseTaint'>,
+  deps: Pick<HostRunsDeps, 'db' | 'clock' | 'sync' | 'raiseTaint' | 'installs'>,
   {
     feed,
     pull,
@@ -57,6 +57,8 @@ export function createFollow(
     }
     if (session.signal.aborted) return;
     for (const read of readers) read(session, item, first);
+    // A result is the last message of its run, so the logs come before.
+    deps.installs.ended(session, item.automationRunsHead);
   }
 
   /** The host names every session that is open there. One that it does not name is asked for. */

@@ -4,7 +4,6 @@ import { BRANDS } from '@koda/contracts/providers/brands';
 import {
   createAutonomy,
   createDesktopVault,
-  plainInstalls,
   type HostGrant,
   type HostInstalls,
   type VaultKind,
@@ -19,6 +18,7 @@ import type { HostLinks } from './m10-hosts';
 import type { RemoteAccess } from './m10-remote';
 import { desktopRooms } from './m10-room';
 import type { M3Area } from './m3';
+import { settingOf } from './setting-of';
 import type { Kernel } from './types';
 
 /** "Run on its own" over the rest of the desktop (L24b §5.33). A host has the other half. */
@@ -40,7 +40,7 @@ export function desktopAutonomy(
     net: NetPeer;
     grants: Pick<IntegrationHostManager, 'reconnect' | 'revokeHost' | 'ofHost'>;
     remote(): RemoteAccess;
-    installs?: HostInstalls;
+    installs: HostInstalls;
   },
 ) {
   const { m3, signing, secrets, links, grants } = deps;
@@ -93,8 +93,9 @@ export function desktopAutonomy(
   const module = createAutonomy({
     ...{ db: k.db, clock: k.clock, feed: k.feed, events: k.events, domainBus: k.domainBus },
     ...{ logger, rows, cores, vault },
-    installs: deps.installs ?? plainInstalls(k.clock),
+    installs: deps.installs,
     policy: policySnapshots(k, { m3, signing }),
+    webhookPort: () => settingOf(k, 'automations.webhookPort'),
     budgets(agentIds) {
       const list = budgets.list({}).filter(({ enabled }) => enabled);
       const day = (agentId: string) => {
@@ -132,14 +133,29 @@ export function desktopAutonomy(
   cores.onNewDataDirectory(module.lost);
   links.onLeft((tx, hostId, reason) => module.left(tx, hostId, reason));
 
-  /** What the host holds of the person's choices is about these. */
-  const TOPICS = new Set(['guardrails', 'agents', 'settings']);
+  /**
+   * What the host holds of the person's choices is about these, and an install is made of them. The
+   * topic of the hosts is not one: what is written down about an install is in it.
+   */
+  const TOPICS = new Set([
+    ...['guardrails', 'agents', 'settings', 'profile', 'memory', 'skills', 'knowledge'],
+    ...['providers', 'integrations', 'mcp', 'tools'],
+  ]);
+  const isInstalled = k.db.conn
+    .prepare("select 1 from host_installs where automation_id = ? and desired <> 'removed'")
+    .pluck();
   let seen = k.feed.head();
   const offs = [
     k.bus.on('feed.appended', ({ head }) => {
       const read = k.feed.read(seen);
       seen = head;
-      if (read.type === 'resync' || read.items.some(({ topic }) => TOPICS.has(topic)))
+      if (
+        read.type === 'resync' ||
+        read.items.some(
+          ({ topic, entityId }) =>
+            TOPICS.has(topic) || (topic === 'automations' && isInstalled.get(entityId) === 1),
+        )
+      )
         module.changed();
     }),
     secrets.vault.onUnlocked(() => {
@@ -159,6 +175,7 @@ export function desktopAutonomy(
       const { hosts } = given;
       if (!hosts) return given;
       const { services } = module;
+      const { update } = hosts;
       return {
         ...given,
         hosts: {
@@ -168,6 +185,14 @@ export function desktopAutonomy(
             const value = await links.detail(input.id, caller.clientId);
             return { value, changeSeq: k.feed.head() };
           },
+          ...(update && {
+            async update(...input: Parameters<typeof update>) {
+              const answer = await update(...input);
+              // The environment of a host is in every install there.
+              module.changed();
+              return answer;
+            },
+          }),
           autonomyStatus: ({ id }) => services.status(id),
           owed: ({ id }) => services.owed(id),
           async abandon({ id }, caller) {

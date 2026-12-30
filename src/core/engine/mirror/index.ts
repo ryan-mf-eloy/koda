@@ -4,6 +4,7 @@ import type { EngineCtx } from '../runs/context';
 import { requireRun } from '../runs/rows';
 import { activeSession } from '../sessions/sessions';
 import { adoptChild, type ChildRun } from './adopt';
+import { adoptInstalled, type InstalledRun } from './adopt-installed';
 import { adoptWorker, type ChildWorker } from './adopt-worker';
 import { createMirrorPages } from './apply';
 import { detachMirror } from './detach';
@@ -24,6 +25,8 @@ export function createMirrors(ctx: EngineCtx) {
     adopt: (tx: WriteTx, child: ChildRun) => adoptChild(ctx, tx, child),
     /** The same for a worker with a session of its own. It returns the mirror of that session. */
     adoptWorker: (tx: WriteTx, child: ChildWorker) => adoptWorker(ctx, tx, child),
+    /** The same for a run of an installed automation. */
+    adoptInstalled: (tx: WriteTx, run: InstalledRun) => adoptInstalled(ctx, tx, run),
     detach: (tx: WriteTx, sessionId: string, code: string) =>
       detachMirror(ctx, tx, sessionId, code),
     /**

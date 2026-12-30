@@ -10,6 +10,7 @@ import {
   type HomeReply,
 } from '../../hosts';
 import { KodaError } from '../../kernel';
+import type { ProviderNet, Providers } from '../../providers';
 import type { Storage } from '../../storage';
 import type { HomeAnswer, HostWork } from '../../work/hosts';
 import { late } from './late';
@@ -34,6 +35,8 @@ export interface HomeParts {
   storage: Pick<Storage, 'blobs'>;
   dynamic: HomeMcpParts['dynamic'];
   redactor: HomeMcpParts['redactor'];
+  directory: Pick<Providers['directory'], 'model' | 'connection' | 'credentials'>;
+  net: Pick<ProviderNet, 'keyOrigin' | 'checkBaseUrl'>;
 }
 
 /** What the tool on the host makes of an answer is there. Here nothing of a refusal is lost. */
@@ -164,8 +167,15 @@ export function desktopHome(k: Kernel, parts: HomeParts) {
   }
 
   const owner: HostsOwner = {
-    seam: () => homeSeam(k, links, { calls, delegations: () => delegations }),
-    bind: (made) => work.set(made),
+    seam: () =>
+      homeSeam(k, links, {
+        ...{ calls, delegations: () => delegations, installs: mirrored.installs },
+        ...{ directory: parts.directory, net: parts.net },
+      }),
+    bind(made) {
+      work.set(made);
+      mirrored.installs.bind(made);
+    },
   };
   return {
     owner,

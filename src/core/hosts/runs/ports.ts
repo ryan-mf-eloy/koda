@@ -1,12 +1,12 @@
 import type { KodaErrorCode } from '@koda/contracts/errors';
-import type { LinkInput, RunBundleV1 } from '@koda/contracts/link/run-bundle';
+import type { HomeGrants, LinkInput, RunBundleV1 } from '@koda/contracts/link/run-bundle';
 import type { TaintState } from '@koda/contracts/entities/guardrails';
 import type { Db, EventPublisher, WriteTx } from '../../db';
 import type { Mirrors } from '../../engine';
 import type { Clock, IdGenerator, Logger } from '../../kernel';
 import type { Blobs } from '../../storage';
 import type { MirroredFiles } from '../../uploads';
-import type { CoreLinks, HostCalls } from '../link/ports';
+import type { CoreLinks, CoreSession, HostCalls } from '../link/ports';
 import type { ApprovalCards } from '../approvals/ports';
 import type { LedgerDeps } from '../ledger/ports';
 import type { SyncRows } from '../link/sync-row';
@@ -54,6 +54,15 @@ export type CutReason =
   | 'host_removed'
   | 'mode_changed';
 
+/** What an installed automation is, for a run that the host began with it (§4.6 rule 5). */
+export interface InstalledTemplate {
+  automationId: string;
+  homeGrants: HomeGrants;
+  modelIds: readonly string[];
+  runCapMicroUsd: number | null;
+  capBasis: 'billed' | 'equivalent';
+}
+
 export interface HostRunsDeps {
   db: Db;
   clock: Clock;
@@ -73,6 +82,12 @@ export interface HostRunsDeps {
     periodCap(rootRunId: string): number | null;
   };
   local: LocalModels;
+  installs: {
+    /** Undefined when this desktop never gave that install, or that agent with it, to the host. */
+    of(hostId: string, installId: string, agentId: string): InstalledTemplate | undefined;
+    /** More runs of the installed automations have ended there, and all of them is here. */
+    ended(session: CoreSession, head: number): void;
+  };
   /** Whether the host has a Core of its own. */
   hasCore(hostId: string): boolean;
   /** Why it takes no new work now (L24b §5.22). */

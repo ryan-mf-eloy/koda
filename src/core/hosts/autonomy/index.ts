@@ -1,6 +1,7 @@
 import { isKodaError, KodaError } from '../../kernel';
 import type { CoreSession, ReconnectStep } from '../link/ports';
 import type { WriteTx } from '../../db';
+import { createKeyedMutex } from '../../storage';
 import type { Caller, HostOwedView, HostRow, LeaveReason } from '../registry';
 import { createAbandon } from './abandon';
 import { readInstalls } from './installs';
@@ -10,7 +11,6 @@ import { createSent } from './sent';
 import { createTelling } from './tell';
 import { createAutonomyViews, type HostAutonomyStatus } from './views';
 
-export { plainInstalls } from './installs';
 export type { Amounts, AutonomyDeps, HostGrant, HostInstalls } from './ports';
 export type { AutonomyInput } from './opt-in';
 
@@ -50,6 +50,18 @@ export function createAutonomy(deps: AutonomyDeps) {
     }
   }
 
+  /** One after the other for each host, and what comes in while one waits is in it. */
+  const turns = createKeyedMutex();
+  const waits = new Set<string>();
+  function deliver(hostId: string): void {
+    if (waits.has(hostId) || !cores.current(hostId)) return;
+    waits.add(hostId);
+    void turns.run(hostId, () => {
+      waits.delete(hostId);
+      return during(hostId, telling.news);
+    });
+  }
+
   const steps: ReconnectStep[] = [
     {
       ...{ number: 2, name: 'policy' },
@@ -73,8 +85,9 @@ export function createAutonomy(deps: AutonomyDeps) {
       const row = rows.get(hostId);
       // A host keeps its Koda for as long as that holds something (R5097).
       if (row.cleanup_pending || row.kind === 'local' || reason === 'mode_changed') return;
-      if (reason === 'namespace_reset') return vault.lost(tx, hostId);
       deps.installs.settle(tx, hostId);
+      // Another place there, with nothing of what this computer sent to the one before.
+      if (reason === 'namespace_reset') return vault.lost(tx, hostId);
       vault.forget(tx, hostId);
       sent.set(tx, hostId, null);
       if (row.autonomy === 'on')
@@ -85,13 +98,14 @@ export function createAutonomy(deps: AutonomyDeps) {
     lost: vault.lost,
     /** Rules, budgets or permissions may have changed (§5.33.7). */
     changed(): void {
+      deps.installs.changed();
       waiting ??= clock.setTimer(SETTLE_MS, () => {
         waiting = undefined;
-        for (const { id, autonomy } of rows.all())
-          if (autonomy === 'on')
-            void during(id, (session) => telling.tell(session, { onlyNew: true }));
+        for (const { id, autonomy } of rows.all()) if (autonomy === 'on') deliver(id);
       });
     },
+    /** An install is to be another one, or gone. */
+    deliver,
     stop: () => waiting?.(),
     services: {
       async set(input: AutonomyInput, caller: Caller): Promise<void> {
@@ -104,18 +118,22 @@ export function createAutonomy(deps: AutonomyDeps) {
         if (rotateKey && !cores.current(id)) throw new KodaError('host.offline');
         optIn.save(row, input, caller);
         if (input.enabled) {
-          await during(id, async (session) => {
-            await deps.room?.send(session);
-            await telling.tell(session, { rotateKey });
-            await vault.settle(session);
-          });
+          await turns.run(id, () =>
+            during(id, async (session) => {
+              await deps.room?.send(session);
+              await telling.tell(session, { rotateKey });
+              await vault.settle(session);
+            }),
+          );
           return;
         }
         await giving.revoke(id, caller.signal);
-        await during(id, async (session) => {
-          await deps.room?.send(session);
-          await telling.end(session);
-        });
+        await turns.run(id, () =>
+          during(id, async (session) => {
+            await deps.room?.send(session);
+            await telling.end(session);
+          }),
+        );
       },
       status: (id: string): HostAutonomyStatus => views.status(id, quiesced.get(id) ?? false),
       owed: (id?: string): HostOwedView[] => views.list(id),

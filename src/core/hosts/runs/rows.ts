@@ -68,6 +68,8 @@ export interface NewHostRun {
   created_at: number;
   /** The call that asked for this worker. */
   caller_call_id?: string | null;
+  /** Of a run that the host began with an installed template: what is in that (§5.17, §5.19). */
+  given?: Pick<HostRunPatch, 'model_ids' | 'home_grants' | 'run_cap_micro_usd' | 'cap_basis'>;
 }
 
 type Reader = Pick<Db, 'conn'>;
@@ -99,7 +101,7 @@ export const runsOfHost = (
       .all(hostId, JSON.stringify(states)),
   );
 
-export function addHostRun(tx: WriteTx, row: NewHostRun): void {
+export function addHostRun(tx: WriteTx, { given, ...row }: NewHostRun): void {
   tx.conn
     .prepare(
       `insert into host_runs (run_id, host_id, session_id, kind, root_run_id, grants_run_id, state,
@@ -109,6 +111,7 @@ export function addHostRun(tx: WriteTx, row: NewHostRun): void {
          @input_json, @caller_call_id, 0, 'billed', @dispatched_at, @ended_at, @created_at)`,
     )
     .run({ caller_call_id: null, ...row });
+  if (given) patchHostRun(tx, row.run_id, given);
 }
 
 export function patchHostRun(tx: WriteTx, runId: string, patch: HostRunPatch): void {

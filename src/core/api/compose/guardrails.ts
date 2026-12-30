@@ -26,6 +26,7 @@ import { agentStorage } from './agent-scope';
 import { runtimeParticipant } from './m6-runtime-member';
 import type { CoveredSigning } from './covered';
 import type { HostGroundService } from './m10-host-ground';
+import { nextRunRow } from './m10-next-run';
 import type { Kernel } from './types';
 
 /**
@@ -75,7 +76,7 @@ function holds(signing: CoveredSigning, table: string, key: string): boolean {
   }
 }
 
-interface FactsRow {
+export interface FactsRow {
   automation_id?: string | null;
   instruction?: string | null;
   conversation_id: string;
@@ -211,11 +212,13 @@ export function runFactsOverDb(
       ...onHost(row, storage.outputDir),
     };
   };
+  const nextRow = nextRunRow(k.db, AGENT_COLUMNS);
   return {
     forRun(runId) {
-      const row = k.db.conn
-        .prepare(
-          `SELECT r.id AS run_id, r.conversation_id, r.root_run_id, r.session_id, r.unattended, r.initiating_principal,
+      const row =
+        (k.db.conn
+          .prepare(
+            `SELECT r.id AS run_id, r.conversation_id, r.root_run_id, r.session_id, r.unattended, r.initiating_principal,
              r.instruction_source, r.permission_mode AS run_mode, r.mode_cap, r.mode_cap_from,
              r.runtime, r.host_id, t.id AS automation_id,
              m.text AS instruction,
@@ -225,8 +228,8 @@ export function runFactsOverDb(
              LEFT JOIN automations t ON t.id = o.automation_id
              LEFT JOIN messages m ON m.id = r.input_message_id
            WHERE r.id = ?`,
-        )
-        .get(runId) as FactsRow | undefined;
+          )
+          .get(runId) as FactsRow | undefined) ?? nextRow(runId);
       return row ? toFacts(row) : null;
     },
     forSession(sessionId, agentId?: string) {

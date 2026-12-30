@@ -41,6 +41,8 @@ export interface PolicyRun {
   automationId: string | null;
   repoId: string | null;
   browserProfile: string;
+  /** It does not exist yet, and nothing that is kept of runs is asked about it. */
+  isNext?: boolean;
 }
 
 export function bundlePolicy(
@@ -65,6 +67,23 @@ export function bundlePolicy(
     });
   }
 
+  /**
+   * The tools of its agent that ask this desktop. An automation has a conversation of its own, so
+   * it leads no channel and works for nobody in one. The host looks again when there is a run.
+   */
+  function ofNextRun({ runId, agentId }: PolicyRun) {
+    const row = signing.effective('agents', agentId);
+    const isExternal = runs.forRun(runId)?.instructionSource !== 'owner';
+    const remembers = row?.['memory_enabled'] === 1;
+    const sees = !isExternal || !['off', 'pinned'].includes(String(row?.['external_memory']));
+    return (name: string): boolean => {
+      if (name === 'remember' || name === 'forget_memory') return remembers;
+      if (name === 'memory_search') return remembers && sees;
+      if (name === 'knowledge_search') return !isExternal || row?.['external_knowledge'] === 1;
+      return name === 'delegate' ? !isExternal : !name.startsWith('channel_');
+    };
+  }
+
   function taint(sessionId: string): RunBundleV1['guardrails']['taint'] {
     const sources = policy.taint.sources(sessionId).slice(-SOURCES);
     return {
@@ -81,6 +100,7 @@ export function bundlePolicy(
   }
 
   return {
+    permissions,
     guardrails(run: PolicyRun): RunBundleV1['guardrails'] {
       const { agentId, automationId, repoId, sessionId } = run;
       return {
@@ -101,9 +121,11 @@ export function bundlePolicy(
         agentId,
         tainted: policy.taint.state(sessionId) === 'tainted',
       };
+      const next = run.isNext ? ofNextRun(run) : undefined;
       const asks = (name: string) => {
         const spec = m3.tools.registry.spec(name);
-        return spec !== undefined && isHomeTool(spec) && spec.available(at);
+        if (spec === undefined || !isHomeTool(spec)) return false;
+        return next ? next(name) : spec.available(at);
       };
       const offered = m3.tools.registry
         .list()

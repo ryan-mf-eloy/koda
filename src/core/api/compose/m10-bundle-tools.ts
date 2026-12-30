@@ -29,6 +29,9 @@ export interface ToolsOfRun {
   worktreeId: string | null;
   profileId: string | undefined;
   tainted: boolean;
+  isExternal: boolean;
+  /** It does not exist yet, so its rights are those of its agent. */
+  isNext: boolean;
 }
 export type CarriedTools = Pick<
   Tools,
@@ -72,11 +75,12 @@ export function bundleTools(
     canonicalJson({ name, description: d.untrusted(description, name), inputSchema });
 
   return async (
-    { runId, sessionId, agentId, hostId, worktreeId, profileId, tainted }: ToolsOfRun,
+    run: ToolsOfRun,
     native: Pick<Tools, 'names' | 'classes'>,
     keep: (bytes: Uint8Array) => Promise<string>,
     lockOf: (id: string) => Promise<Uint8Array>,
   ): Promise<CarriedTools> => {
+    const { runId, sessionId, agentId, hostId, worktreeId, profileId, tainted } = run;
     const names = new Set(native.names);
     const classes = [...native.classes];
     const mcpTools: BundleMcpTool[] = [];
@@ -87,7 +91,11 @@ export function bundleTools(
     const declare = (ref: string, kind: Refs[number]['kind']) =>
       refs.set(ref, { ref: ref as Ref, kind });
 
-    const ctx = { runId, sessionId, agentId };
+    // A request of a stranger gets nothing of a person's accounts before there is a run (L16 §5.4).
+    const ctx = {
+      ...(run.isNext ? {} : { runId }),
+      ...{ agentId, sessionId: run.isNext && !run.isExternal ? '' : sessionId },
+    };
     const views = new Map(
       deps.registry.discover({ ...ctx, tainted }).map((view) => [view.name, view]),
     );

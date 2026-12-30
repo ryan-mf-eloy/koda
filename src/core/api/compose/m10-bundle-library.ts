@@ -33,12 +33,17 @@ export function bundleLibrary(deps: {
       }
       return out;
     },
-    /** The ones the desktop itself would put before this run, in the words of the person. */
-    memory: (agentId: string, runId: string): RunBundleV1['memory'] =>
-      deps.memory.pins(agentId, { runId }).map(({ id, scope, kind, tainted, reviewedAt }) => ({
-        ...{ id, scope, kind, ...MemoryWords.parse(words.get(id)) },
-        // The host marks it as untrusted, as this Core does.
-        tainted: tainted && reviewedAt === null,
-      })),
+    /**
+     * The ones the desktop itself would put before this run, in the words of the person. Without a
+     * run they are those of the agent, and the host hides what the request may not see.
+     */
+    memory: (agentId: string, runId?: string): RunBundleV1['memory'] =>
+      deps.memory
+        .pins(agentId, runId === undefined ? undefined : { runId })
+        .map(({ id, scope, kind, tainted, reviewedAt }) => ({
+          ...{ id, scope, kind, ...MemoryWords.parse(words.get(id)) },
+          // The host marks it as untrusted, as this Core does.
+          tainted: tainted && reviewedAt === null,
+        })),
   };
 }

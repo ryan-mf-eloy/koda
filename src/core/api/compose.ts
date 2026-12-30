@@ -665,6 +665,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       killSwitch: m3.safety.killSwitch,
       catalogue: () => connections.carried.catalogue,
       remote: () => remoteLate.get(),
+      ran: runsOfDesktop.onAutomationRun,
     });
   // M7 (C1): channels and workers (L19) over the engine's module.
   const channels = buildChannels(k, { runs: engineRuns.runs, tools: m3.tools });
@@ -720,12 +721,15 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     ...{ net: providerNetOf(providerNet), usage, connections, runtimes: () => cliLate.get() },
   });
   // M10 (C4): "Run on its own" (L24b §5.33). A host has the other half of it.
-  if (!served)
+  if (mirrored) {
     autonomyLate.value = desktopAutonomy(k, {
       ...{ m3, signing, secrets, links: hostLinks, net: providerNet },
       grants: connections.hostGrants,
       remote: () => remoteLate.get(),
+      installs: mirrored.installs,
     });
+    mirrored.installs.connect(autonomyLate.value);
+  }
   // M10 (C3): what those runs ask of this desktop (L24b §5.19).
   const home =
     mirrored && !overrides.hosts
@@ -733,6 +737,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
           ...{ links: hostLinks, mirrored, engine: engineRuns.runs, m3, storage },
           dynamic: connections.dynamic,
           redactor,
+          ...{ directory: providers.directory, net: providerNetOf(providerNet) },
         })
       : undefined;
   const tabsOfHosts = hostTerminals(k, hostLinks, hostRuns);
@@ -1020,6 +1025,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     hostLinks.start();
     hostRuns.start();
     mirrored?.start();
+    if (home) mirrored?.installs.start();
     tabsOfHosts.start();
     remote.start();
     storage.start({ safeMode: k.config.safeMode });

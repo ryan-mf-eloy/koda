@@ -79,7 +79,15 @@ export interface Installs {
   want(tx: WriteTx, automationId: string, desired: Desired): void;
   /** `forced_at`: this computer fires at once, and the removal stays owed (§4.8, §5.33.4). */
   takeOver(tx: WriteTx, automationId: string): void;
+  /**
+   * The host will never answer again, so every record of it goes (§4.8 rule 5). Returns what the
+   * newest of each automation was while the host could still fire it.
+   */
+  lost(tx: WriteTx, hostId: string): Install[];
 }
+
+/** What ends all installs of a host at once (L24b §4.8). */
+export type HostEnd = Extract<DesiredReason, 'autonomy-off' | 'host-archived'>;
 
 /** The writes of L24b §5.19 that are decided here. The reads and MCP go to their owners. */
 export const HOME_TOOLS = [

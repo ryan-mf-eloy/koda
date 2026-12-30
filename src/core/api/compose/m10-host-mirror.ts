@@ -19,8 +19,10 @@ import type { MirroredFiles } from '../../uploads';
 import type { UsageLedger } from '../../usage';
 import { late } from './late';
 import type { DesktopHome } from './m10-home';
+import { bundleParts } from './m10-bundle-parts';
 import type { HostRunsService } from './m10-host-runs';
 import type { HostLinks } from './m10-hosts';
+import { desktopInstalls, type DesktopInstalls } from './m10-installs';
 import { localModels } from './m10-local-models';
 import { runBundles, type RunBundleDeps } from './m10-run-bundle';
 import type { RunnerArea } from './runner';
@@ -127,6 +129,19 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
           () => undefined,
         );
       };
+      const bundleDeps: RunBundleDeps = {
+        ...{ ...deps, blobs: storage.blobs },
+        hostEnv: (hostId) => rows.find(hostId)?.env ?? [],
+        async hostRuntime(hostId, kind) {
+          const never = new AbortController().signal;
+          await links.runtimeOf(hostId, kind, never).catch((error: unknown) => {
+            // The host may have one of its own. If not, the tool says what is missing.
+            logger.warn('no managed runtime for the servers of a host', { hostId, kind, error });
+          });
+        },
+      };
+      const parts = bundleParts(k, bundleDeps);
+      const installed = late<DesktopInstalls>('installs');
       const module = createHostRuns({
         ...{ db: k.db, clock: k.clock, ids: k.ids, logger, publisher: k },
         ...{ cores, sync: cores.sync, mirrors: engine.mirrors, files: deps.files, meet },
@@ -139,17 +154,11 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
             return m3.safety.budgets.remaining({ rootRunId, agentId }).periodTreeMicroUsd;
           },
         },
-        bundles: runBundles(k, {
-          ...{ ...deps, blobs: storage.blobs },
-          hostEnv: (hostId) => rows.find(hostId)?.env ?? [],
-          async hostRuntime(hostId, kind) {
-            const never = new AbortController().signal;
-            await links.runtimeOf(hostId, kind, never).catch((error: unknown) => {
-              // The host may have one of its own. If not, the tool says what is missing.
-              logger.warn('no managed runtime for the servers of a host', { hostId, kind, error });
-            });
-          },
-        }),
+        bundles: runBundles(k, bundleDeps, parts),
+        installs: {
+          of: (...install) => installed.get().of(...install),
+          ended: (...told) => installed.get().ended(...told),
+        },
         local: localModels(deps.net, links),
         hasCore: (hostId) => rows.find(hostId)?.mode === 'remote-core',
         refusal: (hostId) => REFUSALS[rows.find(hostId)?.core_state ?? 'none'],
@@ -171,6 +180,8 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
         },
       });
       built.set(module);
+      const installs = desktopInstalls(k, { ...bundleDeps, links, storage, parts, runs: module });
+      installed.set(installs);
       links.waitsForCore((hostId) => waiting.get(hostId) === 1);
       links.onLeft((tx, hostId, reason) => {
         module.left(tx, hostId, reason);
@@ -187,6 +198,7 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
       function stop(): void {
         for (const off of offs.splice(0)) off();
         module.stop();
+        installs.stop();
       }
 
       const sync: SyncOwner = {
@@ -203,7 +215,7 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
       };
 
       return {
-        ...{ start: module.start, stop, sync, poke: module.poke },
+        ...{ start: module.start, stop, sync, poke: module.poke, installs },
         headers: module.headers,
         /** The Core of a host looks again at its logins, because this desktop found one signed in. */
         async signedIn(hostId: string): Promise<void> {

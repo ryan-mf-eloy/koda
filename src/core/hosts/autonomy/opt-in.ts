@@ -73,7 +73,7 @@ export function createOptIn(deps: AutonomyDeps) {
               }
             : {}),
         });
-        if (!on) deps.installs.removeAll(tx, id);
+        if (!on) deps.installs.removeAll(tx, id, 'autonomy-off');
         if (!devicePath && row.autonomy_device_path) deps.room?.off(tx, id);
         if ((row.autonomy === 'on') !== on || row.boot_service !== bootService)
           publishEvent(

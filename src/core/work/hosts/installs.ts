@@ -4,7 +4,7 @@ import type { AutomationRow } from '../automations';
 import { assertConfirmed, assertInstallable, notInstallable } from './checks';
 import { adopt, readIntake, seedOf } from './intake';
 import type { Notes } from './notes';
-import type { Desired, HostFacts, HostWorkDeps, Install } from './ports';
+import type { Desired, HostEnd, HostFacts, HostWorkDeps, Install } from './ports';
 import type { AutomationIntakeV1 } from './schemas';
 import type { Specs } from './spec';
 
@@ -68,12 +68,12 @@ export function createInstalls(deps: HostWorkDeps & { notes: Notes; specs: Specs
     id: string,
     intake: AutomationIntakeV1 | undefined,
     clockAhead: number,
+    install = seam.installs.of(id),
   ): void {
     const row = automations.read(id);
     const note = notes.get(id);
     if (!row || !note) return notes.forget(tx, id);
     const now = clock.now();
-    const install = seam.installs.of(id);
     // Nothing came back: what a host may have fired is not fired again, and what none had is not lost.
     const fallback = intake || install?.revInstalled == null ? note.at : null;
     const known = readIntake(intake, { now, clockAhead, fallback });
@@ -86,7 +86,11 @@ export function createInstalls(deps: HostWorkDeps & { notes: Notes; specs: Specs
   }
 
   /** Decides that the host must not have it any more. A record that never left goes at once. */
-  function remove(tx: WriteTx, id: string, reason: 'user' | 'automation-deleted'): void {
+  function remove(
+    tx: WriteTx,
+    id: string,
+    reason: 'user' | 'automation-deleted' | 'agent-deleted' | HostEnd,
+  ): void {
     const install = seam.installs.of(id);
     if (!install || install.desired === 'removed') return;
     seam.installs.want(tx, id, { desired: 'removed', reason, rev: install.rev });
@@ -96,6 +100,20 @@ export function createInstalls(deps: HostWorkDeps & { notes: Notes; specs: Specs
   }
 
   return {
+    /** The host is not to work alone any more, or is on its way out. It has to confirm it. */
+    removeAll(tx: WriteTx, hostId: string, reason: HostEnd): void {
+      for (const install of seam.installs.wanted())
+        if (install.hostId === hostId) remove(tx, install.automationId, reason);
+    },
+    /** Nobody will confirm anything. This computer fires from the next hour on (L24b §4.8 rule 5). */
+    lost(tx: WriteTx, hostId: string): void {
+      for (const install of seam.installs.lost(tx, hostId)) {
+        const { automationId: id } = install;
+        if (install.desired !== 'removed')
+          automations.recall(tx, id, notes.get(id)?.target ?? null);
+        comeBack(tx, id, undefined, 0, install);
+      }
+    },
     away,
     requireHost,
     follow,

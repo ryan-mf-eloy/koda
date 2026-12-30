@@ -82,6 +82,8 @@ export function hostAlone(
     killSwitch: Pick<KillSwitchService, 'isEngaged' | 'engage'>;
     catalogue(): IntegrationCataloguePort;
     remote(): RemoteAccess;
+    /** A run of an automation may have ended, and the desktop reads those. */
+    ran(): void;
   },
 ): AloneArea {
   const { hostNamespace: namespace } = k.config;
@@ -178,7 +180,10 @@ export function hostAlone(
     bind: autonomy.bind,
     elsewhere: {
       fires: (id) => !autonomy.fires(id),
-      changed: (tx, id) => installs.changed(tx, id),
+      changed(tx, id) {
+        installs.changed(tx, id);
+        tx.afterCommit(deps.ran);
+      },
       unseen: installs.unseen,
       start: () => Promise.reject(new KodaError('host.offline')),
       view: () => ({}),
