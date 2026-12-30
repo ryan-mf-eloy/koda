@@ -1,4 +1,5 @@
 import { KodaError } from '@koda/contracts/errors';
+import { cloneOnHost } from '../code/on-host';
 import type { MockContext, MockHandler, MockHandlers } from '../handlers/types';
 import { resolveDeferred } from '../inbox/deferred';
 import { fail, optionalKey, result, str } from '../kernel';
@@ -156,6 +157,10 @@ export const hostHandlers: MockHandlers = {
     ctx.kernel.once(optionalKey(input), 'hosts.resolveDeferred', () => resolveDeferred(input, ctx)),
   'hosts.metrics': metrics,
   'hosts.browse': browse,
+  'code.cloneOnHost': (input, ctx) =>
+    ctx.kernel.once(optionalKey(input), 'code.cloneOnHost', () =>
+      cloneOnHost(input as InputOf<'code.cloneOnHost'>, ctx),
+    ),
   ...forwardHandlers,
   ...autonomyHandlers,
 };

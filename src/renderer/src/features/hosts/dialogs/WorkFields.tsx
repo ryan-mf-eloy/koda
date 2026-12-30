@@ -1,11 +1,10 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Checkbox, Field, Input, RadioGroup, Select } from '@/design-system/primitives';
+import { Checkbox, Field, Input, RadioGroup, Select } from '@/design-system/primitives';
 import type { HostDetailView } from '@/services';
+import { HostFolderField } from '../components/HostFolderField';
 import { LOCAL_HOST, useHosts } from '../hooks/use-hosts';
 import { MAX_CONCURRENCY } from '../lib/draft';
 import { EnvFields } from './EnvFields';
-import { FolderBrowser } from './FolderBrowser';
 import type { FieldsProps } from './SignInFields';
 
 const DIRECT = '-';
@@ -19,9 +18,7 @@ export function WorkFields({
 }: Omit<FieldsProps, 'stored'> & { host: HostDetailView | undefined }) {
   const { t } = useTranslation('hosts');
   const { hosts } = useHosts();
-  const [browsing, setBrowsing] = useState(false);
   const others = hosts?.filter(({ id }) => id !== LOCAL_HOST && id !== host?.id) ?? [];
-  const online = host?.status === 'online';
   return (
     <div className="flex flex-col gap-3">
       {others.length > 0 || draft.jumpHostId ? (
@@ -39,43 +36,15 @@ export function WorkFields({
           />
         </Field>
       ) : null}
-      <div className="flex flex-col gap-2">
-        <Field
-          label={t('form.defaultDir')}
-          hint={t(online ? 'form.defaultDirHint' : 'form.defaultDirOffline')}
-          error={errors.includes('defaultDir') ? t('invalid.defaultDir') : undefined}
-        >
-          <Input
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="~/projects"
-            className="font-mono text-xs"
-            value={draft.defaultDir}
-            onChange={(event) => onChange({ defaultDir: event.target.value })}
-          />
-        </Field>
-        {online ? (
-          <Button
-            size="sm"
-            variant="secondary"
-            className="self-start"
-            aria-expanded={browsing}
-            onClick={() => setBrowsing(!browsing)}
-          >
-            {t(browsing ? 'browse.close' : 'browse.open')}
-          </Button>
-        ) : null}
-        {browsing && host ? (
-          <FolderBrowser
-            hostId={host.id}
-            start={draft.defaultDir}
-            onPick={(defaultDir) => {
-              onChange({ defaultDir });
-              setBrowsing(false);
-            }}
-          />
-        ) : null}
-      </div>
+      <HostFolderField
+        label={t('form.defaultDir')}
+        hint={t(host?.status === 'online' ? 'form.defaultDirHint' : 'form.defaultDirOffline')}
+        error={errors.includes('defaultDir') ? t('invalid.defaultDir') : undefined}
+        placeholder="~/projects"
+        value={draft.defaultDir}
+        onValueChange={(defaultDir) => onChange({ defaultDir })}
+        host={host}
+      />
       <Field
         label={t('form.concurrency')}
         hint={t('form.concurrencyHint', { max: MAX_CONCURRENCY })}

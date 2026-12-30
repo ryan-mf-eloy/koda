@@ -41,7 +41,7 @@ function checkedReply(ctx: MockContext, current: Conversation, text: string) {
   if (!reply) fail('agent.no_lead', current.id);
   if (current.modelId === null && ctx.state.agent(reply.agentId).modelId === null)
     fail('agent.no_model', reply.agentId);
-  if (!ctx.sim.mirrors.hostOf(current.id))
+  if (!ctx.sim.mirrors.hostFor(current))
     dispatch(
       ctx.state,
       reply.agentId,

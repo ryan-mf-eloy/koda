@@ -238,3 +238,32 @@ it('L20 AC 4 rejects stale scripts and records a simulated failed setup without 
   expect((await code.getRepo({ repoId })).worktrees[0]?.setupState).toBe('failed');
   expect((await code.openInEditor({ worktreeId, path: 'readme.md' })).value.revealed).toBe(true);
 });
+
+it('L24b §3.1: a folder of a host is typed, and a clone lands in the projects folder of the host', async () => {
+  const core = open();
+  const { code } = core.client;
+  const hostId = fixtureId('hst', 'mac-mini');
+  const { value } = await code.addProject({ hostId, path: '~/work/site/' });
+  expect(value).toMatchObject({ hostId, name: 'site', trust: 'untrusted' });
+  // The same folder is the same project.
+  const again = await code.addProject({ hostId, path: '/Users/dev/work/site' });
+  expect(again.value.id).toBe(value.id);
+  const { preview } = await code.getRepo({ repoId: value.id, preview: true });
+  expect(preview?.realpath).toBe('/Users/dev/work/site');
+  const url = 'https://github.com/acme/tools.git';
+  const cloned = (await code.cloneOnHost({ hostId, url })).value;
+  expect(cloned).toMatchObject({ hostId, name: 'tools', owner: 'acme', host: 'github' });
+  const there = await code.getRepo({ repoId: cloned.id, preview: true });
+  expect(there.preview?.realpath).toBe('/Users/dev/koda/tools');
+  for (const refused of [
+    code.addProject({ hostId: fixtureId('hst', 'nowhere'), path: '/srv/app' }),
+    code.cloneOnHost({ hostId: 'hst_local', url }),
+  ])
+    await expect(refused).rejects.toMatchObject({ code: 'host.not_found' });
+  await expect(code.cloneOnHost({ hostId, url: 'ext::sh -c true' })).rejects.toMatchObject({
+    code: 'git.url_refused',
+  });
+  await expect(code.cloneOnHost({ hostId, url, dir: 'work' })).rejects.toMatchObject({
+    code: 'code.path_denied',
+  });
+});
