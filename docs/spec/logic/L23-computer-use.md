@@ -414,8 +414,8 @@ be cleared or deleted (`browser.profile_in_use`).
    indicator. Displays added or removed mid-session pause the session (`display_changed`), and so does a
    change of place, size or scale. News that comes while a question is open is kept until the answer
    (§4.1). Before each action the Core also compares the display of the session with the ones that main
-   has now, so an action never uses the geometry of a screen that is gone (R5195). A resume takes the
-   display that is there and moves the indicator to it.
+   has now, so an action never uses the geometry of a screen that is gone (R5195). A start, once
+   it is allowed, and a resume take the display that is there and move the indicator to it (R5209).
 7. Minimum interval between captures: 250 ms. A capture of the screen returns within 1 s, and one of a
    page within 5 s because it waits for fonts and a frame, or fails with `computer.capture_timeout`
    (R4533). When the picture before an action cannot be made, the action does not start.

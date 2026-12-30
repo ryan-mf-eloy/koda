@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { migratedTestDb, seedToolRun } from '../../db/testing';
-import { codeOf, sessionBench, type BenchOptions } from './testing';
+import { codeOf, RETINA, sessionBench, type BenchOptions } from './testing';
 
 const bench = (options?: BenchOptions) => sessionBench(migratedTestDb(), seedToolRun, options);
 const forever = () => new Promise<never>(() => undefined);
@@ -100,6 +100,39 @@ describe('the start of a desktop session', () => {
     expect(b.sessions.live()).toEqual([]);
     expect(b.log.at(-1)).toMatchObject({ payload: { reason: 'failed' } });
   });
+
+  it.each([true, false])(
+    'L23 §5.3: takes the screen that is there after the question (news of the change: %s)',
+    async (news) => {
+      let answer: (value: 'allowed') => void = () => undefined;
+      const b = bench({ approval: () => new Promise((resolve) => (answer = resolve)) });
+      const opened: unknown[] = [];
+      const { driver } = b.desk.platform.host;
+      b.desk.platform.host.driver = (backend, display) => {
+        opened.push(display.id);
+        return driver(backend, display);
+      };
+      const opening = b.open('desktop');
+      await vi.waitFor(() => expect(b.sessions.live()[0]?.state).toBe('awaiting_approval'));
+      const other = { widthPx: 1_920, heightPx: 1_080, scale: 1, x: -1_920, y: 0 };
+      b.desk.facts.displays = [{ ...RETINA, ...other, id: '7' }];
+      if (news) b.desk.changeDisplays();
+      answer('allowed');
+      const { id, state } = await opening;
+      expect([opened, state]).toEqual([['7'], news ? 'paused' : 'active']);
+      expect(b.desk.named('computer.indicator.show').at(-1)?.params).toMatchObject({
+        displayId: '7',
+      });
+      if (news) await b.settle(b.sessions.resume(id, 'local-desktop'));
+      const at = b.sessions.act(id, {
+        name: 'click',
+        class: 'pointer',
+        params: {},
+        run: async (step) => step.point({ x: 0, y: 0 }),
+      });
+      expect(await b.settle(at)).toEqual({ x: -1_920, y: 0 });
+    },
+  );
 
   it('L23 AC 13: a second run gets `computer.busy`, also while the first one is only asking', async () => {
     const b = bench({ approval: forever });

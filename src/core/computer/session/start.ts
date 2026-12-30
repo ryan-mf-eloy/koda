@@ -4,6 +4,7 @@ import type { ComputerSessions } from '../ports';
 import { newLiveSession, orEnd, type LiveSession } from './live-session';
 import type { Machine } from './machine';
 import type { Actor } from './act';
+import { takeScreen } from './on-screen';
 import { createPersonWatch } from './person';
 import { createChecks, type Ready } from './checks';
 import type { DesktopPlatform, SessionDeps } from './ports';
@@ -182,12 +183,13 @@ export function createStarter(
     signal: AbortSignal,
   ): Promise<LiveSession> {
     const { actor } = live;
+    const agentName = deps.agentName(actor.agentId);
     const cancelled = () => void machine.finish(live, 'run_ended', 'run_ended');
     signal.addEventListener('abort', cancelled, { once: true });
     try {
       limitTime(live, settings.desktopMaxMinutes());
       // Nobody controls the screen without the sign that says so.
-      await orEnd(live, screenWindows(platform.host).showSign(live, deps.agentName(actor.agentId)));
+      await orEnd(live, screenWindows(platform.host).showSign(live, agentName));
       machine.apply(live, 'needs_approval');
       const answer = await orEnd(
         live,
@@ -210,8 +212,10 @@ export function createStarter(
           ? new KodaError('computer.ended', { params: { reason: 'timeout' } })
           : new KodaError('guardrail.denied', { params: { reason: 'user_denied' } });
       }
+      // The person can take minutes, and dock the laptop meanwhile.
+      const now = await takeScreen(live, display, { host: platform.host, machine, agentName });
       machine.apply(live, 'approved');
-      await orEnd(live, connect(live, platform, display));
+      await orEnd(live, connect(live, platform, now));
       return live;
     } catch (error) {
       await machine.finish(live, 'error', 'failed');
