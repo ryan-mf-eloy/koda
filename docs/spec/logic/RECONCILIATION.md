@@ -3146,6 +3146,9 @@ separately in the M3 exit gate.
 | R4844 | The variables of a CLI on a host               | It gets none of those set for the host, so an API key there never changes who pays. The folder of an isolated login comes from `/usr/bin/env`, because an SSH host takes no such variable from the desktop. A user's own ACP agent stays refused. L05 §5.14.4 |
 | R4845 | Files of a CLI on a host                       | Attachments and the marks of a tainted session work there. Checkpoints, the list of changed files and skills do not: the CLI edits files itself, and the journal of Koda needs a local folder. L05 §5.14.7                                                    |
 | R4846 | Silent connections to the port of a bridge     | Four places were taken by four connections of anybody on the host, and each one silent for a second kept the CLI out. On a forward there are 60, and the oldest that proved nothing gives way. L05 §5.14.2, L24b §5.31                                        |
+| R4847 | Installations of MCP servers on a host         | Each has its own folder, and its files get a checksum on the host. A host that was away keeps old folders, so the next first installation of a server removes them. L15 §5.15                                                                                 |
+| R4848 | An MCP server whose host goes away             | It is stopped and did not fail. Five lost links in ten minutes would otherwise turn a good server off until somebody starts it by hand. L15 §5.15                                                                                                             |
+| R4849 | Who may use an MCP server of a host            | Every run whose loop is on this desktop, as the desktop makes the call. The folder of a run is a root only on the same machine, because the same path is another folder elsewhere. L15 §5.15                                                                  |
 
 ## M7 review, round 2
 

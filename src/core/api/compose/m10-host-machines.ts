@@ -1,12 +1,11 @@
 import { posix } from 'node:path';
-import { Readable, Writable } from 'node:stream';
 import { text } from 'node:stream/consumers';
-import type { ProcessSpawner, SpawnedProcess } from '../../processes';
+import type { ProcessSpawner } from '../../processes';
 import type { HostDriver } from '../../hosts';
 import { KodaError } from '../../kernel';
 import { remoteMachine, type RemoteHost } from '../../runtimes';
-import type { ProcessHandle } from '../../workspace';
 import type { HostRunsService } from './m10-host-runs';
+import { streamsOf } from './m10-host-streams';
 import type { HostTerminals } from './m10-terminals';
 import type { HostLinks } from './m10-hosts';
 import { servesWork } from './m10-host-use';
@@ -24,37 +23,6 @@ interface Installs {
 }
 
 const offline = () => new KodaError('host.offline');
-
-/** What a probe of a CLI reads and writes, as the streams of a local process. */
-function streams(proc: ProcessHandle, processId: string): SpawnedProcess {
-  const stdin = new Writable({
-    write(chunk: Buffer, _encoding, done) {
-      proc.write(chunk);
-      done();
-    },
-    final(done) {
-      proc.endInput();
-      done();
-    },
-  });
-  // The program can be gone before its input is written.
-  stdin.on('error', () => undefined);
-  const stdout = Readable.from(proc.output, { objectMode: false });
-  return {
-    processId,
-    pid: proc.pid,
-    kill: (signal) => proc.kill(signal),
-    exited: proc.exited,
-    stdin,
-    stdout,
-    stderr: null,
-    async stop() {
-      proc.kill('SIGKILL');
-      await proc.exited;
-      return { escalated: true };
-    },
-  };
-}
 
 export function hostMachines(k: Kernel, deps: HostMachineDeps) {
   const { links, rows, drivers, forwards } = deps.hosts;
@@ -92,7 +60,7 @@ export function hostMachines(k: Kernel, deps: HostMachineDeps) {
           streaming: true,
           sandboxed: false,
         });
-        return streams(proc, id);
+        return streamsOf(proc, id);
       },
     };
     const host: RemoteHost = {

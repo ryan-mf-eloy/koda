@@ -47,6 +47,8 @@ export interface HostWorkspaceOptions {
     id: string;
     env: Readonly<Record<string, string>>;
     files?: readonly HostPrivateFile[];
+    /** What goes around it instead: an MCP server in the sandbox of the host. */
+    around?: NonNullable<HostProcessEnv['around']>;
     /** The folders that it may write to, and what looks at them when it ends (L09 §5.15). */
     writes?: {
       roots: readonly string[];
@@ -154,7 +156,10 @@ export function buildHostWorkspaces(
       },
       ...(principal === null ? {} : { audit: auditOf(hostId, principal) }),
       ...(program
-        ? { rows: { ...source.rows, newId: () => program.id }, around: prepared(program) }
+        ? {
+            rows: { ...source.rows, newId: () => program.id },
+            around: program.around ?? prepared(program),
+          }
         : {}),
       ...(options.room ? { around: hostAround(aroundDeps, hostId, options.room) } : {}),
     };

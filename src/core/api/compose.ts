@@ -452,6 +452,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   contentLate.set(content);
   const connections = buildConnections(k, {
+    hostMcp: () => ({ hosts: hostLinksLate.get(), runs: hostRunsLate.get(), procs: m3.procs }),
     storage,
     content,
     m3,

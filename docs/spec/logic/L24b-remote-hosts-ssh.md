@@ -2823,7 +2823,8 @@ npm and PyPI MCP servers with `host_id` (L15 §5.15) need Node and `uv` on the h
 
 Review install, lock verification and reinstall follow L15 §5.1 exactly, run on the host through
 its `Workspace` into `~/.koda/n/<ns>/mcp/pkgs/<kind>/<name>@<version>/`; the lock produced on the
-host is the one in `config_hash`. Updates of a managed runtime follow the desktop's pinned version
+host is the one in `config_hash`. The metadata of a package and its pins come over the desktop's
+connection; only the package itself is fetched by the host. Updates of a managed runtime follow the desktop's pinned version
 (a new Koda version may pin a new runtime; it is installed on next need, the old directory removed
 when no namespace names it). `hosts.forget` removes runtimes no other namespace uses.
 

@@ -37,7 +37,7 @@ export function mcpChecks(
     .prepare(
       `SELECT lead_agent_id FROM conversations c JOIN sessions s
     ON c.id=s.conversation_id WHERE s.id=? AND c.deleted_at IS NULL AND c.status='active'
-    AND s.status='active' AND s.host_id IS NULL`,
+    AND s.status='active' AND s.mirror_of IS NULL`,
     )
     .pluck();
   const access = contentVisibility(k.db);
@@ -52,7 +52,7 @@ export function mcpChecks(
   >(`
  SELECT s.scope_kind,s.scope_id,s.integration_account_id AS account_id,a.integration_id
  FROM mcp_servers s LEFT JOIN integration_accounts a ON a.id=s.integration_account_id
- WHERE s.id=? AND s.config_hash=? AND s.enabled=1 AND s.consented_hash=s.config_hash AND s.host_id IS NULL AND
+ WHERE s.id=? AND s.config_hash=? AND s.enabled=1 AND s.consented_hash=s.config_hash AND
  (s.integration_account_id IS NULL OR (a.status='connected' AND (a.expires_at IS NULL OR a.expires_at>?)))`);
   const account = k.db.conn
     .prepare('select integration_id from integration_accounts where id=?')

@@ -31,7 +31,6 @@ interface Selection {
   scope?: { agentId: string; projectId?: string };
 }
 function included(server: ServerRow, { owner, scope }: Selection) {
-  if (server.host_id) return false;
   if (owner?.origin === 'mcp' && (server.id !== owner.ref || server.integration_id)) return false;
   if (owner?.origin === 'integration' && server.integration_id !== owner.ref) return false;
   if (!scope || server.scope_kind === 'workspace') return true;
@@ -109,8 +108,7 @@ export function createInventory(d: ReviewDeps) {
   }
 
   function remember(tx: WriteTx, server: ServerRow, stored: Verified['stored'], rows: Observed[]) {
-    if (server.integration_account_id !== null || server.integration_id !== null || server.host_id)
-      return;
+    if (server.integration_account_id !== null || server.integration_id !== null) return;
     // A failed database query must still be able to roll back the activation.
     const active = new Set(serversFor({}).map(({ id }) => id));
     if (!active.has(server.id)) return;

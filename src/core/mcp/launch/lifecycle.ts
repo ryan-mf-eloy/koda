@@ -107,6 +107,11 @@ export function createLifecycle(d: Deps) {
     }
     await e.draining;
   }
+  /** A server that ended with the link to its host did not fail: the next call starts it again. */
+  async function ended(e: Entry, s: Session) {
+    if (await s.open.gone) await stop(s.row.id);
+    else await fail(e, s.row, new KodaError('mcp.spawn_failed'));
+  }
   async function recordFailure(e: Entry, row: Server, error: KodaError) {
     const id = row.id;
     if (error.code === 'mcp.consent_required') {
@@ -174,7 +179,7 @@ export function createLifecycle(d: Deps) {
           fresh.ready = s;
           fresh.state = { status: 'running' };
           watchSession(d, s, fresh.controller.signal, () => {
-            void fail(fresh, row, new KodaError('mcp.spawn_failed'));
+            void ended(fresh, s);
           });
           notify(row, 'mcp.server_started');
           return s;
