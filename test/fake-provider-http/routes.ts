@@ -159,14 +159,14 @@ export function chatCompletionStream(model: string, text = 'ok'): FakeReply {
   };
 }
 
-/** The model says something and calls this tool without arguments. */
-export function chatCompletionCall(model: string, tool: string): FakeReply {
+/** The model says something and calls this tool. */
+export function chatCompletionCall(model: string, tool: string, args: object = {}): FakeReply {
   const base = { id: 'chatcmpl-fake', object: 'chat.completion.chunk', created: 0, model };
   const line = (choice: object) =>
     `data: ${JSON.stringify({ ...base, choices: [{ index: 0, ...choice }] })}\n\n`;
   const call = {
     ...{ index: 0, id: 'call_1', type: 'function' },
-    function: { name: tool, arguments: '{}' },
+    function: { name: tool, arguments: JSON.stringify(args) },
   };
   return {
     ...chatCompletionStream(model),
