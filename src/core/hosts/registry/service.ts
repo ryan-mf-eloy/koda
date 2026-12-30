@@ -53,6 +53,7 @@ export function createHostRegistry(deps: RegistryDeps) {
     attempts: row.archived_at !== null ? 0 : links.attempts(row.id),
     activeRuns: deps.work.of(row.id).runs,
     metrics: deps.metrics?.(row.id),
+    installs: deps.installs?.(row.id),
   });
 
   async function detail(id: string, clientId: string) {
@@ -131,6 +132,8 @@ export function createHostRegistry(deps: RegistryDeps) {
 
   return {
     service,
+    detail,
+    abandoned: leaving.abandoned,
     /** Awaited before anybody else uses a new link. */
     prepare: leaving.settle,
     /**

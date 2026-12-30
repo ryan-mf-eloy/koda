@@ -1,0 +1,127 @@
+import { isKodaError, KodaError } from '../../kernel';
+import type { CoreSession, ReconnectStep } from '../link/ports';
+import type { WriteTx } from '../../db';
+import type { Caller, HostOwedView, HostRow } from '../registry';
+import { createAbandon } from './abandon';
+import { readInstalls } from './installs';
+import { createOptIn, type AutonomyInput } from './opt-in';
+import type { AutonomyDeps } from './ports';
+import { createSent } from './sent';
+import { createTelling } from './tell';
+import { createAutonomyViews, type HostAutonomyStatus } from './views';
+
+export { plainInstalls } from './installs';
+export type { Amounts, AutonomyDeps, HostGrant, HostInstalls } from './ports';
+export type { AutonomyInput } from './opt-in';
+
+/** Changes come in bursts, and the host needs only what is true after them. */
+const SETTLE_MS = 500;
+
+/** "Run on its own" from the side of the desktop (L24b §5.33). */
+export function createAutonomy(deps: AutonomyDeps) {
+  const { db, clock, rows, cores, vault, logger } = deps;
+  const installs = readInstalls(db);
+  const sent = createSent(db);
+  const parts = { installs, sent };
+  const telling = createTelling(deps, parts);
+  const views = createAutonomyViews(deps, { db, ...parts });
+  const optIn = createOptIn(deps);
+  const giving = createAbandon(deps, { views, sent });
+  const quiesced = new Map<string, boolean>();
+  let waiting: (() => void) | undefined;
+
+  function local({ principal }: Pick<Caller, 'principal'>): void {
+    if (principal !== 'local-desktop')
+      throw new KodaError('rpc.forbidden', { params: { reason: 'local_only' } });
+  }
+
+  /** After the steps of a new link, which say the same things by themselves. */
+  async function during(hostId: string, work: (session: CoreSession) => Promise<void>) {
+    const session = cores.current(hostId);
+    if (!session) return false;
+    try {
+      await session.ready;
+      await work(session);
+      return true;
+    } catch (error) {
+      if (!isKodaError(error)) throw error;
+      logger.info('a host hears about its autonomy later', { hostId, code: error.code });
+      return false;
+    }
+  }
+
+  const steps: ReconnectStep[] = [
+    {
+      ...{ number: 2, name: 'policy' },
+      async run(session, hello) {
+        quiesced.set(session.hostId, hello.quiesced);
+        await telling.policy(session, hello);
+      },
+    },
+    { number: 3, name: 'installs', run: telling.installs },
+  ];
+
+  return {
+    steps,
+    /** A key that others could read stops the credentials there, and the link stays up. */
+    problem: (hostId: string) =>
+      vault.problem(hostId) === 'key_file_insecure' ? ('vault.key_file_insecure' as const) : null,
+    owed: (row: HostRow) => views.owed(row),
+    /** What Koda had there is gone (§5.23), and with it everything that was owed. */
+    left(tx: WriteTx, hostId: string, reason: 'namespace_reset' | 'host_removed'): void {
+      const row = rows.get(hostId);
+      if (row.cleanup_pending || row.kind === 'local') return;
+      if (reason === 'namespace_reset') return vault.lost(tx, hostId);
+      deps.installs.settle(tx, hostId);
+      vault.forget(tx, hostId);
+      sent.set(tx, hostId, null);
+      if (row.autonomy === 'on')
+        rows.update(tx, hostId, { autonomy: 'off', autonomy_device_path: false });
+    },
+    isOn: (hostId: string) => rows.find(hostId)?.autonomy === 'on',
+    installed: (hostId: string) => installs.of(hostId).length,
+    lost: vault.lost,
+    /** Rules, budgets or permissions may have changed (§5.33.7). */
+    changed(): void {
+      waiting ??= clock.setTimer(SETTLE_MS, () => {
+        waiting = undefined;
+        for (const { id, autonomy } of rows.all())
+          if (autonomy === 'on')
+            void during(id, (session) => telling.tell(session, { onlyNew: true }));
+      });
+    },
+    stop: () => waiting?.(),
+    services: {
+      async set(input: AutonomyInput, caller: Caller): Promise<void> {
+        local(caller);
+        const { id } = input;
+        const row = rows.get(id);
+        optIn.check(row, input);
+        // Only a person who opts in again may give up a key that others could read (R5000).
+        const rotateKey = input.enabled && vault.problem(id) === 'key_file_insecure';
+        if (rotateKey && !cores.current(id)) throw new KodaError('host.offline');
+        optIn.save(row, input, caller);
+        if (input.enabled) {
+          await during(id, async (session) => {
+            await deps.room?.send(session);
+            await telling.tell(session, { rotateKey });
+            await vault.settle(session);
+          });
+          return;
+        }
+        await giving.revoke(id, caller.signal);
+        await during(id, async (session) => {
+          await deps.room?.send(session);
+          await telling.end(session);
+        });
+      },
+      status: (id: string): HostAutonomyStatus => views.status(id, quiesced.get(id) ?? false),
+      owed: (id?: string): HostOwedView[] => views.list(id),
+      abandon(id: string, caller: Caller) {
+        local(caller);
+        return giving.abandon(id, caller);
+      },
+    },
+  };
+}
+export type AutonomyModule = ReturnType<typeof createAutonomy>;

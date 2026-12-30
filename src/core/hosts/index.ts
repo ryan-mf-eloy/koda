@@ -52,6 +52,15 @@ export {
   type SyncRows,
 } from './link';
 export {
+  createAutonomy,
+  plainInstalls,
+  type AutonomyDeps,
+  type AutonomyModule,
+  type HostGrant,
+  type HostInstalls,
+} from './autonomy';
+export { createDesktopVault, type DesktopVault, type VaultKind, type VaultWant } from './vault';
+export {
   createHostRuns,
   logJob,
   type CutReason,
@@ -70,6 +79,7 @@ export {
   createHostRegistry,
   createHostRows,
   createLinkRecords,
+  owedView,
   removeOverLink,
   type Caller,
   type HostRegistry,
