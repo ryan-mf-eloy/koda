@@ -78,6 +78,7 @@ export async function waylandDesktop(told: PortalScript | null) {
   const drivers = new Drivers<MessagePort>({
     clock: {
       now: () => Date.now(),
+      monotonic: () => Math.floor(performance.now()),
       setTimer(ms, work) {
         const timer = setTimeout(work, ms);
         return () => clearTimeout(timer);

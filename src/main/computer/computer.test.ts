@@ -260,6 +260,32 @@ describe('clicks of the driver', () => {
       injected: false,
     });
   });
+
+  it.each([-600_000, 600_000])(
+    'L23 AC 36: still asks the driver after the clock was set by %d ms',
+    async (step) => {
+      const t = computerRig();
+      await t.live();
+      t.clock.advance(5_000);
+      const answers = t.state.driver;
+      t.state.driver = (fake, message) =>
+        message.type === 'wasInjected'
+          ? fake.say({ type: 'wasInjected', id: message.id, injected: true })
+          : answers(fake, message);
+      const ask = (at: number) => t.call['computer.wasInjected']({ at });
+      const before = t.clock.now();
+      t.clock.setWall(t.clock.now() + step);
+      const after = t.clock.now();
+      expect(await ask(before)).toEqual({ injected: true });
+      expect(await ask(after)).toEqual({ injected: true });
+      // Nobody can ask it any more, so its life counts on both clocks.
+      await t.computer.stop('hotkey');
+      t.clock.advance(1_000);
+      expect(await ask(before)).toEqual({ injected: true });
+      expect(await ask(after)).toEqual({ injected: true });
+      expect(await ask(t.clock.now())).toEqual({ injected: false });
+    },
+  );
 });
 
 describe('the sign and the panel', () => {

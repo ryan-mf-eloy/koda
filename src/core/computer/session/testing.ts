@@ -22,15 +22,16 @@ export function fakeDriver(clock: FakeClock) {
   const calls: { op: string; args: readonly unknown[] }[] = [];
   const state = {
     cursor: { x: 10, y: 10 } as DriverPoint,
-    lastInjectedAt: null as number | null,
-    lastInput: clock.now() - 3_600_000,
+    /** Both on the clock that nobody sets. */
+    injectedAt: null as number | null,
+    lastInput: clock.monotonic() - 3_600_000,
     /** Runs before each call: a hang, a failure, or a person that acts meanwhile. */
     before: (_op: string): Promise<void> | void => undefined,
   };
   const inject = async (op: string, args: readonly unknown[], to?: DriverPoint) => {
     await state.before(op);
     calls.push({ op, args });
-    state.lastInjectedAt = state.lastInput = clock.now();
+    state.injectedAt = state.lastInput = clock.monotonic();
     if (to) state.cursor = to;
   };
   const driver: InputDriver = {
@@ -45,7 +46,11 @@ export function fakeDriver(clock: FakeClock) {
     type: (text, delayMs) => inject('type', [text, delayMs]),
     key: (chord) => inject('key', [chord]),
     releaseAll: async () => void calls.push({ op: 'releaseAll', args: [] }),
-    activity: async () => ({ lastInjectedAt: state.lastInjectedAt, cursor: state.cursor }),
+    activity: async () => ({
+      lastInjectedAt:
+        state.injectedAt === null ? null : clock.now() - (clock.monotonic() - state.injectedAt),
+      cursor: state.cursor,
+    }),
   };
   return {
     driver,
@@ -56,7 +61,7 @@ export function fakeDriver(clock: FakeClock) {
     /** The person moves the mouse by `dx`, or only presses a key with 0. */
     person(dx = 0) {
       state.cursor = { x: state.cursor.x + dx, y: state.cursor.y };
-      state.lastInput = clock.now();
+      state.lastInput = clock.monotonic();
     },
   };
 }
@@ -95,7 +100,7 @@ export function fakeDesktop(clock: FakeClock, options: { platform?: string } = {
       if (own !== undefined) return own as BridgeResult<typeof method>;
       const answers: Record<string, () => unknown> = {
         'os.idleTime': () => ({
-          seconds: Math.floor((clock.now() - input.state.lastInput) / 1_000),
+          seconds: Math.floor((clock.monotonic() - input.state.lastInput) / 1_000),
         }),
         'computer.wasInjected': () => ({ injected: false }),
         'computer.displays': () => ({ displays: facts.displays }),
@@ -147,6 +152,7 @@ export function fakeBrowser() {
   const inUse: { contextId: string; id: string; inUse: boolean }[] = [];
   const closed: string[] = [];
   let shots = 0;
+  let released = 0;
   const browser: SessionBrowser = {
     async acquire(_actor) {
       if (facts.busy) throw new KodaError('computer.busy');
@@ -154,7 +160,7 @@ export function fakeBrowser() {
         contextId: 'ctx_1',
         profileId: 'bpr_01J00000000000000000000000',
         headless: true,
-        release: async () => undefined,
+        release: async () => void (released += 1),
       };
     },
     setInUse: (contextId, id, used) => void inUse.push({ contextId, id, inUse: used }),
@@ -166,7 +172,7 @@ export function fakeBrowser() {
     address: () => (facts.page ? facts.url : undefined),
     close: async (runId) => void closed.push(runId),
   };
-  return { browser, facts, inUse, closed, shots: () => shots };
+  return { browser, facts, inUse, closed, shots: () => shots, released: () => released };
 }
 
 /** Pictures without a worker: the blob is a number. */

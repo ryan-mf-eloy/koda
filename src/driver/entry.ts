@@ -77,6 +77,7 @@ const driver = createDriver({
   open,
   ...(wayland ? { wayland: { works: () => hasPortal(process.env) } } : {}),
   now: () => Date.now(),
+  monotonic: () => Math.floor(performance.now()),
   platform: process.platform,
   wait,
   yield: async () => void (await nextTurn()),

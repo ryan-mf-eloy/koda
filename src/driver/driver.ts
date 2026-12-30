@@ -34,6 +34,8 @@ export interface DriverDeps {
    */
   wayland?: { works(): Promise<boolean> };
   now(): number;
+  /** Nobody sets this one. The journal measures with it. */
+  monotonic(): number;
   platform: string;
   wait(ms: number): Promise<void>;
   yield(): Promise<void>;
@@ -56,7 +58,7 @@ const TEST_MS = 10;
 
 /** The process that moves the pointer and presses the keys, free of Electron (L23 §5.4). */
 export function createDriver(deps: DriverDeps): Driver {
-  const journal = new Journal(deps.now);
+  const journal = new Journal(deps);
   const windows = new OwnWindows();
   let backend: InputBackend = 'robotjs';
   let device: Promise<Opened | null> | undefined;

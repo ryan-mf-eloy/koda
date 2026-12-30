@@ -151,6 +151,7 @@ describe('the zone of the projection', () => {
     let asked = 0;
     const clock: Clock = {
       now: () => h.clock.now(),
+      monotonic: () => h.clock.monotonic(),
       setTimer: (ms, fn) => h.clock.setTimer(ms, fn),
       zone: () => known,
       refreshZone() {

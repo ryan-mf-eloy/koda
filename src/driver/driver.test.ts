@@ -217,6 +217,25 @@ describe('injected events', () => {
     expect(activity).toMatchObject({ value: { lastInjectedAt: rig.now(), cursor: { x: 10 } } });
   });
 
+  it.each([-600_000, 600_000])(
+    'L23 AC 36: knows a click of its own after the clock was set by %d ms',
+    async (step) => {
+      const rig = await ready();
+      const click = { op: 'click', at: { x: 5, y: 6 }, button: 'left', count: 1 };
+      await rig.ask(click);
+      const before = rig.now();
+      rig.setWall(rig.now() + step);
+      // The page told the time of the click before or after the change.
+      expect(await injected(rig, before + 5)).toMatchObject({ injected: true });
+      expect(await injected(rig, rig.now() + 5)).toMatchObject({ injected: true });
+      rig.advance(500);
+      expect(await injected(rig, rig.now())).toMatchObject({ injected: false });
+      // The Core counts back from its own time.
+      const activity = await rig.ask({ op: 'activity' });
+      expect(activity).toMatchObject({ value: { lastInjectedAt: rig.now() - 500 } });
+    },
+  );
+
   it('keeps a bounded number of times', async () => {
     const rig = await ready();
     const first = rig.now();

@@ -693,6 +693,11 @@ kCGAnyInputEventType)`, Windows `GetLastInputInfo`, X11 XScreenSaver `idle`, Way
 - The operating system tells the last input in full seconds (R4444). The Core
   reads it one full second after the last event of Koda, and an action that comes earlier waits for
   that look. An answer, a resume and the end of a take-over begin such a second too (R4532).
+- The time service, a resume of the computer and the person can set the clock of the day. So every
+  span above is measured on a clock that nobody sets: the second before a look, the 100 ms, the time
+  between two pictures, the length of an action and the ten minutes of §6 (R5204). Only a time that
+  is shown, stored or told by a page is one of the day. The driver tells its last event as a time of
+  the day counted back from now, and a click counts as injected when either of the two clocks says so.
 - Limits per desktop session: settings `computer.desktop.maxSessionMinutes` and
   `computer.desktop.maxActions`. Per browser session: setting `computer.browser.maxSessionMinutes`
   and 1,000 actions (fixed). One desktop session in the whole app at a time; a second run is held
