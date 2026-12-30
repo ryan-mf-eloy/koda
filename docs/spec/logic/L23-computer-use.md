@@ -703,7 +703,8 @@ kCGAnyInputEventType)`, Windows `GetLastInputInfo`, X11 XScreenSaver `idle`, Way
   and 1,000 actions (fixed). One desktop session in the whole app at a time; a second run is held
   `computer-busy`. The end of a session releases the run that waits longest and no other one. A run
   that was released and does not take the place passes it on. After a restart every place is free
-  (R4535).
+  (R4535). A start has the place too, from its first check on. When its checks end without a session,
+  whatever the reason, the longest waiting run is released in the same way (R5202).
 
 ### 5.8 Take over → I'm done
 

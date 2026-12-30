@@ -135,6 +135,40 @@ describe('two runs and one screen', () => {
     await t.drive(t.computer.sessions.end(session.id, 'completed'));
     expect((await t.question()).runId).toBe(third.runId);
   });
+
+  it('L23 §5.7: checks that fail wake exactly one of the runs that met them', async () => {
+    const t = await sessionCore();
+    const [first, second, third] = await t.runs(3);
+    if (!first || !second || !third) throw new Error('no runs');
+    // The system takes a moment to say that the screen permission is not granted.
+    const answers: (() => void)[] = [];
+    t.desk.platform.permissions = async () => {
+      await new Promise<void>((resolve) => answers.push(resolve));
+      return { screen: 'denied', accessibility: 'granted' };
+    };
+    const missing = code('computer.permission_missing');
+    const one = t.desktop(first).catch((error: unknown) => error);
+    const busy = { status: 'held', hold_reason: 'computer-busy' };
+    const [two, three] = await Promise.all(
+      [second, third].map(async (actor) => {
+        const work = t.desktop(actor).catch((error: unknown) => error);
+        await vi.waitFor(() => expect(t.status(actor.runId)).toEqual(busy), POLL);
+        return { work };
+      }),
+    );
+    // Each of them gets the answer of the system for itself, one after the other.
+    answers[0]?.();
+    expect(await one).toMatchObject(missing);
+    await t.drive(vi.waitFor(() => expect(answers).toHaveLength(2), POLL));
+    expect(t.status(second.runId)?.status).toBe('running');
+    expect(t.status(third.runId)).toEqual(busy);
+    answers[1]?.();
+    expect(await two?.work).toMatchObject(missing);
+    await t.drive(vi.waitFor(() => expect(answers).toHaveLength(3), POLL));
+    answers[2]?.();
+    expect(await three?.work).toMatchObject(missing);
+    expect((await t.client.computer.sessions.list({})).items).toEqual([]);
+  });
 });
 
 describe('stops', () => {

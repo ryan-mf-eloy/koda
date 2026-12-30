@@ -108,6 +108,33 @@ describe('the start of a desktop session', () => {
     await b.settle(b.sessions.endAll('stopped_by_user'));
   });
 
+  it('says that the screen is free when its checks end without a session, whatever the reason', async () => {
+    const b = bench();
+    let free = 0;
+    b.sessions.onScreenFree(() => (free += 1));
+    b.desk.facts.permissions = { screen: 'denied', accessibility: 'granted' };
+    expect(await codeOf(b.open('desktop'))).toBe('computer.permission_missing');
+    expect(free).toBe(1);
+    b.desk.facts.permissions = { screen: 'granted', accessibility: 'granted' };
+    b.desk.facts.answer = (method) => {
+      if (method === 'computer.displays') throw new Error('no answer');
+      return undefined;
+    };
+    expect(await codeOf(b.open('desktop'))).toContain('no answer');
+    expect(free).toBe(2);
+    b.desk.facts.answer = undefined;
+    const stop = new AbortController();
+    const stopped = codeOf(b.open('desktop', b.actor(), stop.signal));
+    stop.abort();
+    expect(await stopped).toBe('rpc.cancelled');
+    expect(free).toBe(3);
+    // A session has the screen until its end.
+    const { id } = await b.open('desktop');
+    expect(free).toBe(3);
+    await b.settle(b.sessions.end(id, 'completed'));
+    expect(free).toBe(4);
+  });
+
   it('two calls of one run share one session and one question', async () => {
     const ask = vi.fn(async () => 'allowed' as const);
     const b = bench({ approval: ask });
@@ -166,6 +193,16 @@ describe('the start of a browser session', () => {
     b.web.facts.busy = true;
     expect(await codeOf(b.open('browser'))).toBe('computer.busy');
     expect([b.log, b.sessions.live()]).toEqual([[], []]);
+  });
+
+  it('gives the browser back when the run stopped while it opened', async () => {
+    const b = bench();
+    const stop = new AbortController();
+    const opening = codeOf(b.open('browser', b.actor(), stop.signal));
+    stop.abort();
+    expect(await opening).toBe('rpc.cancelled');
+    expect(b.web.released()).toBe(1);
+    expect(b.sessions.live()).toEqual([]);
   });
 
   it('is not available on another computer yet', async () => {

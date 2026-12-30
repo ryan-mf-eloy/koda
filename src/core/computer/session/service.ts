@@ -26,8 +26,8 @@ export interface SessionService extends ComputerSessions {
   onTaint(sessionId: string): void;
   onDisplaysChanged(): void;
   needsRelaunch(): boolean;
-  /** After a session ended and nothing of it can act any more. */
-  onEnded(listener: () => void): () => void;
+  /** The screen has no session and no start any more, so a run that waits for it can try. */
+  onScreenFree(listener: () => void): void;
   /** Ends every session. */
   close(): Promise<void>;
   /** Like the death of the process: nothing more is written or listened to. */
@@ -53,6 +53,7 @@ export function createSessions(deps: SessionDeps): SessionService {
   const windows = host && screenWindows(host);
   const nameOf = ({ actor }: LiveSession) => deps.agentName(actor.agentId);
   let closed = false;
+  let onFree: () => void = () => undefined;
 
   const matching = (filter: NonNullable<Parameters<SessionService['endAll']>[1]> = {}) =>
     [...machine.live.values()].filter(
@@ -65,7 +66,12 @@ export function createSessions(deps: SessionDeps): SessionService {
   const onDesktop = (work: (live: LiveSession) => void) => {
     for (const live of machine.live.values()) if (live.kind === 'desktop') work(live);
   };
+  const screenFree = () => {
+    if (!closed && matching({ kind: 'desktop' }).length === 0) onFree();
+  };
+  starter.onFree(screenFree);
   const offs = [
+    machine.onEnded(({ kind }) => void (kind === 'desktop' && screenFree())),
     host?.onDriverLost(() => {
       starter.driverLost();
       onDesktop((live) => void machine.finish(live, 'error', 'failed'));
@@ -161,7 +167,7 @@ export function createSessions(deps: SessionDeps): SessionService {
       const live = machine.live.get(id);
       if (!live) return;
       const { action } = live;
-      const startedAt = deps.clock.now();
+      const startedAt = deps.clock.monotonic();
       machine.save(live, (tx) => {
         live.action = {
           class: actionClass,
@@ -203,7 +209,7 @@ export function createSessions(deps: SessionDeps): SessionService {
     },
     onDisplaysChanged: () => onDesktop((live) => actions.pause(live, 'display_changed')),
     needsRelaunch: starter.needsRelaunch,
-    onEnded: (listener) => machine.onEnded(() => listener()),
+    onScreenFree: (listener) => void (onFree = listener),
     abandon() {
       closed = true;
       for (const off of offs) off?.();
