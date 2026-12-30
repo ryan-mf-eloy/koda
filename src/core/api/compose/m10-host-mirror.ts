@@ -1,5 +1,7 @@
+import { createReadStream } from 'node:fs';
+import type { Readable } from 'node:stream';
 import type { HostServices } from '@koda/contracts/rpc/connection-service';
-import type { EngineRuns, MirrorFiles } from '../../engine';
+import type { EngineRuns, MirrorArtifacts, MirrorFiles } from '../../engine';
 import { createHostRuns, logJob, type HostRunsModule } from '../../hosts';
 import { KodaError } from '../../kernel';
 import type { Secrets } from '../../secrets';
@@ -20,7 +22,7 @@ import type { Kernel } from './types';
 
 const DEFAULT_ON_HOST = 2;
 
-export function hostMirror(k: Kernel) {
+export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
   const built = late<HostRunsModule>('runs on the Core of a host');
   const port = (): HostRunsModule['port'] => built.get().port;
   const hosts: HostRunsModule['port'] = {
@@ -56,7 +58,9 @@ export function hostMirror(k: Kernel) {
 
   return {
     /** For the engine. */
-    link: (files: MirrorFiles) => ({ hosts, mirrorFiles: files }),
+    link: (files: MirrorFiles, artifacts: MirrorArtifacts) => ({
+      ...{ hosts, mirrorFiles: files, mirrorArtifacts: artifacts },
+    }),
 
     build(
       deps: Omit<RunBundleDeps, 'files' | 'secrets'> & {
@@ -148,6 +152,13 @@ export function hostMirror(k: Kernel) {
           });
         },
       };
+    },
+
+    /** The bytes of a file that an agent made there (L14 §5.6). */
+    async read(hostId: string, blobId: string): Promise<Readable> {
+      if (!built.isSet() || !(await built.get().fetch(hostId, blobId)))
+        throw new KodaError('host.offline', { params: { hostId } });
+      return createReadStream(blobs.pathOf(blobId));
     },
 
     /** A file that only a host has comes when somebody looks at it (L24b §5.16). */

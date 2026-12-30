@@ -221,3 +221,21 @@ export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
     };
   };
 };
+
+/** A host that is not ours: it changes one of its answers. The result makes it honest again. */
+export function lie(
+  h: Awaited<ReturnType<ReturnType<typeof mirrorPair>>>,
+  area: string,
+  name: string,
+  change: (answer: never) => object,
+) {
+  const session = h.p.cores().current(h.p.id)!;
+  const { call } = session;
+  const over = <T extends object>(whole: T, key: string, value: unknown): T =>
+    new Proxy(whole, { get: (all, asked) => (asked === key ? value : Reflect.get(all, asked)) });
+  const services = Reflect.get(call.hostlink, area) as Record<string, (input: unknown) => unknown>;
+  const answer = async (input: unknown) => change((await services[name]!(input)) as never);
+  const hostlink = over(call.hostlink, area, over(services, name, answer));
+  Object.assign(session, { call: over(call, 'hostlink', hostlink) });
+  return () => Object.assign(session, { call });
+}

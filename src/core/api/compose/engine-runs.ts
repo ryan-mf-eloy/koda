@@ -43,7 +43,10 @@ export function buildEngineRuns(
     citations: NonNullable<EngineRunsDeps['citations']>;
     onFinished(runId: string): void;
     /** M10 (L24b §5.14, §5.15): the runs that live on a host, or on this one. */
-    link?: Pick<EngineRunsDeps, 'hosts' | 'mirrorFiles' | 'onQueued' | 'onLogged'>;
+    link?: Pick<
+      EngineRunsDeps,
+      'hosts' | 'mirrorFiles' | 'mirrorArtifacts' | 'onQueued' | 'onLogged'
+    >;
     onCancelled(runId: string, tx: WriteTx): void;
     engine: ConversationsModule;
     settings: SettingsService;

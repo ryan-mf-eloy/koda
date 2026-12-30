@@ -138,10 +138,14 @@ export function createHostRuns(deps: HostRunsDeps, readers: readonly ItemReader[
         background(hostId, (session) => delivery.allCredentials(session));
       poke();
     },
-    /** A file that a mirrored message names, when a person or an agent wants to see it. */
-    async fetch(hostId: string, blobId: string): Promise<void> {
+    /**
+     * A file that a mirrored message names, when a person or an agent wants to see it. False
+     * without a link.
+     */
+    async fetch(hostId: string, blobId: string): Promise<boolean> {
       const session = cores.current(hostId);
       if (session) await bytes.fetch(session, blobId);
+      return session !== undefined;
     },
     /** Reads again what the host has, when it is there. */
     look(hostId: string): void {

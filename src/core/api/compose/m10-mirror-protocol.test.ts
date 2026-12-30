@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { upload } from './m4-fixture';
-import { mirrorPair, said } from './m10-mirror-fixture';
+import { lie, mirrorPair, said } from './m10-mirror-fixture';
 
 /** A host is a stranger: what it says is checked before it is written (L24b §5.15, §5.27). */
 
@@ -35,18 +35,6 @@ function rewrite(h: Pair, runId: string, type: string, change: (payload: never) 
   h.host
     .prepare('update session_events set payload = ? where session_id = ? and seq = ?')
     .run(JSON.stringify(change(JSON.parse(row.payload) as never)), row.session_id, row.seq);
-}
-/** A host that is not ours: it changes one of its answers. The result makes it honest again. */
-function lie(h: Pair, area: string, name: string, change: (answer: never) => object) {
-  const session = h.p.cores().current(h.p.id)!;
-  const { call } = session;
-  const over = <T extends object>(whole: T, key: string, value: unknown): T =>
-    new Proxy(whole, { get: (all, asked) => (asked === key ? value : Reflect.get(all, asked)) });
-  const services = Reflect.get(call.hostlink, area) as Record<string, (input: unknown) => unknown>;
-  const answer = async (input: unknown) => change((await services[name]!(input)) as never);
-  const hostlink = over(call.hostlink, area, over(services, name, answer));
-  Object.assign(session, { call: over(call, 'hostlink', hostlink) });
-  return () => Object.assign(session, { call });
 }
 /** A run that the host ended while the link was away. */
 async function endedAway(h: Pair, conversationId: string): Promise<string> {

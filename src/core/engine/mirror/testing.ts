@@ -171,7 +171,15 @@ export function mirrorRig(desktopDb: HarnessDb, hostDb: HarnessDb) {
     page(mirrorId: string, after = desktop.core.log.lastSeq(mirrorId)) {
       const session = sessions.get(mirrorId);
       if (!session) throw new KodaError('session.not_found');
-      const page = pageOfLog(host.core.log, session, { after, limit: 500 }, () => []);
+      const page = pageOfLog(
+        host.core.log,
+        session,
+        { after, limit: 500 },
+        {
+          files: () => [],
+          artifacts: () => [],
+        },
+      );
       return { sessionId: mirrorId, hostId: HOST, events: page.events, skipped: page.skipped };
     },
   };

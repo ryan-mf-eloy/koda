@@ -826,6 +826,7 @@
       }
     },
     "downloadFor": "Baixar {{name}}",
+    "onHost": "no host",
     "age": {
       "now": "agora",
       "minutes_one": "há {{count}} min",

@@ -22,7 +22,9 @@ type Group = z.infer<typeof ToolGroupSchema>;
  * (memories, knowledge, tasks, routines, skills, channels) come with the home services, the ones
  * of a page or a screen with the computer of the host.
  */
-const HOST_GROUPS: ReadonlySet<Group> = new Set(['files', 'shell', 'git', 'web', 'meta', 'ui']);
+const HOST_GROUPS: ReadonlySet<Group> = new Set([
+  ...(['files', 'shell', 'git', 'web', 'meta', 'ui', 'artifacts'] as const),
+]);
 const HOST_TOOLS: ReadonlySet<string> = new Set(['load_skill', 'read_skill_file', 'skill_search']);
 /** A form or a question of an agent on a host has no way to the person yet (R4902). */
 const HELD_BACK: ReadonlySet<string> = new Set(['request_secret', 'ask_user', 'request_decision']);

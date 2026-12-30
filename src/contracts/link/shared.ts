@@ -51,6 +51,16 @@ export const LinkFileSchema = z.strictObject({
   waveform: WaveformSchema.optional(),
 });
 export const MESSAGE_FILES = 10;
+/** A file that an agent made, as it is when the event that shows it is read (R4909). */
+export const LinkArtifactSchema = z.strictObject({
+  id: idSchema('art'),
+  /** The name of the file, which is also what people see. Its ending says what it is. */
+  name: Text(255),
+  summary: z.string().max(4_096),
+  version: z.int().min(1),
+  blobId: BlobIdSchema,
+  sizeBytes: Count,
+});
 /** Names one command, so a repeat after a lost answer changes nothing (R77). */
 export const CallIdSchema = z
   .string()
@@ -86,3 +96,4 @@ export const CodeSchema = z
   .regex(/^[a-z_]+(\.[a-z_]+)+$/);
 
 export type LinkFile = z.infer<typeof LinkFileSchema>;
+export type LinkArtifact = z.infer<typeof LinkArtifactSchema>;

@@ -42,6 +42,7 @@ function LiveArtifact({ artifactId, agentId }: { artifactId: `art_${string}`; ag
           {t(`artifact.kind.${artifact.kind}`)} ·{' '}
           {formatRelative(artifact.updatedAt, new Date(clockNow()), i18n.language)}
           {artifact.sizeBytes ? ` · ${formatBytes(artifact.sizeBytes)}` : ''}
+          {artifact.onHost ? ` · ${t('artifact.onHost')}` : ''}
         </p>
       </div>
       <Button size="sm" variant="secondary" onClick={() => openArtifactById(artifact.id)}>

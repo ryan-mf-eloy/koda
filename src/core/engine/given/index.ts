@@ -1,5 +1,4 @@
 import type { LinkInput } from '@koda/contracts/link/run-bundle';
-import type { LinkFile } from '@koda/contracts/link/shared';
 import type { PermissionMode } from '@koda/contracts/entities/common';
 import type { Principal } from '@koda/contracts/principal';
 import type { WriteTx } from '../../db';
@@ -12,7 +11,7 @@ import type { RunTransitions } from '../runs/ports';
 import { hasUnknownStep, NON_TERMINAL_SQL, requireRun } from '../runs/rows';
 import { closeSession } from '../sessions/sessions';
 import { seedHistory, type HistoryMessage } from './history';
-import { pageOfLog, type LogPage } from './page';
+import { pageOfLog, type LogPage, type PageFiles } from './page';
 import { appendGiven, startGivenRun, type GivenRun } from './start';
 
 const LISTENS: ReadonlySet<string> = new Set(['running', 'waiting_approval', 'waiting_input']);
@@ -24,6 +23,10 @@ export function createGivenRuns(
   commands: Pick<RunCommands, 'stop'>,
 ) {
   const places = gitStore(ctx);
+  const beside: PageFiles = {
+    files: (messageId) => ctx.mirrorFiles?.of(messageId) ?? [],
+    artifacts: (ids) => ctx.mirrorArtifacts?.of(ids) ?? [],
+  };
   return {
     start: (tx: WriteTx, input: GivenRun) => startGivenRun(ctx, tx, input, ctx.mirrorFiles),
     seed: (
@@ -73,11 +76,8 @@ export function createGivenRuns(
       closeSession(ctx, tx, sessionId, principal);
     },
 
-    page: (
-      sessionId: string,
-      range: { after: number; limit: number },
-      filesOf: (messageId: string) => readonly LinkFile[],
-    ) => pageOfLog(ctx.log, sessionId, range, filesOf),
+    page: (sessionId: string, range: { after: number; limit: number }) =>
+      pageOfLog(ctx.log, sessionId, range, beside),
 
     /** Where the files stood at a message, while Git still keeps that place (L20 §5.10). */
     async checkpoint(sessionId: string, messageId: string): Promise<string | null> {

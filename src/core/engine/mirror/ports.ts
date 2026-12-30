@@ -3,6 +3,7 @@ import type { LinkInput } from '@koda/contracts/link/run-bundle';
 import type { MirroredEvent } from '@koda/contracts/link/hostlink-runs';
 import type { RunState } from '@koda/contracts/entities/session';
 import type { WriteTx } from '../../db';
+import type { MirroredArtifacts } from '../../artifacts';
 import type { MirroredFiles } from '../../uploads';
 
 /**
@@ -91,6 +92,9 @@ export interface HostRuns {
 
 /** The files of a message that lives on a host. */
 export type MirrorFiles = Pick<MirroredFiles, 'describe' | 'hold' | 'keep' | 'of' | 'bind'>;
+
+/** The files that agents of a host made (R4909). */
+export type MirrorArtifacts = MirroredArtifacts;
 
 /** One page of the log of a host (L24b §5.16). */
 export interface MirrorPage {

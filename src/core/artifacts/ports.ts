@@ -4,6 +4,7 @@ import type { FileHandle } from 'node:fs/promises';
 import type { Readable } from 'node:stream';
 import type { Artifact, ArtifactType } from '@koda/contracts/entities/artifacts';
 import type { MainCallParams, MainCallResult } from '@koda/contracts/host-bridge';
+import type { LinkArtifact } from '@koda/contracts/link/shared';
 import type { Principal } from '@koda/contracts/principal';
 import type { ContextCaller, ContextService } from '@koda/contracts/rpc/context-service';
 import type { ChangeFeed, Db, EventPublisher, WriteTx } from '../db';
@@ -79,21 +80,20 @@ export interface ArtifactScan {
   changed: number;
   missing: number;
 }
-export interface MirrorArtifact {
-  id: string;
-  title: string;
-  mime: string;
-  blobId: string;
-  sizeBytes: number;
-  version: number;
-}
+/** The session of a host whose log shows the files (R29). */
 export interface ArtifactMirror {
   hostId: string;
-  mirrorSessionId: string;
-  agentId: string;
+  sessionId: string;
   conversationId: string;
-  label: string;
-  files: readonly MirrorArtifact[];
+  agentId: string;
+  runId: string;
+}
+/** Files that travel between the two Cores beside the event that shows them (R4909). */
+export interface MirroredArtifacts {
+  /** On the host: what these files are now. One that is gone, or of a host itself, is left out. */
+  of(ids: readonly string[]): LinkArtifact[];
+  /** On the desktop, in the transaction of the page. Throws for a file that is not its host's. */
+  keep(tx: WriteTx, from: ArtifactMirror, files: readonly LinkArtifact[]): void;
 }
 export interface FrameFile {
   name: string;
@@ -195,10 +195,8 @@ export interface ArtifactDeps extends EventPublisher {
     markFile(path: string, hash: string, runId: string): void;
   };
   frames?: ArtifactFrames;
-  hosts?: {
-    read(hostId: string, sessionId: string, blobId: string): Promise<Readable>;
-    detach(hostId: string, sessionId: string): void;
-  };
+  /** Bytes that only a host has. Rejects with `host.offline` without a link. */
+  hosts?: { read(hostId: string, blobId: string): Promise<Readable> };
   watch?: ArtifactWatch;
   workerPath?: string | URL;
 }
@@ -213,7 +211,7 @@ export interface ArtifactsModule {
   beginCliTurn(agentId: string, output: string): Promise<(run?: ArtifactRun) => Promise<void>>;
   blockSource: ReturnType<typeof blockReader>;
   forRun(agentId: string, run: ArtifactRun): Artifact[];
-  mirror(input: ArtifactMirror): void;
+  mirrored: MirroredArtifacts;
   outputChanged(agentId: string): void;
   refresh(agentId: string): Promise<void>;
   start(): Promise<void>;

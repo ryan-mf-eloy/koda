@@ -448,9 +448,9 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     net: providerNet,
     estimateTokens: o200kCount,
   });
-  const mirror = served ? undefined : hostMirror(k);
+  const mirror = served ? undefined : hostMirror(k, storage.blobs);
   const content = buildContent(k, {
-    ...(mirror ? { arrive: mirror.arrive } : {}),
+    ...(mirror ? { arrive: mirror.arrive, readHost: mirror.read } : {}),
     mcpResource: (...a) =>
       connectionsLate
         .get()
@@ -580,8 +580,16 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       libraries.finishRun(runId);
       served?.onFinished(runId);
     },
-    ...(served ? { link: { ...served, mirrorFiles: content.uploads.mirrored } } : {}),
-    ...(mirror ? { link: mirror.link(content.uploads.mirrored) } : {}),
+    ...(served
+      ? {
+          link: {
+            ...served,
+            mirrorFiles: content.uploads.mirrored,
+            mirrorArtifacts: content.artifacts.mirrored,
+          },
+        }
+      : {}),
+    ...(mirror ? { link: mirror.link(content.uploads.mirrored, content.artifacts.mirrored) } : {}),
     onCancelled(runId, tx) {
       m3.safety.approvals.cancel({ runId }, 'run_stopped', tx);
       m3.toolInputs.inputs.cancelForRun(runId, tx);
@@ -600,7 +608,6 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const runsOfDesktop = served?.serve({
     ...{ engine: engineRuns.runs, storage, secrets, skills: libraries.skills },
     net: providerNetOf(providerNet),
-    files: content.uploads.mirrored,
     checkouts: { register: (checkout) => codeLate.get().projects.given.register(checkout) },
   });
   // M7 (C1): channels and workers (L19) over the engine's module.

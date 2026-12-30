@@ -1,25 +1,14 @@
-import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
 import type { MirroredEvent } from '@koda/contracts/link/hostlink-runs';
 import type { WriteTx } from '../../db';
-import type { MirrorPage, MirrorResult } from './ports';
+import { cardsOf } from './cards';
+import type { MirrorPage } from './ports';
+import { Refused } from './refused';
 
 /**
  * Every id that an event of a host writes under or names (L24b §5.27). A host that lies could send
  * a valid event with the id of a row of this desktop, so an id is new here or already of a mirror
  * of that host. The ids of blobs are the digests of their bytes and need no check.
  */
-
-export type Refusal = NonNullable<MirrorResult['refused']>;
-
-/** Ends the page. Nothing of it stays. */
-export class Refused extends Error {
-  constructor(
-    readonly reason: Refusal,
-    detail: string,
-  ) {
-    super(detail);
-  }
-}
 
 /** The run of the row with that id. An empty text is a row without a run, so this desktop's. */
 const RUN_OF: Readonly<Record<string, string>> = {
@@ -29,7 +18,6 @@ const RUN_OF: Readonly<Record<string, string>> = {
   checkpointId: 'select run_id from checkpoints where id = ?',
   compactionId: "select coalesce(run_id, '') from compactions where id = ?",
   computerSessionId: 'select run_id from computer_sessions where id = ?',
-  artifactId: "select coalesce(run_id, '') from artifacts where id = ?",
   usageEventId: "select coalesce(run_id, '') from usage_events where id = ?",
   requestId: `select run_id from agent_inputs where id = @id union all
     select coalesce(run_id, '') from mcp_elicitations where id = @id union all
@@ -46,6 +34,8 @@ export function createIdCheck(tx: WriteTx, page: MirrorPage) {
     `select m.session_id, s.host_id = ? and s.sync_state is not null as here
        from messages m join sessions s on s.id = m.session_id where m.id = ?`,
   );
+  const artifact = tx.conn.prepare('select host_id, agent_id from artifacts where id = ?');
+  const agentOf = tx.conn.prepare('select agent_id from runs where id = ?').pluck();
   const place = tx.conn.prepare('select 1 from messages where id = ? and conversation_id = ?');
   const conversationId = tx.conn
     .prepare('select conversation_id from sessions where id = ?')
@@ -85,8 +75,12 @@ export function createIdCheck(tx: WriteTx, page: MirrorPage) {
     if (owner !== undefined && !own.get(owner, hostId)) throw new Refused('foreign_id', id);
   };
 
-  const block = (value: MessageBlockEntity) => {
-    if (value.type === 'artifact') row('artifactId', value.artifactId);
+  /** An agent of the host shows its own files, from any session that it had there (R4909). */
+  const card = (id: string, agentId: string, runId: string | null) => {
+    if (runId === null || agentOf.get(runId) !== agentId) throw new Refused('foreign_id', agentId);
+    const found = artifact.get(id) as { host_id: string | null; agent_id: string } | undefined;
+    if (found && (found.host_id !== hostId || found.agent_id !== agentId))
+      throw new Refused('foreign_id', id);
   };
 
   return {
@@ -108,9 +102,8 @@ export function createIdCheck(tx: WriteTx, page: MirrorPage) {
         else held(messageId);
       }
       if (typeof byMessageId === 'string') held(byMessageId);
-      const blocks = (payload['blocks'] ?? []) as MessageBlockEntity[];
-      for (const value of blocks) block(value);
-      if (payload['block']) block(payload['block'] as MessageBlockEntity);
+      for (const { artifactId, agentId } of cardsOf(payload))
+        card(artifactId, agentId, event.runId);
     },
   };
 }
