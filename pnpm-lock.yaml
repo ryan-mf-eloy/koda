@@ -5,6 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
+  '@anthropic-ai/sandbox-runtime>node-forge': 1.4.5
   '@microsoft/copilot-sdk@2.0.15>@microsoft/copilot-sdk-linux-x64': '-'
   '@microsoft/copilot-sdk@2.0.15>@microsoft/copilot-sdk-win32-x64': '-'
   '@microsoft/copilot-sdk@2.0.15>@microsoft/copilot-sdk-darwin-x64': '-'
@@ -5269,8 +5270,8 @@ packages:
       encoding:
         optional: true
 
-  node-forge@1.4.4:
-    resolution: {integrity: sha512-T6VRRpF3+czIGcXW/LOeoD7Ej28d8CF1UMEAbJyJRUtYMvyXAgxUPW2kbUibumvV9LiUQAznJOFyeYclzSJMMg==}
+  node-forge@1.4.5:
+    resolution: {integrity: sha512-z5BfO63F15VDXH2JaidFCClCyILPNIKoy1IewBTLXecAmQGNsSGbepQR+jOpam3QXvs94vj1VP6j6i4QtOojmA==}
     engines: {node: '>= 6.13.0'}
 
   node-gyp-build@4.8.4:
@@ -6825,7 +6826,7 @@ snapshots:
     dependencies:
       '@pondwader/socks5-server': 1.0.10
       commander: 12.1.0
-      node-forge: 1.4.4
+      node-forge: 1.4.5
       zod: 3.25.76
 
   '@axe-core/playwright@4.14.1(playwright-core@1.63.0)':
@@ -11825,7 +11826,7 @@ snapshots:
     dependencies:
       whatwg-url: 5.0.0
 
-  node-forge@1.4.4: {}
+  node-forge@1.4.5: {}
 
   node-gyp-build@4.8.4: {}
 
