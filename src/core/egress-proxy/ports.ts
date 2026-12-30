@@ -42,6 +42,14 @@ export interface BrowserListener {
   close(): Promise<void>;
 }
 
+/** A port of 127.0.0.1 that leads to another computer, and stands in for the address of a page. */
+export interface LentPort {
+  readonly port: number;
+  /** Asked at the last moment. After its end the number can belong to any program here. */
+  live(): boolean;
+}
+export type PrivateReach = boolean | LentPort;
+
 /** M9: another way in for the same server. Names are resolved here and checked by address. */
 export interface BrowserEgress {
   openBrowser(input: {
@@ -49,9 +57,13 @@ export interface BrowserEgress {
     /**
      * Whether an address of this computer or of the local network may be reached. The owner says yes
      * only when each run with a page in the context may reach it (R4497). A port of Koda itself
-     * is refused before this question.
+     * is refused after a yes. A lent port is dialled in place of the address (L23 §5.11).
      */
-    allowPrivate(target: { host: string; address: string; port: number }): boolean;
+    allowPrivate(target: {
+      host: string;
+      address: string;
+      port: number;
+    }): PrivateReach | Promise<PrivateReach>;
   }): Promise<BrowserListener>;
 }
 
