@@ -1,0 +1,80 @@
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { RunBundleV1Schema, type RunBundleV1 } from '@koda/contracts/link/run-bundle';
+import { LINK_LIMITS } from '@koda/contracts/link/shared';
+import { canonicalJson, KodaError } from '../../kernel';
+import { bundleOwner } from './outbox';
+import type { HostRunsDeps } from './ports';
+import { hostRun, mirrorRow, patchHostRun, type HostRunRow } from './rows';
+
+/**
+ * The bundle of each run (L24b §4.6 rule 1). It is made once and kept as a file with its digest for
+ * a name, so what is sent again after a lost answer, or after a restart of this Core, are the same
+ * bytes. It holds no secret.
+ */
+
+const sha256Of = (bytes: Uint8Array | string) => createHash('sha256').update(bytes).digest('hex');
+
+export function createBundles({
+  db,
+  blobs,
+  bundles,
+}: Pick<HostRunsDeps, 'db' | 'blobs' | 'bundles'>) {
+  async function stored(runId: string, sha256: string): Promise<RunBundleV1> {
+    const id = `blb_${sha256}`;
+    if (blobs.info(id)?.status !== 'ok') throw new KodaError('blob.not_found', { params: { id } });
+    const bytes = await readFile(blobs.pathOf(id));
+    if (sha256Of(bytes) !== sha256)
+      throw new KodaError('host.bundle_mismatch', { params: { runId } });
+    return RunBundleV1Schema.parse(JSON.parse(bytes.toString('utf8')));
+  }
+
+  async function made(row: HostRunRow): Promise<RunBundleV1> {
+    const { run_id: runId, host_id: hostId, session_id: sessionId, input_json: input } = row;
+    const mirror = mirrorRow(db, sessionId);
+    if (!input || !mirror) throw new KodaError('run.not_found', { params: { id: runId } });
+    let kept = 0;
+    const keep = async (bytes: Uint8Array) => {
+      kept += 1;
+      const owner = { kind: 'host_run' as const, id: `${bundleOwner(runId)}:${kept}` };
+      return (await blobs.put(bytes, owner)).id;
+    };
+    const bundle = RunBundleV1Schema.parse(
+      await bundles.build(
+        { runId, hostId, sessionId, hostSessionId: mirror.mirror_of, input },
+        keep,
+      ),
+    );
+    const bytes = Buffer.from(canonicalJson(bundle), 'utf8');
+    if (bytes.byteLength > LINK_LIMITS.bundleBytes) throw new KodaError('host.bundle_too_large');
+    const sha256 = sha256Of(bytes);
+    const { budget, models, home } = bundle;
+    await blobs.put(
+      bytes,
+      { kind: 'host_run', id: bundleOwner(runId) },
+      {
+        ...{ mime: 'application/json', expectedId: `blb_${sha256}` },
+        bind(tx) {
+          // The person may have stopped it while its bundle was made.
+          if (hostRun(tx, runId)?.state !== 'outbox') throw new KodaError('rpc.cancelled');
+          patchHostRun(tx, runId, {
+            bundle_sha256: sha256,
+            model_ids: JSON.stringify([...new Set(models.map(({ modelId }) => modelId))]),
+            home_grants: JSON.stringify(home),
+            run_cap_micro_usd: budget.runCapMicroUsd,
+            period_cap_micro_usd: budget.periodCapMicroUsd,
+            cap_basis: budget.basis === 'billable' ? 'billed' : 'equivalent',
+          });
+        },
+      },
+    );
+    return bundle;
+  }
+
+  return {
+    /** The bundle that this run goes with, made at the first call. */
+    of: (row: HostRunRow): Promise<RunBundleV1> =>
+      row.bundle_sha256 ? stored(row.run_id, row.bundle_sha256) : made(row),
+  };
+}
+export type Bundles = ReturnType<typeof createBundles>;

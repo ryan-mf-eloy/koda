@@ -1,0 +1,100 @@
+import type { RunHeader } from '@koda/contracts/link/hostlink-runs';
+import { LINK_LIMITS } from '@koda/contracts/link/shared';
+import { publishEvent, type WriteTx } from '../../db';
+import { KodaError } from '../../kernel';
+import type { CoreSession } from '../link/ports';
+import { page as retried } from '../link/steps';
+import type { Dispatch } from './dispatch';
+import type { Owed } from './owed';
+import type { HostRunsDeps } from './ports';
+import { addHostRun, hostRun, mirrorOfSession, patchHostRun } from './rows';
+
+/**
+ * The list of the runs of a host (L24b §4.6 rule 5, §5.16). It is read before anything else about
+ * runs, so that every event, every amount and every question of a host finds its run here. A run
+ * that this desktop cannot place gets no row, and nothing of it is taken afterwards.
+ */
+
+const TERMINAL: ReadonlySet<string> = new Set(['completed', 'failed', 'cancelled']);
+
+export function createFeed(
+  deps: Pick<HostRunsDeps, 'db' | 'clock' | 'publisher' | 'sync' | 'mirrors'>,
+  { owed, openedAs }: { owed: Owed; openedAs: Dispatch['openedAs'] },
+) {
+  const { db, sync } = deps;
+
+  function skip(tx: WriteTx, hostId: string, header: RunHeader): void {
+    publishEvent(
+      deps.publisher,
+      tx,
+      'host.home_denied',
+      `host:${hostId}` as 'system',
+      { hostId: hostId as `hst_${string}`, service: 'runs.after', reason: 'unknown_run' },
+      { entityKind: 'host', entityId: hostId },
+    );
+    // Only this desktop gives work to the host under its name, so a run that it does not know is
+    // left over from a conversation that is gone. It must not go on there unseen.
+    if (header.kind !== 'root' || mirrorOfSession(tx, hostId, header.hostSessionId)) return;
+    owed.close(tx, hostId, { session: header.hostSessionId, delete: true });
+  }
+
+  /** A run that began inside one that is known: it belongs to the same session. */
+  function child(tx: WriteTx, hostId: string, header: RunHeader): boolean {
+    const { runId, parentRunId, rootRunId, createdAt } = header;
+    const parent = parentRunId === undefined ? undefined : hostRun(tx, parentRunId);
+    if (header.kind !== 'sub' || !parentRunId || parent?.host_id !== hostId) return false;
+    if (parent.root_run_id !== rootRunId) return false;
+    if (mirrorOfSession(tx, hostId, header.hostSessionId)?.id !== parent.session_id) return false;
+    // The name of a run of this desktop, or of another host.
+    if (tx.conn.prepare('select 1 from runs where id = ?').get(runId)) return false;
+    deps.mirrors.adopt(tx, { runId, parentRunId, createdAt });
+    const over = TERMINAL.has(header.state);
+    const now = deps.clock.now();
+    addHostRun(tx, {
+      ...{ run_id: runId, host_id: hostId, session_id: parent.session_id, kind: 'sub' },
+      ...{ root_run_id: rootRunId, grants_run_id: parent.grants_run_id, input_json: null },
+      ...{ state: over ? 'ended' : 'accepted', dispatched_at: now, created_at: now },
+      ended_at: over ? now : null,
+    });
+    return true;
+  }
+
+  function place(tx: WriteTx, hostId: string, header: RunHeader): void {
+    const row = hostRun(tx, header.runId);
+    if (!row) return child(tx, hostId, header) ? undefined : skip(tx, hostId, header);
+    // A run that was never sent, or that another host has.
+    if (row.host_id !== hostId || row.state === 'outbox') return skip(tx, hostId, header);
+    if (row.state !== 'dispatching' && row.state !== 'tombstoned') return;
+    if (!openedAs(tx, row, header.hostSessionId) || row.state === 'tombstoned') return;
+    // It took the run, and its answer was lost.
+    patchHostRun(tx, row.run_id, { state: 'accepted', dispatched_at: deps.clock.now() });
+  }
+
+  return {
+    /** Everything after the cursor. Each page is one transaction with the cursor that follows it. */
+    async read(session: CoreSession): Promise<void> {
+      const { hostId, call } = session;
+      for (;;) {
+        const after = sync.get(hostId).runs_cursor;
+        const { runs, more } = await retried(() =>
+          call.hostlink.runs.after({ after, limit: LINK_LIMITS.runsPage }),
+        );
+        if (session.signal.aborted) throw new KodaError('host.offline');
+        let last = after;
+        for (const { runSeq } of runs) {
+          if (runSeq <= last) throw new KodaError('rpc.invalid_input', { detail: 'run list' });
+          last = runSeq;
+        }
+        if (more && last === after)
+          throw new KodaError('rpc.invalid_input', { detail: 'run list' });
+        if (last > after)
+          db.write((tx) => {
+            for (const header of runs) place(tx, hostId, header);
+            sync.set(tx, hostId, { runs_cursor: last });
+          });
+        if (!more) return;
+      }
+    },
+  };
+}
+export type Feed = ReturnType<typeof createFeed>;
