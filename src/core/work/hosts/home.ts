@@ -177,7 +177,17 @@ export function createHome(deps: HostWorkDeps) {
         },
       };
       const before = calls.find(call.hostId, call.callId);
-      if (before) return before.answer;
+      if (before) {
+        // The answer was lost with the link, and its caller went on without the worker (L19 §5.4).
+        const { answer } = before;
+        if (
+          answer.status === 'worker' &&
+          call.replay &&
+          howItRuns(call, callerOf(call)) !== 'waits'
+        )
+          db.write((tx) => seam.detach(tx, call.hostId, call.callId));
+        return before.answer;
+      }
       // Between the parts of an effect that is not one transaction, the same call may have ended.
       const once = (tx: WriteTx, work: () => Done) =>
         calls.find(call.hostId, call.callId)?.answer ?? store(tx, call, work());

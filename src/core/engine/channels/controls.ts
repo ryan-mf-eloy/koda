@@ -209,6 +209,9 @@ export function createControls(d: ControlDeps) {
     },
     /** The calling run is over: nobody is left to read what it waited for. */
     callerEnded(tx: WriteTx, runId: string): void {
+      // One on a host may have gone on without its worker. The owner of the hosts knows (R4982).
+      const caller = readRun(tx, runId);
+      if (caller?.host_id && caller.status !== 'cancelled') return;
       const children = tx.conn
         .prepare(
           `select * from workers where parent_run_id = ? and origin = 'delegate' and detached = 0

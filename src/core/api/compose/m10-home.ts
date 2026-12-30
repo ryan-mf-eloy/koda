@@ -85,6 +85,7 @@ export function desktopHome(k: Kernel, parts: HomeParts) {
       result: (id) =>
         known.get(id) ? work.get().home.workerResult(id) : { output: null, failed: true },
       stop: (tx, id) => engine.stopIn(tx, id, 'system'),
+      detach: (tx, id) => engine.channels.asked.detach(tx, id),
     },
   });
 

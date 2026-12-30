@@ -90,5 +90,6 @@ export function homeSeam(
       delegations().add(tx, placement);
       return wanted;
     },
+    detach: (tx, hostId, callId) => delegations().detach(tx, hostId, callId),
   };
 }

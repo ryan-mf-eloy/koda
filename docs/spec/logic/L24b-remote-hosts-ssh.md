@@ -957,11 +957,11 @@ Triggers: reconcile and the host's reports — `system`; marks, pauses, the opt-
 
 ### 4.9 Desktop-side worker for a host caller (`host_delegations.state`, phase 2, R61)
 
-| State \ Event | worker run terminal           | link `linked`                          | `hostlink.workers.result` acked | caller run tombstoned or terminal on the host                                                                                                  |
-| ------------- | ----------------------------- | -------------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `running`     | `result_owed` (result stored) | —                                      | —                               | `detached = 0`: worker `runs.stop` (L19 stop over the tree); `detached = 1`: no effect (work4#16)                                              |
-| `result_owed` | —                             | `hostlink.workers.result` sent (§5.28) | `delivered`                     | `detached = 0`: `delivered` (nothing to deliver to); `detached = 1`: result delivered per L19 §5.4 (worker card and inbox notice), `delivered` |
-| `delivered`   | terminal                      |                                        |                                 |                                                                                                                                                |
+| State \ Event | worker run terminal           | link `linked`                          | `hostlink.workers.result` acked | caller run tombstoned or terminal on the host                                                                                                               |
+| ------------- | ----------------------------- | -------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `running`     | `result_owed` (result stored) | —                                      | —                               | `detached = 0`: worker `runs.stop` (L19 stop over the tree), after the replay unless the caller was cancelled (R4982); `detached = 1`: no effect (work4#16) |
+| `result_owed` | —                             | `hostlink.workers.result` sent (§5.28) | `delivered`                     | `detached = 0`: `delivered` (nothing to deliver to); `detached = 1`: result delivered per L19 §5.4 (worker card and inbox notice), `delivered`              |
+| `delivered`   | terminal                      |                                        |                                 |                                                                                                                                                             |
 
 A **detached** worker is one a deferred `delegate` started at replay after its caller had already
 ended, or at replay for a caller that did not wait (`wait` false), so the caller ending later does

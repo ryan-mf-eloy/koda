@@ -14,6 +14,8 @@ export interface DelegationDeps extends Pick<HostHomeDeps, 'db' | 'clock' | 'cor
     /** Undefined while it goes on. */
     result(workerRunId: string): object | undefined;
     stop(tx: WriteTx, workerRunId: string): void;
+    /** It is nobody's any more: it goes on when its caller ends. */
+    detach(tx: WriteTx, workerRunId: string): void;
   };
 }
 
@@ -29,11 +31,14 @@ const RowSchema = z.object({
     .transform((text) => (text === null ? null : (JSON.parse(text) as unknown))),
   /** The caller can take no answer any more. */
   over: z.literal([0, 1]).transform(Boolean),
+  /** It came to its own end. Nobody stopped it. */
+  done: z.literal([0, 1]).transform(Boolean),
 });
 type Row = z.infer<typeof RowSchema>;
 const OPEN = `select d.call_id, d.host_id, d.worker_run_id, d.state, d.detached, d.result_json,
     h.run_id is null or h.state not in ('accepted', 'dispatching') or r.status in
-      ('completed', 'failed', 'cancelled') as over
+      ('completed', 'failed', 'cancelled') as over,
+    coalesce(r.status in ('completed', 'failed'), 0) as done
   from host_delegations d left join host_runs h on h.run_id = d.caller_run_id
     left join runs r on r.id = d.caller_run_id
   where d.state <> 'delivered' order by d.created_at, d.rowid`;
@@ -60,6 +65,26 @@ export function createDelegations(deps: DelegationDeps) {
       .run(clock.now(), callId);
   }
 
+  const through = new WeakSet<CoreSession>();
+  /**
+   * A caller that ended while its host was away may have gone on without its worker. It says so with
+   * the replay of the call, so its worker is let be until the backlog is through (R4982).
+   */
+  function mayGoOn({ host_id: hostId, done }: Row): boolean {
+    if (!done) return false;
+    const session = cores.current(hostId);
+    if (session && through.has(session)) return false;
+    session?.ready.then(
+      () => {
+        if (through.has(session)) return;
+        through.add(session);
+        look();
+      },
+      () => undefined,
+    );
+    return true;
+  }
+
   /** Table of §4.9, for everything that ended since the last look. */
   function look(): void {
     const due = rows().flatMap((row): { row: Row; result?: object }[] => {
@@ -67,7 +92,7 @@ export function createDelegations(deps: DelegationDeps) {
       const { worker_run_id: worker } = row;
       const result = worker === null ? GONE : workers.result(worker);
       if (result) return [{ row, result }];
-      return row.over && !row.detached ? [{ row }] : [];
+      return row.over && !row.detached && !mayGoOn(row) ? [{ row }] : [];
     });
     if (due.length === 0) return;
     db.write((tx) => {
@@ -118,6 +143,16 @@ export function createDelegations(deps: DelegationDeps) {
   cores.step({ number: 9, name: 'results of workers here', run: deliver });
   return {
     look,
+    detach(tx: WriteTx, hostId: string, callId: string): void {
+      const worker: unknown = tx.conn
+        .prepare(
+          `update host_delegations set detached = 1
+            where call_id = ? and host_id = ? and detached = 0 returning worker_run_id`,
+        )
+        .pluck()
+        .get(callId, hostId);
+      if (typeof worker === 'string') workers.detach(tx, worker);
+    },
     add(
       tx: WriteTx,
       row: {

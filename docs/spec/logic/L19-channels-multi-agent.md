@@ -362,6 +362,14 @@ caller is terminal does not apply to it (L24b §4.9 and §5.32 exempt it); Stop 
 do. Replaying the same `callId` twice starts at most one worker (`deferred_call_id` UNIQUE where not
 null).
 
+A live call can become a deferred one after the desktop acted on it: the link breaks between the
+start of the worker and the answer. The caller then goes on without `wait`, or is held with it, and
+the replay finds a worker with `detached = 0`. The replay sets `detached = 1` in the first case, and
+also when the caller has ended (R4982). A caller on a host that completed or failed therefore stops
+no worker until the calls that its host kept were replayed over the next link; a cancelled one stops
+them at once. If the worker finished before the replay, `worker.finished` is emitted again with
+`detached`, so that a person hears of a result that no caller took.
+
 The worker's first input is the instruction plus the parent's handoff summary (≤ 8,000 chars, L06).
 The worker card links to `/chat/<workerConversationId>`, which opens read-only with its history and
 a "Back to" link to the parent conversation.
@@ -565,7 +573,9 @@ Domain change (`chat.ts`): worker block `event` union adds `'stopped' | 'cancell
     `callId` post once), and a deferred `channel_transfer` makes the target the request's responder;
     a deferred `delegate` whose caller continued without `wait` and is still running at replay is
     recorded `detached = 1` and is not stopped when that caller ends a minute later; "Run it now"
-    starts a worker with its own root budget.
+    starts a worker with its own root budget. A link that breaks between the start of a worker and
+    the answer to its caller changes nothing of this: the worker outlives a caller that went on
+    without it, and its end is one inbox notice, also when it ended before the replay (R4982).
 
 ## 11. Open contract additions
 
