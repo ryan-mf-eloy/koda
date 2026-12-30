@@ -35,7 +35,11 @@ import { createRunTransitions } from './transitions';
  */
 export function createEngineCore(deps: EngineRunsDeps) {
   const hub = createLiveHub(deps.clock);
-  const log = createSessionLog({ db: deps.db, clock: deps.clock, hub, project: projectEvent });
+  const log = createSessionLog({
+    ...{ db: deps.db, clock: deps.clock, hub },
+    project: projectEvent,
+    logged: deps.onLogged,
+  });
   let driver: RunDriverPort | undefined;
   const late: { scheduler?: Scheduler; channels?: ChannelHooks } = {};
   const ctx: EngineCtx = createEngineCtx(deps, {

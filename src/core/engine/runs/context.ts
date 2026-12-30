@@ -55,6 +55,8 @@ export interface EngineRunsDeps {
   ) => Extract<MessageBlockEntity, { type: 'sources' }> | null;
   /** In the transaction that writes the run. A host lists every run for its desktop (L24b §4.6). */
   onQueued?: (tx: WriteTx, runId: string) => void;
+  /** After the commit of an event of this session. */
+  onLogged?: (sessionId: string) => void;
   onFinished?: (runId: string) => void;
   /** L09 §4.1 requires cancellation of pending requests to commit with the run. */
   onCancelled?: (runId: string, tx: WriteTx) => void;

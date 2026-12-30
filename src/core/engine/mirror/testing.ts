@@ -1,9 +1,7 @@
 import type { Id } from '@koda/contracts/ids';
-import type { MirroredEvent } from '@koda/contracts/link/hostlink-runs';
-import { PrincipalSchema } from '@koda/contracts/schemas/principal';
 import { createTestIdGenerator, KodaError, type IdGenerator } from '../../kernel';
-import { toEventItem } from '../log/log';
 import { attendedRun } from '../queue/check-run';
+import { pageOfLog } from '../given/page';
 import { startGivenRun } from '../given/start';
 import { engineHarness, type HarnessDb } from '../runs/testing';
 import { createSessionsService } from '../runs/service';
@@ -173,11 +171,8 @@ export function mirrorRig(desktopDb: HarnessDb, hostDb: HarnessDb) {
     page(mirrorId: string, after = desktop.core.log.lastSeq(mirrorId)) {
       const session = sessions.get(mirrorId);
       if (!session) throw new KodaError('session.not_found');
-      const events = host.core.log.readAll(session, after, 500).map((event): MirroredEvent => ({
-        ...toEventItem(event),
-        principal: PrincipalSchema.parse(event.principal),
-      }));
-      return { sessionId: mirrorId, hostId: HOST, events, skipped: [] };
+      const page = pageOfLog(host.core.log, session, { after, limit: 500 }, () => []);
+      return { sessionId: mirrorId, hostId: HOST, events: page.events, skipped: page.skipped };
     },
   };
 }

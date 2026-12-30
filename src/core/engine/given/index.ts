@@ -1,7 +1,10 @@
 import type { LinkInput } from '@koda/contracts/link/run-bundle';
+import type { LinkFile } from '@koda/contracts/link/shared';
 import type { PermissionMode } from '@koda/contracts/entities/common';
 import type { Principal } from '@koda/contracts/principal';
 import type { WriteTx } from '../../db';
+import { isKodaError } from '../../kernel';
+import { gitStore } from '../checkpoints/git-store';
 import { capForPrincipal } from '../queue/check-run';
 import type { RunCommands } from '../runs/commands';
 import type { EngineCtx } from '../runs/context';
@@ -9,6 +12,7 @@ import type { RunTransitions } from '../runs/ports';
 import { hasUnknownStep, NON_TERMINAL_SQL, requireRun } from '../runs/rows';
 import { closeSession } from '../sessions/sessions';
 import { seedHistory, type HistoryMessage } from './history';
+import { pageOfLog, type LogPage } from './page';
 import { appendGiven, startGivenRun, type GivenRun } from './start';
 
 const LISTENS: ReadonlySet<string> = new Set(['running', 'waiting_approval', 'waiting_input']);
@@ -19,6 +23,7 @@ export function createGivenRuns(
   transitions: RunTransitions,
   commands: Pick<RunCommands, 'stop'>,
 ) {
+  const places = gitStore(ctx);
   return {
     start: (tx: WriteTx, input: GivenRun) => startGivenRun(ctx, tx, input, ctx.mirrorFiles),
     seed: (
@@ -67,8 +72,32 @@ export function createGivenRuns(
       for (const runId of live) commands.stop({ runId }, principal, tx);
       closeSession(ctx, tx, sessionId, principal);
     },
+
+    page: (
+      sessionId: string,
+      range: { after: number; limit: number },
+      filesOf: (messageId: string) => readonly LinkFile[],
+    ) => pageOfLog(ctx.log, sessionId, range, filesOf),
+
+    /** Where the files stood at a message, while Git still keeps that place (L20 §5.10). */
+    checkpoint(sessionId: string, messageId: string): string | null {
+      const worktree = ctx.db.conn
+        .prepare(
+          `select p.worktree_id from sessions s join conversations p on p.id = s.conversation_id
+            join messages m on m.session_id = s.id and m.id = ? where s.id = ?`,
+        )
+        .pluck()
+        .get(messageId, sessionId) as string | null | undefined;
+      if (!worktree) return null;
+      try {
+        return places.forkSource(worktree, messageId).ref;
+      } catch (error) {
+        if (isKodaError(error) && error.code === 'fork.invalid_point') return null;
+        throw error;
+      }
+    },
   };
 }
 
 export type GivenRuns = ReturnType<typeof createGivenRuns>;
-export type { GivenRun, HistoryMessage };
+export type { GivenRun, HistoryMessage, LogPage };

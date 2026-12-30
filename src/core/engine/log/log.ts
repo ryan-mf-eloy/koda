@@ -96,6 +96,8 @@ export function createSessionLog(deps: {
   clock: Clock;
   hub: LiveHub;
   project: Projector;
+  /** After the commit of an event. A host tells its desktop that there is more to read. */
+  logged?: ((sessionId: string) => void) | undefined;
 }): EngineLog {
   const { db, clock, hub } = deps;
   const sessionStmt = db.conn.prepare(
@@ -138,6 +140,7 @@ export function createSessionLog(deps: {
     );
     bump.run(event.seq, event.sessionId);
     deps.project(tx, event, conversationId);
+    if (deps.logged) tx.afterCommit(() => deps.logged?.(event.sessionId));
     // An unpublished import may contain gigabytes. A future subscriber reads the durable log.
     if (!event.tombstone && hub.needsDelivery(conversationId))
       tx.afterCommit(() => hub.publish(conversationId, toEventItem(event)));
