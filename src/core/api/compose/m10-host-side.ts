@@ -10,9 +10,11 @@ import {
   type HostlinkServices,
   type SystemV1Services,
 } from '../../host-side/link';
+import type { HostHome } from '../../host-side/home';
 import { compatibilityOf } from '../../link';
 import type { RecoveryFacade } from '../routes/recovery';
 import type { AloneArea } from './m10-autonomy';
+import type { offlineRuns } from './m10-host-offline';
 import type { CoreOverrides, HostSide, Kernel } from './types';
 
 /** The half of Koda that only runs on a host (L24b §2.7, §5.14). A desktop has none of it. */
@@ -47,11 +49,14 @@ export function buildHostSide(
     recovery: RecoveryFacade;
     system: Required<Pick<SystemV1Services, 'version' | 'metrics'>>;
     running(): number;
+    offline: ReturnType<typeof offlineRuns>;
     speaks?: CoreOverrides['speaks'];
     /** The rest of `hostlink.*`, from the areas that own it. */
     services?: HostlinkServices;
     /** What it does while its desktop is away (§5.33). */
     alone?: AloneArea | undefined;
+    /** What this host asks its desktop for (L24b §5.19). */
+    home?: Pick<HostHome, 'onLink' | 'onHello'>;
   },
 ): HostSideArea | undefined {
   const namespace = k.config.hostNamespace;
@@ -77,7 +82,28 @@ export function buildHostSide(
       )
       .pluck()
       .all() as string[];
+  const own = linkServices({
+    ...{ state, desktop, schemaVersion, exit },
+    killSwitch: {
+      engaged: () => killSwitch.isEngaged(),
+      async set(engaged, by) {
+        await (engaged ? killSwitch.engage(by) : killSwitch.release(by));
+      },
+    },
+    runs: { active },
+    dataDirId: k.instanceId,
+    changeSeqHead: () => k.feed.head(),
+    offlinePaused: () => [
+      ...new Set([
+        ...deps.offline.still(state.offlinePaused()),
+        ...(alone?.autonomy.paused() ?? []),
+      ]),
+    ],
+    vault: () => alone?.vault.state() ?? 'none',
+    vaultTold: () => alone?.vault.told(),
+  });
   const server = createHostLinkServer({
+    ...(deps.home ? { onLink: (channel) => deps.home?.onLink(channel) } : {}),
     ...{ clock: k.clock, logger, namespace, state },
     key: () =>
       keyFile(join(k.opened.layout.root, 'link.key'), k.ports.runtime.platform !== 'win32'),
@@ -91,6 +117,7 @@ export function buildHostSide(
     },
     runs: { running: deps.running },
     staysUp: () => alone?.autonomy.staysUp() ?? false,
+    pauseOffline: deps.offline.pause,
     services: {
       v1: {
         ...deps.system,
@@ -106,21 +133,13 @@ export function buildHostSide(
       hostlink: {
         ...deps.services,
         ...alone?.services,
-        ...linkServices({
-          ...{ state, desktop, schemaVersion, exit },
-          killSwitch: {
-            engaged: () => killSwitch.isEngaged(),
-            async set(engaged, by) {
-              await (engaged ? killSwitch.engage(by) : killSwitch.release(by));
-            },
-          },
-          runs: { active },
-          dataDirId: k.instanceId,
-          changeSeqHead: () => k.feed.head(),
-          offlinePaused: () => alone?.autonomy.paused() ?? [],
-          vault: () => alone?.vault.state() ?? 'none',
-          vaultTold: () => alone?.vault.told(),
-        }),
+        ...own,
+        async hello(...asked) {
+          const answer = await own.hello(...asked);
+          // From here on the desktop answers what the runs here want to read.
+          deps.home?.onHello();
+          return answer;
+        },
       },
     },
     refused: () =>

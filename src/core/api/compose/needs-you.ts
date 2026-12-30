@@ -4,6 +4,7 @@ import type { Principal } from '@koda/contracts/principal';
 import {
   createNeedsYou,
   type ApprovalSnapshot,
+  type DeferredLookup,
   type InboxService,
   type InboxSources,
   type NeedsYouService,
@@ -20,7 +21,10 @@ import type { Kernel } from './types';
  */
 
 /** What other modules offer the producers. */
-export type InboxPorts = Pick<InboxSources, 'heldPushes' | 'viewing' | 'forgeLogin'>;
+export type InboxPorts = Pick<
+  InboxSources,
+  'heldPushes' | 'deferredWrites' | 'viewing' | 'forgeLogin'
+>;
 
 interface RunRow {
   id: string;
@@ -176,6 +180,7 @@ export function buildNeedsYou(
     inbox: deps.inbox,
     sources: inboxSourcesOf(k.db, {
       heldPushes: deps.heldPushes,
+      deferredWrites: deps.deferredWrites,
       viewing: deps.viewing,
       forgeLogin: deps.forgeLogin,
     }),
@@ -183,17 +188,23 @@ export function buildNeedsYou(
     warn: (message, fields) => k.logger.warn(message, fields),
     onFeedAppended: (handler) => k.bus.on('feed.appended', () => handler()),
   });
-  const { approvals } = deps;
+  const { approvals, deferredWrites } = deps;
+  const mayApprove = (viewer: Principal) =>
+    viewer === 'local-desktop' || deps.scopesOf(viewer).includes('approve');
+  const deferred: DeferredLookup = (callId, viewer = 'local-desktop') => {
+    const call = mayApprove(viewer) ? deferredWrites?.forCall(callId) : undefined;
+    return call && { hostId: call.hostId as `hst_${string}`, callId };
+  };
   deps.inbox.attachNeedsYou((id, viewer = 'local-desktop') => {
     if (!approvals.accessRow(id)) return undefined;
     const approval = approvals.get(id, viewer);
     // A device sees each question, and buttons only where its answer can count (L25 AC 25).
     const mayAnswer =
       viewer === 'local-desktop' ||
-      (deps.scopesOf(viewer).includes('approve') &&
+      (mayApprove(viewer) &&
         (approval.answerableBy === 'any' || approval.deviceChallenge !== undefined));
     return mayAnswer ? approval : { state: approval.state, options: [] };
-  });
+  }, deferred);
   service.start();
   k.bus.on('core.stopping', () => service.stop());
   return service;

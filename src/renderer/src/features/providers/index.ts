@@ -36,6 +36,7 @@ export { useUsageLabel } from './lib/use-usage-label';
 export { resolveModelEffort, useModelEfforts } from './lib/effort';
 export { useKeyInput } from './lib/key-input';
 
+export { HostCliNote } from './runtimes/HostCliNote';
 export { RuntimeList } from './runtimes/RuntimeList';
 export { SubscriptionChoice, useSubscription } from './runtimes/SubscriptionChoice';
 

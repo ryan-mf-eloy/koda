@@ -28,6 +28,10 @@ interface Options {
   server?: PairOptions['server'];
   /** The agent may write files without a question. */
   writes?: boolean;
+  /** The agent may send messages, and asks first. */
+  sends?: boolean;
+  /** Nothing asks. */
+  full?: boolean;
 }
 interface RunRow {
   status: string;
@@ -47,7 +51,8 @@ export const said = (text: string, more: object = {}) => ({
 
 export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
   const pair = twoCores(start);
-  return async ({ desktop, host, installed, offline, server, writes }: Options = {}) => {
+  return async (options: Options = {}) => {
+    const { desktop, host, installed, offline, server, writes, full, sends } = options;
     const p: Awaited<ReturnType<typeof pair>> = await pair({
       ...desktop,
       ...(installed === undefined ? {} : { installed }),
@@ -62,26 +67,38 @@ export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
     });
     const { t } = p;
     const { providers, agents, conversations } = t.client;
-    const connection = await providers.addConnection({
-      ...{ kind: 'catalog', brand: 'anthropic', name: 'Cloud' },
-    });
-    const connectionId = connection.value.id;
-    const secretFormId = await t.providerForm();
-    const key = await providers.addCredential({
-      ...{ connectionId, secretFormId, kind: 'api-key', label: 'Key' },
-    });
-    expect((await providers.test({ credentialId: key.value.id })).value.ok).toBe(true);
-    await providers.syncModels({ connectionId });
-    const [model] = await providers.models({ connectionId, kind: 'chat' });
-    await providers.setModelEnabled({ modelId: model!.id, enabled: true });
-    const modelId = model!.id;
-    // The list of the fake vendor says nothing about its size.
-    t.db
-      .prepare("update models set profile_json = json_set(profile_json, '$.contextWindow', 131072)")
-      .run();
+    /** An account of a vendor, with a key and one model. */
+    const cloud = async (name: string) => {
+      const connection = await providers.addConnection({
+        ...{ kind: 'catalog', brand: 'anthropic', name },
+      });
+      const connectionId = connection.value.id;
+      const secretFormId = await t.providerForm();
+      const key = await providers.addCredential({
+        ...{ connectionId, secretFormId, kind: 'api-key', label: 'Key' },
+      });
+      const credentialId = key.value.id;
+      expect((await providers.test({ credentialId })).value.ok).toBe(true);
+      await providers.syncModels({ connectionId });
+      const [model] = await providers.models({ connectionId, kind: 'chat' });
+      await providers.setModelEnabled({ modelId: model!.id, enabled: true });
+      // The list of the fake vendor says nothing about its size.
+      t.db
+        .prepare(
+          "update models set profile_json = json_set(profile_json, '$.contextWindow', 131072)",
+        )
+        .run();
+      return { connectionId, credentialId, modelId: model!.id };
+    };
+    const { connectionId, credentialId, modelId } = await cloud('Cloud');
     const permissions = {
-      ...{ mode: writes ? 'auto-edit' : 'ask', audience: 'only-me' },
-      ...{ canSendMessages: false, canSpendMoney: false, canDeleteFiles: false, canPublish: false },
+      ...{ mode: full ? 'full-access' : writes ? 'auto-edit' : 'ask', audience: 'only-me' },
+      ...{
+        canSendMessages: sends === true,
+        canSpendMoney: false,
+        canDeleteFiles: false,
+        canPublish: false,
+      },
     };
     const form = tableForm(connectionId, { modelId, name: 'Rune', permissions });
     const agent = (await agents.create({ form })).value;
@@ -93,10 +110,16 @@ export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
         if (p.starts().length) p.host.clock.advance(10);
         return ask();
       }, PATIENCE);
+    const folders = t.db
+      .prepare("select capabilities ->> '$.folders.home' is not null from hosts where id = ?")
+      .pluck();
+    const probed = () => folders.get(p.id);
     const connected = async () => {
       await p.trust();
       await p.reaches('linked');
       await p.cores().current(p.id)!.ready;
+      // The rules for a run on the host name its folders, which the first probe finds.
+      await until(probed).toBe(1);
     };
     const talk = async (title = 'On the host', agentId = agent.id) =>
       (
@@ -125,9 +148,23 @@ export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
       db
         .prepare('select seq, type, payload from session_events where session_id = ? order by seq')
         .all(sessionId) as LogRow[];
+    let rules = 0;
     if (!offline) await connected();
     return {
-      ...{ p, t, connectionId, modelId, agentId: agent.id, until, connected, talk, run, mirror },
+      ...{
+        p,
+        t,
+        cloud,
+        connectionId,
+        credentialId,
+        modelId,
+        agentId: agent.id,
+        until,
+        connected,
+        talk,
+        run,
+        mirror,
+      },
       /** The link is gone, and stays that way until `back`. */
       async away() {
         p.server.link.cut({ refuse: true });
@@ -138,6 +175,12 @@ export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
         await t.client.hosts.connect({ id: p.id });
         await until(() => p.link().state).toBe('linked');
         await p.cores().current(p.id)!.ready;
+      },
+      /** The clock of the host jumps. That ends the link too, and it comes back at once. */
+      async later(ms: number) {
+        p.host.clock.advance(ms);
+        await until(() => p.link().state).not.toBe('linked');
+        await this.back();
       },
       hostRun: (runId: string) =>
         t.db
@@ -209,13 +252,25 @@ export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
         await until(() => mirror(conversationId).sync_state).toBe('live');
         return messageId;
       },
-      load: (turns: object[]) =>
+      /** What a million tokens cost, on the desktop. The host is told with each run. */
+      price(input: number, output: number, id = modelId) {
+        const key = `test/${id.split(':')[1] ?? id}`;
+        t.db.prepare('update models set catalogue_key = ? where id = ?').run(key, id);
+        t.db
+          .prepare("insert into price_rules values (?, ?, 1, 0, 'user', ?, 0)")
+          .run(
+            `prr_01JT${String((rules += 1)).padStart(22, '0')}`,
+            key,
+            JSON.stringify({ base: { input, output }, currency: 'USD' }),
+          );
+      },
+      load: (turns: object[], id = connectionId) =>
         createInProcessClient(p.host.core).test.fakeModel.load({
-          connectionId,
+          connectionId: id,
           script: { turns },
         }),
-      calls: async () =>
-        (await createInProcessClient(p.host.core).test.fakeModel.calls({ connectionId })).calls,
+      calls: async (id = connectionId) =>
+        (await createInProcessClient(p.host.core).test.fakeModel.calls({ connectionId: id })).calls,
       /** What the desktop and the host have of a session, side by side. */
       logs(conversationId: string) {
         const { id, mirror_of } = mirror(conversationId);
@@ -236,20 +291,27 @@ export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
   };
 };
 
-/** A host that is not ours: it changes one of its answers. The result makes it honest again. */
-export function lie(
-  h: Awaited<ReturnType<ReturnType<typeof mirrorPair>>>,
+interface Linked {
+  p: { id: string; cores: Awaited<ReturnType<ReturnType<typeof twoCores>>>['cores'] };
+}
+/** A host that is not ours: it answers this call otherwise. The result makes it honest again. */
+export function replaced(
+  h: Linked,
   area: string,
   name: string,
-  change: (answer: never) => object,
+  answer: (honest: (input: unknown) => unknown, input: unknown) => unknown,
 ) {
   const session = h.p.cores().current(h.p.id)!;
   const { call } = session;
   const over = <T extends object>(whole: T, key: string, value: unknown): T =>
     new Proxy(whole, { get: (all, asked) => (asked === key ? value : Reflect.get(all, asked)) });
   const services = Reflect.get(call.hostlink, area) as Record<string, (input: unknown) => unknown>;
-  const answer = async (input: unknown) => change((await services[name]!(input)) as never);
-  const hostlink = over(call.hostlink, area, over(services, name, answer));
+  const given = async (input: unknown) => answer((asked) => services[name]!(asked), input);
+  const hostlink = over(call.hostlink, area, over(services, name, given));
   Object.assign(session, { call: over(call, 'hostlink', hostlink) });
   return () => Object.assign(session, { call });
 }
+
+/** The same for one that does what it is asked, and changes its answer. */
+export const lie = (h: Linked, area: string, name: string, change: (answer: never) => object) =>
+  replaced(h, area, name, async (honest, input) => change((await honest(input)) as never));

@@ -1,6 +1,5 @@
 import { createTables, table } from './vector-tables';
 import { localProfile } from './spaces';
-import { createKernelMeta } from '../db';
 import { afterEach, expect, it, vi } from 'vitest';
 import { migratedTestDb, seedToolRun } from '../db/testing';
 import { proposalFixture, note, caller } from './testing';
@@ -25,18 +24,13 @@ function setup() {
     chainDepth: 0,
     unattended: true,
   };
-  const host = migratedTestDb();
-  end.push(async () => host.close());
   const home = () => agentWrites(h.d);
   const link = hostMemory({
-    db: host.db,
-    meta: createKernelMeta(host),
     agentId: run.agentId,
-    redactor: h.d.redactor,
     estimateTokens: h.d.estimateTokens,
   });
   const call = { ...h.context(), recorded };
-  return { ...h, call, link, home, host };
+  return { ...h, call, link, home };
 }
 it('L11 AC 23: a disconnected search without snapshot is retryable and the run continues', async () => {
   const h = setup();
@@ -63,31 +57,10 @@ it('L11 AC 24: mirror provenance and stricter taint apply to immediate home writ
   expect(await h.get(clean.memory_id)).toMatchObject({ status: 'active', tainted: false });
   expect(await clusters(h.d, h.run.agentId, new AbortController().signal)).toEqual([]);
 });
-it('L11 AC 28: persists deferred writes on the host and delivers once across a lost acknowledgment', async () => {
+it('L11 AC 28: a write that comes twice from a host is stored once, in the session it came from', async () => {
   const h = setup();
-  expect(h.link.defer('remember', note, h.call)).toMatchObject({
-    memory_id: null,
-    status: 'deferred',
-  });
-  expect(h.t.db.conn.prepare('SELECT count(*) FROM memories').pluck().get()).toBe(0);
-  const restored = hostMemory({
-    db: h.host.db,
-    meta: createKernelMeta(h.host),
-    agentId: h.run.agentId,
-    redactor: h.d.redactor,
-    estimateTokens: h.d.estimateTokens,
-  });
-  await expect(
-    restored.replay({
-      ...h.home(),
-      remember: async (...args) => {
-        await h.home().remember(...args);
-        throw new Error('lost');
-      },
-    }),
-  ).rejects.toThrow('lost');
-  await restored.replay(h.home());
-  await restored.replay(h.home());
+  const saved = await h.home().remember(note, h.call);
+  expect(await h.home().remember(note, h.call)).toEqual(saved);
   expect(
     h.t.db.conn
       .prepare('SELECT count(*) FROM memories WHERE session_id=?')
@@ -119,11 +92,10 @@ it('L11 AC 29: the read-only host snapshot excludes workspace and unreviewed row
 });
 it('L11 AC 30: replay preserves recorded taint and source details on a clean mirror', async () => {
   const h = setup();
-  h.link.defer('remember', note, {
+  await h.home().remember(note, {
     ...h.call,
     recorded: { ...h.call.recorded, taint: 'tainted', sources: ['web_fetch'] },
   });
-  await h.link.replay(h.home());
   expect(h.last()).toMatchObject({
     kind: 'memory.write',
     details: {
@@ -157,10 +129,7 @@ it('L11 AC 29: snapshot vectors work offline only with the matching pinned revis
   const copy = snapshot(h.d, h.run.agentId);
   const local = vi.fn(async () => vector);
   const link = hostMemory({
-    db: h.host.db,
-    meta: createKernelMeta(h.host),
     agentId: h.run.agentId,
-    redactor: h.d.redactor,
     estimateTokens: h.d.estimateTokens,
     local,
   });
@@ -175,10 +144,7 @@ it('L11 AC 29: offline recall applies the same query and context budgets as home
   await h.remember({ title: 'next' });
   const copy = snapshot(h.d, h.run.agentId);
   const deps = {
-    db: h.host.db,
-    meta: createKernelMeta(h.host),
     agentId: h.run.agentId,
-    redactor: h.d.redactor,
     estimateTokens: (s: string) => (s.startsWith('- [') ? 600 : s.length),
   };
   const link = hostMemory(deps);
@@ -188,9 +154,8 @@ it('L11 AC 29: offline recall applies the same query and context budgets as home
 
 it('preserves the mandatory review across offline replay without inventing taint', async () => {
   const h = setup();
-  h.link.defer('remember', note, { ...h.call, askReasons: ['rule_ask'] });
-  await h.link.replay(h.home());
-  await h.link.replay(h.home());
+  for (let round = 0; round < 2; round++)
+    await h.home().remember(note, { ...h.call, askReasons: ['rule_ask'] });
   expect(h.last()).toMatchObject({
     blocking: false,
     kind: 'memory.write',

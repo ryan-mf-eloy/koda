@@ -6,6 +6,7 @@ import type { Db, WriteTx } from '../../db';
 import type { ModelPolicyModule } from '../../model-policy';
 import { asKodaError } from '../../kernel';
 import type { ProviderNet } from '../../providers';
+import { bundleOwner } from './m10-bundle-owner';
 import type { Kernel } from './types';
 
 /**
@@ -139,12 +140,8 @@ const chainFrom = (stored: unknown) =>
  * computer cannot reach. The desktop put a hop in only with the consent to cross, so it holds here.
  */
 export function hostModelPolicy(db: Db, module: ModelPolicyModule): ModelPolicyModule {
-  const chainOf = db.conn
-    .prepare(
-      `select l.models_json from runs r join link_runs l on l.run_id = r.root_run_id
-        where r.id = ?`,
-    )
-    .pluck();
+  const owner = bundleOwner(db.conn);
+  const chainOf = db.conn.prepare('select models_json from link_runs where run_id = ?').pluck();
   const accountsOf = db.conn
     .prepare(
       `select l.models_json from link_runs l join runs r on r.id = l.run_id
@@ -159,7 +156,7 @@ export function hostModelPolicy(db: Db, module: ModelPolicyModule): ModelPolicyM
       return model ? accountOf(model) : module.pin(agentId, modelId);
     },
     fallbacks(_agentId, runId) {
-      return chainFrom(runId === undefined ? undefined : chainOf.get(runId))
+      return chainFrom(runId === undefined ? undefined : chainOf.get(owner(runId)))
         .filter(({ role }) => role === 'fallback')
         .map(({ modelId }) => ({ modelId, allowCrossing: true }));
     },

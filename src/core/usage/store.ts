@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3';
 import type { Id } from '@koda/contracts/ids';
-import type { UsageEventInput } from '@koda/contracts/entities/usage';
+import type { USAGE_MIRROR_FLAGS, UsageEventInput } from '@koda/contracts/entities/usage';
 import type { RowCost, TokenCounts, ToolFees } from './cost';
 import type { LocalBucket } from './buckets';
 
@@ -9,6 +9,8 @@ import type { LocalBucket } from './buckets';
  * `usage_events` and one upsert into `usage_hourly` (L21 §2.1, §2.3). Fact columns are written
  * once; there is no `UPDATE` of `usage_events` anywhere (AC 20).
  */
+
+export type UsageMirrorFlag = (typeof USAGE_MIRROR_FLAGS)[number];
 
 export interface LedgerRow {
   id: Id<'use'>;
@@ -19,11 +21,13 @@ export interface LedgerRow {
   estimated: boolean;
   estimateReason: string | null;
   local: LocalBucket;
+  /** A row of a host (L21 §5.12). */
+  mirrored?: { flag: UsageMirrorFlag | null };
 }
 
-const INSERT_EVENT = `
+const INSERT_EVENT = (conflict: '' | '(idempotency_key)') => `
 insert into usage_events (
-  id, at, started_at, idempotency_key, purpose, runtime, source,
+  id, origin, mirror_flag, at, started_at, idempotency_key, purpose, runtime, source,
   provider_id, credential_id, provider_brand, provider_label, model_id, model_slug, model_label,
   agent_id, conversation_id, session_id, run_id, step_id, parent_run_id, root_run_id, task_id,
   automation_id, automation_run_id, project_id, host_id, fallback_hop, calls,
@@ -32,7 +36,7 @@ insert into usage_events (
   cost_micro, cost_source, price_rule_id, price_rule_version, price_tier,
   estimated, estimate_reason, status, error_code, latency_ms, ttft_ms, local_bucket, local_weekday
 ) values (
-  @id, @at, @startedAt, @idempotencyKey, @purpose, @runtime, @source,
+  @id, @origin, @mirrorFlag, @at, @startedAt, @idempotencyKey, @purpose, @runtime, @source,
   @providerId, @credentialId, @providerBrand, @providerLabel, @modelId, @modelSlug, @modelLabel,
   @agentId, @conversationId, @sessionId, @runId, @stepId, @parentRunId, @rootRunId, @taskId,
   @automationId, @automationRunId, @projectId, @hostId, @fallbackHop, @calls,
@@ -40,7 +44,7 @@ insert into usage_events (
   @reasoning, @audioIn, @audioOut, @images, @toolFeesJson,
   @costMicro, @costSource, @priceRuleId, @priceRuleVersion, @priceTier,
   @estimated, @estimateReason, @status, @errorCode, @latencyMs, @ttftMs, @bucket, @weekday
-) on conflict (idempotency_key) do nothing`;
+) on conflict ${conflict} do nothing`;
 
 /** Additive columns are summed; the snapshot labels are the latest row's (L21 §2.3). */
 const UPSERT_HOURLY = `
@@ -87,16 +91,20 @@ export interface LedgerStatements {
 }
 
 export function prepareLedger(conn: Database.Database): LedgerStatements {
-  const insertEvent = conn.prepare(INSERT_EVENT);
+  const insertLocal = conn.prepare(INSERT_EVENT('(idempotency_key)'));
+  // A host chose the id too, so either name may be taken (L21 §5.12 rule 4).
+  const insertMirrored = conn.prepare(INSERT_EVENT(''));
   const upsertHourly = conn.prepare(UPSERT_HOURLY);
   const byKey = conn.prepare('select id from usage_events where idempotency_key = ?').pluck();
 
   return {
     insert(row) {
-      const { event, counts, cost, local } = row;
+      const { event, counts, cost, local, mirrored } = row;
       const a = event.attribution ?? {};
-      const inserted = insertEvent.run({
+      const inserted = (mirrored ? insertMirrored : insertLocal).run({
         id: row.id,
+        origin: mirrored ? 'host' : 'local',
+        mirrorFlag: mirrored?.flag ?? null,
         at: event.at,
         startedAt: event.startedAt,
         idempotencyKey: event.idempotencyKey,

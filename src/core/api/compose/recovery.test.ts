@@ -32,6 +32,8 @@ import {
 
 const PASS = 'recovery integration pass phrase';
 const DAY_MS = 24 * 60 * 60_000;
+/** A shared Windows machine can stand still for ten seconds. */
+const POLL = { timeout: 20_000 };
 const replies: FakeReply[] = [];
 const scripted: FakeRoute = (r) =>
   r.method === 'POST' && r.path.endsWith('/chat/completions') ? replies.shift() : undefined;
@@ -187,10 +189,10 @@ async function midStream(t: Opened, runId: string) {
           "select count(*) as n from steps where run_id = ? and kind = 'model' and status = 'running'",
           runId,
         )?.['n'],
-      { timeout: 10_000 },
+      POLL,
     )
     .toBe(1);
-  await expect.poll(() => replies.length, { timeout: 10_000 }).toBe(0);
+  await expect.poll(() => replies.length, POLL).toBe(0);
 }
 
 const send = async (client: KodaClient, conversationId: string, text = 'hello') =>
@@ -293,7 +295,7 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
 
     await second.client.runs.resume({ runId: runId as never });
     second.t.clock.advance(1); // the scheduler's poke (L06 §5.4)
-    await expect.poll(() => status(second.t, runId), { timeout: 10_000 }).toBe('completed');
+    await expect.poll(() => status(second.t, runId), POLL).toBe('completed');
   });
 
   it('L06 AC 18: a read-class call cut by the kill fails with run.interrupted and the run resumes on its own (safe)', async () => {
@@ -312,7 +314,7 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
     expect(row(second.t, 'select count(*) as n from approvals where step_id = ?', stepId)).toEqual({
       n: 0,
     });
-    await expect.poll(() => status(second.t, runId), { timeout: 10_000 }).toBe('completed');
+    await expect.poll(() => status(second.t, runId), POLL).toBe('completed');
     expect(row(second.t, 'select recovery_count from runs where id = ?', runId)).toEqual({
       recovery_count: 1,
     });
@@ -366,21 +368,21 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
     ).toEqual({ n: 0 });
     await second.client.runs.resume({ runId: runId as never });
     second.t.clock.advance(1); // the scheduler's poke (L06 §5.4)
-    await expect.poll(() => status(second.t, runId), { timeout: 10_000 }).toBe('completed');
+    await expect.poll(() => status(second.t, runId), POLL).toBe('completed');
   });
 
   it('L06 AC 38, L08 AC 22: a native run waiting for an approval survives; the answer runs the call once', async () => {
     const { first, conversationId } = await setup();
     replies.push(toolCall('write_file', { path: 'notes.txt', content: 'written once' }));
     const runId = await send(first.client, conversationId, 'write the notes');
-    await expect.poll(() => status(first.t, runId), { timeout: 10_000 }).toBe('waiting_approval');
+    await expect.poll(() => status(first.t, runId), POLL).toBe('waiting_approval');
     const second = await reboot(first.t);
     expect(status(second.t, runId)).toBe('waiting_approval');
     const [approval] = (await second.client.approvals.list({ kind: 'tool' })).items;
     expect(approval).toBeDefined();
     if (!approval) return;
     await second.client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
-    await expect.poll(() => status(second.t, runId), { timeout: 10_000 }).toBe('completed');
+    await expect.poll(() => status(second.t, runId), POLL).toBe('completed');
     expect(
       row(second.t, "select status, step_id from tool_calls where tool_name = 'write_file'"),
     ).toEqual({ status: 'done', step_id: approval.stepId });
@@ -394,7 +396,7 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
       const { first, conversationId } = await setup();
       replies.push(toolCall('fixture_send_slow', { to: 'ops' }));
       const runId = await send(first.client, conversationId, 'send the note');
-      await expect.poll(() => status(first.t, runId), { timeout: 10_000 }).toBe('waiting_approval');
+      await expect.poll(() => status(first.t, runId), POLL).toBe('waiting_approval');
       const second = await reboot(first.t);
       const [approval] = (await second.client.approvals.list({ kind: 'tool' })).items;
       if (!approval) throw new Error('no tool approval');
@@ -404,7 +406,7 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
         row(second.t, 'select status from tool_calls where step_id = ?', approval.stepId)?.[
           'status'
         ];
-      await expect.poll(callStatus, { timeout: 10_000 }).toBe('running');
+      await expect.poll(callStatus, POLL).toBe('running');
       if (how === 'stop') await second.client.runs.stop({ runId });
       else await second.client.guardrails.engageKillSwitch({});
       // Cut at once, without the clock moving: the call no longer runs.
@@ -417,13 +419,13 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
     const { first, conversationId } = await setup();
     replies.push(toolCall('fixture_send_slow', { to: 'ops' }));
     const runId = await send(first.client, conversationId, 'send the note');
-    await expect.poll(() => status(first.t, runId), { timeout: 10_000 }).toBe('waiting_approval');
+    await expect.poll(() => status(first.t, runId), POLL).toBe('waiting_approval');
     const [sendCard] = (await first.client.approvals.list({ kind: 'tool' })).items;
     if (!sendCard) throw new Error('missing approval');
     const callStatus = (t: Opened) =>
       row(t, 'select status from tool_calls where step_id = ?', sendCard.stepId)?.['status'];
     await first.client.approvals.answer({ approvalId: sendCard.id, answer: 'allow-once' });
-    await expect.poll(() => callStatus(first.t), { timeout: 10_000 }).toBe('running');
+    await expect.poll(() => callStatus(first.t), POLL).toBe('running');
     const second = await reboot(first.t);
     const { t, client } = second;
     expect(status(t, runId)).toBe('interrupted');
@@ -431,17 +433,17 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
     if (!unknown) throw new Error('missing unknown outcome');
     // Each Core executes the slow fixture once. The new one is still sending on Resume.
     await client.approvals.answer({ approvalId: unknown.id, answer: 'run_again' });
-    await expect.poll(() => callStatus(t), { timeout: 10_000 }).toBe('running');
+    await expect.poll(() => callStatus(t), POLL).toBe('running');
     await client.runs.resume({ runId });
     t.clock.advance(1);
-    await expect.poll(() => status(t, runId), { timeout: 10_000 }).toBe('running');
+    await expect.poll(() => status(t, runId), POLL).toBe('running');
     // A stalled reply makes an early model request visible even if it never returns.
     const calls = () =>
       row(t, "select count(*) as n from steps where run_id=? and kind='model'", runId)?.['n'];
     replies.push(stalled('started too soon'));
     await new Promise<void>((resolve) => setImmediate(resolve));
     t.clock.advance(30_000);
-    await expect.poll(() => callStatus(t), { timeout: 10_000 }).toBe('unknown');
+    await expect.poll(() => callStatus(t), POLL).toBe('unknown');
     expect(calls()).toBe(1);
     expect(replies).toHaveLength(1);
     replies.shift();
@@ -449,7 +451,7 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
       .items;
     if (!retry || retry.id === unknown.id) throw new Error('missing new outcome question');
     await client.approvals.answer({ approvalId: retry.id, answer: 'skip' });
-    await expect.poll(() => status(t, runId), { timeout: 10_000 }).toBe('completed');
+    await expect.poll(() => status(t, runId), POLL).toBe('completed');
     expect(calls()).toBe(2);
   });
 
@@ -457,7 +459,7 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
     const { first, conversationId } = await setup();
     replies.push(toolCall('write_file', { path: 'a.txt', content: 'a' }));
     const runId = await send(first.client, conversationId, 'write it');
-    await expect.poll(() => status(first.t, runId), { timeout: 10_000 }).toBe('waiting_approval');
+    await expect.poll(() => status(first.t, runId), POLL).toBe('waiting_approval');
     first.t.crash();
     const next = boot(first.t.clock.now() + 2 * DAY_MS);
     await next.client.vault.unlock({ passphrase: PASS });
@@ -475,7 +477,7 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
     const { first, conversationId } = await setup();
     replies.push(toolCall('write_file', { path: 'a.txt', content: 'a' }));
     const runId = await send(first.client, conversationId, 'write it');
-    await expect.poll(() => status(first.t, runId), { timeout: 10_000 }).toBe('waiting_approval');
+    await expect.poll(() => status(first.t, runId), POLL).toBe('waiting_approval');
     first.t.core.db.write((tx) =>
       tx.conn.exec(`create temp trigger reject_cleanup before update of state on approvals
         when new.state = 'cancelled' begin select raise(abort, 'rollback test'); end`),
@@ -491,7 +493,7 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
     const { first, conversationId } = await setup();
     replies.push(toolCall('write_file', { path: 'a.txt', content: 'a' }));
     const runId = await send(first.client, conversationId, 'write it');
-    await expect.poll(() => status(first.t, runId), { timeout: 10_000 }).toBe('waiting_approval');
+    await expect.poll(() => status(first.t, runId), POLL).toBe('waiting_approval');
     await first.client.runs.stop({ runId });
     expect(
       row(first.t, 'select state, resolution_reason from approvals where run_id = ?', runId),
@@ -506,9 +508,7 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
       const { first, conversationId } = await setup();
       replies.push(toolCall('write_file', { path: 'a.txt', content: 'a' }));
       const blocker = await send(first.client, conversationId, 'first');
-      await expect
-        .poll(() => status(first.t, blocker), { timeout: 10_000 })
-        .toBe('waiting_approval');
+      await expect.poll(() => status(first.t, blocker), POLL).toBe('waiting_approval');
       const runId = await send(first.client, conversationId, 'second');
       // Row 28a held it: an agent-day budget was spent.
       first.t.core.db.write((tx) =>
@@ -526,13 +526,10 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
       next.t.clock.advance(1);
       if (later) {
         await expect
-          .poll(
-            () => {
-              next.t.clock.advance(1_000);
-              return status(next.t, runId);
-            },
-            { timeout: 10_000 },
-          )
+          .poll(() => {
+            next.t.clock.advance(1_000);
+            return status(next.t, runId);
+          }, POLL)
           .toBe('completed');
       } else {
         next.t.clock.advance(10_000);
@@ -548,13 +545,13 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
     );
     for (let n = 0; n < 5; n += 1) replies.push(toolCall('fixture_write', { note: `n${n}` }));
     const runId = await send(first.client, conversationId, 'write five notes');
-    await expect.poll(() => status(first.t, runId), { timeout: 10_000 }).toBe('waiting_approval');
+    await expect.poll(() => status(first.t, runId), POLL).toBe('waiting_approval');
     const second = await reboot(first.t);
     expect(status(second.t, runId)).toBe('waiting_approval');
     const [limit] = (await second.client.approvals.list({ kind: 'limit' })).items;
     if (!limit) throw new Error('no limit approval');
     await second.client.approvals.answer({ approvalId: limit.id, answer: 'continue' });
-    await expect.poll(() => status(second.t, runId), { timeout: 10_000 }).toBe('completed');
+    await expect.poll(() => status(second.t, runId), POLL).toBe('completed');
     expect(
       row(
         second.t,
@@ -584,7 +581,7 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
             }),
       );
       const runId = await send(first.client, conversationId, 'pick a colour');
-      await expect.poll(() => status(first.t, runId), { timeout: 10_000 }).toBe('waiting_input');
+      await expect.poll(() => status(first.t, runId), POLL).toBe('waiting_input');
       if (paused) {
         await first.client.runs.pause({ runId });
         expect(status(first.t, runId)).toBe('paused');
@@ -634,7 +631,7 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
       ).toEqual({ status: 'failed', error_code: 'run.interrupted' });
       await second.client.runs.resume({ runId: runId as never });
       second.t.clock.advance(1);
-      await expect.poll(() => status(second.t, runId), { timeout: 10_000 }).toBe('completed');
+      await expect.poll(() => status(second.t, runId), POLL).toBe('completed');
     },
   );
 
@@ -644,7 +641,7 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
       const { first, conversationId } = await setup();
       replies.push(toolCall('write_file', { path: 'cli-retry.txt', content: 'x' }));
       const runId = await send(first.client, conversationId, 'write it');
-      await expect.poll(() => status(first.t, runId), { timeout: 10_000 }).toBe('waiting_approval');
+      await expect.poll(() => status(first.t, runId), POLL).toBe('waiting_approval');
       first.t.core.db.write((tx) =>
         tx.conn.prepare("update runs set runtime = 'claude-cli' where id = ?").run(runId),
       );
@@ -694,7 +691,7 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
     const { first, conversationId } = await setup();
     replies.push(toolCall('write_file', { path: 'cli.txt', content: 'x' }));
     const runId = await send(first.client, conversationId, 'write');
-    await expect.poll(() => status(first.t, runId), { timeout: 10_000 }).toBe('waiting_approval');
+    await expect.poll(() => status(first.t, runId), POLL).toBe('waiting_approval');
     first.t.core.db.write((tx) =>
       tx.conn.prepare("update runs set runtime = 'claude-cli' where id = ?").run(runId),
     );
@@ -725,7 +722,7 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
     await second.client.vault.unlock({ passphrase: PASS });
     second.t.clock.advance(1);
     expect(second.t.core.boot.previousShutdown).toBe('clean');
-    await expect.poll(() => status(second.t, runId), { timeout: 10_000 }).toBe('completed');
+    await expect.poll(() => status(second.t, runId), POLL).toBe('completed');
     expect(row(second.t, 'select recovery_count from runs where id = ?', runId)).toEqual({
       recovery_count: 0,
     });
@@ -754,13 +751,10 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
       drained = true;
     });
     await expect
-      .poll(
-        () => {
-          if (!drained) first.t.clock.advance(0);
-          return drained;
-        },
-        { timeout: 10_000 },
-      )
+      .poll(() => {
+        if (!drained) first.t.clock.advance(0);
+        return drained;
+      }, POLL)
       .toBe(true);
     await draining;
     // Read what the drained Core left (before the next Core's first scheduler pass).

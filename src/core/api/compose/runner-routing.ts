@@ -4,6 +4,7 @@ import type { EngineRuns, RunnerPorts } from '../../engine';
 import { KodaError } from '../../kernel';
 import type { ModelPolicyModule } from '../../model-policy';
 import type { Providers } from '../../providers';
+import { bundleOwner } from './m10-bundle-owner';
 import type { Kernel } from './types';
 
 /** Keep the selected login identity for the runtime-unavailable hold. It cannot authorize a launch. */
@@ -52,14 +53,16 @@ export function nativeRoutingOf(
     find.get(runId) as { agent_id: string; model_id: string } | undefined;
   const credential = (agentId: string, modelId: string, unavailable?: ReadonlySet<string>) =>
     routeCredential(providers, policy, agentId, modelId, unavailable);
-  const rootOf = k.db.conn.prepare('select root_run_id from runs where id = ?').pluck();
+  const owner = bundleOwner(k.db.conn);
   const activeCredential = (runId: string) => {
     const run = read(runId);
     const chosen = run && credential(run.agent_id, run.model_id);
     if (!chosen) return null;
-    // On a host, what was lent to one run is not there for another (L24b §5.33.3).
-    const lacks = held && chosen.secret && !held.has(String(rootOf.get(runId)), chosen.secret);
-    return lacks ? null : chosen.id;
+    const { secret } = chosen;
+    // On a host, what was lent to one run is not there for another (L24b §5.33.3). A helper works
+    // with the bundle and the keys of the run that it began in.
+    const has = !held || !secret || held.has(owner(runId) ?? runId, secret);
+    return has ? chosen.id : null;
   };
   const history = k.db.conn.prepare(`
     select json_extract(payload, '$.from') as source, json_extract(payload, '$.to') as target

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import * as z from 'zod';
 import { ReasoningEffortSchema } from '@koda/contracts/entities/agent-parts';
 import { InstructionSourceSchema, RunTriggerSchema } from '@koda/contracts/entities/session';
@@ -7,20 +8,30 @@ import type { BundleModel, RunBundleV1 } from '@koda/contracts/link/run-bundle';
 import type { TrustedCheckout } from '../../code';
 import { autoCompactFromColumn } from '../../engine';
 import type { RunBundles } from '../../hosts';
+import type { IntegrationAccessRows } from '../../integrations';
 import { KodaError } from '../../kernel';
 import type { MemoryModule } from '../../memory';
 import type { ProviderNet } from '../../providers';
 import type { Secrets } from '../../secrets';
 import { createProfileStore } from '../../settings';
 import type { SkillsModule } from '../../skills';
+import type { Blobs } from '../../storage';
 import type { MirroredFiles } from '../../uploads';
 import { resolveZone } from '../../usage';
 import type { CoveredSigning } from './covered';
 import type { M3Area } from './m3';
 import { bundleHistory } from './m10-bundle-history';
+import { bundleHome } from './m10-bundle-home';
 import { bundleLibrary } from './m10-bundle-library';
-import { bundleModels, originOfModel, type BundleModelsDeps } from './m10-bundle-models';
+import {
+  bundleModels,
+  noneSignedIn,
+  originOfModel,
+  type BundleModelsDeps,
+} from './m10-bundle-models';
 import { bundlePolicy } from './m10-bundle-policy';
+import { bundleTools, type CarriedParts, type HostEnv } from './m10-bundle-tools';
+import { bundleValues } from './m10-bundle-values';
 import type { Kernel } from './types';
 
 /**
@@ -70,27 +81,39 @@ const RUN = `select r.agent_id, r.root_run_id, r.conversation_id, r.trigger, r.i
   where r.id = ?`;
 const MINUTE = 60_000;
 
-export interface RunBundleDeps extends Omit<BundleModelsDeps, 'clock'> {
+export interface RunBundleDeps extends Omit<BundleModelsDeps, 'clock' | 'signedIn'> {
   m3: M3Area;
   signing: Pick<CoveredSigning, 'effective'>;
-  secrets: Pick<Secrets, 'store'>;
+  secrets: Pick<Secrets, 'store' | 'redactor'>;
   skills: Pick<SkillsModule, 'carried'>;
   memory: Pick<MemoryModule, 'pins'>;
   files: Pick<MirroredFiles, 'of'>;
   net: Pick<ProviderNet, 'keyOrigin'>;
   checkout(worktreeId: string): TrustedCheckout;
+  connections: { carried: CarriedParts; policy: Pick<IntegrationAccessRows, 'grant'> };
+  hostEnv(hostId: string): HostEnv;
+  blobs: Pick<Blobs, 'pathOf'>;
 }
 
 export function runBundles(k: Kernel, deps: RunBundleDeps): RunBundles {
   const { db } = k;
-  const { m3, secrets } = deps;
+  const { m3, secrets, connections } = deps;
   const runRow = db.conn.prepare(RUN);
   const lastOrd = db.conn
     .prepare('select max(ord) from messages where conversation_id = ?')
     .pluck();
-  const models = bundleModels({ ...deps, clock: k.clock });
+  const models = bundleModels({ ...deps, clock: k.clock, signedIn: noneSignedIn });
   const policy = bundlePolicy(k, deps);
+  const carried = bundleTools(k, {
+    ...{ carried: connections.carried, registry: m3.tools.registry, env: deps.hostEnv },
+    redactor: secrets.redactor,
+    grant(integrationId, agentId) {
+      const found = connections.policy.grant(integrationId, agentId);
+      return found && { integrationId, access: found.access, requiresApproval: found.askFirst };
+    },
+  });
   const library = bundleLibrary({ ...deps, db });
+  const home = bundleHome(db);
   const history = bundleHistory(db, (messageId) => deps.files.of(messageId));
   const profile = createProfileStore(k);
   const setting = (key: string) => {
@@ -152,12 +175,27 @@ export function runBundles(k: Kernel, deps: RunBundleDeps): RunBundles {
         ...{ runId, sessionId, agentId, automationId: row.automation_id, repoId: row.repo_id },
         browserProfile: row.browser_profile,
       };
+      const native = policy.tools(place);
+      const worker = home.worker(runId);
+      const tools = await carried(
+        {
+          ...{ runId, sessionId, agentId, hostId, worktreeId: row.worktree_id },
+          profileId: checkout?.profile?.id,
+          tainted: m3.guardrails.policy.taint.state(sessionId) === 'tainted',
+        },
+        native,
+        keep,
+        (id) => readFile(deps.blobs.pathOf(id)),
+      );
+      const { credentialRefs, ...given } = tools;
+      const chain = models(agentId, row.model_id, hostId);
       return {
         v: 1,
         run: {
           ...{ id: runId as `run_${string}`, trigger: row.trigger, input },
           ...{ principal: row.initiating_principal, instructionSource: source },
           unattended: row.unattended,
+          ...(worker ? { worker } : {}),
         },
         session: {
           ...{ conversationId, hostSessionId: hostSessionId as `ses_${string}` | null, seed },
@@ -166,31 +204,28 @@ export function runBundles(k: Kernel, deps: RunBundleDeps): RunBundles {
         },
         ...(checkout ? { checkout } : {}),
         agent: agentOf(row, runId),
-        ...models(agentId, row.model_id),
+        ...chain,
+        credentialRefs: [...chain.credentialRefs, ...credentialRefs],
         ...{ skills, memory },
-        // The accounts, the MCP servers and the variables of an agent stay here for now (C3, D1).
-        tools: { ...policy.tools(), grants: [], accounts: [], mcpServers: [], env: [] },
+        tools: given,
         guardrails: policy.guardrails(place),
-        home: {
-          ...{ tools: [], knowledgeItemIds: [], skillIds: [], routineIds: [], workerAgentIds: [] },
-          ...{ mcp: [], vaultEntries: [] },
-        },
+        home: home.grants({
+          ...{ agentId, conversationId, tools: native.home },
+          carried: skills.map(({ id }) => id),
+          mcpTools: given.mcpTools,
+        }),
         budget: {
           ...{ runCapMicroUsd: left.runMicroUsd, periodCapMicroUsd: left.periodMicroUsd },
+          runCapTokens: left.runTokens,
           ...{ basis: left.basis, maxTurns: row.max_steps_per_run },
           maxWallMs: row.max_run_minutes * MINUTE,
         },
       };
     },
 
-    credentials: ({ models: chain, credentialRefs }) =>
-      Promise.resolve(
-        credentialRefs.map(({ ref, kind }) => {
-          const user = chain.find(({ credentialRef }) => credentialRef === ref);
-          const targetOrigin = user && originOf(user);
-          const options = targetOrigin === undefined ? {} : { targetOrigin };
-          return { ref, kind, value: secrets.store.resolve(ref, options) };
-        }),
-      ),
+    credentials: bundleValues({
+      ...{ store: secrets.store, lending: connections.carried.lending, originOf },
+      logger: k.logger.child({ module: 'host-runs' }),
+    }),
   };
 }

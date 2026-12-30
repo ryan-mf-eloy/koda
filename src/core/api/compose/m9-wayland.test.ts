@@ -106,7 +106,8 @@ const tokenRow = (t: WaylandCore) =>
 const portalFound = (t: WaylandCore) =>
   expect.poll(async () => (await t.platform()).platformSupport).toBe('wayland-portal');
 
-describe('desktop use on Wayland', () => {
+// The session bus is a program of Linux.
+describe.runIf(process.platform === 'linux')('desktop use on Wayland', () => {
   it('L23 AC 15: a click goes through the portal at its place, and the token goes to the vault', async () => {
     const t = await waylandCore(script());
     await portalFound(t);

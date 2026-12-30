@@ -48,12 +48,15 @@ function check(d: MemoryDeps, call: Call) {
 }
 function receipt(d: MemoryDeps, call: Call, input: unknown) {
   const key = 'memory.receipt.' + digest([call.runId, call.callId]);
-  const hash = digest([
-    JSON.stringify(input),
-    call.messageId,
-    JSON.stringify(call.recorded ?? null),
-    ...(call.askReasons ? [JSON.stringify(call.askReasons)] : []),
-  ]);
+  // A run on a host asks again after a cut, and by then more may be known about it (L24b §5.19).
+  const hash = call.recorded
+    ? digest([JSON.stringify(input)])
+    : digest([
+        JSON.stringify(input),
+        call.messageId,
+        JSON.stringify(null),
+        ...(call.askReasons ? [JSON.stringify(call.askReasons)] : []),
+      ]);
   function prior() {
     const raw = d.meta.get(key);
     if (raw === undefined) return;

@@ -113,7 +113,10 @@ export const hostRuns = {
         ]),
       )
       .output(OkSchema.extend({ known: z.boolean() })),
-    budget: oc.input(z.strictObject({ runId, periodCapMicroUsd: Micro })).output(OkSchema),
+    /** Null when no budget of the desktop limits the run any more (R4950). */
+    budget: oc
+      .input(z.strictObject({ runId, periodCapMicroUsd: Micro.nullable() }))
+      .output(OkSchema),
   },
   sessions: {
     watch: oc.input(z.strictObject({ after: Count })).output(

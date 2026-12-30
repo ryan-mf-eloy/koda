@@ -19,7 +19,13 @@ export interface ShellDeps {
   jobs: JobManager;
   redactor: SecretRedactor;
   /** L03 §5.5 `agent-shell` row; throws `env.secret_name` for a secret-looking user variable. */
-  childEnv(ctx: ToolCtx, userVars: Readonly<Record<string, string>>): Record<string, string>;
+  childEnv(
+    ctx: ToolCtx,
+    userVars: Readonly<Record<string, string>>,
+    given?: Readonly<Record<string, string>>,
+  ): Record<string, string>;
+  /** What a person declared for the shell of this run on this machine (L24b §5.5). */
+  given?(runId: string): Readonly<Record<string, string>>;
   /** `/bin/bash`, or `/bin/sh` where bash is absent; `pwsh` or `powershell.exe` on Windows. */
   shellPath: string;
   /** The flags before the command line: `-c` (default), on Windows `-NoProfile -NonInteractive -Command`. */
@@ -61,7 +67,8 @@ export interface ShellOutput {
 }
 
 async function prepare(deps: ShellDeps, input: Input, ctx: ToolCtx) {
-  const env = deps.childEnv(ctx, input.env ?? {});
+  const given = deps.given?.(ctx.runId) ?? {};
+  const env = deps.childEnv(ctx, input.env ?? {}, given);
   const cwd = (await ctx.scope.resolvePath(input.cwd ?? '.', 'read')).real;
   const sandbox = ctx.scope.workspace.capabilities.sandbox;
   if (sandbox === 'unavailable') {
@@ -70,6 +77,8 @@ async function prepare(deps: ShellDeps, input: Input, ctx: ToolCtx) {
   const flags = deps.shellArgs ?? ['-c'];
   return {
     env,
+    // Their names are of nobody's list. `childEnv` has checked them.
+    envKeys: [...Object.keys(input.env ?? {}), ...Object.keys(given)].filter((name) => name in env),
     cwd,
     sandboxed: sandbox === 'active',
     argv: ctx.scope.shell?.argv(input.command) ?? [deps.shellPath, ...flags, input.command],
@@ -77,11 +86,12 @@ async function prepare(deps: ShellDeps, input: Input, ctx: ToolCtx) {
 }
 
 async function foreground(deps: ShellDeps, input: Input, ctx: ToolCtx) {
-  const { env, cwd, sandboxed, argv } = await prepare(deps, input, ctx);
+  const { env, envKeys, cwd, sandboxed, argv } = await prepare(deps, input, ctx);
   const started = ctx.clock.now();
   const opts = {
     cwd,
     env,
+    shellEnvKeys: envKeys,
     timeoutMs: 0,
     signal: ctx.signal,
     sandboxed,
@@ -131,7 +141,7 @@ async function foreground(deps: ShellDeps, input: Input, ctx: ToolCtx) {
 }
 
 async function background(deps: ShellDeps, input: Input, ctx: ToolCtx) {
-  const { env, cwd, sandboxed, argv } = await prepare(deps, input, ctx);
+  const { env, envKeys, cwd, sandboxed, argv } = await prepare(deps, input, ctx);
   const jobId = await deps.jobs.start({
     sessionId: ctx.sessionId,
     agentId: ctx.agentId,
@@ -142,6 +152,7 @@ async function background(deps: ShellDeps, input: Input, ctx: ToolCtx) {
     command: deps.redactor.redact(input.command).text,
     cwd,
     env,
+    envKeys,
     sandboxed,
     pty: input.tty,
     untrusted: !sandboxed,

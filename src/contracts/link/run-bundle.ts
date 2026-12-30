@@ -26,6 +26,7 @@ import { RunGuardrailsSchema } from './policy';
 import {
   AgentRef,
   BlobIdSchema,
+  CallIdSchema,
   Count,
   CredentialKindSchema,
   CredentialRefSchema,
@@ -33,10 +34,12 @@ import {
   LinkFileSchema,
   MESSAGE_FILES,
   Micro,
+  Ms,
   RunRef,
   SessionRef,
   Sha256Schema,
   Text,
+  ToolOwnerIdSchema,
 } from './shared';
 
 /**
@@ -118,8 +121,54 @@ export const BundleMcpServerSchema = z.strictObject({
   args: z.array(z.union([Text(32_768), z.strictObject({ ref: CredentialRefSchema })])).max(512),
   cwd: RemotePath.optional(),
   env: z.array(EnvEntry).max(256),
-  tools: z.array(Label).max(1_000),
+  /** What the person approved. The host starts nothing else (L15 §5.15). */
+  pins: z.strictObject({
+    files: z.array(z.strictObject({ path: RemotePath, sha256: Sha256Schema })).max(512),
+    integrity: Text(512).optional(),
+    lockHash: Sha256Schema.optional(),
+    lock: BlobIdSchema.optional(),
+    lockedDependencies: Count.optional(),
+  }),
+  sandbox: z.boolean(),
+  sandboxHosts: z.array(Text(2_048)).max(128),
+  runInstallScripts: z.boolean(),
+  idleStopMs: Ms,
+  concurrency: z.int().min(1).max(32),
   callTimeoutMs: z.int().min(5_000).max(1_800_000),
+});
+
+/**
+ * A tool of an MCP server that the person approved. `host` runs where the run does, `home` on the
+ * desktop (L24b §5.20, R4961). The definition is the text of a third party as canonical JSON. An
+ * integration that has no server is here with its account, and only when its token stays (R4985):
+ * a connector that works on the host needs no entry.
+ */
+export const BundleMcpToolSchema = z.strictObject({
+  /** `mcp_` for a server, `acc_` for an account. */
+  serverId: ToolOwnerIdSchema,
+  name: Label,
+  definition: Text(262_144),
+  /** What the person added to its classes. */
+  raised: z.array(ToolClassSchema).max(9),
+  via: z.enum(['host', 'home']),
+});
+
+/** An account that the agent may use. Its values come afterwards, by reference (L16 §5.11). */
+export const BundleAccountSchema = z.strictObject({
+  integrationId: Label,
+  accountId: AccountIdSchema,
+  label: Text(200),
+  externalId: Text(512),
+  baseUrl: Text(2_048)
+    .refine((url) => !/^[^/]*\/\/[^/]*@/.test(url))
+    .optional(),
+  region: Text(64).optional(),
+  /** The place in the sign-in methods of the catalogue. Accounts store it, so that list only grows. */
+  method: z.int().min(0),
+  credentials: z.array(z.strictObject({ field: Text(64), ref: CredentialRefSchema })).max(8),
+  via: z.enum(['host', 'home']),
+  /** The only computer that Git gets this account for (L20 §5.6). */
+  forgeHost: Text(253).optional(),
 });
 
 /** A skill the agent may load, with what the index of a prompt says about it (R4887). */
@@ -167,7 +216,7 @@ export const HomeGrantsSchema = z.strictObject({
   routineIds: z.array(AutomationIdSchema).max(1_000),
   workerAgentIds: z.array(AgentRef).max(1_000),
   mcp: z
-    .array(z.strictObject({ serverId: McpServerIdSchema, tools: z.array(Label).max(1_000) }))
+    .array(z.strictObject({ serverId: ToolOwnerIdSchema, tools: z.array(Label).max(1_000) }))
     .max(256),
   /** Sign-ins the agent may have filled on that host (L23 §5.11). */
   vaultEntries: z.array(CredentialRefSchema).max(256),
@@ -204,6 +253,8 @@ const shared = {
     })
     .optional(),
   models: z.array(BundleModelSchema).min(1).max(32),
+  /** Models of the chain that this host cannot use. It names them and never asks them (R4967). */
+  blockedModels: z.array(ModelIdSchema).max(8).optional(),
   skills: z.array(BundleSkillSchema).max(200),
   memory: z.array(BundleMemorySchema).max(1_000),
   tools: z.strictObject({
@@ -213,10 +264,9 @@ const shared = {
       .array(z.strictObject({ tool: Label, classes: z.array(ToolClassSchema).min(1).max(9) }))
       .max(1_000),
     grants: AgentToolGrantsSchema,
-    accounts: z
-      .array(z.strictObject({ integrationId: Label, accountId: AccountIdSchema }))
-      .max(200),
+    accounts: z.array(BundleAccountSchema).max(200),
     mcpServers: z.array(BundleMcpServerSchema).max(64),
+    mcpTools: z.array(BundleMcpToolSchema).max(1_000),
     env: z.array(EnvEntry).max(256),
   }),
   guardrails: RunGuardrailsSchema,
@@ -224,6 +274,8 @@ const shared = {
   budget: z.strictObject({
     /** Null when the person set no budget for a run. */
     runCapMicroUsd: Micro.nullable(),
+    /** What is left for models without a price (L09 §5.13). Null when nothing limits them. */
+    runCapTokens: z.int().min(0).nullable(),
     basis: z.enum(['billable', 'equivalent']),
     periodCapMicroUsd: Micro.nullable(),
     maxWallMs: z.int().min(1),
@@ -248,12 +300,17 @@ const shared = {
 /** Every reference the bundle uses must be one it declares, or the run would wait for ever. */
 function undeclaredRefs(bundle: {
   models: { credentialRef?: string | undefined }[];
-  tools: { env: object[]; mcpServers: { args: (string | object)[]; env: object[] }[] };
+  tools: {
+    accounts: { credentials: object[] }[];
+    env: object[];
+    mcpServers: { args: (string | object)[]; env: object[] }[];
+  };
   credentialRefs: { ref: string }[];
 }): string[] {
   const declared = new Set(bundle.credentialRefs.map(({ ref }) => ref));
   const entries = [
     ...bundle.tools.env,
+    ...bundle.tools.accounts.flatMap(({ credentials }) => credentials),
     ...bundle.tools.mcpServers.flatMap(({ args, env }) => [...args, ...env]),
   ];
   const used = [
@@ -267,6 +324,37 @@ function undeclaredRefs(bundle: {
   return used.filter((ref) => !declared.has(ref));
 }
 const declared = { path: ['credentialRefs'] };
+type McpPart = Pick<z.infer<typeof shared.tools>, 'mcpServers' | 'mcpTools'>;
+/** A tool that runs there belongs to a server that starts there. */
+const hasServers = ({ tools }: { tools: McpPart }) => {
+  const servers = new Set<string>(tools.mcpServers.map(({ id }) => id));
+  return tools.mcpTools.every(({ via, serverId }) => via === 'home' || servers.has(serverId));
+};
+const served = { path: ['tools', 'mcpTools'] };
+interface Chain {
+  models: { modelId: string }[];
+  blockedModels?: string[] | undefined;
+}
+const keepsApart = ({ models, blockedModels = [] }: Chain) =>
+  !models.some(({ modelId }) => blockedModels.includes(modelId));
+const blocked = { path: ['blockedModels'] };
+/** An account in that list stays at the desktop, and the run was given it. */
+const hasAccounts = ({
+  tools,
+  home,
+}: {
+  tools: McpPart & { accounts: { accountId: string }[] };
+  home: Pick<HomeGrants, 'mcp'>;
+}) => {
+  const given = new Set<string>([
+    ...tools.accounts.map(({ accountId }) => accountId),
+    ...home.mcp.map(({ serverId }) => serverId),
+  ]);
+  return tools.mcpTools.every(
+    ({ via, serverId }) =>
+      !AccountIdSchema.safeParse(serverId).success || (via === 'home' && given.has(serverId)),
+  );
+};
 
 export const RunBundleV1Schema = z
   .strictObject({
@@ -278,6 +366,20 @@ export const RunBundleV1Schema = z
       instructionSource: InstructionSourceSchema,
       unattended: z.boolean(),
       input: LinkInputSchema,
+      /**
+       * Set for a worker that a run on this host asked for (L24b §5.32). The desktop fills it from
+       * its own rows, never from what the host said about the caller.
+       */
+      worker: z
+        .strictObject({
+          parentRunId: RunRef,
+          rootRunId: RunRef,
+          /** The call that asked, so that the host knows who waits for the result. */
+          callId: CallIdSchema,
+          depth: z.int().min(1),
+          chainDepth: Count,
+        })
+        .optional(),
     }),
     session: z.strictObject({
       conversationId: ConversationIdSchema,
@@ -291,12 +393,18 @@ export const RunBundleV1Schema = z
     }),
     checkout: BundleCheckoutSchema.optional(),
   })
-  .refine((bundle) => undeclaredRefs(bundle).length === 0, declared);
+  .refine((bundle) => undeclaredRefs(bundle).length === 0, declared)
+  .refine(hasServers, served)
+  .refine(keepsApart, blocked)
+  .refine(hasAccounts, served);
 
 /** The bundle of an installed automation: each run of it gets its own `run` and `session`. */
 export const RunTemplateV1Schema = z
   .strictObject({ ...shared, checkout: BundleCheckoutSchema.optional() })
-  .refine((bundle) => undeclaredRefs(bundle).length === 0, declared);
+  .refine((bundle) => undeclaredRefs(bundle).length === 0, declared)
+  .refine(hasServers, served)
+  .refine(keepsApart, blocked)
+  .refine(hasAccounts, served);
 
 /** The bytes that a bundle names. They are on the host before its run starts. */
 export function blobsOfBundle(bundle: RunBundleV1): string[] {
@@ -307,6 +415,7 @@ export function blobsOfBundle(bundle: RunBundleV1): string[] {
       instructions,
       ...files.map(({ blobId }) => blobId),
     ]),
+    ...bundle.tools.mcpServers.flatMap(({ pins }) => (pins.lock ? [pins.lock] : [])),
     ...(seed === 'none' ? [] : [seed.historyBlobId]),
   ];
   return [...new Set(ids)];
@@ -315,6 +424,9 @@ export function blobsOfBundle(bundle: RunBundleV1): string[] {
 export type RunBundleV1 = z.infer<typeof RunBundleV1Schema>;
 export type BundleCheckout = z.infer<typeof BundleCheckoutSchema>;
 export type BundleModel = z.infer<typeof BundleModelSchema>;
+export type BundleMcpServer = z.infer<typeof BundleMcpServerSchema>;
+export type BundleMcpTool = z.infer<typeof BundleMcpToolSchema>;
+export type BundleAccount = z.infer<typeof BundleAccountSchema>;
 export type BundleSkill = z.infer<typeof BundleSkillSchema>;
 export type BundleMemory = z.infer<typeof BundleMemorySchema>;
 export type LinkInput = z.infer<typeof LinkInputSchema>;

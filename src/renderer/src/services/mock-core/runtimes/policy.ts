@@ -13,7 +13,7 @@ import type { MockContext } from '../handlers/types';
 import { selectedCredential } from '../simulator/credential-holds';
 import { fail, result } from '../kernel';
 import { ok, type Handlers } from '../code/shared';
-import { family, local, registry, runtime, supportsCompact } from './state';
+import { family, HERE, reached, registry, runtime, supportsCompact } from './state';
 import { login } from './credentials';
 
 const rank = { M: 0, O: 0, A: 1, N: 2 };
@@ -55,6 +55,7 @@ function levels(identity: Login, mode: PermissionMode): EnforcementRow[] {
 function acceptedBy(wanted: FullAccessRow, accepted: FullAccessRow[]) {
   return accepted.some((a) => a.key === wanted.key && rank[a.letter] >= rank[wanted.letter]);
 }
+const grantKey = (hostId: string | undefined, kind: string) => `${hostId ?? HERE}/${kind}`;
 function access(state: MockState, identity: Login) {
   const unenforced = levels(identity, 'full-access').filter(
     (r) =>
@@ -63,16 +64,31 @@ function access(state: MockState, identity: Login) {
   const wanted = unenforced.map(({ guardrail: key, level: letter }) => ({ key, letter }));
   const accepted =
     state.vault.state === 'unlocked'
-      ? (state.runtimes.coverage.get(runtime(identity.kind)) ?? [])
+      ? (state.runtimes.coverage.get(grantKey(identity.hostId, runtime(identity.kind))) ?? [])
       : [];
   const uncovered = wanted.filter((r) => !acceptedBy(r, accepted));
   return { ackVersion: 1, ackRequired: !!uncovered.length, uncovered, unenforced };
 }
-function selected(state: MockState, agentId: string, conversation?: Conversation) {
+function selected(
+  state: MockState,
+  agentId: string,
+  conversation?: Conversation,
+  hostId: string = HERE,
+) {
   const agent = state.agent(agentId);
   const model = conversation?.modelId ?? agent.modelId;
   const provider = conversation?.providerConnectionId ?? model?.split(':')[0] ?? agent.providerId;
-  if (provider) return selectedCredential(state, agent.id, provider);
+  const own = provider ? selectedCredential(state, agent.id, provider) : undefined;
+  if (!own?.login || hostId === HERE) return own;
+  const { kind } = own.login;
+  // A login never leaves its computer, so a host needs one of its own (L05 §5.1).
+  return (
+    state.providers
+      .credentialsOf(own.connectionId)
+      .find(
+        ({ login, status }) => login?.kind === kind && login.hostId === hostId && status === 'ok',
+      ) ?? fail('runtime.host_login_missing')
+  );
 }
 type Target = { agentId?: string; hostId?: string; sessionId?: string };
 function resolve(ctx: MockContext, target: Target) {
@@ -91,8 +107,8 @@ function resolve(ctx: MockContext, target: Target) {
       fail('runtime.blocked_by_policy');
   }
   const agent = ctx.state.agent(id);
-  const credential = selected(ctx.state, id, conversation);
-  if (credential?.login) local(target.hostId);
+  const credential = selected(ctx.state, id, conversation, target.hostId);
+  if (credential?.login) reached(ctx, target.hostId);
   const mode = conversation?.permissionMode ?? agent.permissions.mode;
   return { agent, credential, mode };
 }
@@ -107,7 +123,7 @@ export function enforcement(ctx: MockContext, target: Target): EnforcementView |
   return {
     agentId: agent.id,
     runtime: rt,
-    target: 'local',
+    target: identity.hostId ?? 'local',
     rows: levels(identity, mode),
     guarantee: rt === 'acp' ? 'minimal' : 'partial',
     fullAccess: access(ctx.state, identity),
@@ -135,15 +151,25 @@ export function dispatch(
     permissionMode === 'full-access' ? caps.unenforced.map((row) => row.guardrail) : [];
   return { runtime: runtime(identity.kind), permissionMode, notEnforced };
 }
+/** Koda can be asked from there: over the link, or by the Koda of the host (L05 §5.14.2). */
+function answers({ state }: MockContext, hostId: string = HERE) {
+  if (hostId === HERE) return true;
+  const { mode, capabilities: caps } = state.hosts.get(hostId);
+  if (mode === 'remote-core') return true;
+  const helper = caps?.windows ? caps.windows.cliHelper : caps?.posix?.supervisor === 'hook';
+  return helper && !!caps && (caps.forwards.remoteTcp || caps.forwards.streamLocal);
+}
+
 export const policyHandlers = {
   'runtimes.capabilities': (i, ctx) => {
     const id =
       'credentialId' in i
         ? i.credentialId
         : (resolve(ctx, i).credential?.id ?? fail('provider.not_found'));
-    const { credential, kind, isolated } = login(ctx, id);
+    const { credential, ...identity } = login(ctx, id);
+    const { kind } = identity;
     const rt = runtime(kind);
-    const { ackRequired, unenforced } = access(ctx.state, { kind, isolated });
+    const { ackRequired, unenforced } = access(ctx.state, identity);
     const models =
       credential.status === 'ok'
         ? ctx.state.providers
@@ -158,7 +184,10 @@ export const policyHandlers = {
       resume: rt !== 'acp',
       oneShot: registry[family(kind)].oneShot,
       models,
-      permissionModes: ['ask', 'auto-edit', 'plan', 'full-access'],
+      permissionModes:
+        rt === 'claude-cli' && !answers(ctx, identity.hostId)
+          ? ['plan', 'full-access']
+          : ['ask', 'auto-edit', 'plan', 'full-access'],
       fullAccess: { ackRequired, unenforced },
     };
   },
@@ -172,17 +201,17 @@ export const policyHandlers = {
     const missing = required.uncovered?.some((r) => !acceptedBy(r, rows));
     if (ackVersion !== required.ackVersion || missing || stale) fail('runtime.ack_stale');
     const grants = ctx.state.runtimes.coverage;
-    const accepted = grants.get(view.runtime) ?? [];
-    grants.set(view.runtime, [...accepted, ...rows.filter((r) => !acceptedBy(r, accepted))]);
+    const key = grantKey(view.target === 'local' ? HERE : view.target, view.runtime);
+    const accepted = grants.get(key) ?? [];
+    grants.set(key, [...accepted, ...rows.filter((r) => !acceptedBy(r, accepted))]);
     return result(
       { ackId: ctx.kernel.newId('fac') },
       ctx.kernel.change('guardrails', null, 'invalidate'),
     );
   },
   'runtimes.revokeFullAccess': ({ hostId, runtime }, ctx) => {
-    local(hostId);
-    ctx.state.runtimes.coverage.delete(runtime);
-    ctx.sim.runs.capRuntime(runtime);
+    ctx.state.runtimes.coverage.delete(grantKey(reached(ctx, hostId), runtime));
+    if (hostId === undefined || hostId === HERE) ctx.sim.runs.capRuntime(runtime);
     return result(ok, ctx.kernel.change('guardrails', null, 'invalidate'));
   },
 } satisfies Handlers;

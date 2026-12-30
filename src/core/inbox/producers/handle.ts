@@ -5,6 +5,7 @@ import { closePage } from './ended';
 import { applyComputer, takeoverKey } from './computer';
 import {
   COMPUTER_EVENTS,
+  DEFERRED_EVENTS,
   ENDED_EVENTS,
   NOTICE_EVENTS,
   PULL_EVENTS,
@@ -12,6 +13,7 @@ import {
   type ConsumedEvent,
   type ConsumedName,
 } from './events';
+import { deferredItem } from './deferred';
 import { hostItem } from './hosts';
 import { approvalKey, chatHref } from './keys';
 import { noticeOf } from './notices';
@@ -35,8 +37,8 @@ const HELD_ITEM_REASONS = new Set(['credentials', 'runtime-unavailable', 'storag
 /**
  * The `inbox` consumer's mapping of events to items (L25 §5.2): approvals, forms, run failures,
  * holds and interruptions here, connections in `connections.ts`, news in `notices.ts`,
- * pull requests in `pulls.ts`, storage and indexes in `upkeep.ts`, hosts in `hosts.ts` and the rest
- * in `work.ts`. Items carry keys and params, never sentences (AC 17).
+ * pull requests in `pulls.ts`, storage and indexes in `upkeep.ts`, hosts in `hosts.ts`, what
+ * they kept in `deferred.ts` and the rest in `work.ts`. Items carry keys and params, never sentences (AC 17).
  */
 export function createProducers(deps: Deps) {
   const { sources, inbox } = deps;
@@ -66,6 +68,7 @@ export function createProducers(deps: Deps) {
     apply(event: ConsumedEvent, tx: WriteTx): void {
       if (among(UPKEEP_EVENTS, event)) return applyUpkeep(deps, event, tx);
       if (among(COMPUTER_EVENTS, event)) return applyComputer(inbox, event, tx);
+      if (among(DEFERRED_EVENTS, event)) return deferredItem(deps, event, tx);
       if (among(PULL_EVENTS, event)) return applyPull(deps, event, tx);
       if (among(ENDED_EVENTS, event)) return closePage(inbox, event, tx);
       if (among(NOTICE_EVENTS, event)) {
@@ -84,6 +87,7 @@ export function createProducers(deps: Deps) {
         case 'host.disconnected':
         case 'host.key_mismatch':
         case 'host.archived':
+        case 'usage.mirror_flagged':
           return hostItem(deps, event, tx);
         case 'approval.requested': {
           const approval = sources.approval(event.payload.approvalId);

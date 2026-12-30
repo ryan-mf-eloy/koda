@@ -261,6 +261,7 @@ jobs:
       - run: >-
           pnpm exec vitest run --project ssh --maxWorkers=1
           src/core/api/compose/m10-core.ssh.ts src/core/api/compose/m10-host-runtimes.ssh.ts
+          src/core/api/compose/m10-credentials.ssh.ts
         env:
           KODA_REQUIRE_HOST_BUNDLE: '1'
 

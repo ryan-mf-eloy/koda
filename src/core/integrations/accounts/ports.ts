@@ -48,7 +48,8 @@ export interface IntegrationAccountDeps extends EventPublisher {
   feed: ChangeFeed;
   clock: Clock;
   ids: IdGenerator;
-  secrets: Pick<Secrets, 'api' | 'store' | 'redactor'>;
+  /** `held` on a host: every secret there is one that its desktop lent. */
+  secrets: Pick<Secrets, 'api' | 'store' | 'redactor' | 'held'>;
   net: OAuthTransport;
   auth: Pick<
     OAuthManager,

@@ -10,6 +10,7 @@ import { MessageParamsSchema } from '@koda/contracts/schemas/error';
 import { keyText, rawText, type Text } from '@koda/contracts/text';
 import { KodaError, toIso } from '../kernel';
 import { actionsOf } from './actions';
+import { callOfKey } from './producers/keys';
 
 /** `inbox_items` rows (L25 §2.2) and the SQL shared by the queries and commands. */
 
@@ -30,6 +31,7 @@ export interface InboxRow {
   at: number;
   read_at: number | null;
   snoozed_until: number | null;
+  coalesce_key: string | null;
   /** The reason of its needs-you row, while that is there. */
   reason: string | null;
   /** 1 while its run gave the last answer of the conversation, so a retry takes nothing away. */
@@ -49,6 +51,20 @@ export type ApprovalLookup = (
   viewer?: Principal,
 ) => Pick<Approval, 'state' | 'options'> | undefined;
 
+/** The call that a deferred item is about, while it waits and the viewer may decide it. */
+export type DeferredLookup = (
+  callId: string,
+  viewer?: Principal,
+) => NonNullable<InboxItem['deferred']> | undefined;
+
+/** What an item shows of the rows of others. */
+export interface Lookups {
+  approval: ApprovalLookup;
+  deferred: DeferredLookup;
+}
+
+const DEFERRED: ReadonlySet<string | null> = new Set(['deferred-write', 'deferred-worker']);
+
 /**
  * As `runs.retry` reads it (L06 §5.7): on any other answer, and in a session that is no longer the
  * active one, it takes the later turns away.
@@ -63,7 +79,7 @@ const LAST_ANSWER = `exists (
         and later.status <> 'superseded'))`;
 
 export const INBOX_COLUMNS = `id, kind, variant, title_key, title_params, body_key, body_params,
-  body_text, detail, agent_id, href, source, count, at, read_at, snoozed_until, message_id,
+  body_text, detail, agent_id, coalesce_key, href, source, count, at, read_at, snoozed_until, message_id,
   run_id, approval_id, task_id, resolved_option_id,
   (select reason from needs_you n where n.key = inbox_items.needs_you_key) as reason,
   case when variant = 'run-failed' then ${LAST_ANSWER} else 0 end as last_answer,
@@ -139,10 +155,12 @@ function decisionOf(
 export function toInboxItem(
   row: InboxRow,
   now: number,
-  approvals: ApprovalLookup,
+  lookups: Lookups,
   viewer?: Principal,
 ): InboxItem {
-  const decision = decisionOf(row, approvals, viewer);
+  const decision = decisionOf(row, lookups.approval, viewer);
+  const callId = DEFERRED.has(row.variant) ? callOfKey(row.coalesce_key ?? '') : undefined;
+  const deferred = callId === undefined ? undefined : lookups.deferred(callId, viewer);
   const parsed = InboxItemSchema.safeParse({
     id: row.id,
     kind: row.kind,
@@ -164,7 +182,8 @@ export function toInboxItem(
     ...(row.message_id === null ? {} : { messageId: row.message_id }),
     ...(row.approval_id === null ? {} : { approvalId: row.approval_id }),
     ...(row.task_id === null ? {} : { taskId: row.task_id }),
-    actions: actionsOf(row),
+    ...(deferred ? { deferred } : {}),
+    actions: actionsOf(callId === undefined || deferred ? row : { ...row, reason: null }),
   });
   if (!parsed.success) {
     throw new KodaError('core.internal', { detail: `inbox row ${row.id} is invalid` });

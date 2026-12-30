@@ -7,14 +7,23 @@ import type { useRuntimeAction } from './use-runtime-action';
 interface RuntimeToolsProps {
   entry: Installation;
   action: ReturnType<typeof useRuntimeAction>;
+  away: boolean;
   onChanged: () => void;
   onTerminal?: (id: string) => void;
   onOpen: (dialog: 'trust' | 'add') => void;
 }
 
-export function RuntimeTools({ entry, action, onChanged, onTerminal, onOpen }: RuntimeToolsProps) {
+export function RuntimeTools({
+  entry,
+  action,
+  away,
+  onChanged,
+  onTerminal,
+  onOpen,
+}: RuntimeToolsProps) {
   const { t } = useTranslation('providers');
-  const { pending, run } = action;
+  const { run } = action;
+  const pending = action.pending || away;
   const layer = useDataLayer();
   const { kind, acpAgent: review } = entry;
   const custom = family(kind) === 'acp';

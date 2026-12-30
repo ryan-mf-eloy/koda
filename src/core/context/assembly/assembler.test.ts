@@ -339,6 +339,35 @@ describe('assembly (L07 §5.1)', () => {
     expect(JSON.stringify(turn.request.messages)).not.toContain('mcp_tool_search');
   });
 
+  it('measures a smaller window with the tools that wait behind the search there (R4853)', async () => {
+    const page = fakeTool('browser_open', { group: 'computer', description: 'open '.repeat(800) });
+    f.world.tools.push(page);
+    const list = f.world.ports.tools.definitionsFor;
+    f.world.ports.tools.definitionsFor = (runId, visible, window) =>
+      list(runId, visible, window).map((tool) =>
+        tool.name === page.name ? { ...tool, deferred: (window ?? 0) < 32_000 } : tool,
+      );
+    const run = startRun(f, 'hi');
+    expect((await call(f, run)).request.tools.map((t) => t.name)).toContain(page.name);
+    f.t.db.write((tx) =>
+      tx.conn
+        .prepare(
+          `insert into session_events (session_id, seq, type, v, at, principal, run_id, payload)
+             values (?, 1, 'turn.context', 1, 0, 'local-desktop', ?, '{}')`,
+        )
+        .run(f.seed.sessionId, run.runId),
+    );
+    const { prepare } = f.ctx.assembler(f.world.ports);
+    const prefix = async () => {
+      const input = await prepare(f.seed.sessionId, run.modelId);
+      return 'measure' in input ? input.measure.estimate([], null).estimateTokens : 0;
+    };
+    const large = await prefix();
+    expect(large).toBeGreaterThan(800);
+    f.world.profile.current = { ...f.world.profile.current, contextWindow: 12_000 };
+    expect(await prefix()).toBeLessThan(large - 700);
+  });
+
   it('drops tools whose classes the guardrails hide (L08 AC 6) and reports deferred definitions', async () => {
     f.world.tools.push(fakeTool('shell', { group: 'shell', effectiveClasses: ['execute'] }));
     f.world.tools.push(

@@ -91,7 +91,7 @@ export function deleteRow(tx: WriteTx, key: string): boolean {
   return tx.conn.prepare('delete from needs_you where key = ?').run(key).changes > 0;
 }
 
-/** Rows of the families this projection produces (`run:`, `apr:` and `push:`). */
+/** Rows of the families this projection produces (`run:`, `apr:`, `push:` and `home:`). */
 export function deleteProducedRows(tx: WriteTx): void {
   tx.conn.prepare(`delete from needs_you where ${hasRow('key')}`).run();
 }

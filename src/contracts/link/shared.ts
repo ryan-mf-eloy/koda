@@ -1,4 +1,6 @@
 import * as z from 'zod';
+import { AccountIdSchema } from '../entities/integrations';
+import { McpServerIdSchema } from '../entities/mcp';
 import { idSchema } from '../schemas/ids';
 import { WaveformSchema } from '../schemas/waveform';
 
@@ -74,6 +76,11 @@ export const AgentRef = idSchema('agt');
  * What the vault of a host is asked for by. Never a value: the reference of a secret, or the name
  * of an integration account, a provider credential, or the git access of a run (L24b §5.10).
  */
+/**
+ * Whose tool a run calls at the desktop (L24b §5.20): an MCP server, or an account whose
+ * integration has no server. The prefix tells them apart.
+ */
+export const ToolOwnerIdSchema = z.union([McpServerIdSchema, AccountIdSchema]);
 export const CredentialRefSchema = z
   .string()
   .max(256)

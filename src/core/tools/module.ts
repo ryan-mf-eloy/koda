@@ -34,7 +34,7 @@ import type {
   ToolSessionLog,
   ToolTaint,
 } from './ports';
-import { createRegistry, type Registry } from './registry/registry';
+import { createRegistry, type Registry, type RegistryDeps } from './registry/registry';
 import type { AnyToolSpec } from './registry/spec';
 import { createResultStore, type ResultStore } from './result-store/result-store';
 import { shellChildEnv, shellTools } from './shell/catalogue';
@@ -48,6 +48,7 @@ import { workTools, type WorkTools } from './work/catalogue';
 
 export interface ToolsModuleDeps {
   dynamic?: DynamicToolSource;
+  divert?: NonNullable<RegistryDeps['divert']>;
   db: Db;
   feed: ChangeFeed;
   events: EventStore;
@@ -62,6 +63,8 @@ export interface ToolsModuleDeps {
   /** The Core's environment (the shell child env is built from it by allow-list). */
   env: Readonly<Record<string, string | undefined>>;
   platform: NodeJS.Platform;
+  /** On a host: the variables that its desktop sent for the shell of this run (L24b §5.5). */
+  shellEnv?(runId: string): Readonly<Record<string, string>>;
   shellPath: string;
   /** Flags before the shell line (`ShellDeps.shellArgs`); `-c` when absent. */
   shellArgs?: readonly string[];
@@ -150,6 +153,7 @@ export function createToolsModule(deps: ToolsModuleDeps): ToolsModule {
         platform: deps.platform,
         redactor: deps.redactor,
       }),
+      ...(deps.shellEnv ? { given: deps.shellEnv } : {}),
       shellPath: deps.shellPath,
       ...(deps.shellArgs ? { shellArgs: deps.shellArgs } : {}),
     }),

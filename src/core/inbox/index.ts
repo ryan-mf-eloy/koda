@@ -5,9 +5,12 @@ export { createInbox } from './service';
 export type { InboxDeps } from './context';
 export { MessageKeySchema, NewInboxItemSchema } from './item-input';
 export type * from './ports';
+export type { DeferredLookup } from './rows';
 export { createNeedsYou, type NeedsYouFacade, type NeedsYouService } from './needs-you';
 export type {
   ApprovalSnapshot,
+  DeferredWrite,
+  DeferredWriteSource,
   HeldPush,
   HeldPushSource,
   InboxConsumerDeps,

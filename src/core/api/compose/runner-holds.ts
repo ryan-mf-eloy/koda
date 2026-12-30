@@ -73,6 +73,8 @@ export function wireRunHolds(
     vaultLocked(): boolean;
     /** The SSH host that the run works on cannot be reached now. */
     hostAway(runId: string): boolean;
+    /** On a host: whether a run still waits for its desktop (L06 row 31b). */
+    waitsForHome?(runId: string, heldSince: number): boolean;
   },
 ): RunHolds {
   const held = k.db.conn.prepare('select status, hold_reason, held_since from runs where id = ?');
@@ -170,6 +172,9 @@ export function wireRunHolds(
         { status: string; hold_reason: string | null; held_since: number | null } | undefined;
       const reason = row?.hold_reason ?? '';
       if (row?.status === 'held' && reason === 'budget') return budgetHolds(run.id, row.held_since);
+      if (row?.status === 'held' && reason === 'home')
+        // A host that started again has no key for the run until its desktop brings one.
+        return deps.waitsForHome?.(run.id, row.held_since ?? 0) ? 'home' : visibleCondition(run.id);
       const observed = visibleCondition(run.id);
       if (observed) {
         // A positive probe gives us a real recovery signal. Dwell is for unobservable failures.
@@ -212,7 +217,8 @@ export function wireRunHolds(
 
   const heldOnBudget = k.db.conn.prepare(
     `select id, agent_id, model_id, root_run_id from runs
-      where status = 'held' and hold_reason = 'budget'`,
+      where status = 'held' and hold_reason = 'budget'
+        and id not in (select run_id from host_runs)`,
   );
   const offBudget = deps.m3.safety.budgets.onChanged((change) => {
     if (!k.db.conn.open || change.scope === 'run') return;
@@ -223,7 +229,8 @@ export function wireRunHolds(
         // The spend against the limit itself (adv-m3 r2 N5): a run still at or over a period
         // limit stays held. One under it returns; if its next call's projection still crosses,
         // row 28a holds it again (once per change, never in a loop).
-        if (!change.affectsHold(row.agent_id) || overLimit(row)) continue;
+        if (!change.affectsHold(row.agent_id, row.root_run_id ?? row.id) || overLimit(row))
+          continue;
         deps.engineRuns.transitions.apply(row.id, 'budget_clear', 'system', {}, tx);
       }
     });

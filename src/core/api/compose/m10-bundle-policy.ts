@@ -9,6 +9,7 @@ import { KodaError } from '../../kernel';
 import type { CoveredSigning } from './covered';
 import { addedDenyEntries } from './guardrails';
 import type { M3Area } from './m3';
+import { isHomeTool } from './m10-host-home';
 import type { Kernel } from './types';
 
 /**
@@ -18,16 +19,15 @@ import type { Kernel } from './types';
 
 type Group = z.infer<typeof ToolGroupSchema>;
 /**
- * The tools that a host carries out by itself. The ones that work on what the desktop keeps
- * (memories, knowledge, tasks, routines, skills, channels) come with the home services, the ones
- * of a page or a screen with the computer of the host.
+ * The tools that a host carries out by itself. The ones that work on what the desktop keeps are
+ * those of `m10-host-home`. The ones of a page or a screen come with the computer of the host.
  */
 const HOST_GROUPS: ReadonlySet<Group> = new Set([
   ...(['files', 'shell', 'git', 'web', 'meta', 'ui', 'artifacts'] as const),
 ]);
 const HOST_TOOLS: ReadonlySet<string> = new Set(['load_skill', 'read_skill_file', 'skill_search']);
-/** A form or a question of an agent on a host has no way to the person yet (R4902). */
-const HELD_BACK: ReadonlySet<string> = new Set(['request_secret', 'ask_user', 'request_decision']);
+/** A host obtains no secret by asking (§5.10, R4902). */
+const HELD_BACK: ReadonlySet<string> = new Set(['request_secret']);
 
 const SOURCES = 64;
 const LABEL = 200;
@@ -90,18 +90,31 @@ export function bundlePolicy(
         taint: taint(sessionId),
       };
     },
-    tools(): Pick<RunBundleV1['tools'], 'names' | 'classes'> {
+    /** `home`: those that ask this desktop. */
+    tools(run: PolicyRun): Pick<RunBundleV1['tools'], 'names' | 'classes'> & { home: string[] } {
+      const { runId, sessionId, agentId } = run;
+      const at = {
+        runId,
+        sessionId,
+        agentId,
+        tainted: policy.taint.state(sessionId) === 'tainted',
+      };
+      const asks = (name: string) => {
+        const spec = m3.tools.registry.spec(name);
+        return spec !== undefined && isHomeTool(spec) && spec.available(at);
+      };
       const offered = m3.tools.registry
         .list()
         .filter(
           ({ name, group, origin, enabled }) =>
             origin === 'native' &&
             enabled &&
-            (HOST_GROUPS.has(group) || HOST_TOOLS.has(name)) &&
+            (HOST_GROUPS.has(group) || HOST_TOOLS.has(name) || asks(name)) &&
             !HELD_BACK.has(name),
         );
       return {
         names: offered.map(({ name }) => name),
+        home: offered.map(({ name }) => name).filter(asks),
         classes: offered.flatMap(({ name: tool, classes, effectiveClasses }) => {
           const added = effectiveClasses.filter((one) => !classes.includes(one));
           return added.length ? [{ tool, classes: added }] : [];

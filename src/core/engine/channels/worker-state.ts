@@ -43,6 +43,8 @@ export interface Change {
 export interface WorkerStates {
   set(tx: WriteTx, worker: WorkerRow, change: Change): WorkerRow;
   card(tx: WriteTx, worker: WorkerRow, event: CardEvent): void;
+  /** Its caller went on without it. Whoever waits for its end hears of it as a detached one. */
+  detach(tx: WriteTx, worker: WorkerRow): void;
   /** Resolves after the commit that made the worker final. */
   ended(workerId: string): Promise<void>;
 }
@@ -139,6 +141,13 @@ export function createWorkerStates(
           for (const resolve of done ?? []) resolve();
         });
       return next;
+    },
+    detach(tx, worker) {
+      if (worker.detached === 1 || worker.state === 'cancelled') return;
+      tx.conn.prepare('update workers set detached = 1 where run_id = ?').run(worker.run_id);
+      // Its first event said that a caller has the result.
+      if (worker.state === 'finished') record(tx, { ...worker, detached: 1 }, false);
+      ctx.touch(tx, worker.conversation_id);
     },
     ended(workerId) {
       return new Promise((resolve) => {

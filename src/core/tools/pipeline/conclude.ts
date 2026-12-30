@@ -201,7 +201,8 @@ export async function conclude(
       event: { type: 'tool.failed', payload: { errorCode: code } },
     });
   }
-  if (prepared.unknownSet === 'remote-effect') return markUnknown(deps, call, 'koda');
+  if (prepared.unknownSet === 'remote-effect' || prepared.unknownSet === 'home-effect')
+    return markUnknown(deps, call, 'koda');
   if (prepared.unknownSet === 'process') return endTerminated();
   if (outcome.cause === 'timeout') {
     const notice = prepared.classes.includes('execute') ? `\n${REMOTE_NOTICE}` : '';

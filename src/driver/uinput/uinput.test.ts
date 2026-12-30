@@ -128,7 +128,7 @@ describe('the events of a uinput device', () => {
   });
 });
 
-describe('the start of a uinput device', () => {
+describe.runIf(process.platform === 'linux')('the start of a uinput device', () => {
   /** A helper that writes down what it was asked. The file is no device, so nothing else can. */
   function helper(dir: string, status = 0) {
     const program = join(dir, 'helper');

@@ -3,6 +3,7 @@ import type { ConnectionCaller } from '@koda/contracts/rpc/connection-service';
 import type { ChangeFeed, Db, EventStore, WriteTx } from '../../db';
 import type { Clock, DomainBus, IdGenerator } from '../../kernel';
 import type { Secrets } from '../../secrets';
+import type { AccountContext } from '../accounts/ports';
 import type { IntegrationCataloguePort, IntegrationHostService } from '../ports';
 
 export interface HostTarget {
@@ -92,6 +93,11 @@ export interface IntegrationHostDeps {
   random(size: number): Uint8Array;
   catalogue: IntegrationCataloguePort;
   view(id: string): IntegrationView;
+  /** The values of an account, as a call of its connector would use them. */
+  context(
+    accountId: string,
+    signal: AbortSignal,
+  ): Promise<Pick<AccountContext, 'fields' | 'token'>>;
   link?: IntegrationHostLink;
   authorization?: HostAuthorization;
   /** Check the actual signed grant, tool, scope, account and run at dispatch. */
@@ -101,7 +107,27 @@ export interface IntegrationHostDeps {
     signal: AbortSignal,
   ): Promise<Headers>;
 }
+/** An account as a run takes it to a host. */
+export interface HostAccount {
+  /** The place in the sign-in methods of the catalogue. */
+  method: number;
+  label: string;
+  externalId: string;
+  baseUrl?: string;
+  region?: string;
+  /** One reference for each value. Empty when nothing of it may leave this computer. */
+  credentials: { field: string; ref: string }[];
+}
+export interface HostLending {
+  describe(integrationId: string, accountId: string): HostAccount | undefined;
+  values(
+    integrationId: string,
+    accountId: string,
+    signal: AbortSignal,
+  ): Promise<{ ref: string; value: string; expiresAt?: number }[]>;
+}
 export interface IntegrationHostManager extends IntegrationHostService {
+  lending: HostLending;
   revokeHost(grantId: string, signal: AbortSignal): Promise<boolean>;
   revokeAccount(accountId: string, signal: AbortSignal): Promise<boolean>;
   /** The account goes: whatever its grants are owed at the vendor, no host keeps an entry. */

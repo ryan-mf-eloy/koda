@@ -142,5 +142,24 @@ exec '${realGit}' "$@"`,
         }, POLL)
         .toEqual(['later.txt']);
     });
+
+    it('L24b §5.5: a host that cannot tell of changes is looked at every 5 s unless somebody chose', async () => {
+      const { root, code, ready, t } = await hostProject();
+      const { worktreeId } = await ready();
+      expect((await code.sourceControl({ worktreeId })).polling).toBe(true);
+      const added = () =>
+        t.core.db.conn.prepare('select added from worktrees where id = ?').pluck().get(worktreeId);
+      expect(added()).toBe(0);
+      writeFileSync(join(root, 'one.txt'), 'one\ntwo\nthree\n');
+      let waited = 0;
+      await expect
+        .poll(() => {
+          t.clock.advance(1_000);
+          waited += 1;
+          return added();
+        }, POLL)
+        .toBe(1);
+      expect(waited).toBeGreaterThanOrEqual(5);
+    });
   },
 );

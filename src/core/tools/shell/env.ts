@@ -12,21 +12,31 @@ export function shellChildEnv(deps: {
   platform: string;
   redactor: SecretRedactor;
 }) {
-  return (ctx: ToolCtx, userVars: Readonly<Record<string, string>>): Record<string, string> =>
-    buildChildEnv({
+  return (
+    ctx: ToolCtx,
+    userVars: Readonly<Record<string, string>>,
+    /** Of a person, for the machine of the run. A secret is one that the person named. */
+    given: Readonly<Record<string, string>> = {},
+  ): Record<string, string> => {
+    const set = {
+      TMPDIR: ctx.scope.tempDir,
+      PAGER: 'cat',
+      GIT_PAGER: 'cat',
+      GIT_TERMINAL_PROMPT: '0',
+      TERM: SHELL_TERM,
+      KODA_AGENT: ctx.agentId,
+      KODA_RUN: ctx.runId,
+    };
+    // What Koda sets for the shell stays, also when a person has a variable of that name.
+    const declared = Object.entries(given).filter(([name]) => !Object.hasOwn(set, name));
+    return buildChildEnv({
       consumer: 'agent-shell',
       source: deps.source,
       platform: deps.platform,
-      set: {
-        TMPDIR: ctx.scope.tempDir,
-        PAGER: 'cat',
-        GIT_PAGER: 'cat',
-        GIT_TERMINAL_PROMPT: '0',
-        TERM: SHELL_TERM,
-        KODA_AGENT: ctx.agentId,
-        KODA_RUN: ctx.runId,
-      },
+      set,
       userVars,
+      serverEnv: Object.fromEntries(declared),
       redactor: deps.redactor,
     });
+  };
 }

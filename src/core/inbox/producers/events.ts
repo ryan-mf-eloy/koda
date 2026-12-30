@@ -98,7 +98,15 @@ export const HOST_EVENTS = [
   'host.disconnected',
   'host.key_mismatch',
   'host.archived',
+  'usage.mirror_flagged',
 ] as const;
+
+/** What a host kept for the desktop, and a person has to decide about (L25 §5.13). */
+export const DEFERRED_EVENTS = [
+  'host.deferred_needs_user',
+  'host.deferred_resolved',
+  'worker.deferred_waiting',
+] as const satisfies readonly EventName[];
 
 /** Computer use (L25 §5.2, R4828, R4829): a permission that is missing, and the end of a take-over. */
 export const COMPUTER_EVENTS = [
@@ -118,6 +126,7 @@ export const INBOX_EVENTS = [
   ...COMPUTER_EVENTS,
   ...ENDED_EVENTS,
   ...HOST_EVENTS,
+  ...DEFERRED_EVENTS,
 ] as const;
 
 export type ConsumedName = (typeof INBOX_EVENTS)[number];

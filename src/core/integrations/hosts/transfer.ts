@@ -46,7 +46,7 @@ export async function deliver(
     return false;
   }
 }
-function destination(row: Account) {
+export function destination(row: Account) {
   const { entry } = row;
   if (entry.kind === 'remote-mcp')
     return entry.regions?.find((r) => r.mcpUrl === row.resource)?.mcpUrl ?? entry.mcp?.url;
@@ -77,12 +77,13 @@ export async function credential(deps: IntegrationHostDeps, row: Account, signal
     return value;
   }
   if (!row.secret_ref || !canCopy(row)) unsupported();
-  return deps.secrets.store.resolve(
-    row.secret_ref,
-    url ? { targetOrigin: new URL(url).origin } : {},
-  );
+  // A token of an integration that also has an MCP server is bound to its API, not to that server.
+  const { token, fields } = await deps.context(row.accountId, signal);
+  const value = token ?? Object.values(fields ?? {})[0];
+  if (value === undefined) unsupported();
+  return value;
 }
-function transferable(row: Account, now: number) {
+export function transferable(row: Account, now: number) {
   if (!row.eligible || row.auth_method === 'client-credentials') return false;
   if (canCopy(row)) return row.allow_on_hosts === 1;
   if (

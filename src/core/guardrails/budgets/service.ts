@@ -11,6 +11,7 @@ import {
   type CallEstimate,
   type EvaluationInputs,
 } from './evaluate';
+import { withGivenCaps } from './given';
 import { localDay, periodKey } from './periods';
 import { remainingFor, type RemainingBudget } from './remaining';
 import { createRolloverTimer } from './rollover';
@@ -21,12 +22,12 @@ import {
   storedLevel,
   type UsageRecorded,
 } from './state';
-import type { BudgetRow } from './store';
+import { DEFAULT_BUDGETS, type BudgetRow } from './store';
 
 interface BudgetChange {
   budgetId: string;
   scope: Budget['scope'];
-  affectsHold(agentId: string): boolean;
+  affectsHold(agentId: string, rootRunId: string): boolean;
 }
 
 /**
@@ -58,6 +59,8 @@ export interface BudgetsService {
   /** Prepare the daily limit before opening the agent insertion transaction. */
   copyAgentDay(fromAgentId: string, companion?: CompanionWrite): ReturnType<typeof copyAgentDay>;
   extendRun(run: { rootRunId: string; agentId: string }, tx: WriteTx): void;
+  /** On a host: the desktop gave this run more, or took its limit away. */
+  raised(rootRunId: string): void;
   /** Called after each committed `budget.changed`; returns the unsubscribe function. */
   onChanged(listener: (change: BudgetChange) => void): () => void;
   /** Arms the period rollover timer (local midnight, §5.13). */
@@ -70,24 +73,26 @@ export interface BudgetsService {
 export function createBudgets(deps: BudgetsDeps): BudgetsService {
   const ctx = createBudgetsContext(deps);
   const listeners = new Set<(change: BudgetChange) => void>();
-  const notify = (row: BudgetRow) => {
+  const tell = (change: BudgetChange) => {
     for (const listener of [...listeners]) {
       try {
-        listener({
-          budgetId: row.id,
-          scope: row.scope,
-          affectsHold(agentId) {
-            if (row.scope !== 'agent-day') return row.scope === 'workspace-month';
-            // Removal also affects the former owner, who now inherits the default.
-            if (row.agentId !== null) return row.agentId === agentId;
-            return ctx.store.own('agent-day', agentId) === undefined;
-          },
-        });
+        listener(change);
       } catch (error) {
         deps.logger.error('budget listener failed', { error });
       }
     }
   };
+  const notify = (row: BudgetRow) =>
+    tell({
+      budgetId: row.id,
+      scope: row.scope,
+      affectsHold(agentId) {
+        if (row.scope !== 'agent-day') return row.scope === 'workspace-month';
+        // Removal also affects the former owner, who now inherits the default.
+        if (row.agentId !== null) return row.agentId === agentId;
+        return ctx.store.own('agent-day', agentId) === undefined;
+      },
+    });
 
   const rollover = createRolloverTimer(deps.clock, deps.zone.zone, (monthChanged) => {
     const rows = ctx.store
@@ -137,7 +142,7 @@ export function createBudgets(deps: BudgetsDeps): BudgetsService {
     });
   };
 
-  return {
+  const service: BudgetsService = {
     list({ agentId }) {
       return ctx.store
         .all()
@@ -173,7 +178,8 @@ export function createBudgets(deps: BudgetsDeps): BudgetsService {
         runBudget,
         periodBudgets,
         extension: rootRunId ? ctx.extension(rootRunId) : { extraMicroUsd: 0, extraTokens: 0 },
-        spendOf: (row) => ctx.totals(row, rootRunId ? { rootRunId, agentId } : { agentId }) ?? zero,
+        spendOf: (row) =>
+          ctx.promised(row, rootRunId ? { rootRunId, agentId } : { agentId }) ?? zero,
       };
       return call.externalRuntime
         ? evaluateReported(inputs)
@@ -187,7 +193,10 @@ export function createBudgets(deps: BudgetsDeps): BudgetsService {
       ];
       return rows.some((row) => {
         if (!row?.enabled) return false;
-        const totals = ctx.totals(row, run.agentId ? { agentId: run.agentId } : {});
+        const totals = ctx.promised(row, {
+          ...(run.agentId ? { agentId: run.agentId } : {}),
+          ...(run.rootRunId ? { rootRunId: run.rootRunId } : {}),
+        });
         if (!totals) return false;
         const remaining = row.limitMicroUsd - spentIn(row.basis, totals);
         return remaining <= 0 || (run.projectedMicro ?? 0) > remaining;
@@ -198,6 +207,11 @@ export function createBudgets(deps: BudgetsDeps): BudgetsService {
     onUsageRecorded: (event) => onUsageRecorded(ctx, event),
     copyAgentDay: (from, companion) => copyAgentDay(ctx, from, companion),
     extendRun: (run, tx) => extendRun(ctx, run, tx),
+    raised: (raised) =>
+      tell({
+        ...{ budgetId: DEFAULT_BUDGETS.agentDay.id, scope: 'agent-day' },
+        affectsHold: (_agentId, rootRunId) => rootRunId === raised,
+      }),
     onChanged(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -206,4 +220,5 @@ export function createBudgets(deps: BudgetsDeps): BudgetsService {
     resume: rollover.resume,
     stop: rollover.stop,
   };
+  return deps.capsOf ? withGivenCaps(service, ctx, deps.capsOf) : service;
 }

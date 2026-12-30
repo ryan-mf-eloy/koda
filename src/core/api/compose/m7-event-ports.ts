@@ -11,7 +11,7 @@ import type {
   RunFacts,
   SubscriptionSecrets,
 } from '../../work/intake';
-import { settingOf } from './m7-automation-parts';
+import { settingOf } from './setting-of';
 import type { Kernel } from './types';
 
 /** What the event intake reads of the rest of the Core (L18 §5.7). The one place with its SQL. */

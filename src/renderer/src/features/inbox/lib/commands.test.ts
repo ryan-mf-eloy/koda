@@ -127,9 +127,30 @@ describe('the actions of an item (L25 §5.2.1)', () => {
     expect(harness.callsTo(path).at(-1)?.input).toMatchObject(input);
   });
 
-  it('leaves out what it cannot run: an id that is missing, or the hosts of M10', () => {
+  it.each([
+    ['deferred-write', 'apply', 'apply'],
+    ['deferred-write', 'discard', 'discard'],
+    ['deferred-worker', 'run-now', 'apply'],
+  ] as const)('L25 AC 34: %s: %s answers the call of its host', async (variant, action, sent) => {
+    const item = (await harness.core.client.inbox.list({ filter: 'needs-you' })).items.find(
+      (row) => row.variant === variant,
+    );
+    const { deferred } = item ?? {};
+    expect(await commandOf(entry({ variant, deferred }), action)?.()).toBe(true);
+    expect(harness.callsTo('hosts.resolveDeferred').at(-1)?.input).toMatchObject({
+      ...deferred,
+      action: sent,
+    });
+    // It was settled, here or elsewhere: the words of the refusal come back, and nothing else.
+    expect(await commandOf(entry({ variant, deferred }), action)?.()).toMatchObject({
+      key: 'host.deferred_not_found',
+    });
+  });
+
+  it('leaves out what it cannot run: an id that is missing', () => {
     const bare: InboxEntry = entry({ variant: 'run-failed' });
     expect(commandOf(bare, 'retry')).toBeUndefined();
+    // A settled call has no ids, and a device that may not approve gets none.
     for (const action of ['apply', 'discard', 'run-now'] as const) {
       expect(commandOf(entry(ids), action)).toBeUndefined();
       expect(routeOf(entry(ids), action)).toBeUndefined();

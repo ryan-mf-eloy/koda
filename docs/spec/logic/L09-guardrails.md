@@ -1540,7 +1540,8 @@ credential on the same proxy and only the hosts in its consented configuration
   an address of this host's own interfaces, and an IPv6 answer (compressed or expanded) that carries such an IPv4 address
   (mapped, compatible, NAT64; 6to4 and Teredo always) are refused as by L03's SSRF guard
   (adv-m3 guardrails #11). Destination names are checked against the DNS grammar before the
-  policy sees them, and plain-HTTP forwarding sends the allowed authority as `Host`, never the
+  policy sees them, a name that ends in a number is read as an address, as a browser reads it
+  (`127.1`; R4854), and plain-HTTP forwarding sends the allowed authority as `Host`, never the
   client's (#20). Entries and `host` rules match like every host matcher (`*.example.com`; #21). The token is
   visible in the command line of the confined process to other processes of the same OS user
   (residual: those can reach the network without the sandbox anyway).
@@ -1645,10 +1646,10 @@ run's root run, including workers, sub-agents, compaction and tool-model calls (
 them through `root_run_id`).
 
 **Host runs (remote-Core mode, L24b §5.17; edge3#8).** At dispatch L09 computes the bundle's
-`{ runCapMicroUsd, basis, periodCapMicroUsd }`: `runCapMicroUsd` = what remains of the run budget in
-its basis (null when no run budget is on, R4900); `periodCapMicroUsd` = the smallest remaining amount among the agent-day and
+`{ runCapMicroUsd, runCapTokens, basis, periodCapMicroUsd }`: `runCapMicroUsd` = what remains of the run budget in
+its basis (null when no run budget is on, R4900); `runCapTokens` = what remains of its `limit_tokens` for unpriced calls; `periodCapMicroUsd` = the smallest remaining amount among the agent-day and
 workspace-month budgets that apply (null when none does). The host enforces both: crossing the run
-cap raises a `budget` approval (`extend` as for local runs); crossing the period cap holds the host
+cap raises a `budget` approval (`extend` adds the caps of the bundle once more, on both sides, R4951); crossing the period cap holds the host
 run `budget`, which no card lifts — only a new period cap the desktop sends after its own budget
 changes (raised, disabled or rolled over, R35). While a host run is non-terminal, each desktop
 budget it counts against adds **committed spend** = the cap sent for that budget − the run's
@@ -2057,9 +2058,11 @@ guardrail policy they implement.
 - **Approval copies** (edge3#5). The desktop accepts a copy only for a run of that host's mirrors,
   with an `apr_` id unused locally or already that host's, and recomputes `answerable_by` from the
   kind (§5.8.1), never taking it from the host. A copy appears in decision blocks, the inbox and on
-  paired devices under §5.8.3; an answer is applied locally and forwarded.
+  paired devices under §5.8.3; an answer is applied locally and forwarded. Its `ApprovalView`
+  carries `hostId`, which a local approval never has.
 - **"Always allow" on a host approval applies to that run only** (R50 f): the host run gets an allow
-  for the rest of that run; no rule is created or widened on the desktop or in a later bundle.
+  for the rest of that run and its sub-agents, not for a worker of another agent in the same tree
+  (R5102); no rule is created or widened on the desktop or in a later bundle.
 - **Budgets:** §5.13 "Host runs". **Kill switch:** sent at once while linked, owed and sent first on
   reconnect otherwise; the UI says it has not reached a disconnected host yet.
 - **Sandbox:** §5.10 rows "SSH host, agentless" (R70 3) and "SSH host, remote Core".

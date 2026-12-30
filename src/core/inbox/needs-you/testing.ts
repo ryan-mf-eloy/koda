@@ -1,6 +1,12 @@
 import { waitsForApproval } from './reason';
 import type { Db } from '../../db';
-import type { ApprovalSnapshot, HeldPush, InboxSources, RunSnapshot } from '../producers/ports';
+import type {
+  ApprovalSnapshot,
+  DeferredWrite,
+  HeldPush,
+  InboxSources,
+  RunSnapshot,
+} from '../producers/ports';
 
 /**
  * Test-only fake of the stores the needs-you consumers read (S's `runs`, A's `approvals`, L's
@@ -17,6 +23,8 @@ export interface FakeSources extends InboxSources {
   /** Pending rules, and the agent of each. */
   rules: Map<string, string | null>;
   pushes: Map<string, HeldPush>;
+  /** Calls of hosts that wait, oldest first. */
+  deferred: DeferredWrite[];
 }
 
 export function fakeSources(): FakeSources {
@@ -24,12 +32,18 @@ export function fakeSources(): FakeSources {
   const approvals = new Map<string, ApprovalSnapshot>();
   const rules = new Map<string, string | null>();
   const pushes = new Map<string, HeldPush>();
+  const deferred: DeferredWrite[] = [];
   const pending = (a: ApprovalSnapshot) => a.state === 'pending';
   return {
     runs,
     approvals,
     rules,
     pushes,
+    deferred,
+    deferredWrites: {
+      list: () => deferred,
+      forCall: (callId) => deferred.find((call) => call.callId === callId),
+    },
     heldPushes: { list: () => [...pushes.values()], forTask: (id) => pushes.get(id) },
     task: () => ({ key: 'KODA-7', source: 'Linear' }),
     taskSourceScope: () => 'Mobile',
@@ -43,6 +57,7 @@ export function fakeSources(): FakeSources {
     model: () => undefined,
     skillName: () => 'release-notes',
     lastWords: () => 'Done.',
+    usedModel: () => 'Model A',
     host: () => ({ name: 'mac-mini', archived: false, cleanupPending: false }),
     run: (id) => runs.get(id),
     approval: (id) => approvals.get(id),

@@ -10,17 +10,18 @@ interface LoginRowProps {
   entry: Installation;
   login: RuntimeLogin;
   local: boolean;
+  away: boolean;
   onTerminal?: (id: string) => void;
   onChanged: () => void;
 }
-export function LoginRow({ entry, login, local, onTerminal, onChanged }: LoginRowProps) {
+export function LoginRow({ entry, login, local, away, onTerminal, onChanged }: LoginRowProps) {
   const { t } = useTranslation('providers');
   const [remove, setRemove] = useState(false);
   const [pins, setPins] = useState<string>();
   const { pending, failure, run } = useRuntimeAction();
   const credential = { credentialId: login.id };
   const probe = useLoginProbe(login, onChanged);
-  const disabled = !usable(entry) || pending;
+  const disabled = !usable(entry) || pending || away;
 
   const removeLogin = (force = false) =>
     run(

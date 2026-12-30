@@ -3,6 +3,7 @@ import { render } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 import { toast } from '@/design-system/primitives';
 import { hostsFeature } from '@/features/hosts';
+import { providersFeature } from '@/features/providers';
 import { remoteFeature } from '@/features/remote';
 import { DataLayerProvider } from '@/services';
 import { setDataLayerForTests } from '@/services/data/runtime';
@@ -26,7 +27,12 @@ export async function setupSection(options: HarnessOptions = {}, locale: 'en' | 
   const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>('node:crypto');
   vi.stubGlobal('crypto', webcrypto);
   initI18n(
-    { settings: { en, 'pt-BR': pt }, hosts: hostsFeature.locales, remote: remoteFeature.locales },
+    {
+      settings: { en, 'pt-BR': pt },
+      hosts: hostsFeature.locales,
+      providers: providersFeature.locales,
+      remote: remoteFeature.locales,
+    },
     locale,
   );
   const h = createHarness({ target: 'web', params: 'live=off', ...options });

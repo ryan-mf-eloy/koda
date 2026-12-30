@@ -5,6 +5,7 @@ import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
 import type { RunCommands, Committed } from '../runs/commands';
 import type { EngineCtx } from '../runs/context';
+import { mirrorOfRun } from '../mirror/rows';
 import type { RunTransitions } from '../runs/ports';
 import { readRun, requireRun } from '../runs/rows';
 import type { WorkRuns } from '../queue/ports';
@@ -53,8 +54,9 @@ export function createControls(d: ControlDeps) {
     return ctx.db.write((tx) => {
       const worker = requireWorker(tx, workerId);
       if (isFinal(worker) || worker.state === 'stopped') throw new KodaError('worker.not_active');
-      if (worker.origin === 'mention') {
-        // It holds the queue of the whole channel, so it ends instead of waiting to go on.
+      if (worker.origin === 'mention' || mirrorOfRun(tx, worker.run_id)) {
+        // It holds the queue of the whole channel, so it ends instead of waiting to go on. A host
+        // ends a run that it is told to stop (L24b §5.24).
         cancelTree(tx, worker, principal);
         return ok();
       }
@@ -213,7 +215,11 @@ export function createControls(d: ControlDeps) {
               and state not in ${FINAL_SQL}`,
         )
         .all(runId) as WorkerRow[];
-      for (const child of children) if (readRun(tx, child.run_id)) cancelTree(tx, child, 'system');
+      // One on a host may have gone on without its worker. The owner of the hosts ends it (R4982).
+      const stopped = readRun(tx, runId)?.status === 'cancelled';
+      for (const child of children)
+        if (readRun(tx, child.run_id) && (stopped || !d.deps.askedByHost?.(child.run_id)))
+          cancelTree(tx, child, 'system');
     },
     /** The agent left the conversation (§5.5). */
     cancelWork(tx: WriteTx, conversationId: string, agentId: string): void {

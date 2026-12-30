@@ -45,7 +45,7 @@ export interface DecisionInput {
    */
   facts?: DecisionFacts;
   /** How the run was when it made a call that is only decided now (L24b §5.19). The stricter wins. */
-  recorded?: { mode: EffectiveMode; unattended: boolean; external: boolean };
+  recorded?: { mode: EffectiveMode; unattended: boolean; external: boolean; tainted?: boolean };
 }
 
 /**
@@ -192,6 +192,8 @@ export interface RunPolicyFacts {
   worktreeId?: string;
   repoRoot: string | null;
   tempDir: string | null;
+  /** Whatever its session says: it asks from a computer that this one does not trust (§5.20). */
+  tainted?: boolean;
   /** The automation this run belongs to, with the URLs a person wrote in its instruction. */
   automation?: { id: string; urls: readonly string[] };
 }

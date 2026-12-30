@@ -5,9 +5,10 @@ import { createEventStore, createSettingsRepository } from '../../db';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { realClock } from '../../kernel';
 import { createProcesses } from '../../processes';
-import { createRedactor, isListedEnvName, isNeverPassed } from '../../secrets';
+import { createRedactor } from '../../secrets';
 import { createToolsModule, type AnyToolSpec, type ToolCtx } from '../../tools';
 import { createLocalWorkspace, isWithin, rootsGuard } from '../../workspace';
+import { childEnvironment } from './processes';
 import { streamingSpawnerOf } from './streaming-spawner';
 
 /**
@@ -37,7 +38,7 @@ beforeAll(() => {
     ids: t.ids,
     logger: t.logger,
     bootId: 'boot-p2',
-    envPolicy: { isAllowedName: (name) => isListedEnvName(name) && !isNeverPassed(name) },
+    envPolicy: childEnvironment,
   });
   const tools = createToolsModule({
     db: t.db,
@@ -100,6 +101,17 @@ beforeAll(() => {
 
 afterAll(() => {
   if (posix) t.close();
+});
+
+describe.skipIf(!posix)('variables of a command (L08 §5.10)', () => {
+  it('R4971: what the call sets reaches the command, and no name that changes the program does', async () => {
+    const command = 'printf "%s %s %s" "$STAGE" "$PATH" "${GIT_EXEC_PATH:-none}"';
+    const env = { STAGE: 'test', PATH: '/elsewhere', GIT_EXEC_PATH: '/elsewhere' };
+    const signal = new AbortController().signal;
+    const { output } = await spec.execute(spec.input.parse({ command, env }), ctxOf(signal));
+    const path = process.env['PATH'] ?? '/usr/bin:/bin';
+    expect(output).toMatchObject({ output: `test ${path} none`, exit_code: 0 });
+  });
 });
 
 /** Runs `command` as the pipeline would and fires its timeout after `timeoutMs`. */

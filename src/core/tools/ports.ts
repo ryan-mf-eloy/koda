@@ -63,6 +63,8 @@ export interface DynamicToolDefinition {
   defaults: readonly ToolClass[];
   timeoutMs: number;
   tokenEstimate: number;
+  /** On a host: the desktop makes the call, so an end without an answer is unknown (L08 §5.10). */
+  homeCall?: true;
   integration?: ToolFacts['integration'];
 }
 

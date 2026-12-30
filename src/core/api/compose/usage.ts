@@ -8,6 +8,7 @@ import {
   type UsageLedger,
 } from '../../usage';
 import type { Late } from './late';
+import { mirrorSources } from './m10-ledger';
 import type { Kernel } from './types';
 
 /**
@@ -60,6 +61,9 @@ export function buildUsage(
     domainBus: k.domainBus,
     priceRules: priceRulesOf(deps.catalogue, deps.providers),
     localModels: localModelsOf(deps.providers),
+    ...(k.config.hostNamespace === undefined
+      ? { mirrored: mirrorSources(k, deps.providers), publisher: k }
+      : {}),
     ...(deps.estimator ? { estimator: deps.estimator } : {}),
     timezone: () => {
       const value = k.settings.get('timezone');

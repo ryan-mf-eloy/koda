@@ -35,6 +35,22 @@ export {
 } from './drivers';
 export { browseHost } from './browse';
 export { createHostForwards, type HostForwardService } from './forwards';
+export {
+  askedByHost,
+  createDelegations,
+  createHomeCalls,
+  createHostHome,
+  createMcpCalls,
+  pruneHostRuns,
+  type Delegations,
+  type HomeCallRow,
+  type HomeCalls,
+  type HomeOwners,
+  type HomeReply,
+  type HomeRun,
+  type McpCall,
+  type McpOwner,
+} from './home';
 export { createHostMetrics, type HostMetricsSampler } from './metrics';
 export { doorVariables } from './agentless/launch';
 export { openPosixDriver, type PosixDriverDeps } from './posix/driver';
@@ -61,6 +77,7 @@ export {
   type SyncRows,
   openLocalWay,
 } from './link';
+export { createCommittedSpend } from './ledger';
 export {
   createAutonomy,
   plainInstalls,
@@ -77,13 +94,12 @@ export {
   type CutReason,
   type HostRunsDeps,
   type HostRunsModule,
-  type ItemReader,
   type KeepBlob,
   type LocalModels,
   type LinkCredential,
+  type LinkCredentials,
   type RunBundles,
   type RunToBuild,
-  type WatchItem,
 } from './runs';
 export { createCoreUpdates, type CoreUpdates } from './update';
 export { createHostRuntimes, type HostRuntimes } from './runtimes';

@@ -5,6 +5,7 @@ import {
   type UsageAlerts,
   type UsageLifecycle,
 } from '../../usage';
+import { settingOf } from './setting-of';
 import type { buildSettings } from './settings';
 import type { Kernel } from './types';
 
@@ -31,7 +32,7 @@ export function buildUsageUpkeep(
       const value = k.settings.get('timezone');
       return typeof value === 'string' ? value : 'auto';
     },
-    retentionDays: () => Number(k.settings.get('usage.retentionDays')),
+    retentionDays: () => settingOf(k, 'usage.retentionDays'),
   });
   const alerts = createUsageAlerts({
     db: k.db,

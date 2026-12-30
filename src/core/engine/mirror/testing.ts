@@ -101,6 +101,10 @@ export function fakeHostRuns() {
       for (const row of rows) if (row.input.messageId === messageId) row.state = 'shown';
     },
     moved: (_tx, runId, to) => void calls.push(['moved', runId, to]),
+    fell(_tx, runId, change) {
+      calls.push(['fell', runId, change]);
+      return true;
+    },
   };
   return { port, rows, calls, state };
 }

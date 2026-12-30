@@ -5,6 +5,7 @@ import type { MockContext } from '../handlers/types';
 import { fixtureId } from '../kernel';
 import type { TaskRow } from '../work/rows';
 import { computerRows } from './computer-rows';
+import { deferredRows } from './deferred';
 import { agentName } from './names';
 import { heldPushes, heldSince } from './pushes';
 
@@ -188,6 +189,7 @@ export function inboxRows(ctx: MockContext): InboxRow[] {
     ...pushRows(ctx),
     ...failedRows(ctx),
     ...computerRows(ctx),
+    ...deferredRows(ctx),
     ...inbox.items.map((item) => ({ item })),
   ];
   return rows.map((row) => {

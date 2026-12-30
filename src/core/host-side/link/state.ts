@@ -6,6 +6,11 @@ import type { Db } from '../../db';
  * key. A value that cannot be read counts as never written.
  */
 const Ms = z.coerce.number().int().min(0);
+const Ids = z
+  .string()
+  .transform((text): unknown => JSON.parse(text))
+  .pipe(z.array(z.string()))
+  .catch([]);
 const AUTONOMY = ['lastDesktopAt'] as const;
 type Key =
   | 'lastLinkedAt'
@@ -23,6 +28,9 @@ export interface LinkState {
     idleExitMs: number;
     closedSessionRetentionMs: number;
   }): void;
+  /** The runs that the offline limit paused last (§5.26). */
+  pausedOffline(runIds: readonly string[]): void;
+  offlinePaused(): string[];
   /** Installed automations fire nothing until both sides match (L24b §5.22). */
   quiesced(): boolean;
   quiesce(on: boolean): void;
@@ -57,6 +65,9 @@ export function createLinkState(db: Db): LinkState {
         for (const [key, value] of Object.entries(values)) write('link_state', key, String(value));
       });
     },
+    pausedOffline: (runIds) =>
+      db.write(() => write('link_state', 'offlinePausedRunIds', JSON.stringify(runIds))),
+    offlinePaused: () => Ids.parse(read('link_state', 'offlinePausedRunIds')),
     quiesced: () => read('autonomy_state', 'quiesced') === '1',
     quiesce(on) {
       if ((read('autonomy_state', 'quiesced') === '1') === on) return;

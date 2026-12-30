@@ -35,7 +35,10 @@ function limits(ctx: Context, request: Request) {
 }
 
 export function receipt(ctx: Context, request: Request) {
-  const digest = hash(JSON.stringify(request));
+  // A run on a host asks again after a cut, and by then more may be known about it (L24b §5.19).
+  const { op, input } = request;
+  const ofHost = request.sources?.some((source) => source.startsWith('host:'));
+  const digest = hash(JSON.stringify(ofHost ? { op, input } : request));
   const { agentId, runId, callId } = request;
   return {
     beforeWrite() {

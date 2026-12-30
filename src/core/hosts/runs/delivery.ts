@@ -1,5 +1,6 @@
 import { asKodaError } from '../../kernel';
 import { createKeyedMutex } from '../../storage';
+import type { HostApprovals } from '../approvals';
 import type { CoreSession } from '../link/ports';
 import type { Bundles } from './bundles';
 import { isTransport } from './link';
@@ -19,10 +20,16 @@ export const stopId = (runId: string) => `stop-${runId}`;
 
 export function createDelivery(
   deps: Pick<HostRunsDeps, 'db' | 'clock' | 'logger' | 'mirrors' | 'bundles'>,
-  parts: { owed: Owed; outbox: Outbox; bundles: Bundles; pull: Pull },
+  parts: {
+    owed: Owed;
+    outbox: Outbox;
+    bundles: Bundles;
+    pull: Pull;
+    approvals: HostApprovals;
+  },
 ) {
   const { db, logger } = deps;
-  const { owed, outbox, bundles, pull } = parts;
+  const { owed, outbox, bundles, pull, approvals } = parts;
   const turns = createKeyedMutex();
 
   /** One item that the host refuses stays owed. The others go on. */
@@ -97,6 +104,11 @@ export function createDelivery(
       db.write((tx) => owed.closed(tx, session.hostId, item));
     });
 
+  const answers = (session: CoreSession) =>
+    each(session.hostId, approvals.owed(session.hostId), (row) => approvals.send(session, row));
+
+  /** The runs whose keys went over a link. The next one says all of them again (R4990). */
+  const told = new WeakMap<CoreSession, Set<string>>();
   /** Only for a run that the host has accepted and that nobody stopped (L24b §4.6 rule 3). */
   async function credentials(session: CoreSession, runId: string): Promise<void> {
     const wants = () => {
@@ -105,10 +117,13 @@ export function createDelivery(
     };
     const row = wants();
     if (!row?.bundle_sha256) return;
-    const values = await deps.bundles.credentials(await bundles.of(row));
+    const { values, missing } = await deps.bundles.credentials(await bundles.of(row));
     if (!wants()) return;
     if (values.length) await session.call.hostlink.runs.credentials({ runId, credentials: values });
     const ends = values.flatMap(({ expiresAt }) => (expiresAt === undefined ? [] : [expiresAt]));
+    // The refresh sees it as over, and comes again in a minute (R4964).
+    if (missing) ends.push(deps.clock.now());
+    else told.set(session, (told.get(session) ?? new Set()).add(runId));
     db.write((tx) =>
       patchHostRun(tx, runId, {
         ...{ credentials_sent: 1, credentials_expire_at: ends.length ? Math.min(...ends) : null },
@@ -136,14 +151,15 @@ export function createDelivery(
           logger.warn('no keys for a run on a host', { runId, error });
         }
       }),
-    /** Reconnect step 8, and after the vault was opened: every run that waits for its keys. */
+    /** Reconnect step 8, and after the vault was opened: every run without its keys. */
     async allCredentials(session: CoreSession): Promise<void> {
-      for (const row of runsOfHost(db, session.hostId, ['accepted']))
-        if (!row.credentials_sent || row.hold_reason === 'credentials')
-          await this.credentials(session, row.run_id);
+      // The Core of the host may be another one than before, and those values are nowhere now.
+      for (const { run_id } of runsOfHost(db, session.hostId, ['accepted']))
+        if (!told.get(session)?.has(run_id)) await this.credentials(session, run_id);
     },
     stops: (session: CoreSession) => turns.run(session.hostId, () => stops(session)),
     deletions: (session: CoreSession) => turns.run(session.hostId, () => deletions(session)),
+    answers: (session: CoreSession) => turns.run(session.hostId, () => answers(session)),
     closes: (session: CoreSession) => turns.run(session.hostId, () => closes(session)),
     /** A stop goes before everything else. */
     async all(session: CoreSession): Promise<void> {

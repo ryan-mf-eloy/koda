@@ -4,8 +4,8 @@ import { localWork } from './m8-work';
 import { LEGS, type ContractBackend } from './transport';
 
 /**
- * Automations on a host (L18 §3.2, §5.13.1) as this build has them: no computer can take one until
- * M10 brings remote hosts. Both commands exist and say so, and the automation stays where it was.
+ * Automations on a host (L18 §3.2, §5.13.1): only a host with "Run on its own" takes one. On any
+ * other computer both commands say what is missing, and the automation stays where it was.
  */
 for (const leg of LEGS) {
   describe.skipIf(!leg.enabled)(`hosts on the ${leg.name} Core`, () => {
@@ -42,10 +42,13 @@ for (const leg of LEGS) {
       });
       const { id } = value;
       const before = await automations.get({ id });
-      const refused = { code: 'automation.host_not_autonomous' };
       const hostId = 'hst_01KDVDNA0047C4FEZDQK8YZGKW';
-      await expect(automations.installOnHost({ id, hostId })).rejects.toMatchObject(refused);
-      await expect(automations.uninstallFromHost({ id })).rejects.toMatchObject(refused);
+      await expect(automations.installOnHost({ id, hostId })).rejects.toMatchObject({
+        code: 'automation.host_not_autonomous',
+      });
+      await expect(automations.uninstallFromHost({ id })).rejects.toMatchObject({
+        code: 'automation.not_installed',
+      });
       expect(await automations.get({ id })).toEqual(before);
     });
   });

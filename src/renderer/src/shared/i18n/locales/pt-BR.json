@@ -418,6 +418,8 @@
       "budget": "{{agent}} está em espera: um orçamento foi atingido",
       "usage-limit": "{{agent}} está em espera: o limite de uso do provedor foi atingido"
     },
+    "deferred_needs_user": "Uma alteração de {{host}} espera por você",
+    "deferred_worker": "{{host}} pediu um worker enquanto estava sem conexão. Executar agora?",
     "task_push_pending": "Alterações em {{key}} esperam por você antes de o Koda enviá-las para {{source}}",
     "task_push_dropped": "O Koda descartou alterações em {{key}} que esperaram 30 dias por {{source}}",
     "task_sync_conflict": "{{key}} mudou no Koda e em {{source}}",
@@ -441,6 +443,10 @@
       "run": "Uma execução de {{agent}} está perto do orçamento",
       "agent-day": "{{agent}} está perto do orçamento de hoje",
       "workspace-month": "O Koda está perto do orçamento deste mês"
+    },
+    "usage_mirror_flagged": {
+      "model_not_in_bundle": "{{host}} usou {{model}}, que não fazia parte desta execução",
+      "cost_mismatch": "{{host}} informou um custo para {{model}} que não bate com o preço"
     },
     "usage_alert": "Você usou {{percent}}% de um limite de uso de {{provider}}",
     "defaults_changed": {

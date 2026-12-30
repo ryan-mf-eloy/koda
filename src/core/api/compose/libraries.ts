@@ -13,6 +13,7 @@ import {
   createMemory,
   type MemoryDeps,
 } from '../../memory';
+import type { WriteTx } from '../../db';
 import type { ModelPolicy } from '../../model-policy';
 import { modelDownloader, type GuardedFetch, type ProviderNet } from '../../provider-net';
 import type { Storage } from '../../storage';
@@ -38,8 +39,18 @@ interface Deps extends RuntimeFilesDeps {
   required?: SkillsDeps['required'];
 }
 
+const ofMirror = (tx: WriteTx, messageId: string): boolean =>
+  tx.conn
+    .prepare(
+      `select 1 from messages m join sessions s on s.id = m.session_id
+        where m.id = ? and s.sync_state is not null`,
+    )
+    .get(messageId) !== undefined;
+
 function memoryWriter(runs: Late<EngineRuns>): MemoryDeps['appendBlock'] {
   return (tx, { messageId, replacesApprovalId, ...entry }) => {
+    // A message of a host changes only with the log of that host (L24b §5.16).
+    if (ofMirror(tx, messageId)) return;
     const block = { type: 'memory' as const, ...entry };
     const writer = runs.get().writer;
     const prior = replacesApprovalId ?? (entry.status === 'pending' ? undefined : entry.approvalId);

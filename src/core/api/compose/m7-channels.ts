@@ -1,6 +1,7 @@
 import type { TeamServices } from '@koda/contracts/rpc/connection-service';
 import { createEventCursors, createWorkEvents } from '../../db';
 import type { ChannelsDeps, EngineRuns } from '../../engine';
+import { askedByHost } from '../../hosts';
 import type { ModelPolicy } from '../../model-policy';
 import type { Secrets } from '../../secrets';
 import { envelopeId, wrapUntrusted, type ToolsModule } from '../../tools';
@@ -38,6 +39,7 @@ export function channelDeps(
       wrapUntrusted(text, { id: envelopeId(cryptoRandom), source, origin: null }),
     isReachable: (from, to, agentId) => deps.policy.isReachable(from, to, agentId),
     automationPrompt: (runId) => (prompt.get(runId) as string | undefined) ?? null,
+    askedByHost: askedByHost(k.db),
     redact: (text) => deps.redactor.redact(text).text,
   };
 }

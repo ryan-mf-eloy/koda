@@ -427,6 +427,10 @@
     },
     "sharedPort": "This host does not forward sockets. While an agent works there with a model that runs on this computer, other users of the host can reach that model server."
   },
+  "clis": {
+    "title": "Agent CLIs",
+    "hint": "Each one uses the login of this host. Koda never copies a login between computers."
+  },
   "runtimes": {
     "title": "Programs for MCP servers",
     "node": "Node",

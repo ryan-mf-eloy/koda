@@ -18,6 +18,7 @@ import type { MirrorPage, MirrorResult } from './ports';
 import { Refused } from './refused';
 import { readMirror } from './rows';
 import { moveMirrored } from './state';
+import { ownWorkers } from './workers';
 
 /**
  * Writes one page of the log of a host into its mirror (L24b §5.16, §5.27): the numbers follow the
@@ -44,6 +45,13 @@ const MoveSchema = z.object({
   holdUntil: z.iso.datetime().optional(),
   errorCode: z.string().max(128).optional(),
   errorParams: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
+});
+
+const ChangeSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  reason: z.string(),
+  resetsAt: z.iso.datetime().optional(),
 });
 
 /** These name sessions of the host, which nobody here can open. */
@@ -78,12 +86,13 @@ export function createMirrorPages(ctx: EngineCtx) {
   /** The names that this desktop gives, in place of the ones the host wrote. */
   function named(
     tx: WriteTx,
+    page: MirrorPage,
     conversationId: string,
     event: MirroredEvent,
     payload: Record<string, unknown>,
     inConversation: (id: string) => boolean,
   ) {
-    const out = { ...payload };
+    const out = ownWorkers(tx, page, payload);
     if (event.type === 'session.opened') for (const field of THERE) delete out[field];
     if (event.type !== 'message.created') return out;
     if (out['copiedFromId'] || out['imported']) throw new Refused('invalid_page', 'copied message');
@@ -132,6 +141,15 @@ export function createMirrorPages(ctx: EngineCtx) {
     });
   }
 
+  /** The run works with another model of its bundle, as it does here after a fallback. */
+  function fell(tx: WriteTx, runId: string | null, payload: Record<string, unknown>) {
+    const change = ChangeSchema.parse(payload);
+    if (runId === null || !ctx.hosts?.fell(tx, runId, change)) return;
+    tx.conn
+      .prepare('update runs set model_id = ?, provider_connection_id = ? where id = ?')
+      .run(change.to, change.to.slice(0, change.to.indexOf(':')), runId);
+  }
+
   function deleted(tx: WriteTx, page: MirrorPage, conversationId: string, event: MirroredEvent) {
     const messageId = String(event.payload['messageId']);
     ctx.log.scrubMessage(tx, messageId);
@@ -176,6 +194,8 @@ export function createMirrorPages(ctx: EngineCtx) {
         return;
       case 'run.state_changed':
         return moved(tx, page, event, payload);
+      case 'model.fallback':
+        return fell(tx, event.runId, payload);
       case 'step.started':
       case 'tool.requested':
         tx.conn
@@ -197,7 +217,7 @@ export function createMirrorPages(ctx: EngineCtx) {
     for (const event of page.events) {
       const payload = payloadOf(event);
       ids.check(event, payload);
-      const own = named(tx, mirror.conversation_id, event, payload, ids.inConversation);
+      const own = named(tx, page, mirror.conversation_id, event, payload, ids.inConversation);
       const messageId = own['messageId'];
       const stepId = own['stepId'];
       ctx.log.copy(tx, page.sessionId, {

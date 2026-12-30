@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { ApprovalSnapshot } from './ports';
 
 /** An approval that blocks no run has its own `apr:` row; a blocking one shares its run's row. */
@@ -19,6 +20,19 @@ export function chatHref(conversationId: string | null, messageId?: string | nul
 /** The `needs_you.key` of a task's held pushes (L25 §5.13). */
 export const pushKey = (taskId: string): string => `push:${taskId}`;
 
+/**
+ * The `needs_you.key` of a call of a host that waits for a decision (L25 §5.13). The host chose its
+ * name, and a key takes fewer characters than a name may have.
+ */
+export const homeKey = (callId: string): string =>
+  `home:${/^\w+$/.test(callId) ? callId : createHash('sha256').update(callId).digest('hex')}`;
+
+const DEFERRED = 'deferred:';
+/** The `coalesce_key` of the item of that call. */
+export const deferredKey = (callId: string): string => DEFERRED + callId;
+export const callOfKey = (key: string): string | undefined =>
+  key.startsWith(DEFERRED) ? key.slice(DEFERRED.length) : undefined;
+
 export const taskHref = (taskId: string): string => `/tasks/${taskId}`;
 
 /**
@@ -26,4 +40,4 @@ export const taskHref = (taskId: string): string => `/tasks/${taskId}`;
  * its owner only: `mcp-review:` (R4741).
  */
 export const hasRow = (column: string): string =>
-  `(${column} glob 'run:*' or ${column} glob 'apr:*' or ${column} glob 'push:*')`;
+  `(${column} glob 'run:*' or ${column} glob 'apr:*' or ${column} glob 'push:*' or ${column} glob 'home:*')`;

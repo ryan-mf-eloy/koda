@@ -22,6 +22,7 @@ import type {
 import type { Registry } from '../registry/registry';
 import type { ResultStore } from '../result-store/result-store';
 import { operationDeliveries, bindOperation } from './operations';
+import { createHeldCalls, type HeldCalls } from './held';
 import { event, readCall, setStatus, type CallRow } from './calls';
 import { conclude, markUnknown, type ConcludeDeps } from './conclude';
 import { createInFlight, executeCall, touchKeys } from './execute';
@@ -65,6 +66,8 @@ export interface PipelineDeps {
   redactor: SecretRedactor;
   /** Seals the exact args of a replayable call (L08 §5.6 "Replay"); none: kept in memory. */
   sealer?: ToolArgsSealer | undefined;
+  /** The arguments of a call that waits for the desktop of this host. */
+  heldArgs?: ((stepId: string) => unknown) | undefined;
   /**
    * A's identical-call rule (L09 §5.12, AC 29): `repeated_call` returns `guardrail.repeated_call`
    * unexecuted; `loop_detected` returns `limit.reached` unexecuted and the driver fails the run.
@@ -87,6 +90,9 @@ export interface RunGate {
   untilRunning(runId: string, signal: AbortSignal): Promise<'running' | 'ended' | 'aborted'>;
 }
 
+/** The call waits for its answer, and so does its run. */
+const HELD: ToolCallOutcome = { status: 'running', modelResult: '', errorCode: null };
+
 type RuntimeCalls = ReturnType<typeof runtimeCalls>;
 export interface Pipeline extends ToolPipeline {
   runRuntime: RuntimeCalls['runRuntime'];
@@ -99,6 +105,11 @@ export interface Pipeline extends ToolPipeline {
   resolveUnknown(stepId: string, answer: Resolution): ToolCallOutcome;
   /** `run_again`: the same step id and idempotency key, only while the run is non-terminal. */
   runAgain(call: ToolCallRequest, signal: AbortSignal): Promise<ToolCallOutcome>;
+  /**
+   * Finishes the calls that the run was held for (L06 row 31b). The same call goes on with its name,
+   * so its owner returns the answer that came. False while one still has none.
+   */
+  continueHeld: HeldCalls;
   /** Boot (V): open calls found `running` become `unknown` (any set) or `failed`. */
   recoverInterrupted(): { stepId: string; status: 'unknown' | 'failed' }[];
   /**
@@ -193,6 +204,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     );
     const outcome = await executeCall({ ...deps, inFlight }, call, dispatch, scope, signal);
     deps.faults.hit('tool.beforeFinished');
+    if (outcome.kind === 'result' && outcome.result.held) return HELD;
     return conclude(cd, call, prepared, scope, outcome);
   }
 
@@ -492,6 +504,14 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
         return markUnknown(cd, call, 'koda', asKodaError(error).code);
       }
     },
+    continueHeld: createHeldCalls({
+      ...deps,
+      replay,
+      ctxFor,
+      execute: (call, prepared, scope, signal) =>
+        executeCall({ ...deps, inFlight }, call, prepared, scope, signal),
+      conclude: (call, prepared, scope, outcome) => conclude(cd, call, prepared, scope, outcome),
+    }),
     replayArgs: (stepId) => replay.read(stepId),
     recoverInterrupted: () => {
       deps.db.write((tx) => replay.sweep(tx));

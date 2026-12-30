@@ -3,7 +3,7 @@ import type { WriteTx } from '../../db';
 import { publishEvent } from '../../db';
 import { asKodaError, isKodaError, KodaError, toIso } from '../../kernel';
 import type { HomeCaller, HomeRequest, HowItRuns } from './home-tools';
-import type { HomeAnswer, HomeCall, HomeOutcome, HostWorkDeps } from './ports';
+import type { HomeAnswer, HomeCall, HomeOutcome, HomeTool, HostWorkDeps } from './ports';
 import { HomeCallSchema } from './schemas';
 
 /**
@@ -16,21 +16,36 @@ import { HomeCallSchema } from './schemas';
 const DAY = 24 * 3_600_000;
 
 type Done = { outcome: HomeOutcome; answer: HomeAnswer; payload?: true };
-const NEEDS_USER: Done = { outcome: 'needs_user', answer: { status: 'needs_user' }, payload: true };
+/** `code`: it failed, and why. Without one it only needs a yes. */
+const needsUser = (code?: string): Done => ({
+  outcome: 'needs_user',
+  answer: { status: 'needs_user', ...(code === undefined ? {} : { code }) },
+  payload: true,
+});
+/** What cannot join a transaction, because it reads or writes files before. */
+const ALONE: ReadonlySet<HomeTool> = new Set([
+  'remember',
+  'forget_memory',
+  'create_skill',
+  'revise_skill',
+]);
 
 export function createHome(deps: HostWorkDeps) {
   const { db, clock, home, seam } = deps;
   const { calls } = seam;
 
-  function callerOf(call: HomeCall): HomeCaller {
+  /** `decided`: a person answers for it now, which is often when the run is over. */
+  function callerOf(call: HomeCall, decided = false): HomeCaller {
     const caller = home.caller(call.runId);
-    // Only what a run kept outlives the run.
-    if (!caller || caller.rootRunId !== call.rootRunId || (caller.ended && !call.replay))
+    // Else only what a run kept outlives the run.
+    const outlives = decided || call.replay !== undefined;
+    if (!caller || caller.rootRunId !== call.rootRunId || (caller.ended && !outlives))
       throw new KodaError('rpc.forbidden');
     return caller;
   }
 
   const requestOf = (call: HomeCall): HomeRequest => ({
+    hostId: call.hostId,
     runId: call.runId,
     callId: call.callId,
     tool: call.tool,
@@ -39,12 +54,10 @@ export function createHome(deps: HostWorkDeps) {
   });
 
   const store = (tx: WriteTx, call: HomeCall, { outcome, answer, payload }: Done): HomeAnswer => {
-    const { hostId, callId, runId, tool } = call;
+    const { hostId, callId, rootRunId, runId, tool } = call;
     calls.save(tx, {
-      hostId,
-      callId,
-      runId,
-      tool,
+      ...{ hostId, callId, rootRunId, runId, tool },
+      seq: call.replay?.seq ?? null,
       outcome,
       answer,
       payload: payload ? call : null,
@@ -78,7 +91,7 @@ export function createHome(deps: HostWorkDeps) {
         ...(input.agent_id === undefined ? {} : { agentId: input.agent_id as `agt_${string}` }),
         recordedAt: toIso(call.replay?.recordedAt ?? clock.now()),
       });
-      return NEEDS_USER;
+      return needsUser();
     }
     const worker = home.delegate(tx, request, how);
     const where = place(tx, call, worker.workerRunId, input.on ?? 'host', how !== 'waits');
@@ -102,39 +115,40 @@ export function createHome(deps: HostWorkDeps) {
       detached,
     });
 
-  /** Everything but memory, which cannot join a transaction. `by`: the person who decides it now. */
+  /** Everything but `ALONE`. `by`: the person who decides it now. */
   function apply(tx: WriteTx, call: HomeCall, by?: Principal): Done {
-    const caller = callerOf(call);
+    const caller = callerOf(call, by !== undefined);
     const request = requestOf(call);
     if (call.replay) home.raise(tx, caller.sessionId, call.replay);
     const { decision } = home.decide(tx, request);
     if (decision === 'deny') throw new KodaError('guardrail.denied');
-    if (decision === 'ask' && !by) return NEEDS_USER;
+    if (decision === 'ask' && !by) return needsUser();
     if (call.tool === 'delegate') return delegate(tx, call, request, caller, by);
     if (call.tool.startsWith('channel_')) {
       const { output, worker } = home.channel(tx, request);
-      if (worker) place(tx, call, worker.workerRunId, 'host', false);
+      // An assignment goes on when the run of the lead ends (L19 §5.2).
+      if (worker) place(tx, call, worker.workerRunId, 'host', true);
       return { outcome: 'applied', answer: { status: 'done', output, untrusted: false } };
     }
+    if (call.tool.startsWith('routine_'))
+      return { outcome: 'applied', answer: { status: 'done', ...home.routines(tx, request) } };
     const result = home.tasks(tx, request, calls.applied(call.runId, 'task_create'));
     return { outcome: 'applied', answer: { status: 'done', ...result } };
   }
 
-  async function memory(call: HomeCall): Promise<Done> {
-    const caller = callerOf(call);
+  async function alone(call: HomeCall, decided = false): Promise<Done> {
+    const caller = callerOf(call, decided);
     const request = requestOf(call);
     const { decision, reasons } = db.write((tx) => {
       if (call.replay) home.raise(tx, caller.sessionId, call.replay);
       return home.decide(tx, request);
     });
     if (decision === 'deny') throw new KodaError('guardrail.denied');
-    const { output, pending } = await home.memory(request, decision === 'ask' ? reasons : []);
+    const { output, pending } = await home.alone(request, decision === 'ask' ? reasons : []);
     return pending
       ? { outcome: 'pending_approval', answer: { status: 'pending_approval', output } }
       : { outcome: 'applied', answer: { status: 'done', output, untrusted: false } };
   }
-
-  const isMemory = ({ tool }: HomeCall) => tool === 'remember' || tool === 'forget_memory';
 
   /** A refusal is an answer. A fault is not: nothing is kept, and the host sends it again. */
   function refusal(call: HomeCall, error: unknown): Done {
@@ -142,7 +156,7 @@ export function createHome(deps: HostWorkDeps) {
     const { code, messageRef, retryable } = asKodaError(error);
     if (code === 'core.internal' || code === 'rpc.forbidden' || retryable) throw error;
     // Nobody reads the answer of a call that was kept, so a person gets to see it.
-    if (call.replay) return NEEDS_USER;
+    if (call.replay) return needsUser(code);
     const outcome = code === 'guardrail.denied' ? 'denied' : 'failed';
     const { params } = messageRef;
     return { outcome, answer: { status: 'refused', code, ...(params ? { params } : {}) } };
@@ -163,13 +177,23 @@ export function createHome(deps: HostWorkDeps) {
         },
       };
       const before = calls.find(call.hostId, call.callId);
-      if (before) return before.answer;
+      if (before) {
+        // The answer was lost with the link, and its caller went on without the worker (L19 §5.4).
+        const { answer } = before;
+        if (
+          answer.status === 'worker' &&
+          call.replay &&
+          howItRuns(call, callerOf(call)) !== 'waits'
+        )
+          db.write((tx) => seam.detach(tx, call.hostId, call.callId));
+        return before.answer;
+      }
       // Between the parts of an effect that is not one transaction, the same call may have ended.
       const once = (tx: WriteTx, work: () => Done) =>
         calls.find(call.hostId, call.callId)?.answer ?? store(tx, call, work());
       try {
-        if (!isMemory(call)) return db.write((tx) => once(tx, () => apply(tx, call)));
-        const done = await memory(call);
+        if (!ALONE.has(call.tool)) return db.write((tx) => once(tx, () => apply(tx, call)));
+        const done = await alone(call);
         return db.write((tx) => once(tx, () => done));
       } catch (error) {
         const done = refusal(call, error);
@@ -187,7 +211,7 @@ export function createHome(deps: HostWorkDeps) {
       const waiting = () => {
         const stored = calls.find(hostId, callId);
         if (stored?.outcome !== 'needs_user' || !stored.payload)
-          throw new KodaError('rpc.not_found');
+          throw new KodaError('host.deferred_not_found');
         return stored.payload;
       };
       const call = waiting();
@@ -196,8 +220,8 @@ export function createHome(deps: HostWorkDeps) {
           store(tx, waiting(), { outcome: 'discarded', answer: { status: 'discarded' } }),
         );
       // A refusal goes to the person, and the call keeps waiting.
-      if (!isMemory(call)) return db.write((tx) => store(tx, call, apply(tx, waiting(), by)));
-      const done = await memory(call);
+      if (!ALONE.has(call.tool)) return db.write((tx) => store(tx, call, apply(tx, waiting(), by)));
+      const done = await alone(call, true);
       return db.write((tx) => store(tx, waiting(), done));
     },
 

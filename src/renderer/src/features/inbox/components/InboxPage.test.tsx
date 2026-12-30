@@ -78,6 +78,26 @@ describe('InboxPage on the Core (L25 §9)', () => {
     expect((await harness.client.needsYou.count({})).count).toBe(before.count - 1);
   });
 
+  it('L25 AC 34: discarding what a host kept settles its item', async () => {
+    const harness = open();
+    await pick(/A change from koda-cloud-1 waits for you/);
+    const before = await harness.client.needsYou.count({});
+    expect(preview().getByRole('button', { name: 'Apply now' })).toBeEnabled();
+    fireEvent.click(preview().getByRole('button', { name: 'Discard' }));
+    expect(await preview().findByText('Done: Discard')).toBeVisible();
+    expect((await harness.client.needsYou.count({})).count).toBe(before.count - 1);
+  });
+
+  it('L25 AC 34: a worker that could not be started stays, and says why', async () => {
+    const harness = open('fail=hosts.resolveDeferred');
+    await pick(/koda-cloud-1 asked for a worker/);
+    const before = await harness.client.needsYou.count({});
+    fireEvent.click(preview().getByRole('button', { name: 'Run it now' }));
+    expect(await preview().findByRole('alert')).not.toBeEmptyDOMElement();
+    expect(preview().getByRole('button', { name: 'Run it now' })).toBeEnabled();
+    expect(await harness.client.needsYou.count({})).toEqual(before);
+  });
+
   it('L25 §4.1: marks all as read only while something else than a pending decision is unread', async () => {
     open();
     const button = await screen.findByRole('button', { name: 'Mark all as read' });

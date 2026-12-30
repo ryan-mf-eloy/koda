@@ -7,7 +7,7 @@ type HostEvent = Extract<ConsumedEvent, { name: (typeof HOST_EVENTS)[number] }>;
 const owedKey = (hostId: string) => `host-owed:${hostId}`;
 const stateKey = (hostId: string) => `host:${hostId}`;
 
-/** What a host asks of the user: its connection, its key and what Koda left there (L25 §5.2). */
+/** What a host asks of the user: its connection, its key, its bill and what Koda left there (L25 §5.2). */
 export function hostItem(
   { sources, inbox }: Pick<InboxConsumerDeps, 'sources' | 'inbox'>,
   event: HostEvent,
@@ -46,6 +46,22 @@ export function hostItem(
         },
         tx,
       );
+    case 'usage.mirror_flagged': {
+      const { reason, usageEventId } = event.payload;
+      const model = sources.usedModel(usageEventId);
+      if (model === undefined) return;
+      return void inbox.add(
+        {
+          ...common,
+          titleParams: { host: host.name, model },
+          kind: 'failed',
+          titleKey: `inbox.usage_mirror_flagged.${reason}`,
+          coalesceKey: `usage-flag:${hostId}`,
+          href: '/reports',
+        },
+        tx,
+      );
+    }
     case 'host.archived':
       inbox.resolve({ coalesceKey: stateKey(hostId) }, 'closed', tx);
       if (event.payload.cleanup !== 'pending' || !host.cleanupPending) return;

@@ -1,6 +1,13 @@
 import { useTranslation } from 'react-i18next';
 import { Switch } from '@/design-system/primitives';
-import { active, detected, family, needsReview, type Installation } from './installations';
+import {
+  active,
+  detected,
+  family,
+  localTarget,
+  needsReview,
+  type Installation,
+} from './installations';
 
 interface RuntimeStatusProps {
   entry: Installation;
@@ -23,11 +30,13 @@ export function RuntimeStatus({
   const enabled = active(entry);
   const custom = family(entry.kind) === 'acp';
   const needsTrust = needsReview(entry);
+  // The list of a host stands under a heading of its own.
+  const Name = entry.hostId === localTarget ? 'h4' : 'h5';
   return (
     <>
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 flex-col">
-          <h4 className="truncate font-medium">{name}</h4>
+          <Name className="truncate font-medium">{name}</Name>
           <p className="text-xs text-fg-muted">
             {needsTrust
               ? t('runtime.untrusted')

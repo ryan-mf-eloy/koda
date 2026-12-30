@@ -7,7 +7,10 @@ import type {
 import type { ProviderBrand } from '@koda/contracts/entities/provider';
 import type { MockProviders } from '../providers-state';
 import type { MockContext } from '../handlers/types';
-import { fail } from '../kernel';
+import { fail, fixtureId } from '../kernel';
+import { statusOf } from '../hosts/state';
+
+export const HERE = 'hst_local';
 
 const defaults = { disclosureVersion: 1, oneShot: false } as const;
 export const registry = {
@@ -72,17 +75,29 @@ export function runtime(kind: InstallKind) {
 export function forBrand(brand: ProviderBrand) {
   return builtins.find((k) => registry[k].brand === brand);
 }
-export function local(hostId?: string) {
-  if (hostId && hostId !== 'hst_local') fail('host.offline');
-  return 'hst_local' as const;
+/** The computer that a command is about. One that is away answers nothing. */
+export function reached({ state }: Pick<MockContext, 'state'>, hostId: string = HERE) {
+  if (hostId === HERE) return HERE;
+  const host = state.hosts.findTarget(hostId);
+  if (!host || statusOf(host) !== 'online') return fail('host.offline');
+  return host.id;
+}
+
+interface Found {
+  supported: boolean;
+  version: string | null;
 }
 
 export class MockRuntimes {
   readonly agents = new Map<string, AcpAgent>();
   readonly accepted = new Set<string>();
   readonly coverage = new Map<string, FullAccessRow[]>();
-  readonly detected = new Map<InstallKind, { supported: boolean; version: string | null }>();
+  private readonly computers = new Map<string, Map<InstallKind, Found>>();
+  /** What was found on this computer. */
+  readonly detected = this.on(HERE);
   constructor(providers: MockProviders, settings: Map<string, unknown>) {
+    const { version } = registry['claude-cli'];
+    this.on(fixtureId('hst', 'mac-mini')).set('claude-cli', { version, supported: true });
     for (const c of providers.credentials) {
       if (c.kind !== 'cli') continue;
       const kind = forBrand(providers.connection(c.connectionId).brand);
@@ -93,6 +108,11 @@ export class MockRuntimes {
       this.detected.set(kind, { version, supported: true });
       settings.set(flag, true);
     }
+  }
+  on(hostId: string): Map<InstallKind, Found> {
+    const known = this.computers.get(hostId) ?? new Map<InstallKind, Found>();
+    this.computers.set(hostId, known);
+    return known;
   }
   kinds(): InstallKind[] {
     return [...builtins, ...Array.from(this.agents.values(), (a) => `acp:${a.id}` as const)];
@@ -118,14 +138,14 @@ export function supportsCompact(runtime?: string) {
 export function entry(
   ctx: MockContext,
   kind: InstallKind,
-  hostId: RuntimeEntry['hostId'] = 'hst_local',
+  hostId: RuntimeEntry['hostId'] = HERE,
 ): RuntimeEntry {
   const { runtimes, providers } = ctx.state;
-  const detected = hostId === 'hst_local' ? runtimes.detected.get(kind) : undefined;
+  const detected = runtimes.on(hostId).get(kind);
   const { flag } = registry[family(kind)];
   const disclosureAccepted = runtimes.accepted.has(flag);
   const credentials = providers.credentials
-    .filter((c) => hostId === 'hst_local' && c.login?.kind === kind)
+    .filter(({ login }) => login?.kind === kind && (login.hostId ?? HERE) === hostId)
     .map(({ id, label, status }) => ({ id, label, status, hostId }));
   return {
     kind,
@@ -155,11 +175,11 @@ export function withRuntimeDetails(
   row: RuntimeEntry,
 ): RuntimeObservation {
   const { disclosureVersion, installer, binary, oneShot } = registry[family(row.kind)];
-  const here = row.hostId === 'hst_local';
+  const here = row.hostId === HERE;
   const acpAgent = here ? state.runtimes.custom(row.kind) : undefined;
   const logins = new Map(
     state.providers.credentials
-      .filter((c) => here && c.login?.kind === row.kind)
+      .filter(({ id }) => row.credentials.some((own) => own.id === id))
       .map((c) => [c.id, c.login]),
   );
   const system = row.credentials.find(
@@ -171,8 +191,8 @@ export function withRuntimeDetails(
     disclosureVersion,
     oneShot,
     ...(acpAgent && { acpAgent: structuredClone(acpAgent) }),
-    installable: here && !!installer,
-    loginAvailable: here && !!binary,
+    installable: !!installer,
+    loginAvailable: !!binary,
     credentials: row.credentials.map((c) => {
       const login = logins.get(c.id);
       if (!login) return c;
@@ -182,8 +202,8 @@ export function withRuntimeDetails(
     }),
   };
 }
-export function ensure(ctx: MockContext, kind: InstallKind) {
-  const view = entry(ctx, kind);
+export function ensure(ctx: MockContext, kind: InstallKind, hostId?: string) {
+  const view = entry(ctx, kind, reached(ctx, hostId));
   if (!view.flagEnabled) fail('runtime.disclosure_required');
   if (!view.installed) fail('runtime.not_executable');
   if (!view.supported) fail('runtime.version_unsupported');

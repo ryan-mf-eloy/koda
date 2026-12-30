@@ -7,7 +7,7 @@ import type { InboxNotices, InboxService } from './ports';
 import { countItems, latestItems, listItems } from './queries';
 import { resolveItems } from './resolve';
 import { pruneInbox } from './retention';
-import type { ApprovalLookup } from './rows';
+import type { Lookups } from './rows';
 
 /**
  * The inbox shell (L25 M1). Snoozed items wake by time alone; so that clients refetch, a timer at
@@ -19,7 +19,7 @@ export function createInbox(deps: InboxDeps): InboxService {
   let cancel: CancelTimer | undefined;
   let started = false;
   let projection = false;
-  let approvals: ApprovalLookup = () => undefined;
+  let lookups: Lookups = { approval: () => undefined, deferred: () => undefined };
   let notices: InboxNotices | undefined;
   const reader = createNoticeReader(deps.db, () => deps.clock.now());
 
@@ -50,9 +50,9 @@ export function createInbox(deps: InboxDeps): InboxService {
 
   return {
     list: (input, viewer) =>
-      listItems(deps.db, deps.clock.now(), input, approvals, projection, viewer),
+      listItems(deps.db, deps.clock.now(), input, lookups, projection, viewer),
     counts: () => countItems(deps.db, deps.clock.now(), projection),
-    latest: (count, viewer) => latestItems(deps.db, deps.clock.now(), approvals, count, viewer),
+    latest: (count, viewer) => latestItems(deps.db, deps.clock.now(), lookups, count, viewer),
     markRead: (ids, read) => markRead(ctx, ids, read),
     markAllRead: (filter) => markAllRead(ctx, filter),
     snooze: (id, until) => snooze(ctx, id, until),
@@ -67,9 +67,12 @@ export function createInbox(deps: InboxDeps): InboxService {
     attachNotices(next) {
       notices = next;
     },
-    attachNeedsYou(lookup) {
+    attachNeedsYou(approval, deferred) {
       projection = true;
-      if (lookup) approvals = lookup;
+      lookups = {
+        approval: approval ?? lookups.approval,
+        deferred: deferred ?? lookups.deferred,
+      };
     },
     prune: () =>
       deps.db.write((tx) => {

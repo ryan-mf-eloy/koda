@@ -1,8 +1,11 @@
-import { runCommand, type CoreInboxItem } from '@/services';
+import { errorMessage, runCommand, type CoreInboxItem } from '@/services';
 import { approvalFacts } from '@/shared/lib/approval-facts';
 import { answerEntry, holdAnswer, isUnloading } from '@/shared/lib/deferred-answers';
 import { useInboxStore } from '../store';
 import type { DecisionOption, InboxAction, InboxEntry } from './inbox-view';
+
+/** What the Core said when it refused, for the place that shows it. */
+export type Refusal = NonNullable<ReturnType<typeof errorMessage>>;
 
 /** The data layer tells the person why a command failed, so a caller only needs to know that. */
 const settle = (sent: Promise<unknown>): Promise<boolean> =>
@@ -63,13 +66,20 @@ export function answer(item: InboxEntry, optionId: DecisionOption, clickAt?: num
 }
 
 /**
- * The command of an action (L25 §5.2.1), or undefined for one that only opens a screen and for one
- * this version cannot run: `apply`, `discard` and `run-now` need the hosts of M10.
+ * As `settle`, with the words of a refusal: the item stays, and says why (L25 §5.2.1). Nothing is said
+ * about an error that is not of Koda.
  */
+const attempt = (sent: Promise<unknown>): Promise<boolean | Refusal> =>
+  sent.then(
+    () => true,
+    (error: unknown) => errorMessage(error) ?? false,
+  );
+
+/** The command of an action (L25 §5.2.1), or undefined for one that only opens a screen. */
 export function commandOf(
-  { variant, approvalId, runId, taskId }: InboxEntry,
+  { variant, approvalId, runId, taskId, deferred }: InboxEntry,
   action: InboxAction['id'],
-): (() => Promise<boolean>) | undefined {
+): (() => Promise<boolean | Refusal>) | undefined {
   switch (action) {
     case 'retry':
       if (variant === 'approval-expired')
@@ -93,6 +103,19 @@ export function commandOf(
             runCommand('tasks.resolvePush', {
               id: taskId,
               action: action === 'send-all' ? 'push' : 'discard',
+            }),
+          ))
+      );
+    case 'apply':
+    case 'run-now':
+    case 'discard':
+      return (
+        deferred &&
+        (() =>
+          attempt(
+            runCommand('hosts.resolveDeferred', {
+              ...deferred,
+              action: action === 'discard' ? 'discard' : 'apply',
             }),
           ))
       );

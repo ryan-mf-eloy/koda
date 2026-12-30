@@ -8,7 +8,16 @@ import { isTransport } from './link';
 import type { LocalModelWays } from './local-models';
 import type { Outbox } from './outbox';
 import type { HostRunsDeps } from './ports';
-import { AT_WORK, hostRun, mirrorOfSession, mirrorRow, patchHostRun, runsOfHost } from './rows';
+import {
+  AT_WORK,
+  hostRun,
+  mirrorOfSession,
+  mirrorRow,
+  patchHostRun,
+  runsOfHost,
+  type HostRunRow,
+} from './rows';
+import { createPlaces } from './places';
 import type { Settling } from './settle';
 
 /**
@@ -36,6 +45,7 @@ export function createDispatch(
   { bundles, bytes, outbox, settling, local, credentials }: DispatchParts,
 ) {
   const { db, clock, mirrors } = deps;
+  const places = createPlaces(db);
 
   function fail(tx: WriteTx, runId: string, code: string): void {
     mirrors.move(tx, runId, {
@@ -148,16 +158,17 @@ export function createDispatch(
   /** The runs that wait say why: for the host, or for a place on it (L24b §5.11). */
   function waits(hostId: string): void {
     const up = deps.cores.current(hostId) !== undefined;
-    const full = runsOfHost(db, hostId, AT_WORK).length >= deps.concurrency(hostId);
+    const fits = places(hostId, deps.concurrency(hostId));
+    const full = (row: HostRunRow) => row.state === 'outbox' && !fits(row.run_id);
     const waiting = runsOfHost(db, hostId, ['outbox', 'dispatching']).filter((row) => {
-      const reason = !up ? 'offline' : full && row.state === 'outbox' ? 'task-limit' : null;
+      const reason = !up ? 'offline' : full(row) ? 'task-limit' : null;
       return reason === null ? row.status === 'held' : row.hold_reason !== reason;
     });
     if (!waiting.length) return;
     db.write((tx) => {
       for (const row of waiting)
         mirrors.move(tx, row.run_id, {
-          ...(up && !(full && row.state === 'outbox')
+          ...(up && !full(row)
             ? { to: 'queued' as const }
             : {
                 to: 'held' as const,
@@ -173,13 +184,14 @@ export function createDispatch(
     // An engaged kill switch leaves them where they are (L24b §5.25).
     if (deps.killEngaged()) return undefined;
     const busy = runsOfHost(db, hostId, AT_WORK);
-    if (busy.length >= deps.concurrency(hostId)) return undefined;
+    const fits = places(hostId, deps.concurrency(hostId));
     // A session waits while the host has not answered for the run before.
     const open = new Set(
       busy.filter(({ state }) => state === 'dispatching').map(({ session_id }) => session_id),
     );
-    return runsOfHost(db, hostId, ['outbox']).find(({ session_id }) => !open.has(session_id))
-      ?.run_id;
+    return runsOfHost(db, hostId, ['outbox']).find(
+      ({ run_id, session_id }) => !open.has(session_id) && fits(run_id),
+    )?.run_id;
   }
 
   const turns = new Map<string, { again: boolean }>();

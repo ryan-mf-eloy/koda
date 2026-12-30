@@ -9,6 +9,7 @@ export { createGuardrailsPolicy, type GuardrailsPolicy, type GuardrailsPolicyDep
 export type { GuardrailsService } from './service/guardrails';
 export { scopeOf, type MachineFacts } from './service/policy-context';
 export { hostMachine, type HostGround } from './service/host-machine';
+export { createRunRules } from './rules/of-run';
 export { sweepAutomationRules } from './rules/automation-scope';
 export type { RuleStore } from './rules/store';
 export type { RuleSource } from './rules/view';

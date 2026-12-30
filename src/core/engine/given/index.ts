@@ -3,6 +3,7 @@ import type { PermissionMode } from '@koda/contracts/entities/common';
 import type { Principal } from '@koda/contracts/principal';
 import type { WriteTx } from '../../db';
 import { isKodaError } from '../../kernel';
+import { finalMessage } from '../channels/worker-rows';
 import { gitStore } from '../checkpoints/git-store';
 import { capForPrincipal } from '../queue/check-run';
 import type { RunCommands } from '../runs/commands';
@@ -75,6 +76,21 @@ export function createGivenRuns(
       for (const runId of live) commands.stop({ runId }, principal, tx);
       closeSession(ctx, tx, sessionId, principal);
     },
+
+    /** What the desktop answered to a write that waited (L24b §5.19). It is this host's to write. */
+    deferredResult(
+      tx: WriteTx,
+      { runId, ...answer }: { runId: string; callId: string; service: string; result: unknown },
+    ): void {
+      const run = requireRun(tx, runId);
+      ctx.log.append(tx, run.session_id, {
+        type: 'home.deferred_result',
+        ...{ principal: 'system', runId, stepId: answer.callId },
+        payload: { ...answer, runId },
+      });
+    },
+    /** What a run said in the end. */
+    lastWords: (runId: string): string | undefined => finalMessage(ctx.db, runId)?.text,
 
     page: (sessionId: string, range: { after: number; limit: number }) =>
       pageOfLog(ctx.log, sessionId, range, beside),

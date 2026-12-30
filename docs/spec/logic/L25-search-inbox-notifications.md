@@ -275,7 +275,7 @@ The needs-you consumer marks the item of a removed row read in the transaction t
 #16). A run can go from one block to the next at once: the unread `failed` items of its key that say
 something else than its present state are marked read as well (R4717). `needs-you.rebuild` ends with
 the unread items whose row is gone, because a restore and an import end work without an event (R4718).
-Only keys of the families that have rows count (`run:`, `apr:`, `push:`): the review of changed MCP
+Only keys of the families that have rows count (`run:`, `apr:`, `push:`, `home:`): the review of changed MCP
 tools carries a key without a row, and only its owner settles it (R4741).
 `run.held` and `run.interrupted` create an item only while the run is still in that state when the
 event is read.
@@ -437,7 +437,7 @@ including when the consumer catches up after that decision is answered. See ADR 
 | `host.archived` with `cleanup = 'pending'` (L24b §5.23)                                                                                                                                                | `notice`                       | `inbox.host_cleanup_owed` `{ host }` (opens the host's `HostOwedView`, `hosts.owed`)                                          | `host-owed:<hst>`                                               | `/settings/hosts`                                       |
 | `integration.host_grant_changed` with `status = needs_reauthorize` (L16 §5.11)                                                                                                                         | `failed`                       | `inbox.host_grant_reauthorize` `{ host }`                                                                                     | `host-grant:<grant>`                                            | `/settings/hosts`                                       |
 | `automation.host_runs_synced` with `oldCount > 0`                                                                                                                                                      | `notice`                       | `inbox.host_runs_synced` `{ host, count }`                                                                                    | `host-runs:<hst>`                                               | `/automations`                                          |
-| `usage.mirror_flagged` (L21 §5.12), reason `model_not_in_bundle` or `cost_mismatch`                                                                                                                    | `failed`                       | `inbox.usage_mirror_flagged` `{ host, model, reason }`                                                                        | `usage-flag:<hst>`                                              | `/reports`                                              |
+| `usage.mirror_flagged` (L21 §5.12), reason `model_not_in_bundle` or `cost_mismatch`                                                                                                                    | `failed`                       | `inbox.usage_mirror_flagged.<reason>` `{ host, model }`                                                                       | `usage-flag:<hst>`                                              | `/reports`                                              |
 | `host.status_changed` to `online` for an autonomous host that was past its `leaseEndsAt` (L22 §5.8)                                                                                                    | `notice`                       | `inbox.host_autonomy_resumed` `{ host }`                                                                                      | `host-autonomy:<hst>`                                           | `/settings/hosts`                                       |
 | `host.vault_orphan_deleted` (L24b §5.33.8: the host deleted its stored credentials after the orphan time)                                                                                              | `notice`                       | `inbox.host_vault_orphan_deleted` `{ host }`                                                                                  | `host-vault:<hst>`                                              | `/settings/hosts`                                       |
 | `computer.permission_missing`                                                                                                                                                                          | `failed`                       | `inbox.computer_permission` `{ permission, state }`                                                                           | `computer:permission`                                           | `/settings/general`                                     |
@@ -485,7 +485,7 @@ Details of what Koda keeps in order (R4721–R4724):
   a merged pull request of an agent then has its `finished` item. On its own pull request the account
   can only comment, and a comment leaves the item (R4748).
 - The items of hosts (`host.*`, `worker.deferred_waiting`, `automation.host_runs_synced`,
-  `integration.host_grant_changed`, `usage.mirror_flagged`) come with L24b at M10, and
+  `integration.host_grant_changed`) come with L24b at M10, and
   `computer.permission_missing` came with L23 at M9. No event says that a permission was granted: the
   item ends when a check of the permissions reads it `granted`. A `stale` one ends only when a self-test
   passed, because the flag of a stale permission reads granted all the time (R4829).
@@ -701,7 +701,11 @@ A fourth family is keyed `home:<call_id>` (reason `deferred`, R77): a deferred h
 host that failed or was refused on replay (`host.deferred_needs_user`, L18 §5.13.5), and a
 deferred `delegate` older than 24 h (`worker.deferred_waiting`, L19 §5.4); it holds the payload in
 its inbox item's `detail` and stays until `host.deferred_resolved` (applied or discarded).
-Such a write is never dropped.
+Such a write is never dropped. The host chose the name of the call: one with characters that a key does
+not take is keyed by its SHA-256, and when two hosts use one name the older call has the row until it
+is settled, and then the other one (R4994). The item carries `deferred { hostId, callId }` for
+`hosts.resolveDeferred` while the call waits. A device without the `approve` scope gets neither that
+nor the two actions.
 
 A run row is removed when the run reaches a state outside this table or ends; an `apr:` row only
 when its approval resolves or expires; a `push:` row only when its task has no held push left; a
@@ -771,7 +775,7 @@ search results. An indexed query failure offers Retry while local commands remai
 Domain changes: `InboxItem.title` and `body` become `Text` (`{ key, params } | { raw }`);
 `InboxItem.kind` adds `'notice'`; `InboxItem` gains `count`, `snoozedUntil?`,
 `decision?: { approvalId, options, resolvedOptionId? }`, `actions?: { id, labelKey }[]`, `runId?`,
-`messageId?`, `approvalId?`, `taskId?`; new `NeedsYouItem`.
+`messageId?`, `approvalId?`, `taskId?`, `deferred? { hostId, callId }` (R4993); new `NeedsYouItem`.
 
 ## 10. Acceptance criteria
 
@@ -905,5 +909,5 @@ AC 37–38.
 - Message keys of the §5.2 rows added in Round 5 (R69, R62), in both languages:
   `inbox.events_failing`, `inbox.subscription_failing`, `inbox.task_sync_conflict`,
   `inbox.task_push_dropped`, `inbox.task_source_stopped`, `inbox.host_install_waiting`,
-  `inbox.host_runs_synced`, `inbox.usage_mirror_flagged`, `inbox.host_autonomy_resumed`,
+  `inbox.host_runs_synced`, `inbox.usage_mirror_flagged.<reason>`, `inbox.host_autonomy_resumed`,
   `inbox.mcp_runtime_failed`.

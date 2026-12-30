@@ -119,12 +119,19 @@ export function approvalRunsOf(k: Pick<Kernel, 'db'>, runs: Late<EngineRuns>): A
 }
 
 /** S's session log lines of an approval (L06 §3.4). */
+const isMirror = (tx: WriteTx, sessionId: string): boolean =>
+  tx.conn
+    .prepare('select 1 from sessions where id = ? and sync_state is not null')
+    .get(sessionId) !== undefined;
+
 export function approvalLogOf(
   runs: Late<EngineRuns>,
   blocks?: Pick<ApprovalBlocks, 'onLine'>,
 ): ApprovalLog {
   return {
     append(sessionId, event, tx) {
+      // The log of a mirror is its host's. The approval itself shows what waits (L24b §5.19).
+      if (isMirror(tx, sessionId)) return;
       // L09 §5.8.2 step 2: the decision block on the agent message follows the line.
       blocks?.onLine(event, tx);
       const runId = event.type === 'approval.requested' ? event.runId : undefined;

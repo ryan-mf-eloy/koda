@@ -328,6 +328,7 @@ export const MOCK_IMPLEMENTED = {
   'hosts.autonomyStatus': '0.11',
   'hosts.owed': '0.11',
   'hosts.abandon': '0.11',
+  'hosts.resolveDeferred': '0.11',
   'hosts.browse': '0.11',
   'hosts.reattachMirror': '0.11',
   'hosts.installCore': '0.11',

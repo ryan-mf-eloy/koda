@@ -40,6 +40,8 @@ export interface StartJob {
   command: string;
   cwd: string;
   env: Readonly<Record<string, string>>;
+  /** Names in `env` that a person or the call declared. */
+  envKeys?: readonly string[];
   sandboxed: boolean;
   pty: boolean;
   untrusted: boolean;
@@ -216,6 +218,7 @@ export function createJobManager(deps: JobDeps): JobManager {
         const proc = await s.workspace.spawn(s.argv, {
           cwd: s.cwd,
           env: s.env,
+          ...(s.envKeys ? { shellEnvKeys: s.envKeys } : {}),
           timeoutMs: 0,
           signal: job.controller.signal,
           sandboxed: s.sandboxed,

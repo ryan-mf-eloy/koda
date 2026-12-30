@@ -19,6 +19,9 @@ import { linkRun, openForDesktop, tombstoned } from './rows';
 const WORK: ReadonlySet<string> = new Set(['automation', 'routine']);
 const CHAIN: ReadonlySet<BundleModel['role']> = new Set(['primary', 'fallback']);
 
+const purposeOf = ({ worker, trigger }: RunBundleV1['run']) =>
+  worker ? 'sub-agent' : WORK.has(trigger) ? 'automation' : 'chat';
+
 export function createStart(deps: HostRunsDeps) {
   const { db, blobs, engine, snapshot } = deps;
   const turns = createKeyedMutex();
@@ -34,13 +37,16 @@ export function createStart(deps: HostRunsDeps) {
   }
 
   /** The models that this host can use, in the order of the desktop. */
-  async function chainOf({ models }: RunBundleV1) {
+  async function chainOf({ models, blockedModels = [] }: RunBundleV1) {
     const asked = models.filter(({ role }) => CHAIN.has(role));
     const reached = await snapshot.reach(asked);
     const chain = asked.filter(({ modelId }) => reached.has(modelId));
     if (!chain.length) throw new KodaError('host.provider_unreachable');
     const lost = asked.filter(({ modelId }) => !reached.has(modelId));
-    return { chain, unreachable: [...new Set(lost.map(({ modelId }) => modelId))] };
+    return {
+      chain,
+      unreachable: [...new Set([...blockedModels, ...lost.map(({ modelId }) => modelId)])],
+    };
   }
 
   function refuse(bundle: RunBundleV1, bytes: number): void {
@@ -72,9 +78,10 @@ export function createStart(deps: HostRunsDeps) {
           : undefined;
       const { sessionId } = engine.given.start(tx, {
         ...{ runId: run.id, trigger: run.trigger, principal, unattended: run.unattended },
-        ...{ purpose: WORK.has(run.trigger) ? 'automation' : 'chat', modeCap: null },
+        ...{ purpose: purposeOf(run), modeCap: null },
         instructionSource: run.instructionSource,
         ...{ chainDepth: 0, depth: 0, parentRunId: null, rootRunId: null, retryOfRunId: null },
+        ...(run.worker && { ...run.worker, worker: run.worker }),
         ...{ taskId: null, automationRunId: null, lenderRunId: null },
         ...{ conversationId, agentId: agent.id, sessionId: hostSessionId, input: run.input },
         ...(continues ? { continues } : {}),

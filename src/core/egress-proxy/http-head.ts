@@ -18,6 +18,7 @@ const HOP_HEADERS = new Set([
 ]);
 
 const LABEL = /^[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?$/;
+const NUMBER = /^(?:\d+|0x[0-9a-f]*)$/;
 
 /**
  * A destination the policy may compare: an IP literal, or a DNS name of letters, digits, `-` and
@@ -28,7 +29,11 @@ export function normaliseHost(raw: string): string | null {
   const host = raw.toLowerCase().replace(/\.$/, '');
   if (isIP(host) !== 0) return host;
   if (host.length === 0 || host.length > 253) return null;
-  return host.split('.').every((label) => LABEL.test(label)) ? host : null;
+  const labels = host.split('.');
+  if (!labels.every((label) => LABEL.test(label))) return null;
+  // `127.1` and `0x7f.1` are addresses. Whether a resolver knows them depends on the system, so
+  // they are read here as a browser reads them, and what is no address is no name either (R4854).
+  return NUMBER.test(labels.at(-1) ?? '') ? (URL.parse(`http://${host}`)?.hostname ?? null) : host;
 }
 
 /** The headers to pass on, as they were written. Also drops what `Connection` names. */

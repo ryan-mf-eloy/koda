@@ -207,6 +207,8 @@ export const SESSION_EVENT_PAYLOADS = {
     from: z.string().max(256),
     to: z.string().max(256),
     reason: z.string().max(64),
+    /** Until when the model that was left has nothing to give, when the provider said it. */
+    resetsAt: IsoTime.optional(),
   }),
   'model.effort_adjusted': z.object({
     from: z.string().max(16),

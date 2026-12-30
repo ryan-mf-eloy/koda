@@ -136,6 +136,8 @@ export function buildConnections(
   });
   const hosts = createIntegrationHosts({
     ...{ ...k, catalogue, view, secrets, random: randomBytes },
+    headers: auth.headers,
+    context: (id, signal) => accounts.get().nativeContext(id, signal),
     ...(hostLink ? { link: hostLink } : {}),
     // No vendor has a reviewed way to end one grant yet, so only a test brings one (R1030).
     ...(k.overrides.connections?.hostAuthorization
@@ -221,12 +223,17 @@ export function buildConnections(
   });
   accounts.set(manager);
   const knowledge = { accounts: manager, native, policy, catalogue, mcp: client, transport };
+  const ofHost = k.db.conn
+    .prepare('select 1 from sessions where id = ? and mirror_of is not null')
+    .pluck();
   const definitions = {
     native: inventory,
     policy,
     approved: client.approved,
     scope: toolScope(k.db, m3.guardrails.runs),
-    tainted: (sessionId: string) => m3.guardrails.policy.taint.state(sessionId) === 'tainted',
+    // What a host asks for counts as tainted, whatever the host says it has read (L24b §5.19).
+    tainted: (sessionId: string) =>
+      m3.guardrails.policy.taint.state(sessionId) === 'tainted' || ofHost.get(sessionId) === 1,
     untrusted: content.untrusted,
     borrowed: borrowedGrant(k.db, policy),
     reply: replyFacts.bind(null, k),
@@ -242,7 +249,7 @@ export function buildConnections(
     frames: frames.get,
     definitions,
     vendorCalls: vendorCalls({ ...events, catalogue }),
-    wait: wait.get,
+    ...(secrets.held ? {} : { wait: wait.get }),
     challenged,
   });
   const connectedSearch = searchPeers(m3, definitions, dispatch);
@@ -310,6 +317,8 @@ export function buildConnections(
     nativeDeps,
     dynamic,
     connectedSearch,
+    /** What a run takes to a host, and what a host makes of it (L24b §5.20). */
+    carried: { definitions, catalogue, inventory, lending: hosts.lending, launcher: servers },
     removeAgentServers: servers.removeAgentServers,
     frames,
     storage: {
@@ -320,7 +329,8 @@ export function buildConnections(
     cancelClient,
     start() {
       sign.get().recover();
-      manager.startHealth({ safeMode: k.config.safeMode, vault: secrets.vault });
+      // A host has no account of its own. Its desktop looks after the ones that it was lent.
+      if (!secrets.held) manager.startHealth({ safeMode: k.config.safeMode, vault: secrets.vault });
     },
     close: () =>
       (stopping ??= shutdown().catch(() => k.logger.warn('MCP transport shutdown failed', {}))),

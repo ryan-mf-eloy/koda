@@ -39,6 +39,8 @@ export interface RuntimeTurn {
   attribution: NonNullable<UsageEventInput['attribution']>;
   /** L21 §5.2 key of the call (`<run>:<step>:<attempt>:<slug>:0`). */
   idempotencyKey: string;
+  /** Which model of the chain of the run this is (L21 §2.1). */
+  fallbackHop?: number;
   purpose: UsagePurpose;
 }
 

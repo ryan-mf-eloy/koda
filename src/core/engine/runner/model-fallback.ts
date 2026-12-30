@@ -1,6 +1,6 @@
 import type { WriteTx } from '../../db';
 import { requireRun } from '../runs/rows';
-import { KodaError } from '../../kernel';
+import { KodaError, toIso } from '../../kernel';
 import type { RunTransitions } from '../runs/ports';
 import { countSlots, limitFull } from '../scheduler/slots';
 import type { RunFacts, StepDeps, StepOutcome } from './model-step';
@@ -14,6 +14,12 @@ export type Next = StepOutcome | { kind: 'switch'; modelId: string; sessionId?: 
 export type Moving = Next | Promise<Next>;
 export interface Deps extends StepDeps {
   transitions: RunTransitions;
+}
+
+/** Why a model was left, and when it has something to give again. */
+interface Left {
+  reason: string;
+  resetAt: number | null;
 }
 
 function confirmFallback(
@@ -44,7 +50,7 @@ function move(
   run: RunFacts,
   source: RoutedModel,
   to: RoutedModel,
-  reason: string,
+  { reason, resetAt }: Left,
   discard?: Failed['discardPartial'],
 ): Moving {
   const { ctx } = d;
@@ -58,7 +64,10 @@ function move(
         .run(sessionId, run.sessionId, current.queue_ord);
     }
     discard?.(tx);
-    const payload = { from: run.modelId, to: to.modelId, reason };
+    const payload = {
+      ...{ from: run.modelId, to: to.modelId, reason },
+      ...(resetAt !== null && resetAt > ctx.clock.now() ? { resetsAt: toIso(resetAt) } : {}),
+    };
     tx.conn
       .prepare('update runs set model_id = ?, provider_connection_id = ?,runtime=? where id = ?')
       .run(to.modelId, to.connectionId, runtime, run.runId);
@@ -97,7 +106,7 @@ export function fallback(
   routing: RunnerRouting,
   run: RunFacts,
   source: RoutedModel,
-  code: string,
+  { code, resetAt }: { code: string; resetAt: number | null },
   discard?: Failed['discardPartial'],
 ): Moving | null {
   const history = d.ctx.db.conn
@@ -127,7 +136,8 @@ export function fallback(
       d.ctx.db.write((tx) => fallbackBlocked(d.ctx, tx, run, modelId, 'crossing'));
       continue;
     }
-    return move(d, run, source, target, code.replace(/^(provider|model)\./, ''), discard);
+    const reason = code.replace(/^(provider|model)\./, '');
+    return move(d, run, source, target, { reason, resetAt }, discard);
   }
   return null;
 }
