@@ -3175,9 +3175,12 @@ separately in the M3 exit gate.
 
 ### M10 relay
 
-| #     | Topic                                     | Decision                                                                                                                                                                                                                                  |
-| ----- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| R4892 | The room is told before the relay is used | The relay refuses every room that is not on its command line, so the owner needs the room id before the first connection can work. `remote.status` tells it while an address is set. It is absent until the vault was open once. L24 §5.8 |
+| #     | Topic                                     | Decision                                                                                                                                                                                                                                                                                                  |
+| ----- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R4890 | Who gives up a place to a new stranger    | The oldest socket of the address that holds the most, not the oldest of all. With the oldest of all, one flooding address pushes out the phone that is in the middle of its handshake. The same rule holds for the sockets on `/v1/core`. It is the rule of the Core's own waiting room (R4616). L24 §5.8 |
+| R4891 | Answer for an unlisted room               | L24 said both 403 (AC 28) and 404 for the shell. It is 403 for `/r/<room>/` and 404 for `/w/<room>/`. Both are the same whether anybody ever tried to attach, so they tell only what the command line of the relay says. L24 §5.8, §5.8.1                                                                 |
+| R4892 | The room is told before the relay is used | The relay refuses every room that is not on its command line, so the owner needs the room id before the first connection can work. `remote.status` tells it while an address is set. It is absent until the vault was open once. L24 §5.8                                                                 |
+| R4893 | What waits in the relay                   | Every queue has a limit: 1 MiB to a Core, 16 MiB to a device, 256 KiB to a stranger, 5 s and 16 places for a socket that did not prove its room yet. A device above 100 frames per second is not closed, the relay only stops reading it. L24 §5.8                                                        |
 
 ## How to apply
 

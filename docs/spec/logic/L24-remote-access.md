@@ -470,11 +470,12 @@ from then on chats, answers approvals and receives push notifications from anywh
 - **Package.** A standalone Node 24 service (`ws`), MIT, published as a Docker image and as
   `npx koda-relay`. Options: `--port`, `--tls-cert`/`--tls-key` (serves HTTPS itself), or
   `--behind-proxy` (binds `127.0.0.1` only and expects a TLS reverse proxy in front). It refuses to
-  start on a non-loopback address without TLS. **Allowed rooms (edge3#18):** the relay serves only
+  start on a non-loopback address without TLS. `--host` names the address, and `SIGHUP` reads the
+  certificate again. **Allowed rooms (edge3#18):** the relay serves only
   the room ids it was started with (`--room <roomId>`, repeatable, ≤ 100; the desktop's relay setup
   prints the exact command with this Core's room id). A Core attaching with a key whose room id is
-  not listed, and any request for an unlisted `/r/<roomId>/`, gets `403`
-  (`remote.room_not_allowed` in the Core's status). Strangers can neither create rooms nor exhaust
+  not listed gets close code 4403 (`remote.room_not_allowed` in the Core's status), and any request
+  for an unlisted `/r/<roomId>/` gets `403`. Strangers can neither create rooms nor exhaust
   room or socket slots.
 - **Setup.** `remote.status` has `relay: { url, roomId?, state }` while an address is set, also before
   the relay is used (`state: 'off'`). The owner of the relay needs the room id for `--room` before
@@ -489,8 +490,10 @@ from then on chats, answers approvals and receives push notifications from anywh
 - **Shell (R51).** The relay never serves JavaScript or HTML supplied by a Core. The PWA shell is
   one static `pwa` bundle shipped **inside the relay release** (same version as the Koda release
   that built it), identical for every room. The relay serves it at `/r/<roomId>/…` with the
-  headers of §5.3 (and `404` for an unlisted room); the service worker scope is `/r/<roomId>/`. The
-  relay only forwards encrypted frames; a Core sends no files to it.
+  headers of §5.3 (`403` for an unlisted room, R4891); the service worker scope is `/r/<roomId>/`. The
+  relay only forwards encrypted frames; a Core sends no files to it. The files are in `shell/` next
+  to the program, with `shell.json`: the SHA-256 of each one. They are read once at the start, only
+  the listed ones, and the relay does not start when one is missing or different (R4896).
 - **Storage per room.** All rooms share the relay's origin, so the shell stores the device's wrapped
   static key, its `CryptoKey` and its push subscription in IndexedDB under a key namespaced by
   room id (`koda:<roomId>:…`). Because every page on the origin is the relay's own shell, no
@@ -511,7 +514,8 @@ from then on chats, answers approvals and receives push notifications from anywh
   device keeps its socket while the user compares the SAS or answers the biometric prompt. The relay keeps two pools per room: **verified**
   streams (≤ 4; the cap that bounds a room's paired traffic) and **unverified** streams (≤ 4, each
   closed by the relay 5 s after it opened unless the Core verified it; when the pool is full a new
-  socket evicts the oldest unverified one). A stream moves from the unverified to the verified pool
+  socket evicts the oldest unverified one of the address that holds the most, so a flood from one
+  address pushes itself out, R4890). A stream moves from the unverified to the verified pool
   only on `stream-verified`; when four verified streams are already live, the relay closes that
   stream instead. Strangers who know the room id can therefore occupy only the unverified
   pool, and each of their sockets lives at most 5 s or until a newer socket evicts it, so a paired
@@ -522,7 +526,11 @@ from then on chats, answers approvals and receives push notifications from anywh
   too many. 4400: a frame that does not read or another version. Only a Core hears 4403 (the relay
   was not started with the room of its key, L24's "403" for an attachment) and 4409 (the same key
   attached again). A person who knows only the room id gets none of these two.
-- **Limits.** Frames ≤ 65 535 bytes + 16 bytes of header; 100 frames/s per socket; pings every
+- **Limits.** Frames ≤ 65 535 bytes + 16 bytes of header; 100 frames/s per device socket: the relay
+  reads no more from a faster one until the second is over. A device may leave 16 MiB unread and a
+  stranger 256 KiB (1013); above 1 MiB that waits for the Core the relay reads no device until it
+  is sent. A socket on `/v1/core` proves its room within 5 s, and 16 of them may wait. A device
+  socket gets `503` instead of an upgrade while no Core is attached (R4893). Pings every
   25 s, idle close 60 s. The relay stores nothing on disk and logs only counts and errors, never
   payloads or room keys.
 - **Push** works because the shell has a public-CA origin with a service worker; the Core sends Web
@@ -561,7 +569,7 @@ For a user without a tunnel, the relay can receive vendor webhooks for L18 (sett
   (distinct from device stream frames, so a delivery can never be read as an RPC frame):
   `{ ingressId, method, path, headers, bodyChunk, last }`. Headers are an allow-list (`content-type`,
   `user-agent`, and the signature, timestamp and delivery-id headers of L18's schemes, together
-  ≤ 16 KiB); the body is ≤ 1 MiB (else `413`; a larger WhatsApp batch needs a tunnel, R4467), split
+  ≤ 16 KiB, else `431`); the body is ≤ 1 MiB (else `413`; a larger WhatsApp batch needs a tunnel, R4467), split
   into frames of ≤ 65 535 bytes. The Core hands
   the reassembled request to L18's listener in process, which runs every check of L18 §4.3
   (`reachability: 'relay'`) and answers a status; the relay returns that status, with no body, to
