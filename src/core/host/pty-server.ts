@@ -2,6 +2,7 @@ import type * as native from 'node-pty';
 import { createRequire } from 'node:module';
 import { PtyCommand, portData, type PtyReply, type PtyPort } from '../api/pty';
 import { terminalScreen, type Clock } from '../kernel';
+import { readConsoleHere } from './console-list';
 import { endSession, holdTerminal } from './terminal-session';
 
 // The package has a CommonJS entry point and the native addon remains outside the archive.
@@ -31,6 +32,7 @@ function run(
     name: 'xterm-256color',
     useConpty: true,
   });
+  readConsoleHere(pty);
   const release = holdTerminal(pty);
   let disposed = false,
     ended = false;
