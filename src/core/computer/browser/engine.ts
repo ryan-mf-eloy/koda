@@ -218,7 +218,13 @@ export function createBrowserEngine(deps: EngineDeps): Browser {
         const wait = new Promise<Download>((resolve, reject) => {
           const fail = () => reject(new KodaError('browser.download_failed'));
           if (signal.aborted) return fail();
-          ends.push(page.state.waitForDownload(resolve));
+          ends.push(
+            page.state.waitForDownload(async (download) => {
+              if (options.accept && !(await options.accept(download))) return false;
+              resolve(download);
+              return true;
+            }),
+          );
           ends.push(deps.clock.setTimer(options.timeoutMs, fail));
           signal.addEventListener('abort', fail, { once: true });
           ends.push(() => signal.removeEventListener('abort', fail));

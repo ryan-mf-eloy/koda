@@ -60,8 +60,12 @@ export async function createRunPages(context: BrowserContext): Promise<RunPages>
     });
     page.on('download', (download) => {
       // A link can open a page to download a file, so the page before it may be the one that waits.
-      const taken = state.offer(download) || (opener?.offer(download) ?? false);
-      if (!taken) void quiet(download.cancel().then(() => download.delete()));
+      const taken = async () =>
+        (await state.offer(download)) || ((await opener?.offer(download)) ?? false);
+      void taken().then(
+        (yes) => (yes ? undefined : quiet(download.cancel().then(() => download.delete()))),
+        () => quiet(download.cancel()),
+      );
     });
     return state;
   }

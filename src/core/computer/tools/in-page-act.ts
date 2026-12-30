@@ -79,11 +79,22 @@ export function insert(
   return done || text === '' ? { done: true } : { done: false, why: 'refused' };
 }
 
-/** Outside the document, so no script of the page sees the click. */
-export function follow(dom: PageDom, _state: PageState, _el: Dom, { href }: { href: string }) {
+/**
+ * Outside the document, so no script of the page sees the click. `<base target>` of the page would send
+ * the address to another tab or frame, so the link says that it stays (R5230). The site is told of the
+ * page as by a click on the link itself.
+ */
+export function follow(dom: PageDom, _state: PageState, start: Dom, { href }: { href: string }) {
+  const from = dom.closest(start, 'a[href]');
   const link = dom.call<Dom>(dom.doc, 'createElement', 'a');
-  dom.call(link, 'setAttribute', 'href', href);
-  dom.call(link, 'setAttribute', 'download', '');
+  const set = (name: string, value: string) => void dom.call(link, 'setAttribute', name, value);
+  set('href', href);
+  set('download', '');
+  set('target', '_self');
+  const policy = from && dom.attr(from, 'referrerpolicy');
+  if (policy) set('referrerpolicy', policy);
+  if (/(?:^|\s)noreferrer(?:\s|$)/i.test((from && dom.attr(from, 'rel')) ?? ''))
+    set('rel', 'noreferrer');
   dom.call(link, 'click');
   return { done: true };
 }

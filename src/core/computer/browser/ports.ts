@@ -57,13 +57,17 @@ export interface BrowserPages {
   /** One session for each page. It ends with the page. */
   cdp(runId: string, pageId: string): Promise<CDPSession>;
   /**
-   * The next download of this page belongs to the caller. Every other download is cancelled and
-   * leaves no file. The caller saves or cancels it.
+   * The next download of this page that `accept` takes belongs to the caller. Every other download is
+   * cancelled and leaves no file. The caller saves or cancels it.
    */
   takeDownload(
     runId: string,
     pageId: string,
     start: (page: Page) => Promise<void>,
-    options: { timeoutMs: number; signal: AbortSignal },
+    options: {
+      timeoutMs: number;
+      signal: AbortSignal;
+      accept?: (download: Download) => boolean | Promise<boolean>;
+    },
   ): Promise<Download>;
 }

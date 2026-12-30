@@ -23,9 +23,10 @@ export interface PageState extends RunPage {
   cdp(): Promise<CDPSession>;
   /** What Koda has in each document of the page. */
   documents: PageDocuments;
-  waitForDownload(take: (download: Download) => void): () => void;
-  /** Hands over a download when a caller waits for one. */
-  offer(download: Download): boolean;
+  /** `take` says whether this download is the one that the caller waits for. */
+  waitForDownload(take: (download: Download) => boolean | Promise<boolean>): () => void;
+  /** Hands over a download when a caller waits for it. */
+  offer(download: Download): Promise<boolean>;
 }
 
 /** It comes within a few milliseconds. The limit is there for a browser that brings none. */
@@ -43,7 +44,7 @@ export function createPageState(id: string, page: Page, refusals: Refusals): Pag
   let crashed = false;
   let errorPageDue = false;
   let session: Promise<CDPSession> | null = null;
-  let taker: ((download: Download) => void) | null = null;
+  let taker: ((download: Download) => boolean | Promise<boolean>) | null = null;
   const crashes = new Set<() => void>();
 
   page.on('request', (request) => {
@@ -110,9 +111,9 @@ export function createPageState(id: string, page: Page, refusals: Refusals): Pag
         if (taker === take) taker = null;
       };
     },
-    offer(download) {
-      if (!taker) return false;
-      taker(download);
+    async offer(download) {
+      const asked = taker;
+      if (!asked || !(await asked(download)) || taker !== asked) return false;
       taker = null;
       return true;
     },

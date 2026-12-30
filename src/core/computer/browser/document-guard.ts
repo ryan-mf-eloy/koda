@@ -26,14 +26,33 @@ export function firstOf(request: Request): Request {
 }
 
 /**
+ * Holds a document that a page asks for. False refuses it. Null: this document is no matter of the
+ * caller. The page is null for the first document of a new tab, whose page comes after it.
+ */
+export type DocumentHold = (request: Request, page: Page | null) => Promise<boolean> | null;
+const holds = new WeakMap<BrowserContext, Set<DocumentHold>>();
+
+/** Each document that a page of this browser asks for goes through `hold`, until the call of the answer. */
+export function holdDocuments(context: BrowserContext, hold: DocumentHold): () => void {
+  const all = holds.get(context) ?? new Set();
+  holds.set(context, all.add(hold));
+  return () => void all.delete(hold);
+}
+
+/**
  * Refuses a scheme before the request. Some, like `data:`, never pass here: see `watchFrames`. Only
  * a refused main document counts as one for the caller: a frame of an advertisement does not make
  * the page around it fail.
  */
 export async function routeSchemes(context: BrowserContext, refused: (page: Page | null) => void) {
   await context.route('**/*', async (route, request) => {
-    if (!request.isNavigationRequest() || allowedDocument(request.url())) return route.fallback();
+    if (!request.isNavigationRequest()) return route.fallback();
     const page = pageOf(request);
+    if (allowedDocument(request.url())) {
+      for (const hold of holds.get(context) ?? [])
+        if ((await hold(request, page)) === false) return route.abort('aborted');
+      return route.fallback();
+    }
     if (!page || request.frame() === page.mainFrame()) refused(page);
     return route.abort('blockedbyclient');
   });
