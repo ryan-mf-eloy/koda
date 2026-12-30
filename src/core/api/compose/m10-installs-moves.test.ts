@@ -123,6 +123,8 @@ describe.skipIf(process.platform === 'win32')('an automation that moves', TIME, 
     await h.until(() => h.p.link().state).not.toBe('linked');
     const [there] = h.host.prepare('select install_id from link_installs').pluck().all();
     expect(installRow(h, id)).toMatchObject({ state: 'installing', install_id: there });
+    const { installs } = await h.t.client.hosts.autonomyStatus({ id: h.p.id });
+    expect(installs).toMatchObject([{ automationId: id, installId: there, name: 'Crossed' }]);
     await h.t.client.hosts.takeOverAutomation({ automationId: id, ack: true });
     await together(h, HOUR);
     await h.until(() => firedBy(h, id).length).toBe(1);
@@ -133,6 +135,10 @@ describe.skipIf(process.platform === 'win32')('an automation that moves', TIME, 
     expect(wanted()).toEqual(['removed']);
     await h.until(() => here(h, id)).toHaveLength(2);
     expect(here(h, id)[1]).toMatchObject({ origin: 'host', dup: true });
+    const { items } = await automations.runs({ id });
+    const mine = items.find(({ origin }) => origin === 'local');
+    expect(mine?.duplicateOf).toBeUndefined();
+    expect(items.find(({ origin }) => origin === 'host')).toMatchObject({ duplicateOf: mine?.id });
     await isOver(h, id)();
 
     // A name that was given back is never used again.
