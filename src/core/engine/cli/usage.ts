@@ -9,6 +9,7 @@ import { idSchema } from '@koda/contracts/schemas/ids';
 import { limitTokensOf, type ContextRun } from '../../context';
 import { publishEvent, type WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
+import { fallbackHopOf } from '../runner/fallback-hop';
 import type { RunFacts, StepOutcome } from '../runner/model-step';
 import { linkUsage } from '../runner/step-rows';
 import type { CliHost, Instance } from './host';
@@ -84,10 +85,7 @@ export function reporting(
   const source = { ...identity(s.start), credentialId };
   const bus = { events: ctx.events, domainBus: deps.domainBus };
   const startedAt = ctx.clock.now();
-  const fallbackHop = ctx.db.conn
-    .prepare("select count(*) from session_events where run_id=? and type='model.fallback'")
-    .pluck()
-    .get(runId) as number;
+  const fallbackHop = fallbackHopOf(ctx.db, runId);
   const clean = (text: string) => deps.context.redactor.redact(text).text;
   let last: string | null = null;
   let slug = s.start.model.slug;

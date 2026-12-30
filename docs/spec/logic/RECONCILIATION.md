@@ -3281,10 +3281,11 @@ separately in the M3 exit gate.
 
 ### M10: money, approvals and credentials of a host (C2)
 
-| #     | Topic                                           | Decision                                                                                                                                                                         | Applies to            |
-| ----- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
-| R4950 | A budget that is switched off while a run waits | `hostlink.runs.budget` takes null. A run held `budget` for a budget that the person removed would otherwise wait for a number that does not exist.                               | L24b §3.2, §5.17      |
-| R4951 | What `extend` adds on a host                    | The caps of the bundle once more, on both sides, and no amount travels with the answer. The bundle of a root run carries the whole limit, so this is what a local `extend` adds. | L24b §5.17, L09 §5.13 |
+| #     | Topic                                           | Decision                                                                                                                                                                                                              | Applies to            |
+| ----- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| R4950 | A budget that is switched off while a run waits | `hostlink.runs.budget` takes null. A run held `budget` for a budget that the person removed would otherwise wait for a number that does not exist.                                                                    | L24b §3.2, §5.17      |
+| R4951 | What `extend` adds on a host                    | The caps of the bundle once more, on both sides, and no amount travels with the answer. The bundle of a root run carries the whole limit, so this is what a local `extend` adds.                                      | L24b §5.17, L09 §5.13 |
+| R4952 | `fallback_hop` of a native call                 | The number of `model.fallback` events that the run has when the call starts, for native and command-line calls alike. Native calls always wrote 0 before, so a report could not tell a fallback from the first model. | L21 §2.1              |
 
 ## How to apply
 

@@ -102,6 +102,10 @@ describe('L04 §5.9 native fallback chain', () => {
       expect(h.ledger(run)).toMatchObject(
         [h.primary, agent, workspace].map(({ modelId }) => ({ model_id: modelId })),
       );
+      const hops = h.db
+        .prepare('select fallback_hop from usage_events where run_id = ? order by rowid')
+        .pluck();
+      expect(hops.all(run)).toEqual([0, 1, 2]);
       expect(events(h, run, 'model.fallback')).toEqual([
         { from: h.primary.modelId, to: agent.modelId, reason: 'billing' },
         { from: agent.modelId, to: workspace.modelId, reason: 'billing' },

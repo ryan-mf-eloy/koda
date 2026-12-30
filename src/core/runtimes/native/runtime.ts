@@ -82,6 +82,7 @@ export function createNativeRuntime(deps: {
         credentialId: input.model.credentialId,
         purpose: input.purpose,
         idempotencyKey: input.idempotencyKey,
+        ...(input.fallbackHop === undefined ? {} : { fallbackHop: input.fallbackHop }),
         messages: input.request.messages,
         tools: input.request.tools,
         providerOptions: input.request.providerOptions,
