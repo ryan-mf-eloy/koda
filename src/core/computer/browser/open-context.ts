@@ -1,6 +1,7 @@
 import type { BrowserContext, BrowserType } from 'playwright-core';
 import type { BrowserEgress, BrowserListener } from '../../egress-proxy';
 import type { Clock, Logger } from '../../kernel';
+import { closeClipboard } from './clipboard';
 import type { LaunchOptions } from './launch-args';
 import { createRunPages, type RunPages } from './run-pages';
 
@@ -78,6 +79,8 @@ export async function openContext(input: {
     context = await input.chromium.launchPersistentContext(input.profileDir, options);
     context.once('close', () => gone());
     child = await input.register(context);
+    // Before any page of a run. A browser that keeps the clipboard open is not used.
+    await closeClipboard(context);
     pages = await createRunPages(context);
   } catch (error) {
     await end();

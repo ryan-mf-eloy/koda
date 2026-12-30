@@ -736,12 +736,20 @@ totpSeed?, origins[] }`. The agent sees only `{ credentialId, label, origins }` 
   of another site. The text of such a frame is compared like any other.
 - Every fill asks (Allow once / Deny); no "Always allow" or session grant is offered, matching
   §5.5 (`credential`: always ask), L09 step 14 and the host rule (§5.11).
-- **No read-back through the clipboard.** While a page holds a filled value, `browser_press` chords
-  for copy and cut (`Control/Meta+C`, `Control/Meta+X`, `Control/Meta+Insert`, `Shift+Delete`) and
-  `browser_select`/drag gestures that start on a filled element are refused on that page with
-  `browser.filled_page_copy`, until it closes or navigates to another origin. Koda has no tool that
-  drags in a page. A download is kept only when neither the file nor its name or address holds the
-  value.
+- **No tool uses the clipboard (R5191).** With a window it is the clipboard of the person, and all
+  browsers of Koda share it. `browser_press` takes no chord for copy, cut or paste
+  (`Control/Meta+C`, `+X` and `+V` with any other modifier, `Control/Shift/Meta+Insert`,
+  `Shift+Delete`): `tool.invalid_input` with the hint to use `browser_type` or `browser_extract`.
+  While a page holds a filled value, the answer to copy and cut is `browser.filled_page_copy`, until
+  the page closes or navigates to another origin. So is that of a `browser_select` that starts on a
+  filled element. Koda has no tool that drags in a page. A download is kept only when neither the
+  file nor its name or address holds the value.
+- **No page reads the clipboard (R5192).** Each browser denies the permissions `clipboard-read` and
+  `clipboard-write` for as long as it runs, with and without a window, and leaves every other
+  permission alone. A browser that cannot do so does not start (`browser.page_failed`). Limits: after
+  a click a page may still replace the clipboard with the old copy command, as in any browser. A
+  "Copy" button that uses the newer interface does not work, also while the person has the page. On
+  Linux a selection is a clipboard of its own, and the middle button of the mouse pastes it.
 
 ### 5.10 Recording and retention
 
@@ -859,7 +867,8 @@ permissions }`).
 | Model picks another profile's sign-ins                               | no tool takes a profile; the agent's setting decides (§3.2, §5.2)                                                                                                                                                                                                                                                                                                                                                                                    |
 | Phishing page or hostile iframe receives a vault credential          | origin binding of `login` entries to the field's frame; ask on every fill                                                                                                                                                                                                                                                                                                                                                                            |
 | A page puts a frame of another site under the pointer                | a frame is no target; the point of the click is looked at last; every other document refuses the press meanwhile (R5187, R5188)                                                                                                                                                                                                                                                                                                                      |
-| Filled credential read back from the DOM or the clipboard            | the fields of a filled document are hidden by element, and every text of the page is compared with the values without spaces and signs, before it is cut (R5183, R5184); copy/cut chords and drags from filled elements refused (§5.9)                                                                                                                                                                                                               |
+| Filled credential read back from the DOM or the clipboard            | the fields of a filled document are hidden by element, and every text of the page is compared with the values without spaces and signs, before it is cut (R5183, R5184); no tool presses a chord of the clipboard (R5191)                                                                                                                                                                                                                            |
+| A tool or a page takes or replaces what the person copied            | no chord for copy, cut or paste; both permissions of the clipboard denied in every browser (R5191, R5192); a page can still replace it after a click (§5.9)                                                                                                                                                                                                                                                                                          |
 | Secrets leak through screenshots                                     | masking of the text fields of a filled document and of every element that shows the value (R5186); password inputs are already masked by the browser; frames leave the machine only to the model provider that ran the action, to paired devices with scope `observe` (`computer.live`, `computer.sessions.frames`, L24) and, for host sessions, from the host to the desktop mirror (§5.11); take-over frames never leave the take-over view (§5.8) |
 | One agent uses another agent's sign-ins                              | per-agent browser profile by default (§5.2)                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Agent operates the desktop without the user knowing                  | session-start approval local-only; indicator always visible and excluded from capture (macOS, Windows); tray state                                                                                                                                                                                                                                                                                                                                   |

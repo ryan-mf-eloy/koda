@@ -7,10 +7,10 @@ import { RefSchema } from './view';
 import { keysTo } from './guard';
 import { askElement } from './isolated';
 import { scrollTool } from './browser-scroll';
-import { copies, moves, pageChord } from './keys';
+import { copies, moves, pageChord, usesClipboard } from './keys';
 import { STEP_MS } from './limits';
 import { computerTool, type Env } from './operation';
-import { elementPlan, refPlan } from './pages';
+import { activePage, elementPlan, refPlan } from './pages';
 import { clickElement, hoverElement, noFrame } from './pointer';
 import { focused, type Target } from './target';
 import { typeText } from './writer';
@@ -121,7 +121,7 @@ const press = (env: Env) =>
     name: 'browser_press',
     kind: 'browser',
     description:
-      'Presses one key or one chord in the page, such as Enter, Tab, Escape, ArrowDown or Control+A. It goes to the element that has the focus.',
+      'Presses one key or one chord in the page, such as Enter, Tab, Escape, ArrowDown or Control+A. It goes to the element that has the focus. Copy, cut and paste do not work: use browser_type or browser_extract.',
     input: z.strictObject({
       keys: z
         .string()
@@ -134,6 +134,14 @@ const press = (env: Env) =>
     async plan({ keys }, ctx) {
       const chord = pageChord(keys);
       if (!chord) throw invalid('Give one key or one chord, such as Control+A.');
+      if (usesClipboard(chord)) {
+        const { page } = activePage(env, ctx.runId);
+        if (env.memories.of(page).filled() && copies(chord))
+          throw new KodaError('browser.filled_page_copy');
+        throw invalid(
+          'The clipboard belongs to the person. Use browser_type to put text into a field, and browser_extract to read the page.',
+        );
+      }
       const intent =
         chord.key === 'Enter' ? 'enter' : /^(?:Space| )$/.test(chord.key) ? 'click' : 'none';
       const plan = await elementPlan(env, ctx, (page, memory) => focused(page, memory, intent), {
@@ -143,10 +151,9 @@ const press = (env: Env) =>
         params: { characters: keys.length },
         intent,
         classified: !moves(chord),
-        refuse(target, memory) {
+        refuse(target) {
           // A plugin has the focus. A key that only moves can do nothing there but scroll.
           if (!moves(chord)) noFrame(target);
-          if (memory.filled() && copies(chord)) throw new KodaError('browser.filled_page_copy');
         },
         async act(target, again) {
           await keysTo(target, again, { take: false }, () =>
