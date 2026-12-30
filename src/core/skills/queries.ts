@@ -10,7 +10,15 @@ import { active, read, requireAgent, type Context, type Row } from './records';
 type Queries = Pick<ContextService<'skills'>, 'list' | 'get' | 'file' | 'effective' | 'usage'>;
 type Tools = Pick<
   SkillsModule,
-  'commands' | 'loadInvoked' | 'discover' | 'index' | 'search' | 'load' | 'readFile' | 'readText'
+  | 'commands'
+  | 'loadInvoked'
+  | 'discover'
+  | 'index'
+  | 'carried'
+  | 'search'
+  | 'load'
+  | 'readFile'
+  | 'readText'
 >;
 const order = { agent: 0, global: 1, 'built-in': 2 };
 function required(ctx: Context, row: Row, id?: string) {
@@ -133,6 +141,12 @@ export function createQueries(ctx: Context) {
       return enabled(id, audience)
         .map((row) => view(ctx, row, id))
         .filter((s) => s.available);
+    },
+    carried(id, audience) {
+      return enabled(id, audience).flatMap((row) => {
+        const skill = view(ctx, row, id);
+        return skill.available ? [{ skill, files: [...row.files] }] : [];
+      });
     },
     discover(id, window, count, audience) {
       const all = tools.index(id, audience);

@@ -30,6 +30,7 @@ export function createSkills(deps: SkillsDeps): SkillsModule {
     service: { ...lib.service, ...archives.service, resolveExternalEdit: cli.resolveExternalEdit },
     commands: lib.commands,
     index: lib.index,
+    carried: lib.carried,
     discover: lib.discover,
     search: lib.search,
     load: lib.load,
