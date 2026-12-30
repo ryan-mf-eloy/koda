@@ -422,6 +422,9 @@ url, mirrorUrl, size, sha256 }` per platform in the build manifest (`browserBuil
   few milliseconds between the last look and the event. Then it gets this one key (such as Enter) or click
   and can act on it. The answer is an error that says so, never a success. It never gets a text or a
   value of the vault.
+- **What the page is after an action (R5233).** When an action sends the page to another document, the
+  result waits for it, at most 5 s, and names the new address. The browser tells of such a wish before it
+  answers the next question, so nobody has to guess whether one comes.
 - **What an error says (R5222).** "Nothing was done" is in an error only when it is true. A tool that did
   a part says which one: the text is typed and Enter was not pressed, the click is done and no file came.
 
@@ -431,7 +434,8 @@ url, mirrorUrl, size, sha256 }` per platform in the build manifest (`browserBuil
   Before a click, a hover and the click of an upload or a download, and after the element is free, the
   document says what lies in the middle of the element, down through its open components. When that is a
   frame or a plugin, nothing is clicked and the answer is `browser.stale_ref` with the page as it is
-  now. From the first movement of a click to its end every other document of the page refuses the
+  now. The page hears of the scrolling with its next picture and can change the element then, so this
+  look and the last one at the name of the element come two pictures later (R5234). From the first movement of a click to its end every other document of the page refuses the
   press, also one that the look cannot see (a closed component) or that the pointer reveals. A press
   that the element did not get is `browser.stale_ref` too (R5229). An upload gives its file only to a file
   field of the site that was judged, and `browser_select` compares the texts of its options once more.

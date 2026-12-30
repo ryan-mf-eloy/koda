@@ -16,6 +16,8 @@ export interface PageDocuments {
   readonly ready: Promise<void>;
   /** What the documents said about one action. */
   heard(id: number): ReadonlySet<string>;
+  /** The page asked for another document. It ends when that one is there, or when none comes. */
+  leaving(): Promise<void> | null;
   /** Downloads and windows that begin in a frame. `root` is the frame with the session. */
   onBegin(listener: (begin: Begin) => void): () => void;
 }
@@ -29,6 +31,11 @@ const World = z.object({ context: z.object({ name: z.string().regex(WORLD) }) })
 const Said = z.object({ name: z.literal(SAY), payload: z.string().max(200) });
 const Word = z.object({ id: z.int(), what: z.enum(['down', 'press']) });
 const Download = z.object({ frameId: z.string(), url: z.string() });
+
+const Tree = z.object({ frameTree: z.object({ frame: z.object({ id: z.string() }) }) });
+const Asked = z.object({ frameId: z.string(), disposition: z.literal('currentTab') });
+const Came = z.object({ frame: z.object({ id: z.string() }) });
+const Ended = z.object({ frameId: z.string() });
 
 /** The words about older actions are gone. */
 const KEPT = 20;
@@ -82,8 +89,33 @@ export function watchDocuments(page: Page, session: () => Promise<CDPSession>): 
     });
   }
 
+  let leaves: { done: Promise<void>; end(): void } | null = null;
+  /** The browser tells of this before it answers the next question, so nobody has to guess (R5233). */
+  async function follow(cdp: CDPSession) {
+    const { id } = Tree.parse(await cdp.send('Page.getFrameTree')).frameTree.frame;
+    const over = () => {
+      leaves?.end();
+      leaves = null;
+    };
+    cdp.on('Page.frameRequestedNavigation', (event: unknown) => {
+      if (leaves !== null || Asked.safeParse(event).data?.frameId !== id) return;
+      let end = () => undefined as void;
+      leaves = { done: new Promise((resolve) => (end = resolve)), end: () => end() };
+    });
+    cdp.on('Page.frameNavigated', (event: unknown) => {
+      if (Came.safeParse(event).data?.frame.id === id) over();
+    });
+    cdp.on('Page.frameStoppedLoading', (event: unknown) => {
+      if (Ended.safeParse(event).data?.frameId === id) over();
+    });
+    cdp.on('close', over);
+  }
+
   const main = page.mainFrame();
-  const ready = session().then((cdp) => attach(main, cdp));
+  const ready = session().then(async (cdp) => {
+    await attach(main, cdp);
+    await follow(cdp);
+  });
   ready.catch(() => undefined);
   page.on('framenavigated', (frame) => {
     if (frame === main || roots.has(frame)) return;
@@ -104,6 +136,7 @@ export function watchDocuments(page: Page, session: () => Promise<CDPSession>): 
   const documents: PageDocuments = {
     ready,
     heard: (id) => words.get(id) ?? new Set(),
+    leaving: () => leaves?.done ?? null,
     onBegin(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);

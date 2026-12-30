@@ -16,7 +16,7 @@ import {
 } from './in-page';
 import { focus, follow, holding, insert } from './in-page-act';
 import { pageDom, pageState, type Dom, type PageDom, type PageState } from './in-page-dom';
-import { guard, pageGuard, quiet, unguard, type PageGuard } from './in-page-guard';
+import { draws, guard, pageGuard, quiet, unguard, type PageGuard } from './in-page-guard';
 import { covered, readField, readValues } from './in-page-secret';
 import { write } from './in-page-write';
 
@@ -53,6 +53,7 @@ const ASKS = {
   guard,
   unguard,
   quiet,
+  draws,
 } satisfies Record<string, Ask>;
 type Name = keyof typeof ASKS;
 

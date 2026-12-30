@@ -4,7 +4,7 @@ import { KodaError, type Clock } from '../../kernel';
 import { originOf } from '../facts/domain';
 import { aimed } from './guard';
 import { askElement } from './isolated';
-import { STEP_MS } from './limits';
+import { pause, STEP_MS } from './limits';
 import { addressOf, type Target } from './target';
 
 /**
@@ -16,6 +16,10 @@ import { addressOf, type Target } from './target';
 /** The element was free a moment before. */
 const NOW_MS = 1_500;
 const Landing = z.object({ foreign: z.boolean() });
+/** The page hears of the scrolling with one picture, and what it changes then is in the next one. */
+const PICTURES = 2;
+const [LOOKS, LOOK_MS] = [20, 16] as const;
+const Drawn = z.object({ pictures: z.int() });
 
 const stale = () => new KodaError('browser.stale_ref');
 
@@ -26,6 +30,16 @@ export function noFrame({ reading }: Target): void {
       detail:
         'This is a frame with a page of its own. Use a ref inside it. When the snapshot shows none, use browser_take_over.',
     });
+}
+
+/** The page had the time to answer to the pointer and to the new place (R5234). */
+async function drawn(clock: Clock, { handle }: Target): Promise<void> {
+  const ask = (begin: boolean) => askElement(handle, 'draws', Drawn, { begin });
+  let { pictures } = await ask(true);
+  for (let look = 0; pictures < PICTURES && look < LOOKS; look += 1) {
+    await pause(clock, LOOK_MS);
+    ({ pictures } = await ask(false));
+  }
 }
 
 /** The last look before the pointer acts. */
@@ -47,6 +61,7 @@ export async function clickElement(
     // Scrolls to it and waits until it is free. The pointer is there already, and with it whatever
     // the page shows for that. Only then the last look.
     await target.handle.click({ trial: true, timeout: STEP_MS });
+    await drawn(clock, target);
     const { handle } = await free(target, again);
     await only(handle);
     await handle.click({ timeout: NOW_MS });

@@ -189,3 +189,19 @@ export function quiet(_dom: PageDom, state: PageState, _root: Dom, { ms }: { ms:
   state.quiet = ms === 0 ? 0 : performance.now() + ms;
   return { first: state.first };
 }
+
+/** Counts the pictures that the page draws from here on. A page that nobody sees draws none. */
+export function draws(_dom: PageDom, state: PageState, _root: Dom, { begin }: { begin: boolean }) {
+  const { requestAnimationFrame: next } = globalThis as unknown as {
+    requestAnimationFrame(work: () => void): void;
+  };
+  if (begin) {
+    const count = (state.drawn = { pictures: 0 });
+    const more = () => {
+      count.pictures += 1;
+      if (count.pictures < 3) next(more);
+    };
+    next(more);
+  }
+  return { pictures: state.drawn.pictures };
+}

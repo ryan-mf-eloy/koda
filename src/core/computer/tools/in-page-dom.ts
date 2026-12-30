@@ -63,6 +63,7 @@ export interface PageState {
   guards: PageGuard | null;
   /** Until when the page hears nothing of a navigation that Koda begins. */
   quiet: number;
+  drawn: { pictures: number };
   /** The part of an editor that Koda wrote into last, and the editor. */
   typed: { field: Dom; editor: Dom } | null;
   /** The fields that got a value of the vault, each with the name of its part. */
@@ -81,6 +82,7 @@ export function pageState(first: boolean): PageState {
     guard: null,
     guards: null,
     quiet: 0,
+    drawn: { pictures: 0 },
     typed: null,
     filled: new Map(),
     known: [],
