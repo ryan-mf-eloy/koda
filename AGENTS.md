@@ -32,6 +32,8 @@ pnpm contract:top-commands # renderer call-site counts behind test/contract/beha
 pnpm build:relay   # pack the relay of L24 §5.8 into release/ (`-- --shell DIR` names the phone's app)
 pnpm test:relay    # tests of the relay, packed and in front of a composed Core
 pnpm e2e           # Playwright against the web build (mock transport)
+pnpm build:pwa     # the app of the phone in out/pwa, for the Core and the relay (L30 §5.12, ADR 0196)
+pnpm e2e:pwa       # that app under Playwright's phone profile: real headless Core, packed relay, test CA
 pnpm e2e:electron  # Electron smoke test: real Core, port handover, reload, Core restart
                    # (Linux: `xvfb-run -a pnpm e2e:electron`; the app runs with --no-sandbox)
 pnpm dev:web       # UI in the browser on mock data (`?seed=empty`, `?live=off`, `?latency=`, `?fail=`)
