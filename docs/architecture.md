@@ -45,7 +45,9 @@ use the environment of their individual consumer. See
 | `integrations/`                                                 | Catalogue, account lifetimes, connection methods, grants, host selection and native tools                                      |
 | `memory/`, `knowledge/`, `skills/`                              | Local retrieval, document ingestion and versioned agent instructions                                                           |
 | `uploads/`, `artifacts/`                                        | Pending upload ownership, attachment conversion, agent output and frame snapshots                                              |
-| `usage/`, `status/`, `inbox/`                                   | Call ledger, live projections and pending decisions                                                                            |
+| `work/`                                                         | Tasks and workflow, task sources, automations, the webhook listener, chat bridges and routines, one folder each                |
+| `usage/`, `status/`                                             | Call ledger with its projections and reports, the status bar and the list of sync jobs                                         |
+| `inbox/`, `notifications/`, `search/`                           | What waits for a person, delivery to the system and the badge, one index over all text                                         |
 | `host/`                                                         | entries: `electron-entry.ts` (utilityProcess, `parentPort`) and `node-entry.ts` (headless)                                     |
 
 A module exposes its implementation through `index.ts` and its interfaces through `ports.ts`.
@@ -211,6 +213,40 @@ belongs to the sign-in terminal. The desktop keeps [busy port notices](adr/0183-
 with the running login. After a missed update it retries notice removal
 without restarting the forward. M10 supplies the SSH connection and remote
 session lifecycle.
+
+## Work, events and reports
+
+The areas of `work/` [meet only in the composition](adr/0186-work-module-and-event-consumers.md).
+Each one owns its tables and says in its `ports.ts` what it needs from the engine, the integrations
+or another area.
+
+### From an occurrence to a run
+
+1. A schedule, a webhook, a poll of a service or an event of Koda itself produces an occurrence. The
+   [schedule reader](adr/0188-cron-without-a-library.md) works in the local time of the automation,
+   so a change of the clocks neither skips nor repeats one. The listener checks the signature of a
+   request over its raw bytes before it reads anything from them.
+2. The occurrence gets a row with a key before anything starts. The same delivery, or the same hour
+   after a restart, finds that row.
+3. Every start goes through [one port](adr/0187-one-port-to-start-work.md). The caller states who the
+   run answers for, whether someone watches, and what the text came from. Text of a service or a
+   guest makes the run tainted from its first call.
+4. The run and the row that asked for it commit together. The scheduler treats the run like any other.
+
+Consumers of stored events, such as the inbox and the search index, keep their position in one table.
+An event and the new position commit together, so a crash repeats and loses nothing.
+
+A change in a tracker arrives as a sync job, and a local change leaves through an outbox. The outbox
+row is written with the change and names the version that it saw. When both sides changed one field, a
+state, a date or a label is settled by a rule. For a title or a description the task shows the
+conflict, and the person decides.
+
+### Reports
+
+Every model call and priced tool call has a row in the ledger. Projections by hour serve the reports,
+the status bar and the budgets, so the three show the same amounts. A long report runs on a
+[reader thread](adr/0190-reader-threads.md) with a read-only connection, and the thread that writes
+stays free. Unknown prices and gaps of a runtime are stated as unknown.
 
 ## Renderer layers
 
