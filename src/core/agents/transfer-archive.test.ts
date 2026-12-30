@@ -83,7 +83,7 @@ function conversation(agent: string, title: string) {
   return { id, session, message };
 }
 
-function assertClosed(copy: string, originals: ReturnType<typeof conversation>[]) {
+async function assertClosed(copy: string, originals: ReturnType<typeof conversation>[]) {
   const { conn } = h.db;
   const rows = conn
     .prepare(
@@ -105,12 +105,12 @@ function assertClosed(copy: string, originals: ReturnType<typeof conversation>[]
       sessionStatus: 'closed',
     });
     const conversationId = idSchema('cnv').parse((row as { id: string }).id);
-    expect(() =>
+    await expect(
       h.runs.service.send(
         { conversationId, text: 'continue', uploadIds: [], delivery: 'queue' },
         'local-desktop',
       ),
-    ).toThrow(expect.objectContaining({ code: 'conversation.read_only' }));
+    ).rejects.toMatchObject({ code: 'conversation.read_only' });
   }
   expect(h.taints).toHaveLength(2);
   for (const table of ['runs', 'approvals', 'agent_inputs'])
@@ -169,7 +169,7 @@ it('L02 AC 28: adds only the selected agent via review, preserving the live rows
   expect(h.skills.index(copy.id).find((f) => f.name === 'helper')?.scriptsTrusted).toBe(false);
   expect(keep()).toEqual(live);
   expect(conn.prepare('select count(*) from agents').pluck().get()).toBe(3);
-  assertClosed(copy.id, [one, two]);
+  await assertClosed(copy.id, [one, two]);
   const bad = join(h.home, 'bad.koda.zip');
   writeFileSync(bad, readFileSync(file).subarray(0, 64));
   await expect(add([b], bad)).rejects.toThrow();
@@ -206,7 +206,7 @@ it('L10 AC 28: requires an exact source owner, copies an embedded image and reje
   );
   expect(h.skills.index(agent.id).find((f) => f.name === 'helper')?.scriptsTrusted).toBe(false);
   expect(agent.permissions.mode).toBe('ask');
-  assertClosed(agent.id, [first, last]);
+  await assertClosed(agent.id, [first, last]);
   const target = db.conn
     .prepare('select id from messages where copied_from_id=?')
     .pluck()

@@ -183,7 +183,8 @@ export function desktopHome(k: Kernel, parts: HomeParts) {
         }
       });
       look();
-      prune();
+      // Safe mode arms no timers (L01 §5.3).
+      if (!k.config.safeMode) prune();
     },
     stop(): void {
       off();

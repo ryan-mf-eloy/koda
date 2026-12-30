@@ -22,6 +22,7 @@ import { ToolClassSchema } from '../entities/tool';
 import { AutoCompactSchema, ConversationIdSchema } from '../entities/conversation';
 import { idSchema } from '../schemas/id-schema';
 import { PrincipalSchema } from '../schemas/principal';
+import { SETTINGS_REGISTRY } from '../settings';
 import { RunGuardrailsSchema } from './policy';
 import {
   AgentRef,
@@ -270,6 +271,18 @@ const shared = {
     env: z.array(EnvEntry).max(256),
   }),
   guardrails: RunGuardrailsSchema,
+  /** What the settings of this desktop say about browser and screen (L23 §2.4). Absent: the defaults. */
+  computer: z
+    .strictObject({
+      headless: SETTINGS_REGISTRY['computer.browser.headless'].schema,
+      idleMinutes: SETTINGS_REGISTRY['computer.browser.contextIdleMinutes'].schema,
+      browserMinutes: SETTINGS_REGISTRY['computer.browser.maxSessionMinutes'].schema,
+      takeOverMinutes: SETTINGS_REGISTRY['computer.browser.takeOverMinutes'].schema,
+      desktopMinutes: SETTINGS_REGISTRY['computer.desktop.maxSessionMinutes'].schema,
+      desktopActions: SETTINGS_REGISTRY['computer.desktop.maxActions'].schema,
+      typeDelayMs: SETTINGS_REGISTRY['computer.desktop.typeDelayMs'].schema,
+    })
+    .optional(),
   home: HomeGrantsSchema,
   budget: z.strictObject({
     /** Null when the person set no budget for a run. */
