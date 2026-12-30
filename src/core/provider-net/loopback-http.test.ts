@@ -1,8 +1,8 @@
 import { createServer, connect, type Socket } from 'node:net';
 import { afterEach, expect, it, vi } from 'vitest';
+import { ownPorts } from '../kernel';
 import {
   listenLoopback,
-  loopbackPorts,
   type LoopbackRequest,
   type LoopbackResponse,
   type LoopbackServer,
@@ -149,13 +149,13 @@ it('L18 §5.5: connections over the cap are dropped', async () => {
 it('L18 §6: a taken port gives null; close frees it with a request open', async () => {
   const server = await serve(() => new Promise(() => undefined), { ...LIMITS, requestMs: 5_000 });
   expect(await listenLoopback(server.port, ok, LIMITS)).toBeNull();
-  expect(loopbackPorts()).toContain(server.port);
+  expect(ownPorts()).toContain(server.port);
   const open = raw(server.port, head(''));
   await vi.waitFor(() => expect(sockets.at(-1)?.connecting).toBe(false));
   await server.close();
   await server.close();
   expect(await open).toBe('');
-  expect(loopbackPorts()).not.toContain(server.port);
+  expect(ownPorts()).not.toContain(server.port);
   await new Promise<void>((resolve, reject) => {
     const next = createServer().once('error', reject);
     next.listen(server.port, '127.0.0.1', () => next.close(() => resolve()));

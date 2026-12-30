@@ -4,7 +4,7 @@ import type { Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { STATUS_CODES } from 'node:http';
 import { WebSocketServer } from 'ws';
-import { KodaError, type Clock } from '../kernel';
+import { KodaError, ownListener, type Clock } from '../kernel';
 import { assertBind, type Bind } from './addresses';
 import { CLOSE } from './close-codes';
 import type { Room, Rooms } from './crowd';
@@ -85,12 +85,15 @@ function openOne(server: Server, bind: Bind, options: ListenerOptions): Promise<
       else reject(new KodaError('core.internal', { detail: `listen ${error.code ?? 'failed'}` }));
     };
     server.once('error', failed);
-    server.listen({ host: address, port: options.port, ipv6Only: address.includes(':') }, () => {
-      server.off('error', failed);
-      // An error after this point is of one connection and must not end the Core.
-      server.on('error', () => undefined);
-      resolve(true);
-    });
+    ownListener(server).listen(
+      { host: address, port: options.port, ipv6Only: address.includes(':') },
+      () => {
+        server.off('error', failed);
+        // An error after this point is of one connection and must not end the Core.
+        server.on('error', () => undefined);
+        resolve(true);
+      },
+    );
   });
 }
 

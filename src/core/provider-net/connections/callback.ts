@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { KODA_OAUTH_REDIRECTS } from '@koda/contracts/oauth';
-import { KodaError } from '../../kernel';
+import { KodaError, ownListener } from '../../kernel';
 import type { OAuthCallback, OAuthListener } from '../connection-transport';
 
 const page =
@@ -54,6 +54,7 @@ export async function bindOAuthCallback(
     },
   );
   server.maxConnections = 16;
+  ownListener(server);
   const ready = await new Promise<boolean>((resolve) => {
     server.on('error', () => {
       resolve(false);

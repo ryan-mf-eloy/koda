@@ -1102,7 +1102,8 @@ The error detail is fixed, so a remote host never supplies trusted error text. A
 also covers redirects when the first host was already listed. The exception never applies to a hop reached by
 a redirect from a hop that was not itself a loopback target. Koda's own ports are the dev-attach
 default (7317) and every socket the Core and main hold themselves (read from the process table,
-without descendants). Listeners are read from `/proc` on Linux; macOS and Windows report none at
+without descendants). macOS and Windows have no such table to read, so each listener of the Core also
+names its port itself, from its opening to its end (R5405). Listeners of other programs are read from `/proc` on Linux; macOS and Windows report none at
 M3, so the exception fails closed there (L08 AC 26 holds on Linux only until a listener reader
 exists for those platforms).
 

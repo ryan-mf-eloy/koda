@@ -83,3 +83,4 @@ export { canonicalJson } from './canonical-json';
 export { rpcPipe, type RpcPipe, type RpcSocket } from './rpc-pipe';
 export { systemPowerShell } from './powershell';
 export { unpackedPath } from './unpacked';
+export { LONGEST_SOCKET, ownListener, ownPorts } from './listeners';
