@@ -57,6 +57,8 @@ export function createTelling(
       await vault.repaired(hostId, signal);
     // A key that did not exist before opens nothing that was there.
     if (vaultKey !== 'present') db.write((tx) => vault.refill(tx, hostId));
+    // The keys of its room are in that vault, so the first list before it could make none.
+    if (vaultKey !== 'present') await deps.room?.send(session);
   }
 
   /** The host holds no install any more, so it may forget the rest (§5.33.10). */

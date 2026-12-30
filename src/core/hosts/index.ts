@@ -59,6 +59,7 @@ export {
   type HostGrant,
   type HostInstalls,
 } from './autonomy';
+export { createHostRooms, type HostRooms } from './rooms';
 export { createDesktopVault, type DesktopVault, type VaultKind, type VaultWant } from './vault';
 export {
   createHostRuns,
