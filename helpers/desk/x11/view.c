@@ -5,11 +5,12 @@
 #include <string.h>
 
 #include "../desk.h"
+#include "../names.h"
 
 /* The session of a person at an X server, behind the interface of `../view.h`. */
 
 enum { KEY_DOWN = 2, KEY_UP = 3, BUTTON_DOWN = 4, BUTTON_UP = 5, MOTION = 6 };
-enum { SHIFT = 0xffe1, ENTER = 0xff0d, TAB = 0xff09, SETTLE_MS = 100 };
+enum { SETTLE_MS = 100 };
 static const uint32_t HELD[] = {0xffe1, 0xffe2, 0xffe3, 0xffe4, 0xffe9, 0xffea, 0xffeb, 0xffec, 0xfe03};
 
 long peer_read(struct peer *p, void *into, size_t len) {
@@ -125,7 +126,7 @@ void view_release(struct view *v) {
 }
 
 bool view_key(struct view *v, const char *name, struct press *out) {
-  uint32_t symbol = symbol_named(name);
+  uint32_t symbol = key_named(name);
   return symbol != 0 && keys_read(&v->x, &v->keys) && keys_find(&v->keys, symbol, out);
 }
 void view_press(struct view *v, uint32_t key, bool down) {
@@ -139,12 +140,12 @@ enum outcome view_character(struct desk *d, uint32_t point) {
   bool fresh = false;
   bool named = point == '\n' || point == '\t';
   bool known = named ? keys_read(&v->x, &v->keys) &&
-                           keys_find(&v->keys, point == '\n' ? ENTER : TAB, &key)
+                           keys_find(&v->keys, point == '\n' ? KEY_ENTER : KEY_TAB, &key)
                      : keys_character(&v->x, &v->keys, point, &key, &fresh);
   if (!known) return v->x.lost ? FAILED : UNSUPPORTED;
   /* A program sees a new key some time after it was changed. */
   if (fresh && (!x11_sync(&v->x) || !desk_wait(d, SETTLE_MS))) return FAILED;
-  bool with = key.shift && keys_find(&v->keys, SHIFT, &shift);
+  bool with = key.shift && keys_find(&v->keys, KEY_SHIFT, &shift);
   if (with) view_press(v, shift.key, true);
   view_press(v, key.key, true);
   view_press(v, key.key, false);

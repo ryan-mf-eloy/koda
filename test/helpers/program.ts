@@ -22,8 +22,11 @@ export function program(name: string): string {
 export const pathFor = (file: string) =>
   windows && runner ? 'Z:' + file.replaceAll('/', '\\') : file;
 
-export function start(name: string, args: readonly string[], env: NodeJS.ProcessEnv = {}) {
-  const file = program(name);
+export const start = (name: string, args: readonly string[], env: NodeJS.ProcessEnv = {}) =>
+  startFile(program(name), args, env);
+
+/** Any program of the system that the helpers were built for. */
+export function startFile(file: string, args: readonly string[], env: NodeJS.ProcessEnv = {}) {
   const [command, all] = runner ? [runner, [file, ...args]] : [file, args];
   const inherited = windows ? { SystemRoot: process.env.SystemRoot, PATH: process.env.PATH } : {};
   return spawn(command, all, { env: { ...inherited, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });

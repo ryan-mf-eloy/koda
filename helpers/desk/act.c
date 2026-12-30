@@ -6,7 +6,7 @@
 
 /* A program sees a press before its end. */
 enum { STEP_MS = 10, DRAG_STEPS = 12, DRAG_MS = 8, ARRIVE_TRIES = 10 };
-enum { NEAR = 2, OWN_MS = 100, NOTCHES_MAX = 100, CHORD_MAX = 6 };
+enum { CLOSE_BY = 2, OWN_MS = 100, NOTCHES_MAX = 100, CHORD_MAX = 6 };
 
 static const char *const BUTTONS[] = {"left", "middle", "right"};
 
@@ -39,13 +39,15 @@ static enum outcome go_to(struct desk *d, int32_t x, int32_t y) {
   move(d, x, y);
   for (int i = 0; i < ARRIVE_TRIES; i++) {
     if (!view_pointer(d->view, &now_x, &now_y)) return FAILED;
-    if (abs(now_x - x) <= NEAR && abs(now_y - y) <= NEAR) return view_target(d->view, false, x, y);
+    if (abs(now_x - x) <= CLOSE_BY && abs(now_y - y) <= CLOSE_BY) return view_target(d->view, false, x, y);
     if (!desk_wait(d, STEP_MS)) return FAILED;
   }
   /* The person moves it, or there is no such place. A click would land on what nobody chose. */
   if (!known || now_x != before_x || now_y != before_y) return FAILED;
-  /* It never moved: a system can drop the input for a program with more rights. */
-  return view_target(d->view, true, x, y) == ELEVATED ? ELEVATED : FAILED;
+  /* It never moved. Windows drops the input while a program with more rights is in front. */
+  bool barred = view_target(d->view, false, now_x, now_y) == ELEVATED ||
+                view_target(d->view, true, now_x, now_y) == ELEVATED;
+  return barred ? ELEVATED : FAILED;
 }
 
 static bool number(struct span object, const char *name, int64_t *out) {
@@ -185,7 +187,7 @@ bool pointer_test(struct desk *d) {
   bool moved = false;
   /* A system can need a moment until it says where the pointer is. */
   for (int i = 0; i < ARRIVE_TRIES && !moved; i++) {
-    moved = view_pointer(d->view, &now_x, &now_y) && now_x == beside;
+    moved = view_pointer(d->view, &now_x, &now_y) && now_x != x && abs(now_x - beside) < CLOSE_BY;
     if (!moved && !desk_wait(d, STEP_MS)) break;
   }
   move(d, x, y);

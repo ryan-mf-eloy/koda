@@ -59,13 +59,24 @@ const windows = (compiler, flags) => ({
   ],
   libraries: ['-lws2_32', '-lbcrypt'],
   // What only one program needs.
-  more: { 'koda-winsup': ['-lole32', '-loleaut32', '-lwbemuuid', '-liphlpapi', '-ladvapi32'] },
+  more: {
+    'koda-winsup': ['-lole32', '-loleaut32', '-lwbemuuid', '-liphlpapi', '-ladvapi32'],
+    // Of the graphical kind, so that a scheduled task opens no console in front of the person.
+    'koda-desk': [
+      ...['-lgdi32', '-luser32', '-lshcore', '-lwtsapi32', '-ladvapi32'],
+      '-Wl,--subsystem,windows',
+    ],
+    'desk-witness': ['-lgdi32', '-luser32', '-ladvapi32', '-Wl,--subsystem,windows'],
+  },
   suffix: '.exe',
   programs: {
     'koda-hook': [...WIN32, 'hook'],
     'koda-git-credential': [...WIN32, 'git'],
     'koda-winsup': [...WIN32, 'winsup'],
+    'koda-desk': [...WIN32, 'desk', 'desk/win32', 'winsup/pipe.c', 'winsup/request.c'],
   },
+  // Only the tests start it, and it stays out of the manifest and of every package.
+  tests: { 'desk-witness': '../test/helpers/witness.c' },
 });
 
 const TARGETS = {
@@ -82,11 +93,14 @@ const TARGETS = {
   'darwin-x64': darwin('x86_64'),
 };
 
+/** Every source of a folder, or the one file that is named. */
 const sources = (dir) =>
-  readdirSync(join(root, 'helpers', dir))
-    .filter((name) => name.endsWith('.c'))
-    .sort()
-    .map((name) => join('helpers', dir, name));
+  dir.endsWith('.c')
+    ? [join('helpers', dir)]
+    : readdirSync(join(root, 'helpers', dir))
+        .filter((name) => name.endsWith('.c'))
+        .sort()
+        .map((name) => join('helpers', dir, name));
 
 async function build(name) {
   const target = TARGETS[name];
@@ -96,23 +110,28 @@ async function build(name) {
   mkdirSync(out, { recursive: true });
   const manifest = {};
   const [compiler, ...first] = await target.compiler();
-  for (const [program, dirs] of Object.entries(target.programs)) {
-    const file = join(out, program + target.suffix);
-    const code = dirs.flatMap(sources);
+  const make = (program, code, file) => {
     const own = sanitize ? ['-D_GNU_SOURCE', ...SANE] : [...HARD, ...target.flags, ...SAME];
     const libraries = [...target.libraries, ...(target.more?.[program] ?? [])];
     const line = [...first, ...STRICT, ...own, ...code, ...libraries, '-o', file];
     const done = spawnSync(compiler, line, { cwd: root, stdio: 'inherit', env: zigEnv() });
-    if (done.status !== 0) {
-      console.error(`${compiler} did not build ${program} for ${name}`);
-      process.exit(1);
-    }
+    if (done.status === 0) return;
+    console.error(`${compiler} did not build ${program} for ${name}`);
+    process.exit(1);
+  };
+  for (const [program, dirs] of Object.entries(target.programs)) {
+    const file = join(out, program + target.suffix);
+    make(program, dirs.flatMap(sources), file);
     const bytes = readFileSync(file);
     const sha256 = createHash('sha256').update(bytes).digest('hex');
     manifest[program] = { file: program + target.suffix, size: bytes.length, sha256 };
     console.warn(`${name} ${program} ${bytes.length} ${sha256}`);
   }
   writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+  for (const [program, source] of Object.entries(target.tests ?? {})) {
+    mkdirSync(join(out, 'test'), { recursive: true });
+    make(program, sources(source), join(out, 'test', program + target.suffix));
+  }
 }
 
 const named = args.filter((arg) => !arg.startsWith('--'));
