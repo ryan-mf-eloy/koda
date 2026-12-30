@@ -1,13 +1,13 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect } from 'vitest';
+import { expect, it } from 'vitest';
 import { InstallKindSchema } from '@koda/contracts/entities/runtime-access';
 import { tableForm } from '../../../../test/fixtures/agent-validation-table';
 import { codexPeer } from '../../../../test/fixtures/m6-codex-peer';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import type { ToolCtx } from '../../tools';
 import { startCliSession } from './m6-cli-fixture';
-import { connectSubscription, posix } from './m6-codex-client-fixture';
+import { connectSubscription, noLauncher } from './m6-codex-client-fixture';
 import type { Desktop } from './m4-fixture';
 import { channelDesktop, says } from './m7-channels-fixture';
 
@@ -99,7 +99,7 @@ async function codexTeam() {
   return { ...d, d, moss: codex.id, rev: value.rev, connectionId: codex.provider_id, heardByMoss };
 }
 
-posix(
+it.skipIf(noLauncher)(
   'L19 AC 23, L05 AC 23: members on two runtimes read what was said since their last turn',
   async () => {
     const { d, t, moss, heardByMoss } = await codexTeam();
@@ -151,7 +151,7 @@ posix(
   },
 );
 
-posix(
+it.skipIf(noLauncher)(
   'L19 AC 24, L09 AC 49: a subscription agent reaches a billed model only through its fallback',
   async () => {
     const { d, t, moss, rev, connectionId } = await codexTeam();

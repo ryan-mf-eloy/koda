@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect } from 'vitest';
+import { expect, it } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import type { WorkRunStart } from '../../engine';
-import { connectSubscription, posix } from './m6-codex-client-fixture';
+import { connectSubscription, noLauncher } from './m6-codex-client-fixture';
 import { channelDesktop } from './m7-channels-fixture';
 
 /** Work for an agent on a command-line runtime whose run opens the session (L06 §5.3 rule 9). */
@@ -56,7 +56,7 @@ async function setup() {
   };
 }
 
-posix(
+it.skipIf(noLauncher)(
   'R4190: a CLI agent that leads or takes part starts work in a session of its own',
   async () => {
     const { d, moss, start } = await setup();
@@ -83,7 +83,7 @@ posix(
   },
 );
 
-posix(
+it.skipIf(noLauncher)(
   'R4190: every other condition of the runtime still refuses, and nothing is written',
   async () => {
     const { d, moss, start, flag, write } = await setup();
@@ -113,7 +113,7 @@ posix(
   },
 );
 
-posix(
+it.skipIf(noLauncher)(
   'L18 AC 81, R4307: the first outside delivery opens its thread, and the stored one decides after',
   async () => {
     const { d, moss, write } = await setup();
