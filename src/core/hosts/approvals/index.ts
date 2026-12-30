@@ -37,8 +37,8 @@ export function createHostApprovals(
 
   /** An answer of a device of the host is one (§5.18.1). Any other name would be a claim. */
   function answeredBy(host: string, by: Principal | null): Principal {
-    if (by !== null && principalKind(by) === 'device') return by;
-    return `host:${host}`;
+    const device = by !== null && principalKind(by) === 'device' && by.slice('device:'.length);
+    return by && device && places.isDevice(host, device) ? by : `host:${host}`;
   }
 
   function applied(tx: WriteTx, row: HostApproval): void {

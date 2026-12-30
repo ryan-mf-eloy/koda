@@ -68,6 +68,15 @@ export function createDelivery(
       });
     });
 
+  /** The same for runs whose conversation is gone. The list of its runs says where one of them is. */
+  const givenUp = (session: CoreSession) =>
+    each(session.hostId, owed.givenUp(session.hostId), async (runId) => {
+      const { known } = await session.call.hostlink.runs.control({
+        ...{ action: 'stop', runId: runId as `run_${string}`, controlId: stopId(runId) },
+      });
+      if (!known) db.write((tx) => owed.foundOut(tx, session.hostId, runId));
+    });
+
   const deletions = (session: CoreSession) =>
     each(session.hostId, owed.deletions(session.hostId), async (item) => {
       const { hostId } = session;
@@ -157,7 +166,11 @@ export function createDelivery(
       for (const { run_id } of runsOfHost(db, session.hostId, ['accepted']))
         if (!told.get(session)?.has(run_id)) await this.credentials(session, run_id);
     },
-    stops: (session: CoreSession) => turns.run(session.hostId, () => stops(session)),
+    stops: (session: CoreSession) =>
+      turns.run(session.hostId, async () => {
+        await stops(session);
+        await givenUp(session);
+      }),
     deletions: (session: CoreSession) => turns.run(session.hostId, () => deletions(session)),
     answers: (session: CoreSession) => turns.run(session.hostId, () => answers(session)),
     closes: (session: CoreSession) => turns.run(session.hostId, () => closes(session)),

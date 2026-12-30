@@ -45,6 +45,8 @@ export function createHostKillSwitch(
   return {
     /** Reconnect step 2, before every other call. */
     reconnect: (session: CoreSession, { killSwitch }: HostHello) => inTurn(session, killSwitch),
+    /** The host refused a run for a switch that is off. */
+    again: (session: CoreSession) => inTurn(session, true),
     changed(): void {
       for (const hostId of hosts.all() as string[]) {
         background(hostId, (session) => inTurn(session));

@@ -34,7 +34,10 @@ export function fakeHostRuns() {
     refusal: undefined as KodaErrorCode | undefined,
     deleting: [] as string[],
     steers: true,
+    /** What a steer fails with. The host may have taken it all the same. */
+    loses: undefined as KodaErrorCode | undefined,
     rewound: undefined as MirrorRewound | undefined,
+    goingBack: false,
     checkpoint: null as string | null,
   };
   const waits = (row: Row) => ['sending', 'waiting', 'failed'].includes(row.state);
@@ -73,12 +76,15 @@ export function fakeHostRuns() {
     },
     async steer(runId, input) {
       calls.push(['steer', runId, input]);
+      if (state.loses) throw new KodaError(state.loses);
       return state.steers;
     },
     async rewind(sessionId, input) {
       calls.push(['rewind', sessionId, input]);
       return state.rewound;
     },
+    rewound: (_tx, sessionId) => void calls.push(['rewound', sessionId]),
+    goingBack: () => state.goingBack,
     async checkpoint(sessionId, messageId) {
       calls.push(['checkpoint', sessionId, messageId]);
       return state.checkpoint;

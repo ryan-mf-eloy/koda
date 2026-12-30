@@ -3,7 +3,7 @@ import { idSchema } from '@koda/contracts/schemas/id-schema';
 import { KodaError } from '../../kernel';
 import { createKeyedMutex } from '../../storage';
 import type { HostRunsDeps } from './ports';
-import { known, PERSON, type Replies } from './rows';
+import { known, openForDesktop, PERSON, type Replies } from './rows';
 
 /** The sessions of a desktop, and what it does to them (L24b §5.16, §5.24). */
 
@@ -100,7 +100,11 @@ export function createSessions(deps: HostRunsDeps, replies: Replies) {
           restoredPaths: value.restoredPaths,
           skippedPaths: value.skippedPaths,
         });
-        db.write((tx) => replies.keep(tx, 'rewind', controlId, answer));
+        db.write((tx) => {
+          // The desktop reads its log before the first run there.
+          openForDesktop(tx, value.sessionId);
+          replies.keep(tx, 'rewind', controlId, answer);
+        });
         return answer;
       }),
 

@@ -6,6 +6,7 @@ import { createKeyedMutex } from '../../storage';
 import type { CoreSession } from '../link/ports';
 import { page as retried } from '../link/steps';
 import type { Dispatch } from './dispatch';
+import type { HostWork } from './outbox';
 import type { Owed } from './owed';
 import type { HostRunsDeps, InstalledTemplate } from './ports';
 import { addHostRun, hostRun, mirrorOfSession, patchHostRun } from './rows';
@@ -25,7 +26,11 @@ const givenOf = ({ modelIds, homeGrants, runCapMicroUsd, capBasis }: InstalledTe
 
 export function createFeed(
   deps: Pick<HostRunsDeps, 'db' | 'clock' | 'publisher' | 'sync' | 'mirrors' | 'installs'>,
-  { owed, openedAs }: { owed: Owed; openedAs: Dispatch['openedAs'] },
+  {
+    owed,
+    openedAs,
+    work,
+  }: { owed: Owed; openedAs: Dispatch['openedAs']; work: Pick<HostWork, 'deliver'> },
 ) {
   const { db, sync } = deps;
 
@@ -38,10 +43,13 @@ export function createFeed(
       { hostId: hostId as `hst_${string}`, service: 'runs.after', reason: 'unknown_run' },
       { entityKind: 'host', entityId: hostId },
     );
-    // Only this desktop gives work to the host under its name, so a run that it does not know is
-    // left over from a conversation that is gone. It must not go on there unseen.
-    if (header.kind !== 'root' || mirrorOfSession(tx, hostId, header.hostSessionId)) return;
+    // One of a conversation that was deleted here before the host had answered. Any other run that
+    // is unknown here goes on: it can be of a desktop that this one is an older copy of (§5.22).
+    if (!owed.givenUp(hostId, tx).includes(header.runId)) return;
+    owed.foundOut(tx, hostId, header.runId);
+    if (mirrorOfSession(tx, hostId, header.hostSessionId)) return;
     owed.close(tx, hostId, { session: header.hostSessionId, delete: true });
+    tx.afterCommit(() => work.deliver(hostId));
   }
 
   const sameAgent = (tx: WriteTx, runId: string, agentId: string) =>

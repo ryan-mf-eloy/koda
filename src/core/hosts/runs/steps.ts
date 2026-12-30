@@ -9,12 +9,14 @@ import { isTransport } from './link';
 import type { LocalModelWays } from './local-models';
 import type { PeriodCaps } from './period-caps';
 import type { HostRunsDeps } from './ports';
+import type { Rewinds } from './rewinds';
 
 interface Parts extends Pick<HostRunsDeps, 'db' | 'cores' | 'logger'> {
   kill: HostKillSwitch;
   delivery: Delivery;
   feed: Feed;
   follow: Follow;
+  rewinds: Rewinds;
   jobs: LogJobs;
   local: LocalModelWays;
   dispatch: Dispatch;
@@ -26,7 +28,8 @@ interface Parts extends Pick<HostRunsDeps, 'db' | 'cores' | 'logger'> {
 
 /** The reconnect order of L24b §5.28, as far as it is about runs and their logs. */
 export function reconnectSteps(parts: Parts): ReconnectStep[] {
-  const { db, cores, logger, kill, delivery, feed, follow, jobs, local, dispatch, caps } = parts;
+  const { db, cores, logger, kill, delivery, feed, follow, rewinds, jobs, local, dispatch, caps } =
+    parts;
   return [
     { number: 2, name: 'the kill switch', run: kill.reconnect },
     { number: 2, name: 'owed stops', run: (session) => delivery.stops(session) },
@@ -51,6 +54,7 @@ export function reconnectSteps(parts: Parts): ReconnectStep[] {
         db.write((tx) => jobs.done(tx, session.hostId));
       },
     },
+    { number: 5, name: 'rewinds without an answer', run: (session) => rewinds.settle(session) },
     {
       number: 7,
       name: 'starts without an answer',

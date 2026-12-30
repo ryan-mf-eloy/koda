@@ -148,8 +148,9 @@ Unique: `(host_id, remote_host, remote_port) WHERE state='open'`.
 | `usage_cursor`       | TEXT    | yes  | NULL    | opaque cursor into the host ledger (§5.17)                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `last_sync_at`       | INTEGER | yes  | NULL    |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `kill_switch_sent`   | TEXT    | yes  | NULL    | `engaged` \| `off`: the last kill-switch state the host acknowledged; NULL = never sent (§5.26)                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `pending_closes`     | TEXT    | no   | `'[]'`  | JSON `{ session, delete }[]`: the host sessions whose `hostlink.sessions.close` is still owed, and whether the host deletes them (§5.23)                                                                                                                                                                                                                                                                                                                                                             |
+| `pending_closes`     | TEXT    | no   | `'[]'`  | JSON `{ session, delete }[]`: the host sessions whose `hostlink.sessions.close` is still owed, and whether the host deletes them (§5.23); or `{ run }`, a run of a deleted conversation whose session the host never named (§4.6 rule 5)                                                                                                                                                                                                                                                             |
 | `pending_deletes`    | TEXT    | no   | `'[]'`  | JSON `{ session, messageId, controlId }[]` owed `hostlink.messages.delete` calls (§5.24). `session` is the mirror here, because a message may be deleted before its mirror knows its session of the host                                                                                                                                                                                                                                                                                             |
+| `pending_rewinds`    | TEXT    | no   | `'[]'`  | JSON `{ session, messageId, files, force?, digest?, by, looked? }[]`: a `hostlink.sessions.rewind` that was sent and not answered so far, one for each mirror (§5.24)                                                                                                                                                                                                                                                                                                                                |
 | `automation_cursor`  | TEXT    | yes  | NULL    | opaque cursor into the host's `automation_runs` (§5.33.9)                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `runs_cursor`        | INTEGER | no   | 0       | `runSeq` of the last host run header processed (`hostlink.runs.after`); compared with the watch's `runsHead` (§5.16)                                                                                                                                                                                                                                                                                                                                                                                 |
 | `reconciled_at`      | INTEGER | yes  | NULL    | last successful `hostlink.automations.reconcile` (§5.33.4); the lease of every install renews from it                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -536,7 +537,7 @@ each is pruned only when the other side has confirmed it will not repeat.
 | `home.memory.write`                  | h→d  | command | `{ rootRunId, runId, callId, op, input }` → L11 write result (approvals per L11 and L09 apply on the desktop)                                                                                                                                                                                                                                                                                                                            | `callId`: kept in `host_home_calls` until no repeat can come (§5.19); no 24 h expiry for host calls                                                                                           | deferred by the host (§5.19): recorded with `callId`, tool gets `{ status: 'deferred' }`, replayed at §5.28 step 6                                                                                                                                                                                                     |
 | `home.knowledge.search`              | h→d  | query   | `{ rootRunId, runId, query, itemIds?, limit, start? }` → L13 search result, or what is injected into a run that begins                                                                                                                                                                                                                                                                                                                   | read                                                                                                                                                                                          | answered from the installed knowledge copy when there is one, else `host.home_unreachable` (§5.19)                                                                                                                                                                                                                     |
 | `home.tasks.call`                    | h→d  | command | `{ rootRunId, runId, callId, tool, input }` → the L17 task tool's result, decided with the calling run's agent (`runId`; `rootRunId` only for the fan-out count, L17 §3.4)                                                                                                                                                                                                                                                               | `callId` as above                                                                                                                                                                             | deferred by the host (§5.19): recorded with `callId`, tool gets `{ status: 'deferred' }`, replayed at §5.28 step 6                                                                                                                                                                                                     |
-| `home.blobs.read`                    | h→d  | query   | `{ rootRunId, runId, id, offset, length ≤ 256 KiB }` → bytes (only blobs referenced by that root run's inputs)                                                                                                                                                                                                                                                                                                                           | read                                                                                                                                                                                          | `host.home_unreachable` (retryable)                                                                                                                                                                                                                                                                                    |
+| `home.blobs.read`                    | h→d  | query   | `{ rootRunId, runId, id, offset, length ≤ 256 KiB }` → bytes (only blobs that this desktop took there for that root run or its session, §5.16)                                                                                                                                                                                                                                                                                           | read                                                                                                                                                                                          | `host.home_unreachable` (retryable)                                                                                                                                                                                                                                                                                    |
 | `home.skills.write`                  | h→d  | command | `{ rootRunId, runId, callId, op: 'create' \| 'revise', input }` → the L12 tool result (approvals per L12 and L09 on the desktop; `pending_approval` returned as such)                                                                                                                                                                                                                                                                    | `callId`                                                                                                                                                                                      | deferred by the host (§5.19): recorded with `callId`, tool gets `{ status: 'deferred' }`, replayed at §5.28 step 6                                                                                                                                                                                                     |
 | `home.routines.call`                 | h→d  | command | `{ rootRunId, runId, callId, tool, input }` → the L18 §5.15 routine tool result                                                                                                                                                                                                                                                                                                                                                          | `callId`                                                                                                                                                                                      | deferred by the host (§5.19): recorded with `callId`, tool gets `{ status: 'deferred' }`, replayed at §5.28 step 6                                                                                                                                                                                                     |
 | `home.workers.start`                 | h→d  | command | `{ rootRunId, runId, callId, tool, input }` → `{ workerRunId, where: 'host', hostSessionId }` or `{ workerRunId, where: 'desktop' }` or the L19 tool result (§5.32)                                                                                                                                                                                                                                                                      | `callId`: a repeat returns the first answer and starts nothing                                                                                                                                | installed delegate targets decided on the host; otherwise deferred as above (§5.32, L19 §5.4)                                                                                                                                                                                                                          |
@@ -830,7 +831,9 @@ Rules (edge3#2, R50 a):
    settings. The acceptance returns the accepted bundle's `bundleSha256`; if it differs from
    `bundle_sha256` (the host accepted other bytes) the desktop stops the run (`runs.control(stop)`)
    and fails it with `host.bundle_mismatch`, because its copies — the only input of the `home.*`
-   check and of L21's model check — would describe another bundle.
+   check and of L21's model check — would describe another bundle. A bundle that needs something of
+   the host, such as the program for its screen, is not made while the connection goes away: the row
+   stays in `outbox` and the next link makes it (R5325).
 2. A stop before acceptance cannot assume "nothing started on the host": the host may have accepted
    the bundle just before the link dropped. So it is a **tombstone**: the local run is `cancelled`
    at once and, if `start_sent_at` is set, `runs.control(stop)` is owed and is the first run
@@ -854,7 +857,12 @@ Rules (edge3#2, R50 a):
    including removed rows not yet deleted, §2.8) and a local `runs` row in `accepted`, or `ended`
    when the header is terminal, in one transaction per page; their mirrors are created `behind`
    (§4.5). A header that fails these checks is skipped and audited (`host.home_denied` with reason
-   `unknown_run`); nothing else of that run is accepted later (§5.27). The same rule runs at
+   `unknown_run`); nothing else of that run is accepted later (§5.27). **A root run that is unknown
+   here goes on (R5320)**: this desktop may be an older copy of the one that started it (§5.22). Only
+   one that it gave up itself is ended. When a conversation is deleted while the host has not
+   answered for one of its runs, that run's id is kept in `pending_closes`; the stop is sent for it,
+   and when its header comes the session it names is closed and deleted there. A host that does not
+   know the run ends the note. The same rule runs at
    reconnect step 4 and, while linked, whenever the watch's `runsHead` passes `runs_cursor` (§5.16
    "Run headers").
 
@@ -1795,10 +1803,14 @@ is mirrored (R4889).
   rows are projected from the mirrored `step.*` and `tool.*` events.
 - **Blobs** referenced by mirrored events are fetched lazily with `hostlink.blobs.read` when first
   viewed or imported. Blob ids are content hashes, so they are outside the namespace rule (§5.27,
-  R79): a mirrored event only adds a `blob_refs` row owned by the mirror's entity; bytes fetched from
-  the host must hash to the id before a `blobs` row is inserted (a mismatch refuses that blob,
-  `host.mirror_invalid` on the viewer, and detaches nothing); an existing `blobs` row is never
-  rewritten. The user's own attachment echoed back by the host therefore reuses the local bytes.
+  R79); bytes fetched from the host must hash to the id before a `blobs` row is inserted (a mismatch
+  refuses that blob, `host.mirror_invalid` on the viewer, and detaches nothing); an existing `blobs`
+  row is never rewritten. **A digest that a host names is a claim, not a proof (R5319).** A mirrored
+  message owns a blob at once only when this desktop took it to that host for a run of the same
+  session, as with the user's own attachment. Any other one waits in `mirror_blobs`, also when its
+  bytes are here, until this host has sent them: a viewer who may read them otherwise sees them
+  meanwhile, and the fetch goes on behind it. So a host never gets a file through `home.blobs.read`,
+  a retry or a new history that it did not have.
 - **Commands on a mirror** follow §5.24; the user's message before the host echoes it lives in the
   outbox (§5.25).
 - **Origin and trust:** every mirrored event belongs to a session with `host_id` set, and every
@@ -1882,7 +1894,8 @@ the root's whole tree so far)` (in that budget's basis) as committed spend in it
 - **What the list of the host says (R4958).** The first item of each link names every open approval
   and the newest 200 that ended. A copy that is open here and not named there is over
   (`run_stopped`). Later items name only what changed. An answer of the host has the name of a device
-  of that host, or `host:<id>`: a host cannot say that the person at this desktop answered.
+  that was paired with that host, or `host:<id>`: a host cannot say that the person at this desktop
+  answered, nor one of the devices of this desktop (R5324).
 
 #### 5.18.1 A device that answers a host (R4482, ADR 0194)
 
@@ -2193,7 +2206,8 @@ shared read-only. Two desktops at different versions therefore never update each
   leaves `quiesced` when it receives the reconcile. A quiesced host still honours the kill switch
   through `system.v1.stopRuns` and its install lease.
 - A restored backup of the desktop on a second machine shares the namespace; the second link gets
-  `host.link_busy` while the first is live. `hosts.update({ resetNamespace: true })` gives the
+  `host.link_busy` while the first is live. When it comes first, the runs that it does not know go on
+  untouched (§4.6 rule 5). `hosts.update({ resetNamespace: true })` gives the
   copy a new namespace; the first desktop's namespace on the host is untouched. In one transaction
   the copy's mirrors of that host become `detached` (`namespace_reset`, whose runs are settled
   `ended` with nothing owed, §4.5), `host_sync.remote_data_dir_id` is set NULL so the first `hello`
@@ -2280,12 +2294,12 @@ mirror's local copy.
 | L06 command on a mirror                             | Effect                                                                                                                                                                                                                                                                                                                                                                                         | Link down                                                                                        |
 | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `sessions.send` (`delivery: 'queue'`)               | new desktop run id, local `runs` row and outbox row; dispatched by §4.6; the host queues it behind its active run                                                                                                                                                                                                                                                                              | outbox row waits; run held `offline`                                                             |
-| `sessions.send` (`delivery: 'steer'`)               | `hostlink.runs.control(steer, { messageId, blocks, attachments })` on the head run; no outbox row: the message appears when the host's event is mirrored                                                                                                                                                                                                                                       | `host.offline` (the composer keeps the text)                                                     |
+| `sessions.send` (`delivery: 'steer'`)               | `hostlink.runs.control(steer, { messageId, blocks, attachments })` on the head run; no outbox row: the message appears when the host's event is mirrored. After a lost answer the same words go again under the same `messageId`, and the host says them once (R5323)                                                                                                                          | `host.offline` (the composer keeps the text)                                                     |
 | `runs.stop`, `runs.removeQueued`                    | before acceptance: tombstone; after: `runs.control(stop)` (§4.6)                                                                                                                                                                                                                                                                                                                               | owed (`pending_control = 'stop'`); the run shows "Stopping…"                                     |
 | `runs.pause`, `runs.resume`, `runs.promote`         | `hostlink.runs.control`                                                                                                                                                                                                                                                                                                                                                                        | `host.offline`                                                                                   |
 | `runs.retry` (last failed run)                      | a new send with the failed run's input (new run id); never rewinds (`rewound: false`)                                                                                                                                                                                                                                                                                                          | as `sessions.send`                                                                               |
 | `runs.retry` of an earlier message                  | `sessions.rewind` to that message (below), then a send of its input on the new mirror                                                                                                                                                                                                                                                                                                          | `host.offline`                                                                                   |
-| `sessions.rewind`                                   | a mirror that the host has not seen yet is rewound here. Else `hostlink.sessions.rewind`: the host applies L06 rewind to its log, restores files from its own checkpoints (L06 §5.13, L20) and opens a new host session; the desktop opens a new mirror on it (§4.5) and returns `composerText`                                                                                                | `host.offline` (files live on the host)                                                          |
+| `sessions.rewind`                                   | a mirror that the host has not seen yet is rewound here. Else `hostlink.sessions.rewind`: the host applies L06 rewind to its log, restores files from its own checkpoints (L06 §5.13, L20) and opens a new host session; the desktop opens a new mirror on it (§4.5) and returns `composerText`. A lost answer: see below                                                                      | `host.offline` (files live on the host)                                                          |
 | `conversations.fork` of a mirror message            | local: a new conversation with the same host target whose first send seeds a new host session from the mirror's model-visible history up to that message (`seed: { historyBlobId }`, §5.16 re-seed); a `session`-kind fork asks the host for the place of that message (`hostlink.sessions.checkpoint`, R4884) and L20 creates the worktree on the host from it through the host's `Workspace` | the fork is created; its first send waits in the outbox. A `session`-kind fork is `host.offline` |
 | `messages.delete`                                   | `hostlink.messages.delete`; when the host's `message.deleted` is mirrored the desktop applies L06 §5.16.1 to its own copy in the same transaction. A message that still waits here goes with its run                                                                                                                                                                                           | owed (`host_sync.pending_deletes`); the message shows as deleted at once (R4903)                 |
 | `messages.react`                                    | `hostlink.messages.react`; shown when the host's `reaction.set` is mirrored (R4882)                                                                                                                                                                                                                                                                                                            | `host.offline`                                                                                   |
@@ -2294,6 +2308,24 @@ mirror's local copy.
 | `conversations.switchModel`, `conversations.update` | local; takes effect with the next bundle; running host runs keep their model and mode (§5.15)                                                                                                                                                                                                                                                                                                  | works                                                                                            |
 
 Approvals of host runs are answered through L09 as usual and forwarded (§4.7, §5.18).
+
+**A rewind whose answer is lost (R5321).** The host goes back before its answer is here, so the
+desktop notes the rewind in `host_sync.pending_rewinds` first. A refusal of the host removes the
+note. When the link breaks or the call ends without an answer, the command fails with `host.offline`
+or `rpc.timeout`, the note stays, and nothing is sent to that session until the next link has read
+its log (`host.offline`, or `conversation.busy` in the moment between). Then:
+
+- the log ends with `session.closed { reason: 'rewind' }`: the host did it. The desktop asks again
+  with the same `controlId`, gets the first answer and opens the mirror of the next session. The
+  answer is kept there as long as that session, not for 24 hours like the others;
+- it does not end so: the host did not do it, and it is not done later, because nobody waits for it
+  any more. The note stays, marked `looked`, until the session takes a new run, for the case that the
+  host was still writing files;
+- the host has no answer for it, or the conversation went on in another way: the mirror is
+  `detached` (`session_unknown`).
+
+The host counts the session that a rewind opened as one of the desktop from that moment, so its log
+can be read before the first run there.
 
 ### 5.25 Outbox and tombstones (phase 2)
 
@@ -2310,7 +2342,9 @@ Approvals of host runs are answered through L09 as usual and forwarded (§4.7, �
   shown in state `failed` with the host's code instead of `sending` (§4.6), with Retry.
 - **Dispatch.** When the Core link is `linked`, the host's `concurrency` allows and the desktop's
   kill switch is not engaged (an engaged kill switch keeps outbox rows waiting, so the run stays
-  paused rather than failing on `guardrail.killed`, R90), the desktop pushes missing blobs, builds the bundle, sets `start_sent_at` and sends `hostlink.runs.start`;
+  paused rather than failing on `guardrail.killed`, R90; a run that meets the switch on its way, or
+  whose start was sent before, goes back to `outbox` with its bundle, and a host that refuses for a
+  switch that is off here is told the state again and asked once more, R5322), the desktop pushes missing blobs, builds the bundle, sets `start_sent_at` and sends `hostlink.runs.start`;
   §4.6 governs the rest. Rows are dispatched in creation order per session.
 - **Tombstones (R50 a).** A stop or `removeQueued` before acceptance cancels the local run at once.
   If the host may have seen it (`start_sent_at` set) the row is kept as `tombstoned` and a
@@ -2370,7 +2404,7 @@ local rows (edge3#5, R50 f). Before a page is applied:
    5). An artifact has no session of its own: it is new, or it has the same host and the same agent
    (R4909). **Blob ids are not entity ids** (R79, edge4#2): they are content hashes, cannot overwrite
    anything, and are verified by hash when their bytes are fetched (§5.16); a mirrored event naming a
-   blob the desktop already holds only adds a `blob_refs` row for the mirror's entity.
+   blob the desktop already holds gives neither the message nor the host a right to it (§5.16).
 2. Reference fields that name desktop entities (conversation, agent) are not taken from the host;
    the mirror's values are written instead (§5.16).
 3. An approval copy needs a `run_id` that is any `host_runs` row of this host and an `apr_` id that
@@ -2414,7 +2448,7 @@ that took effect.
    a mirror not yet accepted (`mirror_of` NULL, e.g. the first send to a new host) keeps its
    `outbox` and `dispatching` rows, which go to the new Core at steps 7 and 11; `remote_data_dir_id` = the new id; `remote_change_seq`, `runs_cursor` and
    `deferred_acked_seq` = 0; `usage_cursor`, `automation_cursor`, `kill_switch_sent`,
-   `autonomy_sent` and `reconciled_at` = NULL; `pending_closes` and `pending_deletes` = `[]`; every
+   `autonomy_sent` and `reconciled_at` = NULL; `pending_closes`, `pending_deletes` and `pending_rewinds` = `[]`; every
    `host_vault_index` row of the host → `put_owed`, and every OAuth grant made for the host →
    `needs_reauthorize` (L16 §5.11, as for a vault problem, §5.33.3). Installs are not reset: the
    step-3 reconcile finds them `unknown` and §4.8 re-sends or settles them. The sequence then
@@ -2458,14 +2492,15 @@ enabled: false }`, then the owed vault deletes. While an install is not yet repo
    detaches during the step (a rejected page) counts as done — and `usage_cursor` has reached that
    `usageHead` (edge5#13); later watch items are processed by the same rules while the sequence
    continues, but do not extend the step. Every event and ledger row finds its run (§5.17, L21
-   §5.12 rule 2).
+   §5.12 rule 2). A rewind without an answer is settled now (§5.24).
 6. **Replay deferred home writes.** `hostlink.deferred.flush` pages until `remaining` is 0, with the
    run-header rule before each page (§5.19). The host's answer with `remaining: 0` ends its offline
    treatment of home commands; its in-flight `home.mcp.call` and fill repeats follow (§5.19).
 
 Follow-ups, once 1–6 are done:
 
-7. `runs.start` re-sent for every row still `dispatching`.
+7. `runs.start` re-sent for every row still `dispatching`; while the kill switch is engaged they go
+   back to `outbox` (§5.25).
 8. Credentials for the `accepted` rows the host reports held `credentials` (§5.10), and owed
    `hostlink.runs.budget` for runs held `budget`.
 9. Approval answers still `forwarding` (§4.7), owed `hostlink.workers.result` calls (§4.9), owed

@@ -159,6 +159,26 @@ describe.skipIf(process.platform === 'win32')('approvals of host runs', { timeou
     expect(await cards(h, 'answered')).toMatchObject([{ answeredBy: 'local-desktop' }]);
   });
 
+  it('L24b §5.18: a host does not say that a device of this desktop answered', async () => {
+    const h = await pair();
+    const phone = await (await remoteOf(h.t)).device(['read', 'approve']);
+    await h.load([writes('one.md'), said('Written')]);
+    const { runId } = await h.send(await h.talk(), 'Write it');
+    const { id } = await question(h, runId!);
+    await lies(h, () =>
+      h.host
+        .prepare(
+          `update approvals set state = 'answered', answer = 'allow-once', answered_by = ?,
+             answered_at = requested_at where id = ?`,
+        )
+        .run(`device:${phone.id}`, id),
+    );
+    await h.until(() => owed(h, id)).toMatchObject({ state: 'resolved', reason: 'answered' });
+    expect(await h.t.client.approvals.get({ approvalId: id })).toMatchObject({
+      ...{ state: 'answered', answer: 'allow-once', answeredBy: `host:${h.p.id}` },
+    });
+  });
+
   it('L24b AC 31: what only the desktop may answer stays so, whatever the host says', async () => {
     const h = await pair();
     const phone = await (await remoteOf(h.t)).device(['read', 'approve']);

@@ -27,6 +27,9 @@ export interface HostWork {
 
 const TERMINAL: ReadonlySet<string> = new Set(['completed', 'failed', 'cancelled']);
 
+/** Sent, and nobody here knows what the host made of it. */
+const SENT: ReadonlySet<string> = new Set(['dispatching', 'tombstoned']);
+
 /** Blobs that a bundle names and that nothing else here owns. */
 export const bundleOwner = (runId: string) => `bundle:${runId}`;
 
@@ -199,8 +202,19 @@ export function createOutbox(
     closed(tx, sessionId, { delete: remove }) {
       const mirror = mirrorRow(tx, sessionId);
       if (!mirror) return;
+      owed.rewound(tx, mirror.host_id, sessionId);
       if (mirror.mirror_of)
         owed.close(tx, mirror.host_id, { session: mirror.mirror_of, delete: remove });
+      else if (remove) {
+        // The host may have begun one of them, in a session that it has not named yet.
+        const sent = runsOfSession(tx, sessionId).filter(({ state }) => SENT.has(state));
+        if (sent.length)
+          owed.giveUp(
+            tx,
+            mirror.host_id,
+            sent.map(({ run_id }) => run_id),
+          );
+      }
       tx.afterCommit(() => work.deliver(mirror.host_id));
     },
 

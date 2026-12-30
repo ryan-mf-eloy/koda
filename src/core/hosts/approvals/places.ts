@@ -22,10 +22,13 @@ export function createPlaces(db: Db) {
        from host_runs h join runs r on r.id = h.run_id join sessions s on s.id = r.session_id
       where h.run_id = ? and h.host_id = ? and h.state in ('accepted', 'ended') and s.sync_state <> 'detached'`,
   );
+  const device = db.conn.prepare('select 1 from remote_devices where id = ? and host_id = ?');
   const message = db.conn.prepare('select 1 from messages where id = ? and session_id = ?');
   const call = db.conn.prepare('select 1 from tool_calls where step_id = ? and run_id = ?');
 
   return {
+    /** One that a person paired with this host. It knows the names of other ones too (R5324). */
+    isDevice: (hostId: string, id: string) => device.get(id, hostId) !== undefined,
     /**
      * False for one that names a row of this desktop or of another host. A run that is unknown
      * everywhere is left over from a conversation that is gone, and its approval is left out.

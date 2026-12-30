@@ -26,7 +26,10 @@ export interface HostDesks {
   has(hostId: string): boolean;
   /** For a run that this computer works on: the host has no Core. */
   of(hostId: string): DesktopPlatform | undefined;
-  /** Puts the program where the Core of the host finds it. False: a run there has no screen. */
+  /**
+   * Puts the program where the Core of the host finds it. False: a run there has no screen. It
+   * fails when the connection went meanwhile: a bundle is made once, and would never have one.
+   */
   ready(hostId: string): Promise<boolean>;
   close(): void;
 }
@@ -84,6 +87,8 @@ export function hostDesks(
       try {
         return (await place(link)) !== undefined;
       } catch (error) {
+        if (links.current(hostId) !== link)
+          throw new KodaError('host.offline', { params: { hostId } });
         k.logger.warn('koda-desk is not on a host', { module: 'computer', hostId, error });
         return false;
       }

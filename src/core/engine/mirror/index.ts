@@ -9,6 +9,7 @@ import { adoptWorker, type ChildWorker } from './adopt-worker';
 import { createMirrorPages } from './apply';
 import { detachMirror } from './detach';
 import { mirrorFor, openNext } from './open';
+import { wentBack } from './rewind';
 import { moveMirrored, type MirroredMove } from './state';
 import { publishPending } from './view';
 
@@ -41,6 +42,8 @@ export function createMirrors(ctx: EngineCtx) {
       if (current?.sync_state !== 'detached') return;
       return openNext(ctx, tx, { conversationId, principal, current });
     },
+    /** The host went back in a session, and nobody here has heard its answer. */
+    wentBack: (tx: WriteTx, back: Parameters<typeof wentBack>[2]) => wentBack(ctx, tx, back),
     /** Whether the copy has all that the host has (L24b §4.5). */
     synced(tx: WriteTx, sessionId: string, state: 'live' | 'behind'): boolean {
       const row = tx.conn

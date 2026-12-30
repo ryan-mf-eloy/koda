@@ -27,7 +27,7 @@ export interface RewindInput {
 }
 
 /** The active session and its `inherit` ancestors, newest first. */
-function inheritChain(db: Pick<Db, 'conn'>, conversationId: string): string[] {
+export function inheritChain(db: Pick<Db, 'conn'>, conversationId: string): string[] {
   const out: string[] = [];
   let session = activeSession(db, conversationId);
   while (session && !out.includes(session.id)) {

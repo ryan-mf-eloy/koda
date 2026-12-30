@@ -7,6 +7,7 @@ import type { Bundles } from './bundles';
 import { isTransport } from './link';
 import type { LocalModelWays } from './local-models';
 import type { Outbox } from './outbox';
+import type { Owed } from './owed';
 import type { HostRunsDeps } from './ports';
 import {
   AT_WORK,
@@ -32,9 +33,12 @@ export interface DispatchParts {
   bundles: Bundles;
   bytes: LinkBytes;
   outbox: Outbox;
+  owed: Pick<Owed, 'rewound'>;
   settling: Settling;
   local: LocalModelWays;
   credentials(session: CoreSession, runId: string): Promise<void>;
+  /** The host thinks that the kill switch is engaged. It is told how it stands. */
+  tellSwitch(session: CoreSession): Promise<void>;
 }
 
 export function createDispatch(
@@ -42,7 +46,7 @@ export function createDispatch(
     HostRunsDeps,
     'db' | 'clock' | 'logger' | 'mirrors' | 'concurrency' | 'killEngaged' | 'cores'
   >,
-  { bundles, bytes, outbox, settling, local, credentials }: DispatchParts,
+  { bundles, bytes, outbox, owed, settling, local, credentials, tellSwitch }: DispatchParts,
 ) {
   const { db, clock, mirrors } = deps;
   const places = createPlaces(db);
@@ -79,6 +83,8 @@ export function createDispatch(
         return false;
       }
       patchHostRun(tx, runId, { state: 'accepted', dispatched_at: clock.now() });
+      // The session goes on, so the host does not go back in it any more.
+      owed.rewound(tx, row.host_id, row.session_id);
       return true;
     });
   }
@@ -101,6 +107,16 @@ export function createDispatch(
     return true;
   }
 
+  /**
+   * The kill switch was engaged while the run was on its way. The host refused it before it wrote
+   * anything down, so it waits like every other one, with the bundle that it has (L24b §5.25).
+   */
+  function waitsAgain(runId: string): void {
+    db.write((tx) => {
+      if (hostRun(tx, runId)?.state === 'dispatching') patchHostRun(tx, runId, { state: 'outbox' });
+    });
+  }
+
   function refused(runId: string, sessionId: string, error: unknown): void {
     const { code } = asKodaError(error);
     if (error instanceof BadAnswer || code === 'host.run_tombstoned')
@@ -116,10 +132,10 @@ export function createDispatch(
     reject(runId, code);
   }
 
-  /** Sends one run. It throws only when the link broke. */
-  async function start(session: CoreSession, runId: string): Promise<void> {
+  /** Sends one run. It throws only when the link broke. True: the kill switch kept it here. */
+  async function start(session: CoreSession, runId: string): Promise<boolean> {
     const row = hostRun(db, runId);
-    if (!row || (row.state !== 'outbox' && row.state !== 'dispatching')) return;
+    if (!row || (row.state !== 'outbox' && row.state !== 'dispatching')) return false;
     let sha256: string | null;
     let bundle;
     let files;
@@ -129,8 +145,14 @@ export function createDispatch(
       sha256 = hostRun(db, runId)?.bundle_sha256 ?? null;
     } catch (error) {
       const { code } = asKodaError(error);
+      if (code === 'host.offline') {
+        // Its bundle needs the host. It is made when the host is there again.
+        session.drop();
+        throw error;
+      }
       if (code === 'core.internal') deps.logger.error('no bundle for a run', { runId, error });
-      return reject(runId, code);
+      reject(runId, code);
+      return false;
     }
     try {
       await bytes.push(session, files);
@@ -144,14 +166,30 @@ export function createDispatch(
         });
         return true;
       });
-      if (!sends || sha256 === null) return;
+      if (!sends || sha256 === null) return false;
       // The host asks its models before it takes the run.
       await local.settle(session);
       const answer = await session.call.hostlink.runs.start({ bundle });
       if (accept(runId, sha256, answer)) await credentials(session, runId);
     } catch (error) {
       if (isTransport(error)) throw error;
+      if (asKodaError(error).code === 'guardrail.killed') {
+        waitsAgain(runId);
+        return true;
+      }
       refused(runId, row.session_id, error);
+    }
+    return false;
+  }
+
+  /** Sends what fits. A host that refuses for a switch that is off is told so, and asked once more. */
+  async function send(session: CoreSession): Promise<void> {
+    let told = false;
+    for (let id = next(session.hostId); id; id = next(session.hostId)) {
+      if (!(await start(session, id))) continue;
+      if (deps.killEngaged() || told) return;
+      await tellSwitch(session);
+      told = true;
     }
   }
 
@@ -201,7 +239,8 @@ export function createDispatch(
     /** Reconnect step 7: what was sent and never answered. */
     async resend(session: CoreSession): Promise<void> {
       for (const { run_id } of runsOfHost(db, session.hostId, ['dispatching']))
-        await start(session, run_id);
+        if (deps.killEngaged()) waitsAgain(run_id);
+        else await start(session, run_id);
     },
     /** Sends until nothing waits or the host is full. A second caller only asks for one more look. */
     async run(session: CoreSession): Promise<void> {
@@ -216,7 +255,7 @@ export function createDispatch(
       try {
         for (;;) {
           mine.again = false;
-          for (let id = next(hostId); id; id = next(hostId)) await start(session, id);
+          await send(session);
           waits(hostId);
           await local.settle(session);
           if (!mine.again) return;

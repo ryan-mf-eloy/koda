@@ -15,11 +15,15 @@ import { activeSession, openSession } from './sessions';
  * replay its log through the upcasters and the projector; criterion 15).
  */
 
-export function requireIdle(tx: Pick<WriteTx, 'conn'>, sessionId: string): void {
+export function isIdle(tx: Pick<WriteTx, 'conn'>, sessionId: string): boolean {
   const busy = tx.conn
     .prepare(`select 1 from runs where session_id = ? and status in ${NON_TERMINAL_SQL} limit 1`)
     .get(sessionId);
-  if (busy) throw new KodaError('conversation.busy');
+  return busy === undefined;
+}
+
+export function requireIdle(tx: Pick<WriteTx, 'conn'>, sessionId: string): void {
+  if (!isIdle(tx, sessionId)) throw new KodaError('conversation.busy');
 }
 
 export function requireConversation(tx: Pick<WriteTx, 'conn'>, id: string) {

@@ -5,6 +5,7 @@ import type { CoreSession } from '../link/ports';
 import type { Feed } from './feed';
 import type { HostRunsDeps } from './ports';
 import type { Pull } from './pull';
+import type { Rewinds } from './rewinds';
 import { mirrorOfSession, mirrorsOf } from './rows';
 
 /**
@@ -28,11 +29,13 @@ export function createFollow(
     feed,
     pull,
     ledger,
+    rewinds,
     readers,
   }: {
     feed: Feed;
     pull: Pull;
     ledger: LedgerPull;
+    rewinds: Pick<Rewinds, 'settle'>;
     readers: readonly ItemReader[];
   },
 ) {
@@ -55,6 +58,8 @@ export function createFollow(
       if (lastSeq !== mirror.last_seq || mirror.sync_state === 'behind')
         await pull.toHead(session, mirror.id);
     }
+    // The first item leaves some logs out. They are read before anything is made of them.
+    if (!first) await rewinds.settle(session);
     if (session.signal.aborted) return;
     for (const read of readers) read(session, item, first);
     // A result is the last message of its run, so the logs come before.
