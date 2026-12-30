@@ -1603,7 +1603,9 @@ Status mapping: `pending`/`running`/`awaiting_approval` → `running`; `done` �
 `denied`, `cancelled`, `unknown`, `skipped` → `failed` with `output` = the translated reason.
 
 A `work` block groups the consecutive `think` and row-producing steps of one run between two
-non-work blocks of the same message (text or any block-producing tool closes the group).
+non-work blocks of the same message (text or any block-producing tool closes the group). A block
+holds 500 rows. A full one is closed as by a text, and the next step opens another block; a row that
+still runs changes in its own block (R5197).
 `durationSeconds` = last `ended_at` (or now) − first `started_at`. `status` is `running` while a row
 runs, or while the group is the last block of a reply that streams and no text follows; else `done`
 (R4835). So the group before the card of an approval runs until the call has its answer. The time of a
