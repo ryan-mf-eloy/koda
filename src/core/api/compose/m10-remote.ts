@@ -27,6 +27,7 @@ import type { Core } from '../compose';
 import { createWsServer } from '../ws';
 import { late } from './late';
 import { buildRelay } from './m10-relay';
+import { readShell, shellFolder } from './m10-shell';
 import type { Kernel } from './types';
 
 /** Remote access (L24) over the rest of the Core: its keys, its settings and the API behind it. */
@@ -117,7 +118,7 @@ export function buildRemote(
     settings: remoteSettings(k, deps.settings),
     hostname,
     // The files of the phone's app come with its build (L30 §5.12).
-    shell: { file: () => undefined },
+    shell: readShell(shellFolder(k.ports.resourcesDir)),
     tailnet: createTailnet({
       runner: deps.processes.probe,
       platform: k.ports.runtime.platform as NodeJS.Platform,

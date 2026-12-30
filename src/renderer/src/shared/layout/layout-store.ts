@@ -12,12 +12,15 @@ interface LayoutState {
   rightPanelOpen: boolean;
   rightPanelWidth: number;
   searchOpen: boolean;
+  /** The sidebar over the page of a narrow window. It never opens by itself. */
+  sidebarSheet: boolean;
   toggleSidebar: () => void;
   setSidebarWidth: (width: number) => void;
   toggleRightPanel: () => void;
   setRightPanelOpen: (open: boolean) => void;
   setRightPanelWidth: (width: number) => void;
   setSearchOpen: (open: boolean) => void;
+  setSidebarSheet: (open: boolean) => void;
 }
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
@@ -31,6 +34,7 @@ export const useLayout = create<LayoutState>()(
       rightPanelOpen: true,
       rightPanelWidth: 360,
       searchOpen: false,
+      sidebarSheet: false,
       toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
       setSidebarWidth: (width) => set({ sidebarWidth: clamp(width, SIDEBAR_MIN, SIDEBAR_MAX) }),
       toggleRightPanel: () => set((state) => ({ rightPanelOpen: !state.rightPanelOpen })),
@@ -38,6 +42,7 @@ export const useLayout = create<LayoutState>()(
       setRightPanelWidth: (width) =>
         set({ rightPanelWidth: clamp(width, RIGHT_PANEL_MIN, RIGHT_PANEL_MAX) }),
       setSearchOpen: (searchOpen) => set({ searchOpen }),
+      setSidebarSheet: (sidebarSheet) => set({ sidebarSheet }),
     }),
     {
       name: 'koda.layout',

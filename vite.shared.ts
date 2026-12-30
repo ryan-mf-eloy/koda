@@ -21,6 +21,8 @@ export type KodaTarget = 'desktop' | 'web' | 'pwa';
 export function targetDefine(target: KodaTarget): Record<string, string> {
   return {
     __KODA_TARGET__: JSON.stringify(target),
+    // Only the build of the phone's app has one (`vite.web.config.ts`).
+    __KODA_BUILD_ID__: JSON.stringify('dev'),
     ...(target === 'web' ? mockConnectionDefine() : { __KODA_MOCK_CONNECTIONS__: '[]' }),
   };
 }

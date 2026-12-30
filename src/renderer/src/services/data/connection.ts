@@ -11,12 +11,24 @@ export interface ConnectionView {
   dataEpoch: string | undefined;
   instanceId: string | undefined;
   safeMode: boolean;
+  /** Who this window is for the Core. Undefined until the first hello. */
+  principal?: Hello['principal'];
   /** Procedure paths the Core serves; `null` until the first hello. */
   capabilities: ReadonlySet<string> | null;
   /** Time of the last frame or reply received (ms). */
   lastSeenAt: number | null;
   /** Since when the state holds (ms), for the 1 s banner delay. */
   since: number;
+  /**
+   * What the person has to sign (L24 §5.9). It stays while the connection is away: a phone without a
+   * network is still locked (R4918).
+   */
+  question?: LockQuestion;
+}
+
+export interface LockQuestion {
+  challengeId: string;
+  challenge: string;
 }
 
 /** What a hello after a drop means for the data held (L30 §5.5 step 1). */
@@ -74,6 +86,20 @@ export class Connection {
     this.update({ state, since: this.timers.now() });
   }
 
+  /** The Core wants to see the person again before it takes a command of this phone. */
+  lock(question: LockQuestion): void {
+    if (this.view.state !== 'ready' && this.view.state !== 'locked') return;
+    this.update({ state: 'locked', since: this.timers.now(), question });
+  }
+
+  unlock(): void {
+    const { question, ...view } = this.view;
+    if (!question) return;
+    const opens = view.state === 'locked';
+    this.view = opens ? { ...view, state: 'ready', since: this.timers.now() } : view;
+    this.changes.emit(this.view);
+  }
+
   update(patch: Partial<ConnectionView>): void {
     this.view = { ...this.view, ...patch };
     this.changes.emit(this.view);
@@ -86,11 +112,13 @@ export class Connection {
       dataEpoch: hello.dataEpoch,
       instanceId: hello.instanceId,
       safeMode: hello.safeMode,
+      principal: hello.principal,
       capabilities: capabilityPaths(hello.capabilities),
       lastSeenAt: this.timers.now(),
     });
   }
 
+  /** Without an event: it happens with each frame. A change of the state brings it along. */
   seen(): void {
     this.view = { ...this.view, lastSeenAt: this.timers.now() };
   }

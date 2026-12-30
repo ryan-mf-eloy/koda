@@ -1,16 +1,18 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
-import { useQuery } from '@/services';
+import { useDataLayer, useQuery } from '@/services';
 
 let checked = false;
 
 /**
  * App start (L26 §9): a workspace that has not been through onboarding opens `/welcome`. Checked
- * once per window load, so finishing or skipping onboarding never bounces back to it.
+ * once per window load, so finishing or skipping onboarding never bounces back to it. It sets up the
+ * computer, so a paired phone does not open it (R4917).
  */
 export function useFirstRun(): void {
   const navigate = useNavigate();
-  const status = useQuery('onboarding.status', {}, { enabled: !checked });
+  const asks = useDataLayer().target !== 'pwa';
+  const status = useQuery('onboarding.status', {}, { enabled: asks && !checked });
   const firstRun = status.data?.firstRun;
   useEffect(() => {
     if (checked || firstRun === undefined) return;

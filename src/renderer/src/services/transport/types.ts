@@ -5,13 +5,14 @@ export type TransportKind = 'mock' | 'ipc' | 'ws';
 
 /**
  * What the transport reports about its link to a Core. `open` carries the desktop `coreEpoch`
- * when the port message has one; `refused` is a WebSocket closed 4401/4403 (L30 §4.1 `unpaired`)
- * or a dev-attach endpoint that is not available.
+ * when the port message has one. `refused` ends the tries until somebody asks again: `unpaired`, a
+ * device that has no access (L30 §4.1), `incompatible`, a Core of another contract, or
+ * `unavailable`, a dev-attach endpoint that is not there.
  */
 export type LinkEvent =
   | { type: 'open'; coreEpoch?: number }
   | { type: 'close' }
-  | { type: 'refused'; reason: 'unpaired' | 'unavailable' };
+  | { type: 'refused'; reason: 'unpaired' | 'incompatible' | 'unavailable' };
 
 /** One window's way to the Core. Calls made while no link is open wait for the next one. */
 export interface Transport {
