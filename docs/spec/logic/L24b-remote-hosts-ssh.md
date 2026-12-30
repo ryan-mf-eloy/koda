@@ -2642,11 +2642,15 @@ every first use per connect. It takes its request as JSON on stdin (never in arg
 
 **Argument passing.** Windows passes one command line, parsed by each program. The supervisor
 builds it from argv with the `CommandLineToArgvW` quoting rules. A target that is a batch file
-(`.bat`, `.cmd`) is run as `cmd.exe /d /v:on /s /c "<file>" "!KODA_ARG_1!" …` with each argument
-placed in an environment variable of the child and referenced by delayed expansion, which cmd.exe
-expands after parsing, so no argument byte is ever parsed as cmd syntax (the BatBadBut class of
-injection, CVE-2024-24576). The request names the variables of the child: `keep` lists those that it
-takes from the connection and `env` holds the others, so nothing else reaches it. The batch file's own handling of `%1` is its own.
+(`.bat`, `.cmd`) is run as `cmd.exe /e:on /v:off /d /s /c "<file> <arguments>"` with every argument in
+quotes. A quote in an argument is doubled, which leaves `cmd.exe` between quotes and which the program
+behind the batch file reads as one. A `%` is written as `%%cd:~,%`, so no name of a variable begins
+there. An argument with a line break is refused, because the line would end in it. So no argument byte
+is parsed as cmd syntax, on this line or where the batch file puts in `%1` or `%*` (the BatBadBut class
+of injection, CVE-2024-24576). Variables with delayed expansion are not used: `/v:on` counts in the
+batch file too, and an argument like `!x!` was empty there (R5351). The request names the variables of the child: `keep` lists those that it
+takes from the connection and `env` holds the others, so nothing else reaches it. What the batch file does with an
+argument beyond that (`call`, `%~1`, its own delayed expansion) is its own.
 
 **`Workspace` members on the Windows driver** (semantics: L08 §5.7; the contract suite runs against
 both tiers, §10):

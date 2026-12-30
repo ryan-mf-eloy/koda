@@ -83,10 +83,15 @@ describe.skipIf(!windows)('koda-winsup', { timeout: 60_000 }, () => {
         dir.inside('show it.cmd'),
         '@echo off\r\nsetlocal disabledelayedexpansion\r\necho [%1]\r\n',
       );
-      const argv = [dir.there('show it.cmd'), 'x^y & echo broken'];
-      await ask(['run'], command(dir, 'b', argv));
-      const out = said(dir.inside('b.out'));
-      expect(out.trim()).toBe('["x^y & echo broken"]');
+      const shown = async (id: string, text: string) => {
+        await ask(['run'], command(dir, id, [dir.there('show it.cmd'), text]));
+        return said(dir.inside(`${id}.out`)).trim();
+      };
+      expect(await shown('b', 'x^y & echo broken')).toBe('["x^y & echo broken"]');
+      expect(await shown('c', '!x! ^')).toBe('["!x! ^"]');
+      // A line break would begin another command.
+      const broken = command(dir, 'd', [dir.there('show it.cmd'), 'a\r\necho b']);
+      expect((await ask(['run'], broken)).code).toBe(1);
     });
 
     it.skipIf(!native)('passes every argument through', async () => {
