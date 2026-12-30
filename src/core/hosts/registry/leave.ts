@@ -28,14 +28,37 @@ export function owedView(row: HostRow, reachable: boolean): HostOwedView {
   };
 }
 
+/** Goes on without its caller when `signal` ends first. */
+async function waited(work: Promise<void>, signal: AbortSignal): Promise<void> {
+  work.catch(() => undefined);
+  await Promise.race([
+    work,
+    new Promise<never>((_, reject) => {
+      const end = () => reject(new KodaError('rpc.timeout'));
+      if (signal.aborted) end();
+      else signal.addEventListener('abort', end, { once: true });
+    }),
+  ]);
+}
+
 export function createLeaving(deps: RegistryDeps) {
   const { db, rows, links, clock, logger } = deps;
   const owed = deps.owed ?? owedView;
   /** An archived host is tried until its cleanup is done, and for nothing else. */
   const owing = new Map<string, HostHold>();
 
+  /** One at a time for each link: a person may ask again while the first one still reads. */
+  const settling = new WeakMap<HostLink, Promise<void>>();
+
   /** Runs before anybody uses a new link, so that nothing of the next work is deleted. */
-  async function settle(link: HostLink, signal: AbortSignal): Promise<void> {
+  function settle(link: HostLink, signal: AbortSignal): Promise<void> {
+    const known = settling.get(link);
+    if (known) return known;
+    const work = settleOnce(link, signal).finally(() => settling.delete(link));
+    settling.set(link, work);
+    return work;
+  }
+  async function settleOnce(link: HostLink, signal: AbortSignal): Promise<void> {
     const { hostId } = link;
     if (!rows.get(hostId).cleanup_pending) return;
     try {
@@ -77,18 +100,17 @@ export function createLeaving(deps: RegistryDeps) {
     const row = rows.get(id);
     // Nobody ever got past its login.
     if (row.platform === null) return true;
-    const mark = (cleanup_pending: boolean) =>
-      db.write((tx) => {
-        rows.update(tx, id, { cleanup_pending });
-        hostChanged(deps, tx, id);
-      });
-    mark(true);
+    db.write((tx) => {
+      rows.update(tx, id, { cleanup_pending: true });
+      deps.leaving?.(tx, id);
+      hostChanged(deps, tx, id);
+    });
     const late = new AbortController();
     const cancel = clock.setTimer(PATIENCE_MS, () => late.abort());
     const both = signal ? AbortSignal.any([signal, late.signal]) : late.signal;
     try {
       const link = links.current(id);
-      if (link) await settle(link, both);
+      if (link) await waited(onOpen(link), both);
       else await links.need(id, both);
     } catch (error) {
       if (signal?.aborted) throw new KodaError('rpc.cancelled');
@@ -97,6 +119,15 @@ export function createLeaving(deps: RegistryDeps) {
       cancel();
     }
     return !rows.get(id).cleanup_pending;
+  }
+
+  /** Only the end of the link stops it. What a host still has to tell may take longer (R5134). */
+  async function onOpen(link: HostLink): Promise<void> {
+    const lost = new AbortController();
+    void link.lost.then(() => lost.abort());
+    await settle(link, lost.signal);
+    const row = rows.find(link.hostId);
+    if (row?.archived_at != null && !row.cleanup_pending) links.drop(row.id);
   }
 
   return {
@@ -124,8 +155,11 @@ export function createLeaving(deps: RegistryDeps) {
       const cleanup = done ? ('done' as const) : ('pending' as const);
       db.write((tx) => {
         rows.update(tx, id, { archived_at: before.archived_at ?? clock.now() });
-        deps.left?.(tx, id, 'host_removed');
-        if (done) deps.secrets.deleteOwned(tx, 'host', id, principal);
+        // Until then the copies of its sessions stay, because more of them is still to come.
+        if (done) {
+          deps.left?.(tx, id, 'host_removed');
+          deps.secrets.deleteOwned(tx, 'host', id, principal);
+        }
         if (before.archived_at === null)
           publishEvent(
             deps,

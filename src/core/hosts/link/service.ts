@@ -1,7 +1,8 @@
 import type { CoreLinkDeps, CoreEntry, CoreRun } from './core-link';
 import { runCoreLink } from './core-link';
+import { lastCoreLink } from './last';
 import type { CoreLinks, CoreLinkStatus, NewDataDirectory } from './ports';
-import type { HostConnections } from '../ports';
+import type { HostConnections, HostLink } from '../ports';
 import { createReconnectSteps } from './steps';
 
 /** The links with the Cores of all hosts. Each lives inside the SSH connection of its host. */
@@ -12,6 +13,11 @@ export interface CoreLinkService extends CoreLinks {
   nudge(): void;
   /** The mode, the namespace or the version there changed: this link ends, and another one begins. */
   renew(hostId: string): void;
+  /**
+   * Koda leaves the host, which has no Core for anybody else from now on: this reads the last of
+   * it (L24b §5.23). It throws when a later connection has to do it.
+   */
+  last(ssh: HostLink, signal: AbortSignal): Promise<void>;
   start(): void;
   stop(): void;
 }
@@ -33,6 +39,10 @@ export function createCoreLinks(
   const entries = new Map<string, CoreEntry>();
   const runs = new Map<string, CoreRun>();
   const listeners = new Set<Parameters<CoreLinks['onStatus']>[0]>();
+  const greeted = {
+    ...deps,
+    hello: (session: Parameters<CoreLinkDeps['hello']>[0]) => deps.hello(session, renewed),
+  };
   let off = () => {};
   let started = false;
 
@@ -52,11 +62,7 @@ export function createCoreLinks(
     const ssh = links.current(hostId);
     if (!started || !ssh || runs.has(hostId) || !deps.hasCore(hostId)) return;
     const run = runCoreLink(
-      {
-        ...deps,
-        steps: (session, hello) => steps.run(session, hello),
-        hello: (session) => deps.hello(session, renewed),
-      },
+      { ...greeted, steps: (session, hello) => steps.run(session, hello) },
       entryOf(hostId),
       ssh,
       set,
@@ -82,6 +88,7 @@ export function createCoreLinks(
       return () => listeners.delete(listener);
     },
     step: (step) => steps.add(step),
+    parting: (work) => steps.parting(work),
     onNewDataDirectory: (listener) => void renewed.push(listener),
     retry(hostId) {
       const entry = entries.get(hostId);
@@ -100,6 +107,18 @@ export function createCoreLinks(
       entry?.session?.drop();
       runs.get(hostId)?.nudge(true);
       begin(hostId);
+    },
+    async last(ssh, signal) {
+      const { hostId } = ssh;
+      const entry = entryOf(hostId);
+      const run = runs.get(hostId);
+      if (run) {
+        // It ends by itself, because nobody wants this Core any more.
+        entry.session?.drop();
+        run.nudge(true);
+        await run.done;
+      }
+      await lastCoreLink({ ...greeted, work: steps.last }, entry, ssh, signal, set);
     },
     start() {
       started = true;

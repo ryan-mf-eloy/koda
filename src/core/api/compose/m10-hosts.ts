@@ -127,8 +127,12 @@ export function buildHostLinks(
       ...(await use.traits(link)),
     }),
     async remove(link, signal) {
-      await updates.cancel(link.hostId);
+      const { hostId } = link;
+      await updates.cancel(hostId);
+      const row = rows.find(hostId);
+      if (row?.mode === 'remote-core' && row.core_version !== null) await cores.last(link, signal);
       await remove(link, signal);
+      use.drivers.renew(link);
     },
     forgetting: (hostId, commit) =>
       signing.remove(
@@ -150,6 +154,7 @@ export function buildHostLinks(
     owed: (row, reachable) => alone()?.owed(row) ?? owedView(row, reachable),
     holds: (row) => alone()?.holds(row) ?? false,
     left,
+    leaving: (tx, hostId) => alone()?.leaving(tx, hostId),
     modes: ['agentless', 'remote-core'],
   });
   const updated = late<CoreUpdates>('versions of the Cores on hosts');
@@ -239,7 +244,6 @@ export function buildHostLinks(
         async forget(input: Parameters<typeof forget>[0], caller: Parameters<typeof forget>[1]) {
           const answer = await forget(input, caller);
           use.forwards.drop(input.id, caller.principal);
-          use.drivers.renew(input.id);
           return answer;
         },
       },

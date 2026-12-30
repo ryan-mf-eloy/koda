@@ -128,6 +128,21 @@ export function createHostRuns(deps: HostRunsDeps) {
     },
   });
   for (const step of steps) cores.step(step);
+  /** All that the host has now of its runs, of what they cost and of their logs. */
+  async function catchUp(session: CoreSession): Promise<void> {
+    await feed.read(session);
+    await ledger.all(session);
+    for (const { id } of mirrorsOf(db, session.hostId)) await pull.toHead(session, id);
+  }
+  // The Core of the host goes, so what works there ends now, while it can still be told about.
+  cores.parting(async (session) => {
+    db.write((tx) => {
+      for (const { run_id: id } of runsOfHost(tx, session.hostId, ['dispatching', 'accepted']))
+        outbox.port.stop(tx, id);
+    });
+    await delivery.stops(session);
+    await catchUp(session);
+  });
   cores.onNewDataDirectory((tx, hostId) => settling.renewed(tx, hostId));
 
   const LINKED = new Set(['linked']);
@@ -222,12 +237,7 @@ export function createHostRuns(deps: HostRunsDeps) {
     },
     /** The files that an install names, before its content (L24b §5.33.4). */
     push: bytes.push,
-    /** All that the host has now of its runs, of what they cost and of their logs. */
-    async catchUp(session: CoreSession): Promise<void> {
-      await feed.read(session);
-      await ledger.all(session);
-      for (const { id } of mirrorsOf(db, session.hostId)) await pull.toHead(session, id);
-    },
+    catchUp,
     /** Reads again what the host has, when it is there. */
     look(hostId: string): void {
       if (isOpen(hostId))

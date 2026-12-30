@@ -58,6 +58,7 @@ export function desktopInstalls(
     deliver: (hostId) => autonomy.get().module.deliver(hostId),
   });
   for (const step of module.steps) cores.step(step);
+  cores.parting(module.part);
 
   return {
     ...module,

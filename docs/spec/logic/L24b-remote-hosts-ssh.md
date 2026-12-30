@@ -2206,7 +2206,13 @@ shared read-only. Two desktops at different versions therefore never update each
   anything is deleted — at once on a reachable host, at the next connect for the owed cleanup —
   every `host_installs` row of the host gets `desired = removed` and the desktop runs reconnect
   steps 1–6 (§5.28): removals return their intake, runs and ledger rows sync, deferred home writes
-  replay. Of steps 7–11 only the owed stops are sent; nothing is dispatched. Only then does forget
+  replay. Of steps 7–11 only the owed stops are sent; nothing is dispatched. This has a link of its
+  own (R5134): the one that was open ends, and nobody else uses the SSH connection before it is
+  done. After step 6 every run that still works there is stopped, and its log, its cost and the
+  history of its automation are read once more. A Core that fails to start three times, does not know the link
+  key, or speaks another contract can tell nothing, so the cleanup goes on without it, with a
+  warning in the log. Anything else (a rival desktop, a timeout, a lost link) leaves the cleanup
+  owed to the next connect. A person waits at most 30 s for the answer; the sync goes on behind it. Only then does forget
   stop the host Core of this namespace (`hostlink.shutdown`,
   else the pid file's group), kills leftover `processes` of the host, removes the boot service of
   §5.33.5, deletes `~/.koda/n/<namespace>/` (with it the vault key and vault), and deletes what the

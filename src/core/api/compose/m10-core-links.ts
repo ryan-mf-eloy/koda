@@ -68,11 +68,11 @@ export function buildCoreLinks(
   const homes: ((hostId: string) => HomeServices)[] = [];
 
   const open = async (ssh: HostLink, signal: AbortSignal): Promise<InstallHost> =>
-    installable(await use.drivers.of(ssh.hostId).driver(signal));
+    installable(await use.drivers.on(ssh, signal));
 
   /** Starts one version of the Core, and returns when this desktop reaches it. */
   async function startCore(ssh: HostLink, version: string, signal: AbortSignal): Promise<void> {
-    const driver = await use.drivers.of(ssh.hostId).driver(signal);
+    const driver = await use.drivers.on(ssh, signal);
     const host = installable(driver);
     const other = version !== k.opened.appVersion;
     const start = (loopback: boolean) =>
@@ -103,7 +103,7 @@ export function buildCoreLinks(
       return secret ? linkKeyOf(secrets.store.resolve(`secret://${secret}`)) : undefined;
     },
     async dial(ssh, signal) {
-      const driver = await use.drivers.of(ssh.hostId).driver(signal);
+      const driver = await use.drivers.on(ssh, signal);
       if (sockets(ssh.hostId, driver)) {
         try {
           return await ssh.dial(socketOf(driver), signal);
@@ -117,7 +117,8 @@ export function buildCoreLinks(
     },
     async start(ssh, signal) {
       const row = find(ssh.hostId);
-      if (!hasCore(row) || row.core_version === null) throw new KodaError('host.core_down');
+      if (row?.mode !== 'remote-core' || row.core_version === null)
+        throw new KodaError('host.core_down');
       try {
         await startCore(ssh, row.core_version, signal);
       } catch (error) {

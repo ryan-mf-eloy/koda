@@ -406,6 +406,39 @@ describe('a host that goes', () => {
     });
   });
 
+  it('L24b §5.23: goes on when what the host still tells takes longer than a person waits', async () => {
+    const fake = await server();
+    let tell = () => {};
+    const told: string[] = [];
+    let times = 0;
+    await open({
+      leaving: () => void told.push('leaving'),
+      left: (_tx, _id, reason) => void told.push(reason),
+      remove() {
+        times += 1;
+        return new Promise((resolve) => {
+          tell = resolve;
+        });
+      },
+    });
+    const { id } = await create(withKey(fake));
+    rig.trust(id, fake);
+    await rig.links.need(id);
+    const archived = hosts.service.archive({ id }, ME);
+    await expect.poll(() => times).toBe(1);
+    expect(told).toEqual(['leaving']);
+    t.clock.advance(30_000);
+    expect((await archived).value).toMatchObject({ cleanup: 'pending' });
+    // What it still has is to come, so the copies of its sessions are not cut yet.
+    expect(told).toEqual(['leaving']);
+    tell();
+    await expect.poll(() => rig.rows.get(id).cleanup_pending).toBe(false);
+    expect(told).toEqual(['leaving', 'host_removed']);
+    expect(times).toBe(1);
+    // Nobody needs the connection any more.
+    await expect.poll(() => fake.link.open()).toBe(0);
+  });
+
   it('is not archived under a run, a worktree or a host behind it', async () => {
     const fake = await server();
     let work = { runs: 0, own: 0, worktrees: 2 };

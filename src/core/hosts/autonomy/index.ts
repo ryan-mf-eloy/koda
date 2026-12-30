@@ -97,6 +97,9 @@ export function createAutonomy(deps: AutonomyDeps) {
       vault.problem(hostId) === 'key_file_insecure' ? ('vault.key_file_insecure' as const) : null,
     owed: (row: HostRow) => views.owed(row),
     holds: (row: HostRow) => views.holds(row),
+    /** Koda is to leave the host. Its automations come back first, with what they did (§5.23). */
+    leaving: (tx: WriteTx, hostId: string): void =>
+      deps.installs.removeAll(tx, hostId, 'host-archived'),
     /** What Koda had there is gone (§5.23), and with it everything that was owed. */
     left(tx: WriteTx, hostId: string, reason: LeaveReason): void {
       const row = rows.get(hostId);

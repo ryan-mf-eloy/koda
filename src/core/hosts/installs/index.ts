@@ -84,8 +84,14 @@ export function createInstalls(deps: InstallsDeps) {
     { number: 5, name: 'automation runs', run: (session) => runs.pull(session) },
   ];
 
+  /** Koda leaves the host, and nothing works there any more (§5.23). */
+  async function part(session: CoreSession): Promise<void> {
+    if (rows.ofHost(session.hostId).length > 0) await run(session);
+    await runs.pull(session);
+  }
+
   return {
-    steps,
+    ...{ steps, part },
     /** The record of each, for L18, which decides about them. */
     records: createRecords(deps, rows) satisfies Installs,
     /** The clock of the host minus this one, from the last answer. */

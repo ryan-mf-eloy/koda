@@ -30,7 +30,10 @@ export interface HostWork {
 /** Why what Koda had on a host is not its own any more. */
 export type LeaveReason = 'namespace_reset' | 'host_removed' | 'mode_changed';
 
-/** Removes what this desktop has on a host. Throws while it is not all gone. */
+/**
+ * Reads what a Core there did meanwhile, and then removes what this desktop has on the host. Throws
+ * while it is not all gone.
+ */
 export type RemoveFromHost = (link: HostLink, signal: AbortSignal) => Promise<void>;
 
 export interface RegistryDeps extends RecordDeps {
@@ -48,6 +51,8 @@ export interface RegistryDeps extends RecordDeps {
   forgetting?(hostId: string, commit: (tx: WriteTx) => void): Promise<void>;
   /** What Koda had on the host is not its own any more, in the transaction that says so. */
   left?(tx: WriteTx, hostId: string, reason: LeaveReason): void;
+  /** Koda is to leave the host, in the transaction that says so. Nothing there is gone yet. */
+  leaving?(tx: WriteTx, hostId: string): void;
   /** A person asked for this host, and it is online. */
   asked?(hostId: string): void;
   /** The runtimes that this version could bring to the host (L24b §5.34). */

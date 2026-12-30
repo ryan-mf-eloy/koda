@@ -1,19 +1,11 @@
 import type { Duplex } from 'node:stream';
 import type { LinkMeta } from '@koda/contracts/link';
-import {
-  asKodaError,
-  isKodaError,
-  KodaError,
-  type Clock,
-  type KodaErrorCode,
-  type Logger,
-} from '../../kernel';
-import { compatibilityOf } from '../../link';
+import { isKodaError, type Clock, type KodaErrorCode, type Logger } from '../../kernel';
 import type { HostLink } from '../ports';
 import { backoffMs } from '../ssh/link-state';
-import { endOf, openLink } from './open';
+import { codeOf, createAttempt } from './attempt';
 import type { CoreLinkStatus, CoreSession, HomeServices, HostHello } from './ports';
-import { givesUp, nextCoreLink, type CoreLinkEvent } from './table';
+import { nextCoreLink, type CoreLinkEvent } from './table';
 
 /** The link with the Core of one host for as long as one SSH connection lasts (L24b §4.4, §5.14). */
 
@@ -64,7 +56,15 @@ export interface CoreRun {
   readonly done: Promise<void>;
 }
 
-const code = (error: unknown): KodaErrorCode => asKodaError(error).code;
+/** Moves the state of the link, and tells who listens. */
+export type MoveLink = (event: CoreLinkEvent, error?: KodaErrorCode | null) => void;
+
+export const moverOf =
+  (entry: CoreEntry, set: (entry: CoreEntry, status: CoreLinkStatus) => void): MoveLink =>
+  (event, error = null) => {
+    const state = nextCoreLink(entry.status.state, event);
+    if (state) set(entry, { state, error });
+  };
 
 export function runCoreLink(
   deps: CoreLinkDeps,
@@ -81,10 +81,8 @@ export function runCoreLink(
   /** A person asked while a link was open. Its end is not a failure that has to wait. */
   let asked = false;
 
-  function to(event: CoreLinkEvent, error: KodaErrorCode | null = null): void {
-    const state = nextCoreLink(entry.status.state, event);
-    if (state) set(entry, { state, error });
-  }
+  const to = moverOf(entry, set);
+  const attempt = createAttempt(deps, { entry, ssh, signal, to });
 
   /** Waits for the back-off, or for ever when only a person helps. */
   function pause(ms: number | null): Promise<'timer' | 'user' | 'ssh-lost'> {
@@ -108,82 +106,6 @@ export function runCoreLink(
     });
   }
 
-  async function begin(): Promise<Duplex | undefined> {
-    try {
-      return await deps.dial(ssh, signal);
-    } catch (error) {
-      if (signal.aborted || code(error) !== 'host.unreachable') throw error;
-    }
-    to('nobody');
-    try {
-      await deps.start(ssh, signal);
-    } catch (error) {
-      if (signal.aborted) throw error;
-      logger.warn('the Core of a host did not start', { hostId, error });
-      const last = givesUp(entry.starts, clock.now());
-      to(last ? 'gave-up' : 'start-failed', last ? 'host.core_down' : code(error));
-      return undefined;
-    }
-    to('started');
-    return deps.dial(ssh, signal);
-  }
-
-  function keyOf(stream: Duplex): Uint8Array {
-    try {
-      const key = deps.key(hostId);
-      if (key) return key;
-    } catch (error) {
-      stream.destroy();
-      throw error;
-    }
-    stream.destroy();
-    throw new KodaError('host.link_auth_failed');
-  }
-
-  /** One attempt, from the open stream to the end of its link. */
-  async function link(stream: Duplex): Promise<void> {
-    const key = keyOf(stream);
-    const side = { key, namespace: ssh.namespace, meta: deps.meta, home: deps.home(hostId) };
-    const { call, channel, meta } = await openLink(stream, side, { clock, logger, signal });
-    const ended = new AbortController();
-    void channel.closed.then(() => ended.abort());
-    let settle = { ready: () => {}, failed: (_: unknown) => {} };
-    const ready = new Promise<void>((resolve, reject) => {
-      settle = { ready: resolve, failed: reject };
-    });
-    ready.catch(() => undefined);
-    const drop = () => channel.cut();
-    try {
-      const { contractVersion, coreVersion } = await call.system.v1.version({});
-      const session: CoreSession = {
-        ...{ hostId, namespace: ssh.namespace, call, meta, contractVersion },
-        ...{ signal: ended.signal, ready, drop },
-      };
-      entry.session = session;
-      const newer = meta.schemaVersion > deps.meta.schemaVersion;
-      if (newer || compatibilityOf(contractVersion) !== deps.meta.contractMajor) {
-        settle.failed(new KodaError(newer ? 'host.core_newer' : 'host.core_incompatible'));
-        to('other-version', newer ? 'host.core_newer' : 'host.core_incompatible');
-        deps.onMet(session, coreVersion, newer ? 'newer' : 'contract');
-      } else {
-        const hello = await deps.hello(session);
-        to('hello');
-        deps.onMet(session, coreVersion, 'fits');
-        await deps.steps(session, hello);
-        entry.attempts = 0;
-        settle.ready();
-      }
-      await channel.closed;
-    } catch (error) {
-      const end = await endOf(channel, error);
-      settle.failed(end);
-      channel.cut();
-      throw end;
-    } finally {
-      entry.session = undefined;
-    }
-  }
-
   async function turns(): Promise<void> {
     to('ssh-online');
     while (!signal.aborted && deps.hasCore(hostId)) {
@@ -195,13 +117,16 @@ export function runCoreLink(
         continue;
       }
       try {
-        const stream = await begin();
+        const stream = await attempt.begin();
         if (!stream) continue;
         to('answers');
-        await link(stream);
+        await attempt.link(stream, async (session, hello) => {
+          await deps.steps(session, hello);
+          entry.attempts = 0;
+        });
         to('lost');
       } catch (error) {
-        const why = code(error);
+        const why = codeOf(error);
         if (why === 'host.link_auth_failed') deps.onRefused(hostId);
         if (!signal.aborted && !(isKodaError(error) && error.code === 'host.offline'))
           logger.warn('the link with the Core of a host ended', { hostId, error });

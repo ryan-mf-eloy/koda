@@ -37,6 +37,9 @@ export interface ReconnectStep {
   run(session: CoreSession, hello: HostHello): Promise<void>;
 }
 
+/** Work of the last link with a host that Koda leaves, after what the steps read (L24b §5.23). */
+export type Parting = (session: CoreSession) => Promise<void>;
+
 /** The database of a host is another one than before. Runs in one transaction with the rest. */
 export type NewDataDirectory = (tx: WriteTx, hostId: string) => void;
 
@@ -57,5 +60,6 @@ export interface CoreLinks {
   ): () => void;
   /** Steps are given before the first link. */
   step(step: ReconnectStep): void;
+  parting(work: Parting): void;
   onNewDataDirectory(listener: NewDataDirectory): void;
 }
