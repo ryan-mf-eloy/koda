@@ -47,6 +47,8 @@ Theme, language, density, reduce motion and mascot animation are wired to `usePr
   window never gets them back. "Test connection" lists its steps and stops at the one that failed.
 - A row says "No sandbox" with its reason, "Limited Windows mode" with each difference, and that
   forwarding is off, when the Core found it so.
+- The details have "Screen" and, when agents cannot use it, the reason in one sentence: no signed-in
+  desktop, Wayland, a system or a processor without the program yet, or the switch in General.
 - "How Koda works there" is a choice of the host dialog: only commands over SSH, or a Koda of its own
   on the host that goes on while this computer is away.
 - "Koda on this host" says what is there: its version, what it needs, and the steps while Koda is
@@ -105,7 +107,7 @@ gone; they live in profiles.
 
 ## Computer use
 
-Three cards at the end of General (L23 §9). A paired device sees them and changes nothing.
+Four cards at the end of General (L23 §9). A paired device sees them and changes nothing.
 
 - **Browser** — whether agents may use one, which one, and whether it is there. A download shows its
   progress and, when it failed, why. Then the hidden window, the times, and how long Koda keeps the
@@ -118,6 +120,8 @@ Three cards at the end of General (L23 §9). A paired device sees them and chang
 - **Browser profiles** — each with its browser, its size and its last use. An unknown size says so.
   Rename and Delete are for named ones, "Clear data" is for all, and both delete steps ask. While a
   session has a profile open the row says which agent, and it cannot be cleared or deleted.
+- **Saved sign-ins** — each with its sites and its last use, and never a value. "Allow on hosts" is
+  off at start, its risk is beside it, and the system asks before it is stored (L23 §5.11).
 
 ## Permissions & safety
 

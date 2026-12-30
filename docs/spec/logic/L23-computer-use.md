@@ -36,7 +36,7 @@ All tables in `koda.db` (L02). IDs and times per L00 §4.1.
 | `name`         | TEXT    | yes  | NULL                    | 1–60 chars; only for `named`. The screens name the others after the agent or with the text "Shared" (R4493)         |
 | `name_key`     | TEXT    | yes  | NULL                    | the name, trimmed, NFKC and lower case                                                                              |
 | `agent_id`     | TEXT    | yes  | NULL                    | FK `agents.id` ON DELETE CASCADE; only for `agent`                                                                  |
-| `host_id`      | TEXT    | yes  | NULL                    | a profile that lives on a remote-core host (§5.11). Plain text until M10 adds the hosts                             |
+| `host_id`      | TEXT    | yes  | NULL                    | always null: the profiles of a host are in the database of its Core (§5.11, R5041)                                  |
 | `engine`       | TEXT    | no   | `'playwright-chromium'` | `playwright-chromium` \| `chrome` \| `msedge`                                                                       |
 | `size_bytes`   | INTEGER | no   | 0                       | refreshed on context close                                                                                          |
 | `created_at`   | INTEGER | no   | —                       |                                                                                                                     |
@@ -519,7 +519,9 @@ thumbnailSize: physical size })` over the main bridge (L01), because the Core do
 Desktop use is equivalent to unsandboxed full access: once it runs, the agent can open a terminal
 or browser and do anything the user's account can (read `~/.ssh`, the Koda data directory, every
 signed-in site). The start approval says so in those words (message key
-`computer.desktop.start_warning`) in every mode.
+`computer.desktop.start_warning`) in every mode. For the screen of a host (§5.11) those words name the
+wrong computer, so that question has a row with the host and `computer.desktop.start_warning_host`
+(R5063).
 
 Decided by L09 with these computer-specific inputs:
 
@@ -570,7 +572,8 @@ Unattended runs (L09 §5.14) may use the browser in a capped mode (every `pointe
 whatever the taint source, as `ask_every_action = 1`)
 and may **not** start desktop sessions (`computer.unattended_denied`). Desktop session start
 approvals are answerable only by `local-desktop` (L09 `answerableBy`): a person must be at the
-screen that will move. Every other computer approval follows L24's per-procedure policy.
+screen that will move, or at the desktop when it is the screen of a host. Every other computer
+approval follows L24's per-procedure policy.
 
 While any desktop session is live, every approval card in Koda accepts only a pointer click on its
 buttons: keyboard activation (Enter, Space) of the answer buttons is disabled, so a `keyboard`
@@ -805,11 +808,11 @@ L24b's capability probe reports each host's display capability as the `display` 
 `HostCapabilities` (L24b §5.8; `{ kind: 'aqua' | 'win-interactive' | 'x11' | 'wayland' | null,
 permissions }`).
 
-| Host and mode                      | Browser tools                                                                                                                                                                         | Desktop tools                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Agentless (any OS)                 | the desktop's browser (the run executes on the desktop); `localhost:<port>` of a port detected on the host is rewritten to its L24b forward, so dev servers on the host are reachable | Linux X11: `koda-desk` (below) started over SSH with the session's `DISPLAY` and `XAUTHORITY` when the host user has a logged-in X session; macOS, Windows and Wayland need a process inside the GUI session, which an SSH session is not: the card offers "Install Koda on <host>" (remote-core)                                                                                                                                                                          |
-| Remote-core, no display            | the host Core's own Chromium (§5.1 download with the `browserBuilds` pin for the host's platform, verified on the host, after the same consent; WebRTC flags of §5.1), headless       | not available; the card says the host has no display session                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Remote-core with a display session | headed or headless per `computer.browser.headless`                                                                                                                                    | `koda-desk` in the GUI session: macOS — `koda-desk` runs as its own app bundle and launch agent in the user's Aqua session (below) and the user grants Screen Recording and Accessibility to **Koda Desk only**, never to the Core's `node`, on the host's own screen (the card shows how, and the §5.4 self-test runs on the host); Windows — the Core runs from the logon scheduled task in the interactive session; Linux — X11 or the Wayland portal as on the desktop |
+| Host and mode                      | Browser tools                                                                                                                                                                         | Desktop tools                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agentless (any OS)                 | the desktop's browser (the run executes on the desktop); `localhost:<port>` of a port detected on the host is rewritten to its L24b forward, so dev servers on the host are reachable | Linux X11: `koda-desk` (below), placed once for each connection and started over SSH in the session of the host user when there is one at a screen of the host; macOS, Windows and Wayland need a process inside the GUI session, which an SSH session is not: the card offers "Install Koda on <host>" (remote-core)                                                                                                                                            |
+| Remote-core, no display            | the host Core's own Chromium (§5.1 download with the `browserBuilds` pin for the host's platform, verified on the host, after the same consent; WebRTC flags of §5.1), headless       | not available; the card says the host has no display session                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Remote-core with a display session | headed or headless per `computer.browser.headless`                                                                                                                                    | `koda-desk` in the GUI session: macOS — `koda-desk` runs as its own app bundle and launch agent in the user's Aqua session (below) and the user grants Screen Recording and Accessibility to **Koda Desk only**, never to the Core's `node`, on the host's own screen (the card shows how, and the §5.4 self-test runs on the host); Windows — the Core runs from the logon scheduled task in the interactive session; Linux — X11. Under Wayland there are none |
 
 - **The desktop's browser for a run on a host without a Core.** The run has the profile of its agent
   on this computer, and its `computer_sessions.host_id` is null (§2.2). For its pages `localhost` is
@@ -829,12 +832,33 @@ permissions }`).
   - Two runs with pages in one browser have to get the same answer for an address. Runs on two
     machines never do for `localhost`, so it is refused to both while both have a page there (R4852).
   - A download is a file of this computer, and its taint mark says so.
+- **The browser of a host with a Core** is started by that Core with the arguments, the denied
+  permissions and the closed clipboard of §5.1 and §5.9, because both use one file for it. Its engine
+  comes with the pin for the system of the host, which is part of the bundle of the Core (R5046).
+  What the settings of the desktop say about headless, idle time and limits comes in the run bundle
+  (`computer`, L24b §5.15).
 - **`koda-desk`** is a host helper (L29 §5.2) with one driver per OS behind the same
   `InputDriver` interface, plus capture and a native **indicator** (a small always-on-top,
   click-through window with the agent name, the action and a Stop button, the macOS and Windows
   ones excluded from capture as on the desktop). Stop on the host's indicator, the desktop's stop
   hotkey and the desktop's kill switch all end the host session; `koda-desk` releases all inputs
-  on stop and on losing its parent.
+  on stop and on losing its parent. It speaks lines of JSON, and a picture follows its line as QOI
+  (R5059). It has the words of the sign itself, in English and Portuguese.
+  - **Which hosts have it.** M10 has the program for X11 on x86-64 Linux. The ones for macOS and
+    Windows come with M11, and there is none for Wayland. A run gets the tool `computer` only when
+    desktop use is on, the host has such a screen and the program is there (R5047). The card of the
+    host says which of these is missing (§9).
+  - **The session at the screen (R5055).** A Core that started over SSH has no display. It reads what
+    the programs of its own user were started with, takes the display and the sign-in to it from
+    there, and never the one that SSH forwards. One program under Wayland makes the session a Wayland
+    session. No program of another user or of root is read.
+  - **On Linux it is a child** of the host Core with pipes, or the command of one SSH channel
+    (R5057). Nobody else can speak to it, and it lets go of every key when either ends. The host Core
+    gives it the display and the sign-in as arguments, because no child of a Core has them in its
+    environment (R5056, R4499).
+  - **The person at the host (R5058).** The program sees its own events and the last input of the
+    system with one clock, so it says when the last input of somebody else was, and the Core pauses
+    the session as in §5.7.
 - **Who holds the macOS grants (edge4#16).** Screen Recording and Accessibility belong to
   `koda-desk` alone, so that they survive Core updates and no other child of the host Core inherits
   them:
@@ -845,14 +869,16 @@ permissions }`).
   2. It runs as its **own launch agent** (`~/Library/LaunchAgents/dev.koda.desk.<ns>.plist`, one
      per namespace, loaded by the host Core at the first desktop session; path and removal rule:
      L24b §2.6), so macOS attributes it to itself as the responsible process, not to the Core.
-  3. It talks to the Core over the Unix socket `~/.koda/n/<ns>/run/desk.sock` (L24b §2.6) with mode
-     0600, and every
-     connection presents a per-start token that the Core writes to the launch agent's environment
+  3. On macOS it talks to the Core over the Unix socket `~/.koda/n/<ns>/run/desk.sock` (L24b §2.6)
+     with mode 0600, and every connection presents a per-start token that the Core writes to the launch agent's environment
      file (0600) at load and rotates at each start; a connection without it is closed.
-  4. The host Core spawns every other child (shell commands, CLIs, MCP servers, browsers) with
-     responsibility disclaimed (`responsibility_spawnattrs_setdisclaim`), so none inherits a TCC
-     grant through the Core. A grant that goes stale anyway (unsigned track, `koda-desk` hash
-     changed) is detected by the §5.4 self-test as on the desktop.
+  4. The host Core spawns every other child (shell commands, terminals, CLIs, MCP servers, browsers)
+     with responsibility disclaimed (`responsibility_spawnattrs_setdisclaim`), so none inherits a TCC
+     grant through the Core. Node cannot set that attribute, so each child starts through
+     `koda-disclaim` (`helpers/disclaim`), a program beside the Node of the bundle that starts
+     the real one in its own place. It starts nothing when the attribute cannot be set (R5061).
+     `launchd` starts `koda-desk`, so that one is no child. A grant that goes stale anyway
+     (unsigned track, `koda-desk` hash changed) is detected by the §5.4 self-test as on the desktop.
 - **Take-over of a host browser.** A headless host browser cannot be handed to a person at that
   machine, so take-over opens the **live view** of §5.8 in the desktop's take-over card: the host
   streams CDP `Page.startScreencast` frames over the host link (`hostlink.computer.screencast`,
@@ -861,6 +887,16 @@ permissions }`).
   "I'm done" ends it as in §5.8 (`hostlink.computer.control`, which also carries Stop and Resume).
   Neither the pictures nor the input are logged on either side. A headed host browser also
   accepts take-over on the host's own screen.
+  - One picture is on its way at a time. The browser makes the next one when the last has arrived, so
+    a slow link gets fewer and never a queue (R5049). An input does not wait for the answer to the one
+    before, and a move of the pointer is left out while 16 are on their way (R5050).
+  - The take-over goes on when the link is lost. The card says that it waits for the host, and the
+    view comes back with the link (R5051). Its time runs on the host.
+  - The address on the card is what the host says, and the card says so (R5065).
+- **The rows at the desktop (R5052).** `computer_sessions` has a row for each session of a host, with
+  its `host_id`. It follows the log of the run and the block `computer` in it, and ends at the latest
+  with the run. A block that names a session, a run or an agent of this computer or of another host is
+  refused like any other foreign id (L24b §5.27).
 - **Vault fill on hosts (edge4#5, R79).** `browser_fill_secret` on a remote-core host needs the
   value on the host. The host can request only a fill of a `login` entry the run's bundle grants,
   and the desktop decides it; the protocol is L24b §5.20 (`home.vault.requestFill`). The rule:
@@ -869,13 +905,16 @@ permissions }`).
   2. the host runs §5.9's frame-origin check and reports `origin` and `frameOrigin`; the desktop
      checks them again against the entry (`browser.credential_origin_mismatch` on a mismatch);
   3. "every fill asks" (§5.9) is a **desktop** approval, whose card shows the host and the origin
-     the desktop checked; the host's own approval machinery is not involved;
+     the desktop checked; the host's own approval machinery is not involved. It is a `tool` approval
+     of `browser_fill_secret` with `hostCall`, and has Allow once and Deny only (R5040);
   4. the desktop sends one value per requested field for that fill only, through
      `hostlink.runs.credentials` (`kind: 'vault-fill'`); for TOTP it sends the code current at
      that moment, **never the seed**;
   5. the host keeps the values in memory only, for §5.9's redactor, until the page navigates to
-     another origin or closes, then zeroes them; the desktop primes its own redactor with the same
-     values, so snapshots of that page pulled into the desktop mirror show `[filled:<field>]`.
+     another origin or closes, then zeroes them. A snapshot of the page is a tool result, and tool
+     results stay on the host (L24b §5.16), where the text reads `[filled:<field>]`. The copy at the
+     desktop has neither that text nor the value. The desktop primes its own redactor with the same
+     values for 24 h all the same, for what the model says about the page.
      Entries without the switch, and any fill first requested while the link is down, make the
      tool return `computer.secret_not_on_host` and offer a take-over instead; a fill in flight when
      the link drops is repeated with the same `callId` after reconnect, and its values are sent at
@@ -883,8 +922,9 @@ permissions }`).
 - **Approvals, recording and limits** are the desktop's: action classes of §5.5 evaluated by the
   host's L09 copy with proxied approvals (L24b §5.11), frames stored on the host and mirrored as
   blobs (L24b §5.16), the same per-session limits. One desktop session per host at a time.
-- **Profiles** on a host live on that host (`browser_profiles.host_id`, below); they never sync to
-  the desktop.
+- **Profiles** on a host live on that host, as rows in the database of its Core; they never sync to
+  the desktop, which lists none of them (R5041). A run whose agent has a named profile of the desktop
+  uses the agent's own profile there, because the named one does not exist on the host.
 
 ## 6. Failure and recovery
 
@@ -955,10 +995,14 @@ permissions }`).
 | UI                         | Change                                                                                                                                                                                                     |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Chat `work` block          | browser/computer tool calls appear as `ToolCall`s with action class and a frame thumbnail                                                                                                                  |
+| Chat, a session on a host  | the card names the host in its title. It has the last picture and no Watch, because a host sends pictures only while the person has the page (R5064). The take-over names the host before the address      |
 | Chat                       | **new** block `computer` `{ computerSessionId, kind, state, agentId, pausedBy?, takeover?, endReason?, lastFrame? }` with Watch, Stop, I'm done (take-over), Resume (paused)                               |
 | Chat `decision` block      | used for session-start, per-class and credential approvals; options Allow once / Allow for this session / Deny; buttons take pointer clicks only while a desktop session is live (§5.5)                    |
 | Agent editor → Permissions | **new** "Browser profile" select (Own — default / Shared / named profiles) with the shared-sign-ins note (§5.2)                                                                                            |
 | Settings → General         | **new** group "Computer use": rows for the L26 `computer.*` keys, desktop use (Experimental badge), permission status rows with "Open System Settings", browser profiles list (rename, clear data, delete) |
+| Settings → General         | **new** group "Saved sign-ins" (M10, R5066): each `login` entry with its sites and the switch "Allow on hosts", with the text of `computer.vault_on_host_risk` beside it                                   |
+| Settings → Hosts → host    | the fact "Screen", and one sentence when agents cannot use it: no screen, Wayland, macOS or Windows without its program yet, another processor, or desktop use is off (R5067)                              |
+| Fill approval              | title "Fill in a saved sign-in?", rows with the host, the site and the entry for each field. The pinned card above the composer shows these rows too, and so does the inbox (R5040)                        |
 | Settings → Shortcuts       | row "Stop computer use" (global, `stop-computer-use`)                                                                                                                                                      |
 | Status bar Agents popover  | running agent line shows "controlling the screen" / "using the browser"                                                                                                                                    |
 | Inbox                      | needs-you items for take-over and missing permissions                                                                                                                                                      |
@@ -1092,13 +1136,13 @@ Criteria without a tag run on `linux-ci` (L28 §1).
     the checked origin; the values reach the host only after it is allowed; a `frameOrigin` that
     does not match the entry is denied with `browser.credential_origin_mismatch` and nothing is
     sent; for a TOTP entry the host receives a 6-digit code and the seed canary appears nowhere on
-    the host (wire capture and filesystem); a snapshot of the filled page pulled into the desktop
-    mirror holds `[filled:password]`; with the link down the tool returns
-    `computer.secret_not_on_host`. `linux-ci`
-32. `koda-desk` on macOS (edge4#16): unit test — the host Core's spawn helper sets the
-    responsibility-disclaim attribute for every child except the `koda-desk` launch agent, and a
-    `koda-desk` socket connection without the per-start token is closed; manual (L28 M10) — after a
-    Koda update that does not change the `koda-desk` hash, Screen Recording and Accessibility still
+    the host (wire capture and filesystem); a snapshot of the filled page reads `[filled:password]`
+    on the host, and the mirror at the desktop has neither its text nor the value; with the link down
+    the tool returns `computer.secret_not_on_host`. `linux-ci`
+32. `koda-desk` on macOS (edge4#16): unit test — the host Core starts every child through
+    `koda-disclaim` (`koda-desk` is started by `launchd`), a child that cannot be disclaimed does not
+    start, and a `koda-desk` socket connection without the per-start token is closed;
+    manual (L28 M10) — after a Koda update that does not change the `koda-desk` hash, Screen Recording and Accessibility still
     work on the host and a shell command started by an agent cannot capture the screen.
 33. Profile choice: the `browser_open` tool schema has no profile field; an agent configured to use
     `own` that passes `profile: 'shared'` gets a schema validation error and its session uses its

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { HostDetailView } from '@/services';
-import { createMockCore } from '@/services/mock-core';
+import { createHarness } from '@/services/data/test-harness';
 import en from '../i18n/en.json';
 import ptBR from '../i18n/pt-BR.json';
 import { hostScreen } from './screen';
@@ -8,7 +8,8 @@ import { hostScreen } from './screen';
 type Caps = NonNullable<HostDetailView['capabilities']>;
 
 function caps(kind: Caps['display']['kind'], arch = 'x86_64') {
-  const core = createMockCore({ params: new URLSearchParams('live=off') });
+  const { core, layer } = createHarness({ target: 'web', params: 'live=off' });
+  layer.dispose();
   core.dispose();
   const [known] = [...core.state.hosts.rows.values()].flatMap((host) => host.capabilities ?? []);
   if (!known) throw new Error('the seed has a host');
