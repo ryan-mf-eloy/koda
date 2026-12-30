@@ -1,7 +1,10 @@
 import { X509Certificate, randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { FakeClock } from '../kernel';
 import { makeCertificate, needsRenewal, readStored, storedForm } from './certificate';
 import { integer, oid, time } from './der';
+import { certificateFor } from './keys';
+import { memorySecrets } from './testing-server';
 
 const NOW = Date.UTC(2026, 11, 29, 12);
 const DAY = 86_400_000;
@@ -43,6 +46,22 @@ describe('the certificate of the local network', () => {
     expect(needsRenewal(made, 'desk.local', made.expiresAt - 30 * DAY - 1)).toBe(false);
     expect(needsRenewal(made, 'desk.local', made.expiresAt - 30 * DAY)).toBe(true);
     expect(needsRenewal(made, 'new.local', NOW)).toBe(true);
+  });
+
+  it('R4791: is made again when the clock was ahead as it was made', async () => {
+    const made = await make(Date.UTC(2031, 0, 1));
+    expect(needsRenewal(made, 'desk.local', NOW)).toBe(true);
+    const secrets = memorySecrets();
+    await secrets.write('tls_key', storedForm(made));
+    const at = { secrets, random: randomBytes, clock: new FakeClock(NOW) };
+    const next = await certificateFor('desk.local', at);
+    const { validFrom, validTo } = new X509Certificate(next.cert);
+    expect(Date.parse(validFrom)).toBeLessThan(NOW);
+    expect(Date.parse(validTo)).toBeGreaterThan(NOW);
+    expect((await certificateFor('desk.local', at)).fingerprint).toBe(next.fingerprint);
+    // The hour that a certificate begins earlier is there for a clock that is a little off.
+    expect(needsRenewal(next, 'desk.local', NOW - 3_600_000)).toBe(false);
+    expect(needsRenewal(next, 'desk.local', NOW - 3_600_001)).toBe(true);
   });
 
   it('writes numbers, names and times as DER asks', () => {

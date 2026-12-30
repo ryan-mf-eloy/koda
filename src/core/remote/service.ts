@@ -86,8 +86,9 @@ export function createRemote(deps: RemoteDeps) {
     finished: (key) => connections.pairingFinished(key),
   });
 
-  function admit(key: Uint8Array): Admission {
+  function admit(key: Uint8Array, source: string | null): Admission {
     const device = devices.byKey(key);
+    if (device?.state !== 'active' && limits.blocked(source)) return { refused: 'unknown' };
     if (device)
       return device.state === 'active'
         ? { as: 'device', deviceId: device.id }
@@ -101,6 +102,7 @@ export function createRemote(deps: RemoteDeps) {
       random: deps.random,
       keys,
       hello: deps.hello,
+      mayGreet: limits.mayGreet,
       admit,
       failed,
       broke: (error) =>
@@ -110,7 +112,6 @@ export function createRemote(deps: RemoteDeps) {
 
   const server = createServer({
     ...deps,
-    blocked: limits.blocked,
     accept,
     closeAll: () => connections.closeAll(),
     stopPairing: () => pairing.stop(),

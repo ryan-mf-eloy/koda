@@ -2,7 +2,7 @@ import { NoiseError, Responder, type KeyPair, type RandomBytes, type Transport }
 import { createTokenBucket, type Clock } from '../kernel';
 import { CLOSE } from './close-codes';
 import type { ProvenPeer } from './pairing';
-import type { RemoteLink } from './ports';
+import type { RefusedWord, RemoteLink } from './ports';
 
 /**
  * From a stranger to a channel (L24 §4.4, §5.5).
@@ -23,12 +23,12 @@ export type Admission =
   | { as: 'device'; deviceId: string }
   /** `claimed`: the phone that waits for the answer. The others may only claim. */
   | { as: 'pairing'; claimed: boolean }
-  | { refused: 'unknown' | 'expired' | 'revoked' };
+  | { refused: 'unknown' | RefusedWord };
 
 export interface Wire {
   /** False when the text is too large. Closes the connection of a peer that does not read. */
   send(text: Uint8Array): boolean;
-  close(code: number, reason?: string): void;
+  close(code: number, word?: RefusedWord): void;
   /** The phone claimed the pairing, so its time as a stranger ends. */
   known(): void;
 }
@@ -42,7 +42,9 @@ export interface GreetingDeps {
   random: RandomBytes;
   keys: KeyPair;
   hello: { coreBuildId: string; contractVersion: string };
-  admit(key: Uint8Array): Admission;
+  /** False when the source is blocked and said too much already. */
+  mayGreet(source: string | null): boolean;
+  admit(key: Uint8Array, source: string | null): Admission;
   failed(source: string | null, reason: string): void;
   /** A fault of Koda. The peer is closed, the Core goes on. */
   broke(error: unknown): void;
@@ -64,6 +66,7 @@ export function greet(link: RemoteLink, deps: GreetingDeps): void {
   const cancel = clock.setTimer(left, () => end(CLOSE.auth));
   const bucket = createTokenBucket(clock, INBOUND);
   let ended = false;
+  let counted = false;
   let transport: Transport | undefined;
   let key: Uint8Array | undefined;
   let channel: OpenChannel | undefined;
@@ -75,19 +78,26 @@ export function greet(link: RemoteLink, deps: GreetingDeps): void {
     transport?.wipe();
     channel?.closed(code);
   }
-  function end(code: number, reason?: string): void {
+  /** The word is for the owner of the key, so it goes through the channel and not into the close. */
+  function end(code: number, word?: RefusedWord): void {
     if (ended) return;
-    link.close(code, reason);
+    if (word && transport)
+      for (const message of transport.send(Buffer.from(JSON.stringify({ refused: word }), 'utf8')))
+        link.send(message);
+    link.close(code);
     finish(code);
   }
-  function fail(why: string, reason?: string): void {
-    if (ended) return;
+  /** Once for each connection. */
+  function count(why: string): void {
+    if (counted) return;
+    counted = true;
     deps.failed(link.source, why);
-    end(CLOSE.auth, reason);
   }
-  /** Only who has the key of the row hears why it does not count any more. */
-  const refuse = (why: 'unknown' | 'expired' | 'revoked') =>
-    fail(why, why === 'unknown' ? undefined : why);
+  function fail(why: string): void {
+    if (ended) return;
+    count(why);
+    end(CLOSE.auth);
+  }
 
   const wire: Wire = {
     close: end,
@@ -108,25 +118,36 @@ export function greet(link: RemoteLink, deps: GreetingDeps): void {
   };
 
   function hello(message: Uint8Array): void {
+    if (!deps.mayGreet(link.source)) return end(CLOSE.auth);
     const responder = new Responder({
       prologue: prologueOf(link.origin),
       staticKey: deps.keys,
       random: deps.random,
     });
     const { remotePublicKey } = responder.read(message);
-    const who = deps.admit(remotePublicKey);
-    if ('refused' in who) return refuse(who.refused);
+    const who = deps.admit(remotePublicKey, link.source);
+    if ('refused' in who) {
+      if (who.refused === 'unknown') return fail('unknown');
+      // It gets the same answer as an active device: whoever recorded the message learns nothing.
+      count(who.refused);
+    }
+    const stranger = 'as' in who && who.as === 'pairing' && !who.claimed;
+    if (!stranger && link.named?.() === false) return finish(null);
     const answer = responder.write(Buffer.from(JSON.stringify(deps.hello), 'utf8'));
     key = remotePublicKey;
     transport = answer.transport;
-    if (who.as === 'pairing') transport.limit({ textBytes: PAIRING_TEXT });
+    if ('as' in who && who.as === 'pairing') transport.limit({ textBytes: PAIRING_TEXT });
     link.send(answer.message);
   }
   /** The peer sent something that only the owner of the key can send. */
   function proven(at: Transport, publicKey: Uint8Array): void {
     // The answer of before is old: the user may have removed the device in between.
-    const who = deps.admit(publicKey);
-    if ('refused' in who) return refuse(who.refused);
+    const who = deps.admit(publicKey, link.source);
+    if ('refused' in who) {
+      if (who.refused === 'unknown') return fail('unknown');
+      count(who.refused);
+      return end(CLOSE.auth, who.refused);
+    }
     const peer = { key: publicKey, handshakeHash: at.handshakeHash, source: link.source };
     const opened = deps.open(who, peer, wire, link);
     if (typeof opened === 'number') return end(opened);

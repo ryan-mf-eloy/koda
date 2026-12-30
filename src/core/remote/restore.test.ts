@@ -88,6 +88,56 @@ it('L24 §5.13: what was taken from a device after the backup stays taken', asyn
   next.close();
 });
 
+it('R4792: a row with another key or another origin is another device', async () => {
+  for (const change of ['public_key = zeroblob(32)', "origin = 'https://evil.example'"]) {
+    const { kept, removed, lost, next, states } = await scene();
+    next.prepare(`update remote_devices set ${change} where id = ?`).run(kept);
+    expect(restoreSeal.countRestore(t.db.conn, next)).toBe(3);
+    expect(restoreSeal.sealRestore(t.db.conn, next, deps)).toEqual({ revoked: 3 });
+    expect(states()).toEqual({ [kept]: 'revoked', [removed]: 'revoked', [lost]: 'revoked' });
+    next.close();
+    t.close();
+    t = migratedTestDb();
+  }
+});
+
+it('R4793: a restore brings back no push that the device gave up, moved or turned off', async () => {
+  const { kept, next } = await scene();
+  const put = (conn: Database.Database, endpoint: string, key = 1) =>
+    conn
+      .prepare(
+        `insert or replace into remote_push_subscriptions (device_id, endpoint, p256dh, auth, created_at)
+         values (?, ?, ?, ?, 1)`,
+      )
+      .run(kept, endpoint, Buffer.alloc(65, key), Buffer.alloc(16, key));
+  const left = () =>
+    next.prepare('select endpoint from remote_push_subscriptions').pluck().all() as string[];
+  const old = 'https://push.example/old';
+  const seal = () => restoreSeal.sealRestore(t.db.conn, next, deps);
+  put(next, old);
+  t.db.write(({ conn }) => put(conn, old));
+  seal();
+  expect(left()).toEqual([old]);
+  t.db.write(({ conn }) => put(conn, 'https://push.example/new'));
+  seal();
+  expect(left()).toEqual([]);
+  put(next, old);
+  t.db.write(({ conn }) => put(conn, old, 2));
+  seal();
+  expect(left()).toEqual([]);
+  put(next, old);
+  t.db.write(({ conn }) => conn.prepare('delete from remote_push_subscriptions').run());
+  seal();
+  expect(left()).toEqual([]);
+
+  const wants = next.prepare('select notifications from remote_devices where id = ?').pluck();
+  expect(wants.get(kept)).toBe(1);
+  t.db.write(({ conn }) => conn.prepare('update remote_devices set notifications = 0').run());
+  seal();
+  expect(wants.get(kept)).toBe(0);
+  next.close();
+});
+
 it('revokes every device when the current database cannot be read', async () => {
   const { next, states } = await scene();
   const broken = new Database(':memory:');

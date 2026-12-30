@@ -111,6 +111,14 @@ export async function connected(options: PhoneOptions): Promise<Phone> {
   return phone;
 }
 
+/** What the Core says to a key that it knew, once the phone showed that it has it (R4788). */
+export async function turnedAway(options: PhoneOptions): Promise<{ word: unknown; ended: Ended }> {
+  const phone = await connected(options);
+  phone.say('x');
+  const word = JSON.parse(await phone.hear()) as unknown;
+  return { word, ended: await phone.ended };
+}
+
 /** One plain request, byte for byte, and all of the answer. */
 export function ask(port: number, text: string): Promise<string> {
   return new Promise((resolve) => {
