@@ -563,6 +563,11 @@ self-target rule (§5.7), not asked.
   others `Control+Alt+Shift+S`; L26 §5.4), registered by main whenever desktop use is enabled. The settings hold it like every global key (R4732). If
   registration fails, `hotkeyRegistered=false` and **desktop sessions refuse to start**
   (`computer.hotkey_unavailable`) until the user picks a free accelerator.
+  No session lives without its hotkey. When desktop use is turned off, every desktop session ends with
+  `stopped_by_user`, also one whose question waits, and the keys are given back after that. A session
+  ends as well when the keys are unassigned or the system refuses the new ones, and it lives on with
+  new keys that the system gave. A start looks at both once more right before the session exists
+  (R5199).
 - Stop path (hotkey and indicator Stop), owned by main so it works while the Core is busy:
   1. main kills the driver utility process at once (no message to the Core first);
   2. main starts a fresh driver whose only job is `releaseAll()`. It ends when it has answered

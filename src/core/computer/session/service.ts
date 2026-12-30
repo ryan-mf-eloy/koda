@@ -54,9 +54,10 @@ export function createSessions(deps: SessionDeps): SessionService {
   const nameOf = ({ actor }: LiveSession) => deps.agentName(actor.agentId);
   let closed = false;
 
-  const matching = (filter: { runId?: string; hostId?: string } = {}) =>
+  const matching = (filter: NonNullable<Parameters<SessionService['endAll']>[1]> = {}) =>
     [...machine.live.values()].filter(
-      ({ actor }) =>
+      ({ actor, kind }) =>
+        (filter.kind === undefined || kind === filter.kind) &&
         (filter.runId === undefined || actor.runId === filter.runId) &&
         (filter.hostId === undefined || actor.hostId === filter.hostId),
     );
