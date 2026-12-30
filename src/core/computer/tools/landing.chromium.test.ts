@@ -4,7 +4,7 @@ import { installedChromium } from '../browser/chromium-fixture';
 import { refOf, toolWorld, type ToolWorld } from './browser-fixture';
 
 /** Where the pointer lands: at the element that was judged, or nowhere. Real Chromium. */
-const executable = await installedChromium();
+const executable = installedChromium();
 const NEWS = 'http://news.test/';
 const PAY = 'http://bank.test/pay';
 

@@ -5,7 +5,7 @@ import { installedChromium } from '../browser/chromium-fixture';
 import { refOf, toolWorld, type ToolWorld } from './browser-fixture';
 
 /** What the Core reads of a page that wants to answer in its place. Real Chromium, local sites. */
-const executable = await installedChromium();
+const executable = installedChromium();
 const NEWS = 'http://news.test/';
 
 describe.skipIf(executable === null)('reading a page that lies', { timeout: 60_000 }, () => {

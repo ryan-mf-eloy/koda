@@ -5,7 +5,7 @@ import { installedChromium } from '../browser/chromium-fixture';
 import { refOf, toolWorld, type ToolWorld } from './browser-fixture';
 
 /** A download by a link: the address that was judged, or nothing, and never a click. Real Chromium. */
-const executable = await installedChromium();
+const executable = installedChromium();
 const SHOP = 'http://shop.test/';
 
 describe.skipIf(executable === null)('following a link', { timeout: 60_000 }, () => {

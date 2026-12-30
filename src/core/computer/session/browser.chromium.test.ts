@@ -4,7 +4,7 @@ import { actor, chromiumWorld, installedChromium, profile } from '../browser/chr
 import type { RawFrame } from '../ports';
 import { sessionBrowser, type MaskOf } from './browser';
 
-const executable = await installedChromium();
+const executable = installedChromium();
 const { signal } = new AbortController();
 const RUN = actor(1).runId;
 

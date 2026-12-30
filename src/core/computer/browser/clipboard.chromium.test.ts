@@ -9,7 +9,7 @@ import { actor, chromiumWorld, installedChromium, profile, PUBLIC } from './chro
  * A page and the clipboard of the person (L23 §5.9). With a window it is the one of the system. Run
  * that case with `xvfb-run -a`.
  */
-const executable = await installedChromium();
+const executable = installedChromium();
 const display = process.env['DISPLAY'];
 
 const TRY = `(async () => {

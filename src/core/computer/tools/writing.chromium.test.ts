@@ -4,7 +4,7 @@ import { installedChromium } from '../browser/chromium-fixture';
 import { refOf, toolWorld, type ToolWorld } from './browser-fixture';
 
 /** Where the characters really go when somebody else wants them. Real Chromium, local sites. */
-const executable = await installedChromium();
+const executable = installedChromium();
 const CANARY = 'Kx9-canary-pass-word';
 const ENTRY = {
   kind: 'login',

@@ -4,7 +4,7 @@ import { installedChromium } from '../browser/chromium-fixture';
 import { refOf, toolWorld, type ToolWorld } from './browser-fixture';
 
 /** The tools and the clipboard, which is the one of the person when a window is open. Real Chromium. */
-const executable = await installedChromium();
+const executable = installedChromium();
 
 describe.skipIf(executable === null)('no tool uses the clipboard', { timeout: 60_000 }, () => {
   let w: ToolWorld;

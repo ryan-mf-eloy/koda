@@ -6,7 +6,7 @@ import { installedChromium } from '../browser/chromium-fixture';
 import { refOf, toolWorld, type ToolWorld } from './browser-fixture';
 
 /** What the model reads and sees of a page that holds a value of the vault. Real Chromium. */
-const executable = await installedChromium();
+const executable = installedChromium();
 const SHOP = 'http://shop.test/';
 const PASSWORD = 'Kx9-canary-pass-word';
 const CARD = '4111111111111111';

@@ -1,17 +1,17 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
+import { CHROMIUM, hasPlacedChromium } from '../../../../test/fixtures/chromium';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { pinnedRevision } from '../../computer';
 import { POLL, sessionCores } from './m9-session-fixture';
 
 /** A browser session of the composed Core on a real Chromium, in the place of the installed one. */
-const CHROMIUM = '/opt/pw-browsers/chromium';
 
 const { sessionCore, close } = sessionCores(() => startFakeProviderServer([...defaultRoutes]));
 afterAll(close);
 
-describe.skipIf(!existsSync(CHROMIUM))('a browser session with a real browser', () => {
+describe.skipIf(!hasPlacedChromium)('a browser session with a real browser', () => {
   it('L23 AC 26: the browser stays open while the person has the page, and ten minutes more', async () => {
     const t = await sessionCore({ screen: false });
     const engine = join(t.dataDir, 'ms-playwright', `chromium-${pinnedRevision()}`);

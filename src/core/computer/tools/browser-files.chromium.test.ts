@@ -7,7 +7,7 @@ import { migratedTestDb } from '../../db/testing';
 import { installedChromium } from '../browser/chromium-fixture';
 import { refOf, toolWorld, type ToolWorld } from './browser-fixture';
 
-const executable = await installedChromium();
+const executable = installedChromium();
 const SHOP = 'http://shop.test/';
 const CANARY = 'Kx9-canary-<pass&word>';
 const ENTRY = {

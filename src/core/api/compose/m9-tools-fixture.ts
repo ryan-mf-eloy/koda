@@ -1,16 +1,14 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { onTestFinished, vi } from 'vitest';
 import type { PermissionMode } from '@koda/contracts/entities/common';
 import { tableForm } from '../../../../test/fixtures/agent-validation-table';
+import { CHROMIUM } from '../../../../test/fixtures/chromium';
 import { pinnedRevision } from '../../computer';
 import { connectFakeOllama } from '../testing';
 import { POLL, type SessionCore } from './m9-session-fixture';
 
 /** Runs whose model calls the tools of computer use, in a composed Core. */
-
-export const CHROMIUM = '/opt/pw-browsers/chromium';
-export const hasChromium = existsSync(CHROMIUM);
 
 /** Puts a program where Koda installs its browser. The Core of a test says that it runs on Linux. */
 export function placeBrowser(t: Pick<SessionCore, 'dataDir'>, program = '') {
