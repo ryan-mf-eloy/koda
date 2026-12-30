@@ -52,6 +52,7 @@ export function transcript(host: CliHost, r: ContextRun, messageId: string) {
         r.sessionTainted || r.instructionSource === 'external'
           ? context.envelope.wrap('message:' + messageId, text)
           : text,
+      channel: false,
       // The inherited trigger belongs to the predecessor. Record only the new session's boundary.
       started: () =>
         markSeen(inherited.last_seq, r.sessionTainted || r.instructionSource === 'external'),
@@ -103,6 +104,7 @@ export function transcript(host: CliHost, r: ContextRun, messageId: string) {
     rows.some((m) => m.author !== 'person' && m.author !== r.agentId && m.author !== 'system');
   return {
     text: channel ? history.preamble || 'Continue the interrupted turn.' : direct,
+    channel,
     started: history.started,
   };
 }
@@ -136,6 +138,18 @@ export async function initialInstructions(host: CliHost, run: ContextRun, signal
     .join('\n\n');
   return clean(text);
 }
+/** What a program is told of a conversation that nobody summed up for it, the newest first. */
+const HISTORY_CHARS = 64_000;
+function newest(texts: readonly string[]) {
+  const out: string[] = [];
+  let left = HISTORY_CHARS;
+  for (const text of texts.toReversed()) {
+    if (left <= 0) break;
+    out.unshift(text.slice(-left));
+    left -= text.length;
+  }
+  return out;
+}
 export async function prompt(host: CliHost, run: ContextRun, signal: AbortSignal) {
   const { context } = host.deps;
   const { runId } = run;
@@ -146,18 +160,20 @@ export async function prompt(host: CliHost, run: ContextRun, signal: AbortSignal
   const clean = cleaner(host);
   const wrap = (source: string, value: string) => context.envelope.wrap(source, clean(value));
   const instructions = await initialInstructions(host, run, signal);
-  const prior = saved(host.ctx, run);
-  const preamble = !prior?.last_seen_seq
+  const first = !saved(host.ctx, run)?.last_seen_seq;
+  const preamble = first
     ? buildPreamble({ run, messages: context.messages, envelope: context.envelope })
     : null;
-  const tail = preamble
-    ? (await context.messages.history(run.sessionId, run.agentId))
-        .filter(
+  // A thread that starts in the middle of a conversation knows nothing of it: after a rewind, or
+  // with the history that a desktop gave (L07 §5.13). A channel has its own catch-up.
+  const earlier =
+    first && (preamble || !chat?.channel)
+      ? (await context.messages.history(run.sessionId, run.agentId)).filter(
           (m) => m.branch === 'current' && m.status === 'complete' && m.messageId !== messageId,
         )
-        .slice(-6)
-        .map((m) => wrap('message:' + m.messageId, m.text))
-    : [];
+      : [];
+  const said = earlier.map((m) => wrap('message:' + m.messageId, '[' + m.kind + '] ' + m.text));
+  const tail = preamble ? said.slice(-6) : newest(said);
   const remembered = host.ctx.db.conn
     .prepare(
       "select 1 from tool_calls where run_id=? and executor='koda' and tool_name='remember' and status='done'",

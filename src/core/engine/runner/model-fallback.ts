@@ -56,8 +56,9 @@ function move(
   const { ctx } = d;
   const current = requireRun(ctx.db, run.runId);
   const runtime = to.runtime ?? 'native';
+  const crosses = runtime !== current.runtime;
   const change = (tx: WriteTx, sessionId: string): Next => {
-    if (sessionId !== run.sessionId) {
+    if (crosses) {
       confirmFallback(d, tx, run, source, to);
       tx.conn
         .prepare('update runs set session_id=? where session_id=? and queue_ord>=?')
@@ -71,7 +72,7 @@ function move(
     tx.conn
       .prepare('update runs set model_id = ?, provider_connection_id = ?,runtime=? where id = ?')
       .run(to.modelId, to.connectionId, runtime, run.runId);
-    if (sessionId !== run.sessionId) ctx.cli?.verifyRun(run.runId, to);
+    if (crosses) ctx.cli?.verifyRun(run.runId, to);
     ctx.log.append(tx, sessionId, {
       type: 'model.fallback',
       principal: 'system',
@@ -95,7 +96,7 @@ function move(
     }
     return { kind: 'switch', modelId: to.modelId, sessionId };
   };
-  if (runtime === current.runtime) return ctx.db.write((tx) => change(tx, run.sessionId));
+  if (!crosses) return ctx.db.write((tx) => change(tx, run.sessionId));
   if (!ctx.cli) return { kind: 'failed', error: new KodaError('handoff.failed'), resetAt: null };
   return ctx.cli.transfer({ ...run, principal: 'system' }, change);
 }

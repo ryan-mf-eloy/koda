@@ -81,6 +81,8 @@ export interface CliDeps {
   kind(input: CliChoice): RuntimeKind;
   /** Signed installation facts plus the result of policy.dispatch for this turn. */
   authorize(input: CliRequest): CliTarget;
+  /** A desktop follows the log of each session here by its name, so no run ever leaves its session. */
+  followed?: boolean;
   lease(
     input: CliRequest & { runId: string; target: CliTarget; signal: AbortSignal },
   ): Promise<CliLease>;

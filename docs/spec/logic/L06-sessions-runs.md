@@ -1127,7 +1127,9 @@ clears that authorization. Use L14 policy on every context assembly.
   switch is engaged no handoff call is made: `conversations.switchModel` across runtimes returns
   `guardrail.killed` (L09 §5.16). The transcript continues without a
   divider; a `model-switched` notice offers "View handoff summary". L17 reuses the same handoff when
-  a task is reassigned to an agent on another runtime.
+  a task is reassigned to an agent on another runtime. The Core of a host opens no handoff session,
+  because a desktop follows its log by the name of the session. The next runtime works in the same
+  session and reads its history there (L05 §5.14.3, R5109).
 - A model switch on one CLI login also opens a handoff when the old process
   cannot resume and must be replaced. Apply the same check at dispatch after
   a busy run has finished. A resumable thread can keep its session (R3921). Other
