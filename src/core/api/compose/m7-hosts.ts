@@ -177,8 +177,14 @@ export function buildHosts(k: Kernel, owner: HostsOwner | undefined) {
       off();
     },
     work,
+    /** `hosts.takeOverAutomation`. The person accepted that both sides may fire for a while. */
+    takeOver(automationId: string) {
+      work.get().takeOver(automationId);
+      return { value: { ok: true as const }, changeSeq: k.feed.head() };
+    },
   };
 }
+export type HostsArea = NonNullable<ReturnType<typeof buildHosts>>;
 
 /** `automations.installOnHost` and `uninstallFromHost` next to what the automations serve. */
 export function hostServices(

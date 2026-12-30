@@ -880,6 +880,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     code: createFocusedCode(k, code),
     providers,
     hosts: hostLinks,
+    standing: autonomyLate.value?.module.standing,
     remote,
     sync: [
       catalogue.sync,
@@ -925,6 +926,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     scopesOf: (principal) => remote.remote.devices.scopesOf(principal),
     heldPushes: heldPushes(k.db),
     deferredWrites: deferredWrites(k, redactor),
+    hadStopped: autonomyLate.value?.module.standing.hadStopped,
     forgeLogin: (repoId) => code.forgeTarget(repoId)?.handle,
   });
   // M7 (L17): the board and its rules. They only move rows, so safe mode keeps them too.
@@ -1054,7 +1056,10 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     hostLinks.start();
     hostRuns.start();
     mirrored?.start();
-    if (home) mirrored?.installs.start();
+    if (home) {
+      mirrored?.installs.start();
+      autonomyLate.value?.start();
+    }
     tabsOfHosts.start();
     remote.start();
     storage.start({ safeMode: k.config.safeMode });
@@ -1081,6 +1086,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
           autonomyLate.value?.services(hostLinks.services) ?? hostLinks.services,
           mirrored,
           home,
+          hosts,
         ),
         code: { cloneOnHost: code.projects.cloneOnHost },
       },

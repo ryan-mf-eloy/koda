@@ -27,6 +27,7 @@ import type { HostLinks } from './m10-hosts';
 import { desktopInstalls, type DesktopInstalls } from './m10-installs';
 import { localModels } from './m10-local-models';
 import { runBundles, type RunBundleDeps } from './m10-run-bundle';
+import type { HostsArea } from './m7-hosts';
 import type { RunnerArea } from './runner';
 import type { Kernel } from './types';
 
@@ -284,7 +285,8 @@ export type HostMirror = ReturnType<typeof hostMirror>;
 export function withMirrors(
   services: HostServices,
   mirrored: ReturnType<HostMirror['build']> | undefined,
-  home?: Pick<DesktopHome, 'resolveDeferred'>,
+  home: Pick<DesktopHome, 'resolveDeferred'> | undefined,
+  moves: Pick<HostsArea, 'takeOver'> | undefined,
 ): HostServices {
   const update = services.hosts?.update;
   if (!mirrored || !update) return services;
@@ -298,7 +300,10 @@ export function withMirrors(
         mirrored.poke();
         return answer;
       },
-      ...(home ? { resolveDeferred: home.resolveDeferred } : {}),
+      ...(home && { resolveDeferred: home.resolveDeferred }),
+      ...(moves && {
+        takeOverAutomation: ({ automationId }) => Promise.resolve(moves.takeOver(automationId)),
+      }),
       reattachMirror: ({ conversationId }) => Promise.resolve(mirrored.reattach(conversationId)),
     },
   };

@@ -187,7 +187,7 @@ export const hostsContract = {
     .output(host),
   /** Errors: `host.not_found`. */
   autonomyStatus: oc.input(byId).output(HostAutonomyStatusSchema),
-  /** Errors: `automation.not_found`, `host.autonomy_not_installed`. */
+  /** "Take over now" (L24b §4.8). Errors: `automation.not_installed`. */
   takeOverAutomation: oc
     .input(commandInput({ automationId: AutomationIdSchema, ack: z.literal(true) }))
     .output(OkResultSchema),

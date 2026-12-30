@@ -29,7 +29,7 @@ export function hostInstalls(
   },
 ): HostInstalls & { connect(automations: Automations, intake: Intake): void } {
   const made = late<{ automations: Automations; intake: Intake }>('installs of a host');
-  const replies = createReplies(k.db, k.clock.now);
+  const replies = createReplies(k.db, () => k.clock.now());
   const at = { clock: k.clock, home: k.ports.osUser.homeDir ?? homedir() };
   const known = k.db.conn.prepare('select 1 from agents where id = ?');
   const installs = createHostInstalls({
