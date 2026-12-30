@@ -36,6 +36,7 @@ export {
 export { browseHost } from './browse';
 export { createHostForwards, type HostForwardService } from './forwards';
 export {
+  askedByHost,
   createDelegations,
   createHomeCalls,
   createHostHome,
