@@ -15,6 +15,7 @@ import { ended, run, start } from './program';
 const XVFB = '/usr/bin/Xvfb';
 const XTERM = '/usr/bin/xterm';
 const ready = process.platform === 'linux' && existsSync(XVFB) && existsSync(XTERM);
+if (process.env.KODA_REQUIRE_X11 === '1' && !ready) throw new Error('no Xvfb or xterm here');
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const seen = <T>(read: () => T, timeout = 8_000) => expect.poll(read, { timeout, interval: 30 });
 
