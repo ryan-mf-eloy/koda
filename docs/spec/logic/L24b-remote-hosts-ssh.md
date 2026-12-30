@@ -2584,9 +2584,9 @@ login between machines and never handles vendor subscription tokens (ADR 0003, R
 adapters, the mediation paths and the enforcement matrix; this section owns where the process runs
 and how the bridge is reached.
 
-**Detection and sign-in.** The host's CLIs are detected by L05's detection run on the host (through
-the host Core in remote-core mode, through `SshWorkspace` in agentless mode) and stored as
-`runtime_installs` rows with `host_id` (L05 §5.14.4). One procedure owns each action: L05's
+**Detection and sign-in.** The host's CLIs are detected by L05's detection run on the host over SSH, in
+both modes (R5098), and stored as `runtime_installs` rows with `host_id` (L05 §5.14.4). The host Core
+looks again for itself before it starts one. One procedure owns each action: L05's
 `runtimes.list { hostId }` reports version, path, sign-in state, mediation path and `runnable`;
 `runtimes.addLogin { runtime, hostId, isolated }` and `runtimes.signIn` (L05 §5.14.6) open a host
 terminal (L20 `terminals.spawnForSignIn` with `hostId`, kind `signin`, through the host's

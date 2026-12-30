@@ -3,7 +3,16 @@ import type { InstallKind, RuntimeFlag } from '@koda/contracts/entities/runtime-
 import type { MockContext } from '../handlers/types';
 import { fail, result } from '../kernel';
 import type { Handlers } from '../code/shared';
-import { withRuntimeDetails, entry, builtins, family, local, registry, runtime } from './state';
+import {
+  withRuntimeDetails,
+  entry,
+  builtins,
+  family,
+  HERE,
+  reached,
+  registry,
+  runtime,
+} from './state';
 
 function detect(ctx: MockContext, kind: InstallKind, name?: string) {
   const state = ctx.state.runtimes;
@@ -31,26 +40,26 @@ function chosen(ctx: MockContext, target: RuntimeFlag, enabled: boolean) {
 export const installHandlers = {
   'runtimes.list': ({ hostId }, ctx) => {
     if (hostId !== undefined && !isId('hst', hostId)) fail('rpc.invalid_input');
-    return ctx.state.runtimes.kinds().map((kind) => {
-      const view = entry(ctx, kind, hostId);
-      return view.hostId === 'hst_local' ? withRuntimeDetails(ctx.state, view) : view;
-    });
+    return ctx.state.runtimes
+      .kinds()
+      .map((kind) => withRuntimeDetails(ctx.state, entry(ctx, kind, hostId)));
   },
   'runtimes.detect': ({ kind, hostId }, ctx) => {
-    local(hostId);
+    const computer = reached(ctx, hostId);
     const kinds = kind ? [kind] : ctx.state.runtimes.kinds();
     for (const item of kinds) {
       if (!kind && ctx.state.runtimes.custom(item)?.trusted === false) continue;
-      detect(ctx, item);
+      // What is on a host was put there by the demo or by its installer.
+      if (computer === HERE) detect(ctx, item);
     }
     return result(
-      kinds.map((k) => entry(ctx, k)),
+      kinds.map((k) => entry(ctx, k, computer)),
       ctx.kernel.head,
     );
   },
   'runtimes.setPath': ({ kind, hostId, path }, ctx) => {
     const file = ctx.state.files.take(path, ctx.clientId);
-    if ((hostId && hostId !== 'hst_local') || 'files' in file) fail('runtime.not_executable');
+    if ((hostId && hostId !== HERE) || 'files' in file) fail('runtime.not_executable');
     detect(ctx, kind, file.name);
     return result(entry(ctx, kind), ctx.kernel.head);
   },

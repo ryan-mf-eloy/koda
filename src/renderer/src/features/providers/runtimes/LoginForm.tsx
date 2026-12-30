@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Dialog, Field, Input, RadioGroup } from '@/design-system/primitives';
+import { useHostName } from '@/features/hosts';
 import { runCommand } from '@/services';
-import { targetOf, type Installation } from './installations';
+import { localTarget, targetOf, type Installation } from './installations';
 import { useRuntimeAction } from './use-runtime-action';
 
 interface LoginFormProps {
@@ -16,6 +17,13 @@ export function LoginForm({ entry, onClose, onChanged }: LoginFormProps) {
   const [mode, setMode] = useState<'isolated' | 'system'>('isolated');
   const { pending, run, failure } = useRuntimeAction();
   const hasSystem = entry.credentials.some((c) => c.isolated === false);
+  const nameOf = useHostName();
+  // The list of accounts holds the ones of each computer.
+  const systemName =
+    mode === 'system' && entry.hostId !== localTarget
+      ? `${t('runtime.system')} · ${nameOf(entry.hostId)}`.slice(0, 80)
+      : '';
+  const name = label.trim() || systemName;
   const save = () =>
     run(
       () =>
@@ -23,7 +31,7 @@ export function LoginForm({ entry, onClose, onChanged }: LoginFormProps) {
           runtime: entry.kind,
           ...targetOf(entry.hostId),
           isolated: mode === 'isolated',
-          ...(label.trim() ? { label: label.trim() } : {}),
+          ...(name ? { label: name } : {}),
         }),
       () => {
         onClose();

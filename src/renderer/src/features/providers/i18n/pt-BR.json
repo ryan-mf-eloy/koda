@@ -281,6 +281,17 @@
     "degraded": "Os títulos e resumos usam uma regra simples até que o Koda verifique {{name}}.",
     "labs": "Ative as assinaturas via CLI em Configurações → Labs.",
     "none": "Nenhuma CLI de agente disponível.",
+    "noneOnHost": "Ative uma CLI de agente em Configurações → Labs para usá-la neste host.",
+    "onHost": {
+      "missing": "{{name}} não está instalado em {{host}}.",
+      "signIn": "{{name}} não tem conta conectada em {{host}}. O login deste computador não é usado lá.",
+      "ready": "{{name}} está pronto em {{host}}.",
+      "forwarding": "Limitado em {{host}}: o encaminhamento está desligado lá, por isso {{name}} funciona sem as ferramentas do Koda.",
+      "helper": "Limitado em {{host}}: o Koda não tem auxiliar para este sistema, por isso {{name}} funciona sem as ferramentas do Koda.",
+      "modes": "Só estes modos funcionam lá: {{modes}}.",
+      "open": "Entrar em {{host}}",
+      "settings": "Abrir Hosts nas Configurações"
+    },
     "addLogin": "Adicionar conta",
     "label": "Nome da conta",
     "location": "Configuração de login",

@@ -1358,7 +1358,8 @@ to the authenticated transport, host startup and mirror synchronization of L24b.
 
 #### 5.14.4 Detection and probe on hosts
 
-Detection (§5.3) runs over SSH in L24b's probe and on `runtimes.detect { hostId }`. The auth probe
+Detection (§5.3) runs over SSH in L24b's probe and on `runtimes.detect { hostId }`, whether the host
+has a Koda of its own or not (R5098). The auth probe
 of §5.4 for a credential with `host_id` runs as a command on that host through the host's
 `Workspace.exec` with the credential's config-dir variable or isolated home, never reading the
 login files. A model call made by a probe is recorded on the machine that made it (the desktop's
@@ -1389,8 +1390,9 @@ The §5.9 column of the runtime applies on a host with these changes; the result
 #### 5.14.6 Sign-in on a host
 
 1. `runtimes.addLogin { runtime, hostId, isolated }` creates the `cli` credential with `host_id` and,
-   when isolated, creates its `config_dir` (0700) over SFTP: `~/.koda/n/<namespace>/cli/<crd_id>/` on
-   an agentless host, `<host data dir>/runtimes/<runtime>/<crd_id>/` on a remote-core host; `isolated = false` names the host user's own login (≤ 1 per runtime and host).
+   when isolated, creates its `config_dir` (0700) over SSH: `~/.koda/n/<namespace>/cli/<crd_id>/`, the
+   same folder in both modes of a host, so that a login outlives a change of the mode (R5098).
+   `isolated = false` names the host user's own login (≤ 1 per runtime and host).
 2. `runtimes.signIn` opens a terminal on that host through `terminals.spawnForSignIn({ argv, env,
 cwd, hostId })` (L20 §3.2; L24b's PTY channel), for remote-core hosts too, since every such host
    is also reached over SSH. The user signs in inside the vendor's flow in that terminal.

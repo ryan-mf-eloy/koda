@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 import { AgentAvatar } from '@/design-system/mascots';
 import { Button, Field, Input, Select } from '@/design-system/primitives';
 import { HostSelect, LOCAL_HOST } from '@/features/hosts';
+import { HostCliNote } from '@/features/providers';
 import { coreEntityId, legacyEntityId, useAgentViews, useCommand } from '@/services';
 
 /**
@@ -48,6 +49,13 @@ export function NewSessionForm({ onDone }: { onDone: () => void }) {
         />
       </Field>
       <HostSelect value={hostId} onValueChange={setHost} />
+      {agent ? (
+        <HostCliNote
+          agentId={coreEntityId('agt', agent.id) as `agt_${string}`}
+          hostId={hostId}
+          onLeave={onDone}
+        />
+      ) : null}
       <Field label={t('session.title')} optional optionalLabel={t('common:optional')}>
         <Input value={title} maxLength={80} onChange={(event) => setTitle(event.target.value)} />
       </Field>

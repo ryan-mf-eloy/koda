@@ -24,6 +24,7 @@ import { useRuntimeAction } from './use-runtime-action';
 interface RuntimeRowProps {
   entry: Installation;
   labs: boolean;
+  away?: boolean;
   onChanged: () => void;
   onTerminal?: (id: string) => void;
   showFlag?: boolean;
@@ -31,6 +32,7 @@ interface RuntimeRowProps {
 export function RuntimeRow({
   entry,
   labs,
+  away = false,
   onChanged,
   onTerminal,
   showFlag = true,
@@ -77,6 +79,7 @@ export function RuntimeRow({
         <RuntimeTools
           entry={entry}
           action={action}
+          away={away}
           onChanged={onChanged}
           onTerminal={onTerminal}
           onOpen={setDialog}
@@ -95,11 +98,12 @@ export function RuntimeRow({
             entry={entry}
             login={login}
             local={local}
+            away={away}
             onTerminal={onTerminal}
             onChanged={onChanged}
           />
         ))}
-      {flag && (
+      {(flag || (enabled && host.hostId)) && (
         <Button
           className="self-start"
           size="sm"

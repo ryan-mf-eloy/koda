@@ -427,6 +427,10 @@
     },
     "sharedPort": "Este host não encaminha sockets. Enquanto um agente trabalha lá com um modelo que roda neste computador, outros usuários do host conseguem acessar esse servidor de modelos."
   },
+  "clis": {
+    "title": "CLIs de agente",
+    "hint": "Cada uma usa o login deste host. O Koda nunca copia um login entre computadores."
+  },
   "runtimes": {
     "title": "Programas para servidores MCP",
     "node": "Node",

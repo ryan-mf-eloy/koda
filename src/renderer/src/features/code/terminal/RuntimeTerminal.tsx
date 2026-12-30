@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Button, Dialog } from '@/design-system/primitives';
+import { useHostName } from '@/features/hosts';
 import { useQuery } from '@/services';
 import { CodeQueryState } from '../shared/CodeQueryState';
 import { CommandError } from '../shared/CommandError';
@@ -16,6 +17,8 @@ export function RuntimeTerminal({ terminalId, onClose }: RuntimeTerminalProps) {
   const query = useQuery('code.listTerminals', {});
   const session = query.data?.find((row) => row.id === terminalId && row.kind === 'signin');
   const close = useCloseTerminal(session ? [session] : []);
+  const nameOf = useHostName();
+  const title = session?.title ?? t('terminal.signin');
   function dismiss() {
     if (close.pending || query.status === 'loading') return;
     if (session) close.request(session, onClose);
@@ -30,7 +33,7 @@ export function RuntimeTerminal({ terminalId, onClose }: RuntimeTerminalProps) {
       size="xl"
       hideClose={query.status === 'loading' || close.pending}
       closeLabel={t('common:actions.close')}
-      title={session?.title ?? t('terminal.signin')}
+      title={session?.hostId ? `${title} · ${nameOf(session.hostId)}` : title}
     >
       <div className="flex h-[55vh] min-h-0 flex-col">
         <CodeQueryState query={query} />
