@@ -1456,7 +1456,15 @@ the grant. Disable lazy fetch and implicit LFS downloads (R2400–R2405).
 - For `diff`, `log`, `show` and `blame`: `--no-ext-diff --no-textconv`; `--output`, `--ext-diff`,
   `--textconv`, `--exec-path`, `--upload-pack`, `--receive-pack`, `--trailer` and leading `-c` are
   never accepted from model input.
-- Environment (on top of L03 §5.5's git consumer): `GIT_CONFIG_NOSYSTEM=1`, `GIT_TERMINAL_PROMPT=0`,
+- Git for Windows keeps two things in the settings of the whole computer that a checkout needs: how a
+  line ends (`core.autocrlf`, `core.eol`, `core.symlinks`) and whom TLS trusts (`http.sslBackend`,
+  `http.sslCAInfo`, `http.sslCAPath`, `http.schannelUseSSLCAInfo`). Without them a commit of Koda would
+  turn every line of a file. So the first Git call for a computer or a host reads that file once,
+  with `git config --system`, and the calls of L20 pass these seven keys on with `-c`, each only when
+  neither the person's own file nor the repository has the key. Nothing else of the file is used, and
+  `GIT_CONFIG_SYSTEM`, which can name another file, comes from the environment of
+  Koda, never from a model (R5111).
+- Environment (on top of L03 §5.5's git consumer): `GIT_CONFIG_NOSYSTEM=1` (except for that one read), `GIT_TERMINAL_PROMPT=0`,
   `GIT_PAGER=cat`, `GIT_EDITOR=:`, `GIT_ASKPASS=` (empty), `SSH_ASKPASS=` (empty),
   `GIT_PROXY_COMMAND=` (empty), and no `GIT_SSH`, `GIT_SSH_COMMAND`, `GIT_EXTERNAL_DIFF` or
   `GIT_EXEC_PATH` from anywhere else. The one exception: for `clone`, `fetch`, `pull` and `push` to

@@ -61,7 +61,7 @@ export interface AutonomyDeps {
   vault: DesktopVault;
   installs: HostInstalls;
   /** What the person's rules say now, for the agents that may run there. */
-  policy(agentIds: readonly string[], at: number): PolicySnapshotV1;
+  policy(hostId: string, agentIds: readonly string[], at: number): PolicySnapshotV1;
   /** The budgets that apply, whole. The share of the host is taken here. */
   budgets(agentIds: readonly string[]): Amounts;
   grants: {

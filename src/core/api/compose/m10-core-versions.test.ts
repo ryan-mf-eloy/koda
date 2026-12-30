@@ -12,22 +12,30 @@ const NEW = '9.9.9-test';
 const OLD = '9.9.8-test';
 const TIME = { timeout: 30_000 };
 const SLOW_MS = 600_000;
+const HOUR = 3_600_000;
+type Pair = Awaited<ReturnType<typeof open>>;
+const statusThere = (h: Pair, runId: string) =>
+  h.host.prepare('select status from runs where id = ?').pluck().get(runId);
 
 /**
  * A run at work on a host, and a desktop that finds another version there when it connects again.
  * The Core that takes over is the one of the desktop.
  */
-async function working(speaks: NonNullable<CoreOverrides['speaks']>) {
+async function working(
+  speaks: NonNullable<CoreOverrides['speaks']>,
+  { takesMs = SLOW_MS, meanwhile }: Partial<{ takesMs: number; meanwhile(h: Pair): unknown }> = {},
+) {
   const says: NonNullable<CoreOverrides['speaks']> = {};
   let made = 0;
   const h = await open({
     host: () => ({ overrides: { speaks: (made += 1) === 1 ? says : {} } }),
   });
-  await h.load([said('Slowly', { delayMs: SLOW_MS })]);
+  await h.load([said('Slowly', { delayMs: takesMs })]);
   const talk = await h.talk();
   const { runId } = await h.send(talk, 'Take your time');
   await h.until(() => h.run(runId)?.status).toBe('running');
   await h.away();
+  await meanwhile?.(h);
   Object.assign(says, speaks);
   h.p.server.link.restore();
   await h.t.client.hosts.connect({ id: h.p.id });
@@ -121,6 +129,52 @@ describe.skipIf(process.platform === 'win32')('a host with another version', TIM
     );
     await h.load([said('Again')]);
     await h.ask(other, 'New work');
+  });
+
+  it('L24b AC 38: a frozen link longer than the offline limit pauses nothing', async () => {
+    const { h, p, runId, until } = await working(
+      { coreVersion: OLD, contractVersion: '9.0.0' },
+      { takesMs: 100 * HOUR },
+    );
+    await until(() => p.link().state).toBe('frozen');
+    h.host.prepare("update link_state set value = ? where key = 'maxOfflineMs'").run(String(HOUR));
+    const seen = h.host.prepare("select value from link_state where key = 'lastLinkedAt'").pluck();
+    const { clock } = p.host;
+    const from = clock.now();
+    // Nothing but the pongs of the desktop says that it is still there.
+    while (clock.now() - from < 1.2 * HOUR) {
+      clock.advance(15_000);
+      const poll = { interval: 2, timeout: 5_000 };
+      await expect.poll(() => Number(seen.get()), poll).toBe(clock.now());
+    }
+    expect(p.link().state).toBe('frozen');
+    expect(statusThere(h, runId)).toBe('running');
+    // Without them the same time is too long.
+    await h.away();
+    clock.advance(1.2 * HOUR);
+    await until(() => statusThere(h, runId)).toBe('paused');
+  });
+
+  it('L24b AC 38: a run that the offline limit paused does not hold up the update', async () => {
+    const { h, p, runId, until, later } = await working(
+      { coreVersion: OLD, contractVersion: '9.0.0' },
+      {
+        takesMs: 100 * HOUR,
+        async meanwhile(there) {
+          there.p.host.clock.advance(25 * HOUR);
+          await there
+            .until(() => there.host.prepare('select status from runs').pluck().all())
+            .toEqual(['paused']);
+        },
+      },
+    );
+    await later(() => p.versions()).toHaveLength(2);
+    await until(() => p.link().state).toBe('linked');
+    expect(p.core()).toEqual({ state: 'installed', version: NEW, error: null });
+    await until(() => h.run(runId)).toMatchObject({ status: 'paused' });
+    await h.load([said('Back at work')]);
+    await h.t.client.runs.resume({ runId });
+    await later(() => h.run(runId)?.status).toMatch(/completed|waiting_approval/);
   });
 
   it('L24b §5.22: a person does not want to wait, and the runs are stopped first', async () => {

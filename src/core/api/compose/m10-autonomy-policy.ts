@@ -4,6 +4,7 @@ import { canonicalJson } from '../../kernel';
 import type { CoveredSigning } from './covered';
 import { addedDenyEntries } from './guardrails';
 import type { M3Area } from './m3';
+import { acksOn } from './m10-bundle-logins';
 import type { Kernel } from './types';
 
 /**
@@ -19,7 +20,7 @@ export function policySnapshots(
   const denied = addedDenyEntries(k);
   const profile = k.db.conn.prepare('select browser_profile from agents where id = ?').pluck();
 
-  function permissions(agentId: string) {
+  function permissions(hostId: string, agentId: string) {
     const row = signing.effective('agents', agentId);
     // Without a row that holds, the agent is not in the snapshot, and the host starts nothing.
     if (!row) return undefined;
@@ -31,7 +32,7 @@ export function policySnapshots(
       ...{ canDeleteFiles: may('perm_delete'), canPublish: may('perm_publish') },
       externalMemory: row['external_memory'],
       externalKnowledge: may('external_knowledge'),
-      externalRuntimeAcks: JSON.parse(String(row['external_runtime_acks'])) as unknown,
+      externalRuntimeAcks: acksOn(hostId, row['external_runtime_acks']),
     }).data;
   }
   /** A rule or a place that two agents share is sent once. */
@@ -39,9 +40,9 @@ export function policySnapshots(
     ...new Map(lists.flat().map((one) => [canonicalJson(one), one])).values(),
   ];
 
-  return (agentIds: readonly string[], at: number): PolicySnapshotV1 => {
+  return (hostId: string, agentIds: readonly string[], at: number): PolicySnapshotV1 => {
     const agents = agentIds.flatMap((agentId) => {
-      const known = permissions(agentId);
+      const known = permissions(hostId, agentId);
       return known ? [{ agentId: agentId as `agt_${string}`, permissions: known, grants: [] }] : [];
     });
     return {

@@ -42,6 +42,7 @@ export function runBundle(patch: Partial<RunBundleV1> = {}): RunBundleV1 {
       permissionMode: 'ask',
       limits: { taskLimit: 1, maxSteps: 50, maxRunMinutes: 60 },
     },
+    logins: [],
     models: [
       {
         role: 'primary',

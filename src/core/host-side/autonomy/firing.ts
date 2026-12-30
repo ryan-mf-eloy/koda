@@ -10,6 +10,7 @@ import {
 import type { WriteTx } from '../../db';
 import { canonicalJson, KodaError } from '../../kernel';
 import type { RunStarted } from '../../work/automations';
+import { chainRows } from '../runs';
 import type { Gate } from './gate';
 import type { AutonomyDeps, HeldInstall, HostFiring } from './ports';
 import { underPolicy } from './policy';
@@ -56,7 +57,7 @@ export function createFiring(
     const bytes = await readFile(blobs.pathOf(id));
     if (createHash('sha256').update(bytes).digest('hex') !== templateSha256) return undefined;
     const template = RunTemplateV1Schema.safeParse(JSON.parse(bytes.toString('utf8')));
-    if (!template.success || template.data.agent.runtime !== 'native') return undefined;
+    if (!template.success) return undefined;
     const named = template.data.skills.flatMap(({ instructions, files }) => [
       instructions,
       ...files.map(({ blobId }) => blobId),
@@ -81,7 +82,7 @@ export function createFiring(
       const template = await templateOf(install);
       if (!template) throw new KodaError('host.home_unreachable');
       const asked = template.models.filter(({ role }) => CHAIN.has(role));
-      const reached = await snapshot.reach(asked);
+      const reached = await snapshot.reach(asked, template.logins);
       const chain = asked.filter(({ modelId }) => reached.has(modelId));
       if (!chain.length) return false;
       const known = conversationOf.get(automationId) as string | null | undefined;
@@ -164,9 +165,6 @@ function mark(
   automationRunId: string,
 ): void {
   const text = canonicalJson(bundle);
-  const models = chain.map(({ role, modelId, credentialRef }) => ({
-    ...{ role, modelId, credentialRef },
-  }));
   tx.conn
     .prepare(
       `update link_runs set kind = 'autonomous', install_id = ?, bundle_json = ?, bundle_sha256 = ?,
@@ -178,7 +176,7 @@ function mark(
       install.installId,
       text,
       createHash('sha256').update(text).digest('hex'),
-      JSON.stringify(models),
+      JSON.stringify(chainRows(chain, bundle.logins)),
       automationRunId,
       runId,
     );

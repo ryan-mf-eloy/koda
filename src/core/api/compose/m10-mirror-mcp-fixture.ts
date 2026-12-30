@@ -25,7 +25,10 @@ export const HTTP_URL = 'https://tools.example.test/mcp';
 type Pair = ReturnType<typeof mirrorPair>;
 
 /** Both Cores speak to vendors that are made up. */
-export function vendors(answer: (request: Request) => Response | Promise<Response>) {
+export function vendors(
+  answer: (request: Request) => Response | Promise<Response>,
+  more: { registries?: boolean; installers?: boolean } = {},
+) {
   const transport: OAuthTransport = {
     checkOAuth: vi.fn(),
     send: async (request) => answer(request),
@@ -33,8 +36,8 @@ export function vendors(answer: (request: Request) => Response | Promise<Respons
   const open = testing.openTestCore;
   const boot = vi
     .spyOn(testing, 'openTestCore')
-    .mockImplementation((config, dir, more) =>
-      open(config, dir, { ...more, connections: { transport } }),
+    .mockImplementation((config, dir, options) =>
+      open(config, dir, { ...options, connections: { ...more, transport } }),
     );
   onTestFinished(() => boot.mockRestore());
 }

@@ -19,13 +19,17 @@ interface Options {
   /** What the world of the desktop has. */
   desktop?: DesktopOptions;
   /** How the Core of the host is made, for each version that runs there. */
-  host?: HostCoreOptions | ((version: string) => HostCoreOptions);
+  host?: HostCoreOptions | ((version: string, home: string) => HostCoreOptions);
   /** The version that is there already. Null: Koda never was on this host. */
   installed?: string | null;
   /** Before anything of the host is there. */
   offline?: boolean;
+  /** The agent programs that the desktop finds. */
+  runtimeHost?: PairOptions['runtimeHost'];
   /** What the SSH server of the host allows. */
   server?: PairOptions['server'];
+  /** What the user of the host has in the home folder. */
+  before?: (home: string) => void;
   /** The agent may write files without a question. */
   writes?: boolean;
   /** The agent may send messages, and asks first. */
@@ -52,13 +56,16 @@ export const said = (text: string, more: object = {}) => ({
 export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
   const pair = twoCores(start);
   return async (options: Options = {}) => {
-    const { desktop, host, installed, offline, server, writes, full, sends } = options;
+    const { desktop, host, installed, offline, server, before, writes, full, sends } = options;
+    const { runtimeHost } = options;
     const p: Awaited<ReturnType<typeof pair>> = await pair({
       ...desktop,
       ...(installed === undefined ? {} : { installed }),
       ...(server ? { server } : {}),
-      host: (_home, version) => {
-        const there = typeof host === 'function' ? host(version) : host;
+      ...(before ? { before } : {}),
+      ...(runtimeHost ? { runtimeHost } : {}),
+      host: (home, version) => {
+        const there = typeof host === 'function' ? host(version, home) : host;
         return {
           ...there,
           ports: { ...there?.ports, network: { testProviderBase: p.t.server.url } },

@@ -152,7 +152,8 @@ export async function openWindowsDriver(
     namespace,
     target: 'win32-x64',
     os: 'windows',
-    home,
+    // The SSH server of Windows gives a command the search path of the user.
+    ...{ home, path: null },
     trash: `${own}\\trash`,
     scratch: run,
     files,

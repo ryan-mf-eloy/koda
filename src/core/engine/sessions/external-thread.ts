@@ -136,6 +136,13 @@ export function chosenModel(tx: WriteTx, input: ExternalDelivery): ChosenModel |
     .get(input.automationId) as ChosenModel | undefined;
 }
 
+/** Where the runs of an automation work (L18 §2.1). A bridge has its agents on this computer. */
+export function hostOf(tx: WriteTx, input: ExternalDelivery): string | null {
+  if (input.kind === 'bridge') return null;
+  const host = tx.conn.prepare('select host_id from automations where id = ?').pluck();
+  return (host.get(input.automationId) as string | null | undefined) ?? null;
+}
+
 /** The thread keeps it for what follows in it without a delivery, such as a retry. */
 export function keepModel(
   tx: WriteTx,

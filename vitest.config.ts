@@ -5,6 +5,7 @@ import { mockConnectionDefine, rendererConfig, rendererRoot, testHooksDefine } f
 const contracts = resolve(import.meta.dirname, 'src/contracts');
 /** Unit and contract tests run with the test hooks on (fake brand, fake provider base). */
 const egressGuard = resolve(import.meta.dirname, 'test/setup/egress-guard.ts');
+const gitConfig = resolve(import.meta.dirname, 'test/setup/git-config.ts');
 const define = { ...testHooksDefine(true), ...mockConnectionDefine() };
 /**
  * CI runners (the Windows one above all) are several times slower than a desk machine, and the
@@ -62,7 +63,7 @@ export default defineConfig({
             'src/preload/**/*.test.ts',
             'test/{lint,vite,i18n,setup,fake-model,fake-provider-http,fake-ssh,fixtures,host-bundle}/**/*.test.ts',
           ],
-          setupFiles: [egressGuard],
+          setupFiles: [egressGuard, gitConfig],
           pool: 'forks',
         },
       },
@@ -73,7 +74,7 @@ export default defineConfig({
           root: import.meta.dirname,
           environment: 'node',
           include: ['packages/*/src/**/*.test.ts'],
-          setupFiles: [egressGuard],
+          setupFiles: [egressGuard, gitConfig],
           pool: 'forks',
         },
       },
@@ -86,7 +87,7 @@ export default defineConfig({
           root: import.meta.dirname,
           environment: 'node',
           include: ['test/contract/**/*.contract.ts'],
-          setupFiles: [egressGuard],
+          setupFiles: [egressGuard, gitConfig],
           pool: 'forks',
         },
       },
@@ -101,7 +102,7 @@ export default defineConfig({
           root: import.meta.dirname,
           environment: 'node',
           include: ['test/contract/**/*.contract.ts'],
-          setupFiles: [egressGuard],
+          setupFiles: [egressGuard, gitConfig],
           pool: 'forks',
           // The real-Core leg (L28 §5.4): needs the test build (`electron-vite build --mode test`,
           // which `pnpm test:contract:real` runs) so the Core honours KODA_TEST_PROVIDER_BASE.
@@ -117,7 +118,7 @@ export default defineConfig({
           root: import.meta.dirname,
           environment: 'node',
           include: ['test/helpers/**/*.test.ts'],
-          setupFiles: [egressGuard],
+          setupFiles: [egressGuard, gitConfig],
           pool: 'forks',
         },
       },
@@ -133,7 +134,7 @@ export default defineConfig({
           root: import.meta.dirname,
           environment: 'node',
           include: ['src/core/**/*.ssh.ts', 'test/ssh-container/**/*.ssh.ts'],
-          setupFiles: [egressGuard],
+          setupFiles: [egressGuard, gitConfig],
           testTimeout: 60_000,
           pool: 'forks',
         },
@@ -149,7 +150,7 @@ export default defineConfig({
           root: import.meta.dirname,
           environment: 'node',
           include: ['src/core/**/*.ssh-win.ts', 'test/ssh-windows/**/*.ssh-win.ts'],
-          setupFiles: [egressGuard],
+          setupFiles: [egressGuard, gitConfig],
           testTimeout: 60_000,
           pool: 'forks',
         },

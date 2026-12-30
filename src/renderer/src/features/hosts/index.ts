@@ -12,6 +12,7 @@ export { AddHostButton, HostList, type HostAutonomySlots } from './components/Ho
 export { HostName } from './components/HostName';
 export { HostDot } from './components/HostDot';
 export { useMetricsText } from './components/HostMetricsLine';
+export { HostFolderField } from './components/HostFolderField';
 export { HostSelect, type HostSelectProps } from './components/HostSelect';
 export { LOCAL_HOST, useHostName, useHosts, useRemoteHost } from './hooks/use-hosts';
 export { hostErrorText, hostState } from './lib/state';

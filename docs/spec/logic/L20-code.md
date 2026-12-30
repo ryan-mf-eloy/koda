@@ -899,6 +899,11 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
   the token. When the repository-local configuration sets a transport key of L08 §5.12 (`http.*`,
   `remote.*.proxy`, `url.*`, `credential.*`, `core.gitProxy`), the helper answers nothing in an
   untrusted repository, and in a trusted one only while `git_config_hash` matches (§4.1).
+  Koda refuses a transfer with `git.url_refused` for an `http.*` key that it neither sets itself nor
+  knows. It knows the pace of a transfer (`postBuffer`, `lowSpeedLimit`, `lowSpeedTime`, `version`,
+  `maxRequests`, `minSessions`, `keepAlive*`) from any file, and whom TLS trusts (`sslBackend`,
+  `sslCAInfo`, `sslCAPath`, `sslVersion`, `sslCipherList`, `schannel*`) only from the person's own
+  file, for all addresses or for one (R5112).
   `store`/`erase` are ignored. The token never appears in argv, repo config or the child env
   (except on an L24b §5.30 tier-2 Windows host, below, where it is in that git child's environment,
   stated on the host card); each call dir allows any number of `get` requests (git asks for username and password in one

@@ -18,12 +18,13 @@ const ALONE = /^hosts\.(abandon|autonomyStatus|owed|setAutonomy)$/;
 /** What only a phone calls. The mock is the window of the computer, so it does not serve these. */
 const PHONE_ONLY =
   /^remote\.(verify|pairing\.(claim|registerWebauthn)|devices\.registerWebauthn|push\.(subscribe|unsubscribe))$/;
-const served = (path: string) => LINKS.test(path) || WAY_IN.test(path) || ALONE.test(path);
+const served = (path: string) =>
+  LINKS.test(path) || WAY_IN.test(path) || ALONE.test(path) || path === 'code.cloneOnHost';
 const MISSING: Record<string, (path: string, since: string) => boolean> = {
   mock: (path, since) => since === '0.11' && (!served(path) || PHONE_ONLY.test(path)),
-  real: (path, since) => since === '0.11' && !served(path) && path !== 'code.cloneOnHost',
+  real: (path, since) => since === '0.11' && !served(path),
 };
-const SERVED: Record<string, number> = { mock: 617, real: 624 };
+const SERVED: Record<string, number> = { mock: 618, real: 624 };
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const missing = MISSING[leg.name];

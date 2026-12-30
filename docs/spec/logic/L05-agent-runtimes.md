@@ -1321,40 +1321,61 @@ output. Live SSH, host selection, run holds and reconnect belong to M10.
 
 #### 5.14.3 Remote-core drive
 
-- The run bundle (L24b §5.15) carries, for a CLI agent, `runtime: { kind, credentialId, configDir |
-null, permissionMode, fullAccessAckId?, ackRows? }`. It carries no CLI token: the login is the
-  host's own and Koda never copies a CLI login between machines (ADR 0003 rule 1).
+- The run bundle (L24b §5.15) names the logins that its chain uses (`logins`, R5105): for each one
+  `{ credentialId, kind, installation, configDir | null, disclosureVersion, permissionMode, ackVersion,
+fullAccessAckId?, ackRows? }`. A model that runs in a CLI names its login (`loginId`) where a native
+  one names its key. It carries no CLI token: the login is the host's own and Koda never copies a CLI
+  login between machines (ADR 0003 rule 1). An own ACP agent does not go to a host: the person
+  reviewed its program on the desktop only.
 - The host Core runs this document unchanged: its own `runtime_installs`, bridge on its loopback,
   hook or helper (the `koda-core` bundle includes `koda-hook`, L29), its own L06 `processes`, and
   L09 decisions under the bundle (L09 §5.20). Events, usage and approvals reach the desktop through
   the mirror (L24b §5.16–§5.18).
+- **What the host writes from it.** Before the run is accepted the host Core writes, in the
+  transaction of the bundle, the login as a `provider_credentials` row, the disclosure that the person
+  read, the authorization of the installation and, with full access, the acknowledgement with the
+  desktop's own rows. Their target is `local`: for the Core of the host, the host is this computer. Each
+  of these rows has the mark of a desktop's snapshot, and a bundle replaces those of the one before it.
+  `configDir` of an isolated login has to be the folder that the host keeps for that credential,
+  `~/.koda/n/<ns>/cli/<crd_id>`; the bundle is refused with `runtime.blocked_by_policy` otherwise. A
+  program that is not there refuses the run with `runtime.not_installed`.
 - **Full access on a host.** At dispatch the desktop computes the session's `unenforced_json` for the
-  host from the host's last probe and `runtimes.json` pin (§5.14.5) and refuses to send a
-  `full-access` bundle that no acknowledgement covers (the run is capped at `auto-edit`, L09 §5.1).
-  The host recomputes the set from what it detects at spawn; when the bundle's `ackRows` do not
-  cover it under §2.5's coverage order (same key, letter ≥) it caps the session by §4.4's rule and records the session event `runtime.full_access_capped
-{ runId, runtime, targetKey, unenforced }` (L06 §3.4; not a domain event, core5#10) in the
-  mirrored log, and the desktop asks for the difference the next time the user picks
-  `full-access` there.
+  host from the host's last probe and `runtimes.json` pin (§5.14.5) and sends at most `auto-edit` when no
+  acknowledgement covers it (L09 §5.1). The run has that mode here too. The host recomputes the set from
+  what it detects at spawn. When `ackRows` do not cover it under §2.5's coverage order (same key, letter
+  ≥), the mode falls to the highest one that needs no acknowledgement (§4.4), each such run records the
+  session event `runtime.full_access_capped { runId, runtime, targetKey, unenforced, mode }` in the
+  mirrored log (L06 §3.4; not a domain event, core5#10), and the conversation says it once for each
+  session (`run.notice.runtime_full_access_capped`). `targetKey` is `local` there: it is the log of the
+  host. The desktop takes the lower mode from the event, never a higher one, and its marker of §5.15
+  rule 3 goes with it.
+- **Which login.** A run that opens its session is checked against the logins of the host of its
+  conversation, or of the automation whose first delivery it is (R5106). Nobody waits for a login of an
+  unattended run, so a check against this computer would fail every one of them.
+- **A login that ended.** A run of a person that meets a signed-out login on the host waits there as it
+  does here (`held(runtime-unavailable)`, `provider.cli_signed_out`), and the mirrored event carries
+  the reason. The person signs in over SSH (§5.14.1), so nobody tells the Core of the host. It asks its
+  programs again when the desktop has found the login signed in, through `hostlink.runtimes.list`, and
+  after each `hostlink.hello`, for a person who used a terminal of their own. The run goes on at the next
+  pass of its scheduler. The desktop does not learn by itself that a login of a host has ended while
+  nothing runs there: a run or "Test" shows it (R5108).
+- **The session stays.** The desktop follows the log of a host by the name of its session. So a change
+  between two programs, or a thread that cannot be resumed, never opens another session there (L06
+  §5.8): the old process ends, its row of `runtime_sessions` goes, and the next program starts in the
+  same session with the history of L07 §5.13. A fallback to another runtime does the same (R5109).
+- **Taking it back.** Full access that the person revokes for a host, the flag that is switched off and
+  a login that is removed change what the next bundle carries. A run with full access that is at work
+  there ends at once: the desktop stops it as if the person had pressed Stop, and owes that stop while
+  the host is away (L24b §5.24). An autonomous run never has full access, because nobody watches it
+  (§5.7).
 
-**Controlled host link (R3640–R3641, ADR 0177).** At M6 the internal policy
-operations exercise both ends of this decision. The desktop reads the selected
-host login and its signed binding again. For an isolated login, `configDir`
-must equal the directory the host supplies for that credential. For a system
-login it is null. Only a covered full-access dispatch includes the grant id
-and the exact signed rows, retaining a previously acknowledged `N` even when
-the latest probe reports `A`.
-
-The receiver checks the runtime member against the authenticated dispatch for
-that run, agent, session, host, installation and acknowledgement version.
-It verifies its own selected login, disclosure and directory before computing
-the effective mode. A stale selection or changed envelope fails admission.
-A genuine dispatch that no longer covers the host's current column or version
-is capped, and the host records the counted row keys in matrix order in
-`runtime.full_access_capped`. The run owner records the effective mode and any
-cap event together. If admission fails, neither change commits. A lower mode
-sent by the desktop stays at that mode or lower. M10 connects these operations
-to the authenticated transport, host startup and mirror synchronization of L24b.
+**The link in detail (R3640–R3641, ADR 0177, R5105).** The desktop reads the selected host login and
+its signed binding again for each run. Only a covered full-access dispatch includes the grant id and
+the exact signed rows, and it keeps an acknowledged `N` even when the latest probe reports `A`. The
+connection authenticates the desktop (L24b §5.14), so the host does not check who decided. It checks
+what only it can know: that the program is there, that the folder is its own, and what its matrix
+column guarantees now. The effective mode and the cap event are written in one transaction when the
+turn is bound to its process. A lower mode sent by the desktop stays at that mode or lower.
 
 #### 5.14.4 Detection and probe on hosts
 
@@ -1579,7 +1600,9 @@ Restart and recovery:
   the old binding `lost` even when cleanup fails, provided its ownership and
   revoked permissions still match. A successful cleanup preserves the
   original refusal. A real workspace replacement reports `guardrail.scope_race`
-  and leaves the journal pending. The next turn starts a new session with a
+  and leaves the journal pending. A turn that ended because its login is gone keeps
+  `provider.cli_signed_out`: nobody may use its files any more, so its end meets a scope race by
+  itself (R5108). The next turn starts a new session with a
   handoff (L06 §5.8).
 - When a model change requires replacing a live process that cannot resume,
   transfer its history before retiring the process, even on the same login.

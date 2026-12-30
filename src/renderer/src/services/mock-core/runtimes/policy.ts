@@ -137,7 +137,7 @@ export function dispatch(
   mode: PermissionMode,
   tainted = false,
 ) {
-  const credential = selected(state, id, conversation);
+  const credential = selected(state, id, conversation, conversation.hostId);
   const identity = credential?.login;
   if (!identity) return { runtime: 'native', permissionMode: mode, notEnforced: [] };
   const flag = registry[family(identity.kind)].flag;

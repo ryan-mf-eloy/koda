@@ -118,6 +118,8 @@ export interface HostInstaller {
       loopback: boolean;
       /** Another version than this desktop's. Its hash is in the manifest of that one. */
       other?: boolean;
+      /** Where the Core and what it starts look for programs. */
+      path?: string | null;
     },
   ): Promise<void>;
   /** Places what the link needs to know of its desktop, for the next start (`data/link.key`). */

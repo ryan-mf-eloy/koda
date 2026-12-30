@@ -30,7 +30,7 @@ export function createTelling(
     const agents = installs.agents(row.id);
     // The host takes the newer of two, so a clock that went back must not make this one the older.
     const at = Math.max(clock.now(), (sent.get(row.id)?.at ?? 0) + 1);
-    const policy = deps.policy(agents, at);
+    const policy = deps.policy(row.id, agents, at);
     const envelope = envelopeOf(deps.budgets(agents), row.autonomy_envelope_pct);
     const orphanAfterMs = row.autonomy_orphan_days === null ? null : row.autonomy_orphan_days * DAY;
     const known = canonicalJson({ envelope, orphanAfterMs, policy: { ...policy, at: 0 } });
@@ -70,7 +70,7 @@ export function createTelling(
       const now = clock.now();
       await call.hostlink.autonomy.set({
         ...{ enabled: false, orphanAfterMs: null, envelope: { agentDay: {}, workspaceMonth: 0 } },
-        policy: deps.policy([], Math.max(now, (sent.get(hostId)?.at ?? 0) + 1)),
+        policy: deps.policy(hostId, [], Math.max(now, (sent.get(hostId)?.at ?? 0) + 1)),
       });
     } catch (error) {
       // It knows an install that this side does not. The next reconcile finds it.

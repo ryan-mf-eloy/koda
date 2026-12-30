@@ -16,7 +16,8 @@ import type { SkillsModule } from '../../skills';
 import type { Storage } from '../../storage';
 import type { AgentInputsService, AvailabilityCtx, DynamicToolSource } from '../../tools';
 import { createOutgoingUsage } from '../../usage';
-import { hostModelPolicy } from './m10-host-models';
+import type { HostPrograms } from './m10-host-logins';
+import { hostModelPolicy } from './m10-host-chain';
 import { hostSnapshot, type HostCheckouts, type HostTools } from './m10-host-snapshot';
 import { toolsOfRuns } from './m10-host-tools';
 import { serversOfDesktop } from './m10-local-models';
@@ -52,6 +53,7 @@ export interface ServedByHost {
     secrets: Secrets;
     skills: Pick<SkillsModule, 'refresh'>;
     checkouts: HostCheckouts;
+    programs(): HostPrograms;
     connections: {
       carried: Pick<HostTools, 'catalogue' | 'inventory'> & { launcher: LaunchManager };
     };
@@ -88,7 +90,8 @@ export function servedByHost(k: Kernel): ServedByHost | undefined {
     linkedBy(live) {
       linked = live;
     },
-    serve({ engine, net, storage, secrets, skills, checkouts, safety, questions, connections }) {
+    serve({ engine, net, storage, secrets, skills, checkouts, programs, ...deps }) {
+      const { safety, questions, connections } = deps;
       const { held } = secrets;
       if (!held) throw new KodaError('core.internal', { detail: 'a host without lent keys' });
       const { blobs } = storage;
@@ -99,7 +102,7 @@ export function servedByHost(k: Kernel): ServedByHost | undefined {
       held.onLent(() => engine.scheduler.poke());
       const snapshot = hostSnapshot(k, {
         ...{ net, blobs, written: () => skills.refresh() },
-        ...{ checkouts, catalogue, inventory, locks: createMcpLocks(k.db, blobs) },
+        ...{ checkouts, programs, catalogue, inventory, locks: createMcpLocks(k.db, blobs) },
         replaced(ids) {
           for (const id of ids) void launcher.invalidate(id).catch(() => undefined);
         },

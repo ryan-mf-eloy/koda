@@ -3,6 +3,7 @@ import type { GitInvocation, ProjectGit } from '../ports';
 import { checkInvocation, command, destination, oid, validate } from './arguments';
 import { checkTarget, executor, workspacePaths, type ProjectGitDeps } from './process';
 import { storedContent } from './lfs';
+import { carried, machineSettings } from './machine';
 import { mergeDriver, policy } from './registry';
 import { configuration, review } from './review';
 import { endpoint, transfer } from './transfer';
@@ -10,32 +11,32 @@ import { endpoint, transfer } from './transfer';
 export { assertBinding, literalPathspecs, workspacePaths, type ProjectGitDeps } from './process';
 
 export function createProjectGit(d: ProjectGitDeps): ProjectGit {
-  let ready = false;
+  let machine: ReadonlyMap<string, string> | undefined;
   async function prepare(i: GitInvocation) {
     checkTarget(d, i);
     const exec = executor(d, i);
-    if (!ready) {
+    if (!machine) {
       const { stdout } = await exec(['version']);
       const match = /^git version (\d+)\.(\d+)(?:\.|\s|$)/.exec(stdout.toString());
       if (!match || Number(match[1]) < 2 || (Number(match[1]) === 2 && Number(match[2]) < 39))
         throw new KodaError('git.version_too_old');
-      ready = true;
+      machine = await machineSettings(exec);
     }
-    return exec;
+    return { exec, machine };
   }
   return {
     oid,
     validate,
     async endpoint({ cwd, signal, transfer, trustedHash }) {
       validate(transfer.remote, 'remote');
-      const exec = await prepare({ cwd, signal, argv: ['version'] });
+      const { exec } = await prepare({ cwd, signal, argv: ['version'] });
       const settings = await configuration(exec);
       if ((await review(d, cwd, settings)).gitConfigHash !== trustedHash)
         throw new KodaError('code.git_config_changed');
       return endpoint(exec, transfer, settings);
     },
     async inspect(cwd, signal) {
-      const exec = await prepare({ cwd, signal, argv: ['version'] });
+      const { exec } = await prepare({ cwd, signal, argv: ['version'] });
       const settings = await configuration(exec);
       const { gitConfigHash, entries, observations, hooksPath } = await review(d, cwd, settings);
       const hosts = new Set<string>();
@@ -61,7 +62,7 @@ export function createProjectGit(d: ProjectGitDeps): ProjectGit {
     },
     async run(i) {
       checkInvocation(i, workspacePaths(d.workspace));
-      const exec = await prepare(i);
+      const { exec, machine } = await prepare(i);
       const settings = await configuration(exec);
       const cmd = i.argv[0];
       if (settings.some((s) => s.local && /^core\.(worktree|unsetenvvars)$/i.test(s.key)))
@@ -74,7 +75,8 @@ export function createProjectGit(d: ProjectGitDeps): ProjectGit {
           throw new KodaError('code.git_config_changed');
         hooksPath = snapshot.hooksPath;
       }
-      const { args, sandboxed } = policy(settings, i, hooksPath);
+      const { args: own, sandboxed } = policy(settings, i, hooksPath);
+      const args = [...carried(machine, settings), ...own];
       if (i.agent && i.agent.execute !== sandboxed) throw new KodaError('guardrail.denied');
       if (i.transfer) return transfer(d, i, i.transfer, exec, settings, args, sandboxed);
       const content = storedContent(settings, i.argv);

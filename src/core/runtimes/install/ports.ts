@@ -97,6 +97,13 @@ export interface InstallDeps {
   redactor: SecretRedactor;
   terminals: Pick<TerminalSessions, 'spawnForSignIn'>;
   dataDir: string;
+  /** Only in the Core of a host (L24b §2.7). */
+  served?: {
+    /** Where the isolated logins are. The desktop made them, as on a host without a Core. */
+    logins: string;
+    /** Where agents write. No program from there is a CLI. */
+    writable: readonly string[];
+  };
   workspaceFolder(): string;
   platform: string;
   env: Readonly<Record<string, string>>;
@@ -114,6 +121,8 @@ export interface InstallDeps {
   remote?(hostId: string): Machine;
   /** Stop the session processes of a login. `null` when it has none. */
   loginEnded?(credentialId: string, removed: boolean): Promise<void> | null;
+  /** A login of a host was found signed in. The Core of that host may still wait for it. */
+  loginFound?(hostId: string): void;
   signInNotice?(notice: {
     terminalId: string;
     code: 'runtime.sign_in_port_busy';

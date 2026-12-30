@@ -713,6 +713,13 @@ A session's model-visible history depends on its `seed` (L06 §2.2):
 | `inherit` | (rewind; same conversation) the parent session's history up to `parent_seq`, resolved recursively, followed by its own events                                                                                                                                                                                                                                        |
 | `handoff` | the handoff summary in section 11, the last 6 messages of the predecessor (L06 §5.8), then its own events. A fork of a `handoff` session copies the predecessor's events first and the handoff summary as an applied compaction row (`trigger = 'inherited'`) whose tail starts at those last 6 messages (L06 §5.6), so the fork's first request equals the source's |
 
+R5110. A CLI thread that starts in the middle of a conversation knows nothing of it: after a rewind, in
+a fork, with the history that a desktop gave to a host, or when its program changes on a host. Its
+first turn then carries the visible messages before the one that it answers, the newest 64,000
+characters of them, each in an `untrusted_content` envelope with who said it. After a handoff it is
+the summary and six messages. In a channel the catch-up of §5.11.1 is enough. A thread that is resumed
+gets none.
+
 R3234. Apply each recorded parent sequence before counting a handoff tail.
 Count at most six visible predecessor messages across the chain, including
 earlier inherited or transferred history. Filter queued inputs and hidden or

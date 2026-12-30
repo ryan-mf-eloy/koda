@@ -8,7 +8,7 @@ import {
   rmSync,
   statSync,
 } from 'node:fs';
-import { delimiter, isAbsolute, join, relative, sep } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { CredentialIdSchema } from '@koda/contracts/entities/provider';
 import { KodaError } from '../../kernel';
 import { buildChildEnv } from '../../secrets';
@@ -46,9 +46,9 @@ export function localMachine(d: InstallDeps) {
   function accept(path: string) {
     if (!existsSync(path)) return null;
     try {
-      const real = realpathSync(path),
-        workspace = d.workspaceFolder();
-      if (inside(data, real) || (workspace && existsSync(workspace) && inside(workspace, real)))
+      const real = realpathSync(path);
+      const folders = [d.workspaceFolder(), ...(d.served?.writable ?? [])];
+      if (inside(data, real) || folders.some((dir) => dir && existsSync(dir) && inside(dir, real)))
         throw fail();
       const stat = statSync(real, { bigint: true });
       if (!stat.isFile()) throw fail();
@@ -129,8 +129,8 @@ export function localMachine(d: InstallDeps) {
       );
     dirs.unshift(...new Set(candidates));
   }
-  function privateDir(parts: string[], create: boolean) {
-    let path = data;
+  function privateDir(parts: string[], create: boolean, root = data) {
+    let path = root;
     for (const [index, part] of parts.entries()) {
       path = join(path, part);
       if (create && (index === parts.length - 1 || !existsSync(path)))
@@ -147,7 +147,10 @@ export function localMachine(d: InstallDeps) {
     return path;
   }
   function directory(id: string, runtime: ExternalKind, create: boolean) {
-    return privateDir(['runtimes', runtime, CredentialIdSchema.parse(id)], create);
+    const name = CredentialIdSchema.parse(id);
+    if (!d.served) return privateDir(['runtimes', runtime, name], create);
+    const { logins } = d.served;
+    return privateDir([basename(logins), name], create, realpathSync(dirname(logins)));
   }
   return {
     discoverPath() {

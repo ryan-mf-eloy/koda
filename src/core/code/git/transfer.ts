@@ -19,6 +19,15 @@ function unanswered(error: unknown): never {
   throw error;
 }
 
+/** The pace of a transfer. They say neither where it goes nor whom it trusts. */
+const PACE =
+  /^http\.(?:postbuffer|lowspeed(?:limit|time)|version|maxrequests|minsessions|keepalive(?:idle|interval|count))$/i;
+/** Whom TLS trusts, for one address or for all. The person may say it, a repository may not. */
+const TRUST =
+  /^http\.(?:.+\.)?(?:ssl(?:backend|cainfo|capath|version|cipherlist)|schannel(?:checkrevoke|usesslcainfo))$/i;
+/** Koda gives these itself, with a value that is stronger. */
+const OURS = /^http\.(?:proxy|sslverify|extraheader|curloptresolve|followredirects)$/i;
+
 function restrictions(settings: Setting[]) {
   for (const { key, local, value } of settings) {
     if (
@@ -28,11 +37,8 @@ function restrictions(settings: Setting[]) {
     )
       throw refused();
     if (local && /^url\./i.test(key)) throw refused();
-    if (
-      /^http\./i.test(key) &&
-      !/^http\.(proxy|sslverify|extraheader|curloptresolve|followredirects)$/i.test(key)
-    )
-      throw refused();
+    const known = OURS.test(key) || PACE.test(key) || (!local && TRUST.test(key));
+    if (/^http\./i.test(key) && !known) throw refused();
     if (/^remote\..+\.(?:url|pushurl)$/i.test(key)) destination(value);
     if (/^remote\..+\.mirror$/i.test(key) && !/^(false|off|no|0)$/i.test(value)) throw refused();
   }

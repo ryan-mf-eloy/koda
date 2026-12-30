@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import { isId } from '@koda/contracts/ids';
 import type { RuntimeCapabilities } from '@koda/contracts/entities/runtime';
 import { KodaError, type CancelTimer } from '../../kernel';
@@ -219,7 +220,34 @@ export function createRuntimeInstalls(d: InstallDeps) {
       const configDir =
         row.config_dir === null ? null : s.machine(hostId).directory(id, row.runtime, false);
       if (configDir !== row.config_dir) throw new KodaError('runtime.blocked_by_policy');
-      return { facts: current, configDir };
+      const { disclosureVersion } = s.definition(row.installation);
+      return { facts: current, configDir, disclosureVersion };
+    },
+    /** Whether this computer has the program in a version that Koda can use, looked for if unknown. */
+    async present(kind: ExternalStart['installation']) {
+      if (!s.supported(kind)) {
+        await local.discoverPath();
+        await a.detect(kind, null).catch(() => undefined);
+      }
+      return s.supported(kind);
+    },
+    /** The folder that this Core keeps for a login, when it is the one that the desktop means. */
+    folderOf(id: string, kind: ExternalKind, named: string) {
+      let own: string;
+      try {
+        own = local.directory(id, kind, false);
+      } catch {
+        throw new KodaError('runtime.host_login_missing');
+      }
+      if (realpathSync(named) !== own) throw new KodaError('runtime.blocked_by_policy');
+      return own;
+    },
+    /** Who is signed in, before a run. One that was signed out may be in again: nobody told this Core. */
+    async known(id: string) {
+      const row = credential(d, id);
+      if (row.status === 'ok') return void (await a.ready(row));
+      await s.ensure(row.installation, row.host_id);
+      await a.probe(id);
     },
     async prepare(id: string, host: string | null) {
       return facts(s, await a.ready(select(d, id, canonicalHost(host))));

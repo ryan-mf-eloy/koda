@@ -25,7 +25,7 @@ export function createCliEngine(engine: Omit<CliHost, 'deps'>, deps: CliDeps) {
   const host: CliHost = { ...engine, deps };
   const { ctx } = host;
   const pool = createProcesses(host);
-  const handoff = handoffs(host, pool.sessions);
+  const handoff = handoffs(host, pool);
   const cli = {
     denial: (tx: WriteTx, runId: string, terminal: boolean) => denial(ctx, tx, runId, terminal),
     credential: (run: { sessionId: string; agentId: string }) => saved(ctx, run)?.credential_id,

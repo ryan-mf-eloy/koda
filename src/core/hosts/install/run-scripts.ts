@@ -26,18 +26,20 @@ folder "$ns/data"
  * \`--detach\` returns when the Core listens, so the exit code is the result. A Core that is older than
  * its database says so with 4 and changes nothing (L02 §5.4). Without \`sha256\` the version is one that
  * another version of the desktop put there: its mark has to be there, and nobody knows its hash.
+ * The search path is the one of the user's login shell, which SSH does not run for this script. The
+ * programs of this script come from the system.
  */
 export const start = (
   namespace: string,
   version: string,
   sha256: string | undefined,
-  loopback: boolean,
+  { loopback, path }: { loopback: boolean; path: string | null },
 ) => `
 ${space(namespace)}
 complete ${q(`core/${version}`)} ${q(sha256 ?? '')} || die incomplete
 here=$(pwd -P)
 ulimit -c 0
-"core/${version}/bin/koda-core" serve --data-dir "$here/$ns/data" \\
+${path === null ? '' : `PATH=${q(path)}; export PATH\n`}"core/${version}/bin/koda-core" serve --data-dir "$here/$ns/data" \\
   --socket "$here/$ns/run/core.sock" ${loopback ? '--loopback ' : ''}--detach < /dev/null > /dev/null 2>&1
 case $? in 0) say ok ;; 4) die newer ;; *) die failed ;; esac
 `;

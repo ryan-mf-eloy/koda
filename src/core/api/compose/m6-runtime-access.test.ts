@@ -77,10 +77,10 @@ it('R4307: a thread that is about to open is judged by its agent, once', async (
     opensSession: true,
   };
   expect(() => access.authorize(opening)).toThrow(blocked);
-  const target = access.authorize({ ...opening, opensThread: true });
-  expect(access.current({ ...opening, opensThread: true }, target)).toBe(false);
+  const target = access.authorize({ ...opening, opensThread: { hostId: null } });
+  expect(access.current({ ...opening, opensThread: { hostId: null } }, target)).toBe(false);
   db.conn.prepare("update agents set state='archived' where id=?").run(request.agentId);
-  expect(() => access.authorize({ ...opening, opensThread: true })).toThrow(blocked);
+  expect(() => access.authorize({ ...opening, opensThread: { hostId: null } })).toThrow(blocked);
 });
 it('L05 AC 14: the selected account, disclosure and launch agree after a pin change', async () => {
   const { access, request, primary, second, pin, net } = await setup();

@@ -177,6 +177,7 @@ export function codeWorkspace(
     SSH_AUTH_SOCK: process.env['SSH_AUTH_SOCK'],
     GNUPGHOME: process.env['GNUPGHOME'],
     GPG_TTY: process.env['GPG_TTY'],
+    GIT_CONFIG_SYSTEM: process.env['GIT_CONFIG_SYSTEM'],
   };
   const git = createProjectGit({
     workspace,

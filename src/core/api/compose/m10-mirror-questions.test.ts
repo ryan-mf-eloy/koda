@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { KodaInputs } from '@koda/contracts/rpc';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
-import { mirrorPair, said } from './m10-mirror-fixture';
+import { KodaError } from '../../kernel';
+import { mirrorPair, replaced, said } from './m10-mirror-fixture';
 import { remoteOf } from './m10-remote-fixture';
 
 /** Questions of agents on hosts: shown and answered here, decided there (L24b §3.2, R4902). */
@@ -98,8 +99,16 @@ describe.skipIf(process.platform === 'win32')('questions of host runs', { timeou
     expect(there(h)).toMatchObject([{ state: 'pending' }]);
     expect(h.run(runId)).toMatchObject({ status: 'waiting_input' });
     await h.back();
-    h.loseAnswer('hostlink.inputs.answer');
-    await answer({ optionId: 'left' }).catch(() => undefined);
+    const honest = replaced(h, 'inputs', 'answer', async (send, input) => {
+      await send(input);
+      throw new KodaError('host.offline');
+    });
+    await expect(answer({ optionId: 'left' })).rejects.toMatchObject({ code: 'host.offline' });
+    honest();
+    await expect(answer({ optionId: 'right' })).rejects.toMatchObject({
+      code: 'tool.input_already_answered',
+    });
+    await answer({ optionId: 'left' });
     await h.until(() => h.run(runId)).toMatchObject({ status: 'completed' });
     expect(there(h)).toEqual([{ state: 'answered', by: 'local-desktop' }]);
   });

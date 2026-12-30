@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import type { RunBundleV1 } from '@koda/contracts/link/run-bundle';
+import { tableForm } from '../../../../test/fixtures/agent-validation-table';
 import { lie, mirrorPair, replaced, said } from './m10-mirror-fixture';
 
 const pair = mirrorPair(() => startFakeProviderServer([...defaultRoutes]));
@@ -51,6 +52,28 @@ async function twoAccounts(allowCrossing: boolean) {
 }
 
 describe.skipIf(process.platform === 'win32')('a model with a limit', { timeout: 30_000 }, () => {
+  it('L24b §5.15: two agents pay for one provider with a key each, on the same host', async () => {
+    const h = await pair();
+    const { agents, providers } = h.t.client;
+    const second = await providers.addCredential({
+      ...{ connectionId: h.connectionId, secretFormId: await h.t.providerForm() },
+      ...{ kind: 'api-key', label: 'Second key' },
+    });
+    const form = tableForm(h.connectionId, { modelId: h.modelId, name: 'Vera' });
+    const { id } = (await agents.create({ form })).value;
+    const { rev } = await agents.get({ id });
+    const key = { providerId: h.connectionId as `prv_${string}`, modelId: h.modelId };
+    await agents.update({ id, rev, patch: { ...key, credentialId: second.value.id } });
+    await h.load([said('With the first key'), said('With the second key')]);
+    const bundles = bundlesOf(h);
+    for (const agentId of [h.agentId, id]) await h.ask(await h.talk('Keys', agentId), 'Hello');
+    const refs = bundles.map(({ models }) => models[0]?.credentialRef);
+    expect(new Set(refs).size).toBe(2);
+    expect(h.host.prepare('select credential_id from usage_events order by rowid').all()).toEqual(
+      refs.map((ref) => ({ credential_id: `crd_${ref!.slice(13)}` })),
+    );
+  });
+
   it('L24b AC 46: a host goes on with the fallback of the bundle and its own key', async () => {
     const { h, other } = await twoAccounts(true);
     const bundles = bundlesOf(h);

@@ -145,6 +145,12 @@ function permission(id: Id, foreign: boolean) {
 }
 
 function verifyModel(text: string, received: string) {
+  if (received === 'after-rewind') {
+    // The conversation goes on from its first answer, and nobody summed it up.
+    if (!text.includes(name + ' reply 1') || text.includes(name + ' reply 2')) invalid('history');
+    mark('rewound with history');
+    return;
+  }
   if (received !== 'after-switch' && received !== 'after-mode') {
     if (model.currentValue !== 'selected') invalid('model');
     return;
@@ -163,7 +169,15 @@ function respond(id: Id, params: Record<string, unknown>) {
   turn++;
   const message = turn === 1 ? text.split('\n\n').at(-1) : text;
   const received = z
-    .enum(['first', 'second', 'foreign', 'permission', 'after-switch', 'after-mode'])
+    .enum([
+      'first',
+      'second',
+      'foreign',
+      'permission',
+      'after-switch',
+      'after-mode',
+      'after-rewind',
+    ])
     .parse(message?.split('/').at(-1));
   if (message !== name + '/' + received || text.split(message).length !== 2) invalid('prompt');
   verifyModel(text, received);

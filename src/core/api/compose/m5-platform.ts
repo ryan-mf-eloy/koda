@@ -18,6 +18,7 @@ import {
 } from '../../secrets';
 import type { Blobs } from '../../storage';
 import { isWithin } from '../../workspace';
+import { keptRuntimes } from './m10-kept-runtimes';
 import { createMcpLocks, mcpStoragePaths } from './m5-storage';
 import type { ProcessesArea } from './processes';
 import type { Kernel } from './types';
@@ -99,8 +100,8 @@ function mcpSpawner(k: Kernel, area: ProcessesArea): ProcessSpawner {
       if (area.killEngaged()) throw new KodaError('guardrail.killed');
       checkMcpEnvironment(request, process.platform);
       // Package managers and container engines can make requests outside the Core transport.
-      if (__KODA_TEST_HOOKS__ && request.stdin === 'ignore')
-        throw new KodaError('mcp.install_failed');
+      const kept = __KODA_TEST_HOOKS__ && k.overrides.connections?.installers !== true;
+      if (kept && request.stdin === 'ignore') throw new KodaError('mcp.install_failed');
       return dedicated.spawner.spawn(request);
     },
   };
@@ -144,6 +145,7 @@ export function buildMcpPlatform(
     target: runtimeTarget(platform, arch ?? process.arch),
     sandbox: area.sandbox,
     mcpSpawner: mcpSpawner(k, area),
+    ...(k.config.hostNamespace === undefined ? {} : { kept: keptRuntimes(k.opened.layout.root) }),
     preferManaged: () => k.settings.get('mcp.runtime.preferManaged') === true,
     ...(__KODA_TEST_HOOKS__ ? { importRoot: home } : {}),
     projects: () => localProjects(projects, home),
