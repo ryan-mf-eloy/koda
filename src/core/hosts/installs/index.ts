@@ -55,8 +55,10 @@ export function createInstalls(deps: InstallsDeps) {
     db.write((tx) => deps.vault.want(tx, hostId, [...wants.values()]));
   }
 
-  async function prepare(hostId: string): Promise<void> {
-    if (await contents.refresh(hostId)) want(hostId);
+  async function prepare(hostId: string): Promise<boolean> {
+    const any = await contents.refresh(hostId);
+    if (any) want(hostId);
+    return any;
   }
 
   /** Something here is not there, or the lease is to be given again. */
@@ -72,8 +74,8 @@ export function createInstalls(deps: InstallsDeps) {
     return all.some(isOwed);
   }
 
-  async function run(session: CoreSession): Promise<void> {
-    const over = await reconcile.run(session);
+  async function run(session: CoreSession, first: () => Promise<void>): Promise<void> {
+    const over = await reconcile.run(session, first);
     if (over.length === 0) return;
     want(session.hostId);
     await runs.pull(session, over);
@@ -86,7 +88,7 @@ export function createInstalls(deps: InstallsDeps) {
 
   /** Koda leaves the host, and nothing works there any more (§5.23). */
   async function part(session: CoreSession): Promise<void> {
-    if (rows.ofHost(session.hostId).length > 0) await run(session);
+    if (rows.ofHost(session.hostId).length > 0) await run(session, () => Promise.resolve());
     await runs.pull(session);
   }
 
@@ -141,10 +143,9 @@ export function createInstalls(deps: InstallsDeps) {
     },
     reconcile: run,
     /** After a change. At a new link all of them are said again, whatever this side thinks. */
-    async deliver(session: CoreSession, next: () => Promise<void>): Promise<void> {
+    async deliver(session: CoreSession, first: () => Promise<void>): Promise<void> {
       await prepare(session.hostId);
-      await next();
-      if (isDue(session.hostId)) await run(session);
+      await (isDue(session.hostId) ? run(session, first) : first());
     },
     removeAll: (tx: WriteTx, hostId: string, reason: 'autonomy-off' | 'host-archived') =>
       deps.work().removeAll(tx, hostId, reason),

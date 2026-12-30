@@ -31,6 +31,7 @@ export function createRecords(
       ...{ desired: row.desired, reason: toReason(row.desired_reason), rev: row.rev_wanted },
       ...{ desktopFires: row.state === 'desktop', revInstalled: row.rev_installed },
       controlOwed: removed ? row.uninstall_owed === 1 : row.generation_acked !== row.generation,
+      ...{ owedSince: row.owed_at, error: row.last_error },
       observed:
         observed?.pausedReason === undefined
           ? null

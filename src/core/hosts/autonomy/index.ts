@@ -17,6 +17,8 @@ export type { AutonomyInput } from './opt-in';
 
 /** Changes come in bursts, and the host needs only what is true after them. */
 const SETTLE_MS = 500;
+/** After an error with the link still up. A new link says everything again by itself. */
+const AGAIN_MS = 60_000;
 
 /** "Run on its own" from the side of the desktop (L24b §5.33). */
 export function createAutonomy(deps: AutonomyDeps) {
@@ -38,18 +40,25 @@ export function createAutonomy(deps: AutonomyDeps) {
       throw new KodaError('rpc.forbidden', { params: { reason: 'local_only' } });
   }
 
+  const again = new Map<string, () => void>();
   /** After the steps of a new link, which say the same things by themselves. */
   async function during(hostId: string, work: (session: CoreSession) => Promise<void>) {
     const session = cores.current(hostId);
-    if (!session) return false;
+    if (!session) return;
+    again.get(hostId)?.();
+    again.delete(hostId);
     try {
       await session.ready;
       await work(session);
-      return true;
     } catch (error) {
       if (!isKodaError(error)) throw error;
       logger.info('a host hears about its autonomy later', { hostId, code: error.code });
-      return false;
+      // A person who took a permission back is not to wait for the next link (R5136).
+      if (cores.current(hostId) !== session) return;
+      again.set(
+        hostId,
+        clock.setTimer(AGAIN_MS, () => deliver(hostId)),
+      );
     }
   }
 
@@ -133,7 +142,10 @@ export function createAutonomy(deps: AutonomyDeps) {
         .filter(isAwaited)
         .map(({ id }) => id),
     standing,
-    stop: () => waiting?.(),
+    stop(): void {
+      waiting?.();
+      for (const cancel of again.values()) cancel();
+    },
     services: {
       async set(input: AutonomyInput, caller: Caller): Promise<void> {
         local(caller);

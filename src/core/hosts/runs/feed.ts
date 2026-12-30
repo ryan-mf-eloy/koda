@@ -142,6 +142,8 @@ export function createFeed(
   /** Everything after the cursor. Each page is one transaction with the cursor that follows it. */
   async function all({ hostId, call, signal }: CoreSession): Promise<void> {
     for (;;) {
+      // Its turn can come after the link, and after the database of a Core that stops.
+      if (signal.aborted) throw new KodaError('host.offline');
       const after = sync.get(hostId).runs_cursor;
       const { runs, more } = await retried(() =>
         call.hostlink.runs.after({ after, limit: LINK_LIMITS.runsPage }),

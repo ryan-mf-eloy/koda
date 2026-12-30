@@ -82,9 +82,10 @@ describe.skipIf(process.platform === 'win32')('a host that worked alone and is l
     const after = seen.filter(({ folder }) => !folder);
     expect(after.length).toBeGreaterThan(0);
     expect(after.filter((at) => at.runs !== 3 || at.costs !== 3)).toEqual([]);
-    expect(runsHere(h, id).map(({ status, origin }) => [status, origin])).toEqual(
-      Array.from({ length: 3 }, () => ['success', 'host']),
-    );
+    const hour = (at: number) => `s:${(Date.UTC(2026, 0, 1) + at * HOUR).toString()}`;
+    expect(
+      runsHere(h, id).map((row) => [row['status'], row['origin'], row['occurrence_key']]),
+    ).toEqual([1, 2, 3].map((at) => ['success', 'host', hour(at)]));
     // It is this computer's again, and goes on after the hours that the host had.
     expect(h.t.db.prepare('select count(*) from host_installs').pluck().get()).toBe(0);
     const here = () => runsHere(h, id).filter(({ origin }) => origin === 'local');

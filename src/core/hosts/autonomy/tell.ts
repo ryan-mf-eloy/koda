@@ -67,6 +67,12 @@ export function createTelling(
     if (vaultKey !== 'present') await deps.room?.send(session);
   }
 
+  /** What an install needs there. The policy only goes when it is another one. */
+  const first = (session: CoreSession) => async (): Promise<void> => {
+    await tell(session, { onlyNew: true });
+    await vault.settle(session);
+  };
+
   /** The host holds no install any more, so it may forget the rest (§5.33.10). */
   async function end(session: CoreSession): Promise<void> {
     const { hostId, call } = session;
@@ -115,16 +121,12 @@ export function createTelling(
     },
     /** §5.28 step 3: credentials, installs, and at the very end what is turned off. */
     async installs(session: CoreSession): Promise<void> {
-      await vault.settle(session);
-      await deps.installs.reconcile(session);
+      await deps.installs.reconcile(session, first(session));
       await end(session);
     },
     /** What changed while the link was up, in the same order. */
     async news(session: CoreSession): Promise<void> {
-      await deps.installs.deliver(session, async () => {
-        await tell(session, { onlyNew: true });
-        await vault.settle(session);
-      });
+      await deps.installs.deliver(session, first(session));
       await end(session);
     },
   };

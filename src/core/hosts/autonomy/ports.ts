@@ -51,10 +51,13 @@ export interface HostInstalls {
   changed(): void;
   /** What they are made of now, before the policy that has to name their agents (§5.28 step 2). */
   prepare(session: CoreSession): Promise<void>;
-  /** `hostlink.automations.reconcile`, after the credentials and before the end (§5.28 step 3). */
-  reconcile(session: CoreSession): Promise<void>;
-  /** The same after a change, and only when there is one. `next`: the policy and the credentials. */
-  deliver(session: CoreSession, next: () => Promise<void>): Promise<void>;
+  /**
+   * `hostlink.automations.reconcile`, before the end (§5.28 step 3). `first`: the policy and the
+   * credentials, without which an install could do nothing.
+   */
+  reconcile(session: CoreSession, first: () => Promise<void>): Promise<void>;
+  /** The same after a change. `first` goes to the host even when the installs are as they were. */
+  deliver(session: CoreSession, first: () => Promise<void>): Promise<void>;
 }
 
 export interface AutonomyDeps {

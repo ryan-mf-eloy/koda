@@ -32,8 +32,8 @@ export function createReconcile(
     rows: InstallRows;
     contents: Contents;
     answers: Answers;
-    /** Their contents as they are now, and the credentials that those name. */
-    prepare(hostId: string): Promise<void>;
+    /** Their contents as they are now, and the credentials that those name. True for a new one. */
+    prepare(hostId: string): Promise<boolean>;
   },
 ) {
   const { db, clock, logger } = deps;
@@ -156,12 +156,16 @@ export function createReconcile(
 
   return {
     ahead: (hostId: string) => ahead.get(hostId) ?? 0,
-    /** The removed installs of which nothing runs there any more. */
-    async run(session: CoreSession): Promise<string[]> {
+    /**
+     * The removed installs of which nothing runs there any more. `first`: what the host has to know
+     * before it gets an install, which is its agent and its credentials. An order can come at any
+     * moment, so that is said again when there is another content (R5136).
+     */
+    async run(session: CoreSession, first: () => Promise<void>): Promise<string[]> {
       const state = { tried: new Set<string>(), over: new Set<string>() };
       try {
         for (let at = 0; at < ROUNDS; at += 1) {
-          await prepare(session.hostId);
+          if ((await prepare(session.hostId)) || at === 0) await first();
           if (!(await round(session, state))) break;
         }
         return [...state.over];
