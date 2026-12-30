@@ -1141,7 +1141,9 @@ RequestTTY=no` (a PTY spawn's client runs in a local terminal of Koda and passes
    When the user's known_hosts has another key of the same kind for this host, the presented one is a
    changed key and not an unknown one: `blocked`, as the user's own `ssh` would refuse it (R4636).
 4. A changed key is trusted again only through `hosts.trustKey` from a dialog showing old and new
-   fingerprints side by side. Koda never writes to the user's `known_hosts`.
+   fingerprints side by side. Koda never writes to the user's `known_hosts`. Another key is another
+   machine, so what the user accepted for the one before ("without a sandbox", full access of a
+   runtime, the trusted folders) ends in the same transaction (R5352).
 5. Every jump host is verified the same way, independently, against its own (possibly hidden) row;
    a jump host in `blocked` blocks every host reached through it.
 6. **What `hosts.trustKey` compares.** The fingerprint presented in the latest `hosts.test { id }`
