@@ -255,3 +255,48 @@ describe('R4788: what a first message learns', () => {
     await works(back);
   });
 });
+
+describe('R4790: strangers while a pairing is open', () => {
+  it('holds eight channels that claimed nothing, and the newest gets in', async () => {
+    const { phone, code, clients } = await start();
+    code();
+    const strangers: Phone[] = [];
+    for (let i = 0; i < 12; i += 1) {
+      const one = await connected(phone(testKey(20 + i)));
+      await works(one);
+      strangers.push(one);
+    }
+    expect(clients.filter(({ ended }) => !ended)).toHaveLength(8);
+    expect(await strangers[0]?.ended).toEqual({ code: 4429, reason: '' });
+  });
+
+  it('holds three of one address, and a phone that claimed is not one of them', async () => {
+    const { remote, phone, code, clients } = await start(behindTunnel);
+    const { url } = code();
+    const first = await connected(phone(testKey(5), from('203.0.113.9')));
+    await works(first);
+    const id = clients[0]?.clientId ?? '';
+    const peer = remote.connections.peerOf(id);
+    if (!peer) throw new Error('no peer');
+    remote.pairing.claim({ token: tokenOf(url), name: 'Phone', platform: 'ios' }, peer);
+    remote.connections.claimed(id);
+    code();
+    const all: Phone[] = [];
+    for (let i = 0; i < 5; i += 1) {
+      const one = await connected(phone(testKey(20 + i), from('203.0.113.9')));
+      await works(one);
+      all.push(one);
+    }
+    const other = await connected(phone(testKey(30), from('203.0.113.10')));
+    await works(other);
+    expect(clients.map(({ ended }) => ended)).toEqual([
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+});
