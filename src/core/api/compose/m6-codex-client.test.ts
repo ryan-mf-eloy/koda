@@ -3,11 +3,9 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { POLL } from './m4-fixture';
-import { connectSubscription, twoTurns, withLauncher } from './m6-codex-client-fixture';
+import { connectSubscription, posix, twoTurns, withLauncher } from './m6-codex-client-fixture';
 
 const server = () => startFakeProviderServer([...defaultRoutes]);
-
-const posix = it.skipIf(process.platform === 'win32');
 
 async function reopened() {
   const peer = await connectSubscription('codex', server);

@@ -25,8 +25,7 @@ it('L18 AC 45, L18 AC 57: webhook and poll of one change of Linear are one event
 
   // The poll is first this time, and the delivery comes late.
   x.linear.state.issues = [issue(x.at, 'Review', 7, 'h2')];
-  await x.pass(20 * MINUTE);
-  expect(told()).toHaveLength(2);
+  await x.until(() => told().length === 2, MINUTE);
   await hook.deliver(moved({ id: 'i1' }, { stateId: 's2' }));
   await x.pass(2 * MINUTE);
   expect(told()).toHaveLength(2);

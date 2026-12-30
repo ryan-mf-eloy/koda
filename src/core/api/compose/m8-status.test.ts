@@ -81,7 +81,8 @@ it('L22 §4.2: main tells when the computer goes offline, and only a change is n
 });
 
 it('L22 AC 33 (Core half): a window that opens after 40 s gets the old number with its time', async () => {
-  const app = await desktop();
+  // The process table is the one of this system.
+  const app = await desktop(undefined, process.platform);
   const bridge = app.hostBridge;
   const { call } = bridge;
   let measured = 0;

@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect } from 'vitest';
+import { expect, it } from 'vitest';
 import { tableForm } from '../../../../test/fixtures/agent-validation-table';
 import { startCliSession } from './m6-cli-fixture';
 import { codexPeer } from '../../../../test/fixtures/m6-codex-peer';
@@ -28,6 +28,9 @@ export async function withLauncher(kind: Kind, start: ProviderServer) {
   );
   return app;
 }
+
+/** The stand-in for a CLI starts with `#!`, which Windows does not run (L05 §5.3). */
+export const posix = it.skipIf(process.platform === 'win32');
 
 export async function connectSubscription(kind: Kind, start: ProviderServer) {
   const app = await withLauncher(kind, start);
