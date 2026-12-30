@@ -192,19 +192,25 @@ catalogue.
 
 ### 4.1 Computer session
 
-| State \ Event       | `ready`  | `action` | `needs_approval`    | `approved` | `denied`                      | `tainted` | `takeover_requested` | `takeover_done` | `user_input` / `display_changed` | `resume` | `stop` / hotkey | `limit`           | `run_ended` | `error` |
-| ------------------- | -------- | -------- | ------------------- | ---------- | ----------------------------- | --------- | -------------------- | --------------- | -------------------------------- | -------- | --------------- | ----------------- | ----------- | ------- |
-| `starting`          | `active` | —        | `awaiting_approval` | —          | `ended`                       | same      | —                    | —               | —                                | —        | `ended`         | —                 | `ended`     | `ended` |
-| `active`            | —        | `active` | `awaiting_approval` | —          | —                             | same      | `taken_over`         | —               | `paused`                         | —        | `ended`         | `ended`           | `ended`     | `ended` |
-| `awaiting_approval` | —        | —        | —                   | `active`   | `active` (tool gets `denied`) | same      | —                    | —               | —                                | —        | `ended`         | `ended`           | `ended`     | —       |
-| `taken_over`        | —        | rejected | —                   | —          | —                             | same      | —                    | `active`        | —                                | —        | `ended`         | `ended` (timeout) | `ended`     | —       |
-| `paused`            | —        | rejected | —                   | —          | —                             | same      | —                    | —               | —                                | `active` | `ended`         | `ended`           | `ended`     | —       |
+| State \ Event       | `ready`  | `action` | `needs_approval`    | `approved` | `denied`                      | `tainted` | `takeover_requested` | `takeover_done` | `user_input` | `display_changed` | `resume` | `stop` / hotkey | `limit`           | `run_ended` | `error` |
+| ------------------- | -------- | -------- | ------------------- | ---------- | ----------------------------- | --------- | -------------------- | --------------- | ------------ | ----------------- | -------- | --------------- | ----------------- | ----------- | ------- |
+| `starting`          | `active` | —        | `awaiting_approval` | —          | `ended`                       | same      | —                    | —               | —            | same (late)       | —        | `ended`         | —                 | `ended`     | `ended` |
+| `active`            | —        | `active` | `awaiting_approval` | —          | —                             | same      | `taken_over`         | —               | `paused`     | `paused`          | —        | `ended`         | `ended`           | `ended`     | `ended` |
+| `awaiting_approval` | —        | —        | —                   | `active`   | `active` (tool gets `denied`) | same      | —                    | —               | —            | same (late)       | —        | `ended`         | `ended`           | `ended`     | —       |
+| `taken_over`        | —        | rejected | —                   | —          | —                             | same      | —                    | `active`        | —            | same (late)       | —        | `ended`         | `ended` (timeout) | `ended`     | —       |
+| `paused`            | —        | rejected | —                   | —          | —                             | same      | —                    | —               | —            | same (late)       | `active` | `ended`         | `ended`           | `ended`     | —       |
 
 `—` means the event cannot occur in that state and is ignored; "rejected" means the agent's tool
 call returns `computer.taken_over` or `computer.paused`; "same" means the state does not change;
 when the taint's source is not this session itself (source other than
 `{ kind: 'computer', ref: <this cus_> }`), `ask_every_action` becomes 1 and `grants` is emptied. The
 session's own observations (§5.1) taint the run but leave `ask_every_action` at 0 (§5.5).
+
+"same (late)" means that the change of the screens is remembered. When the question is over, when the
+person gives the screen back or resumes, the session that would become `active` goes to `paused` with
+`display_changed`, whatever the answer was. The action that was allowed does not start, and its call
+returns `computer.paused` (R5195). A resume reads the screens again, so only a change after that
+counts.
 
 Triggers: `action`, `needs_approval`, `takeover_requested`, `limit`, `error` — the Core (on the
 agent's tool call); `approved`/`denied` — the answering principal (L09, first answer wins);
@@ -370,7 +376,11 @@ be cleared or deleted (`browser.profile_in_use`).
    `computer.out_of_bounds` (the model gets the error, nothing is clicked).
 5. `zoom { region }` captures the region at full resolution, scaled by the same rule.
 6. One display per desktop session: the primary display unless the user picks another in the
-   indicator. Displays added or removed mid-session pause the session (`display_changed`).
+   indicator. Displays added or removed mid-session pause the session (`display_changed`), and so does a
+   change of place, size or scale. News that comes while a question is open is kept until the answer
+   (§4.1). Before each action the Core also compares the display of the session with the ones that main
+   has now, so an action never uses the geometry of a screen that is gone (R5195). A resume takes the
+   display that is there and moves the indicator to it.
 7. Minimum interval between captures: 250 ms. A capture of the screen returns within 1 s, and one of a
    page within 5 s because it waits for fonts and a frame, or fails with `computer.capture_timeout`
    (R4533). When the picture before an action cannot be made, the action does not start.

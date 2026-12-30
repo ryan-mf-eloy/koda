@@ -26,13 +26,17 @@ export type Step = ComputerState | 'ignored' | 'rejected';
 
 type Row = Partial<Record<SessionEvent, Step>>;
 
-/** A cell that is not here is `ignored`. */
+/**
+ * A cell that is not here is `ignored`. `display_changed` that stays in its state is remembered: the
+ * session pauses when it would become active.
+ */
 export const TRANSITIONS: Record<ComputerState, Row> = {
   starting: {
     ready: 'active',
     needs_approval: 'awaiting_approval',
     denied: 'ended',
     tainted: 'starting',
+    display_changed: 'starting',
     stop: 'ended',
     run_ended: 'ended',
     error: 'ended',
@@ -53,6 +57,7 @@ export const TRANSITIONS: Record<ComputerState, Row> = {
     approved: 'active',
     denied: 'active',
     tainted: 'awaiting_approval',
+    display_changed: 'awaiting_approval',
     stop: 'ended',
     limit: 'ended',
     run_ended: 'ended',
@@ -60,6 +65,7 @@ export const TRANSITIONS: Record<ComputerState, Row> = {
   taken_over: {
     action: 'rejected',
     tainted: 'taken_over',
+    display_changed: 'taken_over',
     takeover_done: 'active',
     stop: 'ended',
     limit: 'ended',
@@ -68,6 +74,7 @@ export const TRANSITIONS: Record<ComputerState, Row> = {
   paused: {
     action: 'rejected',
     tainted: 'paused',
+    display_changed: 'paused',
     resume: 'active',
     stop: 'ended',
     limit: 'ended',
