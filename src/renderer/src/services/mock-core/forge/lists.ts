@@ -8,8 +8,8 @@ import type { MockPipeline } from '../code/state';
 
 type Subject = { repoId: string; number: number };
 export function access(ctx: MockContext, repoId: string) {
-  const repo = ctx.state.code.repos.get(repoId);
-  if (!repo || repo.trust !== 'trusted') fail('forge.unavailable');
+  const repo = ctx.state.code.repo(repoId);
+  if (repo.trust !== 'trusted') fail('forge.unavailable');
   const status = forgeStatus(ctx, repo);
   if (status.state === 'expired') fail('integrations.account_expired');
   if (status.state !== 'ok' || !status.account) fail('forge.unavailable');
