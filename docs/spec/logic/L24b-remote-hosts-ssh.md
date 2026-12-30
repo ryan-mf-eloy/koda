@@ -2211,7 +2211,13 @@ shared read-only. Two desktops at different versions therefore never update each
 - **Host sessions:** archiving or deleting a conversation, and `sessions.clear` on a mirror, add the
   host session id to `host_sync.pending_closes`; `hostlink.sessions.close` is sent at once or on
   reconnect (§5.28). The host deletes a closed session's rows setting `hosts.sessionRetentionDays`
-  after the desktop acknowledged its last `seq`. Open sessions are never pruned on the host.
+  after the close, and never before the desktop acknowledged its last `seq`: until then the host has
+  the only copy. A session of a deleted conversation goes at once. A session with a run that is not
+  over, a sub-agent that still needs its history, or a deferred home call that nobody read stays.
+  Open sessions are never pruned on the host (R5160).
+- **Run headers** (`link_runs`) go 30 days after their run left the host, 32 days for a run that the
+  host started by itself, because the month's share is a sum over them. The newest one stays, since
+  `runSeq` counts on from it (R5161).
 - **Tombstones** (`link_tombstones`) are kept 30 days; `host_runs` rows follow §2.4's retention.
 - **Blobs** on the host are garbage-collected with the sessions that reference them (L02 GC on the
   host Core).

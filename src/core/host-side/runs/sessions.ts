@@ -39,23 +39,32 @@ export function createSessions(deps: HostRunsDeps, replies: Replies) {
       .prepare('select status from messages where id = ? and conversation_id = ?')
       .get(messageId, conversationId) as { status: string } | undefined;
   };
+  const ackedSeq = db.conn
+    .prepare('select acked_seq from link_sessions where session_id = ?')
+    .pluck();
+  function acked(sessionId: string, seq: number): void {
+    const read = Math.min(seq, engine.log.lastSeq(sessionId));
+    if (read <= (ackedSeq.get(sessionId) as number)) return;
+    db.write((tx) =>
+      tx.conn
+        .prepare('update link_sessions set acked_seq = ? where session_id = ?')
+        .run(read, sessionId),
+    );
+  }
   const unknownMessage = (id: string) => new KodaError('message.not_found', { params: { id } });
 
   return {
     events(input: { hostSessionId: string; after: number; limit: number }) {
       require(input.hostSessionId);
+      // It asks after what it has. An acknowledgement that was lost is made up for here.
+      acked(input.hostSessionId, input.after);
       return engine.given.page(input.hostSessionId, input);
     },
 
     /** How far the desktop has the log. Only what it has may ever be cleaned up (L24b §5.23). */
     ack({ hostSessionId, seq }: { hostSessionId: string; seq: number }) {
       require(hostSessionId);
-      const read = Math.min(seq, engine.log.lastSeq(hostSessionId));
-      db.write((tx) =>
-        tx.conn
-          .prepare('update link_sessions set acked_seq = ? where session_id = ? and acked_seq < ?')
-          .run(read, hostSessionId, read),
-      );
+      acked(hostSessionId, seq);
       return OK;
     },
 

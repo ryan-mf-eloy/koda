@@ -9,12 +9,14 @@ export const RETENTION = {
   eventsMs: 90 * DAY,
   eventsMaxRows: 1_000_000,
   auditMs: 365 * DAY,
+  /** `host.exec`: thousands of rows a day on a desktop that works on hosts (R4577). */
+  hostExecMs: 90 * DAY,
 } as const;
 
 /**
  * Daily retention (L02 §5.7): `idempotency_keys` after 24 h; non-audit `events` after 90 days or
  * past the newest 1 000 000 rows, whichever keeps fewer, and never past the slowest durable
- * consumer (L18 §2.4); audit events after 365 days. Returns rows deleted per table.
+ * consumer (L18 §2.4); audit events after 365 days, and those of commands on hosts after 90. Returns rows deleted per table.
  */
 export function pruneKernelTables(db: Db, now: number): { idempotency: number; events: number } {
   return db.write(({ conn }) => {
@@ -34,7 +36,10 @@ export function pruneKernelTables(db: Db, now: number): { idempotency: number; e
     const audit = conn
       .prepare('delete from events where audit = 1 and at < ?')
       .run(now - RETENTION.auditMs).changes;
-    return { idempotency, events: byAge + byCount + audit };
+    const commands = conn
+      .prepare("delete from events where audit = 1 and name = 'host.exec' and at < ?")
+      .run(now - RETENTION.hostExecMs).changes;
+    return { idempotency, events: byAge + byCount + audit + commands };
   });
 }
 
