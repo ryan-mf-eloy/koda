@@ -1,4 +1,3 @@
-import { basename } from 'node:path';
 import { BlobIdSchema } from '@koda/contracts/entities/storage';
 import type { Db } from '../../db';
 import { KodaError } from '../../kernel';
@@ -13,7 +12,7 @@ import {
   officeType,
   type MediaWorker,
 } from '../../uploads';
-import { sha256Hex, type WorkspaceStat } from '../../workspace';
+import { rulesOf, sha256Hex, type WorkspaceStat } from '../../workspace';
 import type { ToolCtx } from '../registry/spec';
 import { imageMime, imageSize } from '../ui/image-size';
 import { assertEntry, looksBinary, tooLarge } from './common';
@@ -147,7 +146,11 @@ export async function convertedFile(
   head: Uint8Array,
 ) {
   if (!owner) unsupported(real);
-  const probe = await owner.media.probe(head.subarray(0, 8193), basename(real), ctx.signal);
+  const probe = await owner.media.probe(
+    head.subarray(0, 8193),
+    rulesOf(real).basename(real),
+    ctx.signal,
+  );
   const supported =
     probe.mime === 'application/pdf' ||
     probe.mime === 'application/zip' ||
