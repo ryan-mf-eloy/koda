@@ -57,7 +57,7 @@ it('L20 AC 37: a merged pull request arrives by webhook, is told once, and the n
     x.t.db.prepare("select count(*) from events where name = 'pr.merged'").pluck().get();
   expect(domain()).toBe(1);
   // Now verified, the repository is read every 30 minutes only.
-  await x.unchanged(60_000);
+  await x.unchanged(300_000, 500);
   expect(domain()).toBe(1);
   expect(x.received()).toMatchObject([{ name: 'pull_request.merged', via: 'webhook' }]);
   expect(x.runs(id)).toHaveLength(1);

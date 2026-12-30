@@ -11,4 +11,5 @@ export type {
   ListenerRoutes,
   ListenerSettings,
   LoopbackServer,
+  RelayedRoutes,
 } from './ports';

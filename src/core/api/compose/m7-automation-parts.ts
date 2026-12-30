@@ -86,6 +86,7 @@ type StaticKey =
   | 'automations.wakeToRun'
   | 'automations.webhookPort'
   | 'automations.webhookBaseUrl'
+  | 'automations.relayWebhooks'
   | 'automations.eventPollSeconds'
   | 'automations.reconcileMinutes'
   | 'guardrails.limits.unattendedWallMinutes';

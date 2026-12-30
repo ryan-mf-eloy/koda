@@ -32,6 +32,8 @@
     "test:watch": "vitest --project web --project node --project relay",
     "helpers": "node scripts/helpers.mjs",
     "bundle:host": "node --experimental-strip-types scripts/host-bundle/index.ts",
+    "build:relay": "node --experimental-strip-types scripts/build-relay.ts",
+    "test:relay": "vitest run --project relay --project node packages/relay src/core/remote/relay src/core/api/compose/m10-relay",
     "test:helpers": "node scripts/helpers.mjs --test",
     "test:ssh": "vitest run --project ssh",
     "test:ssh:windows": "vitest run --project ssh-windows",

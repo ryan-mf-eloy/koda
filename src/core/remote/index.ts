@@ -8,6 +8,7 @@ export type {
   PushTransport,
   RelayFront,
   RelayState,
+  RelayWebhooks,
   RemoteChannel,
   RemoteDevices,
   RemoteLink,
@@ -23,6 +24,9 @@ export { registrationChallenge } from './credentials';
 export { restoreSeal } from './restore';
 export { remoteApi } from './rpc';
 export { createRemote, type Remote, type RemoteDeps } from './service';
+export { createRelayClient } from './relay/client';
+export type { ConnectTls } from './relay/dial';
+export { webhookBase } from './relay/room';
 export { createTailnet } from './tailscale';
 export type { DeviceCallsArea } from './device-calls';
 export type { CardDeps } from './call-card';

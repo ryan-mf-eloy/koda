@@ -222,16 +222,16 @@ Change-feed item: `{ seq: number, topic: string, entityId: string | null, op: 'u
 
 ### 3.5 Domain events
 
-| Event                                      | Emitted when                                       | Payload                                               | Audit                  |
-| ------------------------------------------ | -------------------------------------------------- | ----------------------------------------------------- | ---------------------- |
-| `core.started`                             | Core reaches `ready`                               | `{ coreVersion, bootMs, safeMode, previousShutdown }` | no                     |
-| `core.recovered_from_crash`                | boot finds `boot.lastShutdown = running`           | `{ lastCrashAt, previousBootStable }`                 | no                     |
-| `core.safe_mode_entered`                   | Core starts with `--safe-mode`                     | `{ reason: 'crash-loop' \| 'user' }`                  | yes                    |
-| `core.stopping`                            | shutdown begins                                    | `{ reason }`                                          | no                     |
-| `client.connected` / `client.disconnected` | a client port or socket attaches / detaches        | `{ clientId, principal, kind }`                       | remote principals only |
-| `power.suspended` / `power.resumed`        | bridge `suspend` / `resume` (§5.6)                 | `{ at }`                                              | no                     |
-| `screen.locked` / `screen.unlocked`        | bridge `screen.locked` / `screen.unlocked`         | `{ at }`                                              | no                     |
-| `network.changed`                          | bridge `network.changed` (main's `net.isOnline()`) | `{ online }`                                          | no                     |
+| Event                                      | Emitted when                                                                                           | Payload                                               | Audit                  |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- | ---------------------- |
+| `core.started`                             | Core reaches `ready`                                                                                   | `{ coreVersion, bootMs, safeMode, previousShutdown }` | no                     |
+| `core.recovered_from_crash`                | boot finds `boot.lastShutdown = running`                                                               | `{ lastCrashAt, previousBootStable }`                 | no                     |
+| `core.safe_mode_entered`                   | Core starts with `--safe-mode`                                                                         | `{ reason: 'crash-loop' \| 'user' }`                  | yes                    |
+| `core.stopping`                            | shutdown begins                                                                                        | `{ reason }`                                          | no                     |
+| `client.connected` / `client.disconnected` | a client port or socket attaches / detaches; never for a phone that pairs (`pairing`, L24 §5.7, R4790) | `{ clientId, principal, kind }`                       | remote principals only |
+| `power.suspended` / `power.resumed`        | bridge `suspend` / `resume` (§5.6)                                                                     | `{ at }`                                              | no                     |
+| `screen.locked` / `screen.unlocked`        | bridge `screen.locked` / `screen.unlocked`                                                             | `{ at }`                                              | no                     |
+| `network.changed`                          | bridge `network.changed` (main's `net.isOnline()`)                                                     | `{ online }`                                          | no                     |
 
 `core.started.previousShutdown` is `boot.lastShutdown` before this boot (`clean`, `running`) or
 `none` on a new data directory. `client.*.kind` is the channel the client came in on (§3.1):

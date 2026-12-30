@@ -2,12 +2,19 @@ import * as z from 'zod';
 import { DEVICE_SCOPES, type DeviceScope } from '../procedure-meta';
 import { idSchema } from '../schemas/ids';
 import { MessageRefSchema } from '../schemas/error';
+import { REFUSED_WORDS } from '../remote-meta';
 import * as views from '../views/remote';
 
 /** Remote access and paired devices (L24 §2, §3.1). */
 
 const IsoTime = z.iso.datetime();
 const Port = z.int().min(1).max(65_535);
+/**
+ * The last text of the Core in the encrypted channel, before it closes with 4401. It is no message of
+ * the API, so an app takes it out before its client (L24 §5.5, R4788).
+ */
+export const RefusedTextSchema = z.strictObject({ refused: z.enum(REFUSED_WORDS) });
+export type RefusedText = z.infer<typeof RefusedTextSchema>;
 export const DeviceIdSchema = idSchema('dev');
 export const PairingIdSchema = idSchema('pai');
 export const DeviceNameSchema = z
@@ -56,7 +63,8 @@ export const RemoteStatusSchema = z.strictObject({
   relay: z
     .strictObject({
       url: z.string().max(2_048),
-      state: z.enum(['attached', 'connecting', 'error']),
+      roomId: base64Url(32).optional(),
+      state: z.enum(views.RELAY_LINK_STATES),
     })
     .optional(),
   connections: z.int().min(0),

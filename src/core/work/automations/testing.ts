@@ -199,6 +199,7 @@ export function automationHarness(base: TestDb, known = TEST_EVENTS) {
   let handler: ((request: HookRequest) => Promise<HookResponse>) | undefined;
   const taken = new Set<number>();
   let baseUrl: () => string | null = () => null;
+  const relay = { base: null as string | null };
   const failures: { code: string; port: number }[] = [];
   let bodyReads = 0;
 
@@ -245,7 +246,7 @@ export function automationHarness(base: TestDb, known = TEST_EVENTS) {
           },
         });
       },
-      settings: { port: () => 47_823, baseUrl: () => baseUrl() },
+      settings: { port: () => 47_823, baseUrl: () => baseUrl(), relayBase: () => relay.base },
       failed: (failure) => void failures.push(failure),
     });
     const automations = createAutomations({
@@ -340,6 +341,8 @@ export function automationHarness(base: TestDb, known = TEST_EVENTS) {
     shares,
     taken,
     failures,
+    /** The address at a relay. */
+    relay,
     /** A tunnel to the listener. */
     setBaseUrl(read: () => string | null) {
       baseUrl = read;

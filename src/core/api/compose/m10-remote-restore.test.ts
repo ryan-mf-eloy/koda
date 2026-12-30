@@ -3,9 +3,9 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { RESTORE_REQUEST_FILE } from '@koda/contracts/restore-request';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
-import { connect } from '../../../../test/fixtures/m10-remote-phone';
+import { connect, turnedAway } from '../../../../test/fixtures/m10-remote-phone';
 import { POLL, desktopFixture, type Desktop } from './m4-fixture';
-import { remoteOf } from './m10-remote-fixture';
+import { lastWord, remoteOf } from './m10-remote-fixture';
 
 /** What a restore does to the devices (L24 §5.8, L02 §5.10 step 7). */
 
@@ -61,7 +61,9 @@ it('L24 AC 40 / L02 AC 38: a device that was removed after the backup stays out 
     kept.id,
   ]);
   await listening(t);
-  expect(await connect(remote.options(lost.key))).toEqual({ code: 4401, reason: 'revoked' });
+  expect(await turnedAway(remote.options(lost.key))).toMatchObject({
+    word: { refused: 'revoked' },
+  });
   expect(await connect(remote.options(late.key))).toMatchObject({ code: 4401 });
   const { client } = await remote.open(kept.key);
   expect(await client.system.health({})).toMatchObject({ state: 'ready' });
@@ -97,7 +99,9 @@ it('L24 AC 40: when nobody can read the present data, no device of the backup co
   });
   expect(await states(t)).toEqual({ [first.id]: 'revoked', [second.id]: 'revoked' });
   await listening(t);
-  expect(await connect(remote.options(first.key))).toEqual({ code: 4401, reason: 'revoked' });
+  expect(await turnedAway(remote.options(first.key))).toMatchObject({
+    word: { refused: 'revoked' },
+  });
 });
 
 it('R4625: the server waits for the vault at a start, and keeps the key that the phones know', async () => {
@@ -124,8 +128,9 @@ it('L24 §3.1: "Delete all data" ends every connection and removes every device 
   t.dialogs.confirmed = true;
   const { value } = await t.client.storage.wipe({ confirm: 'delete-all' });
   expect(value.results).toContainEqual({ step: 'devices', target: 'remote-devices', ok: true });
-  expect(await phone.ended).toEqual({ code: 4401, reason: 'revoked' });
-  expect(await connect(remote.options(key))).not.toHaveProperty('transport');
+  expect(await phone.ended).toEqual({ code: 4401, reason: '' });
+  expect(lastWord(phone)).toBe('{"refused":"revoked"}');
+  expect(await turnedAway(remote.options(key))).toMatchObject({ word: { refused: 'revoked' } });
   // The database itself goes at the restart that follows.
   expect(Object.values(await states(t))).toEqual(['revoked']);
 });

@@ -3,6 +3,7 @@ import { RPCLink } from '@orpc/client/websocket';
 import { WebSocket } from 'ws';
 import { expect, onTestFinished } from 'vitest';
 import { newKeyPair, sasOf, type KeyPair } from '@koda/noise';
+import { RefusedTextSchema } from '@koda/contracts/entities/remote';
 import type { DeviceScope } from '@koda/contracts/procedure-meta';
 import type { KodaClient } from '@koda/contracts/rpc';
 import {
@@ -20,12 +21,25 @@ import { POLL, type Desktop } from './m4-fixture';
 const DEFAULTS: DeviceScope[] = ['read', 'chat'];
 type SocketOfLink = ConstructorParameters<typeof RPCLink>[0]['websocket'];
 
-/** The API client of the phone's app, whose messages go through the encrypted channel. */
+/** The last word of the Core to this phone, if there was one (L24 §5.5). */
+const words = new WeakMap<Phone, string>();
+export const lastWord = (phone: Phone): string | undefined => words.get(phone);
+
+/**
+ * The API client of the phone's app, whose messages go through the encrypted channel. The client of
+ * oRPC throws on a text that is not one of its own, so the app takes the last word out before.
+ */
 export function clientOver(phone: Phone): KodaClient {
   const target = new EventTarget();
   void (async () => {
     try {
-      for (;;) target.dispatchEvent(new MessageEvent('message', { data: await phone.hear() }));
+      for (;;) {
+        const data = await phone.hear();
+        // Not every text of oRPC is JSON as a whole.
+        if (data.startsWith('{"refused":') && RefusedTextSchema.parse(JSON.parse(data)))
+          words.set(phone, data);
+        else target.dispatchEvent(new MessageEvent('message', { data }));
+      }
     } catch {
       target.dispatchEvent(new Event('close'));
     }
@@ -43,7 +57,12 @@ export async function remoteOf(t: Desktop) {
   await t.client.remote.configure({ port });
   const { value: status } = await t.client.remote.enable({});
   expect(status.state).toBe('listening');
-  const origin = status.urls[0] ?? '';
+  return devicesAt(t, { port, origin: status.urls[0] ?? '' });
+}
+
+/** The phones of this Core at the address that it listens on, or at its relay. */
+export function devicesAt(t: Desktop, at: Pick<PhoneOptions, 'port' | 'origin' | 'ca'>) {
+  const { port, origin } = at;
 
   /** What the phone reads from the code on the desktop. */
   async function code(scopes: DeviceScope[] = DEFAULTS) {
@@ -58,7 +77,7 @@ export async function remoteOf(t: Desktop) {
   let coreKey: Uint8Array | undefined;
   const options = (key: KeyPair): PhoneOptions => {
     if (!coreKey) throw new Error('no code was read yet');
-    return { port, origin, key, coreKey };
+    return { ...at, key, coreKey };
   };
   async function open(key: KeyPair) {
     const phone = await connected(options(key));

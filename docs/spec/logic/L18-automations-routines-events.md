@@ -1007,16 +1007,18 @@ https://<relay>/w/<roomId>/<path>`, where `<path>` is one of the two path famili
 (`hooks/<webhook_token>` or `events/<subscription_token>`; L24 §5.8.1 owns the grammar, the rule
 that the relay forwards only paths this Core announced, and the ingress limits), and forwards the
 request bytes and headers over the room's channel to this listener, which runs every check of §4.3
-itself (`reachability: 'relay'`). The switch is disabled with its reason until the relay ships in
-M10, and `reachability` is never `relay` before that; M7 proves the checks behind a fake relay
-(R4101). The switch states the risk (key `automations.relay_webhooks_risk`): the relay operator can
+itself (`reachability: 'relay'`). `<base>` is then `https://<relay>/w/<roomId>`: it follows from the
+settings (this switch, remote access on, `remote.reach = relay`) and not from the connection of the
+moment, so a break moves no webhook at a vendor. A tunnel wins when both are set. A relay carries no
+`GET` and gives the vendor a status without a body, so sources that test an address with a question
+(`slack`, `whatsapp`) need a tunnel (R4895). The switch states the risk (key `automations.relay_webhooks_risk`): the relay operator can
 read webhook bodies in transit, and while this computer is off the relay answers 503 so the vendor
 retries. Signatures are verified on the desktop, so the relay can neither forge nor alter a
 delivery; a replayed one is caught by the timestamp window or the delivery-id reservation (§4.3).
 Two path families exist: `/hooks/<webhook_token>` for webhook triggers (one automation each) and
 `/events/<subscription_token>` for integration event subscriptions (§5.7, one per watched resource
 and receiver; the desktop's is shared by its triggers and task links). The Core announces its live
-paths to the relay whenever this set changes (L24 §5.8.1). The token makes the URL unguessable; the
+paths to the relay whenever this set changes (L24 §5.8.1), and before a vendor hears of a new one. The token makes the URL unguessable; the
 secret authenticates the body. Signature schemes:
 
 | Scheme                         | Headers                                                                        | Signed bytes                                                                                                          | Replay window                                         | Delivery id                                                                      |
@@ -2324,8 +2326,8 @@ and `authorRunId?`.
     writes one `skipped` (`missed`) summary row per Gmail trigger.
 50. Three triggers and one task link on one Linear team make one poll request per interval and one
     subscription.
-51. Relay ingress: a delivery forwarded through a fake relay is verified and accepted; the same
-    delivery with an altered body is refused 401 on the desktop.
+51. Relay ingress: a delivery forwarded through a relay (a fake one, and the packed one of M10) is
+    verified and accepted; the same delivery with an altered body is refused 401 on the desktop.
 52. Wake to run: with the setting on, suspending the fake machine calls `power.scheduleWake` with
     the next desktop-fired occurrence minus 60 s; with none due in 24 h it cancels the timer.
 53. A restore keeps automations whose restored `host_installs` row says the desktop may not fire

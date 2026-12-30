@@ -12,6 +12,7 @@ import { greet, type Admission } from './greeting';
 import { createLimits } from './limits';
 import { createPairing } from './pairing';
 import type { DeviceParticipant, RemoteLink, RemoteRpc } from './ports';
+import { relayRoomKey, roomIdOf } from './relay/room';
 import { createServer } from './server';
 import { changesOf, sameServer, type RemoteSettings, type RemoteValues } from './settings';
 import { statusOf } from './status-view';
@@ -86,8 +87,9 @@ export function createRemote(deps: RemoteDeps) {
     finished: (key) => connections.pairingFinished(key),
   });
 
-  function admit(key: Uint8Array): Admission {
+  function admit(key: Uint8Array, source: string | null): Admission {
     const device = devices.byKey(key);
+    if (device?.state !== 'active' && limits.blocked(source)) return { refused: 'unknown' };
     if (device)
       return device.state === 'active'
         ? { as: 'device', deviceId: device.id }
@@ -101,6 +103,7 @@ export function createRemote(deps: RemoteDeps) {
       random: deps.random,
       keys,
       hello: deps.hello,
+      mayGreet: limits.mayGreet,
       admit,
       failed,
       broke: (error) =>
@@ -110,7 +113,6 @@ export function createRemote(deps: RemoteDeps) {
 
   const server = createServer({
     ...deps,
-    blocked: limits.blocked,
     accept,
     closeAll: () => connections.closeAll(),
     stopPairing: () => pairing.stop(),
@@ -131,12 +133,25 @@ export function createRemote(deps: RemoteDeps) {
     if (!wanted.enabled) return server.stop('disabled');
     if (sameServer(server.config, wanted)) return;
     // The state says why it does not listen. Nobody waits here for an answer.
-    await server.start(wanted).catch(() => undefined);
+    await server.start(wanted, { patient: true }).catch(() => undefined);
   }
 
+  let roomId: string | undefined;
+  /** The owner of the relay has to know the room before the first connection (L24 §5.8). */
+  async function findRoom(): Promise<void> {
+    if (settings.read().relayUrl === null || !deps.secrets.unlocked()) return;
+    const had = roomId;
+    try {
+      roomId = roomIdOf(await relayRoomKey(deps.secrets, deps.random));
+    } catch (error) {
+      deps.logger.warn('remote.relay_no_room', { code: asKodaError(error).code });
+    }
+    if (roomId !== had) changed();
+  }
   const listening = () => server.state === 'listening';
   /** A phone has to know the key of push before it can subscribe. Push alone fails without it. */
   async function prepare(): Promise<void> {
+    await findRoom();
     if (!listening()) return;
     const had = trust.push.publicKey();
     try {
@@ -151,6 +166,7 @@ export function createRemote(deps: RemoteDeps) {
       listening: listening(),
       connections: connections.count(),
       vapidPublicKey: trust.push.publicKey(),
+      roomId,
     });
   const view = (id: string, caller: Principal): DeviceView => {
     const device = devices.get(id);
@@ -164,6 +180,8 @@ export function createRemote(deps: RemoteDeps) {
     connections,
     trust,
     status,
+    /** The room at the relay, once the vault was open. */
+    room: () => roomId,
     view,
     list: (caller: Principal) => devices.list().map(({ id }) => view(id, caller)),
     onChanged(listener: () => void) {
@@ -235,8 +253,9 @@ export function createRemote(deps: RemoteDeps) {
         try {
           if (moves) await server.start(next);
           await settings.write(change, by);
+          await findRoom();
         } catch (error) {
-          if (moves) await server.start(old).catch(() => undefined);
+          if (moves) await server.start(old, { patient: true }).catch(() => undefined);
           throw error;
         }
         changed();

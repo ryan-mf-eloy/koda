@@ -91,6 +91,9 @@ export function buildCoreObject(k: Kernel, parts: CoreParts): { core: Core; aban
     recordClient(change, client) {
       if (closed) return;
       parts.clientChanged?.(change, client);
+      // A phone that pairs is a stranger, and strangers can come without an end. What it does that
+      // matters has an event of its own: `remote.pairing_claimed`, `remote.device_paired` (R4790).
+      if (client.principal === 'pairing') return;
       try {
         db.write((tx) =>
           events.append(tx, {

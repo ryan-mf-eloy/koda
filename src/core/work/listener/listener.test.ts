@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
 import { FakeClock } from '../../kernel';
 import { createIntake, createListener, parseBody, signHook, verifyHook } from '.';
-import type { HookRequest, HookResponse, ListenLoopback } from './ports';
+import type { HookRequest, HookResponse, HookRoute, ListenLoopback } from './ports';
 
 const KEY = "It's a Secret to Everybody";
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -53,7 +53,7 @@ function setup(taken: number[] = [], base: string | null = null) {
     settings: { port: () => settings.port, baseUrl: () => settings.base },
     failed,
   });
-  const route = vi.fn(() => Promise.resolve({ status: 202 }));
+  const route = vi.fn<HookRoute>(() => Promise.resolve({ status: 202 }));
   listener.add('/hooks/', route, () => needed);
   return { ...m, settings, failed, listener, route, need: (on: boolean) => (needed = on) };
 }
@@ -312,4 +312,21 @@ it('L18 §5.5: one of several signatures is enough while a key rotates', () => {
   const signature = headers['koda-signature']?.replace(',v1=', `,v1=${'0'.repeat(64)},v1=`);
   const sent = { headers: { ...headers, 'koda-signature': signature }, body: bytes('{}') };
   expect(verifyHook('koda', sent, SECRET, NOW).ok).toBe(true);
+});
+
+it('L24 §5.8.1: a request of a relay goes the same way without a server', async () => {
+  const t = setup();
+  const headers = { 'content-type': 'application/json' };
+  const ask = (path: string, body = Buffer.from('{}')) =>
+    t.listener.receive({ path, headers, body });
+  t.route.mockImplementation(async (_token: string, request: HookRequest) => {
+    const body = await request.read(4);
+    return { status: body ? 202 : 413 };
+  });
+  expect(await ask(`hooks/${'a'.repeat(43)}`)).toBe(202);
+  expect(await ask(`hooks/${'a'.repeat(43)}`, Buffer.alloc(5))).toBe(413);
+  expect(await ask(`other/${'a'.repeat(43)}`)).toBe(404);
+  expect(t.bound).toEqual([]);
+  await t.listener.close();
+  expect(await ask(`hooks/${'a'.repeat(43)}`)).toBe(503);
 });

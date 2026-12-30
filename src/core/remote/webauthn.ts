@@ -60,7 +60,8 @@ function checkClient(
   const { success, data } = ClientData.safeParse(parsed);
   if (!success) throw refused('client data');
   if (data.type !== type) throw refused('type');
-  if (data.origin !== expected.origin) throw refused('origin');
+  // At a relay the origin of the pairing has the path of a room, and the browser knows no path.
+  if (data.origin !== new URL(expected.origin).origin) throw refused('origin');
   // The app is never inside another page.
   if (data.crossOrigin === true || data.topOrigin !== undefined) throw refused('frame');
   if (!sameBytes(Buffer.from(data.challenge), Buffer.from(expected.challenge)))

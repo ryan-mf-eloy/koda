@@ -41,7 +41,7 @@ import type {
   SocketTransport,
   OAuthListener,
 } from '../../provider-net';
-import type { RemoteDeps } from '../../remote';
+import type { ConnectTls, RemoteDeps } from '../../remote';
 import type { SecretRedactor } from '../../secrets';
 import type { EgressDialer } from '../../egress-proxy';
 import type { StorageDeps } from '../../storage';
@@ -176,7 +176,10 @@ export interface CoreOverrides {
   /** What remote access takes from this computer (L24): a test keeps every socket on it. */
   remote?: Partial<
     Pick<RemoteDeps, 'hostname' | 'shell' | 'tailnet' | 'relay' | 'bindTo' | 'aliveMs'>
-  >;
+  > & {
+    /** The way to a relay, for a test whose relay is on this computer. */
+    relayConnect?: ConnectTls;
+  };
   recovery?: BootRecovery;
   /** Main's half of desktop use (L23 §5.4), for tests. */
   desktop?: DesktopPlatform;

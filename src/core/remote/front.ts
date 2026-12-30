@@ -9,16 +9,14 @@ import {
   type Address,
   type ReachConfig,
 } from './addresses';
-import { createCrowd } from './crowd';
+import { createRooms } from './crowd';
 import type { GateRules } from './gate';
 import { certificateFor } from './keys';
+import { relayRoomKey } from './relay/room';
 import { openListener, type ListenerOptions } from './listener';
 import type { RelayFront, RelayState, RemoteLink, RemoteSecrets, TailnetFront } from './ports';
 
 /** Opens what one reach needs, and gives one way to close all of it (L24 §5.1). */
-
-/** Strangers that may wait at the same time. */
-const CROWD = 64;
 
 export interface FrontDeps {
   clock: Clock;
@@ -26,11 +24,12 @@ export interface FrontDeps {
   random: RandomBytes;
   hostname(): string;
   shell: ListenerOptions['shell'];
-  blocked: GateRules['blocked'];
   tailnet?: TailnetFront | undefined;
   relay?: RelayFront | undefined;
   accept(link: RemoteLink, keys: KeyPair): void;
-  relayChanged(state: RelayState): void;
+  relayChanged(state: RelayState, why?: KodaError): void;
+  /** Nobody waits for an answer: the relay may come later. */
+  patient: boolean;
   bindTo?: ListenerOptions['bindTo'];
   aliveMs?: number;
 }
@@ -39,6 +38,8 @@ export interface Front {
   readonly certificate: ServerCertificate | undefined;
   /** `lan`: another certificate when the time of this one is nearly over. */
   renew(): Promise<void>;
+  /** The network changed. Only a relay has something to do. */
+  nudge(): void;
   close(): Promise<void>;
 }
 
@@ -47,6 +48,8 @@ async function openRelay(config: ReachConfig, keys: KeyPair, deps: FrontDeps): P
   if (!relay || config.relayUrl === null) throw new KodaError('remote.relay_unreachable');
   const { origin } = await relay.start({
     url: config.relayUrl,
+    roomKey: await relayRoomKey(deps.secrets, deps.random),
+    patient: deps.patient,
     accept: (link) => deps.accept(link, keys),
     changed: deps.relayChanged,
   });
@@ -54,6 +57,7 @@ async function openRelay(config: ReachConfig, keys: KeyPair, deps: FrontDeps): P
     address: { origin, hosts: [], secure: true },
     certificate: undefined,
     renew: () => Promise.resolve(),
+    nudge: () => relay.nudge(),
     close: () => relay.stop(),
   };
 }
@@ -81,14 +85,13 @@ export async function openFront(
     },
     outside: config.reach === 'lan',
     clientHeader: config.reach === 'tunnel' ? config.tunnelClientHeader : null,
-    blocked: deps.blocked,
   };
   const listener = await openListener({
     binds: bindsOf(config.reach),
     port: config.port,
     certificate,
     rules,
-    crowd: createCrowd(CROWD),
+    rooms: createRooms(deps.clock),
     shell: deps.shell,
     clock: deps.clock,
     accept: (link) => deps.accept(link, keys),
@@ -119,6 +122,7 @@ export async function openFront(
       certificate = next;
       listener.renew(next);
     },
+    nudge: () => undefined,
     async close() {
       try {
         await listener.close();

@@ -37,7 +37,7 @@ export type HookRoute = (token: string, request: HookRequest) => Promise<HookRes
 export interface ListenerAddress {
   /** Without a closing slash. */
   base: string;
-  reachability: 'local' | 'tunnel';
+  reachability: 'local' | 'tunnel' | 'relay';
 }
 
 export interface ListenerSettings {
@@ -45,6 +45,8 @@ export interface ListenerSettings {
   port(): number;
   /** `automations.webhookBaseUrl`, null when the user gave none. */
   baseUrl(): string | null;
+  /** The address of this Core at its relay (L24 §5.8.1), null while webhooks do not come that way. */
+  relayBase?(): string | null;
 }
 
 /** One HTTP server for every incoming webhook, off until something needs it. */
@@ -54,13 +56,32 @@ export interface ListenerRoutes {
     prefix: '/hooks/' | '/events/',
     route: HookRoute,
     needed: () => boolean,
-    /** Answers a GET. Without it, and for every GET it does not expect, the answer is 404. */
-    ask?: HookRoute,
+    more?: {
+      /** Answers a GET. Without it, and for every GET it does not expect, the answer is 404. */
+      ask?: HookRoute;
+      /** The ones that would be answered now. A relay hears of them (L24 §5.8.1). */
+      tokens?: () => readonly string[];
+    },
   ): void;
+  /** A token came or went. The relay knows it when this returns, before the vendor does. */
+  announce(): void;
   /** Opens, moves or closes the server after a change of settings or of what is needed. */
   sync(): Promise<void>;
   address(): ListenerAddress;
   /** 503 while no server is open. */
   post(path: string, headers: Readonly<Record<string, string>>, body: string): Promise<number>;
   close(): Promise<void>;
+}
+
+/** The same routes for requests that a relay brings. No socket is between them. */
+export interface RelayedRoutes {
+  /** `hooks/<token>` and `events/<token>`. */
+  paths(): string[];
+  onAnnounced(listener: () => void): () => void;
+  /** Every check of §4.3 runs here too. The result is the status. */
+  receive(request: {
+    path: string;
+    headers: Readonly<Record<string, string>>;
+    body: Uint8Array;
+  }): Promise<number>;
 }

@@ -48,7 +48,7 @@ export function createEventIntake(
   const matcher = createMatcher({ ...deps, interests, writes });
   const dispatch = createDispatch({ ...deps, matcher, interests, writes });
   const states = createStates({ ...deps, interests, jobs, notes, changed: refresh });
-  const hooks = createHooksAtVendor({ ...deps, interests, notes });
+  const hooks = createHooksAtVendor({ ...deps, interests, notes, states });
   const poller = createPoller({
     ...deps,
     interests,
@@ -119,7 +119,10 @@ export function createEventIntake(
     signal: () => abort.signal,
   });
   // Before the listener is asked for the first time (§5.5).
-  listener.add('/events/', deliveries.route, () => states.all().length > 0, deliveries.challenge);
+  listener.add('/events/', deliveries.route, () => states.all().length > 0, {
+    ask: deliveries.challenge,
+    tokens: hooks.relayed,
+  });
   dispatch.register(deps.workEvents);
 
   /** Many rows can change in one commit. The rows are compared once after it. */

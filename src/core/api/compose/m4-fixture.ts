@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { rm } from 'node:fs/promises';
 import { expect, onTestFinished } from 'vitest';
 import type { DeviceScope } from '@koda/contracts/procedure-meta';
 import type { KodaClient } from '@koda/contracts/rpc';
@@ -54,6 +55,7 @@ type Device = `device:${string}`;
 export interface DesktopOptions {
   resourcesDir?: string;
   egressDialer?: NonNullable<CoreOverrides['egressDialer']>;
+  remote?: NonNullable<CoreOverrides['remote']>;
   /** More of the outside world, made again for each Core. */
   outside?: () => Partial<CorePorts>;
 }
@@ -76,13 +78,16 @@ async function desktop(
   scopes: DeviceScope[],
   platform?: NodeJS.Platform,
   runtimeHost?: (home: string) => NonNullable<CorePorts['runtimeHost']>,
-  { resourcesDir, egressDialer, outside: more }: DesktopOptions = {},
+  { resourcesDir, egressDialer, remote, outside: more }: DesktopOptions = {},
 ) {
   onTestFinished(() => server.close());
+  // What a crashed Core started may still be ending in here, and only a free event loop ends it.
+  const removed = (path: string) => () =>
+    rm(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   const home = tempDir('koda-m4-home-');
-  onTestFinished(home.cleanup);
+  onTestFinished(removed(home.path));
   const data = tempDir('koda-m4-data-');
-  onTestFinished(data.cleanup);
+  onTestFinished(removed(data.path));
   const dialogs = {
     files: [] as string[],
     folder: null as string | null,
@@ -104,6 +109,7 @@ async function desktop(
     const test = await open({ flavour: 'desktop' }, data.path, {
       ...(clockStart === undefined ? {} : { clockStart }),
       ...(egressDialer ? { egressDialer } : {}),
+      ...(remote ? { remote } : {}),
       ...(paired
         ? {
             guards: {

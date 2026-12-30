@@ -53,7 +53,7 @@ export function createUpkeep(
 
   /** The vendor keeps the address and the events it was given last. */
   function vendorCopy(row: SubscriptionRow): void {
-    const base = hooks.base(row.receiver);
+    const base = hooks.base(row);
     const note = notes.get(row.id);
     if (base === null || note.events === undefined) return;
     const moved = note.base !== base;

@@ -540,7 +540,8 @@ or boot recovery would treat it as its own and repeat side effects the source ne
    If the anchor write fails, the replacement is aborted (the `any` row of the table);
 7. paired devices (restore only; storage-secrets #10): the sealing transaction calls L24's
    `RemoteDevices.sealRestore` on `koda.db.next` (L24 §5.13 owns the rule): every `remote_devices`
-   row of the backup that is absent from the current database or revoked there is revoked
+   row of the backup that is absent from the current database, revoked there or there with another
+   key or origin (R4792) is revoked
    (`state = 'revoked'`, `revoked_at` = sealing time, L24 §2.1; its key is refused at the next
    handshake, and `remote.device_revoked` with reason `restore` is emitted after the swap), with its
    `remote_push_subscriptions` deleted; when the current database cannot be read, every device of

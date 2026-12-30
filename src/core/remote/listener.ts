@@ -7,7 +7,7 @@ import { WebSocketServer } from 'ws';
 import { KodaError, type Clock } from '../kernel';
 import { assertBind, type Bind } from './addresses';
 import { CLOSE } from './close-codes';
-import type { Crowd } from './crowd';
+import type { Room, Rooms } from './crowd';
 import { STRANGER_MS } from './greeting';
 import { judge, type GateRules } from './gate';
 import { answerHeaders } from './headers';
@@ -28,7 +28,7 @@ export interface ListenerOptions {
   port: number;
   certificate?: Certificate | undefined;
   rules: GateRules;
-  crowd: Crowd;
+  rooms: Rooms;
   shell: RemoteShell;
   clock: Clock;
   accept(link: RemoteLink): void;
@@ -40,6 +40,15 @@ export interface Listener {
   renew(certificate: Certificate): void;
   /** Stops listening and cuts whoever is left. */
   close(): Promise<void>;
+}
+
+/** A connection of which nobody knows yet whose it is. */
+interface Guest {
+  openedAt: number;
+  wait(ms: number): void;
+  /** Goes on to the next room. False when that has no place, and then the connection is cut. */
+  enter(room: Room, source: string | null): boolean;
+  known(): void;
 }
 
 const NOT_HERE = new Set(['EADDRNOTAVAIL', 'EAFNOSUPPORT', 'EINVAL']);
@@ -86,7 +95,7 @@ function openOne(server: Server, bind: Bind, options: ListenerOptions): Promise<
 }
 
 export async function openListener(options: ListenerOptions): Promise<Listener> {
-  const { clock, rules, crowd } = options;
+  const { clock, rules, rooms } = options;
   const { secure } = rules.address;
   const sockets = new Set<Socket>();
   const links = new Map<RemoteLink, Promise<void>>();
@@ -110,17 +119,21 @@ export async function openListener(options: ListenerOptions): Promise<Listener> 
 
   function serve(server: Server): void {
     /** Raw connections. Over TLS a request has another socket object, with the same peer. */
-    const guests = new Map<string, { openedAt: number; wait(ms: number): void; known(): void }>();
+    const guests = new Map<string, Guest>();
     const guestOf = (request: IncomingMessage) => guests.get(peerId(request.socket));
 
     server.on('connection', (socket: Socket) => {
       const id = peerId(socket);
       const cut = () => void socket.destroy();
       let cancel = clock.setTimer(STRANGER_MS, cut);
-      const leave = crowd.enter(
-        sourceOf(socket.remoteAddress, { configured: false, value: undefined }),
-        cut,
-      );
+      let leave: (() => void) | undefined;
+      const enter = (room: Room, source: string | null) => {
+        leave?.();
+        leave = room.enter(source, cut);
+        if (!leave) cut();
+        return leave !== undefined;
+      };
+      enter(rooms.silent, sourceOf(socket.remoteAddress, { configured: false, value: undefined }));
       sockets.add(socket);
       guests.set(id, {
         openedAt: clock.now(),
@@ -128,12 +141,13 @@ export async function openListener(options: ListenerOptions): Promise<Listener> 
           cancel();
           if (ms > 0) cancel = clock.setTimer(ms, cut);
         },
-        known: leave,
+        enter,
+        known: () => leave?.(),
       });
       socket.on('error', () => undefined);
       socket.once('close', () => {
         cancel();
-        leave();
+        leave?.();
         sockets.delete(socket);
         guests.delete(id);
       });
@@ -169,6 +183,8 @@ export async function openListener(options: ListenerOptions): Promise<Listener> 
         refuse(socket, 'refuse' in verdict ? verdict.refuse : 400);
         return;
       }
+      const source = verdict.upgrade;
+      if (!guest.enter(rooms.upgraded, source)) return;
       wss.handleUpgrade(request, socket, head, (ws) => {
         ws.on('error', () => undefined);
         // From here on the greeting counts the seconds, and closes with a code.
@@ -176,13 +192,16 @@ export async function openListener(options: ListenerOptions): Promise<Listener> 
         const link = wsLink(
           ws,
           {
-            source: verdict.upgrade,
+            source,
             origin: rules.address.origin,
             openedAt: guest.openedAt,
             clock,
             aliveMs: options.aliveMs ?? ALIVE_MS,
           },
-          guest.known,
+          {
+            named: () => guest.enter(rooms.named, source),
+            verified: guest.known,
+          },
         );
         const gone = new Promise<void>((resolve) => ws.once('close', () => resolve()));
         links.set(link, gone);

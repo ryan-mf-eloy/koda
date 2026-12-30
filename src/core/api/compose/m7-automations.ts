@@ -45,6 +45,8 @@ export interface AutomationParts {
   /** The names of the intake's table (§5.7.1). */
   events: AutomationsDeps['events'];
   outsiders: Outsiders;
+  /** Where a relay takes webhooks for this Core, or null (L24 §5.8.1). */
+  relayBase(): string | null;
 }
 
 type AgentRow = {
@@ -83,6 +85,7 @@ export function buildAutomations(k: Kernel, parts: AutomationParts) {
     settings: {
       port: () => settingOf(k, 'automations.webhookPort'),
       baseUrl: () => settingOf(k, 'automations.webhookBaseUrl'),
+      relayBase: parts.relayBase,
     },
     failed: (payload) =>
       db.write((tx) => {

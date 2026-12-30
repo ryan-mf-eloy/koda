@@ -3,6 +3,9 @@ import { defineAccessFor, type ProcedureMeta } from './procedure-meta';
 
 /** Metadata of `remote.*` (L24 §3.1, §3.4, §5.6). Zod-free. */
 
+/** What a device hears that lost its access (L24 §5.5, R4788). `RefusedTextSchema` is the text. */
+export const REFUSED_WORDS = ['expired', 'revoked'] as const;
+
 const version = { since: '0.11', sensitive: false } as const;
 const remote = () => ['remote'];
 const devices = () => ['devices'];

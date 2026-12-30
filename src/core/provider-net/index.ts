@@ -162,7 +162,7 @@ export {
 export type { ProviderFailure } from './error-map';
 export { createConcurrencyLimiter, AIMD, type ConcurrencyLimiter, type Slot } from './limiter';
 export type { HostResolver } from './egress';
-export type { ProxyConfig } from './transport';
+export { secureSocket, type ProxyConfig } from './transport';
 export type { TestModelFactory } from './sdk';
 export {
   SCRIPTED_MODEL_SENTINEL,

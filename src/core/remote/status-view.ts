@@ -7,7 +7,12 @@ import type { RemoteValues } from './settings';
 export function statusOf(
   values: RemoteValues,
   { state, front, error, relay }: Pick<RemoteServer, 'state' | 'front' | 'error' | 'relay'>,
-  now: { listening: boolean; connections: number; vapidPublicKey: string | undefined },
+  now: {
+    listening: boolean;
+    connections: number;
+    vapidPublicKey: string | undefined;
+    roomId: string | undefined;
+  },
 ): RemoteStatus {
   const { publicOrigin, tunnelClientHeader, relayUrl } = values;
   return {
@@ -28,7 +33,15 @@ export function statusOf(
           },
         }
       : {}),
-    ...(relayUrl !== null && relay ? { relay: { url: relayUrl, state: relay } } : {}),
+    ...(relayUrl === null
+      ? {}
+      : {
+          relay: {
+            url: relayUrl,
+            ...(now.roomId === undefined ? {} : { roomId: now.roomId }),
+            state: relay ?? 'off',
+          },
+        }),
     connections: now.connections,
     ...(now.vapidPublicKey === undefined ? {} : { vapidPublicKey: now.vapidPublicKey }),
     ...(error ? { error: errorRef(error) } : {}),

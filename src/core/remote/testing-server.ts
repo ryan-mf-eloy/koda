@@ -3,7 +3,7 @@ import type { Principal } from '@koda/contracts/principal';
 import { createEventStore, type ChangeFeed, type Db } from '../db';
 import { createDomainBus, type FakeClock, type IdGenerator, type Logger } from '../kernel';
 import type { RpcSocket } from '../kernel';
-import type { DeviceParticipant, RemoteSecrets, TailnetFront } from './ports';
+import type { DeviceParticipant, RelayFront, RemoteSecrets, TailnetFront } from './ports';
 import { createRemote } from './service';
 import type { RemoteValues } from './settings';
 
@@ -59,6 +59,7 @@ export async function serverRig(
     values?: Partial<RemoteValues>;
     participants?: DeviceParticipant[];
     tailnet?: TailnetFront;
+    relay?: RelayFront;
     hostname?: () => string;
   } = {},
 ) {
@@ -108,6 +109,7 @@ export async function serverRig(
     pushTransport: { check: () => Promise.resolve(), post: () => Promise.resolve({ status: 201 }) },
     hello: { coreBuildId: 'build-1', contractVersion: '0.11.0' },
     participants: options.participants ?? [],
+    ...(options.relay ? { relay: options.relay } : {}),
     ...(options.tailnet ? { tailnet: options.tailnet } : {}),
     bindTo: onLoopback(asked),
     aliveMs: 10 ** 9,

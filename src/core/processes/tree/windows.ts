@@ -6,14 +6,16 @@ import { selectTree, type TableRow } from './select';
 
 /**
  * The process table from one PowerShell that stays open while someone watches (L22 §5.3, R4412).
- * Starting it takes longer than a pass may, so `open` waits for it and `tree` only asks.
+ * Starting it takes longer than a pass may, so `open` waits for it and `tree` only asks. In
+ * PowerShell a comma binds more tightly than a plus, so a sum inside a list needs its own line.
  */
 
 const SAMPLER = `
 function Read-Table {
   $rows=@(Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,WorkingSetSize,KernelModeTime,UserModeTime,Name,CreationDate | ForEach-Object {
     $born=if ($_.CreationDate) { $_.CreationDate.ToFileTimeUtc() } else { 0 }
-    ,@([long]$_.ProcessId,[long]$_.ParentProcessId,[long]$_.WorkingSetSize,[long]$_.KernelModeTime+[long]$_.UserModeTime,$born,[string]$_.Name)
+    $busy=[long]$_.KernelModeTime+[long]$_.UserModeTime
+    ,@([long]$_.ProcessId,[long]$_.ParentProcessId,[long]$_.WorkingSetSize,$busy,$born,[string]$_.Name)
   })
   ConvertTo-Json -InputObject $rows -Compress
 }

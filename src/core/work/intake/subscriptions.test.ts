@@ -97,6 +97,49 @@ it('L18 §5.16: without a public address, or without a recorded signature, there
   expect(other.x.subs()).toEqual([]);
 });
 
+it('L24 §5.8.1: a hook of a vendor comes over the relay, which knows its path first', async () => {
+  const { x, vendor, register } = setup();
+  await x.watch('linear', 'comment.created', scope);
+  const { listener } = x.h.automations;
+  x.settings.baseUrl = null;
+  x.h.relay.base = 'https://relay.test/w/room';
+  const told: { paths: string[]; hooks: number }[] = [];
+  listener.onAnnounced(() => told.push({ paths: listener.paths(), hooks: vendor.hooks.size }));
+  const { value } = await register();
+  const [sub] = x.subs();
+  const path = `events/${sub?.token ?? ''}`;
+  expect(value.url).toBe(`https://relay.test/w/room/${path}`);
+  expect(sub).toMatchObject({ reachability: 'relay' });
+  expect(told[0]).toEqual({ paths: [path], hooks: 0 });
+  expect([...vendor.hooks.values()]).toMatchObject([{ url: value.url }]);
+
+  // A tunnel is the first choice. The vendor hears of the new address.
+  x.settings.baseUrl = 'https://tunnel.test';
+  x.intake.refresh();
+  await x.flush();
+  expect([...vendor.hooks.values()]).toMatchObject([{ url: `https://tunnel.test/${path}` }]);
+  expect(x.subs()).toMatchObject([{ reachability: 'tunnel' }]);
+  await x.service.remove({ id: value.id }, OWNER);
+  expect(told.at(-1)).toMatchObject({ paths: [] });
+});
+
+it('L18 §5.5: a vendor that wants an answer to its test needs a tunnel and not a relay', async () => {
+  for (const scheme of ['slack', 'whatsapp'] as const) {
+    const { x, register } = setup({
+      webhook: { scheme, recorded: true, secret: 'vendor', koda: false },
+    });
+    x.settings.baseUrl = null;
+    x.h.relay.base = 'https://relay.test/w/room';
+    await expect(register('manual')).rejects.toMatchObject({
+      code: 'automation.no_reachable_address',
+    });
+    x.settings.baseUrl = 'https://tunnel.test';
+    await register('manual');
+    // It may come that way only, so the relay does not hear of it.
+    expect(x.h.automations.listener.paths()).toEqual([]);
+  }
+});
+
 it('L18 §5.16: a pasted hook shows its secret once by reference, or asks for the one of the vendor', async () => {
   const { x, register } = setup();
   const { value } = await register('manual');
