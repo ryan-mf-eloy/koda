@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
 import { FakeClock } from '../../kernel';
 import { createIntake, createListener, parseBody, signHook, verifyHook } from '.';
-import type { HookRequest, HookResponse, ListenLoopback } from './ports';
+import type { HookRequest, HookResponse, HookRoute, ListenLoopback } from './ports';
 
 const KEY = "It's a Secret to Everybody";
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -53,7 +53,7 @@ function setup(taken: number[] = [], base: string | null = null) {
     settings: { port: () => settings.port, baseUrl: () => settings.base },
     failed,
   });
-  const route = vi.fn(() => Promise.resolve({ status: 202 }));
+  const route = vi.fn<HookRoute>(() => Promise.resolve({ status: 202 }));
   listener.add('/hooks/', route, () => needed);
   return { ...m, settings, failed, listener, route, need: (on: boolean) => (needed = on) };
 }

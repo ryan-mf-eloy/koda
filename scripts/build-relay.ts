@@ -140,5 +140,5 @@ if (invoked) {
     },
   }).values;
   const packed = await packRelay({ shell, out });
-  console.log(`${packed.archive}\n${packed.folder}`);
+  process.stdout.write(`${packed.archive}\n${packed.folder}\n`);
 }

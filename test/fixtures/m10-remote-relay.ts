@@ -1,6 +1,7 @@
 import { connect as connectTls } from 'node:tls';
 import { once } from 'node:events';
-import { request, type IncomingHttpHeaders } from 'node:https';
+import type { IncomingHttpHeaders } from 'node:http';
+import { request } from 'node:https';
 import { TEST_TLS } from '../fake-provider-http/tunnel';
 import { systemClock, type Clock } from '../../packages/relay/src/clock';
 import { createLog } from '../../packages/relay/src/log';
