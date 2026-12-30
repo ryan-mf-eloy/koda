@@ -209,16 +209,17 @@ export function createControls(d: ControlDeps) {
     },
     /** The calling run is over: nobody is left to read what it waited for. */
     callerEnded(tx: WriteTx, runId: string): void {
-      // One on a host may have gone on without its worker. The owner of the hosts knows (R4982).
-      const caller = readRun(tx, runId);
-      if (caller?.host_id && caller.status !== 'cancelled') return;
       const children = tx.conn
         .prepare(
           `select * from workers where parent_run_id = ? and origin = 'delegate' and detached = 0
               and state not in ${FINAL_SQL}`,
         )
         .all(runId) as WorkerRow[];
-      for (const child of children) if (readRun(tx, child.run_id)) cancelTree(tx, child, 'system');
+      // One on a host may have gone on without its worker. The owner of the hosts ends it (R4982).
+      const stopped = readRun(tx, runId)?.status === 'cancelled';
+      for (const child of children)
+        if (readRun(tx, child.run_id) && (stopped || !d.deps.askedByHost?.(child.run_id)))
+          cancelTree(tx, child, 'system');
     },
     /** The agent left the conversation (§5.5). */
     cancelWork(tx: WriteTx, conversationId: string, agentId: string): void {

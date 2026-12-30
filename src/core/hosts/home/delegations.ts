@@ -1,5 +1,5 @@
 import * as z from 'zod';
-import type { WriteTx } from '../../db';
+import type { Db, WriteTx } from '../../db';
 import { asKodaError, KodaError } from '../../kernel';
 import type { CoreSession } from '../link/ports';
 import type { HostHomeDeps } from './ports';
@@ -44,6 +44,14 @@ const OPEN = `select d.call_id, d.host_id, d.worker_run_id, d.state, d.detached,
   where d.state <> 'delivered' order by d.created_at, d.rowid`;
 /** Its conversation was deleted, and nothing is left to say. */
 const GONE = { output: null, untrusted: false, failed: true };
+
+/** Whether `look` ends this worker when its caller is over. */
+export function askedByHost(db: Db): (workerRunId: string) => boolean {
+  const row = db.conn.prepare(
+    "select 1 from host_delegations where worker_run_id = ? and state = 'running' and detached = 0",
+  );
+  return (workerRunId) => row.get(workerRunId) !== undefined;
+}
 
 export function createDelegations(deps: DelegationDeps) {
   const { db, clock, cores, workers } = deps;

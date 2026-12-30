@@ -30,6 +30,8 @@ export interface ChannelsDeps {
   isReachable?(from: string, to: string, agentId: string): boolean;
   /** The user-written prompt of the automation behind a run; null for an agent-written routine. */
   automationPrompt?(automationRunId: string): string | null;
+  /** A run on a host waits for this worker, and the owner of the hosts ends it with its caller. */
+  askedByHost?(workerRunId: string): boolean;
   /** Text that must not leave the Core is taken out before a model or a card gets it. */
   redact?(text: string): string;
 }

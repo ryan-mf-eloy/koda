@@ -366,8 +366,9 @@ A live call can become a deferred one after the desktop acted on it: the link br
 start of the worker and the answer. The caller then goes on without `wait`, or is held with it, and
 the replay finds a worker with `detached = 0`. The replay sets `detached = 1` in the first case, and
 also when the caller has ended (R4982). A caller on a host that completed or failed therefore stops
-no worker until the calls that its host kept were replayed over the next link; a cancelled one stops
-them at once. If the worker finished before the replay, `worker.finished` is emitted again with
+no worker with a running `host_delegations` row until the calls that its host kept were replayed over
+the next link; a cancelled one stops them at once, and a worker without such a row always ends with
+its caller. If the worker finished before the replay, `worker.finished` is emitted again with
 `detached`, so that a person hears of a result that no caller took.
 
 The worker's first input is the instruction plus the parent's handoff summary (≤ 8,000 chars, L06).
