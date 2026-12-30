@@ -131,6 +131,16 @@ export class MockTerminals {
     this.change(row.id);
     return row;
   }
+  /** Takes the right to type back from one device, or from all of them. */
+  endInput(id: string, deviceId?: string): number {
+    const { row } = this.get(id);
+    const all = row.remoteInput ?? [];
+    const left = deviceId ? all.filter((grant) => grant.deviceId !== deviceId) : [];
+    if (left.length === all.length) return 0;
+    row.remoteInput = left;
+    this.change(id);
+    return all.length - left.length;
+  }
   restart(id: string, principal: 'local-desktop' | 'remote') {
     const { remoteInput: _, ...prior } = this.get(id).row;
     if (prior.kind === 'signin' && principal !== 'local-desktop') fail('rpc.forbidden');

@@ -161,3 +161,24 @@ it('keeps a revoked device in the list and refuses to renew it', async () => {
     t.client.remote.devices.renew({ id, idempotencyKey: crypto.randomUUID() }),
   ).rejects.toMatchObject({ code: 'remote.device_revoked' });
 });
+
+it('takes the right to type back from the devices of a terminal', async () => {
+  const t = open();
+  const [terminal] = await t.client.code.listTerminals({});
+  const id = terminal?.id as `trm_${string}`;
+  const row = t.core.state.code.terminals.get(id).row;
+  const until = '2026-11-18T16:20:00.000Z';
+  row.remoteInput = [
+    { deviceId: 'dev_01JM0CK0000000000000000001', deviceName: 'Tablet', until },
+    { deviceId: 'dev_01JM0CK0000000000000000002', deviceName: 'Phone', until },
+  ];
+  const end = (deviceId?: string) =>
+    t.client.remote.endInputGrant({
+      terminalId: id,
+      ...(deviceId ? { deviceId } : {}),
+      idempotencyKey: crypto.randomUUID(),
+    });
+  expect((await end('dev_01JM0CK0000000000000000001')).value).toEqual({ ended: 1 });
+  expect((await end()).value).toEqual({ ended: 1 });
+  expect((await end()).value).toEqual({ ended: 0 });
+});

@@ -24,7 +24,7 @@ function RemoteInput({ session, refresh }: Pick<PaneProps, 'session' | 'refresh'
   const grants = session.remoteInput?.filter((grant) => Date.parse(grant.until) > now);
   if (!grants?.length) return null;
   async function stop() {
-    if (await end?.run({ terminalId: session.id })) void refresh();
+    if (await end.run({ terminalId: session.id })) void refresh();
   }
   return (
     <div className="border-b border-line bg-inset px-3 py-2">
@@ -33,16 +33,11 @@ function RemoteInput({ session, refresh }: Pick<PaneProps, 'session' | 'refresh'
         role="status"
       >
         {t('terminal.remote', { devices: grants.map((g) => g.deviceName).join(', ') })}
-        <Button
-          size="sm"
-          disabled={!end}
-          loading={end?.state === 'pending'}
-          onClick={() => void stop()}
-        >
+        <Button size="sm" loading={end.state === 'pending'} onClick={() => void stop()}>
           {t('terminal.stop')}
         </Button>
       </div>
-      <CommandError error={end?.error} />
+      <CommandError error={end.error} />
     </div>
   );
 }

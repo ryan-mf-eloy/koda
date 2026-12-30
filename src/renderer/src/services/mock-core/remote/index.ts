@@ -24,6 +24,8 @@ export const remoteHandlers: MockHandlers = {
     const seq = ctx.state.remote.changed();
     return result(statusView(ctx), seq);
   },
+  'remote.endInputGrant': ({ terminalId, deviceId }, ctx) =>
+    result({ ended: ctx.state.code.terminals.endInput(terminalId, deviceId) }, ctx.kernel.head),
   ...pairingHandlers,
   ...deviceHandlers,
 };

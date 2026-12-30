@@ -15,13 +15,13 @@ const LINKS =
 const WAY_IN = /^remote\./;
 /** What only a phone calls. The mock is the window of the computer, so it does not serve these. */
 const PHONE_ONLY =
-  /^remote\.(verify|endInputGrant|pairing\.(claim|registerWebauthn)|devices\.registerWebauthn|push\.(subscribe|unsubscribe))$/;
+  /^remote\.(verify|pairing\.(claim|registerWebauthn)|devices\.registerWebauthn|push\.(subscribe|unsubscribe))$/;
 const served = (path: string) => LINKS.test(path) || WAY_IN.test(path);
 const MISSING: Record<string, (path: string, since: string) => boolean> = {
   mock: (path, since) => since === '0.11' && (!served(path) || PHONE_ONLY.test(path)),
   real: (path, since) => since === '0.11' && !served(path),
 };
-const SERVED: Record<string, number> = { mock: 606, real: 613 };
+const SERVED: Record<string, number> = { mock: 607, real: 613 };
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const missing = MISSING[leg.name];

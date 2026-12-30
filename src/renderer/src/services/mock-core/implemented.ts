@@ -332,6 +332,7 @@ export const MOCK_IMPLEMENTED = {
   'remote.configure': '0.11',
   'remote.enable': '0.11',
   'remote.disable': '0.11',
+  'remote.endInputGrant': '0.11',
   'remote.pairing.start': '0.11',
   'remote.pairing.approve': '0.11',
   'remote.pairing.reject': '0.11',
