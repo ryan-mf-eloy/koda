@@ -105,6 +105,7 @@ import { buildHostRuns, type HostRunsService } from './compose/m10-host-runs';
 import { hostSandboxes } from './compose/m10-host-sandbox';
 import { hostTerminals } from './compose/m10-terminals';
 import { buildHostLinks, type HostLinks } from './compose/m10-hosts';
+import { onThisComputer } from './compose/m10-project-trust';
 import { callApprovals, callCard, lateDeviceCalls } from './compose/m10-device-calls';
 import { buildRemote, type RemoteAccess } from './compose/m10-remote';
 import { watchPermissions } from './compose/m9-permission-news';
@@ -612,7 +613,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   hostRunsLate.set(hostRuns);
   const tabsOfHosts = hostTerminals(k, hostLinks, hostRuns);
   const code = buildCode(k, {
-    hosts: hostLinks,
+    ...{ hosts: hostLinks, hostRuns, signing },
     hostTerminals: tabsOfHosts,
     devices: deviceCalls.terminals,
     issues: issueAssignments(k, {
@@ -894,7 +895,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
         ...browser.services,
         computer: { ...computer.services.computer, ...computerTools.services },
       },
-      hosts: f.hosts ?? hostLinks.services,
+      hosts: f.hosts ?? { ...hostLinks.services, code: { cloneOnHost: code.projects.cloneOnHost } },
       remote: f.remote ?? remote.service,
       reports: f.reports ?? { ...reports.services, status: statusParts.services },
       code: f.code ?? code.service,
@@ -902,7 +903,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       subscription: f.subscription ?? cli.subscription,
       mcp: f.mcp ?? connections.mcp,
       integrations: f.integrations ?? connections.integrations,
-      secrets: f.secrets ?? secrets.api,
+      secrets: f.secrets ?? onThisComputer(secrets.api),
       storage: f.storage ?? transfer.storage,
       agents:
         f.agents ??

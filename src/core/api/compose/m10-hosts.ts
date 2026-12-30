@@ -14,6 +14,7 @@ import {
 import type { CoveredSigning } from './covered';
 import { buildHostUse, servesWork, type HostUseDeps } from './m10-host-use';
 import { hostWorkOf } from './m10-host-work';
+import { foldersOf } from './m10-project-trust';
 import { KodaError } from '../../kernel';
 import { inheritedEnvironment, type Secrets } from '../../secrets';
 import type { Kernel } from './types';
@@ -71,7 +72,8 @@ export function buildHostLinks(
 
   /** The acknowledgements that count for this host only (R72). */
   function kept(conn: WriteTx['conn'], hostId: string) {
-    return LOST_WITH_HOST.flatMap(({ table, key }) =>
+    const trusts = foldersOf(conn, hostId).map((key) => ({ table: 'trusted_folders', key }));
+    const others = LOST_WITH_HOST.flatMap(({ table, key }) =>
       (
         conn
           .prepare(`select ${key} from ${table} where target_key = ? order by ${key}`)
@@ -79,6 +81,7 @@ export function buildHostLinks(
           .all(hostId) as string[]
       ).map((row) => ({ table, key: row })),
     );
+    return [...others, ...trusts];
   }
 
   const registry = createHostRegistry({
@@ -104,6 +107,8 @@ export function buildHostLinks(
         (tx) => {
           for (const { table } of LOST_WITH_HOST)
             tx.conn.prepare(`delete from ${table} where target_key = ?`).run(hostId);
+          for (const key of foldersOf(tx.conn, hostId))
+            tx.conn.prepare('delete from trusted_folders where path = ?').run(key);
           k.feed.append(tx, [{ topic: 'guardrails', entityId: null, op: 'invalidate' }]);
           commit(tx);
         },

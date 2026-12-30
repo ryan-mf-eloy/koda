@@ -15,6 +15,12 @@ export function forgeOrigin(id: string, site?: string) {
   return origin;
 }
 
+/** Lets the Git of one call ask for its credential, until it is put away. */
+export type Channel = (
+  signal: AbortSignal,
+  answer: (request: string) => Promise<string>,
+) => Promise<Pick<NonNullable<GitAuthorization['credential']>, 'helperPath' | 'dispose'>>;
+
 type Runtime = Pick<KnowledgeRuntime, 'db' | 'clock' | 'accounts'>;
 
 async function helper(
@@ -24,6 +30,9 @@ async function helper(
   direction: 'clone' | 'fetch' | 'push',
   signal: AbortSignal,
   checkSource?: (id: string) => void | Promise<void>,
+  /** Where the helper of Git is. On this computer when nothing else is said. */
+  open: Channel = (live, answer) =>
+    credentialChannel(d.clock, live, randomBytes(20).toString('hex'), answer),
 ): Promise<NonNullable<GitAuthorization['credential']>> {
   signal.throwIfAborted();
   const endpoint = httpsRepository(url.href);
@@ -37,19 +46,14 @@ async function helper(
     bound.check();
   }
   await check();
-  const relay = await credentialChannel(
-    d.clock,
-    active,
-    randomBytes(20).toString('hex'),
-    async (request) => {
-      if (!matchesGitCredential(request, endpoint)) return '';
-      await check();
-      const token = await d.accounts.getForgeCredential(req, active);
-      if (!token || /[\s\0]/.test(token)) return '';
-      await check();
-      return 'username=' + bound.username + '\npassword=' + token + '\n\n';
-    },
-  );
+  const relay = await open(active, async (request) => {
+    if (!matchesGitCredential(request, endpoint)) return '';
+    await check();
+    const token = await d.accounts.getForgeCredential(req, active);
+    if (!token || /[\s\0]/.test(token)) return '';
+    await check();
+    return 'username=' + bound.username + '\npassword=' + token + '\n\n';
+  });
   return { accountId, ...relay };
 }
 
@@ -78,6 +82,7 @@ export function projectHelper(
   direction: 'clone' | 'fetch' | 'push',
   signal: AbortSignal,
   recheck: () => Promise<void>,
+  open?: Channel,
 ) {
-  return helper(d, accountId, url, direction, signal, recheck);
+  return helper(d, accountId, url, direction, signal, recheck, open);
 }
