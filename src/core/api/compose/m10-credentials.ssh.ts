@@ -10,7 +10,8 @@ import {
   chatCompletionStream,
   defaultRoutes,
   startFakeProviderServer,
-  type FakeProviderServer,
+  type FakeReply,
+  type FakeRoute,
 } from '../../../../test/fake-provider-http';
 import {
   hasHostBundle,
@@ -41,10 +42,22 @@ const PROGRAM = process.env['KODA_HOST_NODE'] ?? process.execPath;
 const CHAT = '/v1/chat/completions';
 const PATIENCE = { timeout: 60_000, interval: 50 };
 
-let server: FakeProviderServer;
+/** What the model says to the runs, and how often they asked. */
+let replies: FakeReply[] = [];
+let worked = 0;
 let release: Release;
 const desktop = desktopFixture(
-  async () => (server = await startFakeProviderServer([...defaultRoutes])),
+  async () => {
+    replies = [];
+    worked = 0;
+    // Only the calls of the run have tools. A title has none.
+    const run: FakeRoute = ({ path, body }) => {
+      if (path !== CHAT || !body.includes('"tools":[')) return undefined;
+      worked += 1;
+      return replies.shift();
+    };
+    return startFakeProviderServer([run, ...defaultRoutes]);
+  },
   ...[undefined, undefined, undefined],
   () => ({
     config: () => ({ appVersion: release.version }),
@@ -52,11 +65,11 @@ const desktop = desktopFixture(
     connections: {
       transport: {
         checkOAuth: () => Promise.reject(new Error('no sign-in in this test')),
-        // The vendor of the account. Only this computer reaches it.
-        send: () =>
-          Promise.resolve(
-            Response.json({ user: { id: 'one', username: 'tester', name: 'Tester' } }),
-          ),
+        // The vendors of the accounts. Only this computer reaches them.
+        send: () => {
+          const user = { id: 1, login: 'tester', username: 'tester', name: 'Tester' };
+          return Promise.resolve(Response.json({ ...user, user: { ...user, id: 'one' } }));
+        },
       },
     },
   }),
@@ -87,7 +100,7 @@ function held(reply: ReturnType<typeof uses> | ReturnType<typeof chatCompletionS
 describe.runIf(hasHostBundle)('credentials on a real host', { timeout: 180_000 }, () => {
   let container: SshContainer;
   beforeEach(async () => {
-    container = await startSshContainer({ image: await buildImage('host') });
+    container = await startSshContainer({ image: await buildImage('host'), sandbox: true });
     await container.put('dev', NODE, readFileSync(PROGRAM), '755');
   }, 600_000);
   afterEach(() => container?.close());
@@ -120,7 +133,7 @@ describe.runIf(hasHostBundle)('credentials on a real host', { timeout: 180_000 }
     const { tool } = await approve({
       ...{ name: 'there', transport: 'stdio', launch: { kind: 'binary', command: NODE } },
       ...{ args: ['server.mjs'], cwd: HOME, hostId: id },
-      env: [{ key: 'SERVER_KEY', secretFormId: await form(key) }],
+      env: [{ secretFormId: await form(key), key: 'SERVER_KEY' }],
     });
 
     const { providerId, modelId } = t.model;
@@ -133,22 +146,31 @@ describe.runIf(hasHostBundle)('credentials on a real host', { timeout: 180_000 }
         form: tableForm(providerId, { modelId, name: 'There', permissions }),
       })
     ).value;
-    const { value: talk } = await client.conversations.create({
-      ...{ kind: 'session', title: 'There', agentIds: [agent.id], hostId: id },
-    });
-    const chats = () => server.requests.filter(({ path: at }) => at === CHAT).length;
+    /** In a conversation of its own: after the answer of a server, the next call asks a person. */
     const send = async (words: string) => {
+      const { value: talk } = await client.conversations.create({
+        ...{ kind: 'session', title: 'There', agentIds: [agent.id], hostId: id },
+      });
+      const before = worked;
       const how = { uploadIds: [], delivery: 'queue' as const };
       const sent = await client.sessions.send({ conversationId: talk.id, text: words, ...how });
-      const before = chats();
-      return { runId: sent.value.runId!, asked: () => chats() - before };
+      return { runId: sent.value.runId!, asked: () => worked - before };
     };
-    const servers = async () =>
-      (await container.exec(['ps', '-u', 'dev', '-o', 'args='])).out
-        .split('\n')
-        .filter((line) => line.includes('server.mjs'));
+    /** The servers there, but for the one that this computer started for the review over SSH. */
+    const servers = async () => {
+      const { out } = await container.exec(['ps', '-u', 'dev', '-o', 'pid=,ppid=,args=']);
+      const all = out.split('\n').flatMap((line) => {
+        const [, pid, parent, args] = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line) ?? [];
+        return pid && parent && args ? [{ pid, parent, args }] : [];
+      });
+      const ofSsh = (pid: string): boolean => {
+        const found = all.find((one) => one.pid === pid);
+        return found !== undefined && (found.args.startsWith('sshd') || ofSsh(found.parent));
+      };
+      return all.filter(({ pid, args }) => args === `${NODE} server.mjs` && !ofSsh(pid));
+    };
     return {
-      ...{ t, id, until, agent, talk, send, servers, tool, key },
+      ...{ t, id, until, agent, send, servers, tool, key },
       run: (runId: string) =>
         t.db.prepare('select status, error_code from runs where id = ?').get(runId),
       /** The child ends after the answer of the host. */
@@ -215,7 +237,7 @@ describe.runIf(hasHostBundle)('credentials on a real host', { timeout: 180_000 }
       token: await accountOf(h, 'vercel', true),
     };
     // This one stays at the desktop, so the host must not know it at all.
-    const other = await accountOf(h, 'linear', false);
+    const other = await accountOf(h, 'github', false);
     const all = [...Object.values(keys), other];
     // The search finds what is there.
     const proof = makeCanary();
@@ -223,7 +245,7 @@ describe.runIf(hasHostBundle)('credentials on a real host', { timeout: 180_000 }
     expect((await placesOf(container, NODE, [proof])).found).toEqual(['/tmp/proof']);
 
     const answer = held(chatCompletionStream('llama', 'It looks good'));
-    server.script('POST', CHAT, uses(h.tool), answer.reply);
+    replies.push(uses(h.tool), answer.reply);
     const { runId, asked } = await h.send('Look');
     await h.until(asked).toBe(2);
     expect(await h.servers()).toHaveLength(1);
@@ -251,7 +273,7 @@ describe.runIf(hasHostBundle)('credentials on a real host', { timeout: 180_000 }
       ...['integration', 'mcp-env', 'provider'],
     ]);
     expect(bundle.tools.mcpServers).toMatchObject([
-      { name: 'there', env: [{ key: 'SERVER_KEY', ref: expect.stringMatching(/^secret:\/\//) }] },
+      { name: 'there', env: [{ ref: expect.stringMatching(/^secret:\/\//), key: 'SERVER_KEY' }] },
     ]);
     // Each of them went there, and nothing else did.
     const sent = h.t.db
@@ -267,7 +289,7 @@ describe.runIf(hasHostBundle)('credentials on a real host', { timeout: 180_000 }
 
   it('L24b AC 93: after a stop or a cut of the copy, the host has no process of the run', async () => {
     const h = await open();
-    server.script('POST', CHAT, uses(h.tool), { hang: true });
+    replies.push(uses(h.tool), { hang: true });
     const first = await h.send('Look');
     await h.until(first.asked).toBe(2);
     expect(await h.servers()).toHaveLength(1);
@@ -276,7 +298,7 @@ describe.runIf(hasHostBundle)('credentials on a real host', { timeout: 180_000 }
     await h.until(() => h.run(first.runId)).toMatchObject({ status: 'cancelled' });
 
     const next = held(uses(h.tool));
-    server.script('POST', CHAT, uses(h.tool), next.reply, { hang: true });
+    replies.push(uses(h.tool), next.reply, { hang: true });
     const second = await h.send('Again');
     await h.until(second.asked).toBe(2);
     expect(await h.servers()).toHaveLength(1);
