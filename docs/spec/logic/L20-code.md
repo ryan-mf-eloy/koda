@@ -633,6 +633,8 @@ Fix checks: creates or reuses a session and a run (L06 states apply).
 - Git writes its reason to stderr. The Core keeps the last 16 KiB in memory only to choose the error
   code, and never logs or forwards it. The child runs with `LC_ALL=C`. An SSH failure is
   `git.network` when the host did not answer or time ran out, and `git.ssh_auth_failed` otherwise.
+  The Core looks up the address of an HTTPS host itself, and a lookup without an answer is
+  `git.network` too (R4834).
   A refused HTTPS login is `git.auth_failed`. A missing remote ref is `git.ref_not_found`. A failure
   with no known reason is `git.command_failed` (R4087).
 
