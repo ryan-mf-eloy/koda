@@ -47,7 +47,8 @@ export function createAllowOnHosts(deps: {
       tx.conn
         .prepare('update secrets set allow_on_hosts = ?, rev = rev + 1 where id = ?')
         .run(wanted, id);
-      deps.emit.emit(tx, 'secret.updated', principal, secretPayload(row), { kind: 'secret', id });
+      const payload = { ...secretPayload(row), allowOnHosts: allow };
+      deps.emit.emit(tx, 'secret.updated', principal, payload, { kind: 'secret', id });
       return feed.append(
         tx,
         distinctEntries([vaultTopic(id), ownerTopic(row.owner_kind, row.owner_id)]),

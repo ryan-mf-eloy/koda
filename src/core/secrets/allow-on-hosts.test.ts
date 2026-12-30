@@ -66,6 +66,7 @@ describe('secrets.setAllowOnHosts (L03 §5.3)', () => {
     expect(await allowed(id)).toBe(true);
     expect(changes()).toMatchObject([{ audit: 1 }]);
     expect(changes()[0]?.payload).not.toContain(PASSWORD);
+    expect(JSON.parse(changes()[0]!.payload)).toMatchObject({ secretId: id, allowOnHosts: true });
 
     // What is on already asks nothing, and says nothing new.
     await s.api.setAllowOnHosts({ id, allow: true }, P);
@@ -77,6 +78,7 @@ describe('secrets.setAllowOnHosts (L03 §5.3)', () => {
     expect(asked()).toHaveLength(1);
     expect(await allowed(id)).toBe(false);
     expect(changes()).toHaveLength(2);
+    expect(JSON.parse(changes()[1]!.payload)).toMatchObject({ allowOnHosts: false });
   });
 
   it('L03 §5.3: a no changes nothing', async () => {
