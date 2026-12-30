@@ -1,7 +1,7 @@
-import { unpack } from './core-scripts';
 import { bundleOf, failed, type InstallerDeps, type RunStep } from './installer';
 import { createPlacement } from './placement';
 import type { HostInstaller } from './ports';
+import { scriptsOf } from './scripts';
 import { checkRelease } from './signature';
 
 /** Brings one version of the Core to a host. */
@@ -16,7 +16,8 @@ export function createCoreInstall(
     const { reused } = await placed(
       host,
       {
-        ...{ parent: 'core', name: version, size, sha256, urls: [url], unpack },
+        ...{ parent: 'core', name: version, size, sha256, urls: [url] },
+        unpack: scriptsOf(host).unpackCore,
         ...(builds.releasePublicKey === undefined
           ? {}
           : {

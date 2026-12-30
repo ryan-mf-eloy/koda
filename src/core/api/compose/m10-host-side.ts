@@ -25,7 +25,10 @@ export interface HostSideArea extends HostSide {
 
 const KEY_BYTES = 32;
 
-/** `data/link.key`. A file that others may read or that is a link is not a key. */
+/**
+ * `data/link.key`. A file that others may read or that is a link is not a key. On Windows the
+ * installer sets who may read it, and there is no mode to check (R5073).
+ */
 function keyFile(path: string, posix: boolean): Uint8Array | undefined {
   try {
     const stat = lstatSync(path);

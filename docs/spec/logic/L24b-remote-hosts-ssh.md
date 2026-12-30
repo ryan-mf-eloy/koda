@@ -2564,6 +2564,26 @@ the user and SYSTEM) sets every directory of §2.6 to the SSH user and
 SYSTEM with inheritance off; members of Administrators can still take ownership, which §7 states like
 root on POSIX.
 
+**Koda on a Windows host.** §5.13 holds here with these differences:
+
+- The bundle is a `.zip`. The host fetches it with .NET itself: every hop has to be HTTPS, and no
+  more bytes are taken than the manifest names. It is unpacked entry by entry; a name with `..`, a
+  root, a drive, a backslash, a stream, a device name or an ending that Windows drops refuses the
+  whole bundle. Temporary names are short (`tmp-<namespace, 10>-<ulid, 10>`), since a path may have
+  260 characters (R5072).
+- `data`, `run` and `link.key` get a DACL with the user and SYSTEM alone, set when they are made. The
+  Core has no mode to check there, so it only refuses a key that is a link or has another size
+  (R5073).
+- The Core listens on `127.0.0.1` and never on a socket, because Node has no sockets with a path on
+  Windows; the desktop asks for the port at once (R5070).
+- The Core is started by the supervisor of the tier, outside the session's job. Where nothing outlives
+  the connection (`detach: 'none'`) the install fails with the reason `not_detachable`. The supervisor
+  writes `run\serve.pid` with the creation time, and `core.port` counts only when it names the
+  process of that file and this one still lives (R5071).
+- To stop it the desktop writes `run\core.stop`. The Core looks for it twice a second, drains and
+  ends. After 20 s the process is ended from outside (R5074).
+- The tidying of `run` at a connect takes only what commands left (`prc_…`) after seven days (R5075).
+
 ### 5.31 Agent CLIs on hosts (R59, replaces R34)
 
 A CLI runtime (L05) runs on a host with **the host's own login** of that CLI; Koda never moves a CLI

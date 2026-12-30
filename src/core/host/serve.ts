@@ -4,9 +4,11 @@
  * with `--socket` it is the Core of a host and listens for its desktop (L24b §5.13). SIGINT/SIGTERM run the drain of
  * §5.5 with a 15 s deadline.
  */
+import { dirname } from 'node:path';
 import {
   createWsServer,
   listenForDesktop,
+  onStopFile,
   openCoreWithRestore,
   type Core,
   type CorePorts,
@@ -75,15 +77,21 @@ export async function startServe(
   core.markReady();
 
   let stopping: Promise<number> | undefined;
+  let unwatch = (): void => undefined;
   const serving: Serving = {
     core,
     devAttach,
     ended: new Promise((resolve) => {
       core.hostSide?.onExit((drain) => resolve(end(drain ? SIGNAL_DRAIN_DEADLINE_MS : 0)));
+      if (serve.link && ports.runtime.platform === 'win32')
+        unwatch = onStopFile(dirname(serve.link.socket), ports.clock, () =>
+          resolve(end(SIGNAL_DRAIN_DEADLINE_MS)),
+        );
     }),
     stop: () => end(SIGNAL_DRAIN_DEADLINE_MS),
   };
   function end(deadlineMs: number): Promise<number> {
+    unwatch();
     stopping ??= (async () => {
       try {
         await devAttach?.close();
