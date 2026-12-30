@@ -122,7 +122,7 @@ describe.skipIf(process.platform === 'win32')('a host that runs on its own', TIM
     expect(calls.slice(-2)).toEqual(['hostlink.autonomy.set', 'hostlink.vault.delete']);
   });
 
-  it('L24b AC 64: a key file that others can read stops the credentials until the person opts in again', async () => {
+  it('L24b AC 64, L03 AC 31: a key file that others can read stops the credentials until the person opts in again', async () => {
     const h = await pair();
     await optIn(h);
     const one = await give(h);
@@ -191,7 +191,7 @@ describe.skipIf(process.platform === 'win32')('a host that runs on its own', TIM
     expect(bundle.guardrails.permissions.mode).toBe('plan');
   });
 
-  it('L24b AC 82: a vault that does not open is filled again without a person', async () => {
+  it('L24b AC 82, L03 AC 40: a vault that does not open is filled again without a person', async () => {
     const h = await pair();
     await optIn(h);
     const one = await give(h);

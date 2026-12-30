@@ -12,7 +12,10 @@ import { createConnectionTransport, type ConnectionTransport } from '../../provi
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
 import type { AutomationEngine, AutomationsDeps } from '../../work/automations';
+import type { HostRoom } from '../../host-side/room';
 import { late } from './late';
+import type { RemoteAccess } from './m10-remote';
+import { hostRoom, withRoom } from './m10-room';
 import type { buildAutomations } from './m7-automations';
 import type { Kernel } from './types';
 
@@ -24,7 +27,9 @@ import type { Kernel } from './types';
 export interface AloneArea {
   vault: HostVault;
   autonomy: HostAutonomy;
-  services: Pick<HostlinkServices, 'autonomy' | 'vault'>;
+  services: Pick<HostlinkServices, 'autonomy' | 'vault' | 'deviceRoom'>;
+  /** Where paired devices answer this host (§5.18.1). */
+  room: HostRoom;
   /** For `buildAutomations`: this host fires only what it may fire now. */
   elsewhere: NonNullable<AutomationsDeps['elsewhere']>;
   engine(base: AutomationEngine): AutomationEngine;
@@ -69,6 +74,7 @@ export function hostAlone(
     storage: Storage;
     secrets: Secrets;
     killSwitch: Pick<KillSwitchService, 'isEngaged' | 'engage'>;
+    remote(): RemoteAccess;
   },
 ): AloneArea {
   const { hostNamespace: namespace } = k.config;
@@ -88,8 +94,20 @@ export function hostAlone(
     random: (size) => randomBytes(size),
     used: (tx, use) => audit(k, tx, use),
   });
+  const room = hostRoom(k, { vault, remote: deps.remote });
   const autonomy = createHostAutonomy({
-    ...{ db: k.db, clock: k.clock, ids: k.ids, logger, vault, held },
+    ...{ db: k.db, clock: k.clock, ids: k.ids, logger, held },
+    vault: {
+      ...vault,
+      wipe(reason) {
+        vault.wipe(reason);
+        // Nobody asked for this end, so nobody waits for it.
+        if (reason)
+          void room.vaultChanged(true).catch((error: unknown) => {
+            logger.error('the room of this host did not close', { error });
+          });
+      },
+    },
     ...{ engine: deps.engine, snapshot: deps.snapshot, blobs: deps.storage.blobs },
     killSwitch: {
       isEngaged: () => deps.killSwitch.isEngaged(),
@@ -111,21 +129,24 @@ export function hostAlone(
   });
 
   return {
-    ...{ vault, autonomy },
-    services: {
-      autonomy: autonomy.services,
-      vault: {
-        put: (input) => {
-          vault.put(input);
-          return { ok: true };
+    ...{ vault, autonomy, room },
+    services: withRoom(
+      {
+        autonomy: autonomy.services,
+        vault: {
+          put: (input) => {
+            vault.put(input);
+            return { ok: true };
+          },
+          delete: ({ refs }) => {
+            vault.delete(refs);
+            return { ok: true };
+          },
+          list: () => ({ entries: vault.list() as never }),
         },
-        delete: ({ refs }) => {
-          vault.delete(refs);
-          return { ok: true };
-        },
-        list: () => ({ entries: vault.list() as never }),
       },
-    },
+      room,
+    ),
     reconciled: () => autonomy.reconciled(),
     elsewhere: {
       fires: (id) => !autonomy.fires(id),

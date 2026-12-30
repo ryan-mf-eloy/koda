@@ -3,6 +3,7 @@ import { toKodaError, type KodaError } from '@koda/contracts/errors';
 import type { DeviceScope } from '@koda/contracts/procedure-meta';
 import type { Principal } from '@koda/contracts/principal';
 import { createInProcessClient } from './client';
+import { roomAccess } from '../host-side/room';
 import type { RpcGuards } from './ports';
 import { openTestCore } from './testing';
 
@@ -265,5 +266,33 @@ describe('connection authority (L15, L16)', () => {
         }),
       ),
     ).toMatchObject(denied);
+  });
+});
+
+describe('a Core that serves the room of a host (L24b §5.18.1)', () => {
+  const ALL: DeviceScope[] = ['read', 'chat', 'approve', 'manage'];
+  const guarded = (principal: Principal, scopes = ALL) =>
+    client(principal, scopes, { room: roomAccess });
+  const forbidden = async (call: Promise<unknown>) => (await code(call)) === 'rpc.forbidden';
+
+  it('refuses everything outside its own table, also with every scope there is', async () => {
+    const device = guarded(DEVICE);
+    expect(await forbidden(device.agents.list({}))).toBe(true);
+    expect(await forbidden(device.hosts.list({}))).toBe(true);
+    expect(await forbidden(device.settings.all({}))).toBe(true);
+    expect(await forbidden(device.guardrails.releaseKillSwitch({ confirm: true }))).toBe(true);
+    expect(await forbidden(device.runs.listActive({}))).toBe(false);
+  });
+
+  it('asks for the scope of its table, and not for the one of the desktop', async () => {
+    const reader = guarded(DEVICE, ['read']);
+    expect(await forbidden(reader.runs.listActive({}))).toBe(false);
+    expect(await forbidden(reader.guardrails.engageKillSwitch({}))).toBe(true);
+    const approver = guarded(DEVICE, ['read', 'approve']);
+    expect(await forbidden(approver.guardrails.engageKillSwitch({}))).toBe(false);
+  });
+
+  it('leaves the desktop of that host as it was', async () => {
+    expect(await forbidden(guarded('local-desktop').agents.list({}))).toBe(false);
   });
 });

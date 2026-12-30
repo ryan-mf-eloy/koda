@@ -61,12 +61,23 @@ export async function remoteOf(t: Desktop) {
 }
 
 /** The phones of this Core at the address that it listens on, or at its relay. */
-export function devicesAt(t: Desktop, at: Pick<PhoneOptions, 'port' | 'origin' | 'ca'>) {
+export function devicesAt(
+  t: Desktop,
+  {
+    hostId,
+    ...at
+  }: Pick<PhoneOptions, 'port' | 'origin' | 'ca'> & {
+    /** The room of this host. */
+    hostId?: `hst_${string}`;
+  },
+) {
   const { port, origin } = at;
 
   /** What the phone reads from the code on the desktop. */
   async function code(scopes: DeviceScope[] = DEFAULTS) {
-    const { value } = await t.client.remote.pairing.start({ scopes });
+    const { value } = await t.client.remote.pairing.start({
+      ...{ scopes, ...(hostId ? { hostId } : {}) },
+    });
     const parts = new URLSearchParams(new URL(value.url).hash.slice(1));
     return {
       pairingId: value.pairingId,

@@ -109,6 +109,7 @@ import {
   type DesktopAutonomy,
 } from './compose/m10-autonomy-desktop';
 import { hostAlone } from './compose/m10-autonomy';
+import { roomAccess } from '../host-side/room';
 import { buildHostSide } from './compose/m10-host-side';
 import { hostMachines } from './compose/m10-host-machines';
 import { buildHostRuns, type HostRunsService } from './compose/m10-host-runs';
@@ -632,6 +633,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     hostAlone(k, {
       ...{ engine: engineRuns.runs, snapshot: runsOfDesktop.snapshot, storage, secrets },
       killSwitch: m3.safety.killSwitch,
+      remote: () => remoteLate.get(),
     });
   // M7 (C1): channels and workers (L19) over the engine's module.
   const channels = buildChannels(k, { runs: engineRuns.runs, tools: m3.tools });
@@ -686,6 +688,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     autonomyLate.value = desktopAutonomy(k, {
       ...{ m3, signing, secrets, links: hostLinks, net: providerNet },
       grants: connections.hostGrants,
+      remote: () => remoteLate.get(),
     });
   const tabsOfHosts = hostTerminals(k, hostLinks, hostRuns);
   const code = buildCode(k, {
@@ -782,6 +785,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     card: callCard(k, redactor),
     pushTransport: runner.guarded.push,
     killSwitch: m3.safety.killSwitch,
+    // M10 (C4): the room of a host, or the rooms of the hosts of this desktop (L24b §5.18.1).
+    ...{ room: alone?.room, rooms: autonomyLate.value?.rooms.bridge },
   });
   remoteLate.set(remote);
   deviceCalls.connect();
@@ -1052,6 +1057,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     settings,
     guards: {
       scopes: remote.remote.devices,
+      ...(alone ? { room: roomAccess } : {}),
       devices: remote.remote.trust.calls.api,
       accessLoader: accessLoaders({
         ...accessRows(connections.policy),

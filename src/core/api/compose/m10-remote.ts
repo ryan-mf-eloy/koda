@@ -5,6 +5,7 @@ import type { StatusSnapshotEntity } from '@koda/contracts/entities/status';
 import { SETTINGS_REGISTRY } from '@koda/contracts/settings';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
 import type { KillSwitchService } from '../../guardrails';
+import type { HostRoom } from '../../host-side/room';
 import type { ProcessesModule } from '../../processes';
 import {
   SETTING_KEYS,
@@ -12,6 +13,7 @@ import {
   createTailnet,
   remoteApi,
   type CallApprovals,
+  type RoomBridge,
   type CardDeps,
   type DeviceParticipant,
   type PushTransport,
@@ -49,7 +51,7 @@ function remoteSecrets(k: Kernel, secrets: Secrets): RemoteSecrets {
     },
     async write(name, value) {
       const id = row.get(OWNER, name);
-      const { value: stored } = await secrets.api.setSecret(
+      await secrets.api.setSecret(
         {
           ...(id === undefined ? {} : { id }),
           kind: 'generic',
@@ -60,7 +62,6 @@ function remoteSecrets(k: Kernel, secrets: Secrets): RemoteSecrets {
         },
         'system',
       );
-      return stored.ref;
     },
   };
 }
@@ -94,6 +95,10 @@ export function buildRemote(
     processes: Pick<ProcessesModule, 'probe'>;
     buildId: string;
     participants: readonly DeviceParticipant[];
+    /** On a host: its own room, and no other place (L24b §5.18.1). */
+    room?: Pick<HostRoom, 'settings' | 'secrets'> | undefined;
+    /** On a desktop: the rooms of its hosts. */
+    rooms?: RoomBridge | undefined;
     /** The questions of L09 about the calls of devices. */
     calls: { approvals: CallApprovals; approvalMs(): number };
     card: CardDeps;
@@ -103,7 +108,7 @@ export function buildRemote(
 ) {
   const { secrets } = deps;
   const api = late<RemoteRpc>('remote API');
-  const keys = remoteSecrets(k, secrets);
+  const keys = deps.room?.secrets ?? remoteSecrets(k, secrets);
   const { relayConnect, ...overrides } = k.overrides.remote ?? {};
   const relay = buildRelay(k, () => remote.room(), relayConnect);
   const wasSetUp = k.db.conn
@@ -114,7 +119,7 @@ export function buildRemote(
     logger: k.logger.child({ module: 'remote' }),
     random: (size) => new Uint8Array(randomBytes(size)),
     secrets: keys,
-    settings: remoteSettings(k, deps.settings),
+    settings: deps.room?.settings ?? remoteSettings(k, deps.settings),
     hostname,
     // The files of the phone's app come with its build (L30 §5.12).
     shell: { file: () => undefined },
@@ -169,7 +174,7 @@ export function buildRemote(
     remote,
     /** Webhooks that come over the relay. */
     relay: { base: relay.base, take: relay.take },
-    service: remoteApi(remote, k),
+    service: remoteApi(remote, { ...k, rooms: deps.rooms }),
     start,
     /** The sockets are gone when it resolves. */
     async stop() {

@@ -1798,23 +1798,31 @@ its own. The switch is local, off by default, needs `autonomy = 'on'` and shows
   (§5.33.3). The desktop learns the room id and the public key, and `hosts.autonomyStatus`
   says the room as `{ id, attached }`, or null while the switch is off or the host has made no keys
   yet (R5005). `attached` is false while the host is not linked. The dialog prints the `--room`
-  option for the relay, which serves only the rooms it was started with (L24 §5.8).
+  option for the relay, which serves only the rooms it was started with (L24 §5.8). The keys go with
+  the switch and with a vault key that others could read, so the next room has another id and every
+  device of the old one is revoked (R5012).
 - **Pairing** starts and is approved at the desktop while it is linked:
   `remote.pairing.start { hostId }` makes the token here and sends its hash with
   `hostlink.deviceRoom.openPairing`. The device claims it in the room of the host, both screens show
   the digits of that handshake, and approving adds the device to the list. A device paired with this
-  computer is not paired with a host.
+  computer is not paired with a host. Pairing needs the host in its room now
+  (`remote.relay_unreachable`) and the switch on (`remote.disabled`). A key that this computer knows
+  already is refused. When the host does not take the new list, the device is revoked again.
 - **The list.** `hostlink.deviceRoom.set` carries every device of the host and a `rev` that only
-  grows. The host refuses a lower `rev`, closes each device that is missing and forgets its key. A
+  grows. The host refuses a lower `rev`, closes each device that is missing and forgets its key. It
+  answers a lower `rev` with its own, and another list under the `rev` it has with the next number.
+  A desktop that gets a higher `rev` than it sent went back in time: it revokes its devices of that
+  host and sends the list again (R5011). A
   revocation goes out at once while linked and is owed otherwise, before anything else of §5.28
   step 2.
 - **What it may do.** Scopes `read` and `approve`, and no other. `read` covers the runs of that host
   and their open approvals. `approve` answers a kind with `answerableBy: 'any'`, computed by the
   host from the kind (L09 §5.8). An "Always allow" counts for that run (§5.18). The device may engage
-  the kill switch of the host and cannot release it. Every other procedure answers
-  `rpc.forbidden`, and nothing of this computer is reachable there.
+  the kill switch of the host with `approve` and cannot release it. The host has its own list of
+  procedures for its room and does not use the scopes of the desktop (R5013). Every other procedure
+  answers `rpc.forbidden`, and nothing of this computer is reachable there.
 - **An end.** A device of a host lives at most as long as the lease of its installs (§5.33.8), and
-  30 days when the lease has no end. It is renewed at the desktop while linked. The host refuses an
+  30 days when the lease has no end. It is renewed at the desktop every 6 hours while linked. The host refuses an
   expired one by its own clock.
 - **Afterwards.** The answer is an event of the host with the device as principal. The desktop
   mirrors it with the approval (§4.7), and an answer given here at the same time loses if the host
@@ -2867,7 +2875,9 @@ each sync reports the envelope state from the host's `autonomy_state`: an exhaus
 the L22 host state `paused-envelope` (L22 §5.8) until the user raises it; L24b emits
 `sync_job.changed`. Turning autonomy off (§5.33.10) deletes the row once nothing is owed.
 
-**5.33.10 Turning it off.** `hosts.setAutonomy({ enabled: false })`: every install gets
+**5.33.10 Turning it off.** `hosts.setAutonomy({ enabled: false })`: Koda revokes the OAuth grants
+of the host at the vendor at once, because a host that is away keeps them until it links (R5010).
+Every install gets
 `desired = removed` (`autonomy_off`, §4.8), then, at the next link, in the order of §5.28 step 3:
 the reconcile (which returns each install's intake), and only once every install is reported
 removed `hostlink.autonomy.set({ enabled: false })` (the host refuses it while it holds an install,

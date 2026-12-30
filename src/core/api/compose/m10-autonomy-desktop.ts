@@ -5,7 +5,6 @@ import {
   createAutonomy,
   createDesktopVault,
   plainInstalls,
-  type AutonomyDeps,
   type HostGrant,
   type HostInstalls,
   type VaultKind,
@@ -17,6 +16,8 @@ import type { Secrets } from '../../secrets';
 import type { CoveredSigning } from './covered';
 import { policySnapshots } from './m10-autonomy-policy';
 import type { HostLinks } from './m10-hosts';
+import type { RemoteAccess } from './m10-remote';
+import { desktopRooms } from './m10-room';
 import type { M3Area } from './m3';
 import type { Kernel } from './types';
 
@@ -38,7 +39,7 @@ export function desktopAutonomy(
     links: HostLinks;
     net: NetPeer;
     grants: Pick<IntegrationHostManager, 'reconnect' | 'revokeHost' | 'ofHost'>;
-    room?: AutonomyDeps['room'];
+    remote(): RemoteAccess;
     installs?: HostInstalls;
   },
 ) {
@@ -88,6 +89,7 @@ export function desktopAutonomy(
     integrations: () => grants,
   });
 
+  const rooms = desktopRooms(k, { links, remote: deps.remote });
   const module = createAutonomy({
     ...{ db: k.db, clock: k.clock, feed: k.feed, events: k.events, domainBus: k.domainBus },
     ...{ logger, rows, cores, vault },
@@ -115,7 +117,7 @@ export function desktopAutonomy(
       const brand = connectionOf(ref)?.brand;
       return brand === undefined ? undefined : { vendor: brand };
     },
-    ...(deps.room ? { room: deps.room } : {}),
+    room: rooms.room,
     giveUp(tx, { id }) {
       store.deleteOwned(tx, 'host', id, 'local-desktop');
       rows.update(tx, id, { core_state: 'none', core_version: null });
@@ -151,7 +153,7 @@ export function desktopAutonomy(
   });
 
   return {
-    ...{ vault, module },
+    ...{ vault, module, rooms },
     /** `hosts.*` with what is about autonomy. */
     services(given: HostServices): HostServices {
       const { hosts } = given;
