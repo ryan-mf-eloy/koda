@@ -32,6 +32,7 @@ export const REASONS = [
   'glibc',
   'home',
   'incomplete',
+  'library',
   'link',
   'mismatch',
   'missing',
@@ -62,6 +63,7 @@ why() {
     *'Read-only file system'*) die read_only ;;
     *'No space left'* | *[Qq]uota*) die disk_full ;;
     *'GLIBC_'*' not found'* | *'GLIBCXX_'*' not found'*) die glibc ;;
+    *'loading shared librar'*) die library ;;
     *'ermission denied'*) die denied ;;
   esac
   die "$2"

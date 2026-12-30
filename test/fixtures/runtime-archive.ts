@@ -11,6 +11,8 @@ export interface RuntimeArchive {
   version: string;
   /** What the program says when it is asked for its version. */
   says?: string;
+  /** What the loader of the system says instead of running it. */
+  fails?: string;
   /** Files besides those of the runtime, or in place of them, by their path below the top folder. */
   files?: Record<string, string>;
   links?: Record<string, string>;
@@ -27,7 +29,7 @@ export function runtimeArchive(of: RuntimeArchive): Buffer {
   const said =
     of.says ?? (kind === 'node' ? `v${version}` : `uv ${version} (0a1b2c3d4 2026-01-01)`);
   // It runs what it is given, as Node does with a script of npm.
-  const program = `#!/bin/sh\n[ "$1" = --version ] && { echo '${said}'; exit 0; }\nexec /bin/sh "$@"\n`;
+  const program = `#!/bin/sh\n[ "$1" = --version ] && { ${of.fails === undefined ? `echo '${said}'; exit 0` : `echo '${of.fails}' >&2; exit 127`}; }\nexec /bin/sh "$@"\n`;
   const files: Record<string, string> =
     kind === 'node'
       ? {

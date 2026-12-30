@@ -29,6 +29,11 @@ const OTHER = 'ZZCDEFGHJKMNPQRSTVWXYZ2345';
 const NODE: RuntimeArchive = { kind: 'node', version: '26.15.0' };
 const UV: RuntimeArchive = { kind: 'uv', version: '0.13.16' };
 
+const GLIBC =
+  'node: error while loading shared libraries: libatomic.so.1: cannot open shared object file: No such file or directory';
+const MUSL =
+  'Error loading shared library libstdc++.so.6: No such file or directory (needed by node)';
+
 /** The scripts of a POSIX host. Windows has no `/bin/sh` to run them with. */
 const onPosix = describe.skipIf(process.platform === 'win32');
 
@@ -144,6 +149,8 @@ onPosix('a runtime for the MCP servers of a host (L24b §5.34)', () => {
     ['has two folders on top', { second: true }, 'incomplete'],
     ['has no npm', { without: ['lib/node_modules/npm/bin/npm-cli.js'] }, 'incomplete'],
     ['is another version', { says: 'v26.15.1' }, 'not_runnable'],
+    ['needs a library that glibc does not find', { fails: GLIBC }, 'library'],
+    ['needs a library that musl does not find', { fails: MUSL }, 'library'],
   ])('refuses an archive that %s, and leaves nothing of it', async (_, more, reason) => {
     await expect(install({ ...NODE, ...more })).rejects.toMatchObject(refused('unpack', reason));
     expect(names()).toEqual([]);
