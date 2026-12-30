@@ -193,7 +193,9 @@ it('L18 AC 11: a sender with the revealed secret starts one run over HTTP, also 
   };
   await expect.poll(url, POLL).toMatch(/^http:\/\/(127\.0\.0\.1|localhost):\d+\/hooks\//);
   // An agent's own requests may not reach the listener.
-  expect(await kodaPorts.list()).toContain(Number(new URL(await url()).port));
+  const port = Number(new URL(await url()).port);
+  // The address is the configured one from the first moment, before anything listens there.
+  await expect.poll(() => kodaPorts.list(), POLL).toContain(port);
   expect((await send('{}', 'd0', 'wrong')).status).toBe(401);
   expect(await send('{"n":41}', 'd1')).toMatchObject({ status: 202, body: { accepted: true } });
   await reaches(t, 'success');
