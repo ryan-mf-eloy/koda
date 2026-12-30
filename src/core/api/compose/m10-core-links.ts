@@ -1,5 +1,4 @@
 import { createHash, randomBytes } from 'node:crypto';
-import * as z from 'zod';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
 import {
   createCoreLinks,
@@ -18,6 +17,7 @@ import { compatibilityOf } from '../../link';
 import type { Secrets } from '../../secrets';
 import type { HostUse } from './m10-host-use';
 import { servesWork } from './m10-host-use';
+import { settingOf } from './setting-of';
 import type { Kernel } from './types';
 
 /** The links with the Cores that Koda runs on hosts (L24b §4.4, §5.12 to §5.14). */
@@ -25,9 +25,6 @@ import type { Kernel } from './types';
 /** What both sides know and neither sends: the hash of the token (L24b §5.13). */
 const linkKeyOf = (token: string): Uint8Array =>
   createHash('sha256').update(token, 'utf8').digest();
-
-const Hours = z.int().min(1).max(168).catch(24);
-const Days = z.int().min(1).max(30).catch(7);
 
 /** Only a Core that is there. While its version changes, nobody looks for it. */
 const hasCore = (row: HostRow | undefined): row is HostRow =>
@@ -67,7 +64,6 @@ export function buildCoreLinks(
   /** The first probe says whether the host forwards sockets. Until then one is tried. */
   const sockets = (hostId: string) => find(hostId)?.capabilities?.forwards.streamLocal !== false;
   const homes: ((hostId: string) => HomeServices)[] = [];
-  const number = (key: string, schema: typeof Hours) => schema.parse(k.settings.get(key as never));
 
   const open = async (ssh: HostLink, signal: AbortSignal): Promise<InstallHost> =>
     installable(await use.drivers.of(ssh.hostId).driver(signal));
@@ -137,9 +133,9 @@ export function buildCoreLinks(
           ...{ db: k.db, clock: k.clock, sync },
           desktopVersion: k.opened.appVersion,
           settings: () => ({
-            maxOfflineHours: number('hosts.maxOfflineHours', Hours),
-            idleExitHours: number('hosts.coreIdleExitHours', Hours),
-            closedSessionDays: number('hosts.sessionRetentionDays', Days),
+            maxOfflineHours: settingOf(k, 'hosts.maxOfflineHours'),
+            idleExitHours: settingOf(k, 'hosts.coreIdleExitHours'),
+            closedSessionDays: settingOf(k, 'hosts.sessionRetentionDays'),
           }),
         },
         session,

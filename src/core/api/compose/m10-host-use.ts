@@ -1,4 +1,3 @@
-import * as z from 'zod';
 import { AsyncIteratorClass } from '@orpc/contract';
 import type { HostTarget } from '@koda/contracts/host-builds';
 import type { HostServices } from '@koda/contracts/rpc/connection-service';
@@ -22,6 +21,7 @@ import { KodaError } from '../../kernel';
 import type { TerminalSessions } from '../../terminals';
 import { POSIX_STREAM_SUPERVISOR } from '../../workspace';
 import type { M3Area } from './m3';
+import { settingOf } from './setting-of';
 import type { Kernel } from './types';
 
 /** What goes over the link of a host: its driver, its ports, its numbers and its folders (L24b). */
@@ -40,9 +40,6 @@ interface HostFacts {
 /** Whether the host is one that Koda still works on. */
 export const servesWork = (row: HostFacts | undefined): boolean =>
   row?.kind === 'ssh' && row.archived_at === null;
-
-/** The default of L08 §5.7. */
-const TrashDays = z.int().catch(7);
 
 export function buildHostUse(
   k: Kernel,
@@ -74,7 +71,7 @@ export function buildHostUse(
     },
     processes: processes.hosts,
     serves,
-    trashDays: () => TrashDays.parse(k.settings.get('tools.trashRetentionDays')),
+    trashDays: () => settingOf(k, 'tools.trashRetentionDays'),
     ids: k.ids,
     logger,
   });

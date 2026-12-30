@@ -16,6 +16,7 @@ import type { HostLinks } from './m10-hosts';
 import { hostAround, type HostAroundDeps, type HostRoom } from './m10-host-around';
 import { osOf, tempVariables } from './m10-host-platform';
 import { servesWork } from './m10-host-use';
+import { settingOf } from './setting-of';
 import type { Kernel } from './types';
 
 /** Files and commands of SSH hosts for the rest of the Core (L08 §5.7, L24b §5.5, §5.6). */
@@ -91,7 +92,7 @@ export function buildHostWorkspaces(
   const { rows, drivers, forwards } = deps.hosts;
   let n = 0;
   const token = () => `${randomBytes(4).toString('hex')}${(n += 1).toString(16)}`;
-  const pollMs = () => Number(k.settings.get('hosts.watchPollSeconds')) * 1_000;
+  const pollMs = () => settingOf(k, 'hosts.watchPollSeconds') * 1_000;
 
   function rowOf(hostId: string) {
     const row = rows.find(hostId);
