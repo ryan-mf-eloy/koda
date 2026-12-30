@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../common/platform.h"
+#include "../../common/platform.h"
 
 enum { GET_MAPPING = 101, CHANGE_MAPPING = 100, QUERY_POINTER = 38 };
 enum { SHIFT_L = 0xffe1, LOCK_BIT = 0x02, LAYOUT_BITS = 0x6000, UNICODE = 0x01000000 };
@@ -119,7 +119,7 @@ bool keys_find(const struct keys *k, uint32_t symbol, struct press *out) {
   for (int level = 0; level < 2; level++)
     for (size_t key = 0; key < KEYS; key++)
       if (symbol != 0 && (level == 0 ? k->plain : k->shifted)[key] == symbol) {
-        *out = (struct press){(uint8_t)key, level == 1};
+        *out = (struct press){(uint32_t)key, level == 1};
         return true;
       }
   return false;
@@ -178,6 +178,8 @@ bool keys_character(struct x11 *x, struct keys *k, uint32_t point, struct press 
     return true;
   }
   out->shift = false;
-  *fresh = lend(x, k, symbol, &out->key);
-  return out->key != 0;
+  uint8_t own = 0;
+  *fresh = lend(x, k, symbol, &own);
+  out->key = own;
+  return own != 0;
 }

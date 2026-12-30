@@ -1,24 +1,24 @@
-#include <errno.h>
-#include <poll.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "desk.h"
+#include "words.h"
 
 enum { TELL_MS = 30000, AWAKE_MS = 1000 };
 static const char *const OUTCOMES[] = {
     [FAILED] = "computer.driver_failed",
     [SELF] = "computer.self_target",
     [UNSUPPORTED] = "computer.unsupported",
+    [ELEVATED] = "computer.target_elevated",
 };
 
 static void tell(struct desk *d, const void *from, size_t len) {
-  if (!d->gone && !socket_write(d->out, from, len, now_ms() + TELL_MS)) d->gone = true;
+  if (!d->gone && !peer_write(d->peer, from, len, now_ms() + TELL_MS)) d->gone = true;
 }
 void desk_say(struct desk *d, const char *text) { tell(d, text, strlen(text)); }
 
 bool desk_may_go_on(const struct desk *d) {
-  return !d->gone && !d->stopped && !desk_ended && !d->x.lost && d->releases == 0;
+  return !d->gone && !d->stopped && !desk_ended && !view_lost(d->view) && d->releases == 0;
 }
 
 static size_t line_end(const struct desk *d, size_t from) {
@@ -44,38 +44,25 @@ static void look_ahead(struct desk *d) {
 
 static void hear(struct desk *d) {
   unsigned char part[4096];
-  long got = socket_read(d->in, part, sizeof part, now_ms() + 1);
+  long got = peer_read(d->peer, part, sizeof part);
   if (got <= 0 || !bytes_add(&d->heard, part, (size_t)got, 2 * LINE_MAX_BYTES)) d->gone = true;
   wipe(part, sizeof part);
   look_ahead(d);
 }
 
-static void news(struct desk *d) {
-  x11_events(&d->x);
-  if (d->x.lost) return;
-  sign_care(&d->x, &d->sign);
-  if (d->x.stop_pressed) {
-    d->x.stop_pressed = false;
-    /* What runs ends by itself. Everything goes up before the peer hears of it. */
-    if (!d->stopped) {
-      d->stopped = true;
-      release_all(d);
-      desk_say(d, "{\"event\":\"stopped\"}\n");
-    }
-  }
-  if (d->x.displays_changed) {
-    d->x.displays_changed = false;
-    desk_say(d, "{\"event\":\"displays\"}\n");
-  }
-}
-
-/* One look at the display and the peer, after at most `ms`. */
+/* One look at the screen and the peer, after at most `ms`. */
 static void look(struct desk *d, int64_t ms) {
-  struct pollfd set[2] = {{d->x.s, POLLIN, 0}, {d->in, POLLIN, 0}};
-  int n = poll(set, 2, ms > AWAKE_MS ? AWAKE_MS : ms < 0 ? 0 : (int)ms);
-  if (n < 0 && errno != EINTR) d->gone = true;
-  if (n > 0 && set[1].revents != 0) hear(d);
-  news(d);
+  struct news now = {false, false, false};
+  view_wait(d->view, d->peer, ms > AWAKE_MS ? AWAKE_MS : ms < 0 ? 0 : ms, &now);
+  if (now.peer) hear(d);
+  if (view_lost(d->view)) return;
+  /* What runs ends by itself. Everything goes up before the peer hears of it. */
+  if (now.stop && !d->stopped) {
+    d->stopped = true;
+    release_all(d);
+    desk_say(d, "{\"event\":\"stopped\"}\n");
+  }
+  if (now.displays) desk_say(d, "{\"event\":\"displays\"}\n");
 }
 
 bool desk_wait(struct desk *d, int64_t ms) {
@@ -102,15 +89,21 @@ static void displays(struct desk *d, int64_t id) {
   struct screen all[SCREENS_MAX];
   struct bytes text = {0};
   char one[256];
-  size_t count = screens_now(&d->x, all);
+  char scale[24] = "";
+  size_t count = view_screens(d->view, all);
   (void)snprintf(one, sizeof one, "{\"id\":%lld,\"ok\":true,\"value\":[", (long long)id);
   bool good = count > 0 && bytes_text(&text, one, LINE_MAX_BYTES);
   for (size_t i = 0; good && i < count; i++) {
     const struct screen *s = &all[i];
-    (void)snprintf(one, sizeof one,
-                   "%s{\"name\":\"%s\",\"primary\":%s,\"x\":%d,\"y\":%d,\"width\":%u,\"height\":%u}",
-                   i > 0 ? "," : "", s->name, s->primary ? "true" : "false", (int)s->x, (int)s->y,
-                   (unsigned)s->width, (unsigned)s->height);
+    /* A Core that is older than this program knows of no scale, and needs none where it is 1. */
+    if (s->scale_percent != 100)
+      (void)snprintf(scale, sizeof scale, ",\"scale\":%u.%02u", (unsigned)(s->scale_percent / 100),
+                     (unsigned)(s->scale_percent % 100));
+    (void)snprintf(
+        one, sizeof one,
+        "%s{\"name\":\"%s\",\"primary\":%s,\"x\":%d,\"y\":%d,\"width\":%u,\"height\":%u%s}",
+        i > 0 ? "," : "", s->name, s->primary ? "true" : "false", (int)s->x, (int)s->y,
+        (unsigned)s->width, (unsigned)s->height, s->scale_percent != 100 ? scale : "");
     good = bytes_text(&text, one, LINE_MAX_BYTES);
   }
   if (good && bytes_text(&text, "]}\n", LINE_MAX_BYTES)) tell(d, text.data, text.len);
@@ -123,7 +116,7 @@ static bool chosen(struct desk *d, struct span line, struct screen *out) {
   struct screen all[SCREENS_MAX];
   struct span name;
   if (json_member(line, "display", &name) != JSON_FOUND) return false;
-  for (size_t i = 0, count = screens_now(&d->x, all); i < count; i++)
+  for (size_t i = 0, count = view_screens(d->view, all); i < count; i++)
     if (json_is(name, all[i].name)) {
       *out = all[i];
       return true;
@@ -136,12 +129,13 @@ static void capture(struct desk *d, struct span line, int64_t id) {
   struct screen s;
   struct bytes file = {0};
   char value[64];
-  if (chosen(d, line, &s) && screen_picture(&d->x, &s, &file)) {
-    (void)snprintf(value, sizeof value, "{\"bytes\":%zu}", file.len);
+  enum outcome done = chosen(d, line, &s) ? view_picture(d->view, &s, &file) : FAILED;
+  if (done == DONE) {
+    (void)snprintf(value, sizeof value, "{\"bytes\":%lu}", (unsigned long)file.len);
     answer(d, id, value);
     tell(d, file.data, file.len);
   } else {
-    refuse(d, id, d->x.plain_pixels ? FAILED : UNSUPPORTED);
+    refuse(d, id, done);
   }
   bytes_free(&file);
 }
@@ -153,8 +147,9 @@ static void show(struct desk *d, struct span line, int64_t id) {
   struct bytes name = {0};
   bool good = chosen(d, line, &s) && json_member(line, "agent", &agent) == JSON_FOUND &&
               json_is_string(agent) && json_text(agent, &name, 2048) &&
-              json_member(line, "locale", &locale) == JSON_FOUND &&
-              sign_show(&d->x, &d->sign, &s, (const char *)name.data, json_is(locale, "pt-BR"));
+              json_member(line, "locale", &locale) == JSON_FOUND;
+  d->portuguese = good && json_is(locale, "pt-BR");
+  good = good && sign_show(d->view, &s, (const char *)name.data, d->portuguese);
   bytes_free(&name);
   if (good) answer(d, id, "null");
   else refuse(d, id, FAILED);
@@ -174,12 +169,19 @@ static void state(struct desk *d, int64_t id, bool all) {
   int32_t x;
   int32_t y;
   person_look(d);
-  if (pointer_now(d, &x, &y)) (void)snprintf(at, sizeof at, "{\"x\":%d,\"y\":%d}", (int)x, (int)y);
+  if (view_pointer(d->view, &x, &y)) (void)snprintf(at, sizeof at, "{\"x\":%d,\"y\":%d}", (int)x, (int)y);
   ago(own, sizeof own, d->injected_at);
   ago(person, sizeof person, d->person_at);
   (void)snprintf(value, sizeof value, "{\"cursor\":%s,\"injectedAgoMs\":%s,\"personAgoMs\":%s}", at,
                  own, person);
   answer(d, id, all ? value : at);
+}
+
+static void permissions(struct desk *d, int64_t id) {
+  char value[96];
+  (void)snprintf(value, sizeof value, "{\"screen\":\"%s\",\"accessibility\":\"%s\"}",
+                 view_permission(d->view, true), view_permission(d->view, false));
+  answer(d, id, value);
 }
 
 static void handle(struct desk *d, struct span line) {
@@ -199,7 +201,7 @@ static void handle(struct desk *d, struct span line) {
   } else if (json_is(op, "open")) {
     d->stopped = false;
     release_all(d);
-    if (d->x.xtest == 0) refuse(d, id, UNSUPPORTED);
+    if (!view_moves(d->view)) refuse(d, id, UNSUPPORTED);
     else answer(d, id, "{}");
   } else if (json_is(op, "displays")) {
     displays(d, id);
@@ -208,30 +210,38 @@ static void handle(struct desk *d, struct span line) {
   } else if (json_is(op, "show")) {
     show(d, line, id);
   } else if (json_is(op, "say")) {
-    if (json_member(line, "action", &name) == JSON_FOUND) sign_say(&d->x, &d->sign, name);
+    if (json_member(line, "action", &name) == JSON_FOUND)
+      sign_say(d->view, words_action(name, d->portuguese));
     answer(d, id, "null");
   } else if (json_is(op, "hide")) {
-    sign_hide(&d->x, &d->sign);
+    sign_hide(d->view);
     answer(d, id, "null");
   } else if (json_is(op, "cursor")) {
     state(d, id, false);
   } else if (json_is(op, "activity")) {
     state(d, id, true);
+  } else if (json_is(op, "permissions")) {
+    permissions(d, id);
+  } else if (json_is(op, "ask")) {
+    bool screen = json_member(line, "permission", &name) == JSON_FOUND && json_is(name, "screen");
+    view_ask(d->view, screen);
+    answer(d, id, "null");
   } else if (json_is(op, "selfTest")) {
     answer(d, id, pointer_test(d) ? "true" : "false");
   } else {
-    enum outcome done = d->x.xtest == 0 ? UNSUPPORTED : !desk_may_go_on(d) ? FAILED : act(d, line, op);
+    enum outcome done = !view_moves(d->view)   ? UNSUPPORTED
+                        : !desk_may_go_on(d) ? FAILED
+                                             : act(d, line, op);
     if (done == DONE) answer(d, id, "null");
     else refuse(d, id, done);
   }
 }
 
-void serve(struct desk *d) {
-  screens_watch(&d->x);
-  /* An answer of the display can have come together with an event. */
-  news(d);
-  look_ahead(d);
-  while (!d->gone && !desk_ended && !d->x.lost) {
+static void run(struct desk *d) {
+  view_watch(d->view);
+  /* An answer of the system can have come together with an event. */
+  look(d, 0);
+  while (!d->gone && !desk_ended && !view_lost(d->view)) {
     size_t end = line_end(d, 0);
     if (end == 0) {
       if (d->heard.len > LINE_MAX_BYTES) break;
@@ -246,6 +256,18 @@ void serve(struct desk *d) {
     bytes_free(&line);
   }
   release_all(d);
-  sign_hide(&d->x, &d->sign);
-  bytes_free(&d->heard);
+  sign_hide(d->view);
+}
+
+bool serve(struct view *v, struct peer *p) {
+  struct desk d;
+  memset(&d, 0, sizeof d);
+  d.view = v;
+  d.peer = p;
+  d.injected_at = d.person_at = -1;
+  desk_say(&d, v == NULL ? "{\"event\":\"no-display\",\"protocol\":1}\n"
+                         : "{\"event\":\"ready\",\"protocol\":1}\n");
+  if (v != NULL) run(&d);
+  bytes_free(&d.heard);
+  return v != NULL;
 }

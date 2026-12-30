@@ -2,74 +2,50 @@
 #include <string.h>
 
 #include "desk.h"
+#include "words.h"
 
-enum { KEY_DOWN = 2, KEY_UP = 3, BUTTON_DOWN = 4, BUTTON_UP = 5, MOTION = 6 };
-/* A program sees a press before its end, and a new key some time after it was changed. */
-enum { STEP_MS = 10, SETTLE_MS = 100, DRAG_STEPS = 12, DRAG_MS = 8, ARRIVE_TRIES = 10 };
-enum { NEAR = 2, OWN_MS = 100, NOTCHES_MAX = 100 };
-enum { SHIFT = 0xffe1, ENTER = 0xff0d, TAB = 0xff09, CHORD_MAX = 6 };
+/* A program sees a press before its end. */
+enum { STEP_MS = 10, DRAG_STEPS = 12, DRAG_MS = 8, ARRIVE_TRIES = 10 };
+enum { NEAR = 2, OWN_MS = 100, NOTCHES_MAX = 100, CHORD_MAX = 6 };
 
 static const char *const BUTTONS[] = {"left", "middle", "right"};
-static const uint32_t HELD[] = {0xffe1, 0xffe2, 0xffe3, 0xffe4, 0xffe9, 0xffea, 0xffeb, 0xffec, 0xfe03};
 
-static void fake(struct desk *d, uint8_t kind, uint8_t detail, int32_t x, int32_t y) {
-  struct request r;
-  request_start(&r, d->x.xtest, 2);
-  put8(&r, kind);
-  put8(&r, detail);
-  put16(&r, 0);
-  put32(&r, 0);
-  put32(&r, kind == MOTION ? d->x.root : 0);
-  put32(&r, 0);
-  put32(&r, 0);
-  put16(&r, (uint32_t)x);
-  put16(&r, (uint32_t)y);
-  put32(&r, 0);
-  put32(&r, 0);
-  (void)x11_send(&d->x, &r);
-  (void)x11_sync(&d->x);
+static void move(struct desk *d, int32_t x, int32_t y) {
+  view_move(d->view, x, y);
+  d->injected_at = now_ms();
+}
+static void button(struct desk *d, unsigned which, bool down, unsigned count) {
+  view_button(d->view, which, down, count);
+  d->injected_at = now_ms();
+}
+static void key(struct desk *d, uint32_t which, bool down) {
+  view_press(d->view, which, down);
   d->injected_at = now_ms();
 }
 
-bool pointer_now(struct desk *d, int32_t *x, int32_t *y) {
-  struct request r;
-  struct bytes answer = {0};
-  request_start(&r, 38, 0); /* QueryPointer */
-  put32(&r, d->x.root);
-  bool good = x11_ask(&d->x, &r, &answer);
-  if (good) {
-    *x = (int16_t)get16(answer.data + 16);
-    *y = (int16_t)get16(answer.data + 18);
-  }
-  bytes_free(&answer);
-  return good;
-}
-
 void person_look(struct desk *d) {
-  struct request r;
-  struct bytes answer = {0};
-  if (d->x.saver == 0) return;
-  request_start(&r, d->x.saver, 1); /* ScreenSaverQueryInfo */
-  put32(&r, d->x.root);
-  if (x11_ask(&d->x, &r, &answer)) {
-    int64_t at = now_ms() - (int64_t)get32(answer.data + 16);
-    if (at > d->injected_at + OWN_MS && at > d->person_at) d->person_at = at;
-  }
-  bytes_free(&answer);
+  int64_t idle = view_idle(d->view);
+  int64_t at = now_ms() - idle;
+  if (idle >= 0 && at > d->injected_at + OWN_MS && at > d->person_at) d->person_at = at;
 }
 
 static enum outcome go_to(struct desk *d, int32_t x, int32_t y) {
+  int32_t before_x = 0;
+  int32_t before_y = 0;
   int32_t now_x = 0;
   int32_t now_y = 0;
-  if (sign_has(&d->sign, x, y)) return SELF;
-  fake(d, MOTION, 0, x, y);
+  if (sign_has(d->view, x, y)) return SELF;
+  bool known = view_pointer(d->view, &before_x, &before_y);
+  move(d, x, y);
   for (int i = 0; i < ARRIVE_TRIES; i++) {
-    if (!pointer_now(d, &now_x, &now_y)) return FAILED;
-    if (abs(now_x - x) <= NEAR && abs(now_y - y) <= NEAR) return DONE;
+    if (!view_pointer(d->view, &now_x, &now_y)) return FAILED;
+    if (abs(now_x - x) <= NEAR && abs(now_y - y) <= NEAR) return view_target(d->view, false, x, y);
     if (!desk_wait(d, STEP_MS)) return FAILED;
   }
   /* The person moves it, or there is no such place. A click would land on what nobody chose. */
-  return FAILED;
+  if (!known || now_x != before_x || now_y != before_y) return FAILED;
+  /* It never moved: a system can drop the input for a program with more rights. */
+  return view_target(d->view, true, x, y) == ELEVATED ? ELEVATED : FAILED;
 }
 
 static bool number(struct span object, const char *name, int64_t *out) {
@@ -89,33 +65,43 @@ static bool place(struct span line, const char *name, int32_t *x, int32_t *y) {
   return true;
 }
 
-static uint8_t button_of(struct span line) {
+static unsigned button_of(struct span line) {
   struct span name;
   if (json_member(line, "button", &name) != JSON_FOUND) return 0;
-  for (uint8_t i = 0; i < 3; i++)
-    if (json_is(name, BUTTONS[i])) return (uint8_t)(i + 1);
+  for (unsigned i = 0; i < 3; i++)
+    if (json_is(name, BUTTONS[i])) return i + 1;
   return 0;
 }
 
-static enum outcome clicks(struct desk *d, uint8_t button, int64_t count) {
+static enum outcome clicks(struct desk *d, unsigned which, int64_t count) {
+  for (unsigned i = 1; i <= count; i++) {
+    if (!desk_may_go_on(d)) return FAILED;
+    button(d, which, true, i);
+    (void)desk_wait(d, STEP_MS);
+    button(d, which, false, i);
+    (void)desk_wait(d, STEP_MS);
+  }
+  return DONE;
+}
+
+static enum outcome turns(struct desk *d, bool across, bool forward, int64_t count) {
   for (int64_t i = 0; i < count; i++) {
     if (!desk_may_go_on(d)) return FAILED;
-    fake(d, BUTTON_DOWN, button, 0, 0);
-    (void)desk_wait(d, STEP_MS);
-    fake(d, BUTTON_UP, button, 0, 0);
+    view_notch(d->view, across, forward);
+    d->injected_at = now_ms();
     (void)desk_wait(d, STEP_MS);
   }
   return DONE;
 }
 
 static enum outcome drag(struct desk *d, int32_t from_x, int32_t from_y, int32_t x, int32_t y) {
-  if (sign_has(&d->sign, x, y)) return SELF;
+  if (sign_has(d->view, x, y)) return SELF;
   enum outcome there = go_to(d, from_x, from_y);
   if (there != DONE) return there;
-  fake(d, BUTTON_DOWN, 1, 0, 0);
+  button(d, 1, true, 1);
   for (int i = 1; i <= DRAG_STEPS && desk_wait(d, DRAG_MS); i++)
-    fake(d, MOTION, 0, from_x + (x - from_x) * i / DRAG_STEPS, from_y + (y - from_y) * i / DRAG_STEPS);
-  fake(d, BUTTON_UP, 1, 0, 0);
+    move(d, from_x + (x - from_x) * i / DRAG_STEPS, from_y + (y - from_y) * i / DRAG_STEPS);
+  button(d, 1, false, 1);
   return desk_may_go_on(d) ? DONE : FAILED;
 }
 
@@ -123,26 +109,6 @@ static enum outcome drag(struct desk *d, int32_t from_x, int32_t from_y, int32_t
 static int64_t notches(int64_t distance) {
   int64_t size = (llabs(distance) + 60) / 120;
   return distance == 0 ? 0 : size < 1 ? 1 : size > NOTCHES_MAX ? NOTCHES_MAX : size;
-}
-
-static enum outcome press(struct desk *d, struct press key) {
-  struct press shift;
-  bool with = key.shift && keys_find(&d->keys, SHIFT, &shift);
-  if (with) fake(d, KEY_DOWN, shift.key, 0, 0);
-  fake(d, KEY_DOWN, key.key, 0, 0);
-  fake(d, KEY_UP, key.key, 0, 0);
-  if (with) fake(d, KEY_UP, shift.key, 0, 0);
-  return d->x.lost ? FAILED : DONE;
-}
-
-/* Reads one character of checked UTF-8. */
-static uint32_t next_point(const unsigned char **at) {
-  uint32_t point = *(*at)++;
-  if (point < 0x80) return point;
-  unsigned more = point >= 0xf0 ? 3 : point >= 0xe0 ? 2 : 1;
-  point &= 0x3fu >> more;
-  while (more-- > 0) point = point << 6 | (*(*at)++ & 0x3f);
-  return point;
 }
 
 static enum outcome type(struct desk *d, struct span line) {
@@ -158,19 +124,13 @@ static enum outcome type(struct desk *d, struct span line) {
   }
   const unsigned char *at = text.data;
   for (bool first = true; result == DONE && *at != 0; first = false) {
-    struct press key;
-    bool fresh = false;
     if (!desk_wait(d, first ? 0 : pause)) result = FAILED;
+    if (result == DONE) result = view_target(d->view, true, 0, 0);
     if (result != DONE) break;
     uint32_t point = next_point(&at);
     if (point == '\r' && *at == '\n') continue;
-    bool line_end = point == '\n' || point == '\r';
-    bool known = line_end || point == '\t'
-                     ? keys_read(&d->x, &d->keys) && keys_find(&d->keys, line_end ? ENTER : TAB, &key)
-                     : keys_character(&d->x, &d->keys, point, &key, &fresh);
-    if (!known) result = d->x.lost ? FAILED : UNSUPPORTED;
-    else if (fresh && (!x11_sync(&d->x) || !desk_wait(d, SETTLE_MS))) result = FAILED;
-    else result = press(d, key);
+    result = view_character(d, point == '\r' ? '\n' : point);
+    d->injected_at = now_ms();
   }
   bytes_free(&text);
   return result;
@@ -182,49 +142,53 @@ static enum outcome chord(struct desk *d, struct span line) {
   struct press down[CHORD_MAX + 1];
   size_t count = 0;
   size_t from = 0;
-  if (!keys_read(&d->x, &d->keys) || json_member(line, "chord", &names) != JSON_FOUND) return FAILED;
+  if (json_member(line, "chord", &names) != JSON_FOUND) return FAILED;
   while (json_item(names, &from, &one) == JSON_FOUND) {
     struct bytes name = {0};
     bool good = count < CHORD_MAX && json_is_string(one) && json_text(one, &name, 40);
-    uint32_t symbol = good ? symbol_named((const char *)name.data) : 0;
+    good = good && view_key(d->view, (const char *)name.data, &down[count]);
     bytes_free(&name);
-    if (symbol == 0 || !keys_find(&d->keys, symbol, &down[count])) return UNSUPPORTED;
+    if (!good) return view_lost(d->view) ? FAILED : UNSUPPORTED;
     count++;
   }
   if (count == 0) return UNSUPPORTED;
   struct press shift;
-  if (down[count - 1].shift && keys_find(&d->keys, SHIFT, &shift)) {
+  if (down[count - 1].shift && view_key(d->view, "shift", &shift)) {
     down[count] = down[count - 1];
     down[count - 1] = shift;
     count++;
   }
+  enum outcome may = view_target(d->view, true, 0, 0);
+  if (may != DONE) return may;
   size_t held = 0;
-  for (; held < count && desk_may_go_on(d); held++) fake(d, KEY_DOWN, down[held].key, 0, 0);
+  for (; held < count && desk_may_go_on(d); held++) key(d, down[held].key, true);
   bool whole = held == count && desk_wait(d, STEP_MS);
-  while (held-- > 0) fake(d, KEY_UP, down[held].key, 0, 0);
-  return whole && !d->x.lost ? DONE : FAILED;
+  while (held-- > 0) key(d, down[held].key, false);
+  return whole && !view_lost(d->view) ? DONE : FAILED;
 }
 
 void release_all(struct desk *d) {
-  if (d->x.lost || d->x.xtest == 0) return;
-  for (uint8_t button = 1; button <= 3; button++) fake(d, BUTTON_UP, button, 0, 0);
-  if (!keys_read(&d->x, &d->keys)) return;
-  for (size_t i = 0; i < sizeof HELD / sizeof *HELD; i++)
-    for (size_t key = 0; key < KEYS; key++)
-      if (d->keys.plain[key] == HELD[i]) fake(d, KEY_UP, (uint8_t)key, 0, 0);
+  if (view_lost(d->view) || !view_moves(d->view)) return;
+  view_release(d->view);
+  d->injected_at = now_ms();
 }
 
 /* It moves by one and back, because a move by nothing shows nothing (R4543). */
 bool pointer_test(struct desk *d) {
   int32_t x;
   int32_t y;
-  if (d->x.xtest == 0 || !pointer_now(d, &x, &y)) return false;
+  if (!view_moves(d->view) || !view_pointer(d->view, &x, &y)) return false;
   int32_t beside = x > 0 ? x - 1 : x + 1;
   int32_t now_x = x;
   int32_t now_y = y;
-  fake(d, MOTION, 0, beside, y);
-  bool moved = pointer_now(d, &now_x, &now_y) && now_x == beside;
-  fake(d, MOTION, 0, x, y);
+  move(d, beside, y);
+  bool moved = false;
+  /* A system can need a moment until it says where the pointer is. */
+  for (int i = 0; i < ARRIVE_TRIES && !moved; i++) {
+    moved = view_pointer(d->view, &now_x, &now_y) && now_x == beside;
+    if (!moved && !desk_wait(d, STEP_MS)) break;
+  }
+  move(d, x, y);
   return moved;
 }
 
@@ -244,22 +208,22 @@ enum outcome act(struct desk *d, struct span line, struct span op) {
                ? drag(d, x, y, to_x, to_y)
                : FAILED;
   if (!place(line, "at", &x, &y)) return FAILED;
-  uint8_t button = button_of(line);
+  unsigned which = button_of(line);
   bool scroll = json_is(op, "scroll");
   bool click = json_is(op, "click");
   bool up = json_is(op, "up");
   if (scroll ? !number(line, "dx", &across) || !number(line, "dy", &count)
-             : button == 0 || (click && (!number(line, "count", &count) || count < 1 || count > 3)))
+             : which == 0 || (click && (!number(line, "count", &count) || count < 1 || count > 3)))
     return FAILED;
   enum outcome there = go_to(d, x, y);
   /* It goes up where the pointer is, also when the place is refused. */
-  if (up) fake(d, BUTTON_UP, button, 0, 0);
+  if (up) button(d, which, false, 1);
   if (there != DONE || up) return there;
-  if (click) return clicks(d, button, count);
+  if (click) return clicks(d, which, count);
   if (!scroll) {
-    fake(d, BUTTON_DOWN, button, 0, 0);
+    button(d, which, true, 1);
     return DONE;
   }
-  enum outcome down = clicks(d, count < 0 ? 4 : 5, notches(count));
-  return down == DONE ? clicks(d, across < 0 ? 6 : 7, notches(across)) : down;
+  enum outcome down = turns(d, false, count > 0, notches(count));
+  return down == DONE ? turns(d, true, across > 0, notches(across)) : down;
 }

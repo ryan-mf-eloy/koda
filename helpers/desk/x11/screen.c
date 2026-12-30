@@ -2,7 +2,7 @@
 
 #include <string.h>
 
-#include "qoi.h"
+#include "../qoi.h"
 
 enum { GET_IMAGE = 73, GET_ATOM_NAME = 17, PIXMAP = 2 };
 enum { RANDR_VERSION = 0, RANDR_SELECT = 4, RANDR_MONITORS = 42 };
@@ -52,6 +52,7 @@ static size_t monitors(struct x11 *x, struct screen out[SCREENS_MAX]) {
       s->y = (int16_t)get16(m + 10);
       s->width = get16(m + 12);
       s->height = get16(m + 14);
+      s->scale_percent = 100;
       s->primary = m[4] != 0;
       atoms[count] = get32(m);
       if (s->width > 0 && s->height > 0) count++;
@@ -70,7 +71,7 @@ size_t screens_now(struct x11 *x, struct screen out[SCREENS_MAX]) {
   for (size_t i = 0; i < count; i++) primary = primary || out[i].primary;
   if (count > 0 && !primary) out[0].primary = true;
   if (count > 0 || x->lost) return count;
-  out[0] = (struct screen){0, 0, x->width, x->height, true, "screen"};
+  out[0] = (struct screen){0, 0, x->width, x->height, 100, true, "screen"};
   return 1;
 }
 

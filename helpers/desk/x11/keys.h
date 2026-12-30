@@ -2,6 +2,7 @@
 #ifndef KODA_DESK_KEYS_H
 #define KODA_DESK_KEYS_H
 
+#include "../view.h"
 #include "x11.h"
 
 enum { KEYS = 256, BORROWED = 16 };
@@ -19,12 +20,6 @@ struct keys {
     uint8_t key;
   } borrowed[BORROWED];
   size_t borrowing;
-};
-
-/** What a key needs so that it gives this symbol. */
-struct press {
-  uint8_t key;
-  bool shift;
 };
 
 /** Reads the keyboard again when it changed. False: the server has gone. */

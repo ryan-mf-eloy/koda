@@ -21,8 +21,9 @@
 #include <sys/un.h>
 #include <unistd.h>
 
-#include "../common/selftest.h"
-#include "desk.h"
+#include "../../common/selftest.h"
+#include "../desk.h"
+#include "view.h"
 
 enum { WRONG_USE = 64, NO_DISPLAY = 69, NO_SOCKET_MADE = 73 };
 enum { TOKEN_MIN = 32, TOKEN_MAX = 128, TOKEN_MS = 2000, ALONE_MS = 60000 };
@@ -45,11 +46,9 @@ static bool watch_signals(void) {
 
 /* A display for each peer, so that a server that restarted is found again. */
 static int serve_peer(int in, int out) {
-  struct desk d;
-  memset(&d, 0, sizeof d);
-  d.in = in;
-  d.out = out;
-  d.injected_at = d.person_at = -1;
+  struct view v;
+  struct peer p = {in, out};
+  memset(&v, 0, sizeof v);
   const char *display = getenv("DISPLAY");
   const char *authority = getenv("XAUTHORITY");
   char own[4096];
@@ -57,16 +56,10 @@ static int serve_peer(int in, int out) {
   if (authority == NULL && home != NULL &&
       snprintf(own, sizeof own, "%s/.Xauthority", home) < (int)sizeof own)
     authority = own;
-  int code = 0;
-  if (display != NULL && x11_open(&d.x, display, authority)) {
-    desk_say(&d, "{\"event\":\"ready\",\"protocol\":1}\n");
-    serve(&d);
-  } else {
-    desk_say(&d, "{\"event\":\"no-display\",\"protocol\":1}\n");
-    code = NO_DISPLAY;
-  }
-  x11_close(&d.x);
-  return code;
+  bool there = display != NULL && x11_open(&v.x, display, authority);
+  bool served = serve(there ? &v : NULL, &p);
+  x11_close(&v.x);
+  return served ? 0 : NO_DISPLAY;
 }
 
 static int listen_at(const char *path) {
