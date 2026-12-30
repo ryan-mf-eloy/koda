@@ -211,7 +211,9 @@ export function createActions(
   function tell(live: LiveSession, action: ComputerActionClass | null): void {
     if (!live.platform || live.row.state === 'ended') return;
     const name = deps.agentName(live.actor.agentId);
-    void screenWindows(live.platform.host).showAction(live, name, action).catch(() => undefined);
+    void screenWindows(live.platform.host)
+      .showAction(live, name, action)
+      .catch(() => undefined);
   }
 
   async function once<T>(live: LiveSession, action: ComputerAction<T>): Promise<T> {

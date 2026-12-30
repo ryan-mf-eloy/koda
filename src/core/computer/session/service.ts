@@ -116,7 +116,8 @@ export function createSessions(deps: SessionDeps): SessionService {
         live.desktop.display = display;
         machine.save(live, (tx) => machine.rows.display(tx, id, display.id));
         // The sign is on the screen that the agent controls (L23 §5.7).
-        if (moved) await orEnd(live, screenWindows(live.platform.host).showSign(live, nameOf(live)));
+        if (moved)
+          await orEnd(live, screenWindows(live.platform.host).showSign(live, nameOf(live)));
         await orEnd(live, live.desktop.person.reset());
       }
       machine.apply(live, 'resume', {

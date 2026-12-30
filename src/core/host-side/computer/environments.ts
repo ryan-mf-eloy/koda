@@ -18,7 +18,7 @@ function parse(text: string): Environment {
 
 /** What the programs of this user on this Linux were started with. Only the names of a screen. */
 export function* environmentsOfUser(uid: number, root = '/proc'): Generator<Environment> {
-  let names: string[] = [];
+  let names: string[];
   try {
     names = readdirSync(root).filter((name) => /^\d+$/.test(name));
   } catch {
