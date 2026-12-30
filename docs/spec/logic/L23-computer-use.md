@@ -556,6 +556,9 @@ self-target rule (§5.7), not asked.
   `setContentProtection(true)` so it is excluded from captures on macOS and Windows, and
   `setIgnoreMouseEvents(true, { forward: true })` except over its button. The tray icon switches to
   a "controlling" variant. The indicator cannot be hidden while the session lives.
+  The Core says when an action begins and ends (`computer.indicator.update`). The sign shows only the
+  kind of the action (`computer.desktop.action.observe`, `pointer`, `keyboard` or `system`): never a
+  text, a key, a place or the name of a window. An action does not wait for the sign (R5200).
 - Browser sessions show no OS-level indicator; the chat card and the status bar Agents popover mark
   them. A headed window also gets the mark `[Koda · <agent>]` from the `--window-name` switch, where
   the browser honours it. Koda never writes it into the page title, which a page can read (R4454).

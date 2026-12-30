@@ -1,5 +1,5 @@
 import type { DriverPoint } from '@koda/contracts/computer-driver';
-import type { ComputerPause } from '@koda/contracts/views/computer';
+import type { ComputerActionClass, ComputerPause } from '@koda/contracts/views/computer';
 import { KodaError, isKodaError } from '../../kernel';
 import { sameScreen } from '../desktop/place';
 import { pictureSize, toDriver, toModel, toPixel } from '../frames/scale';
@@ -10,6 +10,7 @@ import type { Machine } from './machine';
 import { pauseOf } from './pause';
 import type { Pictures } from './pictures';
 import type { SessionDeps } from './ports';
+import { screenWindows } from './screen';
 import type { Taints } from './taint';
 
 /** Fixed for a browser (L23 §5.7). */
@@ -34,6 +35,7 @@ export function createActions(
   pictures: Pictures,
 ): Actor {
   const { clock, runs, settings } = deps;
+  const windows = deps.desktop && screenWindows(deps.desktop.host);
 
   const maxActions = (live: LiveSession) =>
     live.kind === 'browser' ? BROWSER_MAX_ACTIONS : settings.desktopMaxActions();
@@ -206,6 +208,13 @@ export function createActions(
     deps.frames.thin(live.id);
   }
 
+  /** The sign says what runs. An action does not wait for it. */
+  function tell(live: LiveSession, action: ComputerActionClass | null): void {
+    if (!live.desktop || !windows || live.row.state === 'ended') return;
+    const name = deps.agentName(live.actor.agentId);
+    void windows.showAction(live, name, action).catch(() => undefined);
+  }
+
   async function once<T>(live: LiveSession, action: ComputerAction<T>): Promise<T> {
     await admit(live, action);
     const running: RunningAction = {
@@ -218,6 +227,7 @@ export function createActions(
       target: null,
     };
     live.action = running;
+    tell(live, action.class);
     let failure: unknown;
     let result: T | undefined;
     try {
@@ -228,6 +238,7 @@ export function createActions(
     await look(live, action);
     store(live, failure === undefined ? undefined : codeOf(failure));
     delete live.action;
+    tell(live, null);
     // What the model reads next comes from the screen or from a page.
     if (running.began) runs.markSeen(live.actor.runId, live.id);
     if (live.missed >= MAX_MISSED) await machine.finish(live, 'error', 'failed');

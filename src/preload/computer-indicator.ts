@@ -14,12 +14,17 @@ interface Words {
 }
 
 /** The sign of computer use (L23 §5.7). Its page has no script and gets no function. */
-const text = document.createElement('p');
-const hint = document.createElement('span');
+const named = <K extends keyof HTMLElementTagNameMap>(tag: K, id: string) =>
+  Object.assign(document.createElement(tag), { id });
+const lines = named('div', 'lines');
+const text = named('p', 'text');
+const title = named('span', 'title');
+const action = named('span', 'action');
+const hint = named('p', 'hint');
 const button = document.createElement('button');
-text.id = 'text';
 text.setAttribute('role', 'status');
-hint.id = 'hint';
+text.append(title, action);
+lines.append(text, hint);
 button.type = 'button';
 button.dataset['main'] = '';
 // Any click stops, also one that a program made: stopping harms nobody.
@@ -44,10 +49,12 @@ document.addEventListener('mouseleave', () => {
 });
 
 ipcRenderer.on(TEXT, (_event, words: Words) => {
-  text.textContent = words.action ? `${words.title} · ${words.action}` : words.title;
+  title.textContent = words.title;
+  // A long name of the agent is cut, and what it does is not.
+  action.textContent = words.action ? ` · ${words.action}` : '';
   text.title = text.textContent;
   hint.textContent = words.hint;
   button.textContent = words.stop;
-  if (!text.isConnected) document.body.append(text, hint, button);
+  if (!lines.isConnected) document.body.append(lines, button);
   ipcRenderer.send(DRAWN);
 });

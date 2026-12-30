@@ -17,8 +17,11 @@ button:disabled { opacity: 0.5; }`;
 
 const SIGN = `
 body { height: 100vh; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 12px; }
-#text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#hint { color: var(--soft); font-size: 11px; white-space: nowrap; }`;
+#lines { flex: 1; min-width: 0; line-height: 1.25; }
+#text { display: flex; white-space: pre; }
+#title, #hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#action { flex: none; }
+#hint { color: var(--soft); font-size: 11px; }`;
 
 const PANEL = `
 body { max-height: 100vh; overflow-y: auto; }
