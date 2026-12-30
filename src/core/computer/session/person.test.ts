@@ -6,7 +6,8 @@ import { createPersonWatch } from './person';
 /** A system whose idle time counts whole seconds, with events of Koda and of the person. */
 function desk({ fraction = 0, platform = 'linux', scale = 1 } = {}) {
   const clock = new FakeClock(1_700_000_000_000 + fraction);
-  let lastInput = clock.now() - 60_000;
+  // The system counts the idle time on a clock that nobody sets, and the driver its events (R5204).
+  let lastInput = clock.monotonic() - 60_000;
   let injected: number | null = null;
   let cursor = { x: 100, y: 100 };
   const onPerson = vi.fn();
@@ -14,9 +15,12 @@ function desk({ fraction = 0, platform = 'linux', scale = 1 } = {}) {
     clock,
     driver: {
       cursor: async () => cursor,
-      activity: async () => ({ lastInjectedAt: injected, cursor }),
+      activity: async () => ({
+        lastInjectedAt: injected === null ? null : clock.now() - (clock.monotonic() - injected),
+        cursor,
+      }),
     },
-    idleSeconds: async () => Math.floor((clock.now() - lastInput) / 1_000),
+    idleSeconds: async () => Math.floor((clock.monotonic() - lastInput) / 1_000),
     scale: () => scale,
     platform,
     onPerson,
@@ -27,11 +31,11 @@ function desk({ fraction = 0, platform = 'linux', scale = 1 } = {}) {
     watch,
     onPerson,
     async koda(target: { x: number; y: number } | null = null) {
-      injected = lastInput = clock.now();
+      injected = lastInput = clock.monotonic();
       if (target) cursor = target;
       await watch.acted(target);
     },
-    key: () => (lastInput = clock.now()),
+    key: () => (lastInput = clock.monotonic()),
     move(x: number) {
       cursor = { x: cursor.x + x, y: cursor.y };
     },
@@ -117,6 +121,40 @@ describe('the person at the desk', () => {
     d.clock.advance(2_000);
     d.key();
     expect(await d.touched()).toBe(true);
+  });
+
+  // The time service, a resume or the person sets it, back or forward.
+  describe.each([-600_000, 600_000, -1_500, 1_500])('the clock is set by %d ms', (step) => {
+    it('still finds the key after the next event of Koda, and only that', async () => {
+      const d = desk();
+      await d.koda();
+      expect(await d.touched()).toBe(false);
+      d.clock.setWall(d.clock.now() + step);
+      await d.koda();
+      d.clock.advance(1_500);
+      expect(await d.touched()).toBe(false);
+      expect(await d.watch.interrupted()).toBe(false);
+      d.clock.advance(1_500);
+      d.key();
+      d.clock.advance(5);
+      expect(await d.touched()).toBe(true);
+      expect(d.onPerson).toHaveBeenCalledOnce();
+    });
+
+    it('does not make a look that waits longer, and calls no event of Koda the person', async () => {
+      const d = desk();
+      await d.koda();
+      d.clock.advance(300);
+      d.clock.setWall(d.clock.now() + step);
+      let answer: boolean | undefined;
+      const { signal } = new AbortController();
+      void d.watch.touched(false, signal).then((value) => (answer = value));
+      for (let i = 0; i < 30; i += 1) {
+        d.clock.advance(50);
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
+      expect(answer).toBe(false);
+    });
   });
 
   it('stops a long action when the pointer moves away', async () => {

@@ -222,7 +222,7 @@ export function createActions(
       name: action.name,
       params: action.params,
       stepId: action.stepId,
-      startedAt: clock.now(),
+      startedAt: clock.monotonic(),
       began: false,
       target: null,
     };

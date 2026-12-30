@@ -126,6 +126,8 @@ export interface PortalScript {
   token: string | null;
   /** The code of the `Response` of a method. Absent: 0. Null: no `Response` at all. */
   code: Record<string, number | null>;
+  /** Every property gets this error of D-Bus. */
+  propertyError?: string | undefined;
   /** Runs before the portal answers. True: it answers nothing more. */
   before?(asked: Asked & { requestPath: string; sender: string }): boolean | void;
   /** Replaces the results. */
@@ -218,6 +220,7 @@ export async function fakePortal(bus: PrivateBus, told: PortalScript = script())
     if (m.type !== 1 || !m.sender || !m.member) return;
     const { member, sender } = m;
     if (member === 'Get') {
+      if (told.propertyError) return fail(m, told.propertyError);
       const value = told.properties[`${String(body[0])}.${String(body[1])}`];
       if (value) answer(m, 'v', [value]);
       else fail(m, 'org.freedesktop.DBus.Error.InvalidArgs');

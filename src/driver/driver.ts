@@ -34,6 +34,8 @@ export interface DriverDeps {
    */
   wayland?: { works(): Promise<boolean> };
   now(): number;
+  /** Nobody sets this one. The journal measures with it. */
+  monotonic(): number;
   platform: string;
   wait(ms: number): Promise<void>;
   yield(): Promise<void>;
@@ -54,9 +56,18 @@ const TEST_STEP = 1;
 const TEST_TRIES = 20;
 const TEST_MS = 10;
 
+/** What presses a button or turns the wheel, so that a click of Koda can come from it (L23 §5.7). */
+const BUTTON_OPS: ReadonlySet<DriverRequest['op']> = new Set([
+  'click',
+  'down',
+  'up',
+  'drag',
+  'scroll',
+]);
+
 /** The process that moves the pointer and presses the keys, free of Electron (L23 §5.4). */
 export function createDriver(deps: DriverDeps): Driver {
-  const journal = new Journal(deps.now);
+  const journal = new Journal(deps);
   const windows = new OwnWindows();
   let backend: InputBackend = 'robotjs';
   let device: Promise<Opened | null> | undefined;
@@ -86,10 +97,13 @@ export function createDriver(deps: DriverDeps): Driver {
     if (deps.wayland && !device) return;
     const ready = (await opened())?.device;
     if (!ready) return;
-    journal.record('button');
-    ready.releaseAll();
-    await ready.settled?.();
-    journal.record('button');
+    const took = journal.sent('button');
+    try {
+      ready.releaseAll();
+      await ready.settled?.();
+    } finally {
+      took();
+    }
     actions?.forget();
   }
 
@@ -117,10 +131,15 @@ export function createDriver(deps: DriverDeps): Driver {
       return activity;
     }
     if (received !== time) throw new DriverRefusal('computer.driver_failed');
+    const took = ready.settled && journal.sent(BUTTON_OPS.has(request.op) ? 'button' : 'other');
     try {
       await actions?.run(request, () => received !== time);
     } finally {
-      await ready.settled?.();
+      try {
+        await ready.settled?.();
+      } finally {
+        took?.();
+      }
     }
   }
 
@@ -168,8 +187,11 @@ export function createDriver(deps: DriverDeps): Driver {
           });
         case 'selfTest':
           void selfTest()
-            .catch(() => false)
-            .then((ok) => deps.toMain({ type: 'selfTest', id: message.id, ok }));
+            // Only a refusal is a no. After another error nobody knows, so main gets no answer (R5203).
+            .catch((error: unknown) => (error instanceof DriverRefusal ? false : undefined))
+            .then((ok) => {
+              if (ok !== undefined) deps.toMain({ type: 'selfTest', id: message.id, ok });
+            });
           return;
       }
     },

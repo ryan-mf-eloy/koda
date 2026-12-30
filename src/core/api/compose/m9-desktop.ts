@@ -23,6 +23,8 @@ export function buildDesktop(
   secrets: Parameters<typeof portalTokens>[1],
   /** Ends every session that has the screen. */
   endSessions: () => Promise<unknown>,
+  /** A session has the screen now. */
+  controlling: () => boolean,
 ): DesktopArea {
   const { desktop, hostBridge: bridge, runtime } = k.ports;
   if (!desktop || !bridge) {
@@ -69,6 +71,7 @@ export function buildDesktop(
   const wayland =
     support === 'wayland-no-portal'
       ? createWaylandChoice({
+          clock: k.clock,
           host,
           uinputOptIn: () => settings.get('computer.desktop.uinputOptIn'),
           changed,
@@ -76,7 +79,10 @@ export function buildDesktop(
       : undefined;
   const lookAgain = async () => {
     // The question starts a process, so nobody asks it for a feature that is off.
-    if (wayland && (await settings.get('computer.desktop.enabled'))) await wayland.refresh();
+    if (!wayland) return;
+    const on = await settings.get('computer.desktop.enabled');
+    if (on && !closed) await wayland.watch();
+    else wayland.stop();
   };
   const look = () =>
     void lookAgain().catch((error: unknown) =>
@@ -86,12 +92,15 @@ export function buildDesktop(
     if (key === 'computer.desktop.enabled') void refresh();
     if (key === 'computer.desktop.enabled' || key === 'computer.desktop.uinputOptIn') look();
   });
+  // The portal can have gone with the driver.
+  const offLost = host.onDriverLost(() => wayland?.driverLost());
   return {
     platform: createDesktopPlatform({
       platform: runtime.platform,
       support,
       wayland,
       host,
+      controlling,
       hotkeyRegistered: () => held?.registered() ?? false,
     }),
     start() {
@@ -101,6 +110,8 @@ export function buildDesktop(
     close() {
       closed = true;
       off();
+      offLost();
+      wayland?.stop();
       held?.release();
       desktop.close();
     },

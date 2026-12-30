@@ -1,5 +1,6 @@
 import {
   DriverActivitySchema,
+  DriverNoticeSchema,
   DriverOpenedSchema,
   DriverPointSchema,
   DriverReplySchema,
@@ -8,7 +9,7 @@ import {
 } from '@koda/contracts/computer-driver';
 import * as z from 'zod';
 import { KodaError, type Clock } from '../../kernel';
-import type { InputDriver } from '../ports';
+import type { DriverEnd, InputDriver } from '../ports';
 
 /** One end of the channel of a driver process, as Electron gives it to a utility process. */
 export interface DriverPort {
@@ -46,8 +47,8 @@ export function connectDriver(deps: {
   epoch: number;
   port: DriverPort;
   clock: Clock;
-  /** The process ended, hangs or talks nonsense. Called once, never after `close`. */
-  onLost(): void;
+  /** Called once, never after `close`. */
+  onLost(how: DriverEnd): void;
 }): DriverConnection {
   const { port, clock } = deps;
   const waiting = new Map<
@@ -65,15 +66,17 @@ export function connectDriver(deps: {
     port.close();
     return true;
   }
-  const lose = () => {
-    if (drop()) deps.onLost();
+  const lose = (how: DriverEnd = 'died') => {
+    if (drop()) deps.onLost(how);
   };
 
-  port.on('close', lose);
+  port.on('close', () => lose());
   port.on('message', (event) => {
     if (closed) return;
     const data =
       typeof event === 'object' && event !== null && 'data' in event ? event.data : event;
+    // Nothing is heard after it. Main ends a driver that stays, with the session.
+    if (DriverNoticeSchema.safeParse(data).success) return lose('ended');
     const reply = DriverReplySchema.safeParse(data);
     if (!reply.success) return lose();
     const open = waiting.get(reply.data.id);

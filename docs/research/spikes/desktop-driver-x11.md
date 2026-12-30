@@ -48,4 +48,4 @@ Five runs with a working driver and five with a stopped one. The browser process
 | The refusal of input by a window with higher rights                                        | Windows                                   |
 | A panel that takes a click and leaves the keys where they are                              | macOS, Windows, X11 with a window manager |
 | The sign and the panel are absent from a capture                                           | macOS and Windows                         |
-| The borrowed keys with an input method such as IBus or Fcitx, and with Caps Lock on        | Linux desktop with X11                    |
+| The borrowed keys with an input method such as IBus or Fcitx                               | Linux desktop with X11                    |

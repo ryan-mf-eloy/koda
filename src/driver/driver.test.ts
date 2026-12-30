@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DriverRefusal } from './device';
 import { driverRig, fakeDevice, settle } from './testing';
 
 const PANEL = { x: 100, y: 100, width: 200, height: 50 };
@@ -217,6 +218,25 @@ describe('injected events', () => {
     expect(activity).toMatchObject({ value: { lastInjectedAt: rig.now(), cursor: { x: 10 } } });
   });
 
+  it.each([-600_000, 600_000])(
+    'L23 AC 36: knows a click of its own after the clock was set by %d ms',
+    async (step) => {
+      const rig = await ready();
+      const click = { op: 'click', at: { x: 5, y: 6 }, button: 'left', count: 1 };
+      await rig.ask(click);
+      const before = rig.now();
+      rig.setWall(rig.now() + step);
+      // The page told the time of the click before or after the change.
+      expect(await injected(rig, before + 5)).toMatchObject({ injected: true });
+      expect(await injected(rig, rig.now() + 5)).toMatchObject({ injected: true });
+      rig.advance(500);
+      expect(await injected(rig, rig.now())).toMatchObject({ injected: false });
+      // The Core counts back from its own time.
+      const activity = await rig.ask({ op: 'activity' });
+      expect(activity).toMatchObject({ value: { lastInjectedAt: rig.now() - 500 } });
+    },
+  );
+
   it('keeps a bounded number of times', async () => {
     const rig = await ready();
     const first = rig.now();
@@ -251,11 +271,16 @@ describe('the self-test', () => {
 
 describe('a Wayland session', () => {
   const stream = { widthPx: 100, heightPx: 50, displayId: '0,0' };
-  function wayland(opened: 'refused' | 'given', works = true) {
+  function wayland(opened: 'refused' | 'given', works: boolean | Error = true) {
     const tokens: unknown[] = [];
     const fake = fakeDevice();
     const rig = driverRig({
-      wayland: { works: async () => works },
+      wayland: {
+        works: async () => {
+          if (works instanceof Error) throw works;
+          return works;
+        },
+      },
       open: async (_backend, token) => {
         tokens.push(token);
         return opened === 'refused' ? null : { device: fake.device, restoreToken: 'new', stream };
@@ -295,6 +320,16 @@ describe('a Wayland session', () => {
     }
   });
 
+  it('L23 §5.4: only a refusal is a no, and after another error main gets no answer', async () => {
+    const no = wayland('given', new DriverRefusal('computer.unsupported'));
+    no.driver.fromMain({ type: 'selfTest', id: 4 });
+    const silent = wayland('given', new Error('koda.no_answer'));
+    silent.driver.fromMain({ type: 'selfTest', id: 4 });
+    await settle();
+    expect(no.toMain).toEqual([{ type: 'selfTest', id: 4, ok: false }]);
+    expect(silent.toMain).toEqual([]);
+  });
+
   it('fails an action whose events the desktop did not take', async () => {
     const fake = fakeDevice();
     const rig = driverRig({
@@ -307,5 +342,47 @@ describe('a Wayland session', () => {
     await rig.ask({ op: 'open', backend: 'wayland-portal' });
     const reply = await rig.ask({ op: 'type', text: 'hi', delayMs: 0 });
     expect(reply).toEqual({ id: 2, ok: false, code: 'computer.driver_failed' });
+  });
+
+  it.each([
+    { op: 'click', at: { x: 5, y: 6 }, button: 'left', count: 1 },
+    { op: 'down', at: { x: 5, y: 6 }, button: 'left' },
+    { op: 'releaseAll' },
+  ])('L23 AC 15: $op is injected until the desktop took it, however late', async (request) => {
+    const fake = fakeDevice();
+    let took = () => undefined as void;
+    const rig = driverRig({
+      wayland: { works: async () => true },
+      open: async () => ({
+        device: { ...fake.device, settled: () => new Promise((resolve) => (took = resolve)) },
+      }),
+    });
+    rig.windows(null);
+    await rig.ask({ op: 'open', backend: 'wayland-portal' });
+    const before = rig.now();
+    let id = 100;
+    const injected = async (at: number) => {
+      rig.driver.fromMain({ type: 'wasInjected', id: (id += 1), at });
+      await settle();
+      return rig.toMain.at(-1);
+    };
+    const answer = rig.ask(request);
+    await settle();
+    // The compositor is busy, and the click arrives between the answers of the portal.
+    rig.advance(400);
+    expect(await injected(rig.now())).toMatchObject({ injected: true });
+    rig.advance(400);
+    took();
+    expect(await answer).toMatchObject(ok);
+    const end = rig.now();
+    rig.advance(5_000);
+    for (const [at, was] of [
+      [before - 101, false],
+      [before + 400, true],
+      [end + 100, true],
+      [end + 101, false],
+    ] as const)
+      expect(await injected(at)).toMatchObject({ injected: was });
+    expect(await rig.ask({ op: 'activity' })).toMatchObject({ value: { lastInjectedAt: end } });
   });
 });

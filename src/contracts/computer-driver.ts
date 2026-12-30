@@ -110,6 +110,13 @@ export const DriverReplySchema = z.discriminatedUnion('ok', [
 ]);
 export type DriverReply = z.infer<typeof DriverReplySchema>;
 
+/**
+ * Sent once and without being asked, before the driver leaves: the person ended the sharing, or the
+ * portal or the compositor went away. The session ends, and it is no death of the driver (L23 §6).
+ */
+export const DriverNoticeSchema = z.strictObject({ type: z.literal('closed') });
+export type DriverNotice = z.infer<typeof DriverNoticeSchema>;
+
 const Bounds = z.strictObject({
   x: Coordinate,
   y: Coordinate,

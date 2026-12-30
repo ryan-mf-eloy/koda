@@ -25,6 +25,7 @@ export interface LiveSession {
   screensChanged: boolean;
   /** Coordinates outside the picture, one after another. */
   missed: number;
+  /** `clock.monotonic()`, as `startedAt` below. */
   capturedAt: number | null;
   /** Approvals of the run that wait for an answer. */
   readonly approvals: Set<string>;

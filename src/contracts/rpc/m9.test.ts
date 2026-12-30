@@ -1,7 +1,13 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import type * as views from '../views';
 import { COMPUTER_MESSAGES, COMPUTER_TO_MAIN_CALLS } from '../computer-bridge';
-import { DriverRequestSchema, MainToDriverSchema, TYPE_CHUNK } from '../computer-driver';
+import {
+  DriverNoticeSchema,
+  DriverReplySchema,
+  DriverRequestSchema,
+  MainToDriverSchema,
+  TYPE_CHUNK,
+} from '../computer-driver';
 import { computerMeta } from '../computer-meta';
 import {
   BrowserProfileViewSchema,
@@ -121,8 +127,14 @@ describe('the M9 contract (contract 0.10)', () => {
       live: [session],
     };
     expect(ComputerStatusSchema.parse(status)).toEqual(status);
-    const frame = { n: 1, at, class: 'pointer', action: 'click', result: 'ok', frame: null };
-    expect(ComputerFrameSchema.parse(frame)).toEqual(frame);
+    const action = { n: 1, at, class: 'pointer', action: 'click', result: 'ok', frame: null };
+    // No longer kept, or never there: a client can tell one from the other.
+    for (const hadPicture of [true, false])
+      expect(ComputerFrameSchema.parse({ ...action, hadPicture })).toEqual({
+        ...action,
+        hadPicture,
+      });
+    expect(ComputerFrameSchema.safeParse(action).success).toBe(false);
     expectTypeOf<
       Defined<ComputerSessionView> extends views.ComputerSessionView ? true : false
     >().toEqualTypeOf<true>();
@@ -256,6 +268,10 @@ describe('messages of main and of the driver (L23 §5.4, §5.7)', () => {
     // Fifty characters can take two code units each.
     expect(type('😀'.repeat(TYPE_CHUNK))).toBe(true);
     expect(type('x'.repeat(TYPE_CHUNK * 2 + 1))).toBe(false);
+    // A notice is no answer, and has nothing in it that could carry a text.
+    expect(DriverNoticeSchema.safeParse({ type: 'closed' }).success).toBe(true);
+    expect(DriverNoticeSchema.safeParse({ type: 'closed', text: 'x' }).success).toBe(false);
+    expect(DriverReplySchema.safeParse({ type: 'closed' }).success).toBe(false);
     expect(DriverRequestSchema.safeParse({ id: 1, op: 'exec', command: 'x' }).success).toBe(false);
   });
 

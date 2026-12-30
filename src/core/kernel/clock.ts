@@ -5,8 +5,13 @@
 export type CancelTimer = () => void;
 
 export interface Clock {
-  /** UTC milliseconds. */
+  /** UTC milliseconds. For a time that is shown, stored or compared with one of another program. */
   now(): number;
+  /**
+   * Whole milliseconds since a start that means nothing. The time service, the person and a resume
+   * set `now` and not this, so intervals are measured with it (R5204).
+   */
+  monotonic(): number;
   /** Runs `fn` once after `ms`; returns a function that cancels it. */
   setTimer(ms: number, fn: () => void): CancelTimer;
   /**
@@ -35,6 +40,7 @@ function refreshHostZone(): void {
 
 export const realClock: Clock = {
   now: () => Date.now(),
+  monotonic: () => Math.floor(performance.now()),
   zone: hostZone,
   refreshZone: refreshHostZone,
   setTimer(ms, fn) {
@@ -72,18 +78,25 @@ interface PendingTimer {
 
 /** A manually driven clock. Timers fire, in order, when `advance` passes their due time. */
 export class FakeClock implements Clock {
-  private current: number;
+  /** Since the start of the clock. The timers count with it. */
+  private elapsed = 0;
+  /** `now` of the start. `setWall` moves it. */
+  private origin: number;
   private timers = new Set<PendingTimer>();
   private order = 0;
   private currentZone: string;
 
   constructor(start = Date.UTC(2026, 0, 1), zone = 'UTC') {
-    this.current = start;
+    this.origin = start;
     this.currentZone = zone;
   }
 
   now(): number {
-    return this.current;
+    return this.origin + this.elapsed;
+  }
+
+  monotonic(): number {
+    return this.elapsed;
   }
 
   zone(): string {
@@ -96,24 +109,24 @@ export class FakeClock implements Clock {
   }
 
   setTimer(ms: number, fn: () => void): CancelTimer {
-    const timer: PendingTimer = { at: this.current + Math.max(0, ms), order: this.order++, fn };
+    const timer: PendingTimer = { at: this.elapsed + Math.max(0, ms), order: this.order++, fn };
     this.timers.add(timer);
     return () => this.timers.delete(timer);
   }
 
   /** Moves time forward, firing due timers (including ones they schedule) in due order. */
   advance(ms: number): void {
-    const target = this.current + ms;
+    const target = this.elapsed + ms;
     for (;;) {
       const next = [...this.timers]
         .filter((t) => t.at <= target)
         .sort((a, b) => a.at - b.at || a.order - b.order)[0];
       if (!next) break;
       this.timers.delete(next);
-      this.current = Math.max(this.current, next.at);
+      this.elapsed = Math.max(this.elapsed, next.at);
       next.fn();
     }
-    this.current = target;
+    this.elapsed = target;
   }
 
   /**
@@ -121,12 +134,18 @@ export class FakeClock implements Clock {
    * for days, which `advance` would fill with every pass of every periodic timer.
    */
   sleep(ms: number): void {
-    this.current += ms;
+    this.elapsed += ms;
     this.advance(0);
   }
 
+  /** Time passes until `ms`, and no timer fires. */
   set(ms: number): void {
-    this.current = ms;
+    this.elapsed += ms - this.now();
+  }
+
+  /** The time service or the person sets the clock. No time passes, and the timers stay as they are. */
+  setWall(ms: number): void {
+    this.origin = ms - this.elapsed;
   }
 
   pendingTimers(): number {
@@ -139,6 +158,6 @@ export class FakeClock implements Clock {
     for (const timer of this.timers) {
       if (earliest === undefined || timer.at < earliest) earliest = timer.at;
     }
-    return earliest === undefined ? undefined : Math.max(0, earliest - this.current);
+    return earliest === undefined ? undefined : Math.max(0, earliest - this.elapsed);
   }
 }

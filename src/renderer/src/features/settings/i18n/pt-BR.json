@@ -1467,6 +1467,7 @@
     },
     "support": {
       "wayland-portal": "Seu ambiente pede permissão quando uma sessão começa.",
+      "unknown": "O Koda ainda não sabe se o seu ambiente pode pedir essa permissão. Ele não respondeu.",
       "wayland-no-portal": "Seu ambiente não oferece permissão para isso. Só funciona com o mouse e o teclado virtuais abaixo.",
       "unavailable": "O Koda não consegue controlar este computador. É preciso uma sessão gráfica."
     },

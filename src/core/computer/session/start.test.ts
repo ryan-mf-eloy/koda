@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { migratedTestDb, seedToolRun } from '../../db/testing';
-import { codeOf, sessionBench, type BenchOptions } from './testing';
+import { codeOf, RETINA, sessionBench, type BenchOptions } from './testing';
 
 const bench = (options?: BenchOptions) => sessionBench(migratedTestDb(), seedToolRun, options);
 const forever = () => new Promise<never>(() => undefined);
@@ -73,6 +73,8 @@ describe('the start of a desktop session', () => {
         (b) => (b.desk.facts.permissions = { screen: 'granted', accessibility: 'stale' }),
       ],
       ['computer.unsupported', (b) => (b.desk.facts.displays = [])],
+      // Nobody knows whether the desktop has a portal, which is no "no".
+      ['computer.driver_failed', (b) => (b.desk.facts.known = false)],
     ];
     for (const [code, breakIt] of cases) {
       const b = bench();
@@ -99,6 +101,39 @@ describe('the start of a desktop session', () => {
     expect(b.log.at(-1)).toMatchObject({ payload: { reason: 'failed' } });
   });
 
+  it.each([true, false])(
+    'L23 §5.3: takes the screen that is there after the question (news of the change: %s)',
+    async (news) => {
+      let answer: (value: 'allowed') => void = () => undefined;
+      const b = bench({ approval: () => new Promise((resolve) => (answer = resolve)) });
+      const opened: unknown[] = [];
+      const { driver } = b.desk.platform.host;
+      b.desk.platform.host.driver = (backend, display) => {
+        opened.push(display.id);
+        return driver(backend, display);
+      };
+      const opening = b.open('desktop');
+      await vi.waitFor(() => expect(b.sessions.live()[0]?.state).toBe('awaiting_approval'));
+      const other = { widthPx: 1_920, heightPx: 1_080, scale: 1, x: -1_920, y: 0 };
+      b.desk.facts.displays = [{ ...RETINA, ...other, id: '7' }];
+      if (news) b.desk.changeDisplays();
+      answer('allowed');
+      const { id, state } = await opening;
+      expect([opened, state]).toEqual([['7'], news ? 'paused' : 'active']);
+      expect(b.desk.named('computer.indicator.show').at(-1)?.params).toMatchObject({
+        displayId: '7',
+      });
+      if (news) await b.settle(b.sessions.resume(id, 'local-desktop'));
+      const at = b.sessions.act(id, {
+        name: 'click',
+        class: 'pointer',
+        params: {},
+        run: async (step) => step.point({ x: 0, y: 0 }),
+      });
+      expect(await b.settle(at)).toEqual({ x: -1_920, y: 0 });
+    },
+  );
+
   it('L23 AC 13: a second run gets `computer.busy`, also while the first one is only asking', async () => {
     const b = bench({ approval: forever });
     void b.open('desktop').catch(() => undefined);
@@ -106,6 +141,33 @@ describe('the start of a desktop session', () => {
     await vi.waitFor(() => expect(b.sessions.live()).toHaveLength(1));
     expect(await codeOf(b.open('desktop'))).toBe('computer.busy');
     await b.settle(b.sessions.endAll('stopped_by_user'));
+  });
+
+  it('says that the screen is free when its checks end without a session, whatever the reason', async () => {
+    const b = bench();
+    let free = 0;
+    b.sessions.onScreenFree(() => (free += 1));
+    b.desk.facts.permissions = { screen: 'denied', accessibility: 'granted' };
+    expect(await codeOf(b.open('desktop'))).toBe('computer.permission_missing');
+    expect(free).toBe(1);
+    b.desk.facts.permissions = { screen: 'granted', accessibility: 'granted' };
+    b.desk.facts.answer = (method) => {
+      if (method === 'computer.displays') throw new Error('no answer');
+      return undefined;
+    };
+    expect(await codeOf(b.open('desktop'))).toContain('no answer');
+    expect(free).toBe(2);
+    b.desk.facts.answer = undefined;
+    const stop = new AbortController();
+    const stopped = codeOf(b.open('desktop', b.actor(), stop.signal));
+    stop.abort();
+    expect(await stopped).toBe('rpc.cancelled');
+    expect(free).toBe(3);
+    // A session has the screen until its end.
+    const { id } = await b.open('desktop');
+    expect(free).toBe(3);
+    await b.settle(b.sessions.end(id, 'completed'));
+    expect(free).toBe(4);
   });
 
   it('two calls of one run share one session and one question', async () => {
@@ -150,6 +212,17 @@ describe('the start of a desktop session', () => {
     }
     expect(await codeOf(b.open('desktop'))).toBe('computer.disabled');
   });
+
+  it('L23 §6: a sharing that ended is no death of the driver, however often', async () => {
+    const b = bench();
+    for (let n = 0; n < 5; n += 1) {
+      const { id } = await b.open('desktop');
+      b.desk.loseDriver('ended');
+      expect(b.sessions.get(id)?.endReason).toBe('failed');
+    }
+    expect(b.sessions.needsRelaunch()).toBe(false);
+    expect((await b.open('desktop')).state).toBe('active');
+  });
 });
 
 describe('the start of a browser session', () => {
@@ -166,6 +239,16 @@ describe('the start of a browser session', () => {
     b.web.facts.busy = true;
     expect(await codeOf(b.open('browser'))).toBe('computer.busy');
     expect([b.log, b.sessions.live()]).toEqual([[], []]);
+  });
+
+  it('gives the browser back when the run stopped while it opened', async () => {
+    const b = bench();
+    const stop = new AbortController();
+    const opening = codeOf(b.open('browser', b.actor(), stop.signal));
+    stop.abort();
+    expect(await opening).toBe('rpc.cancelled');
+    expect(b.web.released()).toBe(1);
+    expect(b.sessions.live()).toEqual([]);
   });
 
   it('is not available on another computer yet', async () => {

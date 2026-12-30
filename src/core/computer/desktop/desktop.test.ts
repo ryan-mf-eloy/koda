@@ -112,11 +112,50 @@ describe('the driver of the Core', () => {
     await expect(move).rejects.toMatchObject(FAILED);
     expect(t.lost).not.toHaveBeenCalled();
     t.clock.advance(LOST_GRACE_MS);
-    expect(t.lost).toHaveBeenCalledTimes(1);
+    expect(t.lost.mock.calls).toEqual([['died']]);
     // The next session gets a new one.
     t.next();
     const again = await t.driver();
     await again.input.releaseAll();
+  });
+
+  it('L23 §6: one that crashes right after its start counts as a death', async () => {
+    const t = setup();
+    const { peer } = await t.driver();
+    peer.die();
+    t.clock.advance(LOST_GRACE_MS);
+    expect(t.lost.mock.calls).toEqual([['died']]);
+  });
+
+  it('L23 §6: one that says that the sharing ended is no death, also when it stays', async () => {
+    const t = setup();
+    const { peer, input } = await t.driver();
+    peer.state.silent = true;
+    const move = input.move({ x: 1, y: 1 });
+    peer.say({ type: 'closed' });
+    await expect(move).rejects.toMatchObject(FAILED);
+    // The Core hears nothing more of it. Main ends it with the session.
+    expect(peer.state.closed).toBe(true);
+    peer.say({ type: 'closed' });
+    peer.die();
+    t.clock.advance(60_000);
+    expect(t.lost.mock.calls).toEqual([['ended']]);
+  });
+
+  it('believes no notice of a driver that is not the one of the session', async () => {
+    const t = setup();
+    const old = (await t.driver()).peer;
+    await t.host.call('computer.indicator.hide', { sessionId: SESSION });
+    t.next();
+    const { peer, input } = await t.driver();
+    old.say({ type: 'closed' });
+    t.clock.advance(60_000);
+    expect(t.lost).not.toHaveBeenCalled();
+    await input.releaseAll();
+    // A notice with more in it is nonsense, and that counts.
+    peer.say({ type: 'closed', reason: 'canary' });
+    t.clock.advance(LOST_GRACE_MS);
+    expect(t.lost.mock.calls).toEqual([['died']]);
   });
 
   it('L23 AC 5: a driver that main killed for a stop is not a lost one', async () => {
@@ -190,10 +229,12 @@ describe('what this computer can do', () => {
       'computer.permissions': () => ({ ...flags }),
       'computer.selfTest': ({ kind }: { kind: string }) => results[kind],
     });
+    let working = false;
     const platform = createDesktopPlatform({
       platform: 'darwin',
       support: 'native',
       host: createDesktopHost({ clock: new FakeClock(0) }).host(bridge),
+      controlling: () => working,
       hotkeyRegistered: () => true,
     });
     const granted = { screen: 'granted', accessibility: 'granted' };
@@ -211,5 +252,45 @@ describe('what this computer can do', () => {
       screen: 'granted',
       accessibility: 'stale',
     });
+    // An agent works on the screen: no test moves its pointer, and the last answers count.
+    working = true;
+    results['input'] = { ok: true };
+    calls.length = 0;
+    expect(await platform.permissions({ test: true })).toEqual({
+      screen: 'granted',
+      accessibility: 'stale',
+    });
+    expect(calls.map(({ method }) => method)).toEqual(['computer.permissions']);
+    working = false;
+    expect(await platform.permissions({ test: true })).toEqual(granted);
+  });
+
+  it('L23 §5.4: says that it does not know yet whether a Wayland desktop has a portal', async () => {
+    const flags = { screen: 'unsupported', accessibility: 'unsupported' };
+    const { bridge } = bridgeOf({ 'computer.permissions': () => flags });
+    let known = false;
+    const refresh = vi.fn(async () => undefined);
+    const platform = createDesktopPlatform({
+      platform: 'linux',
+      support: 'wayland-no-portal',
+      wayland: {
+        support: () => 'wayland-portal',
+        backend: () => 'wayland-portal',
+        known: () => known,
+        refresh,
+        watch: refresh,
+        driverLost: () => undefined,
+        stop: () => undefined,
+      },
+      host: createDesktopHost({ clock: new FakeClock(0) }).host(bridge),
+      controlling: () => false,
+      hotkeyRegistered: () => true,
+    });
+    const unknown = { ...flags, accessibility: 'not-determined' };
+    expect(await platform.permissions({ test: false })).toEqual(unknown);
+    expect(refresh).not.toHaveBeenCalled();
+    refresh.mockImplementation(async () => void (known = true));
+    expect(await platform.permissions({ test: true })).toEqual(flags);
+    expect(refresh).toHaveBeenCalledOnce();
   });
 });

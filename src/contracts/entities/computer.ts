@@ -113,7 +113,9 @@ export const ComputerFrameSchema = z.strictObject({
   class: ComputerActionClassSchema,
   action: z.string().min(1).max(64),
   result: z.enum(['ok', 'denied', 'error']),
-  /** Null: no longer kept (L23 §5.10). */
+  /** False: the action never had a picture, for example because the person denied it. */
+  hadPicture: z.boolean(),
+  /** Null: no picture, or with `hadPicture` one that is no longer kept (L23 §5.10). */
   frame: BlobIdSchema.nullable(),
 });
 

@@ -100,6 +100,15 @@ describe('the card of a computer session (L23 §9)', () => {
     expect(streams()).toBe(1);
   });
 
+  it('L23 §5.10: the last action is also one that the person denied', async () => {
+    const started = startComputer(harness, 'browser');
+    started.computer.act(started.session, { class: 'pointer', action: 'click', result: 'denied' });
+    await show(started);
+    fireEvent.click(button('Watch'));
+    await settle();
+    expect(screen.getByText('click').parentElement).toHaveTextContent(/not allowed/);
+  });
+
   it('L23 §9: with less motion the next picture comes when the person asks', async () => {
     usePreferences.setState({ reduceMotion: true });
     const started = startComputer(harness, 'browser');

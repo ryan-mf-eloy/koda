@@ -38,16 +38,18 @@ export function createTakeOvers(
       await until(live, () => live.row.state !== 'awaiting_approval');
       assertActive(live);
       if (signal.aborted) throw new KodaError('rpc.cancelled');
-      const since = clock.now();
+      const requestedAt = clock.now();
       const minutes = deps.settings.takeOverMinutes();
       const { runId } = live.actor;
       const request = {
         reasonKey,
         ...(reason ? { reason } : {}),
         ...(url ? { url } : {}),
-        requestedAt: toIso(since),
-        expiresAt: toIso(since + minutes * 60_000),
+        requestedAt: toIso(requestedAt),
+        expiresAt: toIso(requestedAt + minutes * 60_000),
       };
+      // How long the person has it is no difference of two times of the day (R5204).
+      const since = clock.monotonic();
       const result = { since, until: null as number | null };
       results.set(live, result);
       machine.apply(live, 'takeover_requested', {
@@ -95,7 +97,7 @@ export function createTakeOvers(
       if (!live || !result || row.state !== 'taken_over')
         throw new KodaError('computer.not_taken_over');
       machine.apply(live, 'takeover_done');
-      const until = clock.now();
+      const until = clock.monotonic();
       let afterFrame: string | undefined;
       try {
         if (live.desktop) await orEnd(live, live.desktop.person.reset());

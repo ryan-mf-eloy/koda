@@ -256,6 +256,25 @@ describe('a take-over', () => {
     );
   });
 
+  it('R5204: a clock that is set back meanwhile changes neither its length nor its end', async () => {
+    const b = bench();
+    const { id } = await b.open('browser');
+    const taken = take(b, id);
+    await vi.waitFor(() => expect(state(b, id)).toBe('taken_over'));
+    b.clock.advance(5_000);
+    b.clock.setWall(b.clock.now() - 10 * 60_000);
+    await b.settle(b.sessions.takeOverDone(id, 'local-desktop'));
+    const { takenOverMs } = await taken;
+    expect(takenOverMs).toBeGreaterThanOrEqual(5_000);
+    expect(takenOverMs).toBeLessThan(10_000);
+
+    const late = codeOf(take(b, id));
+    await vi.waitFor(() => expect(state(b, id)).toBe('taken_over'));
+    b.clock.setWall(b.clock.now() - 10 * 60_000);
+    b.clock.advance(30 * 60_000);
+    expect(await late).toBe('computer.ended');
+  });
+
   it('waits for the action that runs, and no other one slips in between', async () => {
     const b = bench();
     const { id } = await b.open('browser');
