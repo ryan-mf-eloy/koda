@@ -120,7 +120,7 @@ boxed /bin/sh -c : < /dev/null > /dev/null 2> "$k_box/why" || {
   ${bare} /bin/sh -c : < /dev/null > /dev/null 2>&1 || : > "$k_box/failed"
   refuse
 }
-( trap - HUP INT TERM; while nap 1; do glance; done ) < /dev/null > /dev/null 2>&1 &
+( trap - HUP INT TERM; while nap 1 && [ -d "$k_box" ]; do glance; done ) < /dev/null > /dev/null 2>&1 &
 k_watch=$!
 k_code=143
 [ -n "$k_stop" ] || {
@@ -129,7 +129,8 @@ k_code=143
   k_code=$?
   umask 077
 }
-kill "$k_watch" 2> /dev/null
+# A \`TERM\` that comes before the watcher has put the trap away is lost (R5249).
+kill -KILL "$k_watch" 2> /dev/null
 finish
 ${missed}exit "$k_code"
 `;

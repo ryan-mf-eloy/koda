@@ -1354,7 +1354,9 @@ terminal becomes `exited` with a null exit code (L20 §4.3).
   file `refused` means that nothing ran. The file `failed` beside it means that the host makes no
   sandbox at all. The call is then `guardrail.denied {reason: 'sandbox_unavailable'}`, and the target
   is `unavailable` until the next probe or an accepted "Allow without a sandbox" (L09 §5.10, R4798).
-  What a command changed is asked of the host after it ended, so L09 §5.15 marks those files.
+  What a command changed is asked of the host after it ended, so L09 §5.15 marks those files. While
+  it runs, a second shell looks each second at what must not appear. It ends with the command, and at
+  the latest when the folder of the box is gone (R5249).
 
   **Egress on a sandboxed agentless host.** The L09 egress allow-list is enforced by the desktop's
   own L09 egress proxy, reached from the host through the SSH connection. For each sandboxed command
