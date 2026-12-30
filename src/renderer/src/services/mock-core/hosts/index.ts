@@ -2,6 +2,7 @@ import { KodaError } from '@koda/contracts/errors';
 import type { MockContext, MockHandler, MockHandlers } from '../handlers/types';
 import { fail, optionalKey, result, str } from '../kernel';
 import type { InputOf } from '../../procedures';
+import { autonomyHandlers, owedView } from './autonomy';
 import { create, update } from './edit';
 import { forwardHandlers } from './forwards';
 import { connect, drop } from './link';
@@ -32,20 +33,7 @@ const command =
       return answer(host, ctx);
     });
 
-/** No Core puts anything on a host yet, so only what waits is owed. */
-const owed = (host: MockHost, reachable: boolean) => ({
-  hostId: host.id,
-  name: host.name,
-  reachable,
-  lastSeenAt: host.lastSeenAt ?? null,
-  uninstalls: [],
-  vaultRefs: [],
-  oauthGrants: [],
-  cleanupPending: host.cleanupPending === true,
-  stopsOwed: 0,
-  pausesOwed: 0,
-  controlsOwed: 0,
-});
+const owed = (host: MockHost, reachable: boolean) => ({ ...owedView(host), reachable });
 
 /** True when nothing of Koda is left there. */
 async function clean(host: MockHost, ctx: MockContext): Promise<boolean> {
@@ -161,4 +149,5 @@ export const hostHandlers: MockHandlers = {
   'hosts.metrics': metrics,
   'hosts.browse': browse,
   ...forwardHandlers,
+  ...autonomyHandlers,
 };

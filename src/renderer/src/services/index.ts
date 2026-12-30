@@ -231,9 +231,12 @@ export {
 // Remote hosts and remote access (L24, L24b §3).
 export type {
   ForwardView,
+  HostAutonomyInstall,
+  HostAutonomyStatus,
   HostDetailView,
   HostEnvEntry,
   HostLinkState,
+  HostOwedView,
   HostSandbox,
   HostTestStep,
   HostView,

@@ -22,6 +22,8 @@ export interface MockHost extends Settings {
   cleanupPending?: boolean;
   /** Runs that work there now. */
   runs: number;
+  /** "Run on its own" is on. */
+  autonomyOn: boolean;
   /** `remote-core`: a Koda of its own works there, and conversations here are copies. */
   mode: NonNullable<HostView['mode']>;
   link: {
@@ -48,7 +50,7 @@ const blank = (at: string): Settings => ({
   keepConnected: false,
   managedRuntimes: [],
   maxOfflineDays: 30,
-  orphanDays: 7,
+  orphanDays: 30,
   envelopePct: 20,
   devicePath: false,
   createdAt: at,
@@ -130,10 +132,13 @@ export class MockHosts {
   private ago = (ms: number) => new Date(this.kernel.now() - ms).toISOString();
 
   private add(
-    row: Omit<MockHost, 'link' | 'runs' | 'mode'> & Partial<Pick<MockHost, 'mode'>>,
+    row: Omit<MockHost, 'link' | 'runs' | 'mode' | 'autonomyOn'> & Partial<Pick<MockHost, 'mode'>>,
     state: HostLinkState,
   ): MockHost {
-    const made: MockHost = { mode: 'agentless', ...row, runs: 0, link: { state, attempt: 0 } };
+    const made: MockHost = {
+      ...{ mode: 'agentless', autonomyOn: false, ...row, runs: 0 },
+      link: { state, attempt: 0 },
+    };
     this.rows.set(row.id, made);
     return made;
   }

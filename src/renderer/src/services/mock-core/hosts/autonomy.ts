@@ -1,0 +1,112 @@
+import type { HostAutonomyStatus, HostOwedView } from '@koda/contracts/views/hosts';
+import type { MockContext, MockHandlers } from '../handlers/types';
+import { fail, optionalKey, result, str } from '../kernel';
+import { AUTONOMY_ACK_VERSION, ORPHAN_ACK_VERSION } from '../../limits';
+import type { InputOf } from '../../procedures';
+import { drop } from './link';
+import { fingerprint } from './peer';
+import type { MockHost } from './state';
+import { detailView } from './view';
+
+/** "Run on its own" (L24b §5.33). The mock installs nothing, so a host only has its settings. */
+
+type Input = InputOf<'hosts.setAutonomy'>;
+
+/** The room is a hash of a key of the host, so each host always has the same one here. */
+const roomOf = (host: MockHost) => fingerprint(`room of ${host.id}`).replace(/^SHA256:/, '');
+
+/** Only what waits: nothing was given to a host that has no automation. */
+export const owedView = (host: MockHost): HostOwedView => ({
+  hostId: host.id,
+  name: host.name,
+  reachable: host.link.state === 'online',
+  lastSeenAt: host.lastSeenAt ?? null,
+  uninstalls: [],
+  vaultRefs: [],
+  oauthGrants: [],
+  cleanupPending: host.cleanupPending === true,
+  stopsOwed: 0,
+  pausesOwed: 0,
+  controlsOwed: 0,
+});
+
+function check(host: MockHost, input: Input): void {
+  if (host.archivedAt || host.kind === 'local') fail('host.not_found', host.id);
+  if (!input.enabled) return;
+  if (host.mode !== 'remote-core') fail('host.autonomy_requires_core');
+  if (!host.autonomyOn && input.ackVersion !== AUTONOMY_ACK_VERSION)
+    fail('host.autonomy_ack_required');
+  const orphanDays = input.orphanDays === undefined ? host.orphanDays : input.orphanDays;
+  const already = host.autonomyOn && host.orphanDays === null;
+  if (orphanDays === null && !already && input.orphanAckVersion !== ORPHAN_ACK_VERSION)
+    fail('host.autonomy_ack_required');
+}
+
+function save(host: MockHost, input: Input, { state, kernel }: MockContext): void {
+  host.autonomyOn = input.enabled;
+  host.devicePath = input.enabled && (input.devicePath ?? host.devicePath);
+  if (input.enabled) {
+    const { maxOfflineDays, orphanDays, envelopePct, webhookBase } = input;
+    if (maxOfflineDays !== undefined) host.maxOfflineDays = maxOfflineDays;
+    if (orphanDays !== undefined) host.orphanDays = orphanDays;
+    if (envelopePct !== undefined) host.envelopePct = envelopePct;
+    if (webhookBase) host.webhookBase = webhookBase;
+    if (webhookBase === null) delete host.webhookBase;
+    if (host.link.error === 'vault.key_file_insecure') delete host.link.error;
+  }
+  if (!host.devicePath) state.remote.revokeOfHost(host.id);
+  host.updatedAt = kernel.iso();
+}
+
+/** The host is in its room while it answers and the relay is not the one that nobody runs. */
+export function roomView(host: MockHost, { state }: MockContext): HostAutonomyStatus['room'] {
+  const { relayUrl } = state.remote.values();
+  if (!host.devicePath || relayUrl === null) return null;
+  const attached = host.link.state === 'online' && !/nowhere|closed/.test(relayUrl);
+  return { id: roomOf(host), attached };
+}
+
+function statusView(host: MockHost, ctx: MockContext): HostAutonomyStatus {
+  return {
+    enabled: host.autonomyOn,
+    bootService: 'none',
+    installs: [],
+    vaultRefs: 0,
+    envelope: host.autonomyOn
+      ? { workspaceMonthMicroUsd: null, agentDay: [], exhausted: false }
+      : null,
+    lastSyncAt: host.link.state === 'online' ? ctx.kernel.iso() : (host.lastSeenAt ?? null),
+    quiesced: false,
+    room: roomView(host, ctx),
+  };
+}
+
+const find = (input: Record<string, unknown>, { state }: MockContext) =>
+  state.hosts.get(str(input, 'id'));
+
+export const autonomyHandlers: MockHandlers = {
+  'hosts.setAutonomy': (input, ctx) =>
+    ctx.kernel.once(optionalKey(input), 'hosts.setAutonomy', () => {
+      const host = find(input, ctx);
+      check(host, input as Input);
+      save(host, input as Input, ctx);
+      const { hosts } = ctx.state;
+      return result(detailView(host, ctx.kernel, ctx.clientId), hosts.changed(host.id));
+    }),
+  'hosts.autonomyStatus': (input, ctx) => statusView(find(input, ctx), ctx),
+  'hosts.owed': (input, ctx) =>
+    typeof input.id === 'string'
+      ? [owedView(find(input, ctx))]
+      : [...ctx.state.hosts.rows.values()].filter((row) => row.cleanupPending).map(owedView),
+  'hosts.abandon': (input, ctx) => {
+    const host = find(input, ctx);
+    if (!host.cleanupPending || host.link.state === 'online') fail('host.abandon_unneeded');
+    host.archivedAt ??= ctx.kernel.iso();
+    host.cleanupPending = false;
+    host.autonomyOn = false;
+    host.devicePath = false;
+    ctx.state.remote.revokeOfHost(host.id);
+    drop(ctx, host, 'removed');
+    return result({ revoked: [], manual: [] }, ctx.state.hosts.changed(host.id));
+  },
+};

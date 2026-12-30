@@ -33,6 +33,9 @@ export function hostView(row: MockHost, kernel: MockKernel): HostView {
     mode: row.mode,
     linkState: state,
     coreState: row.mode === 'remote-core' ? 'installed' : 'none',
+    ...(row.mode === 'remote-core'
+      ? { autonomy: { enabled: row.autonomyOn, bootService: 'none' as const, installs: 0 } }
+      : {}),
     activeRuns: runs,
     ...(row.lastSeenAt ? { lastSeenAt: row.lastSeenAt } : {}),
     ...(error ? { error: { key: error } } : {}),
@@ -46,7 +49,14 @@ export function hostView(row: MockHost, kernel: MockKernel): HostView {
 }
 
 export function detailView(row: MockHost, kernel: MockKernel, clientId: string): HostDetailView {
-  const { runs: _runs, link, archivedAt: _at, cleanupPending: _pending, ...settings } = row;
+  const {
+    runs: _runs,
+    autonomyOn: _on,
+    link,
+    archivedAt: _at,
+    cleanupPending: _pending,
+    ...settings
+  } = row;
   const { shownKey, prompt } = link;
   let mine: HostDetailView['prompt'];
   // Another window is not asked.

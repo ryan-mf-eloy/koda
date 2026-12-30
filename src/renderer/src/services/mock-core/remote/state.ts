@@ -8,7 +8,7 @@ import type {
   RemoteReach,
   RemoteServerState,
 } from '@koda/contracts/views/remote';
-import { fixtureId } from '../kernel';
+import { fail, fixtureId } from '../kernel';
 import type { MockState } from '../state';
 
 const MINUTE = 60_000;
@@ -44,10 +44,17 @@ export type MockDevice = Omit<DeviceView, 'state' | 'stranded' | 'current'> & {
 };
 export interface MockPairing extends PairingProgress {
   origin: string;
+  /** The room of this host, and not the one of this computer. */
+  hostId?: string;
 }
 
 const FINAL: readonly PairingState[] = ['approved', 'rejected', 'expired'];
 export const isFinal = (state: PairingState) => FINAL.includes(state);
+
+/** At a host a device reads and answers, and nothing else (L24b §5.18.1). */
+export function checkScopes(scopes: readonly string[]): void {
+  if (scopes.some((scope) => scope !== 'read' && scope !== 'approve')) fail('rpc.invalid_input');
+}
 
 /** The way in from other devices, as the mock keeps it (L24). */
 export class MockRemote {
@@ -119,6 +126,13 @@ export class MockRemote {
 
   live(): MockPairing | undefined {
     return [...this.pairings.values()].find((row) => !isFinal(row.state));
+  }
+  /** The switch of that host went off, or the host is given up. */
+  revokeOfHost(hostId: string): void {
+    const live = this.live();
+    if (live?.hostId === hostId) live.state = 'expired';
+    for (const device of this.devices.values()) if (device.hostId === hostId) device.revoked = true;
+    this.changed();
   }
   /** The time of a code is up, another one starts, or the server stops. */
   endLive(): void {
