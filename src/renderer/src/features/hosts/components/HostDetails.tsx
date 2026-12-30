@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { KeyValue, Skeleton, Timestamp } from '@/design-system/primitives';
 import { useQuery, type HostDetailView, type HostView } from '@/services';
@@ -7,11 +8,15 @@ import { LiveMetrics } from './HostMetricsLine';
 import { SandboxNotes, useSandboxText } from './SandboxLabel';
 import { WindowsDifferences } from './WindowsDifferences';
 
+export interface HostDetailsProps {
+  host: HostView;
+  autonomy: (host: HostDetailView) => ReactNode;
+}
 /** All that Koda knows of one host. What it never read is said to be unknown. */
-export function HostDetails({ host }: { host: HostView }) {
+export function HostDetails({ host, autonomy }: HostDetailsProps) {
   const { t } = useTranslation('hosts');
   const { data, status } = useQuery('hosts.get', { id: host.id as `hst_${string}` });
-  if (data) return <Facts host={data} />;
+  if (data) return <Facts host={data} autonomy={autonomy} />;
   if (status === 'loading') return <Skeleton lines={4} className="pt-3" />;
   return (
     <p role="alert" className="pt-3 text-xs text-danger">
@@ -20,7 +25,7 @@ export function HostDetails({ host }: { host: HostView }) {
   );
 }
 
-function Facts({ host }: { host: HostDetailView }) {
+function Facts({ host, autonomy }: HostDetailsProps & { host: HostDetailView }) {
   const { t } = useTranslation('hosts');
   const sandbox = useSandboxText(host.sandbox);
   const caps = host.capabilities;
@@ -64,6 +69,7 @@ function Facts({ host }: { host: HostDetailView }) {
       {host.agentForwarding ? (
         <p className="text-xs text-warning">{t('agentForwardingOn')}</p>
       ) : null}
+      {autonomy(host)}
       <ForwardsPanel host={host} />
       <p className="text-xs text-fg-muted">{t('stopsWithHost')}</p>
     </div>

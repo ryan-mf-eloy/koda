@@ -1,0 +1,58 @@
+import type { HostDetailView, InputOf } from '@/services';
+import { HOST_DAYS } from '@/services/limits';
+
+/** What a person writes in the dialog of "Run on its own", before it is a command (L24b §5.33.1). */
+
+export interface AutonomyDraft {
+  /** Days, as text. Kept when "until I change it" is on, so taking that back shows it again. */
+  lease: string;
+  leaseOpen: boolean;
+  orphan: string;
+  orphanNever: boolean;
+  envelope: string;
+  webhookBase: string;
+  devicePath: boolean;
+}
+export type AutonomyField = 'lease' | 'orphan' | 'envelope' | 'webhookBase';
+const LIMITS = {
+  lease: HOST_DAYS.maxOfflineDays,
+  orphan: HOST_DAYS.orphanDays,
+  envelope: 100,
+} as const;
+export const autonomyLimits = LIMITS;
+const USUAL_DAYS = 30;
+
+export const draftOf = (host: HostDetailView): AutonomyDraft => ({
+  lease: String(host.maxOfflineDays ?? USUAL_DAYS),
+  leaseOpen: host.maxOfflineDays === null,
+  orphan: String(host.orphanDays ?? USUAL_DAYS),
+  orphanNever: host.orphanDays === null,
+  envelope: String(host.envelopePct),
+  webhookBase: host.webhookBase ?? '',
+  devicePath: host.devicePath,
+});
+
+const within = (text: string, max: number) =>
+  /^\d+$/.test(text) && Number(text) >= 1 && Number(text) <= max;
+
+export function draftErrors(draft: AutonomyDraft): AutonomyField[] {
+  const errors: AutonomyField[] = [];
+  if (!draft.leaseOpen && !within(draft.lease, LIMITS.lease)) errors.push('lease');
+  if (!draft.orphanNever && !within(draft.orphan, LIMITS.orphan)) errors.push('orphan');
+  if (!within(draft.envelope, LIMITS.envelope)) errors.push('envelope');
+  const base = draft.webhookBase.trim();
+  if (base !== '' && !(base.startsWith('https://') && URL.canParse(base)))
+    errors.push('webhookBase');
+  return errors;
+}
+
+export function toCommand(draft: AutonomyDraft): Omit<InputOf<'hosts.setAutonomy'>, 'id'> {
+  return {
+    enabled: true,
+    maxOfflineDays: draft.leaseOpen ? null : Number(draft.lease),
+    orphanDays: draft.orphanNever ? null : Number(draft.orphan),
+    envelopePct: Number(draft.envelope),
+    webhookBase: draft.webhookBase.trim() || null,
+    devicePath: draft.devicePath,
+  };
+}

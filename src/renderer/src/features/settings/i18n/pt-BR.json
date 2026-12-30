@@ -219,7 +219,8 @@
     "remoteAccess": "Acesso",
     "remoteDevices": "Dispositivos",
     "remoteWebhooks": "Webhooks",
-    "sshHosts": "Hosts"
+    "sshHosts": "Hosts",
+    "owedHosts": "Ainda falta limpar"
   },
   "rows": {
     "addAgents": {
@@ -764,6 +765,14 @@
     "sshHosts": {
       "label": "Hosts SSH",
       "description": "Servidores e outros computadores onde os agentes trabalham."
+    },
+    "hostAutonomy": {
+      "label": "Funcionar sozinho",
+      "description": "Automações em um host com este computador desligado, e dispositivos que podem responder a ele."
+    },
+    "owedHosts": {
+      "label": "Hosts para limpar",
+      "description": "Automações, credenciais e acessos que o Koda deixou em um host."
     }
   },
   "options": {

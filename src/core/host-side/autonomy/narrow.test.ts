@@ -20,7 +20,12 @@ const policy = (at: number, more: Partial<PolicySnapshotV1>): PolicySnapshotV1 =
 
 describe('an older policy beside the one of a host (L09 §5.20)', () => {
   it('keeps for an agent the lower of each permission, and no agent that only one side knows', () => {
-    const wide = { mode: 'full-access', canPublish: true, canSpendMoney: false, audience: 'anyone' };
+    const wide = {
+      mode: 'full-access',
+      canPublish: true,
+      canSpendMoney: false,
+      audience: 'anyone',
+    };
     const tight = { mode: 'plan', canPublish: false, canSpendMoney: true, audience: 'anyone' };
     const { agents, at } = narrower(
       policy(5, { agents: [agent('agt_a', wide), agent('agt_b', wide)] }),

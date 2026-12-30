@@ -44,12 +44,14 @@
   "question": {
     "trust": "O Koda nunca viu a chave deste host. Compare antes de conectar.",
     "changed-key": "A chave deste host mudou. Pode haver alguém no meio do caminho. Nada foi enviado.",
-    "proxy": "A sua configuração de SSH executa um programa para chegar a este host. Leia antes."
+    "proxy": "A sua configuração de SSH executa um programa para chegar a este host. Leia antes.",
+    "reenable": "Outra conta neste host conseguia ler o arquivo de chave, então as automações dele estão sem credenciais. Corrija antes o dono e as permissões lá."
   },
   "answer": {
     "trust": "Comparar chave",
     "changed-key": "Comparar chaves",
-    "proxy": "Ler comando"
+    "proxy": "Ler comando",
+    "reenable": "Ligar de novo"
   },
   "platform": {
     "windows": "Windows"
@@ -264,5 +266,101 @@
   },
   "panel": {
     "title": "Hosts"
+  },
+  "autonomy": {
+    "heading": "Funcionar sozinho",
+    "section": "{{name}} funcionando sozinho",
+    "off": "As automações param quando este computador está desligado. Você pode deixar este host executar sem ele as que escolher.",
+    "start": "Deixar funcionar sozinho",
+    "edit": "Alterar",
+    "turnOff": "Desligar",
+    "turnOn": "Ligar",
+    "save": "Salvar",
+    "title": "Deixar {{name}} funcionar sozinho?",
+    "editTitle": "Como {{name}} funciona sozinho",
+    "text": "As automações que você colocar em {{name}} continuam com este computador desligado.",
+    "againText": "{{name}} recebe uma chave nova, e o Koda envia de novo as credenciais das automações.",
+    "riskTitle": "O que isso significa",
+    "risk": {
+      "keys": "As credenciais dessas automações ficam guardadas em {{name}}. São criptografadas com um arquivo de chave que só a sua conta de lá consegue ler. Quem controla essa conta, ou é administrador lá, pode usá-las.",
+      "runs": "Essas automações rodam com este computador desligado. Você vê as execuções quando {{name}} se conectar de novo.",
+      "stop": "O interruptor de emergência só chega a {{name}} enquanto ele está conectado.",
+      "lease": "Cada automação de lá para sozinha quando {{name}} fica sem notícias deste computador pelo tempo que você escolher abaixo.",
+      "orphan": "{{name}} apaga sozinho as credenciais guardadas depois do segundo tempo que você escolher abaixo.",
+      "dump": "Se o Koda falhar em {{name}}, o sistema de lá pode gravar a memória dele, com credenciais, em um arquivo."
+    },
+    "agree": "Entendo e quero ligar",
+    "agreeFirst": "Leia e aceite a declaração antes.",
+    "orphanAgree": "Entendo que nada as apaga por mim",
+    "orphan_risk": "Se você perder este computador, as credenciais ficam em {{name}} até alguém apagá-las lá.",
+    "device_path_risk": "O seu relay leva esta conexão. Ele não consegue ler nem mudar nada. Quem estiver com um dispositivo pareado pode responder ao que {{name}} pede com este computador desligado.",
+    "days": "dias",
+    "daysCount_one": "{{count}} dia",
+    "daysCount_other": "{{count}} dias",
+    "range": "Digite um número de 1 a {{max}}.",
+    "lease": "As automações param depois de",
+    "leaseHint": "Sem conexão com este computador.",
+    "leaseOpen": "Até eu mudar",
+    "orphan": "As credenciais são apagadas depois de",
+    "orphanHint": "Sem conexão com este computador.",
+    "orphanNever": "Nunca",
+    "envelope": "Parte dos seus orçamentos",
+    "envelopeHint": "Quanto de cada orçamento o host pode gastar sem perguntar a este computador.",
+    "envelopeOpen": "{{pct}}%. Nenhum orçamento mensal definido.",
+    "envelopeMonth": "{{pct}}%, até {{amount}} por mês",
+    "webhookBase": "Endereço para webhooks",
+    "webhookBaseHint": "Só se outros serviços chamam as automações deste host diretamente.",
+    "webhookBaseInvalid": "Digite um endereço que comece com https.",
+    "devicePath": "Deixar meus dispositivos responderem a este host",
+    "devicePathHint": "Um celular pareado pode aprovar o que {{name}} espera, também com este computador desligado.",
+    "noRelay": "Isto precisa de um relay. Informe o endereço em Acesso remoto.",
+    "vaultRefs": "Credenciais guardadas",
+    "lastSync": "Última conexão",
+    "quiesced": "Esperando uma atualização. Até lá, não inicia nada.",
+    "exhausted": "A parte dele do orçamento acabou.",
+    "installs": "Automações neste host",
+    "noInstalls": "Nenhuma automação roda sozinha em {{name}} ainda.",
+    "unknownAutomation": "Automação desconhecida",
+    "leaseUntil": "roda até",
+    "install": {
+      "removing": "Será removida quando {{name}} se conectar",
+      "here": "Roda neste computador",
+      "waiting": "Esperando a instalação",
+      "pausing": "Pausa quando {{name}} se conectar",
+      "paused": "Pausada",
+      "older": "{{name}} tem uma versão anterior",
+      "installed": "Instalada"
+    },
+    "room": {
+      "away": "{{name}} não está conectado, então a sala dele não é conhecida agora.",
+      "joining": "{{name}} ainda não está na sala dele no relay.",
+      "attached": "{{name}} está na sala dele no relay."
+    },
+    "saved": "{{name}} usa as novas configurações",
+    "on": "{{name}} agora funciona sozinho",
+    "offTitle": "Impedir {{name}} de funcionar sozinho?",
+    "offText": "As automações param lá, e o Koda apaga as credenciais delas em {{name}}.",
+    "offTextAway": "{{name}} não está conectado. As automações continuam lá até ele se conectar ou o tempo delas acabar. O Koda retira agora nos serviços o que puder.",
+    "offDone": "{{name}} não funciona mais sozinho",
+    "offOwed": "{{name}} fica sabendo quando se conectar"
+  },
+  "owed": {
+    "text": "O Koda termina isto sozinho na próxima vez que o host responder.",
+    "automations": "Automações que ainda podem rodar lá",
+    "credentials": "Credenciais que ainda estão lá",
+    "grants": "Acessos que foram dados a ele",
+    "change": "Trocar no serviço",
+    "revokeThere": "Encerrar no serviço",
+    "waiting_one": "{{count}} parada ou pausa ainda não chegou",
+    "waiting_other": "{{count}} paradas ou pausas ainda não chegaram",
+    "abandon": "Desistir de {{name}}",
+    "abandonTitle": "Desistir de {{name}}?",
+    "abandonText": "O Koda esquece como chegar a {{name}} e nunca vai limpá-lo. As automações de lá podem rodar até o tempo delas acabar.",
+    "confirm": "Desistir dele",
+    "doneTitle": "O Koda desistiu de {{name}}",
+    "manual": "O host ainda tem isto. Troque no serviço para ficar seguro.",
+    "nothingLeft": "Não ficou nada seu lá que você precise trocar.",
+    "notRevoked_one": "{{count}} acesso ainda não pôde ser encerrado. O Koda o mantém na lista da integração.",
+    "notRevoked_other": "{{count}} acessos ainda não puderam ser encerrados. O Koda os mantém na lista da integração."
   }
 }

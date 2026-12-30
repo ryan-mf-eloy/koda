@@ -134,3 +134,47 @@ for (const theme of ['light', 'dark'])
       await page.keyboard.press('Escape');
       expect(await tooWide(page)).toBeLessThanOrEqual(0);
     });
+
+const ALONE = {
+  en: {
+    ...{
+      details: 'Details of mac-mini',
+      start: 'Let it run on its own',
+      agree: /^I understand and/,
+    },
+    ...{ never: 'Never', on: 'Turn on', off: 'Turn off', orphan: /^I understand that/ },
+    ...{ devices: /^Let my devices/, edit: 'Change' },
+  },
+  'pt-BR': {
+    ...{ details: 'Detalhes de mac-mini', start: 'Deixar funcionar sozinho', agree: /^Entendo e/ },
+    ...{ never: 'Nunca', on: 'Ligar', off: 'Desligar', orphan: /^Entendo que/ },
+    ...{ devices: /^Deixar meus dispositivos/, edit: 'Alterar' },
+  },
+};
+for (const theme of ['light', 'dark'])
+  for (const lang of ['en', 'pt-BR'] as const)
+    test(`axe: a host that runs on its own in ${theme}, ${lang}`, async ({ page }) => {
+      const text = ALONE[lang];
+      await open(page, `?theme=${theme}&lang=${lang}`);
+      await page.getByRole('button', { name: text.details }).click();
+      await page.getByRole('button', { name: text.start }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('checkbox', { name: text.never, exact: true }).click();
+      await dialog.getByRole('checkbox', { name: text.devices }).click();
+      await dialog.getByRole('button', { name: text.on, exact: true }).click();
+      await expect(dialog.getByRole('alert')).toBeVisible();
+      expect(await blockingViolations(page)).toEqual([]);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await fits(page);
+      await dialog.getByRole('checkbox', { name: text.agree }).click();
+      await dialog.getByRole('checkbox', { name: text.orphan }).click();
+      await dialog.getByRole('button', { name: text.on, exact: true }).click();
+      await expect(dialog).toBeHidden();
+      await expect(page.getByRole('button', { name: text.edit, exact: true })).toBeVisible();
+      expect(await blockingViolations(page)).toEqual([]);
+      await page.getByRole('button', { name: text.off, exact: true }).click();
+      await fits(page);
+      expect(await blockingViolations(page)).toEqual([]);
+      await page.keyboard.press('Escape');
+      expect(await tooWide(page)).toBeLessThanOrEqual(0);
+    });
