@@ -590,6 +590,10 @@ exists there, and the migrations run at the next boot (M1, P3). A static test ch
 `<instance8>` is the first 8 characters of `instance.id`. Overrides: `--data-dir` / `KODA_DATA_DIR`
 (headless, unpackaged dev and test-hook builds only, L01 §5.1).
 
+The Core takes the real name of the home folder and of the data dir once, when it starts. Either can be
+behind a link, or have a short name on Windows, and that is a choice of the system or of the person. A link
+at or below a folder that Koda made itself is refused as before (R5271).
+
 The data dir is created with mode 0700 and its files 0600 on POSIX; on Windows it keeps the default
 ACL of the user profile. Every directory Koda writes, with its owner, retention, the quota category
 it counts against (§5.12) and what "delete everything" does with it (core#37):
