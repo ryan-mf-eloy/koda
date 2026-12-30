@@ -11,7 +11,7 @@ import type { MessageParamsSchema } from '@koda/contracts/schemas/error';
 import type { InboxListInputSchema } from '@koda/contracts/rpc/search';
 import type { CommandResult, WriteTx } from '../db';
 import type { NewInboxItem } from './item-input';
-import type { ApprovalLookup } from './rows';
+import type { ApprovalLookup, DeferredLookup } from './rows';
 
 /**
  * Ports of the inbox (L25 §2.2, §3, §4.1, §5.4–§5.7). M1 is the shell: the table, the seven
@@ -113,9 +113,10 @@ export interface InboxService extends InboxWriter, InboxResolver, NoticeSource {
   /**
    * Switches `needs-you` filtering and counting to the projection (L25 §5.4, §5.7), once the
    * `needs_you` consumer runs (M3). Until then the M1 definition (unread decisions and reviews).
-   * `approvals` gives a decision its options, as the viewer may give them.
+   * `approvals` gives a decision its options, as the viewer may give them,
+   * and `deferred` gives an item the call of a host that it is about.
    */
-  attachNeedsYou(approvals?: ApprovalLookup): void;
+  attachNeedsYou(approvals?: ApprovalLookup, deferred?: DeferredLookup): void;
   /** The daily retention (L25 §2.2). Returns how many items went. */
   prune(): number;
   /** Arms the wake-up of snoozed items (a feed row when one wakes). */

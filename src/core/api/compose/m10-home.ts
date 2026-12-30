@@ -168,7 +168,6 @@ export function desktopHome(k: Kernel, parts: HomeParts) {
   };
   return {
     owner,
-    needsUser: calls.needsUser,
     start(): void {
       mcp.recover();
       let looking = false;

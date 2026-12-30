@@ -1,7 +1,7 @@
 import { createWorkEvents, type WriteTx } from '../../db';
 import { createProjection } from '../needs-you/project';
 import { countRows } from '../needs-you/store';
-import { CONSUMED_EVENTS, INBOX_EVENTS, PUSH_EVENTS } from './events';
+import { CONSUMED_EVENTS, DEFERRED_EVENTS, INBOX_EVENTS, PUSH_EVENTS } from './events';
 import { createProducers } from './handle';
 import type { InboxConsumerDeps, InboxConsumers } from './ports';
 
@@ -41,7 +41,7 @@ export function createInboxConsumers(deps: InboxConsumerDeps): InboxConsumers {
   });
   events.consume({
     name: 'needs-you',
-    events: [...CONSUMED_EVENTS, ...PUSH_EVENTS],
+    events: [...CONSUMED_EVENTS, ...PUSH_EVENTS, ...DEFERRED_EVENTS],
     handle(event, tx) {
       if (projection.apply(event, tx)) announce(tx);
     },

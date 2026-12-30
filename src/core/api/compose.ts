@@ -104,6 +104,7 @@ import { checkRooms } from './compose/m10-host-check';
 import type { CoreLinksArea } from './compose/m10-core-links';
 import { homeToolSource } from './compose/m10-host-tools-home';
 import { desktopHome } from './compose/m10-home';
+import { deferredWrites } from './compose/m10-home-inbox';
 import { hostHome, patienceOf, type HostHomeArea } from './compose/m10-host-home';
 import { hostMirror, withMirrors } from './compose/m10-host-mirror';
 import { buildHostSide } from './compose/m10-host-side';
@@ -836,6 +837,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     viewing: notifications.viewing,
     scopesOf: (principal) => remote.remote.devices.scopesOf(principal),
     heldPushes: heldPushes(k.db),
+    deferredWrites: deferredWrites(k, redactor),
     forgeLogin: (repoId) => code.forgeTarget(repoId)?.handle,
   });
   // M7 (L17): the board and its rules. They only move rows, so safe mode keeps them too.

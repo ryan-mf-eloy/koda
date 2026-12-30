@@ -121,7 +121,11 @@ export function createHomeCalls(deps: { db: Db; clock: Clock; publisher: EventPu
     save,
     applied: (runId: string, tool: string) => count.get(runId, tool) as number,
     /** What a person still has to decide, for the list of L25 §5.13. */
-    needsUser: () => z.array(RowSchema).parse(waiting.all('needs_user')),
+    open: () =>
+      z
+        .array(RowSchema)
+        .parse([...waiting.all('needs_user'), ...waiting.all('pending_approval')])
+        .filter(announced),
     /** Calls that wait for a person, or are under way, in their order. */
     pending: () => z.array(RowSchema).parse(waiting.all('pending_approval')),
     /** The approvals that calls wait for may have been answered, or have run out. */

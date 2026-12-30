@@ -1,5 +1,6 @@
 import type { WriteTx } from '../../db';
-import { approvalKey, chatHref, isStandalone, pushKey, taskHref } from '../producers/keys';
+import { deferredFacts } from '../producers/deferred';
+import { approvalKey, chatHref, homeKey, isStandalone, pushKey, taskHref } from '../producers/keys';
 import type { ConsumedEvent } from '../producers/events';
 import type { ApprovalSnapshot, InboxConsumerDeps } from '../producers/ports';
 import { failureOf, runReason, runTitle, waitsForApproval } from './reason';
@@ -16,7 +17,7 @@ import {
 type Deps = Pick<InboxConsumerDeps, 'sources' | 'inbox'>;
 
 /**
- * The needs-you projection of runs, approvals and held pushes (L25 §5.13). A row is derived from
+ * The needs-you projection of runs, approvals, held pushes and calls of hosts (L25 §5.13). A row is derived from
  * the current state of its subject, so replaying an event is harmless; `pending_since` is kept while
  * a run moves between reasons and reset when it leaves the table. Every function returns whether
  * a row changed.
@@ -116,6 +117,29 @@ export function createProjection(deps: Deps) {
     });
   }
 
+  /** One row per call of a host that waits, from the stored calls and never from the event. */
+  function recomputeDeferred(tx: WriteTx, callId: string): boolean {
+    const key = homeKey(callId);
+    const call = sources.deferredWrites?.forCall(callId);
+    if (!call) return remove(tx, key);
+    const { titleKey, titleParams, href } = deferredFacts(deps, call);
+    return put(tx, {
+      key,
+      reason: 'deferred',
+      runId: call.runId,
+      approvalId: null,
+      agentId: call.agentId,
+      conversationId: call.conversationId,
+      taskId: null,
+      inboxItemId: itemOfKey(tx, key),
+      titleKey,
+      titleParams,
+      href,
+      pendingSince: call.recordedAt,
+      expiresAt: null,
+    });
+  }
+
   return {
     apply(event: ConsumedEvent, tx: WriteTx): boolean {
       switch (event.name) {
@@ -137,6 +161,10 @@ export function createProjection(deps: Deps) {
         case 'task.push_pending':
         case 'task.push_resolved':
           return recomputePush(tx, event.payload.taskId);
+        case 'host.deferred_needs_user':
+        case 'host.deferred_resolved':
+        case 'worker.deferred_waiting':
+          return recomputeDeferred(tx, event.payload.callId);
         case 'step.outcome_unknown':
           return recomputeRun(tx, event.payload.runId, event.at);
         default:
@@ -148,7 +176,8 @@ export function createProjection(deps: Deps) {
     },
 
     /**
-     * `needs-you.rebuild` (§2.4): the rows of runs, pending approvals and held pushes. A restore or
+     * `needs-you.rebuild` (§2.4): the rows of runs, pending approvals, held pushes and
+     * calls of hosts. A restore or
      * an import ends work without an event, so the items of the rows that are gone end here.
      */
     rebuild(tx: WriteTx): void {
@@ -158,6 +187,7 @@ export function createProjection(deps: Deps) {
         putStandalone(tx, approval, approval.requestedAt);
       }
       for (const { taskId } of sources.heldPushes?.list() ?? []) recomputePush(tx, taskId);
+      for (const { callId } of sources.deferredWrites?.list() ?? []) recomputeDeferred(tx, callId);
       inbox.resolve({ orphans: true }, 'closed', tx);
     },
   };
