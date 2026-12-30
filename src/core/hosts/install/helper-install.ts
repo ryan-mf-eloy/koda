@@ -1,3 +1,4 @@
+import { createAppInstall } from './app-install';
 import { inspectHelper, placeHelper, type HelperFiles } from './helper-scripts';
 import { pinnedStream } from './placement';
 import { failed, type InstallerDeps, type RunStep } from './installer';
@@ -7,12 +8,15 @@ import { HELPER_FILES } from './builds';
 
 /** Brings one helper to a host. It ships in the desktop app, so nothing is downloaded. */
 export function createHelperInstall(
-  { builds, ids }: InstallerDeps,
+  deps: InstallerDeps,
   run: RunStep,
 ): HostInstaller['ensureHelper'] {
+  const { builds, ids } = deps;
+  const app = createAppInstall(deps, run);
   return async (host, name, signal) => {
     const pin = builds.manifest.hostHelpers[host.target]?.[name];
     if (!pin) return undefined;
+    if (name === 'kodaDesk' && host.target.startsWith('darwin-')) return app(host, pin, signal);
     const file = HELPER_FILES[name];
     const files: HelperFiles = {
       file,
