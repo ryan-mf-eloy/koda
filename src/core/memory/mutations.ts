@@ -41,17 +41,13 @@ export function invalidate(d: MemoryDeps, tx: WriteTx, owner: string | null) {
   const topic = toStoredTopic(scopedTopic('memory', owner ? 'agent:' + owner : 'workspace'));
   return d.feed.append(tx, [{ ...topic, op: 'invalidate' }]);
 }
-function touch(d: MemoryDeps, tx: WriteTx, row: Row) {
-  if (row.agent_id && row.status === 'active') d.snapshotChanged?.(tx, row.agent_id, false);
-  return invalidate(d, tx, row.agent_id);
-}
 export function updated(d: MemoryDeps, tx: WriteTx, row: Row, by: Principal, reindex: boolean) {
   if (reindex) d.embeddings.changed(tx, 'memory', [row.seq]);
   publishEvent(d, tx, 'memory.updated', by, {
     memoryId: row.id,
     ...(row.agent_id ? { agentId: row.agent_id } : {}),
   });
-  return touch(d, tx, row);
+  return invalidate(d, tx, row.agent_id);
 }
 interface NewNote extends Text {
   owner: string | null;
@@ -114,7 +110,7 @@ export function insert(d: MemoryDeps, tx: WriteTx, n: NewNote, by: Principal) {
     source: row.source,
     status: row.status,
   });
-  return { row, changeSeq: touch(d, tx, row) };
+  return { row, changeSeq: invalidate(d, tx, row.agent_id) };
 }
 
 export function prune(d: MemoryDeps, tx: WriteTx, r: Row) {
@@ -201,10 +197,7 @@ export function erase(
     account(d, tx, r.agent_id, -old.reduce((sum, x) => sum + bytes(x), bytes(r)));
     owners.add(r.agent_id);
   }
-  for (const owner of owners) {
-    if (owner) d.snapshotChanged?.(tx, owner, true);
-    seq = invalidate(d, tx, owner);
-  }
+  for (const owner of owners) seq = invalidate(d, tx, owner);
   for (let i = 0; i < rows.length; i += 200)
     publishEvent(d, tx, 'memory.deleted', principal, {
       ids: rows.slice(i, i + 200).map((r) => r.id),

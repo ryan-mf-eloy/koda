@@ -11,7 +11,7 @@ import { createWorkerEnds } from './workers';
 type Fill = Parameters<HomeClient['vault']['requestFill']>[0];
 
 export type * from './ports';
-export { isRead } from './procedure';
+export { isRead, type Found } from './procedure';
 
 /**
  * What the tools of a run here use instead of an owner of their own (L24b §5.19): memories,
@@ -41,6 +41,7 @@ export function createHostHome(deps: HostHomeDeps) {
   return {
     services,
     read: calls.read,
+    begin: calls.begin,
     write: calls.write,
     park: calls.park,
     /** A tool of an MCP server or an integration that runs at the desktop (§5.20). */

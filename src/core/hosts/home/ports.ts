@@ -50,6 +50,13 @@ export type HomeReply =
   | { status: 'failed'; code: string; params?: Record<string, string | number> }
   | { status: 'worker'; workerRunId: string; where: 'host' | 'desktop' };
 
+/** What a read found. `level` is how far it taints a session, when the owner knows it. */
+export interface HomeFound {
+  output: unknown;
+  untrusted: boolean;
+  level?: 'exposed' | 'tainted' | undefined;
+}
+
 export interface HomeOwners {
   /** Decides, applies and stores in one step. A repeat gets the stored answer. */
   write(call: HomeWrite): Promise<HomeReply>;
@@ -59,7 +66,14 @@ export interface HomeOwners {
     tool: string,
     input: unknown,
     signal: AbortSignal | undefined,
-  ): Promise<{ output: unknown; untrusted: boolean }>;
+  ): Promise<HomeFound>;
+  /** What a run begins with, which no model asked for (L11 §5.5, L13 §5.6). */
+  begin(
+    run: HomeRun,
+    from: 'memory' | 'knowledge',
+    query: string,
+    signal: AbortSignal | undefined,
+  ): Promise<HomeFound>;
   mcp(run: HomeRun, call: McpCall, signal: AbortSignal | undefined): Promise<HomeReply>;
   /** One value of the vault for a field of a page on the host (L24b §5.20). */
   fill(run: HomeRun, call: FillCall, signal: AbortSignal | undefined): Promise<FillReply>;

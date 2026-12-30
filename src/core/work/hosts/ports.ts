@@ -3,6 +3,8 @@ import type { PermissionMode } from '@koda/contracts/entities/common';
 import type { InstructionSource } from '@koda/contracts/entities/session';
 import type { ChangeFeed, Db, EventPublisher, KernelMeta, WriteTx } from '../../db';
 import type { Clock, Logger } from '../../kernel';
+import type { HostKnowledge } from '../../knowledge';
+import type { Snapshot } from '../../memory';
 import type { HandOver } from '../automations';
 import type { EventHandOver } from '../intake';
 import type { HomeTools } from './home-tools';
@@ -223,6 +225,9 @@ export interface HostAgent {
   version: string;
 }
 
+/** Whether the words of its runs come from outside (L09 §5.6). */
+type Audience = { external: boolean };
+
 export interface HostWorkDeps extends EventPublisher {
   db: Db;
   clock: Clock;
@@ -236,9 +241,10 @@ export interface HostWorkDeps extends EventPublisher {
     get(id: string): HostAgent | undefined;
     /** Agents that `@Name` in a text of the user names (L19 §5.4). */
     mentioned(text: string): string[];
-    /** Active and untainted entries of the agent itself (L11 §5.10). */
-    memories(agentId: string): { id: string; text: string }[];
-    knowledge(agentId: string): { itemId: string; name: string; blobId: string }[];
+    /** Notes of the agent itself that its automation may see, the newest first (L11 §5.10). */
+    memories(agentId: string, audience: Audience): Snapshot['entries'];
+    /** Items that the person lets onto hosts (L13 §5.10). */
+    knowledge(agentId: string, audience: Audience): HostKnowledge;
     /** Accounts that the grants of the agent use and that stay on this computer (L16 §5.11). */
     keptAccounts(agentId: string, hostId: string): string[];
   };

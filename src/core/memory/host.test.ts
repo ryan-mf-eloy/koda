@@ -1,6 +1,4 @@
-import { createTables, table } from './vector-tables';
-import { localProfile } from './spaces';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
 import { migratedTestDb, seedToolRun } from '../db/testing';
 import { proposalFixture, note, caller } from './testing';
 import { hostMemory } from './host';
@@ -25,19 +23,16 @@ function setup() {
     unattended: true,
   };
   const home = () => agentWrites(h.d);
-  const link = hostMemory({
-    agentId: run.agentId,
-    estimateTokens: h.d.estimateTokens,
-  });
+  const link = hostMemory(h.d);
   const call = { ...h.context(), recorded };
   return { ...h, call, link, home };
 }
 it('L11 AC 23: a disconnected search without snapshot is retryable and the run continues', async () => {
   const h = setup();
-  await expect(h.link.search({ query: 'pessoal' })).rejects.toMatchObject({
-    code: 'host.home_unreachable',
-    retryable: true,
-  });
+  const search = () => h.link.search(h.run.agentId, { query: 'pessoal' }, undefined);
+  expect(search).toThrow(
+    expect.objectContaining({ code: 'host.home_unreachable', retryable: true }),
+  );
   expect(h.t.db.conn.prepare('SELECT status FROM runs').pluck().get()).toBe('running');
   expect((await h.remember()).status).toBe('saved');
 });
@@ -72,23 +67,30 @@ it('L11 AC 28: a write that comes twice from a host is stored once, in the sessi
     code: 'idempotency.conflict',
   });
 });
-it('L11 AC 29: the read-only host snapshot excludes workspace and unreviewed rows and forget revokes its revision', async () => {
+it('L11 AC 29: the read-only host snapshot has the clean and the reviewed notes of the agent', async () => {
   const h = setup();
-  const changed = vi.fn();
-  h.d.snapshotChanged = changed;
+  const { agentId } = h.run;
+  const copyFor = (external: boolean) => snapshot(h.d, agentId, { external });
   const own = await h.remember();
   await h.library.create({ ...note, scope: 'workspace' }, caller);
-  h.t.db.write((tx) => h.draft(tx, h.run.agentId, [{ ...note, title: 'private' }]));
+  h.t.db.write((tx) => h.draft(tx, agentId, [{ ...note, title: 'private' }]));
   h.t.db.conn.exec("UPDATE memories SET status='active' WHERE source='import'");
-  const copy = await snapshot(h.d, h.run.agentId);
-  expect(copy.entries).toHaveLength(1);
-  expect((await h.link.search({ query: 'pessoal' }, copy)).items[0]).toMatchObject({
-    updatedAt: expect.any(String),
-  });
-  expect((await h.link.search({ query: 'pessoal' }, copy)).items[0]?.memory_id).toBe(own.memory_id);
+  const copy = copyFor(false);
+  expect(copy.entries.map(({ id }) => id)).toEqual([own.memory_id]);
+  expect(h.link.search(agentId, { query: 'pessoal' }, copy).items).toMatchObject([
+    { memory_id: own.memory_id, updatedAt: expect.any(String), scope: 'agent' },
+  ]);
+  expect(h.link.search(agentId, { query: 'pessoal', scope: 'workspace' }, copy).items).toEqual([]);
+
+  // Somebody read the third one and kept it. It still is no text for a run from outside.
+  h.t.db.conn.exec("UPDATE memories SET reviewed_at=1 WHERE source='import'");
+  expect(copyFor(false).entries).toHaveLength(2);
+  expect(copyFor(true).entries).toEqual([]);
+  h.t.db.conn.exec("UPDATE agents SET external_memory='pinned-and-recall'");
+  expect(copyFor(true).entries.map(({ id }) => id)).toEqual([own.memory_id]);
+
   await h.library.delete({ ids: [own.memory_id] }, caller);
-  expect(changed).toHaveBeenLastCalledWith(expect.anything(), h.run.agentId, true);
-  expect((await snapshot(h.d, h.run.agentId)).entries).toEqual([]);
+  expect(copyFor(true).entries).toEqual([]);
 });
 it('L11 AC 30: replay preserves recorded taint and source details on a clean mirror', async () => {
   const h = setup();
@@ -106,50 +108,16 @@ it('L11 AC 30: replay preserves recorded taint and source details on a clean mir
     h.t.db.conn.prepare("SELECT count(*) FROM memories WHERE status='active'").pluck().get(),
   ).toBe(0);
 });
-it('L11 AC 29: snapshot vectors work offline only with the matching pinned revision', async () => {
-  const h = setup();
-  const own = await h.remember();
-  const { conn } = h.t.db;
-  const space = h.t.ids.next('ems');
-  const vector = new Float32Array(localProfile.dimensions);
-  vector[0] = 1;
-  h.t.db.write(() => {
-    createTables(conn, space, localProfile.dimensions);
-    conn
-      .prepare(
-        "INSERT INTO embedding_spaces(id,kind,model,model_revision,dimensions,recall_floor,vector_only_floor,state,created_at) VALUES(?,'local','e5',?,384,0.35,0.50,'active',0)",
-      )
-      .run(space, localProfile.revision);
-    conn
-      .prepare(
-        `INSERT INTO ${table('memory', space)}(rowid,agent_key,embedding) SELECT seq,agent_id,? FROM memories`,
-      )
-      .run(vector);
-  });
-  const copy = snapshot(h.d, h.run.agentId);
-  const local = vi.fn(async () => vector);
-  const link = hostMemory({
-    agentId: h.run.agentId,
-    estimateTokens: h.d.estimateTokens,
-    local,
-  });
-  expect((await link.recall('unrelated', copy))[0]?.memory_id).toBe(own.memory_id);
-  expect(await link.recall('unrelated', { ...copy, revision: 'old' })).toEqual([]);
-  expect(await h.link.recall('unrelated', copy)).toEqual([]);
-  expect(local).toHaveBeenCalledTimes(1);
-});
 it('L11 AC 29: offline recall applies the same query and context budgets as home', async () => {
   const h = setup();
   await h.remember();
   await h.remember({ title: 'next' });
-  const copy = snapshot(h.d, h.run.agentId);
-  const deps = {
-    agentId: h.run.agentId,
-    estimateTokens: (s: string) => (s.startsWith('- [') ? 600 : s.length),
-  };
-  const link = hostMemory(deps);
-  expect(await link.recall('pessoal', copy)).toHaveLength(1);
-  expect(await link.recall('a'.repeat(512) + ' pessoal', copy)).toEqual([]);
+  const { agentId } = h.run;
+  const copy = snapshot(h.d, agentId, { external: false });
+  const estimateTokens = (s: string) => (s.startsWith('- [') ? 600 : s.length);
+  const link = hostMemory({ estimateTokens });
+  expect(link.recall(agentId, 'pessoal', copy)).toHaveLength(1);
+  expect(link.recall(agentId, 'a'.repeat(512) + ' pessoal', copy)).toEqual([]);
 });
 
 it('preserves the mandatory review across offline replay without inventing taint', async () => {

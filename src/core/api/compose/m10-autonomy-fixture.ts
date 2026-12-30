@@ -53,8 +53,9 @@ export const installRow = (h: Pair, automationId: string) =>
     .get(automationId) as Record<string, string | number | null> | undefined;
 
 /** Puts it on the host with the command of the screen. It is there when this is done. */
-export async function install(h: Pair, id: string): Promise<Installed> {
-  await h.t.client.automations.installOnHost({ id: id as never, hostId: h.p.id });
+export async function install(h: Pair, id: string, copyKnowledge = false): Promise<Installed> {
+  const to = { id: id as never, hostId: h.p.id };
+  await h.t.client.automations.installOnHost({ ...to, copyKnowledge });
   await h.until(() => installRow(h, id)).toMatchObject({ state: 'installed', last_error: null });
   return { id, installId: String(installRow(h, id)?.['install_id']) };
 }

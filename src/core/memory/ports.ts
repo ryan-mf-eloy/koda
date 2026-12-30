@@ -64,7 +64,6 @@ export interface MemoryDeps extends EventPublisher {
       scope: { forModelId: string; role: ResolvedRole; current(): boolean },
     ): ReturnType<NativeRuntime['oneShot']>;
   };
-  snapshotChanged?(tx: WriteTx, agentId: string, forgotten: boolean): void;
 }
 export type ImportNote = Text & { pinned?: boolean; scope?: 'agent' | 'workspace' };
 export interface ImportReview {

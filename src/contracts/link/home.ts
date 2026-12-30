@@ -1,5 +1,6 @@
 import { oc } from '@orpc/contract';
 import * as z from 'zod';
+import { MemoryKindSchema, MemoryScopeSchema } from '../entities/memory';
 import {
   BlobIdSchema,
   CallIdSchema,
@@ -43,16 +44,27 @@ const replay = z
 const write = { ...caller, callId: CallIdSchema, replay, input: OwnedJson };
 const tool = Label;
 const query = { ...caller, query: Text(8_192), limit: z.int().min(1).max(100) };
+/** What a run begins with, before its model says anything (L11 §5.4, L13 §5.6). It has rules of its own. */
+const start = z.literal(true).optional();
 const Result = z.strictObject({ result: OwnedJson });
 
 export const homeContract = {
   memory: {
-    search: oc.input(z.strictObject(query)).output(Result),
+    search: oc
+      .input(
+        z.strictObject({
+          ...query,
+          kind: MemoryKindSchema.optional(),
+          scope: MemoryScopeSchema.optional(),
+          start,
+        }),
+      )
+      .output(Result),
     write: oc.input(z.strictObject({ ...write, op: Label })).output(Result),
   },
   knowledge: {
     search: oc
-      .input(z.strictObject({ ...query, itemIds: z.array(Label).max(1_000).optional() }))
+      .input(z.strictObject({ ...query, itemIds: z.array(Label).max(1_000).optional(), start }))
       .output(Result),
   },
   tasks: { call: oc.input(z.strictObject({ ...write, tool })).output(Result) },

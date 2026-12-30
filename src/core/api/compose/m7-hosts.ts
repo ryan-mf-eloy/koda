@@ -1,6 +1,7 @@
 import type { AutomationServices } from '@koda/contracts/rpc/connection-service';
 import type { WriteTx } from '../../db';
 import type { EngineRuns } from '../../engine';
+import type { createKnowledge } from '../../knowledge';
 import type { AutomationsDeps } from '../../work/automations';
 import {
   createHostWork,
@@ -47,15 +48,6 @@ export function buildHosts(k: Kernel, owner: HostsOwner | undefined) {
   let off = () => {};
 
   const agent = conn.prepare<[string], AgentRow>('select state, rev from agents where id = ?');
-  const memories = conn.prepare<[string], { id: string; text: string }>(
-    `select id, title || char(10) || content as text from memories
-      where scope = 'agent' and agent_id = ? and status = 'active' and tainted = 0
-      order by updated_at desc, id limit 5000`,
-  );
-  const knowledge = conn.prepare<[string], { itemId: string; name: string; blobId: string }>(
-    `select id as itemId, name, blob_id as blobId from knowledge_items
-      where agent_id = ? and status = 'indexed' and blob_id is not null order by id limit 5000`,
-  );
   const kept = conn
     .prepare<{ agentId: string; hostId: string }>(
       `select a.id from integration_accounts a
@@ -124,9 +116,10 @@ export function buildHosts(k: Kernel, owner: HostsOwner | undefined) {
       parts: HomeParts & {
         automations: ReturnType<typeof buildAutomations>;
         intake: ReturnType<typeof buildEvents>;
+        knowledge: Pick<ReturnType<typeof createKnowledge>, 'onHosts'>;
       },
     ): void {
-      const { automations, intake, runs } = parts;
+      const { automations, intake, runs, memory, knowledge } = parts;
       const made = createHostWork({
         db: k.db,
         clock: k.clock,
@@ -146,8 +139,8 @@ export function buildHosts(k: Kernel, owner: HostsOwner | undefined) {
             return { state, version: row.rev.toString() };
           },
           mentioned: runs.channels.mentioned,
-          memories: (id) => memories.all(id),
-          knowledge: (id) => knowledge.all(id),
+          memories: (id, audience) => (agent.get(id) ? memory.snapshot(id, audience).entries : []),
+          knowledge: knowledge.onHosts,
           keptAccounts: (agentId, hostId) => kept.all({ agentId, hostId }) as string[],
         },
         accountOnHosts: (id, hostId) => account.get({ id, hostId }) !== undefined,

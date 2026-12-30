@@ -14,13 +14,15 @@ export function createSpecs(deps: Pick<HostWorkDeps, 'automations' | 'agents'> &
 
   function definition(row: AutomationRow, copyKnowledge: boolean): Definition {
     const agentId = row.agent_id;
+    const trigger = automations.trigger(row);
+    const audience = { external: trigger.kind !== 'schedule' && trigger.payloadIsRequest === true };
     const argv = row.precheck_argv === null ? null : (JSON.parse(row.precheck_argv) as string[]);
     return {
       automationId: row.id as Definition['automationId'],
       agentId: agentId as Definition['agentId'],
       name: row.name,
       prompt: row.prompt,
-      trigger: automations.trigger(row),
+      trigger,
       destination: {
         kind: row.owner_kind === 'agent' ? 'conversation' : row.destination_kind,
         label: row.destination_label,
@@ -44,9 +46,11 @@ export function createSpecs(deps: Pick<HostWorkDeps, 'automations' | 'agents'> &
           ? (agents.mentioned(row.prompt).slice(0, 64) as Definition['delegateAgentIds'])
           : [],
       memorySnapshot:
-        agentId === null ? [] : (agents.memories(agentId) as Definition['memorySnapshot']),
+        agentId === null
+          ? []
+          : (agents.memories(agentId, audience) as Definition['memorySnapshot']),
       ...(copyKnowledge && agentId !== null
-        ? { knowledge: agents.knowledge(agentId) as NonNullable<Definition['knowledge']> }
+        ? { knowledge: agents.knowledge(agentId, audience) as Definition['knowledge'] & {} }
         : {}),
       // The host gives its own token, and the secret of the sender stays the same.
       ...(row.trigger_kind === 'webhook'

@@ -37,6 +37,8 @@ export interface ToolCtx {
 export interface UntrustedMark {
   /** Knowledge and upload readers apply the actual level before returning content (L09 §5.15). */
   ownerRecorded?: boolean;
+  /** Which level that was, for a run whose session is in another Core (L24b §5.19). */
+  level?: 'exposed' | 'tainted';
   /** `source` attribute of the envelope (the tool, or the source call's tool). */
   source: string;
   origin: string | null;

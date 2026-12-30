@@ -35,7 +35,11 @@ export interface InstallsDeps {
   };
   build(
     install: { installId: string; automationId: string; hostId: string },
-    keep: (bytes: Uint8Array) => Promise<string>,
+    files: {
+      keep(bytes: Uint8Array): Promise<string>;
+      /** One that it kept before. False when it is not here any more. */
+      again(blobId: string): boolean;
+    },
   ): Promise<Built>;
   vault: { want(tx: WriteTx, hostId: string, wants: readonly VaultWant[]): void };
   /** Their entries leave by what the module of integrations decides (L16 §5.11). */

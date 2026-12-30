@@ -1,6 +1,6 @@
 import type { InstallTriggerV1 } from '@koda/contracts/link/automations';
 import type { RunTemplateV1 } from '@koda/contracts/link/run-bundle';
-import type { Built } from '../../hosts';
+import type { Built, InstallsDeps } from '../../hosts';
 import { isKodaError, KodaError } from '../../kernel';
 import type { HostWork } from '../../work/hosts';
 import { bundleAccounts } from './m10-bundle-accounts';
@@ -35,18 +35,26 @@ const OF_THE_POLICY = {
 const MEMORY_BYTES = 1_048_576;
 
 type Install = { installId: string; automationId: string; hostId: string };
-type Keep = (bytes: Uint8Array) => Promise<string>;
+type Files = Parameters<InstallsDeps['build']>[1];
+type Keep = Files['keep'];
 type Wants = Built['wants'];
+type Spec = ReturnType<HostWork['spec']>;
 
 /** The newest ones that fit. They are in that order (L24b §5.33.4). */
-function fitting<T extends { text: string }>(all: readonly T[]): T[] {
+function fitting<T extends { title: string; content: string }>(all: readonly T[]): T[] {
   let bytes = 0;
-  return all.filter(({ text }) => (bytes += Buffer.byteLength(text)) <= MEMORY_BYTES);
+  return all.filter(
+    ({ title, content }) =>
+      (bytes += Buffer.byteLength(title) + Buffer.byteLength(content)) <= MEMORY_BYTES,
+  );
 }
 
 export function installContents(
   k: Kernel,
-  deps: Pick<BundlePartsDeps, 'connections' | 'secrets' | 'm3'> & { parts: BundleParts },
+  deps: Pick<BundlePartsDeps, 'connections' | 'secrets' | 'm3'> & {
+    parts: BundleParts;
+    knowledge: { copyOf(agentId: string, itemId: string): Uint8Array };
+  },
   work: () => Pick<HostWork, 'spec' | 'watches'>,
 ) {
   const { conn } = k.db;
@@ -130,8 +138,28 @@ export function installContents(
     return { trigger: { account, receivers }, accountId };
   }
 
-  return async (install: Install, keep: Keep): Promise<Built> => {
-    const { intake: _, handoff: __, ...spec } = work().spec(install.automationId);
+  /** The file of each item in the version that it was made of, since every link asks for it. */
+  const files = new Map<string, { version: string; blobId: string }>();
+
+  async function passages(
+    agentId: string,
+    { atStart, items }: NonNullable<Spec['knowledge']>,
+    { keep, again }: Files,
+  ): Promise<NonNullable<Built['content']['spec']['knowledge']>> {
+    const sent = [];
+    for (const { itemId, name, version } of items) {
+      const last = files.get(itemId);
+      const isKept = last?.version === version && again(last.blobId);
+      const blobId = isKept ? last.blobId : await keep(deps.knowledge.copyOf(agentId, itemId));
+      files.set(itemId, { version, blobId });
+      sent.push({ itemId, name, blobId: blobId as never });
+    }
+    return { atStart, items: sent };
+  }
+
+  return async (install: Install, given: Files): Promise<Built> => {
+    const { keep } = given;
+    const { intake: _, handoff: __, knowledge, ...spec } = work().spec(install.automationId);
     const { agentId } = spec;
     if (agentId === null) throw new KodaError('agent.not_found');
     const isExternal = spec.trigger.kind !== 'schedule' && spec.trigger.payloadIsRequest === true;
@@ -174,6 +202,7 @@ export function installContents(
         spec: {
           ...spec,
           memorySnapshot: fitting(spec.memorySnapshot),
+          ...(knowledge ? { knowledge: await passages(agentId, knowledge, given) } : {}),
           // There, another account of the same vendor could be the usual one.
           ...(spec.trigger.kind === 'event' && accountId !== null
             ? { trigger: { ...spec.trigger, accountId: accountId as never } }

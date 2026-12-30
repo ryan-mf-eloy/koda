@@ -2,7 +2,7 @@ import { mediaReadingPatch } from '@koda/contracts/context-data-meta';
 import { KodaError } from '../kernel';
 import type { WriteTx } from '../db';
 import { reader } from './reader';
-import { copyForHost } from './copy';
+import { copyOf, forHosts } from './copy';
 import { createIngestWorker } from './worker';
 import { additions } from './create';
 import { reading } from './admission';
@@ -13,8 +13,9 @@ import { releaseAttempt, interruptedMedia } from './media';
 import { jobs } from './jobs';
 import { runNow } from './run-now';
 import type { KnowledgeDeps, KnowledgeModule } from './ports';
+export type { KnowledgeQuery } from './ports';
 export type * from './ports';
-export type { KnowledgeCopy, LocalSearch } from './copy';
+export { openCopy, type HostKnowledge, type KnowledgeCopy } from './copy';
 export { createIngestWorker } from './worker';
 export { clearMediaCheckpoints } from './detached';
 
@@ -90,20 +91,18 @@ export function createKnowledge(deps: KnowledgeDeps) {
     },
     async setHostCopy({ id, enabled }, caller) {
       local(caller);
-      return update(id, (tx, i) => {
+      return update(id, (tx) => {
         tx.conn
           .prepare('UPDATE knowledge_items SET host_copy=?,updated_at=? WHERE id=?')
           .run(Number(enabled), d.clock.now(), id);
-        d.hostChanged?.(tx, i.agent_id, !enabled);
       });
     },
     async setUntrusted({ id, untrusted }, caller) {
       if (!untrusted) local(caller);
-      return update(id, (tx, i) => {
+      return update(id, (tx) => {
         tx.conn
           .prepare('UPDATE knowledge_items SET force_taint=?,updated_at=? WHERE id=?')
           .run(Number(untrusted), d.clock.now(), id);
-        if (i.host_copy) d.hostChanged?.(tx, i.agent_id, false);
       });
     },
     async setMediaReading(input, caller) {
@@ -132,7 +131,9 @@ export function createKnowledge(deps: KnowledgeDeps) {
     sync: { kind: 'knowledge' as const, runNow: runNow(d) },
     start: lifecycle.start,
     close: lifecycle.close,
-    snapshot: (agentId: string) => copyForHost(d.db, agentId),
+    /** What a host with an automation of the agent gets when the person asked for it (§5.10). */
+    onHosts: forHosts.bind(null, d.db),
+    copyOf: copyOf.bind(null, d.db),
     ...reader(d, lifecycle.fresh),
   };
   return module satisfies KnowledgeModule;

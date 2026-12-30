@@ -70,6 +70,5 @@ export interface KnowledgeDeps extends EventPublisher, KnowledgeSources {
   taint: Pick<TaintStore, 'fileMarked' | 'raise'>;
   estimateTokens(text: string): number;
   originalPath?(blobId: string): string | undefined;
-  hostChanged?(tx: WriteTx, agentId: string, removed: boolean): void;
   accountChange?(listener: (id: string, reason: 'expired' | 'removed') => void): () => void;
 }

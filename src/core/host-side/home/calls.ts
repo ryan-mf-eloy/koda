@@ -2,7 +2,7 @@ import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
 import type { Gate } from './gate';
 import { OFFLINE, type HomeCall, type HostHomeDeps, type Provenance, type Written } from './ports';
-import { sendRead, sendWrite } from './procedure';
+import { sendBegin, sendRead, sendWrite, type Found } from './procedure';
 import { createSlots } from './slots';
 import { MOST_PENDING, type DeferredCalls } from './store';
 
@@ -76,7 +76,19 @@ export function createCalls(
 
   return {
     lost,
-    async read(call: HomeCall): Promise<{ output?: unknown; untrusted: boolean }> {
+    /** What the run begins with. Nobody waits long for it, so the caller sets the time. */
+    async begin(
+      runId: string,
+      from: 'memory' | 'knowledge',
+      query: string,
+      signal: AbortSignal,
+    ): Promise<Found> {
+      const { rootRunId } = deps.provenance(runId);
+      const link = gate.reads();
+      if (!link) throw new KodaError(OFFLINE);
+      return orStopped(signal, sendBegin(link.home, from, { rootRunId, runId }, query));
+    },
+    async read(call: HomeCall): Promise<Found> {
       const { rootRunId } = deps.provenance(call.runId);
       const { runId, callId, tool, input, signal } = call;
       return slot(runId, signal, async () => {

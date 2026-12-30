@@ -16,6 +16,7 @@ import { KodaError, isKodaError } from '../../kernel';
 import type { ModelPolicyModule } from '../../model-policy';
 import type { buildContent } from './content';
 import type { buildLibraries } from './libraries';
+import type { HostReads } from './m10-host-reads';
 import { createRunRetry, createStepStream, type ProviderNet } from '../../provider-net';
 import type { Providers } from '../../providers';
 import { createNativeRuntime, createRuntimeRegistry, type RuntimeRegistry } from '../../runtimes';
@@ -106,6 +107,8 @@ export function buildRunner(
     context: ContextModule;
     content: ReturnType<typeof buildContent>;
     libraries: ReturnType<typeof buildLibraries>['resources'];
+    /** On a host the desktop knows what an agent remembers (L24b §5.19). */
+    reads?: HostReads['resources'];
     connectedSearch?: Parameters<typeof webTools>[1]['connectedSearch'];
     modelPolicy: ModelPolicyModule;
     m3: M3Area;
@@ -161,6 +164,7 @@ export function buildRunner(
   const assembly = assemblerPortsOf(k, {
     resources: {
       ...libraries,
+      ...deps.reads,
       groupContext: (id) => engineRuns.external.triggerPayload(id) ?? engineRuns.channels.busy(id),
       subagents: (run) => engineRuns.channels.roster(run.runId),
       attachments: {

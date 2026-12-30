@@ -57,11 +57,21 @@ export function createContents(
     const { install_id: installId, automation_id: automationId, host_id: hostId } = row;
     const owner = rows.ownerOf(installId);
     const kept = new Set<string>();
-    const built = await deps.build({ installId, automationId, hostId }, async (bytes) => {
-      const { id } = await blobs.put(bytes, owner);
-      kept.add(id);
-      return id;
-    });
+    const built = await deps.build(
+      { installId, automationId, hostId },
+      {
+        async keep(bytes) {
+          const { id } = await blobs.put(bytes, owner);
+          kept.add(id);
+          return id;
+        },
+        again(id) {
+          const isHere = rows.keeps(installId, id) && blobs.info(id)?.status === 'ok';
+          if (isHere) kept.add(id);
+          return isHere;
+        },
+      },
+    );
     const content = InstallContentV1Schema.parse(built.content);
     const sha256 = createHash('sha256').update(canonicalJson(content)).digest('hex');
     const one = { sha256, content, files: blobsOfContent(content) };

@@ -15,7 +15,7 @@ export type { ChunkInput, Prepared } from './chunk-cache';
 export { createMemory, memoryInputs } from './memory';
 export { hostMemory } from './host';
 export { hash as contentHash } from './rows';
-export type { Snapshot, LocalQuery } from './snapshot';
+export { SNAPSHOT_ENTRIES, type Snapshot } from './snapshot';
 export type { Call as MemoryWriteCall } from './run';
 export { rank, type RankRequest } from './ranking';
 export { table, createTables, normalize } from './vector-tables';

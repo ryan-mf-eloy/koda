@@ -112,7 +112,6 @@ export function jobs(d: Runtime) {
   }
   function remove(tx: WriteTx, i: Item, cascade = false) {
     cancel(tx, i);
-    if (i.host_copy) d.hostChanged?.(tx, i.agent_id, true);
     const repo = i.origin === 'git' || isForge(i.source_brand);
     if (!cascade || repo) {
       d.jobs.enqueue(
@@ -217,7 +216,6 @@ export function jobs(d: Runtime) {
         if (lookup(d, i.id)?.status !== 'indexed') return;
         for (const [id, m] of marks)
           tx.conn.prepare('UPDATE knowledge_docs SET tainted=? WHERE id=?').run(Number(m), id);
-        if (marks.size && i.host_copy) d.hostChanged?.(tx, i.agent_id, false);
         enqueue(d, tx, i);
         invalidate(d, tx, i.agent_id);
       });

@@ -108,6 +108,7 @@ import { deferredWrites } from './compose/m10-home-inbox';
 import { deskHere, hostDesks } from './compose/m10-computer-desks';
 import { hostComputer } from './compose/m10-computer-host';
 import { hostHome, patienceOf, type HostHomeArea } from './compose/m10-host-home';
+import { hostReads, type HostReads } from './compose/m10-host-reads';
 import { hostComputers } from './compose/m10-computer-there';
 import { endedLogins } from './compose/m10-host-logins';
 import { committedSpend, hostMirror, withMirrors } from './compose/m10-host-mirror';
@@ -449,6 +450,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const dynamic = lateTools(() => connectionsLate.get().dynamic);
   const autonomyLate: { value?: DesktopAutonomy } = {};
   const aloneLate = late<AloneArea>('automations of a host');
+  const hostReadLate = late<HostReads>('reads of a host');
   const m3 = buildM3(k, {
     runtimeEnforcement: (...args) => cliLate.get().enforcement(...args),
     sessionTarget,
@@ -632,6 +634,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       libraries.finishRun(runId);
       served?.onFinished(runId);
       asks?.home.onFinished();
+      if (hostReadLate.isSet()) hostReadLate.get().finishRun(runId);
     },
     ...(served
       ? {
@@ -686,11 +689,20 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   recoverAgents(k, agents);
   m3.toolInputs.sessionLog.set(sessionLogSink(engineRunsLate));
   // --- M3 step 9 (N): the native runtime and the run driver over S, X, T, U, G and A. ---
+  const hostRead =
+    asks &&
+    hostReads(k, {
+      ...{ home: asks.home, raise: asks.raise, memory: libraries.memory, blobs: storage.blobs },
+      knowledge: libraries.knowledge,
+      carried: (runId) => aloneLate.get().autonomy.carried(runId),
+    });
+  if (hostRead) hostReadLate.set(hostRead);
   const runner = buildRunner(k, {
     roleCalls: () => cliLate.get().roles,
     connectedSearch: connections.connectedSearch,
     content,
     libraries: libraries.resources,
+    ...(hostRead ? { reads: hostRead.resources } : {}),
     secrets,
     storage,
     catalogue,
@@ -710,6 +722,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   asks?.connect({
     ...{ engine: engineRuns.runs, policy: m3.guardrails.policy, sent: context.sentResults },
+    reads: hostReadLate.get(),
     installed: (...who) => aloneLate.get().autonomy.delegates.has(...who),
     wait: () => patienceOf(m3.safety.limits.get()),
   });
@@ -733,6 +746,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const mirrored = mirror?.build({
     ...{ m3, signing, secrets, storage, providers, catalogue, policy: modelPolicy },
     ...{ skills: libraries.skills, memory: libraries.memory, files: content.uploads.mirrored },
+    knowledge: libraries.knowledge,
     grants: connections.hostGrants,
     checkout: (id: string) => codeLate.get().projects.trustedCheckout(id),
     ...{ engine: engineRuns.runs, links: hostLinks, runs: hostRuns, titles: runner.titles },
@@ -754,6 +768,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     mirrored && !overrides.hosts
       ? desktopHome(k, {
           ...{ links: hostLinks, mirrored, engine: engineRuns.runs, m3, storage },
+          ...{ memory: libraries.memory, knowledge: libraries.knowledge },
           dynamic: connections.dynamic,
           ...{ redactor, secrets, directory: providers.directory },
           net: providerNetOf(providerNet),
@@ -1020,6 +1035,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const { memory, skills } = libraries;
   hosts?.connect({
     ...{ automations, intake, tasks, routines, m3, memory, skills, runs: engineRuns.runs },
+    knowledge: libraries.knowledge,
   });
   const usageUpkeep = buildUsageUpkeep(k, { settings, providers });
   const reports = buildReports(k, {

@@ -5,6 +5,7 @@ import {
 } from '@koda/contracts/entities/automation-trigger';
 import { DestinationSchema, PrecheckSchema } from '@koda/contracts/entities/automations';
 import { PermissionModeSchema } from '@koda/contracts/entities/common';
+import { MemoryTextSchema } from '@koda/contracts/entities/memory';
 import { InstructionSourceSchema } from '@koda/contracts/entities/session';
 import { idSchema } from '@koda/contracts/schemas/ids';
 import * as z from 'zod';
@@ -84,10 +85,17 @@ export const AutomationSpecV1Schema = z.strictObject({
     .strictObject({ text: text(200_000), tainted: z.boolean(), after: Ms.nullable() })
     .optional(),
   delegateAgentIds: z.array(agentId).max(64),
-  memorySnapshot: z.array(z.strictObject({ id: idSchema('mem'), text: text(20_000) })).max(5_000),
+  memorySnapshot: z
+    .array(MemoryTextSchema.extend({ id: idSchema('mem'), updatedAt: Ms, pinned: z.boolean() }))
+    .max(2_000),
   knowledge: z
-    .array(z.strictObject({ itemId: idSchema('kno'), name: Label, blobId: text(200) }))
-    .max(5_000)
+    .strictObject({
+      atStart: z.boolean(),
+      /** The passages of each are a file, which is made when it is sent. */
+      items: z
+        .array(z.strictObject({ itemId: idSchema('kno'), name: Label, version: text(64) }))
+        .max(5_000),
+    })
     .optional(),
   webhook: z.strictObject({ scheme: HookSchemeSchema, secretRef: text(200).optional() }).optional(),
   intake: AutomationIntakeV1Schema.optional(),

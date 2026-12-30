@@ -2,129 +2,83 @@ import Database from 'better-sqlite3';
 import * as z from 'zod';
 import { MemoryIdSchema, MemoryTextSchema } from '@koda/contracts/entities/memory';
 import { idSchema } from '@koda/contracts/schemas/ids';
-import { enableVectors, vectorAvailable } from '../db';
+import type { Db } from '../db';
 import { toIso } from '../kernel';
 import { agent, textOf, type Row } from './rows';
-import { findSpace, localProfile } from './spaces';
-import { table, createTables, normalize, SpaceId } from './vector-tables';
 import { rank, type RankRequest } from './ranking';
-import type { MemoryDeps } from './ports';
+
+/**
+ * The notes of an agent that go to a host with an automation (L11 §5.10). A host has no embedding
+ * model, because its download needs an answer of the person, so there is only text (R5129).
+ */
+
+export const SNAPSHOT_ENTRIES = 2_000;
 const Entry = MemoryTextSchema.extend({
-  memory_id: MemoryIdSchema,
-  scope: z.literal('agent'),
-  updated_at: z.iso.datetime(),
+  id: MemoryIdSchema,
+  updatedAt: z.int(),
   pinned: z.boolean(),
-  vector: z.array(z.number()).length(localProfile.dimensions).optional(),
 });
 const Snapshot = z.strictObject({
   agentId: idSchema('agt'),
-  entries: z.array(Entry).max(2000),
-  space: SpaceId.optional(),
-  revision: z.string().optional(),
+  entries: z.array(Entry).max(SNAPSHOT_ENTRIES),
 });
 export type Snapshot = z.output<typeof Snapshot>;
-export type LocalQuery = (query: string) => Promise<Float32Array | undefined>;
 
-export function snapshot(d: MemoryDeps, agentId: string): Snapshot {
-  const conn = d.db.conn;
-  if (!agent(conn, agentId).memory_enabled) return Snapshot.parse({ agentId, entries: [] });
+/** The newest first. A run with words from outside sees only what is clean (L10 §2). */
+export function snapshot(
+  { db: { conn } }: { db: Db },
+  agentId: string,
+  { external }: { external: boolean },
+): Snapshot {
+  const owner = agent(conn, agentId);
+  const sees = !external || owner.external_memory === 'pinned-and-recall';
+  if (!owner.memory_enabled || !sees) return Snapshot.parse({ agentId, entries: [] });
   const rows = conn
-    .prepare(
-      `SELECT * FROM memories WHERE agent_id=? AND scope='agent' AND status='active'
- AND (tainted=0 OR reviewed_at IS NOT NULL) ORDER BY updated_at DESC,seq DESC LIMIT 2000`,
+    .prepare<[string, number, number], Row>(
+      `select * from memories where agent_id = ? and scope = 'agent' and status = 'active'
+          and (tainted = 0 or (? = 0 and reviewed_at is not null))
+        order by updated_at desc, seq desc limit ?`,
     )
-    .all(agentId) as Row[];
-  const space = findSpace(conn, 'active');
-  const local =
-    space?.kind === 'local' &&
-    space.modelRevision === localProfile.revision &&
-    vectorAvailable(conn)
-      ? space
-      : null;
-  const get = local
-    ? conn.prepare(`SELECT embedding FROM ${table('memory', local.id)} WHERE rowid=?`).pluck()
-    : null;
-  const entries = rows.map((r) => {
-    const bytes = get?.get(r.seq);
-    const vector =
-      bytes instanceof Uint8Array
-        ? Array.from(
-            normalize(new Float32Array(Uint8Array.from(bytes).buffer), localProfile.dimensions),
-          )
-        : null;
-    return {
-      ...textOf(r),
-      memory_id: r.id,
-      scope: 'agent',
-      updated_at: toIso(r.updated_at),
-      pinned: !!r.pinned,
-      ...(vector ? { vector } : {}),
-    };
-  });
+    .all(agentId, external ? 1 : 0, SNAPSHOT_ENTRIES);
   return Snapshot.parse({
     agentId,
-    entries,
-    ...(local ? { space: local.id, revision: localProfile.revision } : {}),
+    entries: rows.map((row) => ({
+      ...textOf(row),
+      ...{ id: row.id, updatedAt: row.updated_at, pinned: row.pinned === 1 },
+    })),
   });
 }
 
-async function queryVector(copy: Snapshot, query: string, local?: LocalQuery) {
-  if (!local || !copy.space || copy.revision !== localProfile.revision) return;
-  try {
-    const vector = await local(query);
-    if (vector)
-      return {
-        id: copy.space,
-        embedding: normalize(vector, localProfile.dimensions),
-        floor: localProfile.recallFloor,
-        isolated: localProfile.vectorOnlyFloor,
-      };
-  } catch {
-    /* A missing local model leaves FTS available. */
-  }
-}
-
-// Rebuild indexes from typed records. Never open a database image supplied over the link.
-export async function fromSnapshot(
+/** Makes the index from typed records. A database image from the link is never opened. */
+export function fromSnapshot(
   raw: Snapshot,
   input: Pick<RankRequest, 'agentId' | 'mode' | 'kind' | 'query' | 'limit'>,
-  local?: LocalQuery,
 ) {
   const copy = Snapshot.parse(raw);
   if (copy.agentId !== input.agentId) return [];
-  const query = await queryVector(copy, input.query, local);
   const conn = new Database(':memory:');
   try {
-    const vector = query && enableVectors(conn) ? query : null;
-    conn.exec(`CREATE TABLE memories(seq INTEGER PRIMARY KEY, agent_id TEXT,updated_at INTEGER,kind TEXT,pinned INTEGER,status TEXT);
- CREATE VIRTUAL TABLE memories_fts USING fts5(title,content)`);
-    const insert = conn.prepare("INSERT INTO memories VALUES(?,?,?,?,?,'active')");
-    const index = conn.prepare('INSERT INTO memories_fts(rowid,title,content) VALUES (?,?,?)');
-    if (vector) createTables(conn, vector.id, localProfile.dimensions);
-    const add = vector
-      ? conn.prepare(
-          `INSERT INTO ${table('memory', vector.id)}(rowid,agent_key,embedding) VALUES(CAST(? AS INTEGER),?,?)`,
-        )
-      : null;
+    conn.exec(`create table memories(seq integer primary key, agent_id text, updated_at integer,
+        kind text, pinned integer, status text);
+      create virtual table memories_fts using fts5(title, content)`);
+    const insert = conn.prepare("insert into memories values (?, ?, ?, ?, ?, 'active')");
+    const index = conn.prepare('insert into memories_fts(rowid, title, content) values (?, ?, ?)');
     const size = copy.entries.length;
     conn.transaction(() =>
-      copy.entries.forEach((r, i) => {
+      copy.entries.forEach((entry, i) => {
         const seq = size - i;
-        insert.run(seq, copy.agentId, Date.parse(r.updated_at), r.kind, Number(r.pinned));
-        index.run(seq, r.title, r.content);
-        if (add && r.vector)
-          add.run(seq, copy.agentId, normalize(r.vector, localProfile.dimensions));
+        insert.run(seq, copy.agentId, entry.updatedAt, entry.kind, Number(entry.pinned));
+        index.run(seq, entry.title, entry.content);
       }),
     )();
-    conn.pragma('query_only=ON');
-    return rank(conn, { ...input, corpus: 'memory', ...(vector ? { vector } : {}) }).flatMap(
-      (hit) => {
-        const r = copy.entries[size - hit.seq];
-        return r
-          ? [{ ...textOf(r), memory_id: r.memory_id, scope: r.scope, updatedAt: r.updated_at }]
-          : [];
-      },
-    );
+    return rank(conn, { ...input, corpus: 'memory' }).flatMap(({ seq }) => {
+      const entry = copy.entries[size - seq];
+      if (!entry) return [];
+      const { id, updatedAt } = entry;
+      return [
+        { ...textOf(entry), memory_id: id, scope: 'agent' as const, updatedAt: toIso(updatedAt) },
+      ];
+    });
   } finally {
     conn.close();
   }

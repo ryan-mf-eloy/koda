@@ -166,7 +166,9 @@ agent's memory is on and always ask (§5.2 step 3b).
 
 **Host runs (R29, R70 4).** On a run executing on a remote-core host, the three tools and the
 run-start recall call back to the desktop through `home.memory.*` (L24b §5.19, inputs `{ rootRunId,
-runId, callId }`); pinned memory travels in the run bundle. While the Core link is down:
+runId, callId }`); pinned memory travels in the run bundle. Run-start recall is `home.memory.search`
+with `start: true`: the desktop recalls with the space and the floors of §5.6 and answers the texts
+alone, and the host waits at most 5 s for it (R5130). While the Core link is down:
 `remember` and `forget_memory` are **deferred** (L18 §5.13.5): the model receives
 `{ memory_id: null, status: 'deferred' }`, and at the next link the call is replayed with its
 `callId` and decided by §5.2 then, with the caller's recorded provenance (R77, R79): the taint,
@@ -595,22 +597,20 @@ rule as backfill (R401).
 An automation installed on a host (L18 §5.13.2) carries a snapshot of its agent's memory so its
 runs can search memory while this computer is off:
 
-- **Contents:** the agent's `active` agent-scope entries that are untainted or reviewed (pinned ones are in the bundle
-  anyway), as text with their FTS index; vectors only when the embedding space is the local model
-  (the host Core runs the same model when present in its cache, else the snapshot is `text-only`).
-  Workspace entries are not copied: they belong to every agent and stay on this computer.
-- **Size:** at most 2,000 entries, newest first; the editor lists the count and size.
-- **Freshness:** rebuilt and sent with the automation's next `rev` when entries change (debounced to
-  once an hour), so the host is at most an hour behind while linked.
+- **Contents:** the agent's `active` agent-scope entries that are untainted or reviewed (pinned ones
+  are in the bundle anyway), as text (R5129). Workspace entries are not copied: they belong to every
+  agent and stay on this computer. When the words of its runs come from outside, only untainted
+  entries are, and only with `external_memory: pinned-and-recall`. A delegate of the automation has
+  no snapshot.
+- **Size:** at most 2,000 entries and 1 MiB of text, newest first; the editor lists the count and
+  size.
+- **Freshness:** a change of an entry makes the content of the install new, and it is sent at once
+  while linked, else at the next link (L24b §5.33.4).
 - **Writes** on the host are deferred home writes (§3.3 "Host runs"); the snapshot is read-only.
-- **Forget:** deleting or clearing memory (§5.8) bumps the `rev` of every installed automation of the
-  agent, so the host drops the forgotten entries at its next link; the editor says the host may hold
-  them until then.
+- **Forget:** deleting or clearing memory (§5.8) is such a change, so the host drops the forgotten
+  entries at its next link; the editor says the host may hold them until then.
 
-The snapshot crosses the link as validated records. The reader rebuilds read-only FTS and
-optional vector indexes locally. It uses the pinned local model revision when available and
-otherwise searches the text. A forget signals immediate revision invalidation to the automation
-owner inside the deletion transaction. Ordinary edits signal a debounced refresh.
+The snapshot crosses the link as validated records. The reader builds a read-only text index of it.
 
 ### 5.11 Imported entries (work4#18, core4#13)
 

@@ -6,16 +6,18 @@ import type { GuardrailsPolicy } from '../../guardrails';
 import {
   createHostHome,
   isRead,
+  type Found,
   type HomeCall,
   type HostHome,
   type Provenance,
   type Reply,
   type WorkerEnd,
 } from '../../host-side/home';
-import { KodaError } from '../../kernel';
+import { isKodaError, KodaError } from '../../kernel';
 import { envelopeId, wrapUntrusted } from '../../tools';
 import type { AnyToolSpec, ToolCtx, ToolResult } from '../../tools';
 import { late } from './late';
+import type { HostReads } from './m10-host-reads';
 import { cryptoRandom } from './runner-tools';
 import type { Kernel } from './types';
 
@@ -50,6 +52,7 @@ export interface HostHomeParts {
   sent: ContextModule['sentResults'];
   /** Whether that agent came with the install of this run. */
   installed(runId: string, agentId: string): Promise<boolean>;
+  reads: Pick<HostReads, 'search'>;
   wait(): number;
 }
 
@@ -79,6 +82,9 @@ export function hostHome(k: Kernel) {
     if (reply.status !== 'done' || !reply.untrusted) return text;
     return wrapUntrusted(text, { id: envelopeId(cryptoRandom), source: tool, origin: null });
   };
+
+  const raise = (runId: string, level: 'exposed' | 'tainted', source: string) =>
+    k.db.write((tx) => parts.get().policy.taint.raise(rowOf(runId).sessionId, level, source, tx));
 
   const home: HostHome = createHostHome({
     ...{ db: k.db, clock: k.clock, logger: k.logger.child({ module: 'host-home' }) },
@@ -135,6 +141,13 @@ export function hostHome(k: Kernel) {
     ...(failed ? { isError: true } : {}),
   });
 
+  /** The desktop said how far it taints. A session here is as tainted as one there (L09 §5.15). */
+  function foundOf(tool: string, runId: string, { output, untrusted, level }: Found): ToolResult {
+    if (!untrusted || !level) return resultOf(tool, { output, untrusted, failed: false });
+    raise(runId, level, tool);
+    return { output, untrusted: { source: tool, origin: null, ownerRecorded: true } };
+  }
+
   /** A `delegate` that this host decides by itself while nobody can be asked (L24b §5.32). */
   async function decidesHere(callId: string, runId: string, input: unknown): Promise<boolean> {
     const { agent_id: named, on } = input as { agent_id?: string; on?: string };
@@ -184,7 +197,7 @@ export function hostHome(k: Kernel) {
   }
 
   return {
-    home,
+    ...{ home, raise },
     connect: (made: HostHomeParts) => parts.set(made),
     /** In the place of a tool whose owner is the desktop. The desktop decides about it. */
     divert(spec: AnyToolSpec): AnyToolSpec {
@@ -202,8 +215,15 @@ export function hostHome(k: Kernel) {
         async execute(input, ctx) {
           if (!reads) return write(spec, input, ctx);
           const { runId, stepId: callId, signal } = ctx;
-          const { output, untrusted } = await home.read({ runId, callId, tool, input, signal });
-          return resultOf(tool, { output, untrusted, failed: false });
+          try {
+            const found = await home.read({ runId, callId, tool, input, signal });
+            return foundOf(tool, runId, found);
+          } catch (error) {
+            if (!isKodaError(error) || error.code !== 'host.home_unreachable') throw error;
+            const here = await parts.get().reads.search(tool, input, ctx);
+            if (!here) throw error;
+            return here;
+          }
         },
       };
     },

@@ -133,6 +133,11 @@ export function createInstallRows(
       if (!kept.has(blobId)) deps.blobs.removeRef(tx, blobId, owner);
   }
 
+  const keeps = (id: string, blobId: string) => {
+    const owner = ownerOf(id);
+    return (files.all(owner.kind, owner.id) as string[]).includes(blobId);
+  };
+
   /** What a person sees of it, on the page of the host and on that of the automation. */
   function shown(tx: WriteTx, row: InstallRow): void {
     deps.feed.append(tx, [
@@ -176,7 +181,7 @@ export function createInstallRows(
   }
 
   return {
-    ...{ patch, ownerOf, keepFiles },
+    ...{ patch, ownerOf, keepFiles, keeps },
     get: (id: string) => one.get(id),
     newest: (automationId: string) => newest.get(automationId),
     wanted: () => wanted.all(),

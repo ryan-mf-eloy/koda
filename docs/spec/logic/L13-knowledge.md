@@ -158,7 +158,9 @@ offered and nothing injected; on → offered and injected as for any run.
 
 **Host runs (R29, R70 4).** On a run executing on a remote-core host, `knowledge_search` and the
 run-start auto-injection call back to the desktop through `home.knowledge.search` (L24b §5.19,
-inputs `{ rootRunId, runId, callId? }`). While the Core link is down they search the run's
+inputs `{ rootRunId, runId }`). Auto-injection is that call with `start: true`: the desktop applies
+the switch of the agent and the floor of §5.6, and the host waits at most 5 s for it (R5130). While
+the Core link is down they search the run's
 knowledge copy when it has one (automations installed with `copyKnowledge`, §5.10); otherwise the
 tool fails with the retryable `host.home_unreachable` (the model sees it and the run continues) and
 auto-injection is skipped for that run.
@@ -706,10 +708,13 @@ Host runs search through home services while linked (§3.3). For automations ins
 
 - `automations.installOnHost { copyKnowledge: true }` copies every item of the agent whose
   `host_copy = 1` (set per item; the install dialog lists items with size and lets the user tick
-  them). Copied: the item's chunks, FTS rows and vectors of the active local space (provider-space
-  vectors are not copied; the host then searches FTS only), never the source files or credentials.
-- The copy travels in the automation's install (L24b §5.33.4) and is refreshed with the next `rev`
-  after the item re-indexes (debounced to once an hour while linked).
+  them). Copied: the passages of the item's published documents, never the source files, vectors or
+  credentials, so the host searches the text only (R5129). When the words of its runs come from
+  outside, nothing is copied unless the agent has `external_knowledge`.
+- The passages of an item are one file. It travels with the automation's install (L24b §5.33.4),
+  again when a document of the item was published anew, and at once while linked. An item with more
+  than 64 MiB of passages makes the install fail with `host.bundle_too_large`.
+- The host builds the index for a run when that run first needs it, and drops it with the run.
 - Removing the item, turning `host_copy` off, or uninstalling the automation deletes it on the host
   at the next link; the dialog states that the host may hold it until then and that the host's
   user can read it.

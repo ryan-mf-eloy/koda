@@ -4,7 +4,7 @@ import { seededRandom } from '../kernel';
 import { rank, type Retrieval } from '../memory';
 import { createRedactor } from '../secrets';
 import { reader } from './reader';
-import { copyForHost } from './copy';
+import { copyOf, forHosts, openCopy } from './copy';
 
 const cleanup: (() => void)[] = [];
 afterEach(() => cleanup.splice(0).forEach((fn) => fn()));
@@ -114,23 +114,38 @@ it('L13 AC 11: final sources keep eight ranked distinct documents or only explic
   ]);
   expect(h.r.citations(h.a.runId, '[k123]')).toBeNull();
 });
-it('L13 AC 22: disconnected search needs a scoped host copy and preserves taint', async () => {
+it('L13 AC 22: a copy for hosts has only the items that were let onto hosts, and keeps their taint', async () => {
   const h = setup();
-  const item = h.seed(undefined, 'url', 1, 1);
+  const { agentId, sessionId } = h.a;
+  const listed = (external = false) => forHosts(h.t.db, agentId, { external });
+  const item = h.seed(undefined, 'url', 3, 1);
   h.seed();
-  const q = { ...h.query, mode: 'search' as const };
-  await expect(h.r.offline(q)).rejects.toMatchObject({
-    code: 'host.home_unreachable',
-    retryable: true,
-  });
-  const copy = copyForHost(h.t.db, h.a.agentId);
-  expect(await h.r.offline(q, copy)).toMatchObject([{ itemId: item }]);
-  expect(h.taint.raise).toHaveBeenCalledWith(
-    h.a.sessionId,
-    'tainted',
-    'knowledge',
-    expect.anything(),
-  );
+  h.seed(h.b.agentId, 'upload', 1, 1);
+  const [only, ...more] = listed().items;
+  expect(only).toMatchObject({ itemId: item, name: 'test' });
+  expect(more).toEqual([]);
+  expect(listed(true).items).toEqual([]);
+
+  const copy = await openCopy(agentId, [async () => copyOf(h.t.db, agentId, item)]);
+  const { mode: _, ...asked } = h.query;
+  const { snippets, tainted } = await h.r.search(asked, copy);
+  expect(snippets).toMatchObject([{ item_id: item, ref: 'k1' }]);
+  expect(tainted).toBe(true);
+  expect(h.taint.raise).toHaveBeenCalledWith(sessionId, 'tainted', 'knowledge', expect.anything());
+  expect((await h.r.begin(asked, copy)).snippets).toMatchObject([{ itemId: item }]);
+  expect((await h.r.search({ ...asked, itemIds: [h.seed()] }, copy)).snippets).toEqual([]);
+  expect(h.r.citations(h.a.runId, '[k1]')?.sources).toMatchObject([{ ref: 'k1' }]);
+  copy.close();
+
+  // The same bytes until something in it is another thing.
+  const { version } = only!;
+  const bytes = () => Buffer.from(copyOf(h.t.db, agentId, item)).toString();
+  const before = bytes();
+  h.conn.prepare('update knowledge_items set updated_at = 5 where id = ?').run(item);
+  expect(listed().items[0]).toMatchObject({ version });
+  expect(bytes()).toBe(before);
+  h.conn.exec('update knowledge_docs set tainted = 1');
+  expect(listed().items[0]!.version).not.toBe(version);
 });
 it('L13 AC 25: external instructions require explicit opt-in even when callers omit the external flag', async () => {
   const h = setup();

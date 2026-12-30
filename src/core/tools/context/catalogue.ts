@@ -137,7 +137,7 @@ function knowledgeTool(deps: ContextTools) {
     available: (ctx) => !!ctx.runId && deps.knowledge.available(ctx.runId),
     async execute({ query, limit, item_ids }, ctx) {
       const { external } = runOf(deps.db, ctx);
-      const output = await deps.knowledge.search({
+      const { tainted, ...output } = await deps.knowledge.search({
         query,
         limit,
         runId: ctx.runId,
@@ -147,7 +147,10 @@ function knowledgeTool(deps: ContextTools) {
         ...(item_ids ? { itemIds: item_ids } : {}),
       });
       // The reader has already applied the strongest origin. Wrap metadata and truncated excerpts too.
-      const mark = { source: 'knowledge_search', origin: null, ownerRecorded: true };
+      const mark = {
+        ...{ source: 'knowledge_search', origin: null, ownerRecorded: true },
+        level: tainted ? ('tainted' as const) : ('exposed' as const),
+      };
       return { output, untrusted: output.snippets.length ? mark : null };
     },
   });

@@ -117,6 +117,7 @@ export function hostMirror(
         secrets: Pick<Secrets, 'store' | 'vault' | 'redactor'>;
         storage: Pick<Storage, 'blobs'>;
         grants: Pick<IntegrationHostManager, 'settle'>;
+        knowledge: Parameters<typeof desktopInstalls>[1]['knowledge'];
         files: MirroredFiles;
         engine: EngineRuns;
         links: HostLinks;
@@ -199,7 +200,7 @@ export function hostMirror(
       built.set(module);
       const installs = desktopInstalls(k, {
         ...{ ...bundleDeps, links, storage, parts },
-        ...{ runs: module, grants: deps.grants },
+        ...{ runs: module, grants: deps.grants, knowledge: deps.knowledge },
       });
       installed.set(installs);
       links.waitsForCore((hostId) => waiting.get(hostId) === 1);

@@ -90,6 +90,7 @@ function setup(decision: 'allow' | 'ask' | 'deny' = 'allow') {
             score: 0.9,
           },
         ],
+        tainted: false,
       })),
     },
   } satisfies ContextToolDeps;
@@ -233,6 +234,8 @@ it('L08 §5.5: attachments and snippets are data, their readers control exposure
   const item = t.ids.next('kno');
   const knowledge = await run('knowledge_search', { query: 'History', item_ids: [item] });
   expect(knowledge.modelResult).toContain('untrusted_content');
+  // How far it taints is for the session, and not for the model.
+  expect(knowledge.modelResult).not.toContain('tainted');
   expect(owners.knowledge.search).toHaveBeenCalledWith({
     agentId: h.agentId,
     runId: h.runId,

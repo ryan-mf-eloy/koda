@@ -10,6 +10,8 @@ import {
   type HomeReply,
 } from '../../hosts';
 import { KodaError } from '../../kernel';
+import type { createKnowledge } from '../../knowledge';
+import type { MemoryModule } from '../../memory';
 import type { ProviderNet, Providers } from '../../providers';
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
@@ -28,6 +30,9 @@ import type { Kernel } from './types';
 
 const DAY = 24 * 3_600_000;
 const READ_MS = 30_000;
+/** As many as the context of a run here gets (L11 §5.5, L13 §5.6). */
+const RECALLED = 5;
+const INJECTED = 6;
 
 export interface HomeParts {
   links: HostLinks;
@@ -35,6 +40,8 @@ export interface HomeParts {
   engine: EngineRuns;
   m3: M3Area;
   storage: Pick<Storage, 'blobs'>;
+  memory: Pick<MemoryModule, 'recall'>;
+  knowledge: Pick<ReturnType<typeof createKnowledge>, 'begin'>;
   dynamic: HomeMcpParts['dynamic'];
   redactor: HomeMcpParts['redactor'];
   directory: Pick<Providers['directory'], 'model' | 'connection' | 'credentials'>;
@@ -114,6 +121,7 @@ export function desktopHome(k: Kernel, parts: HomeParts) {
     `select r.root_run_id as rootRunId from automations a left join runs r on r.id = a.author_run_id
       where a.id = ?`,
   );
+  const source = conn.prepare('select instruction_source from runs where id = ?').pluck();
   const given = conn.prepare(
     `select 1 from host_runs h, json_each(h.input_json, '$.attachments') f
        where h.session_id = @sessionId and f.value ->> 'blobId' = @blobId
@@ -138,7 +146,29 @@ export function desktopHome(k: Kernel, parts: HomeParts) {
         signal: signal ?? AbortSignal.timeout(READ_MS),
         emitOutput: () => undefined,
       });
-      return { output: output ?? text, untrusted: !!untrusted };
+      return { output: output ?? text, untrusted: !!untrusted, level: untrusted?.level };
+    },
+    async begin({ runId, agentId }, from, query, signal) {
+      if (from === 'memory') {
+        const items = await parts.memory.recall(agentId, query, RECALLED, signal, { runId });
+        // It is wrapped already, and what it does to the session here is written down.
+        const isTainted = items.some(({ tainted, reviewedAt }) => tainted && reviewedAt === null);
+        return {
+          output: { items: items.map(({ kind, title, content }) => ({ kind, title, content })) },
+          ...{ untrusted: isTainted, level: isTainted ? 'tainted' : undefined },
+        };
+      }
+      const external = source.get(runId) === 'external';
+      const asked = { agentId, runId, query, limit: INJECTED, external };
+      const { snippets, tainted } = await parts.knowledge.begin({
+        ...asked,
+        ...(signal ? { signal } : {}),
+      });
+      return {
+        output: { items: snippets.map(({ ref, text }) => ({ ref, text })) },
+        untrusted: snippets.length > 0,
+        level: tainted ? 'tainted' : 'exposed',
+      };
     },
     mcp: mcp.call,
     fill: fills.call,

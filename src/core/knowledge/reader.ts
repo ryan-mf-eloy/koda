@@ -2,7 +2,7 @@ import { KodaError } from '../kernel';
 import { wrapUntrusted, envelopeId } from '../tools';
 import type { Embeddings } from '../memory';
 import type { KnowledgeDeps, KnowledgeModule, KnowledgeQuery } from './ports';
-import { copied, select, type Snippet, type LocalSearch, type KnowledgeCopy } from './copy';
+import { select, type Snippet, type KnowledgeCopy } from './copy';
 
 type Reads = Pick<KnowledgeDeps, 'db' | 'estimateTokens' | 'taint' | 'random' | 'redactor'> & {
   embeddings: Pick<Embeddings, 'retrieve'>;
@@ -89,16 +89,14 @@ export function reader(d: Reads, fresh?: (agentId: string) => Promise<void>) {
     if (q.mode === 'auto' && !r.knowledge_auto_inject) return;
     return r;
   }
-  async function dispatch(
-    q: KnowledgeQuery,
-    offline?: { copy?: KnowledgeCopy; local?: LocalSearch },
-  ) {
-    if (!allowed(q) || !q.query.trim()) return [];
+  async function dispatch(q: KnowledgeQuery, copy?: KnowledgeCopy) {
+    const nothing = { snippets: [], tainted: false };
+    if (!allowed(q) || !q.query.trim()) return nothing;
     const turn = turns.get(q.runId) ?? { refs: new Map<number, RecordRef>(), calls: 0 };
     turns.set(q.runId, turn);
     const auto = q.mode === 'auto';
     if (!auto && ++turn.calls > 20) throw new KodaError('knowledge.limit_reached');
-    if (auto && !offline) await fresh?.(q.agentId);
+    if (auto && !copy) await fresh?.(q.agentId);
     const request = {
       agentId: q.agentId,
       mode: q.mode,
@@ -108,13 +106,8 @@ export function reader(d: Reads, fresh?: (agentId: string) => Promise<void>) {
       ...(q.itemIds ? { itemIds: [...q.itemIds] } : {}),
     };
     let hits: Hit[];
-    if (offline) {
-      if (!offline.copy || offline.copy.agentId !== q.agentId) {
-        if (auto) return [];
-        throw new KodaError('host.home_unreachable');
-      }
-      hits = await copied(offline.copy, request, offline.local);
-    } else {
+    if (copy) hits = copy.search(request);
+    else {
       const matches = await d.embeddings.retrieve({
         ...request,
         runId: q.runId,
@@ -130,7 +123,7 @@ export function reader(d: Reads, fresh?: (agentId: string) => Promise<void>) {
     }
     q.signal?.throwIfAborted();
     const run = allowed(q);
-    if (!run) return [];
+    if (!run) return nothing;
     let budget = auto ? 4000 : Infinity,
       tainted = false;
     const snippets = [];
@@ -172,30 +165,34 @@ export function reader(d: Reads, fresh?: (agentId: string) => Promise<void>) {
       d.db.write((tx) =>
         d.taint.raise(run.session_id, tainted ? 'tainted' : 'exposed', 'knowledge', tx),
       );
-    return snippets;
+    return { snippets, tainted };
+  }
+  /** What the model gets, and how far it taints the session (L09 §5.15). */
+  async function search(q: Omit<KnowledgeQuery, 'mode'>, copy?: KnowledgeCopy) {
+    const { snippets, tainted } = await dispatch({ ...q, mode: 'search' }, copy);
+    return {
+      snippets: snippets.map(({ itemId, ref, title, location, headingPath, text, score }) => ({
+        item_id: itemId,
+        ref,
+        title,
+        location,
+        heading_path: headingPath,
+        text,
+        score,
+      })),
+      tainted,
+    };
   }
   return {
     available(runId: string) {
       const r = facts(runId);
       return r.instruction_source !== 'external' || !!r.external_knowledge;
     },
-    retrieve: (q: KnowledgeQuery) => dispatch(q),
-    offline: (q: KnowledgeQuery, copy?: KnowledgeCopy, local?: LocalSearch) =>
-      dispatch(q, { ...(copy ? { copy } : {}), ...(local ? { local } : {}) }),
-    async search(q: Omit<KnowledgeQuery, 'mode'>) {
-      const result = await dispatch({ ...q, mode: 'search' });
-      return {
-        snippets: result.map(({ itemId, ref, title, location, headingPath, text, score }) => ({
-          item_id: itemId,
-          ref,
-          title,
-          location,
-          heading_path: headingPath,
-          text,
-          score,
-        })),
-      };
-    },
+    retrieve: async (q: KnowledgeQuery) => (await dispatch(q)).snippets,
+    /** At the start of a run, with what it does to the session of the run. */
+    begin: (q: Omit<KnowledgeQuery, 'mode'>, copy?: KnowledgeCopy) =>
+      dispatch({ ...q, mode: 'auto' }, copy),
+    search,
     citations(runId: string, answer: string): Sources | null {
       const turn = turns.get(runId);
       if (!turn) return null;

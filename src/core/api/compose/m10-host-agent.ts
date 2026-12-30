@@ -26,12 +26,15 @@ export const outputFolder = (home: string, { id, name }: { id: string; name: str
 export function writeAgent(
   { clock, home }: { clock: Clock; home: string },
   tx: WriteTx,
-  { agent, guardrails, memory }: Pick<RunBundleV1, 'agent' | 'guardrails' | 'memory'>,
+  bundle: Pick<RunBundleV1, 'agent' | 'guardrails' | 'memory' | 'home'>,
   primary: BundleModel,
 ): void {
   const now = clock.now();
   const { conn } = tx;
-  const { permissions: p } = guardrails;
+  const { agent, memory, home: asks } = bundle;
+  const { permissions: p } = bundle.guardrails;
+  // An agent that has noted nothing yet can still do it.
+  const remembers = memory.length > 0 || asks.tools.includes('remember');
   const key = agentNameKey(agent.name);
   // The desktop may have given a name to another agent since the last run.
   conn.prepare('update agents set name_key = id where name_key = ? and id <> ?').run(key, agent.id);
@@ -41,7 +44,7 @@ export function writeAgent(
     ...{ credential_id: accountOf(primary), effort: agent.effort ?? 'medium' },
     ...{ temperature: agent.temperature ?? null, compact_policy: agent.compactPolicy },
     ...{ max_output_tokens: agent.maxOutputTokens ?? null, instructions_version: 1 },
-    ...{ memory_enabled: memory.length ? 1 : 0, perm_mode: agent.permissionMode },
+    ...{ memory_enabled: remembers ? 1 : 0, perm_mode: agent.permissionMode },
     ...{ perm_send: p.canSendMessages ? 1 : 0, perm_spend: p.canSpendMoney ? 1 : 0 },
     ...{ perm_delete: p.canDeleteFiles ? 1 : 0, perm_publish: p.canPublish ? 1 : 0 },
     ...{ perm_audience: p.audience, perm_mac: SNAPSHOT_MARK, browser_profile: p.browserProfile },

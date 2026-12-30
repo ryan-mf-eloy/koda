@@ -164,8 +164,6 @@ export function success(task: Task, tx: WriteTx, source: Fetch, plan?: Plan) {
       changed: plan ? plan.changed.length - plan.added : 0,
       removed: plan?.expired.length ?? 0,
     });
-  if (i.host_copy && plan && (plan.changed.length || plan.expired.length || plan.marks.size))
-    d.hostChanged?.(tx, i.agent_id, false);
 }
 export function fail(d: KnowledgeDeps, tx: WriteTx, i: Item, error: KodaError | Pause) {
   if (error instanceof Pause) {

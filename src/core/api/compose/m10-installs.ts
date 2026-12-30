@@ -22,6 +22,7 @@ export function desktopInstalls(
     links: HostLinks;
     storage: Pick<Storage, 'blobs'>;
     parts: BundleParts;
+    knowledge: Parameters<typeof installContents>[1]['knowledge'];
     runs: Pick<HostRunsModule, 'push' | 'catchUp'>;
     grants: Pick<IntegrationHostManager, 'settle'>;
   },

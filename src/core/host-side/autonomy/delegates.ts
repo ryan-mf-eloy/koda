@@ -4,19 +4,15 @@ import type { Principal } from '@koda/contracts/principal';
 import type { InstructionSource } from '@koda/contracts/entities/session';
 import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
+import type { Carried } from './carried';
 import type { AutonomyDeps, InstalledWorker } from './ports';
 import type { Templates } from './templates';
 
 /**
  * The agents that a run of an automation may give work to while nobody can be asked (L24b §5.32).
- * They came with the install of that automation, because the person named them in its words. The
- * install of another one says nothing about this run.
+ * They came with the install of that automation, because the person named them in its words.
  */
 
-const INSTALL = `select i.template_sha256 from runs r
-    join link_runs root on root.run_id = r.root_run_id
-    join link_installs i on i.install_id = root.install_id
-  where r.id = ? and i.desired <> 'removed' and i.template_sha256 is not null`;
 const RUN = `select r.id, r.trigger, r.initiating_principal as principal, r.unattended,
     r.instruction_source as instructionSource, r.input_message_id as messageId, m.blocks,
     r.parent_run_id as parentRunId, r.root_run_id as rootRunId, r.start_key as startKey, r.depth,
@@ -40,14 +36,13 @@ interface Row {
 const KEY = 'delegate:';
 
 export function createDelegates(
-  deps: Pick<AutonomyDeps, 'db' | 'ids' | 'installs'>,
-  { templates, lend }: { templates: Templates; lend(runId: string): void },
+  deps: Pick<AutonomyDeps, 'ids'>,
+  parts: { templates: Templates; carried: Carried; lend(runId: string): void },
 ) {
-  const installed = deps.db.conn.prepare(INSTALL).pluck();
+  const { templates, carried, lend } = parts;
 
   async function templateOf(callerRunId: string, agentId: string) {
-    const sha256 = installed.get(callerRunId) as string | undefined;
-    const content = sha256 === undefined ? undefined : await deps.installs.contentOf(sha256);
+    const content = await carried(callerRunId);
     return content?.delegateTemplates.find((one) => one.agentId === agentId)?.template;
   }
 

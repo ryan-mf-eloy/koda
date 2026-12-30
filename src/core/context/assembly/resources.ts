@@ -1,4 +1,4 @@
-import type { KnowledgeModule } from '../../knowledge';
+import type { KnowledgeQuery } from '../../knowledge';
 
 import type { Attachments } from '../../uploads';
 import type { ContextRun, MessagesRead, EnvironmentFacts, Envelope } from '../ports';
@@ -25,7 +25,10 @@ export interface ContextResources {
       dropped: { count: number; tokens: number };
     }>;
   };
-  knowledge?: Pick<KnowledgeModule, 'retrieve'> & { available(runId: string): boolean };
+  knowledge?: {
+    available(runId: string): boolean;
+    retrieve(input: KnowledgeQuery): Promise<{ ref: string; text: string }[]>;
+  };
   skills?: {
     discover(
       agentId: string,

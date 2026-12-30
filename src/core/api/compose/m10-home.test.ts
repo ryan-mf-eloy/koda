@@ -49,6 +49,28 @@ describe.skipIf(process.platform === 'win32')('what a run on a host asks its des
     await h.until(() => home.kept()[0]?.outcome).toBe('applied');
   });
 
+  it('L11 §5.5: a run on a host begins with what the desktop recalls for it, and can look for more', async () => {
+    const h = await pair();
+    const { memory } = h.t.client;
+    const note = {
+      title: 'Gate',
+      content: 'The gate is red.',
+      kind: 'fact',
+      pinned: false,
+    } as const;
+    await memory.create({ ...note, scope: 'agent', agentId: h.agentId });
+    await h.load([calls(['memory_search', { query: 'gate' }]), said('Red')]);
+    const conversationId = await h.talk();
+    await h.ask(conversationId, 'What colour is the gate?');
+    const [first] = (await h.calls()) as { tools: { name: string }[] }[];
+    // Nothing is pinned, and still this agent has a memory.
+    expect(first!.tools.map(({ name }) => name)).toEqual(
+      expect.arrayContaining(['remember', 'forget_memory', 'memory_search']),
+    );
+    expect(JSON.stringify(first)).toContain('Recalled memory:\\n- [fact] Gate');
+    expect(homeOf(h).onHost('select 1 from memories')).toEqual([]);
+  });
+
   it('L24b AC 32: without a link writes wait, reads fail, and each write happens once afterwards', async () => {
     const h = await pair({ writes: true });
     const home = homeOf(h);

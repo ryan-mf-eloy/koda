@@ -1,7 +1,7 @@
 import { KodaError } from '../../kernel';
 import type { HomeServices } from '../link/ports';
 import type { Check } from './check';
-import type { HomeReply, HomeRun, HostHomeDeps } from './ports';
+import type { HomeFound, HomeReply, HomeRun, HostHomeDeps } from './ports';
 import { createTargets } from './targets';
 
 /** `home.*` (L24b §3.2, §5.19), for one host. Every call goes through the check before its owner. */
@@ -96,20 +96,24 @@ export function createHomeServices(
         return owners.write({ ...call, replay: { ...replay, sources, waits: waits(input) } });
       });
     }
-    async function read(
+    async function found(
       service: string,
-      tool: string,
       { rootRunId, runId }: Caller,
-      input: unknown,
       may: (run: HomeRun) => boolean,
-      signal: AbortSignal | undefined,
+      ask: (run: HomeRun) => Promise<HomeFound>,
     ) {
       const run = await check.run({ hostId, rootRunId, runId, service, replayed: false }, may);
       decidable(hostId);
-      return counted(hostId, runId, async () => ({
-        result: json(await owners.read(run, tool, input, signal)),
-      }));
+      return counted(hostId, runId, async () => ({ result: json(await ask(run)) }));
     }
+    const read = (
+      service: string,
+      tool: string,
+      who: Caller,
+      input: unknown,
+      may: (run: HomeRun) => boolean,
+      signal: AbortSignal | undefined,
+    ) => found(service, who, may, (run) => owners.read(run, tool, input, signal));
     /** A tool that the procedure does not carry is a call that this desktop does not know. */
     const only = (tools: ReadonlySet<string>, tool: string) => {
       if (!tools.has(tool)) throw new KodaError('rpc.invalid_input', { detail: 'tool' });
@@ -120,23 +124,30 @@ export function createHomeServices(
 
     return {
       memory: {
-        search: ({ query, limit, ...who }, { signal }) =>
-          read(
-            ...(['memory.search', 'memory_search', who, { query, limit }] as const),
-            ...([targets.tool('memory_search', null), signal] as const),
-          ),
+        search({ query, limit, kind, scope, start, ...who }, { signal }) {
+          const may = targets.tool('memory_search', null);
+          if (start)
+            return found('memory.search', who, may, (run) =>
+              owners.begin(run, 'memory', query, signal),
+            );
+          const input = { query, limit, ...(kind ? { kind } : {}), ...(scope ? { scope } : {}) };
+          return read('memory.search', 'memory_search', who, input, may, signal);
+        },
         async write({ op, ...call }) {
           only(MEMORY, op);
           return written('memory.write', op, call);
         },
       },
       knowledge: {
-        search: ({ query, limit, itemIds, ...who }, { signal }) =>
-          read(
-            ...(['knowledge.search', 'knowledge_search', who] as const),
-            { query, limit, ...(itemIds ? { item_ids: itemIds } : {}) },
-            ...([targets.knowledge(itemIds), signal] as const),
-          ),
+        search({ query, limit, itemIds, start, ...who }, { signal }) {
+          const may = targets.knowledge(itemIds);
+          if (start)
+            return found('knowledge.search', who, may, (run) =>
+              owners.begin(run, 'knowledge', query, signal),
+            );
+          const input = { query, limit, ...(itemIds ? { item_ids: itemIds } : {}) };
+          return read('knowledge.search', 'knowledge_search', who, input, may, signal);
+        },
       },
       tasks: {
         async call({ tool, ...call }, { signal }) {

@@ -5,7 +5,7 @@ import { DestinationSchema, PausedReasonSchema, PrecheckSchema } from '../entiti
 import { InstallIdSchema } from '../entities/hosts';
 import { AccountIdSchema } from '../entities/integrations';
 import { BundleAccountSchema, blobsOfTemplate, RunTemplateV1Schema } from './run-bundle';
-import { MemoryIdSchema } from '../entities/memory';
+import { MemoryIdSchema, MemoryTextSchema } from '../entities/memory';
 import { KnowledgeIdSchema } from '../entities/knowledge';
 import { ModelIdSchema } from '../entities/model';
 import { PermissionModeSchema } from '../entities/common';
@@ -90,11 +90,19 @@ export const AutomationSpecV1Schema = z.strictObject({
     .optional(),
   /** Agents that `@Agent` in the text of the user makes a target (L19 §5.4). */
   delegateAgentIds: z.array(AgentRef).max(64),
-  memorySnapshot: z.array(z.strictObject({ id: MemoryIdSchema, text: Text(20_000) })).max(5_000),
-  /** Only with "Copy knowledge" (L13 §5.10). */
+  /** The notes of the agent, for a search without this desktop (L11 §5.10). */
+  memorySnapshot: z
+    .array(MemoryTextSchema.extend({ id: MemoryIdSchema, updatedAt: Ms, pinned: z.boolean() }))
+    .max(2_000),
+  /** Only with "Copy knowledge": a file of each item, with its passages (L13 §5.10). */
   knowledge: z
-    .array(z.strictObject({ itemId: KnowledgeIdSchema, name: Label, blobId: BlobIdSchema }))
-    .max(5_000)
+    .strictObject({
+      /** Whether a run begins with what fits its words (L13 §5.6). */
+      atStart: z.boolean(),
+      items: z
+        .array(z.strictObject({ itemId: KnowledgeIdSchema, name: Label, blobId: BlobIdSchema }))
+        .max(5_000),
+    })
     .optional(),
   webhook: z
     .strictObject({ scheme: HookSchemeSchema, secretRef: CredentialRefSchema.optional() })
@@ -173,7 +181,7 @@ export function blobsOfContent({ spec, template, delegateTemplates }: InstallCon
   return [
     ...new Set([
       ...templates.flatMap(blobsOfTemplate),
-      ...(spec.knowledge ?? []).map(({ blobId }) => blobId),
+      ...(spec.knowledge?.items ?? []).map(({ blobId }) => blobId),
     ]),
   ];
 }

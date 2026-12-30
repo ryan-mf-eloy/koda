@@ -1,3 +1,4 @@
+import { MemoryKindSchema, MemoryScopeSchema } from '@koda/contracts/entities/memory';
 import * as z from 'zod';
 import { KodaError } from '../../kernel';
 import { BadAnswer } from '../../link';
@@ -63,20 +64,41 @@ const Query = z.object({
   query: z.string(),
   limit: z.int().min(1).max(100).default(10),
   item_ids: z.array(z.string()).optional(),
+  kind: MemoryKindSchema.optional(),
+  scope: MemoryScopeSchema.optional(),
 });
-const Found = z.object({ output: z.unknown(), untrusted: z.boolean() });
+const Found = z.object({
+  output: z.unknown(),
+  untrusted: z.boolean(),
+  level: z.enum(['exposed', 'tainted']).optional(),
+});
+export type Found = z.output<typeof Found>;
+
+/** What a run begins with (L11 §5.5, L13 §5.6). */
+export async function sendBegin(
+  home: HomeClient,
+  from: 'memory' | 'knowledge',
+  who: { rootRunId: string; runId: string },
+  query: string,
+): Promise<Found> {
+  const run = who as { rootRunId: never; runId: never };
+  const { result } = await home[from].search({ ...run, query, limit: 1, start: true });
+  return parsed(Found, result, `home.${from}.search`);
+}
 
 export async function sendRead(
   home: HomeClient,
   { tool, input, callId, ...who }: Omit<Sent, 'replay'>,
-): Promise<z.infer<typeof Found>> {
+): Promise<Found> {
   const run = who as { rootRunId: never; runId: never };
   const service = serviceOf(tool);
   const answerOf = ({ result }: { result: unknown }) => parsed(Found, result, service);
   if (tool === 'memory_search' || tool === 'knowledge_search') {
-    const { query, limit, item_ids: itemIds } = Query.parse(input);
-    if (tool === 'memory_search')
-      return answerOf(await home.memory.search({ ...run, query, limit }));
+    const { query, limit, item_ids: itemIds, kind, scope } = Query.parse(input);
+    if (tool === 'memory_search') {
+      const only = { ...(kind ? { kind } : {}), ...(scope ? { scope } : {}) };
+      return answerOf(await home.memory.search({ ...run, query, limit, ...only }));
+    }
     return answerOf(
       await home.knowledge.search({ ...run, query, limit, ...(itemIds ? { itemIds } : {}) }),
     );
