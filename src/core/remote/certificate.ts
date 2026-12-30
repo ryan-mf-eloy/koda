@@ -33,6 +33,7 @@ export interface ServerCertificate {
   readonly cert: string;
   readonly name: string;
   readonly fingerprint: string;
+  readonly startsAt: number;
   readonly expiresAt: number;
 }
 
@@ -94,6 +95,7 @@ function read(key: string, cert: string): ServerCertificate {
     cert,
     name,
     fingerprint: parsed.fingerprint256,
+    startsAt: Date.parse(parsed.validFrom),
     expiresAt: Date.parse(parsed.validTo),
   };
 }
@@ -111,6 +113,9 @@ export function readStored(text: string): ServerCertificate | undefined {
   }
 }
 
-/** For another name or in its last 30 days it is made again. */
+/**
+ * For another name or in its last 30 days it is made again. Also when its time did not begin: the
+ * clock of this computer was ahead when it was made, and every phone would refuse it (R4791).
+ */
 export const needsRenewal = (current: ServerCertificate, name: string, now: number): boolean =>
-  current.name !== name || now >= current.expiresAt - RENEW_BEFORE_MS;
+  current.name !== name || now < current.startsAt || now >= current.expiresAt - RENEW_BEFORE_MS;
