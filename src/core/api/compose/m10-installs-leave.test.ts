@@ -122,4 +122,34 @@ describe.skipIf(process.platform === 'win32')('a host that worked alone and is l
     await h.t.client.automations.delete({ id: id as never });
     expect(h.t.db.prepare('select 1 from automations where id = ?').get(id)).toBeUndefined();
   });
+
+  it('L24b AC 108: a copy of Koda with another name there has none of the installs', async () => {
+    const h = await pair();
+    await optIn(h);
+    const id = await automation(h, { cron: '0 * * * *' });
+    await install(h, id);
+    const old = h.p.host;
+    const there = () => old.core.db.conn.prepare('select desired from link_installs').pluck().all();
+    await h.t.client.hosts.update({ id: h.p.id, patch: {}, resetNamespace: true });
+    expect(installRow(h, id)).toBeUndefined();
+    expect(await h.t.client.hosts.owed({ id: h.p.id })).toMatchObject([{ uninstalls: [] }]);
+    // It fires here again, and nobody takes it from the copy that this one was made of.
+    await h.load([said('Here')]);
+    h.t.clock.advance(HOUR);
+    await h.until(() => runsHere(h, id)).toMatchObject([{ origin: 'local' }]);
+    expect(there()).toEqual(['installed']);
+
+    const go = () => h.t.client.automations.installOnHost({ id: id as never, hostId: h.p.id });
+    await expect(go()).rejects.toMatchObject({ code: 'automation.host_not_autonomous' });
+    await expect(optIn(h)).rejects.toMatchObject({ code: 'host.autonomy_requires_core' });
+    // The next work of the copy brings a Core of its own, and then the person can opt in again.
+    await h.t.client.hosts.connect({ id: h.p.id });
+    await h.send(await h.talk(), 'Go');
+    await h.until(() => h.p.link().state).toBe('linked');
+    await optIn(h);
+    await install(h, id);
+    expect(there()).toEqual(['installed']);
+    expect(h.p.host).not.toBe(old);
+    expect(h.host.prepare('select automation_id from link_installs').pluck().all()).toEqual([id]);
+  });
 });

@@ -115,9 +115,10 @@ export function createAutonomy(deps: AutonomyDeps) {
       // A host keeps its Koda for as long as that holds something (R5097).
       if (row.cleanup_pending || row.kind === 'local' || reason === 'mode_changed') return;
       deps.installs.settle(tx, hostId);
-      // Another place there, with nothing of what this computer sent to the one before.
-      if (reason === 'namespace_reset') return vault.lost(tx, hostId);
-      vault.forget(tx, hostId);
+      // Another place there, with nothing of what this computer sent to the one before. It has no
+      // Core either, so the person opts in again once there is one (R5139).
+      if (reason === 'namespace_reset') vault.lost(tx, hostId);
+      else vault.forget(tx, hostId);
       sent.set(tx, hostId, null);
       if (row.autonomy === 'on')
         rows.update(tx, hostId, { autonomy: 'off', autonomy_device_path: false });

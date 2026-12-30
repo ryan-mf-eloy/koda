@@ -2201,7 +2201,8 @@ shared read-only. Two desktops at different versions therefore never update each
   `none` (§4.3), and — as L02's import does — every `automations.runs_on_host` naming the host is
   cleared and the host's `host_installs` rows are deleted: the installs belong to the namespace that
   made them, and the dialog says so ("Automations installed on mac-mini stay with the other copy of
-  Koda; they will run on this computer").
+  Koda; they will run on this computer"). "Run on its own" is off for the copy: it has no Core there,
+  which the switch needs, so the person opts in again once there is one (R5139).
 - Each namespace's `core-version` file names its current and previous versions; a version directory
   no namespace names is deleted after an update.
 
