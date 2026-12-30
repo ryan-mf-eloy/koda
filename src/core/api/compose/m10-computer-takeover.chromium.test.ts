@@ -64,6 +64,17 @@ const taken = async (h: Pair, runId: string) => {
     .toBe('taken_over');
   return (await live())!;
 };
+/** Bytes that only this picture has: what it draws, not its head and not its empty ground. */
+function drawn(jpeg: string): Buffer {
+  const file = Buffer.from(jpeg, 'base64');
+  const start = Math.ceil(file.indexOf(Buffer.from([0xff, 0xda])) / 3) * 3;
+  const parts = Array.from({ length: Math.floor((file.length - start) / 60) }, (_, n) =>
+    file.subarray(start + n * 60, start + n * 60 + 60),
+  );
+  const [most] = parts.sort((a, b) => new Set(b).size - new Set(a).size);
+  expect(new Set(most).size).toBeGreaterThan(30);
+  return most ?? Buffer.alloc(0);
+}
 const mouse = (id: string, type: 'down' | 'up', inputId: string) => ({
   ...{ computerSessionId: id as `cus_${string}`, inputId },
   event: {
@@ -131,10 +142,10 @@ describe.skipIf(!hasPlacedChromium)('the browser of a host', { timeout: 90_000 }
       expect(kept).not.toContain(TYPED);
       expect(kept).not.toContain('input-0001');
       for (const { jpeg } of [first, last]) {
-        // The end of a picture is the page. Its start is the same in every one.
-        const bytes = Buffer.from(jpeg ?? '', 'base64').subarray(-300, -20);
-        expect(kept).not.toContain(bytes.toString('latin1'));
-        expect(kept).not.toContain(jpeg?.slice(-200) ?? 'none');
+        const part = drawn(jpeg ?? '');
+        expect(kept).not.toContain(part.toString('latin1'));
+        // Its text form starts at a whole group of three bytes.
+        expect(kept).not.toContain(part.toString('base64').slice(0, 80));
       }
     }
     // The log of the host says that the person had the page, and the desktop has the same log.

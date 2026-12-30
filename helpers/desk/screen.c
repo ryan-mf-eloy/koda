@@ -66,6 +66,9 @@ static size_t monitors(struct x11 *x, struct screen out[SCREENS_MAX]) {
 
 size_t screens_now(struct x11 *x, struct screen out[SCREENS_MAX]) {
   size_t count = monitors(x, out);
+  bool primary = false;
+  for (size_t i = 0; i < count; i++) primary = primary || out[i].primary;
+  if (count > 0 && !primary) out[0].primary = true;
   if (count > 0 || x->lost) return count;
   out[0] = (struct screen){0, 0, x->width, x->height, true, "screen"};
   return 1;
