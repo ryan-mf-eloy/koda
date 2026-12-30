@@ -411,6 +411,14 @@
     "notRevoked_one": "{{count}} acesso ainda não pôde ser encerrado. O Koda o mantém na lista da integração.",
     "notRevoked_other": "{{count}} acessos ainda não puderam ser encerrados. O Koda os mantém na lista da integração."
   },
+  "wipe": {
+    "title": "Hosts que não respondem",
+    "checking": "Verificando seus hosts…",
+    "text": "Estes hosts não respondem agora, então o Koda não consegue limpá-los. Depois disto, nada aqui se lembra deles.",
+    "left": "Ainda há dados em {{name}}. Apague a pasta ~/.koda de lá à mão.",
+    "save": "Salvar esta lista",
+    "file": "koda-hosts.txt"
+  },
   "mode": {
     "agentless": "Só por SSH",
     "agentlessHint": "Este computador faz o trabalho pela conexão. Nada é instalado no host.",
