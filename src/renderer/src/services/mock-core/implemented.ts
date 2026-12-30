@@ -324,6 +324,7 @@ export const MOCK_IMPLEMENTED = {
   'hosts.disconnect': '0.11',
   'hosts.probe': '0.11',
   'hosts.metrics': '0.11',
+  'hosts.resolveDeferred': '0.11',
   'hosts.browse': '0.11',
   'hosts.forwards.list': '0.11',
   'hosts.forwards.open': '0.11',

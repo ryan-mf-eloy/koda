@@ -10,7 +10,7 @@ import { LEGS } from './transport';
 /** Declared by a freeze and not served yet. A work package that serves one takes it out of here. */
 /** B1 and B2 of M10 serve the hosts, their links and what goes over them. */
 const LINKS =
-  /^hosts\.(archive|browse|confirmProxyCommand|connect|create|disconnect|forget|forwards\.(close|list|open)|get|list|metrics|probe|sshConfigAliases|test|trustKey|update)$/;
+  /^hosts\.(archive|browse|confirmProxyCommand|connect|create|disconnect|forget|forwards\.(close|list|open)|get|list|metrics|probe|resolveDeferred|sshConfigAliases|test|trustKey|update)$/;
 /** A1 and A2 of M10 serve the way in: the server, the pairing, the devices and their push. */
 const WAY_IN = /^remote\./;
 /** What only a phone calls. The mock is the window of the computer, so it does not serve these. */
@@ -21,7 +21,7 @@ const MISSING: Record<string, (path: string, since: string) => boolean> = {
   mock: (path, since) => since === '0.11' && (!served(path) || PHONE_ONLY.test(path)),
   real: (path, since) => since === '0.11' && !served(path),
 };
-const SERVED: Record<string, number> = { mock: 607, real: 613 };
+const SERVED: Record<string, number> = { mock: 608, real: 614 };
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const missing = MISSING[leg.name];

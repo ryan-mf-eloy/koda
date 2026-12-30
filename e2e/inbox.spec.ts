@@ -37,6 +37,15 @@ test.describe('inbox on the Core', () => {
     await expect(page.getByRole('dialog', { name: /^KODA-|^[A-Z]+-/ })).toBeVisible();
   });
 
+  test('L25 AC 34: a worker that a host asked for while it was away runs when the person says so', async ({
+    page,
+  }) => {
+    await open(page);
+    await row(page, /asked for a worker while it was offline/).click();
+    await preview(page).getByRole('button', { name: 'Run it now' }).click();
+    await expect(preview(page).getByRole('status')).toContainText('Done: Run it now');
+  });
+
   test('14-inbox: snooze takes an item away, and Undo brings it back', async ({ page }) => {
     await open(page);
     await page.getByRole('tab', { name: /Mentions/ }).click();
@@ -82,5 +91,9 @@ for (const theme of ['light', 'dark'])
     test(`axe: inbox in ${theme}, ${lang}`, async ({ page }) => {
       await open(page, `?theme=${theme}&lang=${lang}`);
       await expect(preview(page)).toBeVisible();
+      expect(await blockingViolations(page)).toEqual([]);
+      // A change that a host kept, with its actions.
+      await row(page, lang === 'en' ? /A change from / : /Uma alteração de /).click();
+      await expect(preview(page).getByText('task_update')).toHaveCount(0);
       expect(await blockingViolations(page)).toEqual([]);
     });
