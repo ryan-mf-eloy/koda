@@ -76,7 +76,11 @@ async function perform(env: Env, plan: Plan, ctx: ToolCtx, check: () => void): P
         driver: plan.kind === 'browser' ? 'playwright' : 'generic',
         signal: ctx.signal,
       });
-      return env.sessions.act(id, { ...log, run: (step) => work({ ctx, step, check }) });
+      return env.sessions.act(id, {
+        ...log,
+        stepId: ctx.stepId,
+        run: (step) => work({ ctx, step, check }),
+      });
     });
   try {
     if (!plan.wait) return await act(plan.perform);

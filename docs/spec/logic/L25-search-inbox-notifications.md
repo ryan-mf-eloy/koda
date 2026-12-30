@@ -487,7 +487,9 @@ Details of what Koda keeps in order (R4721–R4724):
   can only comment, and a comment leaves the item (R4748).
 - The items of hosts (`host.*`, `worker.deferred_waiting`, `automation.host_runs_synced`,
   `integration.host_grant_changed`, `usage.mirror_flagged`) come with L24b at M10, and
-  `computer.permission_missing` with L23 at M9.
+  `computer.permission_missing` came with L23 at M9. No event says that a permission was granted: the
+  item ends when a check of the permissions reads it `granted`. A `stale` one ends only when a self-test
+  passed, because the flag of a stale permission reads granted all the time (R4829).
 
 Details at M7 (R4266–R4269):
 
@@ -675,6 +677,11 @@ Run-row reason, by priority when several apply to one run (the first wins):
 | 6        | `budget`                              | the run is `held` with reason `budget`                                                                                                                                      | `run.held`, `budget.exceeded`                                   |
 | 7        | `credentials` / `runtime` / `storage` | the run is `held` with reason `credentials`, `runtime-unavailable` or `storage`                                                                                             | `run.held`                                                      |
 | 8        | `usage`                               | the run is `held` with reason `usage-limit` and its `hold_until` is null (no known reset: only Retry or a passing `providers.test` releases it, L06 §4.1 row 30a, L04 §5.9) | `run.held` (the consumer reads `runs.hold_until`), `run.*`      |
+
+An `input` row of a run whose browser session is `taken_over` has the title of `takeover.reasonKey`
+with `{ agent }` and the `expires_at` of the take-over (L23 §5.8, R4828). Its inbox item has the same
+title and the coalesce key `takeover:<run_id>`, so a form of the same run keeps its own item. The words
+of the agent are not in it: only the card shows them.
 
 A third family of rows is keyed `push:<tsk_id>` (reason `push`, R81): one row per task with
 two-way pushes held for the user (L17 §5.10.5), however many fields or comments are held, from the

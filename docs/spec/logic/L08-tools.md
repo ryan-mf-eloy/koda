@@ -1604,8 +1604,18 @@ Status mapping: `pending`/`running`/`awaiting_approval` → `running`; `done` �
 
 A `work` block groups the consecutive `think` and row-producing steps of one run between two
 non-work blocks of the same message (text or any block-producing tool closes the group).
-`durationSeconds` = last `ended_at` (or now) − first `started_at`; `status` = `running` while the
-group is the last one of a run in `running` or `waiting_*` state, else `done`.
+`durationSeconds` = last `ended_at` (or now) − first `started_at`. `status` is `running` while a row
+runs, or while the group is the last block of a reply that streams and no text follows; else `done`
+(R4835). So the group before the card of an approval runs until the call has its answer. The time of a
+group that is done does not grow when a call ends later.
+
+The engine writes the block (R4836). A row appears when its step starts and changes in place with the
+state of its step, by its step id. A path inside the folder of the agent is shown from that folder.
+What a retry of a model step takes back takes its rows with it. After a restart, a thought that ran
+is a failed row, and a call that waits for an approval goes on in its own row. A call of a CLI runtime has a row
+from the notice that it started; when the CLI asks Koda for the permission of that call, the row of the
+mediated call takes its place (R4837). A copy (fork, export, import) keeps the rows, none of them
+running and without the picture (R4838). The context of a model never reads a `work` block (L07).
 
 ### 9.2 Other projections
 

@@ -43,10 +43,13 @@ async function sessionCoreAt(
   {
     screen = true,
     dataDir,
+    clockStart,
     ports = {},
   }: {
     screen?: boolean;
     dataDir?: string;
+    /** Of a Core that starts again: later than the first one, or its ids are the same. */
+    clockStart?: number;
     /** Instead of the ones here, for a Core with another main. */
     ports?: NonNullable<NonNullable<Parameters<typeof openTestCore>[2]>['ports']>;
   } = {},
@@ -58,6 +61,7 @@ async function sessionCoreAt(
   const desk = fakeDesktop(late);
   const t = openTestCore({}, dataDir, {
     ...(screen ? { desktop: desk.platform } : {}),
+    ...(clockStart === undefined ? {} : { clockStart }),
     // A paired device with everything a person can give it.
     guards: { scopes: { scopesOf: () => [...DEVICE_SCOPES] } },
     ports: {

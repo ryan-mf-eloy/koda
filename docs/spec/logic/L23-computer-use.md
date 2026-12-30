@@ -466,7 +466,7 @@ thumbnailSize: physical size })` over the main bridge (L01), because the Core do
   flag granted sets the permission to `stale`; the permissions card then shows the reset steps
   ("Remove Koda from Screen Recording and Accessibility, then add it again", or
   `tccutil reset ScreenCapture dev.koda.app` and `tccutil reset Accessibility dev.koda.app`) and a
-  needs-you item (event `computer.permission_missing` with `{ kind, stale: true }`), and desktop
+  needs-you item (event `computer.permission_missing` with `{ permission, state: 'stale' }`), and desktop
   sessions refuse to start with tool error `computer.permission_stale` until a self-test passes. The signed track keeps its grants across updates; the self-test still runs.
 
 ### 5.5 Approvals per action class
@@ -640,7 +640,8 @@ kCGAnyInputEventType)`, Windows `GetLastInputInfo`, X11 XScreenSaver `idle`, Way
    line that tells the model to call the tool. Those words come from the page, and a page could
    otherwise stop a run for thirty minutes as often as it likes.
 2. Session → `taken_over`; run → `waiting_input`; chat shows the card (reason, URL, "Show browser",
-   **I'm done**, "Stop"); an inbox needs-you item is created. A headed browser window is raised; a
+   **I'm done**, "Stop"); an inbox needs-you item is created (its title is the text of `reasonKey`,
+   it ends with the take-over, L25 §5.13, R4828). A headed browser window is raised; a
    headless browser, local or on a host (§5.11), is never relaunched (that would drop session
    cookies, the page that needed the person and other runs' pages on the profile): the card opens
    the **live view** — the page's CDP `Page.startScreencast` frames on `computer.takeover.view` and
@@ -653,7 +654,9 @@ kCGAnyInputEventType)`, Windows `GetLastInputInfo`, X11 XScreenSaver `idle`, Way
    take-over frames and input events are never stored as blobs, logged, written to the session log
    or mirrored, and `computer.live` sends nothing while the session is `taken_over`.
 5. Take-over expires after setting `computer.browser.takeOverMinutes` → session `ended`
-   (`timeout`), run held `approval-expired` with an inbox item (L09 expiry semantics).
+   (`timeout`), run held `approval-expired` with an inbox item (L09 expiry semantics). The expired
+   take-over has no approval, so the `run.held` event writes the item `inbox.approval_expired`
+   itself (R4830).
 
 ### 5.9 Vault fill
 
@@ -830,7 +833,7 @@ permissions }`).
 | UI                         | Change                                                                                                                                                                                                     |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Chat `work` block          | browser/computer tool calls appear as `ToolCall`s with action class and a frame thumbnail                                                                                                                  |
-| Chat                       | **new** block `computer` `{ computerSessionId, kind, state, agentId, lastFrame? }` with Watch, Stop, I'm done (take-over), Resume (paused)                                                                 |
+| Chat                       | **new** block `computer` `{ computerSessionId, kind, state, agentId, pausedBy?, takeover?, endReason?, lastFrame? }` with Watch, Stop, I'm done (take-over), Resume (paused)                               |
 | Chat `decision` block      | used for session-start, per-class and credential approvals; options Allow once / Allow for this session / Deny; buttons take pointer clicks only while a desktop session is live (§5.5)                    |
 | Agent editor → Permissions | **new** "Browser profile" select (Own — default / Shared / named profiles) with the shared-sign-ins note (§5.2)                                                                                            |
 | Settings → General         | **new** group "Computer use": rows for the L26 `computer.*` keys, desktop use (Experimental badge), permission status rows with "Open System Settings", browser profiles list (rename, clear data, delete) |
@@ -844,7 +847,16 @@ added at M9 (R39; `mcp-app` of L15 is the 27th); new
 actionCount, startedAt, endedAt?, endReason?, pausedBy?, takeover?, hostId? }`; new
 `BrowserProfileView { id, kind, name?, agentId?, hostId?, engine, sizeBytes, lastUsedAt?, missing,
 inUse }`; `Agent.permissions.browserProfile` (L10). `url` is the page of a live browser, redacted as in
-`browser_tabs`. `ToolCall` gains `actionClass?` and `frame?`, both from the action of its step (R4825).
+`browser_tabs`. It is absent while the session is `taken_over` or `ended`, and for a page that is not
+http(s) (R4827). `ToolCall` gains `actionClass?` and `frame?`, both from the action of its step (R4825).
+`actionClass` is the class of the first `computer.action` of the step; a call that did nothing has none.
+`frame` is the redacted picture that the model got with the result, so only a call that shows one has it,
+and it goes with that result (R4831). A take-over gives no picture.
+
+The block `computer` (R4826): one for each session, in the reply that its run had open when the
+session started. It changes in place with the session and after each action, and goes on changing when
+that reply is closed. A run without an open reply gets no block. `lastFrame` is the picture after the
+last action, or the one before it when the action left none. A picture of a take-over never gets there.
 
 ## 10. Acceptance criteria
 
