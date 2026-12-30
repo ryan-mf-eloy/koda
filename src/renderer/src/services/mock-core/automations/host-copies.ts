@@ -13,8 +13,9 @@ const wayOf = (integrationId: string, allowed: boolean): HostWay =>
 
 /** The host that may keep automations, or the reason of §5.13.1. */
 function autonomous({ state }: MockContext, hostId: string): MockHost {
-  const host = state.hosts.requireTarget(hostId);
-  if (host.mode !== 'remote-core' || !host.autonomyOn) fail('automation.host_not_autonomous');
+  const host = state.hosts.findTarget(hostId);
+  // One that is not known here has none of it either.
+  if (host?.mode !== 'remote-core' || !host.autonomyOn) fail('automation.host_not_autonomous');
   return host;
 }
 
