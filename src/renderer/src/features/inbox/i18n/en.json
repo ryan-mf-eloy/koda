@@ -55,6 +55,7 @@
       "allow-once": "Allow once",
       "allow-session": "Allow for this session",
       "always-allow": "Always allow",
+      "always-allow-host": "Allow for this run on {{host}}",
       "deny": "Deny",
       "continue": "Continue",
       "stop": "Stop",

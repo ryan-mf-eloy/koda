@@ -171,6 +171,7 @@
       "allow-once": "Permitir uma vez",
       "allow-session": "Permitir nesta sessão",
       "always-allow": "Sempre permitir",
+      "always-allow-host": "Permitir nesta execução em {{host}}",
       "deny": "Negar",
       "continue": "Continuar",
       "stop": "Parar",
