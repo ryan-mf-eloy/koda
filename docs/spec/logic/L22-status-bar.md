@@ -315,6 +315,11 @@ so the Core also adds the pid of each live local terminal and its descendants (R
 | macOS   | one `ps -A -o pid=,ppid=,rss=,time=,ucomm=` (2 s timeout)                                                | RSS (KB); cumulative CPU time                               |
 | Windows | one PowerShell process that stays open while the sampler runs; one `Win32_Process` pass per tick (R4412) | working set; kernel and user time                           |
 
+The PowerShell helpers of Windows (this one and the ports of a terminal, L20 §5.14) load their
+modules at their start, and from the folder of the system alone. Otherwise the first command searches
+every module of the machine, which can take longer than a pass may. The sampler also reads the table
+once before it says that it is ready, for at most 30 s (R4839).
+
 On macOS this spawns one `ps` per tick: every 15 s while the bar is visible, every 2 s only while
 the Memory popover is open (work#42).
 
