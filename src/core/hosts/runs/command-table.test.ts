@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { sessionsMeta } from '../rpc/sessions-meta';
+import { sessionsMeta } from '@koda/contracts/rpc/sessions-meta';
 
 /** They change nothing that a host has: one writes a file and one reads the log again. */
 const HERE = new Set(['conversations.export', 'sessions.rebuildProjection']);
 
 it('L24b AC 44: every command that writes a session says what it does to one of a host (§5.24)', () => {
-  const file = new URL('../../../docs/spec/logic/L24b-remote-hosts-ssh.md', import.meta.url);
+  const file = new URL('../../../../docs/spec/logic/L24b-remote-hosts-ssh.md', import.meta.url);
   const text = readFileSync(file, 'utf8');
   const from = text.indexOf('\n### 5.24 ');
   const table = text.slice(from, text.indexOf('\n### 5.25 '));

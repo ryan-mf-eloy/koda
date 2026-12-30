@@ -125,6 +125,40 @@ function patchMessage(
   };
 }
 
+/**
+ * What waits for a host stands after everything that is stored (L24b §5.25). A stored message with
+ * the id of one that waits takes its place, and keeps the files that the event does not name.
+ */
+function addMessage(state: Transcript, message: MessageEntity): Transcript {
+  const known = state.messages.find((row) => row.id === message.id);
+  if (known && !known.pending) return state;
+  const rest = state.messages.filter((row) => row !== known);
+  const at = rest.findIndex((row) => row.pending);
+  const files = known?.attachments ? { attachments: known.attachments } : {};
+  rest.splice(at < 0 ? rest.length : at, 0, { ...message, ...files });
+  return { ...state, messages: rest };
+}
+
+/** The item names all that waits and all that is still to be deleted, so it replaces both. */
+function setPending(
+  state: Transcript,
+  item: Extract<SessionStreamItem, { kind: 'session.pending' }>,
+): Transcript {
+  const stored = state.messages.filter((row) => !row.pending);
+  const known = new Set(stored.map((row) => row.id));
+  const waiting = item.messages.filter((row) => !known.has(row.id));
+  if (waiting.length === 0 && stored.length === state.messages.length && item.hidden.length === 0)
+    return state;
+  const next = { ...state, messages: [...stored, ...waiting] };
+  return item.hidden.reduce((all, id) => patchMessage(all, id, asDeleted), next);
+}
+
+const asDeleted = ({
+  reactions: _r,
+  attachments: _a,
+  ...message
+}: MessageEntity): MessageEntity => ({ ...message, blocks: [], status: 'deleted' });
+
 function setBlock(blocks: MessageBlockEntity[], index: number, block: MessageBlockEntity) {
   const next = [...blocks];
   next[index] = block;
@@ -175,8 +209,7 @@ function applyEvent(state: Transcript, item: Extract<SessionStreamItem, { kind: 
         ...(p.notice ? { notice: p.notice as MessageEntity['notice'] } : {}),
         ...(streaming ? { streaming: true, status: 'streaming' as const } : {}),
       };
-      if (state.messages.some((row) => row.id === message.id)) return state;
-      return { ...state, messages: [...state.messages, message] };
+      return addMessage(state, message);
     }
     case 'message.blocks_discarded': {
       const fromIndex = Number(p.fromIndex);
@@ -223,11 +256,7 @@ function applyEvent(state: Transcript, item: Extract<SessionStreamItem, { kind: 
       };
     }
     case 'message.deleted':
-      return patchMessage(state, messageId, ({ reactions: _r, attachments: _a, ...m }) => ({
-        ...m,
-        blocks: [],
-        status: 'deleted',
-      }));
+      return patchMessage(state, messageId, asDeleted);
     case 'reaction.set': {
       const emoji = String(p.emoji);
       const on = p.on === true;
@@ -315,6 +344,8 @@ export function applySessionItem(state: Transcript, item: SessionStreamItem): Tr
     }
     case 'session.switched':
       return { ...state, cursor: { sessionId: item.toSessionId, seq: 0 } };
+    case 'session.pending':
+      return setPending(state, item);
     default:
       return state;
   }
@@ -349,12 +380,14 @@ export function headRun(state: Transcript): (RunTrack & { id: string }) | undefi
 
 /**
  * The user messages the transcript does not show: those of runs still waiting in the queue (they
- * sit above the composer), and of runs removed before they ever ran.
+ * sit above the composer), and of runs removed before they ever ran. One that waits for its host
+ * stays where it was written.
  */
 export function hiddenInputs(state: Transcript): Set<string> {
   const hidden = new Set<string>();
+  const waiting = new Set<string>(state.messages.flatMap((row) => (row.pending ? [row.id] : [])));
   for (const run of Object.values(state.runs)) {
-    if (!run.inputMessageId) continue;
+    if (!run.inputMessageId || waiting.has(run.inputMessageId)) continue;
     if (run.state === 'queued' || (run.state === 'cancelled' && !run.ran))
       hidden.add(run.inputMessageId);
   }
