@@ -17,6 +17,7 @@ import type {
   QuestionForms,
   AuditLog,
   FolderTrust,
+  HeldSecrets,
   PathGrants,
   SecretRedactor,
   SecretInfo,
@@ -25,6 +26,7 @@ import type {
   SecretsHostBridge,
   VaultKeyWrapper,
 } from './ports';
+import { createHeldSecrets } from './held';
 import { createQuestionForms } from './question-forms';
 import { createRedactor } from './redactor';
 import { createSecretCipher } from './secret-cipher';
@@ -38,6 +40,7 @@ import { createBoundSealer, type BoundSealer } from './bound-seal';
 import { createCoveredRows, type CoveredRows } from './covered-rows';
 import { createRowMac, type RowMac } from './row-mac/engine';
 import { trustedFoldersEntry } from './row-mac/entries/others';
+import { createSnapshotVault, snapshotRowMac } from './snapshot';
 import type { FaultPoints } from '../kernel/faults';
 
 export interface SecretsDeps {
@@ -65,6 +68,8 @@ export interface SecretsDeps {
    * when claimed (`secure_form.expired`) and swept at the next normal boot.
    */
   safeMode?: boolean;
+  /** This Core serves a desktop on an SSH host: no key and no secret of its own (L09 §5.20). */
+  onHost?: boolean;
   /** Crash injection (tests only): `rekey.afterBatch`. Production passes none. */
   fault?: (point: string) => void;
   /** M3 named fault points of the row MAC (`rowMac.afterStep1/2`, `seal.beforeAnchor`). */
@@ -91,6 +96,8 @@ export interface Secrets {
   /** Agent-origin Secure Forms (L03 §5.4), consumed by L08 `request_secret`. */
   agentForms: AgentForms;
   questions: QuestionForms;
+  /** Only on a host: what the desktop lent to the runs. */
+  held?: HeldSecrets;
   /** Values kept exactly but never in the clear (L03 §5.1 "Bound values"; tool call args). */
   bound: BoundSealer;
   close(): void;
@@ -114,23 +121,25 @@ export function createSecrets(deps: SecretsDeps): Secrets {
     return answer.confirmed;
   };
   const { db, feed, clock, ids, logger } = deps;
-  const vault = createVault({
-    db,
-    meta: deps.meta,
-    feed,
-    clock,
-    ids,
-    logger,
-    emit,
-    random,
-    keyWrapper: deps.keyWrapper,
-    confirm: (titleKey, detailKey) => confirm(titleKey, detailKey),
-    scryptCost: deps.scryptCost ?? DEFAULT_SCRYPT_COST,
-    fault: deps.fault,
-  });
+  const vault = deps.onHost
+    ? createSnapshotVault(clock)
+    : createVault({
+        db,
+        meta: deps.meta,
+        feed,
+        clock,
+        ids,
+        logger,
+        emit,
+        random,
+        keyWrapper: deps.keyWrapper,
+        confirm: (titleKey, detailKey) => confirm(titleKey, detailKey),
+        scryptCost: deps.scryptCost ?? DEFAULT_SCRYPT_COST,
+        fault: deps.fault,
+      });
   // L03 owns `trusted_folders`; every other owner registers its entry from compose (§5.14).
   const coveredRows = createSecretsRegistry();
-  const rowMac = createRowMac({
+  const engine = createRowMac({
     db,
     feed,
     clock,
@@ -144,6 +153,7 @@ export function createSecrets(deps: SecretsDeps): Secrets {
     random,
     ...(deps.faults ? { faults: deps.faults } : {}),
   });
+  const rowMac = deps.onHost ? snapshotRowMac(engine) : engine;
   vault.bindRowMac(rowMac);
   const cipher = createSecretCipher({ db, feed, clock, emit, vault, random });
   const storeDeps = { db, feed, clock, ids, emit, vault, cipher, redactor };
@@ -215,9 +225,10 @@ export function createSecrets(deps: SecretsDeps): Secrets {
   };
   if (!deps.safeMode) cancelSweep = clock.setTimer(SWEEP_INTERVAL_MS, sweep);
 
+  const held = deps.onHost ? createHeldSecrets(redactor) : undefined;
   const storePort: SecretStore = {
-    resolve: store.resolve,
-    resolveForSpawn: store.resolveForSpawn,
+    resolve: held?.store.resolve ?? store.resolve,
+    resolveForSpawn: held?.store.resolveForSpawn ?? store.resolveForSpawn,
     computerToken: store.computerToken,
     setComputerToken: store.setComputerToken,
     setLinkToken: store.setLinkToken,
@@ -232,7 +243,8 @@ export function createSecrets(deps: SecretsDeps): Secrets {
     api: createSecretsApi({ vault, store, reveal, forms, folders, audit, feed }),
     vault,
     store: storePort,
-    info: createSecretInfo({ db, vault }),
+    info: held?.info ?? createSecretInfo({ db, vault }),
+    ...(held ? { held } : {}),
     redactor,
     folders: folders.port,
     projectTrust: folders.projectTrust,

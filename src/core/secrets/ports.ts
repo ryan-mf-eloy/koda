@@ -247,6 +247,16 @@ export interface SecretInfo {
   onUnlocked(fn: () => void): () => void;
 }
 
+/** What a desktop lent to the runs of this host Core (L24b §5.10). Only in memory. */
+export interface HeldSecrets {
+  /** Adds the values to the share of a run. A value of the same reference is replaced. */
+  lend(runId: string, values: readonly { ref: string; value: string }[]): void;
+  has(runId: string, ref: string): boolean;
+  /** The run needs them no more. */
+  drop(runId: string): void;
+  onLent(listener: (runId: string) => void): () => void;
+}
+
 export interface RedactResult {
   text: string;
   /** Number of replacements made. */
