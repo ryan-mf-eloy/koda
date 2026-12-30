@@ -273,8 +273,12 @@ jobs:
           pnpm bundle:host linux-x64
           cmp out/host/linux-x64.json "$RUNNER_TEMP/first.json"
       - run: scripts/host-bundle/smoke.sh out/host/koda-core-*-linux-x64.tar.gz
-      # The servers of a run start in the sandbox of the host, and its container uses this kernel.
-      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # The servers of a run start in the sandbox of the host, and its container uses this kernel. A
+      # profile of the runner for `/usr/bin/bwrap` counts inside the container too (see `check`).
+      - run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          profile=/etc/apparmor.d/bwrap-userns-restrict
+          if [ -f "$profile" ]; then sudo apparmor_parser -R "$profile" && echo "unloaded $profile"; fi
       # The same bundle on a host behind OpenSSH: a run, a restart of the host and an update. Then an
       # npm server with the Node that the bundle was made with.
       - run: >-

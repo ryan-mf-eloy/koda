@@ -102,14 +102,15 @@ describe.skipIf(windows || process.platform !== 'linux')('koda-netbridge', () =>
   it('gives the program its streams, its signals and none of its own descriptors', async () => {
     const path = await proxy(echo);
     const port = await freePort();
-    const script =
-      'cat; ls /proc/self/fd | tr "\\n" " "; trap "" TERM; grep SigBlk /proc/$$/status';
+    // The shell reads its own signals: while it starts a program it blocks them all for a moment.
+    const signals = 'while read -r a b; do [ "$a" = SigBlk: ] && echo "$a $b"; done';
+    const script = `cat; ls /proc/self/fd | tr "\\n" " "; trap "" TERM; ${signals} < /proc/$$/status`;
     const { out } = await run('koda-netbridge', [port, path, '--', '/bin/sh', '-c', script], 'in ');
     // What a program gets here without the bridge: the runner of a CI job leaves descriptors open
     // for all of its programs, and a shell may block signals for them.
     const alone = spawnSync('/bin/sh', ['-c', script], { input: 'in ', encoding: 'utf8' }).stdout;
     expect(out).toBe(alone);
-    expect(out).toMatch(/^in 0 1 .*SigBlk:\s+[0-9a-f]{16}\n$/);
+    expect(out).toMatch(/^in 0 1 .*SigBlk: [0-9a-f]{16}\n$/);
   });
 
   it('says before it starts anything that there is no way out', async () => {
