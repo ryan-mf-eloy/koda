@@ -89,7 +89,8 @@ export interface FakeWindows {
   close(): Promise<void>;
 }
 
-function buildsOf(helper: string): Pick<HostBuilds, 'manifest' | 'helper'> {
+/** A Koda that brings this helper and nothing else. */
+export function buildsOf(helper: string): Pick<HostBuilds, 'manifest' | 'helper'> {
   const bytes = readFileSync(helper);
   const pin = { size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
   return {
@@ -98,11 +99,11 @@ function buildsOf(helper: string): Pick<HostBuilds, 'manifest' | 'helper'> {
   };
 }
 
-export async function fakeWindows(
+/** The commands of a Windows computer for a fake SSH server, with a profile folder of its own. */
+export async function windowsSystem(
   tier: 'winsup' | 'powershell',
-  options: { clock?: Clock; env?: Record<string, string> } = {},
-): Promise<FakeWindows> {
-  const { clock = realClock } = options;
+  more: Record<string, string> = {},
+) {
   const base = await realpath(await mkdtemp(join(tmpdir(), 'koda-win-')));
   const home = join(base, 'ada');
   const bin = join(base, 'bin');
@@ -124,7 +125,7 @@ export async function fakeWindows(
     // PowerShell on this computer asks for a library otherwise.
     DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: '1',
     POWERSHELL_TELEMETRY_OPTOUT: '1',
-    ...options.env,
+    ...more,
   };
 
   function serve(request: ExecRequest): boolean {
@@ -161,6 +162,16 @@ export async function fakeWindows(
   }
 
   await writeFile(join(bin, 'powershell.exe'), '#!/bin/sh\nexec pwsh "$@"\n', { mode: 0o755 });
+  const close = () => rm(base, { recursive: true, force: true });
+  return { home, env, ran, serve, close };
+}
+
+export async function fakeWindows(
+  tier: 'winsup' | 'powershell',
+  options: { clock?: Clock; env?: Record<string, string> } = {},
+): Promise<FakeWindows> {
+  const { clock = realClock } = options;
+  const { home, env, ran, serve, close } = await windowsSystem(tier, options.env);
   const fake = await fakeLink({ platform: 'windows', home, env, handlers: [serve] });
   /** The file transfer of this computer knows no drive. */
   const link: HostLink = {
@@ -220,7 +231,7 @@ export async function fakeWindows(
     driver: await open(),
     async close() {
       await fake.close();
-      await rm(base, { recursive: true, force: true });
+      await close();
     },
   };
 }

@@ -59,10 +59,10 @@ export async function openWindowsDriver(
   /** The words of a script of Koda, one for each line with the mark. */
   async function words(
     make: (mark: string) => string,
-    use: { timeoutMs: number; class?: 'control'; signal?: AbortSignal },
+    use: { timeoutMs: number; maxBytes?: number; class?: 'control'; signal?: AbortSignal },
   ): Promise<string[]> {
     const mark = newMark();
-    const more = { ...use, maxBytes: 1024 * 1024 };
+    const more = { maxBytes: 1024 * 1024, ...use };
     const text = windowsLine(make(mark));
     const { stdout } = await runScript(link.exec, WINDOWS_COMMAND, text, more, clock);
     return stdout
@@ -120,6 +120,7 @@ export async function openWindowsDriver(
     if (identity) jobs.set(keyOf(identity), id);
     return { id, state, identity };
   };
+  const boxes = createWindowsBoxes({ run, words });
   const found = lines.flatMap((line) => jobOf(line) ?? []);
 
   /** A folder or a program that is not there is the caller's mistake, as on this computer. */
@@ -145,7 +146,7 @@ export async function openWindowsDriver(
     trash: `${own}\\trash`,
     scratch: run,
     files,
-    boxes: createWindowsBoxes(),
+    boxes,
     native: createWindowsNative({
       ...{ link, clock, tier, files },
       ask: createFileQuestions(link, clock, tier),
@@ -169,6 +170,7 @@ export async function openWindowsDriver(
     async start(id, command, { input, signal: stop }) {
       const now = await work();
       const request = requestOf(command, { ...place(id), follow: true });
+      await boxes.before(id, stop);
       if (input) await files.create(`${run}\\${id}.in`, input, 0o600);
       const follow = await followed(
         ask(now, ['detach', 'run'], request, { class: 'short', ...withSignal(stop) }),
@@ -227,6 +229,7 @@ export async function openWindowsDriver(
     },
     async pipes(id, command, stop) {
       const now = await work();
+      await boxes.before(id, stop);
       const use = { class: 'long', ...withSignal(stop) } as const;
       const request = requestOf(command, place(id));
       const { channel } = await ask(now, ['run', '--stream'], request, use).catch(refused);
@@ -235,6 +238,7 @@ export async function openWindowsDriver(
     async terminal(id, command, pty, stop) {
       const now = await work();
       const request = requestOf(command, { ...place(id), console: true });
+      await boxes.before(id, stop);
       const terminal = await openWindowsTerminal(
         { ...now, files },
         { base: `${run}\\${id}`, request, pty, ...withSignal(stop) },

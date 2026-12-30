@@ -117,7 +117,7 @@ printf 'HTTP/1.0 200 OK\\r\\n\\r\\nfrom there'
     await expect(read(`http://127.0.0.1:${value.localPort}`)).rejects.toThrow('ECONNREFUSED');
   });
 
-  it('L24b AC 20: a terminal lives through a lost link in tmux, and is gone when it is closed', async () => {
+  it('L24b AC 20, L24b AC 79: a terminal lives through a lost link in tmux, and is gone when it is closed', async () => {
     const { t, hosts, id, during } = await open();
     t.db
       .prepare(

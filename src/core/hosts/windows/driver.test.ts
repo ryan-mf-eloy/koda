@@ -1,10 +1,12 @@
 import { existsSync, readdirSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import { buffer, text } from 'node:stream/consumers';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { realClock } from '../../kernel';
+import { browseHost } from '../browse';
 import type { HostCommand, HostIdentity } from '../ports';
 import { WINDOWS_COMMAND } from '../script';
 import { askOnce } from './ask';
@@ -333,5 +335,58 @@ describe.each([
         ],
       });
     else expect(found?.processes.length).toBeGreaterThan(0);
+  });
+
+  it.runIf(there)(
+    'L09 §5.15: says which files a command changed, whatever time it gave them',
+    { timeout: 120_000 },
+    async () => {
+      const { driver } = host;
+      await mkdir(join(at, 'look', 'cache'), { recursive: true });
+      await mkdir(join(at, 'look', 'moved'));
+      for (const one of ['same', 'written', 'moved/inner', 'cache/x'])
+        await writeFile(join(at, 'look', one), 'one');
+      const look = { roots: [name('look')], quiet: [`${name('look')}/cache`] };
+      const note = async (n: number, change: () => Promise<unknown>) => {
+        await driver
+          .start(id(n), driver.boxes.noted(id(n), sleeps(1), look), {})
+          .then(({ ended }) => ended);
+        await change();
+        return driver.boxes.changed(id(n));
+      };
+      expect(await note(30, async () => undefined)).toEqual([]);
+      const { atime, mtime } = await stat(join(at, 'look', 'written'));
+      const found = await note(31, async () => {
+        await writeFile(join(at, 'look', 'written'), 'two');
+        await utimes(join(at, 'look', 'written'), atime, mtime);
+        await rename(join(at, 'look', 'moved'), join(at, 'look', 'there [1]'));
+        await writeFile(join(at, 'look', 'cache', 'x'), 'two');
+        await rm(join(at, 'look', 'same'));
+      });
+      expect(found.map(({ path }) => path).sort()).toEqual([
+        name('look\\there [1]\\inner'),
+        name('look\\written'),
+      ]);
+      expect(found.find(({ path }) => path.endsWith('written'))?.sha256).toBe(
+        createHash('sha256').update('two').digest('hex'),
+      );
+      // Nobody looked before this one, so nobody can say.
+      await expect(driver.boxes.changed(id(32))).rejects.toMatchObject({
+        code: 'guardrail.scope_race',
+      });
+      await driver.discard([id(31)]);
+      await expect(driver.boxes.changed(id(31))).rejects.toThrow();
+    },
+  );
+
+  it.runIf(there)('shows the folders for a choice', { timeout: 60_000 }, async () => {
+    await mkdir(join(at, 'pick', 'inner'), { recursive: true });
+    await writeFile(join(at, 'pick', 'file'), '');
+    const expected = { entries: [{ name: 'inner', kind: 'dir' }], truncated: false };
+    for (const path of ['~\\work\\pick', '~/work/pick', name('pick')])
+      expect(await browseHost(host.driver, path)).toEqual(expected);
+    await expect(browseHost(host.driver, name('none'))).rejects.toMatchObject({
+      code: 'host.path_denied',
+    });
   });
 });

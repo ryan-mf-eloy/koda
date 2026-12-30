@@ -1,3 +1,4 @@
+import { placeOf } from './places';
 import { COMMON, FOLDERS, psList, psq } from './shell';
 
 /**
@@ -77,6 +78,21 @@ export const discardWindowsJobs = (mark: string, run: string, ids: readonly stri
 foreach($id in ${psList(ids)}){
   foreach($file in Get-ChildItem -LiteralPath $run -Force -Filter "$id.*"){ try{ Remove-Tree $file.FullName }catch{} }
 }
+`;
+
+/**
+ * The folder of an agent and the one for the temporary files of a run (L09 §5.9). The second one is
+ * in the folder for temporary files of the user, which nobody else enters.
+ */
+export const windowsRoom = (
+  outputDir: string | null,
+  tempDir: string | null,
+) => `${COMMON}${FOLDERS}
+try{
+  ${outputDir === null ? '' : `$null=[IO.Directory]::CreateDirectory((Native ${psq(placeOf(outputDir))}))`}
+  ${tempDir === null ? '' : `Folder (Native ${psq(placeOf(tempDir))})`}
+}catch{ exit 1 }
+exit 0
 `;
 
 /** Takes this desktop off the host, and the rest of Koda when nobody else is left (L24b §5.23). */

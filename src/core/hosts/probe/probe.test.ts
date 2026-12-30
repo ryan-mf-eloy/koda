@@ -238,6 +238,9 @@ describe('what a probe says', () => {
         'mode FullLanguage',
         'os Windows 10.0.20348.0',
         'arch AMD64',
+        'home C:\\Users\\ada',
+        'config C:\\Users\\ada\\AppData\\Roaming',
+        'data \\\\server\\ada',
         'shell powershell 5.1.20348.1',
         'agent claude 2.1.0 C:\\Users\\ada\\AppData\\Roaming\\npm\\claude.cmd',
         'memBytes 17179869184',
@@ -245,6 +248,7 @@ describe('what a probe says', () => {
         'detach scheduled-task',
       ]),
     ).toMatchObject({
+      folders: { home: 'C:\\Users\\ada', config: 'C:\\Users\\ada\\AppData\\Roaming' },
       cpus: 8,
       memTotalBytes: 17_179_869_184,
       agentClis: [{ name: 'claude', path: 'C:\\Users\\ada\\AppData\\Roaming\\npm\\claude.cmd' }],

@@ -5,7 +5,15 @@ import { openPosixDriver, type OpenOptions, type PosixDriverDeps } from './drive
 
 export { linkTo };
 /** Tests of other modules reach the helpers of this one through this file alone. */
-export { fakeWindows, hasPowerShell, hasWine, ownName, windowsName } from '../windows/testing';
+export {
+  fakeWindows,
+  hasPowerShell,
+  hasWine,
+  ownName,
+  windowsName,
+  windowsSystem,
+} from '../windows/testing';
+export { realWindows, type RealWindows } from '../windows/testing-real';
 
 /** The work on a host over a link, without the manager of the links. */
 export function driverOn(

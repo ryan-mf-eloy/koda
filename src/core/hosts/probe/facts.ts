@@ -41,6 +41,8 @@ export function readLines(text: string) {
 }
 type Lines = ReturnType<typeof readLines>;
 
+const WINDOWS_FOLDER = /^[A-Za-z]:\\[^<>:"|?*]+$/;
+
 const label = (value: string | undefined) => (value ? value.slice(0, 200) : undefined);
 const version = (value: string | undefined) => {
   const found = /\d[0-9A-Za-z.+-]*/.exec(value ?? '')?.[0];
@@ -51,12 +53,18 @@ function count(value: string | undefined, most: number, times = 1): number | nul
   const found = /^\d{1,16}$/.test(value ?? '') ? Number(value) * times : NaN;
   return Number.isSafeInteger(found) && found >= 1 && found <= most ? found : null;
 }
-const folder = (value: string | undefined) => {
-  const found = HostPathSchema.safeParse(value);
-  return found.success ? found.data : null;
-};
-/** Where this user's own files are. Windows hosts say it with package H. */
-function folders(lines: Lines): Pick<HostCapabilities, 'folders'> {
+/** Where this user's own files are. A Windows host always says all three (L24b §5.30). */
+function folders(lines: Lines, windows: boolean): Pick<HostCapabilities, 'folders'> {
+  const folder = (value: string | undefined) => {
+    if (windows) {
+      // A profile on a server cannot be reached by the file transfer.
+      return value !== undefined && value.length <= 1_024 && WINDOWS_FOLDER.test(value)
+        ? value
+        : null;
+    }
+    const found = HostPathSchema.safeParse(value);
+    return found.success ? found.data : null;
+  };
   const home = folder(lines.one('home'));
   if (home === null) return {};
   const moved = {
@@ -137,7 +145,7 @@ export function readFacts(
     os,
     arch,
     shell: (lines.one('shell') ?? '').slice(0, 4_096),
-    ...folders(lines),
+    ...folders(lines, windows),
     ...optional('glibc', lines.one('glibc') && version(lines.one('glibc'))),
     ...optional('git', version(lines.one('git'))),
     ...optional('node', version(lines.one('node'))),

@@ -1,15 +1,26 @@
 import { KodaError, type Clock, type IdGenerator } from '../../kernel';
-import { createHostRemoval } from '../install';
-import { POSIX_COMMAND, runScript } from '../script';
+import { createHostRemoval, NamespaceSchema } from '../install';
+import { POSIX_COMMAND, runScript, WINDOWS_COMMAND, windowsLine } from '../script';
+import { removeWindowsHost } from '../windows/open-script';
 import type { RemoveFromHost } from './deps';
 
-/** Removes the folder of this desktop on a POSIX host, and what no other desktop shares (§5.23). */
+const REMOVE_MS = 120_000;
+
+/** Removes the folder of this desktop on a host, and what no other desktop shares (§5.23). */
 export function removeOverLink(deps: { clock: Clock; ids: IdGenerator }): RemoveFromHost {
   const removal = createHostRemoval(deps);
   return async (link, signal) => {
-    // The Windows driver brings its own (L24b §5.30).
-    if (link.platform === 'windows') throw new KodaError('host.unsupported_platform');
     const { namespace } = link;
+    if (link.platform === 'windows') {
+      const mark = `koda-${deps.ids.ulid()}`;
+      const text = windowsLine(removeWindowsHost(mark, NamespaceSchema.parse(namespace)));
+      const options = { timeoutMs: REMOVE_MS, signal };
+      const { stdout } = await runScript(link.exec, WINDOWS_COMMAND, text, options, deps.clock);
+      const said = stdout.split(/\r?\n/).find((line) => line.startsWith(mark + ' '));
+      if (said === `${mark} removed` || said === `${mark} last`) return;
+      const reason = /^\S+ fail ([a-z_]{1,32})$/.exec(said ?? '')?.[1] ?? 'failed';
+      throw new KodaError('host.install_failed', { params: { step: 'remove', reason } });
+    }
     await removal.removeNamespace(
       {
         namespace,

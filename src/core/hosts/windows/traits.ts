@@ -37,8 +37,10 @@ export function traitsOf(tier: Tier, detach: WindowsCaps['detach']): HostTraits 
       atomicWrite: first ? 'write-through' : 'replace',
       // A tab of Koda does not come back to a terminal of a Windows host yet (R4773).
       durableTerminals: false,
-      gitCredential: first ? 'helper' : 'env',
-      cliHelper: first,
+      // The line for the `sh` of Git serves both. Koda has no program for this on Windows (R4774).
+      gitCredential: 'env',
+      // Until the server for the tools of a CLI works over this driver (L24b §5.31).
+      cliHelper: false,
       crashDumpGuard: false,
     },
   };
