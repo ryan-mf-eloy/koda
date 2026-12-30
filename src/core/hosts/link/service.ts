@@ -1,6 +1,6 @@
 import type { CoreLinkDeps, CoreEntry, CoreRun } from './core-link';
 import { runCoreLink } from './core-link';
-import type { CoreLinks, CoreLinkStatus } from './ports';
+import type { CoreLinks, CoreLinkStatus, NewDataDirectory } from './ports';
 import type { HostConnections } from '../ports';
 import { createReconnectSteps } from './steps';
 
@@ -25,13 +25,13 @@ export function createCoreLinks(
     hasCore(hostId: string): boolean;
     hello(
       session: Parameters<CoreLinkDeps['hello']>[0],
-      renewed: readonly ((hostId: string) => void)[],
+      renewed: readonly NewDataDirectory[],
     ): ReturnType<CoreLinkDeps['hello']>;
   },
 ): CoreLinkService {
   const { links } = deps;
   const steps = createReconnectSteps();
-  const renewed: ((hostId: string) => void)[] = [];
+  const renewed: NewDataDirectory[] = [];
   const entries = new Map<string, CoreEntry>();
   const runs = new Map<string, CoreRun>();
   const listeners = new Set<Parameters<CoreLinks['onStatus']>[0]>();

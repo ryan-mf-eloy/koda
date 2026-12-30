@@ -1,7 +1,7 @@
 import { CONTRACT_VERSION } from '@koda/contracts/version';
 import type { Db } from '../../db';
 import type { Clock } from '../../kernel';
-import type { CoreSession, HostHello } from './ports';
+import type { CoreSession, HostHello, NewDataDirectory } from './ports';
 import type { SyncRows } from './sync-row';
 
 const HOUR_MS = 3_600_000;
@@ -22,7 +22,7 @@ export interface GreetingDeps {
 export async function greet(
   deps: GreetingDeps,
   { call, hostId }: Pick<CoreSession, 'call' | 'hostId'>,
-  renewed: readonly ((hostId: string) => void)[],
+  renewed: readonly NewDataDirectory[],
 ): Promise<HostHello> {
   const { db, sync } = deps;
   const { maxOfflineHours, idleExitHours, closedSessionDays } = deps.settings();
@@ -38,7 +38,7 @@ export async function greet(
     known.remote_data_dir_id !== hello.dataDirId || hello.changeSeqHead < known.remote_change_seq;
   db.write((tx) => {
     if (other) {
-      for (const listener of renewed) listener(hostId);
+      for (const listener of renewed) listener(tx, hostId);
       sync.reset(tx, hostId, hello.dataDirId);
     }
     sync.set(tx, hostId, { last_sync_at: deps.clock.now() });

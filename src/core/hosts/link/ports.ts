@@ -1,5 +1,6 @@
 import type { hostServesContract, LinkMeta } from '@koda/contracts/link';
 import type { desktopServesContract } from '@koda/contracts/link';
+import type { WriteTx } from '../../db';
 import type { LinkClient, LinkServices } from '../../link';
 import type { KodaErrorCode } from '../../kernel';
 import type { CoreLinkState } from './table';
@@ -37,7 +38,7 @@ export interface ReconnectStep {
 }
 
 /** The database of a host is another one than before. Runs in one transaction with the rest. */
-export type NewDataDirectory = (hostId: string) => void;
+export type NewDataDirectory = (tx: WriteTx, hostId: string) => void;
 
 export interface CoreLinkStatus {
   state: CoreLinkState;
