@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
@@ -76,4 +76,16 @@ it('R5242: no script shares the input of its shell with a second one', () => {
     startPipes(command, place, use),
   ];
   for (const script of scripts) expect(script).not.toMatch(/\d<&0/);
+});
+
+it('R5247: no script writes `--` after the mode of `chmod`, which macOS takes for a file', () => {
+  const core = join(import.meta.dirname, '../..');
+  const files = readdirSync(core, { recursive: true, encoding: 'utf8' }).filter(
+    (name) => name.endsWith('.ts') && !/\.(?:test|ssh)\.ts$/.test(name),
+  );
+  expect(files.length).toBeGreaterThan(1_000);
+  const odd = files.filter((name) =>
+    /\bchmod (?:-\w+ )*[\w=,+]+ -- /.test(readFileSync(join(core, name), 'utf8')),
+  );
+  expect(odd).toEqual([]);
 });

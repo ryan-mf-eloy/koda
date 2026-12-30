@@ -62,7 +62,7 @@ export async function makeRoom(
       : `umask 077
 ${outputDir === null ? '' : `mkdir -p -- ${quoted(outputDir)} || exit 1`}
 ${tempDir === null ? 'exit 0' : `t=${quoted(tempDir)}`}
-mkdir -- "$t" 2> /dev/null || { [ -d "$t" ] && [ ! -h "$t" ] && chmod 700 -- "$t"; } || exit 1
+mkdir -- "$t" 2> /dev/null || { [ -d "$t" ] && [ ! -h "$t" ] && chmod 700 "$t"; } || exit 1
 `;
   const { code } = await driver.script(text, { timeoutMs: SCRIPT_MS, signal });
   if (code !== 0) throw new KodaError('host.path_denied', { detail: outputDir ?? tempDir ?? '' });
