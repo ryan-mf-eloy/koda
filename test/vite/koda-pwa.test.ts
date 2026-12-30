@@ -30,12 +30,24 @@ beforeAll(async () => {
 
 it('L30 §5.12: has every file of the shell under a name that the Core and the relay serve', () => {
   expect([...files.keys()]).toEqual(
-    expect.arrayContaining(['index.html', 'sw.js', 'manifest.webmanifest', 'icon.svg']),
+    expect.arrayContaining([
+      'index.html',
+      'sw.js',
+      'manifest.webmanifest',
+      'icon.svg',
+      'frame.html',
+    ]),
   );
   expect([...files.keys()].filter((name) => !SHELL_NAME.test(name))).toEqual([]);
   // The worker keeps all of them. The bundler writes the list as one text or as many.
   const names = new Set((files.get('sw.js') ?? '').split(/["'`,]/));
   for (const name of files.keys()) if (name !== 'sw.js') expect(names, name).toContain(name);
+});
+
+it('L24 §5.12: has the frame page as it is written, with no address and nothing of the build', () => {
+  const page = files.get('frame.html') ?? '';
+  expect(page).toBe(readFileSync(join(ROOT, 'src/renderer/pwa/frame.html'), 'latin1'));
+  expect(page).not.toMatch(/(?:src|href)=|https?:|release-7/);
 });
 
 it('L24 §5.8: works at any path, so each address in it is relative', () => {

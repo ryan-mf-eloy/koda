@@ -819,6 +819,7 @@
     "restore_revokes_other": "O Koda reinicia e substitui seus dados atuais pelo backup. Você perderá as alterações feitas desde o backup. Será preciso conceder as permissões novamente para pastas confiáveis, regras de permissão permanente e confirmações de segurança. {{count}} dispositivos precisarão ser pareados novamente."
   },
   "pwa": {
+    "app_network": "O acesso deste app à rede funciona só no seu computador.",
     "needs_you": "O Koda precisa de você",
     "pair": {
       "title": "Parear este celular",

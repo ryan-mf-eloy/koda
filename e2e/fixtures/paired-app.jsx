@@ -33,5 +33,12 @@ const bridge = createAppBridge(
 );
 const read = async () => ({ bytes: btoa(html), totalBytes: html.length, mime: 'text/html' });
 createRoot(root).render(
-  <SrcdocFrame title="Widget" blobId="fixture" read={read} fallback={null} mcp={bridge} />,
+  <SrcdocFrame
+    title="Widget"
+    blobId="fixture"
+    read={read}
+    fallback={null}
+    mcp={bridge}
+    phone={new URLSearchParams(location.search).has('phone')}
+  />,
 );

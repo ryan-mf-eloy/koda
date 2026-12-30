@@ -18,9 +18,19 @@ const block = {
   resourceUri: 'ui://widget',
   connectDomains: ['https://approved.test'],
 };
+/** What the frame page of the shell gets when it says that it is ready (L24 §5.12). */
+function documentOf(frame: HTMLIFrameElement) {
+  expect(frame.getAttribute('src')).toBe('./frame.html');
+  const own = frame.contentWindow as Window;
+  const heard = vi.spyOn(own, 'postMessage').mockImplementation(() => {});
+  const ready = { source: own, origin: 'null', data: { kodaFrame: 'ready' } };
+  fireEvent(window, new MessageEvent('message', ready));
+  const { html } = heard.mock.calls[0]?.[0] as { html: string };
+  heard.mockClear();
+  return { own, heard, html };
+}
 /** The policy of the first element. It counts only when nothing comes before it. */
-function policyOf(frame: HTMLElement): string | null {
-  const source = frame.getAttribute('srcdoc') ?? '';
+function policyOf(source: string): string | null {
   expect(source.startsWith('<meta http-equiv="Content-Security-Policy"')).toBe(true);
   const first = new DOMParser().parseFromString(source, 'text/html').head.firstElementChild;
   expect(first?.getAttribute('http-equiv')).toBe('Content-Security-Policy');
@@ -62,20 +72,20 @@ function phone(apps: boolean) {
 
 it('L30 AC 33: a page of an agent has the policy of artifacts first and an opaque sandbox', async () => {
   const read = vi.fn(() => Promise.resolve(answer()));
-  render(<SrcdocFrame title="Page" blobId={block.frameBlobId} read={read} fallback={null} />);
-  const frame = await screen.findByTitle('Page');
+  render(<SrcdocFrame title="Page" blobId={block.frameBlobId} read={read} fallback={null} phone />);
+  const frame = await screen.findByTitle<HTMLIFrameElement>('Page');
   expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
-  expect(policyOf(frame)).toBe(ARTIFACT_CSP);
+  expect(policyOf(documentOf(frame).html)).toBe(ARTIFACT_CSP);
 });
 
-it('L30 AC 33: an MCP App has the policy of its domains, and only its own frame with a gesture calls a tool', async () => {
+it('L30 AC 33: an MCP App has a policy without a network and says so, and only its own frame with a gesture calls a tool', async () => {
   const { call } = phone(true);
   const frame = await screen.findByTitle<HTMLIFrameElement>(block.resourceUri);
   expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
-  expect(policyOf(frame)).toBe(frameCsp(block.connectDomains));
+  const { own, heard, html } = documentOf(frame);
+  expect(policyOf(html)).toBe(frameCsp([]));
+  expect(screen.getByText(/network access works on your computer only/)).toBeVisible();
 
-  const own = frame.contentWindow as Window;
-  const heard = vi.spyOn(own, 'postMessage').mockImplementation(() => {});
   const post = (data: unknown, source: Window = own) =>
     fireEvent(window, new MessageEvent('message', { source, origin: 'null', data }));
   const kodaGesture = 'f'.repeat(32);

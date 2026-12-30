@@ -819,6 +819,7 @@
     "restore_revokes_other": "Koda restarts and replaces your current data with the backup. You lose changes made since the backup. You will need to grant permissions again for trusted folders, always-allow rules and security acknowledgements. {{count}} devices will have to be paired again."
   },
   "pwa": {
+    "app_network": "This app's network access works on your computer only.",
     "needs_you": "Koda needs you",
     "pair": {
       "title": "Pair this phone",

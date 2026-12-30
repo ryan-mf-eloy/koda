@@ -15,7 +15,7 @@ const block = {
   connectDomains: ['https://approved.test'],
 };
 it.each(['desktop', 'pwa'] as const)(
-  'L15 AC 18: mounts the %s block with the approved policy and isolated sandbox',
+  'L15 AC 18: mounts the %s block with an isolated sandbox and its network where it has one',
   async (target) => {
     const html = '<main>widget</main>';
     let available = true;
@@ -73,11 +73,12 @@ it.each(['desktop', 'pwa'] as const)(
       expect(iframe.getAttribute('sandbox')).toBe('allow-scripts');
       if (target === 'desktop') expect(iframe.getAttribute('src')).toMatch(/^koda-frame:/);
       else {
-        expect(iframe.getAttribute('srcdoc')).toMatch(
-          /^<meta http-equiv="Content-Security-Policy".*connect-src https:\/\/approved.test/,
-        );
+        // The policy inside is a matter of `McpAppPhone.test.tsx` (R4920, R4921).
+        expect(iframe.getAttribute('src')).toBe('./frame.html');
         expect(register).not.toHaveBeenCalled();
       }
+      const says = screen.queryByText(/network access works on your computer only/);
+      expect(says !== null).toBe(target === 'pwa');
       const changed = (entityId: string) =>
         act(() =>
           h.layer.applyFeedItem({

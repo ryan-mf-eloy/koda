@@ -19,7 +19,7 @@ const outside = () =>
         if (/auto|scroll/.test(getComputedStyle(up).overflowX)) return false;
       return true;
     })
-    .map((one) => `${one.tagName} ${(one.textContent ?? '').slice(0, 40)}`);
+    .map((one) => `${one.outerHTML.slice(0, 200)}`);
 
 test('L24 §9: every page of the sidebar fits a phone of 390 px', async ({
   page,
@@ -39,6 +39,7 @@ test('L24 §9: every page of the sidebar fits a phone of 390 px', async ({
     await ready(page);
     await expect(page.locator('main [aria-busy="true"], main [role="status"][aria-label^="Loading"]')).toHaveCount(0); // prettier-ignore
     expect(page.url()).toContain(`#${to}`);
-    expect(await page.evaluate(outside), route).toEqual([]);
+    // A list that comes later first has its grey bars.
+    await expect.poll(() => page.evaluate(outside), { message: route }).toEqual([]);
   }
 });
