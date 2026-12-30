@@ -211,7 +211,7 @@ export interface HostPrivateFile {
 }
 /** The private folder of a program with pipes, and the way from it to this desktop (L24b §5.31). */
 export interface HostPrograms {
-  /** `socketPath` is null where the name of a socket there would be too long. */
+  /** `socketPath` is null where the name would be too long, and on a Windows host. */
   open(id: string): Promise<{ folder: string; socketPath: string | null }>;
   /**
    * Gives each connection to its socket, or to a port of the host's own loopback, to `accept`.
@@ -284,6 +284,17 @@ export interface HostNative {
     options: { everyMs: number; signal: AbortSignal },
     onChange: (kind: 'change' | 'rename', name: string | null) => void,
   ): Promise<void>;
+  /**
+   * The full path of the first of these file names in the search path, or else in one of these
+   * folders, which may begin with a variable such as `%APPDATA%`. The first name counts more.
+   */
+  find(names: readonly string[], folders: readonly string[]): Promise<string | null>;
+  /** A new folder, with the folder that it is in. Only this user enters what is below `.koda`. */
+  folder(path: string): Promise<void>;
+  /** Takes away a folder that Koda made. A link in it goes, and never what it leads to. */
+  erase(path: string): Promise<void>;
+  /** Erases each `crd_…` in a folder that is not one of these. */
+  sweep(folder: string, keep: readonly string[]): Promise<void>;
   /** Who listens, and the parent and the name of each process. */
   listeners(): Promise<{
     sockets: { address: string; port: number; pid: number }[];

@@ -1,5 +1,4 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { posix } from 'node:path';
 import * as z from 'zod';
 import { Sha256Schema } from '@koda/contracts/entities/uploads';
 import type { ProjectPlace } from '../../code';
@@ -7,6 +6,7 @@ import { publishEvent, type WriteTx } from '../../db';
 import type { HostDriver } from '../../hosts';
 import { KodaError } from '../../kernel';
 import type { SecretsApi } from '../../secrets';
+import { rulesOf } from '../../workspace';
 import type { CoveredSigning } from './covered';
 import type { Kernel } from './types';
 
@@ -18,7 +18,9 @@ import type { Kernel } from './types';
 
 const TABLE = 'trusted_folders';
 const PREFIX = 'ssh://';
-const keyOf = (hostId: string, path: string) => `${PREFIX}${hostId}${path}`;
+/** A path of Windows begins with its drive, so it gets the `/` that the others have (R5077). */
+const keyOf = (hostId: string, path: string) =>
+  `${PREFIX}${hostId}${path.startsWith('/') ? '' : '/'}${path}`;
 
 /** The trusted folders of one host. */
 export function foldersOf(conn: WriteTx['conn'], hostId: string): string[] {
@@ -65,6 +67,7 @@ const digestOf = (hash: unknown) =>
  * folder here: no link is followed, and past the limits the digest fits nothing.
  */
 export async function hostProjectConfig(files: HostDriver['files'], folder: string) {
+  const { join } = rulesOf(folder);
   const configFiles: string[] = [];
   const parts: string[] = [];
   let bytes = 0;
@@ -91,7 +94,7 @@ export async function hostProjectConfig(files: HostDriver['files'], folder: stri
       return;
     }
     for (const entry of entries) {
-      const at = posix.join(path, entry.name);
+      const at = join(path, entry.name);
       const named = `${name}${entry.name}`;
       if (entry.kind === 'dir') await walk(at, `${named}/`);
       else if (entry.kind === 'symlink')
@@ -105,7 +108,7 @@ export async function hostProjectConfig(files: HostDriver['files'], folder: stri
     let at = folder;
     const names = entry.replace(/\/$/, '').split('/');
     for (const name of names) {
-      at = posix.join(at, name);
+      at = join(at, name);
       const stat = await files.lstat(at);
       if (!stat) return undefined;
       if (stat.kind === 'symlink') return { at, kind: 'symlink' } as const;

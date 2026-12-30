@@ -8,6 +8,8 @@ import { COMMON, FOLDERS, psList, psq } from './shell';
 
 export const RUN_DAYS = 7;
 const MAX_JOBS = 500;
+/** The folder of the private folders of agent CLIs, in `run`. */
+export const PROGRAMS = 'rts';
 
 /** `<state> <pid> <created>` of one job. */
 const LOOK = `function Look([string]$id){
@@ -39,8 +41,11 @@ try{
   $open=${psList(options.open)}
   $old=[DateTime]::UtcNow.AddDays(-${RUN_DAYS})
   foreach($item in Get-ChildItem -LiteralPath $run -Force){
-    if($item.LastWriteTimeUtc -lt $old -and $open -notcontains $item.Name.Split('.')[0]){ try{ Remove-Tree $item.FullName }catch{} }
+    # What a Core keeps there says where it is, however long it runs.
+    if($item.Name -match '^(?:prc_|idx-)' -and $item.LastWriteTimeUtc -lt $old -and $open -notcontains $item.Name.Split('.')[0]){ try{ Remove-Tree $item.FullName }catch{} }
   }
+  # No program outlives its connection, so these are left over, with the key of a bridge in them.
+  try{ Remove-Tree (Join-Path $run ${psq(PROGRAMS)}) }catch{}
   $old=[DateTime]::UtcNow.AddDays(-${options.trashDays})
   foreach($group in Get-ChildItem -LiteralPath $trash -Force -Directory){
     foreach($item in Get-ChildItem -LiteralPath $group.FullName -Force){
@@ -93,16 +98,4 @@ try{
   ${tempDir === null ? '' : `Folder (Native ${psq(placeOf(tempDir))})`}
 }catch{ exit 1 }
 exit 0
-`;
-
-/** Takes this desktop off the host, and the rest of Koda when nobody else is left (L24b §5.23). */
-export const removeWindowsHost = (mark: string, namespace: string) => `${COMMON}${FOLDERS}
-function Say([string]$words){ Put $Out (${psq(mark + ' ')}+$words+"\`n") }
-try{
-  $at=Join-Path (Native $env:USERPROFILE) '.koda'
-  $all=Join-Path $at 'n'
-  Remove-Tree (Join-Path $all ${psq(namespace)})
-  if((Test-Path -LiteralPath $all) -and [IO.Directory]::GetFileSystemEntries($all)){ Say 'removed' }
-  else{ Remove-Tree $at; Say 'last' }
-}catch{ Say ('fail '+(Why $_)) }
 `;

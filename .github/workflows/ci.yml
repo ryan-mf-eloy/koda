@@ -184,11 +184,15 @@ jobs:
         with:
           name: helpers
           path: out/helpers
+      # The Core for a Windows host, built where its packages are (L29 §5.6).
+      - run: pnpm build
+      - run: pnpm bundle:host win32-x64
       - shell: pwsh
         run: ./test/ssh-windows/setup.ps1 -Report "$env:RUNNER_TEMP/koda-ssh-windows.json" -Shell ${{ matrix.shell }}
       - run: pnpm test:ssh:windows
         env:
           KODA_SSH_WINDOWS: ${{ runner.temp }}/koda-ssh-windows.json
+          KODA_REQUIRE_HOST_BUNDLE: '1'
 
   # The C programs that Koda puts on a host (L29 §5.2). Linux builds them all. Windows tests the very
   # files that Linux built, because a release takes them from there.

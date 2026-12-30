@@ -15,6 +15,7 @@ export {
   windowsName,
   windowsSystem,
 } from '../windows/testing';
+export { pinOf, smallWindowsBundle } from '../install/windows/testing';
 export { realWindows, type RealWindows } from '../windows/testing-real';
 
 /** The work on a host over a link, without the manager of the links. */

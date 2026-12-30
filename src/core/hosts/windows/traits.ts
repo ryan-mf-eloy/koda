@@ -26,7 +26,12 @@ export async function detachOf(
   return said.success ? said.data.via : 'none';
 }
 
-export function traitsOf(tier: Tier, detach: WindowsCaps['detach']): HostTraits {
+export function traitsOf(
+  tier: Tier,
+  detach: WindowsCaps['detach'],
+  /** `koda-hook.exe` runs there, so an agent CLI has a way to ask (L24b §5.31). */
+  cliHelper: boolean,
+): HostTraits {
   const first = tier.name === 'winsup';
   return {
     watch: first ? 'native' : 'polling',
@@ -39,8 +44,7 @@ export function traitsOf(tier: Tier, detach: WindowsCaps['detach']): HostTraits 
       durableTerminals: false,
       // The line for the `sh` of Git serves both. Koda has no program for this on Windows (R4774).
       gitCredential: 'env',
-      // Until the server for the tools of a CLI works over this driver (L24b §5.31).
-      cliHelper: false,
+      cliHelper,
       crashDumpGuard: false,
     },
   };

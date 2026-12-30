@@ -1371,6 +1371,11 @@ Koda starts for a CLI gets none of the variables set for the host, so that an AP
 never changes who pays (R4844). A user's own ACP agent stays refused on a host: its review covers
 a file of this computer.
 
+A Windows host has no login shell. Koda looks in the `PATH` of the connection and in the one of the
+user in the registry, which a program that was installed after the server started is only in, and
+then in the folders where the installers of the CLIs put them. A `.cmd` of npm is never run: Koda
+starts the program that it names, as on this computer (§5.3, R5081).
+
 #### 5.14.5 Matrix on hosts
 
 The §5.9 column of the runtime applies on a host with these changes; the result is what
@@ -1396,6 +1401,8 @@ The §5.9 column of the runtime applies on a host with these changes; the result
 2. `runtimes.signIn` opens a terminal on that host through `terminals.spawnForSignIn({ argv, env,
 cwd, hostId })` (L20 §3.2; L24b's PTY channel), for remote-core hosts too, since every such host
    is also reached over SSH. The user signs in inside the vendor's flow in that terminal.
+   The terminal of a host takes no variable that names a folder of a computer, so the command sets the
+   folder of an isolated login itself: with `/usr/bin/env`, or with PowerShell on Windows (R5082).
 3. **Browser redirects.** A login that opens a callback listener on the host's `localhost` (for
    example `codex login`) cannot be reached by the desktop's browser directly. While a sign-in
    terminal is open, the desktop polls `Workspace.listListeningPorts` for that terminal's process

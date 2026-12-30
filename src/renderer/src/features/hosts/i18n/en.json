@@ -421,6 +421,7 @@
       "noexec": "The home folder of the host does not allow programs to run.",
       "not_ours": "The folder of Koda on the host belongs to another user.",
       "not_runnable": "The host cannot run it.",
+      "not_detachable": "The host ends everything when the connection closes, so Koda cannot stay there.",
       "read_only": "The home folder of the host is read-only.",
       "signature": "The signature is not the one of Koda. Nothing was installed.",
       "no_answer": "The host stopped answering."

@@ -8,6 +8,7 @@ import { launch } from './launch';
 import type { accounts } from './accounts';
 import type { InstallDeps, Machine } from './ports';
 import { isolatedEnv } from './local';
+import { withVariables } from './variables';
 
 export function terminals(
   d: InstallDeps,
@@ -58,13 +59,9 @@ export function terminals(
         if (!args) throw new KodaError('runtime.blocked_by_policy');
         const cmd = launch(d, s, credential(d, id), d.ids.ulid(), true);
         cmd.argv.push(...args);
-        // A terminal of a host gets no HOME from here, so the folder of the login goes with `env`.
+        // A terminal of a host gets no HOME from here, so the command sets the folder of the login.
         if (host) {
-          const own = Object.entries(cmd.env).map(([name, value]) => `${name}=${value}`);
-          cmd.argv = [
-            ...(own.length ? ['/usr/bin/env', ...own] : []),
-            ...cmd.argv,
-          ] as typeof cmd.argv;
+          cmd.argv = withVariables(m.platform, cmd.env, cmd.argv);
           cmd.env = {};
         }
         const terminal = await d.terminals.spawnForSignIn({

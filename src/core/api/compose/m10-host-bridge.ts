@@ -1,4 +1,3 @@
-import { posix } from 'node:path';
 import type { HostPrivateFile } from '../../hosts';
 import { isKodaError, KodaError } from '../../kernel';
 import {
@@ -10,6 +9,7 @@ import {
 } from '../../runtimes';
 import type { HostCliFiles } from './m10-host-cli-files';
 import type { HostMachines } from './m10-host-machines';
+import { rulesOf } from '../../workspace';
 import type { HostRunsService } from './m10-host-runs';
 import type { HostLinks } from './m10-hosts';
 import type { Kernel } from './types';
@@ -47,6 +47,7 @@ export function hostBridges(k: Kernel, deps: HostBridgeDeps) {
     const id = k.ids.next('prc');
     const program = await driver.programs.open(id);
     const { folder } = program;
+    const { basename, dirname } = rulesOf(folder);
     const files: HostPrivateFile[] = [];
     const over = new AbortController();
     let started = false;
@@ -57,7 +58,7 @@ export function hostBridges(k: Kernel, deps: HostBridgeDeps) {
       hostId,
       processId: id,
       namespace,
-      runRoot: posix.dirname(posix.dirname(folder)),
+      runRoot: dirname(dirname(folder)),
       socketPath: program.socketPath,
       helper: machines.unbridged(hostId) === null,
       mediation: base.mediation === 'http-hook' ? 'helper' : base.mediation,
@@ -87,8 +88,8 @@ export function hostBridges(k: Kernel, deps: HostBridgeDeps) {
           endpoint,
           signal: over.signal,
           stageToken(path, body) {
-            if (started || posix.dirname(path) !== folder) return Promise.reject(blocked());
-            files.push({ name: posix.basename(path), body });
+            if (started || dirname(path) !== folder) return Promise.reject(blocked());
+            files.push({ name: basename(path), body });
             return Promise.resolve();
           },
           close: () => listener.close().catch(() => undefined),

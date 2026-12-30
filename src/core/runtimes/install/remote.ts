@@ -1,4 +1,4 @@
-import { posix } from 'node:path';
+import { posix, win32 } from 'node:path';
 import { CredentialIdSchema } from '@koda/contracts/entities/provider';
 import { KodaError, type Clock } from '../../kernel';
 import type { ProcessSpawner } from '../../processes';
@@ -7,6 +7,7 @@ import type { ExternalKind } from '../ports';
 import type { Executable, Machine } from './ports';
 import { probe, quota } from './probe';
 import { ProbeProcesses } from './process';
+import { findOnWindows, type RemoteWindows } from './remote-windows';
 
 /**
  * The agent CLIs of an SSH host (L05 §5.14.4). The rest of this module asks for a program at any
@@ -27,6 +28,8 @@ export interface RemoteHost {
   unbridged(): BridgeReason | null;
   /** Runs a fixed script with these arguments and gives what it said. It rejects when it failed. */
   script(text: string, args: readonly string[]): Promise<string>;
+  /** A Windows host has no shell for the scripts below, so it is asked this way (L24b §5.31). */
+  native?(): Promise<RemoteWindows>;
   /** Programs with pipes that end with the link. Their variables belong to the host. */
   spawner: ProcessSpawner;
   /** A port of the host on this computer. */
@@ -82,24 +85,60 @@ export function remoteMachine(
   /** Folders of logins that are being made, and have no row yet. */
   const making = new Set<string>();
   const refused = () => new KodaError('runtime.not_executable');
+  const rules = () => (host.platform === 'win32' ? win32 : posix);
+  /** What an agent can write there is no program of the user (L05 §5.4). */
+  function isOwn(path: string): boolean {
+    const { dirname, join, sep } = rules();
+    const fold = (text: string) => (sep === '\\' ? text.toLowerCase() : text);
+    const own = [dirname(dirname(host.folder())), join(host.home(), 'koda')];
+    return own.some((root) => fold(path).startsWith(fold(root + sep)));
+  }
+  /** The scripts of a POSIX shell, or the same on a Windows host. */
+  async function files() {
+    if (host.platform === 'win32') {
+      const native = await host.native?.();
+      if (!native)
+        throw new KodaError('host.unsupported_platform', { params: { target: 'win32' } });
+      return {
+        find: (command: string) => findOnWindows(native, command, isOwn),
+        make: native.folder,
+        erase: native.erase,
+        sweep: native.sweep,
+      };
+    }
+    return {
+      async find(command: string) {
+        const home = host.home();
+        const places = [
+          ...PLACES.map((place) => posix.join(home, place)),
+          '/opt/homebrew/bin',
+          '/usr/local/bin',
+        ];
+        return read(await host.script(FIND, [command, ...places]));
+      },
+      make: (path: string) => host.script(MAKE, [path]),
+      erase: (path: string) => host.script(REMOVE, [path]),
+      sweep: (folder: string, keep: readonly string[]) =>
+        host.script(SWEEP, [folder, keep.join(' ')]),
+    };
+  }
 
   function read(answer: string): Executable | 'none' | 'blocked' {
     const [what, path, stamp, end, ...more] = answer.split('\n');
     if (what === 'none' || what === 'blocked') return what;
     if (what !== 'found' || !path || !stamp || end !== '' || more.length || !posix.isAbsolute(path))
       throw refused();
-    // What an agent can write there is no program of the user (L05 §5.4).
-    const own = [posix.dirname(posix.dirname(host.folder())), posix.join(host.home(), 'koda')];
-    return own.some((root) => path.startsWith(`${root}/`)) ? 'blocked' : { path, stamp };
+    return isOwn(path) ? 'blocked' : { path, stamp };
   }
-  const directory = (id: string) => posix.join(host.folder(), 'cli', CredentialIdSchema.parse(id));
+  const directory = (id: string) =>
+    rules().join(host.folder(), 'cli', CredentialIdSchema.parse(id));
 
   return {
     get platform() {
       return host.platform;
     },
     get env() {
-      return { HOME: host.home() };
+      return host.platform === 'win32' ? { USERPROFILE: host.home() } : { HOME: host.home() };
     },
     get shell() {
       return host.shell();
@@ -112,40 +151,36 @@ export function remoteMachine(
       return known;
     },
     async look(command) {
-      if (!posix.isAbsolute(command) && !/^[-\w.]+$/.test(command)) throw refused();
+      if (!rules().isAbsolute(command) && !/^[-\w.]+$/.test(command)) throw refused();
       await host.learn();
-      const home = host.home();
-      const places = [
-        ...PLACES.map((place) => posix.join(home, place)),
-        '/opt/homebrew/bin',
-        '/usr/local/bin',
-      ];
-      found.set(command, read(await host.script(FIND, [command, ...places])));
+      found.set(command, await (await files()).find(command));
     },
     directory: (id) => directory(id),
     async prepare(id) {
       making.add(id);
-      await host.script(MAKE, [directory(id)]);
+      await (await files()).make(directory(id));
     },
     async remove(id) {
       making.delete(id);
-      await host.script(REMOVE, [directory(id)]);
+      await (await files()).erase(directory(id));
     },
     async sweep(logins) {
-      const keep = [...logins, ...making].join(' ');
-      await host.script(SWEEP, [posix.join(host.folder(), 'cli'), keep]);
+      const folder = rules().join(host.folder(), 'cli');
+      await (await files()).sweep(folder, [...logins, ...making]);
     },
     async scratch(id) {
-      const dir = posix.join(host.folder(), 'run/rts', id);
-      await host.script(MAKE, [dir]);
+      const dir = rules().join(host.folder(), 'run', 'rts', id);
+      await (await files()).make(dir);
       return {
         dir,
         // What stays goes away with the next connection.
         close: () =>
-          host.script(REMOVE, [dir]).then(
-            () => undefined,
-            () => undefined,
-          ),
+          files()
+            .then((by) => by.erase(dir))
+            .then(
+              () => undefined,
+              () => undefined,
+            ),
       };
     },
     unbridged: host.unbridged,

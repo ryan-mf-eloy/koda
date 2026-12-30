@@ -5,16 +5,10 @@ import { createHelperInstall } from './helper-install';
 import { createRuntimeInstall } from './runtime-install';
 import { pruneRuntimes } from './runtime-scripts';
 import type { HostBuilds, HostInstaller, InstallHost, InstallStep } from './ports';
-import {
-  answerOf,
-  HostPathSchema,
-  NamespaceSchema,
-  PortSchema,
-  prelude,
-  VersionSchema,
-  type Reason,
-} from './shell';
-import * as scripts from './run-scripts';
+import { start } from './run-scripts';
+import { isWindows, scriptsOf } from './scripts';
+import { answerOf, NamespaceSchema, PortSchema, VersionSchema, type Reason } from './shell';
+import { createWindowsStart } from './windows/start-core';
 
 const MINUTE = 60_000;
 
@@ -23,9 +17,13 @@ export interface InstallerDeps {
   ids: Pick<IdGenerator, 'ulid'>;
 }
 
+/** Without a target it is any POSIX host. */
+type ScriptHost = Pick<InstallHost, 'script'> & Partial<Pick<InstallHost, 'target'>>;
+type RemovalHost = ScriptHost & Pick<InstallHost, 'namespace'>;
+
 /** Runs one step on the host. The words are what the script answered after `ok`. */
 export type RunStep = (
-  host: Pick<InstallHost, 'script'>,
+  host: ScriptHost,
   step: InstallStep,
   script: string,
   signal: AbortSignal,
@@ -42,7 +40,7 @@ const createRunStep =
   async (host, step, script, signal, { minutes = 1, except = [] } = {}) => {
     signal.throwIfAborted();
     const mark = 'koda-' + ids.ulid();
-    const result = await host.script(prelude(mark) + script, {
+    const result = await host.script(scriptsOf(host).wrap(mark, script), {
       timeoutMs: minutes * MINUTE,
       signal,
     });
@@ -53,80 +51,88 @@ const createRunStep =
     throw failed(step, answer.reason);
   };
 
-/** Takes Koda off a host. It needs no file of this version, so any POSIX host will do (§5.23). */
+/** Takes Koda off a host. It needs no file of this version, so any host will do (§5.23). */
 export function createHostRemoval({ ids }: Pick<InstallerDeps, 'ids'>) {
   const run = createRunStep(ids);
-  const pruneCores = async (host: Pick<InstallHost, 'script'>, signal: AbortSignal) => {
-    const answer = await run(host, 'inspect', scripts.prune, signal, { minutes: 5 });
+  const pruneCores = async (host: ScriptHost, signal: AbortSignal) => {
+    const answer = await run(host, 'inspect', scriptsOf(host).prune, signal, { minutes: 5 });
     return { removed: 'words' in answer ? answer.words.split(' ').filter(Boolean) : [] };
   };
   return {
     pruneCores,
-    async stopCore(
-      host: Pick<InstallHost, 'script' | 'namespace'>,
-      signal: AbortSignal,
-    ): Promise<{ running: boolean }> {
-      const script = scripts.stop(NamespaceSchema.parse(host.namespace));
+    async stopCore(host: RemovalHost, signal: AbortSignal): Promise<{ running: boolean }> {
+      const script = scriptsOf(host).stop(NamespaceSchema.parse(host.namespace));
       const answer = await run(host, 'stop', script, signal);
       return { running: 'words' in answer && answer.words === 'stopped' };
     },
-    async removeNamespace(
-      host: Pick<InstallHost, 'script' | 'namespace'>,
-      signal: AbortSignal,
-    ): Promise<{ last: boolean }> {
-      const script = scripts.remove(NamespaceSchema.parse(host.namespace));
+    async removeNamespace(host: RemovalHost, signal: AbortSignal): Promise<{ last: boolean }> {
+      const script = scriptsOf(host).remove(NamespaceSchema.parse(host.namespace));
       const answer = await run(host, 'remove', script, signal, { minutes: 5 });
       if ('words' in answer && answer.words === 'last') return { last: true };
       await pruneCores(host, signal);
-      await run(host, 'remove', pruneRuntimes, signal, { minutes: 5 });
+      // Koda brings no runtime to a Windows host (R5095).
+      if (!isWindows(host)) await run(host, 'remove', pruneRuntimes, signal, { minutes: 5 });
       return { last: false };
     },
   };
 }
 
-/** The installer of L24b §5.13 for POSIX hosts. */
+/** The installer of L24b §5.13. What differs on Windows is in `./windows` (§5.30). */
 export function createHostInstaller(deps: InstallerDeps): HostInstaller {
   const run = createRunStep(deps.ids);
   const removal = createHostRemoval(deps);
   const core = createCoreInstall(deps, run);
   const helpers = createHelperInstall(deps, run);
   const runtimes = createRuntimeInstall(deps, run);
+  const startOnWindows = createWindowsStart(deps, run);
   return {
     async ensureCore(host, version, options) {
       return core(checked(host), VersionSchema.parse(version), options);
     },
     async ensureHelper(host, name, signal) {
-      return helpers(checked(host), name, signal);
+      return helpers(onPosix(host), name, signal);
     },
-    ensureRuntime: async (host, ...rest) => runtimes.ensureRuntime(checked(host), ...rest),
-    claimRuntimes: async (host, ...rest) => runtimes.claimRuntimes(checked(host), ...rest),
+    ensureRuntime: async (host, ...rest) => runtimes.ensureRuntime(onPosix(host), ...rest),
+    claimRuntimes: async (host, ...rest) => runtimes.claimRuntimes(onPosix(host), ...rest),
     async startCore(host, version, { signal, loopback, other = false }) {
       checked(host);
       const sha256 = other ? undefined : bundleOf(deps.builds, host).sha256;
       const known = VersionSchema.parse(version);
-      const script = scripts.start(host.namespace, known, sha256, loopback);
+      if (isWindows(host)) return startOnWindows(host, known, sha256, signal);
+      const script = start(host.namespace, known, sha256, loopback);
       const answer = await run(host, 'start', script, signal, { except: ['newer'] });
       if ('reason' in answer) throw new KodaError('host.core_newer');
     },
     async placeKey(host, key, signal) {
       const { namespace } = checked(host);
+      const scripts = scriptsOf(host);
       const answer = await run(host, 'place', scripts.keyFolder(namespace), signal);
-      const folder = HostPathSchema.safeParse('words' in answer ? answer.words : '');
+      const folder = scripts.path.safeParse('words' in answer ? answer.words : '');
       if (!folder.success) throw failed('place', 'home');
       const temporary = 'link.key.tmp-' + deps.ids.ulid();
       const body = Readable.from([Buffer.from(key)]);
-      await host.upload(`${folder.data}/${temporary}`, body, { mode: 0o600, signal });
+      await host.upload(folder.data + scripts.separator + temporary, body, { mode: 0o600, signal });
       await run(host, 'place', scripts.key(namespace, temporary), signal);
     },
     async recorded(host, signal) {
-      const answer = await run(host, 'inspect', scripts.recorded(checked(host).namespace), signal);
+      const answer = await run(
+        host,
+        'inspect',
+        scriptsOf(host).recorded(checked(host).namespace),
+        signal,
+      );
       const [current, previous] = ('words' in answer ? answer.words : '')
         .split(' ')
         .map((word) => VersionSchema.safeParse(word).data);
       return { ...(current ? { current } : {}), ...(previous ? { previous } : {}) };
     },
     async corePort(host, signal) {
-      const answer = await run(host, 'inspect', scripts.port(checked(host).namespace), signal);
+      const answer = await run(
+        host,
+        'inspect',
+        scriptsOf(host).port(checked(host).namespace),
+        signal,
+      );
       const port = PortSchema.safeParse('words' in answer ? answer.words : undefined);
       return port.success ? port.data : undefined;
     },
@@ -134,19 +140,24 @@ export function createHostInstaller(deps: InstallerDeps): HostInstaller {
     async recordVersion(host, version, signal) {
       const temporary = 'core-version.tmp-' + deps.ids.ulid();
       const known = VersionSchema.parse(version);
-      await run(host, 'place', scripts.record(checked(host).namespace, known, temporary), signal);
+      const script = scriptsOf(host).record(checked(host).namespace, known, temporary);
+      await run(host, 'place', script, signal);
     },
     pruneCores: (host, signal) => removal.pruneCores(checked(host), signal),
     removeNamespace: (host, signal) => removal.removeNamespace(checked(host), signal),
   };
 }
 
-/** The scripts here are for a POSIX host. A Windows host has its own driver (L24b §5.30). */
 function checked(host: InstallHost): InstallHost {
-  if (host.target.startsWith('win32'))
-    throw new KodaError('host.unsupported_platform', { params: { target: host.target } });
   NamespaceSchema.parse(host.namespace);
   return host;
+}
+
+/** What Koda brings to a POSIX host only: a Windows host gets its helper from its driver (§5.30). */
+function onPosix(host: InstallHost): InstallHost {
+  if (isWindows(host))
+    throw new KodaError('host.unsupported_platform', { params: { target: host.target } });
+  return checked(host);
 }
 
 export function bundleOf(builds: HostBuilds, host: InstallHost) {

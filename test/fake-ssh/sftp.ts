@@ -23,7 +23,11 @@ const attrsOf = (s: Awaited<ReturnType<typeof fs.lstat>>): Attributes => ({
 export function serveSftp(sftp: SFTPWrapper, home: string): void {
   const handles = new Map<number, Handle>();
   let serial = 0;
-  const at = (path: string) => (isAbsolute(path) ? path : join(home, path));
+  /** `/C:/x` is how a Windows host says a path. Its drive is the root of this computer. */
+  const at = (path: string) => {
+    const plain = path.replace(/^\/[A-Za-z]:(?=\/)/, '');
+    return isAbsolute(plain) ? plain : join(home, plain);
+  };
 
   function answer(id: number, work: () => Promise<void>): void {
     work().catch((error: unknown) => {

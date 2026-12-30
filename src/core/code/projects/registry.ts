@@ -1,5 +1,4 @@
 import { isAway } from './lost-reply';
-import { basename } from 'node:path';
 import type { Principal } from '@koda/contracts/principal';
 import { KodaError } from '../../kernel';
 import { publishEvent, type WriteTx } from '../../db';
@@ -10,7 +9,7 @@ import { setRetention, writeSelection } from './retention';
 import { identity } from './profiles';
 import { approvals, preview } from './review';
 import { discovery, location, listed, slug, remoteInfo } from './discovery';
-import { commands } from './shared';
+import { commands, pathsOf } from './shared';
 
 export function limits(tx: WriteTx, id: string) {
   const rows = tx.conn.prepare('select repo_id from worktrees').pluck().all();
@@ -56,7 +55,7 @@ export function reconcile(
     limits(tx, id);
     const primary = a.path === r.path;
     const tree = d.ids.next('wtr');
-    const name = primary ? 'primary' : slug(basename(a.path)) || 'tree';
+    const name = primary ? 'primary' : slug(pathsOf(d).basename(a.path)) || 'tree';
     const taken = tx.conn
       .prepare('select 1 from worktrees where repo_id=? and name=?')
       .get(id, name);
@@ -105,7 +104,7 @@ export async function enrol(
         id,
         hostId,
         root,
-        info?.name ?? basename(root),
+        info?.name ?? pathsOf(d).basename(root),
         info?.owner ?? 'local',
         info?.forge ?? 'local',
         info?.base ?? null,
@@ -237,7 +236,7 @@ export function registry(
                 info?.base ?? null,
                 info?.project ?? null,
                 info?.owner ?? 'local',
-                info?.name ?? basename(r.path),
+                info?.name ?? pathsOf(d).basename(r.path),
                 id,
               );
           if (input.remoteName && host === 'local') endForgeJob(d, tx, id);

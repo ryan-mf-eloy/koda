@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import here, { type win32 } from 'node:path';
 
 const MAX_BYTES = 4096;
 const head =
@@ -21,8 +21,12 @@ export interface NpmShim {
  * Read the target of the `.cmd` file that npm writes for a global package (cmd-shim 7.0.0), so it
  * starts without `cmd.exe`. Any other batch file gives `null`. Batch files are never run (R4064).
  */
-export function npmShim(path: string): NpmShim | null {
-  const bytes = readFileSync(path);
+export function npmShim(
+  path: string,
+  /** The file and the rules of its paths, when it is on another computer. */
+  bytes: Buffer = readFileSync(path),
+  { dirname, join }: Pick<typeof win32, 'dirname' | 'join'> = here,
+): NpmShim | null {
   if (bytes.length > MAX_BYTES) return null;
   const text = bytes.toString('utf8').replaceAll('\r\n', '\n');
   if (!text.startsWith(head)) return null;

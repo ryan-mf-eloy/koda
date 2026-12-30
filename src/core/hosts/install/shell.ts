@@ -42,6 +42,7 @@ export const REASONS = [
   'no_sha256',
   'no_tar',
   'noexec',
+  'not_detachable',
   'not_ours',
   'not_runnable',
   'read_only',

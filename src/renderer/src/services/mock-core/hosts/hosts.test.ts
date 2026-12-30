@@ -137,6 +137,7 @@ it('L24b §4.3: installs Koda on a host once, and tells each step', async () => 
   const t = open();
   const id = fixtureId('hst', 'mac-mini') as `hst_${string}`;
   const host = t.core.state.hosts.get(id);
+  host.mode = 'remote-core';
   host.core = { state: 'none' };
   const ask = () => t.client.hosts.installCore({ id, idempotencyKey: t.key() });
   const { jobId } = (await ask()).value;
@@ -149,6 +150,21 @@ it('L24b §4.3: installs Koda on a host once, and tells each step', async () => 
   expect([...new Set(steps)]).toEqual([
     ...['connect', 'inspect', 'download', 'verify', 'upload', 'unpack', 'place', 'start'],
   ]);
+  expect(await t.client.hosts.get({ id })).toMatchObject({
+    coreState: 'installed',
+    coreVersion: '0.0.0-mock',
+  });
+});
+
+it('L24b §5.30: installs Koda on a Windows host as well', async () => {
+  const t = open();
+  const id = fixtureId('hst', 'win-build') as `hst_${string}`;
+  const host = t.core.state.hosts.get(id);
+  host.link.state = 'online';
+  host.mode = 'remote-core';
+  host.core = { state: 'none' };
+  await t.client.hosts.installCore({ id, idempotencyKey: t.key() });
+  await vi.advanceTimersByTimeAsync(10_000);
   expect(await t.client.hosts.get({ id })).toMatchObject({
     coreState: 'installed',
     coreVersion: '0.0.0-mock',

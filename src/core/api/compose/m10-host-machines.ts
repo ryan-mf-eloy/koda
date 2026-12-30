@@ -1,9 +1,9 @@
-import { posix } from 'node:path';
 import { text } from 'node:stream/consumers';
 import type { ProcessSpawner } from '../../processes';
 import type { HostDriver } from '../../hosts';
 import { KodaError } from '../../kernel';
 import { remoteMachine, type RemoteHost } from '../../runtimes';
+import { rulesOf } from '../../workspace';
 import type { HostRunsService } from './m10-host-runs';
 import { streamsOf } from './m10-host-streams';
 import type { HostTerminals } from './m10-terminals';
@@ -75,10 +75,10 @@ export function hostMachines(k: Kernel, deps: HostMachineDeps) {
         return home;
       },
       folder() {
-        if (last) return posix.dirname(last.scratch);
+        if (last) return rulesOf(last.scratch).dirname(last.scratch);
         const namespace = rows.find(hostId)?.namespace;
         if (!namespace) throw offline();
-        return posix.join(host.home(), '.koda/n', namespace);
+        return rulesOf(host.home()).join(host.home(), '.koda', 'n', namespace);
       },
       shell: () => caps()?.shell || '/bin/sh',
       async learn() {
@@ -102,6 +102,20 @@ export function hostMachines(k: Kernel, deps: HostMachineDeps) {
         const [said, { code }] = await Promise.all([text(channel.stdout), channel.exited]);
         if (code !== 0) throw new KodaError('runtime.not_executable');
         return said;
+      },
+      async native() {
+        const { native, files } = await driver();
+        if (!native) throw new KodaError('host.unsupported_platform', { params: { target: '' } });
+        const { find, folder, erase, sweep } = native;
+        return {
+          ...{ find, folder, erase, sweep },
+          async file(path) {
+            const at = (await files.stat(path))?.kind === 'file' && (await files.realpath(path));
+            const now = at && (await files.stat(at));
+            return at && now ? { path: at, stamp: `${now.size}:${now.mtimeMs}` } : null;
+          },
+          read: (path, length) => files.read(path, { offset: 0, length }),
+        };
       },
       spawner,
       lend: (port) => lend(hostId, port),

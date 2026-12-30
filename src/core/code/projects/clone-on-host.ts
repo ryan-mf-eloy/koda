@@ -16,7 +16,7 @@ export function cloneOnHost(of: (hostId: string) => Area): CloneOnHost {
     if (!place) throw new KodaError('host.not_found');
     // All of this is known before the host hears of anything (AC 23).
     const name = cloneName(d, url);
-    if (dir !== undefined && !/^(?:\/|~(?:\/|$))/.test(dir))
+    if (dir !== undefined && !/^(?:\/|[A-Za-z]:[\\/]|~(?:[\\/]|$))/.test(dir))
       throw new KodaError('code.path_denied');
     const forge = remoteInfo(d, url)?.forge ?? 'local';
     const profile = gitProfileId ? identity(d, gitProfileId, forge) : undefined;

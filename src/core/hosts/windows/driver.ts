@@ -8,11 +8,12 @@ import { askOnce, createFileQuestions } from './ask';
 import { createWindowsBoxes } from './boxes';
 import { createWindowsFiles } from './files';
 import { plainChannel } from './frames';
-import { ensureWinsup } from './install';
+import { ensureProgram } from './install';
 import { helperTier, scriptTier, type Tier } from './launch';
 import { createWindowsNative } from './native';
 import { discardWindowsJobs, inspectWindowsJobs, openWindowsHost } from './open-script';
 import { placeOf } from './places';
+import { createWindowsPrograms } from './programs';
 import { openWindowsTerminal } from './terminal';
 import { detachOf, traitsOf } from './traits';
 import { ask, attached, followed, requestOf, type WorkDeps } from './work';
@@ -94,18 +95,23 @@ export async function openWindowsDriver(
   /** One attempt for each connection. What cannot be installed leaves the other tier. */
   let choosing: Promise<Tier> | undefined;
   const tier = () => (choosing ??= choose());
-  async function choose(): Promise<Tier> {
+  async function program(name: 'kodaWinsup' | 'kodaHook'): Promise<string | undefined> {
+    if (!deps.builds) return undefined;
     const host = { namespace, script, upload, root: at, newMark };
-    const helper =
-      deps.builds &&
-      (await ensureWinsup(host, deps.builds, AbortSignal.timeout(INSTALL_MS)).catch(
-        (error: unknown) => {
-          if (error instanceof KodaError && error.code === 'host.offline') throw error;
-          return undefined;
-        },
-      ));
+    const signal = AbortSignal.timeout(INSTALL_MS);
+    return ensureProgram(name, host, deps.builds, signal).catch((error: unknown) => {
+      if (error instanceof KodaError && error.code === 'host.offline') throw error;
+      return undefined;
+    });
+  }
+  async function choose(): Promise<Tier> {
+    const helper = await program('kodaWinsup');
     return helper === undefined ? scriptTier : helperTier(helper);
   }
+  /** A host that refuses the one refuses the other, and tier 2 means no program of Koda. */
+  let hooking: Promise<string | undefined> | undefined;
+  const hook = () =>
+    (hooking ??= tier().then(({ name }) => (name === 'winsup' ? program('kodaHook') : undefined)));
   const files = createWindowsFiles(link, createFileQuestions(link, clock, tier), clock);
   const upload: InstallHost['upload'] = (to, body, use) =>
     files.upload(to, body, use.mode, use.signal);
@@ -130,9 +136,10 @@ export async function openWindowsDriver(
       : error;
   };
   const work = async (): Promise<WorkDeps> => ({ link, clock, tier: await tier(), newMark });
-  /** Agent CLIs wait for their helper on Windows (`cliHelper: false`). Nothing half works. */
-  const noPrograms = () =>
-    new KodaError('host.unsupported_platform', { params: { target: 'win32-x64' } });
+  const programs = createWindowsPrograms({
+    ...{ link, run, words, files },
+    idOf: (id) => ProcessIdSchema.parse(id),
+  });
   const place = (id: string) => ({
     dir: run,
     id: ProcessIdSchema.parse(id),
@@ -150,20 +157,20 @@ export async function openWindowsDriver(
     scratch: run,
     files,
     boxes,
-    native: createWindowsNative({
-      ...{ link, clock, tier, files },
-      ask: createFileQuestions(link, clock, tier),
-    }),
-    found,
-    hook: () => Promise.resolve(undefined),
-    programs: {
-      open: () => Promise.reject(noPrograms()),
-      listen: () => Promise.reject(noPrograms()),
-      close: () => Promise.resolve(),
+    native: {
+      ...createWindowsNative({
+        ...{ link, clock, tier, files },
+        ask: createFileQuestions(link, clock, tier),
+      }),
+      ...programs.folders,
     },
+    found,
+    hook,
+    programs,
     async traits() {
       const now = await work();
-      return traitsOf(now.tier, await detachOf(now, { dir: run, id: deps.ids.ulid(), cwd: home }));
+      const detach = await detachOf(now, { dir: run, id: deps.ids.ulid(), cwd: home });
+      return traitsOf(now.tier, detach, (await hook()) !== undefined);
     },
     script,
     upload,
@@ -237,12 +244,15 @@ export async function openWindowsDriver(
       await words((mark) => discardWindowsJobs(mark, run, ids), use);
     },
     async pipes(id, command, stop) {
-      if (command.files?.length) throw noPrograms();
       const now = await work();
+      if (command.files) await programs.fill(id, command.files);
       await boxes.before(id, stop);
       const use = { class: 'long', ...withSignal(stop) } as const;
       const request = requestOf(command, place(id));
       const { channel } = await ask(now, ['run', '--stream'], request, use).catch(refused);
+      // When the link is lost first, the next connection takes the folder away.
+      const over = () => void programs.close(id).catch(() => undefined);
+      if (command.files) channel.exited.then(over, () => undefined);
       return { ...channel, supervisor: now.tier.name };
     },
     async terminal(id, command, pty, stop) {

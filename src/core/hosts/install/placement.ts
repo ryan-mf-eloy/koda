@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto';
 import { Transform, type Readable } from 'node:stream';
 import { isKodaError, KodaError } from '../../kernel';
 import { failed, type InstallerDeps, type RunStep } from './installer';
-import { download, inspect, place, verify, type PlacedFiles } from './place-scripts';
+import type { PlacedFiles } from './place-scripts';
 import type { InstallHost, InstallOptions } from './ports';
-import { HostPathSchema } from './shell';
+import { scriptsOf } from './scripts';
 
 /** One version of something that a release or a vendor publishes as an archive. */
 export interface Archive {
@@ -31,28 +31,29 @@ export function createPlacement({ ids }: Pick<InstallerDeps, 'ids'>, run: RunSte
     const { signal } = options;
     const step: NonNullable<InstallOptions['onStep']> = (name, pct) => options.onStep?.(name, pct);
     const { parent, name, size, sha256 } = archive;
+    const scripts = scriptsOf(host);
     const files: PlacedFiles = {
       ...{ parent, name, pin: { size, sha256 }, namespace: host.namespace },
-      temporary: `${name}.tmp-${host.namespace}-${ids.ulid()}`,
+      temporary: scripts.temporary(name, host.namespace, ids.ulid()),
     };
     step('inspect', null);
-    const found = await run(host, 'inspect', inspect(files), signal, { minutes: 5 });
+    const found = await run(host, 'inspect', scripts.inspect(files), signal, { minutes: 5 });
     const [state, ...words] = ('words' in found ? found.words : '').split(' ');
-    const root = HostPathSchema.safeParse(words.join(' '));
+    const root = scripts.path.safeParse(words.join(' '));
     if (!root.success) throw failed('inspect', 'home');
-    const path = `${root.data}/${parent}/${name}`;
+    const path = [root.data, parent, name].join(scripts.separator);
     if (state === 'ready') return { reused: true, path };
 
     await archive.check?.(signal);
     if (!(await fromSource(host, files, archive, options))) {
       await throughHere(host, files, archive, root.data, options);
       step('verify', null);
-      await run(host, 'verify', verify(files), signal, { minutes: 10 });
+      await run(host, 'verify', scripts.verify(files), signal, { minutes: 10 });
     }
     step('unpack', null);
     await run(host, 'unpack', archive.unpack(files), signal, { minutes: 20 });
     step('place', null);
-    await run(host, 'place', place(files), signal, { minutes: 10 });
+    await run(host, 'place', scripts.place(files), signal, { minutes: 10 });
     return { reused: false, path };
   };
 
@@ -63,6 +64,7 @@ export function createPlacement({ ids }: Pick<InstallerDeps, 'ids'>, run: RunSte
     { urls }: Archive,
     { signal, onStep }: InstallOptions,
   ): Promise<boolean> {
+    const { download, verify } = scriptsOf(host);
     for (const url of urls) {
       onStep?.('download', null);
       const got = await run(host, 'download', download(files, url), signal, {
@@ -95,8 +97,9 @@ export function createPlacement({ ids }: Pick<InstallerDeps, 'ids'>, run: RunSte
     const pinned = pinnedStream(archive, (pct) => onStep?.('upload', pct));
     body.once('error', (error) => pinned.destroy(error));
     pinned.once('close', () => body.destroy());
+    const to = [root, files.parent, files.temporary + '.part'].join(scriptsOf(host).separator);
     try {
-      await host.upload(`${root}/${files.parent}/${files.temporary}.part`, body.pipe(pinned), {
+      await host.upload(to, body.pipe(pinned), {
         mode: 0o600,
         signal,
       });
@@ -130,7 +133,7 @@ export function pinnedStream(
   let bytes = 0;
   let last = 0;
   const wrong = () => failed('download', 'mismatch');
-  return new Transform({
+  const pinned = new Transform({
     transform(chunk: Buffer, _, done) {
       bytes += chunk.length;
       if (bytes > pin.size) return done(wrong());
@@ -143,4 +146,8 @@ export function pinnedStream(
       done(bytes === pin.size && hash.digest('hex') === pin.sha256 ? null : wrong());
     },
   });
+  // Who writes it opens a file first, and may not read yet when a wrong byte comes. It gets the
+  // error with its first read.
+  pinned.on('error', () => undefined);
+  return pinned;
 }
