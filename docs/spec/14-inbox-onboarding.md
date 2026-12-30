@@ -18,7 +18,8 @@ Everything that happened while you were away, most urgent first.
   "Mark all as read" is off while nothing else is unread.
 - Preview: the item's content, then what can be done about it.
   - A decision renders the decision box (same component style as chat): what will happen, why it
-    asks, its target and details, when it ends, and one button per option of the approval. The answer
+    asks, the host when it is about one, its target and details, when it ends, and one button per
+    option of the approval. The answer
     is held for the undo window (L06 §5.11.1). A device that may not answer sees a sentence instead of
     the buttons.
   - A failure shows the error output; a finished task its summary; a mention the quoted message.

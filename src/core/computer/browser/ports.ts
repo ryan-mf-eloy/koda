@@ -25,6 +25,8 @@ export interface BlockedDocument {
 }
 
 export interface BrowserPages {
+  /** Whether the browser of the run was started without a window. True without a lease. */
+  headless(runId: string): boolean;
   /** In the order they were opened. Empty for a run without a lease. */
   list(runId: string): readonly RunPage[];
   /** The page that was opened or chosen last and is still open. */

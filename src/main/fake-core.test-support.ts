@@ -8,8 +8,20 @@ export class FakeMainClock implements MainClock {
   private timers: { at: number; order: number; fn: () => void }[] = [];
   private order = 0;
 
+  /** What someone set the clock by. */
+  private set = 0;
+
   now(): number {
+    return this.current + this.set;
+  }
+
+  monotonic(): number {
     return this.current;
+  }
+
+  /** The time service or the person sets the clock. No time passes. */
+  setWall(ms: number): void {
+    this.set = ms - this.current;
   }
 
   setTimer(ms: number, fn: () => void): () => void {

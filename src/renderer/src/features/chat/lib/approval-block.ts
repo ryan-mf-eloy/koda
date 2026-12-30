@@ -24,12 +24,20 @@ export function approvalBlock(
           target: card.target,
         })
       : undefined;
-  const lines = [...(target ? [target] : []), ...card.reasons];
+  // Whose question it is. A row that this Core wrote says it already.
+  const host = card.hostId && hostName(card.hostId);
+  const lines = [
+    ...(host && !card.details.some((row) => row.value === host)
+      ? [t('pending.onHost', { host })]
+      : []),
+    ...(target ? [target] : []),
+    ...card.reasons,
+  ];
   return {
     type: 'decision',
     id: card.id,
     expiresAt: card.expiresAt,
-    title: t(`pending.approval.${card.kind}`, { tool: card.toolName ?? '' }),
+    title: t(`pending.approval.${card.about ?? card.kind}`, { tool: card.toolName ?? '' }),
     ...(lines.length > 0 ? { description: lines.join(' ') } : {}),
     details: card.details,
     options: card.options.map((answer) => ({

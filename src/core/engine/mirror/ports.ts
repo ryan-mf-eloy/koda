@@ -2,6 +2,8 @@ import type { KodaErrorCode } from '@koda/contracts/errors';
 import type { HostCommand } from '@koda/contracts/link/commands';
 import type { LinkInput } from '@koda/contracts/link/run-bundle';
 import type { MirroredEvent } from '@koda/contracts/link/hostlink-runs';
+import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
+import type { Principal } from '@koda/contracts/principal';
 import type { RunState } from '@koda/contracts/entities/session';
 import type { WriteTx } from '../../db';
 import type { MirroredArtifacts } from '../../artifacts';
@@ -107,6 +109,27 @@ export type MirrorFiles = Pick<MirroredFiles, 'describe' | 'hold' | 'keep' | 'of
 
 /** The files that agents of a host made (R4909). */
 export type MirrorArtifacts = MirroredArtifacts;
+
+/** The browser and the screen of a host, as its log tells of them (L23 §5.11). */
+export interface MirrorComputer {
+  told(tx: WriteTx, from: MirroredRun, news: MirroredNews): void;
+  shown(tx: WriteTx, from: MirroredRun, card: ComputerCard): void;
+  /** The run is over. Its sessions are too, also when the host has not said so. */
+  finished(tx: WriteTx, runId: string, at: number): void;
+}
+export type ComputerCard = Extract<MessageBlockEntity, { type: 'computer' }>;
+export interface MirroredRun {
+  hostId: string;
+  sessionId: string;
+  runId: string;
+  agentId: string;
+}
+export interface MirroredNews {
+  type: string;
+  payload: Record<string, unknown>;
+  at: number;
+  principal: Principal;
+}
 
 /** One page of the log of a host (L24b §5.16). */
 export interface MirrorPage {

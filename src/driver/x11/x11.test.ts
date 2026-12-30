@@ -44,8 +44,24 @@ const A = [0x61, 0x41, 0x61, 0x41];
 const SHIFT = [0xffe1, 0, 0xffe1, 0];
 const FREE = [0, 0, 0, 0];
 
+const LOCK = 0x02;
+/**
+ * What a program reads from a key. Measured with Xvfb and `XLookupString`: the server knows a pair
+ * of Latin-1 as one letter, where shift turns the lock around. On another key the program makes a
+ * letter of Latin-1 a capital by itself.
+ */
+function read([low = 0, high = 0]: readonly number[], shifted: boolean, locked: boolean): number {
+  const latin = (symbol: number) => (symbol <= 0xff ? String.fromCharCode(symbol) : '');
+  const capital = latin(low).toUpperCase();
+  if (high !== low && latin(high) === capital) return shifted !== locked ? high : low;
+  const symbol = shifted ? high : low;
+  const upper = latin(symbol).toUpperCase();
+  return locked && upper.length === 1 && upper <= 'ÿ' ? upper.charCodeAt(0) : symbol;
+}
+
 /** An X server that knows a keyboard and writes down what was pressed. */
-function fakeServer(keys: number[][], state = 0) {
+function fakeServer(keys: number[][], first = 0) {
+  const now = { state: first };
   const pressed: string[] = [];
   const names = new Map<number, number[]>(keys.map((key, i) => [8 + i, key]));
   let changed = false;
@@ -63,7 +79,8 @@ function fakeServer(keys: number[][], state = 0) {
         const down = bytes.readUInt8(at + 4) === 2;
         const key = bytes.readUInt8(at + 5);
         if (key === shift) shifted = down;
-        else if (down) pressed.push((names.get(key)?.[shifted ? 1 : 0] ?? 0).toString(16));
+        else if (down)
+          pressed.push(read(names.get(key) ?? [], shifted, (now.state & LOCK) !== 0).toString(16));
       }
     }
   };
@@ -74,7 +91,7 @@ function fakeServer(keys: number[][], state = 0) {
       const reply = Buffer.alloc(32);
       const code = request.readUInt8(0);
       if (code === 98) return (reply.writeUInt8(1, 8), reply.writeUInt8(130, 9), done(reply));
-      if (code === 38) return (reply.writeUInt16LE(state, 24), done(reply));
+      if (code === 38) return (reply.writeUInt16LE(now.state, 24), done(reply));
       if (code !== 101) return done(reply);
       reply.writeUInt8(4, 1);
       const map = Buffer.alloc(names.size * 16);
@@ -88,7 +105,7 @@ function fakeServer(keys: number[][], state = 0) {
     },
     close: () => undefined,
   };
-  return { connection, pressed, names };
+  return { connection, pressed, names, now };
 }
 const done = (reply: Buffer) => Promise.resolve(reply);
 
@@ -112,10 +129,25 @@ describe('typing on X11', () => {
   });
 
   it('turns the caps lock around for a letter', async () => {
-    const server = fakeServer([SHIFT, A, FREE], 0x02);
-    await type(server, 'a');
-    // The server of this test ignores the lock, so the shifted symbol shows that shift was down.
-    expect(server.pressed).toEqual(['41']);
+    const server = fakeServer([SHIFT, A, FREE], LOCK);
+    await type(server, 'aA');
+    expect(server.pressed).toEqual(['61', '41']);
+  });
+
+  it('types a letter on a free key as it is while the caps lock is on', async () => {
+    const server = fakeServer([SHIFT, A, FREE, FREE, FREE, FREE, FREE, FREE], LOCK);
+    await type(server, 'ãÃßŝ!');
+    expect(server.pressed).toEqual(hex('ãÃßŝ!'));
+  });
+
+  it('types the same letter before and after a change of the caps lock', async () => {
+    const server = fakeServer([SHIFT, A, FREE, FREE]);
+    const typist = createTypist(server.connection, { wait: async () => undefined });
+    for (const state of [0, LOCK, 0, LOCK]) {
+      server.now.state = state;
+      await typist.type('ã');
+    }
+    expect(server.pressed).toEqual(hex('ãããã'));
   });
 
   it('gives a character without a key to a free one', async () => {

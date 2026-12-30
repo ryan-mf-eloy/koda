@@ -24,6 +24,8 @@ export function createDesktopPlatform(deps: {
   wayland?: WaylandChoice | undefined;
   host: DesktopHost;
   hotkeyRegistered(): boolean;
+  /** A session has the screen. */
+  controlling(): boolean;
 }): DesktopPlatform {
   /** Flags that were granted when a test failed. The status keeps saying it. */
   const stale = new Set<keyof DesktopPermissions>();
@@ -32,9 +34,14 @@ export function createDesktopPlatform(deps: {
     platform: deps.platform,
     support: () => deps.wayland?.support() ?? deps.support,
     backend: () => deps.wayland?.backend() ?? 'robotjs',
+    known: () => deps.wayland?.known() ?? true,
     hotkeyRegistered: deps.hotkeyRegistered,
     host: deps.host,
-    async permissions({ test }) {
+    async permissions({ test: asked }) {
+      // The test of the input moves the pointer, and the test of the picture puts a window on the
+      // screen. While an agent works there, the last answers count (R5208).
+      const test = asked && !deps.controlling();
+      if (test) await deps.wayland?.refresh();
       const flags = await deps.host.call('computer.permissions', {});
       const result: DesktopPermissions = { ...flags };
       for (const permission of ['screen', 'accessibility'] as const) {
@@ -52,6 +59,8 @@ export function createDesktopPlatform(deps: {
         }
         if (stale.has(permission)) result[permission] = 'stale';
       }
+      // Wayland has no such permission, but Koda does not know yet whether it can ask for one.
+      if (deps.wayland && !deps.wayland.known()) result.accessibility = 'not-determined';
       return result;
     },
   };

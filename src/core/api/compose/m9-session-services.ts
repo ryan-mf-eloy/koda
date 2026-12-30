@@ -42,7 +42,7 @@ export function sessionServices(
   k: Kernel,
   deps: {
     sessions: SessionService;
-    frames: Frames;
+    frames: Pick<Frames, 'kept'>;
     live: { open(id: string, signal: AbortSignal): AsyncGenerator<LiveEvent> };
     desktop: DesktopPlatform | undefined;
     enabled(): boolean;
@@ -59,8 +59,6 @@ export function sessionServices(
       WHERE session_id = @sessionId AND run_id = @runId AND type = 'computer.action'
         AND json_extract(payload, '$.computerSessionId') = @id
         AND json_extract(payload, '$.n') > @after
-        AND (json_extract(payload, '$.beforeFrame') IS NOT NULL
-          OR json_extract(payload, '$.afterFrame') IS NOT NULL)
       ORDER BY seq LIMIT ${FRAME_PAGE + 1}`,
   );
   const Action = COMPUTER_EVENT_PAYLOADS['computer.action'];
@@ -115,6 +113,7 @@ export function sessionServices(
             class: action.class,
             action: action.action,
             result: action.result,
+            hadPicture: frame !== undefined,
             frame: frame && deps.frames.kept(id, frame) ? frame : null,
           };
         });

@@ -3,7 +3,7 @@ import * as z from 'zod';
 import { hideWhole, shapeSnapshot, valueRefs } from './snapshot-text';
 import { askElement, askFrame, askRef } from './isolated';
 import { SNAPSHOT_MS } from './limits';
-import type { PageMemories, PageMemory } from './page-memory';
+import { documentOf, type PageMemories, type PageMemory } from './page-memory';
 import { estimateTokens } from '../../tools';
 import type { Target } from './target';
 
@@ -50,6 +50,8 @@ export async function takeSnapshot({ memories, redact }: Reader, page: Page): Pr
   const memory = memories.of(page);
   // The references of the one before are void as soon as the browser counts again.
   memory.snapshot = 0;
+  // Before the look, so a document that comes in between has another one.
+  memory.document = await documentOf(page).catch(() => '');
   const raw = await page.ariaSnapshot({ mode: 'ai', timeout: SNAPSHOT_MS });
   const fields = valueRefs(raw);
   const hide = new Map(fields.slice(MAX_FIELDS).map((ref) => [ref, 'hidden']));

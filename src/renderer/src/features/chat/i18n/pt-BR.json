@@ -161,6 +161,7 @@
     "previous": "Pedido anterior",
     "next": "Próximo pedido",
     "answer": "Responder",
+    "onHost": "Em {{host}}.",
     "hide": "Ocultar",
     "fillIn_one": "Preencher",
     "fillIn_other": "Preencher {{count}} campos",
@@ -182,6 +183,8 @@
     },
     "approval": {
       "tool": "Permitir {{tool}}?",
+      "fill": "Preencher um acesso salvo?",
+      "screen": "Assumir o controle da tela?",
       "instructions.write": "Alterar as instruções?",
       "egress": "Permitir acesso à rede?",
       "limit": "Passar de um limite?",

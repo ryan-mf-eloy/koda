@@ -16,7 +16,7 @@ import type { WorkRows } from '../messages/work';
 import type { Attachments } from '../../uploads';
 import type { EngineEvents, ModelCheck } from '../ports';
 import type { EngineLog } from '../log/log';
-import type { HostRuns, MirrorArtifacts, MirrorFiles } from '../mirror/ports';
+import type { HostRuns, MirrorArtifacts, MirrorComputer, MirrorFiles } from '../mirror/ports';
 import type { LiveHub } from '../streams/hub';
 import type {
   ConnectionLimits,
@@ -83,6 +83,7 @@ export interface EngineRunsDeps {
   hosts?: HostRuns;
   mirrorFiles?: MirrorFiles;
   mirrorArtifacts?: MirrorArtifacts;
+  mirrorComputer?: MirrorComputer;
   /**
    * X (L07 §6, AC 26): `sessions.send` refuses a text estimated above half the window of an
    * addressed agent's model (`context.message_too_large`). Absent in unit tests.

@@ -1,7 +1,6 @@
 import type { Principal } from '@koda/contracts/principal';
 import { KodaError } from '../../kernel';
 import type { ActionFacts, ComputerSessions } from '../ports';
-import { sameScreen } from '../desktop/place';
 import { createActions } from './act';
 import { orEnd, type LiveSession } from './live-session';
 import { createMachine, type Machine } from './machine';
@@ -9,6 +8,7 @@ import { createPictures } from './pictures';
 import type { SessionDeps } from './ports';
 import { toView } from './rows';
 import { viewOf } from './view';
+import { takeScreen } from './on-screen';
 import { screenWindows } from './screen';
 import { createStarter } from './start';
 import { createTakeOvers } from './takeover';
@@ -26,8 +26,8 @@ export interface SessionService extends ComputerSessions {
   onTaint(sessionId: string): void;
   onDisplaysChanged(): void;
   needsRelaunch(): boolean;
-  /** After a session ended and nothing of it can act any more. */
-  onEnded(listener: () => void): () => void;
+  /** The screen has no session and no start any more, so a run that waits for it can try. */
+  onScreenFree(listener: () => void): void;
   /** Ends every session. */
   close(): Promise<void>;
   /** Like the death of the process: nothing more is written or listened to. */
@@ -50,9 +50,9 @@ export function createSessions(deps: SessionDeps): SessionService {
   const starter = createStarter(deps, machine, taints, actions);
   const takeOvers = createTakeOvers(deps, machine, pictures);
   const host = deps.desktop?.host;
-  const windows = host && screenWindows(host);
   const nameOf = ({ actor }: LiveSession) => deps.agentName(actor.agentId);
   let closed = false;
+  let onFree: () => void = () => undefined;
 
   const matching = (filter: NonNullable<Parameters<SessionService['endAll']>[1]> = {}) =>
     [...machine.live.values()].filter(
@@ -63,20 +63,30 @@ export function createSessions(deps: SessionDeps): SessionService {
     );
 
   const onDesktop = (work: (live: LiveSession) => void) => {
-    for (const live of machine.live.values()) if (live.kind === 'desktop') work(live);
+    for (const live of machine.live.values())
+      if (live.platform && live.platform === deps.desktop) work(live);
   };
+  // Each computer has one session on its screen, so the end of one leaves that screen free.
+  const screenFree = () => {
+    if (!closed) onFree();
+  };
+  starter.onFree(screenFree);
   const offs = [
-    host?.onDriverLost(() => {
-      starter.driverLost();
+    machine.onEnded(({ kind }) => void (kind === 'desktop' && screenFree())),
+    host?.onDriverLost((how) => {
+      if (how === 'died') starter.driverLost();
       onDesktop((live) => void machine.finish(live, 'error', 'failed'));
     }),
     host?.onDisplaysChanged(() => service.onDisplaysChanged()),
+    host?.onStopped?.(() =>
+      onDesktop((live) => void machine.finish(live, 'stop', 'stopped_by_user')),
+    ),
   ];
 
   function panel(live: LiveSession) {
-    if (live.kind !== 'desktop' || !windows) return;
+    if (!live.platform) return;
     // The same card is in the chat and in the inbox.
-    windows
+    screenWindows(live.platform.host)
       .questions(live)
       .catch(() => deps.logger.warn('computer.panel_failed', { computerSessionId: live.id }));
   }
@@ -99,21 +109,9 @@ export function createSessions(deps: SessionDeps): SessionService {
       const { state, pause_cause: cause } = machine.known(id);
       const live = machine.live.get(id);
       if (!live || state !== 'paused' || !cause) throw new KodaError('computer.not_paused');
-      if (live.desktop && host) {
-        const { displays } = await orEnd(live, host.call('computer.displays', {}));
-        // Another change from here on pauses the session again.
-        live.screensChanged = false;
-        // The screen of the session can be gone. The main one takes its place (L23 §5.3).
-        const display =
-          displays.find((d) => d.id === live.desktop?.display.id) ??
-          displays.find(({ primary }) => primary) ??
-          displays[0];
-        if (!display) throw new KodaError('computer.unsupported');
-        const moved = !sameScreen(display, live.desktop.display);
-        live.desktop.display = display;
-        machine.save(live, (tx) => machine.rows.display(tx, id, display.id));
-        // The sign is on the screen that the agent controls (L23 §5.7).
-        if (moved) await orEnd(live, screenWindows(host).showSign(live, nameOf(live)));
+      if (live.desktop && live.platform) {
+        const { host } = live.platform;
+        await takeScreen(live, live.desktop.display, { host, machine, agentName: nameOf(live) });
         await orEnd(live, live.desktop.person.reset());
       }
       machine.apply(live, 'resume', {
@@ -161,7 +159,7 @@ export function createSessions(deps: SessionDeps): SessionService {
       const live = machine.live.get(id);
       if (!live) return;
       const { action } = live;
-      const startedAt = deps.clock.now();
+      const startedAt = deps.clock.monotonic();
       machine.save(live, (tx) => {
         live.action = {
           class: actionClass,
@@ -203,7 +201,7 @@ export function createSessions(deps: SessionDeps): SessionService {
     },
     onDisplaysChanged: () => onDesktop((live) => actions.pause(live, 'display_changed')),
     needsRelaunch: starter.needsRelaunch,
-    onEnded: (listener) => machine.onEnded(() => listener()),
+    onScreenFree: (listener) => void (onFree = listener),
     abandon() {
       closed = true;
       for (const off of offs) off?.();

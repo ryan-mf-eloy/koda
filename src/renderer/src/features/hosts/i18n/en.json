@@ -80,6 +80,7 @@
     "shell": "Shell",
     "git": "Git",
     "sandbox": "Sandbox",
+    "screen": "Screen",
     "supervisor": "Supervisor",
     "supervisorShell": "Shell",
     "now": "Now",
@@ -90,6 +91,20 @@
     "noKey": "None yet",
     "unknown": "Unknown",
     "missing": "Not installed"
+  },
+  "screen": {
+    "short": {
+      "yes": "Available",
+      "no": "Not available",
+      "unknown": "Unknown"
+    },
+    "none": "Koda found no signed-in desktop on this host, so agents have no screen to use there.",
+    "wayland": "Agents cannot use the screen of this host: its desktop runs on Wayland, and Koda works with X11 only.",
+    "mac": "Agents cannot use the screen of this host: Koda has no program for the screen of a Mac host yet.",
+    "windows": "Agents cannot use the screen of this host: Koda has no program for the screen of a Windows host yet.",
+    "processor": "Agents cannot use the screen of this host: Koda has no program for its processor yet.",
+    "off": "Agents cannot use the screen of this host while the control of a screen is off in Settings.",
+    "ready": "Agents can use the screen of this host (X11). You answer before each session."
   },
   "auth": {
     "agent": "SSH agent",

@@ -1,5 +1,6 @@
 import type { EngineRuns } from '../../engine';
 import type { ApprovalsService, BudgetsService, CapsOf } from '../../guardrails';
+import { createFillStore, type FillStore } from '../../host-side/computer';
 import {
   createGivenCaps,
   createHostRunServices,
@@ -46,6 +47,8 @@ export interface ServedByHost {
   desktopServer: DesktopServer;
   /** Says whether the desktop is there, once somebody listens for it. */
   linkedBy(linked: () => boolean): void;
+  /** What came for a field of a page here, until its call takes it (L23 §5.11). */
+  fills: FillStore;
   serve(deps: {
     engine: EngineRuns;
     net: Pick<ProviderNet, 'probe'>;
@@ -72,8 +75,11 @@ export function servedByHost(k: Kernel): ServedByHost | undefined {
   const servers = late<LaunchManager>('servers of the runs');
   const tools = toolsOfRuns(k);
   let linked = () => false;
+  const fills = createFillStore(k);
+  k.bus.on('core.stopping', () => fills.close());
 
   return {
+    fills,
     policy: (module) => hostModelPolicy(k.db, module),
     offered: (name, { runId }) => runId === undefined || tools.has(name, runId),
     given: (source) => tools.given(source),
@@ -109,7 +115,7 @@ export function servedByHost(k: Kernel): ServedByHost | undefined {
       });
       const served = createHostRunServices({
         ...{ db: k.db, clock: k.clock, logger: k.logger.child({ module: 'host-runs' }) },
-        ...{ engine, blobs, credentials: held, questions },
+        ...{ engine, blobs, credentials: held, questions, fills },
         snapshot,
         changeSeq: () => k.feed.head(),
         usage: createOutgoingUsage(k.db),

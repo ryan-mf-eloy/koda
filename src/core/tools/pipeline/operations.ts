@@ -9,12 +9,12 @@ export function bindOperation(
   deps: PipelineDeps,
   call: ToolCallRequest,
   prepared: PreparedCall,
-  refused: () => boolean,
+  refused: (urls: readonly string[]) => boolean,
 ): PreparedCall {
   const { operation, spec, classes } = prepared;
   if (!operation) return prepared;
   const retry = readCall(deps.db, call.stepId)?.resolution === 'run_again';
-  const check = () => {
+  const check = (urls: readonly string[]) => {
     if (deps.killSwitch.isEngaged()) throw new KodaError('guardrail.killed');
     if (!deps.registry.enabled(spec.name) || !spec.available(availability(deps.db, call)))
       throw new KodaError('tool.unavailable');
@@ -22,7 +22,7 @@ export function bindOperation(
     if (current.join() !== classes.join()) throw new KodaError('code.hash_stale');
     const row = readCall(deps.db, call.stepId);
     if (row?.status !== 'running') throw new KodaError('run.invalid_transition');
-    if (refused()) throw new KodaError('guardrail.denied');
+    if (refused(urls)) throw new KodaError('guardrail.denied');
   };
   return {
     ...prepared,
@@ -32,9 +32,9 @@ export function bindOperation(
         spec.execute(input, {
           ...ctx,
           operation: () => {
-            const current = () => {
+            const current = (urls: readonly string[] = []) => {
               ctx.signal.throwIfAborted();
-              check();
+              check(urls);
             };
             current();
             return operation.perform(ctx, current, retry);

@@ -6,7 +6,8 @@ import type { FrameStore } from '../ports';
 import type { FrameEncoder } from './encoder';
 import type { EncodedPreview } from './messages';
 
-const OWNER = 'computer_frame';
+export const FRAME_OWNER = 'computer_frame';
+const OWNER = FRAME_OWNER;
 const DAY_MS = 86_400_000;
 /** L23 §5.10. */
 export const MAX_SESSION_BYTES = 500 * 1024 * 1024;
@@ -24,6 +25,17 @@ export interface Frames extends FrameStore {
 interface Kept {
   blob_id: string;
   size_bytes: number;
+}
+
+/** After a picture came or went: how many there were, and what the kept ones take. */
+export function countFrames(tx: WriteTx, sessionId: string, stored: 0 | 1): void {
+  tx.conn
+    .prepare(
+      `UPDATE computer_sessions SET frame_count = frame_count + @stored, frame_bytes = (
+         SELECT coalesce(sum(b.size_bytes), 0) FROM blob_refs r JOIN blobs b ON b.id = r.blob_id
+          WHERE r.owner_kind = @owner AND r.owner_id = @id) WHERE id = @id`,
+    )
+    .run({ stored, owner: OWNER, id: sessionId });
 }
 
 /**
@@ -68,19 +80,9 @@ export function createFrameStore(deps: {
         OR NOT EXISTS (SELECT 1 FROM computer_sessions s WHERE s.id = r.owner_id))`,
   );
 
-  function count(tx: WriteTx, sessionId: string, stored: 0 | 1) {
-    tx.conn
-      .prepare(
-        `UPDATE computer_sessions SET frame_count = frame_count + @stored, frame_bytes = (
-           SELECT coalesce(sum(b.size_bytes), 0) FROM blob_refs r JOIN blobs b ON b.id = r.blob_id
-            WHERE r.owner_kind = @owner AND r.owner_id = @id) WHERE id = @id`,
-      )
-      .run({ stored, owner: OWNER, id: sessionId });
-  }
-
   function release(tx: WriteTx, sessionId: string, ids: readonly string[]) {
     for (const id of ids) blobs.removeRef(tx, id, { kind: OWNER, id: sessionId });
-    count(tx, sessionId, 0);
+    countFrames(tx, sessionId, 0);
   }
 
   const store: Frames = {
@@ -103,7 +105,7 @@ export function createFrameStore(deps: {
                      AND owner_id = ?`,
                 )
                 .run(clock.now(), blobId, OWNER, id);
-              count(tx, id, 1);
+              countFrames(tx, id, 1);
             },
           },
         );

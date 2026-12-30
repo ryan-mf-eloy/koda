@@ -15,6 +15,7 @@ export { createProfiles, type Profiles } from './profiles';
 export * from './frames';
 export * from './session';
 export * from './desktop';
+export { createDeskPlatform, type DeskPipe } from './desk';
 export * from './takeover';
 export * from './tools';
 export * from './vault';

@@ -35,6 +35,7 @@ export {
   GROUP_TIMEOUTS,
   type AnyToolSpec,
   type AvailabilityCtx,
+  type Recheck,
   type ToolCtx,
   type ToolResult,
   type ToolSpec,

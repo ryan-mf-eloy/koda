@@ -1,4 +1,5 @@
 import type { BrowserType } from 'playwright-core';
+import { browserProgram } from './launch-args';
 import { registerBrowser } from './process';
 
 /**
@@ -12,14 +13,14 @@ export async function startsOnce(
     env(headless: boolean): Record<string, string>;
     /** Tests only. */
     chromiumSandbox?: boolean;
+    disclaim?: string | undefined;
   },
 ): Promise<boolean> {
   const chromium = await deps.chromium();
   const browser = await chromium.launch({
-    executablePath,
+    ...browserProgram(executablePath, deps.env(true), deps.disclaim),
     headless: true,
     chromiumSandbox: deps.chromiumSandbox ?? true,
-    env: deps.env(true),
     proxy: { server: 'http://127.0.0.1:9', bypass: '<-loopback>' },
     args: ['--disable-quic'],
     handleSIGINT: false,

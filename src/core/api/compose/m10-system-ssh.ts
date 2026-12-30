@@ -12,7 +12,8 @@ export function systemSsh(k: Kernel, platform: NodeJS.Platform, env: () => Recor
   if (platform === 'win32') return {};
   let own: PtyBridge | undefined;
   const terminal: OpenTerminal = async ({ cols, rows, ...command }) => {
-    const pty = k.ports.pty ?? (own ??= createNodePtyBridge(k.clock, env()));
+    const pty =
+      k.ports.pty ?? (own ??= createNodePtyBridge(k.clock, env(), undefined, k.ports.disclaim));
     const child = await pty.spawn({
       ...command,
       ...{ owner: 'terminal', runId: null, stepId: null, sandboxed: false, stdin: 'pipe' },

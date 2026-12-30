@@ -84,6 +84,23 @@ it('L23 §5.4: the virtual input shows its rule, asks the system first and store
   await waitFor(() => expect(control).toBeChecked());
 });
 
+it('L23 §5.4: says when Koda does not know yet whether the desktop asks, and asks it again', async () => {
+  const h = await setupSection();
+  platformOf(h).support = 'wayland-portal';
+  act(() => platformOf(h).permit('accessibility', 'not-determined'));
+  const view = h.show(<ComputerGroups />);
+  expect(await screen.findByText(/Koda does not know yet/)).toBeVisible();
+  expect(screen.queryByText(/Your desktop asks for permission/)).toBeNull();
+  expect(screen.queryByRole('switch', { name: 'Use a virtual mouse and keyboard' })).toBeNull();
+  // Wayland has no page for it in the settings of the system.
+  const [check, ...others] = rowOf(view, 'permissionAccessibility').getAllByRole('button');
+  expect(others).toEqual([]);
+  if (check) fireEvent.click(check);
+  await waitFor(() => expect(h.callsTo('computer.permissions.check')).toHaveLength(1));
+  act(() => platformOf(h).permit('accessibility', 'unsupported'));
+  expect(await screen.findByText(/Your desktop asks for permission/)).toBeVisible();
+});
+
 it('L23 §5.4: another desktop does not offer the virtual input, and one without a screen says so', async () => {
   const h = await setupSection();
   platformOf(h).support = 'unavailable';
@@ -199,4 +216,40 @@ it('L23 §9: Shortcuts has the row that stops computer use from everywhere', asy
     </TooltipProvider>,
   );
   expect(await screen.findByText('Stop computer use')).toBeVisible();
+});
+
+it('L03 AC 33: a sign-in goes to hosts only when the person allows it, and the risk is beside it', async () => {
+  const h = await setupSection();
+  h.show(<ComputerGroups />);
+  const row = within(await screen.findByRole('listitem', { name: 'Invoices' }));
+  expect(row.getByText('https://example.com')).toBeVisible();
+  expect(screen.getByText(/A host that is compromised can keep this password/)).toBeVisible();
+  const allow = row.getByRole('switch', { name: 'Allow Invoices on hosts' });
+  expect(allow).not.toBeChecked();
+
+  // The system asks first. "No" stores nothing and says nothing.
+  let no: () => void = () => {};
+  const refuse = () =>
+    new Promise((_, reject) => (no = () => reject(new KodaError('rpc.cancelled'))));
+  const set = vi.spyOn(h.core.client.secrets, 'setAllowOnHosts');
+  set.mockImplementationOnce(refuse as never);
+  fireEvent.click(allow);
+  await waitFor(() => expect(allow).toBeDisabled());
+  expect(allow).not.toBeChecked();
+  act(() => no());
+  await waitFor(() => expect(allow).toBeEnabled());
+  expect(allow).not.toBeChecked();
+  expect(h.toasts).toEqual([]);
+
+  fireEvent.click(allow);
+  await waitFor(() => expect(allow).toBeChecked());
+  expect(set.mock.calls.at(-1)?.[0]).toMatchObject({ allow: true });
+  fireEvent.click(allow);
+  await waitFor(() => expect(allow).not.toBeChecked());
+});
+
+it('L23 §5.9: without a saved sign-in the settings say how one comes', async () => {
+  const h = await setupSection({ params: 'live=off&seed=empty' });
+  h.show(<ComputerGroups />);
+  expect(await screen.findByText(/^No saved sign-in yet/)).toBeVisible();
 });

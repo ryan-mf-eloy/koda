@@ -52,6 +52,16 @@ export {
   type McpOwner,
 } from './home';
 export { createInstalls, type Built, type HostInstallsModule, type InstallsDeps } from './installs';
+export {
+  createFills,
+  createHostControl,
+  createHostPages,
+  openHostDesk,
+  type FillCall,
+  type FillOwner,
+  type FillReply,
+  type Fills,
+} from './computer';
 export { createHostMetrics, type HostMetricsSampler } from './metrics';
 export { doorVariables } from './agentless/launch';
 export { openPosixDriver, type PosixDriverDeps } from './posix/driver';

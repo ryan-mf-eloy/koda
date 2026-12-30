@@ -1,6 +1,26 @@
 import type { Approval, ApprovalAnswer } from '@koda/contracts/entities/approval';
 import type { Translate } from './agents';
 
+/** What a question is about when the name of its tool does not say it (L23 §5.5, §5.9). */
+export type ApprovalAbout = 'fill' | 'screen';
+
+type Row = { labelKey: string; value: string };
+const START = 'computer.desktop.start_';
+
+export function approvalAbout(rows: Row[], toolName?: string | null): ApprovalAbout | undefined {
+  if (toolName === 'browser_fill_secret') return 'fill';
+  if (rows.some((row) => row.labelKey === 'computer.fill.site')) return 'fill';
+  return rows.some((row) => row.labelKey.startsWith(START)) ? 'screen' : undefined;
+}
+
+/** A row in the words of the person. One that is a whole sentence has no value beside it. */
+export function detailRow({ labelKey, value }: Row, translate: Translate) {
+  return {
+    label: translate({ key: labelKey }) || labelKey,
+    value: labelKey.startsWith(START) ? '' : value,
+  };
+}
+
 /** What the pending-request card shows for one approval (L09 §5.8, L30 §5.3). */
 export interface ApprovalCardView {
   id: Approval['id'];
@@ -8,6 +28,7 @@ export interface ApprovalCardView {
   skillId?: Approval['skillId'];
   toolName: string | null;
   target: string | null;
+  about?: ApprovalAbout;
   /** Why it asks, one line per reason code (`guardrails.reason.*`). */
   reasons: string[];
   details: { label: string; value: string }[];
@@ -27,6 +48,7 @@ export function reasonKey(code: string): string {
 }
 
 export function toApprovalCard(approval: Approval, translate: Translate): ApprovalCardView {
+  const about = approvalAbout(approval.details.rows, approval.toolName);
   return {
     id: approval.id,
     kind: approval.kind,
@@ -35,14 +57,12 @@ export function toApprovalCard(approval: Approval, translate: Translate): Approv
       : {}),
     toolName: approval.toolName,
     target: approval.target,
+    ...(about ? { about } : {}),
     reasons: approval.reasonCodes
       .map((code) => translate({ key: reasonKey(code) }))
       .filter((line) => line.length > 0),
     details: [
-      ...approval.details.rows.map((row) => ({
-        label: translate({ key: row.labelKey }) || row.labelKey,
-        value: row.value,
-      })),
+      ...approval.details.rows.map((row) => detailRow(row, translate)),
       ...(approval.details.warning === 'memory.pin_limit'
         ? [
             {

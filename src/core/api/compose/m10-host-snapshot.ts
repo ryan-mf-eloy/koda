@@ -7,6 +7,7 @@ import { KodaError } from '../../kernel';
 import type { McpLauncherDeps } from '../../mcp';
 import type { ProviderNet } from '../../providers';
 import type { Blobs } from '../../storage';
+import { writeComputerRules } from './m10-computer-settings';
 import { writeAccounts } from './m10-host-accounts';
 import { outputFolder, writeAgent, writeConversation } from './m10-host-agent';
 import { writeLibrary } from './m10-host-library';
@@ -72,6 +73,7 @@ export function hostSnapshot(
         writeHomeTools(tx, bundle, k.clock.now());
         // The classes that a person added are written on the rows of the tools.
         writePolicy(at, tx, bundle, checkout?.repoId ?? null);
+        writeComputerRules(tx, k.clock.now(), bundle.computer);
         if (bundle.checkout)
           writeSetting(tx, k.clock.now(), 'git.coAuthor', bundle.checkout.coAuthor);
         writeLibrary(at, tx, bundle, (id) => texts.get(id) ?? '');

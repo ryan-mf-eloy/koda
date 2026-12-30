@@ -20,6 +20,8 @@ import {
   type BundlePartsDeps,
 } from './m10-bundle-parts';
 import { bundleValues } from './m10-bundle-values';
+import type { HostDesks } from './m10-computer-desks';
+import { computerRules } from './m10-computer-settings';
 import type { Kernel } from './types';
 
 /**
@@ -54,6 +56,7 @@ export interface RunBundleDeps extends BundlePartsDeps {
   files: Pick<MirroredFiles, 'of'>;
   net: Pick<ProviderNet, 'keyOrigin'>;
   checkout(worktreeId: string): TrustedCheckout;
+  desks: Pick<HostDesks, 'ready'>;
 }
 
 export function runBundles(k: Kernel, deps: RunBundleDeps, parts: BundleParts): RunBundles {
@@ -91,6 +94,7 @@ export function runBundles(k: Kernel, deps: RunBundleDeps, parts: BundleParts): 
       const place = {
         ...{ runId, sessionId, hostId, agentId, automationId: row.automation_id },
         ...{ repoId: row.repo_id, browserProfile: row.browser_profile },
+        screen: await deps.desks.ready(hostId),
       };
       const subject = {
         ...{ row, place, isExternal: source === 'external', worktreeId: row.worktree_id },
@@ -123,6 +127,7 @@ export function runBundles(k: Kernel, deps: RunBundleDeps, parts: BundleParts): 
         ...shared,
         ...{ skills, memory, budget },
         guardrails: parts.guardrails(place),
+        computer: computerRules(k),
         home: home.grants({
           ...{ agentId, tools: asks, carried: skills.map(({ id }) => id) },
           ...{ mcpTools: shared.tools.mcpTools, ...home.about(conversationId, agentId) },

@@ -46,6 +46,8 @@ export interface EngineDeps {
   programOf: ProgramOf;
   /** Tests only: the sandbox of Chromium needs what a container may not have. */
   chromiumSandbox?: boolean;
+  /** `koda-disclaim` of a host with macOS (L23 §5.11). */
+  disclaim?: string | undefined;
 }
 
 export interface Browser extends BrowserEngine {
@@ -121,6 +123,7 @@ export function createBrowserEngine(deps: EngineDeps): Browser {
             downloadsPath,
             agentName: deps.windowAgent(profileId),
             env: deps.env(headless),
+            disclaim: deps.disclaim,
             ...(deps.chromiumSandbox === undefined ? {} : { sandbox: deps.chromiumSandbox }),
           }),
         register: (context) =>
@@ -203,6 +206,7 @@ export function createBrowserEngine(deps: EngineDeps): Browser {
   }
 
   const pages: BrowserPages = {
+    headless: (runId) => leases.get(runId)?.context.headless ?? true,
     list: (runId) => leases.get(runId)?.context.pages.list(runId) ?? [],
     active: (runId) => leases.get(runId)?.context.pages.active(runId),
     activate: (runId, pageId) => leases.get(runId)?.context.pages.activate(runId, pageId),

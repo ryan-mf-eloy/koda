@@ -61,6 +61,11 @@ for (const leg of LEGS) {
         computer.takeover.input({ ...id, inputId: 'input-0001', event }),
         'computer.not_found',
       );
+      const answer = { kind: 'dialog', id: '1', accept: true, text: 'x' } as const;
+      await refuses(
+        computer.takeover.input({ ...id, inputId: 'input-0002', event: answer }),
+        'computer.not_found',
+      );
       const first = async (open: Promise<AsyncIterable<unknown>>) => {
         for await (const _frame of await open) return;
       };

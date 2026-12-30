@@ -108,9 +108,14 @@ export function createComputer<P>(deps: ComputerDeps<P>): Computer {
   });
 
   const handlers: ComputerHandlers = {
-    'os.globalShortcut.register': async (params) => ({ ok: hotkeys.register(params) }),
+    async 'os.globalShortcut.register'(params) {
+      const ok = hotkeys.register(params);
+      if (ok && params.id === STOP_SHORTCUT) sign.keysChanged();
+      return { ok };
+    },
     async 'os.globalShortcut.unregister'(params) {
       hotkeys.unregister(params);
+      if (params.id === STOP_SHORTCUT) sign.keysChanged();
       return OK;
     },
     'computer.displays': async () => ({ displays: deps.displays() }),
@@ -122,6 +127,7 @@ export function createComputer<P>(deps: ComputerDeps<P>): Computer {
     },
     async 'computer.indicator.show'(params) {
       await sign.show(params);
+      panel.follow(params);
       return OK;
     },
     async 'computer.indicator.update'(params) {
@@ -171,7 +177,10 @@ export function createComputer<P>(deps: ComputerDeps<P>): Computer {
     windowsChanged: () => drivers.windowsChanged(),
     displaysChanged() {
       drivers.windowsChanged();
-      if (sign.session()) deps.toCore({ type: 'computer.displaysChanged' });
+      const session = sign.session();
+      if (!session) return;
+      panel.follow(session);
+      deps.toCore({ type: 'computer.displaysChanged' });
     },
   };
 }

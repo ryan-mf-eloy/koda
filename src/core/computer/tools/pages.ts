@@ -7,6 +7,7 @@ import { classifyTarget } from '../facts/classify';
 import { originOf } from '../facts/domain';
 import { sameTarget } from '../facts/target';
 import type { ComputerActionClass } from '@koda/contracts/views/computer';
+import { explained } from './explain';
 import { ACTION_MS, STEP_MS, within } from './limits';
 import { dialogNotes, takeSnapshot, whereabouts, type Reader } from './observe';
 import type { Env } from './operation';
@@ -52,7 +53,17 @@ export function pageResult(env: Env, ctx: ToolCtx, source: string, text: string)
 }
 
 /** The page after an action: what it asked, where it is, and whether another tab is in front. */
-export async function afterwards(
+export const afterwards = (
+  env: Env,
+  run: Performing,
+  done: string,
+  source: string,
+): Promise<ToolResult> =>
+  outcome(env, run, done, source).catch((error: unknown) => {
+    throw explained(error, done);
+  });
+
+async function outcome(
   env: Env,
   run: Performing,
   done: string,
@@ -67,9 +78,9 @@ export async function afterwards(
     const lines = [done, dialogNotes(memory).trimEnd(), await whereabouts(page, memory)];
     if (tabs.length > 1) lines.push(`Tab ${front.id} of ${String(tabs.length)} tabs is in front.`);
     lines.push(
-      memory.snapshot === 0
-        ? 'The page is new. Call browser_snapshot to get its refs.'
-        : 'The refs of the last snapshot still work. Call browser_snapshot to see what changed.',
+      (await memory.current())
+        ? 'The refs of the last snapshot still work. Call browser_snapshot to see what changed.'
+        : 'The page is new. Call browser_snapshot to get its refs.',
     );
     return lines.filter((line) => line !== '').join('\n');
   });
@@ -79,11 +90,14 @@ export async function afterwards(
 /** The person was asked about an element that is not there any more (R4449). */
 export const changedView =
   (env: Env, source: string) =>
-  async (run: Performing): Promise<ToolResult> => {
+  async (
+    run: Performing,
+    said = 'the element or its page changed after the question. Nothing was done.',
+  ): Promise<ToolResult> => {
     const { id } = activePage(env, run.ctx.runId);
     const text = await inPage(env, run, id, async (page, memory) =>
       [
-        'Error browser.stale_ref: the element or its page changed after the question. Nothing was done. This is the page now:',
+        `Error browser.stale_ref: ${said} This is the page now:`,
         await whereabouts(page, memory),
         await takeSnapshot(readerOf(env), page),
       ].join('\n'),
@@ -124,7 +138,12 @@ export interface ElementAction {
   /** Longer than an action of a page, for a transfer. */
   ms?: number;
   /** `again` reads the element once more and refuses another one. Call it right before the act. */
-  act: (target: Target, again: () => Promise<Target>, run: Performing) => Promise<string>;
+  act: (target: Target, again: () => Promise<Target>, run: Acting) => Promise<string>;
+}
+
+interface Acting extends Performing {
+  /** A part is done. An error after it says so. */
+  did(what: string): void;
 }
 
 /**
@@ -161,6 +180,8 @@ export async function elementPlan(
     unnamed,
     changed: changedView(env, action.source),
     async perform(run) {
+      let part = '';
+      const did = (what: string) => (part = what);
       const done = await inPage(
         env,
         run,
@@ -182,11 +203,13 @@ export async function elementPlan(
               run.check();
               return now;
             },
-            run,
+            { ...run, did },
           );
         },
         action.ms,
-      );
+      ).catch((error: unknown) => {
+        throw part === '' ? error : explained(error, part);
+      });
       return afterwards(env, run, done, action.source);
     },
   });

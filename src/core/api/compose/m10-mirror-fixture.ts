@@ -28,6 +28,7 @@ interface Options {
   runtimeHost?: PairOptions['runtimeHost'];
   /** What the SSH server of the host allows. */
   server?: PairOptions['server'];
+  resources?: PairOptions['resources'];
   /** What the user of the host has in the home folder. */
   before?: (home: string) => void;
   /** The agent may write files without a question. */
@@ -57,11 +58,12 @@ export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
   const pair = twoCores(start);
   return async (options: Options = {}) => {
     const { desktop, host, installed, offline, server, before, writes, full, sends } = options;
-    const { runtimeHost } = options;
+    const { resources, runtimeHost } = options;
     const p: Awaited<ReturnType<typeof pair>> = await pair({
       ...desktop,
       ...(installed === undefined ? {} : { installed }),
       ...(server ? { server } : {}),
+      ...(resources ? { resources } : {}),
       ...(before ? { before } : {}),
       ...(runtimeHost ? { runtimeHost } : {}),
       host: (home, version) => {

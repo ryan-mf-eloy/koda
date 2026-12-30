@@ -15,6 +15,10 @@
   "card": {
     "browser": "{{agent}} · browser",
     "desktop": "{{agent}} · screen of this computer",
+    "onHost": {
+      "browser": "{{agent}} · browser on {{host}}",
+      "desktop": "{{agent}} · screen of {{host}}"
+    },
     "resume": "Resume"
   },
   "state": {
@@ -84,10 +88,31 @@
     "close": "Close the page",
     "done": "I’m done",
     "until": "Koda waits until {{time}}.",
+    "reports": "The page is on {{host}}, which gives this address:",
+    "reconnecting": "No connection to {{host}} now. The page stays open there, and Koda tries to connect again.",
     "records": "Koda records nothing that you type or see here.",
     "keyboard": "Your keys go to the page. To leave it, press",
     "chord": "Shift and Escape",
     "surface": "Page. Your keys and clicks go to it.",
-    "elsewhere": "This page is open in another window, so it shows no picture here. Last picture: {{time}}."
+    "elsewhere": "This page is open in another window, so it shows no picture here. Last picture: {{time}}.",
+    "dialog": {
+      "page": "The page asks",
+      "leaves": "The page asks before it closes",
+      "leave": "Leave the page",
+      "stay": "Stay",
+      "ok": "OK",
+      "cancel": "Cancel",
+      "answer": "Your answer",
+      "noText": "The page gave no text."
+    },
+    "fileRefused": "The page asked for a file and got none. Files can be given only through the agent: ask it to upload one."
+  },
+  "vault_on_host_title": "Let your hosts use the sign-in “{{label}}”?",
+  "vault_on_host_risk": "A host that is compromised can keep this password. Turn this on only for hosts you control.",
+  "fill": {
+    "site": "Site",
+    "username": "Fills in the user name of",
+    "password": "Fills in the password of",
+    "totp": "Fills in a one-time code of"
   }
 }

@@ -74,6 +74,10 @@ export const MAIN_STRINGS_EN = {
     'Let Koda control this computer without the desktop’s permission dialog?',
   'computer.desktop.uinput_warning':
     'Koda creates a virtual mouse and keyboard. Their input reaches every window, including password prompts and the lock screen. Koda needs access to /dev/uinput and does not change your permissions.',
+  // "Allow on hosts" for a sign-in (L03 §5.3)
+  'computer.vault_on_host_title': 'Let your hosts use the sign-in “{label}”?',
+  'computer.vault_on_host_risk':
+    'A host that is compromised can keep this password. Turn this on only for hosts you control.',
   // Folder pickers (`os.pickFolder`, L26 §3); renderer namespace `settings`
   'settings.chooseFolder.workspace': 'Choose the workspace folder',
   'settings.chooseFolder.worktrees': 'Choose the folder for worktrees',
@@ -171,6 +175,10 @@ export const MAIN_STRINGS_PT_BR: Record<MainStringKey, string> = {
     'Permitir que o Koda controle este computador sem a janela de permissão do ambiente gráfico?',
   'computer.desktop.uinput_warning':
     'O Koda cria um mouse e um teclado virtuais. O que eles enviam chega a todas as janelas, inclusive pedidos de senha e a tela de bloqueio. O Koda precisa de acesso a /dev/uinput e não altera suas permissões.',
+  // "Allow on hosts" for a sign-in (L03 §5.3)
+  'computer.vault_on_host_title': 'Permitir que seus hosts usem o acesso “{label}”?',
+  'computer.vault_on_host_risk':
+    'Um host comprometido pode ficar com esta senha. Ative apenas para hosts que você controla.',
   // Folder pickers (`os.pickFolder`, L26 §3); renderer namespace `settings`
   'settings.chooseFolder.workspace': 'Escolha a pasta do espaço de trabalho',
   'settings.chooseFolder.worktrees': 'Escolha a pasta dos worktrees',

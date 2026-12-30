@@ -3,6 +3,7 @@ import type { BrowserEgress, BrowserListener } from '../../egress-proxy';
 import type { Clock, Logger } from '../../kernel';
 import { closeClipboard } from './clipboard';
 import type { LaunchOptions } from './launch-args';
+import { usesListener } from './own-proxy';
 import { createRunPages, type RunPages } from './run-pages';
 
 /** The process of one browser, in the table of the Core and known to main (L23 §5.1, §5.7). */
@@ -81,6 +82,7 @@ export async function openContext(input: {
     child = await input.register(context);
     // Before any page of a run. A browser that keeps the clipboard open is not used.
     await closeClipboard(context);
+    await usesListener(context, listener);
     pages = await createRunPages(context);
   } catch (error) {
     await end();

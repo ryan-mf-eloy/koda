@@ -113,6 +113,15 @@ export function buildHostUse(
   return {
     /** Whether this version has the program for the way out of a sandbox there (L24b §5.7). */
     bridged: (target: HostTarget) => !!builds.manifest.hostHelpers[target]?.kodaNetbridge,
+    /** The driver of the screen of a host (L23 §5.11). */
+    desk: {
+      offered: (target: HostTarget) => !!builds.manifest.hostHelpers[target]?.kodaDesk,
+      async place(hostId: string, signal: AbortSignal): Promise<string | undefined> {
+        const { target, namespace, script, upload } = await drivers.of(hostId).driver(signal);
+        if (target === null) return undefined;
+        return installer.ensureHelper({ target, namespace, script, upload }, 'kodaDesk', signal);
+      },
+    },
     installer,
     /** The archive of a runtime, read by this computer for a host that cannot (L24b §5.34). */
     openRuntime: ({ size }: RuntimePin, url: string, signal: AbortSignal) =>

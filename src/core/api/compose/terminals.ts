@@ -33,7 +33,7 @@ export function composeTerminals(
     platform: process.platform,
     redactor,
   });
-  const pty = k.ports.pty ?? createNodePtyBridge(k.clock, env);
+  const pty = k.ports.pty ?? createNodePtyBridge(k.clock, env, undefined, k.ports.disclaim);
   const workspace = createLocalWorkspace({
     clock: k.clock,
     guard: () => 'outside_scope',

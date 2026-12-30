@@ -157,6 +157,7 @@ export function createSecretStore(deps: StoreDeps) {
             `update secrets set kind = @kind, label = @label, owner_kind = @ownerKind,
                owner_id = @ownerId, hint = @hint, allowed_origins = @origins, key_id = @keyId,
                nonce = @nonce, ciphertext = @ciphertext, revealable = @revealable, status = 'ok',
+               allow_on_hosts = iif(@kind = 'login', allow_on_hosts, 0),
                updated_at = @now, rev = rev + 1
              where id = @id and rev = @rev`,
           )

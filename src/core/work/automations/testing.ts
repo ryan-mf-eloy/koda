@@ -45,6 +45,7 @@ export function automationHarness(base: TestDb, known = TEST_EVENTS) {
   let offset = 0;
   const clock = {
     now: () => base.clock.now() + offset,
+    monotonic: () => base.clock.monotonic(),
     zone: () => base.clock.zone(),
     setTimer: (ms: number, fn: () => void) => base.clock.setTimer(ms, fn),
   };

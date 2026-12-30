@@ -27,6 +27,19 @@ const renderDecision = (props: Partial<Parameters<typeof DecisionBlock>[0]> = {}
   );
 
 describe('DecisionBlock', () => {
+  it('L23 §5.5, §5.11: the pinned card shows what the person answers, when that is in the rows', () => {
+    const details = [
+      { label: 'Full control of that computer', value: '' },
+      { label: 'Site', value: 'https://example.com' },
+    ];
+    const { unmount } = renderDecision({ compact: true, block: { ...block, details } });
+    expect(screen.queryByText('https://example.com')).toBeNull();
+    unmount();
+    renderDecision({ compact: true, facts: true, block: { ...block, details } });
+    expect(screen.getByText('https://example.com')).toBeVisible();
+    expect(screen.getByText('Full control of that computer').tagName).toBe('P');
+  });
+
   it.each([true, false])(
     'L20 AC 21: Bitbucket warning and full SHA remain visible before choosing a merge (compact %s)',
     (compact) => {

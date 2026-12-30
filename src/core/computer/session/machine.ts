@@ -159,7 +159,7 @@ export function createMachine(deps: SessionDeps): Machine {
         ...(code ? { errorCode: code } : {}),
         ...(action.before ? { beforeFrame: action.before } : {}),
         ...(action.after ? { afterFrame: action.after } : {}),
-        durationMs: Math.max(0, clock.now() - action.startedAt),
+        durationMs: clock.monotonic() - action.startedAt,
       });
     },
     finish(live, event, reason, by = 'system') {
@@ -229,8 +229,7 @@ async function tearDown(deps: SessionDeps, live: LiveSession): Promise<void> {
     calm,
     live.kind === 'browser' ? quiet(deps.browser.close(live.actor.runId)) : undefined,
   ]);
-  if (live.kind === 'desktop' && deps.desktop)
-    void quiet(screenWindows(deps.desktop.host).hide(live));
+  if (live.platform) void quiet(screenWindows(live.platform.host).hide(live));
   let cancel: () => void = () => undefined;
   const limit = new Promise<void>((resolve) => {
     cancel = deps.clock.setTimer(END_BUDGET_MS, resolve);

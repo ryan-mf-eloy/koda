@@ -1,6 +1,7 @@
 import type { HomeGrants } from '@koda/contracts/link/run-bundle';
 import type { Db, EventPublisher, WriteTx } from '../../db';
 import type { Clock, Logger } from '../../kernel';
+import type { FillCall, FillReply } from '../computer';
 import type { CoreLinks } from '../link/ports';
 import type { SyncRows } from '../link/sync-row';
 
@@ -60,6 +61,8 @@ export interface HomeOwners {
     signal: AbortSignal | undefined,
   ): Promise<{ output: unknown; untrusted: boolean }>;
   mcp(run: HomeRun, call: McpCall, signal: AbortSignal | undefined): Promise<HomeReply>;
+  /** One value of the vault for a field of a page on the host (L24b §5.20). */
+  fill(run: HomeRun, call: FillCall, signal: AbortSignal | undefined): Promise<FillReply>;
   /** The skill that this agent means with the name, and the tree of runs that made it. */
   skill(agentId: string, name: string): { id: string; rootRunId: string | null } | undefined;
   routine(id: string): { rootRunId: string | null } | undefined;

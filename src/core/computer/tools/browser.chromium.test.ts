@@ -118,8 +118,11 @@ describe.skipIf(executable === null)('the browser tools (L23 §3.2)', { timeout:
     // A refusal only reads, so nobody is asked about it.
     const { operation } = await w.prepare('browser_click', { ref: old });
     expect(operation.declared).toEqual(['read']);
+    // A new address of the same document takes none (R5222). A new document takes them all.
     await w.page().evaluate(`history.pushState({}, '', '/other')`);
     await expect.poll(() => w.page().url()).toBe('http://shop.test/other');
+    expect(await code(current)).toBeNull();
+    await w.page().goto('http://shop.test/');
     expect(await code(current)).toMatchObject({ code: 'browser.stale_ref' });
   });
 

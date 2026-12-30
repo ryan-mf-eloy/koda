@@ -39,12 +39,18 @@ const RETIRE_MS = 500;
 /** Lives of drivers kept for `wasInjected`. A click is asked about within seconds. */
 const MAX_LIVES = 32;
 
+/** One moment on the clock of the day, which someone can set, and on the one that nobody sets. */
+interface Moment {
+  wall: number;
+  mono: number;
+}
+
 type Answer = Extract<DriverToMain, { id: number }>;
 
 interface Running<P> {
   epoch: number;
   process: DriverProcess<P>;
-  startedAt: number;
+  startedAt: Moment;
   /** The Core has its port. */
   attached: boolean;
   released: Set<(ok: boolean) => void>;
@@ -59,7 +65,7 @@ export class Drivers<P> {
   private running: Running<P> | undefined;
   private epoch = 0;
   private nextId = 1;
-  private lives: { from: number; to: number }[] = [];
+  private lives: { from: Moment; to: Moment }[] = [];
   private releasing: Promise<void> | undefined;
 
   constructor(private readonly deps: DriversDeps<P>) {}
@@ -109,13 +115,30 @@ export class Drivers<P> {
    */
   async wasInjected(at: number): Promise<boolean> {
     const driver = this.running;
-    if (driver && at >= driver.startedAt - INJECTION_WINDOW_MS) {
+    const now = this.moment();
+    // The page tells the time of the day. The clock can be set before or after the click, so the
+    // click counts when one of the two clocks says so (R5204).
+    const click: Moment = { wall: at, mono: now.mono - (now.wall - at) };
+    const after = ({ wall, mono }: Moment) =>
+      click.wall >= wall - INJECTION_WINDOW_MS || click.mono >= mono - INJECTION_WINDOW_MS;
+    if (driver && after(driver.startedAt)) {
       const answer = await this.ask(driver, { type: 'wasInjected', at }, ANSWER_MS);
       if (answer?.type !== 'wasInjected' || answer.injected) return true;
     }
-    return this.lives.some(
-      ({ from, to }) => at >= from - INJECTION_WINDOW_MS && at <= to + INJECTION_WINDOW_MS,
-    );
+    return this.lives.some(({ from, to }) => {
+      const length = to.mono - from.mono;
+      const during = (time: number, start: number) =>
+        time >= start - INJECTION_WINDOW_MS && time <= start + length + INJECTION_WINDOW_MS;
+      return (
+        during(click.mono, from.mono) ||
+        during(click.wall, from.wall) ||
+        during(click.wall, to.wall - length)
+      );
+    });
+  }
+
+  private moment(): Moment {
+    return { wall: this.deps.clock.now(), mono: this.deps.clock.monotonic() };
   }
 
   /** Whether an event arrives. Without a session the process lives for this question only. */
@@ -139,7 +162,7 @@ export class Drivers<P> {
         message: (raw) => this.onMessage(driver, raw),
         exit: () => this.onExit(driver),
       }),
-      startedAt: this.deps.clock.now(),
+      startedAt: this.moment(),
       attached: false,
       released: new Set(),
       asked: new Map(),
@@ -162,7 +185,7 @@ export class Drivers<P> {
   private end(driver: Running<P>): void {
     driver.process.kill();
     if (this.running === driver) this.running = undefined;
-    this.lives.push({ from: driver.startedAt, to: this.deps.clock.now() });
+    this.lives.push({ from: driver.startedAt, to: this.moment() });
     if (this.lives.length > MAX_LIVES) this.lives.shift();
     for (const settle of driver.asked.values()) settle(null);
     for (const settle of driver.released) settle(false);

@@ -202,6 +202,7 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
                 current.approval?.expiresAt ?? approvalFacts(current.block.id)?.expiresAt
               }
               compact
+              facts={current.approval?.about !== undefined}
             />
           ) : (
             <FormBlock

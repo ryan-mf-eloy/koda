@@ -3,6 +3,8 @@ import {
   createPageMemories,
   createTakeoverView,
   createVaultFill,
+  takenPagesHere,
+  type TakeoverView,
   type ComputerActor,
   type ComputerToolDeps,
   type AddressOf,
@@ -10,19 +12,20 @@ import {
   type PageMemories,
   type SessionService,
   type VaultEntry,
+  type VaultFill,
 } from '../../computer';
-import { AsyncIteratorClass } from '@orpc/contract';
-import type { ComputerServices } from '@koda/contracts/rpc/connection-service';
 import { SETTINGS_REGISTRY } from '@koda/contracts/settings';
 import type { ArtifactsModule } from '../../artifacts';
 import { KodaError } from '../../kernel';
 import type { SecretRedactor, SecretStore } from '../../secrets';
 import type { Storage } from '../../storage';
-import { bindToolImage, htmlToMarkdown, type ToolsModule } from '../../tools';
+import { bindToolImage, htmlToMarkdown, type AnyToolSpec, type ToolsModule } from '../../tools';
 import { MODEL_IMAGE_BYTES, type MediaWorker } from '../../uploads';
 import type { M3Area } from './m3';
 import type { BrowserArea } from './m9-browser';
 import type { SessionsArea } from './m9-sessions';
+import type { HostComputers } from './m10-computer-there';
+import { takeoverService, type TakeoverService } from './m9-takeover';
 import { createDownloadSink, createUploadFiles } from './m9-tool-files';
 import type { Kernel } from './types';
 
@@ -39,31 +42,39 @@ export interface ComputerMemory {
   memories: PageMemories;
   maskOf: MaskOf;
   addressOf: AddressOf;
-  vault: ReturnType<typeof createVaultFill>;
+  vault: VaultFill;
+}
+
+/** What a fill reads of an entry of this vault, with its "Allow on hosts" (L03 §5.3). */
+export function vaultEntries({ db }: Pick<Kernel, 'db'>) {
+  const entry = db.conn.prepare<
+    [string],
+    { kind: string; label: string; origins: string | null; agent: string | null; hosts: number }
+  >(
+    `SELECT kind, label, allowed_origins AS origins, requested_by_agent AS agent,
+            allow_on_hosts AS hosts FROM secrets WHERE id = ?`,
+  );
+  return (ref: string): (VaultEntry & { allowOnHosts: boolean }) | undefined => {
+    const row = entry.get(ref.slice('secret://'.length));
+    if (!row) return undefined;
+    const allowedOrigins = row.origins === null ? null : (JSON.parse(row.origins) as string[]);
+    const { kind, label, agent: requestedByAgent } = row;
+    return { kind, label, allowedOrigins, requestedByAgent, allowOnHosts: row.hosts === 1 };
+  };
 }
 
 export function buildComputerMemory(
   k: Kernel,
-  deps: { redactor: SecretRedactor; store: Pick<SecretStore, 'resolve'> },
+  deps: {
+    redactor: SecretRedactor;
+    store: Pick<SecretStore, 'resolve'>;
+    /** The Core of a host has no vault. It asks its desktop for each value (L23 §5.11). */
+    vault?: VaultFill | undefined;
+  },
 ): ComputerMemory {
-  const entry = k.db.conn.prepare<
-    [string],
-    { kind: string; label: string; origins: string | null; agent: string | null }
-  >(
-    `SELECT kind, label, allowed_origins AS origins, requested_by_agent AS agent
-       FROM secrets WHERE id = ?`,
-  );
-  const vault = createVaultFill({
-    clock: k.clock,
-    store: deps.store,
-    redactor: deps.redactor,
-    entry(ref): VaultEntry | undefined {
-      const row = entry.get(ref.slice('secret://'.length));
-      if (!row) return undefined;
-      const allowedOrigins = row.origins === null ? null : (JSON.parse(row.origins) as string[]);
-      return { kind: row.kind, label: row.label, allowedOrigins, requestedByAgent: row.agent };
-    },
-  });
+  const { redactor, store } = deps;
+  const vault =
+    deps.vault ?? createVaultFill({ clock: k.clock, store, redactor, entry: vaultEntries(k) });
   const memories = createPageMemories((scopeId) => {
     deps.redactor.release(scopeId);
     vault.forget(scopeId);
@@ -90,14 +101,17 @@ export interface ToolsAreaDeps {
   };
   browser: Pick<BrowserArea, 'engine' | 'status'>;
   computer: Pick<SessionsArea, 'facts' | 'queue'> & { sessions: SessionService };
-  /** This Core has a screen that it can use. */
-  screen(): boolean;
+  /** The sessions of hosts that this desktop has a copy of. */
+  there?: Pick<HostComputers, 'has' | 'pages' | 'done'> | undefined;
+  /** On a host, where some tools ask the desktop (L23 §5.11). */
+  ofHost?: ((spec: AnyToolSpec) => AnyToolSpec) | undefined;
+  /** This Core has a screen that it can use, or this host has one. */
+  screen(hostId: string | null): boolean;
 }
 
-type Takeover = NonNullable<NonNullable<ComputerServices['computer']>['takeover']>;
-
 export interface ComputerToolsArea {
-  services: { takeover: Takeover };
+  view: TakeoverView;
+  services: { takeover: TakeoverService };
   close(): void;
 }
 
@@ -114,9 +128,7 @@ export function buildComputerTools(k: Kernel, deps: ToolsAreaDeps): ComputerTool
     readBlob: content.readBlob,
     taint,
   };
-  const on = (
-    key: 'computer.browser.enabled' | 'computer.desktop.enabled' | 'computer.browser.headless',
-  ) => {
+  const on = (key: 'computer.browser.enabled' | 'computer.desktop.enabled') => {
     const entry = SETTINGS_REGISTRY[key];
     const stored = entry.schema.safeParse(k.settings.get(key));
     if (stored.success) return stored.data;
@@ -165,19 +177,23 @@ export function buildComputerTools(k: Kernel, deps: ToolsAreaDeps): ComputerTool
     },
     markdown: htmlToMarkdown,
     sessionAnswer: (stepId) => granted.get(stepId) === 1,
-    enabled(kind) {
-      if (kind === 'desktop') return on('computer.desktop.enabled') && deps.screen();
+    enabled(kind, runId) {
+      if (kind === 'desktop') {
+        const hostId = runId === undefined ? null : (runRow.get(runId)?.hostId ?? null);
+        return on('computer.desktop.enabled') && deps.screen(hostId);
+      }
       const { engineInstalled, installable, channels } = browser.status();
       return (
         on('computer.browser.enabled') && (engineInstalled || installable || channels.length > 0)
       );
     },
-    headless: () => on('computer.browser.headless'),
+    headless: (runId) => browser.engine.pages.headless(runId),
     settleMs: SETTLE_MS,
     maxFileBytes: MAX_FILE_BYTES,
   };
   const tools = createComputerTools(toolDeps, memory.memories);
-  deps.m3.tools.registerComputer(tools.specs);
+  const { ofHost = (spec) => spec } = deps;
+  deps.m3.tools.registerComputer(tools.specs.map(ofHost));
 
   const answers = k.db.conn.prepare<
     [number],
@@ -203,32 +219,26 @@ export function buildComputerTools(k: Kernel, deps: ToolsAreaDeps): ComputerTool
   });
   const offEnded = sessions.machine.onEnded(({ actor }) => tools.forget(actor.runId));
 
+  const { there } = deps;
+  const here = takenPagesHere({
+    ...{ clock: k.clock, machine: sessions.machine, pages: browser.engine.pages },
+    questions: memory.memories.questions,
+  });
+  const pagesOf = (id: string) => (there?.has(id) ? there.pages : here);
   const view = createTakeoverView({
     clock: k.clock,
     logger: k.logger.child({ module: 'computer-takeover' }),
-    machine: sessions.machine,
-    pages: browser.engine.pages,
+    pages: {
+      session: (id) => pagesOf(id).session(id),
+      page: (id, changed) => pagesOf(id).page(id, changed),
+    },
   });
   return {
+    view,
     services: {
-      takeover: {
-        view({ computerSessionId }, { clientId, signal }) {
-          const own = signal ?? new AbortController().signal;
-          const watching = view.open(computerSessionId, clientId, own);
-          return new AsyncIteratorClass(
-            () => watching.next(),
-            async () => void (await watching.return(undefined)),
-          );
-        },
-        async input({ computerSessionId, inputId, event }, { clientId }) {
-          await view.input(computerSessionId, clientId, inputId, event);
-          return { value: { ok: true }, changeSeq: k.feed.head() };
-        },
-        async done({ computerSessionId }, { principal }) {
-          const value = await sessions.takeOverDone(computerSessionId, principal);
-          return { value, changeSeq: k.feed.head() };
-        },
-      },
+      takeover: takeoverService(k, view, (id, principal) =>
+        there?.has(id) ? there.done(id) : sessions.takeOverDone(id, principal),
+      ),
     },
     close() {
       off();

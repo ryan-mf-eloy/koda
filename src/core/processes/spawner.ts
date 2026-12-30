@@ -1,5 +1,6 @@
 import { spawn as spawnChild, type ChildProcess } from 'node:child_process';
 import { KodaError, type Clock, type IdGenerator, type Logger } from '../kernel';
+import { disclaimed } from './disclaim';
 import type { GroupKiller } from './kill-tree';
 import type {
   ChildEnvPolicy,
@@ -32,6 +33,8 @@ export interface SpawnerDeps {
   envPolicy: ChildEnvPolicy;
   /** P's sandbox; absent = every sandboxed request is refused. */
   confiner: Confiner | null;
+  /** `koda-disclaim` of a host with macOS (`disclaim.ts`). */
+  disclaim?: string | undefined;
 }
 
 const DEFAULT_GRACE_MS = 3_000;
@@ -41,7 +44,11 @@ export function createProcessSpawner(deps: SpawnerDeps): ProcessSpawner {
     async spawn(request) {
       checkEnv(request, deps.envPolicy);
       const launch = await confineIfAsked(request, deps.confiner);
-      const child = await start(launch, request, deps.platform).catch(async (error: unknown) => {
+      const child = await start(
+        { ...launch, ...disclaimed(deps.disclaim, launch) },
+        request,
+        deps.platform,
+      ).catch(async (error: unknown) => {
         await launch.release();
         throw error;
       });

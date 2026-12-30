@@ -59,4 +59,28 @@ describe('approvalBlock (follow-up C: the egress card shows its host and options
       'T(pending.option.always-allow-host{"host":"mac-mini"})',
     );
   });
+
+  it('L23 §5.11: the card of a fill names what is filled in, and the host that this computer knows', () => {
+    const details = [
+      { label: 'Host', value: 'mac-mini' },
+      { label: 'Site', value: 'https://example.com' },
+    ];
+    const hostId = 'hst_1' as NonNullable<PendingApproval['hostId']>;
+    const fill = { kind: 'tool', about: 'fill', target: 'https://example.com', hostId } as const;
+    const block = approvalBlock(approval({ ...fill, details }), t, hostName);
+    expect(block.title).toMatch(/^T\(pending\.approval\.fill/);
+    expect(block.description).toBeUndefined();
+    expect(block.details).toEqual(details);
+  });
+
+  it('L24b §5.18: a question that a host asks says whose it is', () => {
+    const hostId = 'hst_1' as NonNullable<PendingApproval['hostId']>;
+    const block = approvalBlock(
+      approval({ kind: 'tool', about: 'screen', target: null, hostId }),
+      t,
+      hostName,
+    );
+    expect(block.title).toMatch(/^T\(pending\.approval\.screen/);
+    expect(block.description).toBe('T(pending.onHost{"host":"mac-mini"})');
+  });
 });

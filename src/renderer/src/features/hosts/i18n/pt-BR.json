@@ -80,6 +80,7 @@
     "shell": "Shell",
     "git": "Git",
     "sandbox": "Sandbox",
+    "screen": "Tela",
     "supervisor": "Supervisor",
     "supervisorShell": "Shell",
     "now": "Agora",
@@ -90,6 +91,20 @@
     "noKey": "Nenhuma ainda",
     "unknown": "Desconhecido",
     "missing": "Não instalado"
+  },
+  "screen": {
+    "short": {
+      "yes": "Disponível",
+      "no": "Não disponível",
+      "unknown": "Desconhecida"
+    },
+    "none": "O Koda não encontrou uma área de trabalho aberta neste host, então os agentes não têm tela para usar lá.",
+    "wayland": "Os agentes não podem usar a tela deste host: a área de trabalho usa Wayland, e o Koda funciona apenas com X11.",
+    "mac": "Os agentes não podem usar a tela deste host: o Koda ainda não tem um programa para a tela de um host Mac.",
+    "windows": "Os agentes não podem usar a tela deste host: o Koda ainda não tem um programa para a tela de um host Windows.",
+    "processor": "Os agentes não podem usar a tela deste host: o Koda ainda não tem um programa para o processador dele.",
+    "off": "Os agentes não podem usar a tela deste host enquanto o controle da tela estiver desligado nas Configurações.",
+    "ready": "Os agentes podem usar a tela deste host (X11). Você responde antes de cada sessão."
   },
   "auth": {
     "agent": "Agente SSH",

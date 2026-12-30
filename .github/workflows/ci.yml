@@ -221,10 +221,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: |
           sudo apt-get update
-          sudo apt-get install -y musl-tools gcc-mingw-w64-x86-64 bubblewrap
+          sudo apt-get install -y musl-tools gcc-mingw-w64-x86-64 bubblewrap xvfb xterm
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: pnpm helpers linux-x64 --sanitize --test
+        env:
+          KODA_REQUIRE_X11: '1'
       - run: pnpm helpers linux-x64 win32-x64 --test
+        env:
+          KODA_REQUIRE_X11: '1'
       # The agent CLIs of a host answer through these programs, so these tests are skipped elsewhere.
       - run: pnpm exec vitest run --project node src/core/api/compose/m10-host-cli
         env:
@@ -264,6 +268,8 @@ jobs:
           pnpm bundle:host linux-x64
           cmp out/host/linux-x64.json "$RUNNER_TEMP/first.json"
       - run: scripts/host-bundle/smoke.sh out/host/koda-core-*-linux-x64.tar.gz
+      # The servers of a run start in the sandbox of the host, and its container uses this kernel.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # The same bundle on a host behind OpenSSH: a run, a restart of the host and an update. Then an
       # npm server with the Node that the bundle was made with.
       - run: >-
@@ -298,6 +304,29 @@ jobs:
           name: helpers
           path: out/helpers
       - run: pnpm exec vitest run --project helpers
+
+  # Only a Mac has the compiler and the responsible process that this program is about (L23 §5.11).
+  helpers-macos:
+    runs-on: macos-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.head_ref || github.ref_name }}
+        run: |
+          git clone --depth 1 --branch "$REF" "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm helpers darwin-arm64 darwin-x64
+      - run: pnpm exec vitest run --project helpers test/helpers/koda-disclaim.test.ts
 
   # Real-provider smoke (L28 §5.8): opt-in, manual runs only, with repository secrets; never on
   # pull requests (forks get no secrets) and never on push.

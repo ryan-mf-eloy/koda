@@ -25,7 +25,9 @@ $folder = Join-Path $env:ProgramData 'ssh\koda'
 New-Item -ItemType Directory -Force -Path $folder | Out-Null
 $key = Join-Path $env:RUNNER_TEMP 'koda-ssh-key'
 Remove-Item -Force -ErrorAction SilentlyContinue $key, "$key.pub"
-ssh-keygen -q -t ed25519 -N '""' -f $key
+# This is PowerShell 7.3 or newer, which hands an empty argument on as it is. Quotes inside it would
+# be the passphrase.
+ssh-keygen -q -t ed25519 -N '' -f $key
 if ($LASTEXITCODE -ne 0) { throw 'ssh-keygen failed' }
 $authorized = Join-Path $folder $user
 Copy-Item "$key.pub" $authorized

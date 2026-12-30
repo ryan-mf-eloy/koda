@@ -93,7 +93,7 @@ export async function byRef(
 ): Promise<Target> {
   const [, snapshot, own] = REF.exec(ref) ?? [];
   const known = own === undefined ? undefined : memory.refs.get(own);
-  if (!known || memory.snapshot === 0 || Number(snapshot) !== memory.snapshot) throw stale();
+  if (!known || !(await memory.current()) || Number(snapshot) !== memory.snapshot) throw stale();
   const handle = await page
     .locator(`aria-ref=${String(own)}`)
     .elementHandle({ timeout: FIND_MS })

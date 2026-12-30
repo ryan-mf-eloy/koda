@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { useHostName } from '@/features/hosts';
 import type { ApprovalCardView } from '@/services';
 
 export interface DecisionFactsProps {
@@ -9,8 +10,14 @@ export interface DecisionFactsProps {
 /** What an approval is about: why it asks, its target and details, and when it ends (L09 §5.8). */
 export function DecisionFacts({ card, noSandbox }: DecisionFactsProps) {
   const { t, i18n } = useTranslation('inbox');
-  const { target, reasons, details, expiresAt } = card;
+  const { target, reasons, expiresAt } = card;
+  const says = card.details.filter((row) => row.value === '');
+  const details = card.details.filter((row) => row.value !== '');
+  const host = useHostName()(card.hostId);
   const rows = [
+    ...(card.hostId && !details.some((row) => row.value === host)
+      ? [{ label: t('decision.host'), value: host }]
+      : []),
     ...(target && !details.some((row) => row.value === target)
       ? [{ label: t('decision.target'), value: target }]
       : []),
@@ -27,10 +34,15 @@ export function DecisionFacts({ card, noSandbox }: DecisionFactsProps) {
         ]
       : []),
   ];
-  if (!rows.length && !reasons.length && !noSandbox) return null;
+  if (!rows.length && !says.length && !reasons.length && !noSandbox) return null;
   return (
     <div className="flex flex-col gap-2 text-sm">
       {noSandbox ? <p className="font-medium text-warning">{t('decision.noSandbox')}</p> : null}
+      {says.map(({ label }) => (
+        <p key={label} className="font-medium text-warning">
+          {label}
+        </p>
+      ))}
       {reasons.map((reason) => (
         <p key={reason} className="text-fg-secondary">
           {reason}

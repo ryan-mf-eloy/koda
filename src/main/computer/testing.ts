@@ -120,6 +120,8 @@ export function computerRig(overrides: Partial<ComputerDeps<string>> = {}) {
     },
     refuses: new Set<string>(),
     marks: 0,
+    /** The place of a screen in points. Absent: that of the first one. */
+    boxes: new Map<string, Box>(),
   };
   const open = (name: string) => (box: Box) => {
     const surface = fakeSurface(name, box, log);
@@ -127,7 +129,8 @@ export function computerRig(overrides: Partial<ComputerDeps<string>> = {}) {
     return surface;
   };
   const box = { x: 0, y: 0, width: 1280, height: 800 };
-  const byId = (id: string) => (state.displays.some((d) => d.id === id) ? box : undefined);
+  const byId = (id: string) =>
+    state.displays.some((d) => d.id === id) ? (state.boxes.get(id) ?? box) : undefined;
   const deps: ComputerDeps<string> = {
     clock,
     fork(events: DriverEvents) {
@@ -224,12 +227,14 @@ export function computerRig(overrides: Partial<ComputerDeps<string>> = {}) {
     computer,
     call,
     /** A session with its sign, and a driver when asked. */
-    async live(options: { driver?: boolean; sessionId?: `cus_${string}` } = {}) {
+    async live(
+      options: { driver?: boolean; sessionId?: `cus_${string}`; displayId?: string } = {},
+    ) {
       const sessionId = options.sessionId ?? SESSION;
       await call['computer.indicator.show']({
         sessionId,
         agentName: 'Nova',
-        displayId: '1',
+        displayId: options.displayId ?? '1',
         actionKey: null,
       });
       if (options.driver !== false) await call['computer.startDriver']({});

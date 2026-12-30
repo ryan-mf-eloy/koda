@@ -1,6 +1,6 @@
 /* global process, console -- a Node script; the lint config gives Node globals to TypeScript files only */
 // Builds the C programs that Koda puts on a host (L29 §5.2) and records their size and SHA-256.
-// usage: node scripts/helpers.mjs [linux-x64|win32-x64 …] [--sanitize] [--test]
+// usage: node scripts/helpers.mjs [linux-x64|win32-x64|darwin-arm64|darwin-x64 …] [--sanitize] [--test]
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -13,19 +13,40 @@ const here = `${process.platform}-${process.arch}`;
 
 const STRICT = '-std=c11 -Wall -Wextra -Werror -pedantic -Wconversion -Wshadow -Wvla'.split(' ');
 // No path and no date reaches the file, so one commit gives one hash.
-const SAME = [`-ffile-prefix-map=${root}=.`, '-Wl,--build-id=none', '-s'];
+const SAME = [`-ffile-prefix-map=${root}=.`];
+const SAME_GNU = ['-Wl,--build-id=none', '-s'];
 const HARD = ['-Os', '-fstack-protector-strong'];
 const SANE = ['-O1', '-g', '-fno-omit-frame-pointer', '-fsanitize=address,undefined'];
+
+/** The compiler of Apple, on a Mac. The linker leaves the names of the source files out. */
+const darwin = (arch) => ({
+  compiler: () => 'clang',
+  system: undefined,
+  flags: ['-arch', arch, '-mmacosx-version-min=12.0', '-Wl,-S,-x'],
+  libraries: [],
+  suffix: '',
+  programs: { 'koda-disclaim': ['disclaim'] },
+});
 
 /** One static program serves glibc and musl hosts, so the C library is musl. */
 const TARGETS = {
   'linux-x64': {
     compiler: () => (sanitize ? 'gcc' : 'musl-gcc'),
     system: 'posix',
-    flags: ['-D_GNU_SOURCE', '-static-pie', '-fPIE', '-Wl,-z,relro,-z,now,-z,noexecstack'],
+    flags: [
+      '-D_GNU_SOURCE',
+      '-static-pie',
+      '-fPIE',
+      '-Wl,-z,relro,-z,now,-z,noexecstack',
+      ...SAME_GNU,
+    ],
     libraries: [],
     suffix: '',
-    programs: { 'koda-hook': ['hook', 'supervise'], 'koda-netbridge': ['netbridge'] },
+    programs: {
+      'koda-hook': ['hook', 'supervise'],
+      'koda-netbridge': ['netbridge'],
+      'koda-desk': ['desk'],
+    },
   },
   'win32-x64': {
     compiler: () => (process.platform === 'win32' ? 'gcc' : 'x86_64-w64-mingw32-gcc'),
@@ -41,6 +62,7 @@ const TARGETS = {
       ],
       // A linker of an older release leaves these off, and it writes the time into the file.
       '-Wl,--dynamicbase,--high-entropy-va,--nxcompat,--no-insert-timestamp',
+      ...SAME_GNU,
     ],
     libraries: ['-lws2_32', '-lbcrypt'],
     // What only one program needs.
@@ -48,6 +70,8 @@ const TARGETS = {
     suffix: '.exe',
     programs: { 'koda-hook': ['hook'], 'koda-git-credential': ['git'], 'koda-winsup': ['winsup'] },
   },
+  'darwin-arm64': darwin('arm64'),
+  'darwin-x64': darwin('x86_64'),
 };
 
 const sources = (dir) =>
@@ -65,7 +89,7 @@ function build(name) {
   const manifest = {};
   for (const [program, dirs] of Object.entries(target.programs)) {
     const file = join(out, program + target.suffix);
-    const code = ['common', target.system, ...dirs].flatMap(sources);
+    const code = [...(target.system ? ['common', target.system] : []), ...dirs].flatMap(sources);
     const own = sanitize ? ['-D_GNU_SOURCE', ...SANE] : [...HARD, ...target.flags, ...SAME];
     const libraries = [...target.libraries, ...(target.more?.[program] ?? [])];
     const line = [...STRICT, ...own, ...code, ...libraries, '-o', file];

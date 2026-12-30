@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Toaster, TooltipProvider } from '@/design-system/primitives';
 import { computerFeature } from '@/features/computer';
+import { hostsFeature } from '@/features/hosts';
 import { DataLayerProvider } from '@/services';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { createHarness, startComputer, type Harness } from '@/services/data/test-harness';
@@ -9,7 +10,7 @@ import { initI18n } from '@/shared/i18n';
 import { usePreferences } from '@/shared/preferences';
 import { ComputerBlock, type ComputerBlockData } from './ComputerBlock';
 
-initI18n({ computer: computerFeature.locales }, 'en');
+initI18n({ computer: computerFeature.locales, hosts: hostsFeature.locales }, 'en');
 
 let harness: Harness;
 let leave: (() => void) | undefined;
@@ -81,6 +82,19 @@ describe('the card of a computer session (L23 §9)', () => {
     expect(screen.getByText('screenshot')).toBeVisible();
   });
 
+  it('L23 §5.11: a session on a host has its last picture and nothing to watch', async () => {
+    const started = startComputer(harness, 'desktop');
+    const { hosts } = harness.core.state;
+    const host = [...hosts.rows.values()].find(({ name }) => name === 'mac-mini');
+    started.session.view.hostId = host?.id ?? 'hst_none';
+    await show(started);
+    expect(
+      screen.getByRole('group', { name: `${started.agent.name} · screen of mac-mini` }),
+    ).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Watch' })).toBeNull();
+    expect(button('Stop')).toBeEnabled();
+  });
+
   it('L23 §9: an address that the Core does not tell is not known', async () => {
     await show(startComputer(harness, 'browser'));
     fireEvent.click(button('Watch'));
@@ -98,6 +112,15 @@ describe('the card of a computer session (L23 §9)', () => {
     expect(screen.queryByRole('img')).toBeNull();
     expect(button('Watch')).toHaveAttribute('aria-expanded', 'false');
     expect(streams()).toBe(1);
+  });
+
+  it('L23 §5.10: the last action is also one that the person denied', async () => {
+    const started = startComputer(harness, 'browser');
+    started.computer.act(started.session, { class: 'pointer', action: 'click', result: 'denied' });
+    await show(started);
+    fireEvent.click(button('Watch'));
+    await settle();
+    expect(screen.getByText('click').parentElement).toHaveTextContent(/not allowed/);
   });
 
   it('L23 §9: with less motion the next picture comes when the person asks', async () => {
@@ -225,6 +248,65 @@ describe('the take-over view (L23 §5.8)', () => {
     expect(screen.queryByRole('presentation')).toBeNull();
   });
 
+  const answers = () =>
+    harness
+      .callsTo('computer.takeover.input')
+      .map(({ input }) => (input as { event: { kind: string } }).event);
+
+  it('R5225: a dialog of the page shows over it with its text, and takes the answer and the keyboard', async () => {
+    const started = take();
+    await show(started);
+    fireEvent.click(button('Open the page'));
+    await settle();
+    act(() => screen.getByRole('textbox', { name: /^Page\./ }).focus());
+    act(() =>
+      started.computer.ask(started.session, { kind: 'confirm', text: 'Delete <b>it</b>?' }),
+    );
+    await settle();
+    const box = screen.getByRole('alertdialog', { name: 'The page asks' });
+    expect(box).toHaveAccessibleDescription('Delete <b>it</b>?');
+    // A key that was meant for the page presses no button.
+    expect(box).toHaveFocus();
+    fireEvent.click(button('OK'));
+    await settle();
+    expect(answers()).toMatchObject([{ kind: 'dialog', accept: true }]);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByRole('textbox', { name: /^Page\./ })).toHaveFocus();
+  });
+
+  it('R5225: a prompt starts with the text of the page, and Escape says no', async () => {
+    const started = take();
+    await show(started);
+    fireEvent.click(button('Open the page'));
+    await settle();
+    const prompt = { kind: 'prompt', text: 'Name?', defaultText: 'Ada' } as const;
+    act(() => started.computer.ask(started.session, prompt));
+    await settle();
+    const field = screen.getByRole('textbox', { name: 'Your answer' });
+    expect(field).toHaveValue('Ada');
+    expect(field).toHaveFocus();
+    fireEvent.change(field, { target: { value: 'Grace' } });
+    fireEvent.submit(field);
+    await settle();
+    act(() => started.computer.ask(started.session, prompt));
+    await settle();
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Your answer' }), { key: 'Escape' });
+    await settle();
+    expect(answers()).toMatchObject([{ accept: true, text: 'Grace' }, { accept: false }]);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('R5225: a file that the page asked for goes through the agent, and the view says it', async () => {
+    const started = take();
+    await show(started);
+    fireEvent.click(button('Open the page'));
+    await settle();
+    expect(screen.queryByText(/Files can be given only through the agent/)).toBeNull();
+    act(() => started.computer.refuseFile(started.session));
+    await settle();
+    expect(screen.getByText(/Files can be given only through the agent/)).toBeVisible();
+  });
+
   it('L23 §5.8: "I’m done" is outside the page and gives it back to the agent', async () => {
     const started = take();
     await show(started);
@@ -232,5 +314,25 @@ describe('the take-over view (L23 §5.8)', () => {
     await settle();
     expect(started.session.view.state).toBe('active');
     expect(screen.queryByRole('button', { name: 'I’m done' })).toBeNull();
+  });
+
+  it('L23 §5.11: names the host of the page, whose word the address is, and says when it is away', async () => {
+    const started = take();
+    const { hosts } = harness.core.state;
+    const host = [...hosts.rows.values()].find(({ name }) => name === 'mac-mini');
+    if (!host) throw new Error('the seed has a host');
+    started.session.view.hostId = host.id;
+    await show(started);
+    expect(
+      screen.getByRole('group', { name: `${started.agent.name} · browser on mac-mini` }),
+    ).toBeVisible();
+    expect(screen.getByText('The page is on mac-mini, which gives this address:')).toBeVisible();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    host.link.state = 'backoff';
+    act(() => void hosts.changed(host.id));
+    await settle();
+    expect(screen.getByRole('status')).toHaveTextContent(/^No connection to mac-mini now/);
+    // The person can still say that it is done: Koda sends it when the host is back.
+    expect(button('I’m done')).toBeEnabled();
   });
 });

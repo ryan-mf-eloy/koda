@@ -139,15 +139,21 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
   const runtime = runtimeCalls(deps, (call, signal) => runOne(call, signal));
   const runStatus = deps.db.conn.prepare('select status from runs where id = ?').pluck();
 
-  function beforeDispatch(call: ToolCallRequest, prepared: PreparedCall) {
+  function beforeDispatch(
+    call: ToolCallRequest,
+    prepared: PreparedCall,
+    urls: readonly string[] = [],
+  ) {
     if (!prepared.dynamic && !prepared.operation && !runtime.owner(call.stepId)) return null;
+    const input = decisionInput(call, prepared);
+    const { facts } = prepared;
     const current = deps.guardrails.decide({
-      ...decisionInput(call, prepared),
+      ...input,
+      ...(urls.length > 0 ? { facts: { ...facts, urls: [...(facts?.urls ?? []), ...urls] } } : {}),
       dispatchRecheck: true,
     });
     if (current.decision === 'deny') return current.reasonCodes;
-    if (!runtime.valid(decisionInput(call, prepared), prepared, current))
-      return ['not_exposed'] as const;
+    if (!runtime.valid(input, prepared, current)) return ['not_exposed'] as const;
     if (current.decision === 'ask' && !call.retry && !readCall(deps.db, call.stepId)?.approval_id)
       return current.reasonCodes;
     return null;
@@ -200,7 +206,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       deps,
       call,
       prepared,
-      () => beforeDispatch(call, prepared) !== null,
+      (urls) => beforeDispatch(call, prepared, urls) !== null,
     );
     const outcome = await executeCall({ ...deps, inFlight }, call, dispatch, scope, signal);
     deps.faults.hit('tool.beforeFinished');

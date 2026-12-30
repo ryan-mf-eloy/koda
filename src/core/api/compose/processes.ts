@@ -115,6 +115,7 @@ export function buildProcesses(k: Kernel, deps: ProcessesDeps): ProcessesArea {
     bootId: k.facts.bootId,
     platform,
     envPolicy: childEnvironment,
+    disclaim: k.ports.disclaim,
   });
   const backend = createSrtBackend();
   const files = createCommandFiles({

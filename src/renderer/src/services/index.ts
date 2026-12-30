@@ -143,7 +143,13 @@ export {
   type Transcript,
 } from './views/chat';
 export { activityLine, toolCallView } from './views/tools';
-export { reasonKey, toApprovalCard, type ApprovalCardView } from './views/approvals';
+export {
+  approvalAbout,
+  detailRow,
+  reasonKey,
+  toApprovalCard,
+  type ApprovalCardView,
+} from './views/approvals';
 export { applyStatusItem, toAgentLiveView, type AgentLiveView } from './views/status';
 export type {
   AgentLiveItem,
@@ -200,6 +206,7 @@ export type {
   BrowserProfileView as BrowserProfile,
   ComputerSessionView as ComputerSession,
   ComputerStatus,
+  PageDialog,
   TakeoverInput,
 } from '@koda/contracts/entities/computer';
 export type { ComputerActionClass, ComputerEndReason } from '@koda/contracts/views/computer';

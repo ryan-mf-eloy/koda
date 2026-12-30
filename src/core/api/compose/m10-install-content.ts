@@ -12,6 +12,7 @@ import {
   type BundleParts,
   type BundlePartsDeps,
 } from './m10-bundle-parts';
+import { computerRules } from './m10-computer-settings';
 import { nextRunId } from './m10-next-run';
 import type { Kernel } from './types';
 
@@ -73,7 +74,8 @@ export function installContents(
     const runId = nextRunId(automationId, agentId);
     const place = {
       ...{ runId, sessionId: runId, hostId, agentId, automationId: null, repoId: null },
-      ...{ browserProfile: row.browser_profile, isNext: true },
+      // Nobody sees a run of its own begin, so it has no screen (L23 §5.5).
+      ...{ browserProfile: row.browser_profile, screen: false, isNext: true },
     };
     const subject = { row, place, isExternal, worktreeId: null };
     const skills = await parts.skills(subject, keep);
@@ -87,6 +89,7 @@ export function installContents(
         limits: m3.safety.limits.get(),
         permissions: parts.permissions(place),
       },
+      computer: computerRules(k),
       home: home.grants({
         ...{ agentId, workers, tools: asks, carried: skills.map(({ id }) => id) },
         mcpTools: shared.tools.mcpTools,

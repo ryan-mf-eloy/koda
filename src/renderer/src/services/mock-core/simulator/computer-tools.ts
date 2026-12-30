@@ -28,6 +28,13 @@ const ACTIONS: Record<string, Action> = {
     classes: ['write'],
     asks: true,
   },
+  browser_fill_secret: {
+    kind: 'browser',
+    class: 'credential',
+    action: 'fill_secret',
+    classes: ['computer'],
+    asks: true,
+  },
   browser_take_over: {
     kind: 'browser',
     class: 'takeover',
@@ -46,7 +53,7 @@ const ACTIONS: Record<string, Action> = {
 /** The first call of `computer` returns the screen, whatever action it named (R4591). */
 const FIRST_LOOK = { class: 'observe', action: 'screenshot' } as const;
 
-export type StartQuestion = Approval['details']['rows'];
+export type OwnQuestion = Approval['details']['rows'];
 
 export const isComputerTool = (name: string) => Object.hasOwn(ACTIONS, name);
 export const computerClasses = (name: string) => ACTIONS[name]?.classes;
@@ -86,10 +93,19 @@ export class ComputerCall {
   }
 
   /** Why the call cannot start: use of the screen is off, or the system does not let Koda. */
-  refused(): 'computer.disabled' | 'computer.permission_missing' | undefined {
+  refused():
+    | 'computer.disabled'
+    | 'computer.permission_missing'
+    | 'computer.secret_not_on_host'
+    | undefined {
     const { browser, desktop } = this.computer.status();
-    if (this.spec.kind === 'browser') return browser.enabled ? undefined : 'computer.disabled';
+    const host = this.computer.hostOf(this.run);
+    if (this.spec.kind === 'browser' && !browser.enabled) return 'computer.disabled';
+    if (this.spec.class === 'credential' && host && !this.computer.signIn(true))
+      return 'computer.secret_not_on_host';
+    if (this.spec.kind === 'browser') return undefined;
     if (!desktop.enabled) return 'computer.disabled';
+    if (host) return host.capabilities?.display.kind === 'x11' ? undefined : 'computer.disabled';
     const { screen, accessibility } = desktop.permissions;
     if (screen === 'granted' && accessibility === 'granted') return undefined;
     this.computer.permissionMissing();
@@ -103,16 +119,32 @@ export class ComputerCall {
     return { decision: 'ask', reasons: ['mode_ask'], alwaysOffered: false };
   }
 
-  /** The rows of the question before a session of the screen (L23 §5.5), or undefined. */
-  startQuestion(): StartQuestion | undefined {
+  /** The rows of a question with an answer for this once only (L23 §5.5, §5.11), or undefined. */
+  question(): OwnQuestion | undefined {
+    if (this.spec.class === 'credential') return this.fillQuestion();
     if (this.spec.kind !== 'desktop' || this.session) return undefined;
     this.starts = true;
     this.session = this.computer.start(this.run, 'desktop');
+    const there = this.session.view.hostId ? '_host' : '';
     return [
-      { labelKey: 'computer.desktop.start_warning', value: 'true' },
+      { labelKey: `computer.desktop.start_warning${there}`, value: 'true' },
       ...(this.session.view.askEveryAction
         ? [{ labelKey: 'computer.desktop.start_asks_every_action', value: 'true' }]
         : []),
+    ];
+  }
+
+  /** A host never fills in by itself: this computer asks, with what it knows (L23 §5.11). */
+  private fillQuestion(): OwnQuestion | undefined {
+    const host = this.computer.hostOf(this.run);
+    const url = this.session?.view.url;
+    const entry = host && this.computer.signIn(true);
+    if (!host || !entry || !url) return undefined;
+    return [
+      { labelKey: 'guardrails.detail.host', value: host.name },
+      { labelKey: 'computer.fill.site', value: new URL(url).origin },
+      { labelKey: 'computer.fill.username', value: entry.label },
+      { labelKey: 'computer.fill.password', value: entry.label },
     ];
   }
 
@@ -126,6 +158,9 @@ export class ComputerCall {
     if (!allowed && this.starts) return this.computer.end(session, 'stopped_by_user');
     if (this.starts) session.controlled = true;
     this.computer.set(session, 'active');
+    if (allowed) return;
+    const { class: actionClass, action } = this.spec;
+    this.computer.act(session, { class: actionClass, action, result: 'denied' });
   }
 
   begin(): void {
@@ -154,7 +189,8 @@ export function computerCards(computer: MockComputer, runId: string, draft: Mess
   const cards = new Map<string, number>();
   return computer.onChange(({ view, actions }) => {
     if (view.runId !== runId) return;
-    const frame = actions.at(-1)?.frame;
+    // An action without a picture leaves the one before it.
+    const frame = actions.findLast(({ hadPicture }) => hadPicture)?.frame;
     const block: Extract<MessageBlockEntity, { type: 'computer' }> = {
       type: 'computer',
       computerSessionId: view.id,

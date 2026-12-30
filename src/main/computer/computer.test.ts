@@ -260,6 +260,32 @@ describe('clicks of the driver', () => {
       injected: false,
     });
   });
+
+  it.each([-600_000, 600_000])(
+    'L23 AC 36: still asks the driver after the clock was set by %d ms',
+    async (step) => {
+      const t = computerRig();
+      await t.live();
+      t.clock.advance(5_000);
+      const answers = t.state.driver;
+      t.state.driver = (fake, message) =>
+        message.type === 'wasInjected'
+          ? fake.say({ type: 'wasInjected', id: message.id, injected: true })
+          : answers(fake, message);
+      const ask = (at: number) => t.call['computer.wasInjected']({ at });
+      const before = t.clock.now();
+      t.clock.setWall(t.clock.now() + step);
+      const after = t.clock.now();
+      expect(await ask(before)).toEqual({ injected: true });
+      expect(await ask(after)).toEqual({ injected: true });
+      // Nobody can ask it any more, so its life counts on both clocks.
+      await t.computer.stop('hotkey');
+      t.clock.advance(1_000);
+      expect(await ask(before)).toEqual({ injected: true });
+      expect(await ask(after)).toEqual({ injected: true });
+      expect(await ask(t.clock.now())).toEqual({ injected: false });
+    },
+  );
 });
 
 describe('the sign and the panel', () => {
@@ -322,6 +348,57 @@ describe('the sign and the panel', () => {
     expect(panel?.closed).toBe(false);
     await t.call['computer.approvalPanel.update']({ approvalIds: [] });
     expect(panel?.closed).toBe(true);
+  });
+
+  it('L23 §5.7: the sign names the keys that stop now, also while nothing else changes', async () => {
+    const t = computerRig();
+    const register = (accelerator: string, id = STOP.id) =>
+      t.call['os.globalShortcut.register']({ id, accelerator });
+    const { sign } = await t.live({ driver: false });
+    const hint = () => (sign?.sent.at(-1)?.payload as { hint: string }).hint;
+    expect(hint()).toBe('');
+    await register(STOP.accelerator);
+    expect(hint()).toBe('computer.desktop.stop_hint Ctrl+Alt+Shift+S');
+    await register('Ctrl+Alt+Shift+X');
+    expect(hint()).toBe('computer.desktop.stop_hint Ctrl+Alt+Shift+X');
+    // The system keeps this one, so the old one still stops.
+    t.state.refuses.add('Ctrl+Alt+Shift+Y');
+    await register('Ctrl+Alt+Shift+Y');
+    expect(hint()).toBe('computer.desktop.stop_hint Ctrl+Alt+Shift+X');
+    const said = sign?.sent.length;
+    await register('Ctrl+Alt+Shift+K', 'kill-switch');
+    expect(sign?.sent).toHaveLength(said ?? 0);
+    await t.call['os.globalShortcut.unregister']({ id: STOP.id, accelerator: 'Ctrl+Alt+Shift+X' });
+    expect(hint()).toBe('');
+  });
+
+  it('L23 §5.7: the panel goes with the session to another screen, and not without a reason', async () => {
+    const t = computerRig();
+    t.state.displays = [DISPLAY, { ...DISPLAY, id: '2', primary: false }];
+    t.state.boxes.set('2', { x: 1280, y: 0, width: 1920, height: 1080 });
+    await t.live();
+    const question = { sessionId: SESSION, approvalIds: [APPROVAL] };
+    await t.call['computer.approvalPanel.show']({ ...question, displayId: '1' });
+    const panel = t.surfaces.at(-1);
+    panel?.say(PANEL_CHANNELS.height, 220);
+    const placed = panel?.boxes.length ?? 0;
+    // No button moves under a hand while the screen is the same.
+    t.computer.displaysChanged();
+    await t.call['computer.approvalPanel.show']({ ...question, displayId: '1' });
+    expect(panel?.boxes).toHaveLength(placed);
+
+    await t.live({ displayId: '2' });
+    expect(panel?.boxes.at(-1)).toEqual({ x: 2804, y: 844, width: 380, height: 220 });
+    // The same screen has another size now.
+    t.state.boxes.set('2', { x: 1280, y: 0, width: 1280, height: 800 });
+    t.computer.displaysChanged();
+    expect(panel?.boxes.at(-1)).toEqual({ x: 2164, y: 564, width: 380, height: 220 });
+    // Its screen left. The questions stay where a person can see them, until the session moves.
+    t.state.displays = [DISPLAY];
+    t.computer.displaysChanged();
+    await t.live({ displayId: '1' });
+    expect(panel?.boxes.at(-1)).toEqual({ x: 884, y: 564, width: 380, height: 220 });
+    expect(panel?.closed).toBe(false);
   });
 
   it('a changed screen is told while a session lives', async () => {

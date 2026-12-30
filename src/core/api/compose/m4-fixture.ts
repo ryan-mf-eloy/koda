@@ -267,6 +267,9 @@ async function desktop(
     get clock() {
       return current.clock;
     },
+    get sink() {
+      return current.sink;
+    },
     home: home.path,
     dialogs,
     hostBridge,

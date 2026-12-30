@@ -10,12 +10,7 @@ import {
   documentText,
   type DocumentRead,
 } from '../connections/document-read';
-import {
-  ComputerCall,
-  computerClasses,
-  isComputerTool,
-  type StartQuestion,
-} from './computer-tools';
+import { ComputerCall, computerClasses, isComputerTool, type OwnQuestion } from './computer-tools';
 import { memoryDecision } from './directives';
 import { explain, recordDecision } from '../decisions';
 import type { MessageDraft } from './draft';
@@ -110,12 +105,12 @@ export class ToolPlayback {
       event('tool.decided', { ...ids, decision: decision.decision, reasonCodes: decision.reasons });
       return decision.decision === 'deny' ? this.deny() : this.start();
     }
-    this.ask(run, decision, this.computer?.startQuestion());
+    this.ask(run, decision, this.computer?.question());
     this.computer?.asked();
     return 'wait';
   }
 
-  private ask(run: RunView, decision: DecisionExplain, startRows?: StartQuestion): Approval {
+  private ask(run: RunView, decision: DecisionExplain, ownRows?: OwnQuestion): Approval {
     const { deps, runs, log, runId, draft, event, live } = this.ctx;
     const { action, step } = this;
     const classes = this.classes();
@@ -128,7 +123,7 @@ export class ToolPlayback {
         stepId: step.id,
         toolName: action.name,
         target: toolTarget(action.args) ?? null,
-        ...(startRows ? { startRows } : { sessionOffered: isComputerTool(action.name) }),
+        ...(ownRows ? { ownRows } : { sessionOffered: isComputerTool(action.name) }),
       },
       (expired) => this.expire(expired),
     );

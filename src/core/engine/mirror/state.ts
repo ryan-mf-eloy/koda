@@ -63,6 +63,7 @@ export function moveMirrored(ctx: EngineCtx, tx: WriteTx, row: RunRow, move: Mir
   invalidateProject(ctx.feed, tx, row.conversation_id);
   ctx.touch(tx, row.conversation_id, row.agent_id);
   if (move.to !== row.status) ctx.channels()?.moved(tx, row, move.to);
+  if (terminal) ctx.mirrorComputer?.finished(tx, row.id, move.at);
   if (terminal) tx.afterCommit(() => ctx.onFinished?.(row.id));
   return true;
 }

@@ -2,6 +2,7 @@ import type { Display } from '@koda/contracts/computer-bridge';
 import type { DriverPoint } from '@koda/contracts/computer-driver';
 import type { ComputerAction, BrowserLease, ComputerActor, InputDriver } from '../ports';
 import type { PersonWatch } from './person';
+import type { DesktopPlatform } from './ports';
 import type { StoredSession } from './rows';
 import { KodaError } from '../../kernel';
 
@@ -20,11 +21,14 @@ export interface LiveSession {
   /** Every call into the page or the driver that has not returned. */
   readonly inside: Set<Promise<unknown>>;
   lease?: BrowserLease;
+  /** Whose screen it is, from the first look on. */
+  platform?: DesktopPlatform;
   desktop?: { display: Display; driver: InputDriver; person: PersonWatch };
   /** The screens changed while the session could not pause (L23 §4.1). */
   screensChanged: boolean;
   /** Coordinates outside the picture, one after another. */
   missed: number;
+  /** `clock.monotonic()`, as `startedAt` below. */
   capturedAt: number | null;
   /** Approvals of the run that wait for an answer. */
   readonly approvals: Set<string>;

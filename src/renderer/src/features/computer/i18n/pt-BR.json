@@ -15,6 +15,10 @@
   "card": {
     "browser": "{{agent}} · navegador",
     "desktop": "{{agent}} · tela deste computador",
+    "onHost": {
+      "browser": "{{agent}} · navegador em {{host}}",
+      "desktop": "{{agent}} · tela de {{host}}"
+    },
     "resume": "Continuar"
   },
   "state": {
@@ -84,10 +88,31 @@
     "close": "Fechar a página",
     "done": "Terminei",
     "until": "O Koda espera até {{time}}.",
+    "reports": "A página está em {{host}}, que informa este endereço:",
+    "reconnecting": "Sem conexão com {{host}} agora. A página continua aberta lá, e o Koda tenta se conectar de novo.",
     "records": "O Koda não registra nada do que você digita ou vê aqui.",
     "keyboard": "Suas teclas vão para a página. Para sair dela, aperte",
     "chord": "Shift e Escape",
     "surface": "Página. Suas teclas e cliques vão para ela.",
-    "elsewhere": "Esta página está aberta em outra janela, então não mostra imagem aqui. Última imagem: {{time}}."
+    "elsewhere": "Esta página está aberta em outra janela, então não mostra imagem aqui. Última imagem: {{time}}.",
+    "dialog": {
+      "page": "A página pergunta",
+      "leaves": "A página pergunta antes de fechar",
+      "leave": "Sair da página",
+      "stay": "Ficar",
+      "ok": "OK",
+      "cancel": "Cancelar",
+      "answer": "Sua resposta",
+      "noText": "A página não deu nenhum texto."
+    },
+    "fileRefused": "A página pediu um arquivo e não recebeu nenhum. Só dá para entregar arquivos pelo agente: peça a ele que envie um."
+  },
+  "vault_on_host_title": "Permitir que seus hosts usem o acesso “{{label}}”?",
+  "vault_on_host_risk": "Um host comprometido pode ficar com esta senha. Ative apenas para hosts que você controla.",
+  "fill": {
+    "site": "Site",
+    "username": "Preenche o nome de usuário de",
+    "password": "Preenche a senha de",
+    "totp": "Preenche um código de uso único de"
   }
 }

@@ -209,6 +209,7 @@ export function buildHostLinks(
     /** The Cores that run on hosts (L24b §5.12). */
     cores,
     drivers: use.drivers,
+    desk: use.desk,
     forwards: use.forwards,
     forwardAccess: use.forwardAccess,
     /** What the host has and where its folders are. It connects for that. */

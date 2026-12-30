@@ -105,7 +105,10 @@ import type { CoreLinksArea } from './compose/m10-core-links';
 import { homeToolSource } from './compose/m10-host-tools-home';
 import { desktopHome } from './compose/m10-home';
 import { deferredWrites } from './compose/m10-home-inbox';
+import { deskHere, hostDesks } from './compose/m10-computer-desks';
+import { hostComputer } from './compose/m10-computer-host';
 import { hostHome, patienceOf, type HostHomeArea } from './compose/m10-host-home';
+import { hostComputers } from './compose/m10-computer-there';
 import { endedLogins } from './compose/m10-host-logins';
 import { committedSpend, hostMirror, withMirrors } from './compose/m10-host-mirror';
 import { offlineRuns } from './compose/m10-host-offline';
@@ -417,6 +420,9 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const asks = served ? hostHome(k) : undefined;
   const ofDesktop = (own: Parameters<typeof homeToolSource>[1]) =>
     asks ? homeToolSource(k, own, asks.home) : own;
+  // M10 (D1b): the browser and the screen of a host (L23 §5.11).
+  const ofHost =
+    served && asks && hostComputer(k, { fills: served.fills, home: asks.home, redactor });
   const modelPolicy = served?.policy(localPolicy) ?? localPolicy;
   policyLate.set(modelPolicy);
   // --- end M2 ---
@@ -491,7 +497,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     net: providerNet,
     estimateTokens: o200kCount,
   });
-  const mirror = served ? undefined : hostMirror(k, storage.blobs);
+  const there = served ? undefined : hostComputers(k, storage.blobs);
+  const mirror = there && hostMirror(k, storage.blobs, there);
   const content = buildContent(k, {
     ...(mirror ? { arrive: mirror.arrive, readHost: mirror.read } : {}),
     mcpResource: (...a) =>
@@ -707,6 +714,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     listeners: () => (codeLate.isSet() ? codeLate.get().terminals.hostListeners() : []),
   });
   hostLinksLate.set(hostLinks);
+  // M10 (D1b): the screens of the hosts (L23 §5.11).
+  const desks = hostDesks(k, hostLinks);
   const hostRuns = buildHostRuns(k, {
     ...{ hosts: hostLinks, m3, secrets, storage, runner },
     engine: engineRuns.runs,
@@ -719,7 +728,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     grants: connections.hostGrants,
     checkout: (id: string) => codeLate.get().projects.trustedCheckout(id),
     ...{ engine: engineRuns.runs, links: hostLinks, runs: hostRuns, titles: runner.titles },
-    ...{ net: providerNetOf(providerNet), usage, connections, runtimes: () => cliLate.get() },
+    ...{ net: providerNetOf(providerNet), usage, connections, desks },
+    runtimes: () => cliLate.get(),
   });
   // M10 (C4): "Run on its own" (L24b §5.33). A host has the other half of it.
   if (mirrored) {
@@ -737,8 +747,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       ? desktopHome(k, {
           ...{ links: hostLinks, mirrored, engine: engineRuns.runs, m3, storage },
           dynamic: connections.dynamic,
-          redactor,
-          ...{ directory: providers.directory, net: providerNetOf(providerNet) },
+          ...{ redactor, secrets, directory: providers.directory },
+          net: providerNetOf(providerNet),
         })
       : undefined;
   const tabsOfHosts = hostTerminals(k, hostLinks, hostRuns);
@@ -767,14 +777,27 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     runs: engineRuns.runs,
     terminals: code.terminals,
     forwards: hostLinks.forwards,
+    screen: ofHost?.window,
   });
   browserLate.set(browser);
   // M9 (L23 §4.1): the sessions, which are the only way to a page or to the screen.
-  const desktop = buildDesktop(k, settings, secrets.store, () =>
-    computer.sessions.endAll('stopped_by_user', { kind: 'desktop' }),
+  const desktop = buildDesktop(
+    k,
+    settings,
+    secrets.store,
+    () => computer.sessions.endAll('stopped_by_user', { kind: 'desktop' }),
+    () => computer.sessions.live().some(({ kind }) => kind === 'desktop'),
   );
-  const screenHost = overrides.desktop ?? desktop.platform;
-  const pageMemory = buildComputerMemory(k, { redactor, store: secrets.store });
+  const deskOfHost = ofHost && deskHere(k, ofHost.look, m3.procs.processes.spawner);
+  const screenHost = overrides.desktop ?? desktop.platform ?? deskOfHost;
+  async function closeScreens() {
+    desktop.close();
+    desks.close();
+    await deskOfHost?.close();
+  }
+  const pageMemory = buildComputerMemory(k, {
+    ...{ redactor, store: secrets.store, vault: ofHost?.vault },
+  });
   const computer = buildSessions(k, {
     m3,
     engine: engineRuns.runs,
@@ -785,19 +808,24 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     desktop: screenHost && watchPermissions(k, screenHost, inboxLate),
     maskOf: pageMemory.maskOf,
     addressOf: pageMemory.addressOf,
+    ...{ there, desks },
   });
   computerLate.set(computer);
+  ofHost?.connect(computer.sessions);
+  there?.connect({ cores: hostLinks.cores, show: computer.show });
   // M9 (L23 §3.2, §5.8, §5.9): the tools of a page and of the screen, and the take-over.
   const computerTools = buildComputerTools(k, {
-    memory: pageMemory,
+    ...{ memory: pageMemory, ofHost: ofHost?.tool, there },
     m3,
     redactor,
     storage,
     content,
     browser,
     computer,
-    screen: () => screenHost !== undefined && canUseScreen(screenHost),
+    screen: (hostId) =>
+      hostId ? desks.has(hostId) : screenHost !== undefined && canUseScreen(screenHost),
   });
+  const computerServices = there?.with(computer.services.computer) ?? computer.services.computer;
   // --- end step 9 ---
   const { search, inbox } = buildSearch(k, {
     projects: code.search,
@@ -1046,7 +1074,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
         bridgeServices(hostServices(k, eventServices(automations.service, intake), hosts), bridges),
       computer: f.computer ?? {
         ...browser.services,
-        computer: { ...computer.services.computer, ...computerTools.services },
+        computer: { ...computerServices, ...computerTools.services },
       },
       hosts: f.hosts ?? {
         ...withMirrors(
@@ -1161,12 +1189,20 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       ...{ engine: engineRuns.runs, approvals: m3.safety.approvals, jobs: m3.tools.jobs },
     }),
     ...(overrides.speaks ? { speaks: overrides.speaks } : {}),
-    ...(runsOfDesktop ? { services: { ...runsOfDesktop.services, ...asks?.home.services } } : {}),
+    ...(runsOfDesktop
+      ? {
+          services: {
+            ...{ ...runsOfDesktop.services, ...asks?.home.services },
+            ...(ofHost && { computer: ofHost.screen(computerTools.view, computer.sessions) }),
+          },
+        }
+      : {}),
     ...(asks ? { home: asks.home } : {}),
     logins: endedLogins(k, cli.installs),
     alone,
   });
   if (hostSide) served?.linkedBy(hostSide.linked);
+  if (hostSide) ofHost?.sentBy(hostSide.arrived);
   const { core, abandon } = buildCoreObject(k, {
     ...api,
     hostSide,
@@ -1183,7 +1219,9 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       method === 'media.fetchImage'
         ? mediaHostCall(runner.media, method, params)
         : method === 'computer.stopped'
-          ? computer.stopped(params)
+          ? Promise.all([computer.stopped(params), there?.stopAll() ?? 0]).then(
+              ([here, others]) => ({ stopped: here.stopped + others }),
+            )
           : content.host.call(method, params),
     // L01 §5.5 drain (V): runs in flight are interrupted (row 32) and checkpointed in the budget.
     async drainWork(budgetMs) {
@@ -1200,7 +1238,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       await Promise.all([recovery.drain(budgetMs), storage.stop()]);
       computerTools.close();
       await computer.close();
-      desktop.close();
+      await closeScreens();
       await m3.tools.jobs.drain(JOBS_DRAIN_MS);
       await browser.close();
       await cli.close();
@@ -1236,7 +1274,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       recovery.close();
       computerTools.close();
       void computer.close(mode);
-      desktop.close();
+      void closeScreens();
       void browser.close();
       void cli.close();
       void code.close();
@@ -1284,7 +1322,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       await Promise.all([intake.stop(), taskSync.stop(), automations.close(), bridges.close()]);
       computerTools.close();
       await computer.close();
-      desktop.close();
+      await closeScreens();
       await browser.close();
       await cli.close();
       await code.close();

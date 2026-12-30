@@ -99,7 +99,8 @@ describe('the folder of a profile (L23 §2.1, R4492)', () => {
       '/data/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing',
     ])('R4526: a lock counts while %s runs with its number, whatever its host', async (program) => {
     lock('another-name-4242');
-    const programOf = vi.fn(() => Promise.resolve(program));
+    const command = `${program}\0--user-data-dir=${root}\0--headless`;
+    const programOf = vi.fn(() => Promise.resolve({ path: program, command }));
     expect(await lockedByBrowser(root, programOf)).toBe(true);
     expect(programOf).toHaveBeenCalledWith(4242);
     expect(readdirSync(root)).toHaveLength(4);
@@ -114,13 +115,36 @@ describe('the folder of a profile (L23 §2.1, R4492)', () => {
     ['a number that is no process', `${hostname()}-0`, '/opt/google/chrome/chrome'],
   ])('R4526: the lock of %s goes away, and nothing else', async (_title, target, program) => {
     lock(target);
-    expect(await lockedByBrowser(root, () => Promise.resolve(program))).toBe(false);
+    const found = program === null ? null : { path: program, command: `x --user-data-dir=${root}` };
+    expect(await lockedByBrowser(root, () => Promise.resolve(found))).toBe(false);
     expect(readdirSync(root)).toEqual(['Local State']);
+  });
+
+  it.skipIf(!posix).each([
+    [
+      'the own browser of the person',
+      () => '/opt/google/chrome/chrome --profile-directory=Default',
+    ],
+    ['a browser of another profile', () => `chrome --user-data-dir=${root}-2`],
+  ])('R5227: the lock whose number went to %s goes away', async (_title, command) => {
+    lock(`${hostname()}-4242`);
+    const found = { path: '/opt/google/chrome/chrome', command: command() };
+    expect(await lockedByBrowser(root, () => Promise.resolve(found))).toBe(false);
+    expect(readdirSync(root)).toEqual(['Local State']);
+  });
+
+  it.skipIf(!posix)('R5227: a browser whose command cannot be read keeps the lock', async () => {
+    lock(`${hostname()}-4242`);
+    const found = { path: '/opt/google/chrome/chrome', command: null };
+    expect(await lockedByBrowser(root, () => Promise.resolve(found))).toBe(true);
+    expect(readdirSync(root)).toHaveLength(4);
   });
 
   it('a profile without a lock is free', async () => {
     mkdirSync(root);
-    const programOf = vi.fn(() => Promise.resolve('/opt/google/chrome/chrome'));
+    const programOf = vi.fn(() =>
+      Promise.resolve({ path: '/opt/google/chrome/chrome', command: null }),
+    );
     expect(await lockedByBrowser(root, programOf)).toBe(false);
     expect(programOf).not.toHaveBeenCalled();
   });
@@ -128,24 +152,31 @@ describe('the folder of a profile (L23 §2.1, R4492)', () => {
   it.skipIf(process.platform !== 'linux')('reads the program of a process of Linux', async () => {
     const run = vi.fn();
     const ask = programOf('linux', { run });
-    expect(await ask(process.pid)).toBe(realpathSync(process.execPath));
+    expect(await ask(process.pid)).toEqual({
+      path: realpathSync(process.execPath),
+      command: expect.stringContaining('\0') as string,
+    });
     expect(await ask(2 ** 30)).toBeNull();
     expect(await programOf('win32', { run })(process.pid)).toBeNull();
     expect(run).not.toHaveBeenCalled();
   });
 
   it('asks ps on macOS, with the number as an argument', async () => {
-    const answer = {
-      exitCode: 0,
-      stdout: '/Applications/Google Chrome\n',
-      stderr: '',
-      notFound: false,
-    };
-    const run = vi.fn(() => Promise.resolve(answer));
+    const said = (stdout: string) => ({ exitCode: 0, stdout, stderr: '', notFound: false });
+    const run = vi.fn((_program: string, args: readonly string[]) =>
+      Promise.resolve(
+        said(
+          args.includes('comm=') ? '/Applications/Google Chrome\n' : 'chrome --user-data-dir=/x\n',
+        ),
+      ),
+    );
     const ask = programOf('darwin', { run });
-    expect(await ask(4242)).toBe('/Applications/Google Chrome');
-    expect(run).toHaveBeenCalledWith('/bin/ps', ['-o', 'comm=', '-p', '4242'], 2_000);
-    run.mockResolvedValue({ exitCode: 1, stdout: '', stderr: '', notFound: false });
+    expect(await ask(4242)).toEqual({
+      path: '/Applications/Google Chrome',
+      command: 'chrome --user-data-dir=/x',
+    });
+    expect(run).toHaveBeenCalledWith('/bin/ps', ['-ww', '-o', 'comm=', '-p', '4242'], 2_000);
+    run.mockResolvedValue({ ...said(''), exitCode: 1 });
     expect(await ask(4242)).toBeNull();
   });
 });
@@ -226,6 +257,15 @@ describe('launch options (L23 §5.1)', () => {
       proxy: { server: 'http://127.0.0.1:4000', bypass: '<-loopback>' },
     });
     expect(JSON.stringify([options.args, options.proxy?.server])).not.toContain('canary');
+  });
+
+  it('L23 AC 32: starts through koda-disclaim on a Mac host, which reads the program beside', () => {
+    const options = launchOptions({ ...base, disclaim: '/koda/koda-disclaim' });
+    expect(options).toMatchObject({
+      executablePath: '/koda/koda-disclaim',
+      env: { PATH: '/bin', KODA_DISCLAIM_RUN: '/x/chrome' },
+    });
+    expect(launchOptions(base)).toMatchObject({ executablePath: '/x/chrome', env: base.env });
   });
 
   it('names the window after the agent, in one short line', () => {

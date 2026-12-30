@@ -160,6 +160,18 @@ export const secretRevealHandlers: MockHandlers = {
       ctx.state.audit('secret.deleted', 'secret', id, { kind });
       return result({ ok: true }, ctx.kernel.change('vault', id, 'delete'));
     }),
+  /** A browser tab has no window of the system, so the desktop Core asks and this one does not. */
+  'secrets.setAllowOnHosts': (input, ctx) =>
+    ctx.kernel.once(optionalKey(input), 'secrets.setAllowOnHosts', () => {
+      const row = requireSecret(ctx, str(input, 'id'));
+      if (row.kind !== 'login') fail('secret.kind_not_host_allowed');
+      const allowOnHosts = input.allow === true;
+      if (row.allowOnHosts !== allowOnHosts) {
+        ctx.state.secrets.set(row.id, { ...row, allowOnHosts, rev: row.rev + 1 });
+        ctx.state.audit('secret.updated', 'secret', row.id, { kind: row.kind });
+      }
+      return result({ ok: true }, ctx.kernel.change('vault', row.id));
+    }),
   'secrets.reveal': (input, ctx) => {
     const row = revealable(ctx, str(input, 'id'));
     if (row.ownerKind !== 'provider' || !row.hint) fail('core.no_host');
