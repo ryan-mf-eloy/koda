@@ -7,6 +7,7 @@ import { done } from './m4-proposal-fixture';
 import { calls } from './m7-channels-fixture';
 import { hookAddress } from './m7-events-fixture';
 import { hourly, routineDesktop, type RoutineDesk } from './m7-routine-fixture';
+import { answer, asked } from './m10-trust-fixture';
 
 /** Who a run of an automation works for, and with what rights (L18 §5.9, §5.15). */
 
@@ -66,7 +67,9 @@ it('L18 AC 18: each cause starts for its principal, and only what strangers send
   await client.automations.test({ id: daily.id });
   await check(daily.id, 1, ['automation', OWN, 'owner', 0, 'clean']);
   await model();
-  await d.phone().automations.runNow({ id: daily.id });
+  const asks = d.phone().automations.runNow({ id: daily.id });
+  await answer(d.t, await asked(d.t, 'automations.runNow'));
+  await asks;
   await check(daily.id, 2, ['automation', d.device, 'owner', 0, 'clean']);
 
   const event = await create('Event', {
