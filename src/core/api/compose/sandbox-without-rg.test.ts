@@ -6,7 +6,8 @@ import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { realClock } from '../../kernel';
 import { createProbeRunner, createProcesses, type ProcessesModule } from '../../processes';
 import { createSandbox, createSrtBackend, type LocalSandbox } from '../../sandbox';
-import { resolveBundledRipgrep, unpackedPath } from './ripgrep';
+import { resolveBundledRipgrep } from './ripgrep';
+import { unpackedPath } from '../../kernel';
 
 /**
  * Regression (CI at 9987529): the sandbox library runs ripgrep on Linux to expand deny paths and

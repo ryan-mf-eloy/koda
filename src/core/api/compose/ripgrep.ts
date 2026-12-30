@@ -1,4 +1,4 @@
-import { sep } from 'node:path';
+import { unpackedPath } from '../../kernel';
 
 /**
  * The ripgrep binary Koda ships (`@vscode/ripgrep`, from its optional platform package), so
@@ -14,9 +14,4 @@ export async function resolveBundledRipgrep(): Promise<string | null> {
   } catch {
     return null;
   }
-}
-
-/** `…/app.asar/node_modules/…` becomes `…/app.asar.unpacked/node_modules/…`. */
-export function unpackedPath(path: string): string {
-  return path.replace(`.asar${sep}`, `.asar.unpacked${sep}`);
 }
