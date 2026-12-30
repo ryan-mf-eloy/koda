@@ -5,6 +5,7 @@ import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
 import type { RunCommands, Committed } from '../runs/commands';
 import type { EngineCtx } from '../runs/context';
+import { mirrorOfRun } from '../mirror/rows';
 import type { RunTransitions } from '../runs/ports';
 import { readRun, requireRun } from '../runs/rows';
 import type { WorkRuns } from '../queue/ports';
@@ -53,8 +54,9 @@ export function createControls(d: ControlDeps) {
     return ctx.db.write((tx) => {
       const worker = requireWorker(tx, workerId);
       if (isFinal(worker) || worker.state === 'stopped') throw new KodaError('worker.not_active');
-      if (worker.origin === 'mention') {
-        // It holds the queue of the whole channel, so it ends instead of waiting to go on.
+      if (worker.origin === 'mention' || mirrorOfRun(tx, worker.run_id)) {
+        // It holds the queue of the whole channel, so it ends instead of waiting to go on. A host
+        // ends a run that it is told to stop (L24b §5.24).
         cancelTree(tx, worker, principal);
         return ok();
       }
