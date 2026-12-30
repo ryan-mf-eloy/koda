@@ -126,6 +126,24 @@ describe('a conversation on a host', () => {
     expect(screen.queryByText('Try this')).not.toBeInTheDocument();
   });
 
+  it('R5431: says that the kill switch of the host keeps the run, and where to release it', async () => {
+    await open();
+    await say('First');
+    await advance(400);
+    const { hosts } = h.core.state;
+    const run = h.core.sim.runs.active()[0]!;
+    await act(() => h.core.client.runs.pause({ runId: run.id, idempotencyKey: key() }));
+    hosts.get(host).killSwitchOn = true;
+    act(() => void hosts.changed(host));
+    await advance(100);
+    expect(await screen.findByText(/^Paused: the kill switch of mac-mini is on/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
+    delete hosts.get(host).killSwitchOn;
+    act(() => void hosts.changed(host));
+    await advance(100);
+    expect(await screen.findByRole('button', { name: 'Resume' })).toBeVisible();
+  });
+
   it('L24b §9: goes on from a copy that was cut from its host', async () => {
     const id = await open();
     await say('First');

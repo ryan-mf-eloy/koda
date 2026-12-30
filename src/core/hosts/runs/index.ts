@@ -16,7 +16,7 @@ import { createDispatch } from './dispatch';
 import { createFeed } from './feed';
 import { createFollow, type ItemReader } from './follow';
 import { createLogJobs } from './jobs';
-import { createHostKillSwitch } from './kill-switch';
+import { createHostKillSwitch, type HostKillSwitch } from './kill-switch';
 import { createBackground } from './link';
 import { createLocalModels } from './local-models';
 import { createOutbox, type HostWork } from './outbox';
@@ -49,7 +49,7 @@ export function createHostRuns(deps: HostRunsDeps) {
     return session !== undefined && open.get(hostId) === session;
   };
 
-  const kill = createHostKillSwitch(deps, background);
+  const kill: HostKillSwitch = createHostKillSwitch(deps, background, (id) => work.dispatch(id));
 
   const work: HostWork = {
     dispatch(hostId) {
@@ -64,7 +64,7 @@ export function createHostRuns(deps: HostRunsDeps) {
     },
   };
   const owed = createOwed(db);
-  const outbox = createOutbox(deps, owed, work);
+  const outbox = createOutbox({ ...deps, isStopped: kill.isOwn }, owed, work);
   const approvals = createHostApprovals(deps, {
     extended: extendRunCap,
     distrust(hostId, approvalId) {
@@ -93,7 +93,7 @@ export function createHostRuns(deps: HostRunsDeps) {
       });
   });
   const dispatch = createDispatch(deps, {
-    ...{ bundles, bytes, outbox, owed, settling, local, tellSwitch: kill.again },
+    ...{ bundles, bytes, outbox, owed, settling, local, kill },
     async credentials(session, runId) {
       await delivery.credentials(session, runId);
       refresh.look();
@@ -103,7 +103,7 @@ export function createHostRuns(deps: HostRunsDeps) {
   const questions: ItemReader = ({ hostId }, item, first) =>
     approvals.take(hostId, item.approvals, first);
   const rewinds = createRewinds(deps, { owed, pull, settling });
-  const follow = createFollow(deps, { feed, pull, ledger, rewinds, readers: [questions] });
+  const follow = createFollow(deps, { feed, pull, ledger, rewinds, kill, readers: [questions] });
   const jobs = createLogJobs(deps);
   const caps = createPeriodCaps(deps);
   const port: HostRuns = {
@@ -184,6 +184,8 @@ export function createHostRuns(deps: HostRunsDeps) {
       if (deps.killEngaged()) for (const id of waiting()) dispatch.waits(id);
       else poke();
     },
+    /** The switches that hosts have of their own (L24b §5.26). */
+    ownSwitch: { of: kill.isOwn, any: kill.anyOwn, release: kill.releaseOwn },
     /** The vault is open again: runs that wait for a key get it. */
     unlocked(): void {
       for (const hostId of open.keys())
@@ -249,7 +251,10 @@ export function createHostRuns(deps: HostRunsDeps) {
           for (const { id } of mirrorsOf(db, hostId)) await pull.toHead(session, id);
         });
     },
-    left: (tx: WriteTx, hostId: string, reason: LeaveReason) => settling.left(tx, hostId, reason),
+    left(tx: WriteTx, hostId: string, reason: LeaveReason): void {
+      settling.left(tx, hostId, reason);
+      tx.afterCommit(() => kill.forget(hostId));
+    },
     forget: jobs.remove,
     start(): void {
       db.write((tx) => {

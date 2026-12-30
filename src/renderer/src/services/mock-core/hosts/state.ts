@@ -23,6 +23,8 @@ export interface MockHost extends Settings {
   lastSeenAt?: string;
   archivedAt?: string;
   cleanupPending?: boolean;
+  /** Its own kill switch is on. */
+  killSwitchOn?: boolean;
   /** Runs that work there now. */
   runs: number;
   /** "Run on its own" is on. */

@@ -139,6 +139,7 @@ export function desktopAutonomy(
       rows.find(hostId)?.archived_at === null && links.links.status(hostId).state === 'online',
     meet,
     killEngaged: m3.procs.killEngaged,
+    ownSwitch: (hostId) => links.ownSwitch.isSet() && links.ownSwitch.get().of(hostId),
   });
   const keep = keepHosts(k, links, module.awaited);
   links.autonomy.set(module);

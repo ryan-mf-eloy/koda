@@ -97,6 +97,8 @@ export interface HostRunsDeps {
   /** How many runs may be at work there (L24b §5.11). */
   concurrency(hostId: string): number;
   killEngaged(): boolean;
+  /** What the interface shows of the host is another thing now. */
+  hostChanged(hostId: string): void;
   /** Asks for the connection once. A host that a person disconnected stays that way. */
   meet(hostId: string): void;
   /** The state of the session there. A mirror never knows less than its host. */

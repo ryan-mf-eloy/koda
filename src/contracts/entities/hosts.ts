@@ -103,6 +103,8 @@ export const HostViewSchema = z.strictObject({
   activeRuns: Count.optional(),
   sandbox: HostSandboxSchema.optional(),
   cleanupPending: z.boolean().optional(),
+  /** The kill switch of the host itself is on. Absent while it is not known to be. */
+  killSwitchOn: z.boolean().optional(),
   platform: z.enum(['posix', 'windows']).optional(),
   autonomy: z
     .strictObject({

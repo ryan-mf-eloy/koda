@@ -21,7 +21,7 @@ export function HostNotice({ host, onAnswer }: HostNoticeProps) {
     : host.error
       ? hostErrorText(host.error)
       : undefined;
-  if (!text && !host.cleanupPending) return null;
+  if (!text && !host.cleanupPending && !host.killSwitchOn) return null;
   return (
     <div className="flex flex-col items-start gap-1.5">
       {text ? (
@@ -36,6 +36,11 @@ export function HostNotice({ host, onAnswer }: HostNoticeProps) {
         <Button size="sm" variant="secondary" onClick={() => onAnswer(question)}>
           {t(`answer.${question}`)}
         </Button>
+      ) : null}
+      {host.killSwitchOn ? (
+        <p role="status" className="text-xs text-danger">
+          {t('killSwitchOn')}
+        </p>
       ) : null}
       {host.cleanupPending ? <p className="text-xs text-warning">{t('cleanupPending')}</p> : null}
     </div>

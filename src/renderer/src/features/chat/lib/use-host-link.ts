@@ -15,6 +15,8 @@ export interface HostLinkInfo {
   phase: HostPhase;
   /** Why the host does not answer, when the connection knows it. */
   error?: { key: string };
+  /** Its own kill switch is on: nothing goes on there until a person releases it. */
+  killSwitchOn?: boolean;
 }
 
 /** The host whose copy the conversation is. Undefined for one that lives on this computer. */
@@ -29,7 +31,10 @@ export function useHostLink(conversation: Conversation): HostLinkInfo | undefine
   const { all } = useHosts();
   if (!mirror || !all) return undefined;
   const host = all.find(({ id }) => id === mirror.hostId);
-  const info = { hostId: mirror.hostId, name: nameOf(mirror.hostId) };
+  const info = {
+    ...{ hostId: mirror.hostId, name: nameOf(mirror.hostId) },
+    ...(host?.killSwitchOn ? { killSwitchOn: true } : {}),
+  };
   if (mirror.syncState === 'detached')
     return { ...info, phase: host && !host.archivedAt ? 'detached' : 'removed' };
   if (mirror.syncState === 'live' || !host) return { ...info, phase: 'live' };

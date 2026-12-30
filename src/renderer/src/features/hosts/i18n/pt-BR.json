@@ -24,6 +24,7 @@
   "activeRuns_other": "{{count}} execuções",
   "through": "O caminho passa por {{name}}.",
   "cleanupPending": "Ainda há dados do Koda neste host. Eles serão apagados na próxima vez que o host responder.",
+  "killSwitchOn": "O interruptor de emergência deste host está ligado, então nada roda nele. Solte-o em Configurações, Permissões e segurança.",
   "removed": "{{name}} (removido)",
   "stopsWithHost": "O trabalho neste host para se o host reiniciar.",
   "agentForwardingOn": "Qualquer programa neste host pode usar o seu agente SSH enquanto você estiver conectado.",

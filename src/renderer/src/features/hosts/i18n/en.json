@@ -24,6 +24,7 @@
   "activeRuns_other": "{{count}} runs",
   "through": "The way goes through {{name}}.",
   "cleanupPending": "Data of Koda is still on this host. It is deleted the next time the host answers.",
+  "killSwitchOn": "The kill switch of this host is on, so nothing runs there. Release it in Settings, Permissions & safety.",
   "removed": "{{name}} (removed)",
   "stopsWithHost": "Work on this host stops if the host restarts.",
   "agentForwardingOn": "Any program on this host can use your SSH agent while you are connected.",

@@ -54,6 +54,7 @@ export function createHostRegistry(deps: RegistryDeps) {
     activeRuns: deps.work.of(row.id).runs,
     metrics: deps.metrics?.(row.id),
     installs: deps.installs?.(row.id),
+    killSwitchOn: deps.killSwitchOn?.(row.id),
   });
 
   async function detail(id: string, clientId: string) {

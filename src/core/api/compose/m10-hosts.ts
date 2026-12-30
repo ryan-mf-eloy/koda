@@ -17,6 +17,7 @@ import {
   type AutonomyModule,
   type CoreUpdates,
   type HostLink,
+  type HostRunsModule,
   type LeaveReason,
 } from '../../hosts';
 import type { CoveredSigning } from './covered';
@@ -111,6 +112,8 @@ export function buildHostLinks(
   };
   /** "Run on its own" (C4). A host has none of it, so it is never set there. */
   const autonomy = late<AutonomyModule>('host autonomy');
+  /** The kill switch that each host has of its own (§5.26). */
+  const ownSwitch = late<HostRunsModule['ownSwitch']>('the kill switches of hosts');
   const alone = () => (autonomy.isSet() ? autonomy.get() : undefined);
   const registry = createHostRegistry({
     ...k,
@@ -154,6 +157,7 @@ export function buildHostLinks(
     asked: (hostId) => cores.retry(hostId),
     runtimes: offeredRuntimes,
     coreError: (hostId) => cores.status(hostId).error ?? alone()?.problem(hostId) ?? null,
+    killSwitchOn: (hostId) => ownSwitch.isSet() && ownSwitch.get().of(hostId),
     installs: (hostId) => alone()?.installed(hostId) ?? 0,
     owed: (row, reachable) => alone()?.owed(row) ?? owedView(row, reachable),
     holds: (row) => alone()?.holds(row) ?? false,
@@ -234,7 +238,7 @@ export function buildHostLinks(
       if (!servesWork(row) || row?.hidden) throw new KodaError('host.not_found');
     },
     boot: cores.boot,
-    ...{ autonomy, left, detail: registry.detail, abandoned: registry.abandoned },
+    ...{ autonomy, ownSwitch, left, detail: registry.detail, abandoned: registry.abandoned },
     /** Without the last link: this computer keeps nothing of it either (L02 §5.11). */
     async removeNow(link: HostLink, signal: AbortSignal) {
       await updates.cancel(link.hostId);

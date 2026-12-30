@@ -102,4 +102,6 @@ export interface AutonomyDeps {
   /** Opens a connection when there is none, once. */
   meet(hostId: string): void;
   killEngaged(): boolean;
+  /** The kill switch of the host itself is on (§5.26). */
+  ownSwitch(hostId: string): boolean;
 }

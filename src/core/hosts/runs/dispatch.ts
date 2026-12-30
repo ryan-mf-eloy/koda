@@ -5,6 +5,7 @@ import type { CoreSession } from '../link/ports';
 import type { LinkBytes } from './bytes';
 import type { Bundles } from './bundles';
 import { isTransport } from './link';
+import type { HostKillSwitch } from './kill-switch';
 import type { LocalModelWays } from './local-models';
 import type { Outbox } from './outbox';
 import type { Owed } from './owed';
@@ -37,16 +38,13 @@ export interface DispatchParts {
   settling: Settling;
   local: LocalModelWays;
   credentials(session: CoreSession, runId: string): Promise<void>;
-  /** The host thinks that the kill switch is engaged. It is told how it stands. */
-  tellSwitch(session: CoreSession): Promise<void>;
+  /** The switch of this desktop, and the one of the host itself (L24b §5.26). */
+  kill: Pick<HostKillSwitch, 'refused' | 'isStopped'>;
 }
 
 export function createDispatch(
-  deps: Pick<
-    HostRunsDeps,
-    'db' | 'clock' | 'logger' | 'mirrors' | 'concurrency' | 'killEngaged' | 'cores'
-  >,
-  { bundles, bytes, outbox, owed, settling, local, credentials, tellSwitch }: DispatchParts,
+  deps: Pick<HostRunsDeps, 'db' | 'clock' | 'logger' | 'mirrors' | 'concurrency' | 'cores'>,
+  { bundles, bytes, outbox, owed, settling, local, credentials, kill }: DispatchParts,
 ) {
   const { db, clock, mirrors } = deps;
   const places = createPlaces(db);
@@ -182,14 +180,17 @@ export function createDispatch(
     return false;
   }
 
-  /** Sends what fits. A host that refuses for a switch that is off is told so, and asked once more. */
+  /**
+   * Sends what fits. A host that refuses for the switch of this desktop, which is off, is told so
+   * and asked once more. One that refuses for its own is not asked again (R5431).
+   */
   async function send(session: CoreSession): Promise<void> {
     let told = false;
     for (let id = next(session.hostId); id; id = next(session.hostId)) {
       if (!(await start(session, id))) continue;
-      if (deps.killEngaged() || told) return;
-      await tellSwitch(session);
-      told = true;
+      if (kill.isStopped(session.hostId) || told) return;
+      told = await kill.refused(session);
+      if (!told) return;
     }
   }
 
@@ -206,7 +207,7 @@ export function createDispatch(
 
   /** The runs that wait say why: for the host, or for a place on it (L24b §5.11). */
   function waits(hostId: string): void {
-    if (deps.killEngaged()) return pause(hostId);
+    if (kill.isStopped(hostId)) return pause(hostId);
     const up = deps.cores.current(hostId) !== undefined;
     const fits = places(hostId, deps.concurrency(hostId));
     const full = (row: HostRunRow) => row.state === 'outbox' && !fits(row.run_id);
@@ -233,7 +234,7 @@ export function createDispatch(
 
   function next(hostId: string): string | undefined {
     // An engaged kill switch leaves them where they are (L24b §5.25).
-    if (deps.killEngaged()) return undefined;
+    if (kill.isStopped(hostId)) return undefined;
     const busy = runsOfHost(db, hostId, AT_WORK);
     const fits = places(hostId, deps.concurrency(hostId));
     // A session waits while the host has not answered for the run before.
@@ -254,8 +255,8 @@ export function createDispatch(
     /** Reconnect step 7: what was sent and never answered. */
     async resend(session: CoreSession): Promise<void> {
       for (const { run_id } of runsOfHost(db, session.hostId, ['dispatching']))
-        if (deps.killEngaged()) waitsAgain(run_id);
-        else await start(session, run_id);
+        if (kill.isStopped(session.hostId)) waitsAgain(run_id);
+        else if (await start(session, run_id)) await kill.refused(session);
     },
     /** Sends until nothing waits or the host is full. A second caller only asks for one more look. */
     async run(session: CoreSession): Promise<void> {

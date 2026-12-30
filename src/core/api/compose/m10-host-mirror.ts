@@ -201,6 +201,10 @@ export function hostMirror(
         refusal: (hostId) => REFUSALS[rows.find(hostId)?.core_state ?? 'none'],
         concurrency: (hostId) => rows.find(hostId)?.concurrency ?? DEFAULT_ON_HOST,
         killEngaged: () => k.config.safeMode || killSwitch.isEngaged(),
+        hostChanged: (hostId) =>
+          void k.db.write((tx) =>
+            k.feed.append(tx, [{ topic: 'hosts', entityId: hostId, op: 'upsert' }]),
+          ),
         raiseTaint: (tx, sessionId, state) =>
           m3.guardrails.policy.taint.raise(sessionId, state, 'host', tx),
         limited({ modelId, credentialRef: ref, resetAt, usageLimit }) {
@@ -217,6 +221,8 @@ export function hostMirror(
         },
       });
       built.set(module);
+      links.ownSwitch.set(module.ownSwitch);
+      killSwitch.reach({ engaged: module.ownSwitch.any, release: module.ownSwitch.release });
       const installs = desktopInstalls(k, {
         ...{ ...bundleDeps, links, storage, parts },
         ...{ runs: module, grants: deps.grants, knowledge: deps.knowledge },

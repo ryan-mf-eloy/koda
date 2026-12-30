@@ -84,6 +84,8 @@ export interface HostView extends Host {
   activeRuns?: number;
   sandbox?: HostSandbox;
   cleanupPending?: boolean;
+  /** The kill switch of the host itself is on (L24b §5.26). Absent while it is not known to be. */
+  killSwitchOn?: boolean;
   platform?: 'posix' | 'windows';
   autonomy?: { enabled: boolean; bootService: BootServiceState; installs: number };
   /** A jump host made from `~/.ssh/config`. It is shown under its parent. */

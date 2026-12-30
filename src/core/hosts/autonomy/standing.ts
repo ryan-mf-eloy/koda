@@ -18,7 +18,7 @@ const DAY = 86_400_000;
 const iso = (at: number | null) => (at === null ? null : new Date(at).toISOString());
 
 export function createStanding(
-  deps: Pick<AutonomyDeps, 'db' | 'clock' | 'rows' | 'cores' | 'killEngaged'>,
+  deps: Pick<AutonomyDeps, 'db' | 'clock' | 'rows' | 'cores' | 'killEngaged' | 'ownSwitch'>,
   { installs, views }: { installs: Installs; views: Pick<AutonomyViews, 'owed' | 'exhausted'> },
 ) {
   const { clock, rows } = deps;
@@ -85,7 +85,8 @@ export function createStanding(
         const { uninstalls, pausesOwed, controlsOwed, stopsOwed } = views.owed(row);
         const released = !engaged && sent === 'engaged' ? 1 : 0;
         const counts: Record<Owed['what'], number> = {
-          'kill-switch': engaged && sent !== 'engaged' ? 1 : 0,
+          // One that is stopped by its own switch has nothing to hear.
+          'kill-switch': engaged && sent !== 'engaged' && !deps.ownSwitch(row.id) ? 1 : 0,
           uninstall: uninstalls.length,
           pause: pausesOwed,
           control: controlsOwed + stopsOwed + released,

@@ -11,7 +11,7 @@ import type {
 import { coreEntityId, toSlashCommandView, useQuery } from '@/services';
 import { agentHref } from '../lib/agent-links';
 import { linkMentions, mentionId } from '../lib/mentions';
-import { useHostLink } from '../lib/use-host-link';
+import { useHostLink, type HostLinkInfo } from '../lib/use-host-link';
 import { MentionsContext, type MentionsValue } from './blocks';
 import { useChatStore } from '../store/chat-store';
 import { ChatContext, type ChatContextValue } from './chat-context';
@@ -56,7 +56,8 @@ export function ChatView({
     { conversationId: coreEntityId('cnv', conversation.id) as `cnv_${string}` },
     { select: (rows) => rows.map(toSlashCommandView) },
   );
-  const { hostId, name: hostName, phase, error: hostError } = useHostLink(conversation) ?? {};
+  const link: Partial<HostLinkInfo> = useHostLink(conversation) ?? {};
+  const { hostId, name: hostName, phase, error: hostError, killSwitchOn } = link;
   const value = useMemo<ChatContextValue>(() => {
     const byId = new Map(agents.map((agent) => [agent.id, agent]));
     const memberIds = [...new Set([...conversation.agentIds, ...joined])];
@@ -70,7 +71,11 @@ export function ChatView({
       conversation,
       ...(hostId && hostName && phase
         ? {
-            hostLink: { hostId, name: hostName, phase, ...(hostError ? { error: hostError } : {}) },
+            hostLink: {
+              ...{ hostId, name: hostName, phase },
+              ...(hostError ? { error: hostError } : {}),
+              ...(killSwitchOn ? { killSwitchOn } : {}),
+            },
           }
         : {}),
       agents,
@@ -100,6 +105,7 @@ export function ChatView({
     hostName,
     phase,
     hostError,
+    killSwitchOn,
   ]);
 
   const mentions = useMemo<MentionsValue>(
