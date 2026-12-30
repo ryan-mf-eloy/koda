@@ -696,6 +696,8 @@ the srcdoc policy.
 
 A revocation is a security action that a restore must not undo. L02 §4.4's restore sealing calls
 `RemoteDevices.sealRestore` on `koda.db.next`: every `remote_devices` row of the backup whose id is
+- A message is one record and its body at most 4,096 bytes (R4794). A `href` that does not fit is
+  replaced by `/inbox`, where the item is.
 absent from the current database, or `revoked` there, or has another `public_key` or `origin` there
 (R4792), is set `revoked` in `koda.db.next` (`revoked_at = now`, event `remote.device_revoked` with
 reason `restore` after the swap) and its

@@ -1,4 +1,5 @@
 import { createCipheriv, createECDH, hkdfSync } from 'node:crypto';
+import { KodaError } from '../kernel';
 
 /** A message that only the browser of the device can read (RFC 8291 over RFC 8188, one record). */
 
@@ -6,6 +7,12 @@ const CURVE = 'prime256v1';
 const RECORD_BYTES = 4_096;
 /** Every length up to a step looks the same to the push service. */
 export const STEP_BYTES = 256;
+/** Salt, size of a record, length of the key, and the key (RFC 8188 §2.1). */
+const HEAD_BYTES = 16 + 4 + 1 + 65;
+/** With the mark of the last record. A push service may refuse a body above 4,096 bytes (RFC 8030). */
+const PLAIN_BYTES = RECORD_BYTES - HEAD_BYTES - 16;
+/** The longest text that fits. */
+export const TEXT_MAX = PLAIN_BYTES - 1;
 
 export interface PushKeys {
   /** The public key of the browser, 65 bytes. */
@@ -35,6 +42,7 @@ export function sealPush(
   { secret, salt }: { secret: Uint8Array; salt: Uint8Array },
   step = STEP_BYTES,
 ): Buffer {
+  if (text.length > TEXT_MAX) throw new KodaError('core.internal', { detail: 'push size' });
   const ecdh = createECDH(CURVE);
   ecdh.setPrivateKey(secret);
   const own = ecdh.getPublicKey();
@@ -43,7 +51,9 @@ export function sealPush(
   const key = hkdf(material, salt, 'Content-Encoding: aes128gcm\0', 16);
   const nonce = hkdf(material, salt, 'Content-Encoding: nonce\0', 12);
 
-  const padding = Buffer.alloc((step - ((text.length + 1) % step)) % step);
+  // The last step is shorter, because the record ends there.
+  const size = Math.min(Math.ceil((text.length + 1) / step) * step, PLAIN_BYTES);
+  const padding = Buffer.alloc(size - text.length - 1);
   const cipher = createCipheriv('aes-128-gcm', key, nonce);
   const head = Buffer.alloc(5);
   head.writeUInt32BE(RECORD_BYTES, 0);
