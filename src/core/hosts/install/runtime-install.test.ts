@@ -4,6 +4,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  realpathSync,
   readFileSync,
   readdirSync,
   rmSync,
@@ -43,8 +44,8 @@ const installer = createHostInstaller({ builds: fakeBuilds(smallBundle()), ids }
 let home: string;
 let tools: string;
 beforeEach(() => {
-  home = mkdtempSync(join(tmpdir(), "koda host's "));
-  tools = mkdtempSync(join(tmpdir(), 'koda-tools-'));
+  home = realpathSync(mkdtempSync(join(tmpdir(), "koda host's ")));
+  tools = realpathSync(mkdtempSync(join(tmpdir(), 'koda-tools-')));
   program('curl', 'exit 7');
 });
 afterEach(() => {

@@ -4,6 +4,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  realpathSync,
   readFileSync,
   readdirSync,
   rmSync,
@@ -37,8 +38,8 @@ let home: string;
 let tools: string;
 const signal = new AbortController().signal;
 beforeEach(() => {
-  home = mkdtempSync(join(tmpdir(), "koda host's "));
-  tools = mkdtempSync(join(tmpdir(), 'koda-tools-'));
+  home = realpathSync(mkdtempSync(join(tmpdir(), "koda host's ")));
+  tools = realpathSync(mkdtempSync(join(tmpdir(), 'koda-tools-')));
   // No host of these tests reaches a network: its curl says so.
   program('curl', 'exit 7');
 });

@@ -4,6 +4,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  realpathSync,
   readFileSync,
   readdirSync,
   rmSync,
@@ -33,7 +34,7 @@ const onPosix = describe.skipIf(process.platform === 'win32');
 let home: string;
 const started: ChildProcess[] = [];
 beforeEach(() => {
-  home = mkdtempSync(join(tmpdir(), "koda host's "));
+  home = realpathSync(mkdtempSync(join(tmpdir(), "koda host's ")));
 });
 afterEach(() => {
   for (const child of started.splice(0)) child.kill('SIGKILL');

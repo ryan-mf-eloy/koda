@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  realpathSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -37,7 +38,7 @@ const starts = (code: number) =>
   });
 
 beforeEach(() => {
-  home = mkdtempSync(join(tmpdir(), "koda core's "));
+  home = realpathSync(mkdtempSync(join(tmpdir(), "koda core's ")));
   onTestFinished(() => rmSync(home, { recursive: true, force: true }));
 });
 
