@@ -30,7 +30,8 @@ async function holding() {
   return { desk, ask };
 }
 
-describe('a driver that main kills', () => {
+// The session bus is a program of Linux.
+describe.runIf(process.platform === 'linux')('a driver that main kills', () => {
   it.each([false, true])(
     'takes its portal session with it (hanging: %s)',
     async (hangs) => {

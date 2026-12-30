@@ -8,7 +8,7 @@ function documented() {
   const text = readFileSync(
     new URL('../../../../docs/spec/logic/L23-computer-use.md', import.meta.url),
     'utf8',
-  );
+  ).replaceAll('\r\n', '\n');
   const table = text.slice(text.indexOf('### 4.1 Computer session')).split('\n\n')[1] ?? '';
   const [head = [], , ...rows] = table.split('\n').map((line) =>
     line

@@ -1,7 +1,7 @@
 import { afterAll, expect, it, vi } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { POLL, sessionCores, type SessionCore } from './m9-session-fixture';
-import { agentOf, calls, ended, type Call } from './m9-tools-fixture';
+import { agentOf, calls, ended, placeBrowser, type Call } from './m9-tools-fixture';
 
 /** The `computer` tool in a composed Core, with a screen and a driver that only remember. */
 const { sessionCore, close } = sessionCores(() => startFakeProviderServer([...defaultRoutes]));
@@ -13,6 +13,8 @@ const click = (x = 100) => use({ action: 'click', coordinate: [x, 100] });
 
 async function world(mode?: 'full-access') {
   const t = await sessionCore();
+  // The tools of a page are there on a machine without a browser, too.
+  placeBrowser(t);
   const agent = await agentOf(t, mode);
   return { t, agent, ...answers(t) };
 }

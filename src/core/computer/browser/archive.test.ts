@@ -51,6 +51,8 @@ describe('unpackArchive (L23 §5.1)', () => {
       file('chrome-linux64/locales/en.pak', 'text'),
     ]);
     expect(readFileSync(join(folder, 'chrome-linux64/locales/en.pak'), 'utf8')).toBe('text');
+    // Windows has no such rights.
+    if (process.platform === 'win32') return;
     expect(statSync(join(folder, 'chrome-linux64/chrome')).mode & 0o7777).toBe(0o755);
     expect(statSync(join(folder, 'chrome-linux64/locales/en.pak')).mode & 0o7777).toBe(0o644);
   });
@@ -108,7 +110,9 @@ describe('unpackArchive (L23 §5.1)', () => {
   it('makes the links of a macOS bundle last, also one through another', async () => {
     await unpack(BUNDLE, { platform: 'darwin' });
     const framework = join(folder, 'App/F.framework');
-    expect(readlinkSync(join(framework, 'Resources'))).toBe('Versions/Current/Resources');
+    expect(readlinkSync(join(framework, 'Resources')).replaceAll('\\', '/')).toBe(
+      'Versions/Current/Resources',
+    );
     expect(readFileSync(join(framework, 'Resources/a.pak'), 'utf8')).toContain('a.pak');
     expect(lstatSync(join(framework, 'Versions/Current')).isSymbolicLink()).toBe(true);
   });

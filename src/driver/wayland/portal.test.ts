@@ -24,7 +24,10 @@ async function rig(told = script()) {
 }
 const UNSUPPORTED = { code: 'computer.unsupported' };
 
-describe('the portal of a Wayland session', () => {
+// The session bus is a program of Linux.
+const onLinux = describe.runIf(process.platform === 'linux');
+
+onLinux('the portal of a Wayland session', () => {
   it('asks for keyboard, pointer and one screen, and gives the new token', async () => {
     const t = await rig();
     const session = await t.start('token-1');
@@ -192,7 +195,7 @@ async function deviceOn(told = script()) {
   return { ...t, device: portalDevice(session) };
 }
 
-describe('the pointer and the keyboard of a portal', () => {
+onLinux('the pointer and the keyboard of a portal', () => {
   it('sends a click, a chord, a scroll and characters in the numbers of the portal', async () => {
     const { device, portal } = await deviceOn();
     device.move({ x: 100.5, y: 20 });

@@ -12,19 +12,20 @@ import { POLL, type SessionCore } from './m9-session-fixture';
 export const CHROMIUM = '/opt/pw-browsers/chromium';
 export const hasChromium = existsSync(CHROMIUM);
 
+/** Puts a program where Koda installs its browser. The Core of a test says that it runs on Linux. */
+export function placeBrowser(t: Pick<SessionCore, 'dataDir'>, program = '') {
+  const engine = join(t.dataDir, 'ms-playwright', `chromium-${pinnedRevision()}`);
+  mkdirSync(join(engine, 'chrome-linux64'), { recursive: true });
+  writeFileSync(join(engine, 'INSTALLATION_COMPLETE'), pinnedRevision());
+  writeFileSync(join(engine, 'chrome-linux64/chrome'), program, { mode: 0o755 });
+}
+
 /** The browser of this machine in the place of the one that Koda installs. */
 export async function useChromium(t: SessionCore) {
   // It writes into its profile until it has ended, and the folder of the test goes after that.
   onTestFinished(() => t.core.drain('quit', 15_000));
-  const engine = join(t.dataDir, 'ms-playwright', `chromium-${pinnedRevision()}`);
-  mkdirSync(join(engine, 'chrome-linux64'), { recursive: true });
-  writeFileSync(join(engine, 'INSTALLATION_COMPLETE'), pinnedRevision());
   // The container runs as root, where Chromium has no sandbox.
-  writeFileSync(
-    join(engine, 'chrome-linux64/chrome'),
-    `#!/bin/sh\nexec '${CHROMIUM}' --no-sandbox "$@"\n`,
-    { mode: 0o755 },
-  );
+  placeBrowser(t, `#!/bin/sh\nexec '${CHROMIUM}' --no-sandbox "$@"\n`);
   await t.client.settings.set({ key: 'computer.browser.headless', value: true });
 }
 
