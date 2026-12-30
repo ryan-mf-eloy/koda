@@ -5,11 +5,23 @@ import { gitDirsOf } from './git-dirs';
 import { GIT_PROTECTED, GIT_REDIRECTS } from './profile';
 import { missing, under, walkRoots } from './scan';
 
+/** One file with more than one name. */
+export interface LinkedFile {
+  /** Its names below the walked folders. */
+  paths: string[];
+  /** How many it has on the whole disk. */
+  names: bigint;
+  /** The system sets it with each new name, and no program can set it back. */
+  changed: bigint;
+}
+
 export interface GitInventory {
   dirs: string[];
   pointers: string[];
   existing: string[];
   aliases: string[];
+  /** By device and inode. */
+  linked: ReadonlyMap<string, LinkedFile>;
 }
 
 const protectedNames = [...GIT_PROTECTED, ...GIT_REDIRECTS];
@@ -30,7 +42,7 @@ export async function gitInventory(
 ): Promise<GitInventory> {
   const dirs = new Set<string>();
   const pointers = new Set<string>();
-  const links = new Map<string, string[]>();
+  const linked = new Map<string, LinkedFile>();
   await walkRoots(roots, async (path, entry) => {
     if (entry.name.toLowerCase() === '.git') {
       if (entry.isDirectory()) dirs.add(path);
@@ -47,9 +59,9 @@ export async function gitInventory(
       stat = await lstat(path, { bigint: true });
       if (stat.nlink > 1n) {
         const id = `${stat.dev}:${stat.ino}`;
-        const group = links.get(id) ?? [];
-        group.push(path);
-        links.set(id, group);
+        const file = linked.get(id) ?? { paths: [], names: stat.nlink, changed: stat.ctimeNs };
+        file.paths.push(path);
+        linked.set(id, file);
       }
     }
     await visit?.(path, entry, stat);
@@ -67,8 +79,8 @@ export async function gitInventory(
     }
   }
   // A read-only bind of one filename does not protect another hardlink to its inode.
-  const aliases = [...links.values()].flatMap((paths) =>
+  const aliases = [...linked.values()].flatMap(({ paths }) =>
     paths.some((path) => under(path, existing)) ? paths : [],
   );
-  return { dirs: [...dirs], pointers: [...pointers], existing, aliases };
+  return { dirs: [...dirs], pointers: [...pointers], existing, aliases, linked };
 }

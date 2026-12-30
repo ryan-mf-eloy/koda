@@ -186,6 +186,7 @@ export function createCommandFiles(deps: CommandFileDeps) {
     let finishing: Promise<void> | undefined;
     return {
       git: initial.git,
+      roots,
       finish: () =>
         (finishing ??= finish(id, runId, initial.git.existing, before, cacheDir, input.onChanges)),
     };
@@ -231,6 +232,7 @@ async function gitOnly(roots: readonly string[], logger: Logger) {
   const git = await gitInventory(roots, 'before');
   return {
     git,
+    roots,
     async finish() {
       const count = await protectNewMetadata(
         new Set(git.existing),

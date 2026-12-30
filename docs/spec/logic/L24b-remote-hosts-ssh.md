@@ -1368,8 +1368,8 @@ terminal becomes `exited` with a null exit code (L20 §4.3).
   | Linux without `bwrap` or with user namespaces restricted; other POSIX; Windows | `{ mechanism: null, relay, reason: 'no_bwrap' \| 'userns_restricted' \| 'no_mechanism' }` | "No sandbox": L09 §5.10's unsandboxed card; a tainted `execute` asks; only the tool-level directory scope applies (L09 §5.9, `partial`). The host row says what to install (`bubblewrap`) or which sysctl/AppArmor setting blocks it                                                                                                                                                                                                                                                                                                                         |
 
   **What the launcher does.** One script of the host makes the sandbox, because only the host knows
-  what is there (R4797). It notes the folders of the run, holds what Git reads its commands from (L09
-  §5.9), tries the sandbox with an empty command and only then runs the real one. Exit 125 with the
+  what is there (R4797). It notes the folders of the run, holds what Git reads its commands from and
+  the ways to denied paths (L09 §5.9, R5345), closes the other names of denied files, tries the sandbox with an empty command and only then runs the real one. Exit 125 with the
   file `refused` means that nothing ran. The file `failed` beside it means that the host makes no
   sandbox at all. The call is then `guardrail.denied {reason: 'sandbox_unavailable'}`, and the target
   is `unavailable` until the next probe or an accepted "Allow without a sandbox" (L09 §5.10, R4798).

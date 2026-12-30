@@ -42,6 +42,7 @@ import {
 } from './sandboxed-spawner';
 import { resolveBundledRipgrep } from './ripgrep';
 import { streamingSpawnerOf } from './streaming-spawner';
+import { writtenDenylist } from './guardrails';
 import type { Kernel } from './types';
 
 export const childEnvironment: ChildEnvPolicy = {
@@ -131,6 +132,7 @@ export function buildProcesses(k: Kernel, deps: ProcessesDeps): ProcessesArea {
     ...(deps.review ? { review: deps.review } : {}),
     ...(deps.changedFiles ? { changedFiles: deps.changedFiles } : {}),
   });
+  const denyEntries = writtenDenylist(k);
   const sandbox = createSandbox({
     files,
     platform,
@@ -141,6 +143,7 @@ export function buildProcesses(k: Kernel, deps: ProcessesDeps): ProcessesArea {
       home,
       dataDirs: [k.opened.layout.root],
       denylist: deps.denylist(),
+      denyEntries: denyEntries(),
     }),
     listDir: (path) => {
       try {
