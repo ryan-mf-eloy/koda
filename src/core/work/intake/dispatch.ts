@@ -164,6 +164,7 @@ export function createDispatch(
 
   return {
     load,
+    waiting,
     register(events: WorkEvents): void {
       events.consume({
         name: 'triggers',

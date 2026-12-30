@@ -96,6 +96,8 @@ export interface AutomationEngine {
   /** The model its runs use; null for the agent's own. */
   setModel(tx: WriteTx, conversationId: string, modelId: string | null): void;
   dm(tx: WriteTx, agentId: string): string;
+  /** What the runs of another computer left for the first one here. */
+  handedOver?(automationId: string): { text: string; tainted: boolean } | undefined;
   conversationOf(sessionId: string): string | null;
   /** Whether a result can be posted there. */
   canReceive(conversationId: string): boolean;
@@ -211,6 +213,8 @@ export interface Elsewhere {
   start(automationId: string, cause: 'manual' | 'test'): Promise<string>;
   /** What the views add to such an automation. */
   view(automationId: string): Pick<Automation, 'hostInstall'>;
+  /** Ended runs that only this computer has and another one still wants. */
+  unseen?(automationId: string): number;
   webhook(automationId: string): Omit<AutomationWebhook, 'scheme'> | undefined;
 }
 

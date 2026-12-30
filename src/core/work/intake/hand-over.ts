@@ -12,7 +12,7 @@ export type HandledEvent = { source: string; accountId: string; at: number } & (
   | { form: 'value'; itemId: string; field: string; digest: string }
 );
 
-type Position = EventResource & { cursor: string | null; etag?: string | undefined };
+export type Position = EventResource & { cursor: string | null; etag?: string | undefined };
 
 export interface AdoptedEvents {
   automationId: string;
@@ -39,6 +39,21 @@ export interface EventHandOver {
 /** The other place polls at its own pace, so it may have stopped before it saw the newest events. */
 const LAG = 15 * 60_000;
 
+/** Where a resource is read on from. */
+export function createPositions({ conn }: EventIntakeDeps['db']) {
+  const position = conn.prepare<
+    [string, string, string],
+    { cursor: string | null; etag: string | null }
+  >('select cursor, etag from event_polls where source = ? and account_id = ? and resource = ?');
+  return ({ source, accountId, resource }: EventResource): Position => {
+    const row = position.get(source, accountId, resource);
+    return {
+      ...{ source, accountId, resource, cursor: row?.cursor ?? null },
+      ...(row?.etag ? { etag: row.etag } : {}),
+    };
+  };
+}
+
 export function createEventHandOver(
   deps: Pick<EventIntakeDeps, 'db' | 'clock'> & {
     interests: Pick<Interests, 'watchedBy'>;
@@ -47,10 +62,7 @@ export function createEventHandOver(
   },
 ): EventHandOver {
   const { conn } = deps.db;
-  const position = conn.prepare<
-    [string, string, string],
-    { cursor: string | null; etag: string | null }
-  >('select cursor, etag from event_polls where source = ? and account_id = ? and resource = ?');
+  const positionOf = createPositions(deps.db);
 
   return {
     watchedBy: deps.interests.watchedBy,
@@ -74,17 +86,7 @@ export function createEventHandOver(
             at: row.seen_at,
           })),
       );
-      const cursors = watched.map((resource) => {
-        const row = position.get(resource.source, resource.accountId, resource.resource);
-        const { source, accountId, resource: name } = resource;
-        return {
-          source,
-          accountId,
-          resource: name,
-          cursor: row?.cursor ?? null,
-          ...(row?.etag ? { etag: row.etag } : {}),
-        };
-      });
+      const cursors = watched.map(positionOf);
       return { handled: handled.slice(0, limit), cursors };
     },
     adopt(tx, { automationId, hostId, handled, through, cursors, leftAt, backAt }) {

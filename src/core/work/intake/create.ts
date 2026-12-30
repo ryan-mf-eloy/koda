@@ -1,10 +1,11 @@
-import type { WorkEvents, WriteTx } from '../../db';
+import { createEventCursors, type WorkEvents, type WriteTx } from '../../db';
 import { asKodaError } from '../../kernel';
 import { createCatalog } from './catalog';
 import { createDeliveries } from './delivery';
 import { createDispatch } from './dispatch';
-import { createEventHandOver } from './hand-over';
+import { createEventHandOver, createPositions } from './hand-over';
 import { createHooksAtVendor } from './hooks';
+import { createInstalledIntake } from './installed';
 import { createLeftovers } from './leftovers';
 import { createInterests } from './interest';
 import { createJobs } from './jobs';
@@ -39,6 +40,7 @@ export function createEventIntake(
   let cancelPrune = () => {};
   const waiters = new Set<() => void>();
 
+  const eventCursors = createEventCursors(deps);
   const interests = createInterests(deps);
   const jobs = createJobs(deps);
   const notes = createNotes(deps);
@@ -164,6 +166,11 @@ export function createEventIntake(
     pathOf,
     /** For a place that fires event automations instead of this computer (§5.13.3). */
     handOver: createEventHandOver({ ...deps, interests, matcher, load: dispatch.load }),
+    /** For a host: what its installs bring and take home (§5.13.3). */
+    installed: createInstalledIntake({
+      ...{ ...deps, interests, notes, positionOf: createPositions(db), changed: refresh },
+      decided: () => ({ through: eventCursors.get('triggers') ?? 0, waiting: dispatch.waiting() }),
+    }),
     /** For the calls of integration tools (§5.12). */
     writes,
     refresh,

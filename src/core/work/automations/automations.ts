@@ -13,11 +13,13 @@ import { createDispatcher } from './dispatch';
 import { createExternal } from './external';
 import { createHandOver } from './hand-over';
 import { createHooks } from './hooks';
+import { createInstalled } from './installed';
+import { runView } from './view';
 import { createHookSecrets } from './hook-secrets';
 import { createLifecycle } from './lifecycle';
 import type { AutomationsDeps } from './ports';
 import { createQueries } from './queries';
-import { readAutomation } from './rows';
+import { readAutomation, type RunRow } from './rows';
 import { createRunCommands } from './run-commands';
 import { createScheduler } from './scheduler';
 import { createWatcher } from './watch';
@@ -140,6 +142,9 @@ export function createAutomations(
     agentRoutines: createAgentRoutines(ctx, definitions),
     /** For a place that fires automations instead of this computer (§5.13). */
     handOver: createHandOver(ctx),
+    /** For a host: what a desktop put here (§5.13.2). */
+    installed: createInstalled(ctx, definitions),
+    runView: (row: RunRow) => runView(ctx, row),
     /** What `automations.setEnabled` is allowed by (`accessFor`, §3.2). */
     accessRow(id: string) {
       const stored = readAutomation(ctx.db.conn, id);

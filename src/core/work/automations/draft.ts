@@ -43,7 +43,7 @@ function outside(
   };
 }
 
-function triggerColumns(
+export function triggerColumns(
   ctx: AutomationsCtx,
   trigger: Trigger,
   stored: AutomationRow | undefined,

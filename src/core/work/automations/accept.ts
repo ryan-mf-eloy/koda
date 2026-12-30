@@ -135,13 +135,16 @@ export function recordSkips(
 }
 
 export function prune(ctx: AutomationsCtx, tx: WriteTx, automation: AutomationRow): void {
+  // A host keeps what its desktop has not seen yet.
+  const unseen = ctx.elsewhere?.unseen?.(automation.id) ?? 0;
+  const kept = Math.max(HISTORY[automation.owner_kind], unseen);
   const old = tx.conn
     .prepare(
       `select id, payload_blob from automation_runs
         where automation_id = ? and status not in ${OPEN_SQL}
         order by created_at desc, rowid desc limit -1 offset ?`,
     )
-    .all(automation.id, HISTORY[automation.owner_kind]) as Pick<RunRow, 'id' | 'payload_blob'>[];
+    .all(automation.id, kept) as Pick<RunRow, 'id' | 'payload_blob'>[];
   const drop = tx.conn.prepare('delete from automation_runs where id = ?');
   for (const run of old) {
     if (run.payload_blob !== null) ctx.payloads.drop(tx, run.payload_blob, run.id);

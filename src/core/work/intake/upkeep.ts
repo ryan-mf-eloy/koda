@@ -68,6 +68,8 @@ export function createUpkeep(
   /** The other receivers follow what is wanted at once (`receivers.ts`). */
   const used = (row: SubscriptionRow) =>
     row.receiver !== 'desktop' ||
+    // The install that brought it keeps it, also while it is paused.
+    notes.get(row.id).installed === true ||
     deps.chats?.[row.source] !== undefined ||
     interests.of(resourceOf(row)) !== undefined;
 

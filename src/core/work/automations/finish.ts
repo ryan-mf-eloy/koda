@@ -44,6 +44,8 @@ export function placeOf(
   tx: WriteTx,
   automation: AutomationRow,
 ): string | null {
+  // One that a desktop installed here reports there, whoever owns it.
+  if (automation.destination_kind === 'none') return null;
   // A routine reports to its agent's own chat (§1.1).
   if (automation.owner_kind === 'agent')
     return automation.agent_id === null ? null : ctx.engine.dm(tx, automation.agent_id);

@@ -15,6 +15,8 @@ export interface Note {
   events?: string[];
   /** The address the vendor was given. */
   base?: string;
+  /** A desktop put it on this host. It stays for as long as an install names it. */
+  installed?: true;
 }
 
 const KEY = 'intake.subscriptions';

@@ -20,7 +20,7 @@ export interface Handoff {
 export function handoffOf(
   conn: Conn,
   automation: AutomationRow,
-  engine: Pick<AutomationEngine, 'final'>,
+  engine: Pick<AutomationEngine, 'final' | 'handedOver'>,
 ): Handoff | null {
   const row = conn
     .prepare<[string, number], RunRow>(
@@ -30,7 +30,10 @@ export function handoffOf(
         order by created_at desc, id desc limit 1`,
     )
     .get(automation.id, automation.handoff_after ?? 0);
-  if (!row) return null;
+  if (!row) {
+    const before = engine.handedOver?.(automation.id);
+    return before?.text ? { runId: '', summary: '', notes: before.text, ...before } : null;
+  }
   return {
     runId: row.id,
     summary: row.summary ?? '',
