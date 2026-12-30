@@ -52,6 +52,7 @@ export const linkMeta = {
   'hostlink.queue.continue': refused,
   'hostlink.usage.after': read,
   'hostlink.approvals.answer': owed,
+  'hostlink.inputs.answer': { ...refused, sensitive: true },
   'hostlink.runtimes.list': read,
   'hostlink.workers.result': { ...owed, sensitive: true },
   'hostlink.autonomy.set': owed,
