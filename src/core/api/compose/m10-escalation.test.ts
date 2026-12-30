@@ -68,12 +68,17 @@ async function open(
     'notify.withdraw': () => ({ ok: true }),
     'os.setBadge': () => ({ ok: true }),
   });
+  let sent = 0;
+  const resolver = (host: string) => {
+    sent += 1;
+    return server.network.resolver(host);
+  };
   const t = await desktopFixture(
     () => startFakeProviderServer([...routes, ...defaultRoutes]),
     undefined,
     undefined,
     undefined,
-    () => ({ outside: () => ({ hostBridge: bridge, network: server.network }) }),
+    () => ({ outside: () => ({ hostBridge: bridge, network: { ...server.network, resolver } }) }),
   )();
   const remote = await remoteOf(t);
   const phone = await remote.device(EVERY);
@@ -104,12 +109,15 @@ async function open(
     await expect.poll(async () => (await client.needsYou.count({})).count, POLL).toBeGreaterThan(0);
     return value.runId ?? '';
   }
+  const told = t.db.prepare("select count(*) from events where name = 'remote.push_sent'").pluck();
+  const before = sent - Number(told.get());
   /** Time goes on, and what it starts reaches the push server. */
   async function pass(ms: number) {
     for (let left = ms; left > 0; left -= 20_000) {
       t.clock.advance(Math.min(left, 20_000));
-      // A push has a time limit of its own on this clock.
-      await sleep(25);
+      await sleep(5);
+      // A push has a time limit of its own on this clock, so its end comes first.
+      await expect.poll(() => told.get(), { ...POLL, interval: 5 }).toBe(sent - before);
     }
   }
   const pushes = () =>

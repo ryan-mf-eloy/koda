@@ -24,6 +24,8 @@ async function working(h: Pair, turns = [slow('Never'), said('Back at work')]) {
   const conversationId = await h.talk();
   const { runId } = await h.send(conversationId, 'Work');
   await h.until(() => h.run(runId)).toMatchObject({ status: 'running' });
+  // What stops it before it asks its model leaves the first turn for later.
+  await h.until(async () => (await h.calls()).length).toBeGreaterThan(0);
   return { conversationId, runId };
 }
 
@@ -149,11 +151,11 @@ describe.skipIf(process.platform === 'win32')('stopping a host', { timeout: 30_0
     await h.until(() => h.p.link().state).toBe('frozen');
     expect(statusThere(h, runId)).toBe('running');
     await h.t.client.guardrails.engageKillSwitch({});
-    await expect.poll(() => statusThere(h, runId)).toBe('cancelled');
     // Its Core is stopped the only way that works with any version, and that stays owed.
-    const heard = first.records.filter(({ msg }) => msg === 'link call');
-    expect(heard.map(({ procedure }) => procedure)).toContain('system.v1.stopRuns');
-    expect(heard.map(({ procedure }) => procedure)).not.toContain('hostlink.killSwitch');
+    const heard = () =>
+      first.records.filter(({ msg }) => msg === 'link call').map(({ procedure }) => procedure);
+    await expect.poll(heard).toContain('system.v1.stopRuns');
+    expect(heard()).not.toContain('hostlink.killSwitch');
     // Nothing works there now, so the version of this desktop takes over, and hears of it first.
     await h
       .until(() => {
@@ -162,6 +164,7 @@ describe.skipIf(process.platform === 'win32')('stopping a host', { timeout: 30_0
       })
       .toBe('engaged');
     expect(made).toBe(2);
+    expect(statusThere(h, runId)).toBe('cancelled');
     expect(newest(h).slice(0, 2)).toEqual(['hostlink.hello', 'hostlink.killSwitch']);
   });
 });

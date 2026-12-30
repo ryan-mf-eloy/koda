@@ -83,8 +83,12 @@ export function homeOf(h: Pair) {
     /** The script is loaded. The host works on this from now on. */
     async starts(text = 'Work', at?: string) {
       const conversationId = at ?? (await h.talk());
+      const asked = async () => (await h.calls()).length;
+      const before = await asked();
       const { runId } = await h.send(conversationId, text);
       await h.until(() => h.run(runId)?.status).toBe('running');
+      // A clock that jumps before the model was asked does not count for a late answer.
+      await h.until(asked).toBeGreaterThan(before);
       return { conversationId, runId };
     },
   };
