@@ -7,20 +7,21 @@ import { version } from '../../package.json';
 import { readTarGz, tarGz } from '../../scripts/host-bundle/archive';
 import { tempDir } from '../../src/core/kernel/testing';
 import type { SshContainer } from '../ssh-container';
+import { hostTarget } from '../ssh-container/target';
 
 const root = resolve(import.meta.dirname, '../..');
-type Target = 'linux-x64' | 'win32-x64';
+type Target = typeof hostTarget | 'win32-x64';
 const builtFor = (target: Target) => join(root, 'out/host', `${target}.json`);
 const Pin = z.object({ file: z.string(), size: z.number(), sha256: z.string() });
 const RELEASES = 'https://releases.koda.invalid';
 
 /**
- * True where `pnpm bundle:host` made the Core for a Linux host from this commit. The CI job
- * `host-bundle` does, and sets `KODA_REQUIRE_HOST_BUNDLE`, so that no test is left out there.
+ * True where `pnpm bundle:host` made the Core for the Linux host of the container from this commit.
+ * The CI jobs `host-bundle` and `ssh-musl` do, and set `KODA_REQUIRE_HOST_BUNDLE`, so that no test is left out there.
  */
 export const hasHostBundle =
   process.platform === 'linux' &&
-  (!!process.env.KODA_REQUIRE_HOST_BUNDLE || existsSync(builtFor('linux-x64')));
+  (!!process.env.KODA_REQUIRE_HOST_BUNDLE || existsSync(builtFor(hostTarget)));
 
 /**
  * The Core for a Windows host, which the CI job `ssh-windows` builds from its commit. Without that
@@ -38,7 +39,7 @@ export interface Release {
 }
 
 /** The release that this commit would be. */
-export function thisRelease(target: Target = 'linux-x64', url?: string): Release {
+export function thisRelease(target: Target = hostTarget, url?: string): Release {
   const pin = Pin.parse(JSON.parse(readFileSync(builtFor(target), 'utf8')));
   return release(version, readFileSync(join(root, 'out/host', pin.file)), target, url);
 }
@@ -74,7 +75,7 @@ const pinOf = (data: Buffer) => ({
 function release(
   name: string,
   archive: Buffer,
-  target: Target = 'linux-x64',
+  target: Target = hostTarget,
   url = `${RELEASES}/${name}.tar.gz`,
 ): Release {
   const { path, cleanup } = tempDir('koda-release-');

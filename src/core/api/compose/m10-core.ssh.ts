@@ -19,7 +19,7 @@ import { hostsOf } from './m10-hosts-fixture';
 
 /**
  * The Core that a release brings to a host, behind OpenSSH and on the oldest Debian that Koda
- * serves (L24b §5.13). Its clock is the real one, and its model is on this computer.
+ * serves or on Alpine (L24b §5.13, L29 AC 18). Its clock is the real one, and its model is on this computer.
  */
 
 let server: FakeProviderServer;
@@ -87,7 +87,7 @@ describe.runIf(hasHostBundle)('the Core of a release on a host', { timeout: 180_
     };
   }
 
-  it('L24b AC 39: a restart of the host in the middle of a run', async () => {
+  it('L29 AC 18, L24b AC 39: a restart of the host in the middle of a run', async () => {
     release = thisRelease();
     await publish(container, release);
     const h = await open();
@@ -106,6 +106,26 @@ describe.runIf(hasHostBundle)('the Core of a release on a host', { timeout: 180_
     await h.t.client.runs.resume({ runId });
     await h.until(() => h.run(runId)).toBe('completed');
     expect(h.asked()).toBe(2);
+  });
+
+  it('L29 AC 18, S11: a lost link in the middle of a run', async () => {
+    release = thisRelease();
+    await publish(container, release);
+    const h = await open();
+    const { pause, answer } = held();
+    server.script('POST', CHAT, { ...chatCompletionStream('llama', 'Done there'), pause });
+    const runId = await h.send('Take your time');
+    await h.until(h.asked).toBe(1);
+    const [process] = await h.processes();
+    container.link.cut({ refuse: true });
+    await h.until(h.link).not.toBe('linked');
+    container.link.restore();
+    answer();
+    await h.t.client.hosts.connect({ id: h.id });
+    await h.until(h.link).toBe('linked');
+    await h.until(() => h.run(runId)).toBe('completed');
+    // The Core over there is the one of before: a link is no part of its life.
+    expect(await h.processes()).toEqual([process]);
   });
 
   it('L24b AC 38: the next release waits for the work of the one before, and takes over then', async () => {

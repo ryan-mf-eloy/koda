@@ -1,5 +1,7 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { join } from 'node:path';
 import { describe } from 'vitest';
+import { isMusl } from './target';
 
 /** The few calls to the `docker` command that the tests need (R4470). */
 
@@ -49,12 +51,16 @@ if (!running) console.warn('Docker does not answer. The tests with a container d
 export const describeSsh = describe.skipIf(!running && !process.env['CI']);
 
 export async function buildImage(target: 'host' | 'systemd'): Promise<string> {
-  const tag = `koda-ssh-test:${target}`;
+  // Alpine has no systemd, so `systemd` is always the one of Debian.
+  const alpine = isMusl && target === 'host';
+  const tag = `koda-ssh-test:${alpine ? 'alpine' : target}`;
+  const file = join(import.meta.dirname, alpine ? 'alpine.Dockerfile' : 'Dockerfile');
   const args = PROXY.flatMap((name) => (process.env[name] ? ['--build-arg', name] : []));
   await dockerOk([
     'build',
     '--network=host',
-    `--target=${target}`,
+    ...(alpine ? [] : [`--target=${target}`]),
+    `--file=${file}`,
     ...args,
     `--tag=${tag}`,
     import.meta.dirname,

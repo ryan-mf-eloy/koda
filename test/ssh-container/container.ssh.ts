@@ -2,7 +2,14 @@ import ssh2 from 'ssh2';
 import type { ConnectConfig } from 'ssh2';
 import { afterAll, beforeAll, expect, it, onTestFinished } from 'vitest';
 import { fingerprintOf } from '../fake-ssh';
-import { buildImage, describeSsh, privileged, startSshContainer, type SshContainer } from '.';
+import {
+  buildImage,
+  describeSsh,
+  isMusl,
+  privileged,
+  startSshContainer,
+  type SshContainer,
+} from '.';
 
 function connect(host: SshContainer, config: ConnectConfig = {}): Promise<ssh2.Client> {
   const client = new ssh2.Client();
@@ -63,11 +70,13 @@ describeSsh('L28 §5.3: the container with OpenSSH', () => {
     expect(seen).toBe(host.hostFingerprint);
   });
 
-  it('has no network, the oldest supported glibc and a working sandbox', async () => {
+  it('has no network, the oldest supported C library and a working sandbox', async () => {
     const client = await connect(host);
     onTestFinished(() => void client.end());
     expect((await run(client, 'ip -br link | grep -v "^lo "; true')).out).toBe('');
-    expect((await run(client, 'ldd --version | head -1')).out).toContain('2.31');
+    // musl says it on the other stream and has another number for each release of Alpine.
+    const libc = (await run(client, 'ldd --version 2>&1 | head -1')).out;
+    expect(libc).toContain(isMusl ? 'musl libc' : '2.31');
     expect(
       await run(client, 'bwrap --unshare-all --ro-bind / / --proc /proc --dev /dev echo inside'),
     ).toEqual({ code: 0, out: 'inside\n' });
