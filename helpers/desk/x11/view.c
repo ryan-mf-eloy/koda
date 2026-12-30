@@ -31,6 +31,7 @@ void view_wait(struct view *v, struct peer *p, int64_t ms, struct news *out) {
   out->displays = v->x.displays_changed;
   v->x.stop_pressed = v->x.displays_changed = false;
 }
+const char *view_none(void) { return "no-display"; }
 bool view_lost(const struct view *v) { return v->x.lost; }
 bool view_moves(const struct view *v) { return v->x.xtest != 0; }
 

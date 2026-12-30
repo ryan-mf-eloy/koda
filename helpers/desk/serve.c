@@ -265,8 +265,9 @@ bool serve(struct view *v, struct peer *p) {
   d.view = v;
   d.peer = p;
   d.injected_at = d.person_at = -1;
-  desk_say(&d, v == NULL ? "{\"event\":\"no-display\",\"protocol\":1}\n"
-                         : "{\"event\":\"ready\",\"protocol\":1}\n");
+  char hello[64];
+  (void)snprintf(hello, sizeof hello, "{\"event\":\"%s\",\"protocol\":1}\n", v == NULL ? view_none() : "ready");
+  desk_say(&d, hello);
   if (v != NULL) run(&d);
   bytes_free(&d.heard);
   return v != NULL;

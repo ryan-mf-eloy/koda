@@ -39,6 +39,9 @@ struct news {
   bool displays;
 };
 
+/** What a peer hears where no view is: `no-display`, or `no-person` where a screen can be locked. */
+const char *view_none(void);
+
 /** Waits until something comes, and not longer than `ms`. The sign is cared for meanwhile. */
 void view_wait(struct view *v, struct peer *p, int64_t ms, struct news *out);
 /** The session is over for good. */

@@ -45,7 +45,7 @@ const linux = (compiler, pie) => ({
   programs: {
     'koda-hook': [...POSIX, 'hook', 'supervise'],
     'koda-netbridge': [...POSIX, 'netbridge'],
-    'koda-desk': [...POSIX, 'desk', 'desk/x11'],
+    'koda-desk': [...POSIX, 'desk', 'desk/posix', 'desk/x11'],
   },
 });
 

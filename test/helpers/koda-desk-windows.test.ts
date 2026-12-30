@@ -353,7 +353,7 @@ describe.skipIf(!there)('koda-desk.exe at a screen', { timeout: 60_000 }, () => 
         code: 'computer.driver_failed',
       });
       const { out } = await run('koda-desk', ['stdio'], '');
-      expect(out).toBe('{"event":"no-display","protocol":1}\n');
+      expect(out).toBe('{"event":"no-person","protocol":1}\n');
       expect((await away).code).toBe(0);
       await seen(() => changes).toBe(2);
       await expect(picture(made)).resolves.toBeDefined();
