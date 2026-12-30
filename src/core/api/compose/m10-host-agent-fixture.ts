@@ -82,6 +82,8 @@ async function agentWithHost(
     ? join(root, 'a-user-with-a-long-name-on-a-big-computer-of-a-company')
     : root;
   mkdirSync(temp, { recursive: true });
+  // On macOS the login shell puts the folders of the system before everything that it was given.
+  if (!there) writeFileSync(join(temp, '.profile'), 'PATH="$HOME/bin:$PATH"\n');
   const fake: Server = there?.server ?? {
     ...(await hosts.server({
       home: temp,

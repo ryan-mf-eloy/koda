@@ -113,6 +113,8 @@ export const twoCores =
     before?.(home);
     onTestFinished(() => rmSync(temp, { recursive: true, force: true }));
     const { resourcesDir, bin, sha256 } = resources(temp);
+    // On macOS the login shell puts the folders of the system before everything that it was given.
+    appendFileSync(join(home, '.profile'), `PATH="${bin}:$PATH"\n`);
     const t = await desktopFixture(start, undefined, undefined, runtimeHost, () => ({
       resourcesDir,
       ...options,
