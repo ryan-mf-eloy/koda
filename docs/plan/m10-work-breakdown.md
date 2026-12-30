@@ -363,21 +363,39 @@ local pages. Where a row names two levels, both must pass.
 
 **C1, link and mirror**
 
-| Criterion  | Level                | Evidence                                                                                        |
-| ---------- | -------------------- | ----------------------------------------------------------------------------------------------- |
-| L24b AC 28 | two Cores, container | Sixty seconds without a link, then the two event logs compared field by field                   |
-| L24b AC 36 | two Cores            | A bad event, a page with the id of a local run and a second mirror                              |
-| L24b AC 41 | two Cores            | A cut after the host accepted, a stop, and the order of the calls at the reconnect              |
-| L24b AC 42 | two Cores            | A lost reply and one run on the host                                                            |
-| L24b AC 43 | two Cores            | A message sent without a link, and the outbox row after its event arrives                       |
-| L24b AC 44 | two Cores            | One case for each command of L24b §5.24, and a contract test over the commands of L06           |
-| L24b AC 72 | two Cores            | An attachment that the host echoes, and bytes with another hash                                 |
-| L24b AC 78 | two Cores            | A recorder on the socket and on the port, with a listener that has no key                       |
-| L24b AC 88 | two Cores            | A client that sends the first message and stops                                                 |
-| L24b AC 94 | two Cores            | Packets that are dropped, a second desktop and a host Core that was killed                      |
-| L24b AC 98 | two Cores            | Altered metadata on the TCP path, equal bundle bytes after a restart and two bundles with a hop |
-| L06 AC 45  | module               | The fake `HostRuns` of the criterion, with a transaction that rolls back                        |
-| L25 AC 26  | two Cores            | Search for a mirrored message before and after the deletion                                     |
+| Criterion  | Level               | Evidence                                                                                                                                                                                                                        |
+| ---------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| L24b AC 28 | two Cores           | A run that goes on for sixty seconds without a link, then both event logs compared field by field (`compose/m10-mirror.test.ts`)                                                                                                |
+| L24b AC 36 | two Cores, module   | A bad event, "Continue" in a new session, and an event about a run or a message of this desktop (`compose/m10-mirror-protocol.test.ts`). A page with a hole or a number twice (`engine/mirror/mirror.test.ts`)                  |
+| L24b AC 41 | two Cores           | A cut after the host accepted, a stop, and the order of the calls at the reconnect (`compose/m10-mirror.test.ts`). The refusal on the host (`compose/m10-host-served.test.ts`)                                                  |
+| L24b AC 42 | two Cores           | A lost reply and one run on the host (the same two files)                                                                                                                                                                       |
+| L24b AC 43 | two Cores, web, e2e | A message sent without a link, shown once before and after, and its outbox row (`compose/m10-mirror.test.ts`). The words on the screen (`HostConversation.test.tsx`, `e2e/hosts.spec.ts` with axe in both themes and languages) |
+| L24b AC 44 | two Cores, contract | One case for each command of L24b §5.24 (`compose/m10-mirror-commands.test.ts`), and a test that every command of L06 that writes a session has its row (`hosts/runs/command-table.test.ts`)                                    |
+| L24b AC 72 | two Cores           | An attachment that the host echoes, and bytes with another hash (`compose/m10-mirror-protocol.test.ts`)                                                                                                                         |
+| L24b AC 78 | module, two Cores   | A listener without the key and the answers of an earlier challenge (`link/challenge.test.ts`), a recorder on the socket and on the port (`compose/m10-core-link.test.ts`)                                                       |
+| L24b AC 88 | module, two Cores   | A client that sends the first message and stops (`host-side/link/service.test.ts`, `compose/m10-core-link.test.ts`)                                                                                                             |
+| L24b AC 94 | module, two Cores   | Packets that are dropped, a second desktop, a rival that died and a host Core that was killed (the same files, `hosts/link/core-link.test.ts`)                                                                                  |
+| L24b AC 98 | module, two Cores   | Altered metadata in both directions (`link/challenge.test.ts`), equal bundle bytes after a restart, another bundle hash, and two bundles with a hop that the host cannot reach (`compose/m10-mirror-protocol.test.ts`)          |
+| L06 AC 45  | module              | The fake `HostRuns` of the criterion, with a transaction that rolls back (`engine/mirror/mirror.test.ts`)                                                                                                                       |
+| L25 AC 26  | two Cores           | Search for a mirrored message before and after the deletion (`compose/m10-mirror-commands.test.ts`)                                                                                                                             |
+| L14 AC 25  | two Cores           | The mirrored half: a file that a host keeps, its bytes when somebody opens it, and a host that names a file of this computer (`compose/m10-mirror-artifacts.test.ts`)                                                           |
+| L20 AC 39  | two Cores, real Git | A fork of a mirrored message in a worktree of the host (`compose/m10-mirror-checkout.test.ts`)                                                                                                                                  |
+
+Limits of C1:
+
+- Both Cores run in one process of the test, and the program of the host is a stand-in that asks for
+  the second one. The built host bundle has not yet carried a mirrored run. D1 installs it.
+- A run of a CLI goes to a host with a Core as `host.unsupported_operation` until D1, and the
+  handoff summary of a CLI is not in the history that a host is given.
+- `git push`, `git fetch`, forge tools, MCP servers and the variables of an agent need the
+  credentials of C2. A commit there with a profile that signs fails with `git.signing_failed`.
+- The choices of a transcription are not sent with a recording.
+- A steer whose answer is lost can appear although the composer kept the text.
+- A bundle that was accepted, but whose answer came only through the feed of the headers, is not
+  compared by its hash.
+- The path rules of the desktop apply on a host as they are written.
+- A file that a host keeps cannot be renamed, shown in its folder, deleted or restored from here. A
+  reply in a chat of a bridge carries only the files that are here already (E1).
 
 **C2, money, approvals and credentials**
 
