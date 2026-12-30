@@ -2318,8 +2318,8 @@ Approvals of host runs are answered through L09 as usual and forwarded (§4.7, �
   transaction that appends it, so the message appears exactly once. A `rejected` row's message is
   shown in state `failed` with the host's code instead of `sending` (§4.6), with Retry.
 - **Dispatch.** When the Core link is `linked`, the host's `concurrency` allows and the desktop's
-  kill switch is not engaged (an engaged kill switch keeps outbox rows waiting, so the run stays
-  paused rather than failing on `guardrail.killed`, R90), the desktop pushes missing blobs, builds the bundle, sets `start_sent_at` and sends `hostlink.runs.start`;
+  kill switch is not engaged (an engaged kill switch pauses the runs of the outbox like every other
+  run, and a person resumes them on this desktop, link or not, R90, R5167), the desktop pushes missing blobs, builds the bundle, sets `start_sent_at` and sends `hostlink.runs.start`;
   §4.6 governs the rest. Rows are dispatched in creation order per session.
 - **Tombstones (R50 a).** A stop or `removeQueued` before acceptance cancels the local run at once.
   If the host may have seen it (`start_sent_at` set) the row is kept as `tombstoned` and a

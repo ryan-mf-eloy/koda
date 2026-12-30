@@ -74,6 +74,7 @@ export function hostMirror(
     linked: (id) => port().linked(id),
     refusal: (id) => port().refusal(id),
     send: (tx, send) => port().send(tx, send),
+    release: (tx, runId) => port().release(tx, runId),
     pendingInputs: (id) => port().pendingInputs(id),
     deleting: (id) => port().deleting(id),
     stop: (tx, runId) => port().stop(tx, runId),

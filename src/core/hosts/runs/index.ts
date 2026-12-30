@@ -166,10 +166,10 @@ export function createHostRuns(deps: HostRunsDeps) {
   ];
 
   const hostsWith = (sql: string) => db.conn.prepare(sql).pluck().all() as string[];
+  const waiting = () => hostsWith("select distinct host_id from host_runs where state = 'outbox'");
   /** Everything that may have made room, or a way: another limit, or the end of the kill switch. */
   function poke(): void {
-    for (const id of hostsWith("select distinct host_id from host_runs where state = 'outbox'"))
-      work.dispatch(id);
+    for (const id of waiting()) work.dispatch(id);
   }
 
   return {
@@ -178,7 +178,8 @@ export function createHostRuns(deps: HostRunsDeps) {
     /** The kill switch was engaged or released. */
     killSwitched(): void {
       kill.changed();
-      if (!deps.killEngaged()) poke();
+      if (deps.killEngaged()) for (const id of waiting()) dispatch.waits(id);
+      else poke();
     },
     /** The vault is open again: runs that wait for a key get it. */
     unlocked(): void {

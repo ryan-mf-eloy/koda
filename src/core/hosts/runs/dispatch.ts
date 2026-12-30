@@ -155,12 +155,25 @@ export function createDispatch(
     }
   }
 
+  /** What a host never got is stopped here. Only a person lets it go on (L06 §4.1, R90). */
+  function pause(hostId: string): void {
+    const open = runsOfHost(db, hostId, ['outbox']).filter(({ status }) => status !== 'paused');
+    if (!open.length) return;
+    db.write((tx) => {
+      for (const { run_id } of open)
+        mirrors.move(tx, run_id, { to: 'paused', at: clock.now(), principal: 'system' });
+      for (const id of new Set(open.map((row) => row.session_id))) mirrors.changed(tx, id);
+    });
+  }
+
   /** The runs that wait say why: for the host, or for a place on it (L24b §5.11). */
   function waits(hostId: string): void {
+    if (deps.killEngaged()) return pause(hostId);
     const up = deps.cores.current(hostId) !== undefined;
     const fits = places(hostId, deps.concurrency(hostId));
     const full = (row: HostRunRow) => row.state === 'outbox' && !fits(row.run_id);
     const waiting = runsOfHost(db, hostId, ['outbox', 'dispatching']).filter((row) => {
+      if (row.status === 'paused') return false;
       const reason = !up ? 'offline' : full(row) ? 'task-limit' : null;
       return reason === null ? row.status === 'held' : row.hold_reason !== reason;
     });
@@ -189,9 +202,11 @@ export function createDispatch(
     const open = new Set(
       busy.filter(({ state }) => state === 'dispatching').map(({ session_id }) => session_id),
     );
-    return runsOfHost(db, hostId, ['outbox']).find(
-      ({ run_id, session_id }) => !open.has(session_id) && fits(run_id),
-    )?.run_id;
+    return runsOfHost(db, hostId, ['outbox']).find(({ run_id, session_id, status }) => {
+      // The next message of a session does not overtake one that is paused.
+      if (status === 'paused') open.add(session_id);
+      return !open.has(session_id) && fits(run_id);
+    })?.run_id;
   }
 
   const turns = new Map<string, { again: boolean }>();

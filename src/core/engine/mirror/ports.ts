@@ -60,6 +60,8 @@ export interface HostRuns {
   /** Why the host takes no new work now: its Core has another version (L24b §5.22). */
   refusal(hostId: string): KodaErrorCode | undefined;
   send(tx: WriteTx, send: HostSend): void;
+  /** A paused run that the host never got takes its turn again. False when the host has it. */
+  release(tx: WriteTx, runId: string): boolean;
   /** In the order they were sent. */
   pendingInputs(sessionId: string): PendingInput[];
   /** Messages that are gone here and that the host has not deleted yet. */

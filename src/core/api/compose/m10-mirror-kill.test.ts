@@ -24,6 +24,9 @@ async function working(h: Pair, turns = [slow('Never'), said('Back at work')]) {
   const conversationId = await h.talk();
   const { runId } = await h.send(conversationId, 'Work');
   await h.until(() => h.run(runId)).toMatchObject({ status: 'running' });
+  // The question is out, so the next one gets the next answer.
+  const asked = h.host.prepare('select count(*) from steps where run_id = ?').pluck();
+  await h.until(() => asked.get(runId)).toBe(1);
   return { conversationId, runId };
 }
 
