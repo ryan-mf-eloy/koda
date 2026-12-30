@@ -10,14 +10,28 @@ const hasDevices = (conn: Database.Database): boolean =>
     .prepare("select 1 from sqlite_schema where type = 'table' and name = 'remote_devices'")
     .get() !== undefined;
 
-/** The ids that stay as they are, or null when nobody can say: then none does. */
-function kept(current: Database.Database | null): ReadonlySet<unknown> | null {
+/**
+ * Who a device is. A file of a backup can say anything about an id, and the key is what opens the
+ * door, so all three have to be the same in both databases (R4792).
+ */
+interface Identity {
+  id: string;
+  publicKey: Buffer;
+  origin: string;
+}
+const identities = (conn: Database.Database) =>
+  conn
+    .prepare<[], Identity>(
+      `select id, public_key as publicKey, origin from remote_devices where state <> 'revoked'`,
+    )
+    .all();
+
+/** The devices that stay as they are, or null when nobody can say: then none does. */
+function kept(current: Database.Database | null): ReadonlyMap<string, Identity> | null {
   if (!current) return null;
   try {
-    if (!hasDevices(current)) return new Set();
-    return new Set(
-      current.prepare("select id from remote_devices where state <> 'revoked'").pluck().all(),
-    );
+    if (!hasDevices(current)) return new Map();
+    return new Map(identities(current).map((one) => [one.id, one]));
   } catch {
     return null;
   }
@@ -26,11 +40,10 @@ function kept(current: Database.Database | null): ReadonlySet<unknown> | null {
 function toRevoke(current: Database.Database | null, next: Database.Database): string[] {
   if (!hasDevices(next)) return [];
   const known = kept(current);
-  return next
-    .prepare<[], string>("select id from remote_devices where state <> 'revoked'")
-    .pluck()
-    .all()
-    .filter((id) => !known?.has(id));
+  return identities(next).flatMap(({ id, publicKey, origin }) => {
+    const now = known?.get(id);
+    return now?.origin === origin && now.publicKey.equals(publicKey) ? [] : [id];
+  });
 }
 
 interface Trust {
@@ -38,11 +51,12 @@ interface Trust {
   scopes: string;
   expiresAt: number;
   confirms: number;
+  notifications: number;
   credential: Buffer | null;
   signs: number;
 }
 const TRUST = `select id, scopes, expires_at as expiresAt, confirm_on_device as confirms,
-  webauthn_cred_id as credential, webauthn_sign_count as signs from remote_devices`;
+  notifications, webauthn_cred_id as credential, webauthn_sign_count as signs from remote_devices`;
 const ScopesSchema = z.array(DeviceScopeSchema);
 const scopesOf = (text: string) => {
   const found = ScopesSchema.safeParse(JSON.parse(text));
@@ -51,7 +65,7 @@ const scopesOf = (text: string) => {
 
 /**
  * What was taken from a device after the backup stays taken: a scope, a credential, the right to
- * confirm its own calls, days until it expires. What it was given since is not in the backup.
+ * confirm its own calls, days until it expires, its notifications. What it was given since is not in the backup.
  */
 function narrow(current: Database.Database, next: Database.Database): void {
   const now = new Map(
@@ -61,7 +75,7 @@ function narrow(current: Database.Database, next: Database.Database): void {
       .map((row) => [row.id, row]),
   );
   const write = next.prepare(
-    `update remote_devices set scopes = ?, expires_at = ?, confirm_on_device = ?,
+    `update remote_devices set scopes = ?, expires_at = ?, confirm_on_device = ?, notifications = ?,
        webauthn_sign_count = ? where id = ?`,
   );
   const forget = next.prepare(
@@ -76,6 +90,7 @@ function narrow(current: Database.Database, next: Database.Database): void {
       JSON.stringify(scopesOf(row.scopes).filter((scope) => allowed.has(scope))),
       Math.min(row.expiresAt, known.expiresAt),
       Math.min(row.confirms, known.confirms),
+      Math.min(row.notifications, known.notifications),
       Math.max(row.signs, known.signs),
       row.id,
     );
@@ -84,6 +99,27 @@ function narrow(current: Database.Database, next: Database.Database): void {
   }
   // A window to register a credential was opened for that moment, not for this one.
   next.prepare('update remote_devices set webauthn_window_until = null').run();
+}
+
+/**
+ * A push goes to an address, and whoever has it reads what comes. One that the device gave up or
+ * replaced after the backup does not come back. The app of the phone subscribes again when it opens.
+ */
+function dropOldAddresses(current: Database.Database, next: Database.Database): void {
+  const all = `select device_id as id, endpoint, p256dh, auth from remote_push_subscriptions`;
+  type Address = { id: string; endpoint: string; p256dh: Buffer; auth: Buffer };
+  const now = new Map(
+    current
+      .prepare<[], Address>(all)
+      .all()
+      .map((row) => [row.id, row]),
+  );
+  const forget = next.prepare('delete from remote_push_subscriptions where device_id = ?');
+  for (const { id, endpoint, p256dh, auth } of next.prepare<[], Address>(all).all()) {
+    const own = now.get(id);
+    if (own?.endpoint === endpoint && own.p256dh.equals(p256dh) && own.auth.equals(auth)) continue;
+    forget.run(id);
+  }
 }
 
 export const restoreSeal: RestoreSeal = {
@@ -105,7 +141,10 @@ export const restoreSeal: RestoreSeal = {
       tell.run(eventId(), now, id, JSON.stringify({ deviceId: id, reason: 'restore' }));
     }
     // Without a readable registry every device is revoked, so nothing is left to narrow.
-    if (current && kept(current) && hasDevices(current)) narrow(current, next);
+    if (current && kept(current) && hasDevices(current)) {
+      narrow(current, next);
+      dropOldAddresses(current, next);
+    }
     next.prepare('delete from remote_pairings').run();
     return { revoked: ids.length };
   },

@@ -696,8 +696,9 @@ the srcdoc policy.
 
 A revocation is a security action that a restore must not undo. L02 §4.4's restore sealing calls
 `RemoteDevices.sealRestore` on `koda.db.next`: every `remote_devices` row of the backup whose id is
-absent from the current database, or `revoked` there, is set `revoked` in `koda.db.next`
-(`revoked_at = now`, event `remote.device_revoked` with reason `restore` after the swap) and its
+absent from the current database, or `revoked` there, or has another `public_key` or `origin` there
+(R4792), is set `revoked` in `koda.db.next` (`revoked_at = now`, event `remote.device_revoked` with
+reason `restore` after the swap) and its
 push subscription is deleted; when the current database cannot be read, every device of the backup
 is revoked. `remote_pairings` is emptied. The restore confirmation states the count ("N devices will
 have to be paired again", keys `remote.restore_revokes_one` and `remote.restore_revokes_other`,
@@ -707,10 +708,13 @@ database that opens but fails `quick_check` counts as one that cannot be read (R
 
 What was taken from a device that stays is not given back either (R4757). For each device in both
 databases `sealRestore` keeps the scopes that both have, the earlier `expires_at`, the higher
-signature counter, `confirm_on_device` only when both have it, and the credential only when both have
-the same one. A credential that was removed or replaced after the backup is deleted and the opt-in
-with it. An open window to register is closed. What a device was given after the backup is not in the
-backup, so it is gone. The confirmation does not count these devices: they stay paired.
+signature counter, `confirm_on_device` and `notifications` only when both have them, and the
+credential only when both have the same one. A credential that was removed or replaced after the
+backup is deleted and the opt-in with it. An open window to register is closed. A push subscription
+stays only when the current database has the same one: an address that the device gave up or replaced
+gets nothing, and the app subscribes again when it opens (R4793). What a device was given after the
+backup is not in the backup, so it is gone. The confirmation does not count these devices: they stay
+paired.
 
 ## 6. Failure and recovery
 
@@ -753,7 +757,7 @@ backup, so it is gone. The confirmation does not count these devices: they stay 
 | Remote privilege escalation through RPC                     | per-procedure tags checked before handlers; matrix test                                                                                                                                                                                                                                                               | —                                                                                                                                              |
 | Secret exfiltration or injection via remote                 | reveal, export and Secure Form submission are local-only (R14); a device may only cancel a Secure Form                                                                                                                                                                                                                | —                                                                                                                                              |
 | Device registers an internal push endpoint (SSRF)           | `https:` only, key lengths, `net.guardedFetch('push')` with no redirects (§5.10)                                                                                                                                                                                                                                      | —                                                                                                                                              |
-| Restore brings back a revoked device                        | restore sealing revokes devices absent or revoked in the current database and empties pairings (§5.13)                                                                                                                                                                                                                | a device paired after the backup is absent after the restore and pairs again                                                                   |
+| Restore brings back a revoked device                        | restore sealing revokes devices absent, revoked or with another key or origin in the current database and empties pairings (§5.13)                                                                                                                                                                                    | a device paired after the backup is absent after the restore and pairs again                                                                   |
 | Replay of a captured WebAuthn assertion                     | single-use 2-min challenge checked in `clientDataJSON` with `type` and `origin` (§5.9)                                                                                                                                                                                                                                | —                                                                                                                                              |
 | Push service learns content                                 | RFC 8291 encryption; payload limited to item id, key, agent name, route                                                                                                                                                                                                                                               | push service sees timing and size                                                                                                              |
 | Replay of captured frames                                   | Noise implicit nonces, ephemeral keys, origin in the prologue                                                                                                                                                                                                                                                         | —                                                                                                                                              |
