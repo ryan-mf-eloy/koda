@@ -126,7 +126,7 @@ it('L19 AC 18: only the prompt a person wrote for a workspace automation names t
            select ?, id, 'manual', 'running', 0 from automations order by rowid desc limit 1`,
         )
         .run(`arn_${String(n)}`);
-      return automationPrompt?.(`arn_${String(n)}`);
+      return automationPrompt?.({ automation_run_id: `arn_${String(n)}`, root_run_id: '' });
     });
   expect(add(1, 'workspace', 'user')).toBe('Ask @Eve');
   expect(add(2, 'agent', 'agent')).toBeNull();

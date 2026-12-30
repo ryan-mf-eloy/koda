@@ -7,7 +7,7 @@ import type { CoreSession } from '../link/ports';
 import { page as retried } from '../link/steps';
 import type { Dispatch } from './dispatch';
 import type { Owed } from './owed';
-import type { HostRunsDeps } from './ports';
+import type { HostRunsDeps, InstalledTemplate } from './ports';
 import { addHostRun, hostRun, mirrorOfSession, patchHostRun } from './rows';
 
 /**
@@ -17,6 +17,11 @@ import { addHostRun, hostRun, mirrorOfSession, patchHostRun } from './rows';
  */
 
 const TERMINAL: ReadonlySet<string> = new Set(['completed', 'failed', 'cancelled']);
+const NO_MODEL = 'none:none';
+const givenOf = ({ modelIds, homeGrants, runCapMicroUsd, capBasis }: InstalledTemplate) => ({
+  ...{ model_ids: JSON.stringify(modelIds), home_grants: JSON.stringify(homeGrants) },
+  ...{ run_cap_micro_usd: runCapMicroUsd, cap_basis: capBasis },
+});
 
 export function createFeed(
   deps: Pick<HostRunsDeps, 'db' | 'clock' | 'publisher' | 'sync' | 'mirrors' | 'installs'>,
@@ -43,8 +48,9 @@ export function createFeed(
     tx.conn.prepare('select agent_id from runs where id = ?').pluck().get(runId) === agentId;
 
   /**
-   * A run that began inside one that is known: in the same session, or as a worker of the same agent
-   * that its caller started without a link (§5.32).
+   * A run that began inside one that is known: in the same session, or as a worker that its caller
+   * started without a link (§5.32). Such a worker is the caller's own agent, or one that came with
+   * the install of its automation.
    */
   function child(tx: WriteTx, hostId: string, header: RunHeader): boolean {
     const { runId, parentRunId, rootRunId, createdAt } = header;
@@ -58,23 +64,34 @@ export function createFeed(
     const there = mirrorOfSession(tx, hostId, header.hostSessionId)?.id;
     const one = { runId, parentRunId, createdAt };
     let sessionId: string | undefined = parent.session_id;
+    let as: InstalledTemplate | undefined;
     if (kind === 'sub') {
       if (there !== sessionId) return false;
       deps.mirrors.adopt(tx, one);
     } else {
-      // A worker for another agent, or in a session that has its own runs, began here.
-      if (there !== undefined || !sameAgent(tx, parentRunId, header.agentId)) return false;
-      const { hostSessionId } = header;
-      sessionId = deps.mirrors.adoptWorker(tx, { ...one, hostId, hostSessionId });
+      // Any other worker, and one in a session that has its own runs, began here.
+      if (there !== undefined) return false;
+      const { hostSessionId, agentId } = header;
+      if (!sameAgent(tx, parentRunId, agentId)) {
+        as = deps.installs.worker(hostId, rootRunId, agentId);
+        if (!as) return false;
+      }
+      sessionId = deps.mirrors.adoptWorker(tx, {
+        ...{ ...one, hostId, hostSessionId },
+        ...(as ? { as: { agentId, modelId: as.modelIds[0] ?? NO_MODEL } } : {}),
+      });
       if (!sessionId) return false;
     }
     const over = TERMINAL.has(header.state);
     const now = deps.clock.now();
     addHostRun(tx, {
       ...{ run_id: runId, host_id: hostId, session_id: sessionId, kind },
-      ...{ root_run_id: rootRunId, grants_run_id: parent.grants_run_id, input_json: null },
+      root_run_id: rootRunId,
+      // Another agent may ask for what was given to it, and for nothing of its caller.
+      ...{ grants_run_id: as ? runId : parent.grants_run_id, input_json: null },
       ...{ state: over ? 'ended' : 'accepted', dispatched_at: now, created_at: now },
       ended_at: over ? now : null,
+      ...(as ? { given: givenOf(as) } : {}),
     });
     return true;
   }
@@ -92,7 +109,7 @@ export function createFeed(
     if (there && its.get(there.conversation_id) !== install.automationId) return false;
     const sessionId = deps.mirrors.adoptInstalled(tx, {
       ...{ runId, agentId, hostId, hostSessionId, createdAt, sessionId: there?.id },
-      ...{ automationId: install.automationId, modelId: install.modelIds[0] ?? 'none:none' },
+      ...{ automationId: install.automationId, modelId: install.modelIds[0] ?? NO_MODEL },
       instructionSource: header.instructionSource ?? 'external',
     });
     if (!sessionId) return false;
@@ -103,11 +120,7 @@ export function createFeed(
       ...{ root_run_id: runId, grants_run_id: runId, input_json: null },
       ...{ state: over ? 'ended' : 'accepted', dispatched_at: now, created_at: now },
       ended_at: over ? now : null,
-      given: {
-        model_ids: JSON.stringify(install.modelIds),
-        home_grants: JSON.stringify(install.homeGrants),
-        ...{ run_cap_micro_usd: install.runCapMicroUsd, cap_basis: install.capBasis },
-      },
+      given: givenOf(install),
     });
     return true;
   }

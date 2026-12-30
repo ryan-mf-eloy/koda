@@ -11,10 +11,14 @@ import type { AutonomyDeps } from './ports';
  */
 
 const Refs = z.array(z.object({ ref: CredentialRefSchema }));
+/** Also the workers of such a run: they work for the same automation, with a bundle of their own. */
 const WAITING = `select l.run_id as runId, i.automation_id as automationId,
     json_extract(l.bundle_json, '$.credentialRefs') as refs
-  from link_runs l join runs r on r.id = l.run_id join link_installs i on i.install_id = l.install_id
-  where l.kind = 'autonomous' and r.status not in ('completed', 'failed', 'cancelled')`;
+  from link_runs l join runs r on r.id = l.run_id
+    join link_runs root on root.run_id = r.root_run_id
+    join link_installs i on i.install_id = root.install_id
+  where root.kind = 'autonomous' and l.bundle_json is not null
+    and r.status not in ('completed', 'failed', 'cancelled')`;
 /** Before its end, so no call goes out with a token that ends on the way. */
 const EARLY_MS = 60_000;
 const LONGEST_MS = 86_400_000;

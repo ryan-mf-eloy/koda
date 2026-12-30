@@ -1,3 +1,4 @@
+import type { Id } from '@koda/contracts/ids';
 import type { InstallContentV1 } from '@koda/contracts/link/automations';
 import type { RunBundleV1 } from '@koda/contracts/link/run-bundle';
 import type { Db, WriteTx } from '../../db';
@@ -62,6 +63,15 @@ export interface HostFiring {
   start(tx: WriteTx, request: RunRequest & { conversationId: string }): RunStarted;
   /** The words of an outsider. The engine finds its thread, as on a desktop (L18 §5.8). */
   startExternal(tx: WriteTx, request: RunRequest, deliver: () => RunStarted): RunStarted;
+}
+
+/** Where an agent that came with an install works for a run (L24b §5.32). */
+export interface InstalledWorker {
+  conversationId: Id<'cnv'>;
+  /** The agent, its models and its rules, before anything is decided about it. */
+  open(tx: WriteTx): void;
+  /** Its run is there, in the same transaction. */
+  began(tx: WriteTx, runId: string): void;
 }
 
 export type BundleRun = Pick<RunBundleV1, 'run' | 'session'>;

@@ -1,12 +1,20 @@
 import type { AutonomyDeps } from './ports';
 import { createClocks } from './clocks';
+import { createDelegates } from './delegates';
 import { createFiring } from './firing';
 import { createGate } from './gate';
 import { createLending } from './lending';
 import { createSet } from './set';
 import { createAutonomyState } from './state';
+import { createTemplates } from './templates';
 
-export type { AutonomyDeps, HostFiring, ObservedStop, RefreshGrant } from './ports';
+export type {
+  AutonomyDeps,
+  HostFiring,
+  InstalledWorker,
+  ObservedStop,
+  RefreshGrant,
+} from './ports';
 export { narrower } from './narrow';
 export { refreshAtVendor } from './refresh';
 
@@ -17,12 +25,15 @@ export function createHostAutonomy(deps: AutonomyDeps) {
   const gate = createGate({ clock, state });
   const lending = createLending(deps);
   const clocks = createClocks(deps, { state, gate });
+  const templates = createTemplates(deps, state);
   const alive = db.conn.prepare('select status from runs where id = ?').pluck();
   let off = () => undefined as void;
 
   return {
     services: { set: createSet(deps, { state, clocks }) },
-    firing: createFiring(deps, { state, gate, lend: lending.lend }),
+    firing: createFiring(deps, { state, gate, templates, lend: lending.lend }),
+    /** Agents that a run of an automation may give work to without its desktop. */
+    delegates: createDelegates(deps, { templates, lend: lending.lend }),
     /** False for every automation that this host must not start now. */
     fires: gate.fires,
     /** What an install looks like when the host stopped it by itself. */

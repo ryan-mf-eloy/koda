@@ -173,6 +173,7 @@ export function hostMirror(
         bundles: runBundles(k, bundleDeps, parts),
         installs: {
           of: (...install) => installed.get().of(...install),
+          worker: (...run) => installed.get().worker(...run),
           ended: (...told) => installed.get().ended(...told),
         },
         local: localModels(deps.net, links),

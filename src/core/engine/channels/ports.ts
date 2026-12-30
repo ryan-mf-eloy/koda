@@ -1,5 +1,6 @@
 import type { RunState } from '@koda/contracts/entities/session';
 import type { WorkerState } from '@koda/contracts/entities/workers';
+import type { Id } from '@koda/contracts/ids';
 import type { Principal } from '@koda/contracts/principal';
 import type { SendInput } from '@koda/contracts/rpc/sessions';
 import type { WriteTx } from '../../db';
@@ -29,11 +30,25 @@ export interface ChannelsDeps {
   /** L04 §5.9: a run of the agent on `from` could reach `to` without a crossing. */
   isReachable?(from: string, to: string, agentId: string): boolean;
   /** The user-written prompt of the automation behind a run; null for an agent-written routine. */
-  automationPrompt?(automationRunId: string): string | null;
+  automationPrompt?(run: Pick<RunRow, 'automation_run_id' | 'root_run_id'>): string | null;
   /** A run on a host waits for this worker, and the owner of the hosts ends it with its caller. */
   askedByHost?(workerRunId: string): boolean;
+  /**
+   * On a host: the place for an agent that came with the install of this run (L24b §5.32). The
+   * person named it, so it needs no other reason to be a target. Undefined for any other agent.
+   */
+  installed?(callerRunId: string, agentId: string): Promise<WorkerPlace | undefined>;
   /** Text that must not leave the Core is taken out before a model or a card gets it. */
   redact?(text: string): string;
+}
+
+/** Where a worker starts whose agent this computer may not know yet. */
+export interface WorkerPlace {
+  /** The name of its conversation, which `open` writes as that of the agent. */
+  conversationId: Id<'cnv'>;
+  open(tx: WriteTx): void;
+  /** The run is there, in the same transaction. */
+  began(tx: WriteTx, runId: string): void;
 }
 
 export type WorkerOrigin = 'channel_assign' | 'delegate' | 'mention';

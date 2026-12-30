@@ -44,16 +44,12 @@ const NAME_OF: Readonly<Record<string, string>> = {
   revise_skill: 'skill_id',
 };
 
-/** A `delegate` that this host decides by itself while nobody can be asked (L24b §5.32). */
-const ownHelper = (input: unknown) => {
-  const { agent_id: named, on } = input as { agent_id?: string; on?: string };
-  return named === undefined && on !== 'desktop';
-};
-
 export interface HostHomeParts {
   engine: EngineRuns;
   policy: GuardrailsPolicy;
   sent: ContextModule['sentResults'];
+  /** Whether that agent came with the install of this run. */
+  installed(runId: string, agentId: string): Promise<boolean>;
   wait(): number;
 }
 
@@ -139,6 +135,13 @@ export function hostHome(k: Kernel) {
     ...(failed ? { isError: true } : {}),
   });
 
+  /** A `delegate` that this host decides by itself while nobody can be asked (L24b §5.32). */
+  async function decidesHere(callId: string, runId: string, input: unknown): Promise<boolean> {
+    const { agent_id: named, on } = input as { agent_id?: string; on?: string };
+    if (on === 'desktop' || home.asked(callId) || !home.away()) return false;
+    return named === undefined || (await parts.get().installed(runId, named));
+  }
+
   async function write(spec: AnyToolSpec, input: unknown, ctx: ToolCtx): Promise<ToolResult> {
     const { name: tool } = spec;
     const call: HomeCall = {
@@ -149,7 +152,7 @@ export function hostHome(k: Kernel) {
       signal: ctx.signal,
     };
     const delegates = tool === 'delegate';
-    if (delegates && ownHelper(input) && !home.asked(call.callId) && home.away())
+    if (delegates && (await decidesHere(call.callId, call.runId, input)))
       return spec.execute(input, ctx);
     const waits = delegates && (input as { wait?: boolean }).wait === true;
     const written = await home.write(call, waits);

@@ -2791,15 +2791,19 @@ stop its desktop workers (§4.9). A repeated `home.workers.start` with the same 
 first answer and starts nothing. A person who stops a worker on the desktop cancels it on the host.
 
 The desktop takes a worker that a host started by itself only as a worker of the caller's own agent,
-below a run that the host has, at most 64 for one caller and 8 levels deep (R4991). Root, depth and
-the ids of its conversation come from the desktop's rows, also in the worker card that the host
-writes. In the other direction the host checks `run.worker` against its own runs: the caller has to
+or of an agent that the install of its root brought along (R5128), below a run that the host has, at
+most 64 for one caller and 8 levels deep (R4991). Root, depth and the ids of its conversation come
+from the desktop's rows, also in the worker card that the host writes. The `host_runs` row of an
+agent of the install has its own `grants_run_id`, with what the install gave that agent; its mode is
+the lower one of caller and agent. In the other direction the host checks `run.worker` against its own runs: the caller has to
 be there, in that tree and with that agent, else `run.not_found`.
 
 **While the link is down** (R62, R70 (4); L19 §5.4 owns the table): the host Core decides on the
-host a `delegate` whose target is an agent the host holds a template for (an installed automation's
-delegate targets, §5.33.2) or an anonymous worker of the caller's own agent, with the rules the
-install carried (L19 §5.4 mode, taint and model rules; L09 on the host), and runs it there; its
+host a `delegate` whose target came with the install of the caller's root (the automation's delegate
+targets, §5.33.2; the install of another automation says nothing about this run, R5128) or an
+anonymous worker of the caller's own agent, with the rules the install carried (L19 §5.4 mode, taint
+and model rules; L09 on the host), and runs it there. The target has a bundle of its own made from
+its template and the policy, and its credentials come from the vault as those of the root do. Its
 `workers` row, `host_runs` row (kind `worker`) and mirror are created on the desktop by the run
 sync with the host's ids (§4.6 rule 5, §5.27). Any other
 `delegate`, every `on: 'desktop'` call and every `channel_*` call is a deferred home call (§5.19):

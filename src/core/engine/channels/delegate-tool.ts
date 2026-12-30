@@ -6,7 +6,7 @@ import { readRun, requireRun, type RunRow } from '../runs/rows';
 import type { Controls } from './controls';
 import { lenderOf } from './lender';
 import { resultOf, startDelegate, type DelegateWorkDeps } from './delegate-work';
-import type { WorkerRow } from './ports';
+import type { WorkerPlace, WorkerRow } from './ports';
 import { instructionText } from './start';
 import { callerOf } from './tool-context';
 import { isFinal, requireWorker } from './worker-rows';
@@ -60,13 +60,13 @@ export function createDelegateTool(d: DelegateDeps): WorkTool<'delegate'> {
     return { ...row, parent_run_id: run.id };
   }
 
-  function start(input: Input, call: ToolCtx): WorkerRow {
+  function start(input: Input, call: ToolCtx, place?: WorkerPlace): WorkerRow {
     return ctx.db.write((tx) => {
       const run = callerOf(tx, call);
       if (run.instruction_source === 'external') throw new KodaError('tool.unavailable');
       const known = orphan(tx, run, input);
       if (known) return known;
-      return startDelegate(d, tx, run, input, { stepId: call.stepId });
+      return startDelegate(d, tx, run, input, { stepId: call.stepId, place });
     });
   }
 
@@ -86,7 +86,9 @@ export function createDelegateTool(d: DelegateDeps): WorkTool<'delegate'> {
   return {
     available: (c) => !c.runId || readRun(ctx.db, c.runId)?.instruction_source !== 'external',
     async execute(input, call) {
-      let worker = start(input, call);
+      const { agent_id: named } = input;
+      const place = named === undefined ? undefined : d.deps.installed?.(call.runId, named);
+      let worker = start(input, call, await place);
       const stop = aborted(call.signal);
       for (;;) {
         const ended = d.states.ended(worker.worker_id);

@@ -111,6 +111,12 @@ export function createInstallRows(
     `select * from host_installs where host_id = ?
       order by removed_at is not null, desired <> 'removed', rowid`,
   );
+  const ofRun = conn.prepare<[string, string], InstallRow>(
+    `select i.* from host_runs h join sessions s on s.id = h.session_id
+       join conversations c on c.id = s.conversation_id
+       join host_installs i on i.automation_id = c.automation_id and i.host_id = h.host_id
+      where h.host_id = ? and h.run_id = ? and h.kind = 'autonomous' order by i.rowid desc`,
+  );
   const waiting = conn.prepare<[], InstallRow>(
     'select * from host_installs where owed_at is not null order by rowid',
   );
@@ -176,6 +182,8 @@ export function createInstallRows(
     wanted: () => wanted.all(),
     ofHost: (hostId: string) => ofHost.all(hostId),
     waiting: () => waiting.all(),
+    /** The installs of the automation that a run of the host belongs to, the newest first. */
+    ofRun: (hostId: string, runId: string) => ofRun.all(hostId, runId),
     hosts: () => hosts.all() as string[],
     add(tx: WriteTx, row: Partial<InstallRow> & Pick<InstallRow, 'install_id'>): void {
       const names = Object.keys(row);

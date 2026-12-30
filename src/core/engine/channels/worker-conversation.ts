@@ -16,9 +16,11 @@ export function openWorkerConversation(
     model?: string | undefined;
     /** It runs on this computer, wherever its caller runs. */
     here?: boolean;
+    /** One that is written already, with the models and the mode of its agent. */
+    id?: Id<'cnv'> | undefined;
   },
 ): Id<'cnv'> {
-  const conversationId = ctx.ids.next('cnv');
+  const conversationId = input.id ?? ctx.ids.next('cnv');
   const now = ctx.clock.now();
   tx.conn
     .prepare(
@@ -27,7 +29,11 @@ export function openWorkerConversation(
          host_id, created_at, updated_at)
        select ?, 'session', ?, 'auto', ?, 'worker', id, 1, ?, ?, task_id, automation_id,
          iif(?, null, host_id), ?, ?
-         from conversations where id = ?`,
+         from conversations where id = ?
+       on conflict (id) do update set title = excluded.title, title_source = excluded.title_source,
+         origin = excluded.origin, parent_conversation_id = excluded.parent_conversation_id,
+         hidden = excluded.hidden, task_id = excluded.task_id,
+         automation_id = excluded.automation_id, host_id = excluded.host_id`,
     )
     .run(
       conversationId,

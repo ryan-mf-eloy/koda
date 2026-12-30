@@ -96,6 +96,14 @@ export function createInstalls(deps: InstallsDeps) {
       const given = row?.host_id === hostId ? rows.factsOf(row)?.given[agentId] : undefined;
       return row && given && { automationId: row.automation_id, ...given };
     },
+    /** Of a run of the automation, which can be older than the install that is there now. */
+    worker(hostId: string, rootRunId: string, agentId: string): InstalledTemplate | undefined {
+      for (const row of rows.ofRun(hostId, rootRunId)) {
+        const given = rows.factsOf(row)?.given[agentId];
+        if (given) return { automationId: row.automation_id, ...given };
+      }
+      return undefined;
+    },
     /** The host told how many runs of its automations have ended. */
     ended(session: CoreSession, head: number): void {
       const before = heads.get(session);

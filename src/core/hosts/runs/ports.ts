@@ -85,6 +85,8 @@ export interface HostRunsDeps {
   installs: {
     /** Undefined when this desktop never gave that install, or that agent with it, to the host. */
     of(hostId: string, installId: string, agentId: string): InstalledTemplate | undefined;
+    /** The same for an agent that a run of the automation gave work to there (§5.32). */
+    worker(hostId: string, rootRunId: string, agentId: string): InstalledTemplate | undefined;
     /** More runs of the installed automations have ended there, and all of them is here. */
     ended(session: CoreSession, head: number): void;
   };

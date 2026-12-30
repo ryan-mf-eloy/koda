@@ -8,7 +8,7 @@ import type { EngineCtx } from '../runs/context';
 import { requireRun, type RunRow } from '../runs/rows';
 import { handoffOf } from './handoff';
 import { lenderOf } from './lender';
-import type { ChannelsDeps, WorkerRow } from './ports';
+import type { ChannelsDeps, WorkerPlace, WorkerRow } from './ports';
 import { inherited } from './requests';
 import { cut, workerOfRun } from './worker-rows';
 import { openWorkerConversation } from './worker-conversation';
@@ -37,6 +37,7 @@ export interface WorkerStart {
   replaces?: WorkerRow;
   alone?: Alone;
   host?: HostCaller;
+  place?: WorkerPlace | undefined;
 }
 
 /** The caller runs on a host (L24b §5.32). */
@@ -84,11 +85,12 @@ export function startWorker(
   tx: WriteTx,
   input: WorkerStart,
 ): WorkerRow {
-  const { caller, replaces, alone } = input;
+  const { caller, replaces, alone, place } = input;
   const mirror = readMirror(tx, caller.session_id);
   const before = tx.conn.prepare('select id from runs where start_key = ?').pluck().get(input.key);
   const first = typeof before === 'string' ? workerOfRun(tx, before) : undefined;
   if (first) return first;
+  place?.open(tx);
   const agent = ctx.agents.get(input.agentId ?? caller.agent_id);
   if (!agent) throw new KodaError('agent.not_found', { params: { id: input.agentId ?? '' } });
   const instruction = instructionText(input.instruction);
@@ -100,7 +102,7 @@ export function startWorker(
   const origin = replaces?.conversation_id ?? caller.conversation_id;
   const conversationId = openWorkerConversation(ctx, tx, {
     ...{ origin, name, agentId: agent.id, model: input.model },
-    here: input.host?.stays === false,
+    ...{ here: input.host?.stays === false, id: place?.conversationId },
   });
 
   const sources = [caller.session_id, ...(replaces ? [replaces.session_id] : [])];
@@ -136,6 +138,8 @@ export function startWorker(
     throw new KodaError(started.code, started.params ? { params: started.params } : {});
   // `exposed` travels too: what the caller only saw, its worker has to count as seen.
   for (const id of sources) ctx.taint.seed(id, started.sessionId, tx);
+
+  place?.began(tx, started.runId);
 
   const run = requireRun(tx, started.runId);
   const row: WorkerRow = {

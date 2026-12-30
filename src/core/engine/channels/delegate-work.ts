@@ -7,7 +7,7 @@ import type { RunRow } from '../runs/rows';
 import type { InputOf } from './channel-work';
 import { isMember } from './member-rows';
 import { parseMentions } from './mentions';
-import type { ChannelsDeps, WorkerRow } from './ports';
+import type { ChannelsDeps, WorkerPlace, WorkerRow } from './ports';
 import { homeOf } from './route';
 import { startWorker, type Alone, type HostCaller } from './start';
 import { messageOf } from './tool-context';
@@ -31,9 +31,7 @@ function requireTarget(
   const refused = new KodaError('worker.target_not_allowed', { params: { agentId } });
   if (!agent || agent.state === 'archived') throw refused;
   if (isMember(tx, homeOf(tx, run.conversation_id), agentId)) return;
-  const prompt = run.automation_run_id
-    ? (deps.automationPrompt?.(run.automation_run_id) ?? null)
-    : null;
+  const prompt = deps.automationPrompt?.(run) ?? null;
   const named = prompt === null ? [] : parseMentions(prompt, (h) => ctx.agents.find(h)).agents;
   if (!named.some((a) => a.id === agentId)) throw refused;
 }
@@ -48,7 +46,7 @@ export function startDelegate(
   tx: WriteTx,
   run: RunRow,
   input: InputOf<'delegate'>,
-  by: { stepId: string; alone?: Alone; host?: HostCaller },
+  by: { stepId: string; alone?: Alone; host?: HostCaller; place?: WorkerPlace | undefined },
 ): WorkerRow {
   const { ctx, deps } = d;
   const limits = deps.limits();
@@ -60,9 +58,10 @@ export function startDelegate(
     .get(run.id) as number;
   if (calls >= limits.delegatesPerRun)
     throw new KodaError('worker.delegate_limit', { params: { max: limits.delegatesPerRun } });
-  if (input.agent_id) requireTarget(d, tx, run, input.agent_id);
+  // The desktop decided about one that came with an install, when it made the install.
+  if (input.agent_id && !by.place) requireTarget(d, tx, run, input.agent_id);
   // An agent runs on its own model, so `model` means nothing for it.
-  else if (input.model) requireModel(d, run, input.model);
+  if (input.model && !input.agent_id) requireModel(d, run, input.model);
   const messageId = messageOf(tx, run.id);
   return startWorker(ctx, d.work, deps, tx, {
     caller: run,
@@ -77,6 +76,7 @@ export function startDelegate(
     card: messageId ? { messageId, stepId: by.stepId } : null,
     ...(by.alone ? { alone: by.alone } : {}),
     ...(by.host ? { host: by.host } : {}),
+    place: by.place,
   });
 }
 

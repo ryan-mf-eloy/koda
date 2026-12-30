@@ -1,14 +1,12 @@
-import { createHash } from 'node:crypto';
 import type { Id } from '@koda/contracts/ids';
-import type { BundleModel, RunBundleV1, RunTemplateV1 } from '@koda/contracts/link/run-bundle';
+import type { RunBundleV1, RunTemplateV1 } from '@koda/contracts/link/run-bundle';
 import type { WriteTx } from '../../db';
-import { canonicalJson, KodaError } from '../../kernel';
+import { KodaError } from '../../kernel';
 import type { RunRequest, RunStarted } from '../../work/automations';
-import { chainRows } from '../runs';
 import type { Gate } from './gate';
 import type { AutonomyDeps, HeldInstall, HostFiring } from './ports';
-import { underPolicy } from './policy';
 import type { AutonomyState } from './state';
+import type { Prepared, Templates } from './templates';
 
 /**
  * A run that this host starts by itself (L24b §5.33.2). The installed template is a bundle without
@@ -16,30 +14,31 @@ import type { AutonomyState } from './state';
  * as one that the desktop sent.
  */
 
-const CHAIN: ReadonlySet<BundleModel['role']> = new Set(['primary', 'fallback']);
 const OPEN = `select 1 from runs where conversation_id = ?
   and status not in ('completed', 'failed', 'cancelled') limit 1`;
 /** What was prepared this long ago may no longer be what the policy says. */
 const FRESH_MS = 60_000;
 
-interface Ready {
+interface Ready extends Prepared {
   install: HeldInstall;
   template: RunTemplateV1;
-  chain: BundleModel[];
-  unreachable: string[];
   conversationId: string;
   opened: boolean;
   /** The policy that the writes below follow. */
   policyAt: number;
   at: number;
-  write(tx: WriteTx): void;
 }
 
 export function createFiring(
   deps: AutonomyDeps,
-  { state, gate, lend }: { state: AutonomyState; gate: Gate; lend(runId: string): void },
+  {
+    state,
+    gate,
+    templates,
+    lend,
+  }: { state: AutonomyState; gate: Gate; templates: Templates; lend(runId: string): void },
 ): HostFiring {
-  const { db, clock, ids, snapshot, engine } = deps;
+  const { db, clock, ids, engine } = deps;
   const ready = new Map<string, Ready>();
   const conversationOf = db.conn
     .prepare('select run_conversation_id from automations where id = ?')
@@ -48,14 +47,8 @@ export function createFiring(
   const templateOf = async ({ templateSha256 }: HeldInstall) =>
     templateSha256 === null ? undefined : (await deps.installs.contentOf(templateSha256))?.template;
 
-  const bundleOf = (one: Pick<Ready, 'template' | 'conversationId'>, run: RunBundleV1['run']) => {
-    const policy = state.get('policy');
-    const session: RunBundleV1['session'] = {
-      conversationId: one.conversationId as Id<'cnv'>,
-      ...{ hostSessionId: null, seed: 'none', nextOrd: 1, autoCompact: 'inherit' },
-    };
-    return policy && underPolicy(one.template, { run, session }, policy);
-  };
+  const bundleOf = (one: Pick<Ready, 'template' | 'conversationId'>, run: RunBundleV1['run']) =>
+    templates.bundleOf(one.template, one.conversationId, run);
 
   const runOf = (
     { trigger, principal, instructionSource, text }: RunRequest,
@@ -88,26 +81,15 @@ export function createFiring(
       if (!install || !gate.starts(automationId)) return false;
       const template = await templateOf(install);
       if (!template) throw new KodaError('host.home_unreachable');
-      const asked = template.models.filter(({ role }) => CHAIN.has(role));
-      const reached = await snapshot.reach(asked, template.logins);
-      const chain = asked.filter(({ modelId }) => reached.has(modelId));
-      if (!chain.length) return false;
       const known = conversationOf.get(automationId) as string | null | undefined;
       const conversationId = known ?? ids.next('cnv');
       const policyAt = state.get('policy')?.at ?? -1;
-      const run: RunBundleV1['run'] = {
-        ...{ id: ids.next('run'), trigger: 'automation', unattended: true },
-        ...{ principal: 'system', instructionSource: 'owner' },
-        input: { messageId: ids.next('msg'), author: 'system', blocks: [], attachments: [] },
-      };
-      const bundle = bundleOf({ template, conversationId }, run);
-      if (!bundle) throw new KodaError('agent.not_found', { params: { id: template.agent.id } });
-      const write = await snapshot.prepare(bundle, chain);
-      const lost = asked.filter(({ modelId }) => !reached.has(modelId));
+      const prepared = await templates.prepare(template, conversationId);
+      if (!prepared) return false;
       ready.set(automationId, {
-        ...{ install, template, chain, conversationId, policyAt, write, at: clock.now() },
-        ...{ opened: known !== undefined && known !== null },
-        unreachable: [...new Set(lost.map(({ modelId }) => modelId))],
+        ...prepared,
+        ...{ install, template, conversationId, policyAt, at: clock.now() },
+        opened: known !== undefined && known !== null,
       });
       return true;
     },
@@ -140,7 +122,8 @@ export function createFiring(
         ...{ unreachable: one.unreachable },
         taint: request.taint.map((source) => ({ source, state: 'tainted' as const })),
       });
-      mark(tx, runId, one, bundle, automationRunId);
+      templates.keep(tx, runId, bundle, one.chain);
+      mark(tx, runId, one, automationRunId);
       tx.afterCommit(() => lend(runId));
       return { status: 'started', runId, sessionId, conversationId };
     },
@@ -167,7 +150,8 @@ export function createFiring(
       const run = runOf(request, { runId: runId as Id<'run'>, messageId });
       const bundle = bundleOf({ template: one.template, conversationId }, run);
       if (!bundle) throw new KodaError('agent.not_found', { params: { id: request.agentId } });
-      mark(tx, runId, one, bundle, request.automationRunId);
+      templates.keep(tx, runId, bundle, one.chain);
+      mark(tx, runId, one, request.automationRunId);
       tx.afterCommit(() => lend(runId));
       return started;
     },
@@ -190,24 +174,14 @@ function hide(
 function mark(
   tx: WriteTx,
   runId: string,
-  { install, chain }: Pick<Ready, 'install' | 'chain'>,
-  bundle: RunBundleV1,
+  { install }: Pick<Ready, 'install'>,
   automationRunId: string,
 ): void {
-  const text = canonicalJson(bundle);
   tx.conn
     .prepare(
-      `update link_runs set kind = 'autonomous', install_id = ?, bundle_json = ?, bundle_sha256 = ?,
-         models_json = ?,
+      `update link_runs set kind = 'autonomous', install_id = ?,
          occurrence_key = (select occurrence_key from automation_runs where id = ?)
         where run_id = ?`,
     )
-    .run(
-      install.installId,
-      text,
-      createHash('sha256').update(text).digest('hex'),
-      JSON.stringify(chainRows(chain, bundle.logins)),
-      automationRunId,
-      runId,
-    );
+    .run(install.installId, automationRunId, runId);
 }

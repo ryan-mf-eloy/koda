@@ -117,7 +117,7 @@ import {
   lateHostLink,
   type DesktopAutonomy,
 } from './compose/m10-autonomy-desktop';
-import { hostAlone } from './compose/m10-autonomy';
+import { hostAlone, type AloneArea } from './compose/m10-autonomy';
 import { roomAccess } from '../host-side/room';
 import { buildHostSide } from './compose/m10-host-side';
 import { hostMachines } from './compose/m10-host-machines';
@@ -448,6 +448,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const hostLinksLate = late<HostLinks>('hosts');
   const dynamic = lateTools(() => connectionsLate.get().dynamic);
   const autonomyLate: { value?: DesktopAutonomy } = {};
+  const aloneLate = late<AloneArea>('automations of a host');
   const m3 = buildM3(k, {
     runtimeEnforcement: (...args) => cliLate.get().enforcement(...args),
     sessionTarget,
@@ -654,7 +655,12 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     },
     storage,
     hostFiles: (id) => hostRunsLate.get().rewindFiles(id),
-    channels: channelDeps(k, { policy: modelPolicy.policy, redactor }),
+    channels: channelDeps(k, {
+      ...{ policy: modelPolicy.policy, redactor },
+      ...(served
+        ? { installed: (...who) => aloneLate.get().autonomy.delegates.place(...who) }
+        : {}),
+    }),
   });
   engineRunsLate.set(engineRuns.runs);
   const runsOfDesktop = served?.serve({
@@ -674,6 +680,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       remote: () => remoteLate.get(),
       ran: runsOfDesktop.onAutomationRun,
     });
+  if (alone) aloneLate.set(alone);
   // M7 (C1): channels and workers (L19) over the engine's module.
   const channels = buildChannels(k, { runs: engineRuns.runs, tools: m3.tools });
   recoverAgents(k, agents);
@@ -703,6 +710,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   asks?.connect({
     ...{ engine: engineRuns.runs, policy: m3.guardrails.policy, sent: context.sentResults },
+    installed: (...who) => aloneLate.get().autonomy.delegates.has(...who),
     wait: () => patienceOf(m3.safety.limits.get()),
   });
   const tasksLate = late<Tasks>('tasks');
