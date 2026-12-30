@@ -140,7 +140,9 @@
     "tasks": "Tarefas",
     "automations": "Automações",
     "safety": "Permissões e segurança",
-    "agents": "Agentes"
+    "agents": "Agentes",
+    "remote": "Acesso remoto",
+    "hosts": "Hosts"
   },
   "sectionDescriptions": {
     "memory": "Escolha como o Koda pesquisa seus dados e lê texto em imagens.",
@@ -159,7 +161,9 @@
     "tasks": "De onde vêm as tarefas, além do Koda.",
     "automations": "Limites, como o Koda procura eventos e o endereço dos seus webhooks.",
     "safety": "O que os agentes podem fazer sozinhos e o que os faz parar.",
-    "agents": "Quantos agentes trabalham ao mesmo tempo e como dividem o trabalho."
+    "agents": "Quantos agentes trabalham ao mesmo tempo e como dividem o trabalho.",
+    "remote": "Use o Koda pelo celular, enquanto este computador faz o trabalho.",
+    "hosts": "Computadores em que os agentes podem trabalhar por SSH."
   },
   "groups": {
     "memorySearch": "Pesquisa",
@@ -211,7 +215,11 @@
     "archivedAgents": "Agentes arquivados",
     "computerBrowser": "Uso do computador: navegador",
     "computerScreen": "Uso do computador: este computador",
-    "browserProfiles": "Perfis do navegador"
+    "browserProfiles": "Perfis do navegador",
+    "remoteAccess": "Acesso",
+    "remoteDevices": "Dispositivos",
+    "remoteWebhooks": "Webhooks",
+    "sshHosts": "Hosts"
   },
   "rows": {
     "addAgents": {
@@ -516,7 +524,7 @@
     },
     "escalateAfterMinutes": {
       "label": "Avisar meus dispositivos após",
-      "description": "Quando algo precisa de você e você está longe. Ainda não dá para parear dispositivos; a escolha fica guardada."
+      "description": "Quando algo precisa de você e você está longe. Vai para os dispositivos que você pareou."
     },
     "idleSeconds": {
       "label": "Considerar que estou longe após",
@@ -713,6 +721,49 @@
     "browserProfiles": {
       "label": "Perfis do navegador",
       "description": "Cada um guarda os próprios logins, cookies e downloads."
+    },
+    "remoteEnabled": {
+      "label": "Permitir acesso remoto",
+      "description": "Só os dispositivos que você parear podem conectar."
+    },
+    "remoteReach": {
+      "label": "Alcançar este Koda por",
+      "description": "Mudar o endereço desconecta os seus dispositivos. Eles precisam ser pareados de novo."
+    },
+    "remotePublicOrigin": {
+      "label": "Endereço público",
+      "description": "O endereço https do seu túnel, sem caminho."
+    },
+    "remoteClientHeader": {
+      "label": "Cabeçalho com o endereço do cliente",
+      "description": "Avançado. O cabeçalho em que o seu túnel informa o dispositivo. Vazio significa nenhum."
+    },
+    "remoteRelayUrl": {
+      "label": "URL do relay",
+      "description": "O endereço https do relay que você ou o seu time mantém."
+    },
+    "remotePort": {
+      "label": "Porta",
+      "description": "A porta neste computador."
+    },
+    "remoteCertificate": {
+      "label": "Certificado",
+      "description": "Compare esta impressão digital quando o navegador do dispositivo avisar."
+    },
+    "remoteKeepAwake": {
+      "label": "Manter este computador acordado",
+      "description": "Enquanto o acesso remoto está ligado. A tampa fechada do notebook ainda vence."
+    },
+    "deviceLifetime": {
+      "label": "Os dispositivos ficam pareados por",
+      "description": "Depois desse tempo, um dispositivo precisa ser pareado ou renovado."
+    },
+    "remoteDeviceList": {
+      "label": "Dispositivos pareados"
+    },
+    "sshHosts": {
+      "label": "Hosts SSH",
+      "description": "Servidores e outros computadores onde os agentes trabalham."
     }
   },
   "options": {
@@ -931,7 +982,9 @@
       "tasks": "Configurações: Tarefas",
       "automations": "Configurações: Automações",
       "safety": "Configurações: Permissões e segurança",
-      "agents": "Configurações: Agentes"
+      "agents": "Configurações: Agentes",
+      "remote": "Configurações: Acesso remoto",
+      "hosts": "Configurações: Hosts"
     },
     "themeDark": "Mudar para o tema escuro",
     "themeLight": "Mudar para o tema claro",
@@ -1205,9 +1258,10 @@
     "addressSet": "O Koda mostra as URLs de webhook com este endereço. Ele não verifica se o túnel está no ar.",
     "addressMissing": "Sem um endereço, só programas deste computador alcançam seus webhooks.",
     "thisComputerOnly": "Altere isto no computador em que o Koda executa.",
-    "relayLater": "Ainda não disponível.",
     "relay_webhooks_risk": "Quem opera o relay consegue ler o conteúdo dos seus webhooks no caminho. Com este computador desligado, os remetentes são avisados para tentar de novo.",
-    "wake_to_run_note": "A tampa fechada, a economia de bateria e as regras do sistema continuam valendo. Ainda não funciona no macOS e no Linux."
+    "wake_to_run_note": "A tampa fechada, a economia de bateria e as regras do sistema continuam valendo. Ainda não funciona no macOS e no Linux.",
+    "relayOff": "Ligue o acesso remoto por um relay para usar isto.",
+    "relayNotForAll": "O Slack e o WhatsApp não enviam pelo relay. Eles precisam de um túnel."
   },
   "localOnly": "Mude estes ajustes no computador que roda o Koda.",
   "list": {
@@ -1525,5 +1579,32 @@
       "deleteText": "Os logins, cookies e downloads dele são excluídos. Os agentes que o usavam voltam ao próprio perfil. Não é possível desfazer.",
       "deleteDone": "{{name}} excluído"
     }
+  },
+  "remoteAccess": {
+    "reach": {
+      "local": "Só este computador",
+      "tailscale": "Tailscale",
+      "tunnel": "Túnel",
+      "lan": "Rede local",
+      "relay": "Relay"
+    },
+    "reachNote": {
+      "local": "Para desenvolvimento. Nenhum celular pode conectar.",
+      "tailscale": "A sua rede privada. O Tailscale precisa estar em execução aqui e no dispositivo.",
+      "tunnel": "O seu próprio túnel traz um endereço https até este computador.",
+      "lan": "Dispositivos na mesma rede. O navegador avisa uma vez sobre o certificado, e não há notificações nem biometria.",
+      "relay": "Um relay que você ou o seu time mantém. Ele encaminha o que não pode ler."
+    },
+    "needs": {
+      "tunnel": "Informe o endereço público para usar o túnel.",
+      "relay": "Informe a URL do relay para usá-lo."
+    },
+    "risk": "Quem serve este endereço também entrega a página do Koda ao seu celular. Uma página alterada poderia ler o que você vê e agir por você. Use só um endereço que você controla.",
+    "riskRelay": "O mesmo vale para a pessoa que mantém o relay.",
+    "headerInvalid": "Informe o nome de um cabeçalho, com letras, números e hifens.",
+    "relayInvalid": "Informe um endereço que comece com https://.",
+    "certificateUntil": "Válido até {{date}}",
+    "certificateLater": "O Koda cria o certificado quando o acesso remoto estiver ligado.",
+    "pairNeedsOn": "Ligue o acesso remoto para parear um dispositivo."
   }
 }
