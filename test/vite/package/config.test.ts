@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
 import configuration from '../../../electron-builder.config';
 import { folderOf } from '../../../scripts/package/layout';
@@ -51,6 +52,25 @@ it('L29 AC 2: leaves no package out that a process of the app loads', () => {
   );
   expect(wrong).toEqual([]);
   expect(LEFT_OUT.every((pattern) => pattern.startsWith('!'))).toBe(true);
+});
+
+it('L29 AC 21: takes the ONNX library of macOS once, under the name that its module asks for', () => {
+  const embeddings = createRequire(resolve(root, 'node_modules/@huggingface/transformers/x.js'));
+  const folder = join(dirname(embeddings.resolve('onnxruntime-node/package.json')), 'bin/napi-v6');
+  const mac = join(folder, 'darwin/arm64');
+  const [out] = LEFT_OUT.filter((pattern) => pattern.includes('/libonnxruntime.'));
+  const twice = new RegExp(
+    `^${out!
+      .split('/')
+      .at(-1)!
+      .replaceAll('.', String.raw`\.`)
+      .replace('*', '.+')}$`,
+  );
+  const libraries = readdirSync(mac).filter((name) => name.endsWith('.dylib'));
+  const [left, ...more] = libraries.filter((name) => !twice.test(name));
+  expect(more).toEqual([]);
+  const module = readFileSync(join(mac, 'onnxruntime_binding.node'), 'latin1');
+  expect(module).toContain(`@rpath/${left}`);
 });
 
 /** The mark that Electron keeps in its program: a sentinel, the version, the count, the states. */

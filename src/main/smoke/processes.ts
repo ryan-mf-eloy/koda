@@ -95,13 +95,15 @@ export const terminalStep = (folder: string): Step => ({
     const shell = SHELLS[process.platform === 'win32' ? 'win32' : 'posix'];
     const child = utilityProcess.fork(join(import.meta.dirname, 'pty-host.js'), [], {
       serviceName: 'Koda PTY',
-      stdio: 'ignore',
+      stdio: ['ignore', 'ignore', 'pipe'],
       env: environment(),
     });
+    let said = '';
+    child.stderr?.on('data', (text: Buffer) => (said = `${said}${text.toString()}`.slice(-500)));
     const { port1: port, port2 } = new MessageChannelMain();
     let output = '';
     let over: string | undefined;
-    child.once('exit', () => (over ??= 'the PTY host ended'));
+    child.once('exit', (code) => (over ??= `the PTY host ended with code ${code}`));
     port.on('message', ({ data }) => {
       const message = PtyMessage.parse(data);
       if (message.op === 'output') output += message.data ?? '';
@@ -111,7 +113,7 @@ export const terminalStep = (folder: string): Step => ({
     child.postMessage({ type: 'attach' }, [port2]);
     const until = async (found: () => boolean) => {
       while (!found() && over === undefined) await wait(50);
-      if (!found()) throw new Error(over);
+      if (!found()) throw new Error(said ? `${over}: ${said}` : over);
     };
     const size = () => {
       const file = join(folder, JOB);

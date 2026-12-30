@@ -48,6 +48,8 @@ const OTHER_BUILDS = [
   'mediabunny/{dist/bundles,src}/**',
   'node-pty/{deps,src,third_party}/**',
   'officeparser/dist/officeparser.browser*',
+  // The same library twice. Its own name and what the module links to is `libonnxruntime.1.dylib`.
+  'onnxruntime-node/bin/**/libonnxruntime.1.*.dylib',
   // `officeparser` takes `legacy/build`.
   'pdfjs-dist/{build,web,legacy/web}/**',
   'pdfjs-dist/**/*.min.mjs',
