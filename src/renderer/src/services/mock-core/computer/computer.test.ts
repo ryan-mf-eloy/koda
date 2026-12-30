@@ -112,6 +112,29 @@ describe('computer use of the mock Core (L23 §4.1)', () => {
     });
   });
 
+  it('R5225: the page asks the first client, its answer closes the question, and the second sees none', async () => {
+    await play('takeOverAsk');
+    const { id } = await session();
+    const open = async (from: KodaClient) =>
+      (await from.computer.takeover.view({ computerSessionId: id }))[Symbol.asyncIterator]();
+    const [mine, theirs] = [await open(client), await open(core.connect())];
+    const { value } = await mine.next();
+    expect(value).toMatchObject({
+      items: [{ dialog: { kind: 'confirm', text: 'Delete the draft?' } }],
+    });
+    const other = (await theirs.next()).value;
+    expect(JSON.stringify(other)).not.toContain('Delete the draft?');
+    const dialog = value?.type === 'items' ? value.items[0]?.dialog : undefined;
+    await client.computer.takeover.input({
+      computerSessionId: id,
+      inputId: 'input-0001',
+      event: { kind: 'dialog', id: dialog?.id ?? '', accept: true },
+    });
+    const next = (await mine.next()).value;
+    expect(next).toMatchObject({ items: [{ jpeg: expect.any(String) }] });
+    expect(JSON.stringify(next)).not.toContain('dialog');
+  });
+
   it('L23 AC 36: an answer while an agent has the screen needs the time of a click', async () => {
     await allowScreen();
     await play('screen');

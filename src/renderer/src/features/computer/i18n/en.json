@@ -88,6 +88,17 @@
     "keyboard": "Your keys go to the page. To leave it, press",
     "chord": "Shift and Escape",
     "surface": "Page. Your keys and clicks go to it.",
-    "elsewhere": "This page is open in another window, so it shows no picture here. Last picture: {{time}}."
+    "elsewhere": "This page is open in another window, so it shows no picture here. Last picture: {{time}}.",
+    "dialog": {
+      "page": "The page asks",
+      "leaves": "The page asks before it closes",
+      "leave": "Leave the page",
+      "stay": "Stay",
+      "ok": "OK",
+      "cancel": "Cancel",
+      "answer": "Your answer",
+      "noText": "The page gave no text."
+    },
+    "fileRefused": "The page asked for a file and got none. Files can be given only through the agent: ask it to upload one."
   }
 }

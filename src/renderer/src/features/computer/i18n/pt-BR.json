@@ -88,6 +88,17 @@
     "keyboard": "Suas teclas vão para a página. Para sair dela, aperte",
     "chord": "Shift e Escape",
     "surface": "Página. Suas teclas e cliques vão para ela.",
-    "elsewhere": "Esta página está aberta em outra janela, então não mostra imagem aqui. Última imagem: {{time}}."
+    "elsewhere": "Esta página está aberta em outra janela, então não mostra imagem aqui. Última imagem: {{time}}.",
+    "dialog": {
+      "page": "A página pergunta",
+      "leaves": "A página pergunta antes de fechar",
+      "leave": "Sair da página",
+      "stay": "Ficar",
+      "ok": "OK",
+      "cancel": "Cancelar",
+      "answer": "Sua resposta",
+      "noText": "A página não deu nenhum texto."
+    },
+    "fileRefused": "A página pediu um arquivo e não recebeu nenhum. Só dá para entregar arquivos pelo agente: peça a ele que envie um."
   }
 }

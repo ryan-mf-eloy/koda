@@ -2,7 +2,7 @@ import type { RunScript } from './scripts';
 
 /**
  * Runs of the web demo that use a page or the screen (`fixture:browserPage`, `fixture:takeOver`,
- * `fixture:screen`). They call what the simulator of L23 plays (`computer-tools.ts`). No browser
+ * `fixture:takeOverAsk`, `fixture:screen`). They call what the simulator of L23 plays (`computer-tools.ts`). No browser
  * and no screen is behind them, and every picture says that it is a sample.
  */
 const PAGE = 'https://example.com/invoices';
@@ -26,11 +26,11 @@ const browserPage: RunScript = {
   ],
 };
 
-const takeOver: RunScript = {
+const takeOverAt = (url: string): RunScript => ({
   turns: [
     {
       stream: [
-        { toolCall: { name: 'browser_open', args: { url: PAGE } } },
+        { toolCall: { name: 'browser_open', args: { url } } },
         {
           toolCall: {
             name: 'browser_take_over',
@@ -46,7 +46,11 @@ const takeOver: RunScript = {
       usage: { input: 1_100, output: 12 },
     },
   ],
-};
+});
+
+const takeOver = takeOverAt(PAGE);
+/** Its page asks the person, as one of a browser without a window does. */
+const takeOverAsk = takeOverAt(`${PAGE}?ask=Delete%20the%20draft%3F`);
 
 const screen: RunScript = {
   turns: [
@@ -65,7 +69,7 @@ const screen: RunScript = {
   ],
 };
 
-const SCRIPTS: Record<string, RunScript> = { browserPage, takeOver, screen };
+const SCRIPTS: Record<string, RunScript> = { browserPage, takeOver, takeOverAsk, screen };
 
 export const computerScript = (name: string): RunScript | undefined =>
   Object.hasOwn(SCRIPTS, name) ? SCRIPTS[name] : undefined;

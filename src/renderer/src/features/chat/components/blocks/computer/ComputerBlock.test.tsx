@@ -225,6 +225,65 @@ describe('the take-over view (L23 §5.8)', () => {
     expect(screen.queryByRole('presentation')).toBeNull();
   });
 
+  const answers = () =>
+    harness
+      .callsTo('computer.takeover.input')
+      .map(({ input }) => (input as { event: { kind: string } }).event);
+
+  it('R5225: a dialog of the page shows over it with its text, and takes the answer and the keyboard', async () => {
+    const started = take();
+    await show(started);
+    fireEvent.click(button('Open the page'));
+    await settle();
+    act(() => screen.getByRole('textbox', { name: /^Page\./ }).focus());
+    act(() =>
+      started.computer.ask(started.session, { kind: 'confirm', text: 'Delete <b>it</b>?' }),
+    );
+    await settle();
+    const box = screen.getByRole('alertdialog', { name: 'The page asks' });
+    expect(box).toHaveAccessibleDescription('Delete <b>it</b>?');
+    // A key that was meant for the page presses no button.
+    expect(box).toHaveFocus();
+    fireEvent.click(button('OK'));
+    await settle();
+    expect(answers()).toMatchObject([{ kind: 'dialog', accept: true }]);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByRole('textbox', { name: /^Page\./ })).toHaveFocus();
+  });
+
+  it('R5225: a prompt starts with the text of the page, and Escape says no', async () => {
+    const started = take();
+    await show(started);
+    fireEvent.click(button('Open the page'));
+    await settle();
+    const prompt = { kind: 'prompt', text: 'Name?', defaultText: 'Ada' } as const;
+    act(() => started.computer.ask(started.session, prompt));
+    await settle();
+    const field = screen.getByRole('textbox', { name: 'Your answer' });
+    expect(field).toHaveValue('Ada');
+    expect(field).toHaveFocus();
+    fireEvent.change(field, { target: { value: 'Grace' } });
+    fireEvent.submit(field);
+    await settle();
+    act(() => started.computer.ask(started.session, prompt));
+    await settle();
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Your answer' }), { key: 'Escape' });
+    await settle();
+    expect(answers()).toMatchObject([{ accept: true, text: 'Grace' }, { accept: false }]);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('R5225: a file that the page asked for goes through the agent, and the view says it', async () => {
+    const started = take();
+    await show(started);
+    fireEvent.click(button('Open the page'));
+    await settle();
+    expect(screen.queryByText(/Files can be given only through the agent/)).toBeNull();
+    act(() => started.computer.refuseFile(started.session));
+    await settle();
+    expect(screen.getByText(/Files can be given only through the agent/)).toBeVisible();
+  });
+
   it('L23 §5.8: "I’m done" is outside the page and gives it back to the agent', async () => {
     const started = take();
     await show(started);

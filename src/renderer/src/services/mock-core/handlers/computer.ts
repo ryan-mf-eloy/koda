@@ -1,4 +1,4 @@
-import type { ComputerStatus } from '@koda/contracts/entities/computer';
+import type { ComputerStatus, TakeoverInput } from '@koda/contracts/entities/computer';
 import { fail, optionalKey, result, str } from '../kernel';
 import { live, takeover } from '../computer/streams';
 import type { MockContext, MockHandler, MockHandlers } from './types';
@@ -54,7 +54,12 @@ export const computerHandlers: MockHandlers = {
   'computer.takeover.view': (input, ctx) =>
     takeover(ctx.state.computer.taken(sessionId(input)), streamId(input), ctx),
   'computer.takeover.input': (input, ctx) => {
-    ctx.state.computer.input(sessionId(input), ctx.clientId, str(input, 'inputId'));
+    ctx.state.computer.input(
+      sessionId(input),
+      ctx.clientId,
+      str(input, 'inputId'),
+      input['event'] as TakeoverInput,
+    );
     return result({ ok: true }, ctx.kernel.head);
   },
   'computer.takeover.done': once('computer.takeover.done', (input, ctx) => {

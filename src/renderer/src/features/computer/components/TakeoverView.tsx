@@ -1,11 +1,13 @@
-import { useId, useRef, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Kbd } from '@/design-system/primitives';
+import { newCommandKey, runCommand } from '@/services';
 import { useTakeoverInput } from '../hooks/use-takeover-input';
 import { usePictures } from '../hooks/use-pictures';
 import { useShown } from '../hooks/use-shown';
 import { formatClock } from '../lib/clock';
 import type { Picture } from '../lib/picture';
+import { PageQuestion } from './PageQuestion';
 import { PictureFrame } from './PictureFrame';
 
 export interface TakeoverViewProps {
@@ -22,7 +24,19 @@ export function TakeoverView({ sessionId, doneRef }: TakeoverViewProps) {
   const hint = useId();
   const { picture, ended } = usePictures('computer.takeover.view', sessionId);
   const time = picture ? formatClock(picture.at, i18n.language) : undefined;
-  const elsewhere = picture !== undefined && picture.jpeg === null;
+  const dialog = picture?.dialog;
+  const [answered, setAnswered] = useState<string>();
+  const asks = dialog && dialog.id !== answered ? dialog : undefined;
+  const elsewhere = picture !== undefined && picture.jpeg === null && !dialog;
+  const answer = (id: string, accept: boolean, text?: string) => {
+    setAnswered(id);
+    // The page is gone or it still waits: then the question is there again, and the toast says why.
+    void runCommand('computer.takeover.input', {
+      computerSessionId: sessionId as `cus_${string}`,
+      inputId: newCommandKey(),
+      event: { kind: 'dialog', id, accept, ...(text === undefined ? {} : { text }) },
+    }).catch(() => setAnswered(undefined));
+  };
   return (
     <section ref={root} aria-label={t('takeover.title')} className="flex flex-col gap-2">
       <PictureFrame
@@ -34,12 +48,28 @@ export function TakeoverView({ sessionId, doneRef }: TakeoverViewProps) {
             : t(ended === 'failed' ? 'live.failed' : ended ? 'live.over' : 'live.waiting')
         }
       >
-        {picture && !elsewhere ? (
-          <Surface sessionId={sessionId} picture={picture} doneRef={doneRef} describedBy={hint} />
+        {asks ? (
+          <PageQuestion
+            key={asks.id}
+            dialog={asks}
+            onAnswer={(accept, text) => answer(asks.id, accept, text)}
+            onRelease={() => doneRef.current?.focus()}
+          />
+        ) : picture?.jpeg ? (
+          <Surface
+            sessionId={sessionId}
+            picture={picture}
+            doneRef={doneRef}
+            describedBy={hint}
+            back={answered !== undefined}
+          />
         ) : null}
       </PictureFrame>
       <div id={hint} className="flex flex-col gap-1 text-xs text-fg-secondary">
         <p>{t('takeover.records')}</p>
+        <p role="status" className="text-fg">
+          {picture?.fileRefused ? t('takeover.fileRefused') : null}
+        </p>
         {elsewhere ? null : (
           <p>
             {t('takeover.keyboard')} <Kbd keys={['shift', 'escape']} className="align-middle" />{' '}
@@ -57,7 +87,13 @@ function Surface({
   picture,
   doneRef,
   describedBy,
-}: TakeoverViewProps & { picture: Picture; describedBy: string }) {
+  back,
+}: TakeoverViewProps & {
+  picture: Picture;
+  describedBy: string;
+  /** The person answered the page and gets the keyboard back in it. */
+  back: boolean;
+}) {
   const { t } = useTranslation('computer');
   const ref = useRef<HTMLTextAreaElement>(null);
   useTakeoverInput({
@@ -66,6 +102,11 @@ function Surface({
     size: picture,
     onRelease: () => doneRef.current?.focus(),
   });
+  useEffect(() => {
+    if (back && document.activeElement === document.body) ref.current?.focus();
+    // Only when it comes back, and never while the person is somewhere else.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // A text field, for input methods and paste. What it gets is sent on and taken out at once.
   return (
     <textarea

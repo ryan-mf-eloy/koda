@@ -200,6 +200,7 @@ export type {
   BrowserProfileView as BrowserProfile,
   ComputerSessionView as ComputerSession,
   ComputerStatus,
+  PageDialog,
   TakeoverInput,
 } from '@koda/contracts/entities/computer';
 export type { ComputerActionClass, ComputerEndReason } from '@koda/contracts/views/computer';

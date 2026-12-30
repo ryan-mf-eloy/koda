@@ -86,6 +86,27 @@ test.describe('computer use (L23 §9)', () => {
     ).toBeVisible();
   });
 
+  test('R5225: a question of the page is answered with the keyboard and shows without a serious violation', async ({
+    page,
+  }) => {
+    await page.goto('/#/chat/dm-sage');
+    await play(page, 'takeOverAsk');
+    const session = card(page);
+    await session.getByRole('button', { name: 'Open the page' }).focus();
+    await page.keyboard.press('Enter');
+    const box = session.getByRole('alertdialog', { name: 'The page asks' });
+    await expect(box.getByText('Delete the draft?')).toBeVisible();
+    expect(await blockingViolations(page)).toEqual([]);
+    await box.focus();
+    await page.keyboard.press('Tab');
+    await expect(box.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(box.getByRole('button', { name: 'OK' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(box).toHaveCount(0);
+    await expect(session.getByRole('textbox')).toBeFocused();
+  });
+
   test('L23 §9: the person finds a take-over in the inbox', async ({ page }) => {
     await page.goto('/#/chat/dm-sage');
     await play(page, 'takeOver');
