@@ -36,7 +36,8 @@ export function createOutbound(deps: OutboundDeps) {
   const working = new Map<string, Promise<void>>();
   const again = new Set<string>();
   /** Until when an account sends nothing, because the vendor or the network said so. */
-  const resting = new Map<string, number>();
+  const resting = new Map<string, { until: number; timers: number }>();
+  const rests = (accountId: string) => (resting.get(accountId)?.until ?? 0) > clock.now();
 
   function mark(row: ReplyRow, state: ReplyRow['state'], parts = row.sent_parts): void {
     db.write((tx) =>
@@ -185,12 +186,17 @@ export function createOutbound(deps: OutboundDeps) {
   }
 
   function rest(accountId: string, wait: number, signal: AbortSignal): void {
-    resting.set(accountId, Math.max(resting.get(accountId) ?? 0, clock.now() + wait));
+    const pause = resting.get(accountId) ?? { until: 0, timers: 0 };
+    pause.until = Math.max(pause.until, clock.now() + wait);
+    pause.timers += 1;
+    resting.set(accountId, pause);
     const end = () => {
       stop();
       signal.removeEventListener('abort', end);
-      // It was told to wait again in the meantime, and longer.
-      if (!signal.aborted && (resting.get(accountId) ?? 0) > clock.now()) return;
+      pause.timers -= 1;
+      // It was told to wait again in the meantime. The last timer ends the wait, not the wall
+      // clock: that can be a little behind the timer, or set back (R4737).
+      if (pause.timers > 0) return pump(accountId, signal);
       resting.delete(accountId);
       pump(accountId, signal);
     };
@@ -209,7 +215,7 @@ export function createOutbound(deps: OutboundDeps) {
     );
 
   function pump(accountId: string, signal: AbortSignal): void {
-    if (signal.aborted || (resting.get(accountId) ?? 0) > clock.now()) return;
+    if (signal.aborted || rests(accountId)) return;
     if (working.has(accountId)) {
       again.add(accountId);
       return;
@@ -228,7 +234,7 @@ export function createOutbound(deps: OutboundDeps) {
   return {
     pump,
     /** Nothing at all is sent while the account was told to wait (R4310). */
-    rests: (accountId: string) => (resting.get(accountId) ?? 0) > clock.now(),
+    rests,
     /** Something else than a reply was sent too fast. */
     slow(accountId: string, error: unknown, signal: AbortSignal): void {
       const wait = told(error);

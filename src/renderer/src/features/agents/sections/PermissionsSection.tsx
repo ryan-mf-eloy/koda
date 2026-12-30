@@ -4,6 +4,7 @@ import type { AgentPermissions, PermissionMode } from '@/domain';
 import { permissionModeIcons as modeIcon } from '@/design-system/icons';
 import { Button, RadioGroup, Switch } from '@/design-system/primitives';
 import { RuntimeGuarantee, usePermissionGate } from '@/features/providers';
+import { BrowserProfileSelect } from './BrowserProfileSelect';
 import { ExternalAccess } from './ExternalAccess';
 import { permissionModes, permissionSwitches } from '../lib/permissions';
 import { useDraft } from '../store/draft-context';
@@ -94,6 +95,11 @@ export function PermissionsSection({
           )}
         </p>
       </div>
+
+      <BrowserProfileSelect
+        value={agent.browserProfile}
+        onChange={(browserProfile) => update((current) => ({ ...current, browserProfile }))}
+      />
 
       <ExternalAccess
         onCloseAudience={onCloseAudience}

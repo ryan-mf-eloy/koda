@@ -32,6 +32,8 @@ test.describe('status bar', () => {
   test('keeps the API price of subscription work apart from the bill of today', async ({
     page,
   }) => {
+    // Just after midnight the day of the demo has no work yet.
+    await page.clock.setFixedTime(new Date().setHours(12, 0, 0, 0));
     await page.goto('/#/home');
     await bar(page).getByRole('button', { name: /tok/ }).click();
     const popover = page.getByRole('dialog');

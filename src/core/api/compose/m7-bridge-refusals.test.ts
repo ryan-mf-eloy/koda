@@ -81,3 +81,25 @@ it('R4310: while the vendor told the account to wait, nothing at all is sent', a
   expect(d.said()).not.toContain('Two.');
   await d.until(() => d.said().includes('Two.'), 1_000);
 });
+
+it('R4737: a reply goes out after the wait, also when the timer fires a little early', async () => {
+  const { d } = await desk();
+  await pair(d, '7');
+  const { clock } = d.t;
+  const setTimer = clock.setTimer.bind(clock);
+  // Node fires about one timer in ten while the wall clock is still a millisecond short.
+  clock.setTimer = (ms, fn) => setTimer(ms === 40_000 ? ms - 1 : ms, fn);
+  d.peer.fail(() =>
+    Response.json(
+      { ok: false, parameters: { retry_after: 40 } },
+      { status: 429, headers: { 'retry-after': '40' } },
+    ),
+  );
+  await d.t.load([says('One.')]);
+  await d.write('7', 'First');
+  await d.until(() => d.runs().some(({ status }) => status === 'completed'));
+  await d.settle();
+  expect(d.said()).not.toContain('One.');
+  await d.until(() => d.said().includes('One.'), 1_000);
+  expect(d.rows('select 1 from bridge_replies')).toEqual([]);
+});

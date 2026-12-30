@@ -43,6 +43,13 @@ export function createEngineCore(deps: EngineRunsDeps) {
     driver: () => driver,
     channels: () => late.channels,
     appendIn: (...args) => writer.appendIn(...args),
+    work: {
+      row: (...args) => writer.work.row(...args),
+      remove: (...args) => writer.work.remove(...args),
+      next: (...args) => writer.work.next(...args),
+      close: (...args) => writer.work.close(...args),
+      reopen: (...args) => writer.work.reopen(...args),
+    },
     poke: (tx) => {
       if (tx) tx.afterCommit(() => late.scheduler?.poke());
       else late.scheduler?.poke();

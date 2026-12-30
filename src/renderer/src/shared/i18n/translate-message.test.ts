@@ -1,4 +1,4 @@
-import { beforeAll, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { initI18n } from './index';
 import { translateMessage } from './translate-message';
 
@@ -25,4 +25,13 @@ it('L18 §3: a refusal says its reason when the user can act on it', () => {
   expect(refused('guardrail.denied', 'routine_owner')).toContain('own routines');
   expect(refused('automation.not_installable', 'installed_elsewhere')).toContain('another host');
   expect(refused('guardrail.denied', 'x')).toBe(translateMessage({ key: 'guardrail.denied' }));
+});
+
+describe('why the virtual input cannot start (L23 §5.4)', () => {
+  it('L23 §5.4: says whether the device is missing or closed', () => {
+    const text = (reason: string) =>
+      translateMessage({ key: 'computer.unsupported', params: { reason } });
+    expect(text('uinput_missing')).toMatch(/no \/dev\/uinput/);
+    expect(text('uinput_no_access')).toMatch(/no access to \/dev\/uinput/);
+  });
 });

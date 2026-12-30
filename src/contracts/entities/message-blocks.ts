@@ -1,3 +1,4 @@
+import { WORK_ROWS } from '../work-rows';
 import * as z from 'zod';
 import { idSchema } from '../schemas/ids';
 import {
@@ -208,7 +209,7 @@ export const ToolCallKindSchema = z.enum([
   'think',
   'tool',
 ]);
-const ToolCallRow = z.object({
+export const ToolCallRowSchema = z.object({
   id: Id,
   kind: ToolCallKindSchema,
   label: Label,
@@ -223,6 +224,18 @@ const ToolCallRow = z.object({
   actionClass: z.enum(COMPUTER_ACTION_CLASSES).optional(),
   frame: BlobIdSchema.optional(),
 });
+export type ToolCallRowEntity = z.infer<typeof ToolCallRowSchema>;
+
+/** What one step changes in its `work` block (`message.work_updated`, L06 §3.4). */
+export const WorkChangeSchema = z.object({
+  /** Replaces the row with this id, or comes last. */
+  call: ToolCallRowSchema.optional(),
+  /** The row that goes away. With `call`, that row takes its place. */
+  removed: Id.optional(),
+  status: z.enum(['running', 'done']),
+  durationSeconds: Count,
+});
+export type WorkChange = z.infer<typeof WorkChangeSchema>;
 
 const t = <T extends string>(type: T) => z.literal(type);
 
@@ -369,7 +382,7 @@ export const MessageBlockSchema = z.discriminatedUnion('type', [
     type: t('work'),
     durationSeconds: Count,
     status: z.enum(['running', 'done']),
-    calls: z.array(ToolCallRow).max(500),
+    calls: z.array(ToolCallRowSchema).max(WORK_ROWS),
   }),
   z.object({
     type: t('worker'),

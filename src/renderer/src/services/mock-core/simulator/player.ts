@@ -2,6 +2,7 @@ import type { Approval } from '@koda/contracts/entities/approval';
 import { KodaError } from '@koda/contracts/errors';
 import type { RunView, StepView } from '@koda/contracts/entities/session';
 import type { KeyText } from '@koda/contracts/text';
+import { computerCards } from './computer-tools';
 import { applyDirective, checkSkill, type Directive } from './directives';
 import { MessageDraft } from './draft';
 import type { MockAgentLive } from './live';
@@ -23,11 +24,13 @@ export class RunPlayer {
   private cursor = 0;
   private timer: unknown;
   private halted = false;
+  private takenOver = false;
   private readonly draft: MessageDraft;
   private modelStep: StepView | undefined;
   private tool: ToolPlayback | undefined;
   private readonly title: string;
   private directive: Directive | undefined;
+  private readonly off: (() => void)[];
 
   constructor(
     private readonly deps: RunSimDeps,
@@ -47,6 +50,29 @@ export class RunPlayer {
     this.actions = first ? compileDirective(first, scripted) : (scripted ?? compile(reply.script));
     this.title = deps.state.conversation(log.conversationId).title || 'chat';
     this.draft = new MessageDraft(deps.sessions, log, (type, payload) => this.event(type, payload));
+    const { computer } = deps.state;
+    this.off = [
+      computerCards(computer, runId, this.draft),
+      computer.onChange((session) => {
+        if (session.view.runId === runId) this.computerChanged(session.view.state);
+      }),
+    ];
+  }
+
+  /** The person gave the page back, or ended the session under a call that waits for them. */
+  private computerChanged(state: string): void {
+    const { tool } = this;
+    if (this.halted || !tool) return;
+    if (state === 'ended') {
+      const next = tool.computerEnded();
+      if (next) this.advance(next);
+    } else if (state === 'active' && this.takenOver && !tool.takingOver) this.proceed();
+    this.takenOver = tool.takingOver;
+  }
+
+  /** The run is over: nothing of it changes any more. */
+  close(): void {
+    for (const off of this.off) off();
   }
 
   start(): void {
@@ -64,7 +90,7 @@ export class RunPlayer {
   /** Picks up after a halt: an answered approval is applied, else the next action is played. */
   proceed(): void {
     this.halted = false;
-    if (this.draft.waitingForInput) return;
+    if (this.draft.waitingForInput || this.tool?.takingOver) return;
     const run = this.deps.sessions.run(this.runId).run;
     if (run.state === 'waiting_input') this.runs.transition(this.log, run, 'running');
     if (this.tool?.waiting) this.advance(this.tool.resume());

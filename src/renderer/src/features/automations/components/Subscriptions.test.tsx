@@ -131,6 +131,30 @@ it('L18 §9: offers to receive instantly what has no webhook yet', async () => {
   expect(screen.getAllByRole('button', { name: 'Receive instantly' })).toHaveLength(1);
 });
 
+it('R4744: says that the webhooks could not be loaded, and tries again', async () => {
+  let fails = true;
+  await mountScreen(
+    <InstantDelivery
+      source="linear"
+      name="Linear"
+      accountId={accountId}
+      watched={[{ resource: 'team:KODA', label: 'KODA' }]}
+    />,
+    {
+      refusal: (path) =>
+        fails && path === 'eventSubscriptions.list' ? new KodaError('core.internal') : undefined,
+      instead: { 'eventSubscriptions.list': () => [] },
+    },
+  );
+  // The data layer tries again by itself first.
+  await advance(5_000);
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load the webhooks.');
+  fails = false;
+  await press('Retry');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Receive instantly' })).toBeInTheDocument();
+});
+
 it('L18 §9: lists the webhooks with their state and removes one after a yes', async () => {
   const removed: unknown[] = [];
   await mountScreen(<SubscriptionList />, {

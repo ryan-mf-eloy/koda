@@ -1,4 +1,4 @@
-export { sessionBrowser, type MaskOf, type SessionBrowserDeps } from './browser';
+export { sessionBrowser, type AddressOf, type MaskOf, type SessionBrowserDeps } from './browser';
 export { declareComputer, GENERIC_ACTIONS, type ComputerDeclaration } from './declaration';
 export { MAX_TYPED } from './input';
 export { createLiveView, type LiveEvent } from './live-view';

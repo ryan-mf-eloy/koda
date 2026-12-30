@@ -108,7 +108,8 @@ export function dirtySections(state: Pick<DraftState, 'original' | 'draft'>): Se
   if (
     changed.has('externalMemory') ||
     changed.has('externalKnowledge') ||
-    changed.has('externalRuntimeAcks')
+    changed.has('externalRuntimeAcks') ||
+    changed.has('browserProfile')
   )
     result.add('permissions');
   for (const [section, fields] of Object.entries(sectionFields) as [

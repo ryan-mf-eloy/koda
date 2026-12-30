@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { PointerOnlyNotice, useAnswerGate, type PointerPress } from '@/features/computer';
 import { Button } from '@/design-system/primitives';
 import { runCommand, type OutputOf } from '@/services';
 import { Retry } from '../common/Retry';
@@ -18,8 +19,11 @@ export function PendingMemoryRow({
   const [failed, setFailed] = useState(false);
   const approvalId = entry.source === 'import' ? undefined : entry.provenance?.approvalId;
   const actionable = entry.source === 'import' || !!approvalId;
-  const review = async (action: Decision) => {
+  const gate = useAnswerGate(approvalId);
+  const review = async (action: Decision, press: PointerPress) => {
     if (!actionable || saving) return;
+    const pressed = gate.press(press);
+    if (!pressed) return;
     setSaving(true);
     setFailed(false);
     try {
@@ -27,6 +31,7 @@ export function PendingMemoryRow({
         await runCommand('approvals.answer', {
           approvalId,
           answer: action === 'accept' ? 'allow-once' : 'deny',
+          ...pressed,
         });
       else if (entry.source === 'import')
         await runCommand('memory.reviewImported', { ids: [entry.id], action });
@@ -40,10 +45,19 @@ export function PendingMemoryRow({
     <li className="p-3">
       <strong>{entry.title}</strong>
       <p className="whitespace-pre-wrap">{entry.content}</p>
-      <Button size="sm" disabled={!actionable || saving} onClick={() => void review('accept')}>
+      <PointerOnlyNotice gate={gate} />
+      <Button
+        size="sm"
+        disabled={!actionable || saving}
+        onClick={(event) => void review('accept', event.nativeEvent)}
+      >
         {t('recall.accept')}
       </Button>
-      <Button size="sm" disabled={!actionable || saving} onClick={() => void review('reject')}>
+      <Button
+        size="sm"
+        disabled={!actionable || saving}
+        onClick={(event) => void review('reject', event.nativeEvent)}
+      >
         {t('recall.reject')}
       </Button>
       {(!actionable || failed) && <Retry retry={refresh} />}

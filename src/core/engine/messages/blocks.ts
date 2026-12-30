@@ -4,6 +4,7 @@ import { KodaError, type CancelTimer } from '../../kernel';
 import type { EngineCtx } from '../runs/context';
 import type { OpenBlock } from '../streams/hub';
 import { requireMessage } from './rows';
+import type { Thought } from './thought';
 
 export interface Streaming {
   live: OpenBlock;
@@ -16,6 +17,10 @@ export interface Streaming {
   timer: CancelTimer | undefined;
   /** Offsets of the live-only channels. */
   offsets: Map<string, number>;
+  /** The last block is a group of work rows that the next step can join. */
+  group: boolean;
+  /** The reasoning that streams (`thought.ts`). */
+  thought: Thought | undefined;
 }
 
 export interface BlockEffects {
@@ -61,7 +66,12 @@ function writable(tx: WriteTx, messageId: string) {
   return row;
 }
 
-export function createBlockWriter(ctx: EngineCtx, open: ReadonlyMap<string, Streaming>) {
+export function createBlockWriter(
+  ctx: EngineCtx,
+  open: ReadonlyMap<string, Streaming>,
+  /** Before a block that is not work: the group before it ends. */
+  endGroup: (tx: WriteTx, messageId: string) => void,
+) {
   const closing = new WeakMap<WriteTx, Set<Streaming>>();
   const appendClosedText = (tx: WriteTx, state: Streaming) => {
     ctx.log.append(tx, state.live.sessionId, {
@@ -99,6 +109,7 @@ export function createBlockWriter(ctx: EngineCtx, open: ReadonlyMap<string, Stre
   const appendIn: BlockEffects['appendIn'] = (tx, messageId, block, stepId) => {
     const row = writable(tx, messageId);
     const state = open.get(messageId);
+    if (block.type !== 'work') endGroup(tx, messageId);
     if (state) closeText(tx, state);
     const index = blockCount(tx, messageId);
     if (index === null) throw new KodaError('message.not_found', { params: { id: messageId } });

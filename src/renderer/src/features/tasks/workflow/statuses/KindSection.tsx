@@ -12,6 +12,7 @@ import { changeWorkflow } from '../../store/workflow-commands';
 import { RowCard } from '../components/RowCard';
 import { SectionHeading } from '../components/SectionHeading';
 import { stepTarget } from '../lib/reorder';
+import { useLatest } from '../lib/use-latest';
 import { checkStateName } from '../lib/validate';
 import { StateEditor, type StateDraft } from './StateEditor';
 import { StateRow } from './StateRow';
@@ -50,6 +51,7 @@ export function KindSection({
   const addRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const [announcement, setAnnouncement] = useState('');
+  const editingNow = useLatest(editingId);
 
   const move = async (id: string, beforeId: string | null) => {
     const next = await changeWorkflow('workflow.reorderState', {
@@ -103,7 +105,7 @@ export function KindSection({
       if (!next) return;
       const created = next.states.find((item) => !all.some((known) => known.id === item.id));
       toast({ title: t('workflow.statuses.added', { name: draft.name }), tone: 'success' });
-      close(created?.id ?? 'new');
+      if (editingNow.current === 'new') close(created?.id ?? 'new');
       return;
     }
     const next = await changeWorkflow('workflow.updateState', {
@@ -113,7 +115,8 @@ export function KindSection({
       ...(description === opened.description ? {} : { description }),
       ...(draft.name === opened.name ? {} : { name: draft.name }),
     });
-    if (next) close(state.id);
+    // Another editor can be open by now.
+    if (next && editingNow.current === state.id) close(state.id);
   };
 
   const editor = (state: WorkflowState | null) => (

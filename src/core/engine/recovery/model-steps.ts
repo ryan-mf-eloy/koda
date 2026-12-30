@@ -6,7 +6,7 @@ import type { EngineCtx } from '../runs/context';
  * L06 §6.1 step 5: the model steps of the dead Core. A model step still `running` becomes
  * `failed` (`run.interrupted`); a message it was streaming keeps its partial text: the open
  * block's last snapshot (§5.1, at most 500 ms behind) is closed as `message.block_closed`, the
- * snapshots are deleted and the message completes `stopped`. No message streams at boot, so every
+ * snapshots are deleted, a thought that ran is cut and the message completes `stopped`. No message streams at boot, so every
  * `streaming` message is one the dead Core left open.
  */
 
@@ -96,6 +96,7 @@ function stopStreaming(ctx: EngineCtx, tx: WriteTx): string[] {
         payload: { messageId: message.id, index: open.index, block: open.block },
       });
     }
+    ctx.work.close(tx, message.id);
     ctx.log.deleteSnapshots(tx, message.id);
     ctx.log.append(tx, message.session_id, {
       type: 'message.completed',

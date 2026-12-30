@@ -1,5 +1,6 @@
 import type { KodaErrorCode } from '@koda/contracts/errors';
 import { asKodaError } from '../../kernel';
+import { dropDoubtful, dropPassed } from './clock-mark';
 import type { AutomationsCtx } from './context';
 import { readAutomation } from './rows';
 import { scan } from './schedule';
@@ -28,7 +29,6 @@ export function createScheduler(ctx: AutomationsCtx) {
 
   /** Schedules whose last scan failed, with the occurrence that is due. An edit moves it. */
   const failed = new Map<string, { at: number | null; retry: number }>();
-  const aside = new Map<string, number>();
   const waits = ({ id, at }: Due) => {
     const failure = failed.get(id);
     return failure?.at === at && failure.retry > clock.now();
@@ -61,7 +61,7 @@ export function createScheduler(ctx: AutomationsCtx) {
       if (values.length > 0 && waits({ id, at })) continue;
       failed.delete(id);
       try {
-        db.write((tx) => scan(ctx, tx, id, aside));
+        db.write((tx) => scan(ctx, tx, id));
       } catch (error) {
         const { code } = asKodaError(error);
         ctx.logger.warn('automation schedule could not be read', { automationId: id, code });
@@ -69,6 +69,7 @@ export function createScheduler(ctx: AutomationsCtx) {
         else failed.set(id, { at, retry: clock.now() + WATCH });
       }
     }
+    if (values.length === 0 && failed.size === 0) dropPassed(ctx);
   }
 
   function arm(): void {
@@ -94,6 +95,7 @@ export function createScheduler(ctx: AutomationsCtx) {
     arm,
     start() {
       running = true;
+      dropDoubtful(ctx);
       scanAll('');
       arm();
     },

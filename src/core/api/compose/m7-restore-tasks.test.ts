@@ -47,6 +47,25 @@ it('L17 §4.3: the run of a backup ends for its task at a restore, and the next 
   });
 });
 
+it('R4739: a comment that waited in the backup starts nobody after a restore, and is kept', async () => {
+  const d = await desktop();
+  const ada = await d.agent('Ada');
+  const ben = await d.agent('Ben');
+  await d.t.load([{ ...says('Chart the reef', 'x'), delayMs: HELD }]);
+  const task = await d.task('Chart the reef', { assigneeAgentId: ada as `agt_${string}` });
+  await d.until(() => d.runsOf(task.id)[0]?.status === 'running');
+  // An agent gives the task to another one while its own run goes on (§4.3).
+  d.t.db.prepare('update tasks set assignee_agent_id = ? where id = ?').run(ben, task.id);
+  await d.comment(task.id, 'Also the north side.');
+  // The start opens the vault too, which is when a waiting comment gets its next try.
+  await restored(d);
+  expect(d.runsOf(task.id)).toMatchObject([{ status: 'cancelled' }]);
+
+  await d.t.load([says('Also the north side.', 'Charted.')]);
+  await d.start(task.id);
+  await d.until(() => d.runsOf(task.id)[1]?.status === 'completed');
+});
+
 it('L17 §5.4: a task that waited for an answer in the backup does not wait after the restore', async () => {
   const d = await desktop();
   const ada = await d.agent('Ada');

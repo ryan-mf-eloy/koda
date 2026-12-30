@@ -20,6 +20,11 @@ export const visibleToolImages = `select i.blob_id,i.step_id,i.ord,c.session_id,
  and m.author_kind='agent' and m.author_agent_id=c.agent_id
  and m.branch='current' and m.status not in ('deleted','superseded')`;
 
+/** The picture of an action in the browser or on the screen, in the row of its call (L23 §9). */
+export const actionPicture = `select 1 from (${visibleToolImages}) p
+ join tool_calls t on t.step_id=p.step_id
+ where p.blob_id=? and p.step_id=? and t.tool_name in ('browser_screenshot','computer')`;
+
 /** A running call can be between storing bytes and publishing the terminal row. */
 export const toolOwners = `select step_id owner_id,blob_id,step_id scope,0 visible from tool_result_images
  union all select step_id,blob_id,step_id,0 from native_tool_files

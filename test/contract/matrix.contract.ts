@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { loadMockCore } from './transport';
 import { validatingClient } from './validating-client';
 import { contextDataMeta } from '@koda/contracts/context-data-meta';
-import { m4, m5, m6, answered, coverageRows, type RunCase } from './matrix';
+import { m4, m5, m6, answered, coverageRows, type ContractMeta, type RunCase } from './matrix';
 
 describe('contract coverage accounting (L28 §5.4)', () => {
   it('counts passed helper calls and separates setup, skipped and failed tests from evidence', () => {
@@ -75,6 +75,33 @@ it.each([
     expect(rows.filter(({ real }) => answered(real))).toHaveLength(0);
   },
 );
+
+it('L28 §5.4: an unknown row is an answer only from a backend that offers the procedure', async ({
+  onTestFinished,
+  task,
+}) => {
+  const { createMockCore } = await loadMockCore();
+  const core = createMockCore({ params: new URLSearchParams('live=off&seed=empty') });
+  onTestFinished(() => core.dispose());
+  const { client } = validatingClient(core.client, 'mock');
+  const workerId = 'run_01JM0CK00000000000000000ZZ';
+  await expect(client.workers.stop({ workerId })).rejects.toMatchObject({ code: 'rpc.not_found' });
+  const seen: ContractMeta = task.meta;
+  const calls = seen.rpcCalls ?? [];
+  expect(calls).toEqual([
+    { leg: 'mock', path: 'workers.stop', result: 'error', code: 'rpc.not_found', offered: true },
+  ]);
+  const cases = (rows: typeof calls): RunCase[] => [
+    { state: 'passed', file: 'suite', calls: rows },
+  ];
+  const [offered] = coverageRows(['workers.stop'], cases(calls));
+  const [absent] = coverageRows(
+    ['workers.stop'],
+    cases(calls.map(({ offered: _, ...call }) => call)),
+  );
+  expect(offered && answered(offered.mock)).toBe(true);
+  expect(absent && answered(absent.mock)).toBe(false);
+});
 
 it('L28 §5.4 reports the complete context and storage surface on both legs', () => {
   expect(m4).toEqual(

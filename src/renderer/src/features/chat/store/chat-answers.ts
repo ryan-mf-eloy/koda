@@ -59,7 +59,12 @@ function replyToServer(id: string, action: 'accept' | 'decline', values?: Answer
 }
 
 /** Answers a decision: an approval's option is the `ApprovalAnswer`, an agent's is its own id. */
-export function answerDecision(id: string, optionId: string): Promise<boolean> {
+export function answerDecision(
+  id: string,
+  optionId: string,
+  /** When the person clicked. The Core checks it while an agent has the screen (L23 §5.7). */
+  clickAt?: number,
+): Promise<boolean> {
   switch (requestKind(id)) {
     case 'elicitation':
       if (optionId !== 'accept' && optionId !== 'decline') return Promise.resolve(false);
@@ -68,7 +73,11 @@ export function answerDecision(id: string, optionId: string): Promise<boolean> {
       return settle(() =>
         runCommand(
           'approvals.answer',
-          { approvalId: id as `apr_${string}`, answer: optionId as ApprovalAnswer },
+          {
+            approvalId: id as `apr_${string}`,
+            answer: optionId as ApprovalAnswer,
+            ...(clickAt === undefined ? {} : { clickAt }),
+          },
           leaving(),
         ),
       );

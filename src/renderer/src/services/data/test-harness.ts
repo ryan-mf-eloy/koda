@@ -194,3 +194,22 @@ export function withoutCapabilities(...paths: string[]) {
     };
   };
 }
+
+/** A live session of the mock Core. A desktop one has its driver, so answers need a click. */
+export function startComputer(h: Harness, kind: 'browser' | 'desktop', runId?: `run_${string}`) {
+  const { state } = h.core;
+  const agent = state.agents[0];
+  if (!agent) throw new Error('No agent');
+  const { computer } = state;
+  const run = {
+    id: runId ?? 'run_01JM0CK0000000000000000009',
+    agentId: agent.id,
+    conversationId: 'cnv_01JM0CK0000000000000000009',
+    sessionTaint: 'clean',
+  } as const;
+  const session = computer.start(run, kind);
+  session.controlled = kind === 'desktop';
+  computer.set(session, 'active');
+  computer.act(session, { class: 'observe', action: 'screenshot', result: 'ok' });
+  return { session, computer, agent };
+}

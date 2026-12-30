@@ -88,16 +88,19 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   update: (rowId, patch) => {
     const before = get();
     const changes = settingsToCore(patch, before);
-    set({ ...patch, lastSaved: { id: rowId, at: ++saves } });
-    if (Object.keys(changes).length === 0) return;
-    writer.write(changes).catch(() => {
-      const now = get();
-      const revert: Partial<SettingsValues> = {};
-      for (const field of Object.keys(patch) as (keyof SettingsValues)[]) {
-        if (now[field] === patch[field]) Object.assign(revert, { [field]: before[field] });
-      }
-      set({ ...revert, lastSaved: undefined });
-    });
+    set(patch);
+    if (Object.keys(changes).length === 0) return get().markSaved(rowId);
+    writer.write(changes).then(
+      () => get().markSaved(rowId),
+      () => {
+        const now = get();
+        const revert: Partial<SettingsValues> = {};
+        for (const field of Object.keys(patch) as (keyof SettingsValues)[]) {
+          if (now[field] === patch[field]) Object.assign(revert, { [field]: before[field] });
+        }
+        set(revert);
+      },
+    );
   },
   markSaved: (rowId) => set({ lastSaved: { id: rowId, at: ++saves } }),
   clearSaved: (at) => set((s) => (s.lastSaved?.at === at ? { lastSaved: undefined } : s)),

@@ -49,10 +49,15 @@ export type ApprovalLookup = (
   viewer?: Principal,
 ) => Pick<Approval, 'state' | 'options'> | undefined;
 
-/** As `runs.retry` reads it (L06 §5.7): on any other answer it takes the later turns away. */
+/**
+ * As `runs.retry` reads it (L06 §5.7): on any other answer, and in a session that is no longer the
+ * active one, it takes the later turns away.
+ */
 const LAST_ANSWER = `exists (
   select 1 from messages m where m.run_id = inbox_items.run_id and m.author_kind = 'agent'
-    and m.branch = 'current' and m.status <> 'superseded' and not exists (
+    and m.branch = 'current' and m.status <> 'superseded'
+    and exists (select 1 from sessions s where s.id = m.session_id and s.status = 'active')
+    and not exists (
       select 1 from messages later where later.conversation_id = m.conversation_id
         and later.ord > m.ord and later.author_kind = 'agent' and later.branch = 'current'
         and later.status <> 'superseded'))`;

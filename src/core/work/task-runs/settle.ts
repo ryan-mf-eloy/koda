@@ -1,7 +1,7 @@
 import * as z from 'zod';
 import { principalKind } from '@koda/contracts/principal';
 import { PrincipalSchema } from '@koda/contracts/schemas/principal';
-import type { WorkEvents, WriteTx } from '../../db';
+import { createKernelMeta, type WorkEvents, type WriteTx } from '../../db';
 import { isKodaError } from '../../kernel';
 import { isClosed } from '../board';
 import type { TaskRunDeps } from './ports';
@@ -20,17 +20,23 @@ const Row = z.object({
   eventId: z.string().nullable(),
 });
 
+/**
+ * The sealing step of a restore and an import writes it: the newest event of the copy. A comment of
+ * the copy waits for nobody, because replaced data starts nothing by itself (R4739).
+ */
+const REPLACED = 'task-runs.replacedAt';
+
 /** The newest comment a person wrote since the task was last given to somebody. */
-function waitingComment({ conn }: WriteTx, taskId: string) {
+function waitingComment(deps: TaskRunDeps, { conn }: WriteTx, taskId: string) {
   const rows = conn
     .prepare(
       `select name, principal, payload->>'$.eventId' as eventId from events
         where entity_kind = 'task' and entity_id = ? and seq > coalesce((
           select max(seq) from events where entity_kind = 'task' and entity_id = ?
-             and name = 'task.assigned'), 0)
+             and name = 'task.assigned'), 0) and seq > ?
           and name = 'task.commented' order by seq desc`,
     )
-    .all(taskId, taskId);
+    .all(taskId, taskId, Number(createKernelMeta(deps).get(REPLACED) ?? 0));
   for (const row of rows) {
     const event = Row.safeParse(row);
     if (!event.success || event.data.eventId === null) continue;
@@ -50,7 +56,7 @@ function takeOver(deps: TaskRunDeps, tx: WriteTx, taskId: string): void {
   const agentId = task?.assignee_agent_id;
   if (!task || !agentId || isClosed(task.status) || !deps.agents.works(agentId)) return;
   if (lastRun(tx, taskId)?.agentId === agentId || deps.engine.live(taskId).length > 0) return;
-  const comment = waitingComment(tx, taskId);
+  const comment = waitingComment(deps, tx, taskId);
   if (!comment) return;
   try {
     const by = { kind: 'person' as const, principal: comment.principal };

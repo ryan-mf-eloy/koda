@@ -1,5 +1,5 @@
 import type { SessionDeps } from './ports';
-import { sessionRows, type StoredSession } from './rows';
+import { sessionRows, toView, type StoredSession } from './rows';
 
 /**
  * L23 §6: the Core died while these sessions lived. Nothing of them comes back: the driver and the
@@ -35,6 +35,8 @@ export function recoverSessions(
         { computerSessionId: row.id, runId: row.run_id, kind: row.kind, reason },
         row.run_id,
       );
+      const ended = rows.get(row.id);
+      if (ended) deps.records.show(tx, toView(ended));
       deps.settle(tx, row);
       deps.feed.append(tx, [{ topic: 'computer', entityId: row.id, op: 'upsert' }]);
     });

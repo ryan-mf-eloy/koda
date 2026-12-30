@@ -6,7 +6,7 @@ import type { Machine } from './machine';
 import type { Actor } from './act';
 import { createPersonWatch } from './person';
 import type { DesktopPermissions, DesktopPlatform, SessionDeps } from './ports';
-import type { SessionRow } from './rows';
+import { toView, type SessionRow } from './rows';
 import { canUseScreen, screenWindows } from './screen';
 import type { Taints } from './taint';
 
@@ -95,6 +95,7 @@ export function createStarter(
       );
       const row = machine.rows.get(id);
       if (!row) throw new KodaError('core.internal', { detail: 'computer session row' });
+      records.show(tx, toView(row), { started: true });
       return row;
     });
     const live = newLiveSession(stored, actor);

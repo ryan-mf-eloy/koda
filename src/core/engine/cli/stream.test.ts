@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { migratedTestDb } from '../../db/testing';
 import { KodaError } from '../../kernel';
+import { canonicalJson, insertCall, setCallStatus, toolDigest } from '../../tools';
+import { requireRun } from '../runs/rows';
 import { fixture } from './testing';
 let h: ReturnType<typeof fixture>;
 beforeEach(() => {
@@ -89,6 +91,57 @@ it('R3081: a late permission owns the call even if item/started came first', asy
       .pluck()
       .get(),
   ).toBe(0);
+});
+it('L08 AC 17: a call that the runtime asks about after its start keeps one row, with the step of the answer', async () => {
+  const stepId = h.ids.next('stp');
+  let granted = false;
+  h.deps.runtimes.hasMediated = () => granted;
+  const rows = () =>
+    h.db.conn
+      .prepare(
+        "select c.value from messages m, json_each(m.blocks) b, json_each(b.value, '$.calls') c",
+      )
+      .pluck()
+      .all()
+      .map((row) => JSON.parse(String(row)) as object);
+  const seen: object[][] = [];
+  h.script.events = async function* (turn) {
+    yield { type: 'turn.started', turnId: turn.turnId, model: 'model-a', effort: null };
+    yield request;
+    yield { type: 'tool.started', callId: request.callId };
+    granted = true;
+    seen.push(rows());
+    const { runId } = turn;
+    const now = h.clock.now();
+    h.db.write((tx) => {
+      const log = h.driver.toolLog;
+      insertCall(log, tx, {
+        request: {
+          stepId,
+          runId,
+          sessionId: requireRun(h.db, runId).session_id,
+          agentId: h.agentId,
+          toolName: 'write',
+          providerCallId: toolDigest(canonicalJson([runId, request.callId])),
+          args: {},
+        },
+        classes: ['write'],
+        argsJson: '{}',
+        argsDigest: toolDigest('{}'),
+        unknownClass: false,
+        target: null,
+        viewKind: 'tool',
+        now,
+      });
+      setCallStatus(log, tx, stepId, 'running', now);
+      setCallStatus(log, tx, stepId, 'done', now);
+    });
+    yield { type: 'tool.finished', callId: request.callId, status: 'ok', resultRef: null };
+    yield { type: 'turn.completed', turnId: turn.turnId, stopReason: 'end' };
+  };
+  expect(h.status(await run())).toBe('completed');
+  expect(seen).toMatchObject([[{ label: 'execute', status: 'running' }]]);
+  expect(rows()).toMatchObject([{ id: stepId, label: 'write', status: 'done' }]);
 });
 it('L06 AC 41, 70: an interrupted runtime command gets an unknown card without replay and stays visible to the next turn', async () => {
   const normal = h.script.events;

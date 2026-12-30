@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ApprovalKindSchema, APPROVAL_KINDS } from './approval';
 import { ReasonCodeSchema } from './guardrails';
 import { MessageBlockSchema, MESSAGE_BLOCK_TYPES } from './message-blocks';
+import { foldWork } from '../work-rows';
 import { MessageSchema } from './message';
 import { ENFORCEMENT_MATRIX, RuntimeEventSchema } from './runtime';
 import { HOLD_REASONS, RUN_NON_TERMINAL_STATES, RUN_TERMINAL_STATES } from './session';
@@ -116,6 +117,36 @@ describe('M3 entities (m3-work-breakdown §2.1)', () => {
     expect(schema.safeParse({ ...payload, fromIndex: 0 }).success).toBe(true);
     expect(schema.safeParse({ ...payload, reason: 'unknown' }).success).toBe(false);
     expect(schema.safeParse({ ...payload, messageId: SES }).success).toBe(false);
+  });
+
+  it('L06 §3.4: a step changes one row of its work block, and both readers fold it the same way', () => {
+    const schema = SESSION_EVENT_PAYLOADS['message.work_updated'];
+    const row = (id: string, status = 'running') => ({ id, kind: 'read', label: 'x', status });
+    const change = { messageId: MSG, index: 0, status: 'running', durationSeconds: 1 };
+    expect(schema.parse({ ...change, call: row('a') })).toEqual({ ...change, call: row('a') });
+    expect(schema.safeParse({ ...change, call: { ...row('a'), status: 'denied' } }).success).toBe(
+      false,
+    );
+    const block = MessageBlockSchema.parse({ type: 'work', ...change, calls: [row('a')] });
+    const fold = (...changes: object[]) =>
+      changes.reduce(
+        (to: typeof block, next) => foldWork(to, schema.parse({ ...change, ...next })),
+        block,
+      );
+    expect(fold({ call: row('a', 'done') })).toMatchObject({ calls: [row('a', 'done')] });
+    expect(fold({ call: row('b') }, { removed: 'a' })).toMatchObject({ calls: [row('b')] });
+    expect(fold({ call: row('b') }, { call: row('c'), removed: 'a' })).toMatchObject({
+      calls: [row('c'), row('b')],
+    });
+    expect(fold({ status: 'done', durationSeconds: 7 })).toMatchObject({
+      status: 'done',
+      durationSeconds: 7,
+      calls: [row('a')],
+    });
+    const full = fold(...Array.from({ length: 600 }, (_, n) => ({ call: row(String(n)) })));
+    expect(full.type === 'work' && full.calls.length).toBe(500);
+    const text = { type: 'text' as const, markdown: 'x' };
+    expect(foldWork(text, schema.parse({ ...change, call: row('a') }))).toBe(text);
   });
 
   it('L06 §3.4 preserves a queued slash target without copying arguments or accepting an invalid version', () => {
