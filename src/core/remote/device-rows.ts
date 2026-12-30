@@ -81,6 +81,14 @@ export function createDeviceRows(db: Db) {
           found = row;
       return found && recordOf(found);
     },
+    keyOf: db.conn
+      .prepare<[string], Uint8Array>('select public_key from remote_devices where id = ?')
+      .pluck(),
+    ofHost: (hostId: string) =>
+      all
+        .all()
+        .filter(({ host_id }) => host_id === hostId)
+        .map(recordOf),
     due: db.conn
       .prepare<[number], string>(
         "select id from remote_devices where state = 'active' and expires_at <= ?",
@@ -120,6 +128,10 @@ export function createDeviceRows(db: Db) {
           device.expiresAt,
           device.id,
         );
+    },
+    remove({ conn }: WriteTx, id: string): void {
+      conn.prepare('delete from remote_push_subscriptions where device_id = ?').run(id);
+      conn.prepare('delete from remote_devices where id = ?').run(id);
     },
     revoke({ conn }: WriteTx, id: string, at: number): void {
       conn

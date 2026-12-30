@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { sasOf } from '@koda/noise';
+import { HostIdSchema } from '@koda/contracts/entities/automation-runs';
 import { PairingIdSchema } from '@koda/contracts/entities/remote';
 import type { DeviceScope } from '@koda/contracts/procedure-meta';
 import type { Principal } from '@koda/contracts/principal';
@@ -14,6 +15,7 @@ import {
   type IdGenerator,
 } from '../kernel';
 import type { Devices } from './devices';
+import { createRoomPairings } from './pairing-rooms';
 import type { Limits } from './limits';
 import { createPairingRows, type PairingRecord } from './pairing-rows';
 import type { DeviceParticipant, DeviceRecord } from './ports';
@@ -25,7 +27,8 @@ import { isFinal, pairingStep, type PairingEvent } from './states';
 const DAY_MS = 86_400_000;
 export const PAIRING_MS = 5 * 60_000;
 const TOKEN_BYTES = 32;
-const hashOf = (token: string) => createHash('sha256').update(token).digest();
+export const hashOf = (token: string) => createHash('sha256').update(token).digest();
+const hostOf = (id: string | null) => (id === null ? {} : { hostId: HostIdSchema.parse(id) });
 const sameKey = (a: Uint8Array | null, b: Uint8Array) =>
   a !== null && a.length === b.length && timingSafeEqual(a, b);
 
@@ -40,6 +43,8 @@ export interface PairingPlace {
   origin: string;
   coreKey: Uint8Array;
   fingerprint?: string | undefined;
+  /** The code is for the room of this host (L24b §5.18.1). */
+  hostId?: string;
 }
 
 export interface PairingDeps extends EventPublisher {
@@ -99,19 +104,29 @@ export function createPairing(deps: PairingDeps) {
     throw new KodaError(limits.pairingLocked() ? 'remote.pairing_locked' : code);
   }
 
+  /** From here on the code counts. */
+  function begin(place: string, until: number): void {
+    origin = place;
+    timer?.();
+    timer = clock.setTimer(Math.max(0, until - clock.now()), expireDue);
+  }
+  /** Of this Core. A code for the room of a host lets nobody in here. */
+  const own = () => {
+    expireDue();
+    const row = rows.live();
+    return row?.hostId === null ? row : undefined;
+  };
+
   return {
+    ...createRoomPairings(deps, { rows, get, step, settled, tell, expireDue, endLive, begin }),
     expireDue,
     stop: () => endLive('replace'),
     prune: () => db.write((tx) => rows.prune(tx, clock.now() - DAY_MS)),
     /** Does this key belong to the phone that waits for the answer? */
     claimedBy(key: Uint8Array): boolean {
-      expireDue();
-      return sameKey(rows.live()?.key ?? null, key);
+      return sameKey(own()?.key ?? null, key);
     },
-    open(): boolean {
-      expireDue();
-      return rows.live()?.state === 'open';
-    },
+    open: (): boolean => own()?.state === 'open',
 
     start(
       input: { scopes: readonly DeviceScope[]; expiresInDays?: number | undefined },
@@ -127,16 +142,18 @@ export function createPairing(deps: PairingDeps) {
         tokenHash: hashOf(token),
         scopes: input.scopes,
         days: input.expiresInDays ?? deps.lifetimeDays(),
-        now,
+        ...{ now, hostId: place.hostId ?? null },
         expiresAt: now + PAIRING_MS,
       };
       db.write((tx) => {
         rows.insert(tx, row);
-        const payload = { pairingId: eventId(row.id), scopes: [...row.scopes] };
+        const payload = {
+          ...{ pairingId: eventId(row.id), scopes: [...row.scopes] },
+          ...hostOf(row.hostId),
+        };
         publishEvent(deps, tx, 'remote.pairing_started', by, payload);
       });
-      origin = place.origin;
-      timer = clock.setTimer(PAIRING_MS, expireDue);
+      begin(place.origin, row.expiresAt);
       const code = new URLSearchParams({
         v: '1',
         t: token,
@@ -159,7 +176,8 @@ export function createPairing(deps: PairingDeps) {
       expireDue();
       const row = rows.byTokenHash(hashOf(input.token));
       // A key that is a device already cannot become a second one.
-      if (!row || deps.devices.byKey(peer.key)) return refuseClaim('remote.pairing_invalid');
+      if (!row || row.hostId !== null || deps.devices.byKey(peer.key))
+        return refuseClaim('remote.pairing_invalid');
       const next = pairingStep(row.state, { type: 'claim', sameKey: sameKey(row.key, peer.key) });
       if ('refused' in next) return refuseClaim(next.refused);
       const sas = row.sas ?? sasOf(peer.handshakeHash);
@@ -200,7 +218,7 @@ export function createPairing(deps: PairingDeps) {
           publicKey: key,
           origin,
           scopes: input.scopes,
-          hostId: null,
+          hostId: row.hostId,
           pairedAt: now,
           expiresAt: now + input.expiresInDays * DAY_MS,
         });
@@ -211,7 +229,7 @@ export function createPairing(deps: PairingDeps) {
           tx,
           'remote.device_paired',
           by,
-          { deviceId: id, scopes: [...input.scopes] },
+          { deviceId: id, scopes: [...input.scopes], ...hostOf(row.hostId) },
           { entityKind: 'device', entityId: id },
         );
         tx.afterCommit(() => settled(key));

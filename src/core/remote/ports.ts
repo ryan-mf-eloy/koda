@@ -1,5 +1,4 @@
 import type Database from 'better-sqlite3';
-import type { SecretRef } from '@koda/contracts/entities/vault';
 import type { DeviceScope } from '@koda/contracts/procedure-meta';
 import type { Principal } from '@koda/contracts/principal';
 import type { DevicePlatform } from '@koda/contracts/views/remote';
@@ -149,6 +148,22 @@ export interface RemotePush {
   ): Promise<{ delivered: number }>;
 }
 
+/** What a desktop does with the devices of its hosts, which come in there and not here (L24b §5.18.1). */
+export interface RoomBridge {
+  start(
+    input: { hostId: string; scopes: readonly DeviceScope[]; expiresInDays?: number | undefined },
+    by: Principal,
+  ): Promise<{ pairingId: `pai_${string}`; qr: string; url: string; expiresAt: string }>;
+  /** The id of the new device. */
+  approve(
+    input: { pairingId: string; scopes: readonly DeviceScope[]; expiresInDays: number },
+    by: Principal,
+  ): Promise<string>;
+  reject(pairingId: string): Promise<void>;
+  /** Fails when a device of a host cannot have these. */
+  checkScopes(scopes: readonly DeviceScope[]): void;
+}
+
 /** L24 §5.9. */
 export interface RemoteVerify {
   /** Uses the challenge up, whatever the answer is. */
@@ -233,7 +248,7 @@ export interface RemoteSecrets {
   /** Undefined when it was never made. Throws while the vault is locked. */
   read(name: RemoteSecretName): string | undefined;
   /** Replaces the old value. */
-  write(name: RemoteSecretName, value: string): Promise<SecretRef>;
+  write(name: RemoteSecretName, value: string): Promise<unknown>;
 }
 
 /** The guarded way out to a push service (L03 §5.11, consumer `push`). */

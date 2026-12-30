@@ -17,6 +17,8 @@ export interface PairingRecord {
   readonly platform: DevicePlatform | null;
   readonly sas: string | null;
   readonly deviceId: string | null;
+  /** The room of this host, or null for the one of this Core. */
+  readonly hostId: string | null;
   readonly expiresAt: number;
 }
 interface Row {
@@ -28,10 +30,11 @@ interface Row {
   claimed_platform: DevicePlatform | null;
   sas: string | null;
   device_id: string | null;
+  host_id: string | null;
   expires_at: number;
 }
 const COLUMNS = `id, scopes, state, claimed_public_key, claimed_name, claimed_platform, sas,
-  device_id, expires_at`;
+  device_id, host_id, expires_at`;
 const recordOf = (row: Row): PairingRecord => ({
   id: row.id,
   scopes: readScopes(row.scopes),
@@ -41,6 +44,7 @@ const recordOf = (row: Row): PairingRecord => ({
   platform: row.claimed_platform,
   sas: row.sas,
   deviceId: row.device_id,
+  hostId: row.host_id,
   expiresAt: row.expires_at,
 });
 
@@ -71,6 +75,7 @@ export function createPairingRows(db: Db) {
         tokenHash: Uint8Array;
         scopes: readonly DeviceScope[];
         days: number;
+        hostId: string | null;
         now: number;
         expiresAt: number;
       },
@@ -78,10 +83,13 @@ export function createPairingRows(db: Db) {
       conn
         .prepare(
           `insert into remote_pairings
-             (id, token_hash, scopes, expires_in_days, created_at, expires_at)
-           values (?, ?, ?, ?, ?, ?)`,
+             (id, token_hash, scopes, expires_in_days, host_id, created_at, expires_at)
+           values (?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(row.id, row.tokenHash, JSON.stringify(row.scopes), row.days, row.now, row.expiresAt);
+        .run(
+          ...[row.id, row.tokenHash, JSON.stringify(row.scopes), row.days],
+          ...[row.hostId, row.now, row.expiresAt],
+        );
     },
     claim({ conn }: WriteTx, id: string, claim: Claim): void {
       conn
