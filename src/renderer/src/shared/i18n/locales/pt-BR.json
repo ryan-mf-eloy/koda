@@ -649,7 +649,7 @@
       "context_compacted": "As mensagens anteriores foram resumidas",
       "context_compaction_failed": "Não foi possível resumir as mensagens anteriores",
       "context_window_exceeded": "A conversa não cabe mais no modelo. Limpe-a para continuar.",
-      "runtime_full_access_capped": "O acesso total foi limitado em {{target}}",
+      "runtime_full_access_capped": "{{runtime}} roda sem acesso total aqui: este host garante menos do que você aceitou",
       "forked_from": "Ramificado de {{title}}",
       "context_truncated": "As mensagens mais antigas ficaram fora do contexto do modelo. Você ainda pode lê-las aqui.",
       "context_pruned": "Os resultados anteriores das ferramentas foram reduzidos para liberar espaço no contexto do modelo.",

@@ -111,7 +111,12 @@ describe('a conversation on a host', () => {
     await say('Try this');
     await advance(400);
     const row = await rowOf('Try this');
-    expect(within(row).getByText(/^mac-mini did not take this message\. \S/)).toBeVisible();
+    // Nova works in an agent CLI, and nobody signed it in on that host (L05 §5.14.3).
+    expect(
+      within(row).getByText(
+        /^mac-mini did not take this message\. Sign in to this command-line tool/,
+      ),
+    ).toBeVisible();
     fireEvent.click(within(row).getByRole('button', { name: 'Retry' }));
     await advance(100);
     expect(within(await rowOf('Try this')).getByText('Sending')).toBeVisible();
