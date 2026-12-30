@@ -34,6 +34,14 @@ export interface AttemptDeps {
   secret(ref: string): string;
 }
 
+const LOGINS: ReadonlySet<string> = new Set([
+  'CertificateFile',
+  'GSSAPIAuthentication',
+  'HostbasedAuthentication',
+  'PKCS11Provider',
+  'SecurityKeyProvider',
+]);
+
 export type Stage = 'resolve' | 'proxy' | 'tcp' | 'jump' | 'hostkey' | 'auth';
 
 export interface Plan {
@@ -193,6 +201,8 @@ export function createAttempts(deps: AttemptDeps) {
     const alive = target.file?.serverAliveSeconds;
     const stream = await transport(plan, request);
     request.onStage?.('hostkey');
+    /** A login of the user's file that this client does not have (AC 61). */
+    const lacks = target.file?.unsupported.find((name) => LOGINS.has(name));
     const connection = await openConnection(
       {
         transport: stream,
@@ -207,7 +217,12 @@ export function createAttempts(deps: AttemptDeps) {
         onStage: () => request.onStage?.('auth'),
       },
       clock,
-    );
+    ).catch((error: unknown) => {
+      if (lacks === undefined || !(error instanceof LinkFailure)) throw error;
+      if (error.event !== 'auth-rejected' && error.code !== 'host.secret_missing') throw error;
+      const params = { directive: lacks };
+      throw new LinkFailure('needs-user', 'host.ssh_config_unsupported', { params });
+    });
     return carrierOf(connection);
   }
 

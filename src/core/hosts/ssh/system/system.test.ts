@@ -2,7 +2,12 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
-import { makeSshKey, startFakeSsh, type FakeSshOptions } from '../../../../../test/fake-ssh';
+import {
+  makeSshKey,
+  startFakeAgent,
+  startFakeSsh,
+  type FakeSshOptions,
+} from '../../../../../test/fake-ssh';
 import { hasOpenSsh } from '../../../../../test/fixtures/openssh-config';
 import { tempDir } from '../../../kernel/testing';
 import type { HostChannel } from '../../ports';
@@ -228,6 +233,40 @@ describe.skipIf(!hasOpenSsh || process.platform === 'win32')("the user's own ssh
     const { link } = await open(alias);
     const { out } = await link.exec('echo "ran <$SSH_AUTH_SOCK>"', { class: 'short' }).then(said);
     expect(out).toBe('ran <>\n');
+  });
+
+  it("L24b AC 61: a login that only the user's ssh knows is named when Koda's own client fails", async () => {
+    const { open, file, at, fake } = await setup({ users: { ada: { keys: [] } } });
+    const key = file('company', makeSshKey().privateKey);
+    file(
+      'config',
+      `Host box\n  HostName ${at.address}\n  Port ${at.port}\n  User ada\n  IdentityFile ${key}\n  CertificateFile ${key}-cert.pub\n`,
+    );
+    const alias = { alias: 'box', address: null, port: 22, username: null } as const;
+    const values = { ...alias, auth: 'agent', keyPath: null, transport: 'ssh2' } as const;
+    await expect(open(values)).rejects.toMatchObject({
+      code: 'host.ssh_config_unsupported',
+      event: 'needs-user',
+      messageRef: { params: { directive: 'CertificateFile' } },
+    });
+    // Koda tried what it has: the file may name a key that opens the host without the certificate.
+    expect(fake.log.auth.some(({ method }) => method === 'publickey')).toBe(true);
+  });
+
+  it('gives the agent only to the command that may have it', async () => {
+    const agent = await startFakeAgent([makeSshKey()]);
+    onTestFinished(() => agent.close());
+    const { open, local, fake } = await setup({}, { SSH_AUTH_SOCK: agent.path });
+    const { link } = await open();
+    await link.exec('true', { class: 'short' }).then(said);
+    expect(fake.log.requests).not.toContain('auth-agent-req@openssh.com');
+    const forwarded = await link.exec('echo with', { class: 'short', forwardAgent: true });
+    expect((await said(forwarded)).out).toBe('with\n');
+    expect(fake.log.requests).toContain('auth-agent-req@openssh.com');
+    // Its connection ends with it.
+    const masters = local.started.filter(({ args }) => args.includes('-M'));
+    expect(masters).toHaveLength(2);
+    await expect.poll(local.running).toBe(1);
   });
 
   it('names what an older ssh does not know', async () => {
