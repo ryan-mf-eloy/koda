@@ -1,6 +1,7 @@
 import { spawn as spawnChild, type ChildProcess } from 'node:child_process';
 import { KodaError, type Clock, type IdGenerator, type Logger } from '../kernel';
 import { disclaimed } from './disclaim';
+import { inJob } from './job';
 import type { GroupKiller } from './kill-tree';
 import type {
   ChildEnvPolicy,
@@ -35,6 +36,8 @@ export interface SpawnerDeps {
   confiner: Confiner | null;
   /** `koda-disclaim` of a host with macOS (`disclaim.ts`). */
   disclaim?: string | undefined;
+  /** `koda-winsup` (`job.ts`). Without it a child on Windows has no job, and its row says so. */
+  winsup?: string | undefined;
 }
 
 const DEFAULT_GRACE_MS = 3_000;
@@ -44,10 +47,17 @@ export function createProcessSpawner(deps: SpawnerDeps): ProcessSpawner {
     async spawn(request) {
       checkEnv(request, deps.envPolicy);
       const launch = await confineIfAsked(request, deps.confiner);
+      const verbatim =
+        deps.platform === 'win32' && request.owner === 'mcp' && isBatchInvocation(launch);
+      const job =
+        deps.platform === 'win32' && deps.winsup !== undefined
+          ? inJob(deps.winsup, process.pid, launch, verbatim)
+          : undefined;
       const child = await start(
-        { ...launch, ...disclaimed(deps.disclaim, launch) },
+        { ...launch, ...(job ?? disclaimed(deps.disclaim, launch)) },
         request,
         deps.platform,
+        verbatim,
       ).catch(async (error: unknown) => {
         await launch.release();
         throw error;
@@ -68,6 +78,7 @@ export function createProcessSpawner(deps: SpawnerDeps): ProcessSpawner {
         hostId: null,
         pid,
         pgid,
+        winJob: job ? `pid:${pid}` : null,
         procStartTime: deps.procInfo.startTime(pid),
         commandHash: commandHash(request.command, request.args),
         bootId: deps.bootId,
@@ -122,6 +133,7 @@ interface Launch {
   command: string;
   args: readonly string[];
   env: Readonly<Record<string, string>>;
+  argv0?: string;
   release(): void | Promise<void>;
 }
 
@@ -145,6 +157,7 @@ function start(
   launch: Launch,
   request: SpawnRequest,
   platform: NodeJS.Platform,
+  verbatim: boolean,
 ): Promise<ChildProcess> {
   return new Promise((resolve, reject) => {
     const child = spawnChild(launch.command, [...launch.args], {
@@ -153,8 +166,8 @@ function start(
       env: { ...launch.env },
       detached: platform !== 'win32',
       windowsHide: true,
-      windowsVerbatimArguments:
-        platform === 'win32' && request.owner === 'mcp' && isBatchInvocation(launch),
+      windowsVerbatimArguments: verbatim,
+      ...(launch.argv0 === undefined ? {} : { argv0: launch.argv0 }),
       shell: false,
       stdio: [request.stdin ?? 'pipe', 'pipe', 'pipe'],
     });

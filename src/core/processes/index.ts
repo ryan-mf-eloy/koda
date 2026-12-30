@@ -33,6 +33,8 @@ export interface ProcessesDeps {
   procInfo?: ProcInfo;
   /** `koda-disclaim`: no child gets what somebody allowed to this Core (L23 §5.11). */
   disclaim?: string | undefined;
+  /** `koda-winsup` on Windows: each child is in a Job Object that ends with this Core (R4562). */
+  winsup?: string | undefined;
 }
 
 /**
@@ -44,6 +46,8 @@ export function createProcesses(deps: ProcessesDeps) {
   const procInfo = deps.procInfo ?? createProcInfo(platform);
   const rows = createProcessRows(deps.db);
   const killer = createGroupKiller({ clock: deps.clock, procInfo, platform });
+  if (platform === 'win32' && deps.winsup === undefined)
+    deps.logger.warn('process.no_job', { ends: 'taskkill' });
   let confiner: Confiner | null = null;
   const spawner = createProcessSpawner({
     rows,
@@ -56,6 +60,7 @@ export function createProcesses(deps: ProcessesDeps) {
     killer,
     envPolicy: deps.envPolicy,
     disclaim: deps.disclaim,
+    winsup: deps.winsup,
     get confiner() {
       return confiner;
     },
