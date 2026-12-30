@@ -1,3 +1,4 @@
+import type { HeldSecrets } from '../../secrets';
 import type { CatalogueModule } from '../../catalogue';
 import type { EngineRuns, RunnerPorts } from '../../engine';
 import { KodaError } from '../../kernel';
@@ -41,6 +42,7 @@ export function nativeRoutingOf(
     policy: Pick<ModelPolicyModule['policy'], 'isCrossingHop'>;
   },
   catalogue: { effort: Pick<CatalogueModule['effort'], 'resolve'> },
+  held?: Pick<HeldSecrets, 'has'>,
 ): Routing & {
   activeCredential(runId: string): string | null;
   target: Providers['targets']['target'];
@@ -50,9 +52,14 @@ export function nativeRoutingOf(
     find.get(runId) as { agent_id: string; model_id: string } | undefined;
   const credential = (agentId: string, modelId: string, unavailable?: ReadonlySet<string>) =>
     routeCredential(providers, policy, agentId, modelId, unavailable);
+  const rootOf = k.db.conn.prepare('select root_run_id from runs where id = ?').pluck();
   const activeCredential = (runId: string) => {
     const run = read(runId);
-    return run ? (credential(run.agent_id, run.model_id)?.id ?? null) : null;
+    const chosen = run && credential(run.agent_id, run.model_id);
+    if (!chosen) return null;
+    // On a host, what was lent to one run is not there for another (L24b §5.33.3).
+    const lacks = held && chosen.secret && !held.has(String(rootOf.get(runId)), chosen.secret);
+    return lacks ? null : chosen.id;
   };
   const history = k.db.conn.prepare(`
     select json_extract(payload, '$.from') as source, json_extract(payload, '$.to') as target
