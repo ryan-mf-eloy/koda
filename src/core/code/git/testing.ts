@@ -34,6 +34,7 @@ export async function setup(
       SystemRoot: process.env.SystemRoot,
       WINDIR: process.env.WINDIR,
       PATHEXT: process.env.PATHEXT,
+      GIT_CONFIG_SYSTEM: process.env['GIT_CONFIG_SYSTEM'],
       HOME: root,
       USERPROFILE: root,
       XDG_CONFIG_HOME: root,
