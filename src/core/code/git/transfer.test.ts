@@ -122,6 +122,27 @@ describe.each(['sha1', 'sha256'] as const)('%s', (format) => {
     expect(state.authorized).toBe(1);
     expect(operations.length).toBe(1);
   });
+  it('R5112: a slower pace is no reason to refuse a transfer, and only the person names whom TLS trusts', async () => {
+    const { run, config, root, operations } = await network(format);
+    const { readFile } = await import('node:fs/promises');
+    const original = await readFile(config, 'utf8');
+    const global = join(root, '.gitconfig');
+    const attempt = () => run(fetch, { transfer: { ...transfer, direction: 'fetch' } });
+    const pace = '[http]\npostBuffer = 524288000\nlowSpeedTime = 60\n';
+    const trust = '[http]\nsslCAInfo = /etc/corp.pem\n';
+    await writeFile(config, original + pace);
+    await writeFile(global, pace + trust + '[http "https://forge.invalid:8443"]\nsslCAPath = /c\n');
+    expect((await attempt()).exitCode).toBe(0);
+    expect(operations).toHaveLength(1);
+    await writeFile(config, original + trust);
+    await expect(attempt()).rejects.toMatchObject({ code: 'git.url_refused' });
+    await writeFile(config, original);
+    for (const more of ['cookieFile = /c', '[http "https://forge.invalid:8443"]\nproxy = p']) {
+      await writeFile(global, `[http]\n${more}\n`);
+      await expect(attempt()).rejects.toMatchObject({ code: 'git.url_refused' });
+    }
+    expect(operations).toHaveLength(1);
+  });
   it('L03 AC 25, L20 AC 24: SSH is batch-only and gets the local agent only for the transfer', async () => {
     const { run, state, operations, deps } = await network(format, 'git@forge.invalid:org/repo');
     deps.env = { ...deps.env, GIT_SSH_COMMAND: 'untrusted' };
