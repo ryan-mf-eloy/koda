@@ -108,6 +108,7 @@ export const secretHandlers: MockHandlers = {
     target.hint = target.kind === 'provider-credential' ? maskKey(first) : null;
     target.outcome = isJira(ctx, target) ? classifyJira(first) : classifyKey(first);
     target.state = 'submitted';
+    target.onSubmit?.();
     const refs = Object.fromEntries(
       names.map((name) => [name, `secret://${ctx.kernel.newId('sec')}`]),
     );

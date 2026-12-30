@@ -1,0 +1,151 @@
+import type { HostCapabilities } from '@koda/contracts/views/hosts';
+import type { KodaErrorCode } from '@koda/contracts/errors';
+
+/**
+ * What answers at an address of the demo. A word in the address picks the machine, so every state of
+ * a host can be reached from the "Add host" dialog: `nowhere`, `refuses`, `code`, `windows`.
+ */
+export interface Peer {
+  failure?: { at: 'tcp' | 'auth'; code: KodaErrorCode };
+  /** It asks for a one-time code after the key. */
+  asksCode: boolean;
+  key: { alg: string; sha256: string };
+  capabilities: Omit<HostCapabilities, 'probedAt'>;
+}
+
+/** 43 characters of a fingerprint that is always the same for one text. */
+export function fingerprint(text: string): string {
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  let state = 2166136261;
+  let out = '';
+  for (let i = 0; i < 43; i += 1) {
+    state = Math.imul(state ^ text.charCodeAt(i % Math.max(1, text.length)) ^ i, 16777619) >>> 0;
+    out += letters.charAt(state % letters.length);
+  }
+  return `SHA256:${out}`;
+}
+
+const TOOLS = {
+  tmux: true,
+  rg: true,
+  docker: false,
+  watch: 'native',
+  display: { kind: null, permissions: null },
+  agentClis: [],
+  forgeClis: [],
+} as const;
+
+export const MAC: Peer['capabilities'] = {
+  ...TOOLS,
+  agentClis: [],
+  forgeClis: [],
+  platform: 'posix',
+  os: 'Darwin',
+  arch: 'arm64',
+  shell: '/bin/zsh',
+  folders: { home: '/Users/dev' },
+  git: '2.47.1',
+  sandbox: { mechanism: 'seatbelt', relay: true },
+  forwards: { remoteTcp: true, streamLocal: true },
+  posix: { supervisor: 'hook' },
+  cpus: 10,
+  memTotalBytes: 17_179_869_184,
+};
+/** Without `perl` or `python3`, and with user namespaces closed. */
+export const SMALL_LINUX: Peer['capabilities'] = {
+  ...MAC,
+  os: 'Linux',
+  arch: 'x86_64',
+  shell: '/bin/sh',
+  folders: { home: '/home/dev' },
+  tmux: false,
+  rg: false,
+  watch: 'polling',
+  sandbox: {
+    mechanism: null,
+    relay: false,
+    reasonKey: 'guardrails.sandbox.reason.userns_restricted',
+  },
+  posix: { supervisor: 'sh' },
+  cpus: 2,
+  memTotalBytes: 2_147_483_648,
+};
+export const LINUX: Peer['capabilities'] = {
+  ...MAC,
+  os: 'Linux',
+  arch: 'x86_64',
+  shell: '/bin/bash',
+  folders: { home: '/home/dev' },
+  sandbox: { mechanism: 'bwrap', relay: false },
+  cpus: 8,
+  memTotalBytes: 34_359_738_368,
+};
+const { posix: _, ...system } = MAC;
+/** PowerShell only: the helper of Koda may not run there. */
+export const WINDOWS: Peer['capabilities'] = {
+  ...system,
+  platform: 'windows',
+  os: 'Windows',
+  arch: 'x86_64',
+  shell: 'powershell.exe',
+  folders: { home: 'C:\\Users\\dev' },
+  tmux: false,
+  rg: false,
+  watch: 'polling',
+  sandbox: {
+    mechanism: null,
+    relay: false,
+    reasonKey: 'guardrails.sandbox.reason.host_unsupported',
+  },
+  forwards: { remoteTcp: true, streamLocal: false },
+  windows: {
+    driver: 'powershell',
+    detach: 'wmi',
+    treeKill: 'taskkill',
+    atomicWrite: 'replace',
+    durableTerminals: false,
+    gitCredential: 'env',
+    cliHelper: false,
+    crashDumpGuard: false,
+  },
+  cpus: 8,
+  memTotalBytes: 34_359_738_368,
+};
+
+export function peerAt(address: string): Peer {
+  const has = (word: string) => address.toLowerCase().includes(word);
+  const failure: Peer['failure'] = has('nowhere')
+    ? { at: 'tcp', code: 'host.unreachable' }
+    : has('refuses')
+      ? { at: 'auth', code: 'host.auth_failed' }
+      : undefined;
+  return {
+    ...(failure ? { failure } : {}),
+    asksCode: has('code'),
+    key: { alg: 'ssh-ed25519', sha256: fingerprint(address) },
+    capabilities: has('win') ? WINDOWS : has('mac') ? MAC : has('small') ? SMALL_LINUX : LINUX,
+  };
+}
+
+/** `~/.ssh/config` of the demo. */
+export const ALIASES = [
+  {
+    alias: 'staging',
+    hostName: 'staging.example.com',
+    user: 'deploy',
+    port: 2222,
+    unsupported: [],
+  },
+  {
+    alias: 'behind-proxy',
+    hostName: 'inside.example.com',
+    user: 'dev',
+    proxyCommand: 'cloudflared access ssh --hostname %h',
+    unsupported: [],
+  },
+  {
+    alias: 'old-server',
+    hostName: 'old.example.com',
+    unsupported: ['ControlMaster', 'GSSAPIAuthentication'],
+  },
+];

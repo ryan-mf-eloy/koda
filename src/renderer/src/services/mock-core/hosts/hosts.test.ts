@@ -1,0 +1,134 @@
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import type { HostLinkState } from '@koda/contracts/views/hosts';
+import { createMockCore, fixtureId } from '..';
+
+/** `hosts.*` of the mock follows the link of L24b §4.1 and refuses what the Core refuses. */
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date('2026-11-18T15:20:00') });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+function open(query = '') {
+  const core = createMockCore({ params: new URLSearchParams(`live=off&${query}`) });
+  onTestFinished(() => core.dispose());
+  const { client } = core;
+  const settle = async <T>(work: Promise<T>) => {
+    const done = work.then(
+      (value) => ({ value }),
+      (error: { code?: string }) => ({ code: error.code }),
+    );
+    await vi.advanceTimersByTimeAsync(10_000);
+    return done;
+  };
+  const add = async (address: string, extra: object = {}) =>
+    (
+      await client.hosts.create({
+        host: { name: address, address, ...extra },
+        idempotencyKey: crypto.randomUUID(),
+      })
+    ).value;
+  const key = () => crypto.randomUUID();
+  return { core, client, settle, add, key };
+}
+const stateOf = async (
+  { client }: ReturnType<typeof open>,
+  id: `hst_${string}`,
+): Promise<HostLinkState | undefined> => (await client.hosts.get({ id })).linkState;
+
+it('asks for trust the first time, connects after it and stays trusted', async () => {
+  const t = open();
+  const { id } = await t.add('build.example.com');
+  expect(await t.settle(t.client.hosts.connect({ id, idempotencyKey: t.key() }))).toEqual({
+    code: 'host.untrusted_key',
+  });
+  const waiting = await t.client.hosts.get({ id });
+  expect(waiting).toMatchObject({ linkState: 'awaiting_trust', status: 'offline' });
+  expect(waiting.hostKey).toBeUndefined();
+  const sha256 = waiting.shownKey?.sha256 ?? '';
+  await t.settle(t.client.hosts.trustKey({ id, sha256, idempotencyKey: t.key() }));
+  expect(await t.client.hosts.get({ id })).toMatchObject({
+    linkState: 'online',
+    status: 'online',
+    hostKey: { sha256 },
+    sandbox: { mechanism: 'bwrap', relay: false },
+  });
+  await t.settle(t.client.hosts.disconnect({ id, idempotencyKey: t.key() }));
+  expect(await stateOf(t, id)).toBe('idle');
+});
+
+it.each([
+  ['nowhere.example.com', 'host.unreachable'],
+  ['refuses.example.com', 'host.auth_failed'],
+])('says why %s does not connect', async (address, code) => {
+  const t = open();
+  const { id } = await t.add(address);
+  await t.settle(t.client.hosts.connect({ id, idempotencyKey: t.key() }));
+  const { shownKey } = await t.client.hosts.get({ id });
+  if (shownKey)
+    await t.settle(
+      t.client.hosts.trustKey({ id, sha256: shownKey.sha256, idempotencyKey: t.key() }),
+    );
+  expect((await t.client.hosts.get({ id })).error?.key).toBe(code);
+});
+
+it('keeps a changed key blocked until exactly the shown one is trusted', async () => {
+  const t = open();
+  const id = fixtureId('hst', 'win-build') as `hst_${string}`;
+  const before = await t.client.hosts.get({ id });
+  expect(before.linkState).toBe('blocked');
+  expect(before.shownKey?.sha256).not.toBe(before.hostKey?.sha256);
+  await t.settle(t.client.hosts.disconnect({ id, idempotencyKey: t.key() }));
+  expect(await stateOf(t, id)).toBe('blocked');
+  const old = before.hostKey?.sha256 ?? '';
+  expect(
+    await t.settle(t.client.hosts.trustKey({ id, sha256: old, idempotencyKey: t.key() })),
+  ).toEqual({ code: 'host.key_mismatch_unconfirmed' });
+});
+
+it('tests a draft without keeping a host and stops at the step that failed', async () => {
+  const t = open();
+  const count = (await t.client.hosts.list({})).length;
+  const test = async (address: string) => {
+    const done = await t.settle(
+      t.client.hosts.test({
+        target: { draft: { name: 'x', address } },
+        idempotencyKey: t.key(),
+      }),
+    );
+    return 'value' in done ? done.value?.value : undefined;
+  };
+  const down = await test('nowhere.example.com');
+  expect(down?.steps.at(-1)).toMatchObject({ id: 'tcp', errorCode: 'host.unreachable' });
+  const fresh = await test('new.example.com');
+  expect(fresh?.steps.at(-1)).toMatchObject({ id: 'hostkey', errorCode: 'host.untrusted_key' });
+  expect((await t.client.hosts.list({})).length).toBe(count);
+});
+
+it('opens ports only on a host that is online, and closes them with the link', async () => {
+  const t = open();
+  const hostId = fixtureId('hst', 'mac-mini') as `hst_${string}`;
+  const { value } = await t.client.hosts.forwards.open({
+    hostId,
+    remotePort: 3_000,
+    idempotencyKey: t.key(),
+  });
+  expect(value).toMatchObject({ remotePort: 3_000, state: 'open' });
+  expect(value.localUrl).toContain(String(value.localPort));
+  const idle = fixtureId('hst', 'cloud-1') as `hst_${string}`;
+  await expect(
+    t.client.hosts.forwards.open({ hostId: idle, remotePort: 80, idempotencyKey: t.key() }),
+  ).rejects.toMatchObject({ code: 'host.offline' });
+  await t.settle(t.client.hosts.disconnect({ id: hostId, idempotencyKey: t.key() }));
+  expect(
+    (await t.client.hosts.forwards.list({ hostId })).filter((f) => f.state === 'open'),
+  ).toEqual([]);
+});
+
+it('starts with only this computer on a first run', async () => {
+  expect((await open('seed=empty').client.hosts.list({})).map(({ id }) => id)).toEqual([
+    'hst_local',
+  ]);
+});

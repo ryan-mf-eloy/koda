@@ -9,6 +9,8 @@ import {
   type Transport,
 } from '../transport/types';
 import { contextHandlers } from './context';
+import { hostHandlers } from './hosts';
+import { remoteHandlers } from './remote';
 import { createMockClient } from './client';
 import { watchAutomations } from './automations/watch';
 import { MockFeed } from './feed';
@@ -197,6 +199,8 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     ...workflowHandlers,
     ...computerHandlers,
     ...browserHandlers,
+    ...hostHandlers,
+    ...remoteHandlers,
     ...(__KODA_TEST_HOOKS__ ? fixtureHandlers : {}),
   };
   watchTaskRuns({ kernel, state, feed, sim, clientId: 'core' });

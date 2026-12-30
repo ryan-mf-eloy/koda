@@ -1,4 +1,4 @@
-import type { Conversation, Host, Repo, SidebarSection } from '@/domain';
+import type { Conversation, Repo, SidebarSection } from '@/domain';
 import { ago, HOUR, DAY } from './time';
 
 export const conversations: Conversation[] = [
@@ -161,12 +161,6 @@ export const conversations: Conversation[] = [
     worktreeId: 'wt-checks',
     modelId: 'claude-opus-5-5',
   },
-];
-
-export const hosts: Host[] = [
-  { id: 'local', name: 'This Mac', kind: 'local', status: 'online' },
-  { id: 'mac-mini', name: 'mac-mini', kind: 'ssh', address: 'mac-mini.local', status: 'online' },
-  { id: 'cloud-1', name: 'koda-cloud-1', kind: 'cloud', address: 'eu-west', status: 'offline' },
 ];
 
 export const repos: Repo[] = [

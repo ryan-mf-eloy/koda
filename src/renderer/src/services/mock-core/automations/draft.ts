@@ -109,6 +109,10 @@ export function assertPrecheck(
   if (row.skipIfUnchanged && !row.precheck) fail('automation.precheck_invalid');
 }
 
+/** This computer is the absence of a host, as in the Core. */
+const hostOf = (ctx: MockContext, id: AutomationPatch['hostId']) =>
+  id && id !== 'hst_local' ? ctx.state.hosts.requireTarget(id).id : undefined;
+
 export function fieldsFrom(
   ctx: MockContext,
   owner: StoredAutomation['owner'],
@@ -125,7 +129,7 @@ export function fieldsFrom(
       ? {}
       : { trigger: triggerFrom(ctx, edit.trigger, stored?.trigger) }),
     ...(edit.maxRunsPerHour === undefined ? {} : { maxRunsPerHour: edit.maxRunsPerHour }),
-    ...(edit.hostId === undefined ? {} : { hostId: edit.hostId ?? undefined }),
+    ...(edit.hostId === undefined ? {} : { hostId: hostOf(ctx, edit.hostId) }),
     ...(edit.precheck === undefined ? {} : { precheck: edit.precheck ?? undefined }),
     ...(owner === 'workspace' ? workspaceFields(ctx, edit) : {}),
   };

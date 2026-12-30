@@ -1,0 +1,175 @@
+import type { Host } from '@koda/contracts/views/code';
+import type {
+  ForwardView,
+  HostDetailView,
+  HostLinkState,
+  HostPrompt,
+  HostView,
+} from '@koda/contracts/views/hosts';
+import type { KodaErrorCode } from '@koda/contracts/errors';
+import { fail, fixtureId, type MockKernel } from '../kernel';
+import { fingerprint, MAC, SMALL_LINUX, WINDOWS } from './peer';
+
+type Settings = Omit<HostDetailView, keyof HostView | 'prompt' | 'shownKey'>;
+/** One host of the mock. What its link does is kept apart from what the user set. */
+export interface MockHost extends Settings {
+  id: `hst_${string}`;
+  name: string;
+  kind: 'local' | 'ssh';
+  address?: string;
+  lastSeenAt?: string;
+  archivedAt?: string;
+  cleanupPending?: boolean;
+  /** Runs that work there now. */
+  runs: number;
+  link: {
+    state: HostLinkState;
+    error?: KodaErrorCode;
+    shownKey?: { alg: string; sha256: string };
+    prompt?: HostPrompt & { clientId: string; withdraw: () => void };
+    /** Rises with each connection, disconnection and edit, so that an old attempt stops. */
+    attempt: number;
+  };
+}
+
+const MINUTE = 60_000;
+const DAY = 1_440 * MINUTE;
+
+const blank = (at: string): Settings => ({
+  port: 22,
+  auth: 'agent',
+  secretStored: false,
+  transport: 'ssh2',
+  concurrency: 2,
+  env: [],
+  agentForwarding: false,
+  keepConnected: false,
+  managedRuntimes: [],
+  maxOfflineDays: 30,
+  orphanDays: 7,
+  devicePath: false,
+  createdAt: at,
+  updatedAt: at,
+});
+
+/** The hosts of the mock (L24b). `code.listHosts`, the status bar and `hosts.*` all read these. */
+export class MockHosts {
+  readonly rows = new Map<string, MockHost>();
+  readonly forwards = new Map<string, ForwardView>();
+
+  constructor(
+    readonly kernel: MockKernel,
+    demo: boolean,
+  ) {
+    const at = this.ago(40 * DAY);
+    this.add({ ...blank(at), id: 'hst_local', name: 'This Mac', kind: 'local' }, 'idle');
+    if (!demo) return;
+    const key = (text: string) => ({
+      alg: 'ssh-ed25519',
+      sha256: fingerprint(text),
+      confirmedAt: at,
+    });
+    this.add(
+      {
+        ...blank(at),
+        id: fixtureId('hst', 'mac-mini'),
+        name: 'mac-mini',
+        kind: 'ssh',
+        address: 'mac-mini.local',
+        username: 'dev',
+        defaultDir: '/Users/dev/code',
+        keepConnected: true,
+        concurrency: 4,
+        hostKey: key('mac-mini.local'),
+        lastSeenAt: this.ago(0),
+        capabilities: { ...MAC, probedAt: this.ago(2 * MINUTE) },
+      },
+      'online',
+    );
+    this.add(
+      {
+        ...blank(at),
+        id: fixtureId('hst', 'cloud-1'),
+        name: 'koda-cloud-1',
+        kind: 'ssh',
+        address: 'small-1.example.com',
+        username: 'dev',
+        auth: 'key',
+        keyPath: '~/.ssh/id_ed25519',
+        hostKey: key('small-1.example.com'),
+        lastSeenAt: this.ago(3 * DAY),
+        capabilities: { ...SMALL_LINUX, probedAt: this.ago(3 * DAY) },
+      },
+      'idle',
+    );
+    const win = this.add(
+      {
+        ...blank(at),
+        id: fixtureId('hst', 'win-build'),
+        name: 'win-build',
+        kind: 'ssh',
+        address: 'win-build.example.com',
+        username: 'dev',
+        auth: 'password',
+        secretStored: true,
+        hostKey: key('win-build, before'),
+        lastSeenAt: this.ago(9 * DAY),
+        capabilities: { ...WINDOWS, probedAt: this.ago(9 * DAY) },
+      },
+      'blocked',
+    );
+    win.link.error = 'host.key_mismatch';
+    win.link.shownKey = { alg: 'ssh-ed25519', sha256: fingerprint('win-build.example.com') };
+  }
+
+  private ago = (ms: number) => new Date(this.kernel.now() - ms).toISOString();
+
+  private add(row: Omit<MockHost, 'link' | 'runs'>, state: HostLinkState): MockHost {
+    const made: MockHost = { ...row, runs: 0, link: { state, attempt: 0 } };
+    this.rows.set(row.id, made);
+    return made;
+  }
+
+  create(name: string): MockHost {
+    const id = this.kernel.newId('hst');
+    return this.add({ ...blank(this.kernel.iso()), id, name, kind: 'ssh' }, 'idle');
+  }
+
+  get(id: string): MockHost {
+    return this.rows.get(id) ?? fail('host.not_found', id);
+  }
+
+  /** A new session or automation may be put there. */
+  requireTarget(id: string): MockHost {
+    const row = this.get(id);
+    if (row.kind !== 'ssh' || row.archivedAt) fail('host.not_found', id);
+    return row;
+  }
+
+  changed(id: string): number {
+    this.kernel.change('hosts', id);
+    this.kernel.change('status', null, 'invalidate');
+    return this.kernel.change(`host:${id}`, id);
+  }
+
+  used(): MockHost[] {
+    return [...this.rows.values()].filter((row) => !row.archivedAt);
+  }
+
+  /** The same hosts as the screens of Code know them. */
+  code(): (Host & Pick<MockHost, 'id'>)[] {
+    return this.used().map((row) => ({
+      id: row.id,
+      name: row.name,
+      kind: row.kind,
+      status: statusOf(row),
+      ...(row.address === undefined ? {} : { address: row.address }),
+    }));
+  }
+}
+
+export function statusOf({ kind, link }: MockHost): Host['status'] {
+  if (kind === 'local' || link.state === 'online') return 'online';
+  const busy: readonly HostLinkState[] = ['connecting', 'verifying', 'authenticating'];
+  return busy.includes(link.state) ? 'connecting' : 'offline';
+}

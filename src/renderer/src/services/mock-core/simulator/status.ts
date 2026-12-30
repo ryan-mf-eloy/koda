@@ -36,7 +36,7 @@ const RANK = { reported: 0, stale: 1, unknown: 2 } as const;
 
 /**
  * `status.snapshot` of the mock Core (L22 §3.1): every field comes from the part of the mock that
- * owns it. Hosts are the ones of the demo and unknown elsewhere, as in the Core before L23.
+ * owns it.
  */
 export class MockStatus {
   private readonly windows = new Map<string, StatusWindow>();
@@ -125,7 +125,8 @@ export class MockStatus {
     const running = [...real, ...ambient.running()];
     const today = usage.today();
     const visible = approvals.visible(active).length;
-    const { hosts } = state.code;
+    const hosts = state.hosts.code();
+    const remote = state.remote.snapshot();
     return {
       runningAgents: new Set(running.map((row) => row.agentId)).size,
       running,
@@ -165,6 +166,7 @@ export class MockStatus {
         owedOnHosts: [],
       },
       autonomousHosts: [],
+      ...(remote ? { remote } : {}),
       version,
     };
   }
