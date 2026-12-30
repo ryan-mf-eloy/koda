@@ -269,6 +269,20 @@ export const RunTemplateV1Schema = z
   .strictObject({ ...shared, cwd: RemotePath.optional() })
   .refine((bundle) => undeclaredRefs(bundle).length === 0, declared);
 
+/** The bytes that a bundle names. They are on the host before its run starts. */
+export function blobsOfBundle(bundle: RunBundleV1): string[] {
+  const { seed } = bundle.session;
+  const ids = [
+    ...bundle.run.input.attachments.map(({ blobId }) => blobId),
+    ...bundle.skills.flatMap(({ instructions, files }) => [
+      instructions,
+      ...files.map(({ blobId }) => blobId),
+    ]),
+    ...(seed === 'none' ? [] : [seed.historyBlobId]),
+  ];
+  return [...new Set(ids)];
+}
+
 export type RunBundleV1 = z.infer<typeof RunBundleV1Schema>;
 export type BundleModel = z.infer<typeof BundleModelSchema>;
 export type BundleSkill = z.infer<typeof BundleSkillSchema>;

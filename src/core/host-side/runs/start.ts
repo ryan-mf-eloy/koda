@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { HistorySeedV1Schema } from '@koda/contracts/link/history';
-import type { BundleModel, RunBundleV1 } from '@koda/contracts/link/run-bundle';
+import { blobsOfBundle, type BundleModel, type RunBundleV1 } from '@koda/contracts/link/run-bundle';
 import { LINK_LIMITS } from '@koda/contracts/link/shared';
 import { readFile } from 'node:fs/promises';
 import { canonicalJson, KodaError } from '../../kernel';
@@ -18,18 +18,6 @@ import { linkRun, openForDesktop, tombstoned } from './rows';
 /** The runs that nobody asked for just now, as the report of the desktop tells them apart. */
 const WORK: ReadonlySet<string> = new Set(['automation', 'routine']);
 const CHAIN: ReadonlySet<BundleModel['role']> = new Set(['primary', 'fallback']);
-
-function digestsOf(bundle: RunBundleV1): string[] {
-  const { seed } = bundle.session;
-  return [
-    ...bundle.run.input.attachments.map(({ blobId }) => blobId),
-    ...bundle.skills.flatMap(({ instructions, files }) => [
-      instructions,
-      ...files.map(({ blobId }) => blobId),
-    ]),
-    ...(seed === 'none' ? [] : [seed.historyBlobId]),
-  ];
-}
 
 export function createStart(deps: HostRunsDeps) {
   const { db, blobs, engine, snapshot } = deps;
@@ -59,7 +47,7 @@ export function createStart(deps: HostRunsDeps) {
     if (bytes > LINK_LIMITS.bundleBytes) throw new KodaError('host.bundle_too_large');
     // Package D1 brings the command-line agents to a host with a Core.
     if (bundle.agent.runtime !== 'native') throw new KodaError('host.unsupported_operation');
-    for (const id of digestsOf(bundle))
+    for (const id of blobsOfBundle(bundle))
       if (blobs.info(id)?.status !== 'ok')
         throw new KodaError('blob.not_found', { params: { id } });
   }

@@ -11,6 +11,7 @@ export const desktopServesContract = { home: homeContract };
 
 export * from './automations';
 export * from './challenge';
+export * from './commands';
 export * from './history';
 export * from './meta';
 export * from './policy';
