@@ -762,7 +762,8 @@ userVerification)`, which checks the signature against `webauthn_public_key`, th
 - 404/410 from the push service deletes the subscription. Another failure is not tried again.
 - Of the items of the two minutes the newest one that still waits is sent when they are over, and
   nothing when none does. `remote.push.test` does not wait and does not count. Nothing is sent while
-  remote access is off (R4756).
+  remote access is off (R4756). The wait is never longer than the two minutes, also when the clock was
+  set back since the last push (R5312).
 - The VAPID key pair is made when the server listens and the vault is open. Until then
   `remote.status` has no `vapidPublicKey` and a phone cannot subscribe.
 - **Endpoint checks (round 8).** The endpoint comes from a device, not from the user's
