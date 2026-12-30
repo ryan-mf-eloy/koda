@@ -1,5 +1,6 @@
 import type { TaintState } from '@koda/contracts/entities/guardrails';
 import { KodaError } from '../../kernel';
+import type { LedgerPull } from '../ledger';
 import type { CoreSession } from '../link/ports';
 import type { Feed } from './feed';
 import type { HostRunsDeps } from './ports';
@@ -15,12 +16,22 @@ type Watch = Awaited<ReturnType<CoreSession['call']['hostlink']['sessions']['wat
 type Frame = Watch extends AsyncIterable<infer F> ? F : never;
 export type WatchItem = Extract<Frame, { type: 'items' }>['items'][number];
 
-/** Reads more of an item, after its runs and its logs: the amounts, the questions (package C2). */
+/** Reads more of an item, after its runs, its amounts and its logs: the approvals (§5.18). */
 export type ItemReader = (session: CoreSession, item: WatchItem) => Promise<void>;
 
 export function createFollow(
   deps: Pick<HostRunsDeps, 'db' | 'clock' | 'sync' | 'raiseTaint'>,
-  { feed, pull, readers }: { feed: Feed; pull: Pull; readers: readonly ItemReader[] },
+  {
+    feed,
+    pull,
+    ledger,
+    readers,
+  }: {
+    feed: Feed;
+    pull: Pull;
+    ledger: LedgerPull;
+    readers: readonly ItemReader[];
+  },
 ) {
   const { db, sync } = deps;
 
@@ -32,6 +43,8 @@ export function createFollow(
   async function take(session: CoreSession, item: WatchItem): Promise<void> {
     const { hostId } = session;
     if (item.runsHead > sync.get(hostId).runs_cursor) await feed.read(session);
+    // The amounts before the logs: what a run used is here when its end arrives.
+    await ledger.follow(session, item.usageHead);
     for (const { hostSessionId, lastSeq, taint } of item.sessions) {
       const mirror = mirrorOfSession(db, hostId, hostSessionId);
       if (!mirror || mirror.sync_state === 'detached') continue;

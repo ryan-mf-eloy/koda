@@ -10,6 +10,8 @@ export interface RemainingBudget {
   runTokens: number | null;
   /** The smallest amount left of the budgets of the agent's day and of the month. */
   periodMicroUsd: number | null;
+  /** The same with what its tree has spent so far: what the host may count up to. */
+  periodTreeMicroUsd: number | null;
   /** What the host counts. The two may count differently: then it counts what costs more. */
   basis: BudgetBasis;
 }
@@ -20,7 +22,7 @@ export function remainingFor(
 ): RemainingBudget {
   const enabled = (row: BudgetRow | undefined) => (row?.enabled ? [row] : []);
   const left = (row: BudgetRow, extra = 0) => {
-    const totals = ctx.totals(row, { rootRunId, agentId });
+    const totals = ctx.promised(row, { rootRunId, agentId });
     return Math.max(0, row.limitMicroUsd + extra - (totals ? spentIn(row.basis, totals) : 0));
   };
   const run = enabled(ctx.store.effective('run', agentId));
@@ -35,12 +37,16 @@ export function remainingFor(
     return [Math.max(0, row.limitTokens + extraTokens - used)];
   });
   const smallest = (amounts: number[]) => (amounts.length ? Math.min(...amounts) : null);
+  const basis = [...run, ...periods].some((row) => row.basis === 'equivalent')
+    ? 'equivalent'
+    : 'billable';
+  const period = smallest(periods.map((row) => left(row)));
+  const tree = ctx.spend?.spend({ scope: 'run', rootRunId });
   return {
     runMicroUsd: smallest(run.map((row) => left(row, extraMicroUsd))),
     runTokens: smallest(tokens),
-    periodMicroUsd: smallest(periods.map((row) => left(row))),
-    basis: [...run, ...periods].some((row) => row.basis === 'equivalent')
-      ? 'equivalent'
-      : 'billable',
+    periodMicroUsd: period,
+    periodTreeMicroUsd: period === null ? null : period + (tree ? spentIn(basis, tree) : 0),
+    basis,
   };
 }

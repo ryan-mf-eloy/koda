@@ -6,6 +6,7 @@ import type { EngineRuns } from '../../engine';
 import type { Clock, Logger } from '../../kernel';
 import type { HeldSecrets } from '../../secrets';
 import type { Blobs } from '../../storage';
+import type { OutgoingUsage } from '../../usage';
 
 /** What the runs of a desktop need from the rest of the Core of a host (L24b §5.15, §5.24). */
 
@@ -32,7 +33,9 @@ export interface HostRunsDeps {
   filesOf(messageId: string): readonly LinkFile[];
   credentials: Pick<HeldSecrets, 'lend' | 'drop'>;
   changeSeq(): number;
-  /** Package C2 fills both. */
-  usageHead?(): number;
+  usage: OutgoingUsage;
+  /** A run that waits for its budget looks again (L24b §5.17). */
+  budgetRaised(rootRunId: string): void;
+  /** Package C2 fills it. */
   approvals?(): Approval[];
 }

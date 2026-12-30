@@ -291,7 +291,7 @@ describe('pre-call evaluation', () => {
 
   it('agent budget changes affect only the effective row, including removal of an override', async () => {
     const changes: boolean[] = [];
-    budgets.onChanged((c) => changes.push(c.affectsHold(AGENT)));
+    budgets.onChanged((c) => changes.push(c.affectsHold(AGENT, ROOT)));
     const override = await budgets.set(
       { scope: 'agent-day', agentId: AGENT, limitMicroUsd: 2 * USD },
       'local-desktop',
@@ -513,6 +513,8 @@ describe('the caps of a run that goes to a host (§5.13 "Host runs")', () => {
       runMicroUsd: 3 * USD,
       runTokens: 1_500_000,
       periodMicroUsd: 6 * USD,
+      // The host counts everything that this run ever cost.
+      periodTreeMicroUsd: 8 * USD,
       basis: 'billable',
     });
     spend.set({ scope: 'workspace-month', month: today().slice(0, 7) }, { billedMicro: 101 * USD });

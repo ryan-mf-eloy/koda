@@ -43,7 +43,7 @@ function openSessions(db: Db, only?: readonly string[]): WatchItem['sessions'] {
 }
 
 export function createWatch(
-  deps: Pick<HostRunsDeps, 'db' | 'changeSeq' | 'usageHead' | 'approvals'>,
+  deps: Pick<HostRunsDeps, 'db' | 'changeSeq' | 'usage' | 'approvals'>,
   runsHead: () => number,
 ) {
   const watchers = new Set<Watcher>();
@@ -51,7 +51,7 @@ export function createWatch(
   function frameOf(sessions: WatchItem['sessions']): WatchFrame {
     const changeSeq = deps.changeSeq();
     const item = (from: number): WatchItem => ({
-      ...{ changeSeq, runsHead: runsHead(), usageHead: deps.usageHead?.() ?? 0 },
+      ...{ changeSeq, runsHead: runsHead(), usageHead: deps.usage.head() },
       sessions: sessions.slice(from, from + PER_ITEM),
       approvals: deps.approvals?.() ?? [],
     });

@@ -8,6 +8,7 @@ import {
 } from '@koda/contracts/link/run-bundle';
 import { LINK_LIMITS } from '@koda/contracts/link/shared';
 import { canonicalJson, KodaError } from '../../kernel';
+import { createKeyedMutex } from '../../storage';
 import { bundleOwner } from './outbox';
 import type { HostRunsDeps } from './ports';
 import { hostRun, mirrorRow, patchHostRun, type HostRunRow } from './rows';
@@ -51,6 +52,11 @@ export function createBundles({
     return RunBundleV1Schema.parse(JSON.parse(bytes.toString('utf8')));
   }
 
+  /**
+   * One after the other. What is left of a budget goes into a bundle and is taken from that budget
+   * when the bundle is stored, so two runs never get the same money.
+   */
+  const turns = createKeyedMutex();
   async function made(row: HostRunRow): Promise<RunBundleV1> {
     const { run_id: runId, host_id: hostId, session_id: sessionId, input_json: input } = row;
     const mirror = mirrorRow(db, sessionId);
@@ -100,7 +106,9 @@ export function createBundles({
   return {
     /** The bundle that this run goes with, made at the first call. */
     of: (row: HostRunRow): Promise<RunBundleV1> =>
-      row.bundle_sha256 ? stored(row.run_id, row.bundle_sha256) : made(row),
+      row.bundle_sha256
+        ? stored(row.run_id, row.bundle_sha256)
+        : turns.run('caps', () => made(row)),
     filesOf,
   };
 }

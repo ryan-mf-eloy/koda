@@ -26,6 +26,7 @@ const RowSchema = z.object({
   bundle_sha256: z.string().nullable(),
   credentials_sent: z.literal([0, 1]).transform(Boolean),
   pending_control: z.literal('stop').nullable(),
+  period_cap_micro_usd: z.int().nullable(),
   start_sent_at: z.int().nullable(),
   created_at: z.int(),
   /** Of the run itself. */
@@ -71,7 +72,7 @@ type Reader = Pick<Db, 'conn'>;
 
 const SELECT = `select h.run_id, h.host_id, h.session_id, h.kind, h.root_run_id, h.grants_run_id,
     h.state, h.input_json, h.bundle_sha256, h.credentials_sent, h.pending_control,
-    h.start_sent_at, h.created_at, r.status, r.hold_reason, r.error_code
+    h.period_cap_micro_usd, h.start_sent_at, h.created_at, r.status, r.hold_reason, r.error_code
   from host_runs h join runs r on r.id = h.run_id`;
 const ORDER = 'order by h.created_at, h.rowid';
 

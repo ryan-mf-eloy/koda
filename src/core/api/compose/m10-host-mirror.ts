@@ -1,11 +1,13 @@
 import type { HostServices } from '@koda/contracts/rpc/connection-service';
 import type { EngineRuns, MirrorFiles } from '../../engine';
-import { createHostRuns, logJob, type HostRunsModule } from '../../hosts';
+import type { Spend } from '../../guardrails';
+import { createCommittedSpend, createHostRuns, logJob, type HostRunsModule } from '../../hosts';
 import { KodaError } from '../../kernel';
 import type { Secrets } from '../../secrets';
 import type { SyncOwner } from '../../status';
 import type { Storage } from '../../storage';
 import type { MirroredFiles } from '../../uploads';
+import type { UsageLedger } from '../../usage';
 import { late } from './late';
 import type { HostRunsService } from './m10-host-runs';
 import type { HostLinks } from './m10-hosts';
@@ -19,6 +21,10 @@ import type { Kernel } from './types';
  */
 
 const DEFAULT_ON_HOST = 2;
+
+/** What this desktop has promised to its hosts (L24b §5.17). */
+export const committedSpend = (db: Kernel['db'], spend: Spend) =>
+  createCommittedSpend(db, (rootRunId) => spend.spend({ scope: 'run', rootRunId }));
 
 export function hostMirror(k: Kernel) {
   const built = late<HostRunsModule>('runs on the Core of a host');
@@ -49,6 +55,7 @@ export function hostMirror(k: Kernel) {
         where b.blob_id = ? and s.sync_state in ('live', 'behind')`,
     )
     .pluck();
+  const agentOf = k.db.conn.prepare('select agent_id from runs where id = ?').pluck();
   const conversation = k.db.conn.prepare('select host_id from conversations where id = ?');
   const jobs = k.db.conn
     .prepare("select target_id from sync_jobs where kind = 'host-log' order by id")
@@ -65,6 +72,7 @@ export function hostMirror(k: Kernel) {
         files: MirroredFiles;
         engine: EngineRuns;
         links: HostLinks;
+        usage: UsageLedger;
         runs: Pick<HostRunsService, 'meet'>;
         titles: RunnerArea['titles'];
       },
@@ -83,6 +91,13 @@ export function hostMirror(k: Kernel) {
         ...{ db: k.db, clock: k.clock, ids: k.ids, logger, publisher: k },
         ...{ cores, sync: cores.sync, mirrors: engine.mirrors, files: deps.files, meet },
         blobs: storage.blobs,
+        mirrorUsage: (tx, hostId, rows, options) => deps.usage.mirror(hostId, rows, tx, options),
+        budgets: {
+          periodCap(rootRunId) {
+            const agentId = String(agentOf.get(rootRunId));
+            return m3.safety.budgets.remaining({ rootRunId, agentId }).periodTreeMicroUsd;
+          },
+        },
         bundles: runBundles(k, deps),
         hasCore: (hostId) => rows.find(hostId)?.mode === 'remote-core',
         concurrency: (hostId) => rows.find(hostId)?.concurrency ?? DEFAULT_ON_HOST,
@@ -103,6 +118,9 @@ export function hostMirror(k: Kernel) {
       const offs = [
         killSwitch.subscribe((engaged) => {
           if (!engaged) module.poke();
+        }),
+        m3.safety.budgets.onChanged(({ scope }) => {
+          if (scope !== 'run') module.budgetsChanged();
         }),
         deps.secrets.vault.onUnlocked(() => module.unlocked()),
       ];

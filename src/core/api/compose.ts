@@ -102,7 +102,7 @@ import { confirmsUinput } from './compose/m9-wayland';
 import { buildBrowser } from './compose/m9-browser';
 import { checkRooms } from './compose/m10-host-check';
 import type { CoreLinksArea } from './compose/m10-core-links';
-import { hostMirror, withMirrors } from './compose/m10-host-mirror';
+import { committedSpend, hostMirror, withMirrors } from './compose/m10-host-mirror';
 import { buildHostSide } from './compose/m10-host-side';
 import { hostMachines } from './compose/m10-host-machines';
 import { buildHostRuns, type HostRunsService } from './compose/m10-host-runs';
@@ -427,6 +427,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     providers: providersLate,
     engineRuns: engineRunsLate,
     spend,
+    caps: served ? { capsOf: served.capsOf } : { committed: committedSpend(k.db, spend) },
     activity: runActivity,
   });
   // L09 §5.16: the global shortcut of the kill switch (not in safe mode, and headless has no main).
@@ -599,6 +600,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   engineRunsLate.set(engineRuns.runs);
   const runsOfDesktop = served?.serve({
     ...{ engine: engineRuns.runs, storage, secrets, skills: libraries.skills },
+    budgets: m3.safety.budgets,
     net: providerNetOf(providerNet),
     files: content.uploads.mirrored,
   });
@@ -647,7 +649,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     ...{ m3, signing, secrets, storage, providers, catalogue, policy: modelPolicy },
     ...{ skills: libraries.skills, memory: libraries.memory, files: content.uploads.mirrored },
     ...{ engine: engineRuns.runs, links: hostLinks, runs: hostRuns, titles: runner.titles },
-    net: providerNetOf(providerNet),
+    ...{ net: providerNetOf(providerNet), usage },
   });
   const tabsOfHosts = hostTerminals(k, hostLinks, hostRuns);
   const code = buildCode(k, {

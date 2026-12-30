@@ -1,5 +1,6 @@
 import type { WriteTx } from '../../db';
 import type { HostRuns } from '../../engine';
+import { createLedgerPull } from '../ledger';
 import type { CoreSession, ReconnectStep } from '../link/ports';
 import { createBundles } from './bundles';
 import { createLinkBytes } from './bytes';
@@ -13,6 +14,7 @@ import { createBackground, isTransport } from './link';
 import { createOutbox, type HostWork } from './outbox';
 import { createOwed } from './owed';
 import type { HostRunsDeps } from './ports';
+import { createPeriodCaps } from './period-caps';
 import { createPull } from './pull';
 import { mirrorsOf, runsOfHost } from './rows';
 import { createSettling } from './settle';
@@ -49,7 +51,8 @@ export function createHostRuns(deps: HostRunsDeps, readers: readonly ItemReader[
   const owed = createOwed(db);
   const outbox = createOutbox(deps, owed, work);
   const settling = createSettling(deps, { outbox, owed, work });
-  const pull = createPull(deps, settling);
+  const ledger = createLedgerPull(deps, (session) => feed.read(session));
+  const pull = createPull(deps, { settling, ledger });
   const bundles = createBundles(deps);
   const bytes = createLinkBytes(deps);
   const delivery = createDelivery(deps, { owed, outbox, bundles, pull });
@@ -58,8 +61,9 @@ export function createHostRuns(deps: HostRunsDeps, readers: readonly ItemReader[
     credentials: (session, runId) => delivery.credentials(session, runId),
   });
   const feed = createFeed(deps, { owed, openedAs: dispatch.openedAs });
-  const follow = createFollow(deps, { feed, pull, readers });
+  const follow = createFollow(deps, { feed, pull, ledger, readers });
   const jobs = createLogJobs(deps);
+  const caps = createPeriodCaps(deps);
   const port: HostRuns = { ...outbox.port, ...createHostCommands(deps, { pull, bytes }) };
 
   /** The reconnect order of L24b §5.28, as far as it is about runs and their logs. */
@@ -88,6 +92,7 @@ export function createHostRuns(deps: HostRunsDeps, readers: readonly ItemReader[
     },
     { number: 7, name: 'starts without an answer', run: (session) => dispatch.resend(session) },
     { number: 8, name: 'credentials', run: (session) => delivery.allCredentials(session) },
+    { number: 8, name: 'budgets', run: (session) => caps.send(session, { always: true }) },
     { number: 9, name: 'deleted messages', run: (session) => delivery.deletions(session) },
     { number: 10, name: 'closed sessions', run: (session) => delivery.closes(session) },
     {
@@ -137,6 +142,11 @@ export function createHostRuns(deps: HostRunsDeps, readers: readonly ItemReader[
       for (const hostId of open.keys())
         background(hostId, (session) => delivery.allCredentials(session));
       poke();
+    },
+    /** A budget of a day or of the month is another one now, or a new day began. */
+    budgetsChanged(): void {
+      for (const hostId of open.keys())
+        background(hostId, (session) => caps.send(session, { always: false }));
     },
     /** A file that a mirrored message names, when a person or an agent wants to see it. */
     async fetch(hostId: string, blobId: string): Promise<void> {

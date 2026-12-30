@@ -111,6 +111,7 @@ export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
       db
         .prepare('select seq, type, payload from session_events where session_id = ? order by seq')
         .all(sessionId) as LogRow[];
+    let rules = 0;
     if (!offline) await connected();
     return {
       ...{ p, t, connectionId, modelId, agentId: agent.id, until, connected, talk, run, mirror },
@@ -194,6 +195,18 @@ export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
         await until(() => run(runId)).toMatchObject({ status: 'completed' });
         await until(() => mirror(conversationId).sync_state).toBe('live');
         return messageId;
+      },
+      /** What a million tokens cost, on the desktop. The host is told with each run. */
+      price(input: number, output: number, id = modelId) {
+        const key = `test/${id.split(':')[1] ?? id}`;
+        t.db.prepare('update models set catalogue_key = ? where id = ?').run(key, id);
+        t.db
+          .prepare("insert into price_rules values (?, ?, 1, 0, 'user', ?, 0)")
+          .run(
+            `prr_01JT${String((rules += 1)).padStart(22, '0')}`,
+            key,
+            JSON.stringify({ base: { input, output }, currency: 'USD' }),
+          );
       },
       load: (turns: object[]) =>
         createInProcessClient(p.host.core).test.fakeModel.load({

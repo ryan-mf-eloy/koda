@@ -212,7 +212,8 @@ export function wireRunHolds(
 
   const heldOnBudget = k.db.conn.prepare(
     `select id, agent_id, model_id, root_run_id from runs
-      where status = 'held' and hold_reason = 'budget'`,
+      where status = 'held' and hold_reason = 'budget'
+        and id not in (select run_id from host_runs)`,
   );
   const offBudget = deps.m3.safety.budgets.onChanged((change) => {
     if (!k.db.conn.open || change.scope === 'run') return;
@@ -223,7 +224,8 @@ export function wireRunHolds(
         // The spend against the limit itself (adv-m3 r2 N5): a run still at or over a period
         // limit stays held. One under it returns; if its next call's projection still crosses,
         // row 28a holds it again (once per change, never in a loop).
-        if (!change.affectsHold(row.agent_id) || overLimit(row)) continue;
+        if (!change.affectsHold(row.agent_id, row.root_run_id ?? row.id) || overLimit(row))
+          continue;
         deps.engineRuns.transitions.apply(row.id, 'budget_clear', 'system', {}, tx);
       }
     });

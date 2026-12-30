@@ -1,6 +1,7 @@
 import * as z from 'zod';
 import type { EngineRuns } from '../../engine';
-import { createHostRunServices, type HostRunServices } from '../../host-side/runs';
+import type { BudgetsService, CapsOf } from '../../guardrails';
+import { createGivenCaps, createHostRunServices, type HostRunServices } from '../../host-side/runs';
 import { KodaError } from '../../kernel';
 import type { ModelPolicyModule } from '../../model-policy';
 import type { ProviderNet } from '../../providers';
@@ -9,6 +10,7 @@ import type { SkillsModule } from '../../skills';
 import type { Storage } from '../../storage';
 import type { AvailabilityCtx } from '../../tools';
 import type { MirroredFiles } from '../../uploads';
+import { createOutgoingUsage } from '../../usage';
 import { hostModelPolicy } from './m10-host-models';
 import { hostSnapshot, type HostCheckouts } from './m10-host-snapshot';
 import { late } from './late';
@@ -22,6 +24,7 @@ export interface ServedByHost {
   policy(module: ModelPolicyModule): ModelPolicyModule;
   /** Only the tools that the bundle of the run names (L24b §5.15). */
   offered(name: string, ctx: AvailabilityCtx): boolean;
+  capsOf: CapsOf;
   onQueued: HostRunServices['onQueued'];
   onLogged: HostRunServices['onLogged'];
   onFinished(runId: string): void;
@@ -33,6 +36,7 @@ export interface ServedByHost {
     secrets: Secrets;
     skills: Pick<SkillsModule, 'refresh'>;
     checkouts?: HostCheckouts;
+    budgets: Pick<BudgetsService, 'raised'>;
   }): HostRunServices;
 }
 
@@ -66,10 +70,11 @@ export function servedByHost(k: Kernel): ServedByHost | undefined {
   return {
     policy: (module) => hostModelPolicy(k.db, module),
     offered: (name, { runId }) => runId === undefined || toolsOf(runId).has(name),
+    capsOf: createGivenCaps(k.db).of,
     onQueued: (tx, runId) => services.get().onQueued(tx, runId),
     onLogged: (sessionId) => services.get().onLogged(sessionId),
     onFinished: (runId) => services.get().onFinished(runId),
-    serve({ engine, net, storage, files, secrets, skills, checkouts }) {
+    serve({ engine, net, storage, files, secrets, skills, checkouts, budgets }) {
       const { held } = secrets;
       if (!held) throw new KodaError('core.internal', { detail: 'a host without lent keys' });
       const { blobs } = storage;
@@ -83,8 +88,11 @@ export function servedByHost(k: Kernel): ServedByHost | undefined {
         }),
         filesOf: (messageId) => files.of(messageId),
         changeSeq: () => k.feed.head(),
+        usage: createOutgoingUsage(k.db),
+        budgetRaised: (runId) => budgets.raised(runId),
       });
       services.set(served);
+      k.domainBus.on('usage.recorded', () => served.onSpent());
       return served;
     },
   };

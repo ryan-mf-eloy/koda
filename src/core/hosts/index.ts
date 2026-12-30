@@ -51,6 +51,7 @@ export {
   type ReconnectStep,
   type SyncRows,
 } from './link';
+export { createCommittedSpend } from './ledger';
 export {
   createHostRuns,
   logJob,

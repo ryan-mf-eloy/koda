@@ -10,7 +10,9 @@ import {
   type ApprovalsDeps,
   type ApprovalCalls,
   type ApprovalsService,
+  type BudgetsDeps,
   type BudgetsService,
+  type CapsOf,
   type CallCost,
   type GuardrailsPolicy,
   type InFlightWork,
@@ -67,6 +69,10 @@ export interface SafetyDeps {
   remoteCalls?: NonNullable<ApprovalsDeps['remoteCalls']>;
   /** L's `Spend` (L21 §5.4): without it budget levels stay unknown. */
   spend: Spend | undefined;
+  /** On a host: the amounts that came with a run. */
+  capsOf?: CapsOf;
+  /** What the runs on hosts may still spend (L24b §5.17). */
+  committed?: NonNullable<BudgetsDeps['committed']>;
   /** L's L01 §5.5 counts for the tray. */
   activity: (() => Activity) | undefined;
 }
@@ -98,6 +104,8 @@ export function buildSafety(k: Kernel, deps: SafetyDeps): SafetyArea {
     vault,
     cost: deps.cost,
     spend: deps.spend,
+    ...(deps.capsOf ? { capsOf: deps.capsOf } : {}),
+    ...(deps.committed ? { committed: deps.committed } : {}),
     verified: (id) => deps.signing.effective('budgets', id),
     missing: () => deps.signing.missing('budgets'),
     zone: {

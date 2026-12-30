@@ -91,6 +91,8 @@ export function buildM3(
     engineRuns: Late<EngineRuns>;
     /** L's `Spend` (L21 §5.4) for A's budgets and the run table's counts for the tray. */
     spend: Spend;
+    /** M10: the amounts of a run that came from a desktop, or what this desktop gave to hosts. */
+    caps?: Pick<SafetyDeps, 'capsOf' | 'committed'>;
     activity: () => Activity;
   },
 ): M3Area {
@@ -268,6 +270,7 @@ export function buildM3(
     },
     bridge: k.ports.hostBridge,
     spend: deps.spend,
+    ...deps.caps,
     activity: deps.activity,
   });
   killLate.set(safety.killSwitch);

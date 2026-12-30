@@ -15,10 +15,13 @@ import type { Narrowings } from '../kill-switch/covered';
 
 export const BUDGETS_TABLE = 'budgets';
 /** The seeded ids of L09 §5.13 (migration `20261221000400_guardrails_init`). */
-export const SEEDED_BUDGET_IDS: ReadonlySet<string> = new Set([
-  'bud_00000000000000000000000001',
-  'bud_00000000000000000000000002',
-]);
+export const DEFAULT_BUDGETS = {
+  run: { id: 'bud_00000000000000000000000001', scope: 'run' },
+  agentDay: { id: 'bud_00000000000000000000000002', scope: 'agent-day' },
+} as const;
+export const SEEDED_BUDGET_IDS: ReadonlySet<string> = new Set(
+  Object.values(DEFAULT_BUDGETS).map(({ id }) => id),
+);
 
 export interface BudgetRow {
   id: string;

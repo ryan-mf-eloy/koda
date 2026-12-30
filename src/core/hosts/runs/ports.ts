@@ -6,6 +6,7 @@ import type { Clock, IdGenerator, Logger } from '../../kernel';
 import type { Blobs } from '../../storage';
 import type { MirroredFiles } from '../../uploads';
 import type { CoreLinks, HostCalls } from '../link/ports';
+import type { LedgerDeps } from '../ledger/ports';
 import type { SyncRows } from '../link/sync-row';
 
 /** What the runs on hosts need from the rest of this desktop's Core (L24b §4.5, §4.6, §5.15). */
@@ -54,6 +55,11 @@ export interface HostRunsDeps {
   blobs: Pick<Blobs, 'info' | 'put' | 'addRef' | 'removeRef' | 'pathOf'>;
   files: Pick<MirroredFiles, 'drop' | 'arrived'>;
   bundles: RunBundles;
+  mirrorUsage: LedgerDeps['mirrorUsage'];
+  budgets: {
+    /** What the whole tree of this run may cost in all, from what is left of the period now. */
+    periodCap(rootRunId: string): number | null;
+  };
   /** Whether the host has a Core of its own. */
   hasCore(hostId: string): boolean;
   /** How many runs may be at work there (L24b §5.11). */

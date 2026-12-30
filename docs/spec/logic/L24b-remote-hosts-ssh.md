@@ -1744,7 +1744,8 @@ L09 §5.13 owns the budget policy (edge3#8); this section is its transport.
   - crossing the **period cap** holds the run `budget` (L00 §5.1) on the host. It is never lifted
     by an approval card: only `hostlink.runs.budget` with a new `periodCapMicroUsd`, which the
     desktop sends when its own agent-day or workspace-month budget changes (raised by the user, or
-    rolled over, R35), lifts it. The desktop re-sends it on reconnect while the run is held.
+    rolled over, R35), lifts it. The number counts the whole tree since its start (R4957). The
+    desktop sends it again at every reconnect.
 - **Committed spend, per root (hosts-b #9).** While a host root run is non-terminal (its
   `host_runs` row in `outbox`, `dispatching` or `accepted`), for each desktop budget the root counts
   against, the desktop adds `max(0, cap sent for that budget with the root − the mirrored spend of
