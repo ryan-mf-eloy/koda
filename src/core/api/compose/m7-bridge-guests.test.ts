@@ -48,7 +48,10 @@ async function guests(mode: 'auto-edit' | 'full-access' = 'auto-edit') {
     count += 1;
     const asked: { reason_codes: string; details: string; always_offered: number }[] = [];
     const ended = () => d.runs().filter(({ status }) => status === 'completed').length === count;
-    while (!ended()) {
+    // A write that waits for the owner does not hold the run, so the run may end before its question
+    // was read. Read once more after the end.
+    for (let last = false; !last;) {
+      last = ended();
       await d.settle();
       for (const row of d.rows<{ id: string } & (typeof asked)[number]>(
         "select * from approvals where state = 'pending'",
