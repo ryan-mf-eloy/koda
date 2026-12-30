@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -13,6 +12,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { realClock } from '../../kernel';
 import type { HostDriver, HostFollow } from '../ports';
+import { gone } from '../../../../test/fixtures/processes';
 import { fakeDriver } from './testing';
 
 const onPosix = describe.skipIf(process.platform === 'win32');
@@ -154,16 +154,7 @@ onPosix('a job on a host', () => {
   });
 });
 
-function alive(pid: number): boolean {
-  try {
-    execFileSync('/bin/sh', ['-c', `kill -0 ${pid} && ! grep -q ') Z' /proc/${pid}/stat`], {
-      stdio: 'ignore',
-    });
-    return true;
-  } catch {
-    return false;
-  }
-}
+const alive = (pid: number) => !gone(pid);
 
 onPosix('the folder of this desktop on a host', () => {
   it('is closed to everyone else, and loses what is too old', async () => {

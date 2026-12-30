@@ -22,6 +22,7 @@ import { APP_ORIGIN, applyDevCsp, registerAppScheme, serveImages, serveRenderer 
 import { prepareRemoval, removalFlags } from './prepare-removal';
 import { holdOsShutdown, requestQuitDecision, type QuitTrigger } from './quit-gate';
 import { claimSingleInstance, registerChatProtocol } from './single-instance';
+import { runSmoke, smokeFlags } from './smoke';
 import { mainStrings, type MainStrings } from './strings';
 import { exposeTestRpc } from './test-rpc';
 import { createOnlineWatch } from './online-watch';
@@ -38,19 +39,26 @@ const answers = new AnswerBarrier(
   () => quitting,
 );
 const removal = removalFlags(process.argv);
-const startDesktop = removal
-  ? undefined
-  : claimSingleInstance(
-      (route) => {
-        const window = createMainWindow(devServerUrl, route, frames);
-        answers.watch(window);
-        watchWindow?.(window);
-        return window;
-      },
-      (window, route) => navigateChat(window, devServerUrl, route),
-    );
+const smoke = smokeFlags(process.argv);
+const startDesktop =
+  smoke || removal
+    ? undefined
+    : claimSingleInstance(
+        (route) => {
+          const window = createMainWindow(devServerUrl, route, frames);
+          answers.watch(window);
+          watchWindow?.(window);
+          return window;
+        },
+        (window, route) => navigateChat(window, devServerUrl, route),
+      );
 
-if (removal) {
+if (smoke) {
+  void runSmoke(smoke).catch((error: unknown) => {
+    process.stderr.write(`smoke: ${error instanceof Error ? error.message : String(error)}\n`);
+    app.exit(1);
+  });
+} else if (removal) {
   // L29 has not built `app.prepareRemoval` yet, so the flag changes nothing and says so.
   void prepareRemoval({
     clock: realMainClock,

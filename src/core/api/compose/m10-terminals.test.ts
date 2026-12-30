@@ -1,10 +1,10 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { get } from 'node:http';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
+import { shortFolder } from '../../../../test/fixtures/short-folder';
 import { desktopFixture, POLL } from './m4-fixture';
 import { statusWindow } from './m8-status-fixture';
 import { hostsOf } from './m10-hosts-fixture';
@@ -27,7 +27,7 @@ const tmux = (...args: string[]) => spawnSync('tmux', args, { encoding: 'utf8' }
 async function open() {
   const t = await desktop();
   const hosts = hostsOf(t);
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'koda-host-')));
+  const home = shortFolder('koda-host-');
   const fake = await hosts.server({ home });
   const id = await hosts.add('studio', fake);
   onTestFinished(() => {

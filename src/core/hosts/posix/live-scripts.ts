@@ -1,6 +1,6 @@
 import { q, STARTED } from '../install/shell';
 import type { HostCommand, HostPrivateFile } from '../ports';
-import { folder, GROUPED, NAP, whole, type PosixPlace } from './job-scripts';
+import { folder, GROUPED, keepInput, NAP, whole, type PosixPlace } from './job-scripts';
 import { preamble, words } from './preamble';
 
 /**
@@ -39,7 +39,7 @@ export const startPipes = (
     options.files ? written(options.files.folder, command.files ?? []) : ''
   }k_own=${q(options.folder)}
 mkdir -- "$k_own" 2> /dev/null || fail run
-${GROUPED}exec 3<&0 < /dev/null
+${GROUPED}${keepInput(3)}
 umask "$k_mask"
 PATH=$k_want
 # The supervisor has a search path of its own.
@@ -60,7 +60,8 @@ exit "$k_code"`);
  *
  * An interactive shell gives each of its jobs a group, so the end goes to the whole session and not
  * to one group. A terminal that is gone belongs to nobody any more, so Linux asks for the session
- * itself. Elsewhere `ps` only knows the terminal.
+ * itself. Elsewhere `ps` only knows the terminal, and then its groups are remembered from the last
+ * second in which it was there (R5243).
  */
 export const TERMINAL_SUPERVISOR = `k_stamp=$1
 k_identity=$2
@@ -73,7 +74,17 @@ k_sid=
 [ ! -r "/proc/$$/stat" ] || k_sid=$(session all=1 "/proc/$$/stat")
 members() {
   if [ -n "$k_sid" ]; then cat /proc/[0-9]*/stat 2> /dev/null | session "sid=$k_sid"
-  else ps -t "\${k_terminal#/dev/}" -o pid= 2> /dev/null; fi
+  else
+    k_now=$(ps -t "\${k_terminal#/dev/}" -o pid= 2> /dev/null)
+    if [ -n "$k_now" ]; then echo "$k_now"
+    else ps -A -o pid=,pgid= | awk -v "list=$k_groups" 'BEGIN { n = split(list, a); while (n) in_list[a[n--]] } $2 in in_list { print $1 }'; fi
+  fi
+}
+k_groups=$(ps -o pgid= -p "$$" 2> /dev/null)
+remember() {
+  [ -z "$k_sid" ] || return 0
+  k_now=$(ps -t "\${k_terminal#/dev/}" -o pgid= 2> /dev/null | sort -u)
+  [ -z "$k_now" ] || k_groups=$(echo $k_now)
 }
 # Everything of this session but this shell, the login that started it, and $2.
 all() {
@@ -94,12 +105,14 @@ finish() {
 }
 (
   trap ':' HUP INT QUIT TERM TSTP
-  k_me=$(sh -c 'echo "$PPID"')
+  # Without \`exec\` the shell of macOS puts one more between, and this one would end itself.
+  k_me=$(exec sh -c 'echo "$PPID"')
   touch -r "$k_stamp" "$k_stamp.seen"
   k_silent=0
   while :; do
     # A hangup ends this sleep early.
     sleep 1
+    remember
     # Killed without a word, or told to end by who took the file away.
     [ -e "$k_stamp" ] && kill -0 "$$" 2> /dev/null || k_silent=10
     if [ "$k_silent" -ge 10 ]; then :

@@ -78,10 +78,14 @@ describe.skipIf(executable === null)('the browser tools (L23 §3.2)', { timeout:
     expect(again.operation.declared).toContain('spend');
   });
 
-  it('R4449: a name that changes when the pointer comes near stops the click too', async () => {
+  it.each([
+    ['with the picture', 'change()'],
+    ['with the next one', 'requestAnimationFrame(() => requestAnimationFrame(change))'],
+  ])('R4449: a name that changes when the page scrolls stops the click too: %s', async (_, how) => {
     const page = await open(
       `<div style="height:3000px"></div><button onclick="document.title='clicked'">Next</button>
-       <script>addEventListener('scroll', () => { document.querySelector('button').textContent = 'Pay' })</script>`,
+       <script>const change = () => { document.querySelector('button').textContent = 'Pay' };
+       addEventListener('scroll', () => ${how})</script>`,
     );
     const click = await w.prepare('browser_click', { ref: refOf(page, 'Next') });
     expect(await click.go()).toMatchObject({ isError: true });

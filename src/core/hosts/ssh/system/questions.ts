@@ -26,6 +26,14 @@ export interface QuestionDeps {
 const nobody = () =>
   new LinkFailure('needs-user', 'host.auth_interactive_required', { reason: 'prompt' });
 
+/** `ssh` writes the first 100 bytes of the name of a key file into its question (R5248). */
+const NAMED_BYTES = 100;
+const isNamed = (path: string | null, said: string) =>
+  path !== null &&
+  (said === path ||
+    (Buffer.byteLength(path) > NAMED_BYTES &&
+      said === Buffer.from(path).subarray(0, NAMED_BYTES).toString()));
+
 export function answerQuestions(deps: QuestionDeps) {
   const { host, target } = deps;
   const given = new Set<string>();
@@ -36,7 +44,7 @@ export function answerQuestions(deps: QuestionDeps) {
   function stored(text: string): string | undefined {
     const file = /^Enter passphrase for (?:key )?'?(.+?)'?: ?$/.exec(text)?.[1];
     const kind =
-      file !== undefined && host.auth === 'key' && file === host.keyPath
+      file !== undefined && host.auth === 'key' && isNamed(host.keyPath, file)
         ? 'passphrase'
         : host.auth === 'password' &&
             (text === `${who}'s password: ` || /^\([^)]*\) [^\n]*password[^\n]*$/i.test(text))

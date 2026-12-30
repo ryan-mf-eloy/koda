@@ -61,6 +61,31 @@ export const noteLaunch = (
 ];
 
 /**
+ * `sha256sum` of many files. GNU marks a line whose name has a line break and writes two signs for
+ * it. The one of macOS and of BusyBox does not, so the name would be lost (R5246). Such a name is
+ * therefore written here, in the way of GNU, whatever the program does.
+ */
+const SUMS = String.raw`k_sum=$1; shift
+k_nl='
+'
+k_cr=$(printf '\r')
+case "$*" in *\\* | *"$k_nl"* | *"$k_cr"*) ;; *) exec $k_sum "$@" ;; esac
+k_code=0
+for k_f; do
+  shift
+  case $k_f in
+    *\\* | *"$k_nl"* | *"$k_cr"*)
+      [ -f "$k_f" ] || continue
+      k_h=$(cat -- "$k_f" | $k_sum) || k_code=1
+      k_n=$(printf '%s\n' "$k_f" | sed 's/\\/\\\\/g' | sed '$!s/$/\\n/' | tr -d '\n')
+      printf '\\%s  %s\n' "$(printf %s "$k_h" | cut -c1-64)" "$k_n" ;;
+    *) set -- "$@" "$k_f" ;;
+  esac
+done
+[ "$#" -eq 0 ] || $k_sum "$@" || k_code=1
+exit "$k_code"`;
+
+/**
  * One line for each file that is new, was written or came with a folder, as `sha256sum` writes it,
  * and at the end a word whether this is all of them.
  */
@@ -103,7 +128,7 @@ fi
       *) echo odd >&2 ;;
     esac
   done
-} 2> "$k_box/why" | LC_ALL=C xargs -0 $k_sum 2>> "$k_box/why"
+} 2> "$k_box/why" | LC_ALL=C xargs -0 /bin/sh -c ${q(SUMS)} koda "$k_sum" 2>> "$k_box/why"
 # A file may be gone by now. Whatever else went wrong leaves a file out that nobody hears of.
 if grep -qv 'No such file or directory' "$k_box/why"; then fail odd; fi
 printf '%s done\\n' "$k_mark"

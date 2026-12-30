@@ -1,4 +1,4 @@
-import { execFile, execFileSync, spawnSync } from 'node:child_process';
+import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
 import {
   existsSync,
   linkSync,
@@ -7,6 +7,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -87,6 +88,19 @@ describe.skipIf(!able)('a command in the sandbox of a host (L24b §5.7)', () => 
     });
     expect(existsSync(join(box, 'before'))).toBe(false);
   });
+
+  it('R5249: leaves nothing that watches once its folder is gone', async () => {
+    const { program, args, options } = launched('sleep 30', {}, work, 'none');
+    const shell = spawn(program, args, { env: options.env, stdio: 'ignore' });
+    const watching = () =>
+      execFileSync('ps', ['-A', '-o', 'args='], { encoding: 'utf8' }).includes(box);
+    await expect.poll(() => existsSync(join(box, 'before')), { timeout: 10_000 }).toBe(true);
+    await expect.poll(watching).toBe(true);
+    // What the launch would have ended itself.
+    shell.kill('SIGKILL');
+    rmSync(box, { recursive: true });
+    await expect.poll(watching, { timeout: 10_000, interval: 200 }).toBe(false);
+  }, 30_000);
 
   it('L24b AC 21: writes inside its folders and nowhere else', () => {
     file(join(home, 'other/secret'), 'mine');

@@ -198,7 +198,7 @@ describe('the gate', () => {
     // They come in groups: Windows turns a crowd away that knocks at the same moment.
     const crowd: Awaited<ReturnType<typeof silent>>[] = [];
     while (crowd.length < 1_000)
-      crowd.push(...(await Promise.all(Array.from({ length: 100 }, () => silent(port)))));
+      crowd.push(...(await Promise.all(Array.from({ length: 50 }, () => silent(port)))));
     let left = crowd.length;
     for (const { closed } of crowd) void closed.then(() => (left -= 1));
     await until(() => left <= 64);

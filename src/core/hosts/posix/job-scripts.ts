@@ -10,6 +10,13 @@ import { preamble, speak, words } from './preamble';
  * is one.
  */
 
+/**
+ * Puts the channel aside and takes nothing in its place. `>&` and not `<&`: the shell of macOS (bash
+ * 3.2) reads its script from there, and two inputs would share one buffer that it frees twice.
+ * A redirection long after it then aborts, or never ends (R5242).
+ */
+export const keepInput = (as: number) => `exec ${as}>&0 < /dev/null`;
+
 /** What is kept of each output. */
 export const OUTPUT_BYTES = 8 * 1024 * 1024;
 
@@ -48,7 +55,8 @@ const LEADS = `leads() {
  * What it reads and writes itself is private. The command sees none of it, only its own streams.
  *
  * `keep` takes what a pipe has, one block at a time, so nothing waits in a buffer. At the limit it
- * goes on reading: a command is not stopped because it says too much.
+ * goes on reading: a command is not stopped because it says too much. `notrunc`: the `dd` of Ubuntu
+ * 26.04 cuts its output to where it stopped, and at the end of the pipe that was all of the file.
  */
 export const WRAPPER = `k_base=$1
 k_mask=$2
@@ -60,7 +68,7 @@ leads || exit 125
 keep() {
   k_size=0
   while [ "$k_size" -lt ${OUTPUT_BYTES} ]; do
-    dd bs=65536 count=1 >> "$1" 2> /dev/null || { : > "$k_base.full"; break; }
+    dd bs=65536 count=1 conv=notrunc >> "$1" 2> /dev/null || { : > "$k_base.full"; break; }
     k_now=$(($(wc -c < "$1")))
     [ "$k_now" -gt "$k_size" ] || return
     [ "$((k_now - k_size))" -ge 65536 ] || nap 0.02
@@ -101,7 +109,7 @@ exec 5<&-
 const follow = (from: { out: number; err: number }) => `
 printf '%s %s %s\\n' "$k_mark" "$k_pid" "$k_began" >&2
 printf '%s\\n' "$k_mark"
-exec 5<&0 < /dev/null
+${keepInput(5)}
 ${watchChannel('"$$"')}trap 'kill "$k_watch" 2> /dev/null' EXIT
 exec 3< "$k_base.out" 4< "$k_base.err" || exit 0
 [ ${from.out} -eq 0 ] || dd bs=1 count=0 skip=${from.out} <&3 2> /dev/null
@@ -148,7 +156,7 @@ k_watch=$!
 exec 5<&- 6>&- 7<&-
 `;
   const pipe = `${folder(place.run)}k_pipe="$k_run/"${q(mark)}\n`;
-  return whole(`${preamble(command, place, mark)}${input > 0 ? pipe : ''}exec 5<&0 < /dev/null
+  return whole(`${preamble(command, place, mark)}${input > 0 ? pipe : ''}${keepInput(5)}
 printf '%s\\n' "$k_mark"
 printf '%s\\n' "$k_mark" >&2
 ${input > 0 ? from : without}wait "$k_child"

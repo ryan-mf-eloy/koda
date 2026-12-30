@@ -4,7 +4,10 @@ import type { Dom, PageDom, PageState } from './in-page-dom';
 
 export type Written =
   | { done: true; characters: number }
-  | { done: false; why: 'gone' | 'origin' | 'kind' | 'hidden' | 'frozen' | 'refused' }
+  | {
+      done: false;
+      why: 'gone' | 'origin' | 'kind' | 'hidden' | 'frozen' | 'refused' | 'emptied' | 'restored';
+    }
   /** The page has only a part of a secret. `left`: that part could not be taken back. */
   | { done: false; why: 'partial'; left: boolean };
 
@@ -164,7 +167,12 @@ export function write(
     field === 'password' ? from : from.replace(/[^\p{L}\p{N}]/gu, '');
   const whole = signs(valueOf(first)).length >= signs(value.trim()).length;
   if (whole || !dom.here(first)) return { done: true, characters: value.length };
-  if (field === null) return { done: true, characters: length || value.length };
+  if (field === null) {
+    // The code of the page ran at the events, and nothing of the text is left (R5231).
+    if (length === 0) return { done: false, why: 'emptied' };
+    if (valueOf(first) === before.get(first)) return { done: false, why: 'restored' };
+    return { done: true, characters: length };
+  }
   // A page can spread the value over a row by itself.
   const fields = dom.everywhere('input').filter((el) => isTyped(el));
   const spread = fields.slice(fields.indexOf(first)).map(valueOf).join('');

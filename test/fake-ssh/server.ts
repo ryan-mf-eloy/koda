@@ -1,9 +1,8 @@
-import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { realpath, rm } from 'node:fs/promises';
 import { connect, type AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import ssh2 from 'ssh2';
 import type { AuthContext, AuthenticationType, Connection, ServerChannel } from 'ssh2';
+import { shortFolder } from '../fixtures/short-folder';
 import { fingerprintOf, makeSshKey, type TestKey } from './keys';
 import { createListeners } from './listen';
 import { startLink, type Link } from './link';
@@ -62,7 +61,7 @@ export async function startFakeSsh(options: FakeSshOptions): Promise<FakeSsh> {
   const [hostKey] = hostKeys;
   if (!hostKey) throw new Error('A server needs a host key');
   const made = options.home === undefined;
-  const home = await realpath(options.home ?? (await mkdtemp(join(tmpdir(), 'koda-ssh-'))));
+  const home = options.home === undefined ? shortFolder('koda-ssh-') : await realpath(options.home);
   const log: FakeSshLog = { auth: [], commands: [], requests: [], forwards: [] };
   const children = new Set<{ kill(): void }>();
   const clients = new Set<Connection>();

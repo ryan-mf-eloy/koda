@@ -138,7 +138,9 @@ describe.skipIf(process.platform === 'win32')('an MCP server on an SSH host', ()
       launch: { kind: 'binary', command: process.execPath },
       args: [join(s.home, 'server.mjs')],
     });
-    // A run on this computer can use it too, and its folder is none of the host.
+    // A run on this computer can use it too, and its folder is none of the host. The Core of a test
+    // may have no sandbox here.
+    await s.t.client.guardrails.setAllowUnsandboxed({ value: true, acknowledge: true });
     expect(await uses(s, tool, null)).toMatchObject([{ status: 'done' }]);
     const [first] = started(s);
     if (!first) throw new Error('nothing started');

@@ -35,6 +35,8 @@ export default defineConfig(({ command, mode }) => ({
           'frame-worker': resolve(import.meta.dirname, 'src/core/computer/frames/worker.ts'),
           'reader-entry': resolve(import.meta.dirname, 'src/core/api/compose/reader-entry.ts'),
           'pty-host': resolve(import.meta.dirname, 'src/core/host/pty-entry.ts'),
+          // Loads the native modules of a packed app in `--smoke` (L29 §5.7).
+          'smoke-modules': resolve(import.meta.dirname, 'src/core/host/smoke-entry.ts'),
           // The process that moves the pointer (L23 §5.4, ADR 0192).
           'computer-driver': resolve(import.meta.dirname, 'src/driver/entry.ts'),
           'koda-hook': resolve(import.meta.dirname, 'src/core/host/runtime-helper-entry.ts'),

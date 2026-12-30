@@ -139,13 +139,23 @@ export function compile(opts: SearchOpts): RegExp {
   }
 }
 
-/** Paths of a search have `/`. The rules of Windows would ignore the case when it was asked for. */
+/**
+ * Letters as signs without a case, in the same order. Node compares without the case on macOS and
+ * Windows and has no option for it (R5245). A class like `[:alpha:]` and `{a..c}` need the letters.
+ */
+const caseKept = (text: string) =>
+  text.replace(/[A-Za-z\u00c0-\u00ff]/g, (c) => String.fromCharCode(0xe000 + c.charCodeAt(0)));
+
+/** Paths of a search have `/`, also on Windows. */
 export function globMatch(path: string, glob: string, caseSensitive: boolean): boolean {
-  const { matchesGlob } = posix;
-  if (caseSensitive) return matchesGlob(path, glob) || matchesGlob(path, `**/${glob}`);
-  const p = path.toLowerCase();
-  const g = glob.toLowerCase();
-  return matchesGlob(p, g) || matchesGlob(p, `**/${g}`);
+  const needsLetters = /\[:|\.\./.test(glob);
+  const as = !caseSensitive
+    ? (text: string) => text.toLowerCase()
+    : needsLetters
+      ? String
+      : caseKept;
+  const [p, g] = [as(path), as(glob)];
+  return posix.matchesGlob(p, g) || posix.matchesGlob(p, `**/${g}`);
 }
 
 /** The walker used when ripgrep is not available. `base` addresses the verified root. */

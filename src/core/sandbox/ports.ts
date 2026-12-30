@@ -34,7 +34,12 @@ export interface SandboxProfile {
 
 /** Why the sandbox cannot start on this target (§5.10 fail closed). */
 export type SandboxReason =
-  'bwrap_missing' | 'socat_missing' | 'rg_missing' | 'userns_restricted' | 'seatbelt_failed';
+  | 'bwrap_missing'
+  | 'socat_missing'
+  | 'rg_missing'
+  | 'userns_restricted'
+  | 'helper_failed'
+  | 'seatbelt_failed';
 
 export interface Sandbox {
   status(): SandboxStatus;

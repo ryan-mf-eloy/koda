@@ -23,19 +23,24 @@ splash during first-launch migration.
 
 No tables. Persistent state:
 
-| Item                | Where                                                                                 | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| ------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Update state        | in memory in main; settings keys `updates.auto`, `updates.channel` (L26)              | downloaded update cached by electron-updater in `<cache>/koda-updater/` (install mode only): `~/Library/Caches/koda-updater` (macOS), `%LOCALAPPDATA%\koda-updater` (Windows), `~/.cache/koda-updater` (Linux); deleted by "Delete all data" (L02 §5.11)                                                                                                                                                                                                                             |
-| Rollout bucket      | `userData/update-bucket` (an integer 0–99 drawn once from the injected random source) | compared with the feed's `stagingPercentage` (§5.5)                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| Build manifest      | `resources/build-manifest.json` inside the app                                        | `{ version, commit, buildDate, channel, signingTrack: 'signed' \| 'unsigned', updateMode: 'install' \| 'notify' \| 'off', contractVersion, schemaVersion, coreBundles: { "<os>-<arch>": { url, sha256, size } }, hostHelpers: { "<os>-<arch>": { kodaHook, gitCredentialHelper, kodaDesk?, kodaWinsup?, kodaNetbridge? } } (each { sha256, size }), managedRuntimes: { node \| uv: { version, "<os>-<arch>": { url, mirrorUrl, sha256, size } } }, releasePublicKey }` (§5.6, §5.10) |
-| Crash dumps         | `userData/Crashpad` (Electron default)                                                | never uploaded as-is; listed by "Open crash reports folder"; included in a diagnostics export only when the user ticks it (§5.9)                                                                                                                                                                                                                                                                                                                                                     |
-| Crash outbox        | `userData/crash/outbox/<ulid>.json`                                                   | scrubbed crash envelopes (§5.9.2), written only while `diagnostics.crashUpload.enabled` is on; at most 50 files, 30 days; the only thing ever sent                                                                                                                                                                                                                                                                                                                                   |
-| Managed runtimes    | `<MCP root>/runtime/` (L15 §5.17)                                                     | downloaded after consent from the pins in the build manifest (§5.10); deleted by "Delete all data"                                                                                                                                                                                                                                                                                                                                                                                   |
-| Third-party notices | `resources/THIRD_PARTY_NOTICES.txt`                                                   | generated at build from the production dependency tree                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Item                | Where                                                                                 | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Update state        | in memory in main; settings keys `updates.auto`, `updates.channel` (L26)              | downloaded update cached by electron-updater in `<cache>/koda-updater/` (install mode only): `~/Library/Caches/koda-updater` (macOS), `%LOCALAPPDATA%\koda-updater` (Windows), `~/.cache/koda-updater` (Linux); deleted by "Delete all data" (L02 §5.11)                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Rollout bucket      | `userData/update-bucket` (an integer 0–99 drawn once from the injected random source) | compared with the feed's `stagingPercentage` (§5.5)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Build manifest      | `resources/build-manifest.json` inside the app                                        | `{ version, commit, buildDate, channel, signingTrack: 'signed' \| 'unsigned', updateMode: 'install' \| 'notify' \| 'off', platform, arch, contractVersion, schemaVersion, coreBundles: { "<os>-<arch>": { url, sha256, size } }, hostHelpers: { "<os>-<arch>": { kodaHook, gitCredentialHelper, kodaDesk?, kodaWinsup?, kodaNetbridge? } } (each { sha256, size }), managedRuntimes: [{ kind, os, arch, version, url, mirrorUrl?, bytes, sha256, compatibility? }], browserBuilds?, releasePublicKey?, crashDefaultDsn?, missingParts: [{ part, reason }] }` (§5.6, §5.10). One schema in `contracts/build-manifest.ts` for the script that writes it and the app that reads it (R5262) |
+| Crash dumps         | `userData/Crashpad` (Electron default)                                                | never uploaded as-is; listed by "Open crash reports folder"; included in a diagnostics export only when the user ticks it (§5.9)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Crash outbox        | `userData/crash/outbox/<ulid>.json`                                                   | scrubbed crash envelopes (§5.9.2), written only while `diagnostics.crashUpload.enabled` is on; at most 50 files, 30 days; the only thing ever sent                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Managed runtimes    | `<MCP root>/runtime/` (L15 §5.17)                                                     | downloaded after consent from the pins in the build manifest (§5.10); deleted by "Delete all data"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Third-party notices | `resources/THIRD_PARTY_NOTICES.txt`                                                   | generated at build from the production dependency tree                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 `signingTrack` and `updateMode` are fixed per artifact at build time (§5.4): macOS and Windows
 artifacts are `signed`/`install` only when that platform's signing secrets were present; `deb` and
-portable builds are `notify`; dev builds are `off`.
+portable builds are `notify`; dev builds are `off`. The AppImage and the `deb` hold the same files, so
+their manifest is one: a Koda that was installed by a package manager reads `install` as `notify`.
+
+`missingParts` names what a build was allowed to go without, from a closed list with a reason each
+(`scripts/package/gaps.ts`). A missing part that is not on the list stops the build, and so does a part
+that is there and still on the list. The smoke run compares again. A signed build has no gap.
 
 ## 3. Contract
 
@@ -123,8 +128,13 @@ guided restore (§5.5).
 - Versions: `electron-builder` 26.18.0, `electron-updater` 6.8.11, `@electron/fuses` 2.1.3,
   `@electron/notarize` 3.1.2, `@electron/rebuild` 4.2.1, Electron 45.x (pinned exact in the
   lockfile).
-- Config moves from `package.json#build` to `electron-builder.config.ts`; `appId` stays
-  `dev.koda.app`, `productName` `Koda`.
+- The configuration is `electron-builder.config.ts`, which `pnpm package` names with `--config`;
+  electron-builder does not look for a `.ts` file itself. `appId` stays
+  `dev.koda.app`, `productName` `Koda`. What it does around the packing is in `scripts/package/`.
+- One processor for each build, on a machine with that processor. pnpm installs the native packages of
+  its own system only, so a cross build would come without them (R5263).
+- Names: `Koda-<v>-mac-<arch>[-unsigned].{dmg,zip}`, `Koda-Setup-<v>-<arch>[-unsigned].exe`,
+  `Koda-<v>-<arch>.{AppImage,deb}`, where Linux says `x86_64` and `amd64` as each format does.
 
 | Platform         | Targets                     | Architectures, one build job per OS     | Notes                                                                                                                                                     |
 | ---------------- | --------------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -136,9 +146,19 @@ guided restore (§5.5).
   the release commit (§5.7); otherwise the release workflow leaves it out of the release and its
   feed entries.
 - Installer size budget: ≤ 200 MB per platform/arch artifact; the CI job fails above it.
-- `afterPack` prune step: removes `onnxruntime-node` binaries and other native prebuilds of other
-  platforms and architectures from the packaged app, then a size test lists the 20 largest files and
-  fails if any `.node`, `.dylib`, `.so` or `.dll` for another platform remains.
+- `afterPack` prune step: reads the header of every file (ELF, PE and Mach-O, also universal ones) and
+  removes each program or library that this system and processor cannot run. The name decides nothing.
+  A library for musl is foreign, because Electron is a glibc program. The build fails when a foreign
+  one is left, or one that is neither unpacked nor a helper, also inside the archive. The smoke script
+  checks the same again and lists the largest files.
+- Packages that only the renderer uses, builds of a package for other loaders, and its sources and
+  manuals stay out of the archive (`scripts/package/left-out.ts`). A test compares the list with the imports of the processes.
+  The AppImage is compressed with zstd, which needs `toolsets.appimage`: the default tool of
+  electron-builder takes gzip without a word. The first AppImage had 256 MB, and 218 MB without those
+  packages (R5265).
+- Two packages have no build for one of the six systems: `sqlite-vec` for ARM Windows, where search
+  finds words and no meanings, and `onnxruntime-node` for Intel Macs, where no local embedding model
+  runs. The smoke run says "not available" there and fails everywhere else (R5266).
 - Protocol `koda://` registered (deep links, L01); file associations: none. The in-app schemes
   (`app`, `koda-blob`, `koda-img`, `koda-frame`) are registered by main at runtime (L01, L03) and
   need no packaging entry. The build declares only the `koda` URL scheme. Only a packaged
@@ -212,8 +232,13 @@ packing, before signing. Replace the helper with a private copy if necessary so
 a linked pnpm store entry remains unchanged. Check for the addon and its
 matching helper at the target architecture (R2353).
 
-- `asar: true`; `asarUnpack: ['**/*.node', '**/node_modules/sqlite-vec*/**', '**/node_modules/node-pty/**', '**/node_modules/onnxruntime-node/**']`.
-- `npmRebuild: true` with `@electron/rebuild`; prebuilt binaries used when they match the ABI.
+- `asar: true`; `asarUnpack` has every `.node` file and what those packages load or start besides it:
+  sqlite-vec, node-pty, onnxruntime-node, robotjs, sharp, ripgrep, the programs of sandbox-runtime and
+  the Pageant program of `ssh2`. The list is in `electron-builder.config.ts`.
+- Whatever another program opens (SQLite, bubblewrap, Java, Windows) goes through `unpackedPath` of
+  `core/kernel`: only Node can read inside the archive (R5260).
+- `npmRebuild: false`. Every native module is an N-API one, which Electron takes as it is, and the smoke
+  run loads each of them (R5264).
 - `pnpm.onlyBuiltDependencies` gains `better-sqlite3`, `node-pty`, `robotjs`, `onnxruntime-node`.
 - Main, preload, Core and utility code are ESM bundles produced by electron-vite (AI SDK,
   sandbox-runtime and others are ESM-only); the Core is a separate entry (`out/main/core.js`)
@@ -228,14 +253,16 @@ matching helper at the target architecture (R2353).
 - `node-pty` breaks that rule on Windows: ending a ConPTY session forks its console-list agent with
   `process.execPath`, which starts a second Koda with the fuse off and ends only the shell after
   5 seconds. Before turning the fuse off, make the PTY host read the console process list in its own
-  process, which has no console. The packaged `windows-ci` check ends a terminal that runs a
+  process, which has no console (`core/host/console-list.ts`). The packaged `windows-ci` check ends a terminal that runs a
   background job, then confirms that both processes are gone and no window took focus (R4085).
 - The packaged smoke check (§5.7) proves every native module loads from the unpacked path and runs
   each helper once.
 
 ### 5.3 Fuses and DevTools
 
-Applied with `@electron/fuses` in electron-builder's `afterPack`, before signing.
+Applied with `@electron/fuses` in electron-builder's `afterPack`, before signing, and read back at once.
+The table is `src/main/smoke/fuses.ts`. A fuse that a new Electron adds stops the build until this table
+has it.
 
 | Fuse                                    | Value | Reason                                                                                          |
 | --------------------------------------- | ----- | ----------------------------------------------------------------------------------------------- |
@@ -246,6 +273,7 @@ Applied with `@electron/fuses` in electron-builder's `afterPack`, before signing
 | `EnableEmbeddedAsarIntegrityValidation` | on    | ASAR tampering detected (macOS, Windows)                                                        |
 | `OnlyLoadAppFromAsar`                   | on    | no loading from a side-by-side `app/` folder                                                    |
 | `LoadBrowserProcessSpecificV8Snapshot`  | off   | not used                                                                                        |
+| `WasmTrapHandlers`                      | on    | the default of Electron: how V8 catches a WebAssembly read that is out of bounds (R5267)        |
 | `GrantFileProtocolExtraPrivileges`      | off   | the renderer is served from `app://` (L03)                                                      |
 
 DevTools: packaged builds create every window with `devTools: false` unless the app was launched
@@ -425,7 +453,7 @@ concurrency: { group: ci-${{ github.ref }}, cancel-in-progress: true }
 
 | Job                | Runs on                                                                                                                                 | Steps                                                                                                                                                                                                                                                                      | Gate               |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| `check`            | ubuntu-24.04                                                                                                                            | clone, pnpm install (frozen), `format:check`, `typecheck`, `lint`, commitlint, `pnpm audit --prod`, `spec:coverage`                                                                                                                                                        | push/PR            |
+| `check`            | ubuntu-24.04                                                                                                                            | clone, pnpm install (frozen), `format:check`, `typecheck`, `lint`, commitlint, `pnpm audit:prod`, `spec:coverage`                                                                                                                                                          | push/PR            |
 | `test`             | matrix ubuntu-24.04, macos-15, windows-2025; plus one ubuntu-24.04 leg on Node 22                                                       | Vitest `node` + `web` projects (sharded ×4 on Linux), property tests, contract suite, headless e2e                                                                                                                                                                         | push/PR            |
 | `e2e-web`          | ubuntu-24.04                                                                                                                            | `build` and `build:web`, renderer bundle checks (L30 §10 #1), Playwright e2e + a11y (mock), `@core-flow` tests against a headless real Core, PWA mobile (L28 §5.1)                                                                                                         | push/PR            |
 | `e2e-electron`     | ubuntu-24.04 (xvfb) on push/PR; + macos-15, windows-2025 on `main`/`claude/**`                                                          | build with test hooks, rebuild natives, `node node_modules/electron/install.js`, `xvfb-run -a pnpm e2e:electron` on Linux (L28 §5.6)                                                                                                                                       | as stated          |
@@ -461,15 +489,29 @@ Common steps:
   `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` (Ubuntu 24.04 runners restrict
   unprivileged user namespaces).
 
-`--smoke` mode (main process flag, test of the real packaged artifact): starts the Core with a
-temp data dir, opens the database, runs a migration, loads `sqlite-vec` and runs one KNN query,
-spawns a `node-pty` shell that echoes, starts the input-driver utility process (load only, no
-input), runs each helper of §5.2 against a stub channel, verifies fuses with `@electron/fuses`
-read mode, verifies ASAR integrity is on, checks the build manifest (track and mode match the
-build) and that no `test.` procedure exists, writes a JSON report to stdout and exits 0 within
-60 s. On the signed track it also runs `codesign --verify --deep --strict` and `spctl -a -t exec`
-on macOS and `signtool verify /pa` on Windows; on the unsigned macOS track it runs
-`codesign --verify --deep` (ad-hoc signature valid).
+`--smoke` mode (main process flag, `src/main/smoke/`, test of the real packaged artifact) runs these
+steps one after the other, also after a failure, and prints one JSON report. A step that hangs or a
+module that ends its process is named. The run has 60 s and exits 0 or 1.
+
+1. The build manifest is of this build, and it is no test build. The fuses are read back, with ASAR
+   integrity on. A window does not open DevTools.
+2. The Core starts with an empty data directory, runs every migration and answers a call.
+3. A process of its own loads each native module and each package that the build trims, and uses it
+   once: a KNN query of `sqlite-vec`, a decoded picture, a table. It also starts the probe of the
+   sandbox (L09 §5.10). `unavailable: userns_restricted` is an answer of the system and passes. A
+   sandbox whose own files do not start fails.
+4. A terminal of the PTY host echoes, and its end takes a background job along (R4085).
+5. The driver process answers and moves nothing. The bundled `rg` starts.
+6. The parts of the package are compared with `missingParts`. Each helper for this system has the size
+   and hash of the manifest and runs its `selftest`.
+
+It uses temporary folders and a mock keychain, sends every request to a closed port of this computer
+and deletes what it made. `--smoke-report=<file>` also writes the report to a file, because a program
+with windows has no output on Windows. `pnpm package:smoke` (`scripts/package/smoke.ts`) is what CI
+starts. It gives the app a home folder of its own, checks that the app leaves nothing in it, and adds the
+checks from outside: binaries, fuses and the size of each installer (R5268). Not yet: the signature
+checks of the signed track (`codesign`, `spctl`, `signtool`) and a confined command under the AppArmor
+profile of the installed `deb`.
 
 **`.github/workflows/release.yml`** — on tag `v*.*.*` (and `v*.*.*-beta.*`), in the `release`
 environment (required reviewer):
@@ -674,21 +716,21 @@ orphan timer that will clean it up on its own (L24b §5.23).
 
 ## 7. Security
 
-| Threat                                      | Control                                                                                                                                                                                                       |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Tampered installer or update (signed track) | code signing on macOS/Windows; SHA-512 in feeds; publisher check                                                                                                                                              |
-| Tampered installer (unsigned track)         | HTTPS from GitHub Releases; `SHA256SUMS` signed with minisign and documented verification commands; the user's first-launch override is a deliberate, documented step                                         |
-| Spoofed "new version" notice                | notify-mode feeds are accepted only with a valid minisign signature; the download page URL is built from the repository constant, not taken from the feed                                                     |
-| Tampered Linux update                       | feed signature verified before use; downloaded SHA-512 must equal the signed feed's; AppImage signature and its trusted comment's version checked (§5.5)                                                      |
-| Tampered app files after install            | ASAR integrity fuse; `OnlyLoadAppFromAsar`; on the unsigned macOS track the ad-hoc signature detects modification but not replacement                                                                         |
-| Local code injection via env/CLI            | fuses `RunAsNode`, `NODE_OPTIONS`, `--inspect` off; DevTools off in packaged builds                                                                                                                           |
-| Supply chain                                | frozen lockfile; `onlyBuiltDependencies` allow-list for install scripts; Dependabot for security updates; `pnpm audit --prod` in `check` (high and critical fail)                                             |
-| Release secrets leak                        | secrets only in the `release` environment with required reviewer; not exposed to PR workflows                                                                                                                 |
-| Crash data leaving the machine              | upload only after the user turns it on; an allow-list envelope builder (never a redactor) with a canary test; minidumps never uploaded; export is explicit, logs redacted; dumps opt-in and unredacted (§5.9) |
-| Crash endpoint spoofing                     | the endpoint is a setting changed only from the local desktop; `https:` required; the envelope holds nothing worth stealing by design                                                                         |
-| Tampered managed runtime or host helper     | pinned SHA-256 in the build manifest inside the app; CI verifies the vendor's signed checksums before pinning; mirror checked against the same pin (§5.10)                                                    |
-| Remote host runs a tampered core            | pinned SHA-256 + signature verification (L24b)                                                                                                                                                                |
-| OAuth client document altered               | `pages.yml` publishes only from `main`; CI check on `redirect_uris` (L16 owns the document and its review rules)                                                                                              |
+| Threat                                      | Control                                                                                                                                                                                                                                                                        |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Tampered installer or update (signed track) | code signing on macOS/Windows; SHA-512 in feeds; publisher check                                                                                                                                                                                                               |
+| Tampered installer (unsigned track)         | HTTPS from GitHub Releases; `SHA256SUMS` signed with minisign and documented verification commands; the user's first-launch override is a deliberate, documented step                                                                                                          |
+| Spoofed "new version" notice                | notify-mode feeds are accepted only with a valid minisign signature; the download page URL is built from the repository constant, not taken from the feed                                                                                                                      |
+| Tampered Linux update                       | feed signature verified before use; downloaded SHA-512 must equal the signed feed's; AppImage signature and its trusted comment's version checked (§5.5)                                                                                                                       |
+| Tampered app files after install            | ASAR integrity fuse; `OnlyLoadAppFromAsar`; on the unsigned macOS track the ad-hoc signature detects modification but not replacement                                                                                                                                          |
+| Local code injection via env/CLI            | fuses `RunAsNode`, `NODE_OPTIONS`, `--inspect` off; DevTools off in packaged builds                                                                                                                                                                                            |
+| Supply chain                                | frozen lockfile; `onlyBuiltDependencies` allow-list for install scripts; Dependabot for security updates; `pnpm audit:prod` in `check`: a high or critical advisory in a production dependency fails, except one of the list in `scripts/audit-exceptions.json` (criterion 22) |
+| Release secrets leak                        | secrets only in the `release` environment with required reviewer; not exposed to PR workflows                                                                                                                                                                                  |
+| Crash data leaving the machine              | upload only after the user turns it on; an allow-list envelope builder (never a redactor) with a canary test; minidumps never uploaded; export is explicit, logs redacted; dumps opt-in and unredacted (§5.9)                                                                  |
+| Crash endpoint spoofing                     | the endpoint is a setting changed only from the local desktop; `https:` required; the envelope holds nothing worth stealing by design                                                                                                                                          |
+| Tampered managed runtime or host helper     | pinned SHA-256 in the build manifest inside the app; CI verifies the vendor's signed checksums before pinning; mirror checked against the same pin (§5.10)                                                                                                                     |
+| Remote host runs a tampered core            | pinned SHA-256 + signature verification (L24b)                                                                                                                                                                                                                                 |
+| OAuth client document altered               | `pages.yml` publishes only from `main`; CI check on `redirect_uris` (L16 owns the document and its review rules)                                                                                                                                                               |
 
 ## 8. Performance
 
@@ -781,7 +823,10 @@ ready`; a feed with a wrong SHA-512 ends in `error` and nothing is installed; a 
     `wipeData: true`, prints its steps and exits within 60 s, and a forced timeout makes the script
     report the data folder left in place `[windows-ci]`.
 21. Installer artifacts above 200 MB fail the job.
-22. `pnpm audit --prod` with a high-severity advisory fails `check`.
+22. `pnpm audit:prod` with a high or critical advisory fails `check`. A registry that does not answer
+    three times fails it too, with another message (R5269). An exception names one advisory, one
+    package, one dependency path, the reason and a last day at most 90 days away. The same advisory on
+    another path fails, and so does an exception that is over or matches nothing (R5270).
 23. `rollout.yml` (dry-run with fixture feeds and a test key): 10 → 100 produces feeds with
     `stagingPercentage: 100` whose new `.minisig` verifies, and a notify-mode client with bucket 50
     is offered the version; → 0 produces a verifying feed that no bucket is offered; `SHA256SUMS`

@@ -86,15 +86,15 @@ describe.skipIf(process.platform === 'win32')('the end of a reconnect', TIME, ()
     await h.until(() => home.hostStatus(plain.runId)).toBe('completed');
 
     const later40 = () => {
-      h.t.clock.advance(40 * DAY);
-      h.p.host.clock.advance(40 * DAY);
+      h.t.clock.sleep(40 * DAY);
+      h.p.host.clock.sleep(40 * DAY);
     };
     later40();
     await h.back();
     await h.until(() => h.run(plain.runId)?.status).toBe('completed');
     h.t.clock.advance(DAY);
     expect(h.hostRun(plain.runId)).toMatchObject({ state: 'ended' });
-    h.t.clock.advance(31 * DAY);
+    h.t.clock.sleep(31 * DAY);
     expect(h.hostRun(plain.runId)).toBeUndefined();
     expect(h.hostRun(named.runId)).toMatchObject({ state: 'ended' });
     await h.t.client.hosts.resolveDeferred({

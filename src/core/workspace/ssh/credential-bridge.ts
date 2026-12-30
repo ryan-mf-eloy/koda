@@ -57,7 +57,7 @@ over() {
 trap over EXIT
 trap 'exit 0' HUP INT TERM PIPE
 mkfifo -- "$d/ask" "$d/answer" || exit 1
-printf '%s' "$2" > "$d/credential" && chmod 700 -- "$d/credential" || exit 1
+printf '%s' "$2" > "$d/credential" && chmod 700 "$d/credential" || exit 1
 exec 5<> "$d/answer" 6<> "$d/ask"
 echo ready
 (

@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { create } from 'tar';
 import { it, expect, vi } from 'vitest';
@@ -146,4 +146,49 @@ it('L15 AC 34 unpacks a bounded ZIP with and without a vendor directory', async 
     await unpackRuntime(file, folder, true, new AbortController().signal);
     expect(await readFile(join(folder, 'uv.exe'), 'utf8')).toBe('fixture');
   }
+});
+
+async function archive(home: string, fill: (root: string) => Promise<void>, absolute = false) {
+  const root = join(home, 'made/bundle');
+  await mkdir(root, { recursive: true });
+  await writeFile(join(root, 'node'), 'fixture');
+  await fill(root);
+  const file = join(home, 'made.tgz');
+  const cwd = join(home, 'made');
+  await create({ cwd, file, gzip: true, preservePaths: absolute }, [absolute ? root : 'bundle']);
+  const folder = join(home, 'out');
+  await mkdir(folder);
+  return {
+    folder,
+    unpack: () => unpackRuntime(file, folder, false, new AbortController().signal),
+  };
+}
+it('L15 AC 34 leaves a link inside the archive out and keeps the files', async ({
+  onTestFinished,
+}) => {
+  const t = launchTestDb();
+  onTestFinished(t.close);
+  const a = await archive(t.home, (root) => symlink('node', join(root, 'npm')));
+  await a.unpack();
+  expect(await readdir(a.folder)).toEqual(['node']);
+});
+it.each([
+  ['goes up', '../../secret'],
+  ['is absolute', '/etc/hosts'],
+])('L15 AC 34 refuses an archive with a link that %s', async (_name, target) => {
+  const t = launchTestDb();
+  try {
+    const a = await archive(t.home, (root) => symlink(target, join(root, 'npm')));
+    await expect(a.unpack()).rejects.toMatchObject({ code: 'mcp.runtime_verify_failed' });
+    expect(await readdir(a.folder)).toEqual([]);
+  } finally {
+    t.close();
+  }
+});
+it('L15 AC 34 refuses an archive with an absolute path', async ({ onTestFinished }) => {
+  const t = launchTestDb();
+  onTestFinished(t.close);
+  const a = await archive(t.home, async () => undefined, true);
+  await expect(a.unpack()).rejects.toMatchObject({ code: 'import.unsafe_path' });
+  expect(await readdir(a.folder)).toEqual([]);
 });

@@ -10,7 +10,8 @@ import type { SandboxReason } from './ports';
  *   namespaces (`userns_restricted` when the kernel or AppArmor refuses them), the library's
  *   seccomp helper can make its nested user namespace inside them (`userns_restricted` too: an
  *   AppArmor policy that admits bubblewrap but strips the capabilities of its children refuses
- *   that one, and every confined command would fail), and the ripgrep the library scans deny
+ *   that one, and every confined command would fail; `helper_failed` when bubblewrap cannot start
+ *   that file at all, which no setting of the system changes), and the ripgrep the library scans deny
  *   paths with runs (`rg_missing`; the same command the library is given);
  * - macOS: `sandbox-exec` applies a trivial profile (`seatbelt_failed` when it cannot);
  * - Windows: no sandbox by default (`unsandboxed`, L09 §5.10 Windows row);
@@ -80,6 +81,8 @@ export async function probeSandbox(deps: {
       [...BWRAP_NAMESPACES, deps.seccompHelper, '/bin/true'],
       PROBE_TIMEOUT_MS,
     );
+    if (nested.stderr.includes(`bwrap: execvp ${deps.seccompHelper}: `))
+      return { ...unavailable('helper_failed'), detail: nested.stderr.trim().slice(0, 300) };
     if (nested.exitCode !== 0) return restricted(nested.stderr);
   }
   const socat = await probe.run('socat', ['-V'], PROBE_TIMEOUT_MS);

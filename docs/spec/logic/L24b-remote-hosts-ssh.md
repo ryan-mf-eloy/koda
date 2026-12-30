@@ -1009,7 +1009,7 @@ that made it.
 
 - A host is created by the user only. With `ssh_config_alias`, the Core parses `~/.ssh/config`
   (and `Include`d files) at each connect and honours `HostName`, `User`, `Port`, `IdentityFile`,
-  `IdentitiesOnly`, `IdentityAgent` (socket path or `none`), `HostKeyAlias` (name used for
+  `IdentitiesOnly`, `IdentityAgent` (socket path, named pipe on Windows, or `none`; R5244), `HostKeyAlias` (name used for
   known_hosts lookup), `ProxyJump` (chains ≤ 3, each hop resolved the same way),
   `ProxyCommand` (after confirmation), `ServerAliveInterval`, `UserKnownHostsFile`. What the user
   wrote in the row wins over the file; the port of the row counts when it is not 22. `Include`,
@@ -1069,7 +1069,8 @@ RequestTTY=no` (a PTY spawn's client runs in a local terminal of Koda and passes
   - **Questions (R4863).** `SSH_ASKPASS` names the same script and `SSH_ASKPASS_REQUIRE=force` makes
     `ssh` use it. OpenSSH before 8.4 does not know that name, so the process also has no terminal and
     a display is named, which was the older way. Values of the user's environment for both names never
-    reach `ssh`. A passphrase from the vault is given once and only for the key file of the row, a
+    reach `ssh`. A passphrase from the vault is given once and only for the key file of the row (`ssh`
+    says the first 100 bytes of its name, R5248), a
     password once and only to the question that names this user and host. During `hosts.connect` any
     other question is a form for the person (below). In the background a question ends the attempt in
     `needs_user`, except the passphrase of a key that Koda does not have: `ssh` tries the next key.
@@ -1240,6 +1241,14 @@ process and Job Objects (§5.30).
    settles the call (R52). Shell jobs and terminals re-attach.
 6. Collected files are deleted; files older than 7 days in `run/` are deleted at each connect.
 
+**Hosts whose tools differ.** The scripts run on what the system has, so they do without what one of
+them does otherwise. `dd` of Ubuntu 26.04 cuts its output at its end, so it gets `conv=notrunc`
+(R5241). The shell of macOS (bash 3.2) breaks when the channel its script comes from is copied with
+`<&0`, so it is put aside with `>&0` (R5242), and its `ps -t` names nobody once a terminal is gone, so
+the watchdog of a terminal remembers the groups in it (R5243). `chmod` of macOS takes a `--` after the
+mode for a file (R5247). `sha256sum` marks a name with a line break only in the version of GNU, so the
+list of changed files (L09 §5.15) writes such names itself (R5246).
+
 Nothing restarts after a host reboot: processes die with it, and their rows become `lost` at the
 next connect. The host row states "Work on this host stops if it restarts".
 
@@ -1346,7 +1355,9 @@ terminal becomes `exited` with a null exit code (L20 §4.3).
   file `refused` means that nothing ran. The file `failed` beside it means that the host makes no
   sandbox at all. The call is then `guardrail.denied {reason: 'sandbox_unavailable'}`, and the target
   is `unavailable` until the next probe or an accepted "Allow without a sandbox" (L09 §5.10, R4798).
-  What a command changed is asked of the host after it ended, so L09 §5.15 marks those files.
+  What a command changed is asked of the host after it ended, so L09 §5.15 marks those files. While
+  it runs, a second shell looks each second at what must not appear. It ends with the command, and at
+  the latest when the folder of the box is gone (R5249).
 
   **Egress on a sandboxed agentless host.** The L09 egress allow-list is enforced by the desktop's
   own L09 egress proxy, reached from the host through the SSH connection. For each sandboxed command
@@ -1602,7 +1613,9 @@ Availability while a host run executes:
   the port to `run/core.port`. The desktop asks for it when the probe says that
   the host forwards no sockets, or when the socket does not answer right after a start that said it
   listens, and the Core does it by itself when the name of the socket is longer than a
-  socket name may be there (107 bytes, on macOS 103). It is the way of a Windows host too: Windows hosts start it through the
+  socket name may be there (107 bytes, on macOS 103). So when a start said that it listens and the
+  socket is not there, the desktop looks for the port first and restarts nothing when it finds one
+  (R5240). It is the way of a Windows host too: Windows hosts start it through the
   supervisor's detach (§5.30). By default no service is installed and after a host reboot the host
   Core starts again when the desktop reconnects; with "Run on its own" the user may add a user-level
   boot service per OS (§5.33.5).

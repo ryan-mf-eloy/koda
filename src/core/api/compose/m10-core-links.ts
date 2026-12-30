@@ -85,6 +85,8 @@ export function buildCoreLinks(
       (await ssh.dial(socketOf(driver), signal)).destroy();
     } catch (error) {
       if (!NOT_THERE.has(codeOf(error))) throw error;
+      // It has a port already when the name of the socket is too long there (R4874, R5240).
+      if ((await use.installer.corePort(host, signal)) !== undefined) return;
       await use.installer.stopCore(host, signal);
       await start(true);
     }

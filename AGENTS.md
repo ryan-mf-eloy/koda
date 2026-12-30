@@ -40,6 +40,10 @@ pnpm dev:web       # UI in the browser on mock data (`?seed=empty`, `?live=off`,
 pnpm dev:core      # headless Core serving dev attach on 127.0.0.1:7317, data in .koda-dev-data/;
                    # with dev:web running, open http://localhost:5173/?core=attach to use it
 pnpm dev           # full Electron app with the real Core
+pnpm package       # installers of this system in release/ (L29 §5.1). It needs the helpers of `pnpm helpers`;
+                   # KODA_PACKAGE_WITHOUT=all packs without the ones that are missing
+pnpm package:smoke # judges that package and starts it with --smoke (Linux: xvfb-run -a; --no-sandbox as root)
+pnpm audit:prod    # high and critical advisories in production dependencies
 pnpm core:info     # build, then run the headless Core once (prints system.info; --data-dir D)
 pnpm helpers       # C helpers for hosts into out/helpers (`-- linux-x64 win32-x64 --sanitize --test`)
 pnpm bundle:host   # Core bundle for a Linux host into out/host (needs Docker and `pnpm build`)

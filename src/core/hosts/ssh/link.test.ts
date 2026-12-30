@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import type { Duplex } from 'node:stream';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { realClock } from '../../kernel';
 import { POSIX_COMMAND, runScript } from '../script';
@@ -86,7 +86,10 @@ describe('the link to a host', () => {
     const [error] = (await once(connect(at.port ?? 0, '127.0.0.1'), 'error')) as [Error];
     expect(error).toMatchObject({ code: 'ECONNREFUSED' });
 
-    const path = join(await mkdtemp(join(tmpdir(), 'koda-link-')), 's');
+    const folder = await mkdtemp(join(tmpdir(), 'koda-link-'));
+    // Windows has no socket in a folder. What listens under a name there is a named pipe.
+    const path =
+      process.platform === 'win32' ? `\\\\.\\pipe\\${basename(folder)}` : join(folder, 's');
     const socket = await link.listen({ socketPath: path }, (stream) => void stream.pipe(stream));
     const near = await link.dial({ socketPath: path });
     near.write('round');

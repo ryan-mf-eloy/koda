@@ -1,4 +1,4 @@
-import type { PageGuard } from './in-page-guard';
+import type { PageAim, PageGuard } from './in-page-guard';
 
 /**
  * What the code inside a page shares. It runs in the isolated world of a document: the page has the
@@ -53,23 +53,37 @@ export interface PageDom {
 export interface PageState {
   /** No other document has it, and the page cannot read it. */
   token: string;
-  /** What this document refuses for now (`in-page-guard.ts`). */
-  guard: { until: number; only: Dom[]; caught: boolean } | null;
+  /**
+   * Whether the listeners of Koda stand before each one of the page. They do when Koda was there at the
+   * start of the document, until the page takes them away with `document.open()`.
+   */
+  first: boolean;
+  /** What this document refuses and records for now (`in-page-guard.ts`). */
+  guard: PageAim | null;
   guards: PageGuard | null;
+  /** Until when the page hears nothing of a navigation that Koda begins. */
+  quiet: number;
+  drawn: { pictures: number };
+  /** The part of an editor that Koda wrote into last, and the editor. */
+  typed: { field: Dom; editor: Dom } | null;
   /** The fields that got a value of the vault, each with the name of its part. */
   filled: Map<Dom, string>;
   /** The values themselves, to cover what shows them. */
   known: string[];
 }
 
-export function pageState(): PageState {
+export function pageState(first: boolean): PageState {
   const { crypto } = globalThis as unknown as {
     crypto: { getRandomValues(into: Uint32Array): Uint32Array };
   };
   return {
     token: Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'),
+    first,
     guard: null,
     guards: null,
+    quiet: 0,
+    drawn: { pictures: 0 },
+    typed: null,
     filled: new Map(),
     known: [],
   };

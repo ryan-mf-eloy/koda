@@ -166,7 +166,9 @@ export function resolveAlias(
     );
     const full = expandTokens(filled, named);
     if (full === undefined || full === '') return undefined;
-    if (full.startsWith('\\\\.\\pipe\\')) return full;
+    // OpenSSH takes two backslashes for one, so a pipe that stands as it is loses its first (R5244).
+    const pipe = /^\\{1,2}\.\\pipe\\(.+)$/.exec(full)?.[1];
+    if (pipe !== undefined) return `\\\\.\\pipe\\${pipe}`;
     return isAbsolute(full) ? normalize(full) : join(ctx.home, full);
   };
 
