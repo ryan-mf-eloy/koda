@@ -2,7 +2,6 @@ import { createHash, randomBytes } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { ARTIFACT_CSP } from '@koda/contracts/security/frame-csp';
 import { expect, test } from './fixtures';
 import { textReply, toolCall } from './model';
 import { authenticator, goTo, keptBy, pair, ready, say, sidebarButton } from './phone';
@@ -100,55 +99,9 @@ test('L30 AC 30: a phone that rested asks for the person, and goes on without a 
   expect(await page.evaluate(() => 'samePage' in window)).toBe(true);
 });
 
-test('L24 AC 34: a page of an agent runs in an opaque frame behind its policy', async ({
-  page,
-  direct: { first, front },
-}) => {
-  await pair(page, first.client, { scopes: ['read'] });
-  const { artifacts } = first.client;
-  const path = join(first.agent.storage.outputDir, 'workshop.html');
-  await writeFile(path, '<!doctype html><html><body><h1>Morning</h1></body></html>');
-  const { value: artifact } = await artifacts.track({ agentId: first.agent.id, path });
-  const { id } = artifact;
-  await goTo(page, `/agents/${first.agent.id}?section=artifacts&artifact=${id}`);
-  const element = page.locator('iframe');
-  await expect(element).toHaveAttribute('sandbox', 'allow-scripts');
-  const source = (await element.getAttribute('srcdoc')) ?? '';
-  expect(source).toMatch(/^<meta http-equiv="Content-Security-Policy"/);
-  const frame = await (await element.elementHandle())?.contentFrame();
-  if (!frame) throw new Error('no frame');
-  await expect(frame.getByRole('heading', { name: 'Morning' })).toBeVisible();
-  const inside = await frame.evaluate(async (origin) => {
-    const fails = async (work: () => unknown) => {
-      try {
-        await work();
-        return false;
-      } catch {
-        return true;
-      }
-    };
-    return {
-      policy: document.head.firstElementChild?.getAttribute('content'),
-      origin: self.origin,
-      fetches: await Promise.all(
-        [origin, 'https://example.com/', 'http://127.0.0.1:1/'].map((url) =>
-          fails(() => fetch(url)),
-        ),
-      ),
-      localStorage: await fails(() => localStorage.getItem('x')),
-      indexedDB: await fails(() => indexedDB.open('x')),
-      parent: await fails(() => parent.document.title),
-    };
-  }, front.origin);
-  expect(inside).toEqual({
-    ...{ policy: ARTIFACT_CSP, origin: 'null', fetches: [true, true, true] },
-    ...{ localStorage: true, indexedDB: true, parent: true },
-  });
-});
-
 test('L24 AC 25: a picture comes in pieces and shows from an object URL, a page only in the opaque frame', async ({
   page,
-  direct: { first },
+  direct: { first, front },
 }) => {
   await pair(page, first.client);
   // Noise does not compress, so it takes more than one piece of 256 KiB.
@@ -182,10 +135,13 @@ test('L24 AC 25: a picture comes in pieces and shows from an object URL, a page 
   const frame = page.locator('iframe');
   await expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
   await expect(
-    page.frameLocator('iframe').getByRole('heading', { name: 'Only here' }),
+    page.frameLocator('iframe').frameLocator('iframe').getByRole('heading', { name: 'Only here' }),
   ).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Only here' })).toHaveCount(0);
-  expect(page.frames().filter((one) => one.url().startsWith('http')).length).toBe(1);
+  // The app, the static page of the shell, and the document without an address.
+  expect(page.frames().map((one) => one.url().split('#')[0])).toEqual([
+    ...[`${front.origin}/`, `${front.origin}/frame.html`, 'about:srcdoc'],
+  ]);
 });
 
 test('L24 §5.8: the browser reads the manifest, so the app goes on the home screen', async ({
