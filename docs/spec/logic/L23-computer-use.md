@@ -757,7 +757,8 @@ permissions }`).
   streams CDP `Page.startScreencast` frames over the host link (`hostlink.computer.screencast`,
   JPEG chunks only, never a stored blob) to `computer.takeover.view`, and `computer.takeover.input`
   forwards the user's clicks and keys as CDP `Input.dispatch*` events (`hostlink.computer.input`);
-  "I'm done" ends it as in §5.8. Neither is logged on either side. A headed host browser also
+  "I'm done" ends it as in §5.8 (`hostlink.computer.control`, which also carries Stop and Resume).
+  Neither the pictures nor the input are logged on either side. A headed host browser also
   accepts take-over on the host's own screen.
 - **Vault fill on hosts (edge4#5, R79).** `browser_fill_secret` on a remote-core host needs the
   value on the host. The host can request only a fill of a `login` entry the run's bundle grants,
