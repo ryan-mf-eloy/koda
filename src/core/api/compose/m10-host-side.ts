@@ -57,6 +57,8 @@ export function buildHostSide(
     alone?: AloneArea | undefined;
     /** What this host asks its desktop for (L24b §5.19). */
     home?: Pick<HostHome, 'onLink' | 'onHello'>;
+    /** The agent programs of this host (L05 §5.14.3). */
+    logins: { look(): Promise<void>; services: Pick<HostlinkServices, 'runtimes'> };
   },
 ): HostSideArea | undefined {
   const namespace = k.config.hostNamespace;
@@ -132,12 +134,14 @@ export function buildHostSide(
       },
       hostlink: {
         ...deps.services,
+        ...deps.logins.services,
         ...alone?.services,
         ...own,
         async hello(...asked) {
           const answer = await own.hello(...asked);
           // From here on the desktop answers what the runs here want to read.
           deps.home?.onHello();
+          void deps.logins.look();
           return answer;
         },
       },

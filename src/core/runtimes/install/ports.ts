@@ -121,6 +121,8 @@ export interface InstallDeps {
   remote?(hostId: string): Machine;
   /** Stop the session processes of a login. `null` when it has none. */
   loginEnded?(credentialId: string, removed: boolean): Promise<void> | null;
+  /** A login of a host was found signed in. The Core of that host may still wait for it. */
+  loginFound?(hostId: string): void;
   signInNotice?(notice: {
     terminalId: string;
     code: 'runtime.sign_in_port_busy';

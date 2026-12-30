@@ -2,9 +2,12 @@ import type { InstallKind } from '@koda/contracts/entities/runtime-access';
 import type { BundleLogin } from '@koda/contracts/link/logins';
 import type { BundleModel, RunBundleV1 } from '@koda/contracts/link/run-bundle';
 import type { WriteTx } from '../../db';
-import { givenLogin } from '../../runtimes';
+import type { HostlinkServices } from '../../host-side/link';
+import { asKodaError } from '../../kernel';
+import { givenLogin, type createRuntimeInstalls } from '../../runtimes';
 import { SNAPSHOT_MARK } from '../../secrets';
 import { writeSetting } from './m10-host-policy';
+import type { Kernel } from './types';
 
 /**
  * The agent programs of this host for the runs of its desktop (L05 §5.14.3). The person signed in
@@ -85,4 +88,46 @@ export function writeLogin(
       )
       .run(subject, digest, SNAPSHOT_MARK);
   writeSetting(tx, now, flag, true);
+}
+
+/**
+ * A run here can wait for a login that ended. The person signs in again over SSH, so nobody tells
+ * this Core. It asks the program again when its desktop found the login, and when the desktop is back.
+ */
+export function endedLogins(
+  k: Pick<Kernel, 'db' | 'logger'>,
+  installs: Pick<ReturnType<typeof createRuntimeInstalls>, 'known' | 'service'>,
+) {
+  const ended = k.db.conn
+    .prepare<[], string>(
+      `select id from provider_credentials
+        where kind = 'cli' and host_id is null and status = 'signed-out'`,
+    )
+    .pluck();
+  const logger = k.logger.child({ module: 'runtimes' });
+  async function look(): Promise<void> {
+    await Promise.all(
+      ended.all().map((credentialId) =>
+        installs.known(credentialId).catch((error: unknown) => {
+          logger.debug('login of a host', { credentialId, code: asKodaError(error).code });
+        }),
+      ),
+    );
+  }
+  return {
+    look,
+    services: {
+      runtimes: {
+        async list() {
+          await look();
+          return {
+            entries: await installs.service.list(
+              {},
+              { principal: 'system', clientId: 'host-link' },
+            ),
+          };
+        },
+      },
+    } satisfies Pick<HostlinkServices, 'runtimes'>,
+  };
 }

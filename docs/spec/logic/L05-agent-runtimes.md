@@ -1352,6 +1352,17 @@ fullAccessAckId?, ackRows? }`. A model that runs in a CLI names its login (`logi
 - **Which login.** A run that opens its session is checked against the logins of the host of its
   conversation, or of the automation whose first delivery it is (R5106). Nobody waits for a login of an
   unattended run, so a check against this computer would fail every one of them.
+- **A login that ended.** A run of a person that meets a signed-out login on the host waits there as it
+  does here (`held(runtime-unavailable)`, `provider.cli_signed_out`), and the mirrored event carries
+  the reason. The person signs in over SSH (§5.14.1), so nobody tells the Core of the host. It asks its
+  programs again when the desktop has found the login signed in, through `hostlink.runtimes.list`, and
+  after each `hostlink.hello`, for a person who used a terminal of their own. The run goes on at the next
+  pass of its scheduler. The desktop does not learn by itself that a login of a host has ended while
+  nothing runs there: a run or "Test" shows it (R5108).
+- **The session stays.** The desktop follows the log of a host by the name of its session. So a change
+  between two programs, or a thread that cannot be resumed, never opens another session there (L06
+  §5.8): the old process ends, its row of `runtime_sessions` goes, and the next program starts in the
+  same session with the history of L07 §5.13. A fallback to another runtime does the same (R5109).
 - **Taking it back.** Full access that the person revokes for a host, the flag that is switched off and
   a login that is removed change what the next bundle carries. A run with full access that is at work
   there ends at once: the desktop stops it as if the person had pressed Stop, and owes that stop while
@@ -1589,7 +1600,9 @@ Restart and recovery:
   the old binding `lost` even when cleanup fails, provided its ownership and
   revoked permissions still match. A successful cleanup preserves the
   original refusal. A real workspace replacement reports `guardrail.scope_race`
-  and leaves the journal pending. The next turn starts a new session with a
+  and leaves the journal pending. A turn that ended because its login is gone keeps
+  `provider.cli_signed_out`: nobody may use its files any more, so its end meets a scope race by
+  itself (R5108). The next turn starts a new session with a
   handoff (L06 §5.8).
 - When a model change requires replacing a live process that cannot resume,
   transfer its history before retiring the process, even on the same login.

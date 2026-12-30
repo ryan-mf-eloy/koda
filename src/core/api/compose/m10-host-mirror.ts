@@ -10,7 +10,7 @@ import {
   type HostRow,
   type HostRunsModule,
 } from '../../hosts';
-import { KodaError, type KodaErrorCode } from '../../kernel';
+import { asKodaError, KodaError, type KodaErrorCode } from '../../kernel';
 import type { ProviderNet, Providers } from '../../providers';
 import type { Secrets } from '../../secrets';
 import type { SyncOwner } from '../../status';
@@ -205,6 +205,15 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
       return {
         ...{ start: module.start, stop, sync, poke: module.poke },
         headers: module.headers,
+        /** The Core of a host looks again at its logins, because this desktop found one signed in. */
+        async signedIn(hostId: string): Promise<void> {
+          try {
+            await cores.current(hostId)?.call.hostlink.runtimes.list({});
+          } catch (error) {
+            // It looks by itself after the next greeting.
+            logger.debug('host logins', { hostId, code: asKodaError(error).code });
+          }
+        },
         /** "Continue" on a conversation whose copy was cut from its host (L24b §5.16). */
         reattach(conversationId: string) {
           const row = conversation.get(conversationId) as { host_id: string | null } | undefined;

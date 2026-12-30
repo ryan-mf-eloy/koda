@@ -15,6 +15,7 @@ import {
   createHostRuntimeDispatch,
   createRuntimeInstalls,
   createRuntimePolicy,
+  type InstallDeps,
 } from '../../runtimes';
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
@@ -54,6 +55,8 @@ interface Deps {
   machines: HostMachines;
   hosts: HostBridgeDeps['hosts'];
   hostRuns: HostBridgeDeps['runs'];
+  /** A login of a host was found signed in. Its Core may have a run that waits for it. */
+  loginFound?: InstallDeps['loginFound'];
 }
 
 function runtimeLimit(
@@ -123,6 +126,7 @@ function accounts(k: Kernel, d: Deps, engine: () => Pick<CliEngine, 'revoked' | 
     sessionCredential: access.sessionCredential,
     remote: d.machines.of,
     loginEnded: (...args) => engine().loginEnded(...args),
+    ...(d.loginFound ? { loginFound: d.loginFound } : {}),
     notice: runtimeNotices(k, d.inbox),
   });
   installed.set(installs);
@@ -221,6 +225,7 @@ export function buildRuntimes(k: Kernel, d: Deps) {
     runtimes: bridge,
     kind: access.kind,
     authorize: access.authorize,
+    followed: k.config.hostNamespace !== undefined,
     lease: leases.lease,
     context: runner.assembly,
     blobs: storage.blobs,

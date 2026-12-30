@@ -282,3 +282,16 @@ it.each(['provider.auth_failed' as const, 'provider.cli_signed_out' as const])(
     expect(h.run(id)).toMatchObject({ status: 'completed', error_code: null });
   },
 );
+
+it('L05 §5.4: a login that is found ended at the start keeps its reason when the turn closes', async () => {
+  // Nobody may use the files of the turn any more, so its end is refused, too.
+  h.afterTurn.mockRejectedValueOnce(new KodaError('guardrail.scope_race'));
+  h.peer.start = () => Promise.reject(new KodaError('provider.cli_signed_out'));
+  const id = await run();
+  expect(h.afterTurn).toHaveBeenCalledOnce();
+  expect(h.run(id)).toMatchObject({
+    status: 'held',
+    hold_reason: 'runtime-unavailable',
+    error_code: 'provider.cli_signed_out',
+  });
+});

@@ -1,11 +1,19 @@
-import { readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { RunBundleV1 } from '@koda/contracts/link/run-bundle';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { hasHostHelpers } from '../../../../test/fixtures/host-helpers';
 import { program } from '../../../../test/helpers/program';
-import { answer, answers, cliAgent, cliLog, onlyFakes, steps } from './m10-host-cli-fixture';
+import {
+  answer,
+  answers,
+  cliAgent,
+  cliLog,
+  during,
+  onlyFakes,
+  steps,
+} from './m10-host-cli-fixture';
 import { mirrorPair, replaced } from './m10-mirror-fixture';
 
 /** A CLI that the person signed in on a host, for the runs of the Core there (L05 §5.14.3). */
@@ -190,5 +198,73 @@ describe.skipIf(!hasHostHelpers)('a CLI of a host with a Core', { timeout: 60_00
     await h.t.client.runtimes.revokeFullAccess({ runtime: 'claude-cli', hostId: h.p.id as never });
     await h.until(() => h.run(runId)).toMatchObject({ status: 'cancelled' });
     expect(h.hostRunsOf(runId)).toMatchObject([{ status: 'cancelled' }]);
+  });
+
+  it('L05 §5.14.3: a run that waits for a sign-in on the host goes on after it', async () => {
+    const h = await withClis();
+    const s = there(h);
+    const { agentId, credentialId } = await cliAgent(s, 'claude-cli');
+    const login = join(h.p.home, '.claude', 'signed-in');
+    const conversationId = await h.talk('Signed out', agentId);
+    const known = () => h.host.prepare('select status from provider_credentials').pluck().get();
+    /** The next pass of the engine there, once it knows of the sign-in. */
+    const goesOn = async (runId: string) => {
+      await h.until(known).toBe('ok');
+      h.p.host.clock.advance(5_000);
+      await h.until(() => h.run(runId)).toMatchObject({ status: 'completed', error_code: null });
+    };
+    const waiting = async () => {
+      rmSync(login);
+      const { runId = '' } = await h.send(conversationId, 'Hello');
+      await h
+        .until(() => h.run(runId))
+        .toMatchObject({ status: 'held', error_code: 'provider.cli_signed_out' });
+      return runId;
+    };
+    const first = await waiting();
+    writeFileSync(login, '');
+    await during(s, h.t.client.providers.test({ credentialId }));
+    await goesOn(first);
+
+    // The person can sign in with a terminal of their own while Koda does not see the host.
+    h.p.kill();
+    await h.until(() => h.p.link().state).not.toBe('linked');
+    await h.back();
+    const second = await waiting();
+    await h.away();
+    writeFileSync(login, '');
+    await h.back();
+    await goesOn(second);
+  });
+
+  it('L05 §5.14: a conversation of a host goes on when its model moves to a CLI and back', async () => {
+    const h = await withClis();
+    const { agentId } = await cliAgent(there(h), 'claude-cli');
+    const agent = await h.t.client.agents.get({ id: agentId as `agt_${string}` });
+    const conversationId = await h.talk('Moves');
+    const uses = (modelId: string, providerConnectionId: string) =>
+      h.t.client.conversations.switchModel({
+        id: conversationId,
+        modelId,
+        providerConnectionId: providerConnectionId as `prv_${string}`,
+      });
+    const mirrors = () =>
+      h.t.db
+        .prepare('select mirror_of, sync_state from sessions where conversation_id = ?')
+        .all(conversationId);
+    await h.ask(conversationId, 'The word is marmalade.');
+    const before = mirrors();
+    await uses(String(agent.modelId), String(agent.providerId));
+    await h.ask(conversationId, 'Say it.');
+    const told = cliLog(h.p.home).flatMap(({ turn }) => turn ?? []);
+    expect(told).toHaveLength(1);
+    expect(told[0]).toContain('The word is marmalade.');
+    await uses(h.modelId, h.connectionId);
+    await h.ask(conversationId, 'Say it again.');
+    await uses(String(agent.modelId), String(agent.providerId));
+    await h.ask(conversationId, 'And once more.');
+    // The desktop follows one log: the program changes, not the session.
+    expect(mirrors()).toEqual(before);
+    expect(cliLog(h.p.home).filter(({ start }) => start)).toHaveLength(2);
   });
 });
