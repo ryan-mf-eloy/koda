@@ -104,8 +104,11 @@ export interface MirroredModel {
 }
 
 export interface MirrorSources {
-  /** Only a run that this host has, or had. */
-  run(hostId: string, runId: string): MirroredRun | undefined;
+  /**
+   * Only a run that this host has, or had. `automationRunId`: what the host calls the firing that
+   * the run belongs to.
+   */
+  run(hostId: string, runId: string, automationRunId: string | null): MirroredRun | undefined;
   /** `credentialId` is the name that the host gave the account. */
   model(modelId: string, credentialId: string | null): MirroredModel | undefined;
   /** The rule by its name, when it is a price of this model. */

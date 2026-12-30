@@ -430,8 +430,8 @@ the approval resolves them. There is no time-based expiry.
 | `hosts.reattachMirror`      | command | `{ conversationId }` → `{ sessionId }` — opens a new mirror session re-seeded on the host (§4.5); on a host that is agentless again, a session of this Core (phase 2)                                                                                                                                                                                                                      | remote-allowed                                                                                                                     | `host.offline`, `host.core_incompatible`, `host.core_newer`                                                                                                                                            |
 | `code.cloneOnHost`          | command | `{ hostId, url, dir?, gitProfileId? }` → `Repo` (L20 owns the repo record and the argument and URL rules of L20 §5.1)                                                                                                                                                                                                                                                                      | remote-with-approval                                                                                                               | `host.offline`, `git.clone_failed`, L20 §5.1 errors                                                                                                                                                    |
 | `hosts.installRuntime`      | command | `{ id, kind: 'node' \| 'uv' }` → `{ jobId }`: managed runtime on the host after consent (§5.34)                                                                                                                                                                                                                                                                                            | local-only                                                                                                                         | `host.offline`, `host.install_failed`, `host.unsupported_platform`                                                                                                                                     |
-| `hosts.setAutonomy`         | command | `{ id, enabled, ackVersion?, bootService?: boolean, webhookBase?: string \| null, maxOfflineDays?: number \| null, orphanDays?: number \| null, orphanAckVersion?, envelopePct?: number, devicePath?: boolean }` → view (§5.33); `maxOfflineDays` is the install lease (R78)                                                                                                               | local-only                                                                                                                         | `host.autonomy_requires_core`, `host.autonomy_ack_required`, `host.offline`, `host.boot_service_failed`                                                                                                |
-| `hosts.autonomyStatus`      | query   | `{ id }` → `{ enabled, bootService, installs: { installId, automationId, name, state, desired, desiredReason, revWanted, revInstalled, observed, uninstallOwed, leaseUntil }[], vaultRefs: number, envelope, lastSyncAt, quiesced, room: { id, attached } \| null }`                                                                                                                       | remote-allowed                                                                                                                     | —                                                                                                                                                                                                      |
+| `hosts.setAutonomy`         | command | `{ id, enabled, ackVersion?, bootService?: boolean, webhookBase?: string \| null, maxOfflineDays?: number \| null, orphanDays?: number \| null, orphanAckVersion?, envelopePct?: number, devicePath?: boolean }` → view (§5.33); `maxOfflineDays` is the install lease (R78)                                                                                                               | local-only                                                                                                                         | `host.autonomy_requires_core`, `host.autonomy_ack_required`, `host.not_found`                                                                                                                          |
+| `hosts.autonomyStatus`      | query   | `{ id }` → `{ enabled, bootService, boot?: { files: { path, text }[], commands, startsAt: 'boot' \| 'login' \| null, adminCommand, failedStep }, installs: { installId, automationId, name, state, desired, desiredReason, revWanted, revInstalled, observed, uninstallOwed, leaseUntil }[], vaultRefs: number, envelope, lastSyncAt, quiesced, room: { id, attached } \| null }`          | remote-allowed                                                                                                                     | —                                                                                                                                                                                                      |
 | `hosts.takeOverAutomation`  | command | `{ automationId, ack: true }` → `{ ok }`: "Take over now" from any state in which the host may fire (§4.8): the install becomes `removed` (`taken_over`), the desktop may fire from now on (occurrences before the take-over are never caught up on the desktop, L18 §5.13.3), and the dialog's statement (`automations.force_takeover_risk`) says both may fire until the host reconnects | local-only                                                                                                                         | `automation.not_installed`                                                                                                                                                                             |
 
 `TestStep = { id: 'resolve' | 'proxy' | 'tcp' | 'jump' | 'hostkey' | 'auth' | 'platform' | 'shell'
@@ -445,7 +445,7 @@ additions (§9): `mode`, `linkState`, `lastSeenAt`, `error?: { key }`, `metrics?
 that Core does not answer while SSH is `online` (`host.core_down`, `host.link_auth_failed`, …), and
 it goes when the Core link is up (R5030).
 
-`HostOwedView = { hostId, name, reachable: boolean, lastSeenAt, uninstalls: { automationId, name }[],
+`HostOwedView = { hostId, name, reachable: boolean, lastSeenAt, lastSyncAt, uninstalls: { automationId, name, since? }[],
 vaultRefs: { ref, kind, vendor?, rotateUrl? }[], oauthGrants: { grantId, vendor, accountLabel,
 status: 'push_owed' | 'active' | 'needs_reauthorize' | 'revoke_owed', revocable: 'endpoint' |
 'manual', manualUrl? }[], cleanupPending: boolean, stopsOwed: number, pausesOwed: number,
@@ -1704,7 +1704,8 @@ Availability while a host run executes:
      bridge, is a zero length), so both proofs authenticate the values the host later acts on;
    - the client verifies `proofS` in constant time and **sends nothing else** until it verifies;
      on failure it closes, emits `host.link_auth_failed` (`side: 'host'`) and never sends a frame
-     that names a run, a credential or a blob;
+     that names a run, a credential or a blob. A host that has no key at all closes with 4401 before
+     its first frame, and that is the same failure (R5168);
    - client → server: `proofC = HMAC-SHA256(K, L ‖ ctx ‖ nonceC ‖ nonceS ‖ M ‖ "client")`; the server
      verifies in constant time and closes on mismatch (audit row on the host).
      Each nonce is fresh per attempt, so a recorded exchange cannot be replayed, and a listener that
@@ -2274,7 +2275,13 @@ shared read-only. Two desktops at different versions therefore never update each
 - **Host sessions:** archiving or deleting a conversation, and `sessions.clear` on a mirror, add the
   host session id to `host_sync.pending_closes`; `hostlink.sessions.close` is sent at once or on
   reconnect (§5.28). The host deletes a closed session's rows setting `hosts.sessionRetentionDays`
-  after the desktop acknowledged its last `seq`. Open sessions are never pruned on the host.
+  after the close, and never before the desktop acknowledged its last `seq`: until then the host has
+  the only copy. A session of a deleted conversation goes at once. A session with a run that is not
+  over, a sub-agent that still needs its history, or a deferred home call that nobody read stays.
+  Open sessions are never pruned on the host (R5160).
+- **Run headers** (`link_runs`) go 30 days after their run left the host, 32 days for a run that the
+  host started by itself, because the month's share is a sum over them. The newest one stays, since
+  `runSeq` counts on from it (R5161).
 - **Tombstones** (`link_tombstones`) are kept 30 days; `host_runs` rows follow §2.4's retention.
 - **Blobs** on the host are garbage-collected with the sessions that reference them (L02 GC on the
   host Core).
@@ -2326,7 +2333,9 @@ shared read-only. Two desktops at different versions therefore never update each
   computer"** (L29 §5.11) calls the same port; both show the `HostOwedView` of every unreachable host
   before confirming, perform the same revocations at the source as `hosts.abandon` (and settle
   the installs of every unreachable host the same way, §4.8 rule 5), and offer to save
-  the list (R78: the owed list survives the wipe only as the file the user saves).
+  the list (R78: the owed list survives the wipe only as the file the user saves). There is no last
+  link: this computer keeps nothing of the host either, so nothing is read before the deletion
+  (R5164).
 - **The host side never depends on the desktop to stop (edge4#10 c).** Every `hostlink.autonomy.set`
   carries `orphanAfterMs` (`autonomy_orphan_days`); a host that has seen no desktop link for that
   long deletes its vault rows and key file and stops every install (§5.33.8), even with the lease
@@ -2393,10 +2402,12 @@ can be read before the first run there.
   transaction that appends it, so the message appears exactly once. A `rejected` row's message is
   shown in state `failed` with the host's code instead of `sending` (§4.6), with Retry.
 - **Dispatch.** When the Core link is `linked`, the host's `concurrency` allows and the desktop's
-  kill switch is not engaged (an engaged kill switch keeps outbox rows waiting, so the run stays
-  paused rather than failing on `guardrail.killed`, R90; a run that meets the switch on its way, or
-  whose start was sent before, goes back to `outbox` with its bundle, and a host that refuses for a
-  switch that is off here is told the state again and asked once more, R5322), the desktop pushes missing blobs, builds the bundle, sets `start_sent_at` and sends `hostlink.runs.start`;
+  kill switch is not engaged (an engaged kill switch pauses the runs of the outbox like every other
+  run, and a person resumes them on this desktop, link or not, R90, R5167; a run that meets the switch
+  on its way, or whose start was sent before, goes back to `outbox` with its bundle and is paused with
+  them, and a host that refuses for a switch that is off here is told the state again and asked once
+  more, R5322), the desktop pushes missing blobs, builds the bundle, sets `start_sent_at` and sends
+  `hostlink.runs.start`;
   §4.6 governs the rest. Rows are dispatched in creation order per session.
 - **Tombstones (R50 a).** A stop or `removeQueued` before acceptance cancels the local run at once.
   If the host may have seen it (`start_sent_at` set) the row is kept as `tombstoned` and a
@@ -3039,8 +3050,8 @@ the actual encrypted link, host index and host vault.
 
 **5.33.4 Installation, updates and conflicts (R78, R82).** The desktop's `host_installs` rows are
 the desired state; `hostlink.automations.reconcile` sends all of them in one call at reconnect step 3,
-whenever one changes while linked, and at least once a day while linked (so leases renew, §4.8 rule
-2):
+whenever one changes while linked, at once when the length of the lease changes (R5165), and at least
+once a day while linked (so leases renew, §4.8 rule 2):
 
 - `InstallDesiredV1 = { installId, automationId, generation, desired: 'installed' | 'paused' |
 'removed', reason?, rev, templateSha256, resumeAfter, leaseUntil | null }`.
@@ -3102,16 +3113,32 @@ AutomationIntakeV1 }`. The host reports `unknown` exactly when, after applying t
   "mac-mini runs an older version" while `generation_acked < generation`).
 
 **5.33.5 Boot service (optional, separate checkbox).** Installed by the desktop over SSH as the SSH
-user, never as root:
+user, never as root. The dialog shows every file and every command before anything is written
+(`boot` of `hosts.autonomyStatus`), and the host gets exactly these texts (R5154):
 
-| OS      | Service                                                                                                                                                     | Starts at                                                                                                                                                                               |
-| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Linux   | systemd user unit `koda-core-<ns>.service` (`ExecStart` = the pinned core with `serve --foreground`, `Restart=on-failure`), `systemctl --user enable --now` | user login; at boot when lingering is on (`loginctl show-user -p Linger`). If it is off and `loginctl enable-linger` is refused, the dialog shows the one command an administrator runs |
-| macOS   | launch agent `dev.koda.core.<ns>.plist` (`RunAtLoad`, `KeepAlive` on failure), `launchctl bootstrap gui/<uid>`                                              | user login (GUI session); boot without login needs a launch daemon, which the dialog offers as an administrator command                                                                 |
-| Windows | scheduled task `\Koda\core-<ns>` running `koda-winsup detach` of the core (tier 1) or `node.exe` with the core entry directly (tier 2, which has no helper) | user logon by default; at startup with an S4U principal when the SSH user may register it (`m10-verify`), else the dialog shows the administrator command                               |
+| OS      | Service                                                                                                                                              | Starts at                                                                                                                                                                                                  |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Linux   | the script `~/.koda/n/<ns>/boot` and the systemd user unit `koda-core-<ns>.service`, which runs it (`Restart=on-failure`), `systemctl --user enable` | boot when lingering is on (`loginctl show-user -p Linger`), which Koda turns on for the user when it is off; if that is refused, user login, and the card shows the one command that an administrator runs |
+| macOS   | the same script and the launch agent `~/Library/LaunchAgents/dev.koda.core.<ns>.plist` (`RunAtLoad`, `KeepAlive` on failure)                         | user login (GUI session); a boot without a login needs a launch daemon, which the card offers as an administrator command                                                                                  |
+| Windows | the script `boot.ps1` in the folder of the namespace and the scheduled task `\Koda\core-<ns>`, which runs it                                         | user logon; at startup needs an S4U principal, which the card offers as an administrator command                                                                                                           |
 
-The result is `boot_service` (`installed` or `failed` with `host.boot_service_failed { os, step }`).
-Without a boot service the host Core still runs autonomously until the host restarts.
+- **It starts nothing now.** The Core that runs keeps its data folder, so the service begins with
+  the next start of the host (R5153). The script starts the version that `core-version` names, so an
+  update writes nothing here, and it ends at once while a Core of the namespace runs or when Koda is
+  gone. It sets the search path that the login shell of the user has (R5103).
+- **What is not ours stays.** Each file has a line that names Koda. A file without it, a link, and a
+  file of another user are never changed or deleted (`not_ours`, R5158).
+- **Order.** The desktop writes down that it is about to put the service there, then puts it there,
+  then keeps what the host said. A cut at any point leaves a removal that is owed, never a service
+  that nobody remembers. It is put right again once per start of the desktop.
+- **The end.** Turning the service or "Run on its own" off removes the unit, the task and the
+  script, and lingering when Koda turned it on and no other desktop has a service there (R5157).
+  While that is still owed, the host counts as one that may run by itself. The cleanup of §5.23
+  removes it before it stops the Core, so that nothing starts the Core again behind the stop.
+
+The result is `boot_service`: `installed`, or `failed` with the step (R5155). A failure undoes
+nothing else: without a boot service the host Core still runs autonomously until the host restarts.
+A `failed` one is tried again when a person saves the settings again.
 
 **5.33.6 Webhook listener.** For installed automations with a webhook trigger the host Core runs
 L18's listener (§4.3, §5.5 there) bound to `127.0.0.1:<setting automations.webhookPort>` on the
@@ -3128,6 +3155,11 @@ limit applies.
 The desktop counts the unspent envelope as committed spend in its own L09 checks (the §5.17 rule
 applied to the envelope), so desktop and host together never exceed a budget. Exhausting the
 envelope holds the host's runs `budget`; the user raises it from the desktop.
+On the host only the runs that it starts by itself count against the share: the desktop gave every
+other run its own amounts. A host that has no share stored may spend nothing. `exhausted` is no
+message of its own: the share is used up while the last sync shows a run of the host that is held
+with `budget`, because the host holds a run for no other reason (R5151). A bigger share releases
+these runs at once.
 
 **5.33.8 Lease and orphan timer (R78, edge4#10 c).** Two host-enforced clocks, both chosen at opt-in
 and changeable later from the desktop:
@@ -3161,11 +3193,10 @@ budgets) and before their deferred home writes are replayed; approvals still pen
 (§5.18). The host's own intake (§5.33.4) keeps its cursors in the host's
 `event_polls`; the desktop's intake on the same resource is separate and keeps running for the
 desktop's other triggers and task links.
-The status bar row `host-autonomy:<hst_id>` (L22 §2.1 `sync_jobs`, kind `host-autonomy`) is
-registered at opt-in and updated by each sync (running, done, error with the link error code), and
-each sync reports the envelope state from the host's `autonomy_state`: an exhausted envelope sets
-the L22 host state `paused-envelope` (L22 §5.8) until the user raises it; L24b emits
-`sync_job.changed`. Turning autonomy off (§5.33.10) deletes the row once nothing is owed.
+The runs come with the same copy as every other event of the host, so its row in the status bar is
+`host-log:<hst_id>` and there is no second one (R5170). Each sync reports the envelope state from the
+host's `autonomy_state`: an exhausted envelope sets the L22 host state `paused-envelope` (L22 §5.8)
+until the user raises it.
 
 **5.33.10 Turning it off.** `hosts.setAutonomy({ enabled: false })`: Koda revokes the OAuth grants
 of the host at the vendor at once, because a host that is away keeps them until it links (R5010).

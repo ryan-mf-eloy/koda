@@ -16,6 +16,7 @@ import {
   systemDialer,
   type AutonomyModule,
   type CoreUpdates,
+  type HostLink,
   type LeaveReason,
 } from '../../hosts';
 import type { CoveredSigning } from './covered';
@@ -232,7 +233,16 @@ export function buildHostLinks(
       const row = rows.find(id);
       if (!servesWork(row) || row?.hidden) throw new KodaError('host.not_found');
     },
+    boot: cores.boot,
     ...{ autonomy, left, detail: registry.detail, abandoned: registry.abandoned },
+    /** Without the last link: this computer keeps nothing of it either (L02 §5.11). */
+    async removeNow(link: HostLink, signal: AbortSignal) {
+      await updates.cancel(link.hostId);
+      await remove(link, signal);
+    },
+    /** Nobody uses the Core of this host again. Its row is about to go with the database. */
+    forgotten: (hostId: string) =>
+      k.db.write((tx) => rows.update(tx, hostId, { cleanup_pending: true })),
     services: {
       hosts: {
         ...registry.service,

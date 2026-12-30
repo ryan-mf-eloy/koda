@@ -75,7 +75,10 @@ export function challengeHost(wire: Wire, side: ChallengeSide): Promise<LinkMeta
     const answer = await frame(wire, ServerProofFrameSchema, late);
     if (!answer.ok) {
       wire.cut();
-      throw new KodaError(answer.end === 'frame' ? 'host.link_auth_failed' : 'host.offline');
+      // A listener that has no key says so with the end of the connection.
+      const keyless = answer.end === 'gone' && (await wire.closed) === LINK_CLOSE.auth;
+      const stranger = answer.end === 'frame' || keyless;
+      throw new KodaError(stranger ? 'host.link_auth_failed' : 'host.offline');
     }
     const { nonceS, meta: metaS, proofS } = answer.value;
     const parts = {

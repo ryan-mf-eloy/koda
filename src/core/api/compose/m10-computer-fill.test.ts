@@ -176,9 +176,16 @@ describe.skipIf(process.platform === 'win32')(
 
       const killed = raw.vault.requestFill(again());
       await h.until(() => pending()).toHaveLength(1);
+      const [question] = pending();
       await h.t.client.guardrails.engageKillSwitch({});
-      // A yes does not lift the kill switch.
-      await answer(true).catch(() => undefined);
+      // The switch ends the question, and a yes that comes late does not lift it.
+      expect(pending()).toEqual([]);
+      await expect(
+        h.t.client.approvals.answer({
+          ...{ approvalId: question!.id as `apr_${string}`, answer: 'allow-once' },
+          clickAt: h.t.clock.now(),
+        }),
+      ).rejects.toThrow();
       expect(await killed).toEqual({ status: 'denied', code: 'guardrail.denied' });
       expect(sent).toEqual([]);
     });

@@ -119,9 +119,22 @@ export function createOutbox(
     tx.afterCommit(() => work.dispatch(row.host_id));
   }
 
+  function go(hostId: string): void {
+    if (cores.current(hostId)) work.dispatch(hostId);
+    else deps.meet(hostId);
+  }
+
   const port: Pick<
     HostRuns,
-    'send' | 'pendingInputs' | 'deleting' | 'stop' | 'delete' | 'closed' | 'shown' | 'moved'
+    | 'send'
+    | 'release'
+    | 'pendingInputs'
+    | 'deleting'
+    | 'stop'
+    | 'delete'
+    | 'closed'
+    | 'shown'
+    | 'moved'
   > = {
     send(tx, { runId, hostId, sessionId, input }) {
       addHostRun(tx, {
@@ -130,10 +143,17 @@ export function createOutbox(
         ...{ input_json: JSON.stringify(input), created_at: clock.now() },
         ...{ dispatched_at: null, ended_at: null },
       });
+      tx.afterCommit(() => go(hostId));
+    },
+
+    release(tx, runId) {
+      const row = hostRun(tx, runId);
+      if (row?.state !== 'outbox') return false;
       tx.afterCommit(() => {
-        if (cores.current(hostId)) work.dispatch(hostId);
-        else deps.meet(hostId);
+        work.dispatch(row.host_id);
+        go(row.host_id);
       });
+      return true;
     },
 
     pendingInputs(sessionId) {

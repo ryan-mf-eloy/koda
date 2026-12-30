@@ -163,6 +163,23 @@ describe.skipIf(process.platform === 'win32')('the driver of a connection', () =
     await second.stop(mine, 0);
   });
 
+  it('L24b AC 99: a job that was cancelled while nobody knew of it is killed and not followed again', async () => {
+    const first = await drivers.of(id).driver();
+    const [cancelled, goesOn] = [await job(first, 'sleep 60'), await job(first, 'sleep 60')];
+    fake.link.cut({ refuse: true });
+    await expect.poll(() => rig.links.current(id)).toBeUndefined();
+    // Nothing can be sent now, so the end of it is owed.
+    drivers.of(id).rows.left(cancelled.key);
+    expect(rows.get(cancelled.key)).not.toHaveProperty('exit');
+    fake.link.restore();
+    const second = await drivers.of(id).driver();
+    expect(await gone(cancelled.pgid)).toBe(true);
+    expect(rows.get(cancelled.key)?.exit).toBeNull();
+    const found = await second.inspect([cancelled.key, goesOn.key]);
+    expect(found.filter(({ state }) => state === 'alive')).toHaveLength(1);
+    await second.stop(goesOn, 0);
+  });
+
   it('L24b §4.2: a job of a Core that is gone is ended at the first connection', async () => {
     const before = await job(await drivers.of(id).driver(), 'sleep 60');
     drivers.stop();

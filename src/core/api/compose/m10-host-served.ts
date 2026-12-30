@@ -18,6 +18,7 @@ import type { Storage } from '../../storage';
 import type { AgentInputsService, AvailabilityCtx, DynamicToolSource } from '../../tools';
 import { createOutgoingUsage } from '../../usage';
 import type { HostPrograms } from './m10-host-logins';
+import { hostLimits } from './m10-limits';
 import { hostModelPolicy } from './m10-host-chain';
 import { hostSnapshot, type HostCheckouts, type HostTools } from './m10-host-snapshot';
 import { toolsOfRuns } from './m10-host-tools';
@@ -65,7 +66,8 @@ export interface ServedByHost {
       approvals: Pick<ApprovalsService, 'get' | 'answerForwarded' | 'retry' | 'continueWithout'>;
     };
     questions: Pick<AgentInputsService, 'answer' | 'isAnswer'>;
-  }): HostRunServices & { snapshot: RunSnapshot };
+    /** The desktop changed what this host may spend by itself. */
+  }): HostRunServices & { snapshot: RunSnapshot; moreToSpend(): void };
 }
 
 export function servedByHost(k: Kernel): ServedByHost | undefined {
@@ -74,6 +76,7 @@ export function servedByHost(k: Kernel): ServedByHost | undefined {
   const lent = late<Secrets['store']>('lent keys');
   const servers = late<LaunchManager>('servers of the runs');
   const tools = toolsOfRuns(k);
+  const limits = hostLimits(k, createGivenCaps(k.db).of);
   let linked = () => false;
   const fills = createFillStore(k);
   k.bus.on('core.stopping', () => fills.close());
@@ -84,7 +87,7 @@ export function servedByHost(k: Kernel): ServedByHost | undefined {
     offered: (name, { runId }) => runId === undefined || tools.has(name, runId),
     given: (source) => tools.given(source),
     shellEnv: (runId) => tools.env(runId, lent.get()),
-    capsOf: createGivenCaps(k.db).of,
+    capsOf: limits.capsOf,
     approvals: { onChanged: (id) => services.get().onApproval(id), runScoped: true },
     onQueued: (tx, runId) => services.get().onQueued(tx, runId),
     onLogged: (sessionId) => services.get().onLogged(sessionId),
@@ -124,7 +127,7 @@ export function servedByHost(k: Kernel): ServedByHost | undefined {
       });
       services.set(served);
       k.domainBus.on('usage.recorded', () => served.onSpent());
-      return { ...served, snapshot };
+      return { ...served, snapshot, moreToSpend: () => limits.raised(safety.budgets) };
     },
   };
 }

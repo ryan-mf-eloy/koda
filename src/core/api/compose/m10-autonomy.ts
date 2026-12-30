@@ -82,6 +82,7 @@ export function hostAlone(
     killSwitch: Pick<KillSwitchService, 'isEngaged' | 'engage'>;
     catalogue(): IntegrationCataloguePort;
     remote(): RemoteAccess;
+    moreToSpend(): void;
     /** A run of an automation may have ended, and the desktop reads those. */
     ran(): void;
   },
@@ -126,6 +127,7 @@ export function hostAlone(
       isEngaged: () => deps.killSwitch.isEngaged(),
       engage: async () => void (await deps.killSwitch.engage(`host:${namespace}`)),
     },
+    moreToSpend: deps.moreToSpend,
     refresh: refreshAtVendor({ clock: k.clock, transport }),
     wake() {
       // In safe mode nothing fires.
@@ -180,6 +182,7 @@ export function hostAlone(
     bind: autonomy.bind,
     elsewhere: {
       fires: (id) => !autonomy.fires(id),
+      waits: autonomy.waits,
       changed(tx, id) {
         installs.changed(tx, id);
         tx.afterCommit(deps.ran);

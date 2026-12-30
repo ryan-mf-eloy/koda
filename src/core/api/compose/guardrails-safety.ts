@@ -1,7 +1,7 @@
 import type { Principal } from '@koda/contracts/principal';
 import type { GuardrailsState } from '@koda/contracts/entities/guardrails';
 import type { Activity } from '@koda/contracts/host-bridge';
-import type { EngineRuns } from '../../engine';
+import { OWN_RUNS_SQL, type EngineRuns } from '../../engine';
 import {
   createApprovals,
   createBudgets,
@@ -156,9 +156,10 @@ export function buildSafety(k: Kernel, deps: SafetyDeps): SafetyArea {
     vault,
     runs: {
       pauseAll(tx) {
+        // The run of a host is its Core's: that hears of the switch over its link (L24b §5.26).
         const ids = tx.conn
           .prepare(
-            `select id from runs where status in
+            `select r.id from runs r where ${OWN_RUNS_SQL} and r.status in
                ('queued', 'held', 'running', 'waiting_approval', 'waiting_input')`,
           )
           .pluck()

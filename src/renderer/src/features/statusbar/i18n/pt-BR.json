@@ -140,6 +140,8 @@
       "likely-stopped-offline-limit": "Provavelmente parou (limite sem conexão atingido {{time}})",
       "paused-envelope": "Em pausa: orçamento de autonomia esgotado"
     },
+    "raise": "Aumentar",
+    "raiseLabel": "Aumentar o orçamento de autonomia de {{name}}",
     "manage": "Gerenciar hosts",
     "lastSeen": "Visto {{time}}",
     "runs_one": "{{count}} execução",

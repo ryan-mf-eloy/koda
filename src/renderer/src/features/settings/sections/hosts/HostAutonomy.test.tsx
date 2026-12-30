@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import type { HostAutonomyInstall, HostOwedView } from '@/services';
+import type { HostAutonomyInstall, HostAutonomyStatus, HostOwedView } from '@/services';
 import { HostsSection } from '../HostsSection';
 import { setupSection } from '../settings-test';
+import { BootNotes, bootText } from './BootService';
 import { installText } from './HostInstalls';
 import { OwedFacts } from './OwedFacts';
 
@@ -117,7 +118,7 @@ it('says that a host that is away hears the end later', async () => {
 it('names everything that stays on a host, and links only to web addresses', async () => {
   await setupSection();
   const owed: HostOwedView = {
-    ...{ hostId: 'hst_1', name: 'old', reachable: false, lastSeenAt: null },
+    ...{ hostId: 'hst_1', name: 'old', reachable: false, lastSeenAt: null, lastSyncAt: null },
     uninstalls: [{ automationId: 'aut_1', name: 'Nightly report' }],
     vaultRefs: [
       {
@@ -147,18 +148,47 @@ it('names everything that stays on a host, and links only to web addresses', asy
   expect(screen.getByText('2 stops or pauses have not reached it')).toBeVisible();
 });
 
-it('gives up a host that nobody reaches, and says what is left', async () => {
+it('L24b AC 102: giving up a host says since when nothing of it will appear, and what may fire again', async () => {
   const h = await show();
   const { value } = await h.core.client.hosts.create({
     host: { name: 'lost', address: 'nowhere.example.com' },
   });
   await screen.findByRole('listitem', { name: 'lost' });
-  Object.assign(h.core.state.hosts.get(value.id), { cleanupPending: true });
+  Object.assign(h.core.state.hosts.get(value.id), {
+    cleanupPending: true,
+    lastSeenAt: '2026-06-01T10:00:00.000Z',
+  });
   h.core.state.hosts.changed(value.id);
   fireEvent.click(await screen.findByRole('button', { name: 'Give up lost' }));
+  const dialog = within(await screen.findByRole('dialog', { name: 'Give up lost?' }));
+  const last = await dialog.findByText(/^Last sync:/);
+  expect(last.querySelector('time')).toHaveAttribute('datetime', '2026-06-01T10:00:00.000Z');
+  expect(
+    dialog.getByText(
+      'Runs since the last sync will not appear here, and events that the host has handled may fire again.',
+    ),
+  ).toBeVisible();
   click('Give it up');
   expect(await screen.findByText(/Nothing of yours is left there/)).toBeVisible();
   expect(h.callsTo('hosts.abandon')[0]?.input).toMatchObject({ id: value.id, confirm: true });
+});
+
+it('says the last sync before a host is removed or its data is deleted', async () => {
+  await show();
+  for (const [item, title] of [
+    ['Remove host', /^Remove mac-mini/],
+    ['Delete Koda data there', /^Delete Koda data on mac-mini/],
+  ] as const) {
+    fireEvent.keyDown(await screen.findByRole('button', { name: 'More actions for mac-mini' }), {
+      key: 'Enter',
+    });
+    fireEvent.click(await screen.findByRole('menuitem', { name: item }));
+    const dialog = within(await screen.findByRole('dialog', { name: title }));
+    expect(await dialog.findByText(/^Last sync:/)).toBeVisible();
+    // Nothing is lost while the host can still be read.
+    expect(dialog.queryByText(/will not appear here/)).toBeNull();
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+  }
 });
 
 it('offers to turn it on again when the key file was open to others', async () => {
@@ -193,4 +223,52 @@ it('puts what a person has to know about an install first', () => {
       { ...one, observed: paused, uninstallOwed: true },
     ].map(installText),
   ).toEqual(['installed', 'older', 'waiting', 'pausing', 'paused', 'removing']);
+});
+
+it('L24b §5.33.5: shows every file and command of the boot service before it is written, and what it became', async () => {
+  const h = await show();
+  await turnOn(() => {
+    expect(screen.queryByRole('button', { name: 'Show what is written there' })).toBeNull();
+    click(/^Start with the host/, 'checkbox');
+    click('Show what is written there');
+    expect(screen.getByText(/systemd\/user\/koda-core-/)).toBeVisible();
+    expect(screen.getByText(/^\[Service\]/)).toBeVisible();
+    expect(screen.getByText(/systemctl --user enable/)).toBeVisible();
+  });
+  expect(calls(h)[0]).toMatchObject({ bootService: true });
+  const fact = async () =>
+    (await screen.findByText('Start with the host', { selector: 'dt' })).nextElementSibling;
+  await waitFor(async () => expect(await fact()).toHaveTextContent('Yes'));
+
+  const host = h.core.state.hosts.get((await row()).dataset['host'] ?? '');
+  host.boot = 'failed';
+  h.core.state.hosts.changed(host.id);
+  expect(await screen.findByText(/has no service manager for your account/)).toBeVisible();
+  expect(await fact()).toHaveTextContent('Could not be set up');
+  click('Change');
+  await screen.findByRole('dialog', { name: /How mac-mini runs/ });
+  expect(screen.getByRole('checkbox', { name: /^Start with the host/ })).toBeChecked();
+  click(/^Start with the host/, 'checkbox');
+  click('Save');
+  await waitFor(() => expect(calls(h)[1]).toMatchObject({ bootService: false }));
+  await waitFor(async () => expect(await fact()).toHaveTextContent('No'));
+});
+
+it('L24b §5.33.5: offers the command of an administrator when only a sign-in starts it', () => {
+  const status: HostAutonomyStatus = {
+    ...{ enabled: true, bootService: 'installed', installs: [], vaultRefs: 0, envelope: null },
+    ...{ lastSyncAt: null, quiesced: false, room: null },
+    boot: {
+      ...{ files: [], commands: [], startsAt: 'login', failedStep: null },
+      adminCommand: "sudo loginctl enable-linger 'ada'",
+    },
+  };
+  expect(bootText(status)).toBe('atLogin');
+  render(<BootNotes name="studio" status={status} />);
+  expect(screen.getByText("sudo loginctl enable-linger 'ada'")).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Copy' })).toBeVisible();
+  // Turned off while the host was away: it is still there.
+  expect(bootText({ ...status, bootService: 'none' })).toBe('removing');
+  const { boot: _boot, ...away } = status;
+  expect(bootText({ ...away, bootService: 'none' })).toBe('none');
 });

@@ -56,12 +56,14 @@ export function inspection(d: CompactionDeps) {
     });
     updated(sessionId, []);
   }
-  function purge(tx: WriteTx, conversationId: string) {
+  function purge(tx: WriteTx, conversationId: string, only: string | null = null) {
     tx.conn
       .prepare(
-        "delete from kernel_meta where key in (select 'context.sections.'||id from sessions where conversation_id=? union all select 'context.warned.'||id from sessions where conversation_id=?)",
+        `delete from kernel_meta where key in (select k.prefix || s.id from sessions s
+           join (select 'context.sections.' as prefix union all select 'context.warned.') k
+          where s.conversation_id = ? and (? is null or s.id = ?))`,
       )
-      .run(conversationId, conversationId);
+      .run(conversationId, only, only);
   }
   const read = (id: string) => ContextSectionSchema.array().safeParse(meta.get(key(id))).data ?? [];
   return { read, updated, runtime, purge };
