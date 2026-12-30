@@ -1327,7 +1327,8 @@ and their failure records on archive import.
 INTEGER, consented_at INTEGER, installed_at INTEGER, last_used_at INTEGER)`.
 
 Runtime events: `mcp.runtime_installed` (`{ kind, version }`, bus) and `mcp.runtime_failed`
-(`{ kind, code }`, persisted, inbox). Remote hosts use the same pins through L24b §5.34.
+(`{ kind, code }`, persisted, inbox). Remote hosts use the same pins through L24b §5.34. The setting
+`mcp.runtime.preferManaged` is about this computer (R5094).
 
 ## 6. Failure and recovery
 

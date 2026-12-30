@@ -281,6 +281,7 @@ L05, L15, L20 and L23 link here.
 | `core/<version>/`                    | the install job (§5.13): unpacked to `<version>.tmp-<namespace>-<ulid>/`, `.complete` written there with the tarball's SHA-256, then renamed    | directory 0700; never modified after `.complete` exists                                                                        | `.complete` compared with the build manifest's SHA-256 before every start of the host Core; a directory without a matching marker is not complete and is unpacked again | after an update when no namespace's `core-version` names it (§5.22); `hosts.forget` when no namespace names it |
 | `runtime/<kind>-<version>/`          | `hosts.installRuntime` (§5.34): unpacked to a temporary name, then renamed                                                                      | 0700                                                                                                                           | SHA-256 of the download before unpacking (§5.34)                                                                                                                        | when no namespace names it (§5.34); `hosts.forget` when no other namespace uses it                             |
 | `n/<ns>/mcp/pkgs/<kind>/<name>@<v>/` | the L15 §5.1 review install run through the host's `Workspace` (§5.34)                                                                          | 0700                                                                                                                           | the L15 lock in `config_hash`                                                                                                                                           | L15 reinstall or removal of the server; `hosts.forget` (with `n/<ns>/`)                                        |
+| `n/<ns>/runtimes`                    | the desktop, with the runtimes that it uses there: one `<kind>-<version>` per line, written to a temporary name and renamed (§5.34)             | 0600                                                                                                                           | —                                                                                                                                                                       | `hosts.forget`, `resetNamespace`                                                                               |
 | `n/<ns>/trash/`                      | `moveToTrash` of L08 on this host                                                                                                               | 0700                                                                                                                           | —                                                                                                                                                                       | L08's trash retention, applied by the host's `Workspace` at each connect; `hosts.forget`                       |
 | `n/<ns>/core-version`                | the install job after a successful start of the new version: `<current> <previous>`, written to a temporary name and renamed                    | 0600                                                                                                                           | —                                                                                                                                                                       | `hosts.forget`, `resetNamespace`                                                                               |
 | `run/<prc_id>.hb`                    | the desktop over SFTP (`setstat` of the mtime every 5 s) for a PTY spawn; the tier-2 `sh` supervisor per frame (§5.6)                           | 0600, created by the stdin script before the supervisor starts                                                                 | mtime older than 15 s → the supervisor kills the group (§5.6)                                                                                                           | the supervisor on exit; the next connect's sweep of `run/`                                                     |
@@ -1389,7 +1390,7 @@ terminal becomes `exited` with a null exit code (L20 §4.3).
 
 One script on the platform's driver (§5.29), run at first connect, on `hosts.probe`, after
 `hosts.updateCore`, and every 24 h while connected (never on an idle host). POSIX: `uname -sm`,
-`$SHELL`, `command -v git tmux bwrap sandbox-exec inotifywait fswatch rg docker gh glab node uv
+`$SHELL`, `sw_vers -productVersion` on macOS, `command -v git tmux bwrap sandbox-exec inotifywait fswatch rg docker gh glab node uv
 claude codex copilot gemini`, `git --version`, `node --version`, `uv --version`, glibc version on
 Linux, CPU count, memory total, free disk of `default_dir`; on Linux
 `bwrap --ro-bind / / --unshare-user true` as the user-namespace smoke test; on macOS
@@ -1399,7 +1400,7 @@ mode, detach method, ConPTY, Developer Mode, `Get-Command` for the same tools, a
 needs: a `streamlocal-forward@openssh.com` of a socket in `run/` and a `tcpip-forward` of
 `127.0.0.1:0`, each opened and closed at once (§5.31).
 
-Stored as `{ platform, os, arch, shell, glibc?, git?: version, tmux, rg, docker, watch: 'native' |
+Stored as `{ platform, os, osVersion?, arch, shell, glibc?, git?: version, tmux, rg, docker, watch: 'native' |
 'polling', sandbox: { mechanism: 'bwrap' | 'seatbelt' | null, relay: boolean, reason? },
 forwards: { remoteTcp: boolean, streamLocal: boolean }, display: DisplayCaps, node?: version,
 uv?: version, agentClis: { name, version, path }[], forgeClis, windows?: WindowsCaps, posix?: {
@@ -2912,21 +2913,30 @@ npm and PyPI MCP servers with `host_id` (L15 §5.15) need Node and `uv` on the h
 
 1. A system `node` ≥ 20 (with its npm) and `uv` ≥ 0.4 on the host's `PATH`, found by the probe.
 2. Otherwise the **managed runtime**: `hosts.installRuntime({ kind })` after the consent dialog
-   (what is downloaded, size, where it goes, that it is removed with the host's Koda data), the
-   same pinned versions and checksums as the desktop's managed runtime (L15 §5.17, L29 §5.10),
-   for the host's OS and architecture. The host downloads it with `curl`/`Invoke-WebRequest` from
-   the pinned URL, or the desktop downloads and uploads it over SFTP when the host cannot; SHA-256
-   is verified on the host before unpacking to `~/.koda/runtime/<kind>-<version>/` (atomic rename).
-   Consent is recorded in `hosts.managed_runtimes`; `host.runtime_installed` is emitted.
+   (what is downloaded, from where, its size and where it goes: `offeredRuntimes` of `hosts.get`),
+   the same pinned versions and checksums as the desktop's managed runtime (L15 §5.17, L29 §5.10),
+   for the host's OS, architecture, C library and version of macOS. The placement is the one of the
+   Core (§5.13): the host downloads it with `curl` from the vendor or the mirror, or the desktop
+   downloads and uploads it over SFTP when the host cannot; SHA-256 is verified on the host before
+   unpacking to `~/.koda/runtime/<kind>-<version>/` (atomic rename). Koda calls the npm of that Node
+   by its path, so every link of the archive is removed, and what remains must be plain files, one
+   folder and a program that prints the pinned version (R5090). Consent is recorded in
+   `hosts.managed_runtimes` once the runtime is there; `host.runtime_installed` is emitted. There is
+   none for a Windows host (R5095).
 3. Remote-core hosts may use the Node runtime shipped in the core bundle for npm servers when the
    managed runtime is not installed (same pinned Node; npm is taken from the managed runtime only).
 
 Review install, lock verification and reinstall follow L15 §5.1 exactly, run on the host through
 its `Workspace` into `~/.koda/n/<ns>/mcp/pkgs/<kind>/<name>@<version>/`; the lock produced on the
 host is the one in `config_hash`. The metadata of a package and its pins come over the desktop's
-connection; only the package itself is fetched by the host. Updates of a managed runtime follow the desktop's pinned version
-(a new Koda version may pin a new runtime; it is installed on next need, the old directory removed
-when no namespace names it). `hosts.forget` removes runtimes no other namespace uses.
+connection; only the package itself is fetched by the host.
+
+Updates of a managed runtime follow the desktop's pinned version. A new Koda version may pin a new
+one; it is installed on next need when the consent covers its major version, and another major asks
+again. An attempt that nobody asked for and that failed is repeated on the next connection only
+(R5091). On each connection with a use of them, a desktop writes the runtimes that it uses into
+`n/<ns>/runtimes`, and a version that no namespace names is removed once it is a day old (R5092).
+`hosts.forget` removes runtimes no other namespace uses.
 
 ## 6. Failure and recovery
 
