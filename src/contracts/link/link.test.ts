@@ -284,6 +284,16 @@ describe('what a host may ask and answer', () => {
     expect(accepts(homeContract.tasks.call, call)).toBe(true);
     expect(accepts(homeContract.tasks.call, { ...call, callId: 'short' })).toBe(false);
     expect(accepts(homeContract.tasks.call, { ...call, principal: 'local-desktop' })).toBe(false);
+    const replay = {
+      ...{ seq: 1, recordedAt: 1, taint: 'tainted', sources: [{ kind: 'url', ref: 'x.example' }] },
+      ...{ instructionSource: 'owner', unattended: true, mode: 'ask', chainDepth: 0 },
+    };
+    expect(accepts(homeContract.tasks.call, { ...call, replay })).toBe(true);
+    for (const lost of ['seq', 'sources', 'unattended'])
+      expect(
+        accepts(homeContract.tasks.call, { ...call, replay: { ...replay, [lost]: undefined } }),
+        lost,
+      ).toBe(false);
     // Its own decision goes along to be shown and stays beside the input.
     expect(
       accepts(homeContract.mcp.call, { ...call, serverId: id('mcp'), hostDecision: undefined }),

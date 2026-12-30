@@ -536,7 +536,7 @@ each is pruned only when the other side has confirmed it will not repeat.
 
 Every `home.*` call is checked on the desktop before its handler (§5.19): `rootRunId` is the tree
 root, a `host_runs` row of this host of kind `root` or `autonomous` in state `accepted`, or — only
-for a call replayed from `deferred_home_calls` (`replay: true`, §5.19) — in `accepted` or `ended`;
+for a call replayed from `deferred_home_calls` (§5.19) — in `accepted` or `ended`;
 `runId` is a `host_runs` row of this host whose `root_run_id` is `rootRunId`; and the tool and the
 target (agent memory scope, knowledge item ids, task id, skill id, routine id, worker agent id, MCP
 server and tool, vault entry) are checked against the `home_grants` of the calling run's
@@ -1915,7 +1915,8 @@ its own. The switch is local, off by default, needs `autonomy = 'on'` and shows
   (§5.16) before each page, so the root, the calling run and its mirror exist whatever happened
   offline or during the sequence (edge4#1, edge5#2). In each page the host first deletes its `stored`
   rows with `seq` ≤ `ackedSeq`, then replays its `pending` rows in `seq` order through the same
-  `home.*` procedure with `replay: true`, the row's `seq` and the recorded provenance. The desktop:
+  `home.*` procedure with `replay`: the row's `seq` and the recorded provenance (`recordedAt`,
+  `taint`, `sources`, `instructionSource`, `unattended`, `mode`, `chainDepth`). The desktop:
   1. runs the §3.2 check, accepting a root in `ended` for a replay (a run that finished offline still
      delivers its writes);
   2. answers a `callId` already in `host_home_calls` from it;
