@@ -2,10 +2,13 @@ import { CircleCheck } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Trans } from 'react-i18next';
 import { fade, useVariants } from '@/design-system/motion';
+import { AnsweredBy } from '@/features/phone';
 import { cn } from '@/shared/lib/cn';
 import { useBlocksT } from '../use-blocks-t';
 
 export interface DecisionResolvedProps {
+  /** The request. An approval also says who answered it when that was somewhere else. */
+  id?: string;
   title: string;
   option: string;
   danger?: boolean;
@@ -14,7 +17,7 @@ export interface DecisionResolvedProps {
 }
 
 /** The answered decision collapsed to one line: "✓ You chose Approve · title  Undo". */
-export function DecisionResolved({ title, option, danger, onUndo }: DecisionResolvedProps) {
+export function DecisionResolved({ id, title, option, danger, onUndo }: DecisionResolvedProps) {
   const { t } = useBlocksT();
   const variants = useVariants(fade);
   return (
@@ -33,6 +36,7 @@ export function DecisionResolved({ title, option, danger, onUndo }: DecisionReso
         />
         <span className="text-fg-muted"> · {title}</span>
       </p>
+      {id && !onUndo ? <AnsweredBy approvalId={id} /> : null}
       <AnimatePresence>
         {onUndo ? (
           <motion.button

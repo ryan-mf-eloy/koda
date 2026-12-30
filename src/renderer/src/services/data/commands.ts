@@ -7,7 +7,7 @@ import { queryKey } from './keys';
 import { invalidateCode } from './code-invalidation';
 import { invalidateAround } from './entity-invalidation';
 import type { QueryCache } from './query-cache';
-import type { Connection } from './connection';
+import type { Connection, LockQuestion } from './connection';
 import type { ProcedurePath } from '../procedures';
 
 /** L30 §4.2 and §5.4 numbers. */
@@ -61,6 +61,15 @@ export interface CommandHost {
 interface EntityQueue {
   tail: Promise<void>;
   count: number;
+}
+
+/** The two texts of `remote.verification_required` (L24 §5.9). */
+export function lockQuestion(error: KodaError): LockQuestion | undefined {
+  if (error.code !== 'remote.verification_required') return undefined;
+  const { challengeId, challenge } = error.messageRef.params ?? {};
+  return typeof challengeId === 'string' && typeof challenge === 'string'
+    ? { challengeId, challenge }
+    : undefined;
 }
 
 const isValidation = (error: KodaError) =>
@@ -208,6 +217,9 @@ export class CommandRunner {
         feedback.notice({ key: DATA_LAYER_KEYS.changedElsewhere });
       return;
     }
+    const question = lockQuestion(error);
+    // The lock screen says it, and the person repeats what they did.
+    if (question) return this.host.connection.lock(question);
     if (isValidation(error)) return;
     if (error.code === 'rpc.cancelled' && options.cancelNotice === false) return;
     const message: MessageRef =

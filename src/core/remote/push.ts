@@ -112,8 +112,9 @@ export function createPush(deps: PushDeps) {
     const result = await send(row, message);
     if (stopped) return result === 'took';
     db.write((tx) => {
-      if (result === 'took') rows.took(tx, row, clock.now());
-      else rows[result](tx, row);
+      if (result !== 'took') rows[result](tx, row);
+      // The two minutes start at the last real one, also after a restart.
+      else if (message !== TEST) rows.took(tx, row, clock.now());
       publishEvent(
         deps,
         tx,

@@ -259,6 +259,7 @@ describe('web push', () => {
     const { id, browser } = await phone(1);
     expect(await push.test(id)).toEqual({ delivered: true });
     expect(read(browser)).toMatchObject({ titleKey: 'inbox.push_test' });
+    expect(await push.push(item())).toEqual({ delivered: 1 });
     await expect(push.test('dev_01JF0000000000000000000009')).rejects.toMatchObject({
       code: 'remote.device_not_found',
     });

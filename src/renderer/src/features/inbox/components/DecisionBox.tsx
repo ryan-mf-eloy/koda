@@ -1,5 +1,6 @@
 import { ApprovalWarning } from '@/features/providers';
 import { PointerOnlyNotice, useAnswerGate, type PointerPress } from '@/features/computer';
+import { PhoneAnswer } from '@/features/phone';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Kbd } from '@/design-system/primitives';
@@ -44,6 +45,7 @@ export function DecisionBox({ item }: DecisionBoxProps) {
   if (chosen)
     return (
       <DecisionAnswered
+        approvalId={approvalId}
         option={chosen}
         onUndo={entry?.phase === 'held' ? () => undoHeldAnswer(approvalId) : undefined}
       />
@@ -74,35 +76,42 @@ export function DecisionBox({ item }: DecisionBoxProps) {
         {card ? (
           <DecisionFacts card={card} noSandbox={approval.data?.details.noSandbox === true} />
         ) : null}
-        {options.length ? <PointerOnlyNotice gate={gate} /> : null}
-        {options.length ? (
-          <div className="flex flex-wrap items-center gap-2">
-            {options.map((option, index) => {
-              const primary = PRIMARY.includes(option);
-              return (
-                <Button
-                  key={option}
-                  variant={primary ? 'primary' : 'secondary'}
-                  aria-keyshortcuts={gate.screen ? undefined : String(index + 1)}
-                  aria-description={gate.screen && t('computer:approval.short')}
-                  onClick={(event) => choose(option, event.nativeEvent)}
-                >
-                  {t(`decision.option.${option}`)}
-                  {gate.screen ? null : (
-                    <Kbd
-                      keys={[String(index + 1)]}
-                      className={cn(
-                        primary && 'border-accent-fg/30 bg-transparent text-accent-fg/70',
+        <PhoneAnswer
+          approvalId={approvalId}
+          label={(option) => t(`decision.option.${option as DecisionOption}`)}
+        >
+          {options.length ? (
+            <>
+              <PointerOnlyNotice gate={gate} />
+              <div className="flex flex-wrap items-center gap-2">
+                {options.map((option, index) => {
+                  const primary = PRIMARY.includes(option);
+                  return (
+                    <Button
+                      key={option}
+                      variant={primary ? 'primary' : 'secondary'}
+                      aria-keyshortcuts={gate.screen ? undefined : String(index + 1)}
+                      aria-description={gate.screen && t('computer:approval.short')}
+                      onClick={(event) => choose(option, event.nativeEvent)}
+                    >
+                      {t(`decision.option.${option}`)}
+                      {gate.screen ? null : (
+                        <Kbd
+                          keys={[String(index + 1)]}
+                          className={cn(
+                            primary && 'border-accent-fg/30 bg-transparent text-accent-fg/70',
+                          )}
+                        />
                       )}
-                    />
-                  )}
-                </Button>
-              );
-            })}
-          </div>
-        ) : (
-          <p className="text-sm text-fg-muted">{t('decision.elsewhere')}</p>
-        )}
+                    </Button>
+                  );
+                })}
+              </div>
+            </>
+          ) : (
+            <p className="text-sm text-fg-muted">{t('decision.elsewhere')}</p>
+          )}
+        </PhoneAnswer>
       </div>
     </section>
   );

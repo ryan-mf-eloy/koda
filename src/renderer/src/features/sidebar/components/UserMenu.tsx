@@ -12,6 +12,7 @@ import {
   MenuSeparator,
   MenuSub,
 } from '@/design-system/primitives';
+import { PhoneMenuItems } from '@/features/phone';
 import { KODA_TARGET } from '@/services';
 import { usePreferences } from '@/shared/preferences';
 import { useFooterLinks } from '../hooks/use-footer-links';
@@ -89,9 +90,10 @@ export function UserMenu({ trigger, email, side = 'top' }: UserMenuProps) {
       >
         {t('footer.shortcuts')}
       </MenuItem>
-      {/* L26 §5.3: there is no account to sign out of; on a paired device the item becomes
-          "revoke this device" with remote access (L24), so it is not shown there yet. */}
-      {KODA_TARGET === 'pwa' ? null : (
+      {/* L26 §5.3: there is no account to sign out of. On a paired device the item revokes it (L24). */}
+      {KODA_TARGET === 'pwa' ? (
+        <PhoneMenuItems />
+      ) : (
         <>
           <MenuSeparator />
           <MenuItem icon={<LogOut {...icon} />} kbd={['mod', 'Q']} onSelect={quitKoda}>

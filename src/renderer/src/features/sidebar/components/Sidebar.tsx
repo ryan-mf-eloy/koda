@@ -12,6 +12,8 @@ import { SidebarRail } from './SidebarRail';
 export interface SidebarProps {
   /** Width of the expanded sidebar; content keeps it while the dock animates. */
   width: number;
+  /** Never the rail: a narrow window shows the sidebar over the page, with all of it. */
+  expanded?: boolean;
   /** The dock's resize handle, kept inside the landmark. */
   handle?: ReactNode;
 }
@@ -20,10 +22,10 @@ export interface SidebarProps {
  * The workspace sidebar. The shell owns its dock (width, resize, collapse tween);
  * this renders the expanded layout or the 52px rail, cross-fading between them.
  */
-export function Sidebar({ width, handle }: SidebarProps) {
+export function Sidebar({ width, handle, expanded = false }: SidebarProps) {
   const { t } = useTranslation('sidebar');
   const data = useSidebarData();
-  const collapsed = useLayout((state) => state.sidebarCollapsed);
+  const collapsed = useLayout((state) => state.sidebarCollapsed) && !expanded;
   const variants = useVariants(fade);
 
   return (
