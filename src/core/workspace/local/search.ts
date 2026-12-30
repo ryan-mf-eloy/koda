@@ -87,13 +87,14 @@ function readRgLine(opts: SearchOpts, line: string): SearchMatch | null {
   return match;
 }
 
+/** Says false when `rg` could not work with the search and gave nothing, so another way is needed. */
 export async function* rgSearch(
   spawner: StreamingSpawner,
   rgPath: string,
   env: Readonly<Record<string, string>>,
   opts: SearchOpts,
   visible?: (name: string) => Promise<boolean>,
-): AsyncIterable<SearchMatch> {
+): AsyncGenerator<SearchMatch, boolean> {
   const proc = await spawner.spawn({
     owner: 'tool',
     runId: null,
@@ -120,11 +121,17 @@ export async function* rgSearch(
         if (!match || (visible && !(await visible(match.path)))) continue;
         yield match;
         count += 1;
-        if (count >= opts.maxResults) return;
+        if (count >= opts.maxResults) return true;
       }
     }
     const last = parseRgLine(opts, pending);
-    if (last && count < opts.maxResults && (!visible || (await visible(last.path)))) yield last;
+    if (last && (!visible || (await visible(last.path)))) {
+      yield last;
+      return true;
+    }
+    if (count > 0 || opts.signal?.aborted) return true;
+    // 0 found something, 1 found nothing. Everything else is no answer.
+    return ((await proc.exited).exitCode ?? 2) < 2;
   } finally {
     opts.signal?.removeEventListener('abort', onAbort);
     proc.kill('SIGKILL');

@@ -855,6 +855,9 @@ so subscribers refresh the directory. Stop both the startup check and polling on
 Native events are hints. A pathless event provides no authority to open a file, and content
 checks on writes and restores are independent of the watcher.
 
+A pattern that `rg` cannot read, such as one that looks behind, is still searched: when the program
+ends with an error and gave nothing, the way without a program answers (R5406, R5314 for a host).
+
 ### 5.8 Deferred loading and `tool_search` (R6)
 
 - **Always loaded** (core groups): `files`, `shell`, `web`, `ui`, `memory`, `knowledge`, `skills`,

@@ -154,6 +154,22 @@ it('L05 §5.13: a failed native group retries after the other merge reduces 50 c
   expect(h.call.mock.calls[2]?.[0].prompt).toBe(h.call.mock.calls[0]?.[0].prompt);
 });
 
+it('L11 §5.7: makes one pass a day, also when the clock was set back a little', async () => {
+  const h = setup();
+  const last = () => h.d.meta.get('memory.lastSweep');
+  const from = h.t.clock.now();
+  h.t.db.write((tx) => h.d.meta.set(tx, 'memory.lastSweep', from));
+  h.jobs.start();
+  const half = 3 * 3_600_000 + 40 * 60_000;
+  h.t.clock.advance(half - 5_000);
+  h.t.clock.setWall(h.t.clock.now() - 2_000);
+  h.t.clock.advance(6_000);
+  await Promise.resolve();
+  expect(last()).toBe(from);
+  h.t.clock.advance(2_000);
+  await vi.waitFor(() => expect(last()).toBe(from + half));
+});
+
 it('L11 AC 36: an Ollama agent uses only its own local model until explicit cloud fast selection', async () => {
   const h = setup();
   h.seed(50);

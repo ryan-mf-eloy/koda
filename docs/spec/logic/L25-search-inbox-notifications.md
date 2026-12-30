@@ -557,6 +557,8 @@ after now. When the earliest snooze ends, a Core timer appends an `inbox` invali
 change feed and emits `inbox.changed`. In safe mode (L01 §5.3) the timer is not armed: lists and
 counts still filter by time, so a woken item appears at the next read; search indexing runs.
 
+A stored question that cannot be read costs its own item the buttons and nothing else (R5407).
+
 ### 5.5 Coalescing
 
 A new item whose `coalesce_key` matches an unread, unsnoozed item updates that item (`count`, `at`,

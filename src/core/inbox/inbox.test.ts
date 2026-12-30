@@ -99,6 +99,14 @@ describe('what an item says about its decision (L25 §5.2.1, §9)', () => {
     });
   });
 
+  it('has none for an approval that cannot be read, and the list still comes', () => {
+    inbox.attachNeedsYou(() => {
+      throw new Error('a row that is no approval');
+    });
+    add('decision', { approvalId: APPROVAL });
+    expect(decision()).toBeUndefined();
+  });
+
   it('has none for a form or for an approval that is gone', () => {
     inbox.attachNeedsYou(() => undefined);
     add('decision', { runId: RUN });

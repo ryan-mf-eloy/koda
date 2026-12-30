@@ -70,7 +70,17 @@ export function createInbox(deps: InboxDeps): InboxService {
     attachNeedsYou(approval, deferred) {
       projection = true;
       lookups = {
-        approval: approval ?? lookups.approval,
+        // One row that cannot be read costs its item the buttons, and not the person the list.
+        approval: approval
+          ? (id, viewer) => {
+              try {
+                return approval(id, viewer);
+              } catch (error) {
+                deps.logger.warn('an approval cannot be read', { approvalId: id, error });
+                return undefined;
+              }
+            }
+          : lookups.approval,
         deferred: deferred ?? lookups.deferred,
       };
     },

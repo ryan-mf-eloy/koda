@@ -203,7 +203,9 @@ export function consolidation(d: MemoryDeps) {
   }
   function arm() {
     if (stop.signal.aborted) return;
-    cancel = d.clock.setTimer(next(d) - d.clock.now(), run);
+    const due = next(d);
+    // A clock that was set back meanwhile would bring a second pass for the same day.
+    cancel = d.clock.setTimer(due - d.clock.now(), () => (d.clock.now() < due ? arm() : run()));
   }
   function run() {
     work = daily()
