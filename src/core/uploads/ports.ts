@@ -81,13 +81,25 @@ export interface MirroredFiles {
     runIds: readonly string[],
     uploads: readonly HeldUpload[],
   ): LinkFile[];
-  /** The same for files of a message that is here already. */
+  /** The same for files of a message that is here already. What still waits is not taken. */
   keep(tx: WriteTx, runIds: readonly string[], files: readonly LinkFile[]): void;
   drop(tx: WriteTx, runId: string): void;
+  /** The files that a run carries. */
+  carried(runId: string): string[];
+  /** All that the message names, with those that still wait for their bytes. */
   of(messageId: string): LinkFile[];
+  /** On a host: the files of a message that the desktop gave it. */
   bind(tx: WriteTx, messageId: string, files: readonly LinkFile[]): void;
-  /** The bytes are here now. Returns the messages that show them. */
-  arrived(tx: WriteTx, blobId: string): string[];
+  /** At the desktop: the files that a message of a host names, as its log tells it. */
+  copied(tx: WriteTx, sessionId: string, messageId: string, files: readonly LinkFile[]): void;
+  /** The same for the pictures inside it. */
+  pictures(tx: WriteTx, sessionId: string, messageId: string): void;
+  /** The host has the file from this session, or this session has it from the host. */
+  holds(sessionId: string, blobId: string): boolean;
+  /** The message has the file, and not only its name. */
+  shows(messageId: string, blobId: string): boolean;
+  /** This host has sent the bytes. Returns the messages that show them now. */
+  arrived(tx: WriteTx, hostId: string, blobId: string): string[];
 }
 
 export interface BlobStreams {

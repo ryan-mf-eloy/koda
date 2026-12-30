@@ -26,7 +26,12 @@ it.each([
   const put = vi.fn(() => Promise.resolve({}));
   const { of } = createBundles(
     {
-      db: { conn: { prepare: () => ({ get: () => ({ mirror_of: null }) }) } } as never,
+      db: {
+        conn: {
+          prepare: () => ({ get: () => ({ mirror_of: null }), pluck: () => ({ all: () => [] }) }),
+        },
+      } as never,
+      files: { carried: () => [], shows: () => false } as never,
       blobs: { put, info: () => undefined } as never,
       bundles: {
         build: () => Promise.resolve({ ...bundle, tools: { ...bundle.tools, env } }),

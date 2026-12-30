@@ -10,9 +10,11 @@ import { imageQuery } from './image-query';
 
 /**
  * The files of a message that lives on a host (L24b §4.5). On its way there a file belongs to the
- * run that carries it. A message that comes back names its files by their digests: bytes that are
- * here get the message as an owner at once, and the others wait in `mirror_blobs` until somebody
- * looks at them. A row of `blobs` is never written from what a host says (AC 72).
+ * run that carries it. A message that comes back names its files by their digests. A digest is a
+ * claim: the message gets a file at once only when this session took it to the host. Every other
+ * one waits in `mirror_blobs` until the host has sent its bytes, also when they are here already,
+ * because what a message shows is what its host may read and gets with the next bundle (R5319). A
+ * row of `blobs` is never written from what a host says (AC 72).
  */
 
 const attachment = (messageId: string, ord: number) => ({
@@ -23,6 +25,17 @@ const carried = (runId: string, ord: number) => ({
   kind: 'host_run' as const,
   id: `${runId}:${ord}`,
 });
+
+/** The message or the run that an owner of a blob names. */
+const NAMED = "substr(b.owner_id, 1, instr(b.owner_id, ':') - 1)";
+
+function carriedBy(from: Pick<WriteTx, 'conn'>, runId: string) {
+  return from.conn
+    .prepare(
+      "select blob_id, owner_id from blob_refs where owner_kind = 'host_run' and owner_id glob ?",
+    )
+    .all(`${runId}:*`) as { blob_id: string; owner_id: string }[];
+}
 
 interface Waiting {
   message_id: string;
@@ -43,6 +56,25 @@ export function createMirroredFiles(deps: UploadResources, claims: UploadClaims)
     )
     .pluck();
   const images = db.conn.prepare(imageQuery(true));
+  const ownerIn = (column: 'session_id' | 'conversation_id') =>
+    db.conn.prepare(
+      `select 1 from blob_refs b
+         left join messages m on b.owner_kind = 'attachment' and m.id = ${NAMED}
+         left join runs r on b.owner_kind = 'host_run' and r.id = ${NAMED}
+        where b.blob_id = @blobId and coalesce(m.${column}, r.${column}) = @id limit 1`,
+    );
+  const inSession = ownerIn('session_id');
+  const inConversation = ownerIn('conversation_id');
+  const conversationOf = db.conn.prepare('select conversation_id from runs where id = ?').pluck();
+  const taken = db.conn.prepare(
+    'select 1 from message_attachments where message_id = ? and ord = ?',
+  );
+  const shown = db.conn.prepare(
+    'select 1 from message_attachments where message_id = ? and blob_id = ? limit 1',
+  );
+  const pictured = db.conn.prepare(
+    "select 1 from blob_refs where blob_id = ? and owner_kind = 'image_block' and owner_id = ?",
+  );
 
   const here = (blobId: string) => blobs.info(blobId)?.status === 'ok';
 
@@ -77,20 +109,30 @@ export function createMirroredFiles(deps: UploadResources, claims: UploadClaims)
   }
 
   /** The pictures inside the message, by the same rule as for a message of this Core. */
-  function bindImages(tx: WriteTx, messageId: string) {
+  function bindImages(tx: WriteTx, messageId: string, mine: (blobId: string) => boolean) {
     const rows = images.all({ message: messageId }) as { owner_id: string; blob_id: string }[];
-    for (const row of rows) {
-      if (here(row.blob_id))
-        blobs.addRef(tx, row.blob_id, { kind: 'image_block', id: row.owner_id });
-      else wait(tx, messageId, row.blob_id);
+    for (const { owner_id, blob_id } of rows) {
+      if (pictured.get(blob_id, owner_id)) continue;
+      if (mine(blob_id)) blobs.addRef(tx, blob_id, { kind: 'image_block', id: owner_id });
+      else wait(tx, messageId, blob_id);
     }
   }
 
-  function bindFiles(tx: WriteTx, messageId: string, files: readonly LinkFile[]) {
-    for (const [ord, file] of files.entries())
-      if (here(file.blobId)) attach(tx, messageId, ord, file);
+  function bindFiles(
+    tx: WriteTx,
+    messageId: string,
+    files: readonly LinkFile[],
+    mine: (blobId: string) => boolean,
+  ) {
+    for (const [ord, file] of files.entries()) {
+      if (taken.get(messageId, ord)) continue;
+      if (mine(file.blobId)) attach(tx, messageId, ord, file);
       else wait(tx, messageId, file.blobId, ord, file);
+    }
   }
+
+  const holds = (sessionId: string, blobId: string) =>
+    here(blobId) && inSession.get({ blobId, id: sessionId }) !== undefined;
 
   function describe(principal: Principal, uploads: readonly HeldUpload[]): LinkFile[] {
     if (uploads.length > MESSAGE_FILES) throw new KodaError('upload.too_large');
@@ -109,6 +151,14 @@ export function createMirroredFiles(deps: UploadResources, claims: UploadClaims)
     for (const runId of runIds)
       for (const [ord, file] of files.entries())
         if (here(file.blobId)) blobs.addRef(tx, file.blobId, carried(runId, ord));
+  }
+  /** What a message of the conversation has. A file that still waits for its host is not taken. */
+  function keepOwn(tx: WriteTx, runIds: readonly string[], files: readonly LinkFile[]) {
+    const id = runIds[0] === undefined ? null : (conversationOf.get(runIds[0]) ?? null);
+    for (const runId of runIds)
+      for (const [ord, { blobId }] of files.entries())
+        if (here(blobId) && inConversation.get({ blobId, id }))
+          blobs.addRef(tx, blobId, carried(runId, ord));
   }
 
   function of(messageId: string): LinkFile[] {
@@ -129,8 +179,11 @@ export function createMirroredFiles(deps: UploadResources, claims: UploadClaims)
 
   return {
     describe,
-    keep,
+    keep: keepOwn,
     of,
+    holds,
+    shows: (messageId, blobId) => here(blobId) && shown.get(messageId, blobId) !== undefined,
+    carried: (runId) => carriedBy(db, runId).map((row) => row.blob_id),
     hold(tx, principal, runIds, uploads) {
       const files = describe(principal, uploads);
       keep(tx, runIds, files);
@@ -141,24 +194,33 @@ export function createMirroredFiles(deps: UploadResources, claims: UploadClaims)
       return files;
     },
     drop(tx, runId) {
-      const rows = tx.conn
-        .prepare(
-          "select blob_id, owner_id from blob_refs where owner_kind = 'host_run' and owner_id glob ?",
-        )
-        .all(`${runId}:*`) as { blob_id: string; owner_id: string }[];
-      for (const row of rows)
+      for (const row of carriedBy(tx, runId))
         blobs.removeRef(tx, row.blob_id, { kind: 'host_run', id: row.owner_id });
     },
     bind(tx, messageId, files) {
-      bindFiles(tx, messageId, files);
-      bindImages(tx, messageId);
+      bindFiles(tx, messageId, files, here);
+      bindImages(tx, messageId, here);
     },
-    arrived(tx, blobId) {
+    copied(tx, sessionId, messageId, files) {
+      bindFiles(tx, messageId, files, (blobId) => holds(sessionId, blobId));
+    },
+    pictures(tx, sessionId, messageId) {
+      bindImages(tx, messageId, (blobId) => holds(sessionId, blobId));
+    },
+    arrived(tx, hostId, blobId) {
+      // Another host that names the same digest has shown nothing. The copy of a conversation on
+      // this computer has it from the host of the first one.
       const rows = tx.conn
-        .prepare('delete from mirror_blobs where blob_id = ? returning message_id, ord, file_json')
-        .all(blobId) as Waiting[];
+        .prepare(
+          `delete from mirror_blobs where blob_id = @blobId and exists (
+             select 1 from messages m join sessions s on s.id = m.session_id
+              where m.id = mirror_blobs.message_id and (s.host_id = @hostId or s.host_id is null))
+           returning message_id, ord, file_json`,
+        )
+        .all({ blobId, hostId }) as Waiting[];
       for (const row of rows)
-        if (row.ord === null || row.file_json === null) bindImages(tx, row.message_id);
+        if (row.ord === null || row.file_json === null)
+          bindImages(tx, row.message_id, (id) => id === blobId);
         else attach(tx, row.message_id, row.ord, LinkFileSchema.parse(JSON.parse(row.file_json)));
       return [...new Set(rows.map((row) => row.message_id))];
     },

@@ -62,7 +62,9 @@ export function createMirroredSessions(deps: {
        FROM computer_sessions c JOIN sessions o ON o.id = c.session_id
        JOIN session_events e ON e.session_id = c.session_id AND e.type = 'computer.action'
       WHERE o.sync_state IN ('live', 'behind') AND e.payload ->> 'computerSessionId' = c.id
-        AND @blobId IN (e.payload ->> 'beforeFrame', e.payload ->> 'afterFrame')`,
+        AND @blobId IN (e.payload ->> 'beforeFrame', e.payload ->> 'afterFrame')
+        AND NOT EXISTS (SELECT 1 FROM blob_refs r
+          WHERE r.blob_id = @blobId AND r.owner_kind = '${FRAME_OWNER}' AND r.owner_id = c.id)`,
   );
 
   function changed(tx: WriteTx, id: string) {
@@ -189,9 +191,10 @@ export function createMirroredSessions(deps: {
     open: () => rows.openThere(),
     /** The hosts that may still have a picture of a session (L24b §5.16). */
     hostsOf: (blobId: string) => [...new Set(shows.all({ blobId }).map(({ hostId }) => hostId))],
-    /** It is here now, and it is kept as long as one of this computer (L23 §5.10). */
-    arrived(tx: WriteTx, blobId: string) {
-      for (const { id } of shows.all({ blobId })) {
+    /** The host has sent it, and it is kept as long as one of this computer (L23 §5.10). */
+    arrived(tx: WriteTx, hostId: string, blobId: string) {
+      for (const { id, hostId: from } of shows.all({ blobId })) {
+        if (from !== hostId) continue;
         deps.blobs.addRef(tx, blobId, { kind: FRAME_OWNER, id });
         countFrames(tx, id, 1);
       }

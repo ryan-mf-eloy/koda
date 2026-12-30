@@ -105,7 +105,10 @@ export interface ModelChange {
 }
 
 /** The files of a message that lives on a host. */
-export type MirrorFiles = Pick<MirroredFiles, 'describe' | 'hold' | 'keep' | 'of' | 'bind'>;
+export type MirrorFiles = Pick<
+  MirroredFiles,
+  'describe' | 'hold' | 'keep' | 'of' | 'bind' | 'copied' | 'pictures'
+>;
 
 /** The files that agents of a host made (R4909). */
 export type MirrorArtifacts = MirroredArtifacts;

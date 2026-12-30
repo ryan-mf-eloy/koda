@@ -766,7 +766,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       ? desktopHome(k, {
           ...{ links: hostLinks, mirrored, engine: engineRuns.runs, m3, storage },
           ...{ memory: libraries.memory, knowledge: libraries.knowledge },
-          dynamic: connections.dynamic,
+          ...{ dynamic: connections.dynamic, files: content.uploads.mirrored },
           ...{ redactor, secrets, directory: providers.directory },
           net: providerNetOf(providerNet),
         })
