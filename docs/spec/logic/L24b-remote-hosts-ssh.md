@@ -1450,6 +1450,8 @@ signed in comes from L05's `runtimes.list { hostId }` (§5.31). Koda never copie
   sends new values for active runs (rows in `accepted` with `pending_control` NULL), and never for a
   run of a detached mirror (§4.5: its rows are `tombstoned` or `ended`). What came due while the link was down is sent when
   the reconnect is done. A new value that could not be made is tried again every minute (R4964).
+  This also holds for the first values: only a missing provider key stops a run. A tool or a server
+  whose value could not be made fails with `host.credential_expired` until it arrives (R4973).
   A credential that expires while the link is down makes the tool fail with
   `host.credential_expired` (retryable); the run continues.
 - **On the host** a value stands in memory with its end. The clock of the host decides whether it is
@@ -1457,6 +1459,14 @@ signed in comes from L05's `runtimes.list { hostId }` (§5.31). Koda never copie
   desktop said by more than the difference of the clocks. Ten minutes after the last run that names
   a value, its bytes are overwritten with zeros, and at the stop of the Core at once (R4965). A run
   that names it again in that time needs no second value.
+- **Who gets a value (R4971).** The variables of a host are for the `shell` of the run and nothing
+  else. The variables of a server are for this server only. A name that Koda sets itself keeps
+  Koda's value. The value of an account is only for its connector and, when the project uses the
+  account, for Git.
+- **Who gets a value (R4971).** The variables of a host are for the `shell` of the run and nothing
+  else. The variables of a server are for this server only. A name that Koda sets itself keeps
+  Koda's value. The value of an account is only for its connector and, when the project uses the
+  account, for Git.
 - The host Core is started with core dumps disabled (`ulimit -c 0`; Windows: §5.30).
 - Storing keys on the host exists only as part of "Run on its own" (§5.33), per host, opted into with
   the stated risk, and only for the automations the user installed there. Runs started from the
@@ -1988,6 +1998,13 @@ its own. The switch is local, off by default, needs `autonomy = 'on'` and shows
 - **Definitions (R4961).** The host gets each approved definition as the desktop stored it, so the
   model sees the same words and the host computes the same hash. It parses the text before it uses
   it. A server that says something else there makes the tool unavailable (`mcp.tool_changed`).
+- **What stays of a server on a host (R4970).** The host stores a server as the desktop approved it
+  and starts it when a tool is called. A changed launch config ends the one at work. The server of a
+  stopped run ends at once, the one of a finished run with its values, ten minutes later. A host
+  keeps at most 50 servers and drops the oldest that no open run names.
+- **A bundle without room (R4972).** More than 64 servers, 1,000 tools, a definition over 256 KB or a
+  bundle over 4 MB fails the run on the desktop with `host.bundle_too_large`. Nothing is left out in
+  silence.
 - **Servers on the desktop** (desktop stdio servers, user-added HTTP servers, remote-MCP
   integrations whose token does not travel): their tools are in the bundle's `tools` with
   `via: 'home'` and run through `home.mcp.call` while the link is up. The desktop checks the server

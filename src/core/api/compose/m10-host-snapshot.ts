@@ -2,18 +2,29 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import type { TrustedCheckout } from '../../code';
 import type { RunSnapshot } from '../../host-side/runs';
+import type { IntegrationCataloguePort } from '../../integrations';
 import { KodaError } from '../../kernel';
+import type { McpLauncherDeps } from '../../mcp';
 import type { ProviderNet } from '../../providers';
 import type { Blobs } from '../../storage';
+import { writeAccounts } from './m10-host-accounts';
 import { outputFolder, writeAgent, writeConversation } from './m10-host-agent';
 import { writeLibrary } from './m10-host-library';
 import { reachableModels, writeModels } from './m10-host-models';
 import { writePolicy, writeSetting } from './m10-host-policy';
+import { writeServers } from './m10-host-tools';
 import type { Kernel } from './types';
 
 /** Where a run works: a checkout of a project that the person trusts (L24b §5.15, R4907). */
 export interface HostCheckouts {
   register(checkout: TrustedCheckout): Promise<{ worktreeId: string; repoId: string }>;
+}
+
+/** Where the servers and the accounts of a run go. */
+export interface HostTools {
+  catalogue: IntegrationCataloguePort;
+  inventory: Parameters<typeof writeAccounts>[0]['inventory'];
+  locks: McpLauncherDeps['locks'];
 }
 
 /**
@@ -27,9 +38,11 @@ export function hostSnapshot(
     net: Pick<ProviderNet, 'probe' | 'checkBaseUrl'>;
     blobs: Pick<Blobs, 'addRef' | 'pathOf'>;
     checkouts: HostCheckouts;
+    /** After the commit: these servers were started from another review. */
+    replaced(serverIds: readonly string[]): void;
     /** After the commit: what the modules keep in memory is old. */
     written(): void;
-  },
+  } & HostTools,
 ): RunSnapshot {
   const home = k.ports.osUser.homeDir ?? homedir();
   const at = { clock: k.clock, home, blobs: deps.blobs };
@@ -47,11 +60,17 @@ export function hostSnapshot(
         writeModels(k, tx, bundle, chain);
         writeAgent(at, tx, bundle, primary);
         writeConversation(at, tx, bundle, primary, checkout?.worktreeId ?? null);
+        const old = writeServers(k, deps.locks, tx, bundle.tools);
+        writeAccounts({ ...deps, clock: k.clock }, tx, bundle);
+        // The classes that a person added are written on the rows of the tools.
         writePolicy(at, tx, bundle, checkout?.repoId ?? null);
         if (bundle.checkout)
           writeSetting(tx, k.clock.now(), 'git.coAuthor', bundle.checkout.coAuthor);
         writeLibrary(at, tx, bundle, (id) => texts.get(id) ?? '');
-        tx.afterCommit(deps.written);
+        tx.afterCommit(() => {
+          deps.written();
+          deps.replaced(old);
+        });
       };
     },
   };

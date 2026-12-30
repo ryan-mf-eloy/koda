@@ -411,13 +411,14 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const cliLate = late<ReturnType<typeof buildRuntimes>>('runtimes');
   const hostRunsLate = late<HostRunsService>('host runs');
   const hostLinksLate = late<HostLinks>('hosts');
+  const dynamic = lateTools(() => connectionsLate.get().dynamic);
   const m3 = buildM3(k, {
     runtimeEnforcement: (...args) => cliLate.get().enforcement(...args),
     sessionTarget,
     hosts: () => hostRunsLate.get().ground,
     hostSandboxes: hostSandboxes(() => hostLinksLate.get().rows),
-    dynamic: lateTools(() => connectionsLate.get().dynamic),
-    ...(served ? { offered: served.offered } : {}),
+    dynamic: served?.given(dynamic) ?? dynamic,
+    ...(served ? { offered: served.offered, shellEnv: served.shellEnv } : {}),
     onResolved: (tx, id) => librariesLate.get().resolveApproval(tx, id),
     clickedByPerson: (clickAt) => computerLate.get().clickedByPerson(clickAt),
     remoteCalls: deviceCalls.answers,
@@ -619,7 +620,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const runsOfDesktop = served?.serve({
     ...{ engine: engineRuns.runs, storage, secrets, skills: libraries.skills },
     ...{ safety: m3.safety, questions: m3.toolInputs.inputs },
-    net: providerNetOf(providerNet),
+    ...{ net: providerNetOf(providerNet), connections },
     checkouts: { register: (checkout) => codeLate.get().projects.given.register(checkout) },
   });
   // M7 (C1): channels and workers (L19) over the engine's module.
@@ -668,7 +669,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     ...{ skills: libraries.skills, memory: libraries.memory, files: content.uploads.mirrored },
     checkout: (id: string) => codeLate.get().projects.trustedCheckout(id),
     ...{ engine: engineRuns.runs, links: hostLinks, runs: hostRuns, titles: runner.titles },
-    ...{ net: providerNetOf(providerNet), usage },
+    ...{ net: providerNetOf(providerNet), usage, connections },
   });
   const tabsOfHosts = hostTerminals(k, hostLinks, hostRuns);
   const code = buildCode(k, {

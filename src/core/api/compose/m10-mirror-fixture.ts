@@ -20,6 +20,8 @@ interface Options {
   offline?: boolean;
   /** The agent may write files without a question. */
   writes?: boolean;
+  /** Nothing asks. */
+  full?: boolean;
 }
 interface RunRow {
   status: string;
@@ -39,7 +41,7 @@ export const said = (text: string, more: object = {}) => ({
 
 export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
   const pair = twoCores(start);
-  return async ({ host, offline, writes }: Options = {}) => {
+  return async ({ host, offline, writes, full }: Options = {}) => {
     const p: Awaited<ReturnType<typeof pair>> = await pair({
       host: () => ({
         ...host,
@@ -73,7 +75,7 @@ export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
     };
     const { connectionId, credentialId, modelId } = await cloud('Cloud');
     const permissions = {
-      ...{ mode: writes ? 'auto-edit' : 'ask', audience: 'only-me' },
+      ...{ mode: full ? 'full-access' : writes ? 'auto-edit' : 'ask', audience: 'only-me' },
       ...{ canSendMessages: false, canSpendMoney: false, canDeleteFiles: false, canPublish: false },
     };
     const form = tableForm(connectionId, { modelId, name: 'Rune', permissions });

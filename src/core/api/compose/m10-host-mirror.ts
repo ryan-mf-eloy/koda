@@ -80,9 +80,9 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
     }),
 
     build(
-      deps: Omit<RunBundleDeps, 'files' | 'secrets' | 'providers'> & {
+      deps: Omit<RunBundleDeps, 'files' | 'secrets' | 'providers' | 'hostEnv' | 'blobs'> & {
         providers: Pick<Providers, 'directory' | 'selection' | 'cooldowns'>;
-        secrets: Pick<Secrets, 'store' | 'vault'>;
+        secrets: Pick<Secrets, 'store' | 'vault' | 'redactor'>;
         storage: Pick<Storage, 'blobs'>;
         files: MirroredFiles;
         engine: EngineRuns;
@@ -114,7 +114,10 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
             return m3.safety.budgets.remaining({ rootRunId, agentId }).periodTreeMicroUsd;
           },
         },
-        bundles: runBundles(k, deps),
+        bundles: runBundles(k, {
+          ...{ ...deps, blobs: storage.blobs },
+          hostEnv: (hostId) => rows.find(hostId)?.env ?? [],
+        }),
         hasCore: (hostId) => rows.find(hostId)?.mode === 'remote-core',
         concurrency: (hostId) => rows.find(hostId)?.concurrency ?? DEFAULT_ON_HOST,
         killEngaged: () => k.config.safeMode || killSwitch.isEngaged(),

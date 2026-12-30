@@ -115,10 +115,12 @@ export function createDelivery(
     };
     const row = wants();
     if (!row?.bundle_sha256) return;
-    const values = await deps.bundles.credentials(await bundles.of(row));
+    const { values, missing } = await deps.bundles.credentials(await bundles.of(row));
     if (!wants()) return;
     if (values.length) await session.call.hostlink.runs.credentials({ runId, credentials: values });
     const ends = values.flatMap(({ expiresAt }) => (expiresAt === undefined ? [] : [expiresAt]));
+    // The refresh sees it as over, and comes again in a minute (R4964).
+    if (missing) ends.push(deps.clock.now());
     db.write((tx) =>
       patchHostRun(tx, runId, {
         ...{ credentials_sent: 1, credentials_expire_at: ends.length ? Math.min(...ends) : null },

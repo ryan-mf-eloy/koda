@@ -120,7 +120,11 @@ export function buildConnections(
       createApiProbe({ db: k.db, catalogue, secrets, transport, native }),
     ),
   });
-  const hosts = createIntegrationHosts({ ...k, catalogue, view, secrets, random: randomBytes });
+  const hosts = createIntegrationHosts({
+    ...{ ...k, catalogue, view, secrets, random: randomBytes },
+    headers: auth.headers,
+    context: (id, signal) => accounts.get().nativeContext(id, signal),
+  });
   const postgres = createPostgres({ clock: k.clock, kodaPorts });
   const inventory = nativeInventory({ db: k.db, catalogue, native, postgres });
   const checks = mcpChecks(k, () => ({ ...k, ...knowledge, secrets }), policy, tools.get);
@@ -220,7 +224,7 @@ export function buildConnections(
     frames: frames.get,
     definitions,
     vendorCalls: vendorCalls({ ...events, catalogue }),
-    wait: wait.get,
+    ...(secrets.held ? {} : { wait: wait.get }),
     challenged,
   });
   const connectedSearch = searchPeers(m3, definitions, dispatch);
@@ -287,6 +291,8 @@ export function buildConnections(
     nativeDeps,
     dynamic,
     connectedSearch,
+    /** What a run takes to a host, and what a host makes of it (L24b §5.20). */
+    carried: { definitions, catalogue, inventory, lending: hosts.lending, launcher: servers },
     removeAgentServers: servers.removeAgentServers,
     frames,
     storage: {
@@ -297,7 +303,8 @@ export function buildConnections(
     cancelClient,
     start() {
       sign.get().recover();
-      manager.startHealth({ safeMode: k.config.safeMode, vault: secrets.vault });
+      // A host has no account of its own. Its desktop looks after the ones that it was lent.
+      if (!secrets.held) manager.startHealth({ safeMode: k.config.safeMode, vault: secrets.vault });
     },
     close: () =>
       (stopping ??= shutdown().catch(() => k.logger.warn('MCP transport shutdown failed', {}))),

@@ -60,6 +60,7 @@ export {
   type HostRunsModule,
   type KeepBlob,
   type LinkCredential,
+  type LinkCredentials,
   type RunBundles,
   type RunToBuild,
 } from './runs';

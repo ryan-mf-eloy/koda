@@ -34,11 +34,14 @@ export function createTools(
     signing: CoveredSigning;
     dynamic?: DynamicToolSource;
     offered?: RegistryDeps['offered'];
+    /** Variables that a person declared for the shell of this run. */
+    shellEnv?(runId: string): Record<string, string>;
   },
 ): ToolsModule {
   const tools = createToolsModule({
     ...(deps.dynamic ? { dynamic: deps.dynamic } : {}),
     ...(deps.offered ? { offered: deps.offered } : {}),
+    ...(deps.shellEnv ? { shellEnv: deps.shellEnv } : {}),
     db: k.db,
     feed: k.feed,
     events: k.events,

@@ -32,7 +32,12 @@ export type LinkCredential = Parameters<
 export interface RunBundles {
   build(run: RunToBuild, keep: KeepBlob): Promise<RunBundleV1>;
   /** The values behind the references of a bundle. Nothing else is ever sent (L24b §5.10). */
-  credentials(bundle: RunBundleV1): Promise<LinkCredential[]>;
+  credentials(bundle: RunBundleV1): Promise<LinkCredentials>;
+}
+export interface LinkCredentials {
+  values: LinkCredential[];
+  /** Some value could not be made now. It is tried again. */
+  missing: boolean;
 }
 
 /** Why a mirror was cut from its host (L24b §4.5). */

@@ -54,7 +54,8 @@ describe.skipIf(process.platform === 'win32')('stopping a host', { timeout: 30_0
     await guardrails.engageKillSwitch({});
     await expect.poll(() => statusThere(h, runId)).toBe('paused');
     expect(h.p.host.clock.now() - at).toBeLessThan(1_000);
-    expect(sent(h)).toBe('engaged');
+    // The answer of the host may come a moment after its runs have stopped.
+    await expect.poll(() => sent(h)).toBe('engaged');
     await h.until(() => h.run(runId)).toMatchObject({ status: 'paused' });
     await expect(runs.resume({ runId })).rejects.toMatchObject({ code: 'guardrail.killed' });
 

@@ -28,9 +28,11 @@ createInterface({input:process.stdin}).on('line',async(line)=>{
 });
 `;
 
-export function hostServer(home: string): string {
+/** With `log`, it writes there and not in the home of its user. */
+export function hostServer(home: string, log?: string): string {
   const file = join(home, 'server.mjs');
-  writeFileSync(file, SERVER);
+  const to = "process.env.HOME+'/mcp-log'";
+  writeFileSync(file, log === undefined ? SERVER : SERVER.replace(to, () => JSON.stringify(log)));
   return file;
 }
 

@@ -76,6 +76,7 @@ export function buildM3(
   deps: {
     dynamic?: Parameters<typeof createTools>[1]['dynamic'];
     offered?: Parameters<typeof createTools>[1]['offered'];
+    shellEnv?: Parameters<typeof createTools>[1]['shellEnv'];
     sessionTarget?: ProjectAccess['sessionTarget'];
     hosts?: GuardrailsDeps['hosts'];
     hostSandboxes?: HostSandboxStatus;
@@ -167,6 +168,7 @@ export function buildM3(
     signing,
     ...(deps.dynamic ? { dynamic: deps.dynamic } : {}),
     ...(deps.offered ? { offered: deps.offered } : {}),
+    ...(deps.shellEnv ? { shellEnv: deps.shellEnv } : {}),
   });
   const toolInputs = buildToolInputs(k, secrets.agentForms, deps.replyThere);
   const toolClasses: ToolClassesSource = {
