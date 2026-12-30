@@ -10,7 +10,7 @@ const TIME = { timeout: 60_000 };
 const pair = mirrorPair(() => startFakeProviderServer([...defaultRoutes]));
 
 describe.skipIf(process.platform === 'win32')('a worker of another agent', TIME, () => {
-  it('L24b AC 92: works as itself for the tasks, the memories and the servers of the desktop', async () => {
+  it('L24b AC 92, L08 AC 39, L17 AC 58: works as itself for the tasks, the memories and the servers of the desktop', async () => {
     const { offer, serverId, run } = notesServer();
     const h = await pair({ writes: true });
     const home = homeOf(h);

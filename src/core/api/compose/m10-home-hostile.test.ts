@@ -92,6 +92,43 @@ describe.skipIf(process.platform === 'win32')('a host that lies', TIME, () => {
     expect(home.kept()).toEqual([]);
   });
 
+  it('L24b AC 87, AC 92: asks for a sign-in, and gets none, also not when it asks again', async () => {
+    const h = await pair();
+    const { home, call } = await working(h);
+    const secretRef = `secret://${newId('sec')}` as const;
+    const page = { origin: 'https://example.com', frameOrigin: 'https://example.com' };
+    const fill = { ...call, ...page, secretRef, fields: ['password' as const] };
+    expect(await refused(home.raw.vault.requestFill(fill))).toBe('rpc.forbidden');
+    expect(home.denied()).toMatchObject([
+      { service: 'vault.requestFill', reason: 'not_granted', callId: call.callId },
+    ]);
+    // Also for one that its agent may fill here. Nothing travels until the vault of hosts is there.
+    h.t.db
+      .prepare(
+        `update host_runs set home_grants = json_set(home_grants, '$.vaultEntries', json_array(?))`,
+      )
+      .run(secretRef);
+    const sent = h.linkCalls().filter((name) => name.endsWith('runs.credentials')).length;
+    const no = { status: 'denied', code: 'computer.secret_not_on_host' };
+    expect(await home.raw.vault.requestFill(fill)).toEqual(no);
+    expect(await home.raw.vault.requestFill(fill)).toEqual(no);
+    expect(h.linkCalls().filter((name) => name.endsWith('runs.credentials'))).toHaveLength(sent);
+    // The host takes no value that nobody there would fill and forget.
+    const lent = h.p
+      .cores()
+      .current(h.p.id)!
+      .call.hostlink.runs.credentials({
+        runId: call.runId,
+        credentials: [
+          {
+            ...{ ref: secretRef, kind: 'vault-fill', value: 'never-kept', ttlMs: 30_000 },
+            fillCallId: call.callId,
+          },
+        ],
+      } as never);
+    expect(await refused(lent)).toBe('host.unsupported_operation');
+  });
+
   it('L24b AC 33: says that nothing is tainted, and is asked all the same; a repeat 48 h later writes nothing new', async () => {
     const h = await pair({ writes: true });
     const { home, call } = await working(h);

@@ -437,6 +437,7 @@ export const TRANSITIONS: readonly Row[] = [
     to: (_s, e) => held(e.holdReason ?? 'offline'),
     sample: { snapshot: { runtime: 'external' } },
   },
+  // Row 31c is the same move: the backlog of the host is full.
   { id: '31b', from: ['running'], event: 'home_deferred', to: () => held('home') },
   {
     id: '32',
