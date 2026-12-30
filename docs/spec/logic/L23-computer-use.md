@@ -542,11 +542,23 @@ action cannot answer an approval that has focus. Screen readers announce the rea
 
 ### 5.6 System chords
 
-The `system` class covers: macOS `cmd+q`, `cmd+tab`, `cmd+space`, `cmd+option+esc`, `ctrl+cmd+q`,
-`cmd+shift+3/4/5`; Windows `win`, `alt+f4`, `alt+tab`, `ctrl+alt+delete`, `win+l`, `win+r`;
-Linux `super`, `alt+f4`, `ctrl+alt+t`, `ctrl+alt+fN`; and the `open`/`launch` actions of the generic
-tool. The list lives in `core/computer/chords.ts`. Chords aimed at Koda are refused outright by the
-self-target rule (§5.7), not asked.
+The `system` class covers every chord that leaves the program in front: it opens something of the
+system, changes, hides or ends the program or its desktop, or takes a picture of the screen. The
+lists are the defaults that each system documents. They live in `core/computer/chords.ts` (R5201).
+
+- **macOS**: `cmd+q`, `cmd+tab`, `cmd+space`, `cmd+esc`, `cmd+shift+3/4/5/6` and `cmd+f5`, also with
+  more modifiers (`ctrl+cmd+q` locks, `cmd+option+esc` forces to quit). Exactly as written: `cmd+h`,
+  `cmd+option+d`, `ctrl` with an arrow, `ctrl+f3/f4/f8` and `f11`.
+- **Windows**: `win` alone and with every key, `alt+tab`, `alt+esc`, `ctrl+esc`, `alt+f4`,
+  `alt+space`, `ctrl+alt+delete` and `printscreen`, also with more modifiers (`ctrl+shift+esc`,
+  `ctrl+alt+tab`).
+- **Linux**: `super` alone and with every key, the chords of Windows, `alt+f1/f2/f3/f9`, `ctrl+fN`,
+  `ctrl+alt+fN`, and `ctrl+alt` with `t`, `d`, `l`, `backspace`, an arrow, `pageup` or `pagedown`,
+  also with more modifiers, and `ctrl+alt+shift+r`. The lists of GNOME, KDE Plasma and Xfce count
+  together, because the Core does not know which one runs.
+
+The `open`/`launch` actions of the generic tool are in the class too. Chords aimed at Koda are
+refused outright by the self-target rule (§5.7), not asked.
 
 ### 5.7 Indicator, stop path, self-target rule and user-input detection
 

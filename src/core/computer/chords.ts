@@ -19,6 +19,15 @@ const ALIASES: Readonly<Record<string, string>> = {
   del: 'delete',
   return: 'enter',
   kp_enter: 'enter',
+  arrowup: 'up',
+  arrowdown: 'down',
+  arrowleft: 'left',
+  arrowright: 'right',
+  page_up: 'pageup',
+  prior: 'pageup',
+  page_down: 'pagedown',
+  next: 'pagedown',
+  print: 'printscreen',
   ' ': 'space',
 };
 
@@ -31,24 +40,68 @@ export function chordName(keys: readonly string[]): string {
   return [...new Set(names)].sort().join('+');
 }
 
-const named = (...chords: string[]) => new Set(chords.map((chord) => chordName(chord.split('+'))));
+const read = (...chords: string[]) => chords.map((chord) => chord.split('+'));
 
-const MAC = named(
-  ...['cmd+q', 'cmd+tab', 'cmd+space', 'cmd+alt+esc', 'ctrl+cmd+q'],
-  // Backwards through the programs, and the one that also closes them all at sign-out.
-  ...['cmd+shift+tab', 'cmd+shift+q', 'cmd+alt+shift+q'],
-  ...['cmd+shift+3', 'cmd+shift+4', 'cmd+shift+5'],
+/** `held` counts also with more modifiers: they turn it round or copy, and it still leaves. */
+interface Chords {
+  held: readonly string[][];
+  exact: ReadonlySet<string>;
+}
+const chords = (held: string[][], exact: string[][] = []): Chords => ({
+  held,
+  exact: new Set(exact.map((chord) => chordName(chord))),
+});
+
+const MAC = chords(
+  read(
+    // Quits, locks and signs out. The next ones change the program, search and force to quit.
+    ...['cmd+q', 'cmd+tab', 'cmd+space', 'cmd+esc'],
+    // Pictures and films of the screen.
+    ...['cmd+shift+3', 'cmd+shift+4', 'cmd+shift+5', 'cmd+shift+6'],
+    // VoiceOver and the accessibility panel.
+    'cmd+f5',
+  ),
+  read(
+    'cmd+h',
+    // Mission Control, the windows of the program, the spaces and the desktop.
+    ...['ctrl+up', 'ctrl+down', 'ctrl+left', 'ctrl+right', 'f11'],
+    // The Dock, the next window of any program and the status menus.
+    ...['cmd+alt+d', 'ctrl+f3', 'ctrl+f4', 'ctrl+f8'],
+  ),
 );
-const WINDOWS = named('alt+f4', 'alt+tab', 'alt+shift+tab', 'ctrl+alt+delete', 'ctrl+shift+esc');
-const LINUX = named('alt+f4', 'alt+tab', 'alt+shift+tab', 'ctrl+alt+t', 'ctrl+alt+delete');
+
+/** What Windows and the desktops of Linux have in common. */
+const PC = read(
+  // Another program, the menu of the system and, with `shift` on Windows, the task manager.
+  ...['alt+tab', 'alt+esc', 'ctrl+esc'],
+  // The end of the program, its window menu or a search, and a picture of the screen.
+  ...['alt+f4', 'alt+space', 'ctrl+alt+delete', 'printscreen'],
+);
+const WINDOWS = chords(PC);
+
+/** The defaults of GNOME, KDE Plasma and Xfce. Nobody knows here which one runs. */
+const LINUX = chords(
+  [
+    ...PC,
+    // A menu, a command, a program and the end of the window in front.
+    ...read('alt+f1', 'alt+f2', 'alt+f3', 'alt+f9'),
+    // A terminal, the desktop, the lock and the end of the graphic session.
+    ...read('ctrl+alt+t', 'ctrl+alt+d', 'ctrl+alt+l', 'ctrl+alt+backspace'),
+    ...read('ctrl+alt+up', 'ctrl+alt+down', 'ctrl+alt+left', 'ctrl+alt+right'),
+    // Other desktops, other terminals and, with `shift`, the end of the computer's work.
+    ...read('ctrl+alt+pageup', 'ctrl+alt+pagedown'),
+    ...Array.from({ length: 12 }, (_, i) => ['ctrl', `f${String(i + 1)}`]),
+  ],
+  read('ctrl+alt+shift+r'),
+);
 
 /** The Windows key, or Super, opens the menu of the system alone and with every other key. */
 export function isSystemChord(platform: NodeJS.Platform, keys: readonly string[]): boolean {
   const name = chordName(keys);
-  if (platform === 'darwin') return MAC.has(name);
-  if (name.split('+').includes('cmd')) return true;
-  if (platform === 'win32') return WINDOWS.has(name);
-  return LINUX.has(name) || /^alt\+ctrl\+f\d{1,2}$/.test(name);
+  const pressed = new Set(name.split('+'));
+  if (platform !== 'darwin' && pressed.has('cmd')) return true;
+  const { held, exact } = platform === 'darwin' ? MAC : platform === 'win32' ? WINDOWS : LINUX;
+  return exact.has(name) || held.some((chord) => chord.every((key) => pressed.has(key)));
 }
 
 /** `cmd+shift+4` or `ctrl++`. The last one is the key. */
