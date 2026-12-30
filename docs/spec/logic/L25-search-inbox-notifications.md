@@ -470,6 +470,8 @@ Details of the notices (R4664):
 
 Details of what Koda keeps in order (R4721–R4724):
 
+- A question about a saved sign-in or about the screen says so (`inbox.decision.fill`,
+  `inbox.decision.screen`), because the name of its tool says nothing to a person (R5404).
 - `storage.disk_recovered` closes the notice of `storage.disk_low`, read or not (R5401).
 - A budget of one agent, or of one run, has its own item, so two agents near the same limit do not
   share one. `budget.exceeded` of a run creates no item: that run is on hold and has its own.

@@ -174,6 +174,35 @@ describe('inboxSourcesOf over the real tables', () => {
     expect(inbox.counts().needsYou).toBe(1);
   });
 
+  it.each([
+    [
+      { tool_name: 'browser_fill_secret', target: 'https://shop.test', subject_ref: null },
+      { key: 'inbox.decision.fill', params: { agent: 'Ada', title: 'https://shop.test' } },
+    ],
+    [
+      { tool_name: 'computer', target: null, subject_ref: 'computer:csn_1' },
+      { key: 'inbox.decision.screen', params: { agent: 'Ada', title: 'computer' } },
+    ],
+    [
+      { tool_name: 'computer', target: null, subject_ref: null },
+      { key: 'inbox.decision.tool', params: { agent: 'Ada', title: 'computer' } },
+    ],
+  ])('R5404: says what is asked for and not the name of the tool: %o', (row, title) => {
+    seedRun(t.db, RUN, [STEP]);
+    insertApproval(APR, RUN, 'tool', 1);
+    set(
+      'update approvals set tool_name = ?, target = ?, subject_ref = ? where id = ?',
+      row.tool_name,
+      row.target,
+      row.subject_ref,
+      APR,
+    );
+    set("update runs set status = 'waiting_approval' where id = ?", RUN);
+    record('approval.requested', { approvalId: APR, kind: 'tool', answerableBy: 'any' });
+    expect(ny.list({}).items).toMatchObject([{ title }]);
+    expect(inbox.list({ filter: 'all', limit: 5 }).items).toMatchObject([{ title }]);
+  });
+
   it('L25 AC 13 and 14: a pause and projection rebuild preserve the original unread tool request and expiry', () => {
     requestTool();
     const before = ny.list({}).items;

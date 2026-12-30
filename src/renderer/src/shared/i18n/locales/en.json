@@ -378,6 +378,8 @@
   "inbox": {
     "decision": {
       "tool": "{{agent}} asks to use a tool: {{title}}",
+      "fill": "{{agent}} asks to fill in a saved sign-in: {{title}}",
+      "screen": "{{agent}} asks to take control of the screen",
       "instructions": {
         "write": "{{agent}} asks to change its instructions: {{title}}"
       },

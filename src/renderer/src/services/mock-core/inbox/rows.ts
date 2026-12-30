@@ -1,6 +1,7 @@
 import type { Approval } from '@koda/contracts/entities/approval';
 import type { InboxAction, InboxItem } from '@koda/contracts/entities/inbox';
 import type { RunView } from '@koda/contracts/entities/session';
+import { approvalAbout } from '../../views/approvals';
 import type { MockContext } from '../handlers/types';
 import { fixtureId } from '../kernel';
 import type { TaskRow } from '../work/rows';
@@ -54,10 +55,16 @@ export const pushTitle = ({ task }: TaskRow): InboxItem['title'] => ({
 });
 
 export function approvalTitle(ctx: MockContext, row: Approval): InboxItem['title'] {
+  const asked = approvalAbout(row.details.rows, row.toolName);
+  // Without a site the question about a sign-in has nothing to name.
+  const about = asked === 'fill' && !row.target ? undefined : asked;
   return (
     ctx.state.inbox.texts.get(row.id)?.title ?? {
-      key: `inbox.decision.${row.kind}`,
-      params: { agent: agentName(ctx, row.agentId), title: row.toolName ?? row.target ?? '' },
+      key: `inbox.decision.${about ?? row.kind}`,
+      params: {
+        agent: agentName(ctx, row.agentId),
+        title: (about === 'fill' ? row.target : row.toolName) ?? row.target ?? '',
+      },
     }
   );
 }

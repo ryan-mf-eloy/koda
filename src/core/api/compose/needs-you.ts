@@ -12,6 +12,7 @@ import {
 } from '../../inbox';
 import { createEventCursors, type Db } from '../../db';
 import { workFactsOf } from './m7-inbox-facts';
+import { startSubject } from './m9-session-runs';
 import type { Kernel } from './types';
 
 /**
@@ -54,6 +55,7 @@ interface ApprovalRow {
   tool_name: string | null;
   target: string | null;
   blocking: number;
+  subject_ref: string | null;
   requested_at: number;
   expires_at: number | null;
 }
@@ -67,7 +69,7 @@ const RUN_SELECT = `select id, agent_id, conversation_id, status, resume_to, hol
 
 const APPROVAL_SELECT = `select a.id, a.kind, a.state, a.run_id, a.agent_id,
   coalesce(a.conversation_id, r.conversation_id) as conversation_id, a.message_id, a.tool_name,
-  a.target, a.blocking, a.requested_at, a.expires_at
+  a.target, a.blocking, a.subject_ref, a.requested_at, a.expires_at
   from approvals a left join runs r on r.id = a.run_id`;
 
 /** The texts of the kinds of a take-over (L23 §5.8). No other key gets into a title. */
@@ -100,6 +102,14 @@ function runOf(row: RunRow): RunSnapshot {
   };
 }
 
+/** The name of these tools says nothing to a person: the site does, or that it is the screen. */
+function aboutOf(row: ApprovalRow): Pick<ApprovalSnapshot, 'about' | 'title'> {
+  if (row.tool_name === 'browser_fill_secret' && row.target)
+    return { about: 'fill', title: row.target };
+  const starts = row.tool_name === 'computer' && row.subject_ref?.startsWith(startSubject(''));
+  return { ...(starts ? { about: 'screen' } : {}), title: row.tool_name ?? row.target ?? '' };
+}
+
 function approvalOf(row: ApprovalRow): ApprovalSnapshot {
   return {
     id: row.id,
@@ -109,7 +119,7 @@ function approvalOf(row: ApprovalRow): ApprovalSnapshot {
     agentId: row.agent_id,
     conversationId: row.conversation_id,
     messageId: row.message_id,
-    title: row.tool_name ?? row.target ?? '',
+    ...aboutOf(row),
     blocking: row.blocking === 1,
     requestedAt: row.requested_at,
     expiresAt: row.expires_at,

@@ -1,4 +1,5 @@
 import type { InboxVariant, NeedsYouReason } from '@koda/contracts/entities/inbox';
+import { decisionKey } from '../producers/keys';
 import type { ApprovalSnapshot, RunSnapshot } from '../producers/ports';
 
 /**
@@ -66,7 +67,7 @@ export function runTitle(
   switch (found.reason) {
     case 'approval':
       return {
-        key: `inbox.decision.${found.approval?.kind ?? 'tool'}`,
+        key: decisionKey(found.approval ?? { kind: 'tool' }),
         params: { agent, title: found.approval?.title ?? '' },
       };
     case 'input':
