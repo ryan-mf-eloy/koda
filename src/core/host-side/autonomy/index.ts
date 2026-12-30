@@ -18,6 +18,7 @@ export type {
 } from './ports';
 export type { Carried } from './carried';
 export { narrower } from './narrow';
+export { createEnvelope, type Envelope } from './envelope';
 export { refreshAtVendor } from './refresh';
 
 /** A host that runs automations while its desktop is away (L24b §5.33). */

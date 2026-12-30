@@ -50,3 +50,21 @@ it('shows remote access only while it is on, and says when it does not work', as
   expect(popover.getByText('Remote access does not work now.')).toBeVisible();
   expect(await popover.findByText('iPhone 17')).toBeVisible();
 });
+
+it('L22 AC 32: a host whose share is used up says so, and leads to where it is raised', async () => {
+  const hostId = fixtureId('hst', 'mac-mini') as `hst_${string}`;
+  const own = { hostId, name: 'mac-mini', installed: 2, lastSyncAt: null, leaseEndsAt: null };
+  const bar = await mountFixedBar({
+    autonomousHosts: [{ ...own, state: 'running-on-its-own' }],
+  });
+  const popover = await open(/hosts/i);
+  expect(await popover.findByText(/^Runs 2 automations on its own/)).toBeVisible();
+  expect(popover.queryByRole('button', { name: /^Raise/ })).toBeNull();
+  await bar.patch({ autonomousHosts: [{ ...own, state: 'paused-envelope' }] });
+  await advance(300);
+  expect(popover.getByText('Paused: autonomy budget used up')).toBeVisible();
+  expect(popover.queryByText(/^Runs 2 automations/)).toBeNull();
+  fireEvent.click(popover.getByRole('button', { name: 'Raise the autonomy budget of mac-mini' }));
+  await advance(300);
+  expect(screen.getByTestId('path')).toHaveTextContent('/settings/hosts');
+});

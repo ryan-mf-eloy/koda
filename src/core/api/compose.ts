@@ -675,6 +675,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     runsOfDesktop &&
     hostAlone(k, {
       ...{ engine: engineRuns.runs, snapshot: runsOfDesktop.snapshot, storage, secrets },
+      moreToSpend: runsOfDesktop.moreToSpend,
       killSwitch: m3.safety.killSwitch,
       catalogue: () => connections.carried.catalogue,
       remote: () => remoteLate.get(),

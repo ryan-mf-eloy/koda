@@ -1,5 +1,5 @@
 import { act, render } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { vi } from 'vitest';
 import { TooltipProvider } from '@/design-system/primitives';
 import { DataLayerProvider, type StatusSnapshotEntity } from '@/services';
@@ -18,6 +18,9 @@ export interface FixedBar {
   /** Sends whole fields, as the Core does. */
   patch: (fields: Partial<StatusSnapshotEntity>) => Promise<void>;
 }
+
+/** Where a button led. */
+const Path = () => <output data-testid="path">{useLocation().pathname}</output>;
 
 export const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
@@ -52,6 +55,7 @@ export async function mountFixedBar(
       <DataLayerProvider layer={harness.layer}>
         <MemoryRouter>
           <StatusBar />
+          <Path />
         </MemoryRouter>
       </DataLayerProvider>
     </TooltipProvider>,

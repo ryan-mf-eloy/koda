@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { canonicalJson, KodaError } from '../../kernel';
 import { publishEvent } from '../../db';
+import { shareOf } from '../ledger/envelopes';
 import type { CoreSession, HostHello } from '../link/ports';
 import type { HostRow } from '../registry';
 import type { Installs } from './installs';
@@ -11,9 +12,9 @@ import type { SentRows } from './sent';
 
 const DAY = 86_400_000;
 
-/** The share of each budget. An amount that exists is never sent as "no limit". */
+/** The share of each budget. */
 export function envelopeOf({ agentDay, workspaceMonth }: Amounts, pct: number): Amounts {
-  const share = (amount: number) => Math.max(1, Math.floor((amount * pct) / 100));
+  const share = (amount: number) => shareOf(amount, pct);
   return {
     agentDay: Object.fromEntries(Object.entries(agentDay).map(([id, one]) => [id, share(one)])),
     workspaceMonth: workspaceMonth > 0 ? share(workspaceMonth) : 0,

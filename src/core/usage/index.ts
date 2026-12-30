@@ -17,7 +17,8 @@ export type * from './report-ports';
 export { createSpend, type Spend, type SpendQuery, type SpendTotals } from './spend';
 export { createOutgoingUsage, type OutgoingUsage } from './outgoing';
 export { createUsageReader, type UsageReader, type UsageTotals } from './reader';
-export { resolveZone } from './buckets';
+export { instantsOf } from './local-period';
+export { localBucket, resolveZone } from './buckets';
 export { createToday, type TodaySource } from './today';
 /** M8: the zone and the retention of the projection, and the alerts on usage windows. */
 export {

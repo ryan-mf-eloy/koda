@@ -3013,6 +3013,11 @@ limit applies.
 The desktop counts the unspent envelope as committed spend in its own L09 checks (the §5.17 rule
 applied to the envelope), so desktop and host together never exceed a budget. Exhausting the
 envelope holds the host's runs `budget`; the user raises it from the desktop.
+On the host only the runs that it starts by itself count against the share: the desktop gave every
+other run its own amounts. A host that has no share stored may spend nothing. `exhausted` is no
+message of its own: the share is used up while the last sync shows a run of the host that is held
+with `budget`, because the host holds a run for no other reason (R5151). A bigger share releases
+these runs at once.
 
 **5.33.8 Lease and orphan timer (R78, edge4#10 c).** Two host-enforced clocks, both chosen at opt-in
 and changeable later from the desktop:

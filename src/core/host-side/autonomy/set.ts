@@ -9,7 +9,7 @@ import type { AutonomyState } from './state';
  * here alone, so the policy is stored before anything is started or installed.
  */
 export function createSet(
-  deps: Pick<AutonomyDeps, 'vault' | 'killSwitch' | 'wake'>,
+  deps: Pick<AutonomyDeps, 'vault' | 'killSwitch' | 'wake' | 'moreToSpend'>,
   { state, clocks }: { state: AutonomyState; clocks: { look(): void } },
 ): SetAutonomy {
   const { vault, killSwitch } = deps;
@@ -37,6 +37,7 @@ export function createSet(
     });
     const vaultKey = vault.enable({ rotate: input.rotateKey === true });
     clocks.look();
+    deps.moreToSpend();
     deps.wake();
     return { ok: true, vaultKey };
   };

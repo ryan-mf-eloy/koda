@@ -459,7 +459,7 @@ For each remote-core host with "Run on its own" on (L24b §5.33), `autonomousHos
 | `linked`                       | Core link up                                                                                                                                                            | host dot as today; "N automations installed" in the popover       |
 | `running-on-its-own`           | link down, and `leaseEndsAt` is null ("until I change it") or later than now                                                                                            | "<host> is running N automations on its own · last synced <time>" |
 | `likely-stopped-offline-limit` | link down and now is past `leaseEndsAt` (L24b §5.33.8: the host stops at its last reconcile + the limit); the desktop cannot see the host, so the wording says "likely" | "<host> has likely stopped (offline limit reached <leaseEndsAt>)" |
-| `paused-envelope`              | the last sync reported the budget envelope exhausted (L24b §5.33.7)                                                                                                     | "<host> paused: autonomy budget used up" with "Raise"             |
+| `paused-envelope`              | the last sync reported the budget envelope exhausted: it shows a run of the host that is held with `budget` (L24b §5.33.7)                                              | "<host> paused: autonomy budget used up" with "Raise"             |
 
 When more than one condition holds, `state` is the first in this order: `linked` >
 `paused-envelope` > `likely-stopped-offline-limit` > `running-on-its-own` (a host past its lease

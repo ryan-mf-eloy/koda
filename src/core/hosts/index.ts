@@ -89,7 +89,7 @@ export {
   type SyncRows,
   openLocalWay,
 } from './link';
-export { createCommittedSpend } from './ledger';
+export { createCommittedSpend, createEnvelopeSpend } from './ledger';
 export {
   createAutonomy,
   type AutonomyDeps,

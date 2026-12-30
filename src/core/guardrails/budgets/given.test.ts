@@ -110,4 +110,27 @@ describe('the budget of a run that a desktop sent', () => {
     budgets.raised(ROOT);
     expect(heard).toEqual([[true, false]]);
   });
+
+  it('holds a run that a host started when the share of all of them is used up', () => {
+    const share = (spentMicro: number, scope: 'agent-day' | 'workspace-month') =>
+      given.set(ROOT, {
+        ...{ runCapMicroUsd: null, runCapTokens: null, periodCapMicroUsd: null, basis: 'billable' },
+        periods: [
+          {
+            ...{ scope, limitMicroUsd: USD },
+            spent: { billedMicro: spentMicro, equivalentMicro: 0 },
+          },
+        ],
+      });
+    const run = { rootRunId: ROOT, agentId: AGENT, modelId: PRICED };
+    for (const scope of ['agent-day', 'workspace-month'] as const) {
+      share(0.5 * USD, scope);
+      expect(call({ maxOutputTokens: 40_000 })).toMatchObject({ kind: 'ok' });
+      expect(budgets.overLimit(run)).toBe(false);
+      share(USD, scope);
+      // The tree itself cost nothing yet.
+      expect(call()).toMatchObject({ kind: 'hold' });
+      expect(budgets.overLimit(run)).toBe(true);
+    }
+  });
 });
