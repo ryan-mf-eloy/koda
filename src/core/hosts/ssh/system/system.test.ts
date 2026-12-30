@@ -168,6 +168,17 @@ describe.skipIf(!hasOpenSsh || process.platform === 'win32')("the user's own ssh
     });
   });
 
+  it('R5248: a stored passphrase opens a key whose path is longer than `ssh` says', async () => {
+    const locked = makeSshKey('ed25519', 'open sesame');
+    const { open, file, secrets } = await setup({
+      users: { ada: { keys: [locked.publicKey] } },
+    });
+    const keyPath = file(`${'a-long-name-'.repeat(9)}key`, locked.privateKey);
+    secrets.set('ref', 'open sesame');
+    const { link } = await open({ keyPath, passphraseSecret: 'ref' });
+    expect((await link.exec('echo in', { class: 'short' }).then(said)).out).toBe('in\n');
+  });
+
   it("never passes the user's own program for questions on to ssh", async () => {
     const own = { SSH_ASKPASS: '/bin/echo', SSH_ASKPASS_REQUIRE: 'never', MINE: 'kept' };
     const { open, secrets, local } = await setup({ users: { ada: { password: 'hunter2' } } }, own);

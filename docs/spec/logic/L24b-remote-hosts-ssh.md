@@ -1068,7 +1068,8 @@ RequestTTY=no` (a PTY spawn's client runs in a local terminal of Koda and passes
   - **Questions (R4863).** `SSH_ASKPASS` names the same script and `SSH_ASKPASS_REQUIRE=force` makes
     `ssh` use it. OpenSSH before 8.4 does not know that name, so the process also has no terminal and
     a display is named, which was the older way. Values of the user's environment for both names never
-    reach `ssh`. A passphrase from the vault is given once and only for the key file of the row, a
+    reach `ssh`. A passphrase from the vault is given once and only for the key file of the row (`ssh`
+    says the first 100 bytes of its name, R5248), a
     password once and only to the question that names this user and host. During `hosts.connect` any
     other question is a form for the person (below). In the background a question ends the attempt in
     `needs_user`, except the passphrase of a key that Koda does not have: `ssh` tries the next key.
