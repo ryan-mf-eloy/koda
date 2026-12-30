@@ -90,6 +90,8 @@ function One($ask){
     'list'{
       $all=New-Object Collections.ArrayList
       foreach($item in (New-Object IO.DirectoryInfo (Place $ask.path)).GetFileSystemInfos()){
+        # NTFS writes the time of a folder into its parent later, so the folder itself is asked.
+        if($item -is [IO.DirectoryInfo]){ $item.Refresh() }
         $about=Describe $item
         $null=$all.Add(@($about.name,$about.kind,$about.size,$about.mtimeMs))
       }
