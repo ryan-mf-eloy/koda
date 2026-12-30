@@ -1,4 +1,5 @@
 import type { MockHandlers } from '../handlers/types';
+import type { InputOf } from '../../procedures';
 import { result } from '../kernel';
 import { deviceHandlers } from './devices';
 import { pairingHandlers } from './pairing';
@@ -24,8 +25,11 @@ export const remoteHandlers: MockHandlers = {
     const seq = ctx.state.remote.changed();
     return result(statusView(ctx), seq);
   },
-  'remote.endInputGrant': ({ terminalId, deviceId }, ctx) =>
-    result({ ended: ctx.state.code.terminals.endInput(terminalId, deviceId) }, ctx.kernel.head),
+  'remote.endInputGrant': (input, ctx) => {
+    const { terminalId, deviceId } = input as InputOf<'remote.endInputGrant'>;
+    const ended = ctx.state.code.terminals.endInput(terminalId, deviceId);
+    return result({ ended }, ctx.kernel.head);
+  },
   ...pairingHandlers,
   ...deviceHandlers,
 };
