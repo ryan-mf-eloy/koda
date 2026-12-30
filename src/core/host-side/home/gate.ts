@@ -23,6 +23,8 @@ export function createGate() {
   };
 
   return {
+    /** Whoever is there, also while the steps of a new link still run. */
+    there: up,
     opened(home: HomeClient, channel: Link['channel']): Link {
       link = { home, channel, greeted: false, live: false };
       return link;

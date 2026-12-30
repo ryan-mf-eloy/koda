@@ -19,8 +19,16 @@ export function OwedFacts({ owed }: { owed: HostOwedView }) {
       ) : null}
       {owed.uninstalls.length > 0 ? (
         <List title={t('owed.automations')}>
-          {owed.uninstalls.map(({ automationId, name }) => (
-            <li key={automationId}>{name}</li>
+          {owed.uninstalls.map(({ automationId, name, since }) => (
+            <li key={automationId}>
+              {name}
+              {since ? (
+                <>
+                  {' '}
+                  · {t('owed.since')} <Timestamp date={since} />
+                </>
+              ) : null}
+            </li>
           ))}
         </List>
       ) : null}

@@ -208,9 +208,10 @@ describe.skipIf(executable === null)('hiding a filled value', { timeout: 60_000 
     await fill(page, 'Number', 'username');
     await open('other', 'http://other.test/');
     const back = await w.call('browser_back');
-    // The browser remembers what a field held.
-    expect(await w.page().inputValue('#n')).toBe(CARD);
-    expect(back).toContain('[filled:username]');
+    expect(back).not.toContain(CARD);
+    // The browser remembers what a field held, and may put it back after the page is there.
+    await expect.poll(() => w.page().inputValue('#n')).toBe(CARD);
+    expect(await w.call('browser_snapshot')).toContain('[filled:username]');
     expect(await everything()).not.toContain(CARD);
   });
 

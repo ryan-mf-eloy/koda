@@ -12,6 +12,8 @@ export interface AutonomyDraft {
   envelope: string;
   webhookBase: string;
   devicePath: boolean;
+  /** Koda starts together with the host. */
+  bootService: boolean;
 }
 export type AutonomyField = 'lease' | 'orphan' | 'envelope' | 'webhookBase';
 const LIMITS = {
@@ -30,6 +32,7 @@ export const draftOf = (host: HostDetailView): AutonomyDraft => ({
   envelope: String(host.envelopePct),
   webhookBase: host.webhookBase ?? '',
   devicePath: host.devicePath,
+  bootService: (host.autonomy?.bootService ?? 'none') !== 'none',
 });
 
 const within = (text: string, max: number) =>
@@ -54,5 +57,6 @@ export function toCommand(draft: AutonomyDraft): Omit<InputOf<'hosts.setAutonomy
     envelopePct: Number(draft.envelope),
     webhookBase: draft.webhookBase.trim() || null,
     devicePath: draft.devicePath,
+    bootService: draft.bootService,
   };
 }

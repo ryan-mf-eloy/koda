@@ -150,7 +150,8 @@ export interface EngineCtx extends Omit<EngineRunsDeps, 'channels'> {
     endRun(sessionId: string, runId: string, cancelled: boolean): void;
     switched?(tx: WriteTx, sessionId: string): void;
     prepareSwitch(conversationId: string, modelId: string): Promise<void>;
-    purge(tx: WriteTx, conversationId: string): void;
+    /** `only`: one session of it. */
+    purge(tx: WriteTx, conversationId: string, only?: string | null): void;
     inherit(tx: WriteTx, from: string, to: string, throughSeq: number): void;
   };
   hub: LiveHub;

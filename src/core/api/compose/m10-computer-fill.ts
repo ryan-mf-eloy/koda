@@ -32,7 +32,7 @@ export interface HomeFillParts {
 export function homeFills(
   k: Kernel,
   { m3, redactor, store, cores, hostName }: HomeFillParts,
-  calls: Pick<HomeCalls, 'find' | 'save' | 'pending'>,
+  calls: Pick<HomeCalls, 'find' | 'save' | 'pending' | 'isServed'>,
 ) {
   const { policy } = m3.guardrails;
   const { approvals } = m3.safety;

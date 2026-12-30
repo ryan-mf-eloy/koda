@@ -28,8 +28,6 @@ const RewindSchema = z.strictObject({
   force: z.boolean().optional(),
   digest: z.string().optional(),
   by: PrincipalSchema,
-  /** The host had not gone back when its log was read after the link broke. */
-  looked: z.literal(true).optional(),
 });
 export type OwedRewind = z.infer<typeof RewindSchema>;
 export type OwedClose = z.infer<typeof CloseSchema>;

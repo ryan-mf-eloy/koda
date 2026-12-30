@@ -1,6 +1,7 @@
 import { q, STARTED } from '../install/shell';
 import type { HostCommand, HostPrivateFile } from '../ports';
 import { folder, GROUPED, keepInput, NAP, whole, type PosixPlace } from './job-scripts';
+import { TAKE_TERMINAL } from '../script';
 import { ALL_RULES, NO_RULES } from '../terminal-rules';
 import { preamble, words } from './preamble';
 
@@ -141,7 +142,8 @@ export const startTerminal = (
   place: PosixPlace,
   options: { mark: string; stamp: string; under: readonly string[] },
 ) => `stty ${NO_RULES} 2> /dev/null
-${whole(`${preamble(command, place, options.mark)}${folder(place.run)}( set -C; : > ${q(options.stamp)} ) 2> /dev/null || fail run
+${whole(`${TAKE_TERMINAL}
+${preamble(command, place, options.mark)}${folder(place.run)}( set -C; : > ${q(options.stamp)} ) 2> /dev/null || fail run
 stty ${ALL_RULES} 2> /dev/null
 umask "$k_mask"
 PATH=$k_want

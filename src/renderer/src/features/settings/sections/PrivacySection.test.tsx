@@ -1,4 +1,4 @@
-import { act, render, screen, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast, useToasts } from '@/design-system/primitives';
 import { DataLayerProvider, storageJobSucceeded } from '@/services';
@@ -86,6 +86,8 @@ describe('Privacy and data (L26 §5.6)', () => {
     expect(dialog.getByRole('checkbox')).not.toBeChecked();
     expect(harness.callsTo('storage.wipe')).toHaveLength(0);
     fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'DELETE' } });
+    // The hosts of the person are asked first.
+    await waitFor(() => expect(submit).toBeEnabled());
     fireEvent.click(submit);
     await flush();
     expect(harness.callsTo('storage.wipe')[0]?.input).toMatchObject({

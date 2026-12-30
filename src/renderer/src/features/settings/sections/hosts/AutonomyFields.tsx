@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Checkbox, Field, Input } from '@/design-system/primitives';
-import { useQuery } from '@/services';
+import { useQuery, type HostDetailView } from '@/services';
 import { autonomyLimits, type AutonomyDraft, type AutonomyField } from './autonomy-draft';
+import { BootChoice } from './BootService';
 
 export interface AutonomyFieldsProps {
-  name: string;
+  host: HostDetailView;
   draft: AutonomyDraft;
   errors: readonly AutonomyField[];
   onChange: (patch: Partial<AutonomyDraft>) => void;
@@ -14,8 +15,9 @@ export interface AutonomyFieldsProps {
 }
 
 /** How long, how much and who else: everything that is chosen with "Run on its own". */
-export function AutonomyFields({ name, draft, errors, onChange, orphanAsk }: AutonomyFieldsProps) {
+export function AutonomyFields({ host, draft, errors, onChange, orphanAsk }: AutonomyFieldsProps) {
   const { t } = useTranslation('hosts');
+  const { name } = host;
   const remote = useQuery('remote.status', {});
   const relayless = remote.data !== undefined && !remote.data.relay;
   const number = (field: 'lease' | 'orphan' | 'envelope', off = false) => (
@@ -82,6 +84,11 @@ export function AutonomyFields({ name, draft, errors, onChange, orphanAsk }: Aut
           onChange={(event) => onChange({ webhookBase: event.target.value })}
         />
       </Field>
+      <BootChoice
+        host={host}
+        checked={draft.bootService}
+        onChange={(bootService) => onChange({ bootService })}
+      />
       <div className="flex flex-col gap-2">
         <Checkbox
           label={t('autonomy.devicePath')}

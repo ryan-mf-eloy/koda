@@ -203,3 +203,26 @@ for (const theme of ['light', 'dark'])
       await page.keyboard.press('Escape');
       expect(await tooWide(page)).toBeLessThanOrEqual(0);
     });
+
+const WIPE = {
+  en: { ask: 'Delete all data', left: /^Data is still on win-build/, save: 'Save this list' },
+  'pt-BR': {
+    ...{ ask: 'Apagar tudo', left: /^Ainda há dados em win-build/ },
+    ...{ save: 'Salvar esta lista' },
+  },
+};
+for (const theme of ['light', 'dark'])
+  for (const lang of ['en', 'pt-BR'] as const)
+    test(`axe: what stays on hosts after the deletion in ${theme}, ${lang}`, async ({ page }) => {
+      const text = WIPE[lang];
+      await page.goto(`/?theme=${theme}&lang=${lang}#/settings/privacy`);
+      await page.getByRole('button', { name: text.ask }).click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.getByText(text.left)).toBeVisible();
+      const saved = page.waitForEvent('download');
+      await dialog.getByRole('button', { name: text.save }).click();
+      expect((await saved).suggestedFilename()).toBe('koda-hosts.txt');
+      expect(await blockingViolations(page)).toEqual([]);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await fits(page);
+    });

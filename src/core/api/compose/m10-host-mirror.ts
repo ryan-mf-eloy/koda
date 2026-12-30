@@ -2,12 +2,14 @@ import { createReadStream } from 'node:fs';
 import type { Readable } from 'node:stream';
 import type { HostServices } from '@koda/contracts/rpc/connection-service';
 import type { EngineRuns, MirrorArtifacts, MirrorFiles } from '../../engine';
-import type { Spend } from '../../guardrails';
+import type { BudgetsDeps, Spend } from '../../guardrails';
 import {
   createCommittedSpend,
+  createEnvelopeSpend,
   createHostRuns,
   logJob,
   type HostRow,
+  type HostRunsDeps,
   type HostRunsModule,
 } from '../../hosts';
 import { asKodaError, KodaError, type KodaErrorCode } from '../../kernel';
@@ -20,6 +22,7 @@ import type { MirroredFiles } from '../../uploads';
 import type { UsageLedger } from '../../usage';
 import { late } from './late';
 import type { DesktopHome } from './m10-home';
+import { periodStart } from './m10-limits';
 import { bundleParts } from './m10-bundle-parts';
 import type { HostComputers } from './m10-computer-there';
 import type { HostRunsService } from './m10-host-runs';
@@ -39,8 +42,19 @@ import type { Kernel } from './types';
 const DEFAULT_ON_HOST = 2;
 
 /** What this desktop has promised to its hosts (L24b §5.17). */
-export const committedSpend = (db: Kernel['db'], spend: Spend) =>
-  createCommittedSpend(db, (rootRunId) => spend.spend({ scope: 'run', rootRunId }));
+export function committedSpend(
+  db: Kernel['db'],
+  spend: Spend,
+): NonNullable<BudgetsDeps['committed']> {
+  const given = createCommittedSpend(db, (rootRunId) => spend.spend({ scope: 'run', rootRunId }));
+  const alone = createEnvelopeSpend(db);
+  const begins = periodStart();
+  return ({ period, zone, limitMicroUsd, ...subject }) => {
+    const { agentId } = subject;
+    const share = { limitMicroUsd, since: begins(period, zone) };
+    return given(subject) + alone({ ...share, ...(agentId === undefined ? {} : { agentId }) });
+  };
+}
 
 /** States in which only `system.v1` of the host has an answer. */
 const REFUSALS: Partial<Record<HostRow['core_state'], KodaErrorCode>> = {
@@ -61,6 +75,7 @@ export function hostMirror(
     linked: (id) => port().linked(id),
     refusal: (id) => port().refusal(id),
     send: (tx, send) => port().send(tx, send),
+    release: (tx, runId) => port().release(tx, runId),
     pendingInputs: (id) => port().pendingInputs(id),
     deleting: (id) => port().deleting(id),
     stop: (tx, runId) => port().stop(tx, runId),
@@ -161,7 +176,9 @@ export function hostMirror(
       };
       const parts = bundleParts(k, bundleDeps);
       const installed = late<DesktopInstalls>('installs');
+      let onOver: NonNullable<HostRunsDeps['over']> = () => undefined;
       const module = createHostRuns({
+        over: (...run) => onOver(...run),
         ...{ db: k.db, clock: k.clock, ids: k.ids, logger, publisher: k },
         ...{ cores, sync: cores.sync, mirrors: engine.mirrors, files, meet },
         blobs: storage.blobs,
@@ -240,6 +257,8 @@ export function hostMirror(
       return {
         ...{ start: module.start, stop, sync, poke: module.poke, installs },
         headers: module.headers,
+        /** What a run on a host waits for here ends with it (L24b §5.20). */
+        onOver: (listener: typeof onOver) => void (onOver = listener),
         /** The Core of a host looks again at its logins, because this desktop found one signed in. */
         async signedIn(hostId: string): Promise<void> {
           try {

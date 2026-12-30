@@ -140,6 +140,8 @@
       "likely-stopped-offline-limit": "Has likely stopped (offline limit reached {{time}})",
       "paused-envelope": "Paused: autonomy budget used up"
     },
+    "raise": "Raise",
+    "raiseLabel": "Raise the autonomy budget of {{name}}",
     "manage": "Manage hosts",
     "lastSeen": "Last seen {{time}}",
     "runs_one": "{{count}} run",

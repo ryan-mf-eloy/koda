@@ -52,7 +52,7 @@ const failed = (code: string, params?: Record<string, string | number>): HomeRep
 export function createMcpCalls(deps: {
   db: Db;
   logger: Logger;
-  calls: Pick<HomeCalls, 'find' | 'save' | 'pending'>;
+  calls: Pick<HomeCalls, 'find' | 'save' | 'pending' | 'isServed'>;
   owner: McpOwner;
 }) {
   const { db, calls, owner, logger } = deps;
@@ -90,13 +90,21 @@ export function createMcpCalls(deps: {
 
   function end(job: Job, outcome: 'applied' | 'denied' | 'failed', reply: HomeReply): void {
     db.write((tx) => save(tx, job, outcome, reply));
+    tell(job, reply);
+  }
+  function tell(job: Job, reply: HomeReply): void {
     const key = keyOf(job);
-    for (const tell of waiting.get(key) ?? []) tell(reply);
+    for (const done of waiting.get(key) ?? []) done(reply);
     waiting.delete(key);
   }
   function refuse(job: Job, error: unknown): void {
     const { code, messageRef } = asKodaError(error);
     end(job, code === 'guardrail.denied' ? 'denied' : 'failed', failed(code, messageRef.params));
+  }
+
+  /** The run may have been stopped since it asked. Then nothing is done for it any more. */
+  function requireServed({ run }: Job): void {
+    if (!calls.isServed(run)) throw new KodaError('guardrail.denied');
   }
 
   async function execute(job: Job, prepared: PreparedMcp): Promise<void> {
@@ -122,6 +130,7 @@ export function createMcpCalls(deps: {
     const { serverId, tool, input, hostVerdict } = job.call;
     const parked = { mcp: { serverId, tool, input }, hostVerdict, agentId, sessionId, binding };
     const decision = db.writeDurable((tx) => {
+      requireServed(job);
       const verdict = prepared.decide(tx, false);
       if (verdict === 'ask')
         save(tx, job, 'pending_approval', null, { ...parked, approvalId: prepared.raise(tx) });
@@ -138,6 +147,7 @@ export function createMcpCalls(deps: {
     const prepared = await owner.prepare(job.run, job.call);
     if (prepared.binding !== parked.binding) throw new KodaError('mcp.tool_changed');
     db.writeDurable((tx) => {
+      requireServed(job);
       if (prepared.decide(tx, true) === 'deny') throw new KodaError('guardrail.denied');
       save(tx, job, 'pending_approval', null, { ...parked, started: true });
     });
@@ -197,6 +207,25 @@ export function createMcpCalls(deps: {
         const state = stateOf(parked.approvalId);
         if (state === 'allowed') work(job, () => allowed(job, parked));
         if (state === 'ended') refuse(job, new KodaError('guardrail.denied'));
+      }
+    },
+    /**
+     * A run is over, and so are its questions that nobody answered. `stopped`: those of its workers
+     * as well. A call that was begun goes on: it may have happened.
+     */
+    over(
+      tx: WriteTx,
+      { runId, stopped }: { runId: string; stopped: boolean },
+      cancel: (approvalId: string) => void,
+    ): void {
+      for (const { job, parked } of open()) {
+        const { run } = job;
+        if (parked.started || !(run.runId === runId || (stopped && run.rootRunId === runId)))
+          continue;
+        if (parked.approvalId) cancel(parked.approvalId);
+        const reply = failed('guardrail.denied');
+        save(tx, job, 'denied', reply);
+        tx.afterCommit(() => tell(job, reply));
       }
     },
     /** What the Core before this one had begun: nobody knows whether it happened. */

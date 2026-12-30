@@ -155,9 +155,21 @@ static int answer_secure(const struct request *r) {
 }
 
 struct listing {
+  const wchar_t *folder;
   struct bytes *out;
   bool first;
 };
+
+/* NTFS writes the time of a folder into its parent later, so the folder itself is asked. */
+static void time_of(const wchar_t *folder, const wchar_t *name, FILETIME *changed) {
+  BY_HANDLE_FILE_INFORMATION info;
+  wchar_t *path = tree_inside(folder, name);
+  HANDLE file = path != NULL ? open_itself(path, FILE_READ_ATTRIBUTES) : INVALID_HANDLE_VALUE;
+  free(path);
+  if (file == INVALID_HANDLE_VALUE) return;
+  if (GetFileInformationByHandle(file, &info)) *changed = info.ftLastWriteTime;
+  (void)CloseHandle(file);
+}
 
 static bool list_entry(const WIN32_FIND_DATAW *entry, void *given) {
   struct listing *l = given;
@@ -165,7 +177,9 @@ static bool list_entry(const WIN32_FIND_DATAW *entry, void *given) {
   DWORD tag = (kind & FILE_ATTRIBUTE_REPARSE_POINT) != 0 ? entry->dwReserved0 : 0;
   bool link = tag == IO_REPARSE_TAG_SYMLINK || tag == IO_REPARSE_TAG_MOUNT_POINT;
   BY_HANDLE_FILE_INFORMATION info = {.dwFileAttributes = kind};
-  int64_t changed = (int64_t)(((uint64_t)entry->ftLastWriteTime.dwHighDateTime << 32) | entry->ftLastWriteTime.dwLowDateTime);
+  FILETIME last = entry->ftLastWriteTime;
+  if (!link && (kind & FILE_ATTRIBUTE_DIRECTORY) != 0) time_of(l->folder, entry->cFileName, &last);
+  int64_t changed = (int64_t)(((uint64_t)last.dwHighDateTime << 32) | last.dwLowDateTime);
   say(l->out, l->first ? "[" : ",[");
   l->first = false;
   say_text(l->out, entry->cFileName);
@@ -181,9 +195,9 @@ static bool list_entry(const WIN32_FIND_DATAW *entry, void *given) {
 
 static int answer_list(const struct request *r) {
   struct bytes out = {0};
-  struct listing l = {&out, true};
   wchar_t *path = want_place(r, "path");
   if (path == NULL) return refuse("path", 0);
+  struct listing l = {path, &out, true};
   say(&out, "{\"entries\":[");
   bool good = tree_list(path, list_entry, &l);
   DWORD code = GetLastError();

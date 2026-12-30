@@ -1,6 +1,15 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  lutimesSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { RuntimePin } from '../../src/core/hosts/install';
@@ -49,6 +58,9 @@ export function runtimeArchive(of: RuntimeArchive): Buffer {
       symlinkSync(to, join(root, top, path));
     }
     if (of.second) mkdirSync(join(root, 'other'));
+    // The same bytes in every second, as the archive of a release has.
+    for (const name of readdirSync(root, { recursive: true, encoding: 'utf8' }))
+      lutimesSync(join(root, name), 1_700_000_000, 1_700_000_000);
     const tar = spawnSync('tar', ['-czf', 'a.tar.gz', ...tops(top, of)], { cwd: root });
     if (tar.status !== 0) throw new Error('tar: ' + tar.stderr.toString());
     return readFileSync(join(root, 'a.tar.gz'));

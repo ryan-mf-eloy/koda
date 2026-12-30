@@ -44,10 +44,6 @@ function Complete([string]$path,[string]$sha256){
   $found=Words $mark
   if($sha256){ $found -ceq $sha256 }else{ $found -cmatch '^[0-9a-f]{64}$' }
 }
-# Something may hold a file for a moment: a scanner, or a program that is about to end.
-function Again([scriptblock]$work){
-  for($try=1;;$try++){ try{ & $work; return }catch{ if($try -ge 10){ throw }; Start-Sleep -Milliseconds 300 } }
-}
 function Clear-Tree([string]$path){
   if(-not (Find $path)){ return }
   # The quick way for ten thousand files. It does not follow a link inside either.

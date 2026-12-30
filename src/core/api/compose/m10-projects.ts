@@ -121,7 +121,7 @@ export function hostProjects(k: Kernel, deps: HostProjectsDeps) {
       trust: hostProjectTrust(k, { signing: deps.signing, hostId, driver, allowed }),
       allowed,
       get worktreePath() {
-        return rulesOf(homeOf()).join(homeOf(), 'Koda', 'worktrees');
+        return rulesOf(homeOf()).join(homeOf(), 'koda', 'worktrees');
       },
       get projectsPath() {
         return row().default_dir ?? rulesOf(homeOf()).join(homeOf(), 'koda');

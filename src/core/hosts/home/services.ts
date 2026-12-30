@@ -42,7 +42,7 @@ const waits = (input: unknown) =>
 const json = (value: unknown) => JSON.parse(JSON.stringify(value ?? null)) as never;
 
 export function createHomeServices(
-  deps: Pick<HostHomeDeps, 'clock' | 'owners' | 'probed'> & {
+  deps: Pick<HostHomeDeps, 'clock' | 'owners' | 'probed' | 'killed' | 'answered'> & {
     check: Check;
     /** The host may have given up on an answer. What it kept is asked for (§5.19). */
     late(hostId: string): void;
@@ -71,6 +71,12 @@ export function createHomeServices(
   /** A first connection has calls before its probe has ended. No rule can decide them yet. */
   function decidable(hostId: string): void {
     if (!deps.probed(hostId)) throw new KodaError('host.busy');
+  }
+
+  /** While the switch is engaged only an answer that is here already is said again (L09 §5.16). */
+  function alive(hostId: string, callId?: string): void {
+    if (deps.killed() && !(callId && deps.answered(hostId, callId)))
+      throw new KodaError('guardrail.killed');
   }
 
   return (hostId: string): HomeServices => {
@@ -103,6 +109,7 @@ export function createHomeServices(
       ask: (run: HomeRun) => Promise<HomeFound>,
     ) {
       const run = await check.run({ hostId, rootRunId, runId, service, replayed: false }, may);
+      alive(hostId);
       decidable(hostId);
       return counted(hostId, runId, async () => ({ result: json(await ask(run)) }));
     }
@@ -175,6 +182,7 @@ export function createHomeServices(
             { hostId, ...who, service: 'blobs.read', replayed: false },
             (one) => owners.given(one.sessionId, id),
           );
+          alive(hostId);
           return counted(hostId, run.runId, () => owners.bytes(id, offset, length));
         },
       },
@@ -193,6 +201,7 @@ export function createHomeServices(
           const service = 'mcp.call';
           const asked = { hostId, ...who, service, callId, replayed: false };
           const run = await check.run(asked, targets.mcp(serverId, tool));
+          alive(hostId, callId);
           decidable(hostId);
           return counted(hostId, run.runId, async () => ({
             result: json(
@@ -210,6 +219,7 @@ export function createHomeServices(
           const { callId, secretRef } = call;
           const asked = { hostId, rootRunId, runId, service: 'vault.requestFill', callId };
           const run = await check.run({ ...asked, replayed: false }, targets.vault(secretRef));
+          alive(hostId, callId);
           decidable(hostId);
           return counted(hostId, runId, async () => {
             const reply = await owners.fill(run, call, signal);

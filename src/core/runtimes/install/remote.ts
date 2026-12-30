@@ -89,7 +89,7 @@ export function remoteMachine(
   /** What an agent can write there is no program of the user (L05 §5.4). */
   function isOwn(path: string): boolean {
     const { dirname, join, sep } = rules();
-    const fold = (text: string) => (sep === '\\' ? text.toLowerCase() : text);
+    const fold = (text: string) => (host.platform === 'linux' ? text : text.toLowerCase());
     const own = [dirname(dirname(host.folder())), join(host.home(), 'koda')];
     return own.some((root) => fold(path).startsWith(fold(root + sep)));
   }

@@ -148,7 +148,7 @@ describe.runIf(hasPowerShell)('a project on a Windows host', { timeout: 300_000 
     const tree = (
       await code.createWorktree({ repoId: repo.id, from: { ref: 'main' }, name: 'topic' })
     ).value;
-    const path = join(system.home, 'Koda', 'worktrees', 'app', 'topic');
+    const path = join(system.home, 'koda', 'worktrees', 'app', 'topic');
     expect(readFileSync(join(path, 'one.txt'), 'utf8')).toBe('one\ntwo\n');
     writeFileSync(join(path, 'one.txt'), 'changed\n');
     expect((await code.sourceControl({ worktreeId: tree.id })).changes).toMatchObject([

@@ -36,13 +36,21 @@ $r=$null
 
 /**
  * A program with exactly the variables of the request. The command line is built with the rules of
- * `CommandLineToArgvW`. A batch file gets its arguments as variables that `cmd.exe` puts in after
- * it has parsed its line, so no argument is ever read as a command.
+ * `CommandLineToArgvW`. On the line of a batch file each argument is in quotes: a quote in it is
+ * doubled, a `%` cannot begin the name of a variable, and a line break is refused, so no argument is
+ * ever read as a command. `/v:off` counts in the batch file too, where `!x!` would else be a variable
+ * (R5351). `batch_text` in `helpers/winsup/command.c` does the same.
  */
 export const PREPARE = `function Quote([string]$text){
   if($text -ne '' -and $text -notmatch '[\\s"]'){ return $text }
   $text=[regex]::Replace($text,'(\\\\*)"','$1$1\\"')
   '"'+[regex]::Replace($text,'(\\\\+)$','$1$1')+'"'
+}
+function Batch-Text([string]$text){
+  if($text -match '[\\r\\n]'){ throw 'koda-system' }
+  $text=[regex]::Replace($text,'(\\\\*)"','$1$1""')
+  $text=[regex]::Replace($text,'(\\\\+)$','$1$1')
+  '"'+$text.Replace('%','%%cd:~,%')+'"'
 }
 function Find-Program([string]$name,[string]$path){
   if($name -match '^([A-Za-z]:[\\\\/]|\\\\\\\\)'){
@@ -78,11 +86,9 @@ function Prepare($r){
   $start.FileName=Find-Program $r.argv[0] $path
   $rest=@($r.argv | Select-Object -Skip 1)
   if($start.FileName -match '\\.(cmd|bat)$'){
-    $all['KODA_ARG_0']=$start.FileName
-    $line='"!KODA_ARG_0!"'
-    for($i=0;$i -lt $rest.Count;$i++){ $all["KODA_ARG_$($i+1)"]=$rest[$i]; $line+=' "!KODA_ARG_'+($i+1)+'!"' }
+    $line=@(@($start.FileName)+$rest | ForEach-Object { Batch-Text $_ }) -join ' '
     $start.FileName=[IO.Path]::Combine([Environment]::SystemDirectory,'cmd.exe')
-    $start.Arguments='/d /v:on /s /c "'+$line+'"'
+    $start.Arguments='/e:on /v:off /d /s /c "'+$line+'"'
   }else{ $start.Arguments=(@($rest | ForEach-Object { Quote $_ }) -join ' ') }
   $start.WorkingDirectory=Native $r.cwd
   if(-not [IO.Directory]::Exists($start.WorkingDirectory)){ throw 'koda-not_found' }

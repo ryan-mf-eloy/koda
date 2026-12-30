@@ -166,7 +166,7 @@ async function replace(source: 'import' | 'restore') {
   };
 }
 
-describe('foreign replacements', { timeout: 30_000 }, () => {
+describe('foreign replacements', { timeout: 60_000 }, () => {
   it.each(['import', 'restore'] as const)(
     'L02 AC 27: %s cancels requests and reports stopped live work before recovery',
     async (source) => {

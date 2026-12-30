@@ -175,9 +175,20 @@ export function desktopHome(k: Kernel, parts: HomeParts) {
   const home = createHostHome({
     ...{ db: k.db, clock: k.clock, logger, publisher: k, cores: links.cores },
     ...{ sync: links.cores.sync, headers: mirrored.headers, owners, forget: calls.forget },
+    killed: () => m3.safety.killSwitch.isEngaged(),
+    answered(hostId, callId) {
+      const row = calls.find(hostId, callId);
+      return row !== undefined && row.outcome !== 'pending_approval';
+    },
     probed: (hostId) => links.rows.find(hostId)?.capabilities?.folders != null,
   });
   links.cores.serveHome(home.serve);
+  mirrored.onOver((tx, runId, stopped) => {
+    const cancel = (id: string) => void m3.safety.approvals.cancelHostCall(tx, id);
+    mcp.over(tx, { runId, stopped }, cancel);
+    fills.over(tx, { runId, stopped }, cancel);
+    if (stopped) calls.stopped(tx, runId, cancel);
+  });
 
   const approval = conn.prepare('select state, answer from approvals where id = ?');
   const stateOf = (id: string) => {

@@ -1,10 +1,10 @@
-import { existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { buffer, text } from 'node:stream/consumers';
 import { join } from 'node:path';
 import { spawn as spawnPty } from 'node-pty';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import type { HostDriver } from '../ports';
-import { liveSuite } from '../../../../test/fixtures/posix-driver';
+import { everyByte, liveSuite } from '../../../../test/fixtures/posix-driver';
 import { gone } from '../../../../test/fixtures/processes';
 import { TERMINAL_SUPERVISOR } from './live-scripts';
 import { fakeDriver } from './testing';
@@ -117,6 +117,24 @@ onPosix('a command of Koda itself', () => {
 onPosix('a program that lives with the link, under the shell (L24b §5.6)', () => {
   liveSuite(() => Promise.resolve(undefined));
 });
+
+// Theirs edit the line of a terminal themselves, and one of them keeps a history of it.
+onPosix.each(['/bin/bash', '/bin/busybox'].filter((path) => existsSync(path)))(
+  'a host whose `sh` is %s',
+  (program) => {
+    it('R5354: gives a program of a terminal every byte, and keeps nothing of it', async () => {
+      await host();
+      const { home } = t.host;
+      const [sh, shell] = [join(home, 'sh'), join(home, 'login')];
+      symlinkSync(program, sh);
+      const command = `#!/bin/sh\nexec /bin/sh -c "$(printf %s "$2" | sed 's#/bin/sh#${sh}#g')"\n`;
+      writeFileSync(shell, command, { mode: 0o755 });
+      await host({ shell, home });
+      await everyByte(t);
+      expect(readdirSync(home).filter((name) => name.includes('history'))).toEqual([]);
+    });
+  },
+);
 
 onPosix('a login that prints', () => {
   it('has none of its words in an answer', async () => {

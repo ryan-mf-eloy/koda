@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Dialog, Skeleton } from '@/design-system/primitives';
+import { LastSync } from '@/features/hosts';
 import { useCommand, useQuery, type OutputOf } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { Away, OwedFacts } from './OwedFacts';
@@ -72,7 +73,10 @@ export function AbandonDialog({
           {failed > 0 ? <p>{t('owed.notRevoked', { count: failed })}</p> : null}
         </div>
       ) : all ? (
-        <OwedFacts owed={all} />
+        <>
+          <OwedFacts owed={all} />
+          <LastSync at={all.lastSyncAt} lost />
+        </>
       ) : (
         <Skeleton lines={3} />
       )}

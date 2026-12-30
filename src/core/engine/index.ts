@@ -50,3 +50,4 @@ export type * from './history-ports';
 export type { GivenRun, GivenRuns, HistoryMessage, LogPage } from './given';
 export type * from './mirror/ports';
 export type { Mirrors } from './mirror';
+export { OWN_RUNS_SQL } from './mirror/rows';

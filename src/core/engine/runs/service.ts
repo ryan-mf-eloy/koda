@@ -93,11 +93,11 @@ export function createSessionsService(core: EngineCore, readConversation: (id: s
     stop: (input: { runId: string } | { conversationId: string }, principal: Principal) =>
       core.commands.stop(input, principal),
     pause: (runId: string, principal: Principal) =>
-      controlOnHost(ctx, runId, 'pause') ?? core.commands.pause(runId, principal),
+      controlOnHost(ctx, runId, 'pause', principal) ?? core.commands.pause(runId, principal),
     resume: (runId: string, principal: Principal) =>
-      controlOnHost(ctx, runId, 'resume') ?? core.commands.resume(runId, principal),
+      controlOnHost(ctx, runId, 'resume', principal) ?? core.commands.resume(runId, principal),
     promote: (runId: string, principal: Principal) =>
-      controlOnHost(ctx, runId, 'promote') ?? core.commands.promote(runId, principal),
+      controlOnHost(ctx, runId, 'promote', principal) ?? core.commands.promote(runId, principal),
     removeQueued: (runId: string, principal: Principal) =>
       core.commands.removeQueued(runId, principal),
     retry: (input: { messageId: string } | { runId: string }, principal: Principal) =>

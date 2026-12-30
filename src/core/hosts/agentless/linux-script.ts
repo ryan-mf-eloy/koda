@@ -28,6 +28,7 @@ fence() {
       elif below "$k_p"; then printf '%s\\n' "$k_p" >> "$k_box/absent"
       fi
     done
+    while IFS= read -r k_p; do hold --ro-bind /dev/null "$k_p"; done < "$k_box/shut"
     sorted k | while IFS= read -r k_p; do [ ! -d "$k_p" ] || hold --ro-bind "$k_p" "$k_p"; done
     while IFS= read -r k_p; do hold --remount-ro "$k_p"; done < "$k_box/closed"
     case $k_way in

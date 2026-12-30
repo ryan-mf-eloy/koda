@@ -136,15 +136,7 @@ it('L18 §5.16: a webhook that Koda made is removed later when the vendor did no
   await x.pass(5 * MINUTE);
   expect(state.hooks).toHaveLength(1);
   state.hookStatus = 201;
-  await expect
-    .poll(
-      () => {
-        x.t.clock.advance(MINUTE);
-        return state.hooks;
-      },
-      { timeout: 10_000 },
-    )
-    .toEqual([]);
+  await x.until(() => state.hooks.length === 0, MINUTE, 500);
   // Gone for good: nothing about it is asked again.
   const asked = x.requests.length;
   await x.pass(5 * MINUTE);

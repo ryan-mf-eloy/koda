@@ -20,8 +20,15 @@ export interface GivenCaps {
   /** What the whole tree may cost, whatever day it is. */
   periodCapMicroUsd: number | null;
   basis: BudgetBasis;
+  /** What all runs that this host starts by itself may cost together (L24b §5.33.7). */
+  periods?: readonly GivenPeriod[];
 }
-export type CapsOf = (rootRunId: string) => GivenCaps | undefined;
+export interface GivenPeriod {
+  scope: 'agent-day' | 'workspace-month';
+  limitMicroUsd: number;
+  spent: { billedMicro: number; equivalentMicro: number };
+}
+export type CapsOf = (rootRunId: string, agentId?: string) => GivenCaps | undefined;
 
 const NOTHING = {
   ...{ billedMicro: 0, equivalentMicro: 0, unpricedRequests: 0, tokens: 0, estimatedRequests: 0 },
@@ -44,14 +51,22 @@ export function withGivenCaps(
     const { runCapMicroUsd, runCapTokens, periodCapMicroUsd } = caps;
     const totals = spent(rootRunId);
     const limited = runCapMicroUsd !== null || runCapTokens !== null;
+    const shared = new Map<BudgetRow, typeof NOTHING>(
+      (caps.periods ?? []).map(({ scope, limitMicroUsd, spent: so }) => [
+        rowOf(caps, { id: DEFAULT_BUDGETS.agentDay.id, scope }, limitMicroUsd),
+        { ...NOTHING, ...so },
+      ]),
+    );
     return {
       runBudget: limited ? rowOf(caps, DEFAULT_BUDGETS.run, runCapMicroUsd) : undefined,
-      periodBudgets:
-        periodCapMicroUsd === null
+      periodBudgets: [
+        ...(periodCapMicroUsd === null
           ? []
-          : [rowOf(caps, DEFAULT_BUDGETS.agentDay, periodCapMicroUsd)],
+          : [rowOf(caps, DEFAULT_BUDGETS.agentDay, periodCapMicroUsd)]),
+        ...shared.keys(),
+      ],
       extension: ctx.extension(rootRunId),
-      spendOf: () => totals,
+      spendOf: (row) => shared.get(row) ?? totals,
     };
   }
 
@@ -59,7 +74,7 @@ export function withGivenCaps(
     ...own,
     evaluate(call) {
       const { rootRunId } = call;
-      const caps = rootRunId === null ? undefined : capsOf(rootRunId);
+      const caps = rootRunId === null ? undefined : capsOf(rootRunId, call.agentId);
       if (!caps || rootRunId === null) return own.evaluate(call);
       const inputs = inputsOf(caps, rootRunId);
       return call.externalRuntime ? evaluateReported(inputs) : evaluateCall(ctx.cost, call, inputs);
@@ -67,11 +82,14 @@ export function withGivenCaps(
     overLimit(run) {
       // `evaluate` knows the run and decides. The day of an agent is counted on the desktop.
       if (run.rootRunId === undefined || ctx.cost.isLocal(run.modelId)) return false;
-      const caps = capsOf(run.rootRunId);
+      const caps = capsOf(run.rootRunId, run.agentId);
       if (!caps) return own.overLimit(run);
-      if (caps.periodCapMicroUsd === null) return false;
-      const left = caps.periodCapMicroUsd - spentIn(caps.basis, spent(run.rootRunId));
-      return left <= 0 || (run.projectedMicro ?? 0) > left;
+      const { basis, periodCapMicroUsd: cap } = caps;
+      const left = (caps.periods ?? []).map(
+        ({ limitMicroUsd, spent: so }) => limitMicroUsd - spentIn(basis, { ...NOTHING, ...so }),
+      );
+      if (cap !== null) left.push(cap - spentIn(basis, spent(run.rootRunId)));
+      return left.some((amount) => amount <= 0 || (run.projectedMicro ?? 0) > amount);
     },
     /** Nobody here is told how much of a budget is used. The desktop says that. */
     onUsageRecorded: () => undefined,

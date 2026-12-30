@@ -13,6 +13,7 @@ import { framed, HEART } from './frames';
 import { helperTier, scriptTier } from './launch';
 import { psq } from './shell';
 import { realWindows, type RealWindows } from './testing-real';
+import { requestOf } from './work';
 
 /**
  * Both tiers on a real Windows with its own OpenSSH Server (L24b §5.30, L08 §5.7). This runs in the
@@ -74,7 +75,14 @@ describe.each([
           : { driver: tier, watch: 'polling', treeKill: 'taskkill', atomicWrite: 'replace' },
       );
       expect(windows).toMatchObject({ durableTerminals: false, gitCredential: 'env' });
-      expect(windows?.detach).not.toBe('none');
+      const nothing = { argv: ['cmd.exe', '/d', '/c', 'exit', '0'], cwd, env: {} };
+      const place = { dir: host.driver.scratch, id: `probe-${tier}`, job: `koda-tests-${tier}` };
+      const use = { class: 'short', timeoutMs: 60_000 } as const;
+      const asked = requestOf(nothing, place);
+      const left = await askOnce(host.link, realClock, await by(), ['detach', 'run'], asked, use);
+      // The server lets a process leave the job of the connection, whoever signs in.
+      expect(left).toMatchObject({ via: expect.stringMatching(/^(?:wmi|breakaway)$/) as string });
+      expect(windows?.detach).toBe((left as { via: string }).via);
     },
   );
 
@@ -88,12 +96,21 @@ describe.each([
       ];
       expect(JSON.parse(await says(node(PRINT, '--', ...args)))).toEqual(args);
 
-      // The batch file hands on what it got, and a quote has another meaning for it.
+      // The batch file hands on what it got.
       const batch = join(cwd, 'echo it.cmd');
       writeFileSync(batch, `@"${process.execPath}" "%~dp0print.js" %*\r\n`);
       writeFileSync(join(cwd, 'print.js'), PRINT.replace('slice(1)', 'slice(2)'));
-      const plain = ['a & b', '!x!', '^', 'a|b', '<in', '>out', '(x)'];
+      const plain = ['a & b', '!x!', '^', 'a|b', '<in', '>out', '(x)', '%PATH%', '100%'];
       expect(JSON.parse(await says({ argv: [batch, ...plain], cwd, env: {} }))).toEqual(plain);
+      const quotes = ['a" & echo {} & "', 'a"b', 'end\\', 'a\\"b', '"', '', 'ü€😀', '!PATH!'];
+      expect(JSON.parse(await says({ argv: [batch, ...quotes], cwd, env: {} }))).toEqual(quotes);
+      // `%1` is one argument, also with a quote and a `!` in it.
+      const first = join(cwd, 'first.cmd');
+      writeFileSync(first, `@"${process.execPath}" "%~dp0print.js" %1\r\n`);
+      const one = '!x! ^ %PATH% & "y"';
+      expect(JSON.parse(await says({ argv: [first, one, 'two'], cwd, env: {} }))).toEqual([one]);
+      // It would end the line, and what follows would be a command.
+      await expect(says({ argv: [batch, 'a\r\necho b'], cwd, env: {} })).rejects.toThrow();
       expect(new Set(host.requests)).toEqual(new Set([WINDOWS_COMMAND]));
     },
   );
@@ -277,9 +294,22 @@ foreach($file in Get-ChildItem -LiteralPath (Join-Path $env:USERPROFILE '.koda')
         pipes.close();
         await door.close();
       }
-      await expect
-        .poll(() => driver.files.stat(folder), { timeout: 60_000, interval: 500 })
-        .toBeNull();
+      const closed = pipes.exited.then(JSON.stringify, String);
+      try {
+        await expect
+          .poll(() => driver.files.stat(folder), { timeout: 60_000, interval: 500 })
+          .toBeNull();
+      } catch (error) {
+        // The log of the job is all that a reader has.
+        const later = new Promise((done) => realClock.setTimer(1_000, () => done('still open')));
+        const facts = [
+          `the channel: ${String(await Promise.race([closed, later]))}`,
+          `the folder now: ${await driver.programs.close(id(8)).then(() => 'gone', String)}`,
+          powershell(SEEN),
+        ];
+        console.error(facts.join('\n'));
+        throw error;
+      }
     },
   );
 });

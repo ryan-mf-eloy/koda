@@ -23,7 +23,7 @@ export interface HomeMcpParts {
 export function homeMcp(
   k: Kernel,
   { m3, dynamic, redactor }: HomeMcpParts,
-  calls: Pick<HomeCalls, 'find' | 'save' | 'pending'>,
+  calls: Pick<HomeCalls, 'find' | 'save' | 'pending' | 'isServed'>,
 ) {
   const { policy } = m3.guardrails;
   const { killSwitch, approvals } = m3.safety;

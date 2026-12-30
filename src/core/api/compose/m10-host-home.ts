@@ -86,6 +86,7 @@ export function hostHome(k: Kernel) {
   const raise = (runId: string, level: 'exposed' | 'tainted', source: string) =>
     k.db.write((tx) => parts.get().policy.taint.raise(rowOf(runId).sessionId, level, source, tx));
 
+  const stops = k.db.conn.prepare('select 1 from link_tombstones where run_id in (?, ?)');
   const home: HostHome = createHostHome({
     ...{ db: k.db, clock: k.clock, logger: k.logger.child({ module: 'host-home' }) },
     provenance(runId) {
@@ -106,6 +107,7 @@ export function hostHome(k: Kernel) {
           }),
       };
     },
+    toldToStop: (runId) => stops.get(runId, rowOf(runId).rootRunId) !== undefined,
     hold(tx, runId) {
       if (rowOf(runId).status !== 'running') return false;
       parts.get().engine.transitions.apply(runId, 'home_deferred', 'system', {}, tx);

@@ -2,6 +2,8 @@
 export {
   OUTPUT_LIMIT,
   POSIX_COMMAND,
+  TAKE_TERMINAL,
+  TERMINAL_COMMAND,
   runScript,
   type Exec,
   type ScriptOptions,

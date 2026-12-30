@@ -7,7 +7,9 @@ import type { Sandbox, SandboxBackend, SandboxProfile, SandboxReason } from './p
 import { guardGitRedirects } from './git-guard';
 import { libraryDirs } from './srt-adapter';
 import { beginScan, type CommandFiles } from './command-files';
-import { buildFsConfig, cacheEnv, type ProfileContext } from './profile';
+import { createDeniedNames } from './denied-names';
+import { linksOnTheWay, putBack, type HeldLinks } from './denied-ways';
+import { buildFsConfig, cacheEnv, deniedPaths, type ProfileContext } from './profile';
 import { probeSandbox, type ProbeOutcome } from './status';
 
 /**
@@ -24,7 +26,10 @@ export interface SandboxDeps {
   backend: SandboxBackend;
   logger: Logger;
   /** The home directory, Koda's data dirs and G's denylist (§5.9). */
-  context: () => Omit<ProfileContext, 'listDir'>;
+  context: () => Omit<ProfileContext, 'listDir'> & {
+    /** The denylist as it is written. The links on the way to an entry are held (R5346). */
+    denyEntries?: readonly string[];
+  };
   listDir: (path: string) => readonly string[];
   osRelease: () => string | null;
   /**
@@ -53,6 +58,9 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
   let outcome: ProbeOutcome = { status: 'unavailable', reason: null, reasonKey: null };
   let probing: Promise<SandboxStatus> | null = null;
   let rgCommand: string | null = null;
+  const deniedNames = createDeniedNames(deps.platform);
+  /** What the commands that run now may have to give back. */
+  const held = new Set<HeldLinks>();
 
   const refuse = () =>
     new KodaError('guardrail.denied', {
@@ -105,6 +113,12 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
       if (profile.proxyPort === null) {
         throw new KodaError('core.internal', { detail: 'sandboxed command without a proxy' });
       }
+      // A link that another command took away would hide where a denied path really is.
+      for (const links of held)
+        await putBack(links).catch(() => {
+          throw refuse();
+        });
+      const context = deps.context();
       const scan = await beginScan(profile, deps.logger, deps.files).catch(() => {
         throw refuse();
       });
@@ -116,7 +130,7 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
           gitDirs: [...new Set([...before.dirs, ...(profile.gitDirs ?? [])])],
         },
         {
-          ...deps.context(),
+          ...context,
           listDir: () => [],
           kind: lstatKind,
           denyAbsent: deps.platform === 'darwin',
@@ -124,10 +138,18 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
         },
       );
       config.denyWrite.push(...before.pointers, ...before.aliases);
+      const links = linksOnTheWay(
+        [...(context.denyEntries ?? context.denylist), ...(profile.denyExtra ?? [])],
+        scan.roots,
+      );
       let wrapped: string;
       try {
+        // A denied file is closed by its name, so each other name of it is closed too.
+        const names = await deniedNames(before.linked, deniedPaths(profile, context), scan.roots);
+        config.denyRead.push(...names);
+        config.denyWrite.push(...names);
         // Inside the try: a cache a confined command tampered with refuses the command.
-        if (profile.cacheDir) prepareCache(profile.cacheDir, deps.context().home);
+        if (profile.cacheDir) prepareCache(profile.cacheDir, context.home);
         await deps.backend.initialize(profile.proxyPort, rgCommand);
         wrapped = await deps.backend.wrap({
           commandLine:
@@ -148,6 +170,7 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
         throw refuse();
       }
       const stop = deps.platform === 'linux' ? guardGitRedirects(before.dirs, existing) : null;
+      held.add(links);
       let released = false;
       return {
         command: '/bin/sh',
@@ -161,6 +184,8 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
             try {
               deps.backend.release();
               await stop?.();
+              held.delete(links);
+              await putBack(links);
               await profile.onExit?.();
             } finally {
               await scan.finish();

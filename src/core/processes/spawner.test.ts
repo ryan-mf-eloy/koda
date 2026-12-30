@@ -1,4 +1,5 @@
-import { batchInvocation, isBatchInvocation } from './windows-batch';
+import { BATCH_LINES } from '../../../test/fake-windows/batch-lines';
+import { batchArguments, isBatchInvocation } from './windows-batch';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../db/testing';
@@ -311,16 +312,27 @@ function isGone(pid: number): boolean {
   }
 }
 
-it('L15 AC 2: recognises only the generated Windows argument template', () => {
-  const exact = {
-    command: String.raw`C:\Windows\System32\cmd.exe`,
-    ...batchInvocation(String.raw`C:\Profiles & tests\handler.cmd`, ['hello & goodbye', '%PATH%']),
-  };
-  expect(isBatchInvocation(exact)).toBe(true);
-  expect(isBatchInvocation({ ...exact, args: [...exact.args, 'extra'] })).toBe(false);
-  expect(isBatchInvocation({ ...exact, command: 'cmd.exe' })).toBe(false);
-  expect(isBatchInvocation({ ...exact, env: {} })).toBe(false);
-  expect(
-    isBatchInvocation({ ...exact, args: exact.args.map((v) => v.replace('!KODA_ARG_1!', 'text')) }),
-  ).toBe(false);
+it('L15 AC 2: recognises only the line that it writes for a batch file', () => {
+  const command = String.raw`C:\Windows\System32\cmd.exe`;
+  const file = String.raw`C:\Profiles & 100%\handler.cmd`;
+  const args = batchArguments(file, ['hello & goodbye', '%PATH%', 'a" & calc & "', '!x! ^', '']);
+  if (!args) throw new Error('no line');
+  const line = args.at(-1) ?? '';
+  expect(isBatchInvocation({ command, args })).toBe(true);
+  expect(isBatchInvocation({ command: 'cmd.exe', args })).toBe(false);
+  expect(isBatchInvocation({ command, args: [...args, 'extra'] })).toBe(false);
+  expect(isBatchInvocation({ command, args: args.slice(1) })).toBe(false);
+  for (const other of [
+    ...[line + ' & calc', line.replace('hello', '%PATH%'), line.replace('hello', 'a" & calc & "')],
+    ...[line.replace('.cmd', '.exe'), line.replace('C:', ''), line.replace('hello', 'a\r\nb')],
+  ])
+    expect(isBatchInvocation({ command, args: [...args.slice(0, -1), other] }), other).toBe(false);
+});
+
+it('L15 §5.1, R5353: writes each argument of a batch file as a host does, or not at all', () => {
+  const made = (values: readonly string[]) => batchArguments('C:\\it.cmd', values)?.at(-1);
+  expect(made(BATCH_LINES.map(([arg]) => arg))).toBe(
+    `""C:\\it.cmd" ${BATCH_LINES.map(([, text]) => text).join(' ')}"`,
+  );
+  for (const text of ['a\r\necho b', 'a\nb', 'a\rb']) expect(made([text])).toBeUndefined();
 });

@@ -244,13 +244,14 @@ export function createCompactions(d: CompactionDeps) {
     compactions: ({ conversationId, cursor }) => list(d, conversationId, cursor),
     summary: ({ compactionId }) => summary(d, compactionId),
   };
-  function purge(tx: WriteTx, conversationId: string) {
-    sections.purge(tx, conversationId);
+  /** Before its rows go: of the whole conversation, or of one session of it. */
+  function purge(tx: WriteTx, conversationId: string, only: string | null = null) {
+    sections.purge(tx, conversationId, only);
     const refs = tx.conn
       .prepare(
-        "select r.blob_id,r.owner_id from blob_refs r join compactions c on c.id=r.owner_id join sessions s on s.id=c.session_id where r.owner_kind='compaction_summary' and s.conversation_id=?",
+        "select r.blob_id,r.owner_id from blob_refs r join compactions c on c.id=r.owner_id join sessions s on s.id=c.session_id where r.owner_kind='compaction_summary' and s.conversation_id=? and (? is null or s.id=?)",
       )
-      .all(conversationId) as { blob_id: string; owner_id: string }[];
+      .all(conversationId, only, only) as { blob_id: string; owner_id: string }[];
     for (const row of refs)
       d.blobs.removeRef(tx, row.blob_id, { kind: 'compaction_summary', id: row.owner_id });
   }

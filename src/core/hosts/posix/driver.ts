@@ -11,7 +11,7 @@ import {
   type InstallHost,
 } from '../install';
 import type { HostDriver, HostJob, HostLink } from '../ports';
-import { POSIX_COMMAND, runScript } from '../script';
+import { POSIX_COMMAND, runScript, TERMINAL_COMMAND } from '../script';
 import { createHostFiles } from './files';
 import * as jobs from './job-scripts';
 import { startPipes, startTerminal, TERMINAL_SUPERVISOR } from './live-scripts';
@@ -258,7 +258,7 @@ export async function openPosixDriver(
         ? [helper, 'supervise', '--stamp', stamp, '--identity', `${base}.pid`, '--']
         : ['/bin/sh', '-c', TERMINAL_SUPERVISOR, 'koda', stamp, `${base}.pid`];
       const text = startTerminal(command, place, { mark, stamp, under });
-      const use = { class: 'long', pty, ...withSignal(signal) } as const;
+      const use = { class: 'long', pty, command: TERMINAL_COMMAND, ...withSignal(signal) } as const;
       const { channel } = await start({ ...use, script: text, mark, on: 'stdout' });
       let touched = 0;
       const identity = await readIdentity(`${base}.pid`).catch((error: unknown) => {

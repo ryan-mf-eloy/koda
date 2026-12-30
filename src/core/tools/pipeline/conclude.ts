@@ -201,7 +201,10 @@ export async function conclude(
       event: { type: 'tool.failed', payload: { errorCode: code } },
     });
   }
-  if (prepared.unknownSet === 'remote-effect' || prepared.unknownSet === 'home-effect')
+  if (
+    prepared.unknownSet === 'remote-effect' ||
+    (prepared.unknownSet === 'home-effect' && !outcome.refused)
+  )
     return markUnknown(deps, call, 'koda');
   if (prepared.unknownSet === 'process') return endTerminated();
   if (outcome.cause === 'timeout') {

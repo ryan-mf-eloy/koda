@@ -4,6 +4,7 @@ import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-pr
 import { fingerprintOf } from '../../../../test/fake-ssh';
 import { windowsHost } from '../../../../test/ssh-windows';
 import { realWindows, type RealWindows } from '../../hosts/posix/testing';
+import { realClock } from '../../kernel';
 import { desktopFixture } from './m4-fixture';
 import { hostsOf } from './m10-hosts-fixture';
 import { key } from './m10-projects-fixture';
@@ -63,6 +64,13 @@ exit $LASTEXITCODE`);
     const id = await hosts.add('windows', { host, port, username });
     await hosts.trust(id, { hostKey: { fingerprint: fingerprintOf(hostKey) } });
     const { code } = t.client;
+    // The desktop waits by its own clock, which goes on while the host works.
+    let pause = () => {};
+    const tick = () => {
+      t.clock.advance(100);
+      pause = realClock.setTimer(100, tick);
+    };
+    tick();
     try {
       const added = (await code.addProject({ hostId: id, path: `~\\${name}` })).value;
       expect(added).toMatchObject({ hostId: id, name, trust: 'untrusted', defaultBranch: 'main' });
@@ -105,6 +113,7 @@ exit $LASTEXITCODE`);
       console.error([...said, JSON.stringify(rows)].join('\n'));
       throw error;
     } finally {
+      pause();
       await own(`cmd.exe /d /c rmdir /s /q "\\\\?\\${root}"`).catch(() => undefined);
     }
   },

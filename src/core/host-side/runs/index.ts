@@ -1,5 +1,5 @@
 import type { WriteTx } from '../../db';
-import type { HostlinkServices } from '../link';
+import { createLinkState, type HostlinkServices } from '../link';
 import { createLinkApprovals } from './approvals';
 import { createLinkBlobs } from './blobs';
 import { createGivenCaps } from './budget';
@@ -7,6 +7,7 @@ import { createControl } from './control';
 import { createHeaders } from './headers';
 import type { HostRunsDeps } from './ports';
 import { createLinkQuestions } from './questions';
+import { createLinkRetention } from './retention';
 import { createReplies } from './rows';
 import { createSessions } from './sessions';
 import { createStart } from './start';
@@ -32,6 +33,8 @@ export function createHostRunServices(deps: HostRunsDeps) {
   const sessions = createSessions(deps, replies);
   const control = createControl(deps, replies);
   const caps = createGivenCaps(db);
+
+  const retention = createLinkRetention({ ...deps, state: createLinkState(db) });
 
   const services: HostlinkServices = {
     runs: {
@@ -80,7 +83,10 @@ export function createHostRunServices(deps: HostRunsDeps) {
     onFinished(runId: string) {
       deps.credentials.drop(runId);
     },
-    stop: () => blobs.stop(),
+    stop() {
+      retention.stop();
+      blobs.stop();
+    },
   };
 }
 export type HostRunServices = ReturnType<typeof createHostRunServices>;

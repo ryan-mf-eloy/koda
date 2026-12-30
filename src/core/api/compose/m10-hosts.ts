@@ -16,12 +16,14 @@ import {
   systemDialer,
   type AutonomyModule,
   type CoreUpdates,
+  type HostLink,
   type LeaveReason,
 } from '../../hosts';
 import type { CoveredSigning } from './covered';
 import { late } from './late';
 import { buildCoreLinks } from './m10-core-links';
 import { buildHostUse, servesWork, type HostUseDeps } from './m10-host-use';
+import { createSameHome } from './m10-host-place';
 import { hostRuntimePin, offeredRuntimes } from './m10-host-runtimes';
 import { hostWorkOf } from './m10-host-work';
 import { systemSsh } from './m10-system-ssh';
@@ -79,9 +81,11 @@ export function buildHostLinks(
       // What an earlier use still owes the host goes first.
       await registry.prepare(link, signal);
       await use.drivers.prepare(link, signal);
+      await sameHome(link);
     },
   });
   const use = buildHostUse(k, links, rows.find, deps);
+  const sameHome = createSameHome(k, { rows, opened: use.drivers.opened });
 
   /** The acknowledgements that count for this host only (R72). */
   function kept(conn: WriteTx['conn'], hostId: string) {
@@ -229,7 +233,16 @@ export function buildHostLinks(
       const row = rows.find(id);
       if (!servesWork(row) || row?.hidden) throw new KodaError('host.not_found');
     },
+    boot: cores.boot,
     ...{ autonomy, left, detail: registry.detail, abandoned: registry.abandoned },
+    /** Without the last link: this computer keeps nothing of it either (L02 §5.11). */
+    async removeNow(link: HostLink, signal: AbortSignal) {
+      await updates.cancel(link.hostId);
+      await remove(link, signal);
+    },
+    /** Nobody uses the Core of this host again. Its row is about to go with the database. */
+    forgotten: (hostId: string) =>
+      k.db.write((tx) => rows.update(tx, hostId, { cleanup_pending: true })),
     services: {
       hosts: {
         ...registry.service,
