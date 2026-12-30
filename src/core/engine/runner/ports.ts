@@ -201,10 +201,7 @@ export interface RunnerRouting {
     unavailable?: ReadonlySet<string>,
   ): RoutedModel | null;
   /** On a host the chain belongs to the run: its desktop chose it (L24b §5.15). */
-  fallbacks(
-    agentId: string,
-    runId: string,
-  ): readonly { modelId: string; allowCrossing: boolean }[];
+  fallbacks(agentId: string, runId: string): readonly { modelId: string; allowCrossing: boolean }[];
   crosses(from: RoutedModel, to: RoutedModel): boolean;
   permitted(runId: string, agentId: string, model: RoutedModel): boolean;
   rejectCredential(id: string): void;

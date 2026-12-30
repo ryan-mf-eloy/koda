@@ -174,4 +174,3 @@ export function endCall(
     ...(end.viewKind ? { view_kind: end.viewKind } : {}),
   });
 }
-
