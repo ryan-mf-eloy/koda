@@ -1,7 +1,11 @@
 import { AsyncIteratorClass } from '@orpc/contract';
 import { STREAM_LIMITS } from '@koda/contracts/rpc/common';
-import { toIso, type Clock } from '../../kernel';
+import { toIso, type Clock } from './clock';
 
+/**
+ * The items of a job for those who watch it: the ones that are there, then each new one, and the end
+ * when the job is over. Who comes back names the place where it was.
+ */
 export function eventBuffer<T>(clock: Clock, limit: number = STREAM_LIMITS.bufferItems, start = 0) {
   const items: T[] = [];
   let head = start;

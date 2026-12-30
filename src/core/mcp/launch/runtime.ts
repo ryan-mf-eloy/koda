@@ -5,7 +5,7 @@ import * as z from 'zod';
 import type { McpRuntimeView } from '@koda/contracts/entities/mcp';
 import type { McpRuntimeEvent } from '@koda/contracts/entities/connection-flows';
 import { publishEvent, type Db, type ChangeFeed, type EventPublisher } from '../../db';
-import { KodaError, type IdGenerator } from '../../kernel';
+import { eventBuffer, KodaError, type IdGenerator } from '../../kernel';
 import type { ConnectionTransport } from '../../provider-net';
 import { createKeyedMutex } from '../../storage';
 import type { ManagedRuntimePin } from '../runtime-pins';
@@ -13,8 +13,6 @@ import type { McpLauncher } from '../ports';
 import { type Kind, type CommandDeps, systemRuntime } from './commands';
 import { createRuntimeConsumers } from './runtime-consumers';
 import { stageRuntime, command } from './stage';
-
-import { eventBuffer } from './stream';
 
 interface RuntimeDeps extends CommandDeps, EventPublisher {
   db: Db;
