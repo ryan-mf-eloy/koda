@@ -1,7 +1,6 @@
-import { expect } from 'vitest';
+import { expect, vi } from 'vitest';
 import { tableForm } from '../../../../test/fixtures/agent-validation-table';
 import { createInProcessClient } from '../testing';
-
 import { twoCores, type HostCoreOptions } from './m10-two-cores-fixture';
 
 /**
@@ -48,7 +47,7 @@ export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
       }),
     });
     const { t } = p;
-    const { providers, agents, conversations, sessions } = t.client;
+    const { providers, agents, conversations } = t.client;
     const connection = await providers.addConnection({
       ...{ kind: 'catalog', brand: 'anthropic', name: 'Cloud' },
     });
@@ -85,10 +84,10 @@ export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
       await p.reaches('linked');
       await p.cores().current(p.id)!.ready;
     };
-    const talk = async (title = 'On the host') =>
+    const talk = async (title = 'On the host', agentId = agent.id) =>
       (
         await conversations.create({
-          ...{ kind: 'session', title, agentIds: [agent.id], hostId: p.id },
+          ...{ kind: 'session', title, agentIds: [agentId], hostId: p.id },
         })
       ).value.id;
     const run = (id: string) =>
@@ -145,8 +144,49 @@ export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
         return p.host.core.db.conn;
       },
       async send(conversationId: string, text: string, uploadIds: string[] = []) {
-        const sent = await sessions.send({ conversationId, text, uploadIds, delivery: 'queue' });
+        const sent = await t.client.sessions.send({
+          conversationId,
+          text,
+          uploadIds,
+          delivery: 'queue',
+        });
         return sent.value;
+      },
+      /**
+       * The host has the run and the desktop never hears of it: the link breaks in the transaction
+       * that writes it. The run was sent while the link was away.
+       */
+      async loseAnswer(runId: string) {
+        const { db } = p.host.core;
+        const write = db.write.bind(db);
+        const spy = vi.spyOn(db, 'write').mockImplementation(((fn: never) => {
+          const value: unknown = write(fn);
+          if (db.conn.prepare('select 1 from link_runs where run_id = ?').get(runId)) {
+            spy.mockRestore();
+            p.server.link.cut({ refuse: true });
+          }
+          return value;
+        }) as typeof db.write);
+        p.server.link.restore();
+        await until(() => this.hostRunsOf(runId)).toHaveLength(1);
+        await until(() => p.cores().current(p.id)).toBeUndefined();
+      },
+      /** The run was sent, and the link broke before the host heard of it. */
+      async loseRequest(runId: string) {
+        const { db } = t.core;
+        const write = db.write.bind(db);
+        const state = db.conn.prepare('select state from host_runs where run_id = ?').pluck();
+        const spy = vi.spyOn(db, 'write').mockImplementation(((fn: never) => {
+          const value: unknown = write(fn);
+          if (state.get(runId) === 'dispatching') {
+            spy.mockRestore();
+            p.server.link.cut({ refuse: true });
+          }
+          return value;
+        }) as typeof db.write);
+        p.server.link.restore();
+        await until(() => state.get(runId)).toBe('dispatching');
+        await until(() => p.cores().current(p.id)).toBeUndefined();
       },
       /** One question and its answer, from the first word to the last. */
       async ask(conversationId: string, text: string, uploadIds: string[] = []) {

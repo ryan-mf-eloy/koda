@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { mirrorPair, said } from './m10-mirror-fixture';
 
@@ -7,22 +7,6 @@ import { mirrorPair, said } from './m10-mirror-fixture';
 /** Two Cores and an SSH server start for each test. */
 const TIME = { timeout: 30_000 };
 const pair = mirrorPair(() => startFakeProviderServer([...defaultRoutes]));
-type Pair = Awaited<ReturnType<typeof pair>>;
-
-/** The link breaks when the host has the run and before it can say so. */
-function loseAnswer(h: Pair, runId: string) {
-  const { db } = h.p.host.core;
-  const write = db.write.bind(db);
-  const spy = vi.spyOn(db, 'write').mockImplementation(((fn: never) => {
-    const value = write(fn) as unknown;
-    if (h.host.prepare('select 1 from link_runs where run_id = ?').get(runId)) {
-      spy.mockRestore();
-      h.p.server.link.cut({ refuse: true });
-    }
-    return value;
-  }) as typeof db.write);
-}
-
 describe.skipIf(process.platform === 'win32')('a conversation on a host', TIME, () => {
   it('sends the run, lends the key and brings the answer back', async () => {
     const h = await pair();
@@ -90,10 +74,7 @@ describe.skipIf(process.platform === 'win32')('a conversation on a host', TIME, 
     const conversationId = await h.talk();
     await h.away();
     const { runId } = await h.send(conversationId, 'Do not do this');
-    loseAnswer(h, runId!);
-    h.p.server.link.restore();
-    await h.until(() => h.hostRunsOf(runId!)).toHaveLength(1);
-    await h.until(() => h.p.cores().current(h.p.id)).toBeUndefined();
+    await h.loseAnswer(runId!);
     expect(h.hostRun(runId!)).toMatchObject({ state: 'dispatching' });
     await h.t.client.runs.stop({ runId: runId! });
     expect(h.run(runId!)).toMatchObject({ status: 'cancelled' });
@@ -127,10 +108,7 @@ describe.skipIf(process.platform === 'win32')('a conversation on a host', TIME, 
     const conversationId = await h.talk();
     await h.away();
     const { runId } = await h.send(conversationId, 'Only once');
-    loseAnswer(h, runId!);
-    h.p.server.link.restore();
-    await h.until(() => h.hostRunsOf(runId!)).toHaveLength(1);
-    await h.until(() => h.p.cores().current(h.p.id)).toBeUndefined();
+    await h.loseAnswer(runId!);
     await h.back();
     await h.until(() => h.run(runId!)).toMatchObject({ status: 'completed' });
     expect(h.host.prepare('select count(*) as n from sessions').get()).toEqual({ n: 1 });

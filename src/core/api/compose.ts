@@ -579,7 +579,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       libraries.finishRun(runId);
       served?.onFinished(runId);
     },
-    ...(served ? { link: served } : {}),
+    ...(served ? { link: { ...served, mirrorFiles: content.uploads.mirrored } } : {}),
     ...(mirror ? { link: mirror.link(content.uploads.mirrored) } : {}),
     onCancelled(runId, tx) {
       m3.safety.approvals.cancel({ runId }, 'run_stopped', tx);
