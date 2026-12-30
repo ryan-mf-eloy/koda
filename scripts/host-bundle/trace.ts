@@ -4,7 +4,7 @@
  */
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { join, posix } from 'node:path';
 import { foreign, type Target } from './files.ts';
 
 /** Every entry of `electron.vite.config.ts` that the Core of a host starts. */
@@ -58,7 +58,8 @@ export function trace(main: string, installed: (name: string) => boolean) {
     const text = readFileSync(join(main, file), 'utf8');
     for (const [, , name = ''] of text.matchAll(IMPORT)) {
       if (name.startsWith('.')) {
-        const next = join(dirname(file), name);
+        // The names in the bundle have the same form on every computer that builds one.
+        const next = posix.join(posix.dirname(file), name);
         if (existsSync(join(main, next))) queue.push(next);
       } else if (/^[@a-z]/.test(name) && installed(packageOf(name))) {
         packages.add(packageOf(name));
