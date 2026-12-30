@@ -41,6 +41,8 @@ export interface PolicyRun {
   repoId: string | null;
   browserProfile: string;
   hostId: string;
+  /** The program for its screen is there (L23 §5.11). */
+  screen: boolean;
 }
 
 export function bundlePolicy(
@@ -50,12 +52,8 @@ export function bundlePolicy(
   const { policy, runs } = m3.guardrails;
   const denied = addedDenyEntries(k);
 
-  const displayOf = k.db.conn
-    .prepare("select capabilities ->> '$.display.kind' from hosts where id = ?")
-    .pluck();
   /** What the settings of this desktop allow, and what the host has a driver for (R4476). */
-  function computerGroups(hostId: string): Group[] {
-    const screen = settingOf(k, 'computer.desktop.enabled') && displayOf.get(hostId) === 'x11';
+  function computerGroups(screen: boolean): Group[] {
     return [
       ...(settingOf(k, 'computer.browser.enabled') ? (['browser'] as const) : []),
       ...(screen ? (['computer'] as const) : []),
@@ -107,7 +105,7 @@ export function bundlePolicy(
     /** `home`: those that ask this desktop. */
     tools(run: PolicyRun): Pick<RunBundleV1['tools'], 'names' | 'classes'> & { home: string[] } {
       const { runId, sessionId, agentId } = run;
-      const groups = new Set([...HOST_GROUPS, ...computerGroups(run.hostId)]);
+      const groups = new Set([...HOST_GROUPS, ...computerGroups(run.screen)]);
       const at = {
         runId,
         sessionId,

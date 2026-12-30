@@ -55,6 +55,7 @@ export {
   createFills,
   createHostControl,
   createHostPages,
+  openHostDesk,
   type FillCall,
   type FillOwner,
   type FillReply,

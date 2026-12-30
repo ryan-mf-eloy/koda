@@ -77,6 +77,7 @@ export function connectDesk(deps: {
       reject(new KodaError(code));
     };
     lose = () => refuse('computer.driver_failed');
+    let ready = false;
 
     function news(event: News) {
       if (event === 'no-display') return refuse('computer.unsupported');
@@ -85,6 +86,7 @@ export function connectDesk(deps: {
         return;
       }
       cancel();
+      ready = true;
       lose = early;
       resolve({
         ask: calls.ask,
@@ -101,10 +103,12 @@ export function connectDesk(deps: {
       try {
         said = JSON.parse(text);
       } catch {
-        return lose();
+        said = undefined;
       }
       const event = News.safeParse(said);
       if (event.success) return news(event.data.event);
+      // The shell of a host can say something of its own before it starts the program.
+      if (!ready) return;
       const shot = Picture.safeParse(said);
       if (!shot.success) {
         if (!calls.answer(said)) lose();

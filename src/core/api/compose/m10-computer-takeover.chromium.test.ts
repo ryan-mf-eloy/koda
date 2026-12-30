@@ -98,8 +98,8 @@ describe.skipIf(!hasPlacedChromium)('the browser of a host', { timeout: 90_000 }
     // A host without a screen has a browser, and no tool for a screen.
     const [asked] = await h.calls();
     const tools = JSON.stringify(asked);
-    expect(tools).toContain('browser_take_over');
-    expect(tools).not.toContain('computer_screenshot');
+    expect(tools).toContain('"name":"browser_take_over"');
+    expect(tools).not.toContain('"name":"computer"');
 
     const { takeover } = h.t.client.computer;
     const id = live.id;

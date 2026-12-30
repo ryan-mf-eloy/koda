@@ -96,16 +96,25 @@ type Options = DesktopOptions & {
   installed?: string | null;
   /** What the SSH server of the host allows. */
   server?: Partial<FakeSshOptions>;
+  /** Puts more into the resources of the app before it starts. */
+  resources?: (folder: string) => void;
 };
 
 export const twoCores =
   (start: Parameters<typeof desktopFixture>[0]) =>
-  async ({ host: hostOptions, installed = VERSION, server, ...options }: Options = {}) => {
+  async ({
+    host: hostOptions,
+    installed = VERSION,
+    server,
+    resources: more,
+    ...options
+  }: Options = {}) => {
     const temp = realpathSync(mkdtempSync(join(tmpdir(), 'koda-pair-')));
     const home = join(temp, 'home');
     mkdirSync(home);
     onTestFinished(() => rmSync(temp, { recursive: true, force: true }));
     const { resourcesDir, bin, sha256 } = resources(temp);
+    more?.(resourcesDir);
     const t = await desktopFixture(start, undefined, undefined, undefined, () => ({
       resourcesDir,
       ...options,

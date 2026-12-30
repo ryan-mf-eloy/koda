@@ -14,8 +14,6 @@ import {
   type VaultEntry,
   type VaultFill,
 } from '../../computer';
-import { AsyncIteratorClass } from '@orpc/contract';
-import type { ComputerServices } from '@koda/contracts/rpc/connection-service';
 import { SETTINGS_REGISTRY } from '@koda/contracts/settings';
 import type { ArtifactsModule } from '../../artifacts';
 import { KodaError } from '../../kernel';
@@ -27,6 +25,7 @@ import type { M3Area } from './m3';
 import type { BrowserArea } from './m9-browser';
 import type { SessionsArea } from './m9-sessions';
 import type { HostComputers } from './m10-computer-there';
+import { takeoverService, type TakeoverService } from './m9-takeover';
 import { createDownloadSink, createUploadFiles } from './m9-tool-files';
 import type { Kernel } from './types';
 
@@ -106,15 +105,13 @@ export interface ToolsAreaDeps {
   there?: Pick<HostComputers, 'has' | 'pages' | 'done'> | undefined;
   /** On a host, where some tools ask the desktop (L23 §5.11). */
   ofHost?: ((spec: AnyToolSpec) => AnyToolSpec) | undefined;
-  /** This Core has a screen that it can use. */
-  screen(): boolean;
+  /** This Core has a screen that it can use, or this host has one. */
+  screen(hostId: string | null): boolean;
 }
-
-type Takeover = NonNullable<NonNullable<ComputerServices['computer']>['takeover']>;
 
 export interface ComputerToolsArea {
   view: TakeoverView;
-  services: { takeover: Takeover };
+  services: { takeover: TakeoverService };
   close(): void;
 }
 
@@ -180,8 +177,11 @@ export function buildComputerTools(k: Kernel, deps: ToolsAreaDeps): ComputerTool
     },
     markdown: htmlToMarkdown,
     sessionAnswer: (stepId) => granted.get(stepId) === 1,
-    enabled(kind) {
-      if (kind === 'desktop') return on('computer.desktop.enabled') && deps.screen();
+    enabled(kind, runId) {
+      if (kind === 'desktop') {
+        const hostId = runId === undefined ? null : (runRow.get(runId)?.hostId ?? null);
+        return on('computer.desktop.enabled') && deps.screen(hostId);
+      }
       const { engineInstalled, installable, channels } = browser.status();
       return (
         on('computer.browser.enabled') && (engineInstalled || installable || channels.length > 0)
@@ -235,26 +235,9 @@ export function buildComputerTools(k: Kernel, deps: ToolsAreaDeps): ComputerTool
   return {
     view,
     services: {
-      takeover: {
-        view({ computerSessionId }, { clientId, signal }) {
-          const own = signal ?? new AbortController().signal;
-          const watching = view.open(computerSessionId, clientId, own);
-          return new AsyncIteratorClass(
-            () => watching.next(),
-            async () => void (await watching.return(undefined)),
-          );
-        },
-        async input({ computerSessionId, inputId, event }, { clientId }) {
-          await view.input(computerSessionId, clientId, inputId, event);
-          return { value: { ok: true }, changeSeq: k.feed.head() };
-        },
-        async done({ computerSessionId }, { principal }) {
-          const value = there?.has(computerSessionId)
-            ? await there.done(computerSessionId)
-            : await sessions.takeOverDone(computerSessionId, principal);
-          return { value, changeSeq: k.feed.head() };
-        },
-      },
+      takeover: takeoverService(k, view, (id, principal) =>
+        there?.has(id) ? there.done(id) : sessions.takeOverDone(id, principal),
+      ),
     },
     close() {
       off();

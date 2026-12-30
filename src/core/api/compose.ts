@@ -105,6 +105,7 @@ import type { CoreLinksArea } from './compose/m10-core-links';
 import { homeToolSource } from './compose/m10-host-tools-home';
 import { desktopHome } from './compose/m10-home';
 import { deferredWrites } from './compose/m10-home-inbox';
+import { deskHere, hostDesks } from './compose/m10-computer-desks';
 import { hostComputer } from './compose/m10-computer-host';
 import { hostHome, patienceOf, type HostHomeArea } from './compose/m10-host-home';
 import { hostComputers } from './compose/m10-computer-there';
@@ -709,6 +710,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     listeners: () => (codeLate.isSet() ? codeLate.get().terminals.hostListeners() : []),
   });
   hostLinksLate.set(hostLinks);
+  // M10 (D1b): the screens of the hosts (L23 §5.11).
+  const desks = hostDesks(k, hostLinks);
   const hostRuns = buildHostRuns(k, {
     ...{ hosts: hostLinks, m3, secrets, storage, runner },
     engine: engineRuns.runs,
@@ -720,7 +723,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     ...{ skills: libraries.skills, memory: libraries.memory, files: content.uploads.mirrored },
     checkout: (id: string) => codeLate.get().projects.trustedCheckout(id),
     ...{ engine: engineRuns.runs, links: hostLinks, runs: hostRuns, titles: runner.titles },
-    ...{ net: providerNetOf(providerNet), usage, connections },
+    ...{ net: providerNetOf(providerNet), usage, connections, desks },
   });
   // M10 (C4): "Run on its own" (L24b §5.33). A host has the other half of it.
   if (!served)
@@ -771,7 +774,13 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const desktop = buildDesktop(k, settings, secrets.store, () =>
     computer.sessions.endAll('stopped_by_user', { kind: 'desktop' }),
   );
-  const screenHost = overrides.desktop ?? desktop.platform;
+  const deskOfHost = ofHost && deskHere(k, ofHost.look, m3.procs.processes.spawner);
+  const screenHost = overrides.desktop ?? desktop.platform ?? deskOfHost;
+  async function closeScreens() {
+    desktop.close();
+    desks.close();
+    await deskOfHost?.close();
+  }
   const pageMemory = buildComputerMemory(k, {
     ...{ redactor, store: secrets.store, vault: ofHost?.vault },
   });
@@ -785,7 +794,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     desktop: screenHost && watchPermissions(k, screenHost, inboxLate),
     maskOf: pageMemory.maskOf,
     addressOf: pageMemory.addressOf,
-    there,
+    ...{ there, desks },
   });
   computerLate.set(computer);
   ofHost?.connect(computer.sessions);
@@ -799,7 +808,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     content,
     browser,
     computer,
-    screen: () => screenHost !== undefined && canUseScreen(screenHost),
+    screen: (hostId) =>
+      hostId ? desks.has(hostId) : screenHost !== undefined && canUseScreen(screenHost),
   });
   const computerServices = there?.with(computer.services.computer) ?? computer.services.computer;
   // --- end step 9 ---
@@ -1210,7 +1220,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       await Promise.all([recovery.drain(budgetMs), storage.stop()]);
       computerTools.close();
       await computer.close();
-      desktop.close();
+      await closeScreens();
       await m3.tools.jobs.drain(JOBS_DRAIN_MS);
       await browser.close();
       await cli.close();
@@ -1246,7 +1256,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       recovery.close();
       computerTools.close();
       void computer.close(mode);
-      desktop.close();
+      void closeScreens();
       void browser.close();
       void cli.close();
       void code.close();
@@ -1290,7 +1300,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       await Promise.all([intake.stop(), taskSync.stop(), automations.close(), bridges.close()]);
       computerTools.close();
       await computer.close();
-      desktop.close();
+      await closeScreens();
       await browser.close();
       await cli.close();
       await code.close();

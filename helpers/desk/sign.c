@@ -4,7 +4,7 @@
 #include <string.h>
 
 enum { DARK = 0x1f1f1f, LIGHT = 0xffffff, RED = 0xc62828 };
-enum { GAP = 10, NAME_MAX_SHOWN = 40, RAISE_MS = 1000 };
+enum { GAP = 10, NAME_MAX_SHOWN = 40, ACTION_MAX = 20, RAISE_MS = 1000 };
 enum { PRESS_EVENT = 0x4, EXPOSE_EVENT = 0x8000, VISIBLE_EVENT = 0x10000 };
 
 /* The fonts that every server has built in know Latin-1. Another letter becomes a question mark. */
@@ -149,6 +149,29 @@ static bool on_screen(struct x11 *x, uint32_t id) {
   return good;
 }
 
+/* The words of the sign of a desktop, `computer.desktop.action.*`, in Latin-1. */
+static const char *const ACTIONS[][3] = {
+    {"observe", "Looks", "Olha"},
+    {"pointer", "Uses the pointer", "Usa o ponteiro"},
+    {"keyboard", "Types", "Digita"},
+    {"system", "Uses the system", "Usa o sistema"},
+};
+
+/* The text keeps its length, so nothing of the one before it stays on the screen. */
+static void says(struct sign *s, const char *action) {
+  (void)snprintf(s->text + s->who, sizeof s->text - s->who, "%s%-*s", *action != '\0' ? ": " : "  ",
+                 ACTION_MAX - 2, action);
+}
+
+void sign_say(struct x11 *x, struct sign *s, struct span action) {
+  const char *found = "";
+  if (s->window == 0) return;
+  for (size_t i = 0; i < sizeof ACTIONS / sizeof *ACTIONS; i++)
+    if (json_is(action, ACTIONS[i][0])) found = ACTIONS[i][s->portuguese ? 2 : 1];
+  says(s, found);
+  paint(x, s);
+}
+
 bool sign_show(struct x11 *x, struct sign *s, const struct screen *at, const char *agent,
                bool portuguese) {
   char name[NAME_MAX_SHOWN + 1];
@@ -157,10 +180,13 @@ bool sign_show(struct x11 *x, struct sign *s, const struct screen *at, const cha
   /* Latin-1, as the font wants it. */
   int len = snprintf(s->text, sizeof s->text, "%s %s", shown > 0 ? name : "Koda",
                      portuguese ? "est\xe1 usando este computador" : "is using this computer");
+  s->who = (size_t)len;
+  s->portuguese = portuguese;
+  says(s, "");
   s->stop_text = portuguese ? "Parar" : "Stop";
   font(x, s);
   uint32_t height = (uint32_t)(s->ascent + s->ascent / 4 + GAP);
-  struct screen whole = {.height = height, .width = (uint32_t)len * s->letter + 2 * GAP};
+  struct screen whole = {.height = height, .width = ((uint32_t)len + ACTION_MAX) * s->letter + 2 * GAP};
   struct screen stop = {.x = (int32_t)whole.width, .height = height};
   stop.width = (uint32_t)strlen(s->stop_text) * s->letter + 2 * GAP;
   whole.width += stop.width;

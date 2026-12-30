@@ -175,6 +175,28 @@ describe.skipIf(!ready)('koda-desk', { timeout: 60_000 }, () => {
     expect(await driver.cursor()).toEqual({ x: 123, y: 84 });
   });
 
+  it('L23 §5.11: says on the sign who works and what it does', async () => {
+    const host = desk();
+    const signed = async () => {
+      const shot = await picture(host);
+      return Buffer.from(shot.bitmap.subarray(0, 800 * 24 * 4)).toString('base64');
+    };
+    const none = await signed();
+    await show(host, 'Zoë');
+    const who = await signed();
+    expect(who).not.toBe(none);
+    const at = { sessionId: 'cus_00000000000000000000000000' as never, agentName: 'Zoë' };
+    const update = (actionKey: string | null) =>
+      host.call('computer.indicator.update', { ...at, actionKey });
+    await update('computer.desktop.action.pointer');
+    const pointer = await signed();
+    await update('computer.desktop.action.keyboard');
+    const keyboard = await signed();
+    expect(new Set([who, pointer, keyboard]).size).toBe(3);
+    await update(null);
+    expect(await signed()).toBe(who);
+  });
+
   it('L23 §5.11: a stop on the sign ends what runs, and nothing goes in until it opens again', async () => {
     const read = await terminal('80x20+0+100');
     const host = desk();
@@ -269,6 +291,14 @@ describe.skipIf(!ready)('koda-desk', { timeout: 60_000 }, () => {
     await expect(
       desk(() => pipe(['stdio'], { HOME: dir })).call('computer.displays', {}),
     ).rejects.toMatchObject({ code: 'computer.unsupported' });
+  });
+
+  it('takes the display and the sign-in as arguments too', async () => {
+    const { DISPLAY = '', XAUTHORITY = '' } = env;
+    const said = async (args: string[]) =>
+      (await run('koda-desk', ['stdio', ...args], '', { HOME: dir, DISPLAY: ':0' })).out;
+    expect(await said([DISPLAY, XAUTHORITY])).toBe('{"event":"ready","protocol":1}\n');
+    expect(await said([DISPLAY, join(dir, 'none')])).toBe('{"event":"no-display","protocol":1}\n');
   });
 
   describe('over its socket', () => {

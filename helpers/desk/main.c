@@ -111,11 +111,15 @@ static bool admitted(int fd, const struct bytes *token) {
 static int serve_socket(const char *path, const char *token_path) {
   struct bytes token = {0};
   pid_t parent = getppid();
-  if (!read_private_file(token_path, &token, TOKEN_MAX) || token.len < TOKEN_MIN) return WRONG_USE;
+  bool good = read_private_file(token_path, &token, TOKEN_MAX) && token.len >= TOKEN_MIN;
+  int listener = -1;
   /* The Core that started it is the only one that knows the token. */
-  if (prctl(PR_SET_PDEATHSIG, SIGTERM) != 0 || getppid() != parent) return NO_SOCKET_MADE;
-  int listener = listen_at(path);
-  if (listener == -1) return NO_SOCKET_MADE;
+  if (good && prctl(PR_SET_PDEATHSIG, SIGTERM) == 0 && getppid() == parent)
+    listener = listen_at(path);
+  if (listener == -1) {
+    bytes_free(&token);
+    return good ? NO_SOCKET_MADE : WRONG_USE;
+  }
   int64_t since = now_ms();
   while (!desk_ended && now_ms() - since < ALONE_MS) {
     struct pollfd p = {listener, POLLIN, 0};
@@ -142,8 +146,13 @@ static bool no_wait(int fd) {
 int helper(int count, char **args) {
   if (count == 2 && strcmp(args[1], "selftest") == 0) return selftest("koda-desk", "");
   if (!platform_start() || !watch_signals()) return WRONG_USE;
-  if (count == 2 && strcmp(args[1], "stdio") == 0)
+  if (count >= 2 && count <= 4 && strcmp(args[1], "stdio") == 0) {
+    /* The Core of a host gives no program these two names in its environment. */
+    if (count > 2 && setenv("DISPLAY", args[2], 1) != 0) return WRONG_USE;
+    if (count > 2 && unsetenv("XAUTHORITY") != 0) return WRONG_USE;
+    if (count > 3 && setenv("XAUTHORITY", args[3], 1) != 0) return WRONG_USE;
     return no_wait(STDIN_FILENO) ? serve_peer(STDIN_FILENO, STDOUT_FILENO) : WRONG_USE;
+  }
   if (count == 4 && strcmp(args[1], "listen") == 0) return serve_socket(args[2], args[3]);
   return WRONG_USE;
 }

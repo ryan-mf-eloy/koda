@@ -8,9 +8,9 @@ import { POSIX_COMMAND } from '../script';
  * §5.11). It reads what the programs of this user were started with, like the Core of a host does
  * (`host-side/computer/display.ts`), and no program of anybody else.
  */
-export const deskScript = (program: string) => `LC_ALL=C; export LC_ALL
+export const deskScript = (program: string, proc = '/proc') => `LC_ALL=C; export LC_ALL
 k_display= k_authority= k_wayland=
-for k_dir in /proc/[0-9]*; do
+for k_dir in ${q(proc)}/[0-9]*; do
   { [ -O "$k_dir" ] && [ -r "$k_dir/environ" ]; } || continue
   k_d= k_a= k_w= k_s=
   while IFS= read -r k_line; do

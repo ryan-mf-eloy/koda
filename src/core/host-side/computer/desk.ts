@@ -49,20 +49,18 @@ export async function findDesk(bin: string, uid: number): Promise<string | undef
 export function createHostDesk(deps: {
   /** `~/.koda/bin` */
   bin: string;
-  home: string;
   uid: number;
   screen(): UserScreen | null;
-  spawn(command: string, env: Record<string, string>): Promise<DeskChild>;
+  spawn(command: string, args: readonly string[]): Promise<DeskChild>;
 }): () => Promise<DeskStreams> {
   return async () => {
     const screen = deps.screen();
     const display = screen?.kind === 'x11' ? screen.display : null;
     const program = display === null ? undefined : await findDesk(deps.bin, deps.uid);
     if (display === null || program === undefined) throw new KodaError('computer.unsupported');
-    const child = await deps.spawn(program, {
-      ...{ HOME: deps.home, DISPLAY: display },
-      ...(screen?.xAuthority ? { XAUTHORITY: screen.xAuthority } : {}),
-    });
+    // The way to a screen is in no environment that a program of an agent could get (R4499).
+    const known = screen?.xAuthority ? [screen.xAuthority] : [];
+    const child = await deps.spawn(program, ['stdio', display, ...known]);
     const { stdin, stdout, stderr } = child;
     if (!stdin || !stdout) {
       await child.stop();

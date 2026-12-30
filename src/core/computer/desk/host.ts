@@ -152,7 +152,11 @@ export function createDeskHost(deps: {
       unused?.();
       return { ok: true };
     },
-    'computer.indicator.update': fine,
+    async 'computer.indicator.update'({ actionKey }) {
+      // The program has the words. A key ends with what the agent does.
+      if (shown) await ask({ op: 'say', action: actionKey?.split('.').at(-1) ?? null }, Nothing);
+      return { ok: true };
+    },
     'computer.indicator.hide'() {
       close();
       return fine();

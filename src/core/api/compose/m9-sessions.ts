@@ -33,6 +33,7 @@ import { sessionRuns } from './m9-session-runs';
 import { sessionServices } from './m9-session-services';
 import { createStartApproval } from './m9-session-start';
 import { watchRuns } from './m9-session-watch';
+import type { HostDesks } from './m10-computer-desks';
 import type { HostComputers } from './m10-computer-there';
 import type { RunnerArea } from './runner';
 import type { Kernel } from './types';
@@ -68,6 +69,8 @@ export interface SessionsAreaDeps {
   browser: Pick<BrowserArea, 'engine' | 'profiles' | 'status' | 'services'>;
   /** Main's half (L23 §5.4). Absent: this Core has no screen. */
   desktop?: DesktopPlatform | undefined;
+  /** The screen of a host without a Core (L23 §5.11). */
+  desks?: Pick<HostDesks, 'of'>;
   /** Fields with a secret of the vault, which no picture shows (L23 §5.9). */
   maskOf?: MaskOf;
   addressOf?: AddressOf;
@@ -115,6 +118,7 @@ export function buildSessions(k: Kernel, deps: SessionsAreaDeps): SessionsArea {
     frames,
     browser: sessionBrowser(browser, deps.maskOf, deps.addressOf),
     ...(desktop ? { desktop } : {}),
+    ...(deps.desks ? { desktopOn: deps.desks.of } : {}),
     approval: createStartApproval(k, { m3, runner, runs: parts }),
     settings: {
       desktopEnabled: read('computer.desktop.enabled'),

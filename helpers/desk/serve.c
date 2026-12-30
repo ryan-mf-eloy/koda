@@ -207,6 +207,9 @@ static void handle(struct desk *d, struct span line) {
     capture(d, line, id);
   } else if (json_is(op, "show")) {
     show(d, line, id);
+  } else if (json_is(op, "say")) {
+    if (json_member(line, "action", &name) == JSON_FOUND) sign_say(&d->x, &d->sign, name);
+    answer(d, id, "null");
   } else if (json_is(op, "hide")) {
     sign_hide(&d->x, &d->sign);
     answer(d, id, "null");
