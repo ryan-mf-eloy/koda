@@ -4,6 +4,7 @@ import { HookSchemeSchema, RoutineTriggerSchema } from '../entities/automation-t
 import { DestinationSchema, PausedReasonSchema, PrecheckSchema } from '../entities/automations';
 import { InstallIdSchema } from '../entities/hosts';
 import { AccountIdSchema } from '../entities/integrations';
+import { RunTemplateV1Schema, BundleAccountSchema } from './run-bundle';
 import { MemoryIdSchema } from '../entities/memory';
 import { KnowledgeIdSchema } from '../entities/knowledge';
 import { ModelIdSchema } from '../entities/model';
@@ -128,7 +129,38 @@ export const InstallObservedV1Schema = z.strictObject({
   nextRunAt: Ms.optional(),
   consecutiveFailures: Count.optional(),
   leaseUntil: Ms.nullable().optional(),
+  /** Where the listener of the host takes the webhook of this install, with the token it gave. */
+  webhookPath: Text(512).startsWith('/hooks/').optional(),
   intake: AutomationIntakeV1Schema.optional(),
+});
+
+/**
+ * What only the trigger needs (L18 §5.13.3, R82): the account whose events it follows, which the
+ * agent may not be allowed to use, and the webhooks that the vendor posts to this host.
+ */
+export const InstallTriggerV1Schema = z.strictObject({
+  account: BundleAccountSchema.optional(),
+  receivers: z
+    .array(
+      z.strictObject({
+        ...source,
+        resource: Text(512),
+        token: Text(200),
+        scheme: Label,
+        secretRef: CredentialRefSchema.optional(),
+      }),
+    )
+    .max(256),
+});
+
+/** Everything of an install that `templateSha256` names. What changes while it is away is not in it. */
+export const InstallContentV1Schema = z.strictObject({
+  spec: AutomationSpecV1Schema.omit({ intake: true, handoff: true }),
+  template: RunTemplateV1Schema,
+  delegateTemplates: z
+    .array(z.strictObject({ agentId: AgentRef, template: RunTemplateV1Schema }))
+    .max(64),
+  trigger: InstallTriggerV1Schema,
 });
 
 /** A run the host started by itself, with what makes it unique (L24b §5.33.9). */
@@ -141,5 +173,7 @@ export const HostAutomationRunSchema = z.strictObject({
 
 export type AutomationIntakeV1 = z.infer<typeof AutomationIntakeV1Schema>;
 export type AutomationSpecV1 = z.infer<typeof AutomationSpecV1Schema>;
+export type InstallContentV1 = z.infer<typeof InstallContentV1Schema>;
+export type InstallTriggerV1 = z.infer<typeof InstallTriggerV1Schema>;
 export type InstallDesiredV1 = z.infer<typeof InstallDesiredV1Schema>;
 export type InstallObservedV1 = z.infer<typeof InstallObservedV1Schema>;

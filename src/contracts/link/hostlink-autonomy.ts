@@ -3,13 +3,14 @@ import * as z from 'zod';
 import { AutomationIdSchema, AutomationRunIdSchema } from '../entities/automation-runs';
 import { InstallIdSchema } from '../entities/hosts';
 import {
+  AutomationIntakeV1Schema,
   AutomationSpecV1Schema,
   HostAutomationRunSchema,
+  InstallContentV1Schema,
   InstallDesiredV1Schema,
   InstallObservedV1Schema,
 } from './automations';
 import { PolicySnapshotV1Schema } from './policy';
-import { RunTemplateV1Schema } from './run-bundle';
 import {
   AgentRef,
   CallIdSchema,
@@ -97,6 +98,8 @@ export const hostAutonomy = {
         z.strictObject({
           observed: z.array(InstallObservedV1Schema).max(1_000),
           needsTemplate: z.array(InstallIdSchema).max(1_000),
+          /** The clock of the host, so its times can be read on the one of the desktop. */
+          now: Ms,
         }),
       ),
     /** Errors: `host.install_stale`, `host.install_tombstoned`, `host.bundle_too_large`. */
@@ -104,12 +107,11 @@ export const hostAutonomy = {
       .input(
         z.strictObject({
           installId: InstallIdSchema,
-          rev: z.int().min(1),
-          spec: AutomationSpecV1Schema,
-          template: RunTemplateV1Schema,
-          delegateTemplates: z
-            .array(z.strictObject({ agentId: AgentRef, template: RunTemplateV1Schema }))
-            .max(64),
+          content: InstallContentV1Schema,
+          /** What the runs before left for the next one. */
+          handoff: AutomationSpecV1Schema.shape.handoff,
+          /** Only for an install that the host never had. */
+          intake: AutomationIntakeV1Schema.optional(),
         }),
       )
       .output(OkSchema),

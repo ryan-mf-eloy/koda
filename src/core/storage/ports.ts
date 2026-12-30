@@ -131,6 +131,8 @@ export const BLOB_OWNER_KINDS = [
   'export',
   // What a run on a host carries (L24b §5.25): the files of its message, its bundle, its history.
   'host_run',
+  // On a host: the content of an install and every file that it names (L24b §5.33.4).
+  'link_install',
 ] as const;
 export type BlobOwnerKind = (typeof BLOB_OWNER_KINDS)[number];
 

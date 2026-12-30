@@ -27,5 +27,7 @@ export const M10_ROWS: Record<string, string> = {
   install_tombstones: `insert into install_tombstones (install_id, automation_id, generation, intake_json, at) values ('01J', 'aut_1', 1, '{}', 0)`,
   link_runs: `insert into link_runs (run_id, session_id, kind, created_at) values ('run_1', 'ses_1', 'root', 0)`,
   link_sessions: `insert into link_sessions (session_id) values ('ses_1')`,
+  link_templates: `insert into link_templates (install_id, rev, sha256, at) values ('01J', 1, '${'0'.repeat(64)}', 0)`,
+  link_automation_runs: `insert into link_automation_runs (arn_id, install_id, generation) values ('arn_1', '01J', 1)`,
   mirror_blobs: `insert into mirror_blobs (message_id, blob_id) values ('msg_1', 'blb_${'0'.repeat(64)}')`,
 };

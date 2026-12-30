@@ -109,7 +109,7 @@ function refuses(exec: (sql: string) => void, build: (id: string, extra: Row) =>
   };
 }
 
-it('M9 to M10: adds 23 tables once, and a host takes its link rows with it', () => {
+it('M9 to M10: adds 25 tables once, and a host takes its link rows with it', () => {
   const { t, exec, upgrade, count } = schemaFixture();
   expect(upgrade().applied).toEqual(additions.map((m) => m.id));
   expect(upgrade()).toMatchObject({ applied: [], backupPath: null });
@@ -349,4 +349,26 @@ it('L24b §2.7: a deferred call has its result when it is stored, and a grant go
   );
   exec("delete from host_vault where ref='r'");
   expect(count('host_oauth_grants')).toBe(0);
+});
+
+it('L24b §2.8: an install record is kept when its table is built again, and outlives its automation', () => {
+  const at = (id: string) => MIGRATIONS.filter((migration) => migration.id <= id);
+  const t = migratedTestDb({ migrations: at('20261231000500_link_runs') });
+  onTestFinished(() => t.close());
+  const run = (sql: string) => t.db.write(({ conn }) => conn.exec(sql));
+  run(base);
+  run(host('hst_1'));
+  run(install('i1', { install_sent_at: '7', generation: '3', generation_acked: '2' }));
+  runMigrations(t.db, {
+    ...{ migrations: MIGRATIONS, appVersion: 'test', clock: t.clock, logger: t.logger },
+    ...{ backupDir: t.dir, dbFile: t.file },
+  });
+  expect(t.db.conn.prepare('select * from host_installs').all()).toMatchObject([
+    { install_id: 'i1', install_sent_at: 7, generation: 3, generation_acked: 2, refs_json: '[]' },
+  ]);
+  run(
+    "update host_installs set desired='removed',desired_reason='automation_deleted',uninstall_owed=1",
+  );
+  run("delete from automations where id='aut_1'");
+  expect(t.db.conn.prepare('select state from host_installs').all()).toHaveLength(1);
 });

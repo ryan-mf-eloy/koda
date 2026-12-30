@@ -68,6 +68,8 @@ const SINCE_M7: Record<string, 'kept' | 'emptied'> = {
   worker_results: 'emptied',
   host_vault: 'emptied',
   autonomy_state: 'emptied',
+  link_templates: 'emptied',
+  link_automation_runs: 'emptied',
   host_oauth_grants: 'emptied',
   link_installs: 'emptied',
   install_tombstones: 'emptied',

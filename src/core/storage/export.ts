@@ -52,6 +52,8 @@ export const EXPORT_EMPTIED_TABLES = [
   'install_tombstones',
   'link_runs',
   'link_sessions',
+  'link_templates',
+  'link_automation_runs',
 ] as const;
 
 /** L02 §5.10: `kernel_meta` keys removed from the exported copy (storage-secrets #14). */
