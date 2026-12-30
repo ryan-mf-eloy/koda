@@ -10,6 +10,7 @@ export const SHELL_CSP = [
   'frame-src koda-frame: koda-artifact:',
   "font-src 'self' data:",
   "connect-src 'self'",
+  "manifest-src 'self'",
   "base-uri 'none'",
   "form-action 'none'",
   "frame-ancestors 'none'",

@@ -1,6 +1,9 @@
 /** The headers of every answer (L24 §5.3 rule 4). None of them lets another origin read it. */
 
-/** The policy of the desktop renderer (L03, `src/main/protocol.ts`). `headers.test.ts` compares. */
+/**
+ * The policy of the desktop renderer (L03, `src/main/protocol.ts`) and the web manifest, without which
+ * a phone cannot keep the app on its home screen. `headers.test.ts` compares.
+ */
 export const SHELL_CSP = [
   "default-src 'none'",
   "script-src 'self'",
@@ -10,6 +13,7 @@ export const SHELL_CSP = [
   'frame-src koda-frame: koda-artifact:',
   "font-src 'self' data:",
   "connect-src 'self'",
+  "manifest-src 'self'",
   "base-uri 'none'",
   "form-action 'none'",
   "frame-ancestors 'none'",
