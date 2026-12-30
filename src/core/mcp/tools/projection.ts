@@ -139,6 +139,17 @@ function materialize(tx: WriteTx, plan: Plan, now: number) {
   }
 }
 
+/** For a host, whose desktop has checked what its tools may do: one step of a longer write. */
+export function placeIndex(tx: WriteTx, owner: Owner, rows: ToolIndex, now: number): void {
+  // A tool can move between this computer and the desktop with the next run.
+  const other = tx.conn.prepare(
+    "DELETE FROM tool_definitions WHERE name=? AND origin<>'native' AND (origin<>? OR origin_ref<>?)",
+  );
+  const next = plan(tx.conn, owner, rows);
+  for (const name of rows.keys()) other.run(name, next.origin, next.ref);
+  materialize(tx, next, now);
+}
+
 export async function updateIndex<T>(
   db: Db,
   sign: IndexSigning,
