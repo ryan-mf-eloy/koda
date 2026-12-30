@@ -111,4 +111,9 @@ export interface HostRunsDeps {
   }): void;
   /** The log of a host says that a run went well. */
   completed?(runId: string): void;
+  /**
+   * The host works on this run no more, or must not. `stopped`: it did not come to its own end, so
+   * the workers under it are over as well. In the transaction that learns it.
+   */
+  over?(tx: WriteTx, runId: string, stopped: boolean): void;
 }

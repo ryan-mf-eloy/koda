@@ -9,6 +9,11 @@ import { MOST_PENDING, type DeferredCalls } from './store';
 /** A call of a tool here that the desktop answers (L24b §5.19). */
 
 const BUSY_MS = 1_000;
+/** A desktop that knows how a call ended says it at once. Its run is over, so nobody waits longer. */
+const ENDED_MS = 2_000;
+
+/** What a parked call ends with when its run was ended and the desktop says that it was not made. */
+export const NOT_MADE = 'guardrail.denied';
 
 interface InFlight {
   call: HomeCall;
@@ -36,7 +41,7 @@ function orStopped<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
 }
 
 export function createCalls(
-  deps: Pick<HostHomeDeps, 'db' | 'clock' | 'provenance' | 'hold' | 'patienceMs'>,
+  deps: Pick<HostHomeDeps, 'db' | 'clock' | 'provenance' | 'hold' | 'patienceMs' | 'toldToStop'>,
   gate: Gate,
   store: DeferredCalls,
 ) {
@@ -138,19 +143,46 @@ export function createCalls(
       send: (
         home: NonNullable<ReturnType<Gate['writes']>>['home'],
         rootRunId: string,
+        signal: AbortSignal,
       ) => Promise<T>,
+      /** The answer says that the call was not made, and never will be. */
+      refused: (answer: T) => boolean,
     ): Promise<T> {
       const { rootRunId } = deps.provenance(runId);
+      /**
+       * The desktop stopped the run, and may know that nothing came of the call (R5331). It takes no
+       * new call of such a run, so to ask again never begins one. After any other end it could.
+       */
+      async function wasRefused(): Promise<boolean> {
+        const link = gate.there();
+        if (!link || !deps.toldToStop(runId)) return false;
+        const enough = new AbortController();
+        const cancel = clock.setTimer(ENDED_MS, () => enough.abort());
+        try {
+          const asked = send(link.home, rootRunId, enough.signal);
+          return refused(await orStopped(enough.signal, asked));
+        } catch {
+          return false;
+        } finally {
+          cancel();
+          enough.abort();
+        }
+      }
       return slot(runId, signal, async () => {
         for (let first = true; ; first = false) {
-          const link = await gate.whenLive(signal, first);
           try {
-            return await orStopped(signal, send(link.home, rootRunId));
+            const link = await gate.whenLive(signal, first);
+            try {
+              return await orStopped(signal, send(link.home, rootRunId, signal));
+            } catch (error) {
+              if (signal.aborted || !unanswered(error)) throw error;
+              // Ten calls of this run are open there, so this one comes again.
+              if (codeOf(error) === 'host.busy') await later(signal);
+              else gate.closed(link);
+            }
           } catch (error) {
-            if (signal.aborted || !unanswered(error)) throw error;
-            // Ten calls of this run are open there, so this one comes again.
-            if (codeOf(error) === 'host.busy') await later(signal);
-            else gate.closed(link);
+            if (signal.aborted && (await wasRefused())) throw new KodaError(NOT_MADE);
+            throw error;
           }
         }
       });

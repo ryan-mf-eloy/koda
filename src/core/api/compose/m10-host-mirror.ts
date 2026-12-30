@@ -8,6 +8,7 @@ import {
   createHostRuns,
   logJob,
   type HostRow,
+  type HostRunsDeps,
   type HostRunsModule,
 } from '../../hosts';
 import { asKodaError, KodaError, type KodaErrorCode } from '../../kernel';
@@ -161,7 +162,9 @@ export function hostMirror(
       };
       const parts = bundleParts(k, bundleDeps);
       const installed = late<DesktopInstalls>('installs');
+      let onOver: NonNullable<HostRunsDeps['over']> = () => undefined;
       const module = createHostRuns({
+        over: (...run) => onOver(...run),
         ...{ db: k.db, clock: k.clock, ids: k.ids, logger, publisher: k },
         ...{ cores, sync: cores.sync, mirrors: engine.mirrors, files, meet },
         blobs: storage.blobs,
@@ -240,6 +243,8 @@ export function hostMirror(
       return {
         ...{ start: module.start, stop, sync, poke: module.poke, installs },
         headers: module.headers,
+        /** What a run on a host waits for here ends with it (L24b §5.20). */
+        onOver: (listener: typeof onOver) => void (onOver = listener),
         /** The Core of a host looks again at its logins, because this desktop found one signed in. */
         async signedIn(hostId: string): Promise<void> {
           try {

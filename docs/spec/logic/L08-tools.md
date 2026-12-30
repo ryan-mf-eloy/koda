@@ -298,7 +298,8 @@ L09 §5.8.1 and L24b §5.19 reference them):
   remotely; re-check before retrying".
 - **Home-effect set** (core6#9): every `home.*` call of a host run (§5.10 "Host runs") that is not
   one of the reads listed in §5.10's link-down table, whatever its classes — `delegate` and
-  `channel_*` (`inert`) included, because the desktop may have started the work.
+  `channel_*` (`inert`) included, because the desktop may have started the work. A call that the
+  desktop says it never made ends `cancelled` when its run is stopped (L24b §5.20, R5331).
 
 Every other call ends `failed` (error or timeout) or `cancelled` (abort). `unknown_class` (§2.2) is 1
 for calls in any of the three sets: all need the durable start write. A **steer** never aborts a

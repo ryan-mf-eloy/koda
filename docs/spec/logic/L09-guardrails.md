@@ -1867,7 +1867,8 @@ while engaged (the approval stays `expired`); a run that was `held(approval-expi
 `resume_to`, so its Retry / Continue without it / Stop are offered again after release and resume
 (core5#3). While engaged no compaction, title or handoff model call is made (L07 §4.1, L06 §5.8,
 §5.10). Remote-core hosts receive it per
-L24b §5.26 (§5.20). Engage is reachable from the status
+L24b §5.26 (§5.20), and nothing of this computer is read for their runs meanwhile (L24b §3.2,
+R5333). Engage is reachable from the status
 bar, tray menu, a global shortcut (`Ctrl+Alt+Shift+K` / `⌃⌥⇧K`, owned by main) and paired devices.
 The Core asks main for the keys that the desktop app of this computer has stored (L26 §5.4), or for
 the default of its system: at the start and after each change. It gives the old keys back first. Main

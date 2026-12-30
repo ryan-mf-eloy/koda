@@ -1,7 +1,7 @@
 import { desktopServesContract } from '@koda/contracts/link';
 import { linkClient, type LinkChannel } from '../../link';
 import type { HostlinkServices } from '../link';
-import { createCalls } from './calls';
+import { createCalls, NOT_MADE } from './calls';
 import { createFlush } from './flush';
 import { createGate } from './gate';
 import { OFFLINE, type HomeCall, type HomeClient, type HostHomeDeps, type Reply } from './ports';
@@ -46,25 +46,32 @@ export function createHostHome(deps: HostHomeDeps) {
     park: calls.park,
     /** A tool of an MCP server or an integration that runs at the desktop (§5.20). */
     mcp: ({ runId, callId, tool, input, signal }: HomeCall, serverId: string): Promise<Reply> =>
-      calls.park({ runId, signal }, async (desktop, rootRunId) => {
-        const { taint, sources } = deps.provenance(runId);
-        const { result } = await desktop.mcp.call(
-          {
-            ...{ rootRunId, runId, callId, serverId, tool, input },
-            hostDecision: { verdict: 'allow', taint: taint === 'clean' ? [] : [...sources] },
-          } as never,
-          // It ends with the call here, whose time is the one of a question to a person.
-          { signal },
-        );
-        return ReplySchema.parse(result);
-      }),
+      calls.park(
+        { runId, signal },
+        async (desktop, rootRunId, signal) => {
+          const { taint, sources } = deps.provenance(runId);
+          const { result } = await desktop.mcp.call(
+            {
+              ...{ rootRunId, runId, callId, serverId, tool, input },
+              hostDecision: { verdict: 'allow', taint: taint === 'clean' ? [] : [...sources] },
+            } as never,
+            // It ends with the call here, whose time is the one of a question to a person.
+            { signal },
+          );
+          return ReplySchema.parse(result);
+        },
+        (reply) => reply.status === 'failed' && reply.code === NOT_MADE,
+      ),
     /** One value for a field of a page here. It comes over the link before this answer (§5.20). */
     fill: (
       { runId, callId, signal }: Pick<HomeCall, 'runId' | 'callId' | 'signal'>,
       asked: Pick<Fill, 'secretRef' | 'origin' | 'frameOrigin' | 'fields'>,
     ) =>
-      calls.park({ runId, signal }, (desktop, rootRunId) =>
-        desktop.vault.requestFill({ rootRunId, runId, callId, ...asked } as Fill, { signal }),
+      calls.park(
+        { runId, signal },
+        (desktop, rootRunId, signal) =>
+          desktop.vault.requestFill({ rootRunId, runId, callId, ...asked } as Fill, { signal }),
+        (reply) => reply.status === 'denied' && reply.code === NOT_MADE,
       ),
     workerEnd: workers.ended,
     onFinished: workers.wake,
