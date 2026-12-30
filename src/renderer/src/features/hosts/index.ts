@@ -1,0 +1,17 @@
+import type { FeatureManifest } from '@/shared/feature';
+import en from './i18n/en.json';
+import ptBR from './i18n/pt-BR.json';
+
+/** Hosts over SSH (L24b §9): their part of Settings and what other screens say of a host. */
+export const hostsFeature: FeatureManifest = {
+  id: 'hosts',
+  locales: { en, 'pt-BR': ptBR },
+};
+
+export { AddHostButton, HostList } from './components/HostList';
+export { HostName } from './components/HostName';
+export { HostDot } from './components/HostDot';
+export { useMetricsText } from './components/HostMetricsLine';
+export { HostSelect, type HostSelectProps } from './components/HostSelect';
+export { LOCAL_HOST, useHostName, useHosts, useRemoteHost } from './hooks/use-hosts';
+export { hostErrorText, hostState } from './lib/state';
