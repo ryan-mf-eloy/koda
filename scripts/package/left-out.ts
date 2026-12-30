@@ -39,20 +39,29 @@ const BROUGHT = [
 
 /** Builds of one package for other loaders. Koda is ESM, and its OCR uses the LSTM engine alone. */
 const OTHER_BUILDS = [
+  '@huggingface/transformers/{src/**,dist/transformers.{js,web*,*min*}}',
   'better-sqlite3/{deps,src}/**',
   'exceljs/dist/**',
   'gpt-tokenizer/{cjs,data,dist,src}/**',
+  'linkedom/worker.js',
+  'mammoth/mammoth.browser*',
   'mediabunny/{dist/bundles,src}/**',
   'node-pty/{deps,src,third_party}/**',
   'officeparser/dist/officeparser.browser*',
+  // `officeparser` takes `legacy/build`.
+  'pdfjs-dist/{build,web,legacy/web}/**',
   'pdfjs-dist/**/*.min.mjs',
   'playwright-core/lib/vite/**',
   'tesseract.js-core/*.wasm.js',
   'tesseract.js-core/tesseract-core{,-simd,-relaxedsimd}.{js,wasm}',
+  'zlibjs/bin/*.dev*',
 ];
+
+/** Nothing reads these when the app runs. The files with a licence stay. */
+const NEVER_READ = ['**/*.{map,ts,mts,cts,mdx,h}', '**/node_modules/ai/docs/**'];
 
 export const LEFT_OUT: string[] = [
   ...[...RENDERER_ONLY, ...BROUGHT].map((name) => `!**/node_modules/${name}/**`),
   ...OTHER_BUILDS.map((files) => `!**/node_modules/${files}`),
-  '!**/*.map',
+  ...NEVER_READ.map((files) => `!${files}`),
 ];

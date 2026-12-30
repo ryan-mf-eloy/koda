@@ -29,8 +29,8 @@ export async function runSmoke({ reportFile }: { reportFile?: string | undefined
     process.env[name] = NOWHERE;
   // The Core and its children put their own temporary files here too.
   for (const name of ['TMPDIR', 'TEMP', 'TMP']) process.env[name] = folder;
-  // The graphics driver of Linux would keep its cache in the home folder.
-  process.env['MESA_SHADER_CACHE_DISABLE'] = 'true';
+  // The graphics driver of Linux would keep a cache in the home folder.
+  app.disableHardwareAcceleration();
   // The question is what a person gets, who does not set it.
   delete process.env['KODA_DEVTOOLS'];
   app.commandLine.appendSwitch('proxy-server', NOWHERE);

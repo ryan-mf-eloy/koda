@@ -151,8 +151,8 @@ guided restore (§5.5).
   A library for musl is foreign, because Electron is a glibc program. The build fails when a foreign
   one is left, or one that is neither unpacked nor a helper, also inside the archive. The smoke script
   checks the same again and lists the largest files.
-- Packages that only the renderer uses, and builds of a package for other loaders, stay out of the
-  archive (`scripts/package/left-out.ts`). A test compares the list with the imports of the processes.
+- Packages that only the renderer uses, builds of a package for other loaders, and its sources and
+  manuals stay out of the archive (`scripts/package/left-out.ts`). A test compares the list with the imports of the processes.
   The AppImage is compressed with zstd, which needs `toolsets.appimage`: the default tool of
   electron-builder takes gzip without a word. The first AppImage had 256 MB, and 218 MB without those
   packages (R5265).
