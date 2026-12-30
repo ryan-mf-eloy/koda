@@ -1,6 +1,6 @@
 import { q, STARTED } from '../install/shell';
 import type { HostCommand, HostPrivateFile } from '../ports';
-import { folder, GROUPED, NAP, whole, type PosixPlace } from './job-scripts';
+import { folder, GROUPED, keepInput, NAP, whole, type PosixPlace } from './job-scripts';
 import { preamble, words } from './preamble';
 
 /**
@@ -39,7 +39,7 @@ export const startPipes = (
     options.files ? written(options.files.folder, command.files ?? []) : ''
   }k_own=${q(options.folder)}
 mkdir -- "$k_own" 2> /dev/null || fail run
-${GROUPED}exec 3<&0 < /dev/null
+${GROUPED}${keepInput(3)}
 umask "$k_mask"
 PATH=$k_want
 # The supervisor has a search path of its own.

@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { tempDir } from '../../kernel/testing';
-import { followJob, WRAPPER } from './job-scripts';
+import { followJob, runPlain, startJob, WRAPPER } from './job-scripts';
+import { startPipes } from './live-scripts';
 
 /** What the programs of one system do otherwise, in the place of its own ones. */
 
@@ -63,4 +64,16 @@ describe.skipIf(process.platform === 'win32')('the scripts of a job', () => {
     expect(stdout).toBe('koda-mark\ntwo\n');
     expect(stderr).toBe('koda-mark 1 1\nthree\nkoda-mark end 3 \n');
   });
+});
+
+it('R5242: no script shares the input of its shell with a second one', () => {
+  const command = { argv: ['true'], cwd: '/', env: {} };
+  const use = { mark: 'koda-mark', folder: '/tmp/k', under: ['/bin/sh'] };
+  const scripts = [
+    followJob(place, 'prc_1', { out: 0, err: 0 }, 'koda-mark'),
+    runPlain(command, place, 'koda-mark', 3),
+    startJob(command, place, 'prc_1', 'koda-mark'),
+    startPipes(command, place, use),
+  ];
+  for (const script of scripts) expect(script).not.toMatch(/\d<&0/);
 });
