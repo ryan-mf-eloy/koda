@@ -43,7 +43,12 @@ export async function remoteOf(t: Desktop) {
   await t.client.remote.configure({ port });
   const { value: status } = await t.client.remote.enable({});
   expect(status.state).toBe('listening');
-  const origin = status.urls[0] ?? '';
+  return devicesAt(t, { port, origin: status.urls[0] ?? '' });
+}
+
+/** The phones of this Core at the address that it listens on, or at its relay. */
+export function devicesAt(t: Desktop, at: Pick<PhoneOptions, 'port' | 'origin' | 'ca'>) {
+  const { port, origin } = at;
 
   /** What the phone reads from the code on the desktop. */
   async function code(scopes: DeviceScope[] = DEFAULTS) {
@@ -58,7 +63,7 @@ export async function remoteOf(t: Desktop) {
   let coreKey: Uint8Array | undefined;
   const options = (key: KeyPair): PhoneOptions => {
     if (!coreKey) throw new Error('no code was read yet');
-    return { port, origin, key, coreKey };
+    return { ...at, key, coreKey };
   };
   async function open(key: KeyPair) {
     const phone = await connected(options(key));

@@ -262,26 +262,26 @@ local pages. Where a row names two levels, both must pass.
 
 **A3, relay and PWA**
 
-| Criterion | Level           | Evidence                                                                                              |
-| --------- | --------------- | ----------------------------------------------------------------------------------------------------- |
-| L24 AC 3  | server, relay   | A crawl of every route of the Core server and of the relay                                            |
-| L24 AC 22 | relay, PWA      | The packed relay as a process with a test CA. Its frame log and its folder are scanned for canaries   |
-| L24 AC 23 | relay           | A stranger with the room id tries to attach and to complete a handshake                               |
-| L24 AC 24 | PWA             | Pair, reload and reconnect with the key read back from IndexedDB in its wrapped form                  |
-| L24 AC 25 | PWA             | An image from blob chunks, and the frame of an HTML artifact                                          |
-| L24 AC 26 | PWA             | Two builds of the shell and a spy on the first call                                                   |
-| L24 AC 28 | relay           | Room B on a relay for room A, the served bytes against the package, and a manifest that is ignored    |
-| L24 AC 29 | PWA             | Two rooms on one origin, with keys stored in both                                                     |
-| L24 AC 32 | relay, composed | Signed deliveries to the real L18 listener: off, on, detached and 2 MiB. A scan of the relay log      |
-| L24 AC 33 | relay, composed | Unannounced, announced and malformed paths, eleven requests in a second, and an answer during a flood |
-| L24 AC 34 | PWA             | A fetch, `localStorage` and `indexedDB` from inside the frame                                         |
-| L24 AC 35 | relay           | Four strangers and a fifth, a paired device among them, a fifth verified stream and a claimed pairing |
-| L24 AC 38 | relay           | Thirty-one requests to a detached room and one to an unlisted room                                    |
-| L28 AC 16 | PWA             | The installed shell pairs with a headless Core and answers an approval                                |
-| L30 AC 28 | web             | A command while the state is `reconnecting`: refused at once, no patch, no queue                      |
-| L30 AC 29 | PWA             | The waiting service worker takes over before the first call                                           |
-| L30 AC 30 | web, PWA        | The state `locked` after an idle time and `ready` after the check, on the same page                   |
-| L30 AC 33 | web             | `sandbox`, the first element, a foreign message, a call without a gesture and the flag switched off   |
+| Criterion | Level           | Evidence                                                                                                                                                                                                                                               |
+| --------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| L24 AC 3  | server, relay   | A crawl of every route of the Core server and of the relay : `src/core/remote/server.test.ts`, `packages/relay/src/server.test.ts`                                                                                                                     |
+| L24 AC 22 | relay, PWA      | The packed relay as a process with a test CA. Its frame log and its folder are scanned for canaries . Relay half: `src/core/api/compose/m10-relay-packed.test.ts`                                                                                      |
+| L24 AC 23 | relay           | A stranger with the room id tries to attach and to complete a handshake : `packages/relay/src/{rooms,server}.test.ts`, `src/core/api/compose/m10-relay.test.ts`                                                                                        |
+| L24 AC 24 | PWA             | Pair, reload and reconnect with the key read back from IndexedDB in its wrapped form                                                                                                                                                                   |
+| L24 AC 25 | PWA             | An image from blob chunks, and the frame of an HTML artifact                                                                                                                                                                                           |
+| L24 AC 26 | PWA             | Two builds of the shell and a spy on the first call                                                                                                                                                                                                    |
+| L24 AC 28 | relay           | Room B on a relay for room A, the served bytes against the package, and a manifest that is ignored : `packages/relay/src/{rooms,routes,server}.test.ts`, `src/core/remote/relay/server-relay.test.ts`, `src/core/api/compose/m10-relay-packed.test.ts` |
+| L24 AC 29 | PWA             | Two rooms on one origin, with keys stored in both                                                                                                                                                                                                      |
+| L24 AC 32 | relay, composed | Signed deliveries to the real L18 listener: off, on, detached and 2 MiB. A scan of the relay log : `packages/relay/src/{ingress,server}.test.ts`, `src/core/api/compose/m10-relay-webhooks.test.ts`                                                    |
+| L24 AC 33 | relay, composed | Unannounced, announced and malformed paths, eleven requests in a second, and an answer during a flood : `packages/relay/src/{ingress,routes}.test.ts`, `src/core/api/compose/m10-relay-webhooks.test.ts`                                               |
+| L24 AC 34 | PWA             | A fetch, `localStorage` and `indexedDB` from inside the frame                                                                                                                                                                                          |
+| L24 AC 35 | relay           | Four strangers and a fifth, a paired device among them, a fifth verified stream and a claimed pairing : `packages/relay/src/rooms.test.ts`, `src/core/api/compose/m10-relay.test.ts`                                                                   |
+| L24 AC 38 | relay           | Thirty-one requests to a detached room and one to an unlisted room : `packages/relay/src/{ingress,server}.test.ts`                                                                                                                                     |
+| L28 AC 16 | PWA             | The installed shell pairs with a headless Core and answers an approval                                                                                                                                                                                 |
+| L30 AC 28 | web             | A command while the state is `reconnecting`: refused at once, no patch, no queue                                                                                                                                                                       |
+| L30 AC 29 | PWA             | The waiting service worker takes over before the first call                                                                                                                                                                                            |
+| L30 AC 30 | web, PWA        | The state `locked` after an idle time and `ready` after the check, on the same page                                                                                                                                                                    |
+| L30 AC 33 | web             | `sandbox`, the first element, a foreign message, a call without a gesture and the flag switched off                                                                                                                                                    |
 
 **B1, hosts and connections**
 
@@ -529,10 +529,10 @@ criterion of this list.
 | Part           | Content                                                                                                                                                                                                         |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Source         | `protocol.ts` (frames), `server.ts` (TLS, headers, routes), `rooms.ts`, `streams.ts` (both pools), `ingress.ts`, `limits.ts`, `shell.ts` (the bundled PWA) and `cli.ts`. The clock and the limits are injected. |
-| Package        | Name `koda-relay`, one binary, dependency `ws`, `private` until the owner has a registry account. A `Dockerfile` copies the built files on the official Node image.                                             |
-| Build          | `pnpm build:relay` runs `build:pwa` and copies the shell with a list of SHA-256 values.                                                                                                                         |
+| Package        | Name `koda-relay`, one binary, `ws` packed into it, `private` until the owner has a registry account. A `Dockerfile` copies the built files on the official Node image.                                         |
+| Build          | `pnpm build:relay` (`scripts/build-relay.ts`) packs the program and the shell of `build:pwa` with a list of SHA-256 values into `release/`.                                                                     |
 | Unit tests     | `packages/relay/src/**/*.test.ts` in a new Vitest project `relay` with the egress guard. `pnpm test` runs it.                                                                                                   |
-| Whole scenario | `pnpm test:relay` packs the package, starts it from the archive and runs L24 AC 22 with the real bundle. It is a step of `contract` in CI.                                                                      |
+| Whole scenario | `pnpm test:relay` packs the package, starts it from the archive and runs the relay half of L24 AC 22. The half with the real bundle is a test of the PWA. It is a step of `contract` in CI.                     |
 | Types and lint | `tsconfig.relay.json` joins `pnpm typecheck`. A lint rule refuses an import from `src`.                                                                                                                         |
 
 ### 4.5 Retests

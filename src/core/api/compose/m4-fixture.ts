@@ -54,6 +54,7 @@ type Device = `device:${string}`;
 export interface DesktopOptions {
   resourcesDir?: string;
   egressDialer?: NonNullable<CoreOverrides['egressDialer']>;
+  remote?: NonNullable<CoreOverrides['remote']>;
   /** More of the outside world, made again for each Core. */
   outside?: () => Partial<CorePorts>;
 }
@@ -76,7 +77,7 @@ async function desktop(
   scopes: DeviceScope[],
   platform?: NodeJS.Platform,
   runtimeHost?: (home: string) => NonNullable<CorePorts['runtimeHost']>,
-  { resourcesDir, egressDialer, outside: more }: DesktopOptions = {},
+  { resourcesDir, egressDialer, remote, outside: more }: DesktopOptions = {},
 ) {
   onTestFinished(() => server.close());
   const home = tempDir('koda-m4-home-');
@@ -104,6 +105,7 @@ async function desktop(
     const test = await open({ flavour: 'desktop' }, data.path, {
       ...(clockStart === undefined ? {} : { clockStart }),
       ...(egressDialer ? { egressDialer } : {}),
+      ...(remote ? { remote } : {}),
       ...(paired
         ? {
             guards: {
