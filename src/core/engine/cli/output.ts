@@ -26,6 +26,7 @@ export function output({ host, a }: { host: CliHost; a: Attempt }) {
     append('reasoning', streams.reasoning.end());
     append('text', streams.text.end());
   };
+  a.release = flush;
   a.flush = () => {
     flush();
     index = null;
@@ -33,6 +34,9 @@ export function output({ host, a }: { host: CliHost; a: Attempt }) {
   return {
     flush,
     delta(c: keyof typeof streams, text: string) {
+      // What one stream holds back comes before the first text of the other.
+      const other = c === 'text' ? 'reasoning' : 'text';
+      append(other, streams[other].end());
       append(c, streams[c].push(stripAnsi(text)));
     },
     plan(items: unknown[]) {

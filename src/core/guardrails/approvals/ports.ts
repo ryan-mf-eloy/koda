@@ -45,6 +45,8 @@ export interface ApprovalRequest extends RaiseApprovalInput {
   answerableBy?: 'local-desktop';
   /** Private subject of the approval (L09 §2.2), preserved on retry. */
   subjectRef?: string | null;
+  /** `remote_call`: the device that made the call. */
+  requestingDeviceId?: string;
 }
 
 // ---------------------------------------------------------------------------------------------

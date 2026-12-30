@@ -1,6 +1,7 @@
 import { CircleHelp } from 'lucide-react';
 import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { PointerOnlyNotice, useAnswerGate, type PointerPress } from '@/features/computer';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { cn } from '@/shared/lib/cn';
 import {
@@ -31,7 +32,7 @@ export interface DecisionBlockProps {
    * there, so the answer is held for the undo window and sent when it closes, or when the person
    * leaves (L06 §5.11.1, `holdAnswer`); Undo inside the window cancels the send.
    */
-  onAnswer?: (optionId: string) => Promise<boolean>;
+  onAnswer?: (optionId: string, clickAt?: number) => Promise<boolean>;
   /** When the request expires (an approval): the undo window never outlives it. */
   expiresAt?: () => string | null | undefined;
   /** Smaller variant for the request pinned above the composer: no details inset. */
@@ -69,6 +70,8 @@ export function DecisionBlock({
   const held = answer?.phase === 'held';
   const timer = useRef<number | undefined>(undefined);
   const root = useRef<HTMLDivElement>(null);
+  // A block that answers nothing in the Core (gallery, previews) has no rule to follow.
+  const gate = useAnswerGate(block.id, Boolean(onAnswer) && block.resolvedOptionId === undefined);
   const resolved = block.options.find(
     (option) => option.id === (block.resolvedOptionId ?? answer?.value.optionId),
   );
@@ -83,10 +86,14 @@ export function DecisionBlock({
     else if (answer?.phase === 'sent') forgetSentAnswer(block.id);
   }, [block.id, block.resolvedOptionId, held, answer?.phase]);
 
-  const choose = (optionId: string) => {
+  const choose = (optionId: string, press?: PointerPress) => {
     if (onAnswer) {
       if (answer) return;
-      holdAnswer(block.id, { optionId }, () => onAnswer(optionId), {
+      const pressed = gate.press(press);
+      if (!pressed) return;
+      const { clickAt } = pressed;
+      const send = () => (clickAt === undefined ? onAnswer(optionId) : onAnswer(optionId, clickAt));
+      holdAnswer(block.id, { optionId }, send, {
         expiresAt: expiresAt?.() ?? block.expiresAt,
       });
       return;
@@ -194,7 +201,13 @@ export function DecisionBlock({
           <span className="text-fg-secondary">{sandboxNotice.value}</span>
         </p>
       ) : null}
-      <DecisionOptions options={block.options} onChoose={choose} compact={compact} />
+      <PointerOnlyNotice gate={gate} />
+      <DecisionOptions
+        options={block.options}
+        onChoose={choose}
+        pointerOnly={gate.screen && tChat('computer:approval.short')}
+        compact={compact}
+      />
     </BlockCard>
   );
 }

@@ -30,6 +30,8 @@ export interface RunSnapshot {
   changedAt: number;
   /** A step of the run is `unknown` (L06 §6.2). */
   hasUnknownStep: boolean;
+  /** The person has a page of this run (L23 §5.8). */
+  takeover?: { reasonKey: string; expiresAt: number } | undefined;
 }
 
 /** The `approvals` facts a producer or the projection reads (L09 §2.1). */
@@ -117,6 +119,8 @@ export interface InboxSources extends WorkFacts, NoticeFacts, UpkeepFacts {
   /** A focused window shows this route (L25 §5.10). */
   viewing?: ((href: string) => boolean) | undefined;
   run(runId: string): RunSnapshot | undefined;
+  /** The last computer session of the run ended because nobody came to its page (L23 §5.8). */
+  takeoverExpired?(runId: string): boolean;
   approval(approvalId: string): ApprovalSnapshot | undefined;
   /** Pending blocking approvals of a run, oldest first. */
   pendingBlocking(runId: string): ApprovalSnapshot[];

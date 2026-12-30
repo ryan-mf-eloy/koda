@@ -2,6 +2,7 @@ import * as z from 'zod';
 import type { Approval, ApprovalAnswer } from '@koda/contracts/entities/approval';
 import { RuleFieldsSchema, type RuleFields } from '@koda/contracts/entities/guardrails';
 import { ToolClassSchema } from '@koda/contracts/entities/tool';
+import type { UserVerification } from '@koda/contracts/entities/remote';
 import { principalKind, type Principal } from '@koda/contracts/principal';
 import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
@@ -9,6 +10,7 @@ import type { ApprovalsContext } from './context';
 import { resolveProposal } from './resolve';
 import { DEVICE_ANSWERS } from './kinds';
 import type { AnswerEffect, PreparedRule } from './ports';
+import { provedByDevice, tellRemote } from './remote-call';
 import {
   answerOf,
   blockingRun,
@@ -32,6 +34,8 @@ export interface AnswerInput {
   ruleEdit?: RuleFields | undefined;
   /** The time of the pointer event, epoch ms. */
   clickAt?: number | undefined;
+  /** The biometric proof of the device that made the call (L24 §5.9). */
+  userVerification?: UserVerification | undefined;
 }
 
 export interface AnswerOutcome {
@@ -71,9 +75,15 @@ function settled(
 }
 
 /** §5.8.3 and the option checks; throws before anything is prepared or written. */
-function validate(ctx: ApprovalsContext, row: ApprovalRow, input: AnswerInput, p: Principal) {
+function validate(
+  ctx: ApprovalsContext,
+  row: ApprovalRow,
+  input: AnswerInput,
+  p: Principal,
+  proved: boolean,
+) {
   const local = principalKind(p) === 'local-desktop';
-  if (row.answerable_by === 'local-desktop' && !local) {
+  if (row.answerable_by === 'local-desktop' && !local && !proved) {
     throw new KodaError('approval.forbidden_principal', { params: { id: row.id } });
   }
   if (!local && !DEVICE_ANSWERS.has(input.answer)) {
@@ -165,8 +175,9 @@ export async function answerApproval(
   principal: Principal,
 ): Promise<AnswerOutcome> {
   const row = requireRow(ctx, input.approvalId);
+  const proved = provedByDevice(ctx, row, principal, input.userVerification);
   if (row.state !== 'pending') return settled(ctx, row, input.answer);
-  validate(ctx, row, input, principal);
+  validate(ctx, row, input, principal, proved);
   if (principalKind(principal) === 'local-desktop' && ctx.clickedByPerson) {
     const byPerson = await ctx.clickedByPerson(input.clickAt);
     if (!byPerson) throw new KodaError('approval.injected_input', { params: { id: row.id } });
@@ -208,6 +219,7 @@ export async function answerApproval(
       answeredBy: principal,
       resolutionReason: 'answered',
     });
+    tellRemote(ctx, tx, row, { answer: input.answer, by: principal });
     return { ruleId, changeSeq: ctx.touch(tx, row.id) };
   });
   if (!committed) return settled(ctx, requireRow(ctx, row.id), input.answer);

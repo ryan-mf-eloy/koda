@@ -6,6 +6,7 @@ import { BlobUrlSchema } from '@koda/contracts/entities/uploads';
 import { idSchema } from '@koda/contracts/schemas/ids';
 import { KodaError } from '../kernel';
 import { splitBlocks } from './messages/append';
+import { stillWork } from './messages/still';
 import { PAYLOAD_MAX_BYTES } from './log/log';
 
 export const MAX_BLOCKS = 200;
@@ -64,6 +65,8 @@ function staticBlock(b: MessageBlockEntity, ids: Set<string>): MessageBlockEntit
         checkImage(link.favicon, ids);
       }
       return b;
+    case 'work':
+      return stillWork(b);
     case 'decision':
     case 'form':
       return { type: 'text', markdown: b.title };
@@ -126,7 +129,9 @@ function historyBlobs(m: MessageEntity, owns?: OwnerCheck): string[] {
   );
   if (m.blocks.length > MAX_BLOCKS) invalidHistory();
   for (const block of m.blocks) {
-    if (Buffer.byteLength(JSON.stringify(block)) > PAYLOAD_MAX_BYTES - 1024) invalidHistory();
+    // The rows of a group are stored in parts (`appendMessage`).
+    const size = block.type === 'work' ? 0 : Buffer.byteLength(JSON.stringify(block));
+    if (size > PAYLOAD_MAX_BYTES - 1024) invalidHistory();
     // Markdown embeds can also name a local digest. Require an explicit, inspected owner.
     if (block.type === 'text') {
       for (const match of block.markdown.matchAll(/koda-blob:\/\/(blb_[a-f0-9]{64})/gi)) {

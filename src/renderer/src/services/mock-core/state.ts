@@ -20,6 +20,7 @@ import { emptyEmbeddings } from './context/embeddings';
 import { MockKnowledge } from './context/library';
 import { MockSkills } from './context/skill-library';
 import type { CompactRow } from './context/usage';
+import { MockComputer } from './computer/state';
 import { MockVoice } from './context/voice';
 import type { ArtifactRow } from './context/artifact-library';
 import { MockTransfers } from './context/agent-package';
@@ -62,6 +63,7 @@ export class MockState {
   readonly measurements = new Map<string, string>();
   readonly artifacts = new Map<string, ArtifactRow>();
   readonly voice = new MockVoice();
+  readonly computer: MockComputer;
   readonly compactions = new Map<string, CompactRow>();
   readonly skills: MockSkills;
   readonly knowledge = new MockKnowledge();
@@ -144,6 +146,7 @@ export class MockState {
     this.providers = new MockProviders(kernel, seed.providers);
     this.providers.localServers = seed.localServers;
     this.runtimes = new MockRuntimes(this.providers, this.settings);
+    this.computer = new MockComputer(this, seed.agents.length > 0);
     // A seeded workspace has been through onboarding; an empty one is a first run.
     this.onboarding = {
       completedAt: seed.agents.length > 0 ? new Date(kernel.startedAt).toISOString() : null,

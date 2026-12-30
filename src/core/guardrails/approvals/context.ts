@@ -12,6 +12,7 @@ import type {
   KillState,
   VaultGate,
 } from './ports';
+import type { RemoteCalls } from './remote-call';
 import { createApprovalStore, type ApprovalStore } from './store';
 
 /** What every approvals file shares: the injected ports, the store and the event writer. */
@@ -35,6 +36,8 @@ export interface ApprovalsDeps {
    * Core can click.
    */
   clickedByPerson?(clickAt: number | undefined): Promise<boolean>;
+  /** L24, for the calls of devices. */
+  remoteCalls?: RemoteCalls;
   /** `guardrails.approvalExpiry.*` (§2.5), read at each raise. */
   limits(): GuardrailLimits;
 }

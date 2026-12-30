@@ -14,8 +14,10 @@ import {
   cancelPending,
   cancelRuntime,
   withdraw,
+  withdrawCall,
   createExpiryTimer,
   expireDue,
+  loseCalls,
   supersede,
   supersedeProposal,
 } from './resolve';
@@ -29,8 +31,12 @@ import { toApproval } from './rows';
  */
 export interface ApprovalsService {
   raise(input: ApprovalRequest, tx: WriteTx): { approvalId: string };
-  list(input: ListApprovalsInput): { items: Approval[]; nextCursor: string | null };
-  get(approvalId: string): Approval;
+  /** `viewer`: who reads it. Its own challenges are in what a device gets. */
+  list(
+    input: ListApprovalsInput,
+    viewer?: Principal,
+  ): { items: Approval[]; nextCursor: string | null };
+  get(approvalId: string, viewer?: Principal): Approval;
   /** `answerable_by` of a row for the interceptor's `accessFor` (undefined: no such row). */
   accessRow(approvalId: string): { answerableBy: 'any' | 'local-desktop' } | undefined;
   answer(input: AnswerInput, principal: Principal): Promise<AnswerOutcome>;
@@ -52,6 +58,10 @@ export interface ApprovalsService {
   /** Expires every pending row due now (boot sweep, §4.1) and arms the timer. */
   start(): string[];
   stop(): void;
+  /** The call of a device is over before an answer, or its view has something new (L24 §5.9). */
+  withdrawCall(tx: WriteTx, approvalId: string): boolean;
+  refreshCall(tx: WriteTx, approvalId: string): void;
+  loseCalls(tx: WriteTx): void;
   /** At boot there is no in-memory permission to go with an outstanding wait. */
   takeLostRetries(tx: WriteTx): string[];
   /** External runtimes: the CLI's repeat of a timed-out call (§5.8.2 item 7). */
@@ -78,11 +88,11 @@ export function createApprovals(deps: ApprovalsDeps): ApprovalsService {
       tx.afterCommit(timer.arm);
       return { approvalId: raised.approvalId };
     },
-    list: (input) => listApprovals(ctx, input),
-    get(approvalId) {
+    list: (input, viewer) => listApprovals(ctx, input, viewer),
+    get(approvalId, viewer) {
       const row = ctx.store.get(approvalId);
       if (!row) throw new KodaError('approval.not_found', { params: { id: approvalId } });
-      return toApproval(ctx, row);
+      return toApproval(ctx, row, viewer);
     },
     accessRow(approvalId) {
       const row = ctx.store.get(approvalId);
@@ -99,6 +109,11 @@ export function createApprovals(deps: ApprovalsDeps): ApprovalsService {
     cancelRuntime: (tx, id, stepId) => cancelRuntime(ctx, tx, id, stepId),
     cancelApp: (tx, id) => cancelApp(ctx, tx, id),
     withdraw: (tx, id) => withdraw(ctx, tx, id),
+    withdrawCall: (tx, id) => withdrawCall(ctx, tx, id),
+    loseCalls: (tx) => loseCalls(ctx, tx),
+    refreshCall(tx, id) {
+      if (ctx.store.get(id)?.state === 'pending') ctx.touch(tx, id);
+    },
     supersedeProposal: (tx, id) => supersedeProposal(ctx, tx, id),
     supersede: (runId, tx) => supersede(ctx, runId, tx),
     cancel(scope, reason, tx) {

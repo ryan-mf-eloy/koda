@@ -149,7 +149,8 @@ this card.
 ### 4.2 Setting write (renderer pattern, L30)
 
 `idle → pending (optimistic value shown) → saved (tick shown 1.5 s) → idle`;
-`pending → error (value rolled back, toast with message key) → idle`.
+`pending → error (value rolled back, toast with message key) → idle`. A value that was refused never
+shows the tick (R4747).
 
 The rows of `agents` and `safety` skip the optimistic value: they decide what agents may do, so the
 stored value stays on screen until the Core answers, and a refused one stays in its field (R4550).

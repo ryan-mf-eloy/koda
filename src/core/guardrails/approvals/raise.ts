@@ -72,6 +72,7 @@ export function raiseApproval(
     reasonCodes: JSON.stringify(input.reasonCodes),
     target: input.target ?? null,
     subjectRef: input.subjectRef ?? null,
+    requestingDeviceId: input.requestingDeviceId ?? null,
     details: detailsToJson(input.details),
     options: JSON.stringify(options),
     alwaysOffered,

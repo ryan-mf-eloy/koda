@@ -17,7 +17,11 @@ export const biometric = {
   answer: 'allow-once',
   verified: true,
 } as const;
-export const denied = { code: 'rpc.forbidden', messageRef: { params: { reason: 'approval' } } };
+/** The call waited for an answer, and got none or a no. */
+export const denied = { code: 'remote.call_denied' };
+export const late = { code: 'remote.call_expired' };
+/** Nobody may ask at all. */
+export const forbidden = { code: 'rpc.forbidden', messageRef: { params: { reason: 'approval' } } };
 export const hours = 60 * 60 * 1000;
 
 export function paired<T extends Parameters<typeof sessionFixture>[0]>(

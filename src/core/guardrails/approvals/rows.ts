@@ -12,8 +12,10 @@ import {
 import { ReasonCodeSchema, RuleFieldsSchema } from '@koda/contracts/entities/guardrails';
 import { ToolClassSchema } from '@koda/contracts/entities/tool';
 import { toIso } from '../../kernel';
+import type { Principal } from '@koda/contracts/principal';
 import type { ApprovalsContext } from './context';
 import { canReplay, isNonTerminal } from './kinds';
+import { challengeOf } from './remote-call';
 
 /**
  * The `approvals` row (L09 §2.2) and its `ApprovalView` (§3.1). `details` is stored as the JSON
@@ -24,7 +26,8 @@ import { canReplay, isNonTerminal } from './kinds';
 export const APPROVAL_COLUMNS = `id, kind, answerable_by, blocking, run_id, session_id,
   conversation_id, message_id, step_id, agent_id, tool_name, classes, reason_codes, target, subject_ref,
   details, options, always_offered, proposed_rule, unattended, state, requested_at, expires_at,
-  answered_at, answered_by, answer, resolution_reason, rule_id, session_grant`;
+  answered_at, answered_by, answer, resolution_reason, rule_id, session_grant,
+  requesting_device_id`;
 
 export interface ApprovalRow {
   id: string;
@@ -56,6 +59,8 @@ export interface ApprovalRow {
   resolution_reason: string | null;
   rule_id: string | null;
   session_grant: number;
+  /** `remote_call`: the device that asks. */
+  requesting_device_id: string | null;
 }
 
 export const FLAG_PIN_LIMIT = 'approval.flag.pinLimit';
@@ -99,6 +104,7 @@ const json = <T extends z.ZodType>(schema: T, text: string): z.infer<T> =>
   schema.parse(JSON.parse(text));
 
 type ReplayContext = Pick<ApprovalsContext, 'runs' | 'calls'>;
+type ViewContext = ReplayContext & Pick<ApprovalsContext, 'remoteCalls'>;
 
 /** L06 §5.5 retains the decision after Stop, but a final run cannot resume or expire. */
 export function blockingRun(ctx: Pick<ApprovalsContext, 'runs'>, row: ApprovalRow): string | null {
@@ -126,11 +132,16 @@ export function answerOf(row: Pick<ApprovalRow, 'answer' | 'session_grant'>): st
   return row.session_grant === 1 ? 'allow-session' : row.answer;
 }
 
-/** The row as the contract's `ApprovalView`; a row the contract rejects is a Core bug. */
-export function toApproval(ctx: ReplayContext, row: ApprovalRow): Approval {
+/**
+ * The row as the contract's `ApprovalView`; a row the contract rejects is a Core bug. `viewer` is who
+ * reads it: a device that may confirm its own call gets the challenge for it.
+ */
+export function toApproval(ctx: ViewContext, row: ApprovalRow, viewer?: Principal): Approval {
+  const deviceChallenge = challengeOf(ctx, row, viewer);
   const skill = row.kind === 'skill.write' ? SkillIdSchema.safeParse(row.subject_ref) : undefined;
   return ApprovalSchema.parse({
     ...(skill?.success ? { skillId: skill.data } : {}),
+    ...(deviceChallenge ? { deviceChallenge } : {}),
     id: row.id,
     kind: row.kind,
     state: row.state,

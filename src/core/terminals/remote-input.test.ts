@@ -13,16 +13,16 @@ import {
   no,
   biometric,
   denied,
+  forbidden,
   hours,
   paired,
 } from '../../../test/fixtures/m6-terminal-remote';
-it('L20 AC 29: the real RPC guard still refuses local-only and parked calls in M6', async () => {
+it('L20 AC 29: the real RPC guard refuses the local-only calls', async () => {
   const t = openTestCore({}, undefined, {
     guards: { scopes: { scopesOf: () => ['read', 'manage'] } },
   });
   onTestFinished(() => t.close());
   const code = createInProcessClient(t.core, phone.principal).code;
-  const tId = t.ids.next('trm');
   const localOnly = { code: 'rpc.forbidden', messageRef: { params: { reason: 'local_only' } } };
   for (const call of [
     code.addProject({ path: 'g'.repeat(22) }),
@@ -30,12 +30,6 @@ it('L20 AC 29: the real RPC guard still refuses local-only and parked calls in M
     code.openInEditor({ worktreeId: t.ids.next('wtr'), path: 'file.txt' }),
   ])
     expect(await call.catch(toKodaError)).toMatchObject(localOnly);
-  for (const call of [
-    code.createTerminal(size),
-    code.restartTerminal({ id: tId }),
-    code.writeTerminal({ id: tId, data: 'x' }),
-  ])
-    expect(await call.catch(toKodaError)).toMatchObject(denied);
 });
 it('L20 AC 29: refuses an unbound device without creating, writing, closing or killing', async () => {
   const f = sessionFixture(migratedTestDb());
@@ -49,7 +43,7 @@ it('L20 AC 29: refuses an unbound device without creating, writing, closing or k
     () => f.service.killTerminal({ id }, phone),
     () => f.service.closeTerminal({ id }, phone),
   ])
-    await expect(Promise.resolve().then(async () => call())).rejects.toMatchObject(denied);
+    await expect(Promise.resolve().then(async () => call())).rejects.toMatchObject(forbidden);
   expect(f.spawn).toHaveBeenCalledOnce();
   expect(f.write).not.toHaveBeenCalled();
   expect(f.sessions.current(id)?.state).toBe('running');
@@ -153,7 +147,7 @@ it('L20 AC 29: binds immutable input and identities to one call even if a caller
   expect(f.sessions.current(id)?.remoteInput?.[0]?.deviceId).toBe(deviceId);
   await expect(
     f.service.createTerminal(size, { ...phone, principal: 'device:bad-id' }),
-  ).rejects.toMatchObject(denied);
+  ).rejects.toMatchObject(forbidden);
   expect(f.requests).toHaveLength(1);
 });
 it('L20 AC 29: a failed first PTY write cannot leave a grant', async () => {

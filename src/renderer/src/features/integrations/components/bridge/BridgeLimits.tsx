@@ -37,6 +37,7 @@ function LimitField(props: {
   const [draft, setDraft] = useState<{ text: string; over: number; sent?: boolean }>();
   const [invalid, setInvalid] = useState(false);
   const [saving, setSaving] = useState(false);
+  if (draft && draft.over !== value) setDraft(undefined);
   const text = draft?.over === value ? draft.text : String(value);
   const save = async () => {
     // Enter saves and then the field loses the focus, which saves as well: one of them is enough.

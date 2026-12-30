@@ -54,6 +54,8 @@ type Device = `device:${string}`;
 export interface DesktopOptions {
   resourcesDir?: string;
   egressDialer?: NonNullable<CoreOverrides['egressDialer']>;
+  /** More of the outside world, made again for each Core. */
+  outside?: () => Partial<CorePorts>;
 }
 export function desktopFixture(
   start: () => Promise<LoopbackServer>,
@@ -74,7 +76,7 @@ async function desktop(
   scopes: DeviceScope[],
   platform?: NodeJS.Platform,
   runtimeHost?: (home: string) => NonNullable<CorePorts['runtimeHost']>,
-  { resourcesDir, egressDialer }: DesktopOptions = {},
+  { resourcesDir, egressDialer, outside: more }: DesktopOptions = {},
 ) {
   onTestFinished(() => server.close());
   const home = tempDir('koda-m4-home-');
@@ -97,6 +99,7 @@ async function desktop(
     'os.pickSave': () => ({ path: dialogs.save }),
   });
   async function boot(clockStart?: number, restore = false) {
+    const outside = more?.();
     const open = restore ? openTestCoreWithRestore : openTestCore;
     const test = await open({ flavour: 'desktop' }, data.path, {
       ...(clockStart === undefined ? {} : { clockStart }),
@@ -116,7 +119,8 @@ async function desktop(
         gitConfig: fakeGitConfig(),
         keyWrapper: testKeyWrapper(),
         osUser: fakeOsUser({ homeDir: home.path }),
-        network: { testProviderBase: server.url },
+        ...outside,
+        network: { testProviderBase: server.url, ...outside?.network },
       },
     });
     test.core.markReady();

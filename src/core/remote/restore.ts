@@ -1,4 +1,6 @@
 import type Database from 'better-sqlite3';
+import * as z from 'zod';
+import { DeviceScopeSchema } from '@koda/contracts/entities/remote';
 import type { RestoreSeal } from './ports';
 
 /** A restore must not bring back a device that the user removed (L24 §5.13, L02 §4.4 step 7). */
@@ -31,6 +33,59 @@ function toRevoke(current: Database.Database | null, next: Database.Database): s
     .filter((id) => !known?.has(id));
 }
 
+interface Trust {
+  id: string;
+  scopes: string;
+  expiresAt: number;
+  confirms: number;
+  credential: Buffer | null;
+  signs: number;
+}
+const TRUST = `select id, scopes, expires_at as expiresAt, confirm_on_device as confirms,
+  webauthn_cred_id as credential, webauthn_sign_count as signs from remote_devices`;
+const ScopesSchema = z.array(DeviceScopeSchema);
+const scopesOf = (text: string) => {
+  const found = ScopesSchema.safeParse(JSON.parse(text));
+  return found.success ? found.data : [];
+};
+
+/**
+ * What was taken from a device after the backup stays taken: a scope, a credential, the right to
+ * confirm its own calls, days until it expires. What it was given since is not in the backup.
+ */
+function narrow(current: Database.Database, next: Database.Database): void {
+  const now = new Map(
+    current
+      .prepare<[], Trust>(`${TRUST} where state <> 'revoked'`)
+      .all()
+      .map((row) => [row.id, row]),
+  );
+  const write = next.prepare(
+    `update remote_devices set scopes = ?, expires_at = ?, confirm_on_device = ?,
+       webauthn_sign_count = ? where id = ?`,
+  );
+  const forget = next.prepare(
+    `update remote_devices set confirm_on_device = 0, webauthn_cred_id = null,
+       webauthn_public_key = null, webauthn_sign_count = 0 where id = ?`,
+  );
+  for (const row of next.prepare<[], Trust>(`${TRUST} where state <> 'revoked'`).all()) {
+    const known = now.get(row.id);
+    if (!known) continue;
+    const allowed = new Set(scopesOf(known.scopes));
+    write.run(
+      JSON.stringify(scopesOf(row.scopes).filter((scope) => allowed.has(scope))),
+      Math.min(row.expiresAt, known.expiresAt),
+      Math.min(row.confirms, known.confirms),
+      Math.max(row.signs, known.signs),
+      row.id,
+    );
+    if (row.credential && !(known.credential && row.credential.equals(known.credential)))
+      forget.run(row.id);
+  }
+  // A window to register a credential was opened for that moment, not for this one.
+  next.prepare('update remote_devices set webauthn_window_until = null').run();
+}
+
 export const restoreSeal: RestoreSeal = {
   countRestore: (current, next) => toRevoke(current, next).length,
   sealRestore(current, next, { now, eventId }) {
@@ -49,6 +104,8 @@ export const restoreSeal: RestoreSeal = {
       forget.run(id);
       tell.run(eventId(), now, id, JSON.stringify({ deviceId: id, reason: 'restore' }));
     }
+    // Without a readable registry every device is revoked, so nothing is left to narrow.
+    if (current && kept(current) && hasDevices(current)) narrow(current, next);
     next.prepare('delete from remote_pairings').run();
     return { revoked: ids.length };
   },

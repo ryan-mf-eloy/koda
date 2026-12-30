@@ -432,8 +432,8 @@ bridge request and Core behavior, leaving the actual OS trash to the platform ch
   namespace and replace these negative checks with served cases when wired (R733).
   The reporter checks all paths and breaks out the 90 context procedures plus
   `storage.importAgents` and `storage.recount` (R344). For all procedures, exclude
-  `rpc.not_found` as standalone proof (R542). An existing handler can return that
-  error for a missing record. Keep the negative case. For `storage.restore`, also
+  `rpc.not_found` as standalone proof (R542), except from a backend whose own
+  `system.hello` offers the procedure: then the answer is about the record (R4734). Keep the negative case. For `storage.restore`, also
   supply an existing disposable backup and require `core.no_host` on each leg before
   any replacement. The summary lists typed-only cases separately for each transport.
   Exercise native and CLI slash availability separately (R381). A CLI session

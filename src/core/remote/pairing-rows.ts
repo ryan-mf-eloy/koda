@@ -93,8 +93,12 @@ export function createPairingRows(db: Db) {
     },
     finish({ conn }: WriteTx, id: string, state: PairingState, deviceId: string | null): void {
       conn
-        .prepare('update remote_pairings set state = ?, device_id = ? where id = ?')
-        .run(state, deviceId, id);
+        .prepare(
+          // Without a device nobody owns the credential that the phone registered.
+          `update remote_pairings set state = @state, device_id = @deviceId,
+             webauthn_json = case when @deviceId is null then null else webauthn_json end where id = @id`,
+        )
+        .run({ state, deviceId, id });
     },
     prune({ conn }: WriteTx, before: number): void {
       conn

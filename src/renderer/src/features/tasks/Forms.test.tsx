@@ -39,6 +39,52 @@ describe('the workflow editor', () => {
     expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull();
   });
 
+  const menuOf = (row: string) =>
+    document.querySelector<HTMLElement>(`[data-row-id="${row}"] [data-row-menu]`)!;
+  const edit = async (row: string) => {
+    fireEvent.keyDown(menuOf(row), { key: 'Enter' });
+    await advance(300);
+    fireEvent.click(screen.getByRole('menuitem', { name: /Edit/ }));
+    await advance(300);
+  };
+  const nameField = () => screen.getByRole('textbox', { name: /^Name/ });
+
+  it.each([
+    ['labels', 'workflow.updateLabel'],
+    ['statuses', 'workflow.updateState'],
+  ])('R4747: a save of %s that answers late closes no other editor', async (tab, path) => {
+    let answer: (value: unknown) => void = () => undefined;
+    const harness = await mountScreen(<WorkflowPage />, {
+      at: `/tasks/workflow?tab=${tab}`,
+      route: '/tasks/workflow',
+      instead: { [path]: () => new Promise((resolve) => (answer = resolve)) },
+    });
+    const workflow = await harness.core.client.workflow.get({});
+    const rows =
+      tab === 'labels'
+        ? workflow.labels
+        : workflow.states.filter((state) => state.category !== 'needs-you');
+    const [first, second] = [rows[0]!.id, rows[1]!.id];
+    await edit(first);
+    type(nameField(), 'renamed');
+    fireEvent.submit(nameField().closest('form')!);
+    await advance(100);
+    await edit(second);
+    type(nameField(), 'typed meanwhile');
+    answer({ value: workflow, changeSeq: 1 });
+    await advance(500);
+    expect(nameField()).toHaveValue('typed meanwhile');
+  });
+
+  it('R4747: a search does not close the label that is being edited', async () => {
+    const harness = await open('labels');
+    const { labels } = await harness.core.client.workflow.get({});
+    await edit(labels[0]!.id);
+    type(nameField(), 'half a na');
+    type(screen.getByRole('searchbox'), 'zzz nothing');
+    expect(nameField()).toHaveValue('half a na');
+  });
+
   it('sends only what was changed of a state', async () => {
     const harness = await open('statuses');
     fireEvent.click(screen.getAllByRole('button', { name: /^Add a state/ })[0]!);

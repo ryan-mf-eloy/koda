@@ -206,9 +206,12 @@ export class MockRuns {
     );
     if (TERMINAL.has(to) || to === 'paused')
       settleCompact(this.deps.state, this.deps.sessions, log, to !== 'completed');
+    if (to === 'paused') this.deps.state.computer.runEnded(run.id, 'desktop');
     this.deps.sessions.touch(log);
     this.deps.kernel.change('status', null);
     if (TERMINAL.has(to)) {
+      this.deps.state.computer.runEnded(run.id);
+      this.players.get(run.id)?.close();
       this.credentials.clear(run.id);
       this.players.delete(run.id);
       this.replies.delete(run.id);

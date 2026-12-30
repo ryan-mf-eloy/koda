@@ -5,6 +5,7 @@ import {
   createVaultFill,
   type ComputerActor,
   type ComputerToolDeps,
+  type AddressOf,
   type MaskOf,
   type PageMemories,
   type SessionService,
@@ -31,9 +32,13 @@ const MAX_FILE_BYTES = 50_000_000;
 const SETTLE_MS = 500;
 
 /** What has to exist before the sessions, because they ask it which fields a picture covers. */
+/** As much of an address as `browser_tabs` says. */
+const ADDRESS_CHARS = 2_000;
+
 export interface ComputerMemory {
   memories: PageMemories;
   maskOf: MaskOf;
+  addressOf: AddressOf;
   vault: ReturnType<typeof createVaultFill>;
 }
 
@@ -63,7 +68,13 @@ export function buildComputerMemory(
     deps.redactor.release(scopeId);
     vault.forget(scopeId);
   });
-  return { memories, maskOf: memories.maskOf, vault };
+  const addressOf: AddressOf = (page) => {
+    const url = page.url();
+    if (!/^https?:/i.test(url)) return undefined;
+    // The same two steps as the text of `browser_tabs`. The cut is last, so it parts no secret.
+    return deps.redactor.redact(memories.of(page).scrub(url)).text.slice(0, ADDRESS_CHARS);
+  };
+  return { memories, maskOf: memories.maskOf, addressOf, vault };
 }
 
 export interface ToolsAreaDeps {

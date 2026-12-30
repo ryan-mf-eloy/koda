@@ -208,7 +208,10 @@
     "runs": "Runs",
     "agentTools": "Tools",
     "channelLimits": "Channels",
-    "archivedAgents": "Archived agents"
+    "archivedAgents": "Archived agents",
+    "computerBrowser": "Computer use: browser",
+    "computerScreen": "Computer use: this computer",
+    "browserProfiles": "Browser profiles"
   },
   "rows": {
     "addAgents": {
@@ -650,6 +653,66 @@
     "archivedAgents": {
       "label": "Archived agents",
       "description": "They keep their chats, memory and files."
+    },
+    "browserEnabled": {
+      "label": "Let agents use a browser",
+      "description": "A browser of its own, with none of your sign-ins."
+    },
+    "browserEngine": {
+      "label": "Browser",
+      "description": "The one that agents open."
+    },
+    "browserHeadless": {
+      "label": "Hide the browser window",
+      "description": "You can still watch in the conversation. Some sites treat a hidden browser differently."
+    },
+    "browserIdleMinutes": {
+      "label": "Close an unused browser after",
+      "description": "It opens again when the agent needs it."
+    },
+    "browserMaxMinutes": {
+      "label": "Longest browser session",
+      "description": "The session ends after this time, also while the agent works."
+    },
+    "takeOverMinutes": {
+      "label": "Wait for you in the page",
+      "description": "How long an agent waits after it asks you to act in its page."
+    },
+    "framesRetentionDays": {
+      "label": "Keep pictures of actions",
+      "description": "Koda deletes them after this time. 0 keeps none."
+    },
+    "desktopEnabled": {
+      "label": "Let agents control this computer",
+      "description": "An agent can move the mouse and type in every app. It asks before each session."
+    },
+    "permissionScreen": {
+      "label": "Screen recording permission",
+      "description": "Lets Koda see the screen."
+    },
+    "permissionAccessibility": {
+      "label": "Accessibility permission",
+      "description": "Lets Koda move the mouse and type."
+    },
+    "uinputOptIn": {
+      "label": "Use a virtual mouse and keyboard",
+      "description": "For a desktop that offers no permission for this. The input reaches every window, also the lock screen."
+    },
+    "desktopMaxMinutes": {
+      "label": "Longest session on this computer",
+      "description": "The session ends after this time."
+    },
+    "desktopMaxActions": {
+      "label": "Most actions in one session",
+      "description": "The session ends when it reaches this number."
+    },
+    "desktopTypeDelay": {
+      "label": "Pause between keys",
+      "description": "Raise it when an app misses letters."
+    },
+    "browserProfiles": {
+      "label": "Browser profiles",
+      "description": "Each one keeps its own sign-ins, cookies and downloads."
     }
   },
   "options": {
@@ -1121,7 +1184,13 @@
     "seconds_other": "seconds",
     "minutes_one": "minute",
     "minutes_other": "minutes",
-    "port": "port"
+    "port": "port",
+    "actions_one": "action",
+    "actions_other": "actions",
+    "milliseconds_one": "ms",
+    "milliseconds_other": "ms",
+    "days_one": "day",
+    "days_other": "days"
   },
   "number": {
     "range": "Enter a number from {{min}} to {{max}}.",
@@ -1370,6 +1439,91 @@
       "restore": "Bring back",
       "restoreNamed": "Bring back {{name}}",
       "restored": "{{name}} is back"
+    }
+  },
+  "computer": {
+    "experimental": "Experimental",
+    "engine": {
+      "playwright-chromium": "Chromium from Koda",
+      "chrome": "Google Chrome",
+      "msedge": "Microsoft Edge"
+    },
+    "install": {
+      "ready": "Ready to use.",
+      "missing": "Not installed yet. The download is about 170 MB.",
+      "start": "Install",
+      "again": "Try again",
+      "progress": "Installing…",
+      "percent": "Installing… {{pct}}%",
+      "notFound": "Not found on this computer. Choose another browser.",
+      "notForThisSystem": "Koda has no browser for this system. Choose one that is installed here.",
+      "failed": {
+        "download": "The download did not finish. Check your connection.",
+        "checksum": "The download was damaged, so Koda deleted it.",
+        "unpack": "Koda could not unpack the browser. Check the free space.",
+        "launch": "The browser was installed but did not start.",
+        "unavailable": "The download is not available now."
+      }
+    },
+    "support": {
+      "wayland-portal": "Your desktop asks for permission when a session starts.",
+      "wayland-no-portal": "Your desktop offers no permission for this. It works only with the virtual mouse and keyboard below.",
+      "unavailable": "Koda cannot control this computer. It needs a desktop session."
+    },
+    "needsRelaunch": "The control of this computer stopped several times. Quit Koda and open it again.",
+    "permission": {
+      "state": {
+        "granted": "Allowed",
+        "stale": "Not working",
+        "denied": "Not allowed",
+        "not-determined": "Not asked yet",
+        "restricted": "Blocked on this computer",
+        "unsupported": "Not needed here"
+      },
+      "hint": {
+        "stale": "The system says allowed, but Koda cannot use it. Remove Koda from the list, add it again, and open Koda again.",
+        "restricted": "A rule of this computer blocks it. Ask the person who manages it."
+      },
+      "relaunch": "Quit Koda and open it again after you allow it.",
+      "open": "Open system settings",
+      "openOf": "Open system settings: {{label}}",
+      "check": "Check again",
+      "checkOf": "Check again: {{label}}",
+      "unavailable": "Not available"
+    },
+    "uinput": {
+      "rule": "Your account needs access to /dev/uinput. Koda does not change this for you. Save this rule as {{file}}, then restart the computer:",
+      "copy": "Copy rule",
+      "copied": "Rule copied",
+      "copyFailed": "Could not copy the rule"
+    },
+    "profile": {
+      "add": "Add profile",
+      "addTitle": "New browser profile",
+      "renameTitle": "Rename browser profile",
+      "name": "Name",
+      "rename": "Rename",
+      "renameOf": "Rename {{name}}",
+      "clear": "Clear data",
+      "clearOf": "Clear data of {{name}}",
+      "delete": "Delete",
+      "deleteOf": "Delete {{name}}",
+      "shared": "Shared profile",
+      "sharedNote": "Every agent set to it uses the same sign-ins.",
+      "ownOf": "Profile of {{agent}}",
+      "ownOfUnknown": "Profile of an agent",
+      "missing": "Folder missing, size unknown",
+      "sizeUnknown": "Size unknown",
+      "unused": "Not used yet",
+      "lastUsed": "Last used",
+      "inUse": "In use now.",
+      "inUseBy": "{{agent}} uses it now. End its session to clear or delete it.",
+      "clearTitle": "Clear the data of {{name}}?",
+      "clearText": "Every sign-in, cookie and download in it is deleted. This cannot be undone.",
+      "clearDone": "Data of {{name}} cleared",
+      "deleteTitle": "Delete {{name}}?",
+      "deleteText": "Its sign-ins, cookies and downloads are deleted. Agents set to it use their own profile again. This cannot be undone.",
+      "deleteDone": "{{name}} deleted"
     }
   }
 }

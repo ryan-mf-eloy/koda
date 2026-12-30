@@ -2,6 +2,7 @@ import { Buffer } from 'node:buffer';
 import * as z from 'zod';
 import { INBOX_LATEST_DEFAULT, INBOX_LIST_LIMIT_DEFAULT } from '@koda/contracts/rpc/search';
 import type { InboxCounts, InboxItem } from '@koda/contracts/entities/inbox';
+import type { Principal } from '@koda/contracts/principal';
 import { KodaError } from '../kernel';
 import type { Db } from '../db';
 import type { InboxListInput } from './ports';
@@ -50,6 +51,7 @@ export function listItems(
   input: InboxListInput,
   approvals: ApprovalLookup,
   projection = false,
+  viewer?: Principal,
 ): { items: InboxItem[]; nextCursor: string | null } {
   const limit = input.limit ?? INBOX_LIST_LIMIT_DEFAULT;
   const where = [AWAKE, filterSql(input.filter, projection)];
@@ -75,7 +77,7 @@ export function listItems(
           'base64url',
         )
       : null;
-  return { items: page.map((row) => toInboxItem(row, now, approvals)), nextCursor };
+  return { items: page.map((row) => toInboxItem(row, now, approvals, viewer)), nextCursor };
 }
 
 /** Unread, awake items per filter (L25 §5.7; needs-you at M1: see `FILTER_KINDS`). */
@@ -115,6 +117,7 @@ export function latestItems(
   now: number,
   approvals: ApprovalLookup,
   count = INBOX_LATEST_DEFAULT,
+  viewer?: Principal,
 ): InboxItem[] {
   const rows = db.conn
     .prepare(
@@ -122,5 +125,5 @@ export function latestItems(
        order by at desc, id desc limit @count`,
     )
     .all({ now, count }) as InboxRow[];
-  return rows.map((row) => toInboxItem(row, now, approvals));
+  return rows.map((row) => toInboxItem(row, now, approvals, viewer));
 }

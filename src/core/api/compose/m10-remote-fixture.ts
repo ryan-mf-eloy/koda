@@ -73,7 +73,16 @@ export async function remoteOf(t: Desktop) {
   };
 
   /** As the two screens do it: read the code, claim, compare the digits, say yes. */
-  async function pair(scopes: DeviceScope[] = DEFAULTS, key: KeyPair = newKeyPair(random)) {
+  async function pair(
+    scopes: DeviceScope[] = DEFAULTS,
+    key: KeyPair = newKeyPair(random),
+    /** What the phone does while the person compares the digits. */
+    claimed: (
+      client: KodaClient,
+      phone: Phone,
+      pairingId: `pai_${string}`,
+    ) => Promise<unknown> = () => Promise.resolve(),
+  ) {
     const read = await code(scopes);
     coreKey = read.coreKey;
     const { phone, client } = await open(key);
@@ -81,6 +90,7 @@ export async function remoteOf(t: Desktop) {
       await client.remote.pairing.claim({ token: read.token, name: 'Phone', platform: 'ios' })
     ).value;
     expect(claim.sas).toBe(sasOf(phone.transport.handshakeHash));
+    await claimed(client, phone, read.pairingId);
     const device = await approve(read.pairingId, scopes);
     phone.ws.terminate();
     await phone.ended;

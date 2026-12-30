@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import {
   createMediaAllowlist,
   createSystemGuardedFetch,
-  type GuardedFetch,
   type SessionPorts,
   loopbackPorts,
 } from '../../provider-net';
@@ -83,7 +82,7 @@ export function webTools(
     workspaces: Map<string, ToolScope>;
   },
 ): {
-  guarded: GuardedFetch & { close(): void };
+  guarded: ReturnType<typeof createSystemGuardedFetch>;
   sessionPorts: SessionPorts;
   previews: LinkPreviews;
   specs(adapt: <I, O>(spec: NativeToolSpec<I, O>) => AnyToolSpec): AnyToolSpec[];

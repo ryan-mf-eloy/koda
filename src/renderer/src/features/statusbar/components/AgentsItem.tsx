@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 import type { Agent, AgentMood } from '@/domain';
 import { AgentAvatar } from '@/design-system/mascots';
 import { AnimatedNumber, Button, StatusGlyph, toast } from '@/design-system/primitives';
+import { isStarting, useLiveSessions } from '@/features/computer';
 import { runCommand } from '@/services';
 import { cn } from '@/shared/lib/cn';
 import { formatDuration } from '@/shared/lib/format';
@@ -39,6 +40,13 @@ export function AgentsItem({ running, count, measure }: AgentsItemProps) {
   const reduced = useReducedMotion();
   const now = useNow(15_000);
   const list = running;
+  const live = useLiveSessions(list.length > 0);
+  /** What the agent has in its hands counts more than the words of its last step (L23 §9). */
+  const holds = (runId: string) => {
+    const own = live.filter((session) => session.runId === runId && !isStarting(session));
+    if (own.some(({ kind }) => kind === 'desktop')) return t('agents.screen');
+    return own.length > 0 ? t('agents.browser') : undefined;
+  };
 
   /**
    * `runs.stop` is immediate and final: stopping is a safety control, never deferred (L06 §5.3).
@@ -91,7 +99,7 @@ export function AgentsItem({ running, count, measure }: AgentsItemProps) {
                     {agent?.name ?? t('agents.unnamed')}
                   </span>
                   <span className="truncate text-xs text-fg-muted">
-                    {activity || t(`common:mood.${mood}`)} ·{' '}
+                    {holds(runId) ?? (activity || t(`common:mood.${mood}`))} ·{' '}
                     {t('agents.elapsed', { time: formatDuration((now - startedAt) / 1000) })}
                   </span>
                 </span>

@@ -20,3 +20,10 @@ export function chatHref(conversationId: string | null, messageId?: string | nul
 export const pushKey = (taskId: string): string => `push:${taskId}`;
 
 export const taskHref = (taskId: string): string => `/tasks/${taskId}`;
+
+/**
+ * The families of `needs_you` rows. An item can carry another key, which has no row and is settled by
+ * its owner only: `mcp-review:` (R4741).
+ */
+export const hasRow = (column: string): string =>
+  `(${column} glob 'run:*' or ${column} glob 'apr:*' or ${column} glob 'push:*')`;

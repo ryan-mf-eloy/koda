@@ -47,6 +47,47 @@ it('revokes what was removed after the backup, and counts it before', async () =
   next.close();
 });
 
+it('L24 §5.13: what was taken from a device after the backup stays taken', async () => {
+  const { kept, next } = await scene();
+  const credential = Buffer.alloc(16, 1);
+  const trust = (conn: Database.Database, values: unknown[]) =>
+    conn
+      .prepare(
+        `update remote_devices set scopes = ?, expires_at = ?, confirm_on_device = ?,
+           webauthn_cred_id = ?, webauthn_public_key = ?, webauthn_sign_count = ?,
+           webauthn_window_until = 9000 where id = ?`,
+      )
+      .run(...values, kept);
+  const all = JSON.stringify(['read', 'chat', 'approve', 'manage']);
+  const read = () =>
+    next
+      .prepare(
+        `select scopes, expires_at, confirm_on_device, webauthn_cred_id, webauthn_sign_count,
+           webauthn_window_until from remote_devices where id = ?`,
+      )
+      .raw()
+      .get(kept);
+  const key = Buffer.alloc(32, 2);
+  trust(next, [all, 90_000, 1, credential, key, 4]);
+  t.db.write(({ conn }) => trust(conn, ['["read","chat"]', 80_000, 0, credential, key, 9]));
+  restoreSeal.sealRestore(t.db.conn, next, deps);
+  expect(read()).toEqual(['["read","chat"]', 80_000, 0, credential, 9, null]);
+
+  // A device that got more since the backup goes back to what it had.
+  t.db.write(({ conn }) => trust(conn, [all, 99_000, 1, credential, key, 9]));
+  restoreSeal.sealRestore(t.db.conn, next, deps);
+  expect(read()).toEqual(['["read","chat"]', 80_000, 0, credential, 9, null]);
+
+  // The credential of a lost phone, removed or replaced after the backup, confirms nothing.
+  for (const other of [null, Buffer.alloc(16, 7)]) {
+    trust(next, [all, 90_000, 1, credential, key, 4]);
+    t.db.write(({ conn }) => trust(conn, [all, 90_000, other ? 1 : 0, other, other && key, 0]));
+    restoreSeal.sealRestore(t.db.conn, next, deps);
+    expect(read()).toEqual([all, 90_000, 0, null, 0, null]);
+  }
+  next.close();
+});
+
 it('revokes every device when the current database cannot be read', async () => {
   const { next, states } = await scene();
   const broken = new Database(':memory:');

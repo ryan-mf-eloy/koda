@@ -1,7 +1,9 @@
 import {
   MessageBlockSchema,
   type MessageBlockEntity,
+  type WorkChange,
 } from '@koda/contracts/entities/message-blocks';
+import { foldWork } from '@koda/contracts/work-rows';
 import { MessageAuthorSchema } from '@koda/contracts/entities/message';
 import type { WriteTx } from '../../db';
 import type { StoredEvent } from '../runs/ports';
@@ -107,6 +109,25 @@ function setBlock(tx: WriteTx, event: StoredEvent): void {
     .run(JSON.stringify(blocks), text, event.seq, event.at, messageId);
 }
 
+/**
+ * One row of a `work` block. It is not text, so the message keeps its `last_seq`: a row that changes
+ * after the reply must not move the reply in the history or in the search index (R4836).
+ */
+function setWork(tx: WriteTx, event: StoredEvent): void {
+  const messageId = str(event.payload['messageId']);
+  if (!messageId || event.tombstone) return;
+  const row = tx.conn.prepare('select blocks from messages where id = ?').get(messageId) as
+    BlocksRow | undefined;
+  const blocks = parseBlocks(row?.blocks ?? '[]');
+  const index = num(event.payload['index']);
+  const block = blocks[index];
+  if (!block) return;
+  blocks[index] = foldWork(block, event.payload as unknown as WorkChange);
+  tx.conn
+    .prepare('update messages set blocks = ? where id = ?')
+    .run(JSON.stringify(blocks), messageId);
+}
+
 function setStatus(tx: WriteTx, event: StoredEvent, messageId: string, status: string): void {
   tx.conn
     .prepare('update messages set status = ?, last_seq = ?, updated_at = ? where id = ?')
@@ -124,6 +145,8 @@ export function projectEvent(tx: WriteTx, event: StoredEvent, conversationId: st
     case 'message.block_closed':
     case 'message.block_updated':
       return setBlock(tx, event);
+    case 'message.work_updated':
+      return setWork(tx, event);
     case 'message.completed':
       if (!messageId) return;
       setStatus(tx, event, messageId, p['status'] === 'steered' ? 'complete' : String(p['status']));

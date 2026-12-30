@@ -219,6 +219,7 @@ export function createActions(
       class: action.class,
       name: action.name,
       params: action.params,
+      stepId: action.stepId,
       startedAt: clock.now(),
       began: false,
       target: null,

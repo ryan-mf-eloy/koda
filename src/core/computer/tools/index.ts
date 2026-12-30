@@ -41,7 +41,7 @@ export function createComputerTools(
     denied(runId, stepId) {
       const plan = plans.of(runId, stepId);
       const session = deps.sessions.live({ runId }).find(({ kind }) => kind === plan?.kind);
-      if (plan && session) deps.sessions.denied(session.id, logged(plan));
+      if (plan && session) deps.sessions.denied(session.id, { ...logged(plan), stepId });
     },
     forget: plans.forget,
   };

@@ -63,9 +63,10 @@ describe('system procedures', () => {
     );
     expect((await failure(remote.providers.subscriptionOptions({}))).code).toBe('rpc.forbidden');
     const id = 'trm_01JF0000000000000000000000';
-    expect((await failure(remote.code.restartTerminal({ id }))).code).toBe('rpc.forbidden');
+    // The terminals ask by themselves (L20 §5.13.2), and this Core has none.
+    expect((await failure(remote.code.restartTerminal({ id }))).code).toBe('rpc.not_found');
     expect((await failure(remote.code.createTerminal({ cols: 80, rows: 24 }))).code).toBe(
-      'rpc.forbidden',
+      'rpc.not_found',
     );
   });
   it('ping echoes the nonce with the clock time', async () => {

@@ -49,9 +49,10 @@ export function createInbox(deps: InboxDeps): InboxService {
   );
 
   return {
-    list: (input) => listItems(deps.db, deps.clock.now(), input, approvals, projection),
+    list: (input, viewer) =>
+      listItems(deps.db, deps.clock.now(), input, approvals, projection, viewer),
     counts: () => countItems(deps.db, deps.clock.now(), projection),
-    latest: (count) => latestItems(deps.db, deps.clock.now(), approvals, count),
+    latest: (count, viewer) => latestItems(deps.db, deps.clock.now(), approvals, count, viewer),
     markRead: (ids, read) => markRead(ctx, ids, read),
     markAllRead: (filter) => markAllRead(ctx, filter),
     snooze: (id, until) => snooze(ctx, id, until),

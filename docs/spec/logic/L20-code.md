@@ -1494,9 +1494,11 @@ also cancels matching writes still waiting for an answer.
 Create and restart require separate desktop decisions. An input grant
 never authorizes kill or close. Closing an exited tab needs no decision.
 For a live terminal, review the close separately and reject it if the
-process changes. M6 exercises this boundary with an injected device peer.
-R104 still denies parked calls at the router pending M10.
-Keep the simulated terminal, host and device peers in test fixtures (R3311).
+process changes. A request of a device becomes a `remote_call`
+approval whose card shows the terminal and the number of bytes, never the
+bytes. No answer in time gives the device `remote.call_expired`, and every
+other end `remote.call_denied`. Input also ends when the last connection of
+the device closes (L24 §3.4, R4754). Keep the simulated terminal, host and device peers in test fixtures (R3311).
 The test environment includes a deliberately disallowed variable. Check that
 it never reaches the child while scanning all Core sources under L03 AC 53.
 

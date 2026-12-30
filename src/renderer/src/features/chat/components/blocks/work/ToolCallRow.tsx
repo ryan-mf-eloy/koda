@@ -1,5 +1,7 @@
 import { ChevronRight, CircleX } from 'lucide-react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { FrameThumb } from '@/features/computer';
 import type { MascotSpec, ToolCall } from '@/domain';
 import { MascotLoader } from '@/design-system/mascots';
 import { Collapse, Shimmer } from '@/design-system/motion';
@@ -14,11 +16,12 @@ export interface ToolCallRowProps {
 
 /** `icon  Verb  target-in-mono        +6 −2`; rows with output expand to a mono inset. */
 export function ToolCallRow({ call, mascot }: ToolCallRowProps) {
+  const { t } = useTranslation('computer');
   const [open, setOpen] = useState(false);
   const Icon = toolIcons[call.kind];
   const failed = call.status === 'failed';
   const running = call.status === 'running';
-  const expandable = Boolean(call.output);
+  const expandable = Boolean(call.output ?? call.frame);
 
   const content = (
     <>
@@ -36,6 +39,9 @@ export function ToolCallRow({ call, mascot }: ToolCallRowProps) {
       <span className={cn('shrink-0 text-xs', failed ? 'text-danger' : 'text-fg-secondary')}>
         {running ? <Shimmer>{call.label}</Shimmer> : call.label}
       </span>
+      {call.actionClass ? (
+        <span className="shrink-0 text-xs text-fg-muted">{t(`class.${call.actionClass}`)}</span>
+      ) : null}
       {call.target ? (
         <span
           className={cn(
@@ -81,14 +87,21 @@ export function ToolCallRow({ call, mascot }: ToolCallRowProps) {
         <div className={rowClass}>{content}</div>
       )}
       <Collapse open={open}>
-        <pre
-          className={cn(
-            'mx-1.5 mt-0.5 mb-1.5 max-h-48 overflow-auto rounded-md border bg-inset px-3 py-2 font-mono text-xs leading-5 whitespace-pre-wrap',
-            failed ? 'border-danger-line text-danger' : 'border-line text-fg-secondary',
-          )}
-        >
-          {call.output}
-        </pre>
+        {open && call.frame ? (
+          <div className="mx-1.5 mt-0.5 mb-1.5">
+            <FrameThumb blobId={call.frame} />
+          </div>
+        ) : null}
+        {call.output ? (
+          <pre
+            className={cn(
+              'mx-1.5 mt-0.5 mb-1.5 max-h-48 overflow-auto rounded-md border bg-inset px-3 py-2 font-mono text-xs leading-5 whitespace-pre-wrap',
+              failed ? 'border-danger-line text-danger' : 'border-line text-fg-secondary',
+            )}
+          >
+            {call.output}
+          </pre>
+        ) : null}
       </Collapse>
     </li>
   );

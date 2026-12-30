@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { createEventStore } from '../../db';
+import { seedToolRun, type MigratedTestDb } from '../../db/testing';
 import { tempDir } from '../../kernel/testing';
 import { noHostBridge } from '..';
 import {
@@ -54,18 +55,24 @@ function record(name: string, payload: Record<string, unknown>): void {
 }
 
 /** An approval that blocks no run: one needs-you row and one decision each. */
-function ask(n: number): string {
+function ask(n: number, runId: string | null = null): string {
   const id = tid('apr', n);
+  const kind = runId === null ? 'remote_call' : 'memory.write';
   const now = t.clock.now();
   t.core.db.write((tx) =>
     tx.conn
       .prepare(
-        `insert into approvals (id, kind, blocking, tool_name, reason_codes, details, options,
-           requested_at, expires_at) values (?, 'remote_call', 0, 'x', '[]', '[]', '["allow-once","deny"]', ?, ?)`,
+        `insert into approvals (id, run_id, kind, blocking, tool_name, reason_codes, details, options,
+           requested_at, expires_at) values (?, ?, ?, 0, 'x', '[]', '[]', '["allow-once","deny"]', ?, ?)`,
       )
-      .run(id, now, now + 60 * MIN),
+      .run(id, runId, kind, now, now + 60 * MIN),
   );
-  record('approval.requested', { approvalId: id, kind: 'remote_call', answerableBy: 'any' });
+  record('approval.requested', {
+    approvalId: id,
+    kind,
+    answerableBy: 'any',
+    ...(runId && { runId }),
+  });
   return id;
 }
 
@@ -88,7 +95,12 @@ describe('notifications in the composed Core', () => {
     const setBadge = (on: boolean) =>
       client.settings.set({ key: 'notifications.badge', value: on });
     const badge = () => called('os.setBadge').at(-1);
-    const [first] = [ask(1), ask(2)];
+    // A question about a run that ended. One of a phone would end with the Core (L09 §5.8.3).
+    const { runId } = seedToolRun({ db: t.core.db, ids: t.ids } as MigratedTestDb);
+    t.core.db.write(({ conn }) =>
+      conn.prepare("update runs set status = 'completed' where id = ?").run(runId),
+    );
+    const [first] = [ask(1), ask(2, runId)];
     await vi.waitFor(async () => expect(badge()).toEqual({ count: await count() }));
     expect(await count()).toBe(2);
     answer(first);

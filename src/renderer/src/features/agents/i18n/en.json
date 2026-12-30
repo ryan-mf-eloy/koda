@@ -915,7 +915,19 @@
         "description": "People outside your workspace can chat with this agent. Review the limits and information they can access."
       }
     },
-    "cliLimits": "The CLI can run tools outside Koda. Review its safeguards before granting access."
+    "cliLimits": "The CLI can run tools outside Koda. Review its safeguards before granting access.",
+    "browser": {
+      "title": "Browser profile",
+      "description": "Whose sign-ins the agent’s browser has.",
+      "own": "Own",
+      "shared": "Shared",
+      "gone": "Deleted profile",
+      "unknown": "Not known",
+      "ownNote": "No other agent can use the sites where this agent is signed in.",
+      "sharedNote": "Every agent set to the shared profile uses the same sign-ins. When you sign in for one, all of them are signed in.",
+      "namedNote": "Every agent set to this profile uses the same sign-ins.",
+      "goneNote": "Koda does not find this profile, so the agent uses its own."
+    }
   },
   "danger": {
     "reset": "Reset memory",

@@ -1,5 +1,6 @@
 import { systemResolver, type HostResolver } from '../egress';
 import { createTransport, type ProxyConfig } from '../transport';
+import { createGuardedPush, type GuardedPush } from './guarded-push';
 import { createGuardedFetch, type GuardedFetch, type GuardedFetchDeps } from './guarded-fetch';
 
 /**
@@ -13,16 +14,16 @@ export function createSystemGuardedFetch(
     resolver?: HostResolver | undefined;
     testCa?: string | undefined;
   },
-): GuardedFetch & { close(): void } {
+): GuardedFetch & { readonly push: GuardedPush; close(): void } {
   // `http:` hops are tunnelled through a configured proxy as well (adv-m3 tools #20).
   const transport = createTransport(deps.proxy ?? {}, {
     tunnelHttp: true,
     ca: __KODA_TEST_HOOKS__ ? deps.testCa : undefined,
   });
-  const guarded = createGuardedFetch({
-    ...deps,
-    transport,
-    resolver: deps.resolver ?? systemResolver,
-  });
-  return { fetch: guarded.fetch, close: () => transport.close() };
+  const all = { ...deps, transport, resolver: deps.resolver ?? systemResolver };
+  return {
+    fetch: createGuardedFetch(all).fetch,
+    push: createGuardedPush(all),
+    close: () => transport.close(),
+  };
 }

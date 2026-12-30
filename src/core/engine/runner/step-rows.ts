@@ -4,6 +4,7 @@ import type { SessionEventType } from '@koda/contracts/entities/session-events';
 import type { WriteTx } from '../../db';
 import type { ToolSessionLog } from '../../tools';
 import type { EngineCtx } from '../runs/context';
+import { stepRow } from './step-row';
 import { toolCards } from './tool-cards';
 
 /**
@@ -169,6 +170,7 @@ export function toolSessionLog(
       tx.conn
         .prepare('update steps set status = ?, ended_at = ? where id = ?')
         .run(status, endedAt, stepId);
+      stepRow(ctx, tx, stepId, status === 'pending');
     },
     append(
       tx,

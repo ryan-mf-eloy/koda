@@ -1,4 +1,5 @@
 import { ApprovalWarning } from '@/features/providers';
+import { useAnswerGate } from '@/features/computer';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { ChevronLeft, ChevronRight, LocateFixed } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -54,8 +55,10 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
   const current = pending[index];
   const local = useRef<HTMLDivElement | null>(null);
 
-  const decide = (optionId: string) =>
-    current ? answerDecision(current.block.id, optionId) : Promise.resolve(false);
+  const { screen } = useAnswerGate(current?.block.id);
+
+  const decide = (optionId: string, clickAt?: number) =>
+    current ? answerDecision(current.block.id, optionId, clickAt) : Promise.resolve(false);
   const submit = (values: Parameters<typeof submitForm>[1]) =>
     current ? submitForm(current.block.id, values) : Promise.resolve(false);
 
@@ -76,7 +79,9 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
       ) {
         event.preventDefault();
         const option = block.options[digit - 1];
-        if (option && !answers[block.id]) deferDecision(block.id, option.id, block.expiresAt);
+        // Only the pointer answers while an agent has the screen: the open card says why.
+        if (screen) setOpen(current.key);
+        else if (option && !answers[block.id]) deferDecision(block.id, option.id, block.expiresAt);
       } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();
         setCursor(

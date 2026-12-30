@@ -126,7 +126,8 @@ match ranges, like every other snippet (§3).
 Indexes: `(read_at, at DESC)`, `(kind, read_at)`, partial UNIQUE `(coalesce_key)` where
 `read_at IS NULL AND snoozed_until IS NULL`, `(approval_id)`, `(needs_you_key)`. Retention: read
 items 30 days after they were read, unread 90 days, at most 5,000 rows (oldest read first); an item
-whose `needs_you_key` is still pending, or that is still snoozed, is never pruned. The daily
+whose `needs_you_key` is still pending, or that is still snoozed, is never pruned (R4742). A key
+without a row (§4.1) is pending while its item is unread. The daily
 `storage.retention` job (L02 §5.7) applies it.
 
 ### 2.3 `notification_log`
@@ -274,20 +275,22 @@ The needs-you consumer marks the item of a removed row read in the transaction t
 #16). A run can go from one block to the next at once: the unread `failed` items of its key that say
 something else than its present state are marked read as well (R4717). `needs-you.rebuild` ends with
 the unread items whose row is gone, because a restore and an import end work without an event (R4718).
+Only keys of the families that have rows count (`run:`, `apr:`, `push:`): the review of changed MCP
+tools carries a key without a row, and only its owner settles it (R4741).
 `run.held` and `run.interrupted` create an item only while the run is still in that state when the
 event is read.
 
 ### 4.2 Notification
 
-| State            | Event                                                 | Next                                                               |
-| ---------------- | ----------------------------------------------------- | ------------------------------------------------------------------ |
-| —                | item created or coalesced, preference on for its kind | pending                                                            |
-| pending          | user active in Koda (§5.10)                           | suppressed (`active`); in-app toast by the renderer                |
-| pending          | do-not-disturb window                                 | suppressed (`dnd`)                                                 |
-| pending          | target route visible in a focused window              | suppressed (`visible`)                                             |
-| pending          | otherwise                                             | shown (main `Notification`)                                        |
-| shown·suppressed | escalation conditions of §5.11 met                    | escalated (from M10, R4133; L24 pushes; logged with `device:<id>`) |
-| any              | item read or resolved                                 | closed: OS notification withdrawn where the OS allows              |
+| State            | Event                                                 | Next                                                  |
+| ---------------- | ----------------------------------------------------- | ----------------------------------------------------- |
+| —                | item created or coalesced, preference on for its kind | pending                                               |
+| pending          | user active in Koda (§5.10)                           | suppressed (`active`); in-app toast by the renderer   |
+| pending          | do-not-disturb window                                 | suppressed (`dnd`)                                    |
+| pending          | target route visible in a focused window              | suppressed (`visible`)                                |
+| pending          | otherwise                                             | shown (main `Notification`)                           |
+| shown·suppressed | escalation conditions of §5.11 met                    | escalated (L24 pushes; logged with `device:<id>`)     |
+| any              | item read or resolved                                 | closed: OS notification withdrawn where the OS allows |
 
 The Core decides in the transaction that writes the item and calls main after the commit. `shown` is
 logged only after main answered. An item that happens again within 10 minutes of a notification that
@@ -447,13 +450,11 @@ arrives as `approval.requested`. `finished` for a run is created only when the r
 the user or a task (not automations, which use their destination) and no focused window showed its
 conversation when it ended. Body: first line of the final message (`body_text`) or the error key;
 `detail` holds the decision `details` rows, the summary, or the error log (redacted, L03). A
-`decision` item whose approval has `answerableBy = 'local-desktop'` (L09 §5.8.3) is listed on paired
-devices read-only: no option buttons, body key `inbox.answer_on_desktop`.
+`decision` item whose approval has `answerableBy = 'local-desktop'` (L09 §5.8.3) is listed on paired devices read-only: `options` is empty, so there are no buttons, and the app shows `inbox.answer_on_desktop` (L24 §5.9, R4755).
 
 Every needs-you row has an inbox item (tasks-usage #2): a `run.held` item carries
 `needs_you_key = run:<run_id>`, so each held run has its own item, OS notification and escalation.
-The per-scope `budget.exceeded` item is a summary of the scope and carries no `needs_you_key`; it is
-not counted in the needs-you filter. A worker failure is reported once, in the parent's
+The per-scope `budget.exceeded` item is a summary of the scope and carries no `needs_you_key`; it is not counted in the needs-you filter. The same holds for the item of a connection whose sign-in failed (`provider.credential_failed`): it is about every agent that uses the connection, has a notification of its own, and never escalates (R4759). A worker failure is reported once, in the parent's
 conversation, where the user acts on it.
 
 Details of the notices (R4664):
@@ -467,6 +468,8 @@ Details of the notices (R4664):
 
 Details of what Koda keeps in order (R4721–R4724):
 
+- `storage.disk_low` says what was true at its time. No event tells that there is space again, so the
+  notice stays until it is read (R4748).
 - A budget of one agent, or of one run, has its own item, so two agents near the same limit do not
   share one. `budget.exceeded` of a run creates no item: that run is on hold and has its own.
 - `agent.storage_status_changed` warns on the way up only. A lower state marks the item read, and
@@ -478,10 +481,13 @@ Details of what Koda keeps in order (R4721–R4724):
 - An agent works on the forge with the account of the user, so no forge can say that a reviewer is an
   agent. Changes requested by any other login on a pull request of that account create the item. A
   review by the account itself, a merge and a close mark the unread item of that pull request read;
-  a merged pull request of an agent then has its `finished` item.
+  a merged pull request of an agent then has its `finished` item. On its own pull request the account
+  can only comment, and a comment leaves the item (R4748).
 - The items of hosts (`host.*`, `worker.deferred_waiting`, `automation.host_runs_synced`,
   `integration.host_grant_changed`, `usage.mirror_flagged`) come with L24b at M10, and
-  `computer.permission_missing` with L23 at M9.
+  `computer.permission_missing` came with L23 at M9. No event says that a permission was granted: the
+  item ends when a check of the permissions reads it `granted`. A `stale` one ends only when a self-test
+  passed, because the flag of a stale permission reads granted all the time (R4829).
 
 Details at M7 (R4266–R4269):
 
@@ -505,8 +511,8 @@ Details at M7 (R4266–R4269):
 An action is offered only while it can still do what it says (R4715, R4716). The variants that wait
 for the user (`approval-expired`, `interrupted`, `held`, `task-push` and the deferred ones) offer
 their own actions while the needs-you row has the reason of that variant (§5.13), and only Open after
-that. `run-failed` offers Retry while the failed run gave the last answer of its conversation: a retry
-of an earlier run takes the later turns away (L06 §5.7). The per-scope `budget` summary is about no
+that. `run-failed` offers Retry while the failed run gave the last answer of its conversation, in the
+session that is still active: any other retry takes the later turns away (L06 §5.7, R4748). The per-scope `budget` summary is about no
 run, so it offers only Open budgets.
 
 | Variant            | Actions (command, owner)                                                                                                                                                                                       |
@@ -635,12 +641,13 @@ agent name, L24 §5.10), when all hold:
 - the row's inbox item is unread and not answered (every row has one, §5.2: a held run's item is
   the `run.held` row).
 
-`RemotePush` ships with L24 in M10. Until then its port is absent: the check does not run and no
-`escalated` row is written, because a row for a push nobody sent would be false (R4133).
+An `escalated` row says that a push service took the message for that device; one that did not is
+logged `failed`. Without a device that can be told no row is written, because a row for a push
+nobody sent would be false (R4133). An item whose push was replaced by a newer one within the two
+minutes of L24 §5.10 counts as told (R4758).
 
 The check runs on every needs-you change and once a minute while rows are pending. Each escalation
-is logged in `notification_log` with target `device:<id>` and state `escalated`; a row that leaves
-the projection and returns starts a new episode (`pending_since`, §5.13) and may escalate again.
+is logged in `notification_log` with target `device:<id>` and state `escalated`; a row that leaves the projection and returns starts a new episode (`pending_since`, §5.13) and may escalate again. The log also tells the next Core what was told, so a restart repeats nothing.
 
 ### 5.12 Badge
 
@@ -673,6 +680,11 @@ Run-row reason, by priority when several apply to one run (the first wins):
 | 6        | `budget`                              | the run is `held` with reason `budget`                                                                                                                                      | `run.held`, `budget.exceeded`                                   |
 | 7        | `credentials` / `runtime` / `storage` | the run is `held` with reason `credentials`, `runtime-unavailable` or `storage`                                                                                             | `run.held`                                                      |
 | 8        | `usage`                               | the run is `held` with reason `usage-limit` and its `hold_until` is null (no known reset: only Retry or a passing `providers.test` releases it, L06 §4.1 row 30a, L04 §5.9) | `run.held` (the consumer reads `runs.hold_until`), `run.*`      |
+
+An `input` row of a run whose browser session is `taken_over` has the title of `takeover.reasonKey`
+with `{ agent }` and the `expires_at` of the take-over (L23 §5.8, R4828). Its inbox item has the same
+title and the coalesce key `takeover:<run_id>`, so a form of the same run keeps its own item. The words
+of the agent are not in it: only the card shows them.
 
 A third family of rows is keyed `push:<tsk_id>` (reason `push`, R81): one row per task with
 two-way pushes held for the user (L17 §5.10.5), however many fields or comments are held, from the

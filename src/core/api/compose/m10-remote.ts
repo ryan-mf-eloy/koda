@@ -4,13 +4,17 @@ import type { Activity } from '@koda/contracts/host-bridge';
 import type { StatusSnapshotEntity } from '@koda/contracts/entities/status';
 import { SETTINGS_REGISTRY } from '@koda/contracts/settings';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
+import type { KillSwitchService } from '../../guardrails';
 import type { ProcessesModule } from '../../processes';
 import {
   SETTING_KEYS,
   createRemote,
   createTailnet,
   remoteApi,
+  type CallApprovals,
+  type CardDeps,
   type DeviceParticipant,
+  type PushTransport,
   type RemoteRpc,
   type RemoteSecrets,
   type RemoteSettings,
@@ -89,6 +93,11 @@ export function buildRemote(
     processes: Pick<ProcessesModule, 'probe'>;
     buildId: string;
     participants: readonly DeviceParticipant[];
+    /** The questions of L09 about the calls of devices. */
+    calls: { approvals: CallApprovals; approvalMs(): number };
+    card: CardDeps;
+    pushTransport: PushTransport;
+    killSwitch: Pick<KillSwitchService, 'subscribe'>;
   },
 ) {
   const { secrets } = deps;
@@ -113,6 +122,9 @@ export function buildRemote(
     rpc: { attach: (socket, client) => api.get().attach(socket, client) },
     hello: { coreBuildId: deps.buildId, contractVersion: CONTRACT_VERSION },
     participants: deps.participants,
+    ...deps.calls,
+    card: deps.card,
+    pushTransport: deps.pushTransport,
     ...k.overrides.remote,
   });
 
@@ -122,8 +134,12 @@ export function buildRemote(
   const watched = new Set<string>(Object.values(SETTING_KEYS));
   const offs: (() => void)[] = [];
   function start(): void {
+    deps.calls.approvals.withdrawAll();
     if (stopped) return;
     offs.push(
+      deps.killSwitch.subscribe((engaged) => {
+        if (engaged) remote.trust.killed();
+      }),
       keys.onUnlocked(() => quietly(remote.retry())),
       k.bus.on('settings.changed', (change) => {
         const { key } = change as { key?: unknown };

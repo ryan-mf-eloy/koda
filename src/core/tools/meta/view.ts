@@ -1,4 +1,5 @@
-import type { ToolCallKind } from '@koda/contracts/entities/message-blocks';
+import type { ToolCallKind, ToolCallRowEntity } from '@koda/contracts/entities/message-blocks';
+import { WORK_ROWS } from '@koda/contracts/work-rows';
 import type { ToolCallState } from '@koda/contracts/entities/tool';
 
 /**
@@ -17,20 +18,13 @@ export interface ToolCallRowInput {
   errorCode: string | null;
   added: number | null;
   removed: number | null;
+  /** Of an action in the browser or on the screen (L23 §9). */
+  actionClass?: ToolCallRowEntity['actionClass'];
+  frame?: string | undefined;
 }
 
-export interface ToolCallRowView {
-  id: string;
-  kind: ToolCallKind;
-  /** The tool name; the renderer shows the translation of `labelKey` instead. */
-  label: string;
-  labelKey?: string;
-  target?: string;
-  status: 'running' | 'done' | 'failed';
-  added?: number;
-  removed?: number;
-  output?: string;
-}
+/** `label` is the name of the tool; the renderer shows the translation of `labelKey` instead. */
+export type ToolCallRowView = ToolCallRowEntity;
 
 const KINDS: ReadonlySet<string> = new Set([
   'read',
@@ -89,6 +83,8 @@ export function toolCallRow(input: ToolCallRowInput): ToolCallRowView | null {
       : {}),
     ...(input.removed !== null && kind === 'edit' ? { removed: input.removed } : {}),
     ...(output !== undefined ? { output: output.slice(0, 2000) } : {}),
+    ...(input.actionClass ? { actionClass: input.actionClass } : {}),
+    ...(input.frame ? { frame: input.frame } : {}),
   };
 }
 
@@ -128,7 +124,7 @@ export function workBlocks(
       durationSeconds:
         first === null || last === null ? 0 : Math.max(0, Math.round((last - first) / 1000)),
       status: 'done',
-      calls: group.map((g) => g.row).slice(0, 500),
+      calls: group.map((g) => g.row).slice(0, WORK_ROWS),
     });
     group = [];
   };

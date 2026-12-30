@@ -103,7 +103,11 @@ export type TerminalAction =
   | { path: 'code.restartTerminal' | 'code.killTerminal' | 'code.closeTerminal'; id: string }
   | { path: 'code.writeTerminal'; id: string; bytes: number };
 
-type Decision = Pick<Approval, 'answer' | 'answeredBy'> & { verified?: true };
+type Decision = Pick<Approval, 'answer' | 'answeredBy'> & {
+  verified?: true;
+  /** Nobody answered in time. */
+  expired?: true;
+};
 export type TerminalRequest = TerminalAction & {
   principal: ConnectionCaller['principal'];
   clientId: string;
@@ -123,6 +127,8 @@ export interface TerminalRemoteInput {
 export interface TerminalRemote {
   /** Active, authorized devices only. Abort the stable lifetime on revocation or scope loss. */
   device(deviceId: string): { name: string; expiresAt: number; signal: AbortSignal } | undefined;
+  /** How long the person has. The owner of the questions ends them by itself too. */
+  approvalMs?(): number;
   request(call: TerminalRequest): void;
   bind(input: TerminalRemoteInput): () => void;
 }

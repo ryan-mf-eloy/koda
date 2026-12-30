@@ -25,6 +25,8 @@ export interface ConnectionsDeps extends EventPublisher {
   rpc: RemoteRpc;
   devices: Pick<Devices, 'get' | 'expireDue' | 'seen'>;
   failed(source: string | null, reason: string): void;
+  /** A device has no connection any more. */
+  left(deviceId: string): void;
   /** The number of connected devices changed. */
   changed(): void;
 }
@@ -95,6 +97,7 @@ export function createConnections(deps: ConnectionsDeps) {
       return;
     }
     tell(entry, entry.deviceId, entry.why ?? (code === null ? 'peer' : `code ${code.toString()}`));
+    if (!devices().some(({ deviceId }) => deviceId === entry.deviceId)) deps.left(entry.deviceId);
     deps.changed();
     arm();
   }
@@ -185,6 +188,7 @@ export function createConnections(deps: ConnectionsDeps) {
     /** A device got more time, or the computer woke up. */
     checkExpiry: arm,
     count: () => devices().length,
+    connected: (id: string) => devices().some(({ deviceId }) => deviceId === id),
     /** One device can have more than one connection. */
     connectedDevices: () => new Set(devices().map(({ deviceId }) => deviceId)).size,
   };

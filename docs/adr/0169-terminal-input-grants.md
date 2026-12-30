@@ -27,8 +27,9 @@ the terminal view. The change feed signals a metadata change by terminal id.
 ## Consequences
 
 No approval or grant is a desktop identity. Nothing is recovered after a
-Core restart. Production keeps the R104 denial until the remote module can
-supply authentication, scopes, verified answers and revocation. Register
+Core restart. Production kept the R104 denial until M10, when the remote module
+began to supply authentication, scopes, answers and revocation. The signal
+of a device also ends with its last connection (R4754). Register
 the stop and lookup operations only through that internal binding.
 
 ## Alternatives considered
