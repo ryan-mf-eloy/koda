@@ -23,7 +23,7 @@ const MISSING: Record<string, (path: string, since: string) => boolean> = {
   mock: (path, since) => since === '0.11' && (!served(path) || PHONE_ONLY.test(path)),
   real: (path, since) => since === '0.11' && !served(path) && path !== 'code.cloneOnHost',
 };
-const SERVED: Record<string, number> = { mock: 617, real: 623 };
+const SERVED: Record<string, number> = { mock: 617, real: 624 };
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const missing = MISSING[leg.name];
