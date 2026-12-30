@@ -528,7 +528,7 @@ environment (required reviewer):
    exists; refuse if `RELEASE_SIGNING_KEY` is absent.
 2. Build `koda-core` bundles (§5.6) and host helpers (§5.2); fetch the managed-runtime archives and
    verify them, and fetch and hash the Chromium archives (§5.10) with
-   `scripts/package/release` (`fetch` now, and `check` when the bundles, their signed list and the manifest are
+   `scripts/package/publish` (`fetch` now, and `check` when the bundles, their signed list and the manifest are
    there); write `build-manifest.json` with all their hashes (the desktop builds wait
    for this step).
 3. One build job per OS, both architectures, track detected per §5.4; sign per track; merge feed
@@ -649,7 +649,7 @@ not packaged in the installer; the app carries only their pins.
   The two additional macOS 13.0–13.4 records have `compatibility: 'macos-13.0-13.4'`.
   They use the supported Node 22 line because both newer lines require 13.5. Include
   these archives in release checks and review compatibility before the end of support.
-- **Verification in CI.** `scripts/package/release` holds the steps, and its test runs them on a release of
+- **Verification in CI.** `scripts/package/publish` holds the steps, and its test runs them on a release of
   fixtures (R5287). The `release.yml` step 2 downloads every pinned archive, checks Node's
   `SHASUMS256.txt` and its OpenPGP signature against the Node.js release keys committed in
   `resources/keys/nodejs/` (from `nodejs/release-keys`; `SOURCE.txt` there names the commit) with `gpgv`,
