@@ -1,6 +1,10 @@
 import * as z from 'zod';
 import type { EngineRuns } from '../../engine';
-import { createHostRunServices, type HostRunServices } from '../../host-side/runs';
+import {
+  createHostRunServices,
+  type HostRunServices,
+  type RunSnapshot,
+} from '../../host-side/runs';
 import { KodaError } from '../../kernel';
 import type { ModelPolicyModule } from '../../model-policy';
 import type { DesktopServer } from '../../provider-net';
@@ -37,7 +41,7 @@ export interface ServedByHost {
     secrets: Secrets;
     skills: Pick<SkillsModule, 'refresh'>;
     checkouts: HostCheckouts;
-  }): HostRunServices;
+  }): HostRunServices & { snapshot: RunSnapshot };
 }
 
 const Names = z.array(z.string());
@@ -83,17 +87,17 @@ export function servedByHost(k: Kernel): ServedByHost | undefined {
       if (!held) throw new KodaError('core.internal', { detail: 'a host without lent keys' });
       const { blobs } = storage;
       held.onLent(() => engine.scheduler.poke());
+      const snapshot = hostSnapshot(k, {
+        ...{ net, blobs, written: () => skills.refresh() },
+        checkouts,
+      });
       const served = createHostRunServices({
         ...{ db: k.db, clock: k.clock, logger: k.logger.child({ module: 'host-runs' }) },
-        ...{ engine, blobs, credentials: held },
-        snapshot: hostSnapshot(k, {
-          ...{ net, blobs, written: () => skills.refresh() },
-          checkouts,
-        }),
+        ...{ engine, blobs, snapshot, credentials: held },
         changeSeq: () => k.feed.head(),
       });
       services.set(served);
-      return served;
+      return { ...served, snapshot };
     },
   };
 }

@@ -10,9 +10,11 @@ import {
   createHostRows,
   createHostRuntimes,
   createLinkRecords,
+  owedView,
   probeHost,
   removeOverLink,
   systemDialer,
+  type AutonomyModule,
   type CoreUpdates,
   type LeaveReason,
 } from '../../hosts';
@@ -100,6 +102,12 @@ export function buildHostLinks(
     ...k,
     hasCore: (hostId) => rows.find(hostId)?.core_version != null,
   });
+  const left = (tx: WriteTx, hostId: string, reason: LeaveReason) => {
+    for (const listener of leaving) listener(tx, hostId, reason);
+  };
+  /** "Run on its own" (C4). A host has none of it, so it is never set there. */
+  const autonomy = late<AutonomyModule>('host autonomy');
+  const alone = () => (autonomy.isSet() ? autonomy.get() : undefined);
   const registry = createHostRegistry({
     ...k,
     logger,
@@ -137,10 +145,11 @@ export function buildHostLinks(
       ),
     asked: (hostId) => cores.retry(hostId),
     runtimes: offeredRuntimes,
-    coreError: (hostId) => cores.status(hostId).error,
-    left: (tx, hostId, reason) => {
-      for (const listener of leaving) listener(tx, hostId, reason);
-    },
+    coreError: (hostId) => cores.status(hostId).error ?? alone()?.problem(hostId) ?? null,
+    installs: (hostId) => alone()?.installed(hostId) ?? 0,
+    owed: (row, reachable) => alone()?.owed(row) ?? owedView(row, reachable),
+    holds: (row) => alone()?.holds(row) ?? false,
+    left,
     modes: ['agentless', 'remote-core'],
   });
   const updated = late<CoreUpdates>('versions of the Cores on hosts');
@@ -214,6 +223,7 @@ export function buildHostLinks(
       const row = rows.find(id);
       if (!servesWork(row) || row?.hidden) throw new KodaError('host.not_found');
     },
+    ...{ autonomy, left, detail: registry.detail, abandoned: registry.abandoned },
     services: {
       hosts: {
         ...registry.service,

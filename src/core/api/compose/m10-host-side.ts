@@ -12,6 +12,7 @@ import {
 } from '../../host-side/link';
 import { compatibilityOf } from '../../link';
 import type { RecoveryFacade } from '../routes/recovery';
+import type { AloneArea } from './m10-autonomy';
 import type { CoreOverrides, HostSide, Kernel } from './types';
 
 /** The half of Koda that only runs on a host (L24b §2.7, §5.14). A desktop has none of it. */
@@ -46,11 +47,13 @@ export function buildHostSide(
     speaks?: CoreOverrides['speaks'];
     /** The rest of `hostlink.*`, from the areas that own it. */
     services?: HostlinkServices;
+    /** What it does while its desktop is away (§5.33). */
+    alone?: AloneArea | undefined;
   },
 ): HostSideArea | undefined {
   const namespace = k.config.hostNamespace;
   if (namespace === undefined) return undefined;
-  const { killSwitch, recovery } = deps;
+  const { killSwitch, recovery, alone } = deps;
   const logger = k.logger.child({ module: 'host-link' });
   const desktop: Principal = `host:${namespace}`;
   const { speaks = {} } = deps;
@@ -84,7 +87,7 @@ export function buildHostSide(
       },
     },
     runs: { running: deps.running },
-    staysUp: () => false,
+    staysUp: () => alone?.autonomy.staysUp() ?? false,
     services: {
       v1: {
         ...deps.system,
@@ -99,6 +102,7 @@ export function buildHostSide(
       },
       hostlink: {
         ...deps.services,
+        ...alone?.services,
         ...linkServices({
           ...{ state, desktop, schemaVersion, exit },
           killSwitch: {
@@ -110,8 +114,9 @@ export function buildHostSide(
           runs: { active },
           dataDirId: k.instanceId,
           changeSeqHead: () => k.feed.head(),
-          offlinePaused: () => [],
-          vault: () => 'none',
+          offlinePaused: () => alone?.autonomy.paused() ?? [],
+          vault: () => alone?.vault.state() ?? 'none',
+          vaultTold: () => alone?.vault.told(),
         }),
       },
     },

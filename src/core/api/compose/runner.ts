@@ -118,7 +118,13 @@ export function buildRunner(
   const policy = m3.guardrails.policy;
   const directory = () => deps.providers.get().directory;
   const providers = deps.providers.get();
-  const routing = nativeRoutingOf(k, providers, deps.modelPolicy, deps.catalogue);
+  const routing = nativeRoutingOf(
+    k,
+    providers,
+    deps.modelPolicy,
+    deps.catalogue,
+    deps.secrets.held,
+  );
   const stepStream = createStepStream({
     languageModel: (target) => deps.net.languageModel(target),
     targets: routing,

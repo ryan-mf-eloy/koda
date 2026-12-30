@@ -178,6 +178,8 @@ export const hostsContract = {
         /** Days. Null: never, which needs `orphanAckVersion`. */
         orphanDays: z.int().min(1).max(HOST_LIMITS.orphanDays).nullable().optional(),
         orphanAckVersion: z.int().min(1).optional(),
+        /** What the host may spend by itself, in percent of each budget that applies (R5001). */
+        envelopePct: z.int().min(1).max(100).optional(),
         /** Paired devices answer this host through a room of its own (R4482). */
         devicePath: z.boolean().optional(),
       }),

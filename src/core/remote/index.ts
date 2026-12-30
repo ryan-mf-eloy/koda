@@ -6,6 +6,7 @@ export type {
   DeviceRecord,
   DeviceRegistry,
   PushTransport,
+  RoomBridge,
   RelayFront,
   RelayState,
   RelayWebhooks,
@@ -26,7 +27,9 @@ export { remoteApi } from './rpc';
 export { createRemote, type Remote, type RemoteDeps } from './service';
 export { createRelayClient } from './relay/client';
 export type { ConnectTls } from './relay/dial';
-export { webhookBase } from './relay/room';
+export { roomOrigin, webhookBase } from './relay/room';
+export { hashOf as tokenHashOf } from './pairing';
+export type { RoomDevice } from './device-rooms';
 export { createTailnet } from './tailscale';
 export type { DeviceCallsArea } from './device-calls';
 export type { CardDeps } from './call-card';

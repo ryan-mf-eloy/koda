@@ -39,7 +39,7 @@ export const isMoving = (state: HostState) => MOVING.includes(state);
 export const hostErrorText = (error: { key: string; params?: Record<string, string | number> }) =>
   translateMessage({ ...error, key: error.key.replace(/^errors\./, '') });
 
-export type HostQuestion = 'trust' | 'changed-key' | 'proxy';
+export type HostQuestion = 'trust' | 'changed-key' | 'proxy' | 'reenable';
 
 /** What only the person can answer before the connection goes on. */
 export function hostQuestion(host: HostView): HostQuestion | undefined {
@@ -47,6 +47,8 @@ export function hostQuestion(host: HostView): HostQuestion | undefined {
   if (state === 'awaiting_trust') return 'trust';
   if (state === 'blocked') return 'changed-key';
   const error = host.error?.key.replace(/^errors\./, '');
+  // Its key file was open to others, so only a person may let it have the credentials again.
+  if (error === 'vault.key_file_insecure') return 'reenable';
   return state === 'needs_user' && error === 'host.proxy_command_unconfirmed' ? 'proxy' : undefined;
 }
 

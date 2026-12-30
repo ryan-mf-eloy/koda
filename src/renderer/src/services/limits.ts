@@ -1,5 +1,10 @@
 import type { BRIDGE_LIMITS as BridgeLimits } from '@koda/contracts/entities/chat-bridge';
 import type {
+  AUTONOMY_ACK_VERSION as AutonomyAckVersion,
+  HOST_LIMITS as HostLimits,
+  ORPHAN_ACK_VERSION as OrphanAckVersion,
+} from '@koda/contracts/entities/hosts';
+import type {
   MESSAGE_MATCH_MAX as MessageMatchMax,
   SEARCH_HOME_MAX as SearchHomeMax,
 } from '@koda/contracts/entities/search';
@@ -36,3 +41,11 @@ export const BRIDGE_LIMITS: typeof BridgeLimits = {
 
 export const MESSAGE_MATCH_MAX: typeof MessageMatchMax = 100;
 export const SEARCH_HOME_MAX: typeof SearchHomeMax = 4;
+
+/** The statements about a host that runs on its own. A new text there needs a new text here. */
+export const AUTONOMY_ACK_VERSION: typeof AutonomyAckVersion = 1;
+export const ORPHAN_ACK_VERSION: typeof OrphanAckVersion = 1;
+export const HOST_DAYS: Pick<typeof HostLimits, 'maxOfflineDays' | 'orphanDays'> = {
+  maxOfflineDays: 365,
+  orphanDays: 3_650,
+};

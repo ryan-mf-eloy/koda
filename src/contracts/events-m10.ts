@@ -152,6 +152,17 @@ export const M10_EVENT_CATALOGUE = {
   'host.autonomy_changed': audit(
     host(true, byHost.extend({ enabled: z.boolean(), bootService: z.enum(BOOT_SERVICE_STATES) })),
   ),
+  /** A run of an installed automation opened entries of the host's vault. References only. */
+  'host.vault_used': audit(
+    host(
+      true,
+      byHost.extend({
+        runId: RunIdSchema,
+        automationId: AutomationIdSchema,
+        refs: z.array(z.string().max(256)).min(1).max(256),
+      }),
+    ),
+  ),
   'host.automation_install_changed': host(
     true,
     byHost.extend({

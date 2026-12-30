@@ -232,9 +232,12 @@ export {
 export type { HostJobProgress } from '@koda/contracts/entities/hosts';
 export type {
   ForwardView,
+  HostAutonomyInstall,
+  HostAutonomyStatus,
   HostDetailView,
   HostEnvEntry,
   HostLinkState,
+  HostOwedView,
   HostSandbox,
   HostTestStep,
   HostView,

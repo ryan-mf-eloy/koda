@@ -1,3 +1,4 @@
+import { isKodaError, type KodaError } from '../../kernel';
 import { type Account, account, canCopy, check, connected, forbidden } from './account';
 import { open } from './custody';
 import type { HostTarget, HostDelivery, IntegrationHostDeps } from './ports';
@@ -91,17 +92,35 @@ export function deliveries(deps: IntegrationHostDeps, rows: Rows) {
     sending.set(row.id, job);
     return job;
   }
+  async function renew(row: Row, accountId: string, signal: AbortSignal) {
+    const { hostId } = row;
+    const { vault, scope } = inspect(deps, { id: row.integrationId, hostId, accountId });
+    if (vault !== 'ready') {
+      deps.db.write((tx) =>
+        rows.move(tx, row, row.kind === 'copy' ? 'push_owed' : 'needs_reauthorize'),
+      );
+      return;
+    }
+    // The host keeps its own token of the same grant and only learns who may use it.
+    if (row.status === 'active' && scope.length && deps.link?.rescoped?.(hostId, row.ref, scope))
+      deps.db.write((tx) => rows.move(tx, row, 'push_owed'));
+    await push(rows.get(row.id), signal);
+  }
   async function reconnect(hostId: string, signal: AbortSignal) {
+    let failed: KodaError | undefined;
     for (const row of rows.list().filter((r) => r.hostId === hostId)) {
       check(signal);
       if (!row.accountId || !['active', 'push_owed'].includes(row.status)) continue;
-      const status = inspect(deps, { id: row.integrationId, hostId, accountId: row.accountId });
-      if (status.vault !== 'ready') {
-        deps.db.write((tx) =>
-          rows.move(tx, row, row.kind === 'copy' ? 'push_owed' : 'needs_reauthorize'),
-        );
-      } else await push(row, signal);
+      try {
+        await renew(row, row.accountId, signal);
+      } catch (error) {
+        // One account that cannot travel is its own trouble. The others still get theirs.
+        check(signal);
+        if (!isKodaError(error)) throw error;
+        failed ??= error;
+      }
     }
+    if (failed) throw failed;
   }
   return { push, reconnect };
 }

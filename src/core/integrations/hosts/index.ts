@@ -19,6 +19,7 @@ export function createIntegrationHosts(deps: IntegrationHostDeps): IntegrationHo
   return {
     grants: rows.grants,
     owed: rows.owed,
+    ofHost: rows.ofHost,
     reconnect: delivery.reconnect,
     installCopy: auth.installCopy,
     authorizeHost: auth.authorizeHost,
@@ -35,6 +36,10 @@ export function createIntegrationHosts(deps: IntegrationHostDeps): IntegrationHo
         rows.list().filter((row) => row.accountId === accountId),
         signal,
       );
+    },
+    accountRemoving(tx, accountId) {
+      for (const { hostId, ref, accountId: owner } of rows.list())
+        if (owner === accountId) deps.link?.queueDelete(tx, hostId, ref);
     },
     revokeAll(signal) {
       review.clear();

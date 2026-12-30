@@ -1,4 +1,6 @@
 import type { HostMetrics } from '@koda/contracts/entities/host-capabilities';
+import type { HostOwedViewSchema } from '@koda/contracts/entities/hosts';
+import type * as z from 'zod';
 import type { KodaErrorCode } from '@koda/contracts/errors';
 import type { Principal } from '@koda/contracts/principal';
 import type { probeHost } from '../probe';
@@ -12,6 +14,8 @@ import type { HostRow } from './rows';
 import type { HostDetailView } from './views';
 
 /** What the registry of hosts needs. The composition fills it (L24b §4, `core/api/compose`). */
+
+export type HostOwedView = z.infer<typeof HostOwedViewSchema>;
 
 export interface HostWork {
   /** Runs that work on the host now, and worktrees whose folder is on it. */
@@ -50,6 +54,12 @@ export interface RegistryDeps extends RecordDeps {
   runtimes?(row: HostRow): HostDetailView['offeredRuntimes'];
   /** Why the Koda on a host does not answer, while SSH does. */
   coreError?(hostId: string): KodaErrorCode | null;
+  /** Automations that the host fires by itself. */
+  installs?(hostId: string): number;
+  /** What a host still has or is owed, when it has a Core of its own (§5.23). */
+  owed?(row: HostRow, reachable: boolean): HostOwedView;
+  /** The Koda there works alone, or still has something that only it can give back (§5.33). */
+  holds?(row: HostRow): boolean;
   /** Modes that this version can serve. */
   modes: readonly ('agentless' | 'remote-core')[];
   home: string;

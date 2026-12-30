@@ -8,7 +8,7 @@ export const hostsFeature: FeatureManifest = {
   locales: { en, 'pt-BR': ptBR },
 };
 
-export { AddHostButton, HostList } from './components/HostList';
+export { AddHostButton, HostList, type HostAutonomySlots } from './components/HostList';
 export { HostName } from './components/HostName';
 export { HostDot } from './components/HostDot';
 export { useMetricsText } from './components/HostMetricsLine';

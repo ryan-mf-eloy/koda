@@ -11,6 +11,7 @@ import {
   Timestamp,
   toast,
 } from '@/design-system/primitives';
+import { useHostName } from '@/features/hosts';
 import { useCommand, type DeviceView } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
 
@@ -38,6 +39,7 @@ export function DeviceRow({ device, biometrics, onAction }: DeviceRowProps) {
   const id = useId();
   const update = useCommand('remote.devices.update');
   const push = useCommand('remote.push.test');
+  const hostName = useHostName();
   const Icon = ICONS[device.platform];
   const live = device.state === 'active';
   const deviceId = device.id as `dev_${string}`;
@@ -91,6 +93,11 @@ export function DeviceRow({ device, biometrics, onAction }: DeviceRowProps) {
               </>
             ) : null}
           </p>
+          {device.hostId ? (
+            <p className="text-xs text-fg-muted">
+              {t('devices.ofHost', { name: hostName(device.hostId) })}
+            </p>
+          ) : null}
           {device.stranded && device.state !== 'revoked' ? (
             <p className="text-xs text-warning">{t('devices.stranded')}</p>
           ) : null}
@@ -107,27 +114,34 @@ export function DeviceRow({ device, biometrics, onAction }: DeviceRowProps) {
             <MenuItem onSelect={() => onAction('rename', device)}>{t('devices.rename')}</MenuItem>
             <MenuItem onSelect={() => onAction('access', device)}>{t('devices.access')}</MenuItem>
             <MenuItem onSelect={() => onAction('renew', device)}>{t('devices.renew')}</MenuItem>
-            <MenuSeparator />
-            {device.webauthnRegistered ? (
+            {/* A host knows no biometrics and sends no notification. */}
+            {device.hostId ? null : (
               <>
-                <MenuCheckboxItem
-                  checked={device.confirmOnDevice}
-                  onCheckedChange={(on) =>
-                    void update.run({ id: deviceId, confirmOnDevice: on === true })
-                  }
-                >
-                  {t('devices.confirmOnDevice')}
-                </MenuCheckboxItem>
-                <MenuItem onSelect={() => onAction('clear', device)}>{t('devices.clear')}</MenuItem>
+                <MenuSeparator />
+                {device.webauthnRegistered ? (
+                  <>
+                    <MenuCheckboxItem
+                      checked={device.confirmOnDevice}
+                      onCheckedChange={(on) =>
+                        void update.run({ id: deviceId, confirmOnDevice: on === true })
+                      }
+                    >
+                      {t('devices.confirmOnDevice')}
+                    </MenuCheckboxItem>
+                    <MenuItem onSelect={() => onAction('clear', device)}>
+                      {t('devices.clear')}
+                    </MenuItem>
+                  </>
+                ) : (
+                  <MenuItem disabled={!biometrics} onSelect={() => onAction('register', device)}>
+                    {t('devices.register')}
+                  </MenuItem>
+                )}
+                <MenuItem disabled={!device.notifications} onSelect={() => void testPush()}>
+                  {t('push.test')}
+                </MenuItem>
               </>
-            ) : (
-              <MenuItem disabled={!biometrics} onSelect={() => onAction('register', device)}>
-                {t('devices.register')}
-              </MenuItem>
             )}
-            <MenuItem disabled={!device.notifications} onSelect={() => void testPush()}>
-              {t('push.test')}
-            </MenuItem>
             <MenuSeparator />
             <MenuItem tone="danger" onSelect={() => onAction('revoke', device)}>
               {t('devices.revoke')}

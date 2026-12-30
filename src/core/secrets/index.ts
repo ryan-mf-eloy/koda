@@ -4,6 +4,7 @@
  * external-URL check, and the row MAC of §5.14 (M3): `COVERED_ROWS`, the write protocol, the anchor,
  * the overlay, the sealing steps and the integrity surface.
  */
+export { open as openSealed, seal, type RandomBytes, type Sealed } from './crypto';
 export { inspectDrop } from './path-grants';
 export { prepareBootSeal } from './row-mac/replacement';
 export { createCoveredSanitizer } from './row-mac/sanitizer';

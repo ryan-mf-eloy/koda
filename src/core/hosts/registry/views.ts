@@ -21,6 +21,8 @@ export interface LiveHost {
   status: LinkStatus;
   attempts: number;
   activeRuns: number;
+  /** Automations that it fires by itself. */
+  installs?: number | undefined;
   /** Only while it is online. */
   metrics?: HostMetrics | undefined;
 }
@@ -44,6 +46,14 @@ export function hostView(row: HostRow, live: LiveHost): HostView {
     activeRuns: live.activeRuns,
     ...(live.metrics ? { metrics: live.metrics } : {}),
     ...(sandbox ? { sandbox } : {}),
+    ...(row.autonomy_ack_version === null
+      ? {}
+      : {
+          autonomy: {
+            ...{ enabled: row.autonomy === 'on', bootService: row.boot_service },
+            installs: live.installs ?? 0,
+          },
+        }),
     ...(row.cleanup_pending ? { cleanupPending: true } : {}),
     ...(row.platform ? { platform: row.platform } : {}),
     ...(row.hidden ? { hidden: true } : {}),
@@ -108,6 +118,7 @@ export function detailView(
     ...(row.autonomy_webhook_base === null ? {} : { webhookBase: row.autonomy_webhook_base }),
     maxOfflineDays: row.autonomy_max_offline_days,
     orphanDays: row.autonomy_orphan_days,
+    envelopePct: row.autonomy_envelope_pct,
     devicePath: row.autonomy_device_path,
     createdAt: time(row.created_at),
     updatedAt: time(row.updated_at),

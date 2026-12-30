@@ -52,7 +52,15 @@ Theme, language, density, reduce motion and mascot animation are wired to `usePr
 - "Koda on this host" says what is there: its version, what it needs, and the steps while Koda is
   installed or updated. An update waits until the host has no work, or a person stops the runs after
   a question. A host with a newer Koda points to the update of this computer.
-- What a host cannot do yet (run on its own, its runtimes) is not shown (R4930).
+- **Run on its own** is in the details of a host with Koda on it (L24b §5.33). The dialog says what
+  the person agrees to before it can be turned on, and asks a second time when nothing would delete
+  the credentials. It also has the lease, the time for the credentials, the share of the budgets,
+  the address for webhooks and "Let my devices answer this host". The panel lists the automations
+  there, shows the room for the relay and pairs a device that only reads and approves.
+- **Still to clean up** lists the hosts where something is owed: automations, credentials and access
+  that were given to them. A host that nobody reaches can be given up. The page then lists what the
+  person has to change at the service (R5015).
+- What a host cannot do yet (the start with the computer) is not shown (R4930).
 
 ## Git profiles
 

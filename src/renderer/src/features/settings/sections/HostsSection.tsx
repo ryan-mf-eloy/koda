@@ -1,17 +1,26 @@
 import { AddHostButton, HostList } from '@/features/hosts';
 import { SettingGroup } from '../components/SettingGroup';
+import { AutonomyPanel } from './hosts/AutonomyPanel';
+import { OwedHosts } from './hosts/OwedHosts';
+import { ReenableDialog } from './hosts/ReenableDialog';
 import { LocalOnly } from '../components/LocalOnly';
 
 /**
- * Settings → Hosts (L24b §9): the computers that Koda reaches over SSH. "Run on its own" and the
- * runtimes of a host get their own place in its details when the Core serves them.
+ * Settings → Hosts (L24b §9): the computers that Koda reaches over SSH, what is there, and what
+ * they do on their own.
  */
 export function HostsSection() {
   return (
     <LocalOnly>
       <SettingGroup id="sshHosts" action={<AddHostButton />}>
-        <HostList />
+        <HostList
+          autonomy={{
+            details: (host) => <AutonomyPanel host={host} />,
+            reenable: (id, onClose) => <ReenableDialog id={id} onClose={onClose} />,
+          }}
+        />
       </SettingGroup>
+      <OwedHosts />
     </LocalOnly>
   );
 }

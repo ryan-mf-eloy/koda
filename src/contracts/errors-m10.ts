@@ -8,6 +8,8 @@ export const M10_ERROR_CATALOGUE = {
   /** The host asks something only a person at the interface can answer. */
   'host.auth_interactive_required': no,
   'host.autonomy_ack_required': no,
+  /** Its Koda works alone or still has something of this computer, so it cannot go. */
+  'host.autonomy_on': no,
   'host.autonomy_requires_core': no,
   /** `params`: `os`, `step`. */
   'host.boot_service_failed': no,

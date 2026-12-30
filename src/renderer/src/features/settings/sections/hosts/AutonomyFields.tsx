@@ -1,0 +1,102 @@
+import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Checkbox, Field, Input } from '@/design-system/primitives';
+import { useQuery } from '@/services';
+import { autonomyLimits, type AutonomyDraft, type AutonomyField } from './autonomy-draft';
+
+export interface AutonomyFieldsProps {
+  name: string;
+  draft: AutonomyDraft;
+  errors: readonly AutonomyField[];
+  onChange: (patch: Partial<AutonomyDraft>) => void;
+  /** The second statement, which only "never" needs. */
+  orphanAsk: ReactNode;
+}
+
+/** How long, how much and who else: everything that is chosen with "Run on its own". */
+export function AutonomyFields({ name, draft, errors, onChange, orphanAsk }: AutonomyFieldsProps) {
+  const { t } = useTranslation('hosts');
+  const remote = useQuery('remote.status', {});
+  const relayless = remote.data !== undefined && !remote.data.relay;
+  const number = (field: 'lease' | 'orphan' | 'envelope', off = false) => (
+    <Field
+      label={t(`autonomy.${field}`)}
+      hint={t(`autonomy.${field}Hint`)}
+      error={
+        errors.includes(field) ? t('autonomy.range', { max: autonomyLimits[field] }) : undefined
+      }
+    >
+      <Input
+        inputMode="numeric"
+        autoComplete="off"
+        disabled={off}
+        value={draft[field]}
+        containerClassName="w-28"
+        trailing={
+          <span className="text-xs text-fg-muted">
+            {field === 'envelope' ? '%' : t('autonomy.days')}
+          </span>
+        }
+        onChange={(event) => onChange({ [field]: event.target.value.trim() })}
+      />
+    </Field>
+  );
+  return (
+    <>
+      <div className="flex flex-col gap-2">
+        {number('lease', draft.leaseOpen)}
+        <Checkbox
+          label={t('autonomy.leaseOpen')}
+          checked={draft.leaseOpen}
+          onCheckedChange={(on) => onChange({ leaseOpen: on === true })}
+        />
+      </div>
+      <div className="flex flex-col gap-2">
+        {number('orphan', draft.orphanNever)}
+        <Checkbox
+          label={t('autonomy.orphanNever')}
+          checked={draft.orphanNever}
+          onCheckedChange={(on) => onChange({ orphanNever: on === true })}
+        />
+        {draft.orphanNever ? (
+          <p role="note" className="text-xs text-warning">
+            {t('autonomy.orphan_risk', { name })}
+          </p>
+        ) : null}
+        {orphanAsk}
+      </div>
+      {number('envelope')}
+      <Field
+        label={t('autonomy.webhookBase')}
+        hint={t('autonomy.webhookBaseHint')}
+        error={errors.includes('webhookBase') ? t('autonomy.webhookBaseInvalid') : undefined}
+      >
+        <Input
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="https://hooks.example.com"
+          value={draft.webhookBase}
+          onChange={(event) => onChange({ webhookBase: event.target.value })}
+        />
+      </Field>
+      <div className="flex flex-col gap-2">
+        <Checkbox
+          label={t('autonomy.devicePath')}
+          description={t('autonomy.devicePathHint', { name })}
+          checked={draft.devicePath}
+          onCheckedChange={(on) => onChange({ devicePath: on === true })}
+        />
+        {draft.devicePath ? (
+          <p role="note" className="text-xs text-warning">
+            {t('autonomy.device_path_risk', { name })}
+          </p>
+        ) : null}
+        {draft.devicePath && relayless ? (
+          <p role="note" className="text-xs text-warning">
+            {t('autonomy.noRelay')}
+          </p>
+        ) : null}
+      </div>
+    </>
+  );
+}

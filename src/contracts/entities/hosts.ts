@@ -5,6 +5,7 @@ import * as views from '../views/hosts';
 import { AgentIdSchema } from './agent-parts';
 import { AutomationIdSchema, HostIdSchema } from './automation-runs';
 import { HostCapabilitiesSchema, HostMetricsSchema, HostSandboxSchema } from './host-capabilities';
+import { base64Url } from './remote';
 import { SecretRefSchema, SecureFormIdSchema } from './vault';
 
 /** Remote hosts (L24b §2.1, §3.1, §5.23, §5.33). */
@@ -197,6 +198,7 @@ export const HostDetailViewSchema = HostViewSchema.extend({
   webhookBase: z.string().max(2_048).optional(),
   maxOfflineDays: z.int().min(1).max(HOST_LIMITS.maxOfflineDays).nullable(),
   orphanDays: z.int().min(1).max(HOST_LIMITS.orphanDays).nullable(),
+  envelopePct: z.int().min(1).max(100),
   devicePath: z.boolean(),
   createdAt: IsoTime,
   updatedAt: IsoTime,
@@ -324,6 +326,7 @@ export const HostAutonomyStatusSchema = z.strictObject({
     .nullable(),
   lastSyncAt: IsoTime.nullable(),
   quiesced: z.boolean(),
+  room: z.strictObject({ id: base64Url(32), attached: z.boolean() }).nullable(),
 });
 
 /** `hosts.job`. The last item has `done`, with the error when it failed. */

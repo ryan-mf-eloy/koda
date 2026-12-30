@@ -3,6 +3,7 @@ import type { Principal } from '@koda/contracts/principal';
 import { DeviceIdSchema } from '@koda/contracts/entities/remote';
 import { publishEvent, type ChangeFeed, type Db, type EventPublisher, type WriteTx } from '../db';
 import { KodaError, toIso, type Clock } from '../kernel';
+import { createDeviceRooms } from './device-rooms';
 import { createDeviceRows } from './device-rows';
 import type { DeviceParticipant, DeviceRecord, DeviceRegistry } from './ports';
 
@@ -93,12 +94,15 @@ export function createDevices(deps: DevicesDeps) {
     scopesOf(principal) {
       if (!principal.startsWith('device:')) return [];
       const device = rows.get(principal.slice('device:'.length));
-      return device?.state === 'active' && device.expiresAt > clock.now() ? device.scopes : [];
+      // A device of a host is nobody here (L24b §5.18.1).
+      if (device?.hostId !== null || device.state !== 'active') return [];
+      return device.expiresAt > clock.now() ? device.scopes : [];
     },
   };
 
   return {
     ...registry,
+    ...createDeviceRooms(deps, { rows, ended, revoking, changed }),
     expireDue,
     list() {
       expireDue();

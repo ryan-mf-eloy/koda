@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button, Dialog, Field, Input } from '@/design-system/primitives';
 import { useCommand, useQuery, type DeviceView } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
-import type { DeviceScope } from '../lib/text';
+import { HOST_SCOPES, type DeviceScope } from '../lib/text';
 import { LifetimeSelect } from './LifetimeSelect';
 import { ScopeFields } from './ScopeFields';
 
@@ -75,7 +75,13 @@ export function DeviceEditDialog({ what, device, onClose }: DeviceEditDialogProp
             />
           </Field>
         ) : null}
-        {what === 'access' ? <ScopeFields value={scopes} onChange={setScopes} /> : null}
+        {what === 'access' ? (
+          <ScopeFields
+            value={scopes}
+            {...(device.hostId ? { offered: HOST_SCOPES } : {})}
+            onChange={setScopes}
+          />
+        ) : null}
         {what === 'renew' ? (
           <LifetimeSelect label={t('edit.from')} value={lifetime} onChange={setDays} />
         ) : null}

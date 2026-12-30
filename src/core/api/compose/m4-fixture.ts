@@ -272,6 +272,7 @@ async function desktop(
     hostBridge,
     model,
     server,
+    providerKey,
     providerForm: () => keyForm(current.client, providerKey),
     restart,
     unlock,

@@ -40,6 +40,9 @@ export function hostView(row: MockHost, kernel: MockKernel): HostView {
     linkState: state,
     coreState: row.core.state,
     ...(row.core.version ? { coreVersion: row.core.version } : {}),
+    ...(row.mode === 'remote-core'
+      ? { autonomy: { enabled: row.autonomyOn, bootService: 'none' as const, installs: 0 } }
+      : {}),
     activeRuns: runs,
     ...(row.lastSeenAt ? { lastSeenAt: row.lastSeenAt } : {}),
     ...(error ? { error: { key: error } } : {}),
@@ -65,6 +68,7 @@ export function offered({ capabilities }: MockHost): HostDetailView['offeredRunt
 export function detailView(row: MockHost, kernel: MockKernel, clientId: string): HostDetailView {
   const {
     runs: _runs,
+    autonomyOn: _on,
     core: _core,
     link,
     archivedAt: _at,

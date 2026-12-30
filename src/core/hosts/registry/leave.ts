@@ -1,7 +1,7 @@
 import { publishEvent, type WriteTx } from '../../db';
 import { isKodaError, KodaError } from '../../kernel';
 import type { HostHold, HostLink } from '../ports';
-import type { Caller, RegistryDeps } from './deps';
+import type { Caller, HostOwedView, RegistryDeps } from './deps';
 import { entity } from './edit';
 import { hostChanged } from './records';
 import type { HostRow } from './rows';
@@ -11,13 +11,13 @@ import type { HostRow } from './rows';
 /** How long a person waits for a host before it counts as out of reach. */
 const PATIENCE_MS = 30_000;
 
-export function owedView(row: HostRow, reachable: boolean) {
+export function owedView(row: HostRow, reachable: boolean): HostOwedView {
   return {
     hostId: row.id,
     name: row.name,
     reachable,
     lastSeenAt: row.last_seen_at === null ? null : new Date(row.last_seen_at).toISOString(),
-    // An agentless host has none of these. The package of the host Core fills them.
+    // An agentless host has none of these.
     uninstalls: [],
     vaultRefs: [],
     oauthGrants: [],
@@ -30,6 +30,7 @@ export function owedView(row: HostRow, reachable: boolean) {
 
 export function createLeaving(deps: RegistryDeps) {
   const { db, rows, links, clock, logger } = deps;
+  const owed = deps.owed ?? owedView;
   /** An archived host is tried until its cleanup is done, and for nothing else. */
   const owing = new Map<string, HostHold>();
 
@@ -110,7 +111,7 @@ export function createLeaving(deps: RegistryDeps) {
       rows.get(id);
       if (deps.work.of(id).runs > 0) throw new KodaError('host.busy');
       const removed = await clean(id, signal);
-      return { removed, unreachable: !removed, owed: owedView(rows.get(id), removed) };
+      return { removed, unreachable: !removed, owed: owed(rows.get(id), removed) };
     },
 
     async archive(id: string, { principal, signal }: Caller) {
@@ -138,7 +139,14 @@ export function createLeaving(deps: RegistryDeps) {
       });
       if (done) links.drop(id);
       else owe(id);
-      return { ok: true as const, cleanup, owed: owedView(rows.get(id), done) };
+      return { ok: true as const, cleanup, owed: owed(rows.get(id), done) };
+    },
+
+    /** Nobody tries to reach it any more (§5.23 `hosts.abandon`). */
+    abandoned(id: string): void {
+      owing.get(id)?.release();
+      owing.delete(id);
+      links.drop(id);
     },
 
     stop(): void {
