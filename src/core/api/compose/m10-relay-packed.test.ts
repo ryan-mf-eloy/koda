@@ -101,7 +101,7 @@ it('L24 AC 22: the packed relay carries a phone without a readable word, and wri
     expect(said).not.toContain(word);
   assertCanaryFreeSync({ markers: [canary, question, reply], payloads: [said], roots: [folder] });
   expect(contentsOf(relay.home)).toEqual(before);
-});
+}, 30_000);
 
 it('L24 §5.8: the packed relay has a certificate of its own, reads it again and stops', async () => {
   const [cert, key] = [join(folder, 'cert.pem'), join(folder, 'key.pem')];

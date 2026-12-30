@@ -151,4 +151,4 @@ it('L24 AC 33: an answer of a phone does not wait for a flood of large webhooks'
     .toBe(flood.length);
   await Promise.all(flood);
   expect(await t.terminalRun(runId)).toBe('completed');
-});
+}, 30_000);

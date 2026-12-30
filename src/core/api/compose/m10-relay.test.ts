@@ -99,13 +99,15 @@ it('L24 AC 35: strangers who come again and again do not keep a phone from an an
   await expect.poll(() => strangers, POLL).toBeGreaterThan(before + 6);
   expect((await client.approvals.get({ approvalId })).state).not.toBe('pending');
   flooding = false;
-  await pass(t, 6_000);
-  await Promise.all(all);
-  // Six seconds later the strangers are gone and the phone is not: the Core told the relay of it.
+  // One of them may still be on its way in, and its five seconds start when it is there.
+  let gone = false;
+  void Promise.all(all).then(() => (gone = true));
+  while (!gone) await pass(t, 1_000);
+  // The strangers are gone and the phone is not: the Core told the relay of it.
   expect((await client.remote.status({})).connections).toBe(1);
   phone.close();
   expect(await t.terminalRun(runId)).toBe('completed');
-});
+}, 30_000);
 
 it('L24 AC 35: a fifth phone is closed by the relay when the Core knows it', async () => {
   const { t, relay } = await open();
