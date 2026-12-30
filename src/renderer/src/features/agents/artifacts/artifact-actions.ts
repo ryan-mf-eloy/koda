@@ -8,3 +8,9 @@ export interface ArtifactActions {
   onRename?: (artifact: Artifact, title: string) => void;
   onDelete?: (artifacts: Artifact[]) => void;
 }
+
+/** A host keeps its own files: here a person reads one or saves a copy (L14 §5.6). */
+export const actionsFor = <T extends ArtifactActions>(artifact: Artifact, actions: T): T =>
+  artifact.hostId
+    ? { ...actions, onReveal: undefined, onRename: undefined, onDelete: undefined }
+    : actions;

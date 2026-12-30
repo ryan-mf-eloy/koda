@@ -491,6 +491,7 @@
     "allow": "Allow"
   },
   "host_needs_desktop": "Runs on this computer, while Koda is open.",
+  "host_needs_desktop_there": "Runs on {{host}}, while this computer is on and Koda is open.",
   "host_offline_tools": "Tools that need this computer wait until it is back.",
   "pause_owed": "The pause reaches the host at the next link.",
   "start_fresh_owed": "Your change reaches the host at the next link.",

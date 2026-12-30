@@ -436,5 +436,10 @@
     "readOnly": "Este é o registro de um trabalhador. É somente leitura.",
     "backTo": "Voltar para {{name}}",
     "back": "Voltar"
+  },
+  "session": {
+    "agent": "Agente",
+    "title": "Título",
+    "start": "Começar conversa"
   }
 }

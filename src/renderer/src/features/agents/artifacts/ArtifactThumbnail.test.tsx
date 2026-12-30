@@ -72,4 +72,15 @@ describe('ArtifactThumbnail', () => {
     await waitFor(() => expect(container.querySelector('svg')).not.toBeNull());
     expect(container).not.toHaveTextContent('Launch plan');
   });
+
+  it('L14 §5.6: does not fetch the bytes of a file that is still on a host', async () => {
+    const harness = createHarness({ target: 'desktop' });
+    setDataLayerForTests(harness.layer);
+    const artifact = { ...first('document'), onHost: true, hostId: 'hst_mini' };
+    const { container, rerender } = render(<ArtifactThumbnail artifact={artifact} size="row" />);
+    await waitFor(() => expect(container.querySelector('svg')).not.toBeNull());
+    expect(harness.callsTo('artifacts.content')).toHaveLength(0);
+    rerender(<ArtifactThumbnail artifact={{ ...artifact, onHost: false }} size="row" />);
+    await waitFor(() => expect(harness.callsTo('artifacts.content')).toHaveLength(1));
+  });
 });

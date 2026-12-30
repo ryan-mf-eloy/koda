@@ -14,6 +14,8 @@ export type SettingsSectionId =
   | 'automations'
   | 'memory'
   | 'safety'
+  | 'remote'
+  | 'hosts'
   | 'git'
   | 'labs'
   | 'privacy'
@@ -33,6 +35,8 @@ export const settingsSections: SettingsSectionId[] = [
   'automations',
   'memory',
   'safety',
+  'remote',
+  'hosts',
   'git',
   'labs',
   'privacy',
@@ -109,6 +113,18 @@ export const settingsIndex: SettingEntry[] = [
     'relayWebhooks',
     'subscriptions',
   ]),
+  ...rows('remote', 'remoteAccess', [
+    'remoteEnabled',
+    'remoteReach',
+    'remotePublicOrigin',
+    'remoteClientHeader',
+    'remoteRelayUrl',
+    'remotePort',
+    'remoteCertificate',
+    'remoteKeepAwake',
+  ]),
+  ...rows('remote', 'remoteDevices', ['deviceLifetime', 'remoteDeviceList']),
+  ...rows('hosts', 'sshHosts', ['sshHosts']),
   ...rows('memory', 'memorySearch', ['searchMode', 'localSearch', 'providerSearch']),
   ...rows('memory', 'reading', ['ocr', 'consolidate']),
   ...rows('safety', 'killSwitch', ['killSwitch']),

@@ -183,7 +183,7 @@ function update(i: InputOf<'code.updateProject'>, ctx: MockContext) {
   return result(current(ctx, r), change(ctx, r.id, i.cleanup?.worktreeId));
 }
 export const projectHandlers = {
-  'code.listHosts': (_, ctx) => ctx.state.code.hosts,
+  'code.listHosts': (_, ctx) => ctx.state.hosts.code(),
   'code.listRepos': (input, ctx) =>
     paginate(
       [...ctx.state.code.repos.values()].map((r) => current(ctx, r)),

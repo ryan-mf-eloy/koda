@@ -1,7 +1,7 @@
 import type { RepoView, WorktreeView } from '@koda/contracts/entities/code';
 import { sourceControlByWorktree, terminalsByWorktree } from '../../../mocks/code';
 import { gitProfiles } from '../../../mocks/git-profiles';
-import { hosts, repos } from '../../../mocks/workspace';
+import { repos } from '../../../mocks/workspace';
 import { fixtureId } from '../kernel';
 import { seedForge } from '../forge/seed';
 import { slug } from './shared';
@@ -103,10 +103,6 @@ function project(state: MockCode, r: (typeof repos)[number]) {
   });
 }
 export function seedProjects(state: MockCode, demo: boolean) {
-  for (const host of hosts) {
-    if (host.kind === 'local') state.hosts.push({ ...host, id: 'hst_local' });
-    else if (demo) state.hosts.push({ ...host, id: fixtureId('hst', host.id) });
-  }
   if (!demo) return;
   for (const profile of gitProfiles) {
     const { id, accountId, integrationId: _, ...fields } = profile;

@@ -1,6 +1,7 @@
 import { ExternalLink, Radio } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/design-system/primitives';
+import { LOCAL_HOST, useHostName } from '@/features/hosts';
 import { useCommand, type StatusSnapshotEntity } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { PopoverSection } from './PopoverSection';
@@ -16,6 +17,10 @@ export interface PortsItemProps {
 export function PortsItem({ ports, measure }: PortsItemProps) {
   const { t } = useTranslation('statusbar');
   const open = useCommand('status.openPort');
+  const nameOf = useHostName();
+  // A port of a host is opened through a forward of this computer (L22 §5.7, L24b §5.9).
+  const placeOf = (port: number, hostId: string | null) =>
+    `${hostId && hostId !== LOCAL_HOST ? nameOf(hostId) : ''}:${port}`;
   const count = ports?.length ?? 0;
   const note = ports === null ? t('memory.unavailable') : undefined;
 
@@ -33,12 +38,14 @@ export function PortsItem({ ports, measure }: PortsItemProps) {
               key={`${hostId ?? ''}:${label}:${port}`}
               className="flex items-center gap-2 rounded-md px-1.5 py-1 text-xs hover:bg-hover"
             >
-              <span className="w-12 font-mono text-fg tabular">:{port}</span>
+              <span className="max-w-40 min-w-12 truncate font-mono text-fg tabular">
+                {placeOf(port, hostId)}
+              </span>
               <span className="min-w-0 flex-1 truncate text-fg-secondary">{label}</span>
               <Button
                 size="sm"
                 variant="ghost"
-                aria-label={t('ports.openPort', { port })}
+                aria-label={t('ports.openPort', { port: placeOf(port, hostId).replace(/^:/, '') })}
                 icon={<ExternalLink strokeWidth={1.75} />}
                 onClick={() => void open.run({ port, ...(hostId ? { hostId } : {}) })}
               >

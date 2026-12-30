@@ -449,9 +449,9 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     net: providerNet,
     estimateTokens: o200kCount,
   });
-  const mirror = served ? undefined : hostMirror(k);
+  const mirror = served ? undefined : hostMirror(k, storage.blobs);
   const content = buildContent(k, {
-    ...(mirror ? { arrive: mirror.arrive } : {}),
+    ...(mirror ? { arrive: mirror.arrive, readHost: mirror.read } : {}),
     mcpResource: (...a) =>
       connectionsLate
         .get()
@@ -581,8 +581,16 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       libraries.finishRun(runId);
       served?.onFinished(runId);
     },
-    ...(served ? { link: { ...served, mirrorFiles: content.uploads.mirrored } } : {}),
-    ...(mirror ? { link: mirror.link(content.uploads.mirrored) } : {}),
+    ...(served
+      ? {
+          link: {
+            ...served,
+            mirrorFiles: content.uploads.mirrored,
+            mirrorArtifacts: content.artifacts.mirrored,
+          },
+        }
+      : {}),
+    ...(mirror ? { link: mirror.link(content.uploads.mirrored, content.artifacts.mirrored) } : {}),
     onCancelled(runId, tx) {
       m3.safety.approvals.cancel({ runId }, 'run_stopped', tx);
       m3.toolInputs.inputs.cancelForRun(runId, tx);
@@ -602,7 +610,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     ...{ engine: engineRuns.runs, storage, secrets, skills: libraries.skills },
     budgets: m3.safety.budgets,
     net: providerNetOf(providerNet),
-    files: content.uploads.mirrored,
+    checkouts: { register: (checkout) => codeLate.get().projects.given.register(checkout) },
   });
   // M7 (C1): channels and workers (L19) over the engine's module.
   const channels = buildChannels(k, { runs: engineRuns.runs, tools: m3.tools });
@@ -648,6 +656,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const mirrored = mirror?.build({
     ...{ m3, signing, secrets, storage, providers, catalogue, policy: modelPolicy },
     ...{ skills: libraries.skills, memory: libraries.memory, files: content.uploads.mirrored },
+    checkout: (id: string) => codeLate.get().projects.trustedCheckout(id),
     ...{ engine: engineRuns.runs, links: hostLinks, runs: hostRuns, titles: runner.titles },
     ...{ net: providerNetOf(providerNet), usage },
   });
@@ -905,7 +914,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       computer.start();
       desktop.start();
       cli.start();
-      code.start();
+      // The desktop fetches, cleans up and asks the forge for the projects of its hosts.
+      if (!served) code.start();
       connections.start();
       transfer.start();
       libraries.start();

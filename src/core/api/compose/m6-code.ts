@@ -134,6 +134,7 @@ export function buildCode(k: Kernel, d: Deps) {
   const projects = createProjects({
     ...k,
     ...codeWorkspace(k, m3, secrets, project, connections.knowledge),
+    given: k.config.hostNamespace !== undefined,
     account: identity.account,
     provider: identity.provider,
     forge: forge.projects,

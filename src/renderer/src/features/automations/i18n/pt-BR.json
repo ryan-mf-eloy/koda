@@ -491,6 +491,7 @@
     "allow": "Permitir"
   },
   "host_needs_desktop": "Executa neste computador, enquanto o Koda está aberto.",
+  "host_needs_desktop_there": "Executa em {{host}}, enquanto este computador está ligado e o Koda aberto.",
   "host_offline_tools": "Ferramentas que precisam deste computador esperam até ele voltar.",
   "pause_owed": "A pausa chega ao host na próxima conexão.",
   "start_fresh_owed": "Sua mudança chega ao host na próxima conexão.",

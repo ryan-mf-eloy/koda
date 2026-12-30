@@ -221,7 +221,30 @@ export {
 } from './providers';
 export * as providerCommands from './provider-commands';
 export type { ConnectionTest, ProviderRole } from './provider-commands';
-export { submitProviderKey, submitWebhookSecret, type SecretFormId } from './secure-form';
+export {
+  submitHostSecrets,
+  submitProviderKey,
+  submitWebhookSecret,
+  type HostSecrets,
+  type SecretFormId,
+} from './secure-form';
+// Remote hosts and remote access (L24, L24b §3).
+export type {
+  ForwardView,
+  HostDetailView,
+  HostEnvEntry,
+  HostLinkState,
+  HostSandbox,
+  HostTestStep,
+  HostView,
+  HostWindowsCaps,
+} from '@koda/contracts/views/hosts';
+export type {
+  DeviceView,
+  PairingProgress,
+  RemoteReach,
+  RemoteStatus,
+} from '@koda/contracts/views/remote';
 export { coreModelId, legacyModelId } from './legacy/fixture-ids';
 export { roundEffort } from './effort';
 // The brand table (zod-free, L04 §5.1): names, seeded order, subscription rules, local probes.

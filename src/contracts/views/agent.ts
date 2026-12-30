@@ -299,6 +299,10 @@ export interface Artifact {
   path: string;
   /** Images: has an alpha channel (previewed on a checkerboard). */
   transparent?: boolean;
+  /** The bytes are still on the host only. */
+  onHost?: boolean;
+  /** The host that keeps the file. */
+  hostId?: ID;
 }
 
 /** Preview data for one artifact, by type (mock content in this phase). */

@@ -12,8 +12,10 @@ import { KodaError } from '../../kernel';
 import { isTombstone, upcast } from '../log/upcast';
 import type { EngineCtx } from '../runs/context';
 import { requireRun } from '../runs/rows';
-import { createIdCheck, Refused } from './ids';
+import { keepShown } from './cards';
+import { createIdCheck } from './ids';
 import type { MirrorPage, MirrorResult } from './ports';
+import { Refused } from './refused';
 import { readMirror } from './rows';
 import { moveMirrored } from './state';
 
@@ -210,6 +212,7 @@ export function createMirrorPages(ctx: EngineCtx) {
         tombstone: own['tombstone'] === true,
       });
       follow(tx, page, mirror.conversation_id, event, own);
+      keepShown(ctx, tx, page, mirror.conversation_id, event);
       if (typeof messageId === 'string' && event.type.startsWith('message.'))
         files.set(messageId, event.files ?? files.get(messageId));
     }

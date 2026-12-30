@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useHostName } from '@/features/hosts';
 import { Button, ConfirmDialog } from '@/design-system/primitives';
 import { runCommand, useDataLayer } from '@/services';
 import { AcpReview } from './AcpReview';
@@ -44,6 +45,7 @@ export function RuntimeRow({
   const enabled = active(entry);
   const kind = entry.kind;
   const host = targetOf(entry.hostId);
+  const nameOf = useHostName();
   const local = layer.target !== 'pwa';
   const flag = labs && showFlag;
   const review = entry.acpAgent;
@@ -122,7 +124,9 @@ export function RuntimeRow({
         onOpenChange={close}
         onConfirm={revoke}
         title={t('runtime.revokeTitle', { name: t('runtime.name.' + protocol(kind)) })}
-        description={t('runtime.revokeHint', { target: host.hostId ?? t('runtime.local') })}
+        description={t('runtime.revokeHint', {
+          target: host.hostId ? nameOf(host.hostId) : t('runtime.local'),
+        })}
         confirmLabel={t('runtime.revoke')}
         cancelLabel={t('common:actions.cancel')}
         closeLabel={t('common:actions.close')}

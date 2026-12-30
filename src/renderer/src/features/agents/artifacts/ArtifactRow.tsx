@@ -31,6 +31,7 @@ export function ArtifactRow({
     >
       <Checkbox
         checked={selected}
+        disabled={artifact.hostId !== undefined}
         onCheckedChange={(value) => onSelectedChange(value === true)}
         aria-label={t('artifacts.select', { name: artifact.title })}
       />

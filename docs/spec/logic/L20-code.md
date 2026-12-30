@@ -756,7 +756,8 @@ polling before closing the account manager and storage (R3238).
 - On a host, a `session`-kind fork of a mirror message (L24b §5.24) calls
   `createWorktree({ repoId, from: { checkpoint: <run's checkpoint ref> } })` on that host's
   `Workspace`; the checkpoint ref lives in the host repository (L06 checkpoints are created where
-  the run ran), so no data moves through the desktop.
+  the run ran), so no data moves through the desktop. The host
+  answers with the ref once the files of its last run are put aside.
   Match the repository's target to the workspace before checking either path. A grant for a local
   path cannot authorize the same path on a host. Each host has a distinct trust digest (R3272).
   Confirm the session, checkpoint and repository after the workspace creates the checkout.

@@ -200,9 +200,7 @@ export function createRegistry(deps: RegistryDeps): Registry {
       const spec = name === raw.name ? raw : { ...raw, name };
       specs.set(
         name,
-        offered
-          ? { ...spec, available: (ctx) => offered(name, ctx) && spec.available(ctx) }
-          : spec,
+        offered ? { ...spec, available: (ctx) => offered(name, ctx) && spec.available(ctx) } : spec,
       );
     },
     spec: (name) => specs.get(name),

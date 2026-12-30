@@ -31,6 +31,7 @@ import { MentionTextarea } from './MentionTextarea';
 import { PriorityIcon } from './PriorityIcon';
 import { PropertyButton } from './PropertyButton';
 import { StateGlyph } from './StateGlyph';
+import { TaskPlace, taskProject } from './TaskPlace';
 import { TaskRuntime } from './TaskRuntime';
 import { StatePicker } from './StatePicker';
 
@@ -64,6 +65,7 @@ export function NewTaskDialog({ agents }: NewTaskDialogProps) {
   const assignee = picked && (picked !== AUTO || lead) ? picked : lead ? AUTO : UNASSIGNED;
   const [priority, setPriority] = useState<TaskPriority>('medium');
   const [labels, setLabels] = useState<string[]>([]);
+  const [project, setProject] = useState('');
   const [touched, setTouched] = useState(false);
   // The column's state until someone picks another one; closed states start as Planned.
   const [pickedState, setPickedState] = useState<string | null>(null);
@@ -79,6 +81,7 @@ export function NewTaskDialog({ agents }: NewTaskDialogProps) {
     setAssignee(undefined);
     setPriority('medium');
     setLabels([]);
+    setProject('');
     setTouched(false);
     setPickedState(null);
   };
@@ -101,6 +104,7 @@ export function NewTaskDialog({ agents }: NewTaskDialogProps) {
           : { assigneeAgentId: coreAssignee(assignee === AUTO ? 'lead' : assignee) }),
         // A run that starts moves the task by the team's own rule (L17 §5.3).
         stateId: chosen.id as NonNullable<TaskCreateInput['stateId']>,
+        ...taskProject(project),
         ...(start ? { start } : {}),
       });
       toast({
@@ -250,6 +254,7 @@ export function NewTaskDialog({ agents }: NewTaskDialogProps) {
             />
           </Field>
         </div>
+        <TaskPlace value={project} onChange={setProject} />
         {assigned && <TaskRuntime key={assigned.id} agent={assigned} />}
         <div className="grid grid-cols-2 gap-3">
           <Field label={t('fields.status')}>

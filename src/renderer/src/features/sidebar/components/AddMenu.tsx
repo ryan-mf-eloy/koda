@@ -1,8 +1,18 @@
-import { Bot, FolderPlus, Hash, ListPlus, MessageSquarePlus, Plus, Workflow } from 'lucide-react';
+import {
+  Bot,
+  FolderPlus,
+  Hash,
+  ListPlus,
+  MessageSquarePlus,
+  Plus,
+  Server,
+  Workflow,
+} from 'lucide-react';
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { IconButton, Menu, MenuItem, MenuSeparator } from '@/design-system/primitives';
+import { LOCAL_HOST, useHosts } from '@/features/hosts';
 import { openQuickSearch } from '@/features/search';
 import { useCreateDialog } from '../lib/create-dialog-store';
 
@@ -18,6 +28,7 @@ const icon = { strokeWidth: 1.75 } as const;
 export function AddMenu({ trigger, side = 'bottom' }: AddMenuProps) {
   const { t } = useTranslation('sidebar');
   const navigate = useNavigate();
+  const onHosts = useHosts().hosts?.some(({ id }) => id !== LOCAL_HOST);
   const openDialog = useCreateDialog((state) => state.open);
 
   return (
@@ -40,6 +51,11 @@ export function AddMenu({ trigger, side = 'bottom' }: AddMenuProps) {
       >
         {t('new.chat')}
       </MenuItem>
+      {onHosts ? (
+        <MenuItem icon={<Server {...icon} />} onSelect={() => openDialog('session')}>
+          {t('new.session')}
+        </MenuItem>
+      ) : null}
       <MenuItem icon={<Bot {...icon} />} onSelect={() => navigate('/agents/new')}>
         {t('new.agent')}
       </MenuItem>

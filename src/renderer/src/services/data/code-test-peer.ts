@@ -33,17 +33,25 @@ export const exampleRepo: RepoDetails = {
 };
 
 /** Advertise only the test peer's additional procedures through the production loopback. */
-export function codePeer(handlers: Partial<KodaClient['code']>) {
+export function codePeer(
+  handlers: Partial<KodaClient['code']>,
+  hosts: Partial<KodaClient['hosts']> = {},
+) {
   return createHarness({
     target: 'web',
     client: ({ client }) => {
       const { system } = client;
       const extend = (current: string[]) => [
-        ...new Set([...current, ...Object.keys(handlers).map((name) => 'code.' + name + '@0.7')]),
+        ...new Set([
+          ...current,
+          ...Object.keys(handlers).map((name) => 'code.' + name + '@0.7'),
+          ...Object.keys(hosts).map((name) => 'hosts.' + name + '@0.11'),
+        ]),
       ];
       return {
         ...client,
         code: { ...client.code, ...handlers },
+        hosts: { ...client.hosts, ...hosts },
         system: {
           ...system,
           hello: async (...args: Parameters<typeof system.hello>) => {

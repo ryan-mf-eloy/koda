@@ -15,6 +15,7 @@ import {
   CredentialKindSchema,
   CredentialRefSchema,
   LINK_LIMITS,
+  LinkArtifactSchema,
   LinkFileSchema,
   MESSAGE_FILES,
   Micro,
@@ -48,10 +49,11 @@ export const RunHeaderSchema = z.strictObject({
   endedAt: Ms.optional(),
 });
 
-/** An event of the log there. The files of a new message come with it (R4879). */
+/** An event of the log there. The files of a new message and what an agent made come with it (R4879, R4909). */
 export const MirroredEventSchema = SessionEventItemSchema.extend({
   principal: PrincipalSchema,
   files: z.array(LinkFileSchema).max(MESSAGE_FILES).optional(),
+  artifacts: z.array(LinkArtifactSchema).max(200).optional(),
 }).strict();
 
 const credential = z.strictObject({

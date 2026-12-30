@@ -106,6 +106,12 @@ describe('L13 §5.7 and L14 §9: chat source references', () => {
     expect(h.callsTo('artifacts.get')[0]?.input).toEqual({ id: artifactId });
     expect(h.callsTo('agents.get')).toHaveLength(0);
   });
+  it('L14 §5.6: says that a file is still on the host that made it', async () => {
+    const { id: artifactId } = await trackExample(h, agentId, 'plan.md', 'Three steps');
+    h.core.state.artifacts.get(artifactId)!.item.onHost = true;
+    preview(<ArtifactCard artifactId={artifactId} agentId={agentId} />);
+    expect(await screen.findByText(/on the host/)).toBeVisible();
+  });
   it('keeps an artifact of another agent out of the chat card', async () => {
     const { id: artifactId } = await trackExample(
       h,

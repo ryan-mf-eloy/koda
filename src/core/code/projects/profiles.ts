@@ -75,7 +75,8 @@ function requireProfile(all: GitProfileView[], id: string) {
 }
 export function identity(d: ProjectsDeps, id: string | null, host: RepoView['host']) {
   const all = list(d);
-  const pick = id ?? resolveRepoProfile(all.map(model), null, host).profile?.id;
+  const pick =
+    id ?? (d.given ? undefined : resolveRepoProfile(all.map(model), null, host).profile?.id);
   if (!pick) return;
   const p = requireProfile(all, pick);
   if (!isCompatible(p.provider, host)) throw new KodaError('git.profile_incompatible');

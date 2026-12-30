@@ -44,7 +44,7 @@ export function createSessions(deps: HostRunsDeps, replies: Replies) {
   return {
     events(input: { hostSessionId: string; after: number; limit: number }) {
       require(input.hostSessionId);
-      return engine.given.page(input.hostSessionId, input, deps.filesOf);
+      return engine.given.page(input.hostSessionId, input);
     },
 
     /** How far the desktop has the log. Only what it has may ever be cleaned up (L24b §5.23). */
@@ -73,9 +73,9 @@ export function createSessions(deps: HostRunsDeps, replies: Replies) {
       return OK;
     },
 
-    checkpoint({ hostSessionId, messageId }: { hostSessionId: string; messageId: string }) {
+    async checkpoint({ hostSessionId, messageId }: { hostSessionId: string; messageId: string }) {
       if (!messageOf(hostSessionId, messageId)) throw unknownMessage(messageId);
-      return { ref: engine.given.checkpoint(hostSessionId, messageId) };
+      return { ref: await engine.given.checkpoint(hostSessionId, messageId) };
     },
 
     rewind: (input: Rewind) =>

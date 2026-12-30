@@ -164,7 +164,7 @@ export function createArtifacts(deps: ArtifactDeps): ArtifactsModule {
     beginCliTurn: watches.beginCliTurn,
     forRun: app.forRun,
     blockSource: blockReader(deps, app, files),
-    mirror: mirror.mirror,
+    mirrored: { of: mirror.of, keep: mirror.keep },
     start: watches.start,
     refresh: watches.refresh,
     outputChanged: watches.outputChanged,

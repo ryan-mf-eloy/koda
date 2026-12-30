@@ -23,12 +23,19 @@ import {
  * own rules. `input` and a result belong to the module of the tool, which parses them.
  */
 const caller = { rootRunId: RunRef, runId: RunRef };
-/** A write that waited on the host says so and says how the run was when it was made (R77). */
+const source = z.strictObject({ kind: Label, ref: Label.optional() });
+/**
+ * A write that waited on the host says so and says how the run was when it was made (R77). `seq` is
+ * its place in the backlog: the desktop forgets the call once an answer of the flush covers it.
+ */
 const replay = z
   .strictObject({
+    seq: z.int().min(1),
     recordedAt: Ms,
     taint: z.enum(['clean', 'exposed', 'tainted']),
+    sources: z.array(source).max(64),
     instructionSource: z.enum(['owner', 'agent', 'external']),
+    unattended: z.boolean(),
     mode: Label,
     chainDepth: Count,
   })
@@ -91,7 +98,7 @@ export const homeContract = {
           /** What the host decided. Shown to the person, never used to decide (R79). */
           hostDecision: z.strictObject({
             verdict: z.enum(['allow', 'ask']),
-            taint: z.array(z.strictObject({ kind: Label, ref: Label.optional() })).max(64),
+            taint: z.array(source).max(64),
           }),
         }),
       )

@@ -186,6 +186,10 @@
   /* Reset Tailwind palettes: only tokens are allowed. */
   --color-*: initial;
 
+  /* A QR code is dark on light in every theme: many phones cannot read an inverted one. */
+  --color-qr-light: #ffffff;
+  --color-qr-dark: #000000;
+
   --color-transparent: transparent;
   --color-current: currentColor;
 

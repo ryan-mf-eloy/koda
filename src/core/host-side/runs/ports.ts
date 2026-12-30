@@ -1,5 +1,4 @@
 import type { Approval } from '@koda/contracts/entities/approval';
-import type { LinkFile } from '@koda/contracts/link/shared';
 import type { BundleModel, RunBundleV1 } from '@koda/contracts/link/run-bundle';
 import type { Db, WriteTx } from '../../db';
 import type { EngineRuns } from '../../engine';
@@ -30,7 +29,6 @@ export interface HostRunsDeps {
   engine: HostEngine;
   snapshot: RunSnapshot;
   blobs: Pick<Blobs, 'info' | 'put' | 'removeRef' | 'pathOf'>;
-  filesOf(messageId: string): readonly LinkFile[];
   credentials: Pick<HeldSecrets, 'lend' | 'drop'>;
   changeSeq(): number;
   usage: OutgoingUsage;

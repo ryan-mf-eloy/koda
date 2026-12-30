@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { StatusDot } from '@/design-system/primitives';
+import { LOCAL_HOST, useHostName } from '@/features/hosts';
 import { legacyEntityId, useQuery } from '@/services';
 import { useProjects } from '@/services/code';
 import { ListState } from './ListState';
@@ -9,6 +10,7 @@ import { PopoverSection } from './PopoverSection';
 export function TerminalsPopover() {
   const { t } = useTranslation('statusbar');
   const query = useQuery('code.listTerminals', {});
+  const nameOf = useHostName();
   const projects = useProjects().data ?? [];
   const names = new Map(
     projects.flatMap((repo) => repo.worktrees.map((tree) => [tree.id, tree.name] as const)),
@@ -26,7 +28,12 @@ export function TerminalsPopover() {
           />
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate text-fg">{terminal.title}</span>
-            <span className="truncate font-mono text-2xs text-fg-muted">{terminal.cwd}</span>
+            <span className="truncate font-mono text-2xs text-fg-muted">
+              {terminal.hostId && terminal.hostId !== LOCAL_HOST
+                ? `${nameOf(terminal.hostId)}:`
+                : null}
+              {terminal.cwd}
+            </span>
           </span>
           <span className="max-w-24 shrink-0 truncate text-2xs text-fg-muted">
             {terminal.worktreeId ? names.get(legacyEntityId(terminal.worktreeId)) : null}

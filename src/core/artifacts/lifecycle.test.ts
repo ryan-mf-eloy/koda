@@ -3,6 +3,7 @@ import { tempDir } from '../kernel/testing';
 import { Readable } from 'node:stream';
 import { fakeHostBridge } from '../api/testing';
 import { ArtifactSchema } from '@koda/contracts/entities/artifacts';
+import type { LinkArtifact } from '@koda/contracts/link/shared';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import {
@@ -19,7 +20,7 @@ import {
   unlink,
 } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEventStore, createKernelMeta } from '../db';
 import { migratedTestDb, MIGRATIONS, seedSession } from '../db/testing';
 import { createDomainBus, KodaError, realClock, seededRandom } from '../kernel';
@@ -1069,53 +1070,73 @@ it('L14 §5.7: boot retries a denied root inspection and stops the recovered wat
   expect(open).toHaveBeenCalledTimes(1);
 });
 
-it('L14 AC 25: rejects an entire colliding mirror page, detaches it and lazily verifies remote bytes', async () => {
-  const localFile = await t.create('local.md', 'hello');
+describe('files that an agent of a host made', () => {
   const body = Buffer.from('remote');
-  const blobId = 'blb_' + createHash('sha256').update(body).digest('hex');
-  const file = {
-    id: t.ids.next('art'),
-    title: 'host.md',
-    mime: 'text/plain',
-    sizeBytes: body.length,
-    blobId,
-    version: 1,
+  const blobId = `blb_${createHash('sha256').update(body).digest('hex')}` as const;
+  const setupHost = () => {
+    const file: LinkArtifact = {
+      id: t.ids.next('art') as LinkArtifact['id'],
+      ...{ name: 'plan.md', summary: 'What comes next' },
+      ...{ version: 1, blobId, sizeBytes: body.length },
+    };
+    const from = {
+      ...{ hostId: t.ids.next('hst'), sessionId: t.sessionId },
+      ...{ conversationId: t.conversationId, agentId: t.agentId, runId: t.ids.next('run') },
+    };
+    const keep = (files: LinkArtifact[], more: Partial<typeof from> = {}) =>
+      t.db.write((tx) => t.artifacts.mirrored.keep(tx, { ...from, ...more }, files));
+    const read = vi.fn(async () => Readable.from([body]));
+    t.deps.hosts = { read };
+    return { file, keep, read };
   };
-  const page = {
-    hostId: t.ids.next('hst'),
-    mirrorSessionId: t.sessionId,
-    agentId: t.agentId,
-    conversationId: t.conversationId,
-    label: 'Mirror',
-    files: [file],
-  };
-  const detach = vi.fn();
-  const read = vi.fn(async () => Readable.from([body]));
-  t.deps.hosts = { read, detach };
-  expect(() =>
-    t.artifacts.mirror({ ...page, files: [file, { ...file, id: localFile.id }] }),
-  ).toThrow();
-  expect(detach).toHaveBeenCalled();
-  expect((await t.list()).items.map((item) => item.id)).toEqual([localFile.id]);
-  t.artifacts.mirror(page);
-  expect((await t.get(file.id)).onHost).toBe(true);
-  expect(read).not.toHaveBeenCalled();
-  delete t.deps.hosts;
-  await expect(t.service.content({ id: file.id, purpose: 'viewer' }, local)).rejects.toMatchObject({
-    code: 'host.offline',
+  const view = (id: LinkArtifact['id']) => t.service.content({ id, purpose: 'viewer' }, local);
+
+  it('L14 AC 25: a page with the id of a local file changes nothing, and a new one is on the host', async () => {
+    const localFile = await t.create('local.md', 'hello');
+    const { file, keep, read } = setupHost();
+    expect(() => keep([file, { ...file, id: localFile.id as LinkArtifact['id'] }])).toThrow();
+    expect((await t.list()).items.map((item) => item.id)).toEqual([localFile.id]);
+    keep([file]);
+    expect(await t.get(file.id)).toMatchObject({
+      ...{ onHost: true, type: 'markdown', summary: 'What comes next' },
+      origin: { kind: 'conversation', id: t.conversationId },
+    });
+    expect(read).not.toHaveBeenCalled();
+    delete t.deps.hosts;
+    await expect(view(file.id)).rejects.toMatchObject({ code: 'host.offline' });
+    t.deps.hosts = { read };
+    read.mockRejectedValueOnce(new KodaError('host.offline'));
+    await expect(view(file.id)).rejects.toMatchObject({ code: 'host.offline' });
+    read.mockRejectedValueOnce(new KodaError('blob.not_found'));
+    await expect(view(file.id)).rejects.toMatchObject({ code: 'artifact.no_version_copy' });
+    expect(await view(file.id)).toMatchObject({ type: 'markdown', markdown: 'remote' });
+    expect((await t.get(file.id)).onHost).toBeUndefined();
+    expect((await t.get(localFile.id)).path).toBe(localFile.path);
   });
-  t.deps.hosts = { read, detach };
-  read.mockRejectedValueOnce(new KodaError('host.offline'));
-  await expect(t.service.content({ id: file.id, purpose: 'viewer' }, local)).rejects.toMatchObject({
-    code: 'host.offline',
+
+  it('L14 §5.6: a later session of that agent shows a newer version, and nobody else may', async () => {
+    const { file, keep } = setupHost();
+    keep([file]);
+    keep([{ ...file, version: 2, name: 'better.md' }], { sessionId: t.ids.next('ses') });
+    expect(await t.get(file.id)).toMatchObject({ title: 'better.md', currentVersion: 2 });
+    keep([file]);
+    expect(await t.get(file.id)).toMatchObject({ title: 'better.md', currentVersion: 2 });
+    for (const other of [{ hostId: t.ids.next('hst') }, { agentId: t.ids.next('agt') }])
+      expect(() => keep([{ ...file, version: 3 }], other)).toThrow('artifact.path_forbidden');
+    for (const name of ['../plan.md', 'a/b.md', 'plan.exe', 'plan', 'nul.md', '.md'])
+      expect(() => keep([{ ...file, version: 3, name }]), name).toThrow('artifact.path_forbidden');
+    expect(await t.get(file.id)).toMatchObject({ currentVersion: 2 });
   });
-  expect(await t.service.content({ id: file.id, purpose: 'viewer' }, local)).toMatchObject({
-    type: 'markdown',
-    markdown: 'remote',
+
+  it('L14 §5.6: a host tells of its own files only', async () => {
+    const own = await t.create('own.md', 'hello');
+    const { file, keep } = setupHost();
+    keep([file]);
+    const unknown = t.ids.next('art');
+    expect(t.artifacts.mirrored.of([own.id, own.id, file.id, unknown])).toMatchObject([
+      { id: own.id, name: 'own.md', version: 1, sizeBytes: 5 },
+    ]);
   });
-  expect((await t.get(file.id)).onHost).toBeUndefined();
-  expect(() => t.artifacts.mirror({ ...page, mirrorSessionId: t.ids.next('ses') })).toThrow();
-  expect((await t.get(localFile.id)).path).toBe(localFile.path);
 });
 
 it('revalidates an old-folder identity even when both the inode column and same-length file are replaced', async () => {

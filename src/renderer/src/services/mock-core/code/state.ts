@@ -71,7 +71,6 @@ export class MockCode {
       events: ExplanationEvent[];
     }
   >();
-  readonly hosts: OutputOf<'code.listHosts'> = [];
   readonly terminals: MockTerminals;
   readonly profiles: GitProfileView[] = [];
   undo?: ProfileUndo;

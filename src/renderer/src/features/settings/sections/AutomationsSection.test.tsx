@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import { runCommand } from '@/services';
 import { usePreferences } from '@/shared/preferences';
 import { AutomationsSection } from './AutomationsSection';
 import { NotificationsSection } from './NotificationsSection';
@@ -48,15 +49,30 @@ it('takes a public https address only, and an empty one takes it away', async ()
   );
 });
 
-it('keeps the relay off with its reason and its risk, and notes what wake to run cannot do', async () => {
+it('keeps the relay off until remote access goes over one, and notes what wake to run cannot do', async () => {
   const h = await setupSection();
   h.show(<AutomationsSection />);
   const relay = await screen.findByRole('switch', { name: 'Receive webhooks through the relay' });
   expect(relay).toBeDisabled();
-  expect(screen.getByText(/Not available yet\..*can read the content/)).toBeVisible();
+  expect(screen.getByText(/Turn on remote access over a relay/)).toBeVisible();
+  expect(screen.getByText(/can read the content/)).toBeVisible();
   expect(screen.getByText(/does not work on macOS and Linux yet/)).toBeVisible();
   fireEvent.click(screen.getByRole('switch', { name: 'Wake this computer to run' }));
   await waitFor(() => expect(saved(h)).toEqual([['automations.wakeToRun', true]]));
+});
+
+it('receives webhooks through the relay of remote access, and names who still needs a tunnel', async () => {
+  const h = await setupSection();
+  await runCommand('remote.configure', { reach: 'relay', relayUrl: 'https://relay.example.com' });
+  await runCommand('remote.enable', {});
+  h.show(<AutomationsSection />);
+  const relay = await screen.findByRole('switch', { name: 'Receive webhooks through the relay' });
+  await waitFor(() => expect(relay).toBeEnabled());
+  expect(screen.queryByText(/Turn on remote access over a relay/)).toBeNull();
+  expect(screen.getByText(/can read the content/)).toBeVisible();
+  expect(screen.getByText(/Slack and WhatsApp do not send through the relay/)).toBeVisible();
+  fireEvent.click(relay);
+  await waitFor(() => expect(saved(h)).toEqual([['automations.relayWebhooks', true]]));
 });
 
 it('previews through the Core and says when no system can show it', async () => {

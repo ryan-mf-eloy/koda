@@ -9,7 +9,6 @@ import type { Secrets } from '../../secrets';
 import type { SkillsModule } from '../../skills';
 import type { Storage } from '../../storage';
 import type { AvailabilityCtx } from '../../tools';
-import type { MirroredFiles } from '../../uploads';
 import { createOutgoingUsage } from '../../usage';
 import { hostModelPolicy } from './m10-host-models';
 import { hostSnapshot, type HostCheckouts } from './m10-host-snapshot';
@@ -32,10 +31,9 @@ export interface ServedByHost {
     engine: EngineRuns;
     net: Pick<ProviderNet, 'probe' | 'checkBaseUrl'>;
     storage: Storage;
-    files: Pick<MirroredFiles, 'of'>;
     secrets: Secrets;
     skills: Pick<SkillsModule, 'refresh'>;
-    checkouts?: HostCheckouts;
+    checkouts: HostCheckouts;
     budgets: Pick<BudgetsService, 'raised'>;
   }): HostRunServices;
 }
@@ -74,7 +72,7 @@ export function servedByHost(k: Kernel): ServedByHost | undefined {
     onQueued: (tx, runId) => services.get().onQueued(tx, runId),
     onLogged: (sessionId) => services.get().onLogged(sessionId),
     onFinished: (runId) => services.get().onFinished(runId),
-    serve({ engine, net, storage, files, secrets, skills, checkouts, budgets }) {
+    serve({ engine, net, storage, secrets, skills, checkouts, budgets }) {
       const { held } = secrets;
       if (!held) throw new KodaError('core.internal', { detail: 'a host without lent keys' });
       const { blobs } = storage;
@@ -84,9 +82,8 @@ export function servedByHost(k: Kernel): ServedByHost | undefined {
         ...{ engine, blobs, credentials: held },
         snapshot: hostSnapshot(k, {
           ...{ net, blobs, written: () => skills.refresh() },
-          ...(checkouts ? { checkouts } : {}),
+          checkouts,
         }),
-        filesOf: (messageId) => files.of(messageId),
         changeSeq: () => k.feed.head(),
         usage: createOutgoingUsage(k.db),
         budgetRaised: (runId) => budgets.raised(runId),

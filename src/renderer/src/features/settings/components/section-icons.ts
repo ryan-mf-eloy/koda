@@ -1,5 +1,7 @@
 import {
   FlaskConical,
+  RadioTower,
+  Server,
   UserRound,
   Zap,
   Bot,
@@ -34,6 +36,8 @@ export const sectionIcons: Record<SettingsSectionId, LucideIcon> = {
   automations: Zap,
   memory: Brain,
   safety: ShieldAlert,
+  remote: RadioTower,
+  hosts: Server,
   git: GitBranch,
   labs: FlaskConical,
   privacy: ShieldCheck,

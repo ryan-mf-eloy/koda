@@ -1,6 +1,7 @@
 import { MessageSquare } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { useHostName } from '@/features/hosts';
 import type { CoreAutomationRun } from '@/services';
 import { formatCost } from '@/shared/lib/format';
 import { useRunSummary } from './use-run-summary';
@@ -15,6 +16,7 @@ const icon = { strokeWidth: 1.75, className: 'size-3.5' } as const;
 export function RunDetails({ run }: RunDetailsProps) {
   const { t, i18n } = useTranslation('automations');
   const summary = useRunSummary();
+  const nameOf = useHostName();
   const { conversationId, sessionId, equivalentUsd, missedCount } = run;
   const started = new Intl.DateTimeFormat(i18n.language, {
     dateStyle: 'medium',
@@ -33,7 +35,7 @@ export function RunDetails({ run }: RunDetailsProps) {
     ...(missedCount !== undefined && missedCount > 1
       ? [t('detail.missed', { count: missedCount })]
       : []),
-    ...(run.origin === 'host' ? [t('detail.onHost', { host: run.hostId ?? '' })] : []),
+    ...(run.origin === 'host' ? [t('detail.onHost', { host: nameOf(run.hostId) })] : []),
   ];
 
   return (

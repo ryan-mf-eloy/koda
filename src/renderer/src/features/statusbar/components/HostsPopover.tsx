@@ -1,6 +1,8 @@
 import { useTranslation } from 'react-i18next';
-import { StatusDot } from '@/design-system/primitives';
-import { useQuery, type StatusSnapshotEntity } from '@/services';
+import { useNavigate } from 'react-router';
+import { Button } from '@/design-system/primitives';
+import { HostDot, hostState, useHosts, useMetricsText } from '@/features/hosts';
+import type { HostView, StatusSnapshotEntity } from '@/services';
 import { cn } from '@/shared/lib/cn';
 import { formatRelative } from '@/shared/lib/format';
 import { ListState } from './ListState';
@@ -16,12 +18,11 @@ export interface HostsPopoverProps {
   now: number;
 }
 
-const tone = { online: 'success', offline: 'neutral', connecting: 'warning' } as const;
-
 /** Each host with its state, and what a host does on its own. */
 export function HostsPopover({ online, total, autonomous, now }: HostsPopoverProps) {
   const { t, i18n } = useTranslation('statusbar');
-  const query = useQuery('code.listHosts', {});
+  const navigate = useNavigate();
+  const { query, hosts } = useHosts();
   const away = new Map<string, OwnHost>(autonomous.map((host) => [host.hostId, host]));
   const own = (host: OwnHost | undefined) => {
     if (!host) return null;
@@ -43,29 +44,49 @@ export function HostsPopover({ online, total, autonomous, now }: HostsPopoverPro
       className="flex flex-col gap-1"
     >
       <ListState query={query} empty={undefined} />
-      {(query.data ?? []).map((host) => (
-        <div key={host.id} className="flex items-center gap-2 py-1 text-xs">
-          <StatusDot
-            tone={tone[host.status]}
-            pulse={host.status === 'connecting'}
-            label={t(`hosts.status.${host.status}`)}
-          />
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span
-              className={cn('truncate', host.status === 'offline' ? 'text-fg-muted' : 'text-fg')}
-            >
-              {host.name}
-            </span>
-            {host.address ? (
-              <span className="truncate font-mono text-2xs text-fg-muted">{host.address}</span>
-            ) : null}
-            {away.has(host.id) ? (
-              <span className="text-2xs text-fg-secondary">{own(away.get(host.id))}</span>
-            ) : null}
-          </span>
-          <span className="text-2xs text-fg-muted">{t(`hosts.kind.${host.kind}`)}</span>
-        </div>
+      {(hosts ?? []).map((host) => (
+        <HostLine key={host.id} host={host} now={now} own={own(away.get(host.id))} />
       ))}
+      <Button
+        size="sm"
+        variant="ghost"
+        className="self-start"
+        onClick={() => void navigate('/settings/hosts')}
+      >
+        {t('hosts.manage')}
+      </Button>
     </PopoverSection>
+  );
+}
+
+/** What the host runs now, or when it was last seen. */
+function HostLine({ host, now, own }: { host: HostView; now: number; own: string | null }) {
+  const { t, i18n } = useTranslation('statusbar');
+  const metrics = useMetricsText(host.metrics);
+  const seen =
+    host.status === 'offline' && host.lastSeenAt
+      ? t('hosts.lastSeen', {
+          time: formatRelative(host.lastSeenAt, new Date(now), i18n.language),
+        })
+      : undefined;
+  const runs = host.activeRuns ? t('hosts.runs', { count: host.activeRuns }) : undefined;
+  const line = [runs, host.status === 'online' ? metrics : seen].filter(Boolean).join(' · ');
+  return (
+    <div className="flex items-start gap-2 py-1 text-xs">
+      <span className="flex h-4 items-center">
+        <HostDot host={host} />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className={cn('truncate', host.status === 'offline' ? 'text-fg-muted' : 'text-fg')}>
+          {host.name}
+        </span>
+        {host.address ? (
+          <span className="truncate font-mono text-2xs text-fg-muted">{host.address}</span>
+        ) : null}
+        {line ? <span className="text-2xs text-fg-secondary">{line}</span> : null}
+        {own ? <span className="text-2xs text-fg-secondary">{own}</span> : null}
+      </span>
+      <span className="shrink-0 text-2xs text-fg-muted">{t(`hosts:state.${hostState(host)}`)}</span>
+    </div>
   );
 }

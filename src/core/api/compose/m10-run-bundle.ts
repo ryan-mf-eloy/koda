@@ -6,6 +6,7 @@ import { LocaleSchema } from '@koda/contracts/entities/settings';
 import { BRANDS } from '@koda/contracts/providers/brands';
 import { PrincipalSchema } from '@koda/contracts/schemas/principal';
 import type { BundleModel, RunBundleV1 } from '@koda/contracts/link/run-bundle';
+import type { TrustedCheckout } from '../../code';
 import { autoCompactFromColumn } from '../../engine';
 import type { RunBundles } from '../../hosts';
 import { KodaError } from '../../kernel';
@@ -45,7 +46,7 @@ const RunRow = z.object({
   auto_compact: z.string(),
   automation_id: z.string().nullable(),
   repo_id: z.string().nullable(),
-  folder: z.string().nullable(),
+  worktree_id: z.string().nullable(),
   folder_host: z.string().nullable(),
   name: z.string(),
   role: z.string(),
@@ -60,7 +61,7 @@ const RunRow = z.object({
 });
 const RUN = `select r.agent_id, r.root_run_id, r.conversation_id, r.trigger, r.initiating_principal,
     r.instruction_source, r.unattended, r.runtime, r.model_id, r.effort, c.auto_compact,
-    o.automation_id, w.repo_id, w.path as folder, p.host_id as folder_host,
+    o.automation_id, w.repo_id, w.id as worktree_id, p.host_id as folder_host,
     a.name, a.role, a.temperature, a.max_output_tokens, a.compact_policy, a.task_limit,
     a.max_steps_per_run, a.max_run_minutes, a.browser_profile, v.text as instructions
    from runs r join conversations c on c.id = r.conversation_id join agents a on a.id = r.agent_id
@@ -79,6 +80,7 @@ export interface RunBundleDeps extends Omit<BundleModelsDeps, 'clock'> {
   memory: Pick<MemoryModule, 'pins'>;
   files: Pick<MirroredFiles, 'of'>;
   net: Pick<ProviderNet, 'keyOrigin'>;
+  checkout(worktreeId: string): TrustedCheckout;
 }
 
 export function runBundles(k: Kernel, deps: RunBundleDeps): RunBundles {
@@ -109,6 +111,15 @@ export function runBundles(k: Kernel, deps: RunBundleDeps): RunBundles {
     });
   }
 
+  /** Refused here when the person does not trust the project, so nothing of it is sent. */
+  function placeOf(worktreeId: string): RunBundleV1['checkout'] {
+    const { folder, project, gitConfigHash, profile: author } = deps.checkout(worktreeId);
+    return {
+      ...{ folder, project, gitConfigHash, coAuthor: k.settings.get('git.coAuthor') !== false },
+      ...(author ? { profile: author } : {}),
+    };
+  }
+
   function agentOf(row: z.infer<typeof RunRow>, runId: string): RunBundleV1['agent'] {
     const { agent_id: id, name, role, temperature, max_output_tokens: longest, effort } = row;
     return {
@@ -134,8 +145,9 @@ export function runBundles(k: Kernel, deps: RunBundleDeps): RunBundles {
       if (!row) throw new KodaError('run.not_found', { params: { id: runId } });
       // Package D1 brings the command-line agents to a host with a Core.
       if (row.runtime !== 'native') throw new KodaError('host.unsupported_operation');
-      if (row.folder !== null && row.folder_host !== hostId)
+      if (row.worktree_id !== null && row.folder_host !== hostId)
         throw new KodaError('code.worktree_not_found');
+      const checkout = row.worktree_id === null ? undefined : placeOf(row.worktree_id);
       const { agent_id: agentId, root_run_id: rootRunId, conversation_id: conversationId } = row;
       const source = row.instruction_source;
       const skills = await library.skills(agentId, source === 'external', keep);
@@ -162,7 +174,7 @@ export function runBundles(k: Kernel, deps: RunBundleDeps): RunBundles {
           nextOrd: Number(lastOrd.get(conversationId) ?? 0) + 1,
           autoCompact: autoCompactFromColumn(row.auto_compact),
         },
-        ...(row.folder === null ? {} : { cwd: row.folder }),
+        ...(checkout ? { checkout } : {}),
         agent: agentOf(row, runId),
         ...models(agentId, row.model_id),
         ...{ skills, memory },

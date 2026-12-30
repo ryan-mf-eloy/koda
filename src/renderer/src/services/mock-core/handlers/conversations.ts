@@ -63,9 +63,12 @@ function create(input: Record<string, unknown>, ctx: MockContext) {
     const worktreeId =
       typeof input.worktreeId === 'string' ? ctx.state.worktrees.get(input.worktreeId) : undefined;
     if (input.worktreeId !== undefined && !worktreeId) fail('code.worktree_not_found');
-    // This workspace has no host.
-    if (input.hostId !== undefined && input.hostId !== 'hst_local') fail('host.not_found');
+    const hostId = input.hostId === 'hst_local' ? undefined : input.hostId;
+    // A worktree of the mock is on this computer.
+    if (hostId !== undefined && worktreeId) fail('rpc.invalid_input', 'hostId');
+    const host = hostId === undefined ? undefined : ctx.state.hosts.requireTarget(String(hostId));
     const conversation = draftSession(ctx, agent.id, title);
+    if (host) conversation.hostId = host.id;
     if (worktreeId) conversation.worktreeId = worktreeId;
     ctx.state.putConversation(conversation, true);
     if (worktreeId) {

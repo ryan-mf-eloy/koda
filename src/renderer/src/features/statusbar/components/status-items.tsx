@@ -9,6 +9,7 @@ import { MemoryItem } from './MemoryItem';
 import { NeedsYouItem } from './NeedsYouItem';
 import { NotificationsItem } from './NotificationsItem';
 import { PortsItem } from './PortsItem';
+import { RemoteItem } from './RemoteItem';
 import { SyncItem } from './SyncItem';
 import { TerminalsItem } from './TerminalsItem';
 import { TodayItem } from './TodayItem';
@@ -92,6 +93,10 @@ export function rightEntries(model: StatusModel): StatusEntry[] {
           />
         ),
       },
+    status.remote?.enabled === true && {
+      id: 'remote',
+      render: (measure) => <RemoteItem remote={status.remote} now={now} measure={measure} />,
+    },
     sync !== 'none' && {
       id: 'sync',
       render: (measure) => (

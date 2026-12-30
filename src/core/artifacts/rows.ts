@@ -33,7 +33,7 @@ export interface Row extends FileType {
   registered_proof: string | null;
   search_text: string;
   pending_version_until: number | null;
-  host_id: string | null;
+  host_id: `hst_${string}` | null;
   mirror_session_id: string | null;
 }
 export interface Version {
@@ -77,6 +77,7 @@ function dto(row: Row, onHost: boolean): Artifact {
       : {}),
     ...(row.transparent === null ? {} : { transparent: Boolean(row.transparent) }),
     ...(onHost ? { onHost: true } : {}),
+    ...(row.host_id ? { hostId: row.host_id } : {}),
   };
 }
 
