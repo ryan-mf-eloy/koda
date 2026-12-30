@@ -204,6 +204,7 @@ export type AutomationPausedReason =
 
 /** The copy of an automation that a host keeps running while this computer is off. */
 export interface HostInstall {
+  hostId: ID;
   state: 'installing' | 'installed' | 'uninstall_owed' | 'desktop';
   revInstalled: number | null;
   revWanted: number;
@@ -214,6 +215,11 @@ export interface HostInstall {
   observed?: { pausedReason: string; at: ISODate };
   /** The host has not heard the last change yet. */
   controlOwed: boolean;
+  /** Since when the host does something else than what is wanted. */
+  owedSince?: ISODate;
+  /** The code of why the newest version is not there. */
+  error?: string;
+  lastSyncAt: ISODate | null;
   leaseEndsAt?: ISODate | null;
 }
 

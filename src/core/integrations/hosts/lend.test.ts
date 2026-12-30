@@ -68,3 +68,22 @@ it.each([
   expect(describeIt('github')?.credentials).toEqual(credentials);
   await expect(values('github')).rejects.toThrow(/^integrations\./);
 });
+
+it('L16 §5.11: an account says what it does on a host that works alone', async () => {
+  const way = (id = 'github', use: 'tools' | 'events' = 'tools') =>
+    f.hosts.lending.onHost({ ...f.input, id, hostId: f.hostId }, use).way;
+  expect(way()).toBe('allow');
+  expect(way('github', 'events')).toBe('never');
+  await f.allow();
+  expect(way()).toBe('copy');
+  await f.apiKey('read-only');
+  expect(way('github', 'events')).toBe('copy');
+  f.conn.exec("UPDATE integration_accounts SET auth_method='cli'");
+  expect(way()).toBe('never');
+
+  // A token that is renewed here. The host needs a sign-in of its own.
+  await f.oauth();
+  expect(way('gitlab')).toBe('sign-in');
+  f.deps.authorization = undefined as never;
+  expect(way('gitlab')).toBe('never');
+});

@@ -16,6 +16,7 @@ import {
   AutomationOverviewSchema,
   AutomationPatchSchema,
   AutomationSchema,
+  HostCopiesSchema,
   HostInstallSchema,
   PrecheckArgvSchema,
 } from '../entities/automations';
@@ -166,6 +167,8 @@ export const automationsContract = {
       }),
     ),
   ),
+  /** What goes to the host with it, and what keeps it here. Errors: `automation.host_not_autonomous`. */
+  hostCopies: oc.input(z.strictObject({ ...byId, hostId: HostIdSchema })).output(HostCopiesSchema),
   /**
    * Errors: `automation.host_not_autonomous`, `automation.not_installable` (`params.reason`),
    * `host.offline`.

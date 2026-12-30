@@ -37,7 +37,10 @@ const command =
       return answer(host, ctx);
     });
 
-const owed = (host: MockHost, reachable: boolean) => ({ ...owedView(host), reachable });
+const owed = (host: MockHost, reachable: boolean, ctx: MockContext) => ({
+  ...owedView(host, ctx),
+  reachable,
+});
 
 /** True when nothing of Koda is left there. */
 async function clean(host: MockHost, ctx: MockContext): Promise<boolean> {
@@ -56,10 +59,12 @@ const archive: MockHandler = async (input, ctx) => {
     throw new KodaError('host.in_use', {
       params: { runs: host.runs, worktrees, hosts: behind },
     });
+  ctx.state.installs.removeAll(host.id, 'host_archived');
   const done = await clean(host, ctx);
+  if (done) ctx.state.installs.forget(host.id);
   host.archivedAt ??= ctx.kernel.iso();
   drop(ctx, host, 'removed');
-  const value = { ok: true, cleanup: done ? 'done' : 'pending', owed: owed(host, done) };
+  const value = { ok: true, cleanup: done ? 'done' : 'pending', owed: owed(host, done, ctx) };
   return result(value, hosts.changed(host.id));
 };
 
@@ -67,9 +72,12 @@ const forget: MockHandler = async (input, ctx) => {
   const host = target(input, ctx);
   if (host.runs > 0) fail('host.busy');
   const removed = await clean(host, ctx);
-  if (removed) host.core = { state: 'none' };
+  if (removed) {
+    host.core = { state: 'none' };
+    ctx.state.installs.forget(host.id);
+  }
   return result(
-    { removed, unreachable: !removed, owed: owed(host, removed) },
+    { removed, unreachable: !removed, owed: owed(host, removed, ctx) },
     ctx.state.hosts.changed(host.id),
   );
 };

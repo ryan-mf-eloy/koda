@@ -6,6 +6,7 @@ import * as commands from '../automations/commands';
 import { assertSchedule, nextTimes, occurrences } from '../automations/cron';
 import { acceptsSample } from '../automations/filter';
 import { claimAutomationForm } from '../automations/forms';
+import { copiesOf } from '../automations/host-copies';
 import { cancel, start } from '../automations/runs';
 import type { StoredAutomation } from '../automations/state';
 import { automationView, detailView, runView } from '../automations/view';
@@ -80,6 +81,19 @@ const change =
       result(automationView(ctx, run(input, ctx)), ctx.kernel.head),
     );
 
+/** A command about the copy that a host keeps. It answers that copy. */
+const moved =
+  (
+    path: string,
+    run: (row: StoredAutomation, input: Record<string, unknown>, ctx: MockContext) => void,
+  ): MockHandler =>
+  (input, ctx) =>
+    ctx.kernel.once(optionalKey(input), path, () => {
+      const row = find(input, ctx);
+      run(row, input, ctx);
+      return result(structuredClone(row.install), ctx.kernel.head);
+    });
+
 const started =
   (cause: 'manual' | 'test'): MockHandler =>
   (input, ctx) =>
@@ -90,14 +104,6 @@ const started =
       const runId = start(ctx, row, cause);
       return result({ runId }, ctx.kernel.head);
     });
-
-/** None of the computers here takes an automation yet, so none has one. */
-const onHost =
-  (code: 'automation.host_not_autonomous' | 'automation.not_installed'): MockHandler =>
-  (input, ctx) => {
-    find(input, ctx);
-    fail(code);
-  };
 
 export const automationHandlers: MockHandlers = {
   'automations.list': (input, ctx) => {
@@ -196,6 +202,14 @@ export const automationHandlers: MockHandlers = {
             : { status: 202, step: 10, matched: false };
     return result(answer, ctx.kernel.head);
   },
-  'automations.installOnHost': onHost('automation.host_not_autonomous'),
-  'automations.uninstallFromHost': onHost('automation.not_installed'),
+  'automations.hostCopies': (input, ctx) => copiesOf(ctx, find(input, ctx), str(input, 'hostId')),
+  'automations.installOnHost': moved('automations.installOnHost', (row, input, ctx) => {
+    const hostId = str(input, 'hostId');
+    const { refusal: reason } = copiesOf(ctx, row, hostId);
+    if (reason) throw new KodaError('automation.not_installable', { params: { reason } });
+    if (!row.install) ctx.state.installs.install(row, hostId);
+  }),
+  'automations.uninstallFromHost': moved('automations.uninstallFromHost', (row, _input, ctx) => {
+    ctx.state.installs.remove(row);
+  }),
 };

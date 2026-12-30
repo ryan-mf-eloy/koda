@@ -8,27 +8,27 @@ import { fingerprint } from './peer';
 import type { MockHost } from './state';
 import { detailView } from './view';
 
-/** "Run on its own" (L24b §5.33). The mock installs nothing, so a host only has its settings. */
+/** "Run on its own" (L24b §5.33): its settings, and the automations that the host keeps. */
 
 type Input = InputOf<'hosts.setAutonomy'>;
 
 /** The room is a hash of a key of the host, so each host always has the same one here. */
 const roomOf = (host: MockHost) => fingerprint(`room of ${host.id}`).replace(/^SHA256:/, '');
 
-/** Only what waits: nothing was given to a host that has no automation. */
-export const owedView = (host: MockHost): HostOwedView => ({
+/** Only what waits. */
+export const owedView = (host: MockHost, { state }: MockContext): HostOwedView => ({
   hostId: host.id,
   name: host.name,
   reachable: host.link.state === 'online',
   lastSeenAt: host.lastSeenAt ?? null,
-  uninstalls: [],
   vaultRefs: [],
   oauthGrants: [],
   cleanupPending: host.cleanupPending === true,
   stopsOwed: 0,
-  pausesOwed: 0,
-  controlsOwed: 0,
+  ...state.installs.owed(host.id),
 });
+const isOwed = ({ uninstalls, pausesOwed, controlsOwed, cleanupPending }: HostOwedView) =>
+  cleanupPending || uninstalls.length + pausesOwed + controlsOwed > 0;
 
 function check(host: MockHost, input: Input): void {
   if (host.archivedAt || host.kind === 'local') fail('host.not_found', host.id);
@@ -55,6 +55,7 @@ function save(host: MockHost, input: Input, { state, kernel }: MockContext): voi
     if (host.link.error === 'vault.key_file_insecure') delete host.link.error;
   }
   if (!host.devicePath) state.remote.revokeOfHost(host.id);
+  if (!host.autonomyOn) state.installs.removeAll(host.id, 'autonomy_off');
   host.updatedAt = kernel.iso();
 }
 
@@ -70,7 +71,7 @@ function statusView(host: MockHost, ctx: MockContext): HostAutonomyStatus {
   return {
     enabled: host.autonomyOn,
     bootService: 'none',
-    installs: [],
+    installs: ctx.state.installs.status(host.id),
     vaultRefs: 0,
     envelope: host.autonomyOn
       ? { workspaceMonthMicroUsd: null, agentDay: [], exhausted: false }
@@ -96,8 +97,13 @@ export const autonomyHandlers: MockHandlers = {
   'hosts.autonomyStatus': (input, ctx) => statusView(find(input, ctx), ctx),
   'hosts.owed': (input, ctx) =>
     typeof input.id === 'string'
-      ? [owedView(find(input, ctx))]
-      : [...ctx.state.hosts.rows.values()].filter((row) => row.cleanupPending).map(owedView),
+      ? [owedView(find(input, ctx), ctx)]
+      : [...ctx.state.hosts.rows.values()].map((row) => owedView(row, ctx)).filter(isOwed),
+  'hosts.takeOverAutomation': (input, ctx) =>
+    ctx.kernel.once(optionalKey(input), 'hosts.takeOverAutomation', () => {
+      ctx.state.installs.takeOver(ctx.state.automations.get(str(input, 'automationId')));
+      return result({ ok: true as const }, ctx.kernel.head);
+    }),
   'hosts.abandon': (input, ctx) => {
     const host = find(input, ctx);
     if (!host.cleanupPending || host.link.state === 'online') fail('host.abandon_unneeded');
@@ -106,6 +112,7 @@ export const autonomyHandlers: MockHandlers = {
     host.autonomyOn = false;
     host.devicePath = false;
     ctx.state.remote.revokeOfHost(host.id);
+    ctx.state.installs.forget(host.id);
     drop(ctx, host, 'removed');
     return result({ revoked: [], manual: [] }, ctx.state.hosts.changed(host.id));
   },

@@ -35,6 +35,7 @@ function definition(ctx: MockContext, row: StoredAutomation) {
     id: _id,
     agentId: _agent,
     prompt: _prompt,
+    installId: _installId,
     install,
     ...rest
   } = row;

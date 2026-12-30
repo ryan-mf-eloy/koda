@@ -2,7 +2,7 @@ import { mediaReadingPatch } from '@koda/contracts/context-data-meta';
 import { KodaError } from '../kernel';
 import type { WriteTx } from '../db';
 import { reader } from './reader';
-import { copyOf, forHosts } from './copy';
+import { copyOf, forHosts, offers } from './copy';
 import { createIngestWorker } from './worker';
 import { additions } from './create';
 import { reading } from './admission';
@@ -15,7 +15,7 @@ import { runNow } from './run-now';
 import type { KnowledgeDeps, KnowledgeModule } from './ports';
 export type { KnowledgeQuery } from './ports';
 export type * from './ports';
-export { openCopy, type HostKnowledge, type KnowledgeCopy } from './copy';
+export { openCopy, type HostKnowledge, type KnowledgeCopy, type KnowledgeOffer } from './copy';
 export { createIngestWorker } from './worker';
 export { clearMediaCheckpoints } from './detached';
 
@@ -133,6 +133,7 @@ export function createKnowledge(deps: KnowledgeDeps) {
     close: lifecycle.close,
     /** What a host with an automation of the agent gets when the person asked for it (§5.10). */
     onHosts: forHosts.bind(null, d.db),
+    offers: offers.bind(null, d.db),
     copyOf: copyOf.bind(null, d.db),
     ...reader(d, lifecycle.fresh),
   };

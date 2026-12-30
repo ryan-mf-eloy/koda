@@ -1,3 +1,4 @@
+import type { HostWay } from '@koda/contracts/entities/automations';
 import type { IntegrationHostGrant, IntegrationView } from '@koda/contracts/entities/integrations';
 import type { ConnectionCaller } from '@koda/contracts/rpc/connection-service';
 import type { ChangeFeed, Db, EventStore, WriteTx } from '../../db';
@@ -130,6 +131,11 @@ export interface HostAccount {
   api?: { ref: string; scopes: string[]; origins: string[] };
 }
 export interface HostLending {
+  /**
+   * What the account does on a host that works alone. `events`: its API credential reads the events
+   * of a trigger there, and nobody there needs its sign-in (§5.13).
+   */
+  onHost(target: HostTarget, use: 'tools' | 'events'): { label: string; way: HostWay };
   /**
    * `alone`: the host for one of whose own runs it is. Nobody lends a value there, so it is the
    * grant of that host or a copy (§5.11).

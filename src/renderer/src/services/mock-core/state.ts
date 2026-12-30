@@ -1,4 +1,5 @@
 import { seedAutomations } from './automations/seed';
+import { MockInstalls } from './automations/host-install';
 import { MockAutomations } from './automations/state';
 import type { MockBridge } from './handlers/bridge';
 import { MockRuntimes } from './runtimes/state';
@@ -58,6 +59,7 @@ export class MockState {
   readonly hosts: MockHosts;
   readonly remote: MockRemote;
   readonly automations: MockAutomations;
+  readonly installs: MockInstalls;
   readonly bridges = new Map<string, MockBridge>();
   /** Window id → the client that named it (`notifications.setPresence`). */
   readonly windows = new Map<string, string>();
@@ -134,6 +136,7 @@ export class MockState {
     this.hosts = new MockHosts(kernel, seed.agents.length > 0);
     this.remote = new MockRemote(this, seed.agents.length > 0);
     this.automations = new MockAutomations(kernel);
+    this.installs = new MockInstalls(kernel, this.hosts, this.automations);
     if (seed.agents.length > 0) seedAutomations(this.automations);
     this.work = new MockWork(kernel);
     seedWork(this.work, seed.agents.length > 0);

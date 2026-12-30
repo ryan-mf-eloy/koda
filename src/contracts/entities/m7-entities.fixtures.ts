@@ -183,6 +183,7 @@ const definition = {
   runsOnHost: true,
   hostId: M7_IDS.host,
   hostInstall: {
+    hostId: M7_IDS.host,
     state: 'installed',
     revInstalled: 1,
     revWanted: 2,
@@ -190,6 +191,7 @@ const definition = {
     lastHostRunAt: null,
     desired: 'installed',
     controlOwed: true,
+    lastSyncAt: null,
     leaseEndsAt: null,
   },
   createdAt: AT,

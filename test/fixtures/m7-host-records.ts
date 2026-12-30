@@ -75,6 +75,7 @@ function toInstall(row: InstallRow): Install {
     desktopFires,
     revInstalled: row.rev_installed,
     controlOwed: removed ? owed : !applied,
+    ...{ owedSince: null, error: null },
     observed:
       row.observed === null ? null : { pausedReason: row.observed, at: row.observed_at ?? 0 },
     leaseUntil: row.lease_until,

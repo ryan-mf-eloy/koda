@@ -1,9 +1,9 @@
-import type { HostInstall, PausedReason } from '@koda/contracts/entities/automations';
+import type { HostInstall, HostWay, PausedReason } from '@koda/contracts/entities/automations';
 import type { PermissionMode } from '@koda/contracts/entities/common';
 import type { InstructionSource } from '@koda/contracts/entities/session';
 import type { ChangeFeed, Db, EventPublisher, KernelMeta, WriteTx } from '../../db';
 import type { Clock, Logger } from '../../kernel';
-import type { HostKnowledge } from '../../knowledge';
+import type { HostKnowledge, KnowledgeOffer } from '../../knowledge';
 import type { Snapshot } from '../../memory';
 import type { HandOver } from '../automations';
 import type { EventHandOver } from '../intake';
@@ -55,6 +55,10 @@ export interface Install extends Desired {
   revInstalled: number | null;
   /** The host has not applied the newest desired state. */
   controlOwed: boolean;
+  /** Since when. A wish that waits for its content is one too. */
+  owedSince: number | null;
+  /** The code of why the newest version is not there. */
+  error: string | null;
   /** `lease_expired`, `orphan_stopped` or a pause of its own (§4.8 rules 1 and 2). */
   observed: { pausedReason: string; at: number } | null;
   /** Null: it runs until somebody changes it (§5.33.4). */
@@ -245,8 +249,20 @@ export interface HostWorkDeps extends EventPublisher {
     memories(agentId: string, audience: Audience): Snapshot['entries'];
     /** Items that the person lets onto hosts (L13 §5.10). */
     knowledge(agentId: string, audience: Audience): HostKnowledge;
-    /** Accounts that the grants of the agent use and that stay on this computer (L16 §5.11). */
+    /** Everything that it knows, with its size and whether it may go (L13 §5.10). */
+    knowledgeOffers(agentId: string, audience: Audience): KnowledgeOffer[];
+    /** Accounts that the grants of the agent use and that keep it here (L16 §5.11). */
     keptAccounts(agentId: string, hostId: string): string[];
+    /** All of its accounts and those of the trigger, with what each does there. */
+    accounts(
+      agentId: string,
+      hostId: string,
+      watched: readonly { source: string; accountId: string }[],
+    ): { integrationId: string; accountId: string; label: string; way: HostWay }[];
+    /** Its MCP servers that are not on this host (L15 §5.15). */
+    servers(agentId: string, hostId: string): string[];
+    /** The models that take over when its own has nothing to give. */
+    fallbacks(agentId: string): string[];
   };
   /** Whether what the events of this source are read with may be on the host. */
   accountOnHosts(at: { source: string; accountId: string; hostId: string }): boolean;

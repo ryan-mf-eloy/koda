@@ -1,5 +1,6 @@
 import { KodaError } from '../../kernel';
 import type { HostInstall } from '@koda/contracts/entities/automations';
+import { createCopies } from './copies';
 import { createElsewhere, goneView, installView } from './elsewhere';
 import { createHome } from './home';
 import { createInstalls } from './installs';
@@ -17,9 +18,9 @@ export function createHostWork(deps: HostWorkDeps) {
   const specs = createSpecs({ ...deps, notes });
   const moves = createInstalls({ ...deps, notes, specs });
   const sync = createSync({ ...deps, notes, moves });
-  const viewOf = (id: string): HostInstall => {
+  const viewOf = (id: string, hostId: string): HostInstall => {
     const install = seam.installs.of(id);
-    return install ? installView(install) : goneView(notes.get(id)?.rev ?? 1);
+    return install ? installView(install) : goneView(hostId, notes.get(id)?.rev ?? 1);
   };
 
   return {
@@ -34,12 +35,13 @@ export function createHostWork(deps: HostWorkDeps) {
       copyKnowledge?: boolean | undefined;
     }): Promise<HostInstall> {
       await moves.install(input.automationId, input.hostId, input.copyKnowledge ?? false);
-      return viewOf(input.automationId);
+      return viewOf(input.automationId, input.hostId);
     },
     uninstall(automationId: string): HostInstall {
-      moves.uninstall(automationId);
-      return viewOf(automationId);
+      const hostId = moves.uninstall(automationId);
+      return viewOf(automationId, hostId);
     },
+    copies: createCopies(deps, moves),
     takeOver: moves.takeOver,
     removeAll: moves.removeAll,
     lost: moves.lost,

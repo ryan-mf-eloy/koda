@@ -1033,7 +1033,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const { memory, skills } = libraries;
   hosts?.connect({
     ...{ automations, intake, tasks, routines, m3, memory, skills, runs: engineRuns.runs },
-    knowledge: libraries.knowledge,
+    ...{ knowledge: libraries.knowledge, policy: modelPolicy },
+    ...{ lending: connections.carried.lending, servers: connections.carried.definitions },
   });
   const usageUpkeep = buildUsageUpkeep(k, { settings, providers });
   const reports = buildReports(k, {

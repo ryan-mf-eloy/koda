@@ -60,6 +60,9 @@ export function automationsRoutes(os: Implementer, services: AutomationServices 
       sendTestDelivery: os.automations.sendTestDelivery.handler(
         call('automations.sendTestDelivery', services.automations?.sendTestDelivery),
       ),
+      hostCopies: os.automations.hostCopies.handler(
+        call('automations.hostCopies', services.automations?.hostCopies),
+      ),
       installOnHost: os.automations.installOnHost.handler(
         call('automations.installOnHost', services.automations?.installOnHost),
       ),

@@ -73,6 +73,7 @@ export function update(ctx: MockContext, row: StoredAutomation, patch: Automatio
     ...(trigger.kind !== 'webhook' ? NO_HOOK : {}),
     ...(listens && (row.token === null || (confirmed && row.secret === null)) ? hook(ctx) : {}),
   });
+  ctx.state.installs.follow(row, true);
   if (!confirmed || row.pausedReason !== 'needs-confirmation') return;
   // The edit is saved. Only turning it on was refused.
   const refused = enable(ctx, row);
@@ -83,16 +84,23 @@ export function setEnabled(ctx: MockContext, row: StoredAutomation, on: boolean)
   if (!on) {
     // A stronger reason stays: turning it off twice must not hide what has to be fixed.
     if (row.enabled) ctx.state.automations.pause(row, 'user');
+    ctx.state.installs.follow(row);
     return;
   }
   const refused = enable(ctx, row);
   if (refused) throw new KodaError(refused);
+  ctx.state.installs.follow(row);
 }
 
 export function duplicate(ctx: MockContext, row: StoredAutomation, name: string) {
   assertRoom(ctx, row.owner, row.agentId);
   const at = ctx.kernel.iso();
-  const { conversationId: _conversation, install: _install, ...source } = structuredClone(row);
+  const {
+    conversationId: _conversation,
+    install: _install,
+    installId: _installId,
+    ...source
+  } = structuredClone(row);
   const copy: StoredAutomation = {
     ...source,
     id: ctx.kernel.newId(row.owner === 'workspace' ? 'aut' : 'rtn'),

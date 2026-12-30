@@ -163,9 +163,9 @@ export class MockStatus {
       guardrails: {
         killSwitch: runs.killSwitch ? 'engaged' : 'off',
         sandbox: null,
-        owedOnHosts: [],
+        owedOnHosts: state.installs.waiting(),
       },
-      autonomousHosts: [],
+      autonomousHosts: state.installs.standing(),
       ...(remote ? { remote } : {}),
       version,
     };

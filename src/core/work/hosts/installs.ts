@@ -1,7 +1,8 @@
+import type { HostRefusal } from '@koda/contracts/entities/automations';
 import { KodaError } from '../../kernel';
 import type { WriteTx } from '../../db';
 import type { AutomationRow } from '../automations';
-import { assertConfirmed, assertInstallable, notInstallable } from './checks';
+import { notInstallable, occupied, refusalOf } from './checks';
 import { adopt, readIntake, seedOf } from './intake';
 import type { Notes } from './notes';
 import type { Desired, HostEnd, HostFacts, HostWorkDeps, Install } from './ports';
@@ -129,25 +130,29 @@ export function createInstalls(deps: HostWorkDeps & { notes: Notes; specs: Specs
           for (const id of ids) follow(tx, id);
         });
     },
+    /** Asked before the person decides. A host that is away cannot say whether a folder is there. */
+    async refusal(row: AutomationRow, hostId: string): Promise<HostRefusal | undefined> {
+      const host = requireHost(hostId);
+      const path = host.linked ? row.precheck_cwd : null;
+      const asked = { ...row, precheck_cwd: path };
+      return (await refusalOf(deps, asked, host)) ?? occupied(seam.installs.of(row.id), hostId);
+    },
     async install(id: string, hostId: string, copyKnowledge: boolean): Promise<void> {
       const read = () => {
         const row = automations.read(id);
         if (!row) throw new KodaError('rpc.not_found');
         return row;
       };
-      const row = read();
-      await assertInstallable(deps, row, requireHost(hostId));
+      const reason = await refusalOf(deps, read(), requireHost(hostId));
+      if (reason) throw notInstallable(reason);
       db.write((tx) => {
         // The host was asked in between.
         const current = read();
-        assertConfirmed(current);
+        if (current.enabled === 0) throw notInstallable('not_confirmed');
         const before = seam.installs.of(id);
-        if (before && before.desired !== 'removed') {
-          if (before.hostId !== hostId) throw notInstallable('installed_elsewhere');
-          return;
-        }
-        // The other side may still fire, and nobody knows yet how far it came.
-        if (before?.controlOwed) throw notInstallable('removal_owed');
+        const taken = occupied(before, hostId);
+        if (taken) throw notInstallable(taken);
+        if (before && before.desired !== 'removed') return;
         const seed = seedOf(deps, current);
         const last = notes.get(id);
         const stayed = last?.backAt == null ? [] : [[last.leftAt, last.backAt] as [number, number]];
@@ -177,13 +182,15 @@ export function createInstalls(deps: HostWorkDeps & { notes: Notes; specs: Specs
         tx.afterCommit(deps.receivers.sync);
       });
     },
-    uninstall(id: string): void {
+    /** The host that had it. */
+    uninstall(id: string): string {
       if (!automations.read(id)) throw new KodaError('rpc.not_found');
-      db.write((tx) => {
+      return db.write((tx) => {
         const install = seam.installs.of(id);
         if (!install || (install.desired === 'removed' && install.desktopFires))
           throw new KodaError('automation.not_installed');
         remove(tx, id, 'user');
+        return install.hostId;
       });
     },
     /** "Take over now" (L24b `hosts.takeOverAutomation`), after the person accepted its risk. */

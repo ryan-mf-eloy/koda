@@ -16,7 +16,9 @@ export interface StoredAutomation extends Omit<
   /** Newest first. */
   runs: StoredRun[];
   conversationId?: `cnv_${string}`;
+  /** The copy that a host keeps, and the name both sides have for it. */
   install?: HostInstall;
+  installId?: string;
 }
 
 /** A run that a simulated run of the mock plays reads its state from there until it ends. */

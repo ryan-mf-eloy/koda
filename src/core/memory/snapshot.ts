@@ -13,6 +13,7 @@ import { rank, type RankRequest } from './ranking';
  */
 
 export const SNAPSHOT_ENTRIES = 2_000;
+const SNAPSHOT_BYTES = 1_048_576;
 const Entry = MemoryTextSchema.extend({
   id: MemoryIdSchema,
   updatedAt: z.int(),
@@ -24,7 +25,7 @@ const Snapshot = z.strictObject({
 });
 export type Snapshot = z.output<typeof Snapshot>;
 
-/** The newest first. A run with words from outside sees only what is clean (L10 §2). */
+/** The newest ones that fit, in that order. A run with words from outside sees only what is clean (L10 §2). */
 export function snapshot(
   { db: { conn } }: { db: Db },
   agentId: string,
@@ -40,9 +41,12 @@ export function snapshot(
         order by updated_at desc, seq desc limit ?`,
     )
     .all(agentId, external ? 1 : 0, SNAPSHOT_ENTRIES);
+  let bytes = 0;
+  const fits = ({ title, content }: Row) =>
+    (bytes += Buffer.byteLength(title) + Buffer.byteLength(content)) <= SNAPSHOT_BYTES;
   return Snapshot.parse({
     agentId,
-    entries: rows.map((row) => ({
+    entries: rows.filter(fits).map((row) => ({
       ...textOf(row),
       ...{ id: row.id, updatedAt: row.updated_at, pinned: row.pinned === 1 },
     })),

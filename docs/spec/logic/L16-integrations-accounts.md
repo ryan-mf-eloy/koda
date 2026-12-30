@@ -1062,7 +1062,12 @@ integrations also stay at the desktop, whatever their token.
 
 **Autonomous hosts (L24b §5.33, R62).** An automation installed on a host runs while the desktop
 is off, so `home.mcp.call` and desktop refresh are unavailable. For each account an installed
-automation needs, the automation's install dialog shows one of these, per account:
+automation needs, the automation's install dialog shows one of these, per account. Koda has one
+answer to what an account does on a host that works alone, and both the check of an install (L18
+§5.13.1) and that dialog read it (R5135): `grant` (the host has a sign-in of its own), `copy` (a copy
+of its key is there), `allow` (a copy could be, after "Allow on hosts"), `sign-in` (the host needs
+its own), `here` (its tools wait for this computer) or `never` (it cannot work there). The first two
+and `here` do not keep an automation on this computer:
 
 | Credential of the account                                                 | How the host gets it                                                                                                                                                                                                                                                                                                                                                                                                        | Row in `integration_host_grants` |
 | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |

@@ -14,7 +14,8 @@ const LINKS =
 /** A1 and A2 of M10 serve the way in: the server, the pairing, the devices and their push. */
 const WAY_IN = /^remote\./;
 /** C4 of M10 serves "Run on its own" and what is left on a host. */
-const ALONE = /^hosts\.(abandon|autonomyStatus|owed|setAutonomy)$/;
+const ALONE =
+  /^(automations\.hostCopies|hosts\.(abandon|autonomyStatus|owed|setAutonomy|takeOverAutomation))$/;
 /** D1b of M10 serves the switch that lets a sign-in leave for the browser of a host. */
 const SIGN_INS = /^secrets\.setAllowOnHosts$/;
 /** What only a phone calls. The mock is the window of the computer, so it does not serve these. */
@@ -26,7 +27,7 @@ const MISSING: Record<string, (path: string, since: string) => boolean> = {
   mock: (path, since) => since === '0.11' && (!served(path) || PHONE_ONLY.test(path)),
   real: (path, since) => since === '0.11' && !served(path),
 };
-const SERVED: Record<string, number> = { mock: 619, real: 625 };
+const SERVED: Record<string, number> = { mock: 621, real: 627 };
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const missing = MISSING[leg.name];
@@ -43,7 +44,7 @@ for (const leg of LEGS) {
           contractVersion: CONTRACT_VERSION,
           client: { kind: 'dev', version: '1' },
         });
-        expect(Object.keys(meta)).toHaveLength(626);
+        expect(Object.keys(meta)).toHaveLength(627);
         expect(expected).toHaveLength(SERVED[leg.name] ?? 0);
         expect(m6.size).toBe(88);
         expect(

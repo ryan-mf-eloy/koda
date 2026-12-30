@@ -11,6 +11,7 @@ const iso = (at: number | null) => (at === null ? null : toIso(at));
 
 export function installView(install: Install): HostInstall {
   return {
+    hostId: install.hostId as HostInstall['hostId'],
     state: install.state,
     revInstalled: install.revInstalled,
     revWanted: install.rev,
@@ -27,12 +28,16 @@ export function installView(install: Install): HostInstall {
           },
         }),
     controlOwed: install.controlOwed,
+    ...(install.owedSince === null ? {} : { owedSince: toIso(install.owedSince) }),
+    ...(install.error === null ? {} : { error: install.error as HostInstall['error'] & {} }),
+    lastSyncAt: iso(install.lastReconciledAt),
     leaseEndsAt: iso(install.leaseUntil),
   };
 }
 
 /** What an install looks like when no record of it is left. */
-export const goneView = (rev: number): HostInstall => ({
+export const goneView = (hostId: string, rev: number): HostInstall => ({
+  hostId: hostId as HostInstall['hostId'],
   state: 'desktop',
   revInstalled: null,
   revWanted: rev,
@@ -41,6 +46,7 @@ export const goneView = (rev: number): HostInstall => ({
   desired: 'removed',
   desiredReason: 'user',
   controlOwed: false,
+  lastSyncAt: null,
 });
 
 export function createElsewhere(deps: { seam: HostSeam; notes: Notes; moves: Moves }): Elsewhere {

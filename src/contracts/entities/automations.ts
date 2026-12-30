@@ -1,4 +1,6 @@
 import * as z from 'zod';
+import { ErrorCodeSchema } from '../schemas/error';
+import { idSchema } from '../schemas/ids';
 import { AgentIdSchema, AgentPathSchema } from './agent-parts';
 import {
   AUTOMATION_SUMMARY_MAX,
@@ -129,6 +131,7 @@ export const PausedReasonSchema = z.enum([
 
 /** The copy a host keeps (L18 §3.1, L24b §4.8). `controlOwed`: the host has not heard yet. */
 export const HostInstallSchema = z.strictObject({
+  hostId: HostIdSchema,
   state: z.enum(['installing', 'installed', 'uninstall_owed', 'desktop']),
   revInstalled: z.int().min(1).nullable(),
   revWanted: z.int().min(1),
@@ -138,7 +141,57 @@ export const HostInstallSchema = z.strictObject({
   desiredReason: z.string().max(64).optional(),
   observed: z.strictObject({ pausedReason: z.string().max(64), at: IsoTime }).optional(),
   controlOwed: z.boolean(),
+  /** Since when the host does something else than what is wanted. */
+  owedSince: IsoTime.optional(),
+  /** Why the newest version of it is not there. */
+  error: ErrorCodeSchema.optional(),
+  /** The last time that the host said what it has. */
+  lastSyncAt: IsoTime.nullable(),
   leaseEndsAt: IsoTime.nullable().optional(),
+});
+
+/** Why an automation cannot go to a host (L18 §5.13.1). */
+export const HOST_REFUSALS = [
+  ...(['desktop_events', 'runtime_unavailable', 'provider_unreachable'] as const),
+  ...(['integration_not_allowed_on_host', 'precheck_path', 'not_confirmed'] as const),
+  ...(['installed_elsewhere', 'removal_owed'] as const),
+] as const;
+/**
+ * What an account of the agent does on a host that works alone (L16 §5.11). `grant`: the host has a
+ * sign-in of its own. `copy`: a copy of its key is there. `allow`: it could be, when the person
+ * allows it. `sign-in`: the host needs one of its own. `here`: its tools wait for this computer.
+ * `never`: it cannot work there, and the automation stays here because of it.
+ */
+export const HOST_WAYS = ['grant', 'copy', 'allow', 'sign-in', 'here', 'never'] as const;
+
+/** What a host gets with an automation, before the person says yes to it (L18 §5.13.6). */
+export const HostCopiesSchema = z.strictObject({
+  /** Without one it can be installed now. */
+  refusal: z.enum(HOST_REFUSALS).optional(),
+  memory: z.strictObject({ entries: Count, bytes: Count }),
+  /** Everything that the agent knows. Only what is `onHosts` goes, and only when it was asked for. */
+  knowledge: z
+    .array(
+      z.strictObject({
+        itemId: idSchema('kno'),
+        name: z.string().max(4_096),
+        bytes: Count,
+        onHosts: z.boolean(),
+      }),
+    )
+    .max(1_000),
+  accounts: z
+    .array(
+      z.strictObject({
+        ...{ integrationId: z.string().max(64), accountId: idSchema('acc') },
+        ...{ label: z.string().max(600), way: z.enum(HOST_WAYS) },
+      }),
+    )
+    .max(1_000),
+  /** MCP servers of the agent that are not on this host. Their tools wait for this computer. */
+  servers: z.array(z.string().max(200)).max(1_000),
+  /** Models that would take over here and cannot be reached from the host. */
+  models: z.array(ModelIdSchema).max(100),
 });
 
 export const AuthorSchema = z.enum(['user', 'agent']);
@@ -226,6 +279,9 @@ export type AutomationDraft = z.infer<typeof AutomationDraftSchema>;
 export type AutomationPatch = z.infer<typeof AutomationPatchSchema>;
 export type PausedReason = z.infer<typeof PausedReasonSchema>;
 export type HostInstall = z.infer<typeof HostInstallSchema>;
+export type HostCopies = z.infer<typeof HostCopiesSchema>;
+export type HostRefusal = (typeof HOST_REFUSALS)[number];
+export type HostWay = (typeof HOST_WAYS)[number];
 export type Automation = z.infer<typeof AutomationSchema>;
 export type AutomationDetail = z.infer<typeof AutomationDetailSchema>;
 export type AutomationWebhook = z.infer<typeof AutomationWebhookSchema>;

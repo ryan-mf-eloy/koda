@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import type { HostWay } from '@koda/contracts/entities/automations';
 import { SecretRefSchema } from '@koda/contracts/entities/vault';
 import {
   account,
@@ -9,7 +10,7 @@ import {
   unsupported,
   type Account,
 } from './account';
-import type { HostAccount, IntegrationHostDeps } from './ports';
+import type { HostAccount, HostTarget, IntegrationHostDeps } from './ports';
 import type { Rows } from './rows';
 import { destination, transferable } from './transfer';
 
@@ -103,6 +104,23 @@ export function lending(deps: IntegrationHostDeps, rows: Pick<Rows, 'list'>) {
             : [],
         ...(ref ? { api: { ref, scopes: [...(scopes ?? [])], origins: origins ?? [] } } : {}),
       };
+    },
+    onHost(
+      { id: integrationId, accountId, hostId }: HostTarget,
+      use: 'tools' | 'events',
+    ): { label: string; way: HostWay } {
+      const { row } = read(integrationId, accountId);
+      const { entry } = row;
+      const copied = row.allow_on_hosts === 1 ? 'copy' : 'allow';
+      const way = (): HostWay => {
+        if (use === 'events') return apiCredential(row) ? copied : 'never';
+        // Its tools need software or a page of this computer (R4974).
+        if (entry.id === 'postgres' || entry.kind === 'local-mcp') return 'here';
+        if (grantOf(hostId, accountId)) return 'grant';
+        if (canCopy(row)) return copied;
+        return row.eligible && row.grant_id !== null && deps.authorization ? 'sign-in' : 'never';
+      };
+      return { label: `${row.name} · ${row.handle}`, way: way() };
     },
     apiValue(integrationId: string, accountId: string) {
       const { row } = read(integrationId, accountId);

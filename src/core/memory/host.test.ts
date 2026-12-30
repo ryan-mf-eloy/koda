@@ -135,3 +135,31 @@ it('preserves the mandatory review across offline replay without inventing taint
     tainted: 0,
   });
 });
+
+it('L11 §5.10: a host gets the newest notes up to 1 MiB of text', async () => {
+  const h = setup();
+  await h.remember();
+  const { conn } = h.t.db;
+  const [first] = conn.prepare('select * from memories').all() as Record<string, unknown>[];
+  const names = Object.keys(first ?? {});
+  const add = conn.prepare(
+    `insert into memories (${names.join(', ')}) values (${names.map((n) => `@${n}`).join(', ')})`,
+  );
+  conn.prepare("update memories set status = 'active', tainted = 0, updated_at = 0").run();
+  const last = Number(first?.['seq']);
+  for (let i = 1; i <= 300; i += 1)
+    add.run({
+      ...{ ...first, id: h.t.ids.next('mem'), seq: last + i, status: 'active', tainted: 0 },
+      ...{
+        title: `Note ${i.toString()}`,
+        content: 'x'.repeat(4_000),
+        content_hash: i.toString(16).padStart(64, '0'),
+      },
+      updated_at: i,
+    });
+  const { entries } = snapshot(h.d, h.run.agentId, { external: false });
+  expect(entries[0]).toMatchObject({ title: 'Note 300' });
+  const bytes = entries.reduce((sum, one) => sum + one.title.length + one.content.length, 0);
+  expect(bytes).toBeLessThanOrEqual(1_048_576);
+  expect(entries.length).toBeGreaterThan(255);
+});

@@ -15,7 +15,7 @@ type Start = Parameters<typeof mirrorPair>[0];
 export const STEP = 10_000;
 
 /** "Allow on hosts" of an account, with the question that comes first. */
-async function allowOnHosts({ t }: Pair, id: string, accountId: string): Promise<void> {
+export async function allowOnHosts({ t }: Pair, id: string, accountId: string): Promise<void> {
   const { integrations } = t.client;
   const account = { id, accountId: accountId as never, allow: true };
   const { value } = await integrations.setAllowOnHosts(account);

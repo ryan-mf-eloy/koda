@@ -82,6 +82,10 @@ export const automationMeta = {
   'automations.upcoming': automations,
   'automations.eventCatalog': { ...query, topics: () => ['integrations'] },
   'automations.previewSchedule': query,
+  'automations.hostCopies': {
+    ...{ since: '0.11', sensitive: false, kind: 'query', access: 'local-only' },
+    topics: () => ['automations', 'agents', 'integrations', 'mcp', 'hosts'],
+  },
   'eventSubscriptions.list': { ...query, sensitive: true, topics: byAccount },
   'routines.list': automations,
   'bridge.pairings': { ...query, topics: byAccount },

@@ -77,6 +77,34 @@ export function forHosts(
   };
 }
 
+const OFFERS = `select i.id as itemId, i.name, i.host_copy as onHosts,
+    coalesce(sum(length(cast(c.text as blob)) + length(cast(c.heading_path as blob))), 0) as bytes
+   from knowledge_items i join agents a on a.id = i.agent_id
+   left join knowledge_docs d on d.item_id = i.id and d.status = 'indexed'
+   left join knowledge_chunks c on c.doc_id = d.id
+  where i.agent_id = @agentId and i.status <> 'deleting'
+    and (@external = 0 or a.external_knowledge = 1)
+  group by i.id order by i.name, i.id limit 1000`;
+
+/** One item in the question whether it may go. `bytes`: the text of its passages. */
+export interface KnowledgeOffer {
+  itemId: string;
+  name: string;
+  bytes: number;
+  onHosts: boolean;
+}
+export function offers(
+  { conn }: Db,
+  agentId: string,
+  { external }: { external: boolean },
+): KnowledgeOffer[] {
+  const rows = conn.prepare(OFFERS).all({ agentId, external: external ? 1 : 0 });
+  return (rows as (Omit<KnowledgeOffer, 'onHosts'> & { onHosts: 0 | 1 })[]).map((row) => ({
+    ...row,
+    onHosts: row.onHosts === 1,
+  }));
+}
+
 export function copyOf({ conn }: Db, agentId: string, itemId: string): Uint8Array {
   const passages: unknown[] = [];
   let bytes = 0;

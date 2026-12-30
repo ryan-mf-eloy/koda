@@ -1,8 +1,10 @@
+import type { HostWay } from '@koda/contracts/entities/automations';
 import type { AutomationServices } from '@koda/contracts/rpc/connection-service';
 import type { WriteTx } from '../../db';
 import type { EngineRuns } from '../../engine';
-import { API_SOURCES } from '../../integrations';
+import { API_SOURCES, type HostLending } from '../../integrations';
 import type { createKnowledge } from '../../knowledge';
+import type { ModelPolicyModule } from '../../model-policy';
 import type { AutomationsDeps } from '../../work/automations';
 import {
   createHostWork,
@@ -15,6 +17,7 @@ import type { EventReceivers } from '../../work/intake';
 import { late } from './late';
 import type { buildAutomations } from './m7-automations';
 import type { buildEvents } from './m7-events';
+import type { DefinitionDeps } from './m5-operations';
 import { homeTools, type HomeParts } from './m7-host-home';
 import type { Kernel } from './types';
 
@@ -36,15 +39,9 @@ interface AgentRow {
   rev: number;
 }
 
-/**
- * A copy of the sign-in may go to hosts, or this host has a grant of its own for it (L16 §5.11). A
- * token that is renewed is never copied. Its account can still allow it for the API credential.
- */
-const GOES = `(a.allow_on_hosts = 1 and a.expires_at is null and not exists (
-    select 1 from mcp_oauth_grants o where o.id = a.grant_id
-      and (o.refresh_token_ref is not null or o.expires_at is not null)) or exists (select 1 from integration_host_grants h
-  where h.account_id = a.id and h.host_id = @hostId and h.kind = 'oauth-grant'
-    and h.status in ('push_owed', 'active', 'needs_reauthorize')))`;
+/** The account keeps no automation here: it works there, or its tools wait for this computer. */
+const GOES: ReadonlySet<HostWay> = new Set(['grant', 'copy', 'here']);
+type Used = { id: string; accountId: string };
 
 export function buildHosts(k: Kernel, owner: HostsOwner | undefined) {
   if (!owner) return undefined;
@@ -54,19 +51,14 @@ export function buildHosts(k: Kernel, owner: HostsOwner | undefined) {
   let off = () => {};
 
   const agent = conn.prepare<[string], AgentRow>('select state, rev from agents where id = ?');
-  const kept = conn
-    .prepare<{ agentId: string; hostId: string }>(
-      `select a.id from integration_accounts a
-         join integration_account_agents l on l.account_id = a.id and l.agent_id = @agentId
-         join integration_grants g on g.integration_id = a.integration_id and g.agent_id = l.agent_id
-        where g.access <> 'off' and a.status = 'connected' and not ${GOES}`,
-    )
-    .pluck();
-  const account = conn
-    .prepare<{ accountId: string; hostId: string; api: 0 | 1 }>(
-      `select 1 from integration_accounts a where a.id = @accountId and a.status = 'connected'
-        and iif(@api = 1, a.allow_on_hosts = 1 and a.api_secret_ref is not null, ${GOES})`,
-    )
+  const used = conn.prepare<[string], Used>(
+    `select a.integration_id as id, a.id as accountId from integration_accounts a
+       join integration_account_agents l on l.account_id = a.id and l.agent_id = ?
+       join integration_grants g on g.integration_id = a.integration_id and g.agent_id = l.agent_id
+      where g.access <> 'off' and a.status = 'connected' order by a.integration_id, a.name, a.id`,
+  );
+  const works = conn
+    .prepare("select 1 from integration_accounts where id = ? and status = 'connected'")
     .pluck();
 
   function note(
@@ -123,10 +115,18 @@ export function buildHosts(k: Kernel, owner: HostsOwner | undefined) {
       parts: HomeParts & {
         automations: ReturnType<typeof buildAutomations>;
         intake: ReturnType<typeof buildEvents>;
-        knowledge: Pick<ReturnType<typeof createKnowledge>, 'onHosts'>;
+        knowledge: Pick<ReturnType<typeof createKnowledge>, 'onHosts' | 'offers'>;
+        lending: Pick<HostLending, 'onHost'>;
+        servers: Pick<DefinitionDeps, 'approved'>;
+        policy: Pick<ModelPolicyModule, 'fallbacks'>;
       },
     ): void {
-      const { automations, intake, runs, memory, knowledge } = parts;
+      const { automations, intake, runs, memory, knowledge, lending } = parts;
+      const triggerOf = (source: string, accountId: string, hostId: string) =>
+        lending.onHost(
+          { id: source, accountId, hostId },
+          API_SOURCES.has(source) ? 'events' : 'tools',
+        );
       const made = createHostWork({
         db: k.db,
         clock: k.clock,
@@ -148,10 +148,43 @@ export function buildHosts(k: Kernel, owner: HostsOwner | undefined) {
           mentioned: runs.channels.mentioned,
           memories: (id, audience) => (agent.get(id) ? memory.snapshot(id, audience).entries : []),
           knowledge: knowledge.onHosts,
-          keptAccounts: (agentId, hostId) => kept.all({ agentId, hostId }) as string[],
+          knowledgeOffers: knowledge.offers,
+          keptAccounts: (agentId, hostId) =>
+            used
+              .all(agentId)
+              .filter((one) => !GOES.has(lending.onHost({ ...one, hostId }, 'tools').way))
+              .map(({ accountId }) => accountId),
+          accounts(agentId, hostId, watched) {
+            const rows = new Map(
+              used.all(agentId).map((one) => [
+                one.accountId,
+                {
+                  ...{ integrationId: one.id, accountId: one.accountId },
+                  ...lending.onHost({ ...one, hostId }, 'tools'),
+                },
+              ]),
+            );
+            // The trigger may follow an account that the agent cannot use, or needs more of one.
+            for (const { source, accountId } of watched) {
+              const known = rows.get(accountId);
+              if (known && !GOES.has(known.way)) continue;
+              const way = triggerOf(source, accountId, hostId);
+              if (known === undefined || !GOES.has(way.way))
+                rows.set(accountId, { integrationId: source, accountId, ...way });
+            }
+            return [...rows.values()];
+          },
+          servers: (agentId, hostId) => [
+            ...new Set(
+              [...parts.servers.approved({ scope: { agentId } })].flatMap(({ server }) =>
+                server.integration_id === null && server.host_id !== hostId ? [server.name] : [],
+              ),
+            ),
+          ],
+          fallbacks: (agentId) => parts.policy.fallbacks(agentId).map(({ modelId }) => modelId),
         },
         accountOnHosts: ({ source, accountId, hostId }) =>
-          account.get({ accountId, hostId, api: API_SOURCES.has(source) ? 1 : 0 }) !== undefined,
+          works.get(accountId) === 1 && GOES.has(triggerOf(source, accountId, hostId).way),
         receivers: { sync: intake.refresh },
         home: homeTools(k, parts),
         note: (tx, input) => {
@@ -199,6 +232,7 @@ export function hostServices(
     ...services,
     automations: {
       ...services.automations,
+      hostCopies: ({ id, hostId }) => (hosts ? hosts.work.get().copies(id, hostId) : noHosts()),
       installOnHost: async ({ id, hostId, copyKnowledge }) =>
         done(
           hosts

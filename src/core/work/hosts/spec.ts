@@ -10,13 +10,18 @@ import { AutomationSpecV1Schema, type AutomationSpecV1 } from './schemas';
 
 type Definition = Omit<AutomationSpecV1, 'v' | 'rev' | 'handoff' | 'intake'>;
 
+/** The words of a webhook or an event can be the instruction, and those are somebody else's. */
+export const audienceOf = (trigger: Definition['trigger']) => ({
+  external: trigger.kind !== 'schedule' && trigger.payloadIsRequest === true,
+});
+
 export function createSpecs(deps: Pick<HostWorkDeps, 'automations' | 'agents'> & { notes: Notes }) {
   const { automations, agents, notes } = deps;
 
   function definition(row: AutomationRow, copyKnowledge: boolean): Definition {
     const agentId = row.agent_id;
     const trigger = automations.trigger(row);
-    const audience = { external: trigger.kind !== 'schedule' && trigger.payloadIsRequest === true };
+    const audience = audienceOf(trigger);
     const argv = row.precheck_argv === null ? null : (JSON.parse(row.precheck_argv) as string[]);
     return {
       automationId: row.id as Definition['automationId'],

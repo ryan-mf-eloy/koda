@@ -34,7 +34,6 @@ const OF_THE_POLICY = {
   ...{ rules: [], egress: [], denylistExtra: [] },
   taint: { state: 'clean' as const, sources: [] },
 };
-const MEMORY_BYTES = 1_048_576;
 const isForge = (source: string) => ['github', 'gitlab', 'bitbucket'].includes(source);
 
 type Install = { installId: string; automationId: string; hostId: string };
@@ -42,15 +41,6 @@ type Files = Parameters<InstallsDeps['build']>[1];
 type Keep = Files['keep'];
 type Wants = Built['wants'];
 type Spec = ReturnType<HostWork['spec']>;
-
-/** The newest ones that fit. They are in that order (L24b §5.33.4). */
-function fitting<T extends { title: string; content: string }>(all: readonly T[]): T[] {
-  let bytes = 0;
-  return all.filter(
-    ({ title, content }) =>
-      (bytes += Buffer.byteLength(title) + Buffer.byteLength(content)) <= MEMORY_BYTES,
-  );
-}
 
 export function installContents(
   k: Kernel,
@@ -221,7 +211,6 @@ export function installContents(
       content: {
         spec: {
           ...spec,
-          memorySnapshot: fitting(spec.memorySnapshot),
           ...(knowledge ? { knowledge: await passages(agentId, knowledge, given) } : {}),
           // There, another account of the same vendor could be the usual one, and what is open is
           // something else.

@@ -2426,7 +2426,9 @@ that took effect.
    or uninstalled install first), then `hostlink.automations.putTemplate` for each `needsTemplate` id
    and one more reconcile. The answer's `observed` drives §4.8 and returns the intake state of every
    removed or tombstoned install (R82); the reconcile after the vault puts clears `lease_expired` and
-   `orphan_stopped` on the host (§4.8 rule 2). `host_sync.reconciled_at` renews every lease.
+   `orphan_stopped` on the host (§4.8 rule 2). `host_sync.reconciled_at` renews every lease. An order
+   can come between two steps, so before each reconcile that has a new install the policy (when it is
+   another one) and the credentials are said again: an install never works before its agent (R5136).
    **When autonomy was turned off** (§5.33.10), last: once the reconcile reported every install
    `removed`, `tombstoned` or `unknown` (so every intake came back), `hostlink.autonomy.set {
 enabled: false }`, then the owed vault deletes. While an install is not yet reported removed, the
