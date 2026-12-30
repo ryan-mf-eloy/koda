@@ -2,6 +2,7 @@ import type { Readable } from 'node:stream';
 import { PassThrough, Writable } from 'node:stream';
 import { KodaError } from '../../../kernel';
 import type { ExecOptions, HostChannel } from '../../ports';
+import { NO_RULES } from '../../terminal-rules';
 import type { Folder } from './folder';
 import type { Master } from './master';
 import { FIXED } from './options';
@@ -116,7 +117,7 @@ export async function startCommand(
  * `ssh` gives the terminal of the host the modes and the size of its own. The script of a terminal
  * is its first input: it is neither shown nor cut into lines (§5.6).
  */
-const QUIET = 'stty -echo -icanon && exec ssh "$@" 2> /dev/null';
+const QUIET = `stty ${NO_RULES} && exec ssh "$@" 2> /dev/null`;
 
 async function startTerminal(
   master: Master,

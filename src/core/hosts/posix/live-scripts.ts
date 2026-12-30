@@ -1,6 +1,7 @@
 import { q, STARTED } from '../install/shell';
 import type { HostCommand, HostPrivateFile } from '../ports';
 import { folder, GROUPED, keepInput, NAP, whole, type PosixPlace } from './job-scripts';
+import { ALL_RULES, NO_RULES } from '../terminal-rules';
 import { preamble, words } from './preamble';
 
 /**
@@ -132,16 +133,16 @@ exit "$k_code"
 `;
 
 /**
- * Starts a supervisor on the terminal of the channel. The terminal came without echo and lines, so
- * the script is neither shown nor cut. The program finds both as usual.
+ * Starts a supervisor on the terminal of the channel. The terminal came without its rules, and the
+ * program finds them as usual.
  */
 export const startTerminal = (
   command: HostCommand,
   place: PosixPlace,
   options: { mark: string; stamp: string; under: readonly string[] },
-) => `stty -echo -icanon 2> /dev/null
+) => `stty ${NO_RULES} 2> /dev/null
 ${whole(`${preamble(command, place, options.mark)}${folder(place.run)}( set -C; : > ${q(options.stamp)} ) 2> /dev/null || fail run
-stty echo icanon 2> /dev/null
+stty ${ALL_RULES} 2> /dev/null
 umask "$k_mask"
 PATH=$k_want
 printf '%s\\n' "$k_mark"
