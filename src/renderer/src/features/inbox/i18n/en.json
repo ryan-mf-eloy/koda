@@ -48,6 +48,7 @@
     "willHappen": "What will happen",
     "youChose": "You chose",
     "target": "Target",
+    "host": "Host",
     "expires": "Expires",
     "noSandbox": "Runs without a sandbox",
     "elsewhere": "This device cannot answer this request. Answer it in Koda on your computer.",

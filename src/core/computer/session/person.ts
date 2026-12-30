@@ -8,7 +8,7 @@ export const MOVED_POINTS = 24;
 /** The idle time of the system counts in whole seconds (R4444). */
 const SECOND = 1_000;
 /** A hand still leaves the mouse after a click on an answer. */
-const ANSWER_WINDOW_MS = 1_000;
+export const ANSWER_WINDOW_MS = 1_000;
 /** A sample is exact only near the change of a second. */
 const LATE_MS = 50;
 

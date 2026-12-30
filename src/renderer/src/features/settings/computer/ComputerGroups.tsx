@@ -6,11 +6,12 @@ import { useSettingValues } from '../lib/use-setting-values';
 import { BrowserGroup } from './BrowserGroup';
 import { BrowserProfilesGroup } from './BrowserProfilesGroup';
 import { ScreenGroup } from './ScreenGroup';
+import { SignInsGroup } from './SignInsGroup';
 
 /**
  * Settings → General → Computer use (L23 §9): the browser of the agents, the control of this
- * computer with what the system allows, and the browser profiles. All of it changes at this
- * computer only (L26 §7).
+ * computer with what the system allows, the browser profiles and the sign-ins that agents fill in.
+ * All of it changes at this computer only (L26 §7).
  */
 export function ComputerGroups() {
   const settings = useSettingValues();
@@ -24,6 +25,7 @@ export function ComputerGroups() {
       <BrowserGroup settings={settings} status={status.data.browser} />
       <ScreenGroup settings={settings} status={status.data.desktop} />
       <BrowserProfilesGroup live={status.data.live} />
+      <SignInsGroup />
     </LocalOnly>
   );
 }

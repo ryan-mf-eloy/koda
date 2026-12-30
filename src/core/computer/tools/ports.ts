@@ -61,7 +61,8 @@ export interface ComputerToolDeps {
   headless(): boolean;
   /** How long a program gets before the picture after an action. */
   settleMs: number;
-  enabled(kind: ComputerKind): boolean;
+  /** `runId`: absent, it is about this computer and no run. */
+  enabled(kind: ComputerKind, runId?: string): boolean;
   /** The largest file of L14 in both directions. */
   maxFileBytes: number;
 }

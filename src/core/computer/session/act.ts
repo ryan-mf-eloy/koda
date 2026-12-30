@@ -35,7 +35,6 @@ export function createActions(
   pictures: Pictures,
 ): Actor {
   const { clock, runs, settings } = deps;
-  const windows = deps.desktop && screenWindows(deps.desktop.host);
 
   const maxActions = (live: LiveSession) =>
     live.kind === 'browser' ? BROWSER_MAX_ACTIONS : settings.desktopMaxActions();
@@ -74,7 +73,7 @@ export function createActions(
       if (!desktop) throw new KodaError('computer.unsupported');
       return desktop;
     };
-    const platform = deps.desktop?.platform ?? '';
+    const platform = live.platform?.platform ?? '';
     const input = desktop && guardedInput(live, running, desktop.driver);
     /** An action that ended keeps no way to the screen, whatever its code still does. */
     const own = () => {
@@ -210,9 +209,11 @@ export function createActions(
 
   /** The sign says what runs. An action does not wait for it. */
   function tell(live: LiveSession, action: ComputerActionClass | null): void {
-    if (!live.desktop || !windows || live.row.state === 'ended') return;
+    if (!live.platform || live.row.state === 'ended') return;
     const name = deps.agentName(live.actor.agentId);
-    void windows.showAction(live, name, action).catch(() => undefined);
+    void screenWindows(live.platform.host)
+      .showAction(live, name, action)
+      .catch(() => undefined);
   }
 
   async function once<T>(live: LiveSession, action: ComputerAction<T>): Promise<T> {

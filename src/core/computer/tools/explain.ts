@@ -25,6 +25,8 @@ const ADVICE: Partial<Record<KodaErrorCode, string>> = {
   'computer.out_of_bounds': 'The coordinate is outside the last screenshot. Take a new one.',
   'computer.paused':
     'The person used the computer, or its screens changed. Nothing was done. Take a new screenshot before you go on.',
+  'computer.secret_not_on_host':
+    'This secret does not go to this machine, or nobody could be asked. Nothing was filled. Hand the page to the person with browser_take_over, so that they sign in.',
   'computer.self_target': 'Koda never acts on its own windows. Nothing was done.',
   'computer.taken_over': 'The person has the page now. Wait for them.',
   'computer.target_elevated': 'The window belongs to a program with more rights. Ask the person.',

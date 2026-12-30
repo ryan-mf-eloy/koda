@@ -16,6 +16,7 @@ export {
   type VaultCliIo,
 } from '../secrets';
 export { listenForDesktop, type LinkListener } from '../host-side/link';
+export { environmentsOfUser } from '../host-side/computer';
 export { onStopFile } from '../host-side/windows';
 export { createInProcessClient } from './client';
 export { createPortServer, type SupportedMessagePort } from './message-port';

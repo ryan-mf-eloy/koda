@@ -50,7 +50,6 @@ export function createSessions(deps: SessionDeps): SessionService {
   const starter = createStarter(deps, machine, taints, actions);
   const takeOvers = createTakeOvers(deps, machine, pictures);
   const host = deps.desktop?.host;
-  const windows = host && screenWindows(host);
   const nameOf = ({ actor }: LiveSession) => deps.agentName(actor.agentId);
   let closed = false;
 
@@ -63,7 +62,8 @@ export function createSessions(deps: SessionDeps): SessionService {
     );
 
   const onDesktop = (work: (live: LiveSession) => void) => {
-    for (const live of machine.live.values()) if (live.kind === 'desktop') work(live);
+    for (const live of machine.live.values())
+      if (live.platform && live.platform === deps.desktop) work(live);
   };
   const offs = [
     host?.onDriverLost(() => {
@@ -71,12 +71,15 @@ export function createSessions(deps: SessionDeps): SessionService {
       onDesktop((live) => void machine.finish(live, 'error', 'failed'));
     }),
     host?.onDisplaysChanged(() => service.onDisplaysChanged()),
+    host?.onStopped?.(() =>
+      onDesktop((live) => void machine.finish(live, 'stop', 'stopped_by_user')),
+    ),
   ];
 
   function panel(live: LiveSession) {
-    if (live.kind !== 'desktop' || !windows) return;
+    if (!live.platform) return;
     // The same card is in the chat and in the inbox.
-    windows
+    screenWindows(live.platform.host)
       .questions(live)
       .catch(() => deps.logger.warn('computer.panel_failed', { computerSessionId: live.id }));
   }
@@ -99,8 +102,8 @@ export function createSessions(deps: SessionDeps): SessionService {
       const { state, pause_cause: cause } = machine.known(id);
       const live = machine.live.get(id);
       if (!live || state !== 'paused' || !cause) throw new KodaError('computer.not_paused');
-      if (live.desktop && host) {
-        const { displays } = await orEnd(live, host.call('computer.displays', {}));
+      if (live.desktop && live.platform) {
+        const { displays } = await orEnd(live, live.platform.host.call('computer.displays', {}));
         // Another change from here on pauses the session again.
         live.screensChanged = false;
         // The screen of the session can be gone. The main one takes its place (L23 §5.3).
@@ -113,7 +116,8 @@ export function createSessions(deps: SessionDeps): SessionService {
         live.desktop.display = display;
         machine.save(live, (tx) => machine.rows.display(tx, id, display.id));
         // The sign is on the screen that the agent controls (L23 §5.7).
-        if (moved) await orEnd(live, screenWindows(host).showSign(live, nameOf(live)));
+        if (moved)
+          await orEnd(live, screenWindows(live.platform.host).showSign(live, nameOf(live)));
         await orEnd(live, live.desktop.person.reset());
       }
       machine.apply(live, 'resume', {

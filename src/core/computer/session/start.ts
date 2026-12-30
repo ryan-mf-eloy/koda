@@ -32,8 +32,8 @@ export function createStarter(
   actions: Pick<Actor, 'pause'>,
 ): Starter {
   const { clock, records, settings } = deps;
-  /** The run whose desktop session is being checked. It has no row yet. */
-  let checking: string | null = null;
+  /** The computers whose screen is being checked for a session. It has no row yet. */
+  const checking = new Set<string | null>();
   let lost: number[] = [];
 
   const alone = (actor: Opening['actor']) => actor.unattended || taints.unattended(actor.runId);
@@ -62,8 +62,8 @@ export function createStarter(
         agent_id: actor.agentId,
         profile_id: null,
         display_id: null,
-        // The browser and the screen of this computer, also for a run that works on a host.
-        host_id: null,
+        // The browser of this computer, also for a run that works on a host.
+        host_id: kind === 'desktop' ? actor.hostId : null,
         input_backend: null,
         ...columns,
         state: 'starting',
@@ -142,10 +142,10 @@ export function createStarter(
   async function check({
     actor,
   }: Opening): Promise<{ platform: DesktopPlatform; display: Display }> {
-    const platform = deps.desktop;
-    if (!settings.desktopEnabled() || needsRelaunch()) throw new KodaError('computer.disabled');
-    if (!platform || !canUseScreen(platform) || actor.hostId !== null)
-      throw new KodaError('computer.unsupported');
+    const { hostId } = actor;
+    const platform = hostId === null ? deps.desktop : deps.desktopOn?.(hostId);
+    if (hostId === null && needsRelaunch()) throw new KodaError('computer.disabled');
+    if (!platform || !canUseScreen(platform)) throw new KodaError('computer.unsupported');
     allowed(platform);
     const permissions = await platform.permissions({ test: true });
     for (const permission of ['screen', 'accessibility'] as const) {
@@ -160,20 +160,32 @@ export function createStarter(
     return { platform, display };
   }
 
+  /** What happens at the screen of a host. The one of this computer has listeners of its own. */
+  function follow(live: LiveSession, { host }: DesktopPlatform) {
+    const offs = [
+      host.onDriverLost(() => void machine.finish(live, 'error', 'failed')),
+      host.onDisplaysChanged(() => actions.pause(live, 'display_changed')),
+      host.onStopped?.(() => void machine.finish(live, 'stop', 'stopped_by_user')),
+    ];
+    for (const off of offs) if (off) live.timers.add(off);
+  }
+
   async function connect(live: LiveSession, platform: DesktopPlatform, display: Display) {
     const { host } = platform;
     const driver = await host.driver(platform.backend(), display);
+    const watch = {
+      scale: () => desktop.display.scale,
+      onPerson: () => actions.pause(live, 'user_input'),
+    };
     const desktop: Desktop = {
       display,
       driver,
-      person: createPersonWatch({
-        clock,
-        driver,
-        idleSeconds: async () => (await host.call('os.idleTime', {})).seconds,
-        scale: () => desktop.display.scale,
-        platform: platform.platform,
-        onPerson: () => actions.pause(live, 'user_input'),
-      }),
+      person:
+        platform.person?.(watch) ??
+        createPersonWatch({
+          ...{ ...watch, clock, driver, platform: platform.platform },
+          idleSeconds: async () => (await host.call('os.idleTime', {})).seconds,
+        }),
     };
     live.desktop = desktop;
     if (live.stop.signal.aborted) {
@@ -188,8 +200,10 @@ export function createStarter(
   async function desktop(input: Opening): Promise<LiveSession> {
     const { actor, signal } = input;
     if (alone(actor)) throw new KodaError('computer.unattended_denied');
-    if (checking !== null || machine.rows.desktop()) throw new KodaError('computer.busy');
-    checking = actor.runId;
+    const { hostId } = actor;
+    const busy = hostId === null ? machine.rows.desktop() : machine.rows.screenOf(hostId);
+    if (checking.has(hostId) || busy) throw new KodaError('computer.busy');
+    checking.add(hostId);
     let live: LiveSession;
     let ready: Awaited<ReturnType<typeof check>>;
     try {
@@ -200,9 +214,11 @@ export function createStarter(
       const columns = { display_id: ready.display.id, input_backend: ready.platform.backend() };
       live = insert(input, columns, ready.display);
     } finally {
-      checking = null;
+      checking.delete(hostId);
     }
     const { platform, display } = ready;
+    live.platform = platform;
+    if (platform !== deps.desktop) follow(live, platform);
     const cancelled = () => void machine.finish(live, 'run_ended', 'run_ended');
     signal.addEventListener('abort', cancelled, { once: true });
     try {

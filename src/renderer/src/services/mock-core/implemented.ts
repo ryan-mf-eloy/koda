@@ -99,6 +99,7 @@ export const MOCK_IMPLEMENTED = {
   'secrets.copy': '0.2',
   'secrets.delete': '0.2',
   'secrets.set': '0.2',
+  'secrets.setAllowOnHosts': '0.11',
   // L04 §3, contract 0.3 (M2).
   'providers.list': '0.3',
   'providers.models': '0.3',

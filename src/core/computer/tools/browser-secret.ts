@@ -48,6 +48,7 @@ export const secretTool = (env: Env): AnyToolSpec =>
         frameOrigin: originFor(target),
       });
       let label = '';
+      let asked = { origin: '', frameOrigin: '' };
       const plan = await refPlan(env, ctx, ref, {
         source: 'browser_fill_secret',
         class: 'credential',
@@ -56,13 +57,16 @@ export const secretTool = (env: Env): AnyToolSpec =>
         intent: 'none',
         classified: false,
         refuse(target) {
+          const { frameOrigin } = at(target);
+          asked = { origin: originOf(target.frame.page().url()) ?? 'null', frameOrigin };
           label = env.vault.check(at(target)).label;
         },
         async act(_target, again, run) {
           const target = await again();
           const page = target.frame.page();
           const scopeId = `page:${ctx.stepId}`;
-          const value = await env.vault.resolve({ ...at(target), scopeId });
+          const { stepId: callId } = ctx;
+          const value = await env.vault.resolve({ ...at(target), scopeId, callId });
           // First the memory, so that nothing can read the page between the two.
           env.memories.of(page).fill({ field, value, frame: target.frame, scopeId });
           if (run.ctx.signal.aborted) throw new KodaError('rpc.cancelled');
@@ -70,6 +74,14 @@ export const secretTool = (env: Env): AnyToolSpec =>
           return `Filled the ${field}.`;
         },
       });
-      return { ...plan, target: `${label}: ${field} · ${plan.target}`.slice(0, 512) };
+      const { asking } = env.vault;
+      const { runId, stepId: callId } = ctx;
+      const input = { runId, callId, ref: secretRef, field, ...asked };
+      const what = label === '' ? field : `${label}: ${field}`;
+      return {
+        ...plan,
+        target: `${what} · ${plan.target}`.slice(0, 512),
+        ...(asking ? { around: ({ signal }, work) => asking({ ...input, signal }, work) } : {}),
+      };
     },
   });

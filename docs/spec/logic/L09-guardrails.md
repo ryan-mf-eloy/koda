@@ -2052,7 +2052,8 @@ guardrail policy they implement.
 - **Vault fill on a host** (R79; L24b §5.20 owns the protocol, L03 §5.3 the entry switch, L23
   §5.9 the card).
   `home.vault.requestFill` is decided as the host run's `browser_fill_secret` call by the desktop's
-  `decide` (tainted, above), which asks for every fill; the approval is created on the desktop and
+  `decide` (tainted, above), which asks for every fill; the approval is created on the desktop (kind
+  `tool` with `hostCall`, tool `browser_fill_secret`, Allow once and Deny, no rule, R5040) and
   only after Allow does the desktop send one value per requested field over the run's credential
   channel (for TOTP the current code, never the seed).
 - **Approval copies** (edge3#5). The desktop accepts a copy only for a run of that host's mirrors,

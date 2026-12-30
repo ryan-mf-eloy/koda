@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { expect, it, vi } from 'vitest';
 import { FakeClock, KodaError } from '../../kernel';
-import { createTakeoverView } from './index';
+import { createTakeoverView, takenPagesHere } from './index';
 
 const ID = 'cus_01JM0CK0000000000000000001';
 
@@ -43,16 +43,19 @@ function world() {
   const view = createTakeoverView({
     clock,
     logger: { debug } as never,
-    machine: {
-      need: (id: string) => {
-        if (id !== ID) throw new KodaError('computer.not_found');
-        return live as never;
+    pages: takenPagesHere({
+      clock,
+      machine: {
+        need: (id: string) => {
+          if (id !== ID) throw new KodaError('computer.not_found');
+          return live as never;
+        },
       },
-    },
-    pages: {
-      active: () => ({ id: front.id }) as never,
-      cdp: () => Promise.resolve(front.cdp as never),
-    },
+      pages: {
+        active: () => ({ id: front.id }) as never,
+        cdp: () => Promise.resolve(front.cdp as never),
+      },
+    }),
   });
   return {
     clock,

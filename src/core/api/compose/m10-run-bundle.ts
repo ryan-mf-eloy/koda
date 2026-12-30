@@ -28,6 +28,8 @@ import { bundleModels, originOfModel, type BundleModelsDeps } from './m10-bundle
 import { bundlePolicy } from './m10-bundle-policy';
 import { bundleTools, type CarriedParts, type HostEnv } from './m10-bundle-tools';
 import { bundleValues } from './m10-bundle-values';
+import type { HostDesks } from './m10-computer-desks';
+import { computerRules } from './m10-computer-settings';
 import type { Kernel } from './types';
 
 /**
@@ -87,6 +89,7 @@ export interface RunBundleDeps extends Omit<BundleModelsDeps, 'clock' | 'login'>
   checkout(worktreeId: string): TrustedCheckout;
   connections: { carried: CarriedParts; policy: Pick<IntegrationAccessRows, 'grant'> };
   hostEnv(hostId: string): HostEnv;
+  desks: Pick<HostDesks, 'ready'>;
   hostRuntime(hostId: string, kind: 'node' | 'uv'): Promise<void>;
   blobs: Pick<Blobs, 'pathOf'>;
   runtimes(): HostLogins;
@@ -172,15 +175,8 @@ export function runBundles(k: Kernel, deps: RunBundleDeps): RunBundles {
         : ('none' as const);
       const left = m3.safety.budgets.remaining({ rootRunId, agentId });
       const place = {
-        ...{
-          runId,
-          sessionId,
-          hostId,
-          agentId,
-          automationId: row.automation_id,
-          repoId: row.repo_id,
-        },
-        browserProfile: row.browser_profile,
+        ...{ runId, sessionId, agentId, automationId: row.automation_id, repoId: row.repo_id },
+        ...{ browserProfile: row.browser_profile, hostId, screen: await deps.desks.ready(hostId) },
       };
       const native = policy.tools(place);
       const worker = home.worker(runId);
@@ -219,6 +215,7 @@ export function runBundles(k: Kernel, deps: RunBundleDeps): RunBundles {
         ...{ skills, memory },
         tools: given,
         guardrails: policy.guardrails(place),
+        computer: computerRules(k),
         home: home.grants({
           ...{ agentId, conversationId, tools: native.home },
           carried: skills.map(({ id }) => id),

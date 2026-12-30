@@ -582,12 +582,13 @@ callId, secretRef, origin, frameOrigin, fields }`; it never asks for a credentia
      `{ status: 'filled_sent' }`;
   5. the host keeps the values in memory, primed into its redactor for that page until the page
      closes or navigates to another origin (L23 §5.9), then zeroes them; the desktop primes its own
-     redactor with the same values for that mirror session (`redactor.prime(mirrorScope)`, released
-     when the host reports the page closed or after 24 h), so a snapshot pulled into the mirror
-     shows `[filled:<field>]`. Link down, or an entry without the switch → the tool fails
+     redactor with the same values for 24 h, because the host does not say when the page closed. A
+     snapshot of the page stays on the host and reads `[filled:<field>]` there; the mirror has neither
+     its text nor the value (R5048). Link down, or an entry without the switch → the tool fails
      `computer.secret_not_on_host` with the take-over offer (L23 §5.11); fills are never deferred.
      Changing the switch writes `secret.updated` (audit) with `{ allowOnHosts }`. Default off; a vault
-     reset orphans the entry and clears it.
+     reset orphans the entry and clears it, and so does an entry that stops being a `login`. Turning it
+     off asks nothing and counts at once, also for a question that waits (R5044).
 - **`token` entries** (`owner_kind = 'computer'`, one per purpose, `owner_id` = the purpose key,
   e.g. `wayland-portal`). L23 writes the RemoteDesktop portal's restore token here after the
   compositor's consent and reads it at the next session start; a token the portal rejects is
@@ -1833,8 +1834,8 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     `allowed_origins` fails `browser.credential_origin_mismatch` without an approval, and the audit
     event names `secret.origin_mismatch` (R4483); a matching one creates an
     approval on the desktop and, on Allow, one `hostlink.runs.credentials` message with one field;
-    a TOTP field sends a 6-digit code and the seed canary never appears in any link message; a
-    mirrored snapshot of the filled page holds `[filled:password]`.
+    a TOTP field sends a 6-digit code and the seed canary never appears in any link message; the
+    snapshot of the filled page reads `[filled:password]` on the host, and the mirror does not have it.
 
 42. Locked narrowings (core5#1): with a passphrase vault locked, `guardrails.engageKillSwitch`
     succeeds, writes one `guardrail_narrowings` row and no covered row, and decides `killed` at once;

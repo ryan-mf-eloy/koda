@@ -242,6 +242,7 @@ export function createNodePtyBridge(
   clock: Clock,
   source: Readonly<NodeJS.ProcessEnv>,
   entry?: string,
+  disclaim?: string,
 ): PtyBridge {
   const env = buildChildEnv({ consumer: 'user-terminal', source, platform: process.platform });
   let next = 0,
@@ -249,7 +250,7 @@ export function createNodePtyBridge(
   return createDesktopPtyBridge(clock, () => {
     const started = clock.now();
     if (started < next) throw failure();
-    const port = forkPtyHost(env, entry);
+    const port = forkPtyHost(env, entry, disclaim);
     port.on('close', () => {
       if (clock.now() - started >= 600000) delay = 500;
       next = clock.now() + delay;

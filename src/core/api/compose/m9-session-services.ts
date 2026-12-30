@@ -42,7 +42,7 @@ export function sessionServices(
   k: Kernel,
   deps: {
     sessions: SessionService;
-    frames: Frames;
+    frames: Pick<Frames, 'kept'>;
     live: { open(id: string, signal: AbortSignal): AsyncGenerator<LiveEvent> };
     desktop: DesktopPlatform | undefined;
     enabled(): boolean;

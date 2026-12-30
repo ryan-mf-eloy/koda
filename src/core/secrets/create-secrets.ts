@@ -3,6 +3,7 @@ import type { ExternalUrlSource } from '@koda/contracts/security/external-url';
 import type { ChangeFeed, Db, EventStore, KernelMeta } from '../db';
 import type { CancelTimer, Clock, IdGenerator, Logger } from '../kernel';
 import { createAgentForms } from './agent-forms';
+import { createAllowOnHosts } from './allow-on-hosts';
 import { createSecretsApi } from './api';
 import { createAuditLog } from './audit-log';
 import { buildChildEnv, type ChildEnvOptions } from './child-env';
@@ -240,7 +241,10 @@ export function createSecrets(deps: SecretsDeps): Secrets {
   };
 
   return {
-    api: createSecretsApi({ vault, store, reveal, forms, folders, audit, feed }),
+    api: createSecretsApi({
+      ...{ vault, store, reveal, forms, folders, audit, feed },
+      setAllowOnHosts: createAllowOnHosts({ db, feed, emit, store, confirm }),
+    }),
     vault,
     store: storePort,
     info: held?.info ?? createSecretInfo({ db, vault }),

@@ -73,6 +73,10 @@ export interface SecretsApi extends FormAccess {
   listSecrets(input: In<'secrets', 'list'>): Promise<Out<'secrets', 'list'>>;
   setSecret(input: In<'secrets', 'set'>, p: Principal): Promise<Out<'secrets', 'set'>>;
   deleteSecret(input: In<'secrets', 'delete'>, p: Principal): Promise<Out<'secrets', 'delete'>>;
+  setAllowOnHosts(
+    input: In<'secrets', 'setAllowOnHosts'>,
+    p: Principal,
+  ): Promise<Out<'secrets', 'setAllowOnHosts'>>;
   revealSecret(input: In<'secrets', 'reveal'>, p: Principal): Promise<Out<'secrets', 'reveal'>>;
   copySecret(input: In<'secrets', 'copy'>, p: Principal): Promise<Out<'secrets', 'copy'>>;
   createForm(

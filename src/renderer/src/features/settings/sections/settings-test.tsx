@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { render } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 import { toast } from '@/design-system/primitives';
+import { computerFeature } from '@/features/computer';
 import { hostsFeature } from '@/features/hosts';
 import { providersFeature } from '@/features/providers';
 import { remoteFeature } from '@/features/remote';
@@ -29,6 +30,7 @@ export async function setupSection(options: HarnessOptions = {}, locale: 'en' | 
   initI18n(
     {
       settings: { en, 'pt-BR': pt },
+      computer: computerFeature.locales,
       hosts: hostsFeature.locales,
       providers: providersFeature.locales,
       remote: remoteFeature.locales,

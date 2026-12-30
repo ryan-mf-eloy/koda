@@ -22,6 +22,17 @@ export function bundleHome(db: Db) {
     .pluck();
   const skills = ids("select id from skills where agent_id = ? and state <> 'deleted' order by id");
   const routines = ids('select id from automations where agent_id = ? order by id');
+  // The ones that may leave come first, because the list is short. The others are in it so that the
+  // answer for them says what the person can change (L23 §5.11).
+  const signIns = (agentId: string) =>
+    Ids.parse(entries.all(agentId)).map((id) => `secret://${id}`);
+  const entries = db.conn
+    .prepare(
+      `select id from secrets where kind = 'login' and status = 'ok'
+         and (requested_by_agent is null or requested_by_agent = ?)
+       order by allow_on_hosts desc, id limit 256`,
+    )
+    .pluck();
   const task = db.conn.prepare('select task_id from conversations where id = ?').pluck();
   // A worker has a conversation of its own, and the people of its channel are those of its caller.
   const members = ids(
@@ -67,8 +78,7 @@ export function bundleHome(db: Db) {
         routineIds: routines(agentId),
         workerAgentIds: members(conversationId).filter((id) => id !== agentId),
         mcp: [...servers].map(([serverId, names]) => ({ serverId, tools: names })),
-        // The sign-ins come with their owner (C4).
-        vaultEntries: [],
+        vaultEntries: signIns(agentId),
       } as HomeGrants;
     },
     /** Set for a worker that a run of the same host waits for (R4980). */

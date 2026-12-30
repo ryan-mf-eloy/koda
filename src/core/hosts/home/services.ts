@@ -195,14 +195,15 @@ export function createHomeServices(
         },
       },
       vault: {
-        /**
-         * The fill and its approval come with the vault on hosts (package C4). Until then nothing
-         * leaves: the same answer every time, so a repeat sends nothing either.
-         */
-        async requestFill({ callId, secretRef, rootRunId, runId }) {
+        async requestFill({ rootRunId, runId, ...call }, { signal }) {
+          const { callId, secretRef } = call;
           const asked = { hostId, rootRunId, runId, service: 'vault.requestFill', callId };
-          await check.run({ ...asked, replayed: false }, targets.vault(secretRef));
-          return { status: 'denied', code: 'computer.secret_not_on_host' };
+          const run = await check.run({ ...asked, replayed: false }, targets.vault(secretRef));
+          decidable(hostId);
+          return counted(hostId, runId, async () => {
+            const reply = await owners.fill(run, call, signal);
+            return reply as Extract<typeof reply, { status: 'filled_sent' }>;
+          });
         },
       },
     };

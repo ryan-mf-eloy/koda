@@ -83,7 +83,10 @@ async function perform(env: Env, plan: Plan, ctx: ToolCtx, check: () => void): P
       });
     });
   try {
-    if (!plan.wait) return await act(plan.perform);
+    if (!plan.wait) {
+      const work = () => act(plan.perform);
+      return await (plan.around?.(ctx, work) ?? work());
+    }
     if (!session) throw new KodaError('computer.ended');
     const first = await plan.wait(ctx, session.id);
     const after = await act(plan.perform, { class: 'observe', name: 'snapshot', params: {} });
@@ -153,7 +156,7 @@ export function computerTool<I>(env: Env, spec: ComputerToolSpec<I>): AnyToolSpe
       ...(spec.target ? { target: spec.target } : {}),
       ...spec.view,
     },
-    available: () => env.enabled(kind),
+    available: ({ runId }) => env.enabled(kind, runId),
     ...(spec.acceptsSecretRefs ? { acceptsSecretRefs: spec.acceptsSecretRefs } : {}),
     async operation(input, ctx) {
       const kept = env.plans.of(ctx.runId, ctx.stepId);

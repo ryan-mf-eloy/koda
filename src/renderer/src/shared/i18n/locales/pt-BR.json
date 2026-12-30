@@ -792,6 +792,7 @@
   "computer": {
     "desktop": {
       "start_warning": "Controle total deste computador, sem sandbox: o agente pode abrir um terminal ou um navegador e fazer tudo o que sua conta pode, o que inclui ler ~/.ssh e os dados do Koda e usar todo site em que você está conectado",
+      "start_warning_host": "Controle total daquele computador, sem sandbox: o agente pode abrir um terminal ou um navegador nele e fazer tudo o que a sua conta nele pode, o que inclui ler o ~/.ssh dele e usar todo site em que essa conta está conectada",
       "start_asks_every_action": "Esta tarefa já leu conteúdo de fora, então cada clique e cada tecla pede permissão antes",
       "controlling": "{{agent}} controla este computador",
       "action": {

@@ -22,10 +22,14 @@ import type { CoreOverrides, HostSide, Kernel } from './types';
 export interface HostSideArea extends HostSide {
   /** The desktop is there now. */
   linked(): boolean;
+  /** All that this host has sent so far is there. False: the link is gone, or it stands still. */
+  arrived(): Promise<boolean>;
   stop(): void;
 }
 
 const KEY_BYTES = 32;
+/** A picture of a take-over is a few hundred kilobytes. A link this slow shows nothing useful. */
+const ARRIVED_MS = 10_000;
 
 /**
  * `data/link.key`. A file that others may read or that is a link is not a key. On Windows the
@@ -162,6 +166,7 @@ export function buildHostSide(
   return {
     accept: (ws) => server.accept(ws),
     linked: () => server.live !== undefined,
+    arrived: () => server.live?.answers(ARRIVED_MS) ?? Promise.resolve(false),
     onExit: (listener) => void listeners.add(listener),
     stop: () => server.stop(),
   };

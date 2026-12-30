@@ -30,6 +30,8 @@ export function createStartApproval(k: Kernel, deps: StartApprovalDeps): StartAp
     'SELECT state, answer FROM approvals WHERE id = ?',
   );
 
+  const nameOf = k.db.conn.prepare<[string], string>('SELECT name FROM hosts WHERE id = ?').pluck();
+
   function settled(id: string, signal: AbortSignal): Promise<'allowed' | 'denied' | 'expired'> {
     return new Promise((resolve, reject) => {
       const end = () => {
@@ -63,7 +65,10 @@ export function createStartApproval(k: Kernel, deps: StartApprovalDeps): StartAp
       const { runId } = actor;
       if (signal.aborted) throw new KodaError('rpc.cancelled');
       const flags = deps.m3.guardrails.runs.forRun(runId)?.flags;
-      const row = (labelKey: string) => ({ labelKey, value: 'true' });
+      const row = (labelKey: string, value = 'true') => ({ labelKey, value });
+      // The screen of a host: the Core of that host asks, or this one for a host without a Core.
+      const host = actor.hostId === null ? undefined : nameOf.get(actor.hostId);
+      const there = actor.hostId !== null || k.config.hostNamespace !== undefined;
       const messageId = deps.runner.driver.messageOf(runId);
       const id = k.db.write((tx) => {
         const raised = approvals.raise(
@@ -78,7 +83,8 @@ export function createStartApproval(k: Kernel, deps: StartApprovalDeps): StartAp
             reasonCodes: FLAGS.flatMap(([flag, code]) => (flags?.[flag] === true ? [] : [code])),
             details: {
               rows: [
-                row('computer.desktop.start_warning'),
+                ...(host === undefined ? [] : [row('guardrails.detail.host', host)]),
+                row(`computer.desktop.start_warning${there ? '_host' : ''}`),
                 ...(asksEveryAction ? [row('computer.desktop.start_asks_every_action')] : []),
               ],
               external: false,

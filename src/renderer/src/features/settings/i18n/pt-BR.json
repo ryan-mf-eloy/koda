@@ -216,6 +216,7 @@
     "computerBrowser": "Uso do computador: navegador",
     "computerScreen": "Uso do computador: este computador",
     "browserProfiles": "Perfis do navegador",
+    "signIns": "Acessos salvos",
     "remoteAccess": "Acesso",
     "remoteDevices": "Dispositivos",
     "remoteWebhooks": "Webhooks",
@@ -722,6 +723,10 @@
     "browserProfiles": {
       "label": "Perfis do navegador",
       "description": "Cada um guarda os próprios logins, cookies e downloads."
+    },
+    "signIns": {
+      "label": "Acessos salvos",
+      "description": "Um agente os preenche no site deles, e você responde a cada vez."
     },
     "remoteEnabled": {
       "label": "Permitir acesso remoto",
@@ -1587,6 +1592,13 @@
       "deleteTitle": "Excluir {{name}}?",
       "deleteText": "Os logins, cookies e downloads dele são excluídos. Os agentes que o usavam voltam ao próprio perfil. Não é possível desfazer.",
       "deleteDone": "{{name}} excluído"
+    },
+    "signIn": {
+      "none": "Nenhum acesso salvo ainda. Um agente pede um quando precisa.",
+      "noSite": "Nenhum site ainda",
+      "allow": "Permitir em hosts",
+      "allowOf": "Permitir {{name}} em hosts",
+      "hosts": "Um navegador em um dos seus hosts recebe apenas os acessos que você permite aqui."
     }
   },
   "remoteAccess": {

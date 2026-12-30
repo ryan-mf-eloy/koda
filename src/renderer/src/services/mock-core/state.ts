@@ -22,6 +22,7 @@ import { emptyEmbeddings } from './context/embeddings';
 import { MockKnowledge } from './context/library';
 import { MockSkills } from './context/skill-library';
 import type { CompactRow } from './context/usage';
+import { seedSignIns } from './computer/sign-ins';
 import { MockComputer } from './computer/state';
 import { MockVoice } from './context/voice';
 import type { ArtifactRow } from './context/artifact-library';
@@ -144,6 +145,7 @@ export class MockState {
     this.skills = new MockSkills(kernel);
     this.agents = seed.agents;
     seedPolicy(this);
+    if (seed.agents.length > 0) seedSignIns(this);
     for (const tree of seed.worktrees) this.worktrees.set(tree, tree);
     this.templates = seed.templates.map((template) => ({ ...template, deletedAt: null }));
     for (const conversation of seed.conversations)

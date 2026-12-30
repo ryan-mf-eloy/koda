@@ -305,6 +305,29 @@ describe('tool and approval view mappers (L08 §9, L09 §5.8)', () => {
     expect(shown('done', 'guardrail.denied')).toBe('guardrail.denied');
   });
 
+  it('L23 §5.5, §5.11: a fill and the start of a session of the screen say what they are', () => {
+    const of = (toolName: string, labelKey: string, value: string) =>
+      toApprovalCard(
+        {
+          ...{ id: 'apr_01JM0CK0000000000000000001', kind: 'tool', toolName, target: null },
+          ...{ reasonCodes: [], options: ['allow-once', 'deny'], state: 'pending' },
+          details: { rows: [{ labelKey, value }] },
+        } as unknown as Approval,
+        translate,
+      );
+    expect(of('browser_fill_secret', 'guardrails.detail.host', 'mac-mini')).toMatchObject({
+      about: 'fill',
+      details: [{ label: 'guardrails.detail.host', value: 'mac-mini' }],
+    });
+    const start = 'computer.desktop.start_warning_host';
+    expect(of('computer', start, 'true')).toMatchObject({
+      about: 'screen',
+      details: [{ label: start, value: '' }],
+    });
+    // A click on a page is a tool like any other.
+    expect(of('computer', 'computer.approval.action', 'click')).not.toHaveProperty('about');
+  });
+
   it('hides always-allow unless offered and translates reasons', () => {
     const approval = {
       id: 'apr_01JM0CK0000000000000000001',

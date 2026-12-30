@@ -38,6 +38,8 @@ export interface DecisionBlockProps {
   expiresAt?: () => string | null | undefined;
   /** Smaller variant for the request pinned above the composer: no details inset. */
   compact?: boolean;
+  /** The smaller variant with its details: they are what the person answers (L23 §5.5, §5.9). */
+  facts?: boolean;
 }
 
 /** The agent asks before acting. Amber hairline and label while pending; one line once answered. */
@@ -48,6 +50,7 @@ export function DecisionBlock({
   onAnswer,
   expiresAt,
   compact,
+  facts = !compact,
 }: DecisionBlockProps) {
   const { t } = useBlocksT();
   const { t: tChat } = useTranslation('chat');
@@ -63,7 +66,9 @@ export function DecisionBlock({
   const nonAtomicHead = block.id.startsWith('apr_')
     ? block.details?.find((d) => d.label === warningKey || d.label === warningLabel)
     : undefined;
-  const details = compact ? undefined : block.details?.filter((detail) => detail !== nonAtomicHead);
+  const details = facts ? block.details?.filter((detail) => detail !== nonAtomicHead) : undefined;
+  const says = details?.filter((detail) => detail.value === '') ?? [];
+  const rows = details?.filter((detail) => detail.value !== '') ?? [];
   const [undoable, setUndoable] = useState(false);
   // The option chosen through the Core: shown as answered while held, sent or until the block
   // comes back resolved. Every view of the request (card, transcript) reads the same entry.
@@ -185,9 +190,19 @@ export function DecisionBlock({
           <code className="text-xs break-all text-fg">{nonAtomicHead.value}</code>
         </p>
       ) : null}
-      {details?.length ? (
-        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 border-t border-line pt-3 text-sm">
-          {details.map((detail) => (
+      {says.map(({ label }) => (
+        <p key={label} className={cn('font-medium text-warning', compact ? 'text-xs' : 'text-sm')}>
+          {label}
+        </p>
+      ))}
+      {rows.length ? (
+        <dl
+          className={cn(
+            'grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 border-t border-line',
+            compact ? 'pt-2.5 text-xs' : 'pt-3 text-sm',
+          )}
+        >
+          {rows.map((detail) => (
             <div key={detail.label} className="contents">
               <dt className="text-fg-muted">{detail.label}</dt>
               <dd className="min-w-0 wrap-anywhere text-fg-secondary">{detail.value}</dd>

@@ -5,12 +5,14 @@ import { workerEntry } from '../kernel';
 export function forkPtyHost(
   env: Readonly<Record<string, string>>,
   entry: string | URL = workerEntry(import.meta.url, '../host/pty-entry.ts', 'pty-host.js'),
+  /** `koda-disclaim` (`disclaim.ts`). The shells of the terminals are children of this process. */
+  disclaim?: string,
 ) {
   const child = fork(entry, [], {
     env,
     stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
     serialization: 'advanced',
-    execArgv: [],
+    ...(disclaim ? { execPath: disclaim, execArgv: [process.execPath] } : { execArgv: [] }),
   });
   const close = () => {
     if (child.connected) child.disconnect();

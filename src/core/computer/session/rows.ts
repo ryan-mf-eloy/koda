@@ -80,12 +80,23 @@ export function toView(row: StoredSession): ComputerSessionView {
 }
 
 const SELECT = `SELECT s.*, r.conversation_id FROM computer_sessions s JOIN runs r ON r.id = s.run_id`;
+/** Its log is the one of a host with a Core of its own, and so is the session (L06 §5.17). */
+const THERE = `EXISTS (SELECT 1 FROM sessions o WHERE o.id = s.session_id AND o.sync_state IS NOT NULL)`;
 export const SESSION_PAGE = 100;
 
 export function sessionRows({ conn }: Db) {
   const one = conn.prepare<[string], StoredSession>(`${SELECT} WHERE s.id = ?`);
-  const live = conn.prepare<[], StoredSession>(
-    `${SELECT} WHERE s.state <> 'ended' ORDER BY s.started_at DESC, s.id DESC`,
+  const open = (which: string) =>
+    conn.prepare<[], StoredSession>(
+      `${SELECT} WHERE s.state <> 'ended' AND ${which} ORDER BY s.started_at DESC, s.id DESC`,
+    );
+  const [live, openThere] = [open(`NOT ${THERE}`), open(THERE)];
+  const there = conn.prepare<[string]>(`${SELECT} WHERE s.id = ? AND ${THERE}`);
+  const cut = conn.prepare<[string]>(
+    `${SELECT} JOIN sessions o ON o.id = s.session_id WHERE s.id = ? AND o.sync_state = 'detached'`,
+  );
+  const screen = conn.prepare<[string], StoredSession>(
+    `${SELECT} WHERE s.kind = 'desktop' AND s.state <> 'ended' AND s.host_id = ?`,
   );
   const desktop = conn.prepare<[], { id: string; run_id: string }>(
     `SELECT id, run_id FROM computer_sessions
@@ -100,7 +111,14 @@ export function sessionRows({ conn }: Db) {
   );
   return {
     get: (id: string) => one.get(id),
+    /** Of this Core. */
     live: () => live.all(),
+    /** Of the Cores of the hosts. */
+    openThere: () => openThere.all(),
+    isThere: (id: string) => there.get(id) !== undefined,
+    /** The copy of its log belongs to this Core again (L24b §4.5). */
+    isCut: (id: string) => cut.get(id) !== undefined,
+    screenOf: (hostId: string) => screen.get(hostId),
     desktop: () => desktop.get(),
     page: (filter: {
       runId: string | null;
