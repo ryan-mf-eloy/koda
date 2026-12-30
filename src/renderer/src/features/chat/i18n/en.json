@@ -161,6 +161,7 @@
     "previous": "Previous request",
     "next": "Next request",
     "answer": "Answer",
+    "onHost": "On {{host}}.",
     "hide": "Hide",
     "fillIn_one": "Fill in",
     "fillIn_other": "Fill in {{count}} fields",
@@ -182,6 +183,8 @@
     },
     "approval": {
       "tool": "Allow {{tool}}?",
+      "fill": "Fill in a saved sign-in?",
+      "screen": "Take control of the screen?",
       "instructions.write": "Change its instructions?",
       "egress": "Allow network access?",
       "limit": "Go past a limit?",

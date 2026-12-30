@@ -1,8 +1,10 @@
 import type { ComputerSessionView, ComputerStatus } from '@koda/contracts/entities/computer';
 import type { RunView } from '@koda/contracts/entities/session';
+import type { SecretMeta } from '@koda/contracts/entities/vault';
 import type { ComputerEndReason, ComputerPause } from '@koda/contracts/views/computer';
 import { decodeBase64 } from '../../binary';
 import type { OutputOf } from '../../procedures';
+import type { MockHost } from '../hosts/state';
 import { fail } from '../kernel';
 import type { MockState } from '../state';
 import { SAMPLE_PAGE, SAMPLE_SCREEN } from './pictures';
@@ -81,7 +83,9 @@ export class MockComputer {
     kind: ComputerSessionView['kind'],
   ): MockSession {
     const desktop = kind === 'desktop';
-    if (desktop && this.live().some((view) => view.kind === kind)) fail('computer.busy');
+    const hostId = this.hostOf(run)?.id;
+    const busy = (view: ComputerSessionView) => view.kind === kind && view.hostId === hostId;
+    if (desktop && this.live().some(busy)) fail('computer.busy');
     const session: MockSession = {
       view: {
         id: this.state.kernel.newId('cus'),
@@ -90,7 +94,8 @@ export class MockComputer {
         agentId: run.agentId,
         runId: run.id,
         conversationId: run.conversationId,
-        ...(desktop ? {} : { profileId: this.profiles.of(run.agentId) }),
+        // A profile of the browser of a host is on that host.
+        ...(hostId ? { hostId } : desktop ? {} : { profileId: this.profiles.of(run.agentId) }),
         askEveryAction: run.sessionTaint === 'tainted',
         actionCount: 0,
         startedAt: this.state.kernel.iso(),
@@ -103,6 +108,19 @@ export class MockComputer {
     this.sessions.set(session.view.id, session);
     this.changed(session);
     return session;
+  }
+
+  /** The host of the runs of a conversation, when it has one. */
+  hostOf({ conversationId }: Pick<RunView, 'conversationId'>): MockHost | undefined {
+    const { hostId } = this.state.conversations.get(conversationId) ?? {};
+    return hostId && this.state.hosts.rows.get(hostId);
+  }
+
+  /** The sign-in that an agent fills in. A host gets only one that the person allowed there. */
+  signIn(onHost: boolean): SecretMeta | undefined {
+    return [...this.state.secrets.values()].find(
+      ({ kind, allowOnHosts }) => kind === 'login' && (allowOnHosts || !onHost),
+    );
   }
 
   /** `approvals.answer` needs a click of the person (L23 §5.7). */

@@ -2,7 +2,7 @@ import type { RunScript } from './scripts';
 
 /**
  * Runs of the web demo that use a page or the screen (`fixture:browserPage`, `fixture:takeOver`,
- * `fixture:screen`). They call what the simulator of L23 plays (`computer-tools.ts`). No browser
+ * `fixture:signIn`, `fixture:screen`). They call what the simulator of L23 plays (`computer-tools.ts`). No browser
  * and no screen is behind them, and every picture says that it is a sample.
  */
 const PAGE = 'https://example.com/invoices';
@@ -48,6 +48,23 @@ const takeOver: RunScript = {
   ],
 };
 
+const signIn: RunScript = {
+  turns: [
+    {
+      stream: [
+        { toolCall: { name: 'browser_open', args: { url: PAGE } } },
+        { toolCall: { name: 'browser_fill_secret', args: { fields: ['username', 'password'] } } },
+      ],
+      usage: { input: 900, output: 40 },
+    },
+    {
+      when: { toolResultFor: 'browser_fill_secret' },
+      stream: [{ text: 'I am signed in.' }],
+      usage: { input: 1_000, output: 6 },
+    },
+  ],
+};
+
 const screen: RunScript = {
   turns: [
     {
@@ -65,7 +82,7 @@ const screen: RunScript = {
   ],
 };
 
-const SCRIPTS: Record<string, RunScript> = { browserPage, takeOver, screen };
+const SCRIPTS: Record<string, RunScript> = { browserPage, takeOver, signIn, screen };
 
 export const computerScript = (name: string): RunScript | undefined =>
   Object.hasOwn(SCRIPTS, name) ? SCRIPTS[name] : undefined;

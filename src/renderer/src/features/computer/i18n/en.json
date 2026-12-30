@@ -15,6 +15,10 @@
   "card": {
     "browser": "{{agent}} · browser",
     "desktop": "{{agent}} · screen of this computer",
+    "onHost": {
+      "browser": "{{agent}} · browser on {{host}}",
+      "desktop": "{{agent}} · screen of {{host}}"
+    },
     "resume": "Resume"
   },
   "state": {
@@ -84,6 +88,8 @@
     "close": "Close the page",
     "done": "I’m done",
     "until": "Koda waits until {{time}}.",
+    "reports": "The page is on {{host}}, which gives this address:",
+    "reconnecting": "No connection to {{host}} now. The page stays open there, and Koda tries to connect again.",
     "records": "Koda records nothing that you type or see here.",
     "keyboard": "Your keys go to the page. To leave it, press",
     "chord": "Shift and Escape",

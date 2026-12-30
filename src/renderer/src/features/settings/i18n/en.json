@@ -216,6 +216,7 @@
     "computerBrowser": "Computer use: browser",
     "computerScreen": "Computer use: this computer",
     "browserProfiles": "Browser profiles",
+    "signIns": "Saved sign-ins",
     "remoteAccess": "Access",
     "remoteDevices": "Devices",
     "remoteWebhooks": "Webhooks",
@@ -722,6 +723,10 @@
     "browserProfiles": {
       "label": "Browser profiles",
       "description": "Each one keeps its own sign-ins, cookies and downloads."
+    },
+    "signIns": {
+      "label": "Saved sign-ins",
+      "description": "An agent fills them in on their own site, and you answer each time."
     },
     "remoteEnabled": {
       "label": "Allow remote access",
@@ -1587,6 +1592,13 @@
       "deleteTitle": "Delete {{name}}?",
       "deleteText": "Its sign-ins, cookies and downloads are deleted. Agents set to it use their own profile again. This cannot be undone.",
       "deleteDone": "{{name}} deleted"
+    },
+    "signIn": {
+      "none": "No saved sign-in yet. An agent asks you for one when it needs it.",
+      "noSite": "No site yet",
+      "allow": "Allow on hosts",
+      "allowOf": "Allow {{name}} on hosts",
+      "hosts": "A browser on one of your hosts gets only the sign-ins that you allow here."
     }
   },
   "remoteAccess": {

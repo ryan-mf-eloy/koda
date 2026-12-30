@@ -51,6 +51,11 @@ describe.skipIf(process.platform !== 'linux')('the screen of a host without a Co
     await h.until(h.pending).toHaveLength(1);
     expect(h.pending()[0]).toMatchObject({ tool_name: 'computer' });
     expect(JSON.parse(h.pending()[0]!.options)).toEqual(['allow-once', 'deny']);
+    // The question names the host: the words about "this computer" would be wrong.
+    expect(JSON.parse(h.pending()[0]!.details)).toEqual([
+      { labelKey: 'guardrails.detail.host', value: 'studio' },
+      { labelKey: 'computer.desktop.start_warning_host', value: 'true' },
+    ]);
     expect(deskLog(h.home)).toEqual([
       // The way to the screen, and nothing of Koda or of the connection.
       { op: 'started', args: ['stdio'], display: ':77', authority: '/home/ada/.X', others: [] },

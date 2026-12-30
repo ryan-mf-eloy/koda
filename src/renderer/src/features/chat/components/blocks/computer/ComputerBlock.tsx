@@ -11,6 +11,7 @@ import {
   useLiveSession,
 } from '@/features/computer';
 import { Badge, Button, type BadgeTone } from '@/design-system/primitives';
+import { useHostName } from '@/features/hosts';
 import { useCommand } from '@/services';
 import { BlockCard, BlockCardHeader } from '../BlockCard';
 import type { BlockOf } from '../types';
@@ -30,7 +31,8 @@ const TONE: Record<ComputerBlockData['state'], BadgeTone> = {
 /**
  * A session of the browser or of the screen in the conversation (L23 §9): watch it, stop it, let it
  * go on, or act in the page and say that it is done. The live row of the Core is newer than the
- * block, so it wins while the session lives.
+ * block, so it wins while the session lives. A host sends no moving picture of an agent that works
+ * there, so its card has the last picture and nothing to watch (L23 §5.11).
  */
 export function ComputerBlock({ block }: { block: ComputerBlockData }) {
   const { t } = useTranslation('computer');
@@ -40,16 +42,22 @@ export function ComputerBlock({ block }: { block: ComputerBlockData }) {
   const resume = useCommand('computer.resume');
   const { state, pausedBy, takeover, endReason } = live ?? block;
   const ended = state === 'ended';
+  const hostId = live?.hostId;
+  const host = useHostName()(hostId);
+  const title = hostId
+    ? t(`card.onHost.${block.kind}`, { agent, host })
+    : t(`card.${block.kind}`, { agent });
   const [open, setOpen] = useState(false);
-  const canWatch = live !== undefined && !ended && state !== 'taken_over' && !isStarting(live);
+  const canWatch =
+    live !== undefined && !hostId && !ended && state !== 'taken_over' && !isStarting(live);
   const watching = open && canWatch;
   useLeaveScreen(root, open, () => setOpen(false));
 
   return (
-    <BlockCard ref={root} role="group" aria-label={t(`card.${block.kind}`, { agent })}>
+    <BlockCard ref={root} role="group" aria-label={title}>
       <BlockCardHeader
         icon={block.kind === 'browser' ? <AppWindow /> : <Monitor />}
-        title={t(`card.${block.kind}`, { agent })}
+        title={title}
         meta={
           <Badge tone={TONE[state]} dot>
             {t(`state.${state}`)}
@@ -67,6 +75,7 @@ export function ComputerBlock({ block }: { block: ComputerBlockData }) {
             sessionId={block.computerSessionId}
             takeover={takeover}
             agent={agent}
+            hostId={hostId}
             open={open}
             onOpen={setOpen}
           >

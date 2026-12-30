@@ -83,6 +83,7 @@ export const settingsIndex: SettingEntry[] = [
     'desktopTypeDelay',
   ]),
   ...rows('general', 'browserProfiles', ['browserProfiles']),
+  ...rows('general', 'signIns', ['signIns']),
   ...rows('appearance', 'theme', ['theme']),
   ...rows('appearance', 'layout', ['density', 'fontSize', 'chatWidth']),
   ...rows('appearance', 'motion', ['animateMascots', 'reduceMotion']),

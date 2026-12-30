@@ -143,7 +143,13 @@ export {
   type Transcript,
 } from './views/chat';
 export { activityLine, toolCallView } from './views/tools';
-export { reasonKey, toApprovalCard, type ApprovalCardView } from './views/approvals';
+export {
+  approvalAbout,
+  detailRow,
+  reasonKey,
+  toApprovalCard,
+  type ApprovalCardView,
+} from './views/approvals';
 export { applyStatusItem, toAgentLiveView, type AgentLiveView } from './views/status';
 export type {
   AgentLiveItem,

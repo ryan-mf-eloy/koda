@@ -15,8 +15,8 @@ export interface ApprovalRequest {
   target: string | null;
   /** "Allow for this session" is a possible answer (L23 §5.5). */
   sessionOffered?: boolean;
-  /** The question before a session of the screen: yes or no, and only what it says. */
-  startRows?: Approval['details']['rows'];
+  /** The question before a session of the screen or before a fill on a host: yes or no. */
+  ownRows?: Approval['details']['rows'];
 }
 
 /**
@@ -95,8 +95,8 @@ export class MockApprovals {
   }
 
   create(request: ApprovalRequest, onExpiry: (expired: Approval) => void): Approval {
-    const { classes, startRows } = request;
-    const always = !startRows && request.decision.alwaysOffered && !classes.includes('spend');
+    const { classes, ownRows } = request;
+    const always = !ownRows && request.decision.alwaysOffered && !classes.includes('spend');
     return this.raise(
       request.run,
       request.messageId,
@@ -110,7 +110,7 @@ export class MockApprovals {
         target: request.target,
         details: {
           rows:
-            startRows ??
+            ownRows ??
             (request.target
               ? [{ labelKey: 'approvals.detail.target', value: request.target }]
               : []),

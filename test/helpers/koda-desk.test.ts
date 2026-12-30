@@ -275,7 +275,9 @@ describe.skipIf(!ready)('koda-desk', { timeout: 60_000 }, () => {
     await driver.down({ x: 63, y: 32 }, 'left');
     await seen(read).toContain('\u001b[<0;11;3M');
     const over = ended(gone.child as ReturnType<typeof start>);
-    gone.stdin.end();
+    // Nobody reads the answer to its last question.
+    gone.stdout.destroy();
+    gone.stdin.end('{"id":99,"op":"cursor"}\n');
     expect((await over).code).toBe(0);
     await seen(read).toContain('\u001b[<0;11;3m');
   });

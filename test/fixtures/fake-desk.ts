@@ -70,6 +70,8 @@ process.stdin.on('data', (data) => {
 });
 const end = () => { note({ op: 'ended' }); process.exit(0); };
 process.stdin.on('end', end);
+// Whoever asked can be gone before the answer to its last question.
+process.stdout.on('error', end);
 process.on('SIGTERM', end);
 say({ event: 'ready', protocol: 1 });
 `;

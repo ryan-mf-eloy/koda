@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Toaster, TooltipProvider } from '@/design-system/primitives';
 import { computerFeature } from '@/features/computer';
+import { hostsFeature } from '@/features/hosts';
 import { DataLayerProvider } from '@/services';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { createHarness, startComputer, type Harness } from '@/services/data/test-harness';
@@ -9,7 +10,7 @@ import { initI18n } from '@/shared/i18n';
 import { usePreferences } from '@/shared/preferences';
 import { ComputerBlock, type ComputerBlockData } from './ComputerBlock';
 
-initI18n({ computer: computerFeature.locales }, 'en');
+initI18n({ computer: computerFeature.locales, hosts: hostsFeature.locales }, 'en');
 
 let harness: Harness;
 let leave: (() => void) | undefined;
@@ -79,6 +80,19 @@ describe('the card of a computer session (L23 §9)', () => {
     expect(screen.getByText('https://example.com/a')).toBeVisible();
     expect(screen.getByText(/^Looks/)).toBeVisible();
     expect(screen.getByText('screenshot')).toBeVisible();
+  });
+
+  it('L23 §5.11: a session on a host has its last picture and nothing to watch', async () => {
+    const started = startComputer(harness, 'desktop');
+    const { hosts } = harness.core.state;
+    const host = [...hosts.rows.values()].find(({ name }) => name === 'mac-mini');
+    started.session.view.hostId = host?.id ?? 'hst_none';
+    await show(started);
+    expect(
+      screen.getByRole('group', { name: `${started.agent.name} · screen of mac-mini` }),
+    ).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Watch' })).toBeNull();
+    expect(button('Stop')).toBeEnabled();
   });
 
   it('L23 §9: an address that the Core does not tell is not known', async () => {
@@ -232,5 +246,25 @@ describe('the take-over view (L23 §5.8)', () => {
     await settle();
     expect(started.session.view.state).toBe('active');
     expect(screen.queryByRole('button', { name: 'I’m done' })).toBeNull();
+  });
+
+  it('L23 §5.11: names the host of the page, whose word the address is, and says when it is away', async () => {
+    const started = take();
+    const { hosts } = harness.core.state;
+    const host = [...hosts.rows.values()].find(({ name }) => name === 'mac-mini');
+    if (!host) throw new Error('the seed has a host');
+    started.session.view.hostId = host.id;
+    await show(started);
+    expect(
+      screen.getByRole('group', { name: `${started.agent.name} · browser on mac-mini` }),
+    ).toBeVisible();
+    expect(screen.getByText('The page is on mac-mini, which gives this address:')).toBeVisible();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    host.link.state = 'backoff';
+    act(() => void hosts.changed(host.id));
+    await settle();
+    expect(screen.getByRole('status')).toHaveTextContent(/^No connection to mac-mini now/);
+    // The person can still say that it is done: Koda sends it when the host is back.
+    expect(button('I’m done')).toBeEnabled();
   });
 });

@@ -51,7 +51,11 @@ const POSIX: Peer['capabilities'] = {
   cpus: 10,
   memTotalBytes: 17_179_869_184,
 };
-export const MAC: Peer['capabilities'] = { ...POSIX, osVersion: '15.7' };
+export const MAC: Peer['capabilities'] = {
+  ...POSIX,
+  osVersion: '15.7',
+  display: { kind: 'aqua', permissions: null },
+};
 /** Without `perl` or `python3`, and with user namespaces closed. */
 export const SMALL_LINUX: Peer['capabilities'] = {
   ...POSIX,
@@ -78,6 +82,7 @@ export const LINUX: Peer['capabilities'] = {
   shell: '/bin/bash',
   folders: { home: '/home/dev' },
   sandbox: { mechanism: 'bwrap', relay: false },
+  display: { kind: 'x11', permissions: null },
   cpus: 8,
   memTotalBytes: 34_359_738_368,
 };

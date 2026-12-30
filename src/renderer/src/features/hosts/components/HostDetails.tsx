@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { KeyValue, Skeleton, Timestamp } from '@/design-system/primitives';
 import { useQuery, type HostDetailView, type HostView } from '@/services';
+import { hostScreen, type HostScreen } from '../lib/screen';
 import { addressLine } from '../lib/state';
 import { ForwardsPanel } from './ForwardsPanel';
 import { HostCore } from './HostCore';
@@ -27,10 +28,13 @@ export function HostDetails({ host, autonomy }: HostDetailsProps) {
   );
 }
 
+const SHORT: Partial<Record<HostScreen, string>> = { unknown: 'unknown', ready: 'yes' };
+
 function Facts({ host, autonomy }: HostDetailsProps & { host: HostDetailView }) {
   const { t } = useTranslation('hosts');
   const sandbox = useSandboxText(host.sandbox);
   const caps = host.capabilities;
+  const screen = hostScreen(host, useQuery('computer.status', {}).data?.desktop.enabled);
   const key = host.hostKey;
   const items = [
     { label: t('facts.address'), value: addressLine(host), mono: true },
@@ -39,6 +43,7 @@ function Facts({ host, autonomy }: HostDetailsProps & { host: HostDetailView }) 
     { label: t('facts.shell'), value: caps?.shell ?? t('facts.unknown'), mono: true },
     { label: t('facts.git'), value: caps ? (caps.git ?? t('facts.missing')) : t('facts.unknown') },
     { label: t('facts.sandbox'), value: sandbox },
+    { label: t('facts.screen'), value: t(`screen.short.${SHORT[screen] ?? 'no'}`) },
     ...(caps?.posix?.supervisor === 'sh'
       ? [{ label: t('facts.supervisor'), value: t('facts.supervisorShell') }]
       : []),
@@ -67,6 +72,9 @@ function Facts({ host, autonomy }: HostDetailsProps & { host: HostDetailView }) 
       {host.sandbox ? (
         <SandboxNotes sandbox={host.sandbox} windows={Boolean(caps?.windows)} />
       ) : null}
+      {screen === 'unknown' ? null : (
+        <p className="text-xs text-fg-secondary">{t(`screen.${screen}`)}</p>
+      )}
       {caps?.windows ? <WindowsDifferences caps={caps.windows} /> : null}
       {host.agentForwarding ? (
         <p className="text-xs text-warning">{t('agentForwardingOn')}</p>
