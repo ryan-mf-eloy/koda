@@ -10,6 +10,7 @@ import {
   HOUR,
   install,
   installRow,
+  onTheHour,
   optIn,
   pass,
   type Pair,
@@ -73,8 +74,7 @@ describe.skipIf(process.platform === 'win32')('an automation that asks from a ho
     const h = await pair();
     const { target, id, home, workers } = await asksSol(h);
     await h.load([asks(target), said('It is green'), said('Thanks')]);
-    await together(h, HOUR);
-    const [{ run_id: runId } = {}] = firedBy(h, id);
+    const [{ run_id: runId } = {}] = await onTheHour(h, id);
     await h.until(() => workers.owed()).toMatchObject([{ state: 'delivered', detached: 0 }]);
     expect(home.results(runId!)).toMatchObject([{ tool: 'delegate', status: 'done' }]);
     expect(home.results(runId!)[0]!.text).toContain('It is green');
