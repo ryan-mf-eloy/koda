@@ -9,6 +9,17 @@ import { call, done, programOf, withHostAgent } from './m10-host-agent-fixture';
 
 const connected = withHostAgent(() => startFakeProviderServer([...defaultRoutes]));
 
+/**
+ * The commands of the fake host run on this computer, so its `/proc` has the programs of everybody
+ * here. One of another test, or of a desktop with Wayland, is not one of the host.
+ */
+const onlyOf = (pid: number | undefined) => `from=$(readlink /proc/$$/fd/0)
+case $from in
+  /proc/${String(pid)}/environ) ;;
+  /proc/*/environ) exit 0 ;;
+esac
+command -p tr "$@"`;
+
 /** A host whose user is at the screen, and one of their programs. */
 async function withScreen(there = true) {
   const session = spawn(process.execPath, ['-e', 'setInterval(() => undefined, 1000)'], {
@@ -22,7 +33,8 @@ async function withScreen(there = true) {
   const h = await connected({
     resourcesDir: resourcesWithDesk(),
     before(home) {
-      if (there) programOf(home, 'who', AT_THE_SCREEN.split('\n').slice(1).join('\n'));
+      programOf(home, 'who', there ? AT_THE_SCREEN.split('\n').slice(1).join('\n') : 'exit 0');
+      programOf(home, 'tr', onlyOf(session.pid));
     },
   });
   await h.t.client.settings.set({ key: 'computer.desktop.enabled', value: true });
