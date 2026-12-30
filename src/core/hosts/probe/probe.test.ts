@@ -9,6 +9,7 @@ import { WINDOWS_COMMAND } from '../script';
 import { readFacts } from './facts';
 import { detectPlatform, probeHost } from '.';
 
+const mac = process.platform === 'darwin';
 const closers: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const close of closers.splice(0)) await close();
@@ -30,7 +31,7 @@ async function programs(scripts: Readonly<Record<string, string>>) {
   // Only a login shell reads this file, as on a computer whose tools were set up in it.
   await writeFile(
     join(home, '.profile'),
-    `PATH="${bin}:/usr/bin:/bin"\nexport XDG_CONFIG_HOME=/srv/config\n`,
+    `PATH="${bin}:/usr/bin:/bin:/usr/sbin"\nexport XDG_CONFIG_HOME=/srv/config\n`,
   );
   return { home, bin, env: { SHELL: '/bin/sh', TMPDIR: join(home, 'tmp') } };
 }
@@ -55,7 +56,9 @@ const windows = (command: string) => command === WINDOWS_COMMAND;
 describe('the platform of a host', () => {
   it('L24b AC 49: finds a POSIX host with one fixed command, past what a login file prints', async () => {
     const { link, host } = await open({ home: (await programs({})).home });
-    expect(await detectPlatform(link, realClock)).toEqual({ platform: 'posix', system: 'Linux' });
+    // The host is this computer.
+    const system = mac ? 'Darwin' : 'Linux';
+    expect(await detectPlatform(link, realClock)).toEqual({ platform: 'posix', system });
     expect(host.log.commands.map(({ command }) => command)).toEqual(['/bin/sh -s']);
     const noisy = await open({
       handlers: [says(posix, 'Welcome!\nkoda-ok windows no\r\nkoda-ok posix Darwin\r\n')],
@@ -127,23 +130,23 @@ describe('the probe of a host', () => {
         claude: 'echo "2.1.0 (Claude Code)"',
         codex: 'exit 3',
         gh: 'echo "gh version 2.89.0 (2026-01-01)"; echo "https://example.invalid"',
-        bwrap: 'exit 1',
+        ...{ bwrap: 'exit 1', 'sandbox-exec': 'exit 1' },
         node: 'sleep 30',
       });
       const { link } = await open({ home: at.home, env: at.env });
       const facts = await probeHost(link, realClock);
       expect(facts).toMatchObject({
         platform: 'posix',
-        os: 'Linux',
-        arch: expect.stringMatching(/^(x86_64|aarch64)$/) as string,
+        os: mac ? 'Darwin' : 'Linux',
+        arch: expect.stringMatching(/^(x86_64|aarch64|arm64)$/) as string,
         shell: '/bin/sh',
         git: '2.47.1',
         tmux: true,
         watch: 'polling',
         sandbox: {
           mechanism: null,
-          relay: false,
-          reasonKey: 'guardrails.sandbox.reason.userns_restricted',
+          relay: mac,
+          reasonKey: `guardrails.sandbox.reason.${mac ? 'seatbelt_failed' : 'userns_restricted'}`,
         },
         forwards: { remoteTcp: true, streamLocal: true },
         agentClis: [
@@ -171,7 +174,7 @@ describe('the probe of a host', () => {
       const { link } = await open({ home: at.home, env: at.env, forwarding: false });
       expect(await probeHost(link, realClock)).toMatchObject({
         forwards: { remoteTcp: false, streamLocal: false },
-        sandbox: { mechanism: 'bwrap', relay: false },
+        sandbox: { mechanism: mac ? 'seatbelt' : 'bwrap', relay: false },
       });
     },
   );
