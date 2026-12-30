@@ -5,7 +5,7 @@ import { Button, Menu, MenuItem, toast } from '@/design-system/primitives';
 import { readBlob, runCommand, useDataLayer, type UsageReport } from '@/services';
 import { pictureBlob } from '../lib/chart-png';
 import { usageSeries } from '../lib/chart-series';
-import { download } from '../lib/download';
+import { download } from '@/shared/lib/download';
 import { pointLabel } from '../lib/report-utils';
 import { useReportsStore } from '../lib/reports-store';
 import { useFormatters } from '../lib/use-formatters';
