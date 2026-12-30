@@ -13,6 +13,7 @@ export const ENTRIES = [
   'artifact-preview',
   'audio-demux',
   'embedder-worker',
+  'frame-worker',
   'ingest-worker',
   'koda-hook',
   'pty-host',
@@ -23,8 +24,11 @@ export const ENTRIES = [
   'upload-worker',
 ] as const;
 
-/** The other entries: Electron's main process and what only the desktop starts. */
-export const DESKTOP_ENTRIES = ['core', 'index', 'legacy-settings'] as const;
+/**
+ * The other entries: Electron's main process and what only the desktop starts. The pointer of a host
+ * is moved by `koda-desk`, a program of its own (L23 §5.11).
+ */
+export const DESKTOP_ENTRIES = ['computer-driver', 'core', 'index', 'legacy-settings'] as const;
 
 /** Loaded through `createRequire`, so no import names them. */
 const REQUIRED = ['@img/sharp-wasm32', 'node-pty', 'playwright-core', 'sharp', 'sqlite-vec'];

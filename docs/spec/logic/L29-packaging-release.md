@@ -389,6 +389,7 @@ for every public release on both tracks.
   bundle ships its own Node 24, tests and headless development run on Node 22+.
 - `pnpm bundle:host <os>-<arch>` builds one and gives the same bytes for the same commit. The `host-bundle`
   CI job builds `linux-x64` twice and starts it on Debian 11 as a plain user without a network (R4656).
+  Then a desktop installs it over OpenSSH, runs an agent on it, restarts the host and updates it.
 - `SHA256SUMS-core` lists them and is signed (§5.4); the desktop's build manifest pins each
   file's SHA-256 and size (L24b verifies before unpacking).
 - The official Node binaries inside `koda-core` bundles are verified as in §5.10 (`SHASUMS256.txt`

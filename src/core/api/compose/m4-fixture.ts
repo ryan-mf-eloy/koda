@@ -6,6 +6,7 @@ import type { KodaClient } from '@koda/contracts/rpc';
 import { assertCanaryFree, makeCanary, type CanaryScenario } from '../../../../test/canaries';
 import { keyForm } from '../../../../test/contract/key-form';
 import { tableForm } from '../../../../test/fixtures/agent-validation-table';
+import type { CoreConfig } from '../../kernel';
 import { tempDir } from '../../kernel/testing';
 import {
   connectFakeOllama,
@@ -58,6 +59,8 @@ export interface DesktopOptions {
   remote?: NonNullable<CoreOverrides['remote']>;
   /** The way of MCP servers and integrations to the network. */
   connections?: NonNullable<CoreOverrides['connections']>;
+  /** What the app tells its Core when it starts it, asked again for each one. */
+  config?: () => Partial<CoreConfig>;
   /** More of the outside world, made again for each Core. */
   outside?: () => Partial<CorePorts>;
 }
@@ -80,7 +83,7 @@ async function desktop(
   scopes: DeviceScope[],
   platform?: NodeJS.Platform,
   runtimeHost?: (home: string) => NonNullable<CorePorts['runtimeHost']>,
-  { resourcesDir, egressDialer, remote, connections, outside: more }: DesktopOptions = {},
+  { resourcesDir, egressDialer, remote, connections, config, outside: more }: DesktopOptions = {},
 ) {
   onTestFinished(() => server.close());
   // What a crashed Core started may still be ending in here, and only a free event loop ends it.
@@ -108,7 +111,7 @@ async function desktop(
   async function boot(clockStart?: number, restore = false) {
     const outside = more?.();
     const open = restore ? openTestCoreWithRestore : openTestCore;
-    const test = await open({ flavour: 'desktop' }, data.path, {
+    const test = await open({ flavour: 'desktop', ...config?.() }, data.path, {
       ...(clockStart === undefined ? {} : { clockStart }),
       ...(egressDialer ? { egressDialer } : {}),
       ...(remote ? { remote } : {}),
