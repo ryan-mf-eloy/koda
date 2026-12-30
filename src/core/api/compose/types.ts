@@ -164,6 +164,8 @@ export interface CoreOverrides {
   /** In-process connection fixtures only. Never read from RPC, flags or the environment. */
   connections?: {
     transport?: OAuthTransport;
+    /** The transport answers for the package registries too. */
+    registries?: boolean;
     sockets?: SocketTransport;
     listen?: OAuthListener;
     openExternal?: McpAuthorizationDeps['openExternal'];

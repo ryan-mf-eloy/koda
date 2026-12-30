@@ -66,6 +66,7 @@ export function createHostRegistry(deps: RegistryDeps) {
       proxy: target?.proxy,
       shown: links.shown(id),
       prompt: prompts.of(id, clientId),
+      offered: deps.runtimes?.(rows.get(id)),
     });
   }
   /** Commands answer with the host as it is after them. */

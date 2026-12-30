@@ -56,6 +56,8 @@ export interface DesktopOptions {
   resourcesDir?: string;
   egressDialer?: NonNullable<CoreOverrides['egressDialer']>;
   remote?: NonNullable<CoreOverrides['remote']>;
+  /** The way of MCP servers and integrations to the network. */
+  connections?: NonNullable<CoreOverrides['connections']>;
   /** More of the outside world, made again for each Core. */
   outside?: () => Partial<CorePorts>;
 }
@@ -78,7 +80,7 @@ async function desktop(
   scopes: DeviceScope[],
   platform?: NodeJS.Platform,
   runtimeHost?: (home: string) => NonNullable<CorePorts['runtimeHost']>,
-  { resourcesDir, egressDialer, remote, outside: more }: DesktopOptions = {},
+  { resourcesDir, egressDialer, remote, connections, outside: more }: DesktopOptions = {},
 ) {
   onTestFinished(() => server.close());
   // What a crashed Core started may still be ending in here, and only a free event loop ends it.
@@ -110,6 +112,7 @@ async function desktop(
       ...(clockStart === undefined ? {} : { clockStart }),
       ...(egressDialer ? { egressDialer } : {}),
       ...(remote ? { remote } : {}),
+      ...(connections ? { connections } : {}),
       ...(paired
         ? {
             guards: {

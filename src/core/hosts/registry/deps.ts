@@ -8,6 +8,8 @@ import type { FormAccess, QuestionForms, SecretStore } from '../../secrets';
 import type { HostLink } from '../ports';
 import type { Attempts, ConnectionManager } from '../ssh';
 import type { createLinkRecords, RecordDeps } from './records';
+import type { HostRow } from './rows';
+import type { HostDetailView } from './views';
 
 /** What the registry of hosts needs. The composition fills it (L24b §4, `core/api/compose`). */
 
@@ -44,6 +46,8 @@ export interface RegistryDeps extends RecordDeps {
   left?(tx: WriteTx, hostId: string, reason: LeaveReason): void;
   /** A person asked for this host, and it is online. */
   asked?(hostId: string): void;
+  /** The runtimes that this version could bring to the host (L24b §5.34). */
+  runtimes?(row: HostRow): HostDetailView['offeredRuntimes'];
   /** Why the Koda on a host does not answer, while SSH does. */
   coreError?(hostId: string): KodaErrorCode | null;
   /** Modes that this version can serve. */

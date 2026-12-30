@@ -2,6 +2,7 @@ import type * as z from 'zod';
 import { HostIdSchema } from '@koda/contracts/entities/automation-runs';
 import type { HostMetrics } from '@koda/contracts/entities/host-capabilities';
 import type { HostDetailViewSchema, HostViewSchema } from '@koda/contracts/entities/hosts';
+import { MANAGED_RUNTIMES } from '@koda/contracts/views/hosts';
 import type { LinkStatus } from '../ports';
 import { hostStatusOf, type ShownKey, type Target } from '../ssh';
 import type { HostRow } from './rows';
@@ -72,9 +73,10 @@ export function detailView(
     proxy?: Target['proxy'] | undefined;
     shown?: ShownKey | undefined;
     prompt?: HostDetailView['prompt'];
+    offered?: HostDetailView['offeredRuntimes'] | undefined;
   },
 ): HostDetailView {
-  const { proxy, shown, prompt } = more;
+  const { proxy, shown, prompt, offered = [] } = more;
   const { host_key_alg: alg, host_key_sha256: sha256 } = row;
   return {
     ...hostView(row, live),
@@ -98,7 +100,11 @@ export function detailView(
     agentForwarding: row.agent_forwarding,
     keepConnected: row.keep_connected,
     ...(row.capabilities ? { capabilities: row.capabilities } : {}),
-    managedRuntimes: [],
+    managedRuntimes: MANAGED_RUNTIMES.flatMap((kind) => {
+      const { [kind]: given } = row.managed_runtimes;
+      return given ? [{ kind, version: given.version, consentedAt: time(given.consentedAt) }] : [];
+    }),
+    offeredRuntimes: offered,
     ...(row.autonomy_webhook_base === null ? {} : { webhookBase: row.autonomy_webhook_base }),
     maxOfflineDays: row.autonomy_max_offline_days,
     orphanDays: row.autonomy_orphan_days,

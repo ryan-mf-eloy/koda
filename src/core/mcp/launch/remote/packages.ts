@@ -28,13 +28,13 @@ export interface HostPackageDeps {
 const INSTALL_MS = 120_000;
 const MAX_LOCK = 16 * 1024 * 1024;
 
-/** The interpreter with its npm, and what each of them says about its version. */
+/** A name on the `PATH` or a full path, and the kind: its npm too, and what each says it is. */
 const FIND = `real() { readlink -f -- "$1" 2> /dev/null || printf '%s\\n' "$1"; }
 p=$(command -v -- "$1" 2> /dev/null) || exit 0
 case $p in /*) ;; *) exit 0 ;; esac
 p=$(real "$p")
 printf '%s\\n' "$p" "$("$p" --version 2> /dev/null < /dev/null | head -n 1)"
-[ "$1" = node ] || exit 0
+[ "$2" = node ] || exit 0
 n=\${p%/*}/../lib/node_modules/npm/bin/npm-cli.js
 [ -f "$n" ] || n=$(command -v npm 2> /dev/null) || exit 0
 n=$(real "$n")
@@ -71,17 +71,26 @@ export LC_ALL=C
 const REMOVE = `rm -rf -- "$1"
 `;
 
-/** The interpreter of the host. The one that Koda downloads there comes with D1 (L24b §5.34). */
+/**
+ * The interpreter of the host when it is new enough, else the one that Koda keeps there after a yes
+ * (L24b §5.34).
+ */
 export async function hostRuntime(m: McpHostMachine, kind: Kind, signal: AbortSignal) {
-  const lines = (await m.script(FIND, [kind], { signal, timeoutMs: 15_000 })).split('\n');
-  const [command = '', said = '', npm = '', npmSaid = ''] = lines;
-  const version = runtimeVersion(said);
-  const [major = 0, minor = 0] = (version ?? '').split('.').map(Number);
-  const fits =
-    kind === 'node' ? major >= 20 && parseInt(npmSaid, 10) >= 9 : major > 0 || minor >= 4;
-  if (!posix.isAbsolute(command) || !version || !fits)
-    throw new KodaError('mcp.runtime_missing', { params: { tool: kind } });
-  return { command, npm };
+  async function look(where: string) {
+    const said = await m.script(FIND, [where, kind], { signal, timeoutMs: 15_000 });
+    const [command = '', itself = '', npm = '', npmSaid = ''] = said.split('\n');
+    const version = runtimeVersion(itself);
+    const [major = 0, minor = 0] = (version ?? '').split('.').map(Number);
+    const fits =
+      kind === 'node' ? major >= 20 && parseInt(npmSaid, 10) >= 9 : major > 0 || minor >= 4;
+    return posix.isAbsolute(command) && version && fits ? { command, npm } : undefined;
+  }
+  const own = await look(kind);
+  if (own) return own;
+  const managed = await m.managed(kind, signal);
+  const found = managed && (await look(managed));
+  if (found) return found;
+  throw new KodaError('mcp.runtime_missing', { params: { tool: kind } });
 }
 
 const manifest = z.object({ bin: z.union([z.string(), z.record(z.string(), z.string())]) });

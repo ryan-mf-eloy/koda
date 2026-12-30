@@ -200,6 +200,12 @@ describe('what a probe says', () => {
       sandbox: { mechanism: 'seatbelt', relay: true },
     });
     expect(facts?.git).toBeUndefined();
+    expect(facts?.osVersion).toBeUndefined();
+    expect(
+      read('posix', ['os Darwin', 'arch arm64', 'home /Users/ada', 'osver 15.1']),
+    ).toMatchObject({
+      osVersion: '15.1',
+    });
     expect(
       readFacts('posix', 'koda-probe os Linux', {
         forwards: { remoteTcp: true, streamLocal: true },

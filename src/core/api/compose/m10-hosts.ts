@@ -6,7 +6,9 @@ import {
   createConnections,
   createCoreUpdates,
   createHostRegistry,
+  createHostJobs,
   createHostRows,
+  createHostRuntimes,
   createLinkRecords,
   probeHost,
   removeOverLink,
@@ -18,6 +20,7 @@ import type { CoveredSigning } from './covered';
 import { late } from './late';
 import { buildCoreLinks } from './m10-core-links';
 import { buildHostUse, servesWork, type HostUseDeps } from './m10-host-use';
+import { hostRuntimePin, offeredRuntimes } from './m10-host-runtimes';
 import { hostWorkOf } from './m10-host-work';
 import { systemSsh } from './m10-system-ssh';
 import { foldersOf } from './m10-project-trust';
@@ -133,6 +136,7 @@ export function buildHostLinks(
         },
       ),
     asked: (hostId) => cores.retry(hostId),
+    runtimes: offeredRuntimes,
     coreError: (hostId) => cores.status(hostId).error,
     left: (tx, hostId, reason) => {
       for (const listener of leaving) listener(tx, hostId, reason);
@@ -141,11 +145,16 @@ export function buildHostLinks(
   });
   const updated = late<CoreUpdates>('versions of the Cores on hosts');
   const cores = buildCoreLinks(k, { use, links, rows, secrets, updates: updated.get });
-  const updates = createCoreUpdates({
-    ...{ ...k, logger, rows, links, cores },
-    version: k.opened.appVersion,
+  const installs = {
+    rows,
+    links,
+    jobs: createHostJobs(k),
     installer: use.installer,
     open: cores.open,
+  };
+  const updates = createCoreUpdates({
+    ...{ ...k, ...installs, logger, cores },
+    version: k.opened.appVersion,
     start: cores.startCore,
     issueKey: cores.issueKey,
     probe: async (id) => void (await probe(id)),
@@ -153,6 +162,11 @@ export function buildHostLinks(
     automatic: !k.config.safeMode,
   });
   updated.set(updates);
+  const runtimes = createHostRuntimes({
+    ...{ ...k, ...installs },
+    pin: hostRuntimePin,
+    download: use.openRuntime,
+  });
   const waiting: ((hostId: string) => boolean)[] = [];
   const probe = (id: string) =>
     registry.service.probe({ id: id as `hst_${string}` }, { principal: 'system', clientId: '' });
@@ -193,6 +207,8 @@ export function buildHostLinks(
     /** What waits for the Core of a host. It is installed for that (L24b §4.3). */
     waitsForCore: (waits: (typeof waiting)[number]) => void waiting.push(waits),
     useCore: updates.use,
+    /** Node or uv on a host, after the yes of a person (L24b §5.34). */
+    runtimeOf: runtimes.program,
     /** A new session may work there. A hidden host is only a step on the way to another one. */
     requireTarget(id: string) {
       const row = rows.find(id);
@@ -203,6 +219,7 @@ export function buildHostLinks(
         ...registry.service,
         ...use.services,
         ...updates.services,
+        ...runtimes.services,
         async archive(input: Parameters<typeof archive>[0], caller: Parameters<typeof archive>[1]) {
           const answer = await archive(input, caller);
           use.forwards.drop(input.id, caller.principal);

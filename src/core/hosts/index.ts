@@ -38,7 +38,15 @@ export { createHostForwards, type HostForwardService } from './forwards';
 export { createHostMetrics, type HostMetricsSampler } from './metrics';
 export { doorVariables } from './agentless/launch';
 export { openPosixDriver, type PosixDriverDeps } from './posix/driver';
-export { createHostInstaller, openHostBuilds, type HostBuilds, type InstallHost } from './install';
+export {
+  createHostInstaller,
+  hostTargetOf,
+  openHostBuilds,
+  type HostBuilds,
+  type InstallHost,
+  type RuntimePin,
+} from './install';
+export { createHostJobs, type HostJobs } from './jobs';
 export {
   createCoreLinks,
   createSyncRows,
@@ -68,6 +76,7 @@ export {
   type WatchItem,
 } from './runs';
 export { createCoreUpdates, type CoreUpdates } from './update';
+export { createHostRuntimes, type HostRuntimes } from './runtimes';
 export { openWindowsDriver, windowsRoom, type WindowsDriverDeps } from './windows';
 export { probeHost } from './probe';
 export {

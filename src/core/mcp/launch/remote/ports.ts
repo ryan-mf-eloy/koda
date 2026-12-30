@@ -15,6 +15,11 @@ export interface McpHostMachine {
     args: readonly string[],
     options: { signal: AbortSignal; timeoutMs?: number },
   ): Promise<string>;
+  /**
+   * The program of the runtime that Koda keeps there (L24b §5.34). Undefined without the consent of a
+   * person for it.
+   */
+  managed(kind: 'node' | 'uv', signal: AbortSignal): Promise<string | undefined>;
   /** Null when nothing is there. */
   realpath(path: string): Promise<string | null>;
   isFile(path: string): Promise<boolean>;
