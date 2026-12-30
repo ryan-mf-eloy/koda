@@ -67,9 +67,11 @@ export function forgeSources({ source, repositories }: ForgeEvents): SourceDefin
 }
 
 export function repositoriesOf(
-  { db }: Pick<Kernel, 'db'>,
+  { db, config }: Pick<Kernel, 'db' | 'config'>,
   resolve: (repoId: string) => ForgeTarget | null,
 ): ForgeEvents['repositories'] {
+  // An install names what it follows. What is open on a host has nothing to do with it (R5133).
+  if (config.hostNamespace !== undefined) return () => [];
   const known = db.conn.prepare("select id from repos where trust = 'trusted'").pluck();
   return (provider, accountId) =>
     (known.all() as string[]).filter((id) => {

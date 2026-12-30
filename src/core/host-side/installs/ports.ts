@@ -39,8 +39,12 @@ export interface HostInstallsDeps {
   blobs: Pick<Blobs, 'put' | 'addRef' | 'removeRef' | 'info' | 'pathOf'>;
   /** Late: the automations start after the link. */
   targets(): InstallTargets;
-  /** The account of a trigger, without giving it to the agent. */
-  account(tx: WriteTx, account: BundleAccount, api: InstallTriggerV1['api']): void;
+  /** The account of a trigger and what is read with it, without giving it to the agent. */
+  account(
+    tx: WriteTx,
+    account: BundleAccount,
+    trigger: Pick<InstallTriggerV1, 'api' | 'repositories'>,
+  ): void;
   /** The agent of a template, when no run brought it yet. */
   agent(tx: WriteTx, template: RunTemplateV1): void;
   autonomy: {

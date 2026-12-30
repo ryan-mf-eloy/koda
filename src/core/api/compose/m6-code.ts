@@ -17,6 +17,7 @@ import type { Storage } from '../../storage';
 import type { buildContent } from './content';
 import { late } from './late';
 import type { CoveredSigning } from './covered';
+import { watchedRepositories } from './m10-host-repositories';
 import type { HostRunsService } from './m10-host-runs';
 import type { HostLinks } from './m10-hosts';
 import { hostProjects } from './m10-projects';
@@ -107,8 +108,9 @@ export function buildCode(k: Kernel, d: Deps) {
   });
   const identity = forgeAccounts(k);
   const { transport, accounts, catalogue } = connections.knowledge;
+  const watched = watchedRepositories(k);
   const resolve: ForgeDeps['resolve'] = (repoId, worktreeId) => {
-    const source = owner.get().forgeSource.resolve(repoId, worktreeId);
+    const source = watched(repoId) ?? owner.get().forgeSource.resolve(repoId, worktreeId);
     return source ? identity.resolve(source) : null;
   };
   const forge = createForge({
@@ -118,7 +120,10 @@ export function buildCode(k: Kernel, d: Deps) {
     authorize: forgeAuthorization(
       { catalogue, clock: k.clock, transport, cliToken: connections.cliToken },
       accounts,
-      (id, signal) => owner.get().forgeSource.verify(id, signal),
+      // Of one that an install follows there is no copy whose address could have changed.
+      async (id, signal) => {
+        if (!watched(id)) await owner.get().forgeSource.verify(id, signal);
+      },
     ),
     pushed: (id, signal) => owner.get().forgeSource.pushed(id, signal),
     draftPrs: () => k.settings.get('git.draftPrs') !== false,

@@ -2,6 +2,7 @@ import { createInstalls, type HostInstallsModule, type HostRunsModule } from '..
 import type { IntegrationHostManager } from '../../integrations';
 import type { Storage } from '../../storage';
 import type { HostWork } from '../../work/hosts';
+import type { ForgeTarget } from '../../forge';
 import { late } from './late';
 import type { DesktopAutonomy } from './m10-autonomy-desktop';
 import { installContents } from './m10-install-content';
@@ -30,13 +31,18 @@ export function desktopInstalls(
   const { links, storage, runs } = deps;
   const { rows, cores } = links;
   const work = late<HostWork>('automations of hosts');
+  const repository = late<(repoId: string) => ForgeTarget | null>('repositories of automations');
   const autonomy = late<Pick<DesktopAutonomy, 'module' | 'vault'>>('autonomy of hosts');
   const module: HostInstallsModule = createInstalls({
     ...{ db: k.db, clock: k.clock, ids: k.ids, feed: k.feed, events: k.events },
     ...{ domainBus: k.domainBus, cores, sync: cores.sync, blobs: storage.blobs },
     logger: k.logger.child({ module: 'host-installs' }),
     runs: { push: runs.push, catchUp: runs.catchUp },
-    build: installContents(k, deps, work.get),
+    build: installContents(
+      k,
+      { ...deps, repository: (repoId) => repository.get()(repoId) },
+      work.get,
+    ),
     vault: { want: (tx, hostId, wants) => autonomy.get().vault.want(tx, hostId, wants) },
     accounts: deps.grants,
     host(hostId) {
@@ -57,6 +63,7 @@ export function desktopInstalls(
     ...module,
     /** Each once, before anything starts. */
     bind: work.set,
+    projects: repository.set,
     connect: autonomy.set,
     start(): void {
       // Safe mode arms no timers (L01 §5.3).

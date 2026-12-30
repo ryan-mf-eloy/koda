@@ -8,6 +8,7 @@ import type { Logger } from '../../kernel';
 import type { Blobs } from '../../storage';
 import { writeTriggerAccount } from './m10-host-accounts';
 import { writeAgent } from './m10-host-agent';
+import { writeRepositories } from './m10-host-repositories';
 import { late } from './late';
 import type { buildAutomations } from './m7-automations';
 import type { buildEvents } from './m7-events';
@@ -44,11 +45,11 @@ export function hostInstalls(
         byHand: (id, cause, bind) => automations.runHere(id, cause, 'local-desktop', bind),
       };
     },
-    account: (tx, account, api) =>
-      writeTriggerAccount(
-        { clock: k.clock, meta: k.meta, catalogue: deps.catalogue() },
-        ...([tx, account, api] as const),
-      ),
+    account(tx, account, { api, repositories }) {
+      const parts = { clock: k.clock, meta: k.meta, catalogue: deps.catalogue() };
+      writeTriggerAccount(parts, tx, account, api);
+      if (repositories) writeRepositories(k, tx, account.accountId, repositories);
+    },
     agent(tx, template) {
       // Every run writes it as the policy says then. Until the first one it is only a name.
       const primary = template.models.find(({ role }) => role === 'primary');

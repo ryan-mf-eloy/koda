@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { KodaError } from '../../kernel';
 import type { AutomationRow } from '../automations';
+import type { EventResource } from '../intake';
 import type { Notes } from './notes';
 import type { HostWorkDeps } from './ports';
 import { AutomationSpecV1Schema, type AutomationSpecV1 } from './schemas';
@@ -66,9 +67,14 @@ export function createSpecs(deps: Pick<HostWorkDeps, 'automations' | 'agents'> &
 
   return {
     /** Equal for as long as nothing changes that the host has to be told. */
-    digest(row: AutomationRow, copyKnowledge: boolean): string {
+    digest(row: AutomationRow, copyKnowledge: boolean, watches: readonly EventResource[]): string {
       const agent = row.agent_id === null ? undefined : agents.get(row.agent_id);
-      const parts = [definition(row, copyKnowledge), row.handoff_after, agent?.version ?? null];
+      const parts = [
+        definition(row, copyKnowledge),
+        ...[row.handoff_after, agent?.version ?? null],
+        // "All of them" is another set when a project is opened, and the host cannot see that.
+        watches.map(({ source, accountId, resource }) => [source, accountId, resource]).sort(),
+      ];
       return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
     },
     /** `AutomationSpecV1`, made when it is sent. */

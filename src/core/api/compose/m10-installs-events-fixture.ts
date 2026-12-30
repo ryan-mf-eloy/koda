@@ -1,6 +1,9 @@
 import { createHmac } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { channelDesktop } from './m7-channels-fixture';
 import { freePort } from './m7-events-fixture';
+import { gitHubDesktop } from './m7-github-fixture';
 import { tokenForm, trigger } from './m7-linear-fixture';
 import { sourcesOn } from './m7-task-sources-fixture';
 import { optIn, pass, type Pair } from './m10-autonomy-fixture';
@@ -106,6 +109,43 @@ export async function sentryAccount({ h, vendors }: Awaited<ReturnType<typeof li
       } as never);
       return value.id;
     },
+  };
+}
+
+/** One repository at a fake GitHub that is open on this desktop only. */
+export async function gitHubPair(start: Start) {
+  let h: Pair | undefined;
+  const app = await gitHubDesktop(
+    async () => {
+      h = await mirrorPair(start)();
+      return h.t;
+    },
+    (t) => t.client.agents.get({ id: (h as Pair).agentId as never }),
+  );
+  if (!h) throw new Error('no pair');
+  const pair = h;
+  const { trigger, accountId, repoId, gitHub, requests, t } = app;
+  await allowOnHosts(pair, 'github', accountId);
+  return {
+    h: pair,
+    ...{ accountId, repoId, gitHub, requests },
+    /** Another project, opened now. */
+    async open(name: string) {
+      const folder = join(t.home, name);
+      await mkdir(folder);
+      return app.open(name, folder);
+    },
+    /** `ids`: the repositories that it follows. Without one it follows all that are open. */
+    async on(event: string, ids: readonly string[] = [repoId]) {
+      const { trigger: made } = trigger(event);
+      const { value } = await t.client.automations.create({
+        ...{ name: event, agentId: pair.agentId, prompt: 'Handle {{event.title}}' },
+        trigger: { ...made, scope: { ...made.scope, ids } },
+        destination: { kind: 'none', label: '' },
+      } as never);
+      return value.id;
+    },
+    host: (ms: number) => pass(pair, ms, STEP),
   };
 }
 

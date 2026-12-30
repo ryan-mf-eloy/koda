@@ -47,10 +47,10 @@ export function createInstalls(deps: HostWorkDeps & { notes: Notes; specs: Specs
     const row = automations.read(id);
     const note = notes.get(id);
     if (!install || install.desired === 'removed' || !row || !note) return;
-    const digest = specs.digest(row, note.copyKnowledge);
+    const watches = row.enabled === 1 ? watched(row, note.leftAt) : note.watches;
+    const digest = specs.digest(row, note.copyKnowledge, watches);
     const rev = digest === note.digest ? note.rev : note.rev + 1;
     if (rev !== note.rev) {
-      const watches = row.enabled === 1 ? watched(row, note.leftAt) : note.watches;
       notes.set(tx, id, { ...note, rev, digest, watches });
       tx.afterCommit(deps.receivers.sync);
     }
@@ -149,7 +149,8 @@ export function createInstalls(deps: HostWorkDeps & { notes: Notes; specs: Specs
         const seed = seedOf(deps, current);
         const last = notes.get(id);
         const stayed = last?.backAt == null ? [] : [[last.leftAt, last.backAt] as [number, number]];
-        const digest = specs.digest(current, copyKnowledge);
+        const watches = watched(current);
+        const digest = specs.digest(current, copyKnowledge, watches);
         const rev = Math.max(current.rev, (last?.rev ?? 0) + 1);
         notes.set(tx, id, {
           hostId,
@@ -160,7 +161,7 @@ export function createInstalls(deps: HostWorkDeps & { notes: Notes; specs: Specs
           rev,
           digest,
           copyKnowledge,
-          watches: watched(current),
+          watches,
           target: current.host_id,
         });
         notes.setSeed(tx, id, seed);

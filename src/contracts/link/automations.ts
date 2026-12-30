@@ -3,6 +3,7 @@ import { AutomationIdSchema, AutomationRunSchema } from '../entities/automation-
 import { HookSchemeSchema, RoutineTriggerSchema } from '../entities/automation-trigger';
 import { DestinationSchema, PausedReasonSchema, PrecheckSchema } from '../entities/automations';
 import { InstallIdSchema } from '../entities/hosts';
+import { idSchema } from '../schemas/ids';
 import { AccountIdSchema } from '../entities/integrations';
 import { BundleAccountSchema, blobsOfTemplate, RunTemplateV1Schema } from './run-bundle';
 import { MemoryIdSchema, MemoryTextSchema } from '../entities/memory';
@@ -162,6 +163,24 @@ export const InstallTriggerV1Schema = z.strictObject({
       scopes: z.array(Text(200)).max(64),
       origins: z.array(Text(2_048)).max(16),
     })
+    .optional(),
+  /**
+   * The repositories that it follows (R5133). The host has no copy of them, so this is the only
+   * place that says where they are.
+   */
+  repositories: z
+    .array(
+      z.strictObject({
+        id: idSchema('rep'),
+        provider: z.enum(['github', 'gitlab', 'bitbucket']),
+        host: Text(255).min(1),
+        /** With its owner. */
+        path: Text(1_024).min(3),
+        format: z.enum(['sha1', 'sha256']),
+        branch: Text(1_024).min(1),
+      }),
+    )
+    .max(256)
     .optional(),
   receivers: z
     .array(

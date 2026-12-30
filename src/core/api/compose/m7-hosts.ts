@@ -165,7 +165,8 @@ export function buildHosts(k: Kernel, owner: HostsOwner | undefined) {
       work.get().start();
       const changed = conn.prepare(
         `select 1 from change_feed where change_seq > ?
-          and topic in ('agents', 'agent', 'memory', 'skills', 'knowledge') limit 1`,
+          and topic in ('agents', 'agent', 'memory', 'skills', 'knowledge', 'repos', 'integrations')
+          limit 1`,
       );
       let head = k.feed.head();
       off = k.bus.on('feed.appended', (event) => {

@@ -14,6 +14,7 @@ import {
   type BundlePartsDeps,
 } from './m10-bundle-parts';
 import { computerRules } from './m10-computer-settings';
+import { repositoriesOfTrigger } from './m10-host-repositories';
 import { nextRunId } from './m10-next-run';
 import type { Kernel } from './types';
 
@@ -34,6 +35,7 @@ const OF_THE_POLICY = {
   taint: { state: 'clean' as const, sources: [] },
 };
 const MEMORY_BYTES = 1_048_576;
+const isForge = (source: string) => ['github', 'gitlab', 'bitbucket'].includes(source);
 
 type Install = { installId: string; automationId: string; hostId: string };
 type Files = Parameters<InstallsDeps['build']>[1];
@@ -55,6 +57,8 @@ export function installContents(
   deps: Pick<BundlePartsDeps, 'connections' | 'secrets' | 'm3'> & {
     parts: BundleParts;
     knowledge: { copyOf(agentId: string, itemId: string): Uint8Array };
+    /** Where a repository is. The projects start later than this. */
+    repository: Parameters<typeof repositoriesOfTrigger>[1];
   },
   work: () => Pick<HostWork, 'spec' | 'watches'>,
 ) {
@@ -67,6 +71,7 @@ export function installContents(
     lending: deps.connections.carried.lending,
     redactor: deps.secrets.redactor,
   });
+  const repositories = repositoriesOfTrigger(k, deps.repository);
   const hook = conn.prepare(
     `select token, scheme, secret_ref as secretRef from event_subscriptions
       where source = ? and account_id = ? and resource = ? and receiver = ?`,
@@ -140,7 +145,11 @@ export function installContents(
       ];
     });
     return {
-      trigger: { account, ...(api ? { api: { ...api, ref: api.ref as never } } : {}), receivers },
+      trigger: {
+        ...{ account, receivers },
+        ...(api ? { api: { ...api, ref: api.ref as never } } : {}),
+        ...(isForge(source) ? { repositories: repositories(watches) } : {}),
+      },
       accountId,
     };
   }
@@ -214,9 +223,22 @@ export function installContents(
           ...spec,
           memorySnapshot: fitting(spec.memorySnapshot),
           ...(knowledge ? { knowledge: await passages(agentId, knowledge, given) } : {}),
-          // There, another account of the same vendor could be the usual one.
+          // There, another account of the same vendor could be the usual one, and what is open is
+          // something else.
           ...(spec.trigger.kind === 'event' && accountId !== null
-            ? { trigger: { ...spec.trigger, accountId: accountId as never } }
+            ? {
+                trigger: {
+                  ...{ ...spec.trigger, accountId: accountId as never },
+                  ...(trigger.repositories && spec.trigger.scope
+                    ? {
+                        scope: {
+                          ...spec.trigger.scope,
+                          ids: trigger.repositories.map(({ id }) => id),
+                        },
+                      }
+                    : {}),
+                },
+              }
             : {}),
         },
         ...{ template: main, delegateTemplates, trigger },

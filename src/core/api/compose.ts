@@ -793,6 +793,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     content,
     secrets,
   });
+  mirrored?.installs.projects(code.forgeTarget);
   codeLate.set(code);
   // M9 (L23 §5.1, §5.2): the browser and its profiles. Nothing starts before the first use.
   const browser = buildBrowser(k, {

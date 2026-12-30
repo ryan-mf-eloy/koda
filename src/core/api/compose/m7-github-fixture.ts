@@ -105,15 +105,14 @@ function gitHubVendor(token: string) {
 }
 const scopes = { 'x-oauth-scopes': 'repo, workflow' };
 
-export async function gitHubDesktop(desktop: () => Promise<Desktop>) {
+export async function gitHubDesktop(
+  desktop: () => Promise<Desktop>,
+  agentOf = async (t: Desktop) => (await t.chat()).agent,
+) {
   const token = makeCanary();
   const gitHub = gitHubVendor(token);
   const { t, requests } = await vendorDesktop(desktop, { 'api.github.com': gitHub.vendor });
-  const { agent } = await t.chat();
-  const { git, root } = await checkoutFixture(t.home, 'sha1');
-  await git('remote', 'add', 'origin', 'https://github.com/acme/app.git');
-  await git('update-ref', 'refs/remotes/origin/main', 'HEAD');
-  await git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+  const agent = await agentOf(t);
   const accountId = await tokenAccount(t, 'github', token);
   const { code } = t.client;
   const { value: profile } = await code.createGitProfile({
@@ -124,12 +123,20 @@ export async function gitHubDesktop(desktop: () => Promise<Desktop>) {
     authorEmail: 'test@example.invalid',
     signing: { kind: 'none' },
   });
-  const { value: repo } = await code.addProject({ path: await t.grant(root, 'directory') });
-  const repoId = repo.id;
-  await code.updateProject({ repoId, gitProfileId: profile.id });
-  const { preview } = await code.getRepo({ repoId, preview: true });
-  if (!preview) throw new Error('Missing review');
-  await code.trustProject({ repoId, reviewHash: preview.reviewHash });
+  /** A copy of `acme/<name>` in a folder of its own, trusted. */
+  async function open(name: string, folder = t.home) {
+    const { git, root } = await checkoutFixture(folder, 'sha1');
+    await git('remote', 'add', 'origin', `https://github.com/acme/${name}.git`);
+    await git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    await git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+    const { value: repo } = await code.addProject({ path: await t.grant(root, 'directory') });
+    await code.updateProject({ repoId: repo.id, gitProfileId: profile.id });
+    const { preview } = await code.getRepo({ repoId: repo.id, preview: true });
+    if (!preview) throw new Error('Missing review');
+    await code.trustProject({ repoId: repo.id, reviewHash: preview.reviewHash });
+    return repo.id;
+  }
+  const repoId = await open('app');
 
   const desk = eventDesk(t);
   const trigger = (event: string) => ({
@@ -175,5 +182,8 @@ export async function gitHubDesktop(desktop: () => Promise<Desktop>) {
     const before = gitHub.state.unchanged;
     await desk.until(() => gitHub.state.unchanged > before, step, interval);
   };
-  return { t, requests, agent, repoId, accountId, gitHub, trigger, webhook, unchanged, ...desk };
+  return {
+    ...{ t, requests, agent, repoId, accountId, gitHub, open },
+    ...{ trigger, webhook, unchanged, ...desk },
+  };
 }
