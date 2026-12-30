@@ -48,7 +48,7 @@ async function openRelay(config: ReachConfig, keys: KeyPair, deps: FrontDeps): P
   if (!relay || config.relayUrl === null) throw new KodaError('remote.relay_unreachable');
   const { origin } = await relay.start({
     url: config.relayUrl,
-    roomKey: await relayRoomKey(deps.secrets, deps.random),
+    roomKey: await relayRoomKey(config.relayUrl, deps.secrets, deps.random),
     patient: deps.patient,
     accept: (link) => deps.accept(link, keys),
     changed: deps.relayChanged,
@@ -85,6 +85,7 @@ export async function openFront(
     },
     outside: config.reach === 'lan',
     clientHeader: config.reach === 'tunnel' ? config.tunnelClientHeader : null,
+    tailnet: config.reach === 'tailscale',
   };
   const listener = await openListener({
     binds: bindsOf(config.reach),
@@ -116,6 +117,7 @@ export async function openFront(
       return certificate;
     },
     async renew() {
+      if (config.reach === 'tailscale') await tailnet?.check();
       if (!certificate) return;
       const next = await certificateFor(certificate.name, deps);
       if (next.fingerprint === certificate.fingerprint) return;

@@ -1,7 +1,7 @@
 import { mkdirSync, promises as fsp, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { realClock } from '../../kernel';
+import { KodaError, realClock } from '../../kernel';
 import { fakeDriver } from '../../hosts/posix/testing';
 import { workspaceContract } from '../contract';
 import { rootsGuard } from '../guard';
@@ -34,6 +34,34 @@ async function onFakeHost(options: Parameters<typeof hostWorkspace>[2] = {}) {
 
 describe.skipIf(process.platform === 'win32')('L24b AC 26: a host as the tools see it', () => {
   workspaceContract('SshWorkspace over a fake SSH server', onFakeHost);
+});
+
+describe.skipIf(process.platform === 'win32')('SshWorkspace: a link that goes in a write', () => {
+  it('R5316: names the half-written file for the next connection, and no other one', async () => {
+    const f = await onFakeHost();
+    try {
+      const gone = () => Promise.reject(new KodaError('host.offline'));
+      const { files } = f.host.driver;
+      const target = join(f.root, 'notes.md');
+      await f.ws.writeFileAtomic(target, Buffer.from('old'), {});
+      // One that the host refuses is removed at once.
+      const refuse = () => Promise.reject(new KodaError('host.disk_full'));
+      const full = vi.spyOn(files, 'replace').mockImplementation(refuse);
+      await expect(f.ws.writeFileAtomic(target, Buffer.from('new'), {})).rejects.toThrow();
+      expect([await fsp.readdir(f.root), f.remains]).toEqual([['notes.md'], []]);
+      full.mockImplementation(gone);
+      vi.spyOn(files, 'remove').mockImplementation(gone);
+      await expect(f.ws.writeFileAtomic(target, Buffer.from('new'), {})).rejects.toMatchObject({
+        code: 'host.offline',
+      });
+      const half = (await fsp.readdir(f.root)).filter((name) => name !== 'notes.md');
+      expect(half).toHaveLength(1);
+      expect(f.remains).toEqual(half.map((name) => join(f.root, name)));
+    } finally {
+      vi.restoreAllMocks();
+      await f.cleanup();
+    }
+  });
 });
 
 describe.skipIf(process.platform === 'win32')('SshWorkspace: processes and ports', () => {

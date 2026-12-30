@@ -10,7 +10,7 @@ import {
 } from '../../../test/fixtures/m10-push-server';
 import { createEventStore } from '../db';
 import { migratedTestDb, type MigratedTestDb } from '../db/testing';
-import { createDomainBus, realClock } from '../kernel';
+import { createDomainBus, FakeClock, realClock } from '../kernel';
 import { createSystemGuardedFetch } from '../provider-net';
 import { sealPush } from './push-cipher';
 import { EVERY_MS, createPush } from './push';
@@ -140,6 +140,17 @@ describe('web push', () => {
     t.clock.advance(EVERY_MS * 3);
     await later();
     expect(server.pushed).toHaveLength(2);
+  });
+
+  it('R5312: a clock that was set back holds a push for two minutes and no longer', async () => {
+    const { push, phone } = await scene();
+    await phone(1);
+    expect(await push.push(item(1))).toEqual({ delivered: 1 });
+    if (!(t.clock instanceof FakeClock)) throw new Error('fake clock');
+    t.clock.setWall(t.clock.now() - 86_400_000);
+    expect(await push.push(item(2))).toEqual({ delivered: 0 });
+    t.clock.advance(EVERY_MS);
+    await expect.poll(() => server.pushed.length).toBe(2);
   });
 
   it('sends nothing that nobody waits for any more, and nothing after an end', async () => {

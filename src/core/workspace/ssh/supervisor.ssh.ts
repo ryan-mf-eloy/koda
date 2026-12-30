@@ -268,12 +268,15 @@ describeSsh.each([
       const { screen } = await open(user);
       const tag = next();
       const word = `a'b "c" $HOME \`id\` !x \\`;
+      // Bytes that a terminal takes for keys, or changes (R5315).
+      const keys = 'a\r\x03\x1a\x04\x13\x11\x16\x0fb';
       const script =
-        'trap "stty size" WINCH; printf "%s\\n" "$1"; sleep "$2" & while :; do sleep 0.1; done';
-      const { handle, seen } = await screen(['/bin/sh', '-c', script, 'sh', word, tag]);
-      await expect.poll(seen).toBe(`${word}\r\n`);
+        'trap "stty size" WINCH; printf "%s\\n" "$1"; printf %s "$2" | od -An -v -tx1 | tr -d " \\n"; echo; sleep "$3" & while :; do sleep 0.1; done';
+      const { handle, seen } = await screen(['/bin/sh', '-c', script, 'sh', word, keys, tag]);
+      const said = `${word}\r\n${Buffer.from(keys).toString('hex')}\r\n`;
+      await expect.poll(seen).toBe(said);
       handle.pty?.resize({ cols: 101, rows: 33 });
-      await expect.poll(seen).toBe(`${word}\r\n33 101\r\n`);
+      await expect.poll(seen).toBe(`${said}33 101\r\n`);
       expect(await count(tag)).toBeGreaterThanOrEqual(2);
       container.link.freeze();
       await expect.poll(() => count(tag), GONE).toBe(0);

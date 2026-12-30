@@ -1,7 +1,13 @@
 import { promises as fsp, type Stats } from 'node:fs';
 import { join } from 'node:path';
 import type { DirEntry, DirPage } from '../ports';
-import { NO_IGNORE, parseGitignore, type IgnoreMatcher } from './gitignore';
+import {
+  ignoreTree,
+  NO_IGNORE,
+  parseGitignore,
+  type IgnoreMatcher,
+  type IgnoreTree,
+} from './gitignore';
 import { visible } from './review';
 import { readFileVerified } from './fs-ops';
 import { toStat, withDir, type FsEnv } from './verified';
@@ -30,23 +36,13 @@ export async function loadIgnore(env: FsEnv, dir: string): Promise<IgnoreMatcher
 
 /** A reviewed helper cannot let a subprocess apply unreadable rules before returning matches. */
 export function reviewedSearchFilter(env: FsEnv, root: string) {
-  const byDirectory = new Map<string, IgnoreMatcher>();
-  return async (name: string) => {
-    const parts = name.split('/');
-    for (let i = 0; i < parts.length; i += 1) {
-      const dir = join(root, ...parts.slice(0, i));
-      let ignore = byDirectory.get(dir);
-      if (!ignore) {
-        const texts = await Promise.all(
-          ['.gitignore', '.ignore', '.rgignore'].map((file) => ignoreText(env, dir, file)),
-        );
-        ignore = parseGitignore(texts.join('\n'));
-        byDirectory.set(dir, ignore);
-      }
-      if (ignore.ignored(parts.slice(i).join('/'), false)) return false;
-    }
-    return visible(env, join(root, name));
-  };
+  const tree = ignoreTree(root, async (folder) => {
+    const names = ['.gitignore', '.ignore', '.rgignore'];
+    const texts = await Promise.all(names.map((file) => ignoreText(env, folder, file)));
+    return parseGitignore(texts.join('\n'));
+  });
+  return async (name: string) =>
+    !(await tree.ignored(name, false)) && visible(env, join(root, name));
 }
 
 /** Walks `base` (an already verified directory reference) breadth-first up to `depth`. */
@@ -55,7 +51,7 @@ export async function walk(
   opts: {
     depth: number;
     hidden: boolean;
-    ignore: IgnoreMatcher;
+    ignore: Pick<IgnoreMatcher, 'ignored'> | IgnoreTree;
     cap: number;
     visible?: (name: string, stat: Stats) => Promise<boolean>;
   },
@@ -66,13 +62,14 @@ export async function walk(
     const next: string[] = [];
     for (const rel of level) {
       const names = (await fsp.readdir(join(base, rel)).catch(() => [] as string[])).sort();
+      if ('without' in opts.ignore && !names.includes('.gitignore')) opts.ignore.without(rel);
       for (const name of names) {
         if (!opts.hidden && name.startsWith('.')) continue;
         const path = rel === '' ? name : `${rel}/${name}`;
         const st = await fsp.lstat(join(base, path)).catch(() => null);
         if (!st) continue;
         const stat = toStat(st);
-        if (opts.ignore.ignored(path, stat.kind === 'dir')) continue;
+        if (await opts.ignore.ignored(path, stat.kind === 'dir')) continue;
         if (opts.visible && !(await opts.visible(path, st))) continue;
         entries.push({ name: path, kind: stat.kind, size: stat.size, mtimeMs: stat.mtimeMs });
         if (entries.length >= opts.cap) return { entries, capped: true };

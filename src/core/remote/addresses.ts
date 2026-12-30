@@ -69,9 +69,22 @@ export function checkReach(config: ReachConfig): void {
     if (publicOrigin?.replace(/\/$/, '').toLowerCase() !== origin)
       throw new KodaError('remote.invalid_origin');
   }
-  if (relayUrl !== null || config.reach === 'relay') originFrom(relayUrl);
+  // A phone finds its room at the start of the path, so a relay has a name of its own.
+  if (relayUrl !== null || config.reach === 'relay') {
+    originFrom(relayUrl);
+    if (relayUrl !== null && new URL(relayUrl).pathname !== '/')
+      throw new KodaError('remote.invalid_origin');
+  }
   if (header !== null && (!/^[A-Za-z0-9-]{1,64}$/.test(header) || TAKEN.test(header)))
     throw new KodaError('remote.invalid_origin');
+}
+
+/**
+ * Whether a device that was paired through `own` stands at `at` (§5.2). A host knows its devices by
+ * their relay alone, because its room is named after the list of them came.
+ */
+export function standsAt(own: string, at: string): boolean {
+  return own === at || own === /^(https:\/\/[^/]+)\/r\/[^/]+\/$/.exec(at)?.[1];
 }
 
 /** The one name of this computer on its network. An address would change with the network. */

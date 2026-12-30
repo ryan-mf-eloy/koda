@@ -2,6 +2,7 @@ import type { Duplex } from 'node:stream';
 import type { ClientChannel } from 'ssh2';
 import { KodaError } from '../../kernel';
 import type { ExecOptions, HostChannel } from '../ports';
+import { RAW_MODES } from '../terminal-rules';
 import type { Carrier, SftpSession } from './carrier';
 import type { SshConnection } from './connection';
 
@@ -36,7 +37,6 @@ function channelOf(channel: ClientChannel, connection: SshConnection): HostChann
   };
 }
 
-const RAW = { ECHO: 0, ICANON: 0 } as const;
 const LOOPBACK = '127.0.0.1';
 
 /**
@@ -154,7 +154,7 @@ function startCommand(
     const { pty, forwardAgent } = options;
     const settings = {
       // The script of a terminal is its first input. It is neither shown nor cut into lines (§5.6).
-      ...(pty ? { pty: { cols: pty.cols, rows: pty.rows, term: pty.term, modes: RAW } } : {}),
+      ...(pty ? { pty: { cols: pty.cols, rows: pty.rows, term: pty.term, modes: RAW_MODES } } : {}),
       ...(forwardAgent ? { agentForward: true } : {}),
     };
     client.exec(command, settings, (error, channel) => {

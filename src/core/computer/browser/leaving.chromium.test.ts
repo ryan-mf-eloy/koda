@@ -1,6 +1,7 @@
 import type { ServerResponse } from 'node:http';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migratedTestDb } from '../../db/testing';
+import { realClock } from '../../kernel';
 import { toolWorld, type ToolWorld } from '../tools/browser-fixture';
 import { installedChromium } from './chromium-fixture';
 import { documentsOf } from './document-start';
@@ -13,9 +14,9 @@ describe.skipIf(executable === null)('a page that leaves', { timeout: 60_000 }, 
   beforeEach(async () => {
     w = await toolWorld(migratedTestDb(), executable ?? '');
     w.sites['shop.test/slow'] = (_: unknown, reply: ServerResponse) =>
-      void setTimeout(() => reply.setHeader('content-type', 'text/html').end('there'), 400);
+      void realClock.setTimer(400, () => reply.setHeader('content-type', 'text/html').end('there'));
     w.sites['shop.test/none'] = (_: unknown, reply: ServerResponse) =>
-      void setTimeout(() => reply.writeHead(204).end(), 400);
+      void realClock.setTimer(400, () => reply.writeHead(204).end());
     w.sites['shop.test/'] =
       '<form action="/slow"><button>Go</button></form><iframe name=f></iframe>';
     await w.call('browser_open', { url: 'http://shop.test/' });

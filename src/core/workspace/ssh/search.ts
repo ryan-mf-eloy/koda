@@ -10,6 +10,7 @@ import {
   parseRgLine,
   rgArgs,
 } from '../local/search';
+import { ignoreTree } from '../local/gitignore';
 import type { SearchMatch, SearchOpts } from '../ports';
 import { readFile } from './file-ops';
 import { ignoreRules, walk } from './list';
@@ -24,10 +25,15 @@ const MAX_TEXT = 500;
 /** A line that is longer than this is not text that a person searches. */
 const MAX_LINE = 1024 * 1024;
 
-/** A program that is not there, or that does not know one of the arguments. */
-class Unable extends Error {}
+/** A program that is not there (`missing`), or that cannot read the pattern or an argument. */
+class Unable extends Error {
+  constructor(readonly missing: boolean) {
+    super();
+  }
+}
+const COMPLAINT = 2_048;
 
-/** The lines of a program, and its end. `Unable` when it says nothing but that it failed. */
+/** The lines of a program, and its end. `Unable` when it finds nothing and says why. */
 async function* linesFrom(
   driver: HostDriver,
   argv: readonly string[],
@@ -36,10 +42,13 @@ async function* linesFrom(
 ): AsyncIterable<string> {
   const options = { class: 'short', ...(signal ? { signal } : {}) } as const;
   const channel = await driver.run({ argv, cwd, env: {} }, options).catch((error: unknown) => {
-    if (error instanceof KodaError && error.code === 'tool.unavailable') throw new Unable();
+    if (error instanceof KodaError && error.code === 'tool.unavailable') throw new Unable(true);
     throw error;
   });
-  channel.stderr.resume();
+  let complaint = '';
+  channel.stderr.on('data', (chunk: Buffer) => {
+    if (complaint.length < COMPLAINT) complaint += chunk.toString('latin1');
+  });
   const stop = () => channel.close();
   signal?.addEventListener('abort', stop, { once: true });
   let said = false;
@@ -49,9 +58,10 @@ async function* linesFrom(
       yield line;
     }
     if (signal?.aborted) return;
-    // Both programs answer 1 for nothing found, and 2 for a failure also after some results.
+    // Both answer 1 for nothing found and 2 for a failure, also when it was one folder that they may
+    // not read. Neither says a word about such a folder.
     const { code } = await channel.exited;
-    if (code !== 0 && code !== 1 && !said) throw new Unable();
+    if (code !== 0 && code !== 1 && !said && complaint !== '') throw new Unable(code === 127);
   } finally {
     signal?.removeEventListener('abort', stop);
     channel.close();
@@ -124,6 +134,10 @@ async function* withGrep(
   }
 }
 
+/** A folder that may not be read says nothing, so the ones above a project count for nothing. */
+const rulesBelow = (env: HostFilesEnv, root: string) =>
+  ignoreTree(root, (folder) => ignoreRules(env, rulesOf(root).resolve(folder)));
+
 async function* withFiles(
   env: HostFilesEnv,
   driver: HostDriver,
@@ -134,7 +148,7 @@ async function* withFiles(
   const { entries } = await walk(driver.files, root, {
     depth: 64,
     hidden: true,
-    ignore: await ignoreRules(env, root),
+    ignore: rulesBelow(env, root),
     cap: FALLBACK_WALK_CAP,
     signal: opts.signal,
   });
@@ -159,7 +173,7 @@ async function* withFiles(
   }
 }
 
-/** Which way works on a host is known after the first search of a connection. */
+/** What a host does not have is known after the first search of a connection. */
 const without = new WeakMap<HostDriver, Set<'rg' | 'grep'>>();
 
 export async function* searchHost(env: HostFilesEnv, opts: SearchOpts): AsyncIterable<SearchMatch> {
@@ -186,7 +200,8 @@ export async function* searchHost(env: HostFilesEnv, opts: SearchOpts): AsyncIte
       if (!(error instanceof Unable)) throw error;
       // A pattern that nobody can read is not the fault of the program.
       if (opts.mode === 'content') compile(opts);
-      lacks.add(name);
+      // One that is there but cannot read this pattern reads the next one (R5314).
+      if (error.missing) lacks.add(name);
       return false;
     }
   }
@@ -195,10 +210,10 @@ export async function* searchHost(env: HostFilesEnv, opts: SearchOpts): AsyncIte
   if (opts.mode === 'content' && driver.os !== 'windows') {
     const rules = await readFile(env, rulesOf(root).join(root, '.gitignore')).catch(() => null);
     const text = rules ? Buffer.from(rules.bytes).toString('utf8') : '';
-    const ignore = await ignoreRules(env, root);
+    const ignore = rulesBelow(env, root);
     const kept = async function* () {
       for await (const match of withGrep(driver, root, opts, foldersToSkip(text))) {
-        if (ignore.ignored(match.path, false)) continue;
+        if (await ignore.ignored(match.path, false)) continue;
         if (opts.glob && !globMatch(match.path, opts.glob, true)) continue;
         yield match;
       }

@@ -101,6 +101,19 @@ it('says why it cannot, and changes nothing then', async () => {
   expect(await reasonOf(tailnet.up(7319))).toBe('missing');
 });
 
+it('R5313: notices a Funnel that came later, and takes a silent Tailscale for none', async () => {
+  const change = { funnel: false };
+  const fake = tailscale(change);
+  const tailnet = createTailnet({ runner: fake.runner, platform: 'linux' });
+  expect(await reasonOf(tailnet.check())).toBe('none');
+  await tailnet.up(7319);
+  expect(await reasonOf(tailnet.check())).toBe('none');
+  change.funnel = true;
+  expect(await reasonOf(tailnet.check())).toBe('funnel');
+  fake.runner.installed = false;
+  expect(await reasonOf(tailnet.check())).toBe('none');
+});
+
 it('goes on with the mapping of a Core that ended without a goodbye', async () => {
   const fake = tailscale({ handlers: { '/': { Proxy: 'http://127.0.0.1:7319' } } });
   const tailnet = createTailnet({ runner: fake.runner, platform: 'linux' });

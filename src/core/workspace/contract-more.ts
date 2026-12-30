@@ -103,6 +103,42 @@ export function moreWorkspaceCases(fixture: () => WorkspaceFixture) {
     ).toBe('guardrail.outside_scope');
   });
 
+  it('R5317: a copy over a folder never writes through a link that waits in it', async () => {
+    const f = fixture();
+    for (const folder of ['from', 'from/sub', 'to', 'to/sub'])
+      await f.files.mkdir(join(f.root, folder));
+    await f.files.writeFile(join(f.root, 'from', 'sub', 'file'), 'new');
+    await f.files.writeFile(join(f.outside, 'theirs'), 'old');
+    await f.files.symlink(join(f.outside, 'theirs'), join(f.root, 'to', 'sub', 'file'));
+    const over = f.ws.copy(join(f.root, 'from'), join(f.root, 'to'), {
+      recursive: true,
+      overwrite: true,
+    });
+    await over.catch(() => undefined);
+    expect(await f.files.readFile(join(f.outside, 'theirs'), 'utf8')).toBe('old');
+  });
+
+  it('R5314: search honours the .gitignore of each folder, the nearest one first', async () => {
+    const f = fixture();
+    const put = (path: string, text: string) => f.files.writeFile(join(f.root, path), text);
+    for (const folder of ['sub', 'sub/deep', 'out', 'keep'])
+      await f.files.mkdir(join(f.root, folder));
+    await put('.gitignore', '*.log\nout/\n');
+    await put('sub/.gitignore', 'secret.txt\n/deep/only-here.txt\n!shown.log\n');
+    await put('out/.gitignore', '!found.txt\n');
+    const named = ['out/found.txt', 'sub/secret.txt', 'sub/deep/secret.txt', 'sub/other.log'];
+    const seen = ['keep/secret.txt', 'sub/shown.log'];
+    for (const path of [...named, ...seen, 'sub/deep/only-here.txt']) await put(path, 'needle x\n');
+    const base = { root: f.root, caseSensitive: true, contextLines: 0, maxResults: 50 };
+    const paths = async (pattern: string, mode: 'content' | 'names') =>
+      (await collect(f.ws.search({ ...base, pattern, mode }))).map(({ path }) => path).sort();
+    expect(await paths('needle', 'content')).toEqual(seen);
+    expect(await paths('*.{txt,log}', 'names')).toEqual(seen);
+    // What one program cannot read goes to the next one, and nothing comes back for the calls after.
+    expect(await paths('needle(?= x)', 'content')).toEqual(seen);
+    expect(await paths('needle', 'content')).toEqual(seen);
+  });
+
   it('watch reports a change under the root', async () => {
     const f = fixture();
     const events: WatchEvent[] = [];

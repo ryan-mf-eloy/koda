@@ -77,6 +77,24 @@ export function liveSuite(helper: PosixDriverDeps['helper']): void {
     expect(seen()).toBe('24 80\r\nas usual\r\nhi\r\n<hi>\r\n');
   });
 
+  it('R5315: gives a program of a terminal every byte of its arguments and variables', async () => {
+    // Enter, interrupt, quit, suspend, end, stop, start, and the key that takes the next one as it is.
+    const odd = 'a\r\x03\x1a\x04\x13\x11\x16\x0fb';
+    const script = 'printf %s "$X$1" | od -An -v -tx1 | tr -d " \\n"; echo; stty -a; echo end';
+    const terminal = await driver.terminal(
+      id(),
+      { argv: ['/bin/sh', '-c', script, 'x', odd], cwd: t.host.home, env: { X: odd } },
+      { ...pty, cols: 200 },
+    );
+    const seen = screen(terminal);
+    await expect.poll(seen).toContain('end\r\n');
+    const [bytes = '', ...rules] = seen().split('\r\n');
+    expect(bytes).toBe(Buffer.from(odd + odd).toString('hex'));
+    // The program finds the terminal as usual.
+    for (const rule of ['echo', 'icanon', 'icrnl', 'isig', 'iexten', 'ixon'])
+      expect(rules.join(' ')).toMatch(new RegExp(`(?:^| )${rule}[ ;]`));
+  });
+
   it('ends a terminal and its background jobs when nobody touches the file', async () => {
     const shell = { argv: ['/bin/bash', '--norc', '-i'], cwd: t.host.home, env: {} };
     // Another run of this test may be at work on the same computer.

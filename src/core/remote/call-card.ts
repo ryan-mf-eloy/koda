@@ -19,6 +19,7 @@ const SHOWN: Readonly<Record<string, readonly string[]>> = {
   'knowledge.addRepo': ['agentId', 'source', 'ref'],
   'code.dispatchWorkflow': ['repoId', 'workflow', 'ref'],
   'eventSubscriptions.register': ['source', 'accountId', 'resource', 'registration'],
+  'automations.runNow': ['id'],
   'code.createTerminal': ['repoId', 'worktreeId', 'cwd'],
   'code.restartTerminal': ['id'],
   'code.writeTerminal': ['id'],

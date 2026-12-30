@@ -84,6 +84,32 @@ it.skipIf(process.platform === 'win32')(
   },
 );
 
+it.skipIf(process.platform === 'win32')(
+  'R5318: a shell whose printf is another program never gets the token',
+  async () => {
+    const t = await fakeDriver();
+    // What a shell without its own says of the name.
+    const elsewhere = 'command() { echo /usr/bin/printf; }\n';
+    const written: string[] = [];
+    const script: typeof t.driver.script = async (text, options) => {
+      const said = await t.driver.script(elsewhere + text, options);
+      if (text.includes('late-token')) written.push(said.code === 0 ? 'written' : 'refused');
+      return said;
+    };
+    const abort = new AbortController();
+    const bridge = await hostCredentialBridge({ ...t.driver, script }, realClock, {
+      id: 'crd_00000002',
+      signal: abort.signal,
+      answer: () => Promise.resolve('username=ada\npassword=late-token\n\n'),
+    });
+    onTestFinished(() => bridge.dispose());
+    const waiting = fill(bridge.helperPath, ask('forge.example')).catch(() => undefined);
+    await expect.poll(() => written, POLL).toEqual(['refused']);
+    abort.abort();
+    await waiting;
+  },
+);
+
 it.skipIf(process.platform === 'win32')('nothing of it stays when the host kills it', async () => {
   const t = await bridged(() => Promise.resolve(''));
   const running = async () =>

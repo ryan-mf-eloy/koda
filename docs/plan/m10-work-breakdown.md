@@ -626,11 +626,12 @@ Later owners: M11 adds the other bundles and helpers, `koda-desk` for macOS and 
 
 These parts stay "not verified" until someone runs the step. A test never replaces them.
 
-| Item                                                  | Step in the [manual checklist](../testing/manual-checklist.md)                                                        |
-| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Real phones                                           | M13. Pair an iPhone and an Android phone over Tailscale, install the PWA, receive a push and use the biometric check. |
-| A public relay                                        | M14. Run the relay on a server with a public certificate, pair a phone on a mobile network and drop the link.         |
-| Linux on arm64 and Alpine, macOS and Windows as hosts | M15. Both modes, credential agents, Pageant, hardware keys, jump hosts, Seatbelt and the system client.               |
-| A host that restarts without the desktop              | M23. Lingering on and off, a login on macOS, a logon and S4U on Windows.                                              |
-| Desktop control on a host                             | M24. Screen and input permission of `Koda Desk`, its indicator and the stop.                                          |
-| Accounts                                              | A registry account for the relay image and package, and the release key for the signed track.                         |
+| Item                                                  | Step in the [manual checklist](../testing/manual-checklist.md)                                                                                                                                                              |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Real phones                                           | M13. Pair an iPhone and an Android phone over Tailscale, install the PWA, receive a push and use the biometric check.                                                                                                       |
+| The ways in that need a real provider                 | M13 and M14. A tunnel with its own header for the client, `tailscale serve status --json` of the installed version with Funnel off and on, a `.local` name and its certificate on a phone, and `/pair` of an installed app. |
+| A public relay                                        | M14. Run the relay on a server with a public certificate, pair a phone on a mobile network and drop the link.                                                                                                               |
+| Linux on arm64 and Alpine, macOS and Windows as hosts | M15. Both modes, credential agents, Pageant, hardware keys, jump hosts, Seatbelt and the system client.                                                                                                                     |
+| A host that restarts without the desktop              | M23. Lingering on and off, a login on macOS, a logon and S4U on Windows.                                                                                                                                                    |
+| Desktop control on a host                             | M24. Screen and input permission of `Koda Desk`, its indicator and the stop.                                                                                                                                                |
+| Accounts                                              | A registry account for the relay image and package, and the release key for the signed track.                                                                                                                               |

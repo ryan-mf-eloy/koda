@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import type { DeviceScope } from '@koda/contracts/procedure-meta';
 import type { Principal } from '@koda/contracts/principal';
 import type { WriteTx } from '../db';
+import { standsAt } from './addresses';
 import type { createDeviceRows } from './device-rows';
 import type { DevicesDeps } from './devices';
 
@@ -27,10 +28,11 @@ export function createDeviceRooms(
 ) {
   const { rows } = at;
   return {
-    /** At the desktop: the devices that may answer this host now. */
-    ofHost: (hostId: string): RoomDevice[] =>
+    /** At the desktop: the devices that may answer this host now, over the relay of now (§5.2). */
+    ofHost: (hostId: string, relayUrl: string): RoomDevice[] =>
       rows
         .ofHost(hostId)
+        .filter(({ origin }) => standsAt(new URL(relayUrl).origin, origin))
         .filter(({ state, expiresAt }) => state === 'active' && expiresAt > clock.now())
         .flatMap(({ id, name, scopes, expiresAt }) => {
           const publicKey = rows.keyOf.get(id);

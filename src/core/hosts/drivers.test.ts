@@ -100,6 +100,29 @@ async function online() {
 }
 
 describe.skipIf(process.platform === 'win32')('the driver of a connection', () => {
+  it('R5316: removes what a lost link kept from its name before anybody works again', async () => {
+    const host = drivers.of(id);
+    const again = async (lost: HostDriver) => {
+      const waiting = host.next(lost, forever);
+      fake.link.cut({ refuse: true });
+      await expect.poll(() => rig.links.status(id).state).toBe('backoff');
+      fake.link.restore();
+      await online();
+      return waiting;
+    };
+    const first = await host.driver();
+    const [half, own] = [join(there, 'notes.md.koda-tmp-1'), join(there, 'notes.md')];
+    for (const path of [half, own]) writeFileSync(path, 'x');
+    host.remains(half);
+    host.remains(join(there, 'has-its-name-already'));
+    const second = await again(first);
+    expect([existsSync(half), existsSync(own)]).toEqual([false, true]);
+    // Once is enough: a later file of the same name is not Koda's.
+    writeFileSync(half, 'x');
+    await again(second);
+    expect(existsSync(half)).toBe(true);
+  });
+
   it('is one for everybody who asks, and another one after a cut', async () => {
     const host = drivers.of(id);
     const [a, b] = await Promise.all([host.driver(), host.driver()]);

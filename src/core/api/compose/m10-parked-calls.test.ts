@@ -5,6 +5,7 @@ import type { AnyContractProcedure } from '@orpc/contract';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { sampleInput, someId } from '../../../../test/fixtures/sample-input';
 import { desktopFixture } from './m4-fixture';
+import { tableForm } from '../../../../test/fixtures/agent-validation-table';
 import { remoteOf } from './m10-remote-fixture';
 import { EVERY, answer, asked, trusted, waiting } from './m10-trust-fixture';
 
@@ -228,4 +229,37 @@ it('L24 AC 13: a restart of the Core ends the question', async () => {
   expect(await waiting(t)).toEqual([]);
   await expect(answer(t, one)).rejects.toMatchObject({ code: 'approval.already_resolved' });
   expect((await t.client.workflow.get({})).labels.some((one) => one.id === id)).toBe(true);
+});
+
+it('R5311: “Run now” of a phone starts nothing before the yes, and says of a payload that it is there', async () => {
+  const { t, remote } = await open();
+  const { providerId, modelId } = t.model;
+  const form = tableForm(providerId, { name: 'Rune', modelId });
+  const { value: made } = await t.client.agents.create({ form });
+  const { value: hook } = await t.client.automations.create({
+    name: 'Triage',
+    agentId: made.id,
+    prompt: 'Read it',
+    trigger: { kind: 'webhook' },
+    destination: { kind: 'none', label: '' },
+  });
+  const runs = async () => (await t.client.automations.runs({ id: hook.id })).items.length;
+  const phone = await remote.device(['read', 'chat']);
+  const input = { id: hook.id, payload: { note: 'open the door' } };
+  const call = settled(phone.client.automations.runNow(input));
+  const one = await asked(t, 'automations.runNow');
+  const rows = one.details && 'rows' in one.details ? one.details.rows : [];
+  expect(rows).toContainEqual({
+    labelKey: 'approval.remote.input',
+    value: `id: Triage (${hook.id})`,
+  });
+  expect(rows).toContainEqual({ labelKey: 'approval.remote.hidden', value: 'payload' });
+  expect(JSON.stringify(rows)).not.toContain('open the door');
+  expect(await runs()).toBe(0);
+  await answer(t, one, 'deny');
+  expect(await call).toBe('remote.call_denied');
+  const tried = settled(phone.client.automations.test({ id: hook.id }));
+  await answer(t, await asked(t, 'automations.test'), 'deny');
+  expect(await tried).toBe('remote.call_denied');
+  expect(await runs()).toBe(0);
 });

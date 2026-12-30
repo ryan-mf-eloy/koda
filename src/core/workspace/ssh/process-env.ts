@@ -39,6 +39,8 @@ export interface HostProcessEnv {
   next(lost: HostDriver, signal: AbortSignal): Promise<HostDriver>;
   /** The driver of the connection that is up, now or later. Nobody connects for this alone. */
   whenUp(signal: AbortSignal): Promise<HostDriver>;
+  /** A file beside the user's own that a lost link kept from its name. The next link removes it. */
+  remains?(path: string): void;
   /** The variables of the host's own settings, each secret looked up for this one command. */
   variables(): Promise<Readonly<Record<string, string>>>;
   /** Null for a command that stays as it is. Without this no command can be confined. */

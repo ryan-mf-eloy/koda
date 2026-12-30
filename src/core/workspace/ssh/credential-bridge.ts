@@ -102,8 +102,9 @@ export async function hostCredentialBridge(
   channel.exited.catch(() => undefined);
 
   async function reply(asked: string, words: string): Promise<void> {
-    // The shell writes this itself, so no other process has it among its arguments.
+    // Only a `printf` of the shell itself keeps the token out of the process list.
     const text = `umask 077
+[ "$(command -v printf)" = printf ] || exit 1
 [ -p ${quoted(folder)}/answer ] || exit 1
 printf 'koda=%s\\n%s\\n\\n' ${asked} ${quoted(words.trimEnd())} > ${quoted(folder)}/answer
 `;

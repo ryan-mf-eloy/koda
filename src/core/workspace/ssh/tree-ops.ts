@@ -3,7 +3,7 @@ import { KodaError } from '../../kernel';
 import type { HostDriver, HostFiles, HostNative } from '../../hosts';
 import { assertInScope } from '../guard';
 import { scopeRace } from '../local/verified';
-import { makeFolder, makeFolders } from './file-ops';
+import { makeFolder, makeFolders, passing } from './file-ops';
 import { eachFolder } from './list';
 import {
   folderAt,
@@ -92,16 +92,25 @@ export async function measureTree(env: HostFilesEnv, path: string, signal: Abort
   return total;
 }
 
-/** Every path of a tree, checked on both sides before the host copies it. */
+/**
+ * Every path of a tree, checked on both sides before the host copies it. `cp` writes through a link
+ * that has the name of a file, so what is there already must be of the same kind (R5317).
+ */
 async function checkCopy(env: HostFilesEnv, files: HostFiles, from: string, to: string) {
   await eachFolder(files, from, {
     depth: ALL,
-    visit(folder, entries) {
+    async visit(folder, entries) {
+      const target = rulesOf(to).join(to, folder);
+      const old = (await files.lstat(target)) ? await files.list(target) : [];
+      const kinds = new Map(old.map(({ name, kind }) => [name, kind]));
       const next: string[] = [];
       for (const { name, kind } of entries) {
         const path = posix.join(folder, name);
         assertInScope(env.guard, rulesOf(from).join(from, path), 'read');
         assertInScope(env.guard, rulesOf(to).join(to, path), 'write');
+        const there = kinds.get(name);
+        if (there === 'symlink') throw scopeRace(rulesOf(to).join(to, path));
+        if (there && (there !== kind || kind === 'other')) throw taken(rulesOf(to).join(to, path));
         if (kind === 'dir') next.push(name);
       }
       return next;
@@ -129,10 +138,9 @@ async function copyInto(
       else if (kind !== 'file' || old.kind !== 'file') throw taken(target);
       else {
         const temporary = `${target}.koda-tmp-${env.token()}`;
-        await native.copy(source, temporary);
-        await files.replace(temporary, target).catch(async (error: unknown) => {
-          await files.remove(temporary).catch(() => undefined);
-          throw error;
+        await passing(env, files, temporary, async () => {
+          await native.copy(source, temporary);
+          await files.replace(temporary, target);
         });
       }
     } catch (error) {
@@ -177,15 +185,14 @@ export async function copy(
   if (target.stat?.kind === 'dir') throw wrongKind('EISDIR', to);
   // Beside the target first: nobody may see half a file, and another name of it keeps its bytes.
   const temporary = `${target.path}.koda-tmp-${env.token()}`;
-  try {
+  await passing(env, files, temporary, async () => {
     if (driver.native) await driver.native.copy(source.path, temporary);
     else await command(driver, ['cp', '-pP', '--', source.path, temporary], to);
     await recheck(files, target);
     await files.replace(temporary, target.path);
-  } catch (error) {
-    await files.remove(temporary).catch(() => undefined);
+  }).catch((error: unknown) => {
     throw hostFailure(error, to);
-  }
+  });
 }
 
 /** A link whose target stays inside the write scope. */

@@ -36,7 +36,8 @@ export function createRoomLists(deps: RoomsDeps, told: ToldRooms) {
 
   function wanted(hostId: string) {
     const relayUrl = isOn(hostId) ? deps.relayUrl() : null;
-    const devices = relayUrl === null ? [] : deps.remote().devices.ofHost(hostId).slice(0, MOST);
+    const devices =
+      relayUrl === null ? [] : deps.remote().devices.ofHost(hostId, relayUrl).slice(0, MOST);
     const until = clock.now() + leaseDays(hostId) * DAY;
     const list = devices.flatMap((device): z.input<typeof RoomDeviceSchema>[] => {
       const [first, ...more] = device.scopes.filter(isRoomScope);

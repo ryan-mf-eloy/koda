@@ -41,6 +41,7 @@ export function createSshWorkspace(deps: SshWorkspaceDeps): Workspace {
     driver: (signal) => processes.driver(signal),
     token: () => deps.token(),
     now: () => clock.now(),
+    remains: (path) => processes.remains?.(path),
   };
   const reading = deps.reading ?? (<T>(read: () => Promise<T>) => read());
   const files = async () => (await processes.driver()).files;

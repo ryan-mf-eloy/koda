@@ -988,6 +988,7 @@ permissions }`).
      grant through the Core. Node cannot set that attribute, so each child starts through
      `koda-disclaim` (`helpers/disclaim`), a program beside the Node of the bundle that starts
      the real one in its own place. It starts nothing when the attribute cannot be set (R5061).
+     What such a child starts itself answers for itself too (measured in CI on macOS 15).
      `launchd` starts `koda-desk`, so that one is no child. A grant that goes stale anyway
      (unsigned track, `koda-desk` hash changed) is detected by the §5.4 self-test as on the desktop.
 - **Take-over of a host browser.** A headless host browser cannot be handed to a person at that

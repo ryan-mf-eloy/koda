@@ -19,8 +19,8 @@ describe.skipIf(process.platform !== 'darwin')('koda-disclaim', () => {
     expect(await own(['selftest'])).toEqual(said(false));
     expect(await own([itself, 'selftest'])).toEqual(said(true));
     expect(await own(['selftest'], { PATH, KODA_DISCLAIM_RUN: itself })).toEqual(said(true));
-    // A grandchild answers to the one that was disclaimed, not to the Core.
-    expect(await own(['/bin/sh', '-c', `'${itself}' selftest; :`])).toEqual(said(false));
+    // What it starts itself does not answer to the Core either: on macOS 15 each one is on its own.
+    expect(await own(['/bin/sh', '-c', `'${itself}' selftest; :`])).toEqual(said(true));
   });
 
   it('keeps the process, its input, its arguments and its end', async () => {

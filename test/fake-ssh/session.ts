@@ -33,6 +33,14 @@ const NO_SHELL = process.platform === 'win32';
 const ECHO = /^echo (\w+)$/m;
 const WHICH_SYSTEM = /^printf '(\S+ posix) %s\\n' "\$\(uname -s\)"$/m;
 
+/**
+ * What Koda asks of a terminal, which holds before its first byte is there. The library starts one
+ * byte late when it reads the modes of a client, so its server never sees them. The container tests
+ * have a server that does.
+ */
+const RAW = 'stty -echo -icanon -icrnl -isig -iexten -ixon';
+const READY = '<ready>';
+
 export function serveSession(session: Session, ctx: SessionContext): void {
   const { options, log, user, home, children } = ctx;
   const asked: Record<string, string> = {};
@@ -101,7 +109,9 @@ export function serveSession(session: Session, ctx: SessionContext): void {
   }
 
   function runTerminal(channel: ServerChannel, args: string[], info: PseudoTtyInfo): void {
-    const terminal = spawnPty(shell, args, {
+    const first = ['-c', `${RAW}; printf '${READY}'; exec "$0" "$@"`, shell, ...args];
+    let waiting: Buffer[] | null = [];
+    const terminal = spawnPty('/bin/sh', first, {
       name: 'xterm-256color',
       cols: info.cols || 80,
       rows: info.rows || 24,
@@ -112,8 +122,20 @@ export function serveSession(session: Session, ctx: SessionContext): void {
     children.add(entry);
     resize = (cols, rows) => terminal.resize(cols, rows);
     signal = (name) => terminal.kill(name);
-    channel.on('data', (chunk: Buffer) => terminal.write(chunk.toString('utf8')));
-    terminal.onData((text) => void channel.write(text));
+    const give = (chunk: Buffer) => terminal.write(chunk.toString('utf8'));
+    channel.on('data', (chunk: Buffer) => (waiting ? void waiting.push(chunk) : give(chunk)));
+    let before = '';
+    terminal.onData((text) => {
+      if (!waiting) return void channel.write(text);
+      before += text;
+      const at = before.indexOf(READY);
+      if (at < 0) return;
+      const held = waiting;
+      waiting = null;
+      if (held.length > 0) give(Buffer.concat(held));
+      const rest = before.slice(at + READY.length);
+      if (rest) channel.write(rest);
+    });
     // With a terminal the end of the channel is a hang-up.
     channel.on('close', () => children.has(entry) && terminal.kill('SIGHUP'));
     terminal.onExit(({ exitCode }) => {

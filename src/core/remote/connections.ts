@@ -132,7 +132,8 @@ export function createConnections(deps: ConnectionsDeps) {
     ): OpenChannel | number {
       const deviceId = who.as === 'device' ? who.deviceId : null;
       const same = all().filter((one) => Buffer.compare(one.peer.key, peer.key) === 0);
-      if (same.length >= MAX_PER_PEER) return CLOSE.tooMany;
+      // A phone that lost its line has dead sockets here for up to a minute. It takes the oldest.
+      if (same.length >= MAX_PER_PEER) same[0]?.wire.close(CLOSE.tooMany);
       if (deviceId !== null && devices().length >= MAX_CONNECTIONS) return CLOSE.tooMany;
 
       const id = `remote-${deps.ids.ulid()}`;

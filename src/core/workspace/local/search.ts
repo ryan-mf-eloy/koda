@@ -2,6 +2,7 @@ import { join, posix, relative, sep } from 'node:path';
 import * as z from 'zod';
 import { KodaError } from '../../kernel';
 import type { SearchMatch, SearchOpts, StreamingSpawner } from '../ports';
+import { ignoreTree } from './gitignore';
 import { loadIgnore, walk } from './list';
 import { readFileVerified } from './fs-ops';
 import { visible } from './review';
@@ -165,7 +166,7 @@ export async function* fallbackSearch(
   opts: SearchOpts,
 ): AsyncIterable<SearchMatch> {
   const regex = opts.mode === 'content' ? compile(opts) : null;
-  const ignore = await loadIgnore(env, base);
+  const ignore = ignoreTree(opts.root, (folder) => loadIgnore(env, folder));
   const { entries } = await walk(base, { depth: 64, hidden: true, ignore, cap: FALLBACK_WALK_CAP });
   let count = 0;
   for (const entry of entries) {

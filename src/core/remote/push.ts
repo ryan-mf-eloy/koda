@@ -165,7 +165,9 @@ export function createPush(deps: PushDeps) {
       for (const { id } of deps.devices.list()) {
         const row = eligible(id);
         if (!row) continue;
-        const wait = Math.max(triedAt.get(id) ?? 0, row.lastOkAt ?? 0) + EVERY_MS - clock.now();
+        const last = Math.max(triedAt.get(id) ?? 0, row.lastOkAt ?? 0);
+        // A clock that was set back would hold it for as long.
+        const wait = Math.min(EVERY_MS, last + EVERY_MS - clock.now());
         const before = waiting.get(id);
         if (before) before.messages.push({ message, wanted, ended });
         else if (wait > 0) {

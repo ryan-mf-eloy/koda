@@ -23,6 +23,7 @@ const secret = { ...local, sensitive: true } as const;
 const manage = { ...version, kind: 'command', access: 'remote-allowed', scope: 'manage' } as const;
 const approval = { ...manage, access: 'remote-with-approval' } as const;
 const chat = { ...manage, scope: 'chat' } as const;
+const asked = { ...chat, access: 'remote-with-approval' } as const;
 const VENDOR_MS = 125_000;
 
 const automations = { ...query, topics: () => ['automations'] };
@@ -98,8 +99,9 @@ export const automationMeta = {
   'automations.setEnabled': { ...manage, accessFor: enable, allowedAtCriticalDisk: true },
   'automations.duplicate': manage,
   'automations.delete': { ...approval, allowedAtCriticalDisk: true },
-  'automations.runNow': { ...chat, sensitive: true },
-  'automations.test': chat,
+  /** Unattended work that a person at this computer agrees to first (L24 §3.4, R5311). */
+  'automations.runNow': { ...asked, sensitive: true },
+  'automations.test': asked,
   /** Stopping is never refused for lack of disk or because the Core is leaving (L02 §5.12). */
   'automations.cancelRun': {
     ...chat,
