@@ -47,11 +47,6 @@ export interface KillSwitchDeps {
   /** M's integrity block; absent until M lands (then read from `guardrail_state` only). */
   integrity: IntegrityStates | undefined;
   limits(): GuardrailLimits;
-  /**
-   * The Core of a host (L24b §5.26): it has no vault that signs, and the only one who may ask is its
-   * desktop, which the link has checked. The engagement stays an overlay and goes without a signature.
-   */
-  unsigned?: boolean;
 }
 
 export interface KillSwitchService {
@@ -182,14 +177,6 @@ export function createKillSwitch(deps: KillSwitchDeps): KillSwitchService {
     }
   };
 
-  /** The signed row was never engaged here, so nothing in it has to change. */
-  function releaseOverlay(p: Principal): number {
-    if (row().kill_engaged === 1) throw new KodaError('vault.locked');
-    return deps.db.write((tx) => {
-      narrowings.clear(tx, STATE_TABLE, STATE_KEY, COL);
-      return record(tx, 'guardrails.kill_released', p);
-    });
-  }
   async function releaseSigned(p: Principal): Promise<number> {
     if (!deps.vault.unlocked()) throw new KodaError('vault.locked');
     const values = { kill_engaged: 0, engaged_at: null, engaged_by: null };
@@ -246,7 +233,7 @@ export function createKillSwitch(deps: KillSwitchDeps): KillSwitchService {
     },
     async release(p) {
       if (!engaged) return { value: state(), changeSeq: deps.feed.head() };
-      const changeSeq = deps.unsigned ? releaseOverlay(p) : await releaseSigned(p);
+      const changeSeq = await releaseSigned(p);
       engaged = false;
       persisted = false;
       notify();

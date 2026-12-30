@@ -7,4 +7,4 @@ export {
   type ScriptOptions,
   type ScriptResult,
 } from './run';
-export { policyOf, WINDOWS_COMMAND, windowsLine } from './windows';
+export { policyOf, POWERSHELL_START, WINDOWS_COMMAND, windowsLine } from './windows';

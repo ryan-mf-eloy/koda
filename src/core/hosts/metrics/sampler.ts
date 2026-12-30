@@ -12,6 +12,8 @@ export const METRICS_MS = {
   /** The load of the processors is a difference, so the first answer has none. */
   second: 1_000,
   timeout: 10_000,
+  /** PowerShell on a cold Windows computer. */
+  windows: 30_000,
 } as const;
 
 interface Measured {
@@ -49,7 +51,10 @@ export function createHostMetrics(deps: {
     const { command, input } = metricsRequest(link.platform);
     try {
       // It only looks, so a host that nobody uses still goes idle.
-      const options = { timeoutMs: METRICS_MS.timeout, passing: true } as const;
+      const options = {
+        timeoutMs: METRICS_MS[link.platform === 'windows' ? 'windows' : 'timeout'],
+        passing: true,
+      } as const;
       const { stdout } = await runScript(link.exec, command, input, options, clock);
       const { metrics, cpu } = readMetrics(stdout, host.cpu, toIso(clock.now()));
       host.last = metrics;

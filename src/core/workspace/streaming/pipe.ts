@@ -26,7 +26,8 @@ const binary = z.instanceof(Uint8Array);
 const invalid = () => new KodaError('runtime.protocol_error');
 const status = z
   .strictObject({
-    exitCode: z.int().min(0).max(255).nullable(),
+    /** Windows has 32 bits for it. */
+    exitCode: z.int().min(0).max(0xffffffff).nullable(),
     signal: z
       .string()
       .regex(/^SIG[A-Z0-9]{1,16}$/)

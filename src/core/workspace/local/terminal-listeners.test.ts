@@ -1,7 +1,10 @@
 import { it, expect, vi } from 'vitest';
 import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer, type AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
 import { PassThrough } from 'node:stream';
-import { FakeClock } from '../../kernel';
+import { FakeClock, realClock } from '../../kernel';
 import type { StreamingProcess, StreamingSpawner } from '../ports';
 import { desktopListeners } from './terminal-listeners';
 import { fakeSpawner } from '../testing';
@@ -61,7 +64,7 @@ it('L20 AC 18: close after timeout joins the Windows helper until process cleanu
   );
   const reading = expect(probe.sample([12])).rejects.toMatchObject({ code: 'tool.unavailable' });
   await new Promise<void>((resolve) => setImmediate(resolve));
-  clock.advance(8000);
+  clock.advance(20_000);
   const joined = vi.fn();
   const closing = probe.close().then(joined);
   try {
@@ -95,7 +98,7 @@ it('L20 AC 18: timeout without an explicit close still releases the Windows help
   const probe = desktopListeners('win32', spawner, clock, {}, '/');
   const reading = probe.sample([12]);
   await new Promise<void>((resolve) => setImmediate(resolve));
-  clock.advance(7999);
+  clock.advance(19_999);
   expect(children[0]?.signals).toEqual([]);
   clock.advance(1);
   await expect(reading).rejects.toMatchObject({ code: 'tool.unavailable' });
@@ -144,29 +147,11 @@ function Get-NetTCPConnection {
 it.runIf(available)(
   'R4084: a process that is older than the terminal keeps its ports when Windows reuses a PID',
   async () => {
-    const children: ReturnType<typeof spawn>[] = [];
-    const spawner: StreamingSpawner = {
-      async spawn({ args = [] }) {
-        const child = spawn(powershell, [...args.slice(0, -1), processList + args.at(-1)]);
-        children.push(child);
-        return {
-          processId: 'test',
-          pid: child.pid ?? 1,
-          pgid: null,
-          output: child.stdout,
-          write: (data) => void child.stdin.write(data),
-          kill: () => void child.kill('SIGKILL'),
-          endInput: () => void child.stdin.end(),
-          stdin: null,
-          stdout: null,
-          stderr: null,
-          stop: async () => ({ escalated: false }),
-          exited: new Promise((resolve) =>
-            child.on('exit', (exitCode) => resolve({ exitCode, signal: null })),
-          ),
-        };
-      },
-    };
+    const { spawner, children } = processes((args) => [
+      powershell,
+      // The made-up tables stand in for the modules of Windows.
+      args.map((arg) => arg.replace(/^Import-Module .*$/m, processList)),
+    ]);
     const probe = desktopListeners('win32', spawner, new FakeClock(), {}, '/');
     try {
       expect(await probe.sample([100])).toEqual([
@@ -181,3 +166,59 @@ it.runIf(available)(
     expect(children).toHaveLength(1);
   },
 );
+
+it.runIf(process.platform === 'win32')(
+  'R4839: reads the ports of a real process tree on Windows',
+  async () => {
+    const server = createServer();
+    await once(server.listen(0, '127.0.0.1'), 'listening');
+    const { port } = server.address() as AddressInfo;
+    const { spawner } = processes((args, command, own) => [command, args, own]);
+    const env = { SystemRoot: process.env['SystemRoot'] ?? 'C:\\Windows' };
+    const probe = desktopListeners('win32', spawner, realClock, env, tmpdir());
+    try {
+      expect(await probe.sample([process.pid])).toContainEqual(
+        expect.objectContaining({ pid: process.pid, port }),
+      );
+    } finally {
+      await probe.close();
+      server.close();
+    }
+  },
+  60_000,
+);
+
+/** Real processes, each started as `as` says. Without an environment they get the one of the test. */
+function processes(
+  as: (
+    args: string[],
+    command: string,
+    env: Record<string, string>,
+  ) => [string, string[], Record<string, string>?],
+) {
+  const children: ReturnType<typeof spawn>[] = [];
+  const spawner: StreamingSpawner = {
+    async spawn({ command, args = [], env }) {
+      const [program, given, own] = as([...args], command, { ...env });
+      const child = spawn(program, given, own ? { env: own } : {});
+      children.push(child);
+      return {
+        processId: 'test',
+        pid: child.pid ?? 1,
+        pgid: null,
+        output: child.stdout,
+        write: (data) => void child.stdin.write(data),
+        kill: () => void child.kill('SIGKILL'),
+        endInput: () => void child.stdin.end(),
+        stdin: null,
+        stdout: null,
+        stderr: null,
+        stop: async () => ({ escalated: false }),
+        exited: new Promise((resolve) =>
+          child.on('exit', (exitCode) => resolve({ exitCode, signal: null })),
+        ),
+      };
+    },
+  };
+  return { spawner, children };
+}

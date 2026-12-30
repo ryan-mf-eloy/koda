@@ -78,3 +78,4 @@ export { Waker, type WakeReason } from './waker';
 export { terminalScreen, type TerminalScreen } from './terminal-screen';
 export { quoted } from './shell';
 export { rpcPipe, type RpcPipe, type RpcSocket } from './rpc-pipe';
+export { systemPowerShell } from './powershell';

@@ -66,7 +66,11 @@ export async function startFakeSsh(options: FakeSshOptions): Promise<FakeSsh> {
   const log: FakeSshLog = { auth: [], commands: [], requests: [], forwards: [] };
   const children = new Set<{ kill(): void }>();
   const clients = new Set<Connection>();
-  const forwarding = options.forwarding ?? true;
+  const allowed = options.forwarding ?? true;
+  const forwards =
+    typeof allowed === 'boolean'
+      ? { tcp: allowed, streamLocal: allowed }
+      : { tcp: true, streamLocal: true, ...allowed };
 
   function authenticate(ctx: AuthContext, login: Login): void {
     const account = options.users[ctx.username];
@@ -116,7 +120,7 @@ export async function startFakeSsh(options: FakeSshOptions): Promise<FakeSsh> {
     log.forwards.push({ host, port });
     const to = options.route?.(host, port) ?? { host, port };
     const near = ['127.0.0.1', 'localhost', '::1'].includes(to.host);
-    if (!forwarding || !near) return reject();
+    if (!forwards.tcp || !near) return reject();
     const socket = connect({ host: '127.0.0.1', port: to.port });
     socket.once('error', reject);
     socket.once('connect', () => {
@@ -130,7 +134,7 @@ export async function startFakeSsh(options: FakeSshOptions): Promise<FakeSsh> {
 
   function serve(client: Connection): void {
     clients.add(client);
-    if (!forwarding) prohibit(client);
+    if (!forwards.tcp && !forwards.streamLocal) prohibit(client);
     const back = createListeners(client);
     let user = '';
     let sessions = 0;
@@ -150,7 +154,7 @@ export async function startFakeSsh(options: FakeSshOptions): Promise<FakeSsh> {
       .on('tcpip', (accept, reject, { destIP, destPort }) => lead(accept, reject, destIP, destPort))
       .on('openssh.streamlocal', (accept, reject, { socketPath }) => {
         log.requests.push(`streamlocal:${socketPath}`);
-        if (!forwarding || options.streamLocal === false) return reject();
+        if (!forwards.streamLocal) return reject();
         const socket = connect({ path: socketPath });
         socket.once('error', reject);
         socket.once('connect', () => {
@@ -163,7 +167,7 @@ export async function startFakeSsh(options: FakeSshOptions): Promise<FakeSsh> {
       .on('request', (accept, reject, name, info) => {
         log.requests.push(name);
         const refuse = () => void reject?.();
-        if (!forwarding) return refuse();
+        if (!forwards[name.includes('streamlocal') ? 'streamLocal' : 'tcp']) return refuse();
         const { bindAddr, bindPort, socketPath } = info as unknown as {
           bindAddr: string;
           bindPort: number;
@@ -177,7 +181,6 @@ export async function startFakeSsh(options: FakeSshOptions): Promise<FakeSsh> {
           case 'cancel-tcpip-forward':
             return closed(`tcp:${bindPort}`);
           case 'streamlocal-forward@openssh.com':
-            if (options.streamLocal === false) return refuse();
             return back.socket(socketPath, () => void accept?.(), refuse);
           case 'cancel-streamlocal-forward@openssh.com':
             return closed(`socket:${socketPath}`);

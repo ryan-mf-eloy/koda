@@ -33,7 +33,7 @@ static int winsup_selftest(void) {
   if (!command_make(&command, &argv, &none, &none)) return refuse_last();
   HANDLE nul = CreateFileW(L"NUL", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
                            OPEN_EXISTING, 0, NULL);
-  struct start start = {&command, folder, nul, nul, nul, NULL, NULL, true, false};
+  struct start start = {&command, folder, nul, nul, nul, NULL, NULL, true, false, NULL};
   bool good = nul != INVALID_HANDLE_VALUE && child_start(&start, &child);
   command_free(&command);
   if (!good) return refuse_last();
@@ -63,7 +63,7 @@ static int with_request(int count, char **args) {
   int code = 2;
   if (count > 2 || strlen(args[0]) + (count == 2 ? strlen(args[1]) : 0) > 30) return 2;
   (void)snprintf(name, sizeof name, count == 2 ? "%s %s" : "%s", args[0], count == 2 ? args[1] : "");
-  if (!request_read(&r, GetStdHandle(STD_INPUT_HANDLE))) return refuse("request", 0);
+  if (!request_take(&r) || !mark_read(&r)) return refuse("request", 0);
   if (strcmp(name, "run") == 0) code = run_durable(&r, never_told);
   else if (count == 2 && strcmp(args[0], "detach") == 0) code = detach(args[1], &r);
   else {

@@ -9,9 +9,12 @@ const define = { ...testHooksDefine(true), ...mockConnectionDefine() };
 /**
  * CI runners (the Windows one above all) are several times slower than a desk machine, and the
  * 5 s default has failed tests there that only derive a key or boot a Core. The limit bounds a
- * hang; no test waits on it. Locally the defaults stay, so a slow test is still noticed.
+ * hang; no test waits on it. Locally the defaults stay, so a slow test is still noticed. The same
+ * holds for `expect.poll`, which gives up after one second by itself.
  */
-const ciLimits = process.env.CI ? { testTimeout: 30_000, hookTimeout: 30_000 } : {};
+const ciLimits = process.env.CI
+  ? { testTimeout: 30_000, hookTimeout: 30_000, expect: { poll: { timeout: 10_000 } } }
+  : {};
 
 /**
  * Projects (RECONCILIATION R13): `web` runs the renderer tests in jsdom; `node` runs the Core and

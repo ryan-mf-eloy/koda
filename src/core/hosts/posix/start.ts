@@ -15,9 +15,8 @@ import { marked } from './marked';
 const ANSWER_MS = 30_000;
 
 /** Why a script did not start its command. */
-export type Refusal = 'cwd' | 'program' | 'run' | 'start' | 'lost';
 export class Refused extends Error {
-  constructor(readonly reason: Refusal) {
+  constructor(readonly reason: string) {
     super(reason);
   }
 }
@@ -37,12 +36,14 @@ export async function begin(
   options: ExecOptions & {
     script: string;
     mark: string;
+    /** The fixed command of the host. */
+    command?: string;
     /** Which output has the first word. A terminal has only one. */
     on: 'stdout' | 'stderr';
   },
 ): Promise<Begun> {
-  const { script, mark, on, ...exec } = options;
-  const channel = await link.exec(POSIX_COMMAND, exec);
+  const { script, mark, on, command = POSIX_COMMAND, ...exec } = options;
+  const channel = await link.exec(command, exec);
   channel.stdin.on('error', () => undefined);
   let last: string | undefined;
   let heard: (words: string) => void = () => undefined;
@@ -81,8 +82,8 @@ export async function begin(
   stopped.catch(() => undefined);
   try {
     const first = await Promise.race([said, stopped]);
-    const refused = /^fail (cwd|program|run|start|lost)$/.exec(first);
-    if (refused) throw new Refused(refused[1] as Refusal);
+    const refused = /^fail ([a-z_]{1,32})$/.exec(first);
+    if (refused) throw new Refused(refused[1] ?? '');
     return {
       channel: { ...channel, stdout, stderr },
       first,
@@ -99,9 +100,9 @@ export async function begin(
 }
 
 export function identityOf(text: string): HostIdentity | undefined {
-  const found = /^(\d{1,10}) (\d{1,15})$/.exec(text);
+  const found = /^(\d{1,10}) (\d{1,16})$/.exec(text);
   const [pgid, startTime] = [Number(found?.[1]), Number(found?.[2])];
-  return found && pgid > 1 ? { pgid, startTime } : undefined;
+  return found && pgid > 1 && Number.isSafeInteger(startTime) ? { pgid, startTime } : undefined;
 }
 
 /** A command that this channel only listens to. */
@@ -112,7 +113,7 @@ export function listening({ channel, first, last }: Begun): HostFollow {
     throw new KodaError('host.unreachable', { detail: 'the process of a command' });
   }
   const ended = channel.exited.then(async (): Promise<HostEnd> => {
-    const end = /^end (\d{1,3}|lost) ?(full)?$/.exec(await last());
+    const end = /^end (\d{1,10}|lost) ?(full)?$/.exec(await last());
     // The one that listens ended, and not the command.
     if (!end) throw new KodaError('host.offline');
     return { code: end[1] === 'lost' ? null : Number(end[1]), full: end[2] === 'full' };

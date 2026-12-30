@@ -636,7 +636,8 @@
       "model_fallback": "{{from}} was unavailable; continued with {{to}}",
       "model_effort_adjusted": "{{model}} does not support {{from}} effort; used {{to}}",
       "model_fallback_blocked": "Not switched to {{to}}: it is on another provider",
-      "model_fallback_unreachable": "{{to}} cannot be reached from this host, so it will not be used",
+      "bridge_forward_refused": "{{runtime}} runs without Koda's tools here: the SSH server of the host refuses remote forwarding. Set AllowStreamLocalForwarding or AllowTcpForwarding to yes in its sshd_config to use them",
+      "helper_unavailable": "{{runtime}} runs without Koda's tools here: there is no helper of Koda for this host",
       "queue_paused": "The queue is paused after a failed run",
       "context_cleared": "Context cleared",
       "context_compacted": "Earlier messages were summarised",
@@ -645,7 +646,8 @@
       "runtime_full_access_capped": "Full access was capped on {{target}}",
       "forked_from": "Forked from {{title}}",
       "context_truncated": "The oldest messages were left out of the model’s context. You can still read them here.",
-      "context_pruned": "Earlier tool results were shortened to make room in the model’s context."
+      "context_pruned": "Earlier tool results were shortened to make room in the model’s context.",
+      "model_fallback_unreachable": "{{to}} cannot be reached from this host, so it will not be used"
     }
   },
   "chat": {

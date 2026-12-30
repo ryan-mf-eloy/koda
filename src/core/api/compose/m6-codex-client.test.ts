@@ -3,11 +3,9 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { POLL } from './m4-fixture';
-import { connectSubscription, twoTurns, withLauncher } from './m6-codex-client-fixture';
+import { connectSubscription, noLauncher, twoTurns, withLauncher } from './m6-codex-client-fixture';
 
 const server = () => startFakeProviderServer([...defaultRoutes]);
-
-const posix = it.skipIf(process.platform === 'win32');
 
 async function reopened() {
   const peer = await connectSubscription('codex', server);
@@ -33,12 +31,12 @@ it.runIf(process.platform === 'win32').each(['codex', 'copilot'] as const)(
   },
 );
 
-posix(
+it.skipIf(noLauncher)(
   'L05 AC 9, L05 AC 13, L05 AC 14: Codex receives two distinct queued prompts and refuses a disabled third turn',
   () => twoTurns('codex', server),
 );
 
-posix(
+it.skipIf(noLauncher)(
   'L05 §5.6: a reopened Core resumes the stored Codex thread with the same policy',
   async () => {
     const { app, complete, trace, closed } = await reopened();
@@ -58,7 +56,7 @@ posix(
   },
 );
 
-posix.each([
+it.skipIf(noLauncher).each([
   ['start', 'approval', false],
   ['start', 'sandbox', false],
   ['resume', 'approval', false],
@@ -109,7 +107,7 @@ posix.each([
   },
 );
 
-posix.each(['codex', 'copilot'] as const)(
+it.skipIf(noLauncher).each(['codex', 'copilot'] as const)(
   'L05 §5.4 R4065: a %s login that ends during a session holds the run and is signed out',
   async (kind) => {
     const { app, complete, send } = await connectSubscription(kind, server);

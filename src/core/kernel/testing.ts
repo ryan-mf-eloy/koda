@@ -19,10 +19,11 @@ export function realTempDir(prefix: string): string {
 
 /**
  * Removes a test directory. Close every database and file in it first: Windows refuses to delete
- * an open file (`EBUSY`). The retries only absorb a scanner holding a file for a moment.
+ * an open file (`EBUSY`), and the folder of a process that was stopped until the system has ended
+ * it. The retries only absorb that and a scanner, about 5 s in all.
  */
 export function removeDir(path: string): void {
-  rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  rmSync(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
 export function tempDir(prefix = 'koda-test-'): { path: string; cleanup(): void } {

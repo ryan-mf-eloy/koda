@@ -99,10 +99,13 @@ describe.each(['sha1', 'sha256'] as const)('L20 §5.5, §8 / AC 1: live %s panel
     };
     expect((await refresh()).recentCommits[0]?.sha).toBe(before);
     await expect
-      .poll(() => {
-        t.clock.advance(300);
-        return heads;
-      })
+      .poll(
+        () => {
+          t.clock.advance(300);
+          return heads;
+        },
+        { timeout: 10_000 },
+      )
       .toEqual([head]);
   });
 

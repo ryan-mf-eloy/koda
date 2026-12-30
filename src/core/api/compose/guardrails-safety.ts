@@ -153,7 +153,6 @@ export function buildSafety(k: Kernel, deps: SafetyDeps): SafetyArea {
     sandbox: { list: deps.sandboxRows },
     integrity: deps.integrity,
     limits: limits.get,
-    unsigned: k.config.hostNamespace !== undefined,
   });
   killRef.current = killSwitch;
   const engaged = killSwitch;

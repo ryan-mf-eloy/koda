@@ -15,6 +15,8 @@ $arch=$env:PROCESSOR_ARCHITEW6432
 if(-not $arch){$arch=$env:PROCESSOR_ARCHITECTURE}
 Say 'arch' $arch
 Say 'home' $env:USERPROFILE
+Say 'config' $env:APPDATA
+Say 'data' $env:LOCALAPPDATA
 Say 'shell' ('powershell ' + $PSVersionTable.PSVersion)
 function Where-Program($name){ (Get-Command $name -CommandType Application | Select-Object -First 1).Source }
 function Get-Version($file){

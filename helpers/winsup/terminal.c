@@ -228,7 +228,7 @@ int terminal(const struct request *r, bool (*started)(const char *line)) {
   SetLastError(ERROR_BAD_ARGUMENTS);
   bool good = pipe != NULL && pipe_name(pipe, s.pipe) && name != NULL && job_name(name, job) && pid_file != NULL &&
               status_file != NULL && open_console(&s, r) && (list = list_with(s.console)) != NULL;
-  struct start start = {&w.command, w.folder, NULL, NULL, NULL, list, job, false, false};
+  struct start start = {&w.command, w.folder, NULL, NULL, NULL, list, job, false, false, NULL};
   good = good && child_start(&start, &s.child);
   code = GetLastError();
   wanted_free(&w);

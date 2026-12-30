@@ -7,7 +7,7 @@ import { codexPeer } from '../../../../test/fixtures/m6-codex-peer';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import type { ToolCtx } from '../../tools';
 import { startCliSession } from './m6-cli-fixture';
-import { connectSubscription } from './m6-codex-client-fixture';
+import { connectSubscription, noLauncher } from './m6-codex-client-fixture';
 import type { Desktop } from './m4-fixture';
 import { channelDesktop, says } from './m7-channels-fixture';
 
@@ -99,111 +99,121 @@ async function codexTeam() {
   return { ...d, d, moss: codex.id, rev: value.rev, connectionId: codex.provider_id, heardByMoss };
 }
 
-it('L19 AC 23, L05 AC 23: members on two runtimes read what was said since their last turn', async () => {
-  const { d, t, moss, heardByMoss } = await codexTeam();
-  const heardByFern = join(t.home, 'fern');
-  const fern = await acpMember(t, heardByFern);
-  const ada = await d.agent('Ada');
-  const team = await d.channel([ada, moss, fern]);
+it.skipIf(noLauncher)(
+  'L19 AC 23, L05 AC 23: members on two runtimes read what was said since their last turn',
+  async () => {
+    const { d, t, moss, heardByMoss } = await codexTeam();
+    const heardByFern = join(t.home, 'fern');
+    const fern = await acpMember(t, heardByFern);
+    const ada = await d.agent('Ada');
+    const team = await d.channel([ada, moss, fern]);
 
-  await t.load([says('Plan the harbour day', 'We start at high tide.')]);
-  await t.waitForRun((await d.send(team, 'Plan the harbour day')).runId);
-  await t.waitForRun((await d.send(team, '@Moss check the plan')).runId);
-  expect(texts(heardByMoss)).toHaveLength(1);
-  const first = texts(heardByMoss)[0] ?? '';
-  expect(first).toContain('Plan the harbour day');
-  expect(first).toMatch(/\[Ada\]: <untrusted_content[^>]*>\s*We start at high tide\./);
+    await t.load([says('Plan the harbour day', 'We start at high tide.')]);
+    await t.waitForRun((await d.send(team, 'Plan the harbour day')).runId);
+    await t.waitForRun((await d.send(team, '@Moss check the plan')).runId);
+    expect(texts(heardByMoss)).toHaveLength(1);
+    const first = texts(heardByMoss)[0] ?? '';
+    expect(first).toContain('Plan the harbour day');
+    expect(first).toMatch(/\[Ada\]: <untrusted_content[^>]*>\s*We start at high tide\./);
 
-  t.clock.advance(6 * 60_000);
-  await t.waitForRun((await d.send(team, '@Fern count the boats')).runId);
-  expect(texts(heardByFern)[0]).toMatch(/\[Moss\]: <untrusted_content/);
+    t.clock.advance(6 * 60_000);
+    await t.waitForRun((await d.send(team, '@Fern count the boats')).runId);
+    expect(texts(heardByFern)[0]).toMatch(/\[Moss\]: <untrusted_content/);
 
-  // One row and one process for each member of the same session.
-  const bindings = () =>
-    d.rows(
-      `select agent_id, runtime, state from runtime_sessions
+    // One row and one process for each member of the same session.
+    const bindings = () =>
+      d.rows(
+        `select agent_id, runtime, state from runtime_sessions
         where session_id = (select active_session_id from conversations where id = ?)
         order by created_at`,
-      team,
-    );
-  expect(bindings()).toEqual([
-    { agent_id: moss, runtime: 'codex', state: 'live' },
-    { agent_id: fern, runtime: 'acp', state: 'live' },
-  ]);
+        team,
+      );
+    expect(bindings()).toEqual([
+      { agent_id: moss, runtime: 'codex', state: 'live' },
+      { agent_id: fern, runtime: 'acp', state: 'live' },
+    ]);
 
-  // Only what is new since its last turn, without its own answer.
-  await t.waitForRun((await d.send(team, '@Moss and now?')).runId);
-  const second = texts(heardByMoss)[1] ?? '';
-  expect(second).toMatch(/\[Fern\]: <untrusted_content[^>]*>\s*Fern counted 12 boats\./);
-  expect(second).not.toContain('high tide');
-  expect(second).not.toContain('Reply 0');
+    // Only what is new since its last turn, without its own answer.
+    await t.waitForRun((await d.send(team, '@Moss and now?')).runId);
+    const second = texts(heardByMoss)[1] ?? '';
+    expect(second).toMatch(/\[Fern\]: <untrusted_content[^>]*>\s*Fern counted 12 boats\./);
+    expect(second).not.toContain('high tide');
+    expect(second).not.toContain('Reply 0');
 
-  // The process of one member ends; the other goes on.
-  t.clock.advance(6 * 60_000);
-  await t.waitForRun((await d.send(team, '@Fern once more')).runId);
-  t.clock.advance(5 * 60_000);
-  await expect.poll(bindings).toEqual([
-    { agent_id: moss, runtime: 'codex', state: 'idle' },
-    { agent_id: fern, runtime: 'acp', state: 'live' },
-  ]);
-});
+    // The process of one member ends; the other goes on.
+    t.clock.advance(6 * 60_000);
+    await t.waitForRun((await d.send(team, '@Fern once more')).runId);
+    t.clock.advance(5 * 60_000);
+    await expect.poll(bindings).toEqual([
+      { agent_id: moss, runtime: 'codex', state: 'idle' },
+      { agent_id: fern, runtime: 'acp', state: 'live' },
+    ]);
+  },
+);
 
-it('L19 AC 24, L09 AC 49: a subscription agent reaches a billed model only through its fallback', async () => {
-  const { d, t, moss, rev, connectionId } = await codexTeam();
-  await t.client.providers.syncModels({ connectionId });
-  const models = await t.client.providers.models({ connectionId });
-  const mini = models.find((m) => m.slug === 'codex-mini');
-  if (!mini) throw new Error('no second Codex model');
-  if (!mini.enabled) await t.client.providers.setModelEnabled({ modelId: mini.id, enabled: true });
-  const team = await d.channel([moss, await d.agent('Ada')]);
-  const { runId } = await d.send(team, 'Hello');
-  await t.waitForRun(runId);
-  const run = d.rows<{ session_id: string }>('select session_id from runs where id = ?', runId)[0];
-  let calls = 0;
-  const delegate = (model: string) => {
-    const known = {
+it.skipIf(noLauncher)(
+  'L19 AC 24, L09 AC 49: a subscription agent reaches a billed model only through its fallback',
+  async () => {
+    const { d, t, moss, rev, connectionId } = await codexTeam();
+    await t.client.providers.syncModels({ connectionId });
+    const models = await t.client.providers.models({ connectionId });
+    const mini = models.find((m) => m.slug === 'codex-mini');
+    if (!mini) throw new Error('no second Codex model');
+    if (!mini.enabled)
+      await t.client.providers.setModelEnabled({ modelId: mini.id, enabled: true });
+    const team = await d.channel([moss, await d.agent('Ada')]);
+    const { runId } = await d.send(team, 'Hello');
+    await t.waitForRun(runId);
+    const run = d.rows<{ session_id: string }>(
+      'select session_id from runs where id = ?',
       runId,
-      stepId: `stp_${String(++calls)}`,
-      agentId: moss,
-      sessionId: run?.session_id,
-      conversationId: team,
-      signal: new AbortController().signal,
+    )[0];
+    let calls = 0;
+    const delegate = (model: string) => {
+      const known = {
+        runId,
+        stepId: `stp_${String(++calls)}`,
+        agentId: moss,
+        sessionId: run?.session_id,
+        conversationId: team,
+        signal: new AbortController().signal,
+      };
+      const tool = d.runs.channels.tools.delegate;
+      if (!tool) throw new Error('no delegate tool');
+      return tool.execute(
+        { instruction: 'Weigh the anchor', wait: true, model },
+        known as unknown as ToolCtx,
+      );
     };
-    const tool = d.runs.channels.tools.delegate;
-    if (!tool) throw new Error('no delegate tool');
-    return tool.execute(
-      { instruction: 'Weigh the anchor', wait: true, model },
-      known as unknown as ToolCtx,
-    );
-  };
-  const billed = t.model.modelId;
-  await expect(delegate(billed)).rejects.toMatchObject({ code: 'worker.model_not_allowed' });
-  expect(d.workers()).toEqual([]);
+    const billed = t.model.modelId;
+    await expect(delegate(billed)).rejects.toMatchObject({ code: 'worker.model_not_allowed' });
+    expect(d.workers()).toEqual([]);
 
-  const fallback = (allow: boolean, version: number) =>
-    t.client.agents.update({
-      id: moss,
-      rev: version,
-      patch: { fallbackModelId: billed, fallbackAllowCrossing: allow },
-    });
-  const { value: closed } = await fallback(false, rev);
-  await expect(delegate(billed)).rejects.toMatchObject({ code: 'worker.model_not_allowed' });
-  expect(d.workers()).toEqual([]);
+    const fallback = (allow: boolean, version: number) =>
+      t.client.agents.update({
+        id: moss,
+        rev: version,
+        patch: { fallbackModelId: billed, fallbackAllowCrossing: allow },
+      });
+    const { value: closed } = await fallback(false, rev);
+    await expect(delegate(billed)).rejects.toMatchObject({ code: 'worker.model_not_allowed' });
+    expect(d.workers()).toEqual([]);
 
-  await fallback(true, closed.rev);
-  await t.load([says('Weigh the anchor', 'It weighs 40 kg.')]);
-  const finished = async (model: string) => {
-    const before = d.workers().length;
-    const result = delegate(model);
-    await d.until(() => d.workers()[before]?.state === 'finished');
-    return result;
-  };
-  expect(await finished(billed)).toMatchObject({ output: { result: 'It weighs 40 kg.' } });
-  expect(await finished(mini.id)).toMatchObject({ output: { result: 'Reply 0 — received' } });
-  expect(
-    d.rows('select model_id, runtime from runs where parent_run_id = ? order by rowid', runId),
-  ).toEqual([
-    { model_id: billed, runtime: 'native' },
-    { model_id: mini.id, runtime: 'codex' },
-  ]);
-});
+    await fallback(true, closed.rev);
+    await t.load([says('Weigh the anchor', 'It weighs 40 kg.')]);
+    const finished = async (model: string) => {
+      const before = d.workers().length;
+      const result = delegate(model);
+      await d.until(() => d.workers()[before]?.state === 'finished');
+      return result;
+    };
+    expect(await finished(billed)).toMatchObject({ output: { result: 'It weighs 40 kg.' } });
+    expect(await finished(mini.id)).toMatchObject({ output: { result: 'Reply 0 — received' } });
+    expect(
+      d.rows('select model_id, runtime from runs where parent_run_id = ? order by rowid', runId),
+    ).toEqual([
+      { model_id: billed, runtime: 'native' },
+      { model_id: mini.id, runtime: 'codex' },
+    ]);
+  },
+);

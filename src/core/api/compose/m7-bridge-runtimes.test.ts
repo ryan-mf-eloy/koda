@@ -200,7 +200,7 @@ it('L05 AC 39, L09 AC 76: an ACP agent starts for an outsider in the folder of t
   await d.write('8', 'How many boats?');
   await d.answered(1);
   expect(d.said().at(-1)).toContain('Twelve boats.');
-  expect(readFileSync(trace, 'utf8')).toMatch(
+  expect(readFileSync(trace, 'utf8').replaceAll('\\', '/')).toMatch(
     new RegExp(`/external/${d.runs()[0]?.conversation_id ?? ''}/?$`),
   );
 });

@@ -18,7 +18,9 @@ export type {
   HostIdentity,
   HostJob,
   HostLink,
+  HostNative,
   HostStat,
+  HostTraits,
   HostWay,
   LinkStatus,
   OpenForward,
@@ -47,6 +49,7 @@ export {
   type ReconnectStep,
   type SyncRows,
 } from './link';
+export { openWindowsDriver, windowsRoom, type WindowsDriverDeps } from './windows';
 export { probeHost } from './probe';
 export {
   createHostRegistry,

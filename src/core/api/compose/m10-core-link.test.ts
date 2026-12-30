@@ -38,7 +38,7 @@ describe.skipIf(process.platform === 'win32')('the link with the Core of an SSH 
   });
 
   it('L24b §5.14: a host that forwards no sockets is reached through its port', async () => {
-    const p = await pair({ server: { streamLocal: false } });
+    const p = await pair({ server: { forwarding: { streamLocal: false } } });
     await p.trust();
     await p.reaches('linked');
     const serve = `serve --data-dir ${p.space}/data --socket ${p.socket}`;
@@ -182,7 +182,7 @@ describe.skipIf(process.platform === 'win32')('the link with the Core of an SSH 
       pausedRunIds: [],
     });
     const engaged = () =>
-      p.host.core.db.conn.prepare('select count(*) from guardrail_narrowings').pluck().get();
+      p.host.core.db.conn.prepare('select kill_engaged from guardrail_state').pluck().get();
     expect(engaged()).toBe(1);
     await call?.hostlink.killSwitch({ engaged: false });
     expect(engaged()).toBe(0);

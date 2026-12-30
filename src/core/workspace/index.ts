@@ -22,8 +22,9 @@ export {
 } from './local/verified';
 export { checkVersion } from './local/review';
 export { parseGitignore, type IgnoreMatcher } from './local/gitignore';
-export { realpathOf as realpathOnHost } from './ssh/paths';
+export { realpathOf as realpathOnHost, rulesOf } from './ssh/paths';
 export { createSshWorkspace, type SshWorkspaceDeps } from './ssh/ssh-workspace';
+export { inlineCredential, type InlineCredential } from './ssh/credential-inline';
 export { hostFileDigests } from './ssh/taint-files';
 export type { HostAround, HostProcessEnv } from './ssh/process-env';
 export { POSIX_STREAM_SUPERVISOR } from './streaming/posix';
