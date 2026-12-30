@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { Provider } from '@/domain';
 import { Collapsible, Field, ModelSelect, Select } from '@/design-system/primitives';
 import {
+  coreEntityId,
   coreModelId,
   legacyModelId,
   useQuery,
@@ -14,6 +15,7 @@ import { cn } from '@/shared/lib/cn';
 import type { AutomationDraft } from '../lib/draft';
 import { useModelSelectLabels } from '@/shared/models';
 import { HostSelect } from '@/features/hosts';
+import { HostCliNote } from '@/features/providers';
 import { HostPanel } from './HostPanel';
 import { PrecheckFields } from './PrecheckFields';
 
@@ -127,6 +129,12 @@ export function AdvancedFields({
           </Field>
         </div>
         <HostSelect value={value.hostId} onValueChange={(hostId) => onChange({ hostId })} />
+        {agent ? (
+          <HostCliNote
+            agentId={coreEntityId('agt', agent.id) as `agt_${string}`}
+            hostId={value.hostId}
+          />
+        ) : null}
         <PrecheckFields value={value} onChange={onChange} />
         <HostPanel automation={automation} hostId={value.hostId} />
       </div>

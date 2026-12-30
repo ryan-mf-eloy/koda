@@ -19,6 +19,8 @@ interface RuntimeListProps {
   labs?: boolean;
   provider?: Provider;
   hostId?: Installation['hostId'];
+  /** The host does not answer now. What it said last stays on the screen. */
+  away?: boolean;
   Terminal?: SignInTerminal;
 }
 function selectInstallations(
@@ -54,6 +56,7 @@ export function RuntimeList({
   labs = false,
   provider,
   hostId = localTarget,
+  away = false,
   Terminal = RuntimeTerminal,
 }: RuntimeListProps) {
   const { t } = useTranslation('providers');
@@ -62,7 +65,8 @@ export function RuntimeList({
   const { data, status, refetch } = useQuery('runtimes.list', targetOf(hostId));
   const changed = () => void refetch();
   const { rows, flag, add } = selectInstallations(data, hostId, labs, provider);
-  if (!labs && !provider && !rows.length && !terminal) return null;
+  const onHost = hostId !== localTarget;
+  if (!labs && !provider && !onHost && !rows.length && !terminal) return null;
   return (
     <>
       {status === 'loading' ? (
@@ -78,12 +82,17 @@ export function RuntimeList({
         </div>
       ) : (
         <div className="divide-y divide-line">
-          {!rows.length && <p className="text-sm text-fg-muted">{t('runtime.none')}</p>}
+          {!rows.length && (
+            <p className="text-sm text-fg-muted">
+              {t(onHost ? 'runtime.noneOnHost' : 'runtime.none')}
+            </p>
+          )}
           {rows.map((entry) => (
             <RuntimeRow
               key={installationKey(entry)}
               entry={entry}
               labs={labs}
+              away={away}
               showFlag={family(entry.kind) !== 'acp' || entry === flag}
               onChanged={changed}
               onTerminal={Terminal ? setTerminal : undefined}

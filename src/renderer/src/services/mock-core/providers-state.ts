@@ -56,7 +56,13 @@ export interface MockCredential {
   rotateOnLimit: boolean;
   plan: CredentialView['plan'] | null;
   outcome: ScriptedOutcome;
-  login?: { kind: InstallKind; isolated: boolean; observedAccount?: string };
+  /** Of a CLI. Without a host it belongs to this computer. */
+  login?: {
+    kind: InstallKind;
+    isolated: boolean;
+    hostId?: `hst_${string}`;
+    observedAccount?: string;
+  };
 }
 
 export interface MockModel {

@@ -1,6 +1,7 @@
 import { AddHostButton, HostList } from '@/features/hosts';
 import { SettingGroup } from '../components/SettingGroup';
 import { AutonomyPanel } from './hosts/AutonomyPanel';
+import { HostClis } from './hosts/HostClis';
 import { OwedHosts } from './hosts/OwedHosts';
 import { ReenableDialog } from './hosts/ReenableDialog';
 import { LocalOnly } from '../components/LocalOnly';
@@ -15,7 +16,12 @@ export function HostsSection() {
       <SettingGroup id="sshHosts" action={<AddHostButton />}>
         <HostList
           autonomy={{
-            details: (host) => <AutonomyPanel host={host} />,
+            details: (host) => (
+              <>
+                <HostClis host={host} />
+                <AutonomyPanel host={host} />
+              </>
+            ),
             reenable: (id, onClose) => <ReenableDialog id={id} onClose={onClose} />,
           }}
         />

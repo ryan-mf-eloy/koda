@@ -281,6 +281,17 @@
     "degraded": "Titles and summaries use a simple rule until Koda verifies {{name}}.",
     "labs": "Turn on CLI subscriptions in Settings → Labs.",
     "none": "No agent CLIs are available.",
+    "noneOnHost": "Turn on an agent CLI in Settings → Labs to use it on this host.",
+    "onHost": {
+      "missing": "{{name}} is not installed on {{host}}.",
+      "signIn": "{{name}} has no signed-in account on {{host}}. The login of this computer is not used there.",
+      "ready": "{{name}} is ready on {{host}}.",
+      "forwarding": "Limited on {{host}}: forwarding is off there, so {{name}} works without Koda’s tools.",
+      "helper": "Limited on {{host}}: Koda has no helper for this system, so {{name}} works without Koda’s tools.",
+      "modes": "Only these modes work there: {{modes}}.",
+      "open": "Sign in on {{host}}",
+      "settings": "Open Hosts in Settings"
+    },
     "addLogin": "Add account",
     "label": "Account label",
     "location": "Login configuration",

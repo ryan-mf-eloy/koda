@@ -6,12 +6,22 @@ import { LIMITS, limitReached, afterTest } from '../providers-ops';
 import { emptyConnection } from '../providers-seed';
 import type { MockConnection, MockCredential } from '../providers-state';
 import type { Handlers } from '../code/shared';
-import { ensure, family, local, registry, runtime, googlePeer, forBrand } from './state';
+import {
+  ensure,
+  entry,
+  family,
+  HERE,
+  reached,
+  registry,
+  runtime,
+  googlePeer,
+  forBrand,
+} from './state';
 
 export function login(ctx: MockContext, id: string) {
   const credential = ctx.state.providers.credential(id);
   const identity = credential.login ?? fail('provider.not_found');
-  ensure(ctx, identity.kind);
+  ensure(ctx, identity.kind, identity.hostId);
   return { credential, ...identity };
 }
 function connectionFor(ctx: MockContext, kind: InstallKind, id?: string) {
@@ -43,9 +53,9 @@ export function providerRuntime(ctx: MockContext, connection: MockConnection): I
 }
 
 export function addLogin(ctx: MockContext, i: InputOf<'runtimes.addLogin'>, connectionId?: string) {
-  local(i.hostId);
+  const computer = reached(ctx, i.hostId);
   if (ctx.state.vault.state !== 'unlocked') fail('vault.locked');
-  const custom = ensure(ctx, i.runtime);
+  const custom = ensure(ctx, i.runtime, computer);
   if (custom && googlePeer(custom) && !i.isolated) fail('runtime.blocked_by_policy');
   const connection = connectionFor(ctx, i.runtime, custom?.connectionId ?? connectionId);
   const { providers } = ctx.state;
@@ -53,11 +63,14 @@ export function addLogin(ctx: MockContext, i: InputOf<'runtimes.addLogin'>, conn
   if (siblings.length >= LIMITS.credentials) limitReached('credentials');
   if (
     !i.isolated &&
-    providers.credentials.some((c) => c.login?.kind === i.runtime && !c.login.isolated)
+    entry(ctx, i.runtime, computer).credentials.some(
+      ({ id }) => providers.credential(id).login?.isolated === false,
+    )
   )
     fail('runtime.system_login_exists');
   const id = ctx.kernel.newId('crd');
-  const label = i.label?.trim() ?? (i.isolated ? 'Login ' + id.slice(-6) : 'System login');
+  const system = computer === HERE ? 'System login' : 'System login ' + computer.slice(-6);
+  const label = i.label?.trim() ?? (i.isolated ? 'Login ' + id.slice(-6) : system);
   if (siblings.some((c) => c.label.trim().toLowerCase() === label.toLowerCase()))
     fail('provider.label_taken');
   const credential: MockCredential = {
@@ -73,10 +86,14 @@ export function addLogin(ctx: MockContext, i: InputOf<'runtimes.addLogin'>, conn
     rotateOnLimit: false,
     plan: null,
     outcome: 'auth',
-    login: { kind: i.runtime, isolated: i.isolated },
+    login: {
+      kind: i.runtime,
+      isolated: i.isolated,
+      ...(computer === HERE ? {} : { hostId: computer }),
+    },
   };
   providers.credentials.push(credential);
-  if (!siblings.length) connection.defaultCredentialId = id;
+  if (!siblings.length && computer === HERE) connection.defaultCredentialId = id;
   return result({ credentialId: id }, providers.touch(connection.id));
 }
 export function observe(ctx: MockContext, id: string) {
@@ -96,9 +113,14 @@ export function observe(ctx: MockContext, id: string) {
     providers.touch(credential.connectionId),
   );
 }
-function terminal(ctx: MockContext, title: string, prefill: string, complete: () => void) {
+function terminal(
+  ctx: MockContext,
+  { title, hostId = HERE }: { title: string; hostId?: `hst_${string}` | undefined },
+  prefill: string,
+  complete: () => void,
+) {
   const row = ctx.state.code.terminals.start(
-    { kind: 'signin', title, cwd: '/mock' },
+    { kind: 'signin', title, cwd: '/mock', ...(hostId === HERE ? {} : { hostId }) },
     prefill,
     (data) => {
       if (!data.includes('\r') && !data.includes('\n')) return false;
@@ -111,9 +133,9 @@ function terminal(ctx: MockContext, title: string, prefill: string, complete: ()
 export const credentialHandlers = {
   'runtimes.addLogin': (i, ctx) => addLogin(ctx, i),
   'runtimes.signIn': ({ credentialId }, ctx) => {
-    const { kind, credential } = login(ctx, credentialId);
-    const name = registry[family(kind)].binary ?? fail('runtime.blocked_by_policy');
-    return terminal(ctx, name, '', () => {
+    const { kind, credential, hostId } = login(ctx, credentialId);
+    const title = registry[family(kind)].binary ?? fail('runtime.blocked_by_policy');
+    return terminal(ctx, { title, hostId }, '', () => {
       const current = login(ctx, credentialId);
       if (current.credential !== credential) fail('provider.not_found');
       credential.status = 'ok';
@@ -122,11 +144,11 @@ export const credentialHandlers = {
     });
   },
   'runtimes.openInstaller': ({ hostId, kind }, ctx) => {
-    local(hostId);
+    const computer = reached(ctx, hostId);
     const { installer, binary } = registry[family(kind)];
     if (!installer || !binary) fail('runtime.no_installer');
-    return terminal(ctx, binary, installer, () => {
-      ctx.state.runtimes.detected.set(kind, {
+    return terminal(ctx, { title: binary, hostId: computer }, installer, () => {
+      ctx.state.runtimes.on(computer).set(kind, {
         version: registry[family(kind)].version,
         supported: true,
       });
