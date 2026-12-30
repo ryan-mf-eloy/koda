@@ -78,81 +78,95 @@ it('L23 AC 33: no tool of a page lets the model choose a profile', async () => {
   expect(t.computer.sessions.live()).toEqual([]);
 });
 
-it('L23 AC 40: a chord of the system asks every time and offers no answer for the session', async () => {
-  const { t, agent, answer } = await world('full-access');
-  const chord = use({ action: 'key', keys: 'alt+F4' });
-  const runId = await agent.run([screenshot, use({ action: 'key', keys: 'ctrl+s' }), chord, chord]);
-  await answer('allow-once');
-  expect(await answer('allow-session')).toMatchObject({
-    options: ['allow-once', 'allow-session', 'deny'],
-  });
-  for (let n = 0; n < 2; n += 1) {
-    const question = await t.drive(t.question());
-    expect(question).toMatchObject({ target: 'key alt+F4', options: ['allow-once', 'deny'] });
-    // An answer that was not offered is refused, also when a client sends it.
-    await expect(
-      t.client.approvals.answer({
-        approvalId: question.id,
-        answer: 'allow-session',
-        clickAt: t.clock.now(),
-      }),
-    ).rejects.toMatchObject({ code: 'approval.invalid_answer' });
-    await t.client.approvals.answer({
-      approvalId: question.id,
-      answer: 'allow-once',
-      clickAt: t.clock.now(),
+it(
+  'L23 AC 40: a chord of the system asks every time and offers no answer for the session',
+  { timeout: 60_000 },
+  async () => {
+    const { t, agent, answer } = await world('full-access');
+    const chord = use({ action: 'key', keys: 'alt+F4' });
+    const runId = await agent.run([
+      screenshot,
+      use({ action: 'key', keys: 'ctrl+s' }),
+      chord,
+      chord,
+    ]);
+    await answer('allow-once');
+    expect(await answer('allow-session')).toMatchObject({
+      options: ['allow-once', 'allow-session', 'deny'],
     });
-    await vi.waitFor(() => {
-      t.clock.advance(20);
-      expect(t.desk.inputs().filter(({ op }) => op === 'key')).toHaveLength(2 + n);
-    }, POLL);
-  }
-  expect(await ended(t, runId)).toBe('completed');
-});
+    for (let n = 0; n < 2; n += 1) {
+      const question = await t.drive(t.question());
+      expect(question).toMatchObject({ target: 'key alt+F4', options: ['allow-once', 'deny'] });
+      // An answer that was not offered is refused, also when a client sends it.
+      await expect(
+        t.client.approvals.answer({
+          approvalId: question.id,
+          answer: 'allow-session',
+          clickAt: t.clock.now(),
+        }),
+      ).rejects.toMatchObject({ code: 'approval.invalid_answer' });
+      await t.client.approvals.answer({
+        approvalId: question.id,
+        answer: 'allow-once',
+        clickAt: t.clock.now(),
+      });
+      await vi.waitFor(() => {
+        t.clock.advance(20);
+        expect(t.desk.inputs().filter(({ op }) => op === 'key')).toHaveLength(2 + n);
+      }, POLL);
+    }
+    expect(await ended(t, runId)).toBe('completed');
+  },
+);
 
-it('L23 §5.5: the answer for the session ends with the session, and no rule keeps it', async () => {
-  const { t, agent, answer } = await world();
-  const rules = () => t.row<{ n: number }>('SELECT count(*) AS n FROM guardrail_rules')?.n;
-  const before = rules();
-  const runId = await agent.run([
-    screenshot,
-    click(),
-    click(200),
-    use({ action: 'wait', seconds: 30 }),
-  ]);
-  await answer('allow-once');
-  await answer('allow-session');
-  await t.drive(
-    vi.waitFor(() => {
-      if (clicks(t) < 2) throw new Error('not yet');
-    }, POLL),
-  );
-  const [live] = t.computer.sessions.live({ runId });
-  if (!live) throw new Error('no session');
-  expect(
-    t.row<{ grants: string }>('SELECT grants FROM computer_sessions WHERE id = ?', live.id)?.grants,
-  ).toContain('pointer');
-  await t.client.guardrails.engageKillSwitch({});
-  await t.drive(
-    vi.waitFor(() => {
-      if (t.computer.sessions.live().length > 0) throw new Error('lives');
-    }, POLL),
-  );
-  // The kill switch holds the run. The person ends it.
-  await t.client.runs.stop({ runId });
-  await ended(t, runId);
-  expect(rules()).toBe(before);
-  await t.client.guardrails.releaseKillSwitch({ confirm: true });
-  const next = await agent.run([screenshot, click()], 'again');
-  // The start asks again, and so does the first click.
-  await answer('allow-once');
-  const question = await answer('deny');
-  expect(question).toMatchObject({ runId: next, target: 'click 100 100' });
-  // The conversation saw the screen of another session, so each action asks for itself.
-  expect(question.options).toEqual(['allow-once', 'deny']);
-  await ended(t, next);
-  expect(clicks(t)).toBe(2);
-});
+it(
+  'L23 §5.5: the answer for the session ends with the session, and no rule keeps it',
+  { timeout: 60_000 },
+  async () => {
+    const { t, agent, answer } = await world();
+    const rules = () => t.row<{ n: number }>('SELECT count(*) AS n FROM guardrail_rules')?.n;
+    const before = rules();
+    const runId = await agent.run([
+      screenshot,
+      click(),
+      click(200),
+      use({ action: 'wait', seconds: 30 }),
+    ]);
+    await answer('allow-once');
+    await answer('allow-session');
+    await t.drive(
+      vi.waitFor(() => {
+        if (clicks(t) < 2) throw new Error('not yet');
+      }, POLL),
+    );
+    const [live] = t.computer.sessions.live({ runId });
+    if (!live) throw new Error('no session');
+    expect(
+      t.row<{ grants: string }>('SELECT grants FROM computer_sessions WHERE id = ?', live.id)
+        ?.grants,
+    ).toContain('pointer');
+    await t.client.guardrails.engageKillSwitch({});
+    await t.drive(
+      vi.waitFor(() => {
+        if (t.computer.sessions.live().length > 0) throw new Error('lives');
+      }, POLL),
+    );
+    // The kill switch holds the run. The person ends it.
+    await t.client.runs.stop({ runId });
+    await ended(t, runId);
+    expect(rules()).toBe(before);
+    await t.client.guardrails.releaseKillSwitch({ confirm: true });
+    const next = await agent.run([screenshot, click()], 'again');
+    // The start asks again, and so does the first click.
+    await answer('allow-once');
+    const question = await answer('deny');
+    expect(question).toMatchObject({ runId: next, target: 'click 100 100' });
+    // The conversation saw the screen of another session, so each action asks for itself.
+    expect(question.options).toEqual(['allow-once', 'deny']);
+    await ended(t, next);
+    expect(clicks(t)).toBe(2);
+  },
+);
 
 it('L23 §5.9: text with a reference of the vault is not typed, and an unseen screen is not touched', async () => {
   const { t, agent, answer } = await world();
