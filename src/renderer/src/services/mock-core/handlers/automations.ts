@@ -91,11 +91,13 @@ const started =
       return result({ runId }, ctx.kernel.head);
     });
 
-/** No computer takes an automation before M10 brings remote hosts. */
-const noHost: MockHandler = (input, ctx) => {
-  find(input, ctx);
-  fail('automation.host_not_autonomous');
-};
+/** None of the computers here takes an automation yet, so none has one. */
+const onHost =
+  (code: 'automation.host_not_autonomous' | 'automation.not_installed'): MockHandler =>
+  (input, ctx) => {
+    find(input, ctx);
+    fail(code);
+  };
 
 export const automationHandlers: MockHandlers = {
   'automations.list': (input, ctx) => {
@@ -194,6 +196,6 @@ export const automationHandlers: MockHandlers = {
             : { status: 202, step: 10, matched: false };
     return result(answer, ctx.kernel.head);
   },
-  'automations.installOnHost': noHost,
-  'automations.uninstallFromHost': noHost,
+  'automations.installOnHost': onHost('automation.host_not_autonomous'),
+  'automations.uninstallFromHost': onHost('automation.not_installed'),
 };
