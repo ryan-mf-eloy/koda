@@ -828,6 +828,9 @@ allow-scripts`, `default-src 'none'`, inline scripts and styles, images and medi
   constructors and DNS hints, as on the desktop; the PWA's own DNS resolution is the residual of §7
   and L03 T4.
 
+The app of the phone has its icon as SVG and as PNG of 180 (`apple-touch-icon`), 192 and 512 px, because
+iOS shows no SVG on the home screen (R5410).
+
 ### 5.13 Backup restore and devices (round 8)
 
 A revocation is a security action that a restore must not undo. L02 §4.4's restore sealing calls

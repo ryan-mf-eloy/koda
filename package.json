@@ -26,6 +26,7 @@
     "build:web": "vite build --config vite.web.config.ts",
     "build:pwa": "node scripts/build-pwa.mjs",
     "preview:web": "vite preview --config vite.web.config.ts --port 4173 --strictPort",
+    "icon": "node --experimental-strip-types scripts/icon.ts",
     "package": "electron-vite build && node scripts/build-pwa.mjs && electron-builder --config electron-builder.config.ts --publish never",
     "typecheck": "node scripts/typecheck.mjs",
     "lint": "eslint . --max-warnings 0",

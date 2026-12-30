@@ -2,7 +2,7 @@ import { CloudOff, RefreshCw, Unplug } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/design-system/primitives';
-import { hostErrorText } from '@/features/hosts';
+import { translateMessage } from '@/shared/i18n/translate-message';
 import { useChat } from '../chat-context';
 import { connectHost, reattachMirror, useChatStore } from '../model';
 
@@ -39,7 +39,7 @@ export function HostMirrorBanner() {
       </span>
       <p role="status" className="min-w-0 flex-1 text-fg-secondary">
         {t(`host.${phase}`, { host: name })}
-        {phase === 'away' && error ? ` ${hostErrorText(error)}` : ''}
+        {phase === 'away' && error ? ` ${translateMessage(error)}` : ''}
       </p>
       {phase === 'away' ? (
         <Button size="sm" loading={busy} onClick={() => act(connectHost(hostId))}>

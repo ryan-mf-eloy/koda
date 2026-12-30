@@ -112,7 +112,7 @@ it('R4625: the server waits for the vault at a start, and keeps the key that the
   await expect.poll(async () => (await t.client.remote.status({})).state, POLL).toBe('error');
   expect(await t.client.remote.status({})).toMatchObject({
     enabled: true,
-    error: { key: 'errors.vault.locked' },
+    error: { key: 'vault.locked' },
   });
   await t.unlock();
   await listening(t);

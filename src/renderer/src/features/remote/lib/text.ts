@@ -1,9 +1,4 @@
-import type { DeviceView, RemoteStatus } from '@/services';
-import { translateMessage } from '@/shared/i18n/translate-message';
-
-/** `remote.status` names its error with the `errors.` of a message key. */
-export const remoteErrorText = (error: NonNullable<RemoteStatus['error']>) =>
-  translateMessage({ ...error, key: error.key.replace(/^errors\./, '') });
+import type { DeviceView } from '@/services';
 
 export type DeviceScope = DeviceView['scopes'][number];
 export const SCOPES: readonly DeviceScope[] = ['read', 'chat', 'approve', 'manage', 'observe'];

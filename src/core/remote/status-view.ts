@@ -55,7 +55,7 @@ function errorRef(error: KodaError): NonNullable<RemoteStatus['error']> {
       typeof entry[1] === 'string' || typeof entry[1] === 'number',
   );
   return {
-    key: `errors.${error.code}`,
+    key: error.code,
     ...(plain.length > 0 ? { params: Object.fromEntries(plain) } : {}),
   };
 }

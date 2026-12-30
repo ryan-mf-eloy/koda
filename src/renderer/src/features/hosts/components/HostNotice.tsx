@@ -2,7 +2,8 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/design-system/primitives';
 import type { HostView } from '@/services';
 import { cn } from '@/shared/lib/cn';
-import { hostErrorText, hostQuestion, hostState, type HostQuestion } from '../lib/state';
+import { translateMessage } from '@/shared/i18n/translate-message';
+import { hostQuestion, hostState, type HostQuestion } from '../lib/state';
 import { useHostName } from '../hooks/use-hosts';
 
 export interface HostNoticeProps {
@@ -19,7 +20,7 @@ export function HostNotice({ host, onAnswer }: HostNoticeProps) {
   const text = question
     ? t(`question.${question}`)
     : host.error
-      ? hostErrorText(host.error)
+      ? translateMessage(host.error)
       : undefined;
   if (!text && !host.cleanupPending) return null;
   return (

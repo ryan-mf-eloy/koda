@@ -69,7 +69,7 @@ async function notify(data: unknown): Promise<void> {
     .get('locale')
     .catch(() => undefined);
   const { title, tag, href } = noticeOf(data, words[localeOf(kept, navigator.language)]);
-  await worker.registration.showNotification(title, { tag, data: href, icon: './icon.svg' });
+  await worker.registration.showNotification(title, { tag, data: href, icon: './icon-192.png' });
 }
 worker.addEventListener('push', (event) => {
   let data: unknown;
