@@ -54,6 +54,48 @@ Four majors and three minors.
 
 What stays as it is: a host that crashes between a rewind and its note of the answer ends in a cut
 conversation, and the last word without an answer is remembered only until the desktop closes. A
-second reader looks at what this one did not reach: values that a person fills in on a host, the
+second reader (10F) looks at what this one did not reach: values that a person fills in on a host, the
 challenge of the link, workers across it, agent programs and MCP servers of a host, the update of its
 Core with runs at work, and the secrets in a bundle.
+
+## Round 1, 10F: what a host asks of this desktop
+
+The second reader of the link. Two majors and two minors.
+
+| ID            | Failure before correction                                                                                                         | Correction and case                                                                                           |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| 10F-1 · major | A yes to the card of a host's call still ran it after its run had been stopped, and the card stayed.                              | `68737348` · R5330, R5331 · [`m10-home-stopped.test.ts`](../../src/core/api/compose/m10-home-stopped.test.ts) |
+| 10F-2 · major | A host that went on with a stopped run got everything from this desktop as before.                                                | `68737348` · R5332, R5333 · [`m10-home-stopped.test.ts`](../../src/core/api/compose/m10-home-stopped.test.ts) |
+| 10F-3 · minor | A message that was sent while a host still went back to an earlier one failed.                                                    | `7ce5a172` · R5334 · [`m10-mirror-rewinds.test.ts`](../../src/core/api/compose/m10-mirror-rewinds.test.ts)    |
+| 10F-4 · minor | A word to a run could go into the queue a second time while its log was half read. Shown in the engine, not with two whole Cores. | `93e1cd31` · R5335 · [`lost.test.ts`](../../src/core/engine/mirror/lost.test.ts)                              |
+
+What stays as it is: a call that had begun is not taken back; the card "Did this happen?" still comes
+after the kill switch, a timeout or a restart of the host; a host that never confirms a stop keeps its
+own deferred writes waiting.
+
+## Round 1, 10G: hosts without a Core, the second reader
+
+One blocker, two majors and one minor.
+
+| ID              | Failure before correction                                                                                                                                                                                             | Correction and case                                                                                                                                                                            |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 10G-3 · blocker | A command in the sandbox could read a denied file: after an earlier command had renamed a folder above it, through a second name of the file, or through a link in the way. The last two worked on this computer too. | `2a26935a`, `e4156c68` · R5345, R5346 · [`denied.test.ts`](../../src/core/hosts/agentless/denied.test.ts), [`denied.posix.test.ts`](../../src/core/sandbox/denied.posix.test.ts)               |
+| 10G-1 · major   | A disconnect or an edit while a connection was being made was forgotten: the host came back, or an old connection stayed that nothing could close.                                                                    | `70ad0777` · R5347 · [`manager-prepare.test.ts`](../../src/core/hosts/ssh/manager-prepare.test.ts), [`last.test.ts`](../../src/core/hosts/link/last.test.ts)                                   |
+| 10G-2 · major   | After an edit of the address, the denied folders, the sandbox and the numbers of the old place were used for the new one.                                                                                             | `b275cd75` · R5348 to R5350, R5352 · [`service.test.ts`](../../src/core/hosts/registry/service.test.ts), [`m10-host-place.test.ts`](../../src/core/api/compose/m10-host-place.test.ts)         |
+| 10G-4 · minor   | On Windows an argument with `!` or `^` arrived changed in a batch file. It was found that a quote could also start a command, here and in the servers of this computer.                                               | `89dea17f`, `f7ffd7c3`, `0057d608` · R5351, R5353 · [`batch-line.test.ts`](../../src/core/hosts/windows/batch-line.test.ts), [`platforms.test.ts`](../../src/core/processes/platforms.test.ts) |
+
+What stays as it is: a program outside of the sandbox that replaces a denied file during a command
+shows its new content to that command; other names are not looked for in folders that are only
+readable; after a crash of the Core in the middle of a command, links that it had put aside on this
+computer are not put back; the rules for macOS were read and never ran.
+
+## The jobs of other systems
+
+The first hosted runs with macOS and Windows found four more, corrected with the same rule.
+
+| ID    | Failure before correction                                                                                               | Correction and case                                                                                 |
+| ----- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| R5354 | A terminal on a host whose `sh` is bash or busybox lost control bytes of its command, and could keep them in a history. | `5be06515` · [`driver-live.test.ts`](../../src/core/hosts/posix/driver-live.test.ts)                |
+| R5355 | The errors of a sandboxed command ended with a line about a killed job where `sh` is bash.                              | `5be06515` · [`launch.test.ts`](../../src/core/hosts/agentless/launch.test.ts), on macOS            |
+| R5356 | On a disk without letter case, a worktree on a host was refused once an agent had a folder there.                       | `5be06515` · [`worktrees.test.ts`](../../src/core/code/projects/worktrees.test.ts)                  |
+| R5357 | A browser whose process never looked ended kept its slot, and the stop of a person, waiting for ever.                   | `5be06515` · [`process.chromium.test.ts`](../../src/core/computer/browser/process.chromium.test.ts) |
