@@ -27,6 +27,7 @@ export type {
   LinkStatus,
   OpenForward,
 } from './ports';
+export { createRemoteWipe } from './cleanup';
 export {
   createHostDrivers,
   type HostDrivers,

@@ -142,6 +142,8 @@ export function createAutonomy(deps: AutonomyDeps) {
         .filter(isAwaited)
         .map(({ id }) => id),
     standing,
+    /** Ends the permissions that were given out for a host (§5.23). True for each that is over. */
+    revoke: giving.revoke,
     stop(): void {
       waiting?.();
       for (const cancel of again.values()) cancel();

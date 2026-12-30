@@ -2269,7 +2269,9 @@ shared read-only. Two desktops at different versions therefore never update each
   computer"** (L29 §5.11) calls the same port; both show the `HostOwedView` of every unreachable host
   before confirming, perform the same revocations at the source as `hosts.abandon` (and settle
   the installs of every unreachable host the same way, §4.8 rule 5), and offer to save
-  the list (R78: the owed list survives the wipe only as the file the user saves).
+  the list (R78: the owed list survives the wipe only as the file the user saves). There is no last
+  link: this computer keeps nothing of the host either, so nothing is read before the deletion
+  (R5164).
 - **The host side never depends on the desktop to stop (edge4#10 c).** Every `hostlink.autonomy.set`
   carries `orphanAfterMs` (`autonomy_orphan_days`); a host that has seen no desktop link for that
   long deletes its vault rows and key file and stops every install (§5.33.8), even with the lease
