@@ -70,21 +70,43 @@ function release(name: string, archive: Buffer): Release {
   return { version: name, archive, resourcesDir: path };
 }
 
-/** The network of a container that has none: only its `curl` gets to the releases. */
+/** The network of a container that has none: only its `curl` gets to what was put on the shelf. */
 const CURL = `#!/bin/sh
 while [ $# -gt 0 ]; do
-  case $1 in -o) shift; out=$1 ;; ${RELEASES}/*) name=\${1##*/} ;; esac
+  case $1 in -o) shift; out=$1 ;; https://*) name=\${1##*/} ;; esac
   shift
 done
-cp "/srv/releases/$name" "$out"
+[ -f "/srv/shelf/$name" ] || exit 22
+cp "/srv/shelf/$name" "$out"
 `;
 
-/** Puts releases where the container finds them. */
-export async function publish(container: SshContainer, ...releases: Release[]): Promise<void> {
+/** Puts a file of `root` into the container that every user can read. */
+export async function place(
+  container: SshContainer,
+  path: string,
+  content: string | Buffer,
+  mode = '644',
+): Promise<void> {
   const write = 'mkdir -p "$(dirname "$1")" && cat > "$1" && chmod "$2" "$1"';
-  const put = (path: string, input: string | Buffer, mode: string) =>
-    container.run(['sh', '-c', write, 'put', path, mode], { input });
-  await put('/usr/local/bin/curl', CURL, '755');
-  for (const { version: name, archive } of releases)
-    await put(`/srv/releases/${name}.tar.gz`, archive, '644');
+  await container.run(['sh', '-c', write, 'put', path, mode], { input: content });
 }
+
+/** Lets the container download files by the last part of their address. */
+export async function shelf(
+  container: SshContainer,
+  files: Readonly<Record<string, Buffer>>,
+): Promise<void> {
+  await place(container, '/usr/local/bin/curl', CURL, '755');
+  for (const [name, content] of Object.entries(files))
+    await place(container, `/srv/shelf/${name}`, content);
+}
+
+/** Puts releases where the container finds them. */
+export const publish = (container: SshContainer, ...releases: Release[]): Promise<void> =>
+  shelf(
+    container,
+    Object.fromEntries(releases.map(({ version: of, archive }) => [`${of}.tar.gz`, archive])),
+  );
+
+/** The Node that the bundle was made with, as its vendor packs it. */
+export const nodeArchive = (name: string) => readFileSync(join(root, 'out/host/cache', name));

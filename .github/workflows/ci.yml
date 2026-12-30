@@ -256,8 +256,11 @@ jobs:
           pnpm bundle:host linux-x64
           cmp out/host/linux-x64.json "$RUNNER_TEMP/first.json"
       - run: scripts/host-bundle/smoke.sh out/host/koda-core-*-linux-x64.tar.gz
-      # The same bundle on a host behind OpenSSH: a run, a restart of the host and an update.
-      - run: pnpm exec vitest run --project ssh --maxWorkers=1 src/core/api/compose/m10-core.ssh.ts
+      # The same bundle on a host behind OpenSSH: a run, a restart of the host and an update. Then an
+      # npm server with the Node that the bundle was made with.
+      - run: >-
+          pnpm exec vitest run --project ssh --maxWorkers=1
+          src/core/api/compose/m10-core.ssh.ts src/core/api/compose/m10-host-runtimes.ssh.ts
         env:
           KODA_REQUIRE_HOST_BUNDLE: '1'
 
