@@ -73,7 +73,7 @@ export interface HostRunsDeps {
   sync: SyncRows;
   mirrors: Mirrors;
   blobs: Pick<Blobs, 'info' | 'put' | 'addRef' | 'removeRef' | 'pathOf'>;
-  files: Pick<MirroredFiles, 'drop' | 'arrived'>;
+  files: Pick<MirroredFiles, 'drop' | 'arrived' | 'carried' | 'shows'>;
   bundles: RunBundles;
   mirrorUsage: LedgerDeps['mirrorUsage'];
   approvals: ApprovalCards;

@@ -61,10 +61,18 @@ export function createReplies(db: Db, now: () => number) {
           'insert or ignore into link_dedupe (kind, id, result_json, at) values (?, ?, ?, ?)',
         )
         .run(kind, id, JSON.stringify(result), now());
-      tx.conn.prepare('delete from link_dedupe where at < ?').run(now() - KEPT_MS);
+      tx.conn
+        .prepare(
+          `delete from link_dedupe where at < ? and not (kind = 'rewind' and exists (
+             select 1 from sessions where id = result_json ->> '$.newHostSessionId'))`,
+        )
+        .run(now() - KEPT_MS);
     },
   };
 }
 export type Replies = ReturnType<typeof createReplies>;
-/** A desktop asks again when it comes back. A day later it reads the state instead. */
+/**
+ * A desktop asks again when it comes back. A day later it reads the state instead. Only the answer
+ * to a rewind names the session that follows, so it stays as long as that session.
+ */
 const KEPT_MS = 86_400_000;

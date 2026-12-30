@@ -22,7 +22,7 @@ import { hostRun, mirrorRow, patchHostRun, startsWith, type HostRunRow } from '.
 const sha256Of = (bytes: Uint8Array | string) => createHash('sha256').update(bytes).digest('hex');
 
 export function createBundles(
-  { db, blobs, bundles }: Pick<HostRunsDeps, 'db' | 'blobs' | 'bundles'>,
+  { db, blobs, bundles, files: shown }: Pick<HostRunsDeps, 'db' | 'blobs' | 'bundles' | 'files'>,
   /** What a run before found out about the models is known. */
   settled: () => Promise<void>,
 ) {
@@ -30,18 +30,32 @@ export function createBundles(
 
   /**
    * The files that go to the host before the run. One that only the history names may be gone from
-   * this computer: the host then shows it as missing, as this desktop does.
+   * this computer: the host then shows it as missing, as this desktop does. A file that a message
+   * of a host only names is not sent, though its bytes may be here: they never came from there, so
+   * they are of somebody else (R5319).
    */
   async function filesOf(bundle: RunBundleV1): Promise<string[]> {
-    const ids = new Set(blobsOfBundle(bundle));
-    const { seed } = bundle.session;
-    if (seed !== 'none') {
-      const text = await readFile(blobs.pathOf(seed.historyBlobId), 'utf8');
-      for (const { files } of HistorySeedV1Schema.parse(JSON.parse(text)).messages)
-        for (const { blobId } of files ?? []) if (here(blobId)) ids.add(blobId);
+    const { run, session } = bundle;
+    const kept = keptFiles(run.id);
+    if (kept.length) return kept;
+    const own = new Set(shown.carried(run.id));
+    const asked = new Set<string>(run.input.attachments.map(({ blobId }) => blobId));
+    const ids = new Set(blobsOfBundle(bundle).filter((id) => !asked.has(id) || own.has(id)));
+    if (session.seed !== 'none') {
+      const text = await readFile(blobs.pathOf(session.seed.historyBlobId), 'utf8');
+      for (const { id, files } of HistorySeedV1Schema.parse(JSON.parse(text)).messages)
+        for (const { blobId } of files ?? []) if (shown.shows(id, blobId)) ids.add(blobId);
     }
     return [...ids];
   }
+  /** What it was made with stays with it, whatever becomes of the messages and the skills. */
+  const keptFiles = (runId: string) =>
+    db.conn
+      .prepare(
+        "select distinct blob_id from blob_refs where owner_kind = 'host_run' and owner_id glob ?",
+      )
+      .pluck()
+      .all(`${bundleOwner(runId)}:file-*`) as string[];
 
   async function stored(runId: string, sha256: string): Promise<RunBundleV1> {
     const id = `blb_${sha256}`;

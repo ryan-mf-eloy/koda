@@ -81,6 +81,7 @@ import { hostAutonomy } from './20261231000300_host_autonomy';
 import { hostSide } from './20261231000400_host_side';
 import { linkRuns } from './20261231000500_link_runs';
 import { installsOnHosts } from './20261231000600_installs_on_hosts';
+import { owedRewinds } from './20261231000700_owed_rewinds';
 import type { Migration } from './types';
 
 export type { Migration } from './types';
@@ -170,6 +171,7 @@ export const MIGRATIONS: readonly Migration[] = [
   hostSide,
   linkRuns,
   installsOnHosts,
+  owedRewinds,
 ];
 
 /** The newest migration id: the `schema.head` of a database this binary has migrated. */

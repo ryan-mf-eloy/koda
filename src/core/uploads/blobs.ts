@@ -50,11 +50,26 @@ export function createBlobAccess(deps: UploadResources, visibility: BlobVisibili
   const downloads = createDownloads(deps, visibility);
   const { authorize, reconcile, reviewFile } = createOwners(deps, visibility, downloads);
   const derivatives = createDerivatives(deps);
+  const awaited = deps.db.conn.prepare('select 1 from mirror_blobs where blob_id = ? limit 1');
+  function readable(check: () => unknown): boolean {
+    try {
+      check();
+      return true;
+    } catch {
+      return false;
+    }
+  }
   async function target(principal: Principal, { blobId, derivative }: Query) {
     const check = () => authorize(principal, blobId);
-    // Who may read it is decided after that, by the message that names it.
+    // Who may read it is decided after that, by the message that names it. A message of a host can
+    // wait for bytes that are here: whoever may read them without it does not wait for the host.
     if (visibility.arrive && deps.blobs.info(blobId)?.status !== 'ok')
       await visibility.arrive(blobId);
+    else if (visibility.arrive && awaited.get(blobId)) {
+      const comes = visibility.arrive(blobId);
+      if (readable(check)) comes.catch(() => undefined);
+      else await comes;
+    }
     check();
     const id = derivative ? await derivatives.image(blobId, derivative, check) : blobId;
     check();

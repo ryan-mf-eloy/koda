@@ -15,6 +15,7 @@ import type { MemoryModule } from '../../memory';
 import type { ProviderNet, Providers } from '../../providers';
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
+import type { MirroredFiles } from '../../uploads';
 import type { HomeAnswer, HostWork } from '../../work/hosts';
 import { late } from './late';
 import type { M3Area } from './m3';
@@ -40,6 +41,7 @@ export interface HomeParts {
   engine: EngineRuns;
   m3: M3Area;
   storage: Pick<Storage, 'blobs'>;
+  files: Pick<MirroredFiles, 'holds'>;
   memory: Pick<MemoryModule, 'recall'>;
   knowledge: Pick<ReturnType<typeof createKnowledge>, 'begin'>;
   dynamic: HomeMcpParts['dynamic'];
@@ -122,13 +124,6 @@ export function desktopHome(k: Kernel, parts: HomeParts) {
       where a.id = ?`,
   );
   const source = conn.prepare('select instruction_source from runs where id = ?').pluck();
-  const given = conn.prepare(
-    `select 1 from host_runs h, json_each(h.input_json, '$.attachments') f
-       where h.session_id = @sessionId and f.value ->> 'blobId' = @blobId
-     union all
-     select 1 from messages m join message_attachments a on a.message_id = m.id
-       where m.session_id = @sessionId and a.blob_id = @blobId limit 1`,
-  );
   type Made = { rootRunId: string | null };
 
   const owners: HomeOwners = {
@@ -174,7 +169,7 @@ export function desktopHome(k: Kernel, parts: HomeParts) {
     fill: fills.call,
     skill: (agentId, name) => skill.get(name, agentId) as ({ id: string } & Made) | undefined,
     routine: (id) => routine.get(id) as Made | undefined,
-    given: (sessionId, blobId) => given.get({ sessionId, blobId }) !== undefined,
+    given: parts.files.holds,
     bytes: (blobId, offset, length) => piece(storage.blobs, blobId, offset, length),
   };
   const home = createHostHome({

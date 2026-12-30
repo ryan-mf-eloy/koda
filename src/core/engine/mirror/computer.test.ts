@@ -129,7 +129,10 @@ describe('a computer session of a host', () => {
     expect(there.find(ID)?.action_count).toBe(1);
     expect(there.hostsOf(blobId)).toEqual([HOST]);
     expect(there.hostsOf(`blb_${'b'.repeat(64)}`)).toEqual([]);
-    rig.desktop.db.write((tx) => there.arrived(tx, blobId));
+    // Another host that sends the same bytes has nothing to do with it.
+    rig.desktop.db.write((tx) => there.arrived(tx, 'hst_other', blobId));
+    expect(addRef).not.toHaveBeenCalled();
+    rig.desktop.db.write((tx) => there.arrived(tx, HOST, blobId));
     expect(addRef.mock.calls[0]?.slice(1)).toEqual([blobId, { kind: 'computer_frame', id: ID }]);
   });
 

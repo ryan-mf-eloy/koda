@@ -71,9 +71,13 @@ export interface HostRuns {
   steer(runId: string, input: LinkInput): Promise<boolean>;
   /**
    * The host goes back in its own log and opens a session there. Undefined when it has no session
-   * of this mirror so far: nothing of it ran.
+   * of this mirror so far: nothing of it ran. Until `rewound` it is noted as asked.
    */
-  rewind(sessionId: string, input: MirrorRewind): Promise<MirrorRewound | undefined>;
+  rewind(sessionId: string, input: MirrorRewind, by: Principal): Promise<MirrorRewound | undefined>;
+  /** The next session is open here too. */
+  rewound(tx: WriteTx, sessionId: string): void;
+  /** The host was asked to go back, and nobody here knows whether it did. */
+  goingBack(sessionId: string): boolean;
   /** Where the files of the host stood at a message; null when it kept nothing (L20 §5.10). */
   checkpoint(sessionId: string, messageId: string): Promise<string | null>;
   /**
@@ -105,7 +109,10 @@ export interface ModelChange {
 }
 
 /** The files of a message that lives on a host. */
-export type MirrorFiles = Pick<MirroredFiles, 'describe' | 'hold' | 'keep' | 'of' | 'bind'>;
+export type MirrorFiles = Pick<
+  MirroredFiles,
+  'describe' | 'hold' | 'keep' | 'of' | 'bind' | 'copied' | 'pictures'
+>;
 
 /** The files that agents of a host made (R4909). */
 export type MirrorArtifacts = MirroredArtifacts;

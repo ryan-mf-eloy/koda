@@ -27,6 +27,7 @@ import { createPull } from './pull';
 import { createHostQuestions, type QuestionAnswer } from './questions';
 import { createRefresh } from './refresh';
 import { extendRunCap, mirrorsOf, runsOfHost } from './rows';
+import { createRewinds } from './rewinds';
 import { createSettling, type Settling } from './settle';
 import { reconnectSteps } from './steps';
 
@@ -92,21 +93,23 @@ export function createHostRuns(deps: HostRunsDeps) {
       });
   });
   const dispatch = createDispatch(deps, {
-    ...{ bundles, bytes, outbox, settling, local },
+    ...{ bundles, bytes, outbox, owed, settling, local, tellSwitch: kill.again },
     async credentials(session, runId) {
       await delivery.credentials(session, runId);
       refresh.look();
     },
   });
-  const feed = createFeed(deps, { owed, openedAs: dispatch.openedAs });
+  const feed = createFeed(deps, { owed, openedAs: dispatch.openedAs, work });
   const questions: ItemReader = ({ hostId }, item, first) =>
     approvals.take(hostId, item.approvals, first);
-  const follow = createFollow(deps, { feed, pull, ledger, readers: [questions] });
+  const rewinds = createRewinds(deps, { owed, pull, settling });
+  const follow = createFollow(deps, { feed, pull, ledger, rewinds, readers: [questions] });
   const jobs = createLogJobs(deps);
   const caps = createPeriodCaps(deps);
   const port: HostRuns = {
     ...{ ...outbox.port, fell: cooled.fell },
-    ...createHostCommands(deps, { pull, bytes }),
+    ...createHostCommands(deps, { bytes }),
+    ...rewinds.port,
   };
 
   /** A key, a budget or an answer that came after its own step and before the link was open. */
@@ -116,7 +119,7 @@ export function createHostRuns(deps: HostRunsDeps) {
     await delivery.answers(session);
   }
   const steps = reconnectSteps({
-    ...{ db, cores, logger, kill, delivery, feed, follow, jobs, local, dispatch, caps },
+    ...{ db, cores, logger, kill, delivery, feed, follow, rewinds, jobs, local, dispatch, caps },
     stopped: () => stopped,
     open(session) {
       open.set(session.hostId, session);

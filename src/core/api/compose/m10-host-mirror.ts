@@ -50,7 +50,7 @@ const REFUSALS: Partial<Record<HostRow['core_state'], KodaErrorCode>> = {
 
 export function hostMirror(
   k: Kernel,
-  blobs: Pick<Storage['blobs'], 'pathOf'>,
+  blobs: Pick<Storage['blobs'], 'pathOf' | 'info'>,
   computers: Pick<HostComputers, 'mirror' | 'hostsOf' | 'arrived'>,
 ) {
   const built = late<HostRunsModule>('runs on the Core of a host');
@@ -66,7 +66,9 @@ export function hostMirror(
     stop: (tx, runId) => port().stop(tx, runId),
     control: (runId, action) => port().control(runId, action),
     steer: (runId, input) => port().steer(runId, input),
-    rewind: (id, input) => port().rewind(id, input),
+    rewind: (id, input, by) => port().rewind(id, input, by),
+    rewound: (tx, id) => port().rewound(tx, id),
+    goingBack: (id) => port().goingBack(id),
     checkpoint: (id, messageId) => port().checkpoint(id, messageId),
     delete: (tx, id, messageId) => port().delete(tx, id, messageId),
     react: (id, messageId, reaction) => port().react(id, messageId, reaction),
@@ -131,9 +133,9 @@ export function hostMirror(
       const { killSwitch } = m3.safety;
       const files: MirroredFiles = {
         ...deps.files,
-        arrived(tx, blobId) {
-          computers.arrived(tx, blobId);
-          return deps.files.arrived(tx, blobId);
+        arrived(tx, hostId, blobId) {
+          computers.arrived(tx, hostId, blobId);
+          return deps.files.arrived(tx, hostId, blobId);
         },
       };
       const logger = k.logger.child({ module: 'host-runs' });
@@ -276,7 +278,9 @@ export function hostMirror(
     /** A file that only a host has comes when somebody looks at it (L24b §5.16). */
     async arrive(blobId: string): Promise<void> {
       if (!built.isSet()) return;
-      const hosts = [...(hostsOfFile.all(blobId) as string[]), ...computers.hostsOf(blobId)];
+      const there = blobs.info(blobId)?.status === 'ok';
+      const hosts = hostsOfFile.all(blobId) as string[];
+      if (!there) hosts.push(...computers.hostsOf(blobId));
       for (const hostId of new Set(hosts)) await built.get().fetch(hostId, blobId);
     },
   };

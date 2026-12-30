@@ -228,7 +228,7 @@ export function createMirrorPages(ctx: EngineCtx) {
       throw new KodaError('session.not_found', { params: { id: page.sessionId } });
     const last = lastOf(page, mirror.last_seq);
     const ids = createIdCheck(tx, page);
-    const files = new Map<string, MirroredEvent['files']>();
+    const messages = new Set<string>();
     for (const event of page.events) {
       const payload = payloadOf(event);
       ids.check(event, payload);
@@ -246,14 +246,17 @@ export function createMirrorPages(ctx: EngineCtx) {
         payload: own,
         tombstone: own['tombstone'] === true,
       });
+      if (typeof messageId === 'string' && event.type.startsWith('message.')) {
+        messages.add(messageId);
+        // Before the run lets go of them: what it carried there is the message's own (R5319).
+        ctx.mirrorFiles?.copied(tx, page.sessionId, messageId, event.files ?? []);
+      }
       follow(tx, page, mirror.conversation_id, event, own);
       keepShown(ctx, tx, page, mirror.conversation_id, event);
       keepComputers(ctx, tx, page, { ...event, payload });
-      if (typeof messageId === 'string' && event.type.startsWith('message.'))
-        files.set(messageId, event.files ?? files.get(messageId));
     }
     ctx.log.advance(tx, page.sessionId, last);
-    for (const [id, list] of files) ctx.mirrorFiles?.bind(tx, id, list ?? []);
+    for (const id of messages) ctx.mirrorFiles?.pictures(tx, page.sessionId, id);
     if (page.events.length) ctx.touch(tx, mirror.conversation_id);
     return last;
   }

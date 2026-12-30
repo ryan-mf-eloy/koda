@@ -3,7 +3,6 @@ import { PassThrough } from 'node:stream';
 import { once } from 'node:events';
 import { LINK_LIMITS } from '@koda/contracts/link/shared';
 import { KodaError } from '../../kernel';
-import { createKeyedMutex } from '../../storage';
 import type { CoreSession } from '../link/ports';
 import type { HostRunsDeps } from './ports';
 
@@ -17,13 +16,9 @@ import type { HostRunsDeps } from './ports';
 const MAX_BYTES = 100 * 1_048_576;
 const HAVE_PAGE = 1_000;
 
-export function createLinkBytes({
-  blobs,
-  files,
-  db,
-}: Pick<HostRunsDeps, 'blobs' | 'files' | 'db'>) {
-  const turns = createKeyedMutex();
-  const here = (id: string) => blobs.info(id)?.status === 'ok';
+export function createLinkBytes({ blobs, files }: Pick<HostRunsDeps, 'blobs' | 'files'>) {
+  /** Two that look at one file at the same time bring it once. */
+  const coming = new Map<string, Promise<void>>();
 
   async function send({ call, signal }: CoreSession, id: string): Promise<void> {
     const info = blobs.info(id);
@@ -45,14 +40,14 @@ export function createLinkBytes({
     }
   }
 
-  async function receive({ call, signal }: CoreSession, id: string): Promise<void> {
+  async function receive({ hostId, call, signal }: CoreSession, id: string): Promise<void> {
     const bytes = new PassThrough();
     bytes.on('error', () => undefined);
-    const owner = { kind: 'host_run' as const, id: `link:${id}` };
+    const owner = { kind: 'host_run' as const, id: `link:${hostId}:${id}` };
     const written = blobs.put(bytes, owner, {
       ...{ expectedId: id, maxBytes: MAX_BYTES },
       bind: (tx) => {
-        files.arrived(tx, id);
+        files.arrived(tx, hostId, id);
         blobs.removeRef(tx, id, owner);
       },
     });
@@ -84,12 +79,18 @@ export function createLinkBytes({
         for (const id of page) if (missing.includes(id)) await send(session, id);
       }
     },
-    /** Brings a file that a mirrored message names. */
-    fetch: (session: CoreSession, id: string): Promise<void> =>
-      turns.run(id, async () => {
-        if (here(id)) db.write((tx) => files.arrived(tx, id));
-        else await receive(session, id);
-      }),
+    /**
+     * Brings a file that a mirrored message names. The host has to send it also when its bytes are
+     * here already: only then it has shown that it knows more of the file than its name (R5319).
+     */
+    fetch(session: CoreSession, id: string): Promise<void> {
+      const key = `${session.hostId}:${id}`;
+      const known = coming.get(key);
+      if (known) return known;
+      const mine = receive(session, id).finally(() => coming.delete(key));
+      coming.set(key, mine);
+      return mine;
+    },
   };
 }
 export type LinkBytes = ReturnType<typeof createLinkBytes>;

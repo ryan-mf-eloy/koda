@@ -13,7 +13,7 @@ import { rewind, type RewindInput } from '../sessions/rewind';
 import { listSessions } from '../sessions/sessions';
 import { prepareSwitch, switchModel, type SwitchModelInput } from '../sessions/switch-model';
 import { continueOnHost, controlOnHost, reactOnHost } from '../mirror/commands';
-import { steerOnHost } from '../mirror/send';
+import { steerOnHost } from '../mirror/steer';
 import { sessionEvents, type EventsCredit } from '../streams/events-stream';
 import type { EngineCore } from './module';
 import { afterSend, sendIn } from '../queue/send';

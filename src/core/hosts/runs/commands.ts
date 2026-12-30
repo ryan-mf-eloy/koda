@@ -4,7 +4,6 @@ import { KodaError } from '../../kernel';
 import type { CoreSession } from '../link/ports';
 import type { LinkBytes } from './bytes';
 import type { HostRunsDeps } from './ports';
-import type { Pull } from './pull';
 import { hostRun, mirrorRow, type MirrorRow } from './rows';
 
 /**
@@ -19,7 +18,7 @@ export function createHostCommands(
     hasCore,
     refusal,
   }: Pick<HostRunsDeps, 'db' | 'ids' | 'cores' | 'hasCore' | 'refusal'>,
-  { pull, bytes }: { pull: Pull; bytes: LinkBytes },
+  { bytes }: { bytes: LinkBytes },
 ) {
   function linked(hostId: string): CoreSession {
     const session = cores.current(hostId);
@@ -51,7 +50,6 @@ export function createHostCommands(
     | 'refusal'
     | 'control'
     | 'steer'
-    | 'rewind'
     | 'checkpoint'
     | 'react'
     | 'continueQueue'
@@ -72,27 +70,12 @@ export function createHostCommands(
       const session = taken(runId, 'steer');
       await bytes.push(session, [...new Set(payload.attachments.map(({ blobId }) => blobId))]);
       const { known } = await session.call.hostlink.runs.control({
-        ...{ action: 'steer', runId, controlId: ids.ulid(), payload },
+        // Sent again after a lost answer it has the same name, and the host says it only once.
+        ...{ action: 'steer', runId, controlId: `steer-${payload.messageId}`, payload },
       });
       return known;
     },
 
-    async rewind(sessionId, { toMessageId, files, force, expectedConflictDigest }) {
-      const mirror = mirrorRow(db, sessionId);
-      if (!mirror?.mirror_of) return undefined;
-      const session = linked(mirror.host_id);
-      const { newHostSessionId, restoredPaths, skippedPaths } =
-        await session.call.hostlink.sessions.rewind({
-          ...{ hostSessionId: mirror.mirror_of, toMessageId, files },
-          // Asked again after a lost answer, it is the same one: the mirror goes back only once.
-          controlId: `${ulidOf(sessionId)}-${ulidOf(toMessageId)}`,
-          ...(force === undefined ? {} : { force }),
-          ...(expectedConflictDigest === undefined ? {} : { expectedConflictDigest }),
-        });
-      // The rest of the old log says which messages are gone.
-      await pull.toHead(session, sessionId);
-      return { hostSessionId: newHostSessionId, restoredPaths, skippedPaths };
-    },
     async checkpoint(sessionId, messageId) {
       const { host_id, mirror_of } = there(sessionId);
       const { call } = linked(host_id);
@@ -110,8 +93,6 @@ export function createHostCommands(
   };
   return port;
 }
-
-const ulidOf = (id: string) => id.slice(id.indexOf('_') + 1);
 
 /** Whether a version of the contract comes before another one. */
 function isOlder(version: string, than: string): boolean {

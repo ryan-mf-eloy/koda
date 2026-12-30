@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { addDesk, AT_THE_SCREEN, deskLog } from '../../../../test/fixtures/fake-desk';
@@ -154,5 +154,29 @@ describe.skipIf(process.platform !== 'linux')('the screen of a host with a Core'
     const offered = names((await h.calls())[0]);
     expect(offered).toContain('browser_open');
     expect(offered).not.toContain('computer');
+  });
+
+  it('L24b §4.6: a link that breaks while the program is on its way costs a run no tool', async () => {
+    const h = await withScreen();
+    await h.load([said('Done')]);
+    const conversationId = await h.talk();
+    const { link } = h.p.server;
+    link.delay(30);
+    const { runId } = await h.send(conversationId, 'Hello');
+    const bin = join(h.p.home, '.koda/bin');
+    const arriving = () =>
+      existsSync(bin) &&
+      readdirSync(bin, { recursive: true, encoding: 'utf8' }).some((name) =>
+        name.includes('koda-desk.tmp-'),
+      );
+    await expect.poll(arriving, { interval: 5, timeout: 15_000 }).toBe(true);
+    link.cut({ refuse: true });
+    link.delay(0);
+    await h.until(() => h.p.cores().current(h.p.id)).toBeUndefined();
+    // Nothing of it was sent, so what it brings is put together with the next link.
+    expect(h.hostRun(runId)).toMatchObject({ state: 'outbox', bundle_sha256: null });
+    await h.back();
+    await h.until(() => h.run(runId)?.status).toBe('completed');
+    expect(names((await h.calls())[0])).toContain('computer');
   });
 });

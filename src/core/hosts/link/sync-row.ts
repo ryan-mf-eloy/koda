@@ -63,7 +63,8 @@ export function createSyncRows(db: Db): SyncRows {
       set(tx, hostId, { ...FRESH, remote_data_dir_id: dataDirId });
       tx.conn
         .prepare(
-          `update host_sync set pending_closes = '[]', pending_deletes = '[]', autonomy_sent = null
+          `update host_sync set pending_closes = '[]', pending_deletes = '[]', pending_rewinds = '[]',
+             autonomy_sent = null
             where host_id = ?`,
         )
         .run(hostId);

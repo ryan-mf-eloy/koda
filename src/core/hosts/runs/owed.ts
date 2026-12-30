@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { PrincipalSchema } from '@koda/contracts/schemas/principal';
 import type { Db, WriteTx } from '../../db';
 
 /** What this desktop still has to tell a host (`host_sync`, L24b §2.2, §5.24). */
@@ -8,18 +9,36 @@ const CloseSchema = z.strictObject({
   session: z.string(),
   delete: z.boolean(),
 });
+/**
+ * A run of a conversation that was deleted before the host had answered for it. Nothing here names
+ * its session there, so what the host has of it is found by the run (R5320).
+ */
+const GivenUpSchema = z.strictObject({ run: z.string() });
 const DeletionSchema = z.strictObject({
   /** The mirror. The host may not have named its session yet. */
   session: z.string(),
   messageId: z.string(),
   controlId: z.string(),
 });
+const RewindSchema = z.strictObject({
+  /** The mirror. */
+  session: z.string(),
+  messageId: z.string(),
+  files: z.enum(['restore', 'keep']),
+  force: z.boolean().optional(),
+  digest: z.string().optional(),
+  by: PrincipalSchema,
+  /** The host had not gone back when its log was read after the link broke. */
+  looked: z.literal(true).optional(),
+});
+export type OwedRewind = z.infer<typeof RewindSchema>;
 export type OwedClose = z.infer<typeof CloseSchema>;
 export type OwedDeletion = z.infer<typeof DeletionSchema>;
 
 const LISTS = {
-  pending_closes: z.array(CloseSchema),
+  pending_closes: z.array(z.union([CloseSchema, GivenUpSchema])),
   pending_deletes: z.array(DeletionSchema),
+  pending_rewinds: z.array(RewindSchema),
 } as const;
 type Column = keyof typeof LISTS;
 
@@ -44,14 +63,16 @@ export function createOwed(db: Db) {
       .run({ hostId, list: JSON.stringify(list) });
   }
 
+  const isClose = (item: OwedClose | { run: string }): item is OwedClose => 'session' in item;
+
   return {
-    closes: (hostId: string) => read(db, 'pending_closes', hostId),
+    closes: (hostId: string) => read(db, 'pending_closes', hostId).filter(isClose),
     deletions: (hostId: string, from: Pick<Db, 'conn'> = db) =>
       read(from, 'pending_deletes', hostId),
 
     close(tx: WriteTx, hostId: string, close: OwedClose): void {
       const list = read(tx, 'pending_closes', hostId);
-      const known = list.find(({ session }) => session === close.session);
+      const known = list.filter(isClose).find(({ session }) => session === close.session);
       if (known) known.delete ||= close.delete;
       else list.push(close);
       write(tx, 'pending_closes', hostId, list);
@@ -59,9 +80,36 @@ export function createOwed(db: Db) {
     closed(tx: WriteTx, hostId: string, done: OwedClose): void {
       const rest = read(tx, 'pending_closes', hostId).filter(
         // It may have grown into a deletion while the answer was on its way.
-        (item) => item.session !== done.session || item.delete !== done.delete,
+        (item) => !isClose(item) || item.session !== done.session || item.delete !== done.delete,
       );
       write(tx, 'pending_closes', hostId, rest);
+    },
+
+    givenUp: (hostId: string, from: Pick<Db, 'conn'> = db): string[] =>
+      read(from, 'pending_closes', hostId).flatMap((item) => (isClose(item) ? [] : [item.run])),
+    giveUp(tx: WriteTx, hostId: string, runs: readonly string[]): void {
+      const list = read(tx, 'pending_closes', hostId);
+      write(tx, 'pending_closes', hostId, [...list, ...runs.map((run) => ({ run }))]);
+    },
+    /** The host does not have it and never takes it, or its session is owed by its own name. */
+    foundOut(tx: WriteTx, hostId: string, run: string): void {
+      const rest = read(tx, 'pending_closes', hostId).filter(
+        (item) => isClose(item) || item.run !== run,
+      );
+      write(tx, 'pending_closes', hostId, rest);
+    },
+
+    rewinds: (hostId: string) => read(db, 'pending_rewinds', hostId),
+    /** One for each mirror: the last one that was asked. */
+    rewind(tx: WriteTx, hostId: string, rewind: OwedRewind): void {
+      const list = read(tx, 'pending_rewinds', hostId);
+      const others = list.filter(({ session }) => session !== rewind.session);
+      write(tx, 'pending_rewinds', hostId, [...others, rewind]);
+    },
+    rewound(tx: WriteTx, hostId: string, sessionId: string): void {
+      const list = read(tx, 'pending_rewinds', hostId);
+      const rest = list.filter(({ session }) => session !== sessionId);
+      if (rest.length < list.length) write(tx, 'pending_rewinds', hostId, rest);
     },
 
     deletion(tx: WriteTx, hostId: string, deletion: OwedDeletion): void {
