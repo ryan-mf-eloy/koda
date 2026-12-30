@@ -18,6 +18,7 @@ export type {
   HostIdentity,
   HostJob,
   HostLink,
+  HostNative,
   HostStat,
   HostTraits,
   HostWay,
@@ -35,6 +36,7 @@ export { createHostForwards, type HostForwardService } from './forwards';
 export { createHostMetrics, type HostMetricsSampler } from './metrics';
 export { doorVariables } from './agentless/launch';
 export { openPosixDriver, type PosixDriverDeps } from './posix/driver';
+export { openWindowsDriver, type WindowsDriverDeps } from './windows';
 export { createHostInstaller, openHostBuilds, type HostBuilds } from './install';
 export { probeHost } from './probe';
 export {

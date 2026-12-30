@@ -3,12 +3,17 @@ import { createHash } from 'node:crypto';
 /**
  * How a script gets to a Windows host (L24b §5.30). The request is a constant without a character
  * that cmd.exe or PowerShell could read in another way. It takes one line of its input, checks it
- * and runs it. What follows the line is the input of the script.
+ * and runs it. What follows the line is the input of the script. The input of a terminal is its
+ * keyboard: there the line is read key by key, so that nothing of it appears on the screen.
  */
 const BOOTSTRAP = `$ErrorActionPreference='Stop'
 $kodaIn=[Console]::OpenStandardInput()
 $kodaLine=New-Object IO.MemoryStream
+if([Console]::IsInputRedirected){
 while(($kodaByte=$kodaIn.ReadByte()) -ge 0 -and $kodaByte -ne 10){$kodaLine.WriteByte($kodaByte)}
+}else{
+while(($kodaByte=[int][Console]::ReadKey($true).KeyChar) -ne 13 -and $kodaByte -ne 10){$kodaLine.WriteByte($kodaByte)}
+}
 $kodaParts=[Text.Encoding]::ASCII.GetString($kodaLine.ToArray()).Trim().Split(':')
 if($kodaParts.Length -ne 3){exit 97}
 $kodaBytes=[Convert]::FromBase64String($kodaParts[1])

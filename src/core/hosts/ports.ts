@@ -238,6 +238,33 @@ export interface HostPipes extends HostChannel {
 /** What the driver has on this connection, for the card of the host (L24b §5.6, §5.30). */
 export type HostTraits = Partial<Pick<HostCapabilities, 'posix' | 'windows' | 'watch'>>;
 
+/**
+ * What the workspace does with the programs of a POSIX host, on a host that has none of them. The
+ * driver of a Windows host does it with its supervisor (L24b §5.30).
+ */
+export interface HostNative {
+  /** A file or a whole folder, to a name that is free. A link stays a link. */
+  copy(from: string, to: string): Promise<void>;
+  /** The same for a move, also to another disk. */
+  move(from: string, to: string): Promise<void>;
+  /** A link at `path`. The target may be relative to its folder. */
+  link(target: string, path: string): Promise<void>;
+  /**
+   * Tells each change below a folder until the signal ends it. A null name stands for the whole
+   * folder. It settles when the folder is gone, and rejects when it cannot be watched.
+   */
+  watch(
+    path: string,
+    options: { everyMs: number; signal: AbortSignal },
+    onChange: (kind: 'change' | 'rename', name: string | null) => void,
+  ): Promise<void>;
+  /** Who listens, and the parent and the name of each process. */
+  listeners(): Promise<{
+    sockets: { address: string; port: number; pid: number }[];
+    processes: { pid: number; parent: number; name: string }[];
+  }>;
+}
+
 export interface HostTerminal extends HostChannel {
   readonly identity: HostIdentity;
   /** Says that this computer is still there. A terminal ends after ten seconds without it. */
@@ -262,6 +289,8 @@ export interface HostDriver extends Omit<InstallHost, 'target'> {
   readonly scratch: string;
   readonly files: HostFiles;
   readonly boxes: HostBoxes;
+  /** Only where the programs of a POSIX host are missing. */
+  readonly native?: HostNative;
   /** It puts the helper of the host there first, or finds out that it cannot run. */
   traits(): Promise<HostTraits>;
   /**
