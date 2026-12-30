@@ -68,7 +68,8 @@ describe.skipIf(!hasPlacedChromium)('a page of an SSH host', { timeout: 120_000 
       done,
     ]);
     const { runId } = await s.send(conversation, 'Look at it');
-    // The first page came without a question. After it, each new address is one (L09 §5.15).
+    // The first page came without a question. After it, each new address is one, that of the file
+    // behind the link too (L09 §5.15, R5221).
     const asked = new Set<string>();
     await expect
       .poll(async () => {
@@ -80,7 +81,13 @@ describe.skipIf(!hasPlacedChromium)('a page of an SSH host', { timeout: 120_000 
         return s.run(runId);
       }, POLL)
       .toMatchObject({ status: 'completed' });
-    expect(asked).toEqual(new Set([`http://localhost:${port}/away`, `${here.url}/`]));
+    expect(asked).toEqual(
+      new Set([
+        `"Get" (link) · localhost:${port}`,
+        `http://localhost:${port}/away`,
+        `${here.url}/`,
+      ]),
+    );
     const made = s.calls(runId) as { tool_name: string; error_code: string | null }[];
     expect(made.map(({ tool_name: name, error_code: code }) => [name, code])).toEqual([
       ['browser_open', null],

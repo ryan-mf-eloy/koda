@@ -87,8 +87,9 @@ export function createDelegateTool(d: DelegateDeps): WorkTool<'delegate'> {
     available: (c) => !c.runId || readRun(ctx.db, c.runId)?.instruction_source !== 'external',
     async execute(input, call) {
       const { agent_id: named } = input;
+      // Only on a host is there something to wait for. Anywhere else the worker exists at once.
       const place = named === undefined ? undefined : d.deps.installed?.(call.runId, named);
-      let worker = start(input, call, await place);
+      let worker = start(input, call, place && (await place));
       const stop = aborted(call.signal);
       for (;;) {
         const ended = d.states.ended(worker.worker_id);

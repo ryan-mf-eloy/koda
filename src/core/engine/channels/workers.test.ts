@@ -239,7 +239,11 @@ it('L19 AC 16: removing a member ends its work here and only here', async () => 
 
 it('L19 AC 18: only a member, or an agent the automation prompt names, can be delegated to', async () => {
   h.close();
-  open({ deps: { automationPrompt: () => 'Ask @Dora for the numbers' } });
+  open({
+    deps: {
+      automationPrompt: (run) => (run.automation_run_id ? 'Ask @Dora for the numbers' : null),
+    },
+  });
   const dora = h.addAgent('Dora').agentId;
   const { runId } = lead();
   await expect(h.call('delegate', runId, { agent_id: dora, instruction: 'x' })).rejects.toThrow(
