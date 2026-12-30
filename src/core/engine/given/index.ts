@@ -80,7 +80,7 @@ export function createGivenRuns(
     ) => pageOfLog(ctx.log, sessionId, range, filesOf),
 
     /** Where the files stood at a message, while Git still keeps that place (L20 §5.10). */
-    checkpoint(sessionId: string, messageId: string): string | null {
+    async checkpoint(sessionId: string, messageId: string): Promise<string | null> {
       const worktree = ctx.db.conn
         .prepare(
           `select p.worktree_id from sessions s join conversations p on p.id = s.conversation_id
@@ -89,6 +89,7 @@ export function createGivenRuns(
         .pluck()
         .get(messageId, sessionId) as string | null | undefined;
       if (!worktree) return null;
+      await ctx.git?.settled(worktree);
       try {
         return places.forkSource(worktree, messageId).ref;
       } catch (error) {

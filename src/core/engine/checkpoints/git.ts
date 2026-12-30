@@ -25,6 +25,8 @@ export interface RunGitSessions {
   ): Pick<SessionCheckout, 'repoId' | 'worktreeId' | 'remoteHosts'> | undefined;
   finish(runId: string): void;
   busy(worktreeId: string): boolean;
+  /** The files of the run that ended last are put aside. */
+  settled(worktreeId: string): Promise<void>;
   drain(): Promise<void>;
   restore<T>(
     worktreeId: string,
@@ -210,6 +212,7 @@ export function createGitSessions(ctx: EngineCtx, projects: () => Checkout): Run
     leave,
     finish,
     busy,
+    settled: async (tree) => finishing.get(tree),
     network(id) {
       const grant = grants.get(id);
       if (!grant?.valid()) return;

@@ -73,9 +73,9 @@ export function createSessions(deps: HostRunsDeps, replies: Replies) {
       return OK;
     },
 
-    checkpoint({ hostSessionId, messageId }: { hostSessionId: string; messageId: string }) {
+    async checkpoint({ hostSessionId, messageId }: { hostSessionId: string; messageId: string }) {
       if (!messageOf(hostSessionId, messageId)) throw unknownMessage(messageId);
-      return { ref: engine.given.checkpoint(hostSessionId, messageId) };
+      return { ref: await engine.given.checkpoint(hostSessionId, messageId) };
     },
 
     rewind: (input: Rewind) =>
