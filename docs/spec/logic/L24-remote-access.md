@@ -343,7 +343,9 @@ that origin's IndexedDB); Settings lists the devices the change strands.
 2. On upgrade, `Origin` must be present and equal the mode's origin. Otherwise `403`.
 3. No CORS: the server never emits `Access-Control-Allow-*`; `OPTIONS` returns `405`.
 4. Response headers on every response: `Content-Security-Policy` (the desktop renderer's, L03,
-   with `connect-src 'self'` and, for the web manifest, `manifest-src 'self'`, R4915),
+   with `connect-src 'self'`, `manifest-src 'self'` for the web manifest, R4915, and
+   `frame-src 'self'` for `frame.html`, which has a policy and an `X-Frame-Options` of its own,
+   §5.12),
    `Strict-Transport-Security: max-age=31536000` (TLS origins),
    `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
    `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`,
@@ -774,31 +776,46 @@ userVerification)`, which checks the signature against `webauthn_public_key`, th
 
 R952. Device reads of MCP App HTML require both the originating agent message and
 a live grant for its exact step and blob. The same Core check runs on every chunk.
-The relay never supplies a connect list. Only the approved subset from Core enters
-the srcdoc policy.
+The relay never supplies a connect list. On the phone no list has an effect (R4921).
 
 - `koda-blob://`, `koda-artifact://` and `koda-frame://` do not exist in a browser. Devices fetch
   bytes over the encrypted `/rpc` channel with `blobs.read` (L14 owns the procedure, its chunk size
   and its access check, R43); this module only states that it is `remote-allowed` with device scope
   `read`. The PWA's resolver (L30) turns the chunks into object URLs kept in an LRU of 64 MiB.
-- **HTML artifacts and MCP App blocks** render on devices in an `<iframe srcdoc>` whose content is
-  prefixed by a `<meta http-equiv="Content-Security-Policy">` equal to L03's frame CSP (the same
-  exported constant the desktop's `koda-frame:` handler sends as a header) and whose `sandbox` is
-  `allow-scripts` only (no `allow-same-origin`, `allow-top-navigation`, `allow-popups`,
-  `allow-forms`), so the frame has an opaque origin, cannot read the PWA's storage or keys and
-  cannot navigate the app. The HTML arrives with `blobs.read` over the encrypted channel; the relay
-  serves none of it (R51). Artifacts need scope `read`. A device must have scope `chat` to check the current step and blob with
-  `mcp.appAvailable`. Remove the frame when that binding expires. MCP App tool calls go through
-  `mcp.appToolCall` with scope `chat` and L15 §5.13's rules (same server, gesture, tainted). The
-  **Limit (R4916):** a `srcdoc` document inherits the policy of the page around it, so
-  `script-src 'self'` of the shell refuses every script in it. A page of an agent shows without its
-  scripts and an MCP App does not start, so "Open on your computer" is the way to use one. The
-  shell never allows inline scripts, because its origin holds the keys of the device. The
-  residual (a browser cannot cancel a frame's self-navigation) is stated on the Labs row and in
-  §7. "Open on your computer" stays available.
-- **Network side channels.** The device renderer's `srcdoc` frames (artifacts and MCP Apps) start
-  with L03 §5.10's single exported `FRAME_BOOTSTRAP` (beside `frameCsp` and `ARTIFACT_CSP`), which
-  removes the WebRTC constructors and DNS hints, as on the desktop; the PWA's own DNS resolution is the residual of §7 and L03 T4.
+- **HTML artifacts and MCP App blocks** render on devices in a frame of a static page of the shell,
+  `frame.html` (R4920). Its bytes are the same for every room and every build, and nothing of a
+  Core is in it. The app frames it with `sandbox="allow-scripts"`; `allow-same-origin`,
+  `allow-top-navigation`, `allow-popups`, `allow-forms` and `allow-downloads` are never there, so it
+  has an opaque origin, cannot read the PWA's storage or keys and cannot navigate the app.
+  - The Core and the relay send it with a policy of its own, `FRAME_PAGE_CSP`: `sandbox
+allow-scripts`, `default-src 'none'`, inline scripts and styles, images and media from `data:` and
+    `blob:`, fonts from `data:`, `connect-src 'none'`, `frame-src 'none'`, `base-uri 'none'`,
+    `form-action 'none'`, `frame-ancestors 'self'`, with `X-Frame-Options: SAMEORIGIN`. Every other
+    answer keeps the policy of the shell, which has `frame-src 'self'` and no inline script,
+    because its origin holds the keys of the device.
+  - The page says `{ kodaFrame: 'ready' }` to its parent. The app answers its own frame only, with
+    `{ kodaFrame: 'document', title, html }`. The page takes one document, only from
+    `parent`, and puts it into a second frame, `srcdoc` with `sandbox="allow-scripts"`. After that it
+    only hands messages on between the app and that frame, and drops every one with `kodaFrame`.
+  - The document has a window and an opaque origin of its own, so it reaches neither the script of
+    the page nor its parent. It inherits the policy of the page, and `frame-src 'none'` of the page
+    around it refuses each navigation of the document itself, also to the server that sent the
+    shell. An address would carry what the document shows, and the relay must not read that.
+  - The document starts, as on the desktop, with a `<meta http-equiv="Content-Security-Policy">`
+    equal to L03's frame CSP and with `FRAME_BOOTSTRAP`. Both policies apply.
+  - The viewer has no round clip around the frame on a phone: Chromium with the profile of a phone
+    hands no touch to an isolated frame inside one.
+  - The HTML arrives with `blobs.read` over the encrypted channel; the relay serves none of it (R51).
+    Artifacts need scope `read`. A device must have scope `chat` to check the current step and blob
+    with `mcp.appAvailable`. Remove the frame when that binding expires. MCP App tool calls go
+    through `mcp.appToolCall` with scope `chat` and L15 §5.13's rules (same server, gesture, tainted).
+  - **No network for an MCP App on the phone (R4921).** A fixed header cannot carry the approved list
+    of each app. The app shows as it does without a list, and its card says that its network access
+    works on the computer only (key `pwa.app_network`). "Open on your computer" stays available.
+- **Network side channels.** The frames of a device (artifacts and MCP Apps) start with L03 §5.10's
+  single exported `FRAME_BOOTSTRAP` (beside `frameCsp` and `ARTIFACT_CSP`), which removes the WebRTC
+  constructors and DNS hints, as on the desktop; the PWA's own DNS resolution is the residual of §7
+  and L03 T4.
 
 ### 5.13 Backup restore and devices (round 8)
 
@@ -862,7 +879,7 @@ paired.
 | Strangers using a relay as a room host or phishing host     | only room ids passed with `--room` are served; no Core can upload files to the relay (§5.8)                                                                                                                                                                                                                           | —                                                                                                                                              |
 | Device holder replaces the biometric credential             | registration only during pairing or in a desktop-opened one-use window; refused while one exists; clearing is local-only and turns confirmation off (§5.9, R53)                                                                                                                                                       | attestation `none` cannot prove a platform authenticator                                                                                       |
 | Tunnel provider                                             | TLS to the provider; E2E protects data from passive logging                                                                                                                                                                                                                                                           | an active provider can modify the shell it serves and defeat E2E — stated in Settings when `tunnel` is chosen                                  |
-| Compromised device JS (XSS)                                 | strict CSP, no `unsafe-inline`, no third-party code, Markdown sanitised (L03); HTML artifacts and MCP Apps only in opaque-origin `srcdoc` frames with a meta CSP (§5.12)                                                                                                                                              | —                                                                                                                                              |
+| Compromised device JS (XSS)                                 | strict CSP, no `unsafe-inline`, no third-party code, Markdown sanitised (L03); HTML artifacts and MCP Apps only in opaque-origin frames of the static `frame.html` (§5.12)                                                                                                                                            | —                                                                                                                                              |
 | Remote privilege escalation through RPC                     | per-procedure tags checked before handlers; matrix test                                                                                                                                                                                                                                                               | —                                                                                                                                              |
 | Secret exfiltration or injection via remote                 | reveal, export and Secure Form submission are local-only (R14); a device may only cancel a Secure Form                                                                                                                                                                                                                | —                                                                                                                                              |
 | Device registers an internal push endpoint (SSRF)           | `https:` only, key lengths, `net.guardedFetch('push')` with no redirects (§5.10)                                                                                                                                                                                                                                      | —                                                                                                                                              |
@@ -872,7 +889,7 @@ paired.
 | Replay of captured frames                                   | Noise implicit nonces, ephemeral keys, origin in the prologue                                                                                                                                                                                                                                                         | —                                                                                                                                              |
 | Unauthenticated flooding through a tunnel or relay          | per-source limits only where a real source exists; per-room limit; loopback never blocked; a room for each step before the handshake; a block is for strangers (§5.7)                                                                                                                                                 | a flood can stop pairing from that source for 15 min, and one above the rates of §5.7 can keep a phone out while it goes on                    |
 | Strangers holding a room's device slots (edge5#7)           | verified and unverified streams in separate pools; an unverified stream closes after 5 s and a new one evicts the oldest; only the Core's `stream-verified` admits a stream to the verified pool (§5.8)                                                                                                               | strangers can delay a new pairing by seconds, never cut off paired devices                                                                     |
-| Artifact or MCP App frame on a device leaking what it shows | opaque origin, no storage or keys reachable, CSP `connect-src` limited per L03/L15                                                                                                                                                                                                                                    | a frame can navigate itself and carry what it displays (its own content, or the tool result its server produced)                               |
+| Artifact or MCP App frame on a device leaking what it shows | opaque origin, no storage or keys reachable, no network, no navigation of itself (`frame-src 'none'` of the page around it, §5.12)                                                                                                                                                                                    | a browser that does not ask the page around a frame before it navigates; checked in Chromium only                                              |
 | Relay operator reading or replaying webhooks                | opt-in with the risk stated; signatures and replay windows checked on the desktop (L18); bodies never logged (§5.8.1)                                                                                                                                                                                                 | the operator can read, drop or delay webhook bodies while the opt-in is on; it cannot forge one                                                |
 | Strangers flooding relay webhook ingress (edge4#14)         | only announced paths (`SHA-256` set) are forwarded or counted, others `404` before anything; per-path 10 req/s and per-room limits with `429 Retry-After`; ingress has its own frame budget behind device RPC frames (§5.8.1)                                                                                         | a stranger who learns a live token can delay deliveries to that path, never device RPC                                                         |
 
@@ -963,7 +980,7 @@ paired.
 24. Playwright mobile emulation of the real `pwa` bundle (direct `tunnel`-style origin, test CA)
     pairs, stores its key wrapped in IndexedDB, reloads, and reconnects with the stored key.
 25. A device fetches an image attachment through chunked blob reads and renders it from an object
-    URL; an HTML artifact renders only inside an opaque-origin `srcdoc` frame (§5.12, criterion 34).
+    URL; an HTML artifact renders only inside the opaque-origin frame of `frame.html` (§5.12, criterion 34).
 26. A PWA whose shell `buildId` differs from the handshake's `coreBuildId` reloads with the new
     service worker before its first call.
 27. With `remote.keepAwake` on and the server listening, main holds an app-suspension blocker; with
@@ -996,9 +1013,12 @@ paired.
     `Retry-After`; during a flood of 1 MiB deliveries at the room limit, an `approvals.answer` from
     a paired fake device reaches the Core within the same time (± 100 ms on the fake clock) as
     without the flood. `linux-ci`
-34. A device with scope `read` renders an HTML artifact in a `srcdoc` iframe whose `sandbox`
-    attribute is exactly `allow-scripts` and whose first element is the CSP meta; a `fetch` from
-    inside it to any origin fails; reading `localStorage` or `indexedDB` inside it throws.
+34. A device with scope `read` renders an HTML artifact inside `frame.html`, in iframes whose
+    `sandbox` attribute is exactly `allow-scripts`, and the first element of the document is the CSP
+    meta. A script of the artifact runs. A `fetch`, a picture from the network, a form, a download, a
+    new window, a frame with an address and a navigation of the document, of its parent or of the
+    app send no request; reading `parent.document`, `localStorage` or `indexedDB` inside it throws. A
+    second document, a document from another window and a strange page around `frame.html` fail.
     `linux-ci` (Playwright on the PWA)
 35. Relay slots (edge5#7): four stranger sockets on `/r/A/rpc` that never complete a handshake are
     each closed by the relay within 5 s of opening, and a fifth evicts the oldest; while strangers
@@ -1041,7 +1061,7 @@ listener keys, L18 §5.5, L26 §5.1) are satisfied there.
 
 Round 8 requests satisfied by their owners: L03 §5.11 consumer row `push` (`https` on port 443,
 no redirects, 5 s / 10 s, 4 KiB; §5.10 follows it); L03 §5.10 `FRAME_BOOTSTRAP`, also prepended by
-the PWA's `srcdoc` renderer (§5.12); L00 §4.2 (`pairing` principal procedures); L02 §4.4 step 7
+the PWA's frame renderer (§5.12); L00 §4.2 (`pairing` principal procedures); L02 §4.4 step 7
 (`RemoteDevices.sealRestore`, `remote.restore_revokes { count }`); L09 §5.8.3 (desktop-confirm-only
 calls answered `remote.desktop_confirm_only`, `deviceChallenge`, `verifiedUntil`); L20 §3.5 (`TerminalView.remoteInput`,
 "Stop remote input", desktop-confirm-only terminal commands).
@@ -1057,6 +1077,6 @@ calls answered `remote.desktop_confirm_only`, `deviceChallenge`, `verifiedUntil`
 ### Other documents
 
 - **L30 §5.13:** the bullet "HTML artifacts and MCP App frames are not rendered on the PWA; the
-  component shows the metadata and "Open on your computer"" becomes: they render in an
-  opaque-origin `<iframe srcdoc>` with L03's `frameCsp` (or `ARTIFACT_CSP`) as a meta element, per
+  component shows the metadata and "Open on your computer"" becomes: they render in the
+  opaque-origin frame of `frame.html` with L03's `frameCsp` (or `ARTIFACT_CSP`) as a meta element, per
   L24 §5.12; MCP App tool calls go through `mcp.appToolCall`. Owner: L30.
