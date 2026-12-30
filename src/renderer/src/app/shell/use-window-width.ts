@@ -14,5 +14,8 @@ export function useWindowWidth(): number {
   );
 }
 
+/** A phone, or a window as narrow as one: one column, with the sidebar over the page. */
+export const NARROW_BELOW = 700;
+
 /** Below this width the right panel floats over the page instead of pushing it. */
 export const OVERLAY_BELOW = 1240;

@@ -2,6 +2,7 @@ import { CircleHelp } from 'lucide-react';
 import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PointerOnlyNotice, useAnswerGate, type PointerPress } from '@/features/computer';
+import { PhoneAnswer } from '@/features/phone';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { cn } from '@/shared/lib/cn';
 import {
@@ -140,6 +141,7 @@ export function DecisionBlock({
       <div ref={root}>
         {warning}
         <DecisionResolved
+          id={block.id}
           title={block.title}
           option={resolved.label}
           danger={resolved.tone === 'danger'}
@@ -201,13 +203,18 @@ export function DecisionBlock({
           <span className="text-fg-secondary">{sandboxNotice.value}</span>
         </p>
       ) : null}
-      <PointerOnlyNotice gate={gate} />
-      <DecisionOptions
-        options={block.options}
-        onChoose={choose}
-        pointerOnly={gate.screen && tChat('computer:approval.short')}
-        compact={compact}
-      />
+      <PhoneAnswer
+        approvalId={block.id}
+        label={(id) => block.options.find((option) => option.id === id)?.label ?? id}
+      >
+        <PointerOnlyNotice gate={gate} />
+        <DecisionOptions
+          options={block.options}
+          onChoose={choose}
+          pointerOnly={gate.screen && tChat('computer:approval.short')}
+          compact={compact}
+        />
+      </PhoneAnswer>
     </BlockCard>
   );
 }
