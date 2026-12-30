@@ -1,4 +1,4 @@
-import type { RuleMatcher } from '@koda/contracts/entities/guardrails';
+import type { GuardrailRule, RuleMatcher } from '@koda/contracts/entities/guardrails';
 import type { Db } from '../../db';
 import type { CompiledRule } from '../decide/types';
 import type { CoveredRows } from '../ports';
@@ -47,13 +47,13 @@ const revoked = (db: Db, id: string): boolean =>
  * Rules `decide` evaluates for an agent's run (agent-scoped and global): every active, enabled
  * `ask` rule; `allow` rules only while unlocked, with a verifying `mac` and not revoked (§5.19).
  */
-export function compiledRules(
+function applying(
   db: Db,
   covered: CoveredRows,
   agentId: string,
   /** The run's automation; an automation-scoped rule applies only to its runs (§5.14; #25). */
   automationId: string | null = null,
-): CompiledRule[] {
+): RuleRow[] {
   const rows = db.conn
     .prepare(
       `SELECT * FROM guardrail_rules WHERE enabled = 1 AND status = 'active'
@@ -75,18 +75,23 @@ export function compiledRules(
         (r.agent_id === null || r.agent_id === agentId) &&
         (r.automation_id === null || r.automation_id === (automationId ?? '')),
     );
-  return [...rows.filter((row) => !replaced.has(row.id)), ...deleted]
-    .filter((row) => {
-      if (row.effect === 'ask') return true;
-      if (!unlocked || row.mac === 'unsigned' || revoked(db, row.id)) return false;
-      return covered.verify('guardrail_rules', row.id, canonicalBytes(RULE_COLUMNS, row), row.mac);
-    })
-    .map((row) => ({
-      id: row.id,
-      effect: row.effect,
-      matcher: JSON.parse(row.matcher) as RuleMatcher,
-      toolName: row.tool_name,
-      appliesUnattended: row.applies_unattended === 1,
-      ofAutomation: row.automation_id !== null,
-    }));
+  return [...rows.filter((row) => !replaced.has(row.id)), ...deleted].filter((row) => {
+    if (row.effect === 'ask') return true;
+    if (!unlocked || row.mac === 'unsigned' || revoked(db, row.id)) return false;
+    return covered.verify('guardrail_rules', row.id, canonicalBytes(RULE_COLUMNS, row), row.mac);
+  });
 }
+
+export const compiledRules = (...args: Parameters<typeof applying>): CompiledRule[] =>
+  applying(...args).map((row) => ({
+    id: row.id,
+    effect: row.effect,
+    matcher: JSON.parse(row.matcher) as RuleMatcher,
+    toolName: row.tool_name,
+    appliesUnattended: row.applies_unattended === 1,
+    ofAutomation: row.automation_id !== null,
+  }));
+
+/** The same rules as a person sees them: what a host decides with (§5.20). */
+export const snapshotRules = (...args: Parameters<typeof applying>): GuardrailRule[] =>
+  applying(...args).map(view);
