@@ -4,6 +4,8 @@ import { fakeLink, linkTo } from '../ssh/testing';
 import { openPosixDriver, type OpenOptions, type PosixDriverDeps } from './driver';
 
 export { linkTo };
+export { hostRig } from '../registry/testing';
+export { systemRig } from '../ssh/system/testing';
 
 /** The work on a host over a link, without the manager of the links. */
 export function driverOn(

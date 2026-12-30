@@ -14,6 +14,7 @@ import {
 import type { CoveredSigning } from './covered';
 import { buildHostUse, servesWork, type HostUseDeps } from './m10-host-use';
 import { hostWorkOf } from './m10-host-work';
+import { systemSsh } from './m10-system-ssh';
 import { foldersOf } from './m10-project-trust';
 import { KodaError } from '../../kernel';
 import { inheritedEnvironment, type Secrets } from '../../secrets';
@@ -46,6 +47,7 @@ export function buildHostLinks(
     ...inheritedEnvironment({ source: process.env, platform, redactor: secrets.redactor }),
     ...(agent ? { SSH_AUTH_SOCK: agent } : {}),
   });
+  const { system, close: closeSystem } = systemSsh(k, platform, childEnv);
   const attempts = createAttempts({
     clock: k.clock,
     home,
@@ -56,6 +58,7 @@ export function buildHostLinks(
     dialer: systemDialer,
     proxy: { spawner: deps.procs.processes.spawner, env: childEnv, cwd: home, platform },
     secret: secrets.store.resolve,
+    ...(system ? { system } : {}),
   });
   const links = createConnections({
     clock: k.clock,
@@ -126,6 +129,7 @@ export function buildHostLinks(
     for (const off of offs.splice(0)) off();
     use.stop();
     registry.stop();
+    closeSystem?.();
   }
   const { archive, forget } = registry.service;
 

@@ -5,11 +5,15 @@ import type { HostLink } from '../ports';
 import type { HostRecord } from '../record';
 import { readConfig, readKnownHosts, type KnownKey } from '../ssh-config';
 import { agentPaths, UserAgent } from './agents';
-import { openConnection, type ShownKey, type SshConnection } from './connection';
+import { carrierOf } from './built-in';
+import type { Carrier } from './carrier';
+import { openConnection, type ShownKey } from './connection';
 import { LinkFailure } from './failure';
 import { defaultKeyFiles, openKeys, publicHalves, requireKey } from './keys';
 import type { AskPerson, Credentials } from './login';
-import { resolveTarget, type Hop, type Target } from './target';
+import { openSystem, systemTarget, type SystemClient } from './system';
+import type { SystemTarget } from './system/options';
+import { fileOf, resolveTarget, type Hop, type Target } from './target';
 import { DIAL_MS, startProxyCommand, within, type Dialer, type ProxyRunner } from './transport';
 import { judgeKey, knownKinds, type KeyVerdict } from './trust';
 
@@ -24,6 +28,8 @@ export interface AttemptDeps {
   platform: NodeJS.Platform;
   dialer: Dialer;
   proxy: ProxyRunner;
+  /** The user's own `ssh`, for hosts that a person set to it. Absent where Koda cannot run it. */
+  system?: Pick<SystemClient, 'terminal'> & { tmp: string };
   /** Throws `vault.locked` and `secret.not_found`. */
   secret(ref: string): string;
 }
@@ -34,6 +40,8 @@ export interface Plan {
   host: HostRecord;
   target: Target;
   known: readonly KnownKey[];
+  /** Set for a host that the user's own `ssh` reaches. */
+  system?: SystemTarget;
 }
 
 export interface AttemptRequest {
@@ -64,7 +72,21 @@ export function createAttempts(deps: AttemptDeps) {
     }
   }
 
+  /** The user's `ssh` finds the way by itself. Koda has to know the name of the key (§5.3). */
+  async function systemPlan(host: HostRecord): Promise<Plan> {
+    if (!deps.system || host.jumpHostId !== null)
+      throw new LinkFailure('needs-user', 'host.mode_unavailable');
+    const system = await systemTarget(host, { runner: deps.proxy, home });
+    const { address, port, username, keyAlias: alias } = system;
+    const known = { name: address, port, ...(alias === undefined ? {} : { alias }) };
+    const items = host.alias === null ? [] : await readConfig(home);
+    const file = fileOf(host, items, context());
+    const { keys } = await readKnownHosts(home, file?.knownHostsFiles, known);
+    return { host, target: { address, port, username, known }, known: keys, system };
+  }
+
   async function plan(host: HostRecord): Promise<Plan> {
+    if (host.transport === 'system-ssh') return systemPlan(host);
     const to = await target(host);
     const { keys } = await readKnownHosts(home, to.file?.knownHostsFiles, to.known);
     return { host, target: to, known: keys };
@@ -130,12 +152,39 @@ export function createAttempts(deps: AttemptDeps) {
     }
   }
 
+  async function connectSystem(
+    { host, known }: Plan,
+    target: SystemTarget,
+    request: AttemptRequest,
+    check: (key: ShownKey) => LinkFailure | undefined,
+  ): Promise<Carrier> {
+    const { ask, signal, onStage } = request;
+    if (!deps.system) throw new LinkFailure('needs-user', 'host.mode_unavailable');
+    const { tmp, terminal } = deps.system;
+    onStage?.('tcp');
+    const refs = { passphrase: host.passphraseSecret, password: host.passwordSecret };
+    return openSystem(
+      {
+        ...{ host, target, ask, signal },
+        knownKinds: knownKinds(host.hostKey, known),
+        secret: (kind) => secret(refs[kind]),
+        check(key) {
+          onStage?.('hostkey');
+          return check(key);
+        },
+        onStage: () => onStage?.('auth'),
+      },
+      { clock, tmp, client: { ...deps.proxy, terminal } },
+    );
+  }
+
   async function connect(
     plan: Plan,
     request: AttemptRequest,
     check: (key: ShownKey) => LinkFailure | undefined,
-  ): Promise<SshConnection> {
+  ): Promise<Carrier> {
     const { host, target, known } = plan;
+    if (plan.system) return connectSystem(plan, plan.system, request, check);
     const only =
       host.auth === 'agent' && target.file?.identitiesOnly
         ? await publicHalves(target.file.identityFiles)
@@ -144,7 +193,7 @@ export function createAttempts(deps: AttemptDeps) {
     const alive = target.file?.serverAliveSeconds;
     const stream = await transport(plan, request);
     request.onStage?.('hostkey');
-    return openConnection(
+    const connection = await openConnection(
       {
         transport: stream,
         username: target.username,
@@ -159,9 +208,12 @@ export function createAttempts(deps: AttemptDeps) {
       },
       clock,
     );
+    return carrierOf(connection);
   }
 
   return {
+    /** Whether Koda can use the user's own `ssh` here. */
+    system: deps.system !== undefined,
     /** What the words of the user's file are expanded with. */
     context,
     target,

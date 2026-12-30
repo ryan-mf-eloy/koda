@@ -85,7 +85,6 @@ export function createHostTest(deps: RegistryDeps) {
     };
 
     try {
-      if (host.transport !== 'ssh2') throw new KodaError('host.mode_unavailable');
       await withOneLink(
         { attempts, clock },
         host,

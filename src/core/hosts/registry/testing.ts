@@ -10,6 +10,7 @@ import {
 } from '../../kernel';
 import type { ProcessSpawner, SpawnedProcess } from '../../processes';
 import { createSecrets } from '../../secrets';
+import type { localClient } from '../../../../test/fixtures/local-client';
 import { makeSshKey, type FakeSsh } from '../../../../test/fake-ssh';
 import { createAttempts, createConnections, systemDialer, type Dialer } from '../ssh';
 import type { HostLink } from '../ports';
@@ -31,7 +32,11 @@ export interface HostRigDeps {
   dir: string;
 }
 
-export function hostRig(t: HostRigDeps) {
+export function hostRig(
+  t: HostRigDeps,
+  /** The OpenSSH client of this computer, for hosts that are set to it. */
+  local?: Pick<ReturnType<typeof localClient>, 'client'>,
+) {
   const home = join(t.dir, 'home');
   mkdirSync(join(home, '.ssh'), { recursive: true, mode: 0o700 });
   const file = (name: string, text: string) => {
@@ -78,7 +83,8 @@ export function hostRig(t: HostRigDeps) {
     env: () => env,
     platform: 'linux',
     dialer,
-    proxy: {
+    ...(local ? { system: { terminal: local.client.terminal, tmp: t.dir } } : {}),
+    proxy: local?.client ?? {
       spawner: {
         spawn(options) {
           spawned.push(options);

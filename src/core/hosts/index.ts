@@ -46,4 +46,10 @@ export {
   type HostWork,
   type RegistryDeps,
 } from './registry';
-export { createAttempts, createConnections, systemDialer, type ConnectionManager } from './ssh';
+export {
+  createAttempts,
+  createConnections,
+  systemDialer,
+  type ConnectionManager,
+  type OpenTerminal,
+} from './ssh';

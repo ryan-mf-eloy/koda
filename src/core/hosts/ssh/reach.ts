@@ -4,7 +4,7 @@ import { detectPlatform } from '../probe';
 import type { HostLink } from '../ports';
 import type { AttemptRequest, Attempts } from './attempt';
 import type { LinkBook } from './book';
-import type { SshConnection } from './connection';
+import type { Carrier } from './carrier';
 import type { Entry } from './entry';
 import { asFailure, LinkFailure } from './failure';
 import { createHostLink } from './link';
@@ -40,10 +40,9 @@ export async function reach(
   },
 ): Promise<Reached> {
   const { signal, onUse } = request;
-  let connection: SshConnection | undefined;
+  let connection: Carrier | undefined;
   try {
     const host = book.record(entry.id);
-    if (host.transport !== 'ssh2') throw new LinkFailure('needs-user', 'host.mode_unavailable');
     const plan = await attempts.plan(host);
     const first = await attempts.open(plan, {
       signal,

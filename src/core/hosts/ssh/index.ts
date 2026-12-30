@@ -3,7 +3,7 @@ export { createAttempts, type AttemptDeps, type Attempts, type Stage } from './a
 export type { ShownKey } from './connection';
 export type { LinkNote, LinkPatch, LinkRecords } from './entry';
 export { asFailure, LinkFailure, type NeedReason } from './failure';
-export type { SftpSession } from './link';
+export type { SftpSession } from './carrier';
 export { hostStatusOf } from './link-state';
 export { openLocalPort, remoteAddress, toLocalPort, type LocalPort } from './local-port';
 export type { AskPerson, LoginQuestion } from './login';
@@ -11,4 +11,5 @@ export { createConnections, UNUSED_MS, type AskAbout, type ConnectionManager } f
 export { withOneLink } from './one-off';
 export { MAX_JUMPS, routeOf } from './route';
 export { commandHash, type Hop, type Target } from './target';
+export type { LocalTerminal, OpenTerminal } from './system';
 export { systemDialer, type Dialer, type ProxyRunner } from './transport';
