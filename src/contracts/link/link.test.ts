@@ -167,8 +167,22 @@ describe('what a host is told (L24b §5.10, §5.15)', () => {
     const skill = (path: string) => ({
       id: id('skl'),
       name: 'notes',
-      version: '1',
-      files: [{ path, blobId: `blb_${HASH}` as const }],
+      title: 'Notes',
+      description: 'Keeps notes of a talk',
+      tools: [],
+      version: 1,
+      scope: 'library' as const,
+      trusted: false,
+      instructions: `blb_${HASH}` as const,
+      files: [
+        {
+          path,
+          blobId: `blb_${HASH}` as const,
+          sizeBytes: 1,
+          executable: false,
+          script: true,
+        },
+      ],
     });
     const fits = (path: string) =>
       RunBundleV1Schema.safeParse(runBundle({ skills: [skill(path)] })).success;

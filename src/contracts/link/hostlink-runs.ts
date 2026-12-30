@@ -147,6 +147,13 @@ export const hostRuns = {
       ),
     ack: oc.input(z.strictObject({ hostSessionId, seq: Count })).output(OkSchema),
     close: oc.input(z.strictObject({ hostSessionId, delete: z.boolean() })).output(OkSchema),
+    /**
+     * Where the files stood at a message. The desktop makes a worktree from it when a person
+     * forks there. Null when nothing was kept (R4884).
+     */
+    checkpoint: oc
+      .input(z.strictObject({ hostSessionId, messageId: MessageIdSchema }))
+      .output(z.strictObject({ ref: Text(1_024).nullable() })),
     rewind: oc
       .input(
         z.strictObject({

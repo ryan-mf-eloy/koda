@@ -45,6 +45,7 @@ export const linkMeta = {
   'hostlink.sessions.events': { ...read, sensitive: true },
   'hostlink.sessions.ack': owed,
   'hostlink.sessions.close': owed,
+  'hostlink.sessions.checkpoint': read,
   'hostlink.sessions.rewind': { ...refused, sensitive: true },
   'hostlink.messages.delete': owed,
   'hostlink.messages.react': refused,

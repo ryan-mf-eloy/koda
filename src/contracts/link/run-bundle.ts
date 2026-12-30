@@ -9,20 +9,22 @@ import { PermissionModeSchema } from '../entities/common';
 import { AccountIdSchema } from '../entities/integrations';
 import { KnowledgeIdSchema } from '../entities/knowledge';
 import { McpLaunchSchema, McpServerIdSchema } from '../entities/mcp';
-import { MemoryIdSchema } from '../entities/memory';
+import { MemoryIdSchema, MemoryScopeSchema, MemoryTextSchema } from '../entities/memory';
 import { MessageBlockSchema } from '../entities/message-blocks';
 import { ModelIdSchema, ModelProfileSchema } from '../entities/model';
 import { PriceRuleIdSchema, PriceRuleSchema } from '../entities/price';
 import { CliRuntimeSchema, ConnectionKindSchema, CredentialIdSchema } from '../entities/provider';
 import { InstructionSourceSchema, MessageIdSchema, RunTriggerSchema } from '../entities/session';
-import { SkillIdSchema } from '../entities/skills';
+import { LocaleSchema } from '../entities/settings';
+import { SkillFormSchema, SkillIdSchema } from '../entities/skills';
 import { TaskIdSchema } from '../entities/tasks';
-import { ConversationIdSchema } from '../entities/conversation';
+import { AutoCompactSchema, ConversationIdSchema } from '../entities/conversation';
 import { PrincipalSchema } from '../schemas/principal';
 import { RunGuardrailsSchema } from './policy';
 import {
   AgentRef,
   BlobIdSchema,
+  Count,
   CredentialKindSchema,
   CredentialRefSchema,
   Label,
@@ -95,6 +97,41 @@ export const BundleMcpServerSchema = z.strictObject({
   callTimeoutMs: z.int().min(5_000).max(1_800_000),
 });
 
+/** A skill the agent may load, with what the index of a prompt says about it (R4887). */
+export const BundleSkillSchema = SkillFormSchema.pick({
+  name: true,
+  title: true,
+  description: true,
+  tools: true,
+})
+  .extend({
+    id: SkillIdSchema,
+    version: z.int().min(1),
+    /** A skill of the agent hides one of the library that has the same name. */
+    scope: z.enum(['agent', 'library']),
+    trusted: z.boolean(),
+    instructions: BlobIdSchema,
+    files: z
+      .array(
+        z.strictObject({
+          path: RelativePath,
+          blobId: BlobIdSchema,
+          sizeBytes: Count,
+          executable: z.boolean(),
+          script: z.boolean(),
+        }),
+      )
+      .max(50),
+  })
+  .strict();
+
+/** A pinned memory. The text is as long as a memory may be (L11). */
+export const BundleMemorySchema = MemoryTextSchema.extend({
+  id: MemoryIdSchema,
+  scope: MemoryScopeSchema,
+  tainted: z.boolean(),
+}).strict();
+
 /** What the run may ask of the desktop, and for which targets (L24b §3.2, §5.19). */
 export const HomeGrantsSchema = z.strictObject({
   tools: z.array(Label).max(1_000),
@@ -116,8 +153,15 @@ const shared = {
   agent: z.strictObject({
     id: AgentRef,
     name: Label,
+    role: Text(200),
     instructions: Text(200_000),
-    workspaceInstructions: Text(200_000),
+    /** What the settings of this desktop say about every answer (R4885). */
+    locale: LocaleSchema,
+    timeZone: Text(64),
+    userName: Text(200),
+    temperature: z.number().min(0).max(2).optional(),
+    maxOutputTokens: z.int().min(256).optional(),
+    compactPolicy: z.enum(['auto', 'off']),
     runtime: z.union([z.literal('native'), CliRuntimeSchema]),
     effort: ReasoningEffortSchema.optional(),
     permissionMode: PermissionModeSchema,
@@ -135,17 +179,8 @@ const shared = {
     })
     .optional(),
   models: z.array(BundleModelSchema).min(1).max(32),
-  skills: z
-    .array(
-      z.strictObject({
-        id: SkillIdSchema,
-        name: Label,
-        version: Label,
-        files: z.array(z.strictObject({ path: RelativePath, blobId: BlobIdSchema })).max(1_000),
-      }),
-    )
-    .max(200),
-  memory: z.array(z.strictObject({ id: MemoryIdSchema, text: Text(20_000) })).max(1_000),
+  skills: z.array(BundleSkillSchema).max(200),
+  memory: z.array(BundleMemorySchema).max(1_000),
   tools: z.strictObject({
     names: z.array(Label).max(1_000),
     grants: AgentToolGrantsSchema,
@@ -221,6 +256,8 @@ export const RunBundleV1Schema = z
       seed: z.union([z.literal('none'), z.strictObject({ historyBlobId: BlobIdSchema })]),
       /** The place of the next message, so that a new session there goes on behind the old ones. */
       nextOrd: z.int().min(1),
+      /** When the conversation compacts by itself, as the person chose it. */
+      autoCompact: AutoCompactSchema,
     }),
     /** The folder the run works in. */
     cwd: RemotePath.optional(),
@@ -233,6 +270,8 @@ export const RunTemplateV1Schema = z
   .refine((bundle) => undeclaredRefs(bundle).length === 0, declared);
 
 export type RunBundleV1 = z.infer<typeof RunBundleV1Schema>;
+export type BundleSkill = z.infer<typeof BundleSkillSchema>;
+export type BundleMemory = z.infer<typeof BundleMemorySchema>;
 export type LinkInput = z.infer<typeof LinkInputSchema>;
 export type RunTemplateV1 = z.infer<typeof RunTemplateV1Schema>;
 export type HomeGrants = z.infer<typeof HomeGrantsSchema>;

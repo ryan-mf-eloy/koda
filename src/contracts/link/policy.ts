@@ -6,7 +6,10 @@ import {
   GuardrailRuleSchema,
   TaintStateSchema,
 } from '../entities/guardrails';
-import { AgentRef, Label, Ms } from './shared';
+import { AgentRef, Label, Ms, Text } from './shared';
+
+/** Paths that the person closed to every agent, beside the built-in ones of the host (R4886). */
+const DeniedPaths = z.array(Text(1_024)).max(200);
 
 /**
  * What the host decides with (L09 §5.20, L24b §5.33). The rules, the limits and the permissions
@@ -20,6 +23,7 @@ export const PolicySnapshotV1Schema = z.strictObject({
   rules: z.array(GuardrailRuleSchema).max(2_000),
   limits: GuardrailLimitsSchema,
   egress: z.array(EgressHostSchema).max(2_000),
+  denylistExtra: DeniedPaths,
   /** Each agent that may run there, with the permissions whose signature the desktop checked. */
   agents: z
     .array(
@@ -37,6 +41,7 @@ export const RunGuardrailsSchema = z.strictObject({
   rules: z.array(GuardrailRuleSchema).max(2_000),
   limits: GuardrailLimitsSchema,
   egress: z.array(EgressHostSchema).max(2_000),
+  denylistExtra: DeniedPaths,
   permissions: AgentPermissionsSchema,
   taint: z.strictObject({
     state: TaintStateSchema,

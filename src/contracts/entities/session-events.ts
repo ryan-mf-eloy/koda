@@ -213,7 +213,11 @@ export const SESSION_EVENT_PAYLOADS = {
     to: z.string().max(16),
     modelId: z.string().max(256),
   }),
-  'model.fallback_blocked': z.object({ to: z.string().max(256), reason: z.literal('crossing') }),
+  'model.fallback_blocked': z.object({
+    to: z.string().max(256),
+    /** `unreachable`: the host of the run cannot get to that provider (L24b §5.15). */
+    reason: z.enum(['crossing', 'unreachable']),
+  }),
   'queue.paused': z.object({ afterRunId: RunIdSchema.optional() }),
   'queue.continued': z.object({ afterRunId: RunIdSchema.optional() }),
   'runtime.full_access_capped': z.object({
