@@ -140,19 +140,19 @@ Merge U1, U2, B1, V1. Follow the rules of the [M7 breakdown](m7-work-breakdown.m
 | Reader      | A write commits in ≤5 ms p99 and the Core loop lags ≤50 ms p99 while two readers run a report of 2 seconds (L02 AC 2, measured again in M11). |
 | B14 fixture | Ingestion of the M4 document and a report at the same time. Record the numbers; M11 owns the budget.                                          |
 
-Exit gate:
+Exit gate, with the evidence in the [exit record](m7-reports/exit.md) that M7 and M8 share:
 
-- [ ] Publish the 0.9.0 inventory, the migration, ADR for the reader pool and the port changes.
-- [ ] Account for the 32 assignments, the retests and four verification references.
-- [ ] Prove production routes and both contract legs. Recount 32/32 stores and zero legacy calls.
-- [ ] Compare the report with the ledger of the M6 runtime sessions by purpose and model. Those runs
+- [x] Publish the 0.9.0 inventory, the migration, ADR for the reader pool and the port changes.
+- [x] Account for the 32 assignments, the retests and four verification references.
+- [x] Prove production routes and both contract legs. Recount 32/32 stores and zero legacy calls.
+- [x] Compare the report with the ledger of the M6 runtime sessions by purpose and model. Those runs
       use local peers. A comparison with a vendor invoice needs an owner account.
-- [ ] Close findings with regression evidence and severity counts by round.
-- [ ] Record serial `pnpm check`, `pnpm format:check`, `pnpm build`, `pnpm test:contract:real`,
+- [x] Close findings with regression evidence and severity counts by round.
+- [x] Record serial `pnpm check`, `pnpm format:check`, `pnpm build`, `pnpm test:contract:real`,
       `pnpm e2e --trace off` and Electron smoke. Include coverage and conflict checks.
-- [ ] Verify Linux, macOS, Windows and contract jobs at the cited revision, with the process probe
+- [x] Verify Linux, macOS, Windows and contract jobs at the cited revision, with the process probe
       of each platform.
-- [ ] Update the [handoff](handoff.md), the checklist and the [phase plan](logic-phase.pt-BR.md).
+- [x] Update the [handoff](handoff.md), the checklist and the [phase plan](logic-phase.pt-BR.md).
 
 Later owners: M10 adds mirrored rows, hosts, forwarded ports and the remote item. M11 measures B14
 and B17 on release hardware and moves search, backups and integrity checks to the readers.

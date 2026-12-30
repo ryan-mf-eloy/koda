@@ -1,30 +1,26 @@
-# Logic phase handoff (2026-12-29)
+# Logic phase handoff (2026-12-30)
 
 ## State of the working branch
 
-M0 through M6 have passed their gates (7/12). The [M6 exit record](m6-reports/exit.md) uses
-[`d522c49c`](https://github.com/ryan-mf-eloy/koda/actions/runs/52446100942). Resume from the latest published commit of
+M0 through M8 have passed their gates (9/12). M7 and M8 share the
+[exit record](m7-reports/exit.md), which uses
+[`c5687caa`](https://github.com/ryan-mf-eloy/koda/actions/runs/52667900227). Resume from the latest published commit of
 `claude/wizardly-archimedes-6qmdw3`. Confirm the branch and its latest workflow before integrating
 the next change.
 
-M7 is in progress. Its plan, contract 0.8.0 and twelve migrations are prepared on top of this
-revision, with decisions from R4100 on. They enter the branch after a complete check.
+M9 and M10 are in progress on top of this revision, with contracts 0.10.0 and 0.11.0 and decisions
+from R4440 on. They enter the branch after a complete check.
 
-- [104 of the 107 M6 assignments](m6-acceptance-evidence.md) and 11 earlier criteria have named
-  tests. L20 AC 34, 35 and 41 depend on the remote host and device paths of M10. The phase has 813
-  of 1,360 criteria named, two on the manual checklist and 545 left: M7 207, M8 32, M9 45, M10 210
-  and M11 51.
-- The [contract evidence](m6-contract-evidence.md) separates successful responses from typed refusals
-  across 446 production procedures and three test hooks. The [renderer survey](m6-reports/renderer.md)
-  accounts for 27 of the 32 store rows.
-- [Round one](adversarial-m6-round1.md) found 45 defects and [round two](adversarial-m6-round2.md) 34,
-  with ten more found while correcting. Each has a regression. No blocker was left for round three.
-- Recheck the [macOS status timing](m6-reports/measurements.md) on the release hardware in M11. Keep
-  the measured miss visible. The [platform](m6-reports/platforms.md), [local](m6-reports/local-integration.md)
-  and [runtime](m6-reports/runtimes.md) records separate real local processes from simulated peers
-  and accounts that only the owner has.
-- Keep the [retests by producer](m6-work-breakdown.md#53-later-producers-and-retests) in scope until
-  their producers exist.
+- [All 239 assignments](m7-acceptance-evidence.md) of M7 and M8 have named tests. The phase has 1,052
+  of 1,360 criteria named, two on the manual checklist and 306 left: M9 45, M10 210 and M11 51.
+- The [contract evidence](m7-contract-evidence.md) separates successful responses from typed refusals
+  across 553 production procedures and three test hooks. The renderer has 32 of the 32 store rows.
+- [M7](adversarial-m7.md) had 40 findings in round one and 7 in round two, [M8](adversarial-m8.md) had
+  14 and 4. Another 11 came up while correcting. No blocker was left for round three.
+- The [measurements](m7-reports/measurements.md) keep one miss, a search for the words of every title.
+  The [macOS status timing](m6-reports/measurements.md) of M6 is the other. M11 owns both.
+- Keep the [retests by producer](m7-work-breakdown.md#53-retests-and-later-producers) in scope until
+  their producers exist, with those of [M6](m6-work-breakdown.md#53-later-producers-and-retests).
 
 Before reserving numbers, check the decision log, the current migrations and the outstanding
 branches.

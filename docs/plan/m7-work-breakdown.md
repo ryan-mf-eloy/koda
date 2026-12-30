@@ -696,22 +696,24 @@ fixture, exclusions and misses. Keep failed measurements visible.
 
 ### 5.2 Exit gate
 
-- [ ] Publish the 0.8.0 inventory, migrations, ADRs and public port changes with
+The [exit record](m7-reports/exit.md) has the evidence of each item.
+
+- [x] Publish the 0.8.0 inventory, migrations, ADRs and public port changes with
       the affected L-docs, reconciliation entries and architecture updates.
-- [ ] Account for all 207 assignments, retests and ten verification references.
+- [x] Account for all 207 assignments, retests and ten verification references.
       List partial evidence, platform skips and missing producers separately.
-- [ ] Prove production routes and both contract legs, including typed failures and
+- [x] Prove production routes and both contract legs, including typed failures and
       the absence of accidental stubs. Recount 31/32 and legacy calls.
-- [ ] Exercise the listener, scheduler, fake vendors, bridges, forge and the
+- [x] Exercise the listener, scheduler, fake vendors, bridges, forge and the
       composed scenarios above. Publish budget results.
-- [ ] Close findings with regression evidence and severity counts by round.
-- [ ] Record serial `pnpm check`, `pnpm format:check`, `pnpm build`,
+- [x] Close findings with regression evidence and severity counts by round.
+- [x] Record serial `pnpm check`, `pnpm format:check`, `pnpm build`,
       `pnpm test:contract:real`, `pnpm e2e -- --trace off` and Electron smoke
       (`xvfb-run -a pnpm e2e:electron` on Linux). Include coverage and conflict checks.
-- [ ] Verify Linux, macOS, Windows and contract jobs at the cited revision, including
+- [x] Verify Linux, macOS, Windows and contract jobs at the cited revision, including
       S4 to S6, notifications and badge. Investigate failures under load and rerun
       the affected matrix.
-- [ ] Update the [handoff](handoff.md), checklist and [phase plan](logic-phase.pt-BR.md)
+- [x] Update the [handoff](handoff.md), checklist and [phase plan](logic-phase.pt-BR.md)
       from measured evidence. Record closure only when all gates pass.
 
 ### 5.3 Retests and later producers
