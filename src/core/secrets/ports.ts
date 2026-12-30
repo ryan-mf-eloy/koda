@@ -250,10 +250,16 @@ export interface SecretInfo {
 /** What a desktop lent to the runs of this host Core (L24b §5.10). Only in memory. */
 export interface HeldSecrets {
   /** Adds the values to the share of a run. A value of the same reference is replaced. */
-  lend(runId: string, values: readonly { ref: string; value: string }[]): void;
+  lend(
+    runId: string,
+    values: readonly { ref: string; value: string; expiresAt?: number | undefined }[],
+  ): void;
+  /** Whether the run has a value that still works. */
   has(runId: string, ref: string): boolean;
-  /** The run needs them no more. */
+  /** The run has ended. Its values are wiped ten minutes later. */
   drop(runId: string): void;
+  /** Wipes everything now. */
+  close(): void;
   onLent(listener: (runId: string) => void): () => void;
 }
 

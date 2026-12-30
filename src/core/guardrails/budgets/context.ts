@@ -9,6 +9,7 @@ import {
   type VaultGate,
 } from '../kill-switch/covered';
 import type { CallCost, Spend, SpendQuery, SpendTotals, Zone } from './ports';
+import type { CapsOf } from './given';
 import { localDay, localMonth } from './periods';
 import { createBudgetStore, type BudgetRow, type BudgetStore } from './store';
 
@@ -25,6 +26,13 @@ export interface BudgetsDeps {
   /** L's `Spend`; absent until it lands, when spend reads as unknown (`null`, L00 rule 12). */
   spend: Spend | undefined;
   zone: Zone;
+  /** On a host: the amounts that came with a run (`given.ts`). */
+  capsOf?: CapsOf;
+  /**
+   * What the runs on hosts may still spend of a budget (§5.13 "Host runs"), without the tree of
+   * the run that asks. It counts in every check and in no figure that a person sees.
+   */
+  committed?: (subject: { agentId?: string; exceptRoot?: string }) => number;
   /**
    * M's verified read of a stored `budgets` row (L03 §5.14, adv-m3 tools #2): MAC and version, else
    * the narrower of found, default and the last verified value. Absent in tests without a row MAC.
@@ -48,6 +56,8 @@ export interface BudgetsContext extends BudgetsDeps {
   touch(tx: WriteTx, budgetId: string | readonly string[]): number;
   /** What a budget row counts for a run or agent now (`null` when `Spend` is absent). */
   totals(row: BudgetRow, subject: { rootRunId?: string; agentId?: string }): SpendTotals | null;
+  /** `totals` with what is promised to hosts, for a check before money is spent. */
+  promised(row: BudgetRow, subject: { rootRunId?: string; agentId?: string }): SpendTotals | null;
   extension(rootRunId: string): { extraMicroUsd: number; extraTokens: number };
 }
 
@@ -73,8 +83,23 @@ export function createBudgetsContext(deps: BudgetsDeps): BudgetsContext {
         return { scope: 'workspace-month', month: localMonth(now, zone), zone };
     }
   };
+  const totals: BudgetsContext['totals'] = (row, subject) => {
+    const q = query(row, subject);
+    return q && deps.spend ? deps.spend.spend(q) : null;
+  };
   return {
     ...deps,
+    totals,
+    promised(row, subject) {
+      const found = totals(row, subject);
+      if (!found || row.scope === 'run' || !deps.committed) return found;
+      const agentId = row.scope === 'agent-day' ? (row.agentId ?? subject.agentId) : undefined;
+      const more = deps.committed({
+        ...(agentId === undefined ? {} : { agentId }),
+        ...(subject.rootRunId === undefined ? {} : { exceptRoot: subject.rootRunId }),
+      });
+      return { ...found, billedMicro: found.billedMicro + more };
+    },
     store: createBudgetStore(deps.db, narrowings, deps.verified, deps.missing),
     narrowings,
     emit(tx, name, principal, payload) {
@@ -96,10 +121,6 @@ export function createBudgetsContext(deps: BudgetsDeps): BudgetsContext {
         ...ids.map((entityId) => ({ topic: 'guardrails', entityId, op: 'upsert' as const })),
         { topic: 'usage', entityId: null, op: 'invalidate' },
       ]);
-    },
-    totals(row, subject) {
-      const q = query(row, subject);
-      return q && deps.spend ? deps.spend.spend(q) : null;
     },
     extension(rootRunId) {
       const row = extStmt.get(rootRunId) as

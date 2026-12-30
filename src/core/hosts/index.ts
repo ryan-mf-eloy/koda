@@ -76,6 +76,7 @@ export {
   type SyncRows,
   openLocalWay,
 } from './link';
+export { createCommittedSpend } from './ledger';
 export {
   createAutonomy,
   plainInstalls,
@@ -92,13 +93,12 @@ export {
   type CutReason,
   type HostRunsDeps,
   type HostRunsModule,
-  type ItemReader,
   type KeepBlob,
   type LocalModels,
   type LinkCredential,
+  type LinkCredentials,
   type RunBundles,
   type RunToBuild,
-  type WatchItem,
 } from './runs';
 export { createCoreUpdates, type CoreUpdates } from './update';
 export { createHostRuntimes, type HostRuntimes } from './runtimes';

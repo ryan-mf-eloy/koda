@@ -98,6 +98,7 @@ export const HOST_EVENTS = [
   'host.disconnected',
   'host.key_mismatch',
   'host.archived',
+  'usage.mirror_flagged',
 ] as const;
 
 /** What a host kept for the desktop, and a person has to decide about (L25 §5.13). */

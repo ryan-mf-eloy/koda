@@ -30,7 +30,7 @@ import {
   type HostSandboxStatus,
   type UnsandboxedTargets,
 } from '../../sandbox';
-import { CONSUMER_ENV, isListedEnvName, isNeverPassed } from '../../secrets';
+import { CONSUMER_ENV, changesPrograms, isListedEnvName, isNeverPassed } from '../../secrets';
 import type { SandboxFacade } from '../routes/guardrails';
 import type { CoveredSigning } from './covered';
 import {
@@ -47,11 +47,14 @@ import type { Kernel } from './types';
 export const childEnvironment: ChildEnvPolicy = {
   isAllowedName(name, scope) {
     if (scope.owner === 'runtime') return runtimeEnvironment.isAllowedName(name, scope);
+    const declared =
+      scope.owner === 'tool' && !!scope.shellEnvKeys?.includes(name) && !changesPrograms(name);
     return (
       !CONSUMER_ENV['copilot-rpc'].some((key) => key === name.toUpperCase()) &&
       // The browser is started by its library, so its own names never pass here (R4499).
       !CONSUMER_ENV['browser-driver'].some((key) => key === name.toUpperCase()) &&
-      isListedEnvName(name) &&
+      // A variable of the shell call, or of the machine that it runs on (L08 §5.10, R4971).
+      (isListedEnvName(name) || declared) &&
       !isNeverPassed(name)
     );
   },

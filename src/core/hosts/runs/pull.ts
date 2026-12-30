@@ -2,6 +2,7 @@ import { asKodaError, KodaError } from '../../kernel';
 import { BadAnswer } from '../../link';
 import { LINK_LIMITS } from '@koda/contracts/link/shared';
 import { createKeyedMutex } from '../../storage';
+import type { LedgerPull } from '../ledger';
 import type { CoreSession } from '../link/ports';
 import { page as retried } from '../link/steps';
 import type { HostRunsDeps } from './ports';
@@ -14,7 +15,7 @@ import type { Settling } from './settle';
  */
 export function createPull(
   { db, mirrors, logger }: Pick<HostRunsDeps, 'db' | 'mirrors' | 'logger'>,
-  settling: Settling,
+  { settling, ledger }: { settling: Settling; ledger: LedgerPull },
 ) {
   const turns = createKeyedMutex();
 
@@ -48,6 +49,7 @@ export function createPull(
       db.write((tx) => settling.synced(tx, sessionId, 'live'));
       return false;
     }
+    await ledger.before(session, page.events);
     // The conversation was deleted while the page was on its way.
     if (!mirrorRow(db, sessionId)) return false;
     const { events, skipped } = page;

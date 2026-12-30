@@ -32,7 +32,7 @@ import { shellTaintOf } from './sandboxed-spawner';
 import type { HostSandboxStatus } from '../../sandbox';
 import { streamingSpawnerOf } from './streaming-spawner';
 import { createTools } from './tools';
-import { buildToolInputs, type ToolInputsModule } from './tools-ui';
+import { buildToolInputs, type ReplyThere, type ToolInputsModule } from './tools-ui';
 import { callCostOf } from './usage';
 import type { Spend } from '../../usage';
 import type { Activity } from '@koda/contracts/host-bridge';
@@ -77,6 +77,7 @@ export function buildM3(
     dynamic?: Parameters<typeof createTools>[1]['dynamic'];
     offered?: Parameters<typeof createTools>[1]['offered'];
     divert?: Parameters<typeof createTools>[1]['divert'];
+    shellEnv?: Parameters<typeof createTools>[1]['shellEnv'];
     sessionTarget?: ProjectAccess['sessionTarget'];
     hosts?: GuardrailsDeps['hosts'];
     hostSandboxes?: HostSandboxStatus;
@@ -92,7 +93,11 @@ export function buildM3(
     engineRuns: Late<EngineRuns>;
     /** L's `Spend` (L21 §5.4) for A's budgets and the run table's counts for the tray. */
     spend: Spend;
+    /** M10: the amounts of a run that came from a desktop, or what this desktop gave to hosts. */
+    caps?: Pick<SafetyDeps, 'capsOf' | 'committed' | 'linkedApprovals'>;
     activity: () => Activity;
+    /** The questions of agents on hosts (L24b §3.2). */
+    replyThere?: ReplyThere;
   },
 ): M3Area {
   const { secrets, signing } = deps;
@@ -165,8 +170,9 @@ export function buildM3(
     ...(deps.dynamic ? { dynamic: deps.dynamic } : {}),
     ...(deps.offered ? { offered: deps.offered } : {}),
     ...(deps.divert ? { divert: deps.divert } : {}),
+    ...(deps.shellEnv ? { shellEnv: deps.shellEnv } : {}),
   });
-  const toolInputs = buildToolInputs(k, secrets.agentForms);
+  const toolInputs = buildToolInputs(k, secrets.agentForms, deps.replyThere);
   const toolClasses: ToolClassesSource = {
     lookup(name, owner, appServerId) {
       const spec = tools.registry.spec(name);
@@ -270,6 +276,7 @@ export function buildM3(
     },
     bridge: k.ports.hostBridge,
     spend: deps.spend,
+    ...deps.caps,
     activity: deps.activity,
   });
   killLate.set(safety.killSwitch);

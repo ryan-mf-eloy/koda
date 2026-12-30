@@ -56,7 +56,11 @@ export function approvalDetails(
   if (call.git) rows.push({ labelKey: detailKey('target'), value: cut(call.git.target) });
   if (call.toolName === 'pr_merge' && call.git?.nonAtomicHead)
     rows.push({ labelKey: detailKey('nonAtomicHead'), value: cut(call.git.nonAtomicHead) });
-  if (call.command) rows.push({ labelKey: detailKey('command'), value: cut(call.command.line) });
+  if (call.command) {
+    // A variable of the call counts as an assignment before the command. Its value can be anything.
+    const set = (call.command.env ?? []).map((name) => `${name}=… `).join('');
+    rows.push({ labelKey: detailKey('command'), value: cut(set + call.command.line) });
+  }
   for (const url of call.urls) rows.push({ labelKey: detailKey('url'), value: cut(url) });
   if (call.recipient)
     rows.push({ labelKey: detailKey('recipient'), value: cut(call.recipient.target) });

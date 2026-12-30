@@ -2,13 +2,21 @@ import { createReadStream } from 'node:fs';
 import type { Readable } from 'node:stream';
 import type { HostServices } from '@koda/contracts/rpc/connection-service';
 import type { EngineRuns, MirrorArtifacts, MirrorFiles } from '../../engine';
-import { createHostRuns, logJob, type HostRow, type HostRunsModule } from '../../hosts';
+import type { Spend } from '../../guardrails';
+import {
+  createCommittedSpend,
+  createHostRuns,
+  logJob,
+  type HostRow,
+  type HostRunsModule,
+} from '../../hosts';
 import { KodaError, type KodaErrorCode } from '../../kernel';
-import type { ProviderNet } from '../../providers';
+import type { ProviderNet, Providers } from '../../providers';
 import type { Secrets } from '../../secrets';
 import type { SyncOwner } from '../../status';
 import type { Storage } from '../../storage';
 import type { MirroredFiles } from '../../uploads';
+import type { UsageLedger } from '../../usage';
 import { late } from './late';
 import type { DesktopHome } from './m10-home';
 import type { HostRunsService } from './m10-host-runs';
@@ -24,6 +32,10 @@ import type { Kernel } from './types';
  */
 
 const DEFAULT_ON_HOST = 2;
+
+/** What this desktop has promised to its hosts (L24b §5.17). */
+export const committedSpend = (db: Kernel['db'], spend: Spend) =>
+  createCommittedSpend(db, (rootRunId) => spend.spend({ scope: 'run', rootRunId }));
 
 /** States in which only `system.v1` of the host has an answer. */
 const REFUSALS: Partial<Record<HostRow['core_state'], KodaErrorCode>> = {
@@ -53,6 +65,7 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
     closed: (tx, id, options) => port().closed(tx, id, options),
     shown: (tx, id, messageId) => port().shown(tx, id, messageId),
     moved: (tx, runId, to) => port().moved(tx, runId, to),
+    fell: (tx, runId, change) => port().fell(tx, runId, change),
   };
   const hostsOfFile = k.db.conn
     .prepare(
@@ -61,6 +74,7 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
         where b.blob_id = ? and s.sync_state in ('live', 'behind')`,
     )
     .pluck();
+  const agentOf = k.db.conn.prepare('select agent_id from runs where id = ?').pluck();
   const conversation = k.db.conn.prepare('select host_id from conversations where id = ?');
   const waiting = k.db.conn
     .prepare("select exists (select 1 from host_runs where host_id = ? and state = 'outbox')")
@@ -70,19 +84,29 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
     .pluck();
 
   return {
+    /** An answer to an approval of a host (L24b §4.7). */
+    answered: (...answer: Parameters<HostRunsModule['answered']>) =>
+      built.get().answered(...answer),
+    again: (...what: Parameters<HostRunsModule['again']>) =>
+      built.isSet() ? built.get().again(...what) : undefined,
+    /** An answer to a question of an agent there (L24b §3.2). */
+    reply: (...answer: Parameters<HostRunsModule['reply']>) =>
+      built.isSet() ? built.get().reply(...answer) : undefined,
     /** For the engine. */
     link: (files: MirrorFiles, artifacts: MirrorArtifacts) => ({
       ...{ hosts, mirrorFiles: files, mirrorArtifacts: artifacts },
     }),
 
     build(
-      deps: Omit<RunBundleDeps, 'files' | 'secrets' | 'net'> & {
+      deps: Omit<RunBundleDeps, 'files' | 'secrets' | 'net' | 'providers' | 'hostEnv' | 'blobs'> & {
         net: Pick<ProviderNet, 'keyOrigin' | 'checkBaseUrl'>;
-        secrets: Pick<Secrets, 'store' | 'vault'>;
+        providers: Pick<Providers, 'directory' | 'selection' | 'cooldowns'>;
+        secrets: Pick<Secrets, 'store' | 'vault' | 'redactor'>;
         storage: Pick<Storage, 'blobs'>;
         files: MirroredFiles;
         engine: EngineRuns;
         links: HostLinks;
+        usage: UsageLedger;
         runs: Pick<HostRunsService, 'meet'>;
         titles: RunnerArea['titles'];
       },
@@ -104,7 +128,18 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
         ...{ db: k.db, clock: k.clock, ids: k.ids, logger, publisher: k },
         ...{ cores, sync: cores.sync, mirrors: engine.mirrors, files: deps.files, meet },
         blobs: storage.blobs,
-        bundles: runBundles(k, deps),
+        approvals: m3.safety.approvals.copies,
+        mirrorUsage: (tx, hostId, rows, options) => deps.usage.mirror(hostId, rows, tx, options),
+        budgets: {
+          periodCap(rootRunId) {
+            const agentId = String(agentOf.get(rootRunId));
+            return m3.safety.budgets.remaining({ rootRunId, agentId }).periodTreeMicroUsd;
+          },
+        },
+        bundles: runBundles(k, {
+          ...{ ...deps, blobs: storage.blobs },
+          hostEnv: (hostId) => rows.find(hostId)?.env ?? [],
+        }),
         local: localModels(deps.net, links),
         hasCore: (hostId) => rows.find(hostId)?.mode === 'remote-core',
         refusal: (hostId) => REFUSALS[rows.find(hostId)?.core_state ?? 'none'],
@@ -112,6 +147,13 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
         killEngaged: () => k.config.safeMode || killSwitch.isEngaged(),
         raiseTaint: (tx, sessionId, state) =>
           m3.guardrails.policy.taint.raise(sessionId, state, 'host', tx),
+        limited({ modelId, credentialRef: ref, resetAt, usageLimit }) {
+          const { directory, cooldowns } = deps.providers;
+          const connectionId = directory.model(modelId)?.connectionId;
+          if (connectionId === undefined || ref === undefined) return;
+          const account = directory.credentials(connectionId).find(({ secret }) => secret === ref);
+          if (account) cooldowns.note(modelId, account.id, resetAt, usageLimit);
+        },
         completed(runId) {
           deps.titles.afterFirstReply(runId).catch((error: unknown) => {
             logger.warn('no title for a conversation on a host', { runId, error });
@@ -125,8 +167,9 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
         if (reason === 'host_removed') module.forget(tx, hostId);
       });
       const offs = [
-        killSwitch.subscribe((engaged) => {
-          if (!engaged) module.poke();
+        killSwitch.subscribe(() => module.killSwitched()),
+        m3.safety.budgets.onChanged(({ scope }) => {
+          if (scope !== 'run') module.budgetsChanged();
         }),
         deps.secrets.vault.onUnlocked(() => module.unlocked()),
       ];

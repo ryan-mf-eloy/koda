@@ -3,6 +3,7 @@ import type { UsageCounts } from '@koda/contracts/entities/usage';
 import { KodaError } from '../../kernel';
 import type { AssembledTurn } from '../../context';
 import type { ToolCallRequest } from '../../tools';
+import { fallbackHopOf } from './fallback-hop';
 import type { RoutedModel } from './ports';
 import type { RunFacts, StepDeps } from './model-step';
 
@@ -76,6 +77,7 @@ export async function stream(
       ...run.work,
     },
     idempotencyKey: `${run.runId}:${input.stepId}:${input.attempt}:${slug}:0`,
+    fallbackHop: fallbackHopOf(d.ctx.db, run.runId),
     purpose: run.purpose,
   })) {
     switch (event.type) {

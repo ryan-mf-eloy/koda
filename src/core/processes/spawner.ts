@@ -101,6 +101,7 @@ function checkEnv(request: SpawnRequest, policy: ChildEnvPolicy): void {
   const scope = {
     owner: request.owner,
     ...(request.runtimeEnvKeys ? { runtimeEnvKeys: request.runtimeEnvKeys } : {}),
+    ...(request.shellEnvKeys ? { shellEnvKeys: request.shellEnvKeys } : {}),
   };
   for (const name of Object.keys(request.env)) {
     if (!policy.isAllowedName(name, scope)) {

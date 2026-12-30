@@ -225,7 +225,7 @@ export function createSecrets(deps: SecretsDeps): Secrets {
   };
   if (!deps.safeMode) cancelSweep = clock.setTimer(SWEEP_INTERVAL_MS, sweep);
 
-  const held = deps.onHost ? createHeldSecrets(redactor) : undefined;
+  const held = deps.onHost ? createHeldSecrets(redactor, clock) : undefined;
   const storePort: SecretStore = {
     resolve: held?.store.resolve ?? store.resolve,
     resolveForSpawn: held?.store.resolveForSpawn ?? store.resolveForSpawn,
@@ -259,6 +259,7 @@ export function createSecrets(deps: SecretsDeps): Secrets {
     bound: createBoundSealer(vault, random),
     close() {
       cancelSweep?.();
+      held?.close();
       forms.once.close();
       rowMac.close();
       vault.close();

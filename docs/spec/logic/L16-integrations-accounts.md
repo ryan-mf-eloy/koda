@@ -1022,6 +1022,14 @@ A run on a remote-core host (L24b §5.12) may use every integration; this sectio
 credential may leave the desktop and how the rest is reached. L24b owns the transport (§5.20) and
 the host vault (§5.33.3).
 
+**What a host Core does with it (R4974, R4975).** An integration works on the host when every
+account that the agent may use there may travel. One account that stays keeps all tools of this
+integration at the desktop, because a model picks the account with each call and one tool has one
+place. `postgres` and `vercel` `set_env` stay because they need a page or a form of the desktop. The
+values come from the same place as those of a local call, so an account that signed in through a
+vendor's MCP server and has a native API works as well. Until AC 30 is built, remote-MCP
+integrations also stay at the desktop, whatever their token.
+
 - **Which integrations.** All kinds. Native connectors (N, B) and remote-MCP integrations (R) run
   on the host when their credential may travel (below): the host Core calls the vendor API, or
   connects to the vendor's MCP URL with the same resource and audience. Every other integration

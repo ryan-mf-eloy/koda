@@ -121,7 +121,7 @@ export function egressPolicyOf(
   network?: NonNullable<EngineRuns['ctx']['git']>['network'],
 ): EgressPolicy {
   const runRow = k.db.conn.prepare(
-    `select r.session_id, r.unattended,r.instruction_source,c.worktree_id
+    `select r.session_id, r.root_run_id, r.unattended,r.instruction_source,c.worktree_id
       from runs r join conversations c on c.id=r.conversation_id where r.id=? and r.agent_id=?`,
   );
   // §5.11 "Allow once (this run)": an answered `egress` approval of the run for that host.
@@ -138,6 +138,7 @@ export function egressPolicyOf(
       const run = runRow.get(runId, agentId) as
         | {
             session_id: string;
+            root_run_id: string;
             unattended: number;
             instruction_source: string;
             worktree_id: string | null;
@@ -154,7 +155,10 @@ export function egressPolicyOf(
           : undefined;
       if (run.worktree_id && checkout?.worktreeId !== run.worktree_id)
         return { allow: false, reason: 'not_allowed', hostClass: 'write-capable' };
-      const rules = p.rules.compiled(agentId);
+      const rules = [
+        ...p.rules.compiled(agentId),
+        ...(p.runRules?.(run.root_run_id, agentId) ?? []),
+      ];
       const query = {
         agentId,
         repoId: checkout?.repoId ?? null,

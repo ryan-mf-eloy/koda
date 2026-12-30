@@ -32,6 +32,12 @@ import {
  */
 const none = z.strictObject({});
 
+const expiredApproval = z.strictObject({
+  approvalId: ApprovalIdSchema,
+  controlId: CallIdSchema,
+  by: PrincipalSchema,
+});
+
 export const hostlinkContract = {
   ...hostRuns,
   ...hostAutonomy,
@@ -99,6 +105,9 @@ export const hostlinkContract = {
         }),
       )
       .output(z.strictObject({ outcome: z.enum(['applied', 'expired', 'already_resolved']) })),
+    /** What a person does about one that nobody answered in time (L09 §5.8.2 item 6). */
+    retry: oc.input(expiredApproval).output(OkSchema),
+    continueWithout: oc.input(expiredApproval).output(OkSchema),
   },
   /** What a person answers to a question of an agent (`ask_user`, `request_decision`). */
   inputs: {

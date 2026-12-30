@@ -53,6 +53,7 @@ export function workFactsOf(db: Db): WorkFacts & NoticeFacts & UpkeepFacts {
     { name: string; archived_at: number | null; cleanup_pending: number }
   >('select name, archived_at, cleanup_pending from hosts where id = ?');
   return {
+    usedModel: text('select model_label from usage_events where id = ?'),
     host(id) {
       const row = host.get(id);
       return (

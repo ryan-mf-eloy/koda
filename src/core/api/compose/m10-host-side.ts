@@ -14,6 +14,7 @@ import type { HostHome } from '../../host-side/home';
 import { compatibilityOf } from '../../link';
 import type { RecoveryFacade } from '../routes/recovery';
 import type { AloneArea } from './m10-autonomy';
+import type { offlineRuns } from './m10-host-offline';
 import type { CoreOverrides, HostSide, Kernel } from './types';
 
 /** The half of Koda that only runs on a host (L24b §2.7, §5.14). A desktop has none of it. */
@@ -45,6 +46,7 @@ export function buildHostSide(
     recovery: RecoveryFacade;
     system: Required<Pick<SystemV1Services, 'version' | 'metrics'>>;
     running(): number;
+    offline: ReturnType<typeof offlineRuns>;
     speaks?: CoreOverrides['speaks'];
     /** The rest of `hostlink.*`, from the areas that own it. */
     services?: HostlinkServices;
@@ -88,7 +90,12 @@ export function buildHostSide(
     runs: { active },
     dataDirId: k.instanceId,
     changeSeqHead: () => k.feed.head(),
-    offlinePaused: () => alone?.autonomy.paused() ?? [],
+    offlinePaused: () => [
+      ...new Set([
+        ...deps.offline.still(state.offlinePaused()),
+        ...(alone?.autonomy.paused() ?? []),
+      ]),
+    ],
     vault: () => alone?.vault.state() ?? 'none',
     vaultTold: () => alone?.vault.told(),
   });
@@ -107,6 +114,7 @@ export function buildHostSide(
     },
     runs: { running: deps.running },
     staysUp: () => alone?.autonomy.staysUp() ?? false,
+    pauseOffline: deps.offline.pause,
     services: {
       v1: {
         ...deps.system,

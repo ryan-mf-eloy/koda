@@ -36,7 +36,17 @@ export function runFactsOverDb(k: Pick<Kernel, 'db'>): RunFacts {
   };
 }
 
-export function buildToolInputs(k: Kernel, forms: AgentForms): ToolInputsModule {
+/** Sends the answer to the host whose agent asked. Undefined for a question of this computer. */
+export type ReplyThere = (
+  input: KodaInputs['toolInputs']['answer'],
+  by: Principal,
+) => Promise<void> | undefined;
+
+export function buildToolInputs(
+  k: Kernel,
+  forms: AgentForms,
+  replyThere: ReplyThere = () => undefined,
+): ToolInputsModule {
   const sessionLog = late<SessionEventSink>('session-log');
   const inputs = createAgentInputs({
     db: k.db,
@@ -48,15 +58,22 @@ export function buildToolInputs(k: Kernel, forms: AgentForms): ToolInputsModule 
     expiry: settingsExpiry(k.settings),
   });
   const facade: ToolInputsFacade = {
-    answer: (input: KodaInputs['toolInputs']['answer'], principal: Principal) =>
-      inputs.answer(
-        {
-          requestId: input.requestId,
-          ...(input.optionId !== undefined ? { optionId: input.optionId } : {}),
-          ...(input.values !== undefined ? { values: input.values } : {}),
-        },
-        principal,
-      ),
+    async answer(input: KodaInputs['toolInputs']['answer'], principal: Principal) {
+      const there = replyThere(input, principal);
+      if (!there) {
+        const { requestId, optionId, values } = input;
+        return inputs.answer(
+          {
+            requestId,
+            ...(optionId !== undefined ? { optionId } : {}),
+            ...(values !== undefined ? { values } : {}),
+          },
+          principal,
+        );
+      }
+      await there;
+      return { value: { ok: true as const }, changeSeq: k.feed.head() };
+    },
   };
   return {
     inputs: {

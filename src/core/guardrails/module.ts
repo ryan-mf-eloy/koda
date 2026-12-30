@@ -5,6 +5,7 @@ import { createFirstUseStore } from './audit/first-use';
 import { createAuditStore } from './audit/store';
 import { createEgressStore } from './egress/store';
 import type { PolicyEnvironment, RunFactsSource, ToolClassesSource } from './ports';
+import type { RunRules } from './rules/of-run';
 import { createRuleStore } from './rules/store';
 import { createGuardrailsService } from './service/guardrails';
 import { matchEnvOf, type MachineFacts } from './service/policy-context';
@@ -27,6 +28,7 @@ export interface GuardrailsPolicyDeps extends StoreContext {
   runs: RunFactsSource;
   tools: ToolClassesSource;
   shellTarget: ShellTarget;
+  runRules?: RunRules;
   /** `guardrails.auditRetentionDays` (7–3650; default 90). */
   auditRetentionDays(): number;
 }
@@ -50,6 +52,7 @@ export function createGuardrailsPolicy(deps: GuardrailsPolicyDeps) {
     redactor: deps.redactor,
     env: deps.env,
     rules,
+    ...(deps.runRules ? { runRules: deps.runRules } : {}),
     taint,
     firstUse,
     runs: deps.runs,
@@ -72,6 +75,7 @@ export function createGuardrailsPolicy(deps: GuardrailsPolicyDeps) {
   return {
     guardrails,
     rules,
+    runRules: deps.runRules,
     taint,
     egress,
     audit,

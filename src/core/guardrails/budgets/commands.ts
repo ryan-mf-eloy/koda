@@ -214,6 +214,15 @@ export function extendRun(
 ): void {
   const row = ctx.store.effective('run', run.agentId);
   if (!row) return;
+  const { limitMicroUsd: extraMicroUsd, limitTokens } = row;
+  addExtension(tx, run.rootRunId, { extraMicroUsd, extraTokens: limitTokens ?? 0 });
+}
+
+export function addExtension(
+  tx: WriteTx,
+  rootRunId: string,
+  { extraMicroUsd, extraTokens }: { extraMicroUsd: number; extraTokens: number },
+): void {
   tx.conn
     .prepare(
       `insert into run_budget_extensions (run_id, extra_micro_usd, extra_tokens) values (?, ?, ?)
@@ -221,5 +230,5 @@ export function extendRun(
          extra_micro_usd = extra_micro_usd + excluded.extra_micro_usd,
          extra_tokens = extra_tokens + excluded.extra_tokens`,
     )
-    .run(run.rootRunId, row.limitMicroUsd, row.limitTokens ?? 0);
+    .run(rootRunId, extraMicroUsd, extraTokens);
 }

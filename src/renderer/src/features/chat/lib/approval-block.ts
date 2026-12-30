@@ -9,7 +9,11 @@ type Translate = (key: string, params?: Record<string, unknown>) => string;
  * options are the approval's (Always allow only when offered). Built for the pending card and for
  * an approval whose transcript block is not there yet (L09 §5.8).
  */
-export function approvalBlock(card: PendingApproval, t: Translate): DecisionBlock {
+export function approvalBlock(
+  card: PendingApproval,
+  t: Translate,
+  hostName: (id: string) => string,
+): DecisionBlock {
   // What the approval is about comes first in the line under the title (the pending card is
   // compact: it shows no detail rows): the host of a network request, the target of a tool call.
   // A target the Core already lists among its rows is not repeated.
@@ -30,7 +34,10 @@ export function approvalBlock(card: PendingApproval, t: Translate): DecisionBloc
     details: card.details,
     options: card.options.map((answer) => ({
       id: answer,
-      label: t(`pending.option.${answer}`),
+      label:
+        answer === 'always-allow' && card.hostId
+          ? t('pending.option.always-allow-host', { host: hostName(card.hostId) })
+          : t(`pending.option.${answer}`),
       ...(answer === 'deny' || answer === 'stop' ? { tone: 'danger' as const } : {}),
       ...(answer === 'allow-once' || answer === 'continue' || answer === 'happened'
         ? { recommended: true }

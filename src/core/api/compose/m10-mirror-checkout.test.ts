@@ -2,8 +2,12 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fixtureGit } from '../../../../test/fixtures/git';
+import { assertCanaryFreeSync, makeCanary } from '../../../../test/canaries';
 import { startFakeProviderServer } from '../../../../test/fake-provider-http';
+import { createInProcessClient } from '../testing';
+import { tokenAccount } from './m5-grants-fixture';
 import { mirrorPair, said } from './m10-mirror-fixture';
+import { onHost, vendors } from './m10-mirror-mcp-fixture';
 
 /** The runs of a session in a project of a host that has a Core (L24b §5.15, L20 §5.6). */
 
@@ -15,7 +19,7 @@ const call = (name: string, args: object) => ({
   usage: { input: 9, output: 3 },
 });
 
-async function project(more: { untrusted?: boolean } = {}) {
+async function project(more: { untrusted?: boolean; remote?: string } = {}) {
   const h = await pair({ writes: true });
   const root = join(h.p.home, 'work', 'app');
   mkdirSync(root, { recursive: true });
@@ -26,6 +30,7 @@ async function project(more: { untrusted?: boolean } = {}) {
   writeFileSync(join(root, 'one.txt'), 'one\n');
   await git(root, 'add', '-A');
   await git(root, 'commit', '--quiet', '-m', 'first');
+  if (more.remote) await git(root, 'remote', 'add', 'origin', more.remote);
   const { code, conversations } = h.t.client;
   const added = (await code.addProject({ hostId: h.p.id, path: root })).value;
   const repoId = added.id;
@@ -101,6 +106,51 @@ describe.skipIf(process.platform === 'win32')('a project of a host with a Core',
     await code.confirmGitConfig({ repoId, gitConfigHash: preview!.gitConfigHash });
     await h.load([said('Again')]);
     await h.ask(conversationId, 'And now?');
+  });
+
+  it('L20 §5.6, L24b §5.10: Git on the host gets the account of the project, and no tool does', async () => {
+    const token = makeCanary();
+    vendors(() =>
+      Response.json(
+        { id: 7, login: 'octo', name: 'Octo' },
+        { headers: { 'x-oauth-scopes': 'repo' } },
+      ),
+    );
+    const { h, git, root, code, repoId, talk } = await project({
+      remote: 'https://github.com/koda/app.git',
+    });
+    const { integrations } = h.t.client;
+    const id = 'github';
+    const accountId = await tokenAccount(h.t, id, token);
+    await integrations.setAccountAgents({ id, accountId, agentIds: [] });
+    await h.load([said('One'), said('Two')]);
+    const conversationId = await talk();
+    const given = async (text: string) => {
+      const { runId } = await h.send(conversationId, text);
+      await h.until(() => h.run(runId)).toMatchObject({ status: 'completed' });
+      return onHost(h).bundle(runId);
+    };
+    // Without "Allow on hosts" the host pushes with nothing of this account.
+    expect((await given('Look')).tools.accounts).toEqual([]);
+
+    const { value } = await integrations.setAllowOnHosts({ id, accountId, allow: true });
+    if (!('challenge' in value)) throw new Error('no question');
+    const { challenge } = value;
+    await integrations.setAllowOnHosts({ id, accountId, allow: true, challenge });
+    const { tools, credentialRefs } = await given('Look again');
+    expect(tools.accounts).toMatchObject([{ accountId, via: 'home', forgeHost: 'github.com' }]);
+    expect(credentialRefs.map(({ kind }) => kind).sort()).toEqual(['git', 'provider']);
+    expect(tools.names.filter((name) => name.startsWith('github__'))).toEqual([]);
+    // The project of the host finds it, and it belongs to no agent there.
+    const there = h.host.prepare('select id, is_default as usual from integration_accounts').all();
+    expect(there).toEqual([{ id: accountId, usual: 1 }]);
+    expect(h.host.prepare('select * from integration_account_agents').all()).toEqual([]);
+    const here = h.host.prepare('select id from repos').pluck().get() as `rep_${string}`;
+    const seen = await createInProcessClient(h.p.host.core).code.getRepo({ repoId: here });
+    expect(seen.forgeStatus?.account).toMatchObject({ id: accountId });
+    expect(await git(root, 'config', '--list')).not.toContain(token);
+    expect((await code.getRepo({ repoId })).id).toBe(repoId);
+    assertCanaryFreeSync({ markers: [token], roots: [h.p.home] });
   });
 
   it('L20 AC 39: a fork of a mirrored message has the files that the host had then', async () => {

@@ -7,6 +7,8 @@ import type { Clock, IdGenerator, Logger } from '../../kernel';
 import type { Blobs } from '../../storage';
 import type { MirroredFiles } from '../../uploads';
 import type { CoreLinks, HostCalls } from '../link/ports';
+import type { ApprovalCards } from '../approvals/ports';
+import type { LedgerDeps } from '../ledger/ports';
 import type { SyncRows } from '../link/sync-row';
 import type { LocalModels } from './local-models';
 
@@ -34,7 +36,12 @@ export type LinkCredential = Parameters<
 export interface RunBundles {
   build(run: RunToBuild, keep: KeepBlob): Promise<RunBundleV1>;
   /** The values behind the references of a bundle. Nothing else is ever sent (L24b §5.10). */
-  credentials(bundle: RunBundleV1): Promise<LinkCredential[]>;
+  credentials(bundle: RunBundleV1): Promise<LinkCredentials>;
+}
+export interface LinkCredentials {
+  values: LinkCredential[];
+  /** Some value could not be made now. It is tried again. */
+  missing: boolean;
 }
 
 /** Why a mirror was cut from its host (L24b §4.5). */
@@ -59,6 +66,12 @@ export interface HostRunsDeps {
   blobs: Pick<Blobs, 'info' | 'put' | 'addRef' | 'removeRef' | 'pathOf'>;
   files: Pick<MirroredFiles, 'drop' | 'arrived'>;
   bundles: RunBundles;
+  mirrorUsage: LedgerDeps['mirrorUsage'];
+  approvals: ApprovalCards;
+  budgets: {
+    /** What the whole tree of this run may cost in all, from what is left of the period now. */
+    periodCap(rootRunId: string): number | null;
+  };
   local: LocalModels;
   /** Whether the host has a Core of its own. */
   hasCore(hostId: string): boolean;
@@ -71,6 +84,14 @@ export interface HostRunsDeps {
   meet(hostId: string): void;
   /** The state of the session there. A mirror never knows less than its host. */
   raiseTaint(tx: WriteTx, sessionId: string, state: Exclude<TaintState, 'clean'>): void;
+  /** A host met the limit of an account of this desktop. */
+  limited(limit: {
+    modelId: string;
+    /** Absent for a connection without a key. */
+    credentialRef?: string | undefined;
+    resetAt: number | null;
+    usageLimit: boolean;
+  }): void;
   /** The log of a host says that a run went well. */
   completed?(runId: string): void;
 }

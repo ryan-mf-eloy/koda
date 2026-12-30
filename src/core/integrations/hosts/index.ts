@@ -2,6 +2,7 @@ import { KodaError } from '../../kernel';
 import { account, local, reviews } from './account';
 import { authorizations } from './authorize';
 import type { IntegrationHostDeps, IntegrationHostManager } from './ports';
+import { lending } from './lend';
 import { deliveries } from './push';
 import { revocations } from './revocation';
 import { repository } from './rows';
@@ -17,6 +18,7 @@ export function createIntegrationHosts(deps: IntegrationHostDeps): IntegrationHo
   const auth = authorizations(deps, rows, delivery, revoke);
   const result = (id: string) => ({ value: deps.view(id), changeSeq: feed.head() });
   return {
+    lending: lending(deps),
     grants: rows.grants,
     owed: rows.owed,
     ofHost: rows.ofHost,

@@ -444,6 +444,10 @@
       "agent-day": "{{agent}} is close to its budget for today",
       "workspace-month": "Koda is close to its budget for this month"
     },
+    "usage_mirror_flagged": {
+      "model_not_in_bundle": "{{host}} used {{model}}, which this run did not include",
+      "cost_mismatch": "{{host}} reported a cost for {{model}} that does not match its price"
+    },
     "usage_alert": "You used {{percent}}% of a usage limit of {{provider}}",
     "defaults_changed": {
       "chat": "The default model for chat changed from {{from}} to {{to}}",

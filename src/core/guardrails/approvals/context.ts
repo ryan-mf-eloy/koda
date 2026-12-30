@@ -1,4 +1,5 @@
 import { parseEventPayload } from '@koda/contracts/events';
+import type { ApprovalAnswer } from '@koda/contracts/entities/approval';
 import type { GuardrailLimits } from '@koda/contracts/entities/guardrails';
 import type { Principal } from '@koda/contracts/principal';
 import type { ChangeFeed, Db, EventStore, JsonValue, WriteTx } from '../../db';
@@ -36,6 +37,12 @@ export interface ApprovalsDeps {
    * Core can click.
    */
   clickedByPerson?(clickAt: number | undefined): Promise<boolean>;
+  /** L24b §4.7: an answer to the approval of a host is on its way there from here. */
+  copyAnswered?(tx: WriteTx, id: string, answer: ApprovalAnswer, by: Principal, at: number): void;
+  /** After the commit of a change to an approval. */
+  onChanged?(id: string): void;
+  /** On a host: an "Always allow" counts for the run and makes no rule (L24b §5.18). */
+  runScoped?: boolean;
   /** L24, for the calls of devices. */
   remoteCalls?: RemoteCalls;
   /** `guardrails.approvalExpiry.*` (§2.5), read at each raise. */
@@ -78,6 +85,7 @@ export function createApprovalsContext(deps: ApprovalsDeps): ApprovalsContext {
       });
     },
     touch(tx, approvalId) {
+      tx.afterCommit(() => deps.onChanged?.(approvalId));
       return deps.feed.append(tx, [{ topic: 'guardrails', entityId: approvalId, op: 'upsert' }]);
     },
   };

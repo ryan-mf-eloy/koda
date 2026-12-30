@@ -17,6 +17,8 @@ export interface ApprovalCardView {
   expiresAt: string | null;
   pending: boolean;
   answer: ApprovalAnswer | null;
+  /** The host whose question it is. "Always allow" counts only for that run (L24b §5.18). */
+  hostId?: Approval['hostId'];
 }
 
 /** `guardrails.reason.<code>` for a reason code (`flag_*` and `mode_*` included). */
@@ -57,5 +59,6 @@ export function toApprovalCard(approval: Approval, translate: Translate): Approv
     expiresAt: approval.expiresAt,
     pending: approval.state === 'pending',
     answer: approval.answer,
+    ...(approval.hostId ? { hostId: approval.hostId } : {}),
   };
 }

@@ -24,6 +24,8 @@ export interface SpawnRequest {
   mcpEnvKeys?: readonly string[];
   /** Per-child keys from a verified runtime launch, never inherited across processes. */
   runtimeEnvKeys?: readonly string[];
+  /** Names that a shell call, or the person for the shell of this machine, set (R4971). */
+  shellEnvKeys?: readonly string[];
   sandboxed: boolean;
   /**
    * Required when `sandboxed` (P): what the sandbox confines the command to (L09 §5.10). The
@@ -142,7 +144,10 @@ export interface Confiner {
 
 /** Secrets' child environment (L03 §5.5): whether a variable name may reach a child at all. */
 export interface ChildEnvPolicy {
-  isAllowedName(name: string, scope: Pick<SpawnRequest, 'owner' | 'runtimeEnvKeys'>): boolean;
+  isAllowedName(
+    name: string,
+    scope: Pick<SpawnRequest, 'owner' | 'runtimeEnvKeys' | 'shellEnvKeys'>,
+  ): boolean;
 }
 
 /** OS facts about a pid (`m3-verify` per OS, docs/testing/verify-log.md). */

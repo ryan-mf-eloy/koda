@@ -84,6 +84,8 @@ export interface ExecOpts {
    * link and is followed again (L24b §4.2). Without it a command that a cut left alone is ended.
    */
   background?: boolean;
+  /** Names in `env` that are on no list, only for the shell (R4971). */
+  shellEnvKeys?: readonly string[];
   /** Only Koda's own Git on a host whose agent forwarding is on (L24b §5.2). */
   forwardAgent?: boolean;
 }

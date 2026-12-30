@@ -31,6 +31,7 @@ export {
   gitEnv,
   GIT_HARDENING_ARGS,
   isListedEnvName,
+  changesPrograms,
   isNeverPassed,
   type ChildEnvOptions,
   type EnvConsumer,
@@ -72,4 +73,5 @@ export {
   type RowMac,
 } from './row-mac';
 export { SNAPSHOT_MARK } from './snapshot';
+export { KEPT_AFTER_MS } from './held';
 export type * from './ports';

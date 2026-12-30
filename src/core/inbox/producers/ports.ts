@@ -121,6 +121,8 @@ export interface WorkFacts {
   /** The first line of what the agent said last in a run. */
   lastWords(runId: string): string | undefined;
   /** `cleanupPending`: something of Koda is still there (L24b §5.23). */
+  /** The model that a row of the ledger names. */
+  usedModel(usageEventId: string): string | undefined;
   host(hostId: string): { name: string; archived: boolean; cleanupPending: boolean } | undefined;
 }
 

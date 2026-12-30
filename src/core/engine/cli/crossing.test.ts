@@ -65,7 +65,13 @@ it.each([false, true])(
       h.resetAt,
     );
     expect(hops).toEqual([
-      { type: 'model.fallback', payload: { from: MODEL_A, to: cloud, reason: 'usage_limit' } },
+      {
+        type: 'model.fallback',
+        payload: {
+          ...{ from: MODEL_A, to: cloud, reason: 'usage_limit' },
+          resetsAt: new Date(h.resetAt).toISOString(),
+        },
+      },
     ]);
     expect(notices).toContain('run.notice.model_fallback');
     expect(h.taintSeeds).toContainEqual([before, row.session_id]);

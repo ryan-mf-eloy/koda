@@ -30,7 +30,8 @@ export interface DispatchDeps {
   bridges?: BridgeToolAccess;
   m3: M3Area;
   challenged: WeakSet<McpOperation>;
-  wait(): ReturnType<typeof createAccountWait>;
+  /** Absent on a host: a sign-in happens on its desktop (L16 §5.11). */
+  wait?(): ReturnType<typeof createAccountWait>;
   accounts: AccountManager;
   native: NativeConnectors;
   postgres: PostgresConnector;
@@ -211,6 +212,7 @@ export function dynamicTools(d: DispatchDeps) {
     } catch (error) {
       if (
         !actor ||
+        !d.wait ||
         !target.accountId ||
         !isKodaError(error) ||
         signal.aborted ||

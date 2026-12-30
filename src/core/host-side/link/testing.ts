@@ -54,6 +54,7 @@ export async function hostEnd(h: { db: Db; logger: Logger }, patch: Partial<Host
     state,
     runs: { running: () => runs.running },
     staysUp: () => false,
+    pauseOffline: () => [],
     services: {
       hostlink: hello,
       v1: { version: () => version, listRuns: () => ({ items: [] }) },

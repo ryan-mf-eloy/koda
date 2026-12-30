@@ -1,11 +1,13 @@
 import { UsageEventInputSchema, type UsageEventInput } from '@koda/contracts/entities/usage';
 import { KodaError, type Clock, type DomainBus, type IdGenerator, type Logger } from '../kernel';
-import type { ChangeFeed, Db, WriteTx } from '../db';
+import type { ChangeFeed, Db, EventPublisher, WriteTx } from '../db';
 import { localBucket, resolveZone } from './buckets';
 import { ZERO_COUNTS, computeCost, resolveCost } from './cost';
+import { createMirror } from './mirror';
 import { normaliseUsage } from './normalize';
 import type {
   LocalModels,
+  MirrorSources,
   PriceRules,
   RecordResult,
   TimezoneSetting,
@@ -30,6 +32,10 @@ export interface UsageDeps {
   estimator?: UsageEstimator;
   /** Absent: no model is known to be local, so `maxNextCallCost` follows its price rule. */
   localModels?: LocalModels;
+  /** Absent: this Core has no hosts, and `mirror` knows no run. */
+  mirrored?: MirrorSources;
+  /** For `usage.mirror_flagged`. */
+  publisher?: EventPublisher;
 }
 
 function invalidInput(issues: readonly { path: readonly PropertyKey[] }[]): KodaError {
@@ -37,10 +43,10 @@ function invalidInput(issues: readonly { path: readonly PropertyKey[] }[]): Koda
   return new KodaError('core.internal', { detail: `invalid usage event at ${paths}` });
 }
 
-/** The ledger's write side (L21 §3 `record`, `maxNextCallCost`). */
-export function createUsageLedger(deps: UsageDeps): UsageLedger {
-  const { db, clock, ids, logger, domainBus, priceRules } = deps;
-  const statements = prepareLedger(db.conn);
+/** What follows the insert of a row, whether the call ran here or on a host. */
+function createWriter(deps: Pick<UsageDeps, 'db' | 'feed' | 'clock' | 'logger' | 'domainBus'>) {
+  const { logger, domainBus } = deps;
+  const statements = prepareLedger(deps.db.conn);
   const topic = createUsageTopic(deps);
 
   function emitRecorded(row: LedgerRow): void {
@@ -62,6 +68,27 @@ export function createUsageLedger(deps: UsageDeps): UsageLedger {
     }
   }
 
+  return {
+    /** False when the ledger has the row already. */
+    insert(tx: WriteTx, row: LedgerRow): boolean {
+      if (!statements.insert(row)) return false;
+      topic.touch(tx);
+      tx.afterCommit(() => emitRecorded(row));
+      return true;
+    },
+    idForKey: statements.idForKey,
+    flush: () => topic.flush(),
+  };
+}
+export type LedgerWriter = ReturnType<typeof createWriter>;
+
+/** The ledger's write side (L21 §3 `record`, `mirror`, `maxNextCallCost`). */
+export function createUsageLedger(deps: UsageDeps): UsageLedger {
+  const { db, clock, ids, logger, priceRules } = deps;
+  const writer = createWriter(deps);
+  const zone = () => resolveZone(deps.timezone(), clock.zone());
+  const mirror = createMirror({ ...deps, writer, zone });
+
   function buildRow(event: UsageEventInput): LedgerRow {
     const usage = normaliseUsage(event, deps.estimator);
     if (usage.clamped.length > 0)
@@ -75,7 +102,6 @@ export function createUsageLedger(deps: UsageDeps): UsageLedger {
       // The price snapshot is the rule in force when the call started (L21 §5.3).
       rule: () => priceRules.priceRuleAt(event.modelId, event.startedAt),
     });
-    const zone = resolveZone(deps.timezone(), clock.zone());
     return {
       id: ids.next('use'),
       event,
@@ -84,17 +110,15 @@ export function createUsageLedger(deps: UsageDeps): UsageLedger {
       cost,
       estimated: usage.estimated,
       estimateReason: usage.estimateReason,
-      local: localBucket(event.at, zone),
+      local: localBucket(event.at, zone()),
     };
   }
 
   function insert(tx: WriteTx, row: LedgerRow): RecordResult {
-    if (!statements.insert(row)) {
-      const existing = statements.idForKey(row.event.idempotencyKey) ?? row.id;
+    if (!writer.insert(tx, row)) {
+      const existing = writer.idForKey(row.event.idempotencyKey) ?? row.id;
       return { usageEventId: existing, recorded: false };
     }
-    topic.touch(tx);
-    tx.afterCommit(() => emitRecorded(row));
     return { usageEventId: row.id, recorded: true };
   }
 
@@ -105,6 +129,7 @@ export function createUsageLedger(deps: UsageDeps): UsageLedger {
       const row = buildRow(parsed.data);
       return tx ? insert(tx, row) : db.write((own) => insert(own, row));
     },
+    mirror,
     maxNextCallCost(modelId, inputTokens, maxOutputTokens) {
       if (deps.localModels?.isLocal(modelId)) return { micro: 0 };
       const priced = priceRules.priceRuleAt(modelId, clock.now());
@@ -114,7 +139,7 @@ export function createUsageLedger(deps: UsageDeps): UsageLedger {
       return { micro: computeCost(counts, {}, priced.rule).micro };
     },
     close() {
-      topic.flush();
+      writer.flush();
     },
   };
 }

@@ -40,6 +40,7 @@ const schema = z.strictObject({
   issuer: z.string().nullable(),
   hasRefresh: z.int().nullable(),
   base_url: z.string().nullable(),
+  region: z.string().nullable(),
 });
 export function account(deps: IntegrationHostDeps, key: AccountKey) {
   const entry = deps.catalogue.get(key.id);
@@ -50,7 +51,7 @@ export function account(deps: IntegrationHostDeps, key: AccountKey) {
  a.external_id,a.name,a.handle,a.auth_method,a.secret_ref,s.rev,a.grant_id,
  a.allow_on_hosts,a.status,a.expires_at,c.client_id AS client,g.resource,
  g.status AS oauthStatus,g.expires_at AS oauthExpiry,g.issuer,
- g.refresh_token_ref IS NOT NULL AS hasRefresh,a.base_url
+ g.refresh_token_ref IS NOT NULL AS hasRefresh,a.base_url,a.region
  FROM integration_accounts a
  LEFT JOIN secrets s ON 'secret://'||s.id=a.secret_ref AND s.owner_kind='account' AND s.owner_id=a.id AND s.status='ok'
  LEFT JOIN mcp_oauth_grants g ON a.grant_id=g.id AND a.id=g.integration_account_id

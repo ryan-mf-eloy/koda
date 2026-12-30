@@ -4,6 +4,8 @@ import type { PendingApproval } from './pending';
 const t = (key: string, params?: Record<string, unknown>) =>
   `T(${key}${params ? JSON.stringify(params) : ''})`;
 
+const hostName = () => 'mac-mini';
+
 const approval = (extra: Partial<PendingApproval> = {}): PendingApproval => ({
   id: 'apr_1' as PendingApproval['id'],
   kind: 'egress',
@@ -23,7 +25,7 @@ const approval = (extra: Partial<PendingApproval> = {}): PendingApproval => ({
 
 describe('approvalBlock (follow-up C: the egress card shows its host and options)', () => {
   it('names the host an egress approval asks about, ahead of the reasons', () => {
-    const block = approvalBlock(approval({ reasons: ['Not on the allow-list.'] }), t);
+    const block = approvalBlock(approval({ reasons: ['Not on the allow-list.'] }), t, hostName);
     expect(block.description).toBe(
       'T(pending.target.egress{"target":"api.example.com"}) Not on the allow-list.',
     );
@@ -35,15 +37,26 @@ describe('approvalBlock (follow-up C: the egress card shows its host and options
     const block = approvalBlock(
       approval({ details: [{ label: 'URL', value: 'api.example.com' }] }),
       t,
+      hostName,
     );
     expect(block.description).toBeUndefined();
     expect(block.details).toEqual([{ label: 'URL', value: 'api.example.com' }]);
   });
 
   it('labels the target of another kind plainly, and says nothing without one', () => {
-    expect(approvalBlock(approval({ kind: 'tool' }), t).description).toBe(
+    expect(approvalBlock(approval({ kind: 'tool' }), t, hostName).description).toBe(
       'T(pending.target.default{"target":"api.example.com"})',
     );
-    expect(approvalBlock(approval({ target: null }), t).description).toBeUndefined();
+    expect(approvalBlock(approval({ target: null }), t, hostName).description).toBeUndefined();
+  });
+
+  it('says that "Always allow" of a host counts for that run there', () => {
+    const label = (extra: Partial<PendingApproval>) =>
+      approvalBlock(approval(extra), t, hostName).options.find((o) => o.id === 'always-allow')
+        ?.label;
+    expect(label({})).toBe('T(pending.option.always-allow)');
+    expect(label({ hostId: 'hst_1' as NonNullable<PendingApproval['hostId']> })).toBe(
+      'T(pending.option.always-allow-host{"host":"mac-mini"})',
+    );
   });
 });

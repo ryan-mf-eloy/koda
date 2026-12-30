@@ -106,7 +106,8 @@ import { homeToolSource } from './compose/m10-host-tools-home';
 import { desktopHome } from './compose/m10-home';
 import { deferredWrites } from './compose/m10-home-inbox';
 import { hostHome, patienceOf, type HostHomeArea } from './compose/m10-host-home';
-import { hostMirror, withMirrors } from './compose/m10-host-mirror';
+import { committedSpend, hostMirror, withMirrors } from './compose/m10-host-mirror';
+import { offlineRuns } from './compose/m10-host-offline';
 import {
   desktopAutonomy,
   lateHostLink,
@@ -438,14 +439,15 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const cliLate = late<ReturnType<typeof buildRuntimes>>('runtimes');
   const hostRunsLate = late<HostRunsService>('host runs');
   const hostLinksLate = late<HostLinks>('hosts');
+  const dynamic = lateTools(() => connectionsLate.get().dynamic);
   const autonomyLate: { value?: DesktopAutonomy } = {};
   const m3 = buildM3(k, {
     runtimeEnforcement: (...args) => cliLate.get().enforcement(...args),
     sessionTarget,
     hosts: () => hostRunsLate.get().ground,
     hostSandboxes: hostSandboxes(() => hostLinksLate.get().rows),
-    dynamic: ofDesktop(lateTools(() => connectionsLate.get().dynamic)),
-    ...(served ? { offered: served.offered } : {}),
+    dynamic: ofDesktop(served?.given(dynamic) ?? dynamic),
+    ...(served ? { offered: served.offered, shellEnv: served.shellEnv } : {}),
     ...(asks ? { divert: asks.divert } : {}),
     onResolved: (tx, id) => librariesLate.get().resolveApproval(tx, id),
     clickedByPerson: (clickAt) => computerLate.get().clickedByPerson(clickAt),
@@ -457,7 +459,17 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     providers: providersLate,
     engineRuns: engineRunsLate,
     spend,
+    caps: served
+      ? { capsOf: served.capsOf, linkedApprovals: served.approvals }
+      : {
+          committed: committedSpend(k.db, spend),
+          linkedApprovals: {
+            copyAnswered: (...answer) => mirror?.answered(...answer),
+            again: (...what) => mirror?.again(...what),
+          },
+        },
     activity: runActivity,
+    replyThere: (...answer) => mirror?.reply(...answer),
   });
   // L09 §5.16: the global shortcut of the kill switch (not in safe mode, and headless has no main).
   const killKeys =
@@ -639,7 +651,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   engineRunsLate.set(engineRuns.runs);
   const runsOfDesktop = served?.serve({
     ...{ engine: engineRuns.runs, storage, secrets, skills: libraries.skills },
-    net: providerNetOf(providerNet),
+    ...{ safety: m3.safety, questions: m3.toolInputs.inputs },
+    ...{ net: providerNetOf(providerNet), connections },
     checkouts: { register: (checkout) => codeLate.get().projects.given.register(checkout) },
   });
   // M10 (C4): what a host does while its desktop is away (L24b §5.33).
@@ -701,7 +714,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     ...{ skills: libraries.skills, memory: libraries.memory, files: content.uploads.mirrored },
     checkout: (id: string) => codeLate.get().projects.trustedCheckout(id),
     ...{ engine: engineRuns.runs, links: hostLinks, runs: hostRuns, titles: runner.titles },
-    net: providerNetOf(providerNet),
+    ...{ net: providerNetOf(providerNet), usage, connections },
   });
   // M10 (C4): "Run on its own" (L24b §5.33). A host has the other half of it.
   if (!served)
@@ -1130,6 +1143,9 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     recovery: recovery.facade,
     system: { version: () => api.system.version(), metrics: () => api.system.metrics() },
     running: () => runActivity().runningRuns,
+    offline: offlineRuns(k, {
+      ...{ engine: engineRuns.runs, approvals: m3.safety.approvals, jobs: m3.tools.jobs },
+    }),
     ...(overrides.speaks ? { speaks: overrides.speaks } : {}),
     ...(runsOfDesktop ? { services: { ...runsOfDesktop.services, ...asks?.home.services } } : {}),
     ...(asks ? { home: asks.home } : {}),

@@ -87,6 +87,7 @@ export function createProducers(deps: Deps) {
         case 'host.disconnected':
         case 'host.key_mismatch':
         case 'host.archived':
+        case 'usage.mirror_flagged':
           return hostItem(deps, event, tx);
         case 'approval.requested': {
           const approval = sources.approval(event.payload.approvalId);

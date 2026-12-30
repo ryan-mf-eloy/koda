@@ -253,6 +253,8 @@ const shared = {
     })
     .optional(),
   models: z.array(BundleModelSchema).min(1).max(32),
+  /** Models of the chain that this host cannot use. It names them and never asks them (R4967). */
+  blockedModels: z.array(ModelIdSchema).max(8).optional(),
   skills: z.array(BundleSkillSchema).max(200),
   memory: z.array(BundleMemorySchema).max(1_000),
   tools: z.strictObject({
@@ -272,6 +274,8 @@ const shared = {
   budget: z.strictObject({
     /** Null when the person set no budget for a run. */
     runCapMicroUsd: Micro.nullable(),
+    /** What is left for models without a price (L09 §5.13). Null when nothing limits them. */
+    runCapTokens: z.int().min(0).nullable(),
     basis: z.enum(['billable', 'equivalent']),
     periodCapMicroUsd: Micro.nullable(),
     maxWallMs: z.int().min(1),
@@ -327,6 +331,13 @@ const hasServers = ({ tools }: { tools: McpPart }) => {
   return tools.mcpTools.every(({ via, serverId }) => via === 'home' || servers.has(serverId));
 };
 const served = { path: ['tools', 'mcpTools'] };
+interface Chain {
+  models: { modelId: string }[];
+  blockedModels?: string[] | undefined;
+}
+const keepsApart = ({ models, blockedModels = [] }: Chain) =>
+  !models.some(({ modelId }) => blockedModels.includes(modelId));
+const blocked = { path: ['blockedModels'] };
 /** An account in that list stays at the desktop, and the run was given it. */
 const hasAccounts = ({
   tools,
@@ -384,6 +395,7 @@ export const RunBundleV1Schema = z
   })
   .refine((bundle) => undeclaredRefs(bundle).length === 0, declared)
   .refine(hasServers, served)
+  .refine(keepsApart, blocked)
   .refine(hasAccounts, served);
 
 /** The bundle of an installed automation: each run of it gets its own `run` and `session`. */
@@ -391,6 +403,7 @@ export const RunTemplateV1Schema = z
   .strictObject({ ...shared, checkout: BundleCheckoutSchema.optional() })
   .refine((bundle) => undeclaredRefs(bundle).length === 0, declared)
   .refine(hasServers, served)
+  .refine(keepsApart, blocked)
   .refine(hasAccounts, served);
 
 /** The bytes that a bundle names. They are on the host before its run starts. */

@@ -1,5 +1,6 @@
 import { ApprovalWarning } from '@/features/providers';
 import { PointerOnlyNotice, useAnswerGate, type PointerPress } from '@/features/computer';
+import { useHostName } from '@/features/hosts';
 import { PhoneAnswer } from '@/features/phone';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -26,6 +27,7 @@ const PRIMARY: readonly DecisionOption[] = ['allow-once', 'continue', 'extend', 
  */
 export function DecisionBox({ item }: DecisionBoxProps) {
   const { t } = useTranslation('inbox');
+  const hostName = useHostName();
   const { approvalId, options, resolvedOptionId } = item.decision;
   const steps = (item.detail ?? '').split('\n').filter(Boolean);
   const entry = useAnswerEntry<{ optionId: DecisionOption }>(approvalId);
@@ -41,12 +43,17 @@ export function DecisionBox({ item }: DecisionBoxProps) {
     if (pressed) answer(item, option, pressed.clickAt);
   };
 
+  const hostId = approval.data?.hostId;
+  const label = (option: DecisionOption) =>
+    option === 'always-allow' && hostId
+      ? t('decision.option.always-allow-host', { host: hostName(hostId) })
+      : t(`decision.option.${option}`);
   const chosen = entry?.value.optionId ?? resolvedOptionId;
   if (chosen)
     return (
       <DecisionAnswered
         approvalId={approvalId}
-        option={chosen}
+        label={label(chosen)}
         onUndo={entry?.phase === 'held' ? () => undoHeldAnswer(approvalId) : undefined}
       />
     );
@@ -76,10 +83,7 @@ export function DecisionBox({ item }: DecisionBoxProps) {
         {card ? (
           <DecisionFacts card={card} noSandbox={approval.data?.details.noSandbox === true} />
         ) : null}
-        <PhoneAnswer
-          approvalId={approvalId}
-          label={(option) => t(`decision.option.${option as DecisionOption}`)}
-        >
+        <PhoneAnswer approvalId={approvalId} label={(option) => label(option as DecisionOption)}>
           {options.length ? (
             <>
               <PointerOnlyNotice gate={gate} />
@@ -94,7 +98,7 @@ export function DecisionBox({ item }: DecisionBoxProps) {
                       aria-description={gate.screen && t('computer:approval.short')}
                       onClick={(event) => choose(option, event.nativeEvent)}
                     >
-                      {t(`decision.option.${option}`)}
+                      {label(option)}
                       {gate.screen ? null : (
                         <Kbd
                           keys={[String(index + 1)]}

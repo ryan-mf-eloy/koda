@@ -21,7 +21,18 @@ export const CUT_CODE = 'host.mirror_invalid';
 
 export function createSettling(
   deps: Pick<HostRunsDeps, 'db' | 'publisher' | 'mirrors'>,
-  { outbox, owed, work }: { outbox: Outbox; owed: Owed; work: HostWork },
+  {
+    outbox,
+    owed,
+    work,
+    detached,
+  }: {
+    outbox: Outbox;
+    owed: Owed;
+    work: HostWork;
+    /** What else waits for something of this session ends with it. */
+    detached(tx: WriteTx, sessionId: string): void;
+  },
 ) {
   function changed(
     tx: WriteTx,
@@ -51,6 +62,7 @@ export function createSettling(
       if (row.state === 'tombstoned' && gone) outbox.end(tx, row);
       if (OPEN.has(row.state)) outbox.cut(tx, row, !gone && row.state !== 'outbox');
     }
+    detached(tx, sessionId);
     deps.mirrors.detach(tx, sessionId, CUT_CODE);
     if (!gone && mirror.mirror_of)
       owed.close(tx, mirror.host_id, { session: mirror.mirror_of, delete: false });

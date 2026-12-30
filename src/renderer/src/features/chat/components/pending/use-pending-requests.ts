@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Message } from '@/domain';
+import { useHostName } from '@/features/hosts';
 import { legacyEntityId, readQuery, toApprovalCard, useQuery } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { rememberApprovals } from '@/shared/lib/approval-facts';
@@ -31,6 +32,7 @@ const EMPTY: Message[] = [];
  */
 export function usePendingRequests(): PendingRequest[] {
   const { t } = useTranslation('chat');
+  const hostName = useHostName();
   const { conversation } = useChat();
   const id = conversation.id;
   const messages = useChatStore((state) => state.chats[id]?.messages ?? EMPTY);
@@ -101,12 +103,12 @@ export function usePendingRequests(): PendingRequest[] {
       };
     });
     const toBlock = (card: PendingApproval): PendingBlock =>
-      approvalBlock(card, (key, params) => t(key, params ?? {}));
+      approvalBlock(card, (key, params) => t(key, params ?? {}), hostName);
     return withApprovals(
       pendingRequests(messages, streamingId),
       cards,
       toBlock,
       (key) => held[key]?.phase === 'held',
     );
-  }, [approvals.data, messages, streamingId, t, unsandboxed, held]);
+  }, [approvals.data, messages, streamingId, t, unsandboxed, held, hostName]);
 }

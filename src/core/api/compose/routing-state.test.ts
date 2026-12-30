@@ -121,6 +121,8 @@ describe('runtime route state', () => {
       { model_id: h.primary.modelId },
       { model_id: next.modelId },
     ]);
+    const resetsAt = new Date(h.clock.now() + 120_000).toISOString();
+    expect(events(h, first, 'model.fallback')).toMatchObject([{ resetsAt }]);
     expect(
       h.db
         .prepare('select resets_at from usage_windows where credential_id=?')

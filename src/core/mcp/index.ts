@@ -11,3 +11,6 @@ export type { Operation as McpOperation } from './protocol/requests';
 export type { Call as McpCall } from './tools/dispatch';
 export type { IndexedTool, ToolIndex } from './tools/projection';
 export type { ApprovedTool as ApprovedMcpTool } from './tools/inventory';
+export { carryServer, dropSpareServers, placeServer, type CarriedServer } from './launch/carried';
+export { carryTools, placeTools } from './tools/carried';
+export { placeIndex } from './tools/projection';

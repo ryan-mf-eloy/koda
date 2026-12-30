@@ -291,7 +291,7 @@ describe('pre-call evaluation', () => {
 
   it('agent budget changes affect only the effective row, including removal of an override', async () => {
     const changes: boolean[] = [];
-    budgets.onChanged((c) => changes.push(c.affectsHold(AGENT)));
+    budgets.onChanged((c) => changes.push(c.affectsHold(AGENT, ROOT)));
     const override = await budgets.set(
       { scope: 'agent-day', agentId: AGENT, limitMicroUsd: 2 * USD },
       'local-desktop',
@@ -507,11 +507,14 @@ describe('the caps of a run that goes to a host (§5.13 "Host runs")', () => {
     await set('run', 5);
     await set('agent-day', 10);
     await set('workspace-month', 100);
-    spend.set({ scope: 'run', rootRunId: ROOT }, { billedMicro: 2 * USD });
+    spend.set({ scope: 'run', rootRunId: ROOT }, { billedMicro: 2 * USD, tokens: 500_000 });
     spend.set({ scope: 'agent-day', agentId: AGENT, day: today() }, { billedMicro: 4 * USD });
     expect(left()).toEqual({
       runMicroUsd: 3 * USD,
+      runTokens: 1_500_000,
       periodMicroUsd: 6 * USD,
+      // The host counts everything that this run ever cost.
+      periodTreeMicroUsd: 8 * USD,
       basis: 'billable',
     });
     spend.set({ scope: 'workspace-month', month: today().slice(0, 7) }, { billedMicro: 101 * USD });
@@ -521,6 +524,6 @@ describe('the caps of a run that goes to a host (§5.13 "Host runs")', () => {
   it('R4900: has no cap for a budget that is off', async () => {
     await set('run', 5, false);
     await set('agent-day', 10, false);
-    expect(left()).toMatchObject({ runMicroUsd: null, periodMicroUsd: null });
+    expect(left()).toMatchObject({ runMicroUsd: null, runTokens: null, periodMicroUsd: null });
   });
 });

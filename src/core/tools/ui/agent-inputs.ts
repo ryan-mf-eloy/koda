@@ -27,6 +27,7 @@ interface Row {
   state: 'pending' | 'answered' | 'expired' | 'cancelled';
   expires_at: number | null;
   answer: string | null;
+  answered_by: string | null;
 }
 
 export interface AgentInputsDeps {
@@ -148,6 +149,14 @@ export function createAgentInputs(deps: AgentInputsDeps) {
     });
   }
 
+  function checked(row: Row, input: AnswerInput) {
+    const args = db.conn
+      .prepare('select args_json from tool_calls where step_id = ?')
+      .pluck()
+      .get(row.step_id) as string | undefined;
+    return checkAnswer(kindOf(row.id), args, input);
+  }
+
   /** `toolInputs.answer` (L08 §3.2): first answer wins; a later one gets `already_answered`. */
   function answer(input: AnswerInput, principal: Principal) {
     const row = get(input.requestId);
@@ -158,11 +167,7 @@ export function createAgentInputs(deps: AgentInputsDeps) {
       close(row.id, 'expired', 'expired');
       throw new KodaError('tool.input_not_pending');
     }
-    const args = db.conn
-      .prepare('select args_json from tool_calls where step_id = ?')
-      .pluck()
-      .get(row.step_id) as string | undefined;
-    const stored = checkAnswer(kindOf(row.id), args, input);
+    const stored = checked(row, input);
     const facts = deps.runs.facts(row.run_id);
     if (!facts) throw new KodaError('run.not_found');
     const changeSeq = db.write((tx) => {
@@ -195,6 +200,13 @@ export function createAgentInputs(deps: AgentInputsDeps) {
     return { value: { ok: true as const }, changeSeq };
   }
 
+  /** Whether exactly this answer of this person is the one that counted. */
+  function isAnswer(input: AnswerInput, principal: Principal): boolean {
+    const row = get(input.requestId);
+    if (row?.state !== 'answered' || row.answered_by !== principal) return false;
+    return row.answer === JSON.stringify(checked(row, input));
+  }
+
   /** Frozen port (L06 steer row 16): a new user message cancels the run's pending inputs. */
   function cancelForRun(runId: string, tx: WriteTx): number {
     const ids = tx.conn
@@ -213,7 +225,7 @@ export function createAgentInputs(deps: AgentInputsDeps) {
     return due.filter((id) => close(id, 'expired', 'expired')).length;
   }
 
-  return { open, wait, answer, cancelForRun, expireDue };
+  return { open, wait, answer, isAnswer, cancelForRun, expireDue };
 }
 
 export type AgentInputsService = ReturnType<typeof createAgentInputs>;

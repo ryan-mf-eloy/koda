@@ -49,6 +49,8 @@ export interface StepStreamInput {
   purpose: UsagePurpose;
   /** L21 §5.2 key: `<run id>:<step id>:<attempt>:<slug>:0`. */
   idempotencyKey: string;
+  /** Which model of the chain of the run this is (L21 §2.1). */
+  fallbackHop?: number | undefined;
   /** The assembled request (L07 §5.1): the AI SDK `ModelMessage` shape, passed unchanged. */
   messages: readonly ModelMessage[];
   tools: readonly StepTool[];
@@ -151,6 +153,7 @@ function baseEvent(
     modelSlug: target.slug,
     modelLabel: target.profile.name.slice(0, 200),
     ...(input.attribution ? { attribution: input.attribution } : {}),
+    ...(input.fallbackHop === undefined ? {} : { fallbackHop: input.fallbackHop }),
     calls: 1,
   };
 }

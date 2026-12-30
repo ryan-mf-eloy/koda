@@ -48,7 +48,8 @@ describe.skipIf(process.platform === 'win32')('the bundle of a run on a host', T
       expect.objectContaining({ host: 'docs.example.com', class: 'fetch-only' }),
     );
     expect(bundle.tools.classes).toEqual([{ tool: 'read_file', classes: ['network'] }]);
-    expect(bundle.tools.names).not.toContain('ask_user');
+    expect(bundle.tools.names).toContain('ask_user');
+    expect(bundle.tools.names).not.toContain('request_secret');
     expect(bundle.budget).toMatchObject({ runCapMicroUsd: 2 * USD, basis: 'billable' });
     expect(bundle.memory).toMatchObject([{ content: PLACE }]);
     expect(bundle.skills.map(({ name }) => name)).toContain('tidy');

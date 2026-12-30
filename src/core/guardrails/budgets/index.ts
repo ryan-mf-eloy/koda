@@ -4,5 +4,6 @@ export type { BudgetsDeps } from './context';
 export type { SetBudgetInput } from './commands';
 export { BUDGET_RANGES, TOKEN_RANGE } from './commands';
 export { CLAMP_FLOOR_TOKENS, type BudgetVerdict, type CallEstimate } from './evaluate';
+export type { CapsOf, GivenCaps } from './given';
 export type { UsageRecorded } from './state';
 export type * from './ports';

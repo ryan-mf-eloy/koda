@@ -27,7 +27,7 @@ export const APPROVAL_COLUMNS = `id, kind, answerable_by, blocking, run_id, sess
   conversation_id, message_id, step_id, agent_id, tool_name, classes, reason_codes, target, subject_ref,
   details, options, always_offered, proposed_rule, unattended, state, requested_at, expires_at,
   answered_at, answered_by, answer, resolution_reason, rule_id, session_grant,
-  requesting_device_id`;
+  requesting_device_id, host_id`;
 
 export interface ApprovalRow {
   id: string;
@@ -61,8 +61,12 @@ export interface ApprovalRow {
   session_grant: number;
   /** `remote_call`: the device that asks. */
   requesting_device_id: string | null;
+  /** A copy of an approval of this host (L24b §4.7). */
+  host_id: string | null;
 }
 
+/** These rows are marks of this Core, not lines of a card. */
+export const FLAG_PREFIX = 'approval.flag.';
 export const FLAG_PIN_LIMIT = 'approval.flag.pinLimit';
 const FLAG_NO_SANDBOX = 'approval.flag.noSandbox';
 export const FLAG_EXTERNAL = 'approval.flag.external';
@@ -117,6 +121,8 @@ export function blockingRun(ctx: Pick<ApprovalsContext, 'runs'>, row: ApprovalRo
 /** A pending card can outlive its run. Preserve the historical options of settled approvals. */
 export function currentOptions(ctx: ReplayContext, row: ApprovalRow) {
   const options = json(z.array(ApprovalAnswerSchema), row.options);
+  // The host knows its own calls.
+  if (row.host_id !== null) return options;
   if (row.state !== 'pending' || !options.includes('run_again')) return options;
   const status = row.run_id === null ? undefined : ctx.runs.facts(row.run_id)?.status;
   return canReplay(ctx.calls, row.step_id, status)
@@ -148,6 +154,7 @@ export function toApproval(ctx: ViewContext, row: ApprovalRow, viewer?: Principa
     answerableBy: row.answerable_by,
     blocking: row.blocking === 1,
     runId: row.run_id,
+    ...(row.host_id === null ? {} : { hostId: row.host_id }),
     sessionId: row.session_id,
     conversationId: row.conversation_id,
     messageId: row.message_id,

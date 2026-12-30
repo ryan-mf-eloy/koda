@@ -24,14 +24,17 @@ it.each([
   }
   expect(sized()).toBe(LINK_LIMITS.bundleBytes + over);
   const put = vi.fn(() => Promise.resolve({}));
-  const { of } = createBundles({
-    db: { conn: { prepare: () => ({ get: () => ({ mirror_of: null }) }) } } as never,
-    blobs: { put, info: () => undefined } as never,
-    bundles: {
-      build: () => Promise.resolve({ ...bundle, tools: { ...bundle.tools, env } }),
-      credentials: () => Promise.resolve([]),
+  const { of } = createBundles(
+    {
+      db: { conn: { prepare: () => ({ get: () => ({ mirror_of: null }) }) } } as never,
+      blobs: { put, info: () => undefined } as never,
+      bundles: {
+        build: () => Promise.resolve({ ...bundle, tools: { ...bundle.tools, env } }),
+        credentials: () => Promise.resolve({ values: [], missing: false }),
+      },
     },
-  });
+    () => Promise.resolve(),
+  );
   const row = { run_id: 'run_1', host_id: 'hst_1', session_id: 'ses_1', bundle_sha256: null };
   const made = of({ ...row, input_json: {} } as unknown as HostRunRow);
   if (kept) await made;

@@ -54,3 +54,4 @@ export function createLogJobs({ clock, publisher }: Pick<HostRunsDeps, 'clock' |
     },
   };
 }
+export type LogJobs = ReturnType<typeof createLogJobs>;
