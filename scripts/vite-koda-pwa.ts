@@ -41,7 +41,7 @@ async function worker({ root, buildId, alias }: PwaOptions, files: string[]): Pr
       ...pwaDefine(buildId),
       __KODA_SHELL_FILES__: JSON.stringify(files),
     },
-    resolve: { alias },
+    ...(alias ? { resolve: { alias } } : {}),
     build: {
       write: false,
       copyPublicDir: false,
