@@ -2,7 +2,7 @@ import { X509Certificate } from 'node:crypto';
 import { connect as dialTls } from 'node:tls';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Initiator, keyPairFrom, sasOf, type KeyPair } from '@koda/noise';
-import { FakeClock, isKodaError } from '../kernel';
+import { FakeClock, KodaError, isKodaError } from '../kernel';
 import { settleOnClock } from '../kernel/testing';
 import { migratedTestDb, type MigratedTestDb } from '../db/testing';
 import { prologueOf } from './greeting';
@@ -318,12 +318,12 @@ describe('a paired device', () => {
       return Promise.race([device.hear(), device.ended.then(({ code }) => code)]);
     };
     const [a, b, c] = keys as [KeyPair, KeyPair, KeyPair];
-    expect([await open(a), await open(a), await open(a), await open(a)]).toEqual([
-      'x',
-      'x',
-      'x',
-      4429,
-    ]);
+    // A phone that comes back from a tunnel has three dead sockets here. It takes the oldest.
+    const first = await connected(phone(a));
+    first.say('x');
+    expect(await first.hear()).toBe('x');
+    expect([await open(a), await open(a), await open(a)]).toEqual(['x', 'x', 'x']);
+    expect(await first.ended).toEqual({ code: 4429, reason: '' });
     expect([await open(b), await open(b), await open(b)]).toEqual(['x', 'x', 'x']);
     expect([await open(c), await open(c), await open(c)]).toEqual(['x', 'x', 4429]);
     expect(remote.status().connections).toBe(8);
@@ -596,6 +596,7 @@ describe('the server', () => {
     expect(await change({ reach: 'tunnel' })).toBe('remote.invalid_origin');
     expect(await change({ publicOrigin: 'http://koda.example' })).toBe('remote.tls_required');
     expect(await change({ relayUrl: 'http://relay.example' })).toBe('remote.tls_required');
+    expect(await change({ relayUrl: 'https://vps.example/koda' })).toBe('remote.invalid_origin');
     expect(await change({ publicOrigin: 'https://koda.example/path' })).toBe(
       'remote.invalid_origin',
     );
@@ -616,6 +617,7 @@ describe('the server', () => {
           calls.push(`up ${at.toString()}`);
           return Promise.resolve('https://desk.tail1234.ts.net');
         },
+        check: () => Promise.resolve(),
         down: () => {
           calls.push('down');
           return Promise.resolve();
@@ -633,6 +635,51 @@ describe('the server', () => {
     await remote.disable('local-desktop');
     expect(calls).toEqual([`up ${port.toString()}`, 'down']);
     expect(await ask(port, 'GET / HTTP/1.1\r\n\r\n')).toBe('');
+  });
+
+  it('R5313: goes off when the tailnet name is open to the internet, and says why', async () => {
+    let funnel = false;
+    const why = { params: { reason: 'funnel' } };
+    const { remote, port } = await start({
+      values: { reach: 'tailscale' },
+      tailnet: {
+        up: () => Promise.resolve('https://desk.tail1234.ts.net'),
+        check: () =>
+          funnel
+            ? Promise.reject(new KodaError('remote.tailscale_unavailable', why))
+            : Promise.resolve(),
+        down: () => Promise.resolve(),
+      },
+    });
+    const get = (more = '') =>
+      ask(port, `GET / HTTP/1.1\r\nHost: desk.tail1234.ts.net\r\n${more}\r\n`);
+    expect(await get()).toContain(' 200 ');
+    // At once for the one who comes that way, and for everybody at the next look.
+    expect(await get('Tailscale-Funnel-Request: ?1\r\n')).toContain(' 403 ');
+    await remote.networkChanged();
+    expect(remote.status().state).toBe('listening');
+    funnel = true;
+    t.clock.advance(DAY);
+    await expect.poll(() => remote.status().state).toBe('error');
+    expect(remote.status().error).toMatchObject({
+      key: 'errors.remote.tailscale_unavailable',
+      ...why,
+    });
+    expect(await get()).toBe('');
+  });
+
+  it('R5310: a device comes in through its own origin alone', async () => {
+    const { remote, phone, pair } = await start({
+      values: { reach: 'tunnel', publicOrigin: 'https://first.example' },
+    });
+    const key = testKey(5);
+    const { id } = pair(key);
+    expect(await connected(phone(key))).toBeDefined();
+    await remote.configure({ publicOrigin: 'https://second.example' }, 'local-desktop');
+    // The provider of the first tunnel served the app of this phone, so it could have read its key.
+    const second = phone(key, { origin: 'https://second.example' });
+    expect(await connect(second)).toEqual({ code: 4401, reason: '' });
+    expect(remote.view(id, 'local-desktop')).toMatchObject({ state: 'active', stranded: true });
   });
 
   it('ends at once and writes nothing more when the Core closes without a drain', async () => {

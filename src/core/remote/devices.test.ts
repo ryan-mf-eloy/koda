@@ -120,14 +120,25 @@ describe('the registry of devices', () => {
   it('marks the device of another address, and the one that asks', () => {
     const { pair } = deviceRig(t);
     const device = pair(peerOf(1));
-    const own = deviceView(device, `device:${device.id}`, place.origin);
+    const at = (origin: string | null, relayUrl: string | null = null) => ({ origin, relayUrl });
+    const own = deviceView(device, `device:${device.id}`, at(place.origin));
     expect(own).toMatchObject({ current: true, lastSeenAt: null });
     expect(own).not.toHaveProperty('stranded');
-    expect(deviceView(device, 'local-desktop', null)).not.toHaveProperty('stranded');
-    expect(deviceView(device, 'local-desktop', 'https://desk.local:7319')).toMatchObject({
+    expect(deviceView(device, 'local-desktop', at(null))).not.toHaveProperty('stranded');
+    expect(deviceView(device, 'local-desktop', at('https://desk.local:7319'))).toMatchObject({
       current: false,
       stranded: true,
     });
+    // One of the room of a host came through the relay of then.
+    const there = {
+      ...device,
+      hostId: 'hst_01JF0000000000000000000000',
+      origin: 'https://relay.example/r/room/',
+    };
+    const seen = (relayUrl: string | null) =>
+      deviceView(there, 'local-desktop', at(place.origin, relayUrl));
+    expect(seen('https://Relay.example/')).not.toHaveProperty('stranded');
+    expect(seen('https://other.example')).toMatchObject({ stranded: true });
   });
 
   it('removes all of them at once', () => {

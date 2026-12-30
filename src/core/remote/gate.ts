@@ -3,7 +3,7 @@ import type { Address } from './addresses';
 import { isLoopback, sourceOf } from './source';
 
 /**
- * The checks before a WebSocket exists (L24 §5.3), in this order: the address of the peer, `Host`,
+ * The checks before a WebSocket exists (L24 §5.3), in this order: the address of the peer, Funnel, `Host`,
  * method and path, `Origin`. Each one answers with its number and no word more. The block of a
  * source, the handshake, the device and its scopes come after it, in `greeting.ts` and the API.
  */
@@ -14,7 +14,11 @@ export interface GateRules {
   outside: boolean;
   /** `tunnel` only. */
   clientHeader: string | null;
+  /** `tailscale` only: the tailnet is the boundary, so what comes over Funnel is not let in. */
+  tailnet: boolean;
 }
+/** Tailscale puts it on what came from the internet, and takes it away from everybody else. */
+const FUNNEL = 'tailscale-funnel-request';
 export type Verdict =
   { refuse: 400 | 403 | 404 | 405 | 421 } | { file: string } | { upgrade: string | null };
 
@@ -32,6 +36,7 @@ function once(request: Asked, name: string): string | undefined {
 export function judge(request: Asked, upgrade: boolean, rules: GateRules): Verdict {
   const peer = request.socket.remoteAddress;
   if (!rules.outside && !isLoopback(peer)) return { refuse: 403 };
+  if (rules.tailnet && request.headers[FUNNEL] !== undefined) return { refuse: 403 };
 
   const host = once(request, 'host')?.toLowerCase();
   if (host === undefined || !rules.address.hosts.includes(host)) return { refuse: 421 };

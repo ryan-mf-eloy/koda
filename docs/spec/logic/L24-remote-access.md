@@ -312,7 +312,9 @@ device that lost its access hears why inside the encrypted channel, never in the
   signed-out or HTTPS-disabled Tailscale client gives `remote.tailscale_unavailable` with one of the
   reasons `missing`, `signed_out`, `https_disabled`, `in_use`, `funnel` and `failed`, never with the
   text of the CLI (R4623). `in_use`: the user already serves something at that name. `funnel`: the
-  name is open to the internet, which nobody asked for.
+  name is open to the internet, which nobody asked for. A Funnel can also come later (R5313): a
+  request that Tailscale marks with `Tailscale-Funnel-Request` gets `403` at once, and each day and
+  each time the network changes Koda looks again and goes to `error` with that reason.
 - `lan`: the origin and the only certificate SAN are `<hostname>.local`, never an IP address, so
   a DHCP change or a network move does not change the origin, the certificate or the device's
   stored keys. `network.changed` rebinds the listener. Renaming the computer changes the origin:
@@ -332,7 +334,10 @@ device that lost its access hears why inside the encrypted channel, never in the
 
 A device row's `origin` is the origin it paired through. Changing `remote.reach` or the relay URL
 does not delete devices, but a device can only connect through its own origin (its keys live in
-that origin's IndexedDB); Settings lists the devices the change strands.
+that origin's IndexedDB); Settings lists the devices the change strands. The Core holds to it too:
+at another origin the key of a paired device is the key of a stranger, because whoever served the
+first origin could have read it (§7, R5310). A device of the room of a host (L24b §5.18.1) is known
+there by its relay, and the desktop names to the host only those of the relay of now.
 
 ### 5.3 Request checks (every HTTP request and WebSocket upgrade)
 
@@ -460,7 +465,8 @@ source, `relay`, because the relay tells no address (R4894).
 | First messages per blocked source                             | 20 / s, burst 40                         | closed with 4401, unread                                                                          |
 | Same, per relay room                                          | 100 / s, burst 200                       | closed with 4401, unread                                                                          |
 | Channels of a pairing that claimed nothing                    | 8 total, 3 per source                    | the oldest of the busiest source closes with 4429                                                 |
-| Concurrent connections                                        | 8 total, 3 per device                    | new connection refused (4429)                                                                     |
+| Concurrent connections, total                                 | 8                                        | new connection refused (4429)                                                                     |
+| Concurrent connections of one device                          | 3                                        | the oldest closes with 4429: after a tunnel or a lift it is a dead socket (R5312)                 |
 | Inbound transport messages per connection                     | 50 / s sustained, burst 200              | connection closed                                                                                 |
 | RPC message size                                              | 4 MiB (L01); blob chunks 256 KiB (§5.12) | connection closed                                                                                 |
 | Unauthenticated connection lifetime                           | 5 s                                      | closed                                                                                            |
@@ -566,8 +572,12 @@ from then on chats, answers approvals and receives push notifications from anywh
   connection and 10 s for `attached`, and connects again after 60 s without a sign of life, and
   sooner when the network comes back or the computer wakes. When the user turns the relay on, the
   first failure is the answer. After a start of the Core it goes on trying and shows why.
-- **Room.** `roomId = base64url(SHA-256(remote.relay_room_key))` (43 chars). The room id appears in
-  URLs and is not a secret. The Core attaches with `WS /v1/core` and proves the room by sending the
+- **Room.** `roomKey = base64url(HMAC-SHA-256(remote.relay_room_key, <origin of the relay>))` and
+  `roomId = base64url(SHA-256(roomKey))` (43 chars each). The relay reads the room key, so each relay
+  has one of its own: one that the user left, or whose address was typed by mistake, can open nothing
+  at the next one, and going back to a relay gives the same room again (R5310). A new address
+  therefore needs its own `--room`. A relay has no path: `remote.configure` refuses one with
+  `remote.invalid_origin` (R5312). The room id appears in URLs and is not a secret. The Core attaches with `WS /v1/core` and proves the room by sending the
   room key over TLS in its first message; the relay hashes it and keeps the room while the socket
   lives. A second valid core attachment replaces the first (Core restart). An attacker who learns
   the room id can neither attach as the Core (no key) nor complete a handshake with a device (no

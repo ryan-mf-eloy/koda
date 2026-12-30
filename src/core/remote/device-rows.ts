@@ -5,6 +5,7 @@ import type { DevicePlatform } from '@koda/contracts/views/remote';
 import type { Principal } from '@koda/contracts/principal';
 import type { Db, WriteTx } from '../db';
 import { toIso } from '../kernel';
+import { standsAt } from './addresses';
 import type { DeviceRecord } from './ports';
 
 /** The table `remote_devices` (L24 §2.1). A row keeps the public key only. */
@@ -149,12 +150,18 @@ export function createDeviceRows(db: Db) {
 export type DeviceRows = ReturnType<typeof createDeviceRows>;
 
 export type DeviceView = z.output<typeof DeviceViewSchema>;
-/** `origin`: the one Koda answers on, or null while that is not known. */
-export function deviceView(
-  device: DeviceRecord,
-  caller: Principal,
-  origin: string | null,
-): DeviceView {
+/** Where Koda answers now: `origin` is null while that is not known, `relayUrl` without a relay. */
+export interface Places {
+  origin: string | null;
+  relayUrl: string | null;
+}
+export function deviceView(device: DeviceRecord, caller: Principal, places: Places): DeviceView {
+  const { origin, relayUrl } = places;
+  // One of the room of a host came through the relay of then (L24b §5.18.1).
+  const moved =
+    device.hostId === null
+      ? origin !== null && !standsAt(device.origin, origin)
+      : relayUrl !== null && !standsAt(new URL(relayUrl).origin, device.origin);
   return DeviceViewSchema.parse({
     id: device.id,
     name: device.name,
@@ -169,9 +176,7 @@ export function deviceView(
     lastSource: device.lastSource,
     expiresAt: toIso(device.expiresAt),
     current: caller === `device:${device.id}`,
-    ...(origin !== null && device.hostId === null && device.origin !== origin
-      ? { stranded: true }
-      : {}),
+    ...(moved ? { stranded: true } : {}),
     ...(device.hostId === null ? {} : { hostId: device.hostId }),
   });
 }

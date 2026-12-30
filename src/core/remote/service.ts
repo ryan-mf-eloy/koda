@@ -3,7 +3,7 @@ import type { Principal } from '@koda/contracts/principal';
 import type { RemoteConfig } from '@koda/contracts/entities/remote';
 import { publishEvent } from '../db';
 import { KodaError, asKodaError, type IdGenerator } from '../kernel';
-import { checkReach } from './addresses';
+import { checkReach, standsAt } from './addresses';
 import { createConnections } from './connections';
 import { deviceView, type DeviceView } from './device-rows';
 import { createDevices } from './devices';
@@ -87,10 +87,12 @@ export function createRemote(deps: RemoteDeps) {
     finished: (key) => connections.pairingFinished(key),
   });
 
-  function admit(key: Uint8Array, source: string | null): Admission {
+  function admit(key: Uint8Array, source: string | null, origin: string): Admission {
     const found = devices.byKey(key);
-    // One that joined the room of a host is a stranger here (L24b §5.18.1).
-    const device = found?.hostId === null ? found : undefined;
+    // One that joined the room of a host is a stranger here (L24b §5.18.1), and so is one that was
+    // paired through another address: whoever served that one could read its key (§5.2, §7).
+    const known = found?.hostId === null && standsAt(found.origin, origin);
+    const device = known ? found : undefined;
     if (device?.state !== 'active' && limits.blocked(source)) return { refused: 'unknown' };
     if (device)
       return device.state === 'active'
@@ -141,10 +143,11 @@ export function createRemote(deps: RemoteDeps) {
   let roomId: string | undefined;
   /** The owner of the relay has to know the room before the first connection (L24 §5.8). */
   async function findRoom(): Promise<void> {
-    if (settings.read().relayUrl === null || !deps.secrets.unlocked()) return;
+    const { relayUrl } = settings.read();
+    if (relayUrl === null || !deps.secrets.unlocked()) return;
     const had = roomId;
     try {
-      roomId = roomIdOf(await relayRoomKey(deps.secrets, deps.random));
+      roomId = roomIdOf(await relayRoomKey(relayUrl, deps.secrets, deps.random));
     } catch (error) {
       deps.logger.warn('remote.relay_no_room', { code: asKodaError(error).code });
     }
@@ -173,7 +176,10 @@ export function createRemote(deps: RemoteDeps) {
   const view = (id: string, caller: Principal): DeviceView => {
     const device = devices.get(id);
     if (!device) throw new KodaError('remote.device_not_found');
-    return deviceView(device, caller, server.front?.address.origin ?? null);
+    return deviceView(device, caller, {
+      origin: server.front?.address.origin ?? null,
+      relayUrl: settings.read().relayUrl,
+    });
   };
 
   return {

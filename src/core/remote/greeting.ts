@@ -45,7 +45,8 @@ export interface GreetingDeps {
   hello: { coreBuildId: string; contractVersion: string };
   /** False when the source is blocked and said too much already. */
   mayGreet(source: string | null): boolean;
-  admit(key: Uint8Array, source: string | null): Admission;
+  /** `origin`: the one that the handshake proved. */
+  admit(key: Uint8Array, source: string | null, origin: string): Admission;
   failed(source: string | null, reason: string): void;
   /** A fault of Koda. The peer is closed, the Core goes on. */
   broke(error: unknown): void;
@@ -128,7 +129,7 @@ export function greet(link: RemoteLink, deps: GreetingDeps): void {
       random: deps.random,
     });
     const { remotePublicKey } = responder.read(message);
-    const who = deps.admit(remotePublicKey, link.source);
+    const who = deps.admit(remotePublicKey, link.source, link.origin);
     if ('refused' in who) {
       if (who.refused === 'unknown') return fail('unknown');
       // It gets the same answer as an active device: whoever recorded the message learns nothing.
@@ -145,7 +146,7 @@ export function greet(link: RemoteLink, deps: GreetingDeps): void {
   /** The peer sent something that only the owner of the key can send. */
   function proven(at: Transport, publicKey: Uint8Array): void {
     // The answer of before is old: the user may have removed the device in between.
-    const who = deps.admit(publicKey, link.source);
+    const who = deps.admit(publicKey, link.source, link.origin);
     if ('refused' in who) {
       if (who.refused === 'unknown') return fail('unknown');
       count(who.refused);

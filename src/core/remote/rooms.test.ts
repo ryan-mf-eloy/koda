@@ -158,8 +158,12 @@ describe('the list of devices of a host', () => {
     );
     // One of this computer is not of the host.
     here.pair(peerOf(2));
-    expect(here.devices.ofHost(HOST).map(({ deviceId }) => deviceId)).toEqual([device.id]);
+    const RELAY = 'https://relay.example';
+    desktop.db.conn.prepare('update remote_devices set origin = ?').run(`${RELAY}/r/room/`);
+    expect(here.devices.ofHost(HOST, RELAY).map(({ deviceId }) => deviceId)).toEqual([device.id]);
+    // The relay of then could have read its key, so it is not told to the host any more.
+    expect(here.devices.ofHost(HOST, 'https://other.example')).toEqual([]);
     desktop.clock.advance(24 * 60 * MINUTE);
-    expect(here.devices.ofHost(HOST)).toEqual([]);
+    expect(here.devices.ofHost(HOST, RELAY)).toEqual([]);
   });
 });

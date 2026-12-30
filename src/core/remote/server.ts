@@ -68,20 +68,24 @@ export function createServer(deps: ServerDeps) {
     cancelDaily = clock.setTimer(DAY_MS, () => {
       everyDay();
       deps.daily();
-      void run(async () => {
-        if (state !== 'listening' || !front) return;
-        try {
-          await front.renew();
-          deps.changed();
-        } catch (problem) {
-          deps.logger.warn('remote.certificate_not_renewed', { code: asKodaError(problem).code });
-          // Another try comes tomorrow, for as long as the old one is good.
-          if (clock.now() + DAY_MS < (front.certificate?.expiresAt ?? Infinity)) return;
-          await close('error');
-          step('cert_expired', asKodaError(problem));
-        }
-      });
+      void run(look);
     });
+  }
+  /** Whether the way in is still a good one: its certificate, or the tailnet that stands for it. */
+  async function look(): Promise<void> {
+    if (state !== 'listening' || !front) return;
+    const { certificate } = front;
+    try {
+      await front.renew();
+      deps.changed();
+    } catch (problem) {
+      const why = asKodaError(problem);
+      deps.logger.warn('remote.not_renewed', { code: why.code });
+      // Another try comes tomorrow, for as long as the old one is good.
+      if (certificate && clock.now() + DAY_MS < certificate.expiresAt) return;
+      await close('error');
+      step(certificate ? 'cert_expired' : 'failed', why);
+    }
   }
   async function close(reason: StopReason): Promise<void> {
     cancelDaily?.();
@@ -168,6 +172,7 @@ export function createServer(deps: ServerDeps) {
         const current = config;
         // The room and its devices stay. Only the socket to the relay may be of the old network.
         if (current?.reach === 'relay' && front) return front.nudge();
+        if (current?.reach === 'tailscale' && state === 'listening') return look();
         if (!current || (state === 'listening' && current.reach !== 'lan')) return;
         if (state !== 'listening' && state !== 'error') return;
         await close('rebind');

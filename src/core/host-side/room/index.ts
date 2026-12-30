@@ -30,7 +30,7 @@ export function createHostRoom(deps: HostRoomDeps) {
       devices.replaceAll(
         tx,
         list.devices.map((one) => ({ ...one, publicKey: bytes(one.publicKey) })),
-        list.relayUrl ?? '',
+        list.relayUrl === null ? '' : new URL(list.relayUrl).origin,
         desktop,
       );
     });

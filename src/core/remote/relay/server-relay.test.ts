@@ -1,4 +1,7 @@
+import { once } from 'node:events';
+import { connect as connectTls } from 'node:tls';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import WebSocket from 'ws';
 import { keyPairFrom, type KeyPair } from '@koda/noise';
 import { FakeClock, isKodaError } from '../../kernel';
 import { settleOnClock } from '../../kernel/testing';
@@ -8,9 +11,11 @@ import { connect, connected, openSocket, serverRig, turnedAway, until } from '..
 import { createLimits } from '../limits';
 import { RELAY_SOURCE } from '../source';
 import { createRelayClient, relayWait } from './client';
-import { roomIdOf } from './room';
-import { ONE_LOOPBACK } from '../../../../test/fixtures/m10-remote-phone';
+import { roomIdOf, roomKeyAt } from './room';
+import { TEST_TLS } from '../../../../test/fake-provider-http/tunnel';
+import { ONE_LOOPBACK, freePort } from '../../../../test/fixtures/m10-remote-phone';
 import {
+  relayUrl,
   testRelay,
   toThisComputer,
   type TestRelay,
@@ -38,11 +43,13 @@ afterEach(async () => {
 let seed = 1;
 const newKey = () => testKey((seed += 1));
 const KEY = 'k'.repeat(43);
-const ROOM = roomIdOf(KEY);
+/** What the owner of a relay at this address puts on its command line. */
+const roomAt = (url: string) => roomIdOf(roomKeyAt(url, KEY));
 const scopes = ['read', 'chat'] as const;
 
-async function relayOf(rooms: string[] = [ROOM], port = 0) {
-  const relay = await testRelay(rooms, port);
+async function relayOf(rooms?: string[], port?: number) {
+  const at = port ?? (await freePort());
+  const relay = await testRelay(rooms ?? [roomAt(relayUrl(at))], at);
   relays.push(relay);
   return relay;
 }
@@ -92,12 +99,12 @@ describe('the Core at its relay', () => {
     await remote.enable('local-desktop');
     expect(state()).toMatchObject({
       state: 'listening',
-      urls: [`${relay.url}/r/${ROOM}/`],
-      relay: { url: relay.url, roomId: ROOM, state: 'attached' },
+      urls: [`${relay.url}/r/${roomAt(relay.url)}/`],
+      relay: { url: relay.url, roomId: roomAt(relay.url), state: 'attached' },
     });
     const key = newKey();
     const device = pair(key);
-    expect(device.origin).toBe(`${relay.url}/r/${ROOM}/`);
+    expect(device.origin).toBe(`${relay.url}/r/${roomAt(relay.url)}/`);
     const one = await connected(phone(key));
     one.say('hello');
     expect(await one.hear()).toBe('hello');
@@ -158,18 +165,19 @@ describe('the Core at its relay', () => {
     await until(() => state().state === 'error');
     expect(state()).toMatchObject({
       error: { key: 'errors.remote.room_not_allowed' },
-      relay: { roomId: ROOM, state: 'error' },
+      relay: { roomId: roomAt(relay.url), state: 'error' },
     });
   });
 
   it('tells the room before the relay is there, and not while the vault is closed', async () => {
-    const { remote, state, secrets } = await core('https://relay.example');
+    const url = 'https://relay.example';
+    const { remote, state, secrets } = await core(url);
     secrets.lock(true);
     await remote.start();
-    expect(state().relay).toEqual({ url: 'https://relay.example', state: 'off' });
+    expect(state().relay).toEqual({ url, state: 'off' });
     secrets.lock(false);
     await remote.retry();
-    expect(state().relay).toEqual({ url: 'https://relay.example', roomId: ROOM, state: 'off' });
+    expect(state().relay).toEqual({ url, roomId: roomAt(url), state: 'off' });
   });
 
   it('comes back when the relay does, with the same room and without a new pairing', async () => {
@@ -186,7 +194,7 @@ describe('the Core at its relay', () => {
     expect(state().error?.key).toBe('errors.remote.relay_unreachable');
     expect(remote.connections.count()).toBe(0);
     relays = [];
-    const again = await relayOf([ROOM], relay.port);
+    const again = await relayOf(undefined, relay.port);
     clock.advance(999);
     expect(state().state).toBe('error');
     clock.advance(1);
@@ -208,7 +216,7 @@ describe('the Core at its relay', () => {
       await until(() => state().state === 'error');
       if (failures < 4) clock.advance(2 ** (failures - 1) * 1_000);
     }
-    await relayOf([ROOM], relay.port);
+    await relayOf(undefined, relay.port);
     await remote.networkChanged();
     await until(() => state().state === 'listening');
     // The old network took the connection with it, and nobody said so.
@@ -217,6 +225,35 @@ describe('the Core at its relay', () => {
     await until(() => state().state !== 'listening');
     clock.advance(1_000);
     await until(() => state().state === 'listening');
+  });
+
+  it('R5310: a relay that was left cannot stand at the next one, and its phones stay out', async () => {
+    const [old, next] = [await relayOf(), await relayOf()];
+    const { remote, state, phone, pair, secrets } = await core(old.url);
+    await remote.enable('local-desktop');
+    const key = newKey();
+    pair(key);
+    expect((await connected(phone(key))).hello).toBeDefined();
+    await remote.configure({ relayUrl: next.url }, 'local-desktop');
+    expect(state().relay).toEqual({
+      ...{ url: next.url, roomId: roomAt(next.url), state: 'attached' },
+    });
+    // What the first relay read when the Core attached, said at the second.
+    const intruder = new WebSocket(`${next.url.replace('https', 'wss')}/v1/core`, {
+      createConnection: () =>
+        connectTls({ port: next.port, host: '127.0.0.1', servername: TEST_TLS.host, ca: next.ca }),
+    });
+    await once(intruder, 'open');
+    intruder.send(JSON.stringify({ type: 'attach', v: 1, roomKey: roomKeyAt(old.url, KEY) }));
+    expect((await once(intruder, 'close'))[0]).toBe(4403);
+    expect(state().relay?.state).toBe('attached');
+    expect(secrets.stored.get('relay_room_key')).toBe(KEY);
+    // The first relay served the app of this phone, so it could have read its key.
+    const moved = { ...phone(key), port: next.port, ca: next.ca };
+    expect(await connect(moved)).toEqual({ code: 4401, reason: '' });
+    // Back at the first one everything is as before.
+    await remote.configure({ relayUrl: old.url }, 'local-desktop');
+    expect((await connected(phone(key))).hello).toBeDefined();
   });
 
   it('a certificate that nobody signed is no relay', async () => {
@@ -240,21 +277,21 @@ describe('the Core at its relay', () => {
           .get(),
       );
     /** The Core's answer. The relay takes 20 of one address in a second. */
-    const refused = async () => {
+    const come = async (own = newKey()) => {
       for (;;) {
-        const one = await connect(phone(newKey()));
-        if (!('code' in one)) throw new Error('a stranger got in');
+        const one = await connect(phone(own));
+        if (!('code' in one)) return 'in';
         if (one.code !== 4429) return one.code;
       }
     };
-    for (let at = 0; at < 30; at += 1) expect(await refused()).toBe(4401);
+    for (let at = 0; at < 30; at += 1) expect(await come()).toBe(4401);
     expect(lines()).toBe(30);
-    expect(await refused()).toBe(4401);
+    expect(await come()).toBe(4401);
     expect(lines()).toBe(30);
-    expect(await connected(phone(key))).toHaveProperty('hello');
+    expect(await come(key)).toBe('in');
     // A new pairing on this computer opens it again.
     remote.startPairing({ scopes: [...scopes] }, 'local-desktop');
-    expect(await connected(phone(newKey()))).toHaveProperty('hello');
+    expect(await come()).toBe('in');
     expect(state().state).toBe('listening');
   });
 

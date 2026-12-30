@@ -274,6 +274,8 @@ export interface RemoteShell {
 export interface TailnetFront {
   /** Maps the tailnet name to the loopback port and gives its origin. */
   up(port: number): Promise<string>;
+  /** Rejects with the reason `funnel` when the name is open to the internet by now. */
+  check(): Promise<void>;
   /** Removes only what `up` added. */
   down(): Promise<void>;
 }

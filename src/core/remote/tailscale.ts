@@ -103,6 +103,12 @@ export function createTailnet(deps: {
       await run(['serve', '--bg', `--https=${HTTPS}`, '--set-path=/', target]);
       return `https://${name}`;
     },
+    async check() {
+      if (!added) return;
+      // Whoever turned it on cannot be asked, and a Tailscale that does not answer lets nobody in.
+      const now = await served(added.host).catch(() => undefined);
+      if (now?.funnel) throw problem('funnel');
+    },
     async down() {
       const mine = added;
       added = undefined;
