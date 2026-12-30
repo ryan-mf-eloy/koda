@@ -1,6 +1,6 @@
 import { KodaError } from '../../kernel';
 import { HELPER_FILES } from '../install/builds';
-import { pinnedStream } from '../install/core-install';
+import { pinnedStream } from '../install/placement';
 import type { HostBuilds, InstallHost } from '../install';
 import { placeOf } from './places';
 import { COMMON, FOLDERS, psq } from './shell';

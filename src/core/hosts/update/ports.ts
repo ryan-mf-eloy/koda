@@ -1,6 +1,7 @@
 import type { WriteTx } from '../../db';
 import type { Logger } from '../../kernel';
 import type { HostInstaller, InstallHost } from '../install';
+import type { HostJobs } from '../jobs';
 import type { CoreLinkService } from '../link';
 import type { HostConnections, HostLink } from '../ports';
 import type { RecordDeps } from '../registry/records';
@@ -8,6 +9,8 @@ import type { RecordDeps } from '../registry/records';
 /** What the life of the Core of a host needs from the rest (L24b §5.13, §5.22). */
 export interface CoreUpdateDeps extends RecordDeps {
   logger: Logger;
+  /** Shared with the runtimes of a host: `hosts.job` watches both. */
+  jobs: HostJobs;
   /** The version of this desktop. A namespace runs exactly that one (L24b §5.13). */
   version: string;
   installer: Pick<

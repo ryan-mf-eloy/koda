@@ -2,6 +2,8 @@ import { Readable } from 'node:stream';
 import { KodaError, type IdGenerator } from '../../kernel';
 import { createCoreInstall } from './core-install';
 import { createHelperInstall } from './helper-install';
+import { createRuntimeInstall } from './runtime-install';
+import { pruneRuntimes } from './runtime-scripts';
 import type { HostBuilds, HostInstaller, InstallHost, InstallStep } from './ports';
 import {
   answerOf,
@@ -76,6 +78,7 @@ export function createHostRemoval({ ids }: Pick<InstallerDeps, 'ids'>) {
       const answer = await run(host, 'remove', script, signal, { minutes: 5 });
       if ('words' in answer && answer.words === 'last') return { last: true };
       await pruneCores(host, signal);
+      await run(host, 'remove', pruneRuntimes, signal, { minutes: 5 });
       return { last: false };
     },
   };
@@ -87,6 +90,7 @@ export function createHostInstaller(deps: InstallerDeps): HostInstaller {
   const removal = createHostRemoval(deps);
   const core = createCoreInstall(deps, run);
   const helpers = createHelperInstall(deps, run);
+  const runtimes = createRuntimeInstall(deps, run);
   return {
     async ensureCore(host, version, options) {
       return core(checked(host), VersionSchema.parse(version), options);
@@ -94,6 +98,8 @@ export function createHostInstaller(deps: InstallerDeps): HostInstaller {
     async ensureHelper(host, name, signal) {
       return helpers(checked(host), name, signal);
     },
+    ensureRuntime: async (host, ...rest) => runtimes.ensureRuntime(checked(host), ...rest),
+    claimRuntimes: async (host, ...rest) => runtimes.claimRuntimes(checked(host), ...rest),
     async startCore(host, version, { signal, loopback, other = false }) {
       checked(host);
       const sha256 = other ? undefined : bundleOf(deps.builds, host).sha256;

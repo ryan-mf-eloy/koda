@@ -1,7 +1,7 @@
 import { KodaError, Waker } from '../../kernel';
 import type { CoreSession } from '../link/ports';
 import { isTransport } from '../runs/link';
-import type { OnStep } from './jobs';
+import type { OnStep } from '../jobs';
 import type { CoreUpdateDeps } from './ports';
 
 /** How often a Core that works is asked whether it is done, and how long a stop may take. */

@@ -1,5 +1,5 @@
 import type { HostJobProgress } from '@koda/contracts/entities/hosts';
-import { asKodaError, eventBuffer, KodaError, type Clock, type IdGenerator } from '../../kernel';
+import { asKodaError, eventBuffer, KodaError, type Clock, type IdGenerator } from '../kernel';
 
 /** The jobs on hosts that a person can watch (`hosts.job`, L24b §3.1): one of a kind for each host. */
 

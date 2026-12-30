@@ -4,7 +4,6 @@ import type { CoreMeeting } from '../link';
 import type { CoreSession } from '../link/ports';
 import type { HostLink } from '../ports';
 import { createIdle } from './idle';
-import { createHostJobs } from './jobs';
 import type { CoreUpdateDeps } from './ports';
 import { createCoreRecords, createReplace, type CoreJob } from './replace';
 import { createRetirement } from './retire';
@@ -22,9 +21,8 @@ type Services = Required<
  * desktop: at once while it has no work, else as soon as it is done.
  */
 export function createCoreUpdates(deps: CoreUpdateDeps) {
-  const { db, rows, feed, links, cores, version, logger } = deps;
+  const { db, rows, feed, links, cores, version, logger, jobs } = deps;
   const changing = new Set<string>();
-  const jobs = createHostJobs(deps);
   const idle = createIdle(deps);
   const move = createCoreRecords(deps);
   const replace = createReplace(deps, { move, idle, changing });

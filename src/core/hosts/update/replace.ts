@@ -5,7 +5,7 @@ import type { HostLink } from '../ports';
 import { hostChanged } from '../registry/records';
 import type { HostRow } from '../registry/rows';
 import type { createIdle, Turn } from './idle';
-import type { OnStep } from './jobs';
+import type { OnStep } from '../jobs';
 import type { CoreUpdateDeps } from './ports';
 import { nextCoreState, type CoreEvent } from './state';
 

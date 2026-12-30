@@ -1,5 +1,5 @@
 import { inspectHelper, placeHelper, type HelperFiles } from './helper-scripts';
-import { pinnedStream } from './core-install';
+import { pinnedStream } from './placement';
 import { failed, type InstallerDeps, type RunStep } from './installer';
 import type { HostInstaller } from './ports';
 import { HostPathSchema } from './shell';

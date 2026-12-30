@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HostJobProgress } from '@koda/contracts/entities/hosts';
-import { createTestIdGenerator, FakeClock, KodaError } from '../../kernel';
+import { createTestIdGenerator, FakeClock, KodaError } from '../kernel';
 import { createHostJobs, type OnStep } from './jobs';
 
 /** What a person sees of an install (`hosts.job`, L24b §3.1). */
