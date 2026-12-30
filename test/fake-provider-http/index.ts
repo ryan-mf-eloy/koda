@@ -7,6 +7,7 @@ export {
   OPENAI_LIST,
   OPENROUTER_KEY,
   OPENROUTER_LIST,
+  chatCompletionCall,
   chatCompletionStream,
   defaultRoutes,
 } from './routes';

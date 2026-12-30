@@ -20,13 +20,13 @@ const SIGN_INS = /^secrets\.setAllowOnHosts$/;
 /** What only a phone calls. The mock is the window of the computer, so it does not serve these. */
 const PHONE_ONLY =
   /^remote\.(verify|pairing\.(claim|registerWebauthn)|devices\.registerWebauthn|push\.(subscribe|unsubscribe))$/;
-const SERVES = [LINKS, WAY_IN, ALONE, SIGN_INS];
+const SERVES = [LINKS, WAY_IN, ALONE, SIGN_INS, /^code\.cloneOnHost$/];
 const served = (path: string) => SERVES.some((area) => area.test(path));
 const MISSING: Record<string, (path: string, since: string) => boolean> = {
   mock: (path, since) => since === '0.11' && (!served(path) || PHONE_ONLY.test(path)),
-  real: (path, since) => since === '0.11' && !served(path) && path !== 'code.cloneOnHost',
+  real: (path, since) => since === '0.11' && !served(path),
 };
-const SERVED: Record<string, number> = { mock: 618, real: 625 };
+const SERVED: Record<string, number> = { mock: 619, real: 625 };
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const missing = MISSING[leg.name];

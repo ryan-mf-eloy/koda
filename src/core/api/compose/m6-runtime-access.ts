@@ -27,6 +27,8 @@ interface Access {
   signing: Pick<CoveredSigning, 'effective'>;
   installations(): Login;
   enforcement(): Policy;
+  /** On a host: the highest mode of a login, which its desktop decided (L05 §5.14.3). */
+  capOf?(agentId: string, credentialId: string): PermissionMode;
   skillsSynced(
     input: Pick<CliRequest, 'agentId' | 'sessionId' | 'external'> &
       Pick<CliTarget, 'runtime' | 'hostId'>,
@@ -73,7 +75,8 @@ function subjects(db: Db) {
     Scope
   >(`select a.id agentId,c.id conversationId,? sessionId,
    case when a.id=c.lead_agent_id then coalesce(c.model_id,a.model_id) else a.model_id end modelId,
-   null hostId,c.permission_mode override from conversations c join agents a on a.id=?
+   nullif(c.host_id,'hst_local') hostId,c.permission_mode override
+   from conversations c join agents a on a.id=?
    where c.id=? and c.deleted_at is null and a.state in ('active','paused')
    and ${runtimeParticipant}`);
   const thread = db.conn.prepare<
@@ -97,7 +100,8 @@ function subjects(db: Db) {
       // The first delivery of a sender writes the thread with the run: the agent decides alone.
       if (opens.opensThread) {
         const scope = thread.get(agentId);
-        return scope ? { ...scope, conversationId, sessionId } : blocked();
+        const { hostId } = opens.opensThread;
+        return scope ? { ...scope, conversationId, sessionId, hostId } : blocked();
       }
       return opens.opensSession
         ? (opening.get(sessionId, agentId, conversationId) ?? blocked())
@@ -182,9 +186,11 @@ export function runtimeAccess(d: Access) {
       login.hostId !== subject.hostId
     )
       return blocked();
-    const { mode, ackId, view } = d
-      .enforcement()
-      .dispatch(facts(login, i.agentId, minMode(i.mode, modeOf(subject))), i);
+    const own = minMode(i.mode, modeOf(subject));
+    const wanted = d.capOf ? minMode(own, d.capOf(i.agentId, id)) : own;
+    const { mode, ackId, view } = d.enforcement().dispatch(facts(login, i.agentId, wanted), i);
+    const { ackRequired, unenforced } = view.fullAccess;
+    const lowered = d.capOf && wanted === 'full-access' && ackRequired;
     const { runtime, credentialId, hostId, installation, revision, mediation, unbridged } = login;
     return {
       runtime,
@@ -194,6 +200,7 @@ export function runtimeAccess(d: Access) {
       revision,
       mediation,
       ...(unbridged ? { unbridged } : {}),
+      ...(lowered ? { capped: unenforced.map(({ guardrail }) => guardrail) } : {}),
       mode,
       ackId,
       view,
@@ -213,10 +220,10 @@ export function runtimeAccess(d: Access) {
     });
     return { ...target, skillsSynced };
   }
-  function current(input: CliRequest, target: CliTarget) {
+  function current({ opensThread: _thread, ...input }: CliRequest, target: CliTarget) {
     try {
       // A lease validates its own files. Consulting skillsSynced here would call the lease recursively.
-      const actual = verify({ ...input, opensSession: false, opensThread: false });
+      const actual = verify({ ...input, opensSession: false });
       return (
         actual.runtime === target.runtime &&
         actual.hostId === target.hostId &&

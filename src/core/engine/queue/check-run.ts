@@ -51,6 +51,8 @@ export interface EnqueueInput {
     deny?(): never;
     /** The model that the automation asks for: its thread has no row before the first delivery. */
     model?: { modelId: string; connectionId: string };
+    /** Where its thread works, for the same reason. Null: on this computer. */
+    hostId: string | null;
   };
 }
 
@@ -158,7 +160,9 @@ function intake(
         device: input.provenance.principal.startsWith('device:'),
         tainted: input.tainted === true,
         ...(input.opensSession ? { opensSession: true } : {}),
-        ...(input.opensSession && input.delivery && !conv ? { opensThread: true } : {}),
+        ...(input.opensSession && input.delivery && !conv
+          ? { opensThread: { hostId: input.delivery.hostId } }
+          : {}),
       },
       input.delivery?.deny,
       command.requiresSkill,

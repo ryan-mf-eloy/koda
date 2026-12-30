@@ -65,10 +65,10 @@ export const uvProgram = (folder: string, version = '0.9.1') => `#!/bin/sh
 echo "uv $* BY=$0" >> "${folder}/install-log"
 case "$1 $2" in
   'pip compile') printf 'example==1.2.0 --hash=sha256:${'b'.repeat(64)}\\n' > requirements.txt ;;
-  'venv .venv') mkdir -p .venv/bin ;;
+  'venv .venv') /bin/mkdir -p .venv/bin ;;
   'pip install')
     printf '#!/bin/sh\\n${RUN} ${folder}/server.mjs "$@"\\n' > .venv/bin/example
-    chmod 700 .venv/bin/example ;;
+    /bin/chmod 700 .venv/bin/example ;;
 esac
 `;
 

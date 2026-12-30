@@ -52,6 +52,8 @@ export function bundleTools(
     registry: Pick<Registry, 'discover' | 'list'>;
     redactor: Pick<SecretRedactor, 'redact'>;
     env(hostId: string): HostEnv;
+    /** Has the pinned Node or uv on the host, when its person allowed it (L24b §5.34). */
+    runtime(hostId: string, kind: 'node' | 'uv'): Promise<void>;
     grant(integrationId: string, agentId: string): Tools['grants'][number] | undefined;
   },
 ) {
@@ -105,6 +107,9 @@ export function bundleTools(
       servers.set(serverId, own);
       if (!found || !own) return false;
       const { server, lockId } = found;
+      const { kind } = server.launch;
+      if (kind === 'npm' || kind === 'pypi')
+        await deps.runtime(hostId, kind === 'npm' ? 'node' : 'uv');
       const lock = lockId === undefined ? undefined : await keep(await lockOf(lockId));
       for (const entry of [...server.args, ...server.env])
         if (typeof entry === 'object' && 'ref' in entry) declare(entry.ref, 'mcp-env');

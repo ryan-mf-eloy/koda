@@ -1,3 +1,4 @@
+import { KodaError } from '@koda/contracts/errors';
 import type { Agent } from '@koda/contracts/entities/agent';
 import type { Conversation } from '@koda/contracts/entities/conversation';
 import type { WorktreeView } from '@koda/contracts/entities/code';
@@ -40,12 +41,13 @@ function checkedReply(ctx: MockContext, current: Conversation, text: string) {
   if (!reply) fail('agent.no_lead', current.id);
   if (current.modelId === null && ctx.state.agent(reply.agentId).modelId === null)
     fail('agent.no_model', reply.agentId);
-  dispatch(
-    ctx.state,
-    reply.agentId,
-    current,
-    current.permissionMode ?? ctx.state.agent(reply.agentId).permissions.mode,
-  );
+  if (!ctx.sim.mirrors.hostFor(current))
+    dispatch(
+      ctx.state,
+      reply.agentId,
+      current,
+      current.permissionMode ?? ctx.state.agent(reply.agentId).permissions.mode,
+    );
   return reply;
 }
 function checkQueue(log: ConversationLog) {
@@ -120,9 +122,13 @@ function sendToHost(ctx: MockContext, said: ToHost) {
       const to = state.conversation(conversationId);
       const { permissions } = state.agent(reply.agentId);
       const mode = to.permissionMode ?? permissions.mode;
-      // The Core sends only its own runtime to a host so far.
-      if (dispatch(state, reply.agentId, to, mode, false).runtime !== 'native')
-        return 'host.unsupported_operation';
+      try {
+        // An agent CLI needs a login on the host, and only the host tells whether it has one.
+        dispatch(state, reply.agentId, to, mode, false);
+      } catch (error) {
+        if (error instanceof KodaError) return error.code;
+        throw error;
+      }
       sim.sessions.addMessage(log, author, blocks, { ...extra, id: ids.messageId });
       const input = { inputMessageId: ids.messageId, id: ids.runId };
       sim.runs.enqueue(log, { ...reply, clientId: ctx.clientId }, input);

@@ -8,13 +8,15 @@ export interface HostSelectProps {
   /** The id of a host; `hst_local` is this computer. */
   value: string;
   onValueChange: (id: string) => void;
+  /** Replaces "Run on", for a dialog that asks where a thing is. */
+  label?: string;
   /** Replaces the hint, for a dialog where another choice decides the host. */
   hint?: string;
   disabled?: boolean;
 }
 
 /** "Run on": this computer and the hosts. Nothing is shown while there is only this computer. */
-export function HostSelect({ value, onValueChange, hint, disabled }: HostSelectProps) {
+export function HostSelect({ value, onValueChange, label, hint, disabled }: HostSelectProps) {
   const { t } = useTranslation('hosts');
   const { hosts } = useHosts();
   const remote = hosts?.filter(({ id }) => id !== LOCAL_HOST) ?? [];
@@ -24,7 +26,7 @@ export function HostSelect({ value, onValueChange, hint, disabled }: HostSelectP
   const note =
     picked && picked.status !== 'online' ? t('runOn.offline', { name: picked.name }) : undefined;
   return (
-    <Field label={t('runOn.label')} hint={note ?? hint}>
+    <Field label={label ?? t('runOn.label')} hint={note ?? hint}>
       <Select
         value={value}
         onValueChange={onValueChange}

@@ -47,6 +47,7 @@ version=\${0%/bin/koda-core}
 version=\${version##*/}
 printf '%s\\n' "$version" >> "$HOME/versions"
 printf '%s\\n' "$*" >> "$HOME/started"
+printf '%s\\n' "$PATH" >> "$HOME/searched"
 [ ! -e "$HOME/broken" ] || exit 70
 [ ! -e "$HOME/broken-$version" ] || exit "$(cat "$HOME/broken-$version")"
 case "$*" in *--loopback*) port="\${socket%sock}port" ;; esac
@@ -98,24 +99,24 @@ type Options = DesktopOptions & {
   server?: Partial<FakeSshOptions>;
   /** Puts more into the resources of the app before it starts. */
   resources?: (folder: string) => void;
+  /** What its user has in the home folder. */
+  before?: (home: string) => void;
+  /** The agent programs that the desktop finds. Without it, Koda looks for none. */
+  runtimeHost?: Parameters<typeof desktopFixture>[3];
 };
 
 export const twoCores =
   (start: Parameters<typeof desktopFixture>[0]) =>
-  async ({
-    host: hostOptions,
-    installed = VERSION,
-    server,
-    resources: more,
-    ...options
-  }: Options = {}) => {
+  async ({ host: hostOptions, installed = VERSION, server, before, ...more }: Options = {}) => {
+    const { runtimeHost, resources: extra, ...options } = more;
     const temp = realpathSync(mkdtempSync(join(tmpdir(), 'koda-pair-')));
     const home = join(temp, 'home');
     mkdirSync(home);
+    before?.(home);
     onTestFinished(() => rmSync(temp, { recursive: true, force: true }));
     const { resourcesDir, bin, sha256 } = resources(temp);
-    more?.(resourcesDir);
-    const t = await desktopFixture(start, undefined, undefined, undefined, () => ({
+    extra?.(resourcesDir);
+    const t = await desktopFixture(start, undefined, undefined, runtimeHost, () => ({
       resourcesDir,
       ...options,
     }))();

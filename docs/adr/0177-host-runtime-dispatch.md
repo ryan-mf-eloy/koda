@@ -32,6 +32,13 @@ the mode without losing the turn. The controlled M6 link exercises the policy
 and log boundary. M10 owns authentication, start deduplication, process
 lifecycle, revocation delivery and mirror synchronization.
 
+## Update at M10 (R5105)
+
+The runtime member became `logins`, one entry for each login that the chain of a run uses. The
+connection proves who the desktop is, so the host does not repeat the check of the person's decision.
+It checks its program, its folder and its own matrix column. The rows that it writes name the target
+`local`, because that host is the computer of its own Core. The cap event also carries the new mode.
+
 ## Alternatives considered
 
 Copying a login or its environment would transfer credentials. Reconstructing

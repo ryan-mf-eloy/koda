@@ -167,7 +167,7 @@ export async function openPosixDriver(
     namespace,
     target,
     os,
-    home: home.data,
+    ...{ home: home.data, path: place.path },
     trash: `${own}/trash`,
     scratch: run,
     files,

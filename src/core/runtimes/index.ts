@@ -6,7 +6,7 @@ import type { RuntimeKind } from '@koda/contracts/entities/runtime';
 import type { NativeRuntime, Runtime, RuntimeRegistry } from './ports';
 
 export type * from './ports';
-export { createRuntimeInstalls, type InstallDeps, type InstallFacts } from './install';
+export { createRuntimeInstalls, givenLogin, type InstallDeps, type InstallFacts } from './install';
 export { createRuntimePolicy, type PolicyFacts, type PolicyTarget } from './policy';
 export { remoteMachine, type RemoteHost } from './install/remote';
 export { runtimeEnvironment } from './install/environment';
@@ -19,11 +19,7 @@ export {
 } from './adapters';
 export {
   createHostRuntimeDispatch,
-  createHostRuntimeAcceptance,
-  type HostRuntimeBundle,
-  type HostRuntimeSelection,
-  type HostRuntimeDispatchDeps,
-  type HostRuntimeAcceptanceDeps,
+  type HostRuntimeRun,
   createRuntimeMediation,
   createRuntimeScratch,
   openRuntimeBridge,

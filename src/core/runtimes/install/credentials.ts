@@ -20,7 +20,7 @@ export interface Login {
   account: string | null;
   status: string;
 }
-export const binding = (row: Login) =>
+export const binding = (row: Omit<Login, 'account' | 'status'>) =>
   digest([row.id, row.connection_id, row.installation, row.runtime, row.host_id, row.config_dir]);
 export function credential(d: InstallDeps, id: string) {
   const row = d.db.conn

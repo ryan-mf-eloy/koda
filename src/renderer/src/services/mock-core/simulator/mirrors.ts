@@ -45,9 +45,11 @@ export class MockMirrors {
 
   /** The host that works for the conversation, when what is here is a copy. */
   hostOf(conversationId: string): MockHost | undefined {
-    const { state } = this.deps;
-    const { hostId } = state.conversation(conversationId);
-    const host = hostId === undefined ? undefined : state.hosts.rows.get(hostId);
+    return this.hostFor(this.deps.state.conversation(conversationId));
+  }
+  /** The same for one that is not kept yet. */
+  hostFor({ hostId }: { hostId?: string | undefined }): MockHost | undefined {
+    const host = hostId === undefined ? undefined : this.deps.state.hosts.rows.get(hostId);
     return host?.mode === 'remote-core' ? host : undefined;
   }
 

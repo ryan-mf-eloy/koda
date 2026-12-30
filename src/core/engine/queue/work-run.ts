@@ -19,7 +19,7 @@ import type { StartedRun, WorkRunResult, WorkRuns, WorkRunStart } from './ports'
  */
 
 /** A conversation that the run itself creates, once nothing can refuse it any more. */
-interface NewPlace {
+export interface NewPlace {
   create?(): void;
   delivery?: EnqueueInput['delivery'];
 }
@@ -72,8 +72,11 @@ export function prepareWorkRun(
   ctx.messageFits?.(textOf(input.message.blocks), agent);
   if (input.taint.length > 0 && !ctx.taint.raise)
     throw new KodaError('guardrail.denied', { params: { reason: 'taint_unavailable' } });
-  if (!place.create && livesOnHost(ctx, input.conversationId))
-    return prepareHostRun(ctx, tx, input, agent);
+  const { hostId } = place.delivery ?? {};
+  const away = place.create
+    ? !!hostId && ctx.hosts?.mirrors(hostId) === true
+    : livesOnHost(ctx, input.conversationId);
+  if (away) return prepareHostRun(ctx, tx, input, agent, place);
   const { sessionId, open } = placeSession(ctx, tx, input);
   const messageId = ctx.ids.next('msg');
   const run: EnqueueInput = {

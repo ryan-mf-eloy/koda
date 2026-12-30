@@ -649,7 +649,7 @@
       "context_compacted": "Earlier messages were summarised",
       "context_compaction_failed": "Summarising earlier messages failed",
       "context_window_exceeded": "The conversation no longer fits the model. Clear it to continue.",
-      "runtime_full_access_capped": "Full access was capped on {{target}}",
+      "runtime_full_access_capped": "{{runtime}} runs without full access here: this host guarantees less than what you accepted",
       "forked_from": "Forked from {{title}}",
       "context_truncated": "The oldest messages were left out of the model’s context. You can still read them here.",
       "context_pruned": "Earlier tool results were shortened to make room in the model’s context.",

@@ -54,6 +54,8 @@ export interface Execution {
   sandboxed?: boolean;
   primary?: boolean;
   lfsContent?: boolean;
+  /** Reads the settings of the whole computer, which no other call does (R5111). */
+  machine?: boolean;
   /** The secret of an inline helper (R4774). It never goes to a command that runs a hook. */
   credentialEnv?: Readonly<Record<string, string>> | undefined;
   exit?: readonly number[];
@@ -61,7 +63,7 @@ export interface Execution {
 function environment(
   d: ProjectGitDeps,
   i: GitInvocation,
-  { protocol, primary, lfsContent, sandboxed, credentialEnv }: Execution,
+  { protocol, primary, lfsContent, machine, sandboxed, credentialEnv }: Execution,
 ) {
   const { workspace } = d;
   const env: ProjectGitDeps['env'] = d.hostId === undefined ? d.env : {};
@@ -75,6 +77,10 @@ function environment(
     GIT_CEILING_DIRECTORIES: workspacePaths(workspace).dirname(i.cwd),
     ...(lfsContent ? {} : { GIT_LFS_SKIP_SMUDGE: '1' }),
   };
+  if (machine) {
+    delete set.GIT_CONFIG_NOSYSTEM;
+    if (env.GIT_CONFIG_SYSTEM) set.GIT_CONFIG_SYSTEM = env.GIT_CONFIG_SYSTEM;
+  }
   if ((ssh || signing === 'ssh') && env.SSH_AUTH_SOCK) set.SSH_AUTH_SOCK = env.SSH_AUTH_SOCK;
   if (signing === 'gpg') {
     for (const key of ['GNUPGHOME', 'GPG_TTY']) if (env[key]) set[key] = env[key];

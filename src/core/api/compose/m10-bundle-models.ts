@@ -1,4 +1,5 @@
 import { ProviderBrandSchema } from '@koda/contracts/entities/provider';
+import type { BundleLogin } from '@koda/contracts/link/logins';
 import type { BundleModel, RunBundleV1 } from '@koda/contracts/link/run-bundle';
 import { BRANDS } from '@koda/contracts/providers/brands';
 import type { CatalogueModule } from '../../catalogue';
@@ -12,6 +13,7 @@ import type {
   Providers,
 } from '../../providers';
 import { late } from './late';
+import type { LoginOf, LoginRun } from './m10-bundle-logins';
 import { routeCredential } from './runner-routing';
 import { priceRulesOf } from './usage';
 
@@ -20,13 +22,6 @@ import { priceRulesOf } from './usage';
  * §5.15). It is the chain of this desktop: a hop to another connection, or to a source that costs
  * money, is in it only with the consent of the agent.
  */
-
-/**
- * Whether the agent program of a vendor has a login on that host (L24b §5.31). A host with a Core
- * runs none yet. Package D1 asks `hostlink.runtimes.list` here.
- */
-export type SignedIn = (hostId: string, runtime: string) => boolean;
-export const noneSignedIn: SignedIn = () => false;
 
 /** Where the calls to a model go. */
 export function originOfModel(
@@ -42,18 +37,18 @@ export function originOfModel(
   });
 }
 
-type Parts = Pick<RunBundleV1, 'models' | 'blockedModels' | 'prices' | 'credentialRefs'>;
+type Parts = Pick<RunBundleV1, 'models' | 'logins' | 'blockedModels' | 'prices' | 'credentialRefs'>;
 
 export interface BundleModelsDeps {
   clock: Clock;
   providers: Pick<Providers, 'directory' | 'selection' | 'cooldowns'>;
   policy: Pick<ModelPolicyModule, 'pin' | 'fallbacks' | 'policy'>;
   catalogue: Pick<CatalogueModule, 'priceRules'>;
-  signedIn: SignedIn;
+  login: LoginOf;
 }
 
 export function bundleModels(deps: BundleModelsDeps) {
-  const { clock, providers, policy, catalogue, signedIn } = deps;
+  const { clock, providers, policy, catalogue } = deps;
   const { directory, cooldowns } = providers;
   const known = late<Pick<Providers, 'directory'>>('providers');
   known.set(providers);
@@ -77,13 +72,13 @@ export function bundleModels(deps: BundleModelsDeps) {
       tried.add(credential.id);
     }
   }
-  type Usable = NonNullable<ReturnType<typeof usable>>;
+  type Usable = NonNullable<ReturnType<typeof usable>> & { login?: BundleLogin };
 
   const kindOf = ({ connection }: Usable, { kind }: CredentialInfo) =>
     kind === 'local' ? 'local' : connection.brand === 'custom' ? 'custom' : 'catalog';
 
   function entry(role: BundleModel['role'], hop: Usable): BundleModel {
-    const { model, connection, credential } = hop;
+    const { model, connection, credential, login } = hop;
     const ref = credential.kind === 'api-key' ? credential.secret : null;
     return {
       ...{ role, modelId: model.id, profile: model.profile },
@@ -92,6 +87,7 @@ export function bundleModels(deps: BundleModelsDeps) {
         ...(connection.baseUrl === null ? {} : { baseUrl: connection.baseUrl }),
       },
       ...(ref ? { credentialRef: ref } : {}),
+      ...(login ? { loginId: login.credentialId } : {}),
     };
   }
 
@@ -104,11 +100,25 @@ export function bundleModels(deps: BundleModelsDeps) {
     return open.length ? open : chain;
   };
 
-  return (agentId: string, modelId: string, hostId: string): Parts => {
+  return async ({ modelId, ...run }: LoginRun & { modelId: string }): Promise<Parts> => {
+    const { agentId } = run;
     const primary = usable(agentId, modelId);
     if (!primary) throw new KodaError('model.unavailable');
+    const logins = new Map<string, { login: BundleLogin; connectionId: string }>();
+    /** With the login that an agent program has there. */
+    async function there(hop: Usable, ask: boolean): Promise<Usable> {
+      const { connectionId, profile } = hop.model;
+      if (profile.runtime === 'native') return hop;
+      const model = { connectionId, runtime: profile.runtime, credentialId: hop.credential.id };
+      const login = await deps.login(run, model, ask);
+      const known = logins.get(login.credentialId);
+      if (known && known.connectionId !== connectionId)
+        throw new KodaError('runtime.host_login_missing');
+      logins.set(login.credentialId, { login, connectionId });
+      return { ...hop, login };
+    }
     const from = { modelId, credentialId: primary.credential.id };
-    const chain = new Map([[modelId, primary]]);
+    const chain = new Map([[modelId, await there(primary, true)]]);
     const blocked = new Set<string>();
     for (const { modelId: id, allowCrossing } of policy.fallbacks(agentId)) {
       const runtime = directory.model(id)?.profile.runtime;
@@ -116,15 +126,19 @@ export function bundleModels(deps: BundleModelsDeps) {
       const credentialId = hop?.credential.id ?? policy.pin(agentId, id);
       const crosses = policy.policy.isCrossingHop(from, { modelId: id, credentialId });
       if (runtime === undefined || chain.has(id) || (crosses && !allowCrossing)) continue;
-      if (runtime !== 'native' && !signedIn(hostId, runtime)) blocked.add(id);
-      else if (hop) chain.set(id, hop);
+      const usableThere = hop && (await there(hop, false).catch(() => undefined));
+      if (usableThere) chain.set(id, usableThere);
+      else if (runtime !== 'native') blocked.add(id);
     }
-    const models = ready([...chain.values()]).map((hop, i) =>
-      entry(i === 0 ? 'primary' : 'fallback', hop),
-    );
+    const hops = ready([...chain.values()]);
+    const models = hops.map((hop, i) => entry(i === 0 ? 'primary' : 'fallback', hop));
     const refs = new Set(models.flatMap(({ credentialRef: ref }) => (ref ? [ref] : [])));
+    const used = new Set(models.map(({ loginId }) => loginId));
     return {
       models,
+      logins: [...logins.values()].flatMap(({ login }) =>
+        used.has(login.credentialId) ? [login] : [],
+      ),
       ...(blocked.size ? { blockedModels: [...blocked] } : {}),
       prices: models.flatMap(({ modelId: id }) => {
         const price = prices.priceRuleAt(id, clock.now());

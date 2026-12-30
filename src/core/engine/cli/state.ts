@@ -5,6 +5,7 @@ import { KodaError } from '../../kernel';
 import type { ExternalStart, RuntimeHandle } from '../../runtimes';
 import type { EngineCtx } from '../runs/context';
 import { letters } from './authority';
+import { cappedAccess } from './notice';
 import type { CliRequest, CliTarget, CliDeps } from './ports';
 
 interface Saved {
@@ -88,6 +89,7 @@ export function pin(ctx: EngineCtx, b: Binding, runId: string, resume: boolean) 
         now,
       );
     tx.conn.prepare('update runs set permission_mode=? where id=?').run(target.mode, runId);
+    cappedAccess(ctx, tx, { ...input, runId }, target);
     ctx.touch(tx, input.conversationId, input.agentId);
   });
 }

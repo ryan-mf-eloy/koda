@@ -59,22 +59,29 @@ const CLIS = {
 export async function cliAgent(
   s: There,
   kind: keyof typeof CLIS,
-  mode: 'ask' | 'plan' = 'ask',
+  mode: 'ask' | 'plan' | 'full-access' = 'ask',
   /** Writes the login of the user there. A folder of this computer is the host by default. */
   signedIn: (folder: string) => void | Promise<void> = (folder) => {
     mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, 'signed-in'), '');
   },
+  /** A login of its own for this agent, beside the one of the user there. */
+  isolated = false,
 ) {
   const { client } = s.t;
   const { brand, slug, config } = CLIS[kind];
-  await signedIn(join(s.home, config));
+  if (!isolated) await signedIn(join(s.home, config));
   await during(s, client.runtimes.detect({ kind, hostId: s.id }));
   await client.runtimes.setFlag({ kind, enabled: true, disclosureVersion: 1 });
   const { value } = await during(
     s,
-    client.runtimes.addLogin({ runtime: kind, hostId: s.id, isolated: false }),
+    client.runtimes.addLogin({ runtime: kind, hostId: s.id, isolated }),
   );
+  if (isolated) {
+    const own = s.t.db.prepare('select config_dir from provider_credentials where id = ?').pluck();
+    await signedIn(String(own.get(value.credentialId)));
+    await during(s, client.providers.test({ credentialId: value.credentialId }));
+  }
   const p = (await client.providers.list({})).find((row) => row.brand === brand);
   if (!p) throw new Error(`No connection of ${brand}`);
   // Nobody is signed in on this computer. The models of the connection come from the host then.

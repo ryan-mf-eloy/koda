@@ -9,8 +9,9 @@ import type { RunFacts } from '../runner/model-step';
 import { requireRun } from '../runs/rows';
 import { needsHandoff, saved } from './state';
 import { verifyRun } from './authority';
-import type { CliHost, Instance } from './host';
+import { key, type CliHost } from './host';
 import type { CliChoice } from './ports';
+import type { Processes } from './process';
 import { strandsHistory } from './reuse';
 import type { RoutedModel } from '../runner/ports';
 
@@ -125,7 +126,10 @@ async function summary(host: CliHost, from: Transfer, signal: AbortSignal, selec
   if (!validSummary(text, false)) throw new KodaError('handoff.failed');
   return text;
 }
-export function handoffs(host: CliHost, sessions: ReadonlyMap<string, Instance>) {
+export function handoffs(
+  host: CliHost,
+  { sessions, dispose }: Pick<Processes, 'sessions' | 'dispose'>,
+) {
   const jobs = new Set<AbortController>();
   function requiresTransfer(
     owner: Pick<CliChoice, 'sessionId' | 'agentId'>,
@@ -142,8 +146,26 @@ export function handoffs(host: CliHost, sessions: ReadonlyMap<string, Instance>)
     const pin = saved(host.ctx, { sessionId: owner.sessionId, agentId: owner.agentId });
     return !!pin && needsHandoff(pin, !!source && source.modelId !== target.modelId);
   }
+  /**
+   * The next program works in the same session (L05 §5.14). A thread that it cannot go on with is
+   * forgotten, and the one after it starts with the history of the session.
+   */
+  async function stay<T>(from: Transfer, commit: (tx: WriteTx, sessionId: string) => T) {
+    const { ctx } = host;
+    ready(host, from);
+    const process = sessions.get(key(from));
+    if (process) await dispose(process);
+    return ctx.db.write((tx) => {
+      ready(host, from);
+      tx.conn
+        .prepare('delete from runtime_sessions where session_id=? and agent_id=?')
+        .run(from.sessionId, from.agentId);
+      return commit(tx, from.sessionId);
+    });
+  }
   async function transfer<T>(from: Transfer, commit: (tx: WriteTx, sessionId: string) => T) {
     const { ctx, deps } = host;
+    if (deps.followed) return stay(from, commit);
     const prior = ready(host, from);
     const ctl = new AbortController();
     jobs.add(ctl);
@@ -209,12 +231,14 @@ export function handoffs(host: CliHost, sessions: ReadonlyMap<string, Instance>)
   async function boundary(run: RunFacts, signal: AbortSignal, model: RoutedModel | null) {
     const { ctx } = host;
     const row = requireRun(ctx.db, run.runId);
+    // A run that stays in its session and has worked already has a thread of its own there.
+    const began = host.deps.followed && row.steps_count > 0;
     const source = ctx.db.conn
       .prepare(
         `select runtime,model_id as modelId,provider_connection_id as connection from runs
       where agent_id=? and session_id=? and queue_ord<? and started_at is not null order by queue_ord desc limit 1`,
       )
-      .get(run.agentId, run.sessionId, row.queue_ord) as
+      .get(run.agentId, run.sessionId, began ? -1 : row.queue_ord) as
       { runtime: string; modelId: string; connection: string } | undefined;
     if (
       !requiresTransfer(run, source, {

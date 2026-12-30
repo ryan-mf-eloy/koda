@@ -22,6 +22,8 @@ interface RuntimeDeps extends CommandDeps, EventPublisher {
   pin(kind: Kind): ManagedRuntimePin;
   stopRuntime(kind: Kind): Promise<string[]>;
   preferManaged(): boolean;
+  /** On a host, what its desktop brought there and keeps up to date (L24b §5.34). */
+  kept?(kind: Kind): { command: string; version: string } | undefined;
 }
 const row = z.object({
   version: z.string().regex(/^\d+\.\d+\.\d+$/),
@@ -142,6 +144,8 @@ export function createRuntimeManager(d: RuntimeDeps) {
       const pin = d.pin(kind);
       const prior = installed(kind);
       if (system && (!d.preferManaged() || !prior)) return system;
+      const kept = d.kept?.(kind);
+      if (kept) return { source: 'managed' as const, ...kept, release: async () => {} };
       if (!prior || prior.consented_major !== major(pin))
         throw new KodaError('mcp.runtime_missing', {
           params: { tool: kind, offerManaged: 'true' },

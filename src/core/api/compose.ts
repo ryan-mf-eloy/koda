@@ -109,6 +109,7 @@ import { deskHere, hostDesks } from './compose/m10-computer-desks';
 import { hostComputer } from './compose/m10-computer-host';
 import { hostHome, patienceOf, type HostHomeArea } from './compose/m10-host-home';
 import { hostComputers } from './compose/m10-computer-there';
+import { endedLogins } from './compose/m10-host-logins';
 import { committedSpend, hostMirror, withMirrors } from './compose/m10-host-mirror';
 import { offlineRuns } from './compose/m10-host-offline';
 import {
@@ -661,6 +662,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     ...{ safety: m3.safety, questions: m3.toolInputs.inputs },
     ...{ net: providerNetOf(providerNet), connections },
     checkouts: { register: (checkout) => codeLate.get().projects.given.register(checkout) },
+    programs: () => cliLate.get().installs,
   });
   // M10 (C4): what a host does while its desktop is away (L24b §5.33).
   const alone =
@@ -724,6 +726,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     checkout: (id: string) => codeLate.get().projects.trustedCheckout(id),
     ...{ engine: engineRuns.runs, links: hostLinks, runs: hostRuns, titles: runner.titles },
     ...{ net: providerNetOf(providerNet), usage, connections, desks },
+    runtimes: () => cliLate.get(),
   });
   // M10 (C4): "Run on its own" (L24b §5.33). A host has the other half of it.
   if (!served)
@@ -826,6 +829,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const machines = hostMachines(k, { hosts: hostLinks, runs: hostRuns, terminals: tabsOfHosts });
   const cli = buildRuntimes(k, {
     ...{ machines, hosts: hostLinks, hostRuns },
+    loginFound: (hostId) => void mirrored?.signedIn(hostId),
     inbox,
     code,
     m3,
@@ -1181,6 +1185,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
         }
       : {}),
     ...(asks ? { home: asks.home } : {}),
+    logins: endedLogins(k, cli.installs),
     alone,
   });
   if (hostSide) served?.linkedBy(hostSide.linked);

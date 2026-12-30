@@ -20,6 +20,7 @@ import {
   closeThreads,
   createThread,
   findThread,
+  hostOf,
   keepModel,
   requireAccount,
   refuseThread,
@@ -122,7 +123,7 @@ export function createExternalDelivery(ctx: EngineCtx) {
         },
         {
           ...(found ? {} : { create }),
-          delivery: { key, deny, ...(model ? { model } : {}) },
+          delivery: { key, deny, hostId: hostOf(tx, input), ...(model ? { model } : {}) },
         },
       );
       return { status: 'accepted', source, key, conversationId, create, write } as const;

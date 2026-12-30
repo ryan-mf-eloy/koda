@@ -216,6 +216,8 @@ export function writeTransition(
       row.id,
     );
   if (target.state === 'cancelled') ctx.onCancelled?.(row.id, tx);
+  // A run that cannot start says why, also to the desktop that has a copy of its session.
+  const why = terminal || holdReason === 'runtime-unavailable';
   ctx.log.append(tx, row.session_id, {
     type: 'run.state_changed',
     principal,
@@ -226,8 +228,8 @@ export function writeTransition(
       to: target.state,
       ...(holdReason ? { holdReason } : {}),
       ...(holdUntil !== null ? { holdUntil: toIso(holdUntil) } : {}),
-      ...(errorCode && terminal ? { errorCode } : {}),
-      ...(facts.errorParams && terminal ? { errorParams: facts.errorParams } : {}),
+      ...(errorCode && why ? { errorCode } : {}),
+      ...(facts.errorParams && why ? { errorParams: facts.errorParams } : {}),
     },
   });
   const name = domainEventOf(from, target);

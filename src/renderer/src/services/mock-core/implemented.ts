@@ -331,6 +331,7 @@ export const MOCK_IMPLEMENTED = {
   'hosts.abandon': '0.11',
   'hosts.resolveDeferred': '0.11',
   'hosts.browse': '0.11',
+  'code.cloneOnHost': '0.11',
   'hosts.reattachMirror': '0.11',
   'hosts.installCore': '0.11',
   'hosts.updateCore': '0.11',

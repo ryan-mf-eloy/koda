@@ -15,6 +15,9 @@ import { needsHandoff, retire, saved } from './state';
 import { stream, subscriptionBudget } from './stream';
 import { cliFailure } from './usage';
 
+const SIGNED_OUT = 'provider.cli_signed_out';
+const codeOf = (error: unknown) => (isKodaError(error) ? error.code : undefined);
+
 function crashed(
   host: CliHost,
   s: Instance,
@@ -99,6 +102,7 @@ export function createStep(host: CliHost, pool: Processes) {
     let s: Instance | undefined;
     let approved: CliTarget | undefined;
     let dispose = false;
+    let signedOut = false;
     let afterFinish: (() => void) | undefined;
     function lose(instance: Instance) {
       dispose = true;
@@ -218,11 +222,13 @@ export function createStep(host: CliHost, pool: Processes) {
         dispose = true;
         return linkLost(host, s, runId, lose);
       }
+      signedOut = result.kind === 'failed' && codeOf(result.error) === SIGNED_OUT;
       dispose = result.kind === 'failed' || !canContinue(host, runId, model, target);
       return result;
     } catch (cause) {
       dispose = true;
       if (control.signal.aborted || a.stop.signal.aborted) return { kind: 'cut' };
+      signedOut = codeOf(cause) === SIGNED_OUT;
       return failure(cause);
     } finally {
       control.signal.removeEventListener('abort', onAbort);
@@ -230,7 +236,14 @@ export function createStep(host: CliHost, pool: Processes) {
         try {
           if (dispose || !s.handle) await pool.dispose(s);
         } finally {
-          await pool.finish(s).finally(afterFinish);
+          // Nobody may use a turn whose login is gone, not even to end it. The person needs the
+          // first reason, so that alone is not another failure.
+          await pool
+            .finish(s)
+            .catch((error: unknown) => {
+              if (!signedOut || codeOf(error) !== 'guardrail.scope_race') throw error;
+            })
+            .finally(afterFinish);
         }
       }
     }

@@ -174,6 +174,8 @@ export interface CoreOverrides {
     transport?: OAuthTransport;
     /** The transport answers for the package registries too. */
     registries?: boolean;
+    /** The package managers that a Core of the test finds are its own too, and ask nobody. */
+    installers?: boolean;
     sockets?: SocketTransport;
     listen?: OAuthListener;
     openExternal?: McpAuthorizationDeps['openExternal'];

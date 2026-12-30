@@ -65,6 +65,7 @@ export { createHostMetrics, type HostMetricsSampler } from './metrics';
 export { doorVariables } from './agentless/launch';
 export { openPosixDriver, type PosixDriverDeps } from './posix/driver';
 export {
+  programOfRuntime,
   createHostInstaller,
   hostTargetOf,
   openHostBuilds,

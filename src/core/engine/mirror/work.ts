@@ -2,6 +2,7 @@ import type { Id } from '@koda/contracts/ids';
 import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
 import { checkRun, type EnqueueInput } from '../queue/check-run';
+import type { NewPlace } from '../queue/work-run';
 import type { StartedRun, WorkRunStart } from '../queue/ports';
 import type { EngineCtx } from '../runs/context';
 import type { RunAgent } from '../runs/ports';
@@ -9,12 +10,13 @@ import { requireIdle } from '../sessions/maintenance';
 import { activeMirror, closeChain, mirrorFor, requireLive } from './open';
 import { queueOnHost } from './send';
 
-/** A task's or an automation's work in a conversation on a host (L06 §5.3 rule 9, §5.17). */
+/** A task's or an automation's work, or a delivery, in a conversation on a host (L06 §5.3, §5.17). */
 export function prepareHostRun(
   ctx: EngineCtx,
   tx: WriteTx,
   input: WorkRunStart,
   agent: RunAgent,
+  place: NewPlace,
 ): () => StartedRun {
   const current = activeMirror(ctx, input.conversationId);
   const fresh = input.session === 'fresh';
@@ -32,10 +34,12 @@ export function prepareHostRun(
     inputMessageId: messageId,
     mirror: {},
     ...(input.idempotencyKey === null ? {} : { startKey: input.idempotencyKey }),
+    ...(place.delivery ? { delivery: place.delivery } : {}),
   };
   const checks = checkRun(ctx, tx, run);
 
   return () => {
+    place.create?.();
     if (current && fresh) closeChain(ctx, tx, current.id);
     const mirror = mirrorFor(ctx, tx, input.conversationId, input.principal, {
       fresh,

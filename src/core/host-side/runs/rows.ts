@@ -1,4 +1,6 @@
 import type * as z from 'zod';
+import type { BundleLogin } from '@koda/contracts/link/logins';
+import type { BundleModel } from '@koda/contracts/link/run-bundle';
 import type { Principal } from '@koda/contracts/principal';
 import type { Db, WriteTx } from '../../db';
 
@@ -18,6 +20,13 @@ export const linkRun = (db: Pick<Db, 'conn'>, runId: string) =>
   db.conn
     .prepare('select run_seq, run_id, session_id, bundle_sha256 from link_runs where run_id = ?')
     .get(runId) as LinkRun | undefined;
+
+/** The models of a run, as this host may use them. The bundle itself can be large. */
+export const chainRows = (chain: readonly BundleModel[], logins: readonly BundleLogin[]) =>
+  chain.map(({ role, modelId, credentialRef, loginId }) => ({
+    ...{ role, modelId, credentialRef, loginId },
+    mode: logins.find(({ credentialId }) => credentialId === loginId)?.permissionMode,
+  }));
 
 export const tombstoned = (db: Pick<Db, 'conn'>, runId: string) =>
   db.conn.prepare('select 1 from link_tombstones where run_id = ?').get(runId) !== undefined;

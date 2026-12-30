@@ -159,6 +159,26 @@ export function chatCompletionStream(model: string, text = 'ok'): FakeReply {
   };
 }
 
+/** The model says something and calls this tool without arguments. */
+export function chatCompletionCall(model: string, tool: string): FakeReply {
+  const base = { id: 'chatcmpl-fake', object: 'chat.completion.chunk', created: 0, model };
+  const line = (choice: object) =>
+    `data: ${JSON.stringify({ ...base, choices: [{ index: 0, ...choice }] })}\n\n`;
+  const call = {
+    ...{ index: 0, id: 'call_1', type: 'function' },
+    function: { name: tool, arguments: '{}' },
+  };
+  return {
+    ...chatCompletionStream(model),
+    chunks: [
+      line({ delta: { role: 'assistant', content: 'I look. ' } }),
+      line({ delta: { tool_calls: [call] } }),
+      line({ delta: {}, finish_reason: 'tool_calls' }),
+      'data: [DONE]\n\n',
+    ],
+  };
+}
+
 function chatCompletion(r: RecordedRequest): FakeReply {
   const openRouter = pathOf(r).startsWith('/api/v1/');
   if (bodyOf(r)['stream'] === true) return chatCompletionStream(modelOf(r));

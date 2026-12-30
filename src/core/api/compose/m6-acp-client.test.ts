@@ -83,6 +83,28 @@ it('R3921: switching models on one ACP login transfers history to a fresh proces
   expect(await app.calls()).toEqual([]);
 });
 
+it('L07 §5.13: the program that starts after a rewind is told what was said before', async () => {
+  const app = await acpDesktop();
+  const { child, kind, connectionId } = await register(app, 'Amber');
+  const chat = await connect(app, child, kind, connectionId);
+  const pid = await twoTurns(chat);
+  const { conversationId } = chat;
+  const second = app.db
+    .prepare(
+      `select id from messages where conversation_id=? and author_kind='user' order by ord desc`,
+    )
+    .pluck()
+    .get(conversationId) as `msg_${string}`;
+  await app.client.sessions.rewind({ conversationId, toMessageId: second, files: 'keep' });
+  await retired(chat, pid);
+  const { runId } = (await chat.send('after-rewind')).value;
+  await app.waitForRun(runId);
+  expect(child.lines().slice(-2)).toEqual([
+    'rewound with history',
+    expect.stringMatching(/^prompt after-rewind [0-9]+$/),
+  ]);
+});
+
 it('L05 §6 R4061: narrowing the permission mode transfers history to a fresh process', async () => {
   const app = await acpDesktop();
   const { child, kind, connectionId } = await register(app, 'Amber');

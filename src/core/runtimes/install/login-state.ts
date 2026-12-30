@@ -65,6 +65,8 @@ export function loginState(d: InstallDeps) {
             d.notice?.('provider.cli_signed_out', row.runtime, row.id);
           });
       }
+      const { host_id: hostId } = row;
+      if (ok && hostId !== null) tx.afterCommit(() => d.loginFound?.(hostId));
       changed(d, tx, row.connection_id);
     });
   }

@@ -9,6 +9,7 @@ import { KodaError } from '../../kernel';
 import type { CoveredSigning } from './covered';
 import { addedDenyEntries } from './guardrails';
 import type { M3Area } from './m3';
+import { acksOn } from './m10-bundle-logins';
 import { isHomeTool } from './m10-host-home';
 import { settingOf } from './setting-of';
 import type { Kernel } from './types';
@@ -36,11 +37,11 @@ const LABEL = 200;
 export interface PolicyRun {
   runId: string;
   sessionId: string;
+  hostId: string;
   agentId: string;
   automationId: string | null;
   repoId: string | null;
   browserProfile: string;
-  hostId: string;
   /** The program for its screen is there (L23 §5.11). */
   screen: boolean;
 }
@@ -60,7 +61,7 @@ export function bundlePolicy(
     ];
   }
 
-  function permissions({ runId, agentId, browserProfile }: PolicyRun): AgentPermissions {
+  function permissions({ runId, hostId, agentId, browserProfile }: PolicyRun): AgentPermissions {
     const row = signing.effective('agents', agentId);
     const facts = runs.forRun(runId);
     if (!row || !facts) throw new KodaError('agent.not_found', { params: { id: agentId } });
@@ -71,7 +72,7 @@ export function bundlePolicy(
       ...{ canDeleteFiles: flags.delete, canPublish: flags.publish },
       externalMemory: row['external_memory'],
       externalKnowledge: row['external_knowledge'] === 1,
-      externalRuntimeAcks: JSON.parse(String(row['external_runtime_acks'])) as unknown,
+      externalRuntimeAcks: acksOn(hostId, row['external_runtime_acks']),
     });
   }
 

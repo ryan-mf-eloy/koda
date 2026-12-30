@@ -6,9 +6,5 @@ export { createRuntimeMediation, type MediationDeps, type RuntimeMediation } fro
 export { openRuntimeBridge } from './bridge';
 export { runRuntimeHelper } from './helper';
 export { createRuntimeScratch } from './scratch';
-export {
-  createHostRuntimeDispatch,
-  createHostRuntimeAcceptance,
-  type HostRuntimeBundle,
-} from './host-bundle';
+export { createHostRuntimeDispatch, type HostRuntimeRun } from './host-bundle';
 export { openForwardedRuntimeBridge } from './forward';

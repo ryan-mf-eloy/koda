@@ -89,6 +89,8 @@ export function hostMachines(k: Kernel, deps: HostMachineDeps) {
         last = now;
       },
       unbridged() {
+        // The bridge of an agent there is in the Core of that host.
+        if (rows.find(hostId)?.mode === 'remote-core') return null;
         if (!hook) return 'runtime.helper_unavailable';
         const ways = caps()?.forwards;
         const open = !refused && !!ways && (ways.streamLocal || ways.remoteTcp);

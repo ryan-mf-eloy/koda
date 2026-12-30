@@ -48,6 +48,25 @@ export async function computerRig(app: ElectronApplication) {
       },
       [method, params] as const,
     );
+  /** How long main needs for each of `count` calls after a first one, without the way to this test. */
+  const timed = <M extends CoreToMainMethod>(method: M, params: BridgeParams<M>, count: number) =>
+    app.evaluate(
+      async (_electron, [name, input, times]) => {
+        const { handlers } = (globalThis as unknown as Globals).kodaComputer;
+        const ms: number[] = [];
+        let failed = 0;
+        for (let i = 0; i <= times; i += 1) {
+          const from = performance.now();
+          await handlers[name]?.(input).catch(() => (failed += 1));
+          ms.push(performance.now() - from);
+        }
+        const [cold = 0, ...warm] = ms;
+        const sorted = warm.sort((a, b) => a - b);
+        const at = (part: number) => Math.round(sorted[Math.ceil(times * part) - 1] ?? 0);
+        return { cold: Math.round(cold), median: at(0.5), p95: at(0.95), max: at(1), failed };
+      },
+      [method, params, count] as const,
+    );
   const ask = (request: Ask) =>
     app.evaluate((_electron, input) => {
       const driver = (globalThis as unknown as Globals).kodaDriver;
@@ -68,6 +87,7 @@ export async function computerRig(app: ElectronApplication) {
 
   return {
     call,
+    timed,
     ask,
     flood,
     /** The process of the driver, by the name main gave it. */

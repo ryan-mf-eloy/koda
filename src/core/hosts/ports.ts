@@ -320,6 +320,8 @@ export interface HostDriver extends Omit<InstallHost, 'target'> {
   readonly os: string;
   /** The home folder of the user, as its full path. */
   readonly home: string;
+  /** Where the login shell of the user looks for programs. Null when it did not say. */
+  readonly path: string | null;
   /** Where deleted files of this desktop go. */
   readonly trash: string;
   /** A private folder for small files. What is older than a week goes away with a connection. */

@@ -10,7 +10,7 @@ import {
   type HostRow,
   type HostRunsModule,
 } from '../../hosts';
-import { KodaError, type KodaErrorCode } from '../../kernel';
+import { asKodaError, KodaError, type KodaErrorCode } from '../../kernel';
 import type { ProviderNet, Providers } from '../../providers';
 import type { Secrets } from '../../secrets';
 import type { SyncOwner } from '../../status';
@@ -104,7 +104,10 @@ export function hostMirror(
     }),
 
     build(
-      deps: Omit<RunBundleDeps, 'files' | 'secrets' | 'net' | 'providers' | 'hostEnv' | 'blobs'> & {
+      deps: Omit<
+        RunBundleDeps,
+        'files' | 'secrets' | 'net' | 'providers' | 'hostEnv' | 'hostRuntime' | 'blobs'
+      > & {
         net: Pick<ProviderNet, 'keyOrigin' | 'checkBaseUrl'>;
         providers: Pick<Providers, 'directory' | 'selection' | 'cooldowns'>;
         secrets: Pick<Secrets, 'store' | 'vault' | 'redactor'>;
@@ -152,6 +155,13 @@ export function hostMirror(
         bundles: runBundles(k, {
           ...{ ...deps, blobs: storage.blobs },
           hostEnv: (hostId) => rows.find(hostId)?.env ?? [],
+          async hostRuntime(hostId, kind) {
+            const never = new AbortController().signal;
+            await links.runtimeOf(hostId, kind, never).catch((error: unknown) => {
+              // The host may have one of its own. If not, the tool says what is missing.
+              logger.warn('no managed runtime for the servers of a host', { hostId, kind, error });
+            });
+          },
         }),
         local: localModels(deps.net, links),
         hasCore: (hostId) => rows.find(hostId)?.mode === 'remote-core',
@@ -208,6 +218,15 @@ export function hostMirror(
       return {
         ...{ start: module.start, stop, sync, poke: module.poke },
         headers: module.headers,
+        /** The Core of a host looks again at its logins, because this desktop found one signed in. */
+        async signedIn(hostId: string): Promise<void> {
+          try {
+            await cores.current(hostId)?.call.hostlink.runtimes.list({});
+          } catch (error) {
+            // It looks by itself after the next greeting.
+            logger.debug('host logins', { hostId, code: asKodaError(error).code });
+          }
+        },
         /** "Continue" on a conversation whose copy was cut from its host (L24b §5.16). */
         reattach(conversationId: string) {
           const row = conversation.get(conversationId) as { host_id: string | null } | undefined;
