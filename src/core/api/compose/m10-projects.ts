@@ -1,8 +1,7 @@
-import { posix } from 'node:path';
 import type { ProjectPlace } from '../../code';
 import type { HostDriver } from '../../hosts';
 import { KodaError, quoted } from '../../kernel';
-import { isWithin, rootsGuard, type ScopeGuard } from '../../workspace';
+import { isWithin, rootsGuard, rulesOf, type ScopeGuard } from '../../workspace';
 import type { CoveredSigning } from './covered';
 import { hostGit } from './m10-project-git';
 import { hostProjectTrust } from './m10-project-trust';
@@ -17,6 +16,17 @@ import type { Kernel } from './types';
 const SCRIPT_MS = 20_000;
 /** How long a person waits for the answer of a change whose reply was lost. */
 const BACK_MS = 30_000;
+
+/**
+ * A full path in the one spelling that its host gives it. On Windows it begins with a drive: the
+ * file transfer reaches no `\\server\share`, and Git would ask that server with the login of the
+ * user (R5078).
+ */
+function isPlace(path: string, home: string): boolean {
+  const { isAbsolute, normalize, parse } = rulesOf(home);
+  const root = isAbsolute(home) && parse(home).root === '/' ? /^\/$/ : /^[A-Z]:\\$/;
+  return isAbsolute(path) && normalize(path) === path && root.test(parse(path).root);
+}
 
 export interface HostProjectsDeps {
   hosts: Pick<HostLinks, 'rows' | 'links' | 'drivers'>;
@@ -83,9 +93,8 @@ export function hostProjects(k: Kernel, deps: HostProjectsDeps) {
     let git: ProjectPlace['git'] | undefined;
     const workspaceNow = () => (workspace ??= workspaceOf(hostId, { ...own, guard }));
     const allowed = (path: string) =>
-      posix.isAbsolute(path) &&
-      posix.normalize(path) === path &&
       known() &&
+      isPlace(path, homeOf()) &&
       rootsGuard({
         readRoots: [path],
         writeRoots: [],
@@ -112,12 +121,17 @@ export function hostProjects(k: Kernel, deps: HostProjectsDeps) {
       trust: hostProjectTrust(k, { signing: deps.signing, hostId, driver, allowed }),
       allowed,
       get worktreePath() {
-        return posix.join(homeOf(), 'Koda', 'worktrees');
+        return rulesOf(homeOf()).join(homeOf(), 'Koda', 'worktrees');
       },
       get projectsPath() {
-        return row().default_dir ?? posix.join(homeOf(), 'koda');
+        return row().default_dir ?? rulesOf(homeOf()).join(homeOf(), 'koda');
       },
-      expand: (path) => (path === '~' || path.startsWith('~/') ? homeOf() + path.slice(1) : path),
+      expand(path) {
+        if (!path.startsWith('~')) return path;
+        const home = homeOf();
+        const own = home.startsWith('/') ? /^~(?:\/|$)/ : /^~(?:[\\/]|$)/;
+        return own.test(path) ? home + path.slice(1) : path;
+      },
       up: () => links.status(hostId).state === 'online' && known(),
       async ready(signal) {
         row();
@@ -157,11 +171,12 @@ export function hostProjects(k: Kernel, deps: HostProjectsDeps) {
       },
       async privateFolder(task) {
         const signal = AbortSignal.timeout(SCRIPT_MS);
-        const { files, script, scratch } = await driver();
-        const dir = posix.join(scratch, `idx-${k.ids.ulid()}`);
+        const { files, script, scratch, native } = await driver();
+        const dir = rulesOf(scratch).join(scratch, `idx-${k.ids.ulid()}`);
         await files.mkdir(dir, 0o700);
         try {
           return await task(dir, async (from, to) => {
+            if (native) return native.copy(from, to);
             const { code } = await script(`cp -p -- ${quoted(from)} ${quoted(to)}\n`, {
               timeoutMs: SCRIPT_MS,
               signal,
@@ -170,10 +185,10 @@ export function hostProjects(k: Kernel, deps: HostProjectsDeps) {
           });
         } finally {
           // Without the link it goes away with the other old files of this desktop.
-          await script(`rm -rf -- ${quoted(dir)}\n`, {
-            timeoutMs: SCRIPT_MS,
-            signal: AbortSignal.timeout(SCRIPT_MS),
-          }).catch(() => undefined);
+          const use = { timeoutMs: SCRIPT_MS, signal: AbortSignal.timeout(SCRIPT_MS) };
+          await (native ? native.erase(dir) : script(`rm -rf -- ${quoted(dir)}\n`, use)).catch(
+            () => undefined,
+          );
         }
       },
     };

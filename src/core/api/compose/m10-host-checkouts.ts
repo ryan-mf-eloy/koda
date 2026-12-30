@@ -1,8 +1,7 @@
-import { posix } from 'node:path';
 import type { EnvironmentFacts } from '../../context';
 import type { HostDriver } from '../../hosts';
 import { isKodaError } from '../../kernel';
-import { type rootsGuard, sha256Hex, type Workspace } from '../../workspace';
+import { type rootsGuard, rulesOf, sha256Hex, type Workspace } from '../../workspace';
 import type { HostGroundService } from './m10-host-ground';
 import type { HostInstructions } from './m10-host-instructions';
 import type { M3Area } from './m3';
@@ -44,7 +43,7 @@ export function hostCheckouts(
       ...{ readRoots: [root], writeRoots: [], denylist: denylist(), caseInsensitive },
     });
     for (const file of FILES) {
-      const path = posix.join(root, file);
+      const path = rulesOf(root).join(root, file);
       // No link: it could lead to any file.
       if ((await files.lstat(path))?.kind !== 'file' || (await files.realpath(path)) !== path)
         continue;

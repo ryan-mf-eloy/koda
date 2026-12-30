@@ -593,6 +593,10 @@ Fix checks: creates or reuses a session and a run (L06 states apply).
     lost with the link, Koda waits 30 s for the link and looks at the repository: a commit is
     recognised by its parent and message, a push by the remote ref. It is never sent again
     without an answer (R4860).
+  - On a Windows host the paths are its own, in the one spelling that the disk gives them, and always
+    with a drive. A share (`\\server\share`) is refused: the file transfer does not reach it, and
+    Git would offer the login of the user to that server (R5078). In the key of the trust the drive
+    comes after a slash: `ssh://<hst_id>/C:\…` (R5077).
 - **Hardened invocation.** Every git call this module makes — background status/diff/log/numstat
   polls, fetches, pulls, stash operations, commits, pushes and worktree commands, in trusted and
   untrusted repos — uses L08 §5.12's hardened invocation unchanged: its git program-key list drives

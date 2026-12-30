@@ -1,4 +1,3 @@
-import { basename } from 'node:path';
 import { verifyLocal } from './membership';
 import { assertBinding } from '../git';
 import { activity } from './activity';
@@ -13,7 +12,7 @@ import { KodaError } from '../../kernel';
 import type { WriteTx } from '../../db';
 import type { WorkingCopy } from '../ports';
 import type { ProjectsDeps } from './ports';
-import { exclusive, hash } from './shared';
+import { exclusive, hash, pathsOf } from './shared';
 export type Repo = {
   id: RepoView['id'];
   path: string;
@@ -127,7 +126,7 @@ export function catalog(
       displayPath:
         '…/' +
         d
-          .redact(basename(t.path))
+          .redact(pathsOf(d).basename(t.path))
           .replace(/[\p{Cc}\p{Cf}]/gu, '')
           .slice(0, 1024),
       branch: t.branch,

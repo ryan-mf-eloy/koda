@@ -1,8 +1,7 @@
 import { createHash } from 'node:crypto';
-import { posix } from 'node:path';
 import { KodaError } from '../../kernel';
 import { INSTRUCTION_PATHS } from '../../sandbox';
-import { isWithin, sha256Hex, type Workspace } from '../../workspace';
+import { isWithin, rulesOf, sha256Hex, type Workspace } from '../../workspace';
 import type { M3Area } from './m3';
 import type { Kernel } from './types';
 
@@ -31,7 +30,7 @@ const denied = () =>
 export function isHostInstruction(path: string, roots: readonly string[]): boolean {
   return roots.some((root) => {
     if (!isWithin(path, root)) return false;
-    const below = `/${posix.relative(root, path).toLowerCase()}/`;
+    const below = `/${rulesOf(root).relative(root, path).replaceAll('\\', '/').toLowerCase()}/`;
     return RULES.some((rule) => below.includes(rule));
   });
 }
@@ -136,7 +135,7 @@ export function hostInstructions(k: Kernel, m3: Pick<M3Area, 'guardrails' | 'saf
             const { path } = match;
             let shown = seen.get(path);
             if (shown === undefined) {
-              shown = await check(posix.resolve(opts.root, path)).then(
+              shown = await check(rulesOf(opts.root).resolve(opts.root, path)).then(
                 () => true,
                 () => false,
               );
