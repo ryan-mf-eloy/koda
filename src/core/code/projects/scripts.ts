@@ -1,5 +1,4 @@
 import type { WorktreeView } from '@koda/contracts/entities/code';
-import { dirname } from 'node:path';
 import { symlink } from 'node:fs/promises';
 import ignore from 'ignore';
 import { KodaError } from '../../kernel';
@@ -7,7 +6,7 @@ import { publishEvent } from '../../db';
 import type { ProjectsDeps } from './ports';
 import type { Catalog } from './catalog';
 import { configuration, textFile } from './review';
-import { commands, contained, hash } from './shared';
+import { commands, contained, hash, pathsOf } from './shared';
 import type { WorkingCopy } from '../ports';
 
 export async function share(d: ProjectsDeps, w: WorkingCopy, signal: AbortSignal) {
@@ -32,7 +31,7 @@ export async function share(d: ProjectsDeps, w: WorkingCopy, signal: AbortSignal
     if (!link && (st.kind !== 'file' || st.nlink > 1)) return;
     if (link && st.kind !== 'dir' && st.kind !== 'file') return;
     if (!link && (++count > 2000 || (total += st.size) > 200 * 1024 * 1024)) return;
-    await ws.mkdir(dirname(dest));
+    await ws.mkdir(pathsOf(d).dirname(dest));
     await contained(d, w.root, path);
     await contained(d, w.mainRoot, path);
     if (!link) {

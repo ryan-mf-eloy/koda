@@ -1,10 +1,14 @@
 import { createHash } from 'node:crypto';
-import { join } from 'node:path';
 import * as z from 'zod';
 import { KodaError } from '../../kernel';
 import type { WorkspaceStat } from '../../workspace';
+import { workspacePaths } from '../git';
 import type { GitInvocation } from '../ports';
 import type { ProjectsDeps } from './ports';
+
+/** The rules for the paths of these projects, which can be those of another computer. */
+export const pathsOf = (d: { workspace: Pick<ProjectsDeps['workspace'], 'platform'> }) =>
+  workspacePaths(d.workspace);
 
 export const hash = (value: unknown) =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -54,7 +58,7 @@ export function located(d: ProjectsDeps, root: string, path: string) {
     path.split('/').some((c) => !c || c === '.' || c === '..' || /^\.git[. ]*$/i.test(c))
   )
     return null;
-  const file = join(root, path);
+  const file = pathsOf(d).join(root, path);
   return d.allowed(file) ? file : null;
 }
 /** `a/b/c` → `a`, `a/b`. */
@@ -69,7 +73,7 @@ export function obstacles(d: ProjectsDeps, root: string) {
     for (const parent of parents(path)) {
       let kind = kinds.get(parent);
       if (kind === undefined) {
-        kind = (await d.workspace.lstat(join(root, parent)))?.kind ?? null;
+        kind = (await d.workspace.lstat(pathsOf(d).join(root, parent)))?.kind ?? null;
         kinds.set(parent, kind);
       }
       if (kind !== 'dir') return { path: parent, kind };
@@ -88,6 +92,13 @@ export async function contained(d: ProjectsDeps, root: string, path: string) {
   const file = checked(d, root, path);
   if ((await d.workspace.realpath(file)) !== file) throw new KodaError('code.path_denied');
   return file;
+}
+/** The answers for many files, a few at a time and in their order. */
+export async function inGroups<T, R>(items: readonly T[], ask: (item: T) => Promise<R>, size = 32) {
+  const answers: R[] = [];
+  for (let i = 0; i < items.length; i += size)
+    answers.push(...(await Promise.all(items.slice(i, i + size).map(ask))));
+  return answers;
 }
 export function exclusive() {
   const pending = new Map<string, Promise<void>>();

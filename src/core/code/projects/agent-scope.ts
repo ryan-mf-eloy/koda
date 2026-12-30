@@ -42,25 +42,26 @@ export interface Operation {
 export function selection(d: ProjectsDeps, c: Catalog, owner: GitToolOwner) {
   const entry = d.db.conn
     .prepare(
-      `select c.worktree_id as wid, a.name from sessions s
+      `select c.worktree_id as wid, a.name, s.host_id as host from sessions s
  join conversations c on c.id=s.conversation_id
  join agents a on a.id=@agent
  where s.id=@session and s.status='active' and c.kind='session' and c.deleted_at is null
  and (c.active_session_id=s.id or c.active_session_id is null) and c.worktree_id is not null
- and s.host_id is null and (
+ and (
   (@run is null and c.lead_agent_id=a.id) or exists (
    select 1 from runs r where r.id=@run and r.session_id=s.id and r.conversation_id=c.id
-   and r.agent_id=a.id and r.host_id is null and r.instruction_source in ('agent','owner')
+   and r.agent_id=a.id and r.host_id is s.host_id and r.instruction_source in ('agent','owner')
    and r.status not in ('completed','failed','cancelled')
   )
  )`,
     )
     .get({ agent: owner.agentId, session: owner.sessionId, run: owner.runId ?? null }) as
-    { wid: string; name: string } | undefined;
+    { wid: string; name: string; host: string | null } | undefined;
   if (!entry) throw new KodaError('tool.unavailable');
   const t = c.tree(entry.wid);
   const r = c.row(t.repo_id);
-  if (t.state !== 'ready' || r.host_id !== null) throw new KodaError('code.worktree_not_found');
+  if (t.state !== 'ready' || r.host_id !== entry.host)
+    throw new KodaError('code.worktree_not_found');
   if (!c.trusted(r)) throw new KodaError('code.untrusted');
   return { t, r, name: entry.name };
 }

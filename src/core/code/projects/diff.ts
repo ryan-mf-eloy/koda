@@ -6,7 +6,7 @@ import { KodaError, toIso } from '../../kernel';
 import type { WorkspaceStat } from '../../workspace';
 import type { ProjectService, WorkingCopy } from '../ports';
 import type { ProjectsDeps } from './ports';
-import { commands, contained, readPair } from './shared';
+import { commands, contained, inGroups, readPair } from './shared';
 import type { Catalog } from './catalog';
 import { parseStatus } from './parse-status';
 import { patchLines, trackedPatch } from './patch';
@@ -205,29 +205,30 @@ export function details(
 export async function stashes(d: ProjectsDeps, w: WorkingCopy, signal?: AbortSignal) {
   const run = commands(d, w.root, signal);
   const rows = (await run(['stash', 'list', '-100', '-z', '--format=%at%x00%gs'])).data.split('\0');
-  const items = [];
-  for (let i = 0; i < rows.length - 1; i += 2) {
-    const index = i / 2;
-    const files = (
-      await run([
-        'stash',
-        'show',
-        '--include-untracked',
-        '--name-only',
-        '-z',
-        'stash@{' + index + '}',
-      ])
-    ).data
-      .split('\0')
-      .filter(Boolean).length;
-    items.push(
-      StashSchema.parse({
+  const indexes = Array.from({ length: Math.floor(rows.length / 2) }, (_, index) => index);
+  return inGroups(
+    indexes,
+    async (index) => {
+      const i = index * 2;
+      const files = (
+        await run([
+          'stash',
+          'show',
+          '--include-untracked',
+          '--name-only',
+          '-z',
+          'stash@{' + index + '}',
+        ])
+      ).data
+        .split('\0')
+        .filter(Boolean).length;
+      return StashSchema.parse({
         index,
         files,
         at: toIso(Number(rows[i]) * 1000),
         message: d.redact(rows[i + 1] ?? '').slice(0, 65536),
-      }),
-    );
-  }
-  return items;
+      });
+    },
+    8,
+  );
 }

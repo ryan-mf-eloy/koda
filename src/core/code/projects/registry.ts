@@ -1,4 +1,6 @@
+import { isAway } from './lost-reply';
 import { basename } from 'node:path';
+import type { Principal } from '@koda/contracts/principal';
 import { KodaError } from '../../kernel';
 import { publishEvent, type WriteTx } from '../../db';
 import type { ProjectService } from '../ports';
@@ -76,6 +78,53 @@ function reconcile(
     c.feed(tx, id, tree);
   }
 }
+/** Writes the rows of a repository that is there now. One that is known stays as it is. */
+export async function enrol(
+  d: ProjectsDeps,
+  c: Catalog,
+  root: string,
+  { principal, signal, profileId = null }: Enrolment,
+) {
+  const { format, info, base } = await discovery(d, root, signal);
+  const trees = await listed(d, root, signal);
+  const hostId = d.hostId ?? null;
+  return d.db.write((tx) => {
+    const exists = tx.conn
+      .prepare('select id from repos where path=? and host_id is ?')
+      .pluck()
+      .get(root, hostId);
+    if (typeof exists === 'string') return { value: c.repo(exists), changeSeq: d.feed.head() };
+    const id = d.ids.next('rep'),
+      now = d.clock.now();
+    tx.conn
+      .prepare(
+        'insert into repos(id,host_id,path,name,owner,forge,forge_base_url,forge_project_id,object_format,default_branch,git_profile_id,created_at,updated_at) values(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      )
+      .run(
+        id,
+        hostId,
+        root,
+        info?.name ?? basename(root),
+        info?.owner ?? 'local',
+        info?.forge ?? 'local',
+        info?.base ?? null,
+        info?.project ?? null,
+        format,
+        base ?? trees[0]?.branch,
+        profileId,
+        now,
+        now,
+      );
+    reconcile(d, c, tx, id, trees);
+    publishEvent(d, tx, 'repo.added', principal, { repoId: id });
+    return { value: c.repo(id), changeSeq: c.feed(tx, id) };
+  });
+}
+interface Enrolment {
+  principal: Principal;
+  signal?: AbortSignal | undefined;
+  profileId?: string | null;
+}
 /** The sync job of a project ends with what it read (L20 §4.4, R4667). */
 function endForgeJob(d: ProjectsDeps, tx: WriteTx, repoId: string) {
   const id = 'forge:' + repoId;
@@ -115,11 +164,10 @@ export function registry(
       if (review && principal !== 'local-desktop')
         throw new KodaError('rpc.forbidden', { params: { reason: 'local_only' } });
       const row = c.row(repoId);
-      if (
-        !row.host_id &&
-        d.allowed(row.path) &&
-        (await d.workspace.realpath(row.path)) === row.path
-      ) {
+      const place = d.hostId === undefined ? undefined : d.place?.(d.hostId);
+      if (review) await place?.ready(signal);
+      const look = async () => {
+        if (!d.allowed(row.path) || (await d.workspace.realpath(row.path)) !== row.path) return;
         if (c.trusted(row) && !opened.has(repoId) && !c.projects.busy(repoId)) {
           await c.projects
             .run(repoId, async () => {
@@ -132,7 +180,13 @@ export function registry(
         }
         const trees = (await d.workspace.lstat(row.path)) ? await listed(d, row.path, signal) : [];
         d.db.write((tx) => reconcile(d, c, tx, repoId, trees));
-      }
+      };
+      if (!place) await look();
+      // What was last seen on a host is shown while it is away.
+      else if (place.up())
+        await look().catch((error: unknown) => {
+          if (review || !isAway(error)) throw error;
+        });
       return {
         ...c.repo(repoId),
         forgeStatus: d.forge.status(repoId),
@@ -140,38 +194,8 @@ export function registry(
       };
     },
     async addProject(input, { clientId, signal, principal }) {
-      const root = await location(d, input, clientId, signal);
-      const { format, info, base } = await discovery(d, root, signal);
-      const trees = await listed(d, root, signal);
-      return d.db.write((tx) => {
-        const exists = tx.conn
-          .prepare('select id from repos where path=? and host_id is null')
-          .pluck()
-          .get(root);
-        if (typeof exists === 'string') return { value: c.repo(exists), changeSeq: d.feed.head() };
-        const id = d.ids.next('rep'),
-          now = d.clock.now();
-        tx.conn
-          .prepare(
-            'insert into repos(id,path,name,owner,forge,forge_base_url,forge_project_id,object_format,default_branch,created_at,updated_at) values(?,?,?,?,?,?,?,?,?,?,?)',
-          )
-          .run(
-            id,
-            root,
-            info?.name ?? basename(root),
-            info?.owner ?? 'local',
-            info?.forge ?? 'local',
-            info?.base ?? null,
-            info?.project ?? null,
-            format,
-            base ?? trees[0]?.branch,
-            now,
-            now,
-          );
-        reconcile(d, c, tx, id, trees);
-        publishEvent(d, tx, 'repo.added', principal, { repoId: id });
-        return { value: c.repo(id), changeSeq: c.feed(tx, id) };
-      });
+      if (d.hostId !== undefined) await d.place?.(d.hostId).ready(signal);
+      return enrol(d, c, await location(d, input, clientId, signal), { principal, signal });
     },
     updateProject(input, { signal }) {
       const id = input.repoId;

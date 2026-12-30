@@ -1,6 +1,6 @@
 import { KodaError } from '../../kernel';
 import type { AgentCheckout } from './agent-scope';
-import { contained, hash } from './shared';
+import { contained, hash, inGroups } from './shared';
 
 export function names(data: string) {
   return [...new Set(data.split('\0').filter(Boolean))];
@@ -25,10 +25,12 @@ export async function changed(a: AgentCheckout, includeUntracked: boolean) {
 export async function filesState(a: AgentCheckout, files: readonly string[]) {
   const state = [];
   const regular = [];
-  for (const path of files) {
+  const stats = await inGroups(files, async (path) => {
     a.signal.throwIfAborted();
     const file = await contained(a.d, a.w.root, path);
-    const stat = await a.d.workspace.lstat(file);
+    return { path, stat: await a.d.workspace.lstat(file) };
+  });
+  for (const { path, stat } of stats) {
     if (stat && stat.kind !== 'file') throw new KodaError('code.path_denied');
     state.push([path, stat?.mode]);
     if (stat) regular.push(path);

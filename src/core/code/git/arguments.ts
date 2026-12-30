@@ -57,7 +57,7 @@ const allowedNetwork =
 function direction(i: GitInvocation) {
   const cmd = i.argv[0];
   if (cmd === 'pull') return 'fetch';
-  if (cmd === 'ls-remote') return i.agent && i.transfer?.direction === 'push' ? 'push' : 'fetch';
+  if (cmd === 'ls-remote') return i.transfer?.direction === 'push' ? 'push' : 'fetch';
   return cmd;
 }
 function validateTransfer(i: GitInvocation) {

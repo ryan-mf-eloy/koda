@@ -28,7 +28,7 @@ export type ProjectGitDeps = ProjectTarget &
       signal: AbortSignal;
     }): Promise<GitAuthorization>;
   };
-export function workspacePaths(workspace: ProjectGitDeps['workspace']) {
+export function workspacePaths(workspace: Pick<Workspace, 'platform'>) {
   return workspace.platform === 'win32' ? win32 : posix;
 }
 

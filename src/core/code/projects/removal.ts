@@ -11,10 +11,11 @@ import { script, transition } from './scripts';
 import { commands } from './shared';
 import { eligible, merged } from './retention';
 async function clearCache(d: ProjectsDeps, id: string) {
+  // A run on a host keeps its cache in its own folder for temporary files.
+  if (d.hostId !== undefined) return;
   const cache = join(d.runTempRoot, 'cache', idSchema('wtr').parse(id));
   if ((await d.workspace.realpath(cache)) !== cache) throw new KodaError('code.path_denied');
-  if (d.workspace.target.kind === 'local') await rm(cache, { recursive: true, force: true });
-  else if (await d.workspace.lstat(cache)) await d.workspace.trash(cache);
+  await rm(cache, { recursive: true, force: true });
 }
 export function removal(
   d: ProjectsDeps,
