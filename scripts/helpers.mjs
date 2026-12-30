@@ -5,7 +5,16 @@
 // one Linux computer builds them all. Those of macOS need the compiler of Apple.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  copyFileSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join, resolve } from 'node:path';
 import { zigEnv, zigFolder } from './zig.mjs';
 
@@ -29,8 +38,21 @@ const darwin = (arch) => ({
   compiler: () => ['clang'],
   flags: ['-arch', arch, '-mmacosx-version-min=12.0', '-Wl,-S,-x'],
   libraries: [],
+  more: {
+    'koda-desk': [
+      ...['AppKit', 'ApplicationServices', 'Carbon'].flatMap((name) => ['-framework', name]),
+      // macOS has it from 12.3 on, and the program asks for it from 14 on.
+      ...['-weak_framework', 'ScreenCaptureKit'],
+    ],
+  },
   suffix: '',
-  programs: { 'koda-hook': [...POSIX, 'hook', 'supervise'], 'koda-disclaim': ['disclaim'] },
+  programs: {
+    'koda-hook': [...POSIX, 'hook', 'supervise'],
+    'koda-disclaim': ['disclaim'],
+    'koda-desk': [...POSIX, 'desk', 'desk/posix', 'desk/mac'],
+  },
+  // A person gives the permissions of macOS to an app, so this one is no file of its own.
+  apps: { 'koda-desk': { name: 'Koda Desk.app', id: 'dev.koda.desk', from: 'desk/mac' } },
 });
 
 /** Zig has a compiler for every system in one file. `target` is its name for the system. */
@@ -98,9 +120,39 @@ const sources = (dir) =>
   dir.endsWith('.c')
     ? [join('helpers', dir)]
     : readdirSync(join(root, 'helpers', dir))
-        .filter((name) => name.endsWith('.c'))
+        .filter((name) => /\.[cm]$/.test(name))
         .sort()
         .map((name) => join('helpers', dir, name));
+
+function tool(command, ...line) {
+  const done = spawnSync(command, line, { cwd: root, stdio: 'inherit' });
+  if (done.status === 0) return;
+  console.error(`${command} failed`);
+  process.exit(1);
+}
+
+/**
+ * Puts the program of an app into its folder, signs it and makes one file of it (L29 §5.2). The
+ * signature is ad hoc unless `KODA_DESK_IDENTITY` names a Developer ID of this computer: the person
+ * then keeps the permissions when the program changes.
+ */
+async function bundle(program, { name, id, from }, out) {
+  const { packApp, readApp } = await import('../src/core/hosts/install/app-file.ts');
+  const app = join(out, 'app', name);
+  const own = join(app, 'Contents/MacOS', program);
+  mkdirSync(join(app, 'Contents/MacOS'), { recursive: true });
+  copyFileSync(join(root, 'helpers', from, 'Info.plist'), join(app, 'Contents/Info.plist'));
+  renameSync(join(out, program), own);
+  chmodSync(own, 0o755);
+  chmodSync(join(app, 'Contents/Info.plist'), 0o644);
+  const identity = process.env.KODA_DESK_IDENTITY;
+  const track = identity ? ['--options', 'runtime', '--timestamp'] : [];
+  tool('codesign', '--force', '--sign', identity || '-', ...track, '--identifier', id, app);
+  tool('codesign', '--verify', '--deep', '--strict', app);
+  const packed = packApp((await readApp(app)) ?? []);
+  if (!packed) throw new Error(`${name} has a file that no app of Koda may have`);
+  writeFileSync(join(out, program), packed);
+}
 
 async function build(name) {
   const target = TARGETS[name];
@@ -112,6 +164,7 @@ async function build(name) {
   const [compiler, ...first] = await target.compiler();
   const make = (program, code, file) => {
     const own = sanitize ? ['-D_GNU_SOURCE', ...SANE] : [...HARD, ...target.flags, ...SAME];
+    if (code.some((source) => source.endsWith('.m'))) own.push('-fobjc-arc');
     const libraries = [...target.libraries, ...(target.more?.[program] ?? [])];
     const line = [...first, ...STRICT, ...own, ...code, ...libraries, '-o', file];
     const done = spawnSync(compiler, line, { cwd: root, stdio: 'inherit', env: zigEnv() });
@@ -122,6 +175,8 @@ async function build(name) {
   for (const [program, dirs] of Object.entries(target.programs)) {
     const file = join(out, program + target.suffix);
     make(program, dirs.flatMap(sources), file);
+    const app = target.apps?.[program];
+    if (app) await bundle(program, app, out);
     const bytes = readFileSync(file);
     const sha256 = createHash('sha256').update(bytes).digest('hex');
     manifest[program] = { file: program + target.suffix, size: bytes.length, sha256 };

@@ -13,13 +13,6 @@ enum { KEY_DOWN = 2, KEY_UP = 3, BUTTON_DOWN = 4, BUTTON_UP = 5, MOTION = 6 };
 enum { SETTLE_MS = 100 };
 static const uint32_t HELD[] = {0xffe1, 0xffe2, 0xffe3, 0xffe4, 0xffe9, 0xffea, 0xffeb, 0xffec, 0xfe03};
 
-long peer_read(struct peer *p, void *into, size_t len) {
-  return socket_read(p->in, into, len, now_ms() + 1);
-}
-bool peer_write(struct peer *p, const void *from, size_t len, int64_t deadline) {
-  return socket_write(p->out, from, len, deadline);
-}
-
 void view_wait(struct view *v, struct peer *p, int64_t ms, struct news *out) {
   struct pollfd set[2] = {{v->x.s, POLLIN, 0}, {p->in, POLLIN, 0}};
   int n = poll(set, 2, (int)ms);

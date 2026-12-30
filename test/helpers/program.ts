@@ -12,8 +12,14 @@ export const windows = target.startsWith('win32');
 const dir = join(root, process.env.KODA_HELPERS_DIR ?? 'out/helpers', target);
 const runner = process.env.KODA_HELPERS_RUNNER;
 
+/** `Koda Desk.app` of a Mac, before the build made one file of it (L29 §5.2). */
+export const deskApp = join(dir, 'app', 'Koda Desk.app');
+
 export function program(name: string): string {
-  const file = join(dir, windows ? name + '.exe' : name);
+  const own = target.startsWith('darwin') && name === 'koda-desk';
+  const file = own
+    ? join(deskApp, 'Contents/MacOS', name)
+    : join(dir, windows ? name + '.exe' : name);
   if (!existsSync(file)) throw new Error(`${file} is missing. Run \`pnpm helpers\` first.`);
   return file;
 }
