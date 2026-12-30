@@ -30,11 +30,10 @@ export function createInstalls(deps: HostWorkDeps & { notes: Notes; specs: Specs
 
   /** §5.13.4 item 1: what the row and its agent say, under a new `rev` when the host has to learn. */
   function desiredOf(row: AutomationRow, rev: number): Desired {
-    const agent = row.agent_id === null ? undefined : deps.agents.get(row.agent_id);
+    const state = row.agent_id === null ? undefined : deps.agents.get(row.agent_id)?.state;
     if (row.enabled === 0) return { desired: 'paused', reason: row.paused_reason ?? 'user', rev };
-    if (!agent) return { desired: 'paused', reason: 'agent-missing', rev };
-    if (agent.state === 'archived') return { desired: 'paused', reason: 'agent-archived', rev };
-    if (agent.state === 'paused') return { desired: 'paused', reason: 'agent-paused', rev };
+    if (state === 'archived') return { desired: 'paused', reason: 'agent-archived', rev };
+    if (state === 'paused') return { desired: 'paused', reason: 'agent-paused', rev };
     return { desired: 'installed', reason: null, rev };
   }
 
@@ -47,6 +46,9 @@ export function createInstalls(deps: HostWorkDeps & { notes: Notes; specs: Specs
     const row = automations.read(id);
     const note = notes.get(id);
     if (!install || install.desired === 'removed' || !row || !note) return;
+    // Nobody can do its work on either side, so the host has nothing to keep (L10 §5.4).
+    if (row.agent_id === null || !deps.agents.get(row.agent_id))
+      return remove(tx, id, 'agent-deleted');
     const watches = row.enabled === 1 ? watched(row, note.leftAt) : note.watches;
     const digest = specs.digest(row, note.copyKnowledge, watches);
     const rev = digest === note.digest ? note.rev : note.rev + 1;
