@@ -689,7 +689,7 @@
     },
     "framesRetentionDays": {
       "label": "Keep pictures of actions",
-      "description": "Koda deletes them after this time. 0 keeps none."
+      "description": "Koda deletes them after this time, in the chat too. 0 keeps them as long as their conversation exists."
     },
     "desktopEnabled": {
       "label": "Let agents control this computer",

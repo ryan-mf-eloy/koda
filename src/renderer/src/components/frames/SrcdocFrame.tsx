@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ARTIFACT_CSP, FRAME_BOOTSTRAP, frameCsp } from '@koda/contracts/security/frame-csp';
+import { HostedFrame } from './HostedFrame';
 import { OpaqueFrame } from './OpaqueFrame';
 import type { FrameBridge } from './messages';
 
@@ -17,6 +18,11 @@ interface Props {
   loading?: ReactNode;
   className?: string;
   mcp?: FrameBridge;
+  /**
+   * The app of the phone: its policy has no inline scripts and a `srcdoc` would inherit it, so the
+   * document goes into the static page of the shell (R4920).
+   */
+  phone?: boolean;
 }
 
 const script = '<script>' + FRAME_BOOTSTRAP + '</script>';
@@ -68,5 +74,6 @@ function LoadedFrame(props: Props) {
   const csp = mcp ? frameCsp(mcp.connectDomains) : ARTIFACT_CSP;
   const meta = '<meta http-equiv="Content-Security-Policy" content="' + csp + '">';
   const source = meta + (body.startsWith(script) ? '' : script) + body;
-  return <OpaqueFrame title={title} document={source} bridge={mcp} className={className} />;
+  const Frame = props.phone ? HostedFrame : OpaqueFrame;
+  return <Frame title={title} document={source} bridge={mcp} className={className} />;
 }

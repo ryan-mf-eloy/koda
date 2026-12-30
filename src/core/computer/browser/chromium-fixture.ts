@@ -1,6 +1,6 @@
-import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { vi } from 'vitest';
+import { CHROMIUM, hasChromium } from '../../../../test/fixtures/chromium';
 import {
   createBrowserDialer,
   createBrowserEgress,
@@ -19,15 +19,8 @@ import { loadChromium } from './vendor';
 
 /** The engine with a real Chromium, a real listener and local sites. Not exported from `index.ts`. */
 
-const FOUND = ['/opt/pw-browsers/chromium'];
-
 /** The Chromium of this machine: that of a container, or the one `playwright install` put there. */
-export async function installedChromium(): Promise<string | null> {
-  const own = FOUND.find((path) => existsSync(path));
-  if (own) return own;
-  const path = (await loadChromium()).executablePath();
-  return existsSync(path) ? path : null;
-}
+export const installedChromium = (): string | null => (hasChromium ? CHROMIUM : null);
 
 export const actor = (n: number, over: Partial<ComputerActor> = {}): ComputerActor => ({
   runId: `run_01JM0CK000000000000000000${n}`,

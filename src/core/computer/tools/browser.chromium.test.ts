@@ -6,7 +6,7 @@ import { installedChromium } from '../browser/chromium-fixture';
 import { refOf, toolWorld, type ToolWorld } from './browser-fixture';
 
 /** The tools of L23 §3.2 on a real Chromium. The sites are local. */
-const executable = await installedChromium();
+const executable = installedChromium();
 const SHOP = 'http://shop.test/';
 
 describe.skipIf(executable === null)('the browser tools (L23 §3.2)', { timeout: 40_000 }, () => {

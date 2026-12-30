@@ -1,16 +1,15 @@
 import * as z from 'zod';
 import { KodaError } from '../../kernel';
 import type { AnyToolSpec } from '../../tools';
+import { askFrame } from './isolated';
+import { STEP_MS } from './limits';
 import { computerTool, type Env } from './operation';
 import { activePage, afterwards, inPage } from './pages';
 import { planOf } from './plan';
 import { addressOf, domainOf } from './target';
 
 const SCREENS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] } as const;
-interface Window {
-  innerWidth: number;
-  innerHeight: number;
-}
+const Viewport = z.object({ width: z.number().min(0), height: z.number().min(0) });
 
 export const scrollTool = (env: Env): AnyToolSpec =>
   computerTool(env, {
@@ -39,9 +38,8 @@ export const scrollTool = (env: Env): AnyToolSpec =>
             await inPage(env, run, id, async (at) => {
               if (domainOf(addressOf(at.mainFrame())) !== domain)
                 throw new KodaError('browser.stale_ref');
-              const { width, height } = await at.evaluate(() => {
-                const { innerWidth, innerHeight } = globalThis as unknown as Window;
-                return { width: innerWidth, height: innerHeight };
+              const { width, height } = await askFrame(at.mainFrame(), 'viewport', Viewport, {
+                timeout: STEP_MS,
               });
               const [x, y] = SCREENS[direction];
               run.check();

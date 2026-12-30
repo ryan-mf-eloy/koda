@@ -4,6 +4,7 @@ import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
 import { refusal, type LiveSession } from './live-session';
 import type { SessionDeps } from './ports';
+import { pauseOf } from './pause';
 import { screenWindows } from './screen';
 import { sessionRows, toView, type SessionRow, type SessionRows } from './rows';
 import { next, type SessionEvent } from './states';
@@ -29,7 +30,10 @@ export interface Machine {
   /** Rejects with `computer.not_found` or `computer.ended`. */
   need(id: string): LiveSession;
   of(runId: string, kind?: LiveSession['kind']): LiveSession | undefined;
-  /** False: the event cannot occur in this state and nothing happened. */
+  /**
+   * False: the event cannot occur in this state and nothing happened. A change of the screens that
+   * came too early for a pause turns the next `active` into `paused`.
+   */
   apply(live: LiveSession, event: SessionEvent, change?: Change): boolean;
   /** Writes other columns of the row. */
   save(live: LiveSession, write: (tx: WriteTx) => void): void;
@@ -102,20 +106,30 @@ export function createMachine(deps: SessionDeps): Machine {
     apply(live, event, change = {}) {
       const to = next(live.row.state, event);
       if (to === 'ignored' || to === 'rejected') return false;
-      if (to === live.row.state && !change.write) return true;
+      const same = to === live.row.state;
+      if (event === 'display_changed' && same) {
+        live.screensChanged = true;
+        return true;
+      }
+      if (same && !change.write) return true;
+      const late = to === 'active' && live.screensChanged ? 'display_changed' : undefined;
+      const state = late ? 'paused' : to;
+      const cause = late ?? change.pause_cause;
       const picture = pictureOf(live);
       db.write((tx) => {
-        if (to !== live.row.state)
+        if (!same)
           rows.move(tx, live.id, {
-            state: to,
-            pause_cause: to === 'paused' ? (change.pause_cause ?? null) : null,
-            takeover: to === 'taken_over' ? (change.takeover ?? null) : null,
-            end_reason: to === 'ended' ? (change.end_reason ?? 'failed') : null,
-            ended_at: to === 'ended' ? clock.now() : null,
+            state,
+            pause_cause: state === 'paused' ? (cause ?? null) : null,
+            takeover: state === 'taken_over' ? (change.takeover ?? null) : null,
+            end_reason: state === 'ended' ? (change.end_reason ?? 'failed') : null,
+            ended_at: state === 'ended' ? clock.now() : null,
           });
         change.write?.(tx);
+        if (late) pauseOf(records, live, late).write(tx);
         changed(tx, live, picture);
       });
+      if (late) live.screensChanged = false;
       refresh(live);
       hold(live);
       for (const watcher of [...live.watchers]) watcher();

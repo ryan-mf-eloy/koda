@@ -37,7 +37,10 @@ export function robotDevice(
   robot: Robot,
   platform: string,
   /** X11: the text goes over a connection of its own (`x11/typist.ts`). */
-  typist?: { expect(text: string): void; type(character: string): Promise<void> },
+  typist?: {
+    expect(text: string): void;
+    type(character: string, stopped?: () => boolean): Promise<void>;
+  },
 ): Device {
   robot.setMouseDelay(DELAY_MS);
   robot.setKeyboardDelay(DELAY_MS);
@@ -70,10 +73,10 @@ export function robotDevice(
       robot.keyTap(key, [...modifiers]);
     },
     expect: (text) => typist?.expect(text.replace(/[\n\r\t]/g, '')),
-    character(character) {
+    character(character, stopped) {
       if (character === '\n' || character === '\r') return robot.keyTap('enter');
       if (character === '\t') return robot.keyTap('tab');
-      if (typist) return typist.type(character);
+      if (typist) return typist.type(character, stopped);
       // Windows and macOS take UTF-16 units. A character above them needs two.
       for (let i = 0; i < character.length; i += 1) robot.unicodeTap(character.charCodeAt(i));
     },

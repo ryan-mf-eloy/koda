@@ -40,7 +40,11 @@ export async function worker(t: SessionCore, mode: PermissionMode = 'auto-edit')
     /** Every block of every reply. */
     blocks: async () => (await replies()).flatMap(({ blocks }) => blocks),
     /** Without turns the rest of the script goes on. */
-    async start(turns: readonly Turn[] | undefined, message = 'go on') {
+    async start(
+      turns: readonly Turn[] | undefined,
+      message = 'go on',
+      uploadIds: `upl_${string}`[] = [],
+    ) {
       if (turns)
         await t.client.test.fakeModel.load({
           connectionId,
@@ -49,7 +53,7 @@ export async function worker(t: SessionCore, mode: PermissionMode = 'auto-edit')
       const { value } = await t.client.sessions.send({
         conversationId,
         text: message,
-        uploadIds: [],
+        uploadIds,
         delivery: 'queue',
       });
       return value.runId;

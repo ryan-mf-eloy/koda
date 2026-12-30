@@ -1021,12 +1021,15 @@ derivative?, offset, length }` (R43) in chunks of at most 256 KiB, at most 2 blo
      block's stored resource blob); nothing is fetched from the relay or any other origin (R51). An `mcp-app` block renders
      only while the setting `labs.mcpApps` is on (L15 §5.13); otherwise the text result and the
      notice key `mcp.app_available_off` show.
-  2. `srcdoc` = a first element `<meta http-equiv="Content-Security-Policy" content="…">` whose
+  2. The document = a first element `<meta http-equiv="Content-Security-Policy" content="…">` whose
      content is exactly L03's exported string (`frameCsp(domains)` for an `mcp-app` block, with the
      domains the resource declared and the user allowed for that server; `ARTIFACT_CSP` for an
      HTML artifact; L03 §5.10), then, for an `mcp-app` block, L15's WebRTC-removal bootstrap, then
-     the stored HTML unchanged. The renderer never builds or edits a policy text itself.
-  3. `sandbox="allow-scripts"` exactly: no `allow-same-origin`, `allow-top-navigation`,
+     the stored HTML unchanged. The renderer never builds or edits a policy text itself. On the phone
+     the list of domains is always empty and the card says so (R4921).
+  3. The app of the phone gives the document to the static `frame.html` of its shell, whose script
+     puts it into a frame of its own (`HostedFrame`, L24 §5.12, R4920); dev attach in a browser uses
+     `srcdoc`. `sandbox="allow-scripts"` exactly, on both frames: no `allow-same-origin`, `allow-top-navigation`,
      `allow-popups`, `allow-forms`, `allow-modals` or `allow-downloads`, so the frame has an opaque
      origin and reaches neither the PWA's storage, keys and IndexedDB nor its window.
   4. The parent accepts `postMessage` only from that iframe's `contentWindow`, checks each
@@ -1035,8 +1038,8 @@ derivative?, offset, length }` (R43) in chunks of at most 256 KiB, at most 2 blo
      `tools/call` becomes `mcp.appToolCall` with a one-use `gestureToken` issued for a click or key
      press inside the frame in the last 5 s (L15 §5.13); a link request goes through the PWA's link
      confirmation. HTML artifacts get no bridge.
-  5. "Open on your computer" stays available on both; the Labs row states the residual (a browser
-     cannot cancel a frame's self-navigation, L24 §7).
+  5. "Open on your computer" stays available on both; `frame-src 'none'` of `frame.html`
+     refuses a navigation of the document itself.
 - The cache is in memory only and is cleared on sign-out, on `unpaired`, and on a `dataEpoch`
   change.
 
@@ -1074,9 +1077,9 @@ derivative?, offset, length }` (R43) in chunks of at most 256 KiB, at most 2 blo
   never placed in a URL; the Core checks `Origin` and allows one connection (L01 §5.13, core#45).
 - PWA object URLs are revoked on eviction and on sign-out; blob bytes are never written to the
   service-worker cache or `localStorage` (§5.13).
-- Server- or model-supplied HTML runs on the PWA only inside an opaque-origin `srcdoc` frame with
-  `sandbox="allow-scripts"` and L03's exported CSP as its first element (§5.13); the residual is
-  L24 §7's (a frame can navigate itself and carry what it shows).
+- Server- or model-supplied HTML runs on the PWA only inside the opaque-origin frame of `frame.html` with
+  `sandbox="allow-scripts"`, a policy without a network and L03's exported CSP as its first element
+  (§5.13).
 - Zod and the oRPC contract runtime are excluded from renderer bundles (ESLint + bundle grep), so
   the renderer cannot accidentally become a validator of record; the Core validates every input
   (L01 §5.10).
@@ -1233,8 +1236,10 @@ otherwise (core#42).
     unchanged and a second boot imports nothing; `settings.all` called by `local-desktop` returns
     `theme: 'light'` in `device` (settings#7).
 33. PWA `SrcdocFrame` (jsdom, fake `blobs.read`): for an HTML artifact and for an `mcp-app` block
-    the iframe's `sandbox` is exactly `allow-scripts`, the first element of `srcdoc` is a CSP meta
-    whose content equals `ARTIFACT_CSP` and `frameCsp(domains)` respectively (imported from
+    the iframe is `frame.html` and its `sandbox` is exactly `allow-scripts`; it gets its document only
+    after its own window said that it is ready; the first element of the document is a CSP meta
+    whose content equals `ARTIFACT_CSP` and `frameCsp([])` respectively, and an app with approved
+    domains says that its network works on the computer only (imported from
     `src/contracts/security/frame-csp.ts`); a `postMessage` from another window is ignored; a
     `tools/call` without a gesture in the last 5 s is not sent; with `labs.mcpApps` off the block
     shows the notice and no blob is read.

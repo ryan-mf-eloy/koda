@@ -8,7 +8,8 @@ import * as core from '../headers';
 
 it('L24 §5.8: the relay sends the headers of the Core with the same shell', () => {
   expect(relay.SHELL_CSP).toBe(core.SHELL_CSP);
-  for (const path of [undefined, '/', '/pair', '/sw.js', '/assets/app-1.js'])
+  expect(relay.FRAME_PAGE_CSP).toBe(core.FRAME_PAGE_CSP);
+  for (const path of [undefined, '/', '/pair', '/sw.js', '/assets/app-1.js', '/frame.html'])
     expect(relay.answerHeaders(path), path).toEqual(
       core.answerHeaders({ secure: true, ...(path === undefined ? {} : { path }) }),
     );

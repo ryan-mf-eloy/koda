@@ -1165,8 +1165,8 @@ frame.
   tool classes — never as the viewer.
 - Frames get no tokens, no secrets, no session data beyond the tool result that created them.
 - **Paired devices** (flag on, device with scope `chat`, L24 §5.12). A phone browser has no
-  `koda-frame:` protocol, so the device renders the block in an iframe with `srcdoc` = the stored
-  HTML prefixed by a `<meta http-equiv="Content-Security-Policy">` equal to L03's frame CSP (a meta
+  `koda-frame:` protocol, so the device renders the block inside the static `frame.html` of its shell
+  (L24 §5.12, R4920), which gets the stored HTML prefixed by a `<meta http-equiv="Content-Security-Policy">` equal to L03's frame CSP (a meta
   policy cannot be loosened by later markup) and L03 §5.10's frame bootstrap, and
   `sandbox="allow-scripts"` without `allow-same-origin`, `allow-top-navigation`, `allow-popups` or
   `allow-forms`, so the frame has an opaque origin, no storage shared with the PWA and cannot
@@ -1174,10 +1174,10 @@ frame.
   relay serves no Core-supplied script (R51). The PWA bridges the same `postMessage` schema; a
   `tools/call` goes through `mcp.appToolCall`, which for a `device:` principal is `remote-allowed`
   with scope `chat` and keeps every rule above (same server, user gesture within 5 s, tainted
-  agent-initiated evaluation by L09, so `ask` decisions become approvals answerable per L09). Residual,
-  stated on the Labs row: a browser cannot cancel a frame's navigation of itself the way main does
-  on the desktop, so a frame could send what it holds — the tool result its own server produced
-  and anything the user types into it — to another site; it holds no Koda data beyond that.
+  agent-initiated evaluation by L09, so `ask` decisions become approvals answerable per L09). On the
+  phone an app has no network, also when the user allowed domains for its server; the card says that
+  this works on the computer only (R4921). `frame-src 'none'` of `frame.html` refuses a navigation of
+  the document itself, so what it holds stays there.
 
 ### 5.13.1 Resource and prompt content
 
@@ -1368,7 +1368,7 @@ request reached the server (sent bytes) so L08 can classify an aborted call.
 | Install-time code execution                                                | no lifecycle scripts, wheels only, unless `run_install_scripts` is consented first (§5.1)                                                                                                                                                                                   |
 | Imported configs running arbitrary commands                                | import disabled by default, review screen, "runs a shell" consent statement as a usability aid, batch files run without cmd parsing of arguments (§5.1, §5.12)                                                                                                              |
 | Tampered managed runtime                                                   | pinned size and SHA-256 from the app's build manifest, version check after unpack, directory 0700, consent per kind (§5.17)                                                                                                                                                 |
-| MCP App frame on a paired device                                           | opaque-origin `srcdoc` frame with meta CSP, no same-origin, no top navigation; same tool rules as the desktop; residual (self-navigation) stated on the Labs row (§5.13)                                                                                                    |
+| MCP App frame on a paired device                                           | opaque-origin frame of the static `frame.html`, no network, no same-origin, no navigation; same tool rules as the desktop (§5.13)                                                                                                                                           |
 | Rug-pull: tool text changes after consent                                  | definition hashing and re-consent; auto-accept never widens risk classes (§5.6)                                                                                                                                                                                             |
 | Prompt injection via tool descriptions/results/resources                   | untrusted delimiters, taint, sensitive actions confirm (L07, L09)                                                                                                                                                                                                           |
 | Secret theft by a server or the model                                      | minimal env (§5.3), secrets only as refs, redaction, no token passthrough (§5.8)                                                                                                                                                                                            |
@@ -1454,7 +1454,7 @@ UI changes required:
    unavailable), "Browse registry" tab, and the consent summary before Test on stdio.
 6. New "Import MCP servers" review screen (entry point in the Add dialog and onboarding).
 7. Tool review list (approve / reject, description and schema diff).
-8. New chat block `mcp-app` (sandboxed frame on the desktop and, as a `srcdoc` frame, on paired
+8. New chat block `mcp-app` (sandboxed frame on the desktop and, inside `frame.html`, on paired
    devices, behind `labs.mcpApps`), the `mcp.app_available_off` notice, and use of `decision` for
    URL elicitation.
 9. "Install Node.js for Koda" / "Install uv for Koda" consent dialog (what, source, size, directory,
@@ -1560,8 +1560,8 @@ Criteria not verifiable on Linux CI are marked so.
     `linux-ci` (Electron e2e)
 18. With `labs.mcpApps` off, a tool with `_meta.ui.resourceUri` yields its text result and the
     `mcp.app_available_off` notice and no `resources/read` is sent. With it on, a paired device with
-    scope `chat` renders the block in a `srcdoc` iframe whose `sandbox` lacks `allow-same-origin`
-    and whose first element is the CSP meta; a `fetch` to an undeclared domain fails, and
+    scope `chat` renders the block inside `frame.html` in an iframe whose `sandbox` lacks `allow-same-origin`
+    and whose document starts with the CSP meta; a `fetch` to an undeclared domain fails, and
     `mcp.appToolCall` from that device follows the same-server and gesture rules; a device with
     scope `read` gets `rpc.forbidden`. `linux-ci` (Playwright on the PWA)
 19. Import scan of fixture Claude, Codex and Cursor files yields candidates with correct flags;

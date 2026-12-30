@@ -689,7 +689,7 @@
     },
     "framesRetentionDays": {
       "label": "Guardar imagens das ações",
-      "description": "O Koda apaga depois desse tempo. 0 não guarda nenhuma."
+      "description": "O Koda apaga depois desse tempo, no chat também. 0 guarda enquanto a conversa existir."
     },
     "desktopEnabled": {
       "label": "Permitir que agentes controlem este computador",
