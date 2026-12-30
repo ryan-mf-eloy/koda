@@ -947,3 +947,46 @@ de contrato com o Core real, 162 de navegador e 59 de Electron. A CI passou nos 
 **O que segue em aberto.** O estado de 1.000 arquivos no macOS levou 587 ms no p95, contra a meta de
 150 ms. O Linux cumpriu a meta. O M11 repete a medição no hardware de release. Nenhuma conta real de
 GitHub, GitLab ou CLI foi usada, e o app ainda não foi assinado nem empacotado.
+
+## 18. M7 e M8 fechados (2026-12-30)
+
+Os portões do [M7](m7-work-breakdown.md#52-exit-gate) e do [M8](m8-work-breakdown.md) têm evidência em
+[`c5687caa`](https://github.com/ryan-mf-eloy/koda/actions/runs/52667900227). Com tarefas, automações e
+relatórios, 9 dos 12 marcos passaram pelos respectivos portões.
+
+**Tarefas e canais.** O usuário organiza o trabalho em um quadro com estados e regras próprias, liga
+tarefas a issues do GitHub, GitLab, Linear e Jira e entrega uma tarefa a um agente. Em um canal, um
+agente líder divide o trabalho entre outros e recebe os resultados.
+
+**Automações.** Horários, webhooks e eventos de serviços iniciam agentes. O app não perde nem repete
+uma ocorrência quando o computador dorme ou reinicia. Conversas do Telegram, Discord, Slack e
+WhatsApp chegam ao agente com limites por pessoa.
+
+**Inbox, busca e notificações.** O inbox separa o que espera uma resposta do que só informa. A busca
+abre a mensagem, a tarefa ou o arquivo encontrado.
+
+**Relatórios e barra de status.** Os custos vêm do mesmo registro que o Core usa para os orçamentos,
+com alertas e exportação. A barra mostra processos, memória, sincronização e verificações.
+
+**Contrato e interface.** O [contrato 0.9.0](m7-contract-evidence.md) tem 553 procedimentos de
+produção, 95 do M7 e 12 do M8, e três de teste. O Core real e o mock responderam aos 556 caminhos. Em
+426 de produção os dois lados devolveram dados, em 69 só o mock e em 58 os dois recusaram com um
+erro tipado. Os dois marcos trouxeram 15 migrações, 5 ADRs e 385
+[decisões](../spec/logic/RECONCILIATION.md). O L30 soma 32/32 stores.
+
+**Critérios.** O [índice](m7-acceptance-evidence.md) associa testes aos 239 critérios dos dois marcos.
+O total da fase é 1.052/1.360, mais dois manuais. Faltam 306, distribuídos entre M9 (45), M10 (210)
+e M11 (51).
+
+**Revisões.** No [M7](adversarial-m7.md) a primeira rodada achou 40 defeitos: 1 bloqueante, 16
+importantes e 23 menores. A segunda achou 7, e outros 11 apareceram durante as correções. No
+[M8](adversarial-m8.md) foram 14 e 4. Todos têm teste de regressão, e nenhum bloqueante sobrou para a
+terceira rodada.
+
+**Execução.** A CI passou nos quatro jobs, com 10.869 testes no Ubuntu, 10.857 no macOS, 10.673 no
+Windows e 532 na execução de contrato. Passaram também 243 casos de navegador e 59 de Electron. O
+[registro de saída](m7-reports/exit.md) traz os comandos, os defeitos que o portão achou e os limites.
+
+**O que segue em aberto.** A busca pelas palavras de 10.000 títulos levou de 60 a 65 ms no p95,
+contra a meta de 50 ms. O M11 a move para uma thread de leitura. Nenhuma conta real de um fornecedor
+foi usada, e hosts foram simulados por um segundo banco. O M10 repete esses casos com um host real.
