@@ -1,7 +1,7 @@
 import { lstatSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { tmpdir } from 'node:os';
-import { KodaError, defaultHeadlessDataDir } from '../../kernel';
+import { KodaError, defaultHeadlessDataDir, realFolder } from '../../kernel';
 import { sha256Hex } from '../../workspace';
 import type { Kernel } from './types';
 
@@ -14,12 +14,15 @@ function unavailable(): never {
 function platformBase(k: Profile) {
   const temp = k.overrides.storage?.osTmpDir ?? (__KODA_TEST_HOOKS__ ? tmpdir() : undefined);
   if (temp) return join(realpathSync.native(temp), 'koda-mcp');
-  const home = k.ports.osUser.homeDir;
+  return mcpBase(k.ports.osUser.homeDir, k.ports.runtime.platform, process.env);
+}
+
+/** The folder of all MCP roots. Where the system keeps the data of apps may be behind a link. */
+export function mcpBase(home: string | undefined, os: string, env: NodeJS.ProcessEnv): string {
   if (!home || !isAbsolute(home)) unavailable();
-  const os = k.ports.runtime.platform;
   const platform = os === 'darwin' || os === 'win32' ? os : 'linux';
-  const parent = dirname(defaultHeadlessDataDir({ home, platform, env: process.env }));
-  return join(parent, platform === 'linux' ? 'koda-mcp' : 'Koda MCP');
+  const parent = dirname(defaultHeadlessDataDir({ home, platform, env }));
+  return join(realFolder(parent), platform === 'linux' ? 'koda-mcp' : 'Koda MCP');
 }
 
 function contains(parent: string, path: string) {

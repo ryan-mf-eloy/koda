@@ -11,6 +11,7 @@ import {
   ensureDataDir,
   loadCoreConfig,
   realClock,
+  realFolder,
   streamSink,
   type CoreConfig,
   type HostArgs,
@@ -41,11 +42,11 @@ export function accountName(read: () => { username: string } = userInfo): string
  * The OS account from `os.userInfo()`. The platform full-name lookup of L26 §5.3 is P5's; until
  * then the full name is unknown.
  */
-const osUser: OsUser = {
-  homeDir: homedir(),
-  username: accountName(),
-  info: () => Promise.resolve({ username: accountName(), fullName: null, homeDir: homedir() }),
-};
+export function systemUser(home: string = homedir()): OsUser {
+  const homeDir = realFolder(home);
+  const username = accountName();
+  return { homeDir, username, info: () => Promise.resolve({ username, fullName: null, homeDir }) };
+}
 
 /**
  * Event-loop delay of this thread from `perf_hooks` (L01 §8): the mean of the last window, reset
@@ -132,13 +133,14 @@ export function productionPorts(
   ports: CorePorts;
   logger: Logger;
 } {
-  const config =
+  const given =
     loaded ??
     loadCoreConfig(argv, {
       platform: process.platform,
       home: homedir(),
       env,
     });
+  const config = { ...given, dataDir: realFolder(given.dataDir) };
   const layout = dataDirLayout(config.dataDir);
   ensureDataDir(layout);
   const sinks: LogSink[] = [dailyFileSink(layout.logs), streamSink(process.stderr)];
@@ -168,7 +170,7 @@ export function productionPorts(
       ...(electron ? { electron } : {}),
       arch: process.arch,
     },
-    osUser,
+    osUser: systemUser(),
     eventLoop: eventLoopMonitor(),
     redactor,
     network: networkFromEnv(env),

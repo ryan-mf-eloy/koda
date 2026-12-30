@@ -58,6 +58,7 @@ export {
   matchesDrop,
   defaultHeadlessDataDir,
   ensureDataDir,
+  realFolder,
   type DataDirLayout,
   type PlatformDirs,
 } from './paths';

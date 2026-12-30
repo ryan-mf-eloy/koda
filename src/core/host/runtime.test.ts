@@ -1,6 +1,6 @@
 import { resolveRuntimeHelper } from './runtime-helper';
 import { join } from 'node:path';
-import { readFileSync, readdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, realpathSync, symlinkSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createLogger, FakeClock, loadHostArgs } from '../kernel';
 import { tempDir } from '../kernel/testing';
@@ -10,6 +10,7 @@ import {
   dailyFileSink,
   networkFromEnv,
   productionPorts,
+  systemUser,
   testCodeFixture,
 } from './runtime';
 
@@ -19,6 +20,22 @@ it('L29 §5.6: starts for a user number that the system has no account for', () 
   };
   expect(accountName(unknown)).toBe('');
   expect(accountName(() => ({ username: 'ana' }))).toBe('ana');
+});
+
+it('L02 §5.1: works in the real folder when home or the data directory is behind a link', ({
+  onTestFinished,
+}) => {
+  const dir = tempDir();
+  onTestFinished(dir.cleanup);
+  const disk = join(realpathSync.native(dir.path), 'disk');
+  mkdirSync(disk);
+  const link = join(dir.path, 'home');
+  symlinkSync(disk, link, 'junction');
+  expect(systemUser(link).homeDir).toBe(disk);
+  // A folder that is made only later.
+  const { config } = productionPorts(['--data-dir', join(link, 'Koda', 'data')], undefined, {});
+  expect(config.dataDir).toBe(join(disk, 'Koda', 'data'));
+  expect(readdirSync(join(disk, 'Koda', 'data'))).toContain('logs');
 });
 
 it.each(['desktop', 'headless'] as const)(

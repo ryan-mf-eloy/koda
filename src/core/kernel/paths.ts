@@ -1,6 +1,6 @@
 import { exactDropIdentity, type DropIdentity } from '@koda/contracts/host-bridge';
-import { type BigIntStats, type Stats, chmodSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { type BigIntStats, type Stats, chmodSync, mkdirSync, realpathSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 
 /** Data-directory layout (L02 §5.1). Only the entries M0 uses are listed. */
 export interface DataDirLayout {
@@ -28,6 +28,21 @@ export function dataDirLayout(root: string): DataDirLayout {
     tmp: join(root, 'tmp'),
     preMigrateBackups: join(root, 'backups', 'pre-migrate'),
   };
+}
+
+/**
+ * The real name of a folder that the system or the user gives Koda: a home folder behind a link, or
+ * the short name that Windows still has for a long one. Koda refuses links below the folders that
+ * it makes itself, so what comes from outside gets its real name first. What does not exist yet
+ * keeps its name.
+ */
+export function realFolder(path: string): string {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    const parent = dirname(path);
+    return parent === path ? path : join(realFolder(parent), basename(path));
+  }
 }
 
 /** Creates the directories M0 writes to, mode 0700 on POSIX (L02 §7). */

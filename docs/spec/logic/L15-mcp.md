@@ -192,6 +192,8 @@ schema_json, state TEXT, created_at, answered_at)` — `session_id` and `run_id`
   Each data directory uses its own child named by the SHA-256 of the canonical
   data directory path under the platform base above. This child is the MCP root
   throughout this document. A wipe never deletes the shared parent (R1312).
+  What the system gives (`~`, `$XDG_DATA_HOME`, `%LOCALAPPDATA%`) may be behind a link, so it gets
+  its real name first. A link at the shared parent or below is refused (R5271).
   Directories are created 0700. The root is listed in L02's directory table and removed by wipe.
 - Process ids of running stdio servers go in the L01 child-process table (reaped at boot).
 

@@ -21,7 +21,7 @@ import {
   type Storage,
   type WipeParticipants,
 } from '../../storage';
-import type { Logger } from '../../kernel';
+import { realFolder, type Logger } from '../../kernel';
 import { restoreSeal } from '../../remote';
 import { noHostBridge } from '../port-defaults';
 import type { CoreHost } from '../ports';
@@ -52,14 +52,6 @@ function providersSanitizer(providers: Late<Providers>): ImportSanitizer {
   };
 }
 
-function resolveHome(home: string) {
-  try {
-    return realpathSync.native(home);
-  } catch {
-    return home;
-  }
-}
-
 /**
  * Step 7 of the M1 breakdown §2.5 (L02 M1): jobs, blobs, backups, export/import and wipe. Built
  * before the modules that enqueue jobs; `bootStorage` runs once their job handlers are registered.
@@ -87,7 +79,7 @@ export function buildStorage(
   const m5 = deps.m5;
   const home = ports.osUser.homeDir;
   // Resolve only the OS-supplied prefix. A subsequent redirect below it must still fail.
-  const canonicalHome = home && resolveHome(home);
+  const canonicalHome = home && realFolder(home);
   const homePath = (folder: string) =>
     home && canonicalHome && folder.startsWith(home + sep)
       ? join(canonicalHome, folder.slice(home.length + 1))
