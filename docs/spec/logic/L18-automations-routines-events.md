@@ -809,7 +809,8 @@ as null.
 A request with an `Origin` header or an `Upgrade` other than `h2c` is answered 404 before step 1 and
 does not count in the rate, because no webhook sender is a web page (R4134). An offer of `h2c` is
 ignored and the request is served over HTTP/1.1: clients that speak HTTP/2 send it with their first
-request (R4701).
+request (R4701). On a host that is `quiesced` (L24b §5.22) step 8 answers 503 with
+`Retry-After: 300` and writes nothing, so the sender keeps the delivery (R5166).
 
 Checks run in order; the first failure answers. "Row" says whether a `webhook_deliveries` row is
 written (§2.3); only a written row reserves the delivery id for step 7.

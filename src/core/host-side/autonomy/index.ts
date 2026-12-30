@@ -41,6 +41,9 @@ export function createHostAutonomy(deps: AutonomyDeps) {
     carried,
     /** False for every automation that this host must not start now. */
     fires: gate.fires,
+    /** It fires again by itself once its desktop has the version of this host (L24b §5.22). */
+    waits: (automationId: string) =>
+      state.quiesced() && state.install(automationId)?.desired === 'installed',
     /** What an install looks like when the host stopped it by itself. */
     stopOf(automationId: string) {
       const install = state.install(automationId);
@@ -54,6 +57,7 @@ export function createHostAutonomy(deps: AutonomyDeps) {
     returned: () => state.set({ orphaned: false }),
     /** The installs were changed by a reconcile, and their leases are new. */
     reconciled(): void {
+      state.understood();
       clocks.look();
       lending.retry();
       deps.wake();

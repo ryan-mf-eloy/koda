@@ -20,6 +20,8 @@ const Observed = z.object({
 export type HostAutonomyStatus = z.infer<typeof HostAutonomyStatusSchema>;
 const iso = (at: number) => new Date(at).toISOString();
 
+const OTHER_VERSION = new Set<string>(['incompatible', 'newer_on_host']);
+
 export function createAutonomyViews(
   deps: AutonomyDeps,
   { db, installs, sent }: { db: Db; installs: Installs; sent: SentRows },
@@ -139,7 +141,8 @@ export function createAutonomyViews(
             }
           : null,
         lastSyncAt: syncedAt(id),
-        quiesced,
+        // With another version there the two do not speak, so the host cannot say it (§5.22).
+        quiesced: quiesced || (row.autonomy === 'on' && OTHER_VERSION.has(row.core_state)),
         room: deps.room?.view(id) ?? null,
       };
     },

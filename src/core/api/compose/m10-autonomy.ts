@@ -182,6 +182,7 @@ export function hostAlone(
     bind: autonomy.bind,
     elsewhere: {
       fires: (id) => !autonomy.fires(id),
+      waits: autonomy.waits,
       changed(tx, id) {
         installs.changed(tx, id);
         tx.afterCommit(deps.ran);

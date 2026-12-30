@@ -99,7 +99,14 @@ export function createAutonomy(deps: AutonomyDeps) {
         await telling.policy(session, hello);
       },
     },
-    { number: 3, name: 'installs', run: telling.installs },
+    {
+      ...{ number: 3, name: 'installs' },
+      async run(session, hello) {
+        await telling.installs(session, hello);
+        // It heard what is wanted of each, and fires again (§5.22).
+        quiesced.set(session.hostId, false);
+      },
+    },
   ];
 
   return {

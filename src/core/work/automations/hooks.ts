@@ -23,6 +23,8 @@ const DAY = 24 * 3_600_000;
 /** Without a signed time only the id can tell a repeat, so it is kept for longer. */
 export const DELIVERIES_KEPT = { koda: 7 * DAY, standard: 7 * DAY, github: 90 * DAY } as const;
 const RETRY_AFTER = { 'retry-after': '60' };
+/** A host whose desktop has another version. The update needs a while (L24b §5.22). */
+const LATER: HookResponse = { status: 503, headers: { 'retry-after': '300' } };
 
 interface Verdict {
   step?: number;
@@ -49,7 +51,9 @@ export function createHooks(ctx: AutomationsCtx, intake: Intake) {
   const live = conn.prepare<[], AutomationRow>(
     "select * from automations where trigger_kind = 'webhook' and enabled = 1 order by id",
   );
-  const listens = ({ id, enabled }: AutomationRow) => enabled === 1 && !ctx.elsewhere?.fires(id);
+  const waits = ({ id }: Pick<AutomationRow, 'id'>) => ctx.elsewhere?.waits?.(id) === true;
+  const listens = (row: AutomationRow) =>
+    row.enabled === 1 && (waits(row) || !ctx.elsewhere?.fires(row.id));
   const byToken = (token: string) => {
     const row = stored.get(token);
     return row && listens(row) ? row : undefined;
@@ -112,6 +116,7 @@ export function createHooks(ctx: AutomationsCtx, intake: Intake) {
       if (sample) sample.step = step;
       return response;
     };
+    if (waits(automation)) return refuse(8, LATER);
     if (ctx.killSwitch.isEngaged()) {
       if (!sample) ctx.db.write((tx) => accept(ctx, tx, automation, { cause: 'webhook' }));
       return refuse(8, { status: 503, headers: RETRY_AFTER });
@@ -132,7 +137,10 @@ export function createHooks(ctx: AutomationsCtx, intake: Intake) {
     let response: HookResponse = { status: 404 };
     await ctx.payloads.put(runId, JSON.stringify(payload), (tx, payloadBlob) => {
       const current = readAutomation(tx.conn, automation.id);
-      if (!current || !listens(current)) return ctx.payloads.drop(tx, payloadBlob, runId);
+      if (!current || !listens(current) || waits(current)) {
+        if (current && waits(current)) response = LATER;
+        return ctx.payloads.drop(tx, payloadBlob, runId);
+      }
       if (seen(automation.id, signed)) {
         ctx.payloads.drop(tx, payloadBlob, runId);
         response = duplicate();
