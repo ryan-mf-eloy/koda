@@ -14,6 +14,8 @@ type Mode = 'ask' | 'auto-edit' | 'full-access';
 async function open(mode: Mode = 'ask') {
   const t = await desktop();
   const { agent, conversationId } = await t.chat();
+  // A command is judged also on a computer that has no sandbox for the Core of a test.
+  await t.client.guardrails.setAllowUnsandboxed({ value: true, acknowledge: true });
   if (mode !== 'ask')
     await t.client.agents.update({
       id: agent.id,

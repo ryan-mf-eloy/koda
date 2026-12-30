@@ -165,6 +165,8 @@ export const twoCores =
           clockStart: (core ?? t).clock.now() + starts().length,
           ports: {
             osUser: fakeOsUser({ homeDir: home }),
+            // The host is this computer, and a Mac has another sandbox than Linux.
+            runtime: { platform: process.platform, node: process.versions.node },
             gitConfig: fakeGitConfig(),
             ...there.ports,
           },
