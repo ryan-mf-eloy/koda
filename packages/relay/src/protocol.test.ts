@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  RELAY_CLOSE,
   RELAY_LIMITS,
   decodeStream,
   encodeStream,
@@ -11,6 +12,14 @@ import {
 const key = 'A'.repeat(43);
 const hash = 'a'.repeat(64);
 const json = (value: unknown) => JSON.stringify(value);
+
+it('L24 §5.8: a WebSocket can close with every code of the relay', () => {
+  for (const code of Object.values(RELAY_CLOSE))
+    expect([1000, 1012, 1013].includes(code) || (code >= 4400 && code < 4500), `${code}`).toBe(
+      true,
+    );
+  expect(new Set(Object.values(RELAY_CLOSE)).size).toBe(Object.keys(RELAY_CLOSE).length);
+});
 
 describe('the frames between the Core and the relay (L24 §5.8)', () => {
   it('carries the bytes of a device in both ways without a change', () => {

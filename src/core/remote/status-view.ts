@@ -28,7 +28,7 @@ export function statusOf(
           },
         }
       : {}),
-    ...(relayUrl !== null && relay ? { relay: { url: relayUrl, state: relay } } : {}),
+    ...(relayUrl === null ? {} : { relay: { url: relayUrl, state: relay ?? 'off' } }),
     connections: now.connections,
     ...(now.vapidPublicKey === undefined ? {} : { vapidPublicKey: now.vapidPublicKey }),
     ...(error ? { error: errorRef(error) } : {}),

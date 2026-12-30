@@ -3173,6 +3173,12 @@ separately in the M3 exit gate.
 | R4838 | A group in a copy                    | Stays a `work` block, with nothing running and no picture. Before, an import turned it into a block of JSON. A group over the size of an event is stored in parts.                                                                                                                                                                                                                                                                                      |
 | R4833 | A permission test tells every window | `computer.permissions.check` runs the self-test of L23 §5.4, which can make a flag `stale` or good again. The system sends no news about it, so the command invalidates topic `computer`. `computer.permissions.request` changes nothing in the Core. A Core without a screen answers `unsupported` and opens nothing. `foldWork` and `WORK_ROWS` live in `src/contracts/work-rows.ts`, and a row that ended without an error code says `tool.state.*`. |
 
+### M10 relay
+
+| #     | Topic                                     | Decision                                                                                                                                                                                                                                  |
+| ----- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R4892 | The room is told before the relay is used | The relay refuses every room that is not on its command line, so the owner needs the room id before the first connection can work. `remote.status` tells it while an address is set. It is absent until the vault was open once. L24 §5.8 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

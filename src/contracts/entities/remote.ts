@@ -56,7 +56,8 @@ export const RemoteStatusSchema = z.strictObject({
   relay: z
     .strictObject({
       url: z.string().max(2_048),
-      state: z.enum(['attached', 'connecting', 'error']),
+      roomId: base64Url(32).optional(),
+      state: z.enum(views.RELAY_LINK_STATES),
     })
     .optional(),
   connections: z.int().min(0),

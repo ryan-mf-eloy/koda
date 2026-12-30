@@ -27,6 +27,21 @@ export const RELAY_LIMITS = {
   ingressPerRoomPerSecond: 30,
   ingressInFlight: 120,
 } as const;
+/** Close codes of the relay on both of its sockets. The number is all it says (L24 §5.8). */
+export const RELAY_CLOSE = {
+  done: 1000,
+  /** Come back: the relay stops, the Core is away, or nobody proved a key in time. */
+  again: 1012,
+  /** The other end does not read. */
+  slow: 1013,
+  /** To a Core: a frame that does not read, or another version. To a device: a text message. */
+  refused: 4400,
+  /** To a Core only, and only for its key: the relay was not started with this room. */
+  room: 4403,
+  /** To a Core only: the same room key attached again. */
+  replaced: 4409,
+  tooMany: 4429,
+} as const;
 /** A control frame with 1,000 paths is about 67 KB. */
 export const CONTROL_BYTES = 131_072;
 

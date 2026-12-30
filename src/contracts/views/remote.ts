@@ -7,6 +7,8 @@ export type RemoteReach = (typeof REMOTE_REACHES)[number];
 /** L24 §4.1. */
 export const REMOTE_SERVER_STATES = ['off', 'starting', 'listening', 'error', 'stopping'] as const;
 export type RemoteServerState = (typeof REMOTE_SERVER_STATES)[number];
+export const RELAY_LINK_STATES = ['off', 'attached', 'connecting', 'error'] as const;
+export type RelayLinkState = (typeof RELAY_LINK_STATES)[number];
 export const DEVICE_PLATFORMS = ['ios', 'android', 'macos', 'windows', 'linux', 'other'] as const;
 export type DevicePlatform = (typeof DEVICE_PLATFORMS)[number];
 /** L24 §4.2. */
@@ -26,7 +28,11 @@ export interface RemoteStatus {
   deviceLifetimeDays: number;
   /** `lan` only. */
   tls?: { fingerprint: string; expiresAt: ISODate };
-  relay?: { url: string; state: 'attached' | 'connecting' | 'error' };
+  /**
+   * Present while an address of a relay is set. `roomId` is what its owner starts the relay with, and
+   * is absent until the vault was open once. `off`: remote access does not use the relay now.
+   */
+  relay?: { url: string; roomId?: string; state: RelayLinkState };
   connections: number;
   vapidPublicKey?: string;
   error?: { key: string; params?: Record<string, string | number> };
