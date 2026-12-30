@@ -72,7 +72,9 @@ export function Tabs({
       aria-orientation="horizontal"
       className={cn(
         'flex items-center',
-        variant === 'underline' ? 'gap-4' : 'gap-0.5 rounded-md bg-hover p-0.5',
+        variant === 'underline'
+          ? 'gap-4'
+          : 'max-w-full gap-0.5 overflow-x-auto rounded-md bg-hover p-0.5',
         className,
       )}
     >

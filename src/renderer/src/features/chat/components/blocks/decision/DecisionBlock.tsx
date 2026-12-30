@@ -190,9 +190,7 @@ export function DecisionBlock({
           {details.map((detail) => (
             <div key={detail.label} className="contents">
               <dt className="text-fg-muted">{detail.label}</dt>
-              <dd className={cn('min-w-0 text-fg-secondary', nonAtomicHead && 'wrap-anywhere')}>
-                {detail.value}
-              </dd>
+              <dd className="min-w-0 wrap-anywhere text-fg-secondary">{detail.value}</dd>
             </div>
           ))}
         </dl>
