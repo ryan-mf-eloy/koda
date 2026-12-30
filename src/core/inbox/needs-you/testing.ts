@@ -43,6 +43,7 @@ export function fakeSources(): FakeSources {
     model: () => undefined,
     skillName: () => 'release-notes',
     lastWords: () => 'Done.',
+    usedModel: () => 'Model A',
     host: () => ({ name: 'mac-mini', archived: false, cleanupPending: false }),
     run: (id) => runs.get(id),
     approval: (id) => approvals.get(id),

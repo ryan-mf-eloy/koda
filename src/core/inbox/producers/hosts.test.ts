@@ -99,3 +99,21 @@ it('L25 §5.2: what Koda left on an archived host stays until it is gone', () =>
   record('host.connected');
   expect(items()).toMatchObject([{ read: true }]);
 });
+
+it('L25 §5.2: what a host used against its run is one item for each host', () => {
+  const flagged = (reason: string) =>
+    record('usage.mirror_flagged', { runId: nid('run', 1), usageEventId: nid('use', 1), reason });
+  flagged('model_not_in_bundle');
+  const item = { kind: 'failed', href: '/reports', read: false };
+  const params = { host: 'mac-mini', model: 'Model A' };
+  expect(items()).toEqual([
+    { ...item, count: 1, title: { key: 'inbox.usage_mirror_flagged.model_not_in_bundle', params } },
+  ]);
+  flagged('cost_mismatch');
+  expect(items()).toEqual([
+    { ...item, count: 2, title: { key: 'inbox.usage_mirror_flagged.cost_mismatch', params } },
+  ]);
+  sources.usedModel = () => undefined;
+  flagged('model_not_in_bundle');
+  expect(items()).toMatchObject([{ count: 2 }]);
+});

@@ -98,6 +98,7 @@ export const HOST_EVENTS = [
   'host.disconnected',
   'host.key_mismatch',
   'host.archived',
+  'usage.mirror_flagged',
 ] as const;
 
 /** Computer use (L25 §5.2, R4828, R4829): a permission that is missing, and the end of a take-over. */
