@@ -49,7 +49,8 @@ async function open(options: Parameters<typeof hostProject>[0] = {}) {
 describe.skipIf(process.platform === 'win32')('a checkout on an SSH host', () => {
   it('L07 §5.1: the agent is told its branch and the instructions of the project', async () => {
     const { run, root, id, t } = await open();
-    const { runId, asked } = await run([shell('pwd'), done]);
+    // No command: one that starts within two seconds of a change of a file is asked about it.
+    const { runId, asked } = await run([done]);
     expect(t.db.prepare('select host_id from runs where id = ?').pluck().get(runId)).toBe(id);
     expect(asked).toContain('Always answer in rhyme.');
     expect(asked).toMatch(/branch[^\n]*main/i);
