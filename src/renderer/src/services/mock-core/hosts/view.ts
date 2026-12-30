@@ -1,4 +1,9 @@
-import type { HostDetailView, HostMetrics, HostView } from '@koda/contracts/views/hosts';
+import type {
+  HostDetailView,
+  HostMetrics,
+  HostView,
+  ManagedRuntime,
+} from '@koda/contracts/views/hosts';
 import type { MockKernel } from '../kernel';
 import { statusOf, type MockHost } from './state';
 
@@ -22,7 +27,8 @@ export function metricsOf(row: MockHost, kernel: MockKernel): HostMetrics | unde
 export function hostView(row: MockHost, kernel: MockKernel): HostView {
   const { id, name, kind, runs } = row;
   if (kind === 'local') return { id, name, kind, status: 'online', activeRuns: runs };
-  const { state, error } = row.link;
+  const { state } = row.link;
+  const error = row.link.error ?? (state === 'online' ? row.core.error : undefined);
   const metrics = metricsOf(row, kernel);
   return {
     id,
@@ -30,9 +36,10 @@ export function hostView(row: MockHost, kernel: MockKernel): HostView {
     kind,
     address: row.address ?? row.sshConfigAlias ?? '',
     status: statusOf(row),
-    mode: 'agentless',
+    mode: row.mode,
     linkState: state,
-    coreState: 'none',
+    coreState: row.core.state,
+    ...(row.core.version ? { coreVersion: row.core.version } : {}),
     activeRuns: runs,
     ...(row.lastSeenAt ? { lastSeenAt: row.lastSeenAt } : {}),
     ...(error ? { error: { key: error } } : {}),
@@ -45,8 +52,25 @@ export function hostView(row: MockHost, kernel: MockKernel): HostView {
   };
 }
 
+/** The runtimes that a Koda like this one pins. None is for Windows. */
+export function offered({ capabilities }: MockHost): HostDetailView['offeredRuntimes'] {
+  if (capabilities?.platform !== 'posix') return [];
+  const of = (kind: ManagedRuntime, version: string, bytes: number) => ({
+    ...{ kind, version, bytes, directory: `~/.koda/runtime/${kind}-${version}` },
+    url: `https://example.com/${kind}-${version}.tar.gz`,
+  });
+  return [of('node', '26.15.0', 61_480_000), of('uv', '0.13.16', 17_250_000)];
+}
+
 export function detailView(row: MockHost, kernel: MockKernel, clientId: string): HostDetailView {
-  const { runs: _runs, link, archivedAt: _at, cleanupPending: _pending, ...settings } = row;
+  const {
+    runs: _runs,
+    core: _core,
+    link,
+    archivedAt: _at,
+    cleanupPending: _pending,
+    ...settings
+  } = row;
   const { shownKey, prompt } = link;
   let mine: HostDetailView['prompt'];
   // Another window is not asked.
@@ -57,6 +81,7 @@ export function detailView(row: MockHost, kernel: MockKernel, clientId: string):
   return structuredClone({
     ...settings,
     ...hostView(row, kernel),
+    offeredRuntimes: offered(row),
     ...(shownKey ? { shownKey } : {}),
     ...(mine ? { prompt: mine } : {}),
   });

@@ -14,6 +14,7 @@ export function fakeMachine(home: string): Machine {
   return {
     root: join(home, '.koda/n/one/mcp'),
     noSandbox: () => null,
+    managed: () => Promise.resolve(undefined),
     script: (text, args, { signal }) =>
       new Promise((done, fail) => {
         execFile('/bin/sh', ['-c', text, 'sh', ...args], { env, signal }, (error, stdout) => {

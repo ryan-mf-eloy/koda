@@ -1,3 +1,4 @@
+import type { KodaErrorCode } from '@koda/contracts/errors';
 import type { HostCommand } from '@koda/contracts/link/commands';
 import type { LinkInput } from '@koda/contracts/link/run-bundle';
 import type { MirroredEvent } from '@koda/contracts/link/hostlink-runs';
@@ -54,6 +55,8 @@ export interface HostRuns {
   /** False only when the linked Core is too old for the command. */
   isSupported(hostId: string, command: MirrorCommand): boolean;
   linked(hostId: string): boolean;
+  /** Why the host takes no new work now: its Core has another version (L24b §5.22). */
+  refusal(hostId: string): KodaErrorCode | undefined;
   send(tx: WriteTx, send: HostSend): void;
   /** In the order they were sent. */
   pendingInputs(sessionId: string): PendingInput[];

@@ -2,6 +2,7 @@ import type { CatalogueModule } from '../../catalogue';
 import {
   createProviderNet,
   createScriptedModels,
+  type DesktopServer,
   type EffortMapper,
   type ProviderNet,
   type ScriptedModels,
@@ -58,6 +59,7 @@ export function buildProviderNet(
     catalogue: CatalogueModule;
     providers: Late<Providers>;
     pin: (agentId: string, modelId: string) => string | null;
+    desktopServer?: DesktopServer | undefined;
   },
 ): ProviderNet & { scripted: ScriptedModels | undefined } {
   const network = k.ports.network ?? {};
@@ -79,6 +81,7 @@ export function buildProviderNet(
     pin: deps.pin,
     userHosts: userHostsOf(deps.providers),
     proxy: network.proxy,
+    desktopServer: deps.desktopServer,
     resolver: network.resolver,
     testBase: __KODA_TEST_HOOKS__ ? network.testProviderBase : undefined,
     testModels: __KODA_TEST_HOOKS__ ? network.testModels : undefined,

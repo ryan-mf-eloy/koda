@@ -5,8 +5,10 @@ import {
   createCoreLinks,
   createSyncRows,
   greet,
+  type CoreUpdates,
   type HostDriver,
   type HomeServices,
+  type HostLink,
   type HostRow,
   type HostRows,
   type InstallHost,
@@ -27,12 +29,12 @@ const linkKeyOf = (token: string): Uint8Array =>
 const Hours = z.int().min(1).max(168).catch(24);
 const Days = z.int().min(1).max(30).catch(7);
 
-/** Only a Core that is there, in a version that this desktop put there. */
+/** Only a Core that is there. While its version changes, nobody looks for it. */
 const hasCore = (row: HostRow | undefined): row is HostRow =>
   servesWork(row) &&
   row?.mode === 'remote-core' &&
   row.core_version !== null &&
-  !['none', 'installing', 'install_failed'].includes(row.core_state);
+  !row.cleanup_pending;
 
 /** Nobody listens there, or the SSH server does not lead there. */
 const NOT_THERE = new Set<string | undefined>(['host.unreachable', 'host.forwarding_denied']);
@@ -54,9 +56,11 @@ export function buildCoreLinks(
     links: Parameters<typeof createCoreLinks>[0]['links'];
     rows: HostRows;
     secrets: Pick<Secrets, 'store' | 'vault'>;
+    /** What follows from the version of a Core that answers (L24b §5.22). */
+    updates(): Pick<CoreUpdates, 'met' | 'changing'>;
   },
 ) {
-  const { use, links, rows, secrets } = deps;
+  const { use, links, rows, secrets, updates } = deps;
   const { find } = rows;
   const logger = k.logger.child({ module: 'core-link' });
   const sync = createSyncRows(k.db);
@@ -65,6 +69,29 @@ export function buildCoreLinks(
   const homes: ((hostId: string) => HomeServices)[] = [];
   const number = (key: string, schema: typeof Hours) => schema.parse(k.settings.get(key as never));
 
+  const open = async (ssh: HostLink, signal: AbortSignal): Promise<InstallHost> =>
+    installable(await use.drivers.of(ssh.hostId).driver(signal));
+
+  /** Starts one version of the Core, and returns when this desktop reaches it. */
+  async function startCore(ssh: HostLink, version: string, signal: AbortSignal): Promise<void> {
+    const driver = await use.drivers.of(ssh.hostId).driver(signal);
+    const host = installable(driver);
+    const other = version !== k.opened.appVersion;
+    const start = (loopback: boolean) =>
+      use.installer.startCore(host, version, { signal, loopback, other });
+    if (!sockets(ssh.hostId)) return start(true);
+    await start(false);
+    // It listens now. An SSH server that forwards no sockets says the same as for one that nobody
+    // listens on, so this is the first moment that tells them apart.
+    try {
+      (await ssh.dial(socketOf(driver), signal)).destroy();
+    } catch (error) {
+      if (!NOT_THERE.has(codeOf(error))) throw error;
+      await use.installer.stopCore(host, signal);
+      await start(true);
+    }
+  }
+
   const service = createCoreLinks({
     ...{ clock: k.clock, logger, links },
     random: () => randomBytes(4).readUInt32LE() / 2 ** 32,
@@ -72,7 +99,7 @@ export function buildCoreLinks(
       contractMajor: compatibilityOf(CONTRACT_VERSION),
       schemaVersion: k.opened.schemaHead ?? '',
     },
-    hasCore: (hostId) => hasCore(find(hostId)),
+    hasCore: (hostId) => hasCore(find(hostId)) && !updates().changing(hostId),
     key(hostId) {
       const secret = find(hostId)?.core_link_token_secret;
       return secret ? linkKeyOf(secrets.store.resolve(`secret://${secret}`)) : undefined;
@@ -93,21 +120,14 @@ export function buildCoreLinks(
     async start(ssh, signal) {
       const row = find(ssh.hostId);
       if (!hasCore(row) || row.core_version === null) throw new KodaError('host.core_down');
-      const { core_version: version } = row;
-      const driver = await use.drivers.of(ssh.hostId).driver(signal);
-      const host = installable(driver);
-      const start = (loopback: boolean) =>
-        use.installer.startCore(host, version, { signal, loopback });
-      if (!sockets(row.id)) return start(true);
-      await start(false);
-      // It listens now. An SSH server that forwards no sockets says the same as for one that nobody
-      // listens on, so this is the first moment that tells them apart.
       try {
-        (await ssh.dial(socketOf(driver), signal)).destroy();
+        await startCore(ssh, row.core_version, signal);
       } catch (error) {
-        if (!NOT_THERE.has(codeOf(error))) throw error;
-        await use.installer.stopCore(host, signal);
-        await start(true);
+        // Its database is one of a later version, which the host still knows (L24b §5.22).
+        if (codeOf(error) !== 'host.core_newer') throw error;
+        const { current } = await use.installer.recorded(await open(ssh, signal), signal);
+        if (current === undefined || current === row.core_version) throw error;
+        await startCore(ssh, current, signal);
       }
     },
     home: (hostId) => Object.assign({}, ...homes.map((part) => part(hostId))) as HomeServices,
@@ -125,8 +145,14 @@ export function buildCoreLinks(
         session,
         renewed,
       ),
-    onFrozen: ({ hostId, contractVersion }, why) =>
-      logger.warn('the Core of a host has another version', { hostId, contractVersion, why }),
+    onMet(session, coreVersion, meeting) {
+      const { hostId, contractVersion } = session;
+      if (coreVersion !== k.opened.appVersion || meeting !== 'fits')
+        logger.info('the Core of a host has another version', {
+          ...{ hostId, coreVersion, contractVersion, meeting },
+        });
+      updates().met(session, coreVersion, meeting);
+    },
     onRefused: (hostId) =>
       void k.db.write((tx) =>
         k.events.append(tx, {
@@ -143,6 +169,9 @@ export function buildCoreLinks(
   return {
     ...service,
     sync,
+    /** The host as the installer sees it. */
+    open,
+    startCore,
     /** A new token for the link. Gives what `data/link.key` of the host has to hold. */
     issueKey(hostId: string): Uint8Array {
       const row = rows.find(hostId);

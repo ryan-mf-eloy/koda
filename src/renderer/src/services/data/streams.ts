@@ -32,6 +32,7 @@ const REPLAY: ReadonlySet<StreamPath> = new Set<StreamPath>([
   'mcp.runtimeJob',
   'integrations.connectFlow',
   'code.explanation',
+  'hosts.job',
 ]);
 
 /**

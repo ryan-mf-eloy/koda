@@ -170,9 +170,21 @@ describe.skipIf(process.platform === 'win32')('the link with the Core of an SSH 
     expect(p.starts()).toHaveLength(3);
     p.t.clock.advance(120_000);
     expect(p.link()).toEqual({ state: 'core_down', error: 'host.core_down' });
+    // The SSH link is there, so only this says why nothing of the host moves (R5030).
+    const shown = async () => {
+      const row = (await p.t.client.hosts.list({})).find(({ id }) => id === p.id);
+      return { link: row?.linkState, error: row?.error?.key };
+    };
+    expect(await shown()).toEqual({ link: 'online', error: 'host.core_down' });
+    const feed = p.t.db.prepare(
+      `select coalesce(max(change_seq), 0) from change_feed where topic = 'hosts'`,
+    );
+    const before = Number(feed.pluck().get());
     p.broken(false);
     await p.t.client.hosts.connect({ id: p.id });
     await p.reaches('linked');
+    expect(await shown()).toEqual({ link: 'online' });
+    expect(Number(feed.get())).toBeGreaterThan(before);
   });
 
   it('L24b §5.26: the kill switch of the desktop goes to the host and comes off again', async () => {

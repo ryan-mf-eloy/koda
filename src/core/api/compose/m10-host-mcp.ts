@@ -18,7 +18,7 @@ import type { Kernel } from './types';
 /** The stdio MCP servers of the SSH hosts without a Core (L15 §5.15, L24b §5.34). */
 
 export interface HostMcpDeps {
-  hosts: Pick<HostLinks, 'rows' | 'drivers'>;
+  hosts: Pick<HostLinks, 'rows' | 'drivers' | 'runtimeOf'>;
   runs: Pick<HostRunsService, 'workspaceOf' | 'meet' | 'ground'>;
   procs: Pick<M3Area['procs'], 'egress' | 'killEngaged'>;
 }
@@ -137,6 +137,7 @@ export function hostMcp(
           cancel();
         }
       },
+      managed: (kind, signal) => hosts.runtimeOf(hostId, kind, signal),
       realpath: (path) =>
         files.realpath(path).catch((error: unknown) => {
           if (error instanceof KodaError) throw error;

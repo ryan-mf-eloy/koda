@@ -1,10 +1,12 @@
+import type { Id } from '@koda/contracts/ids';
 import type { WriteTx } from '../../db';
 import type { EngineCtx } from '../runs/context';
 import { requireRun } from '../runs/rows';
+import { activeSession } from '../sessions/sessions';
 import { adoptChild, type ChildRun } from './adopt';
 import { createMirrorPages } from './apply';
 import { detachMirror } from './detach';
-import { mirrorFor } from './open';
+import { mirrorFor, openNext } from './open';
 import { moveMirrored, type MirroredMove } from './state';
 import { publishPending } from './view';
 
@@ -21,9 +23,18 @@ export function createMirrors(ctx: EngineCtx) {
     adopt: (tx: WriteTx, child: ChildRun) => adoptChild(ctx, tx, child),
     detach: (tx: WriteTx, sessionId: string, code: string) =>
       detachMirror(ctx, tx, sessionId, code),
-    /** The next mirror of a conversation, which goes on from the one that was cut. */
-    reopen: (tx: WriteTx, conversationId: string) =>
-      mirrorFor(ctx, tx, conversationId, 'local-desktop', { again: true }),
+    /**
+     * The next session of a conversation, which goes on from the mirror that was cut. Where the
+     * host has no Core any more, this Core does the work there itself.
+     */
+    reopen(tx: WriteTx, conversationId: string): Id<'ses'> | undefined {
+      const principal = 'local-desktop';
+      const mirror = mirrorFor(ctx, tx, conversationId, principal, { again: true });
+      if (mirror) return mirror.id as Id<'ses'>;
+      const current = activeSession(tx, conversationId);
+      if (current?.sync_state !== 'detached') return;
+      return openNext(ctx, tx, { conversationId, principal, current });
+    },
     /** Whether the copy has all that the host has (L24b §4.5). */
     synced(tx: WriteTx, sessionId: string, state: 'live' | 'behind'): boolean {
       const row = tx.conn

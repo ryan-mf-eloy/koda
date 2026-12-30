@@ -144,6 +144,7 @@ export const M10_EVENT_CATALOGUE = {
           'data_dir_changed',
           'namespace_reset',
           'host_removed',
+          'mode_changed',
         ])
         .optional(),
     }),

@@ -128,14 +128,16 @@ export function createEdits(deps: RegistryDeps) {
         Object.entries(COLUMN_OF).flatMap(([field, column]) =>
           values[column] === undefined || values[column] === row[column] ? [] : [field],
         );
+      const withoutCore = (row: HostRow) =>
+        row.mode === 'remote-core' && values.mode === 'agentless';
       const verify = (row: HostRow) => {
         check({ ...row, ...values }, id);
         const reach =
-          changes(row).some((field) => REACH.has(field)) ||
-          patch.secretFormId !== undefined ||
-          resetNamespace === true;
-        if (reach && deps.work.of(id).runs > 0) throw new KodaError('host.busy');
-        return reach;
+          changes(row).some((field) => REACH.has(field)) || patch.secretFormId !== undefined;
+        const { runs, own } = deps.work.of(id);
+        // What the Core of the other copy does goes on there. Its runs only end in this copy.
+        if ((reach && runs > 0) || (resetNamespace && own > 0)) throw new KodaError('host.busy');
+        return reach || resetNamespace === true;
       };
       const before = rows.get(id);
       verify(before);
@@ -158,6 +160,7 @@ export function createEdits(deps: RegistryDeps) {
         });
         store(tx, id, patch, row, by);
         if (resetNamespace) deps.left?.(tx, id, 'namespace_reset');
+        else if (withoutCore(row)) deps.left?.(tx, id, 'mode_changed');
         if (patch.env) changed.push('env');
         if (patch.secretFormId) changed.push('secret');
         if (resetNamespace) changed.push('namespace');

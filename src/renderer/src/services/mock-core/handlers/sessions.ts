@@ -86,17 +86,55 @@ export function send(input: Record<string, unknown>, ctx: MockContext, rewindTo?
   if (rewindTo)
     rewind({ conversationId: conversation.id, toMessageId: rewindTo, files: 'keep' }, ctx);
   const { blocks, extra } = sendBody(ctx.state, refs, text, replyToId, waveforms);
+  const steer = input.delivery === 'steer';
+  if (ctx.sim.mirrors.hostOf(conversation.id))
+    return sendToHost(ctx, { log, text, reply, refs, blocks, extra, steer });
   const message = ctx.sim.sessions.addMessage(log, { kind: 'user' }, blocks, extra);
   for (const file of refs) ctx.state.files.claim(file.uploadId, message.id);
-  return enqueue(ctx, { log, text, reply }, message, input.delivery === 'steer');
+  return enqueue(ctx, { log, text, reply }, message, steer);
 }
 
-function enqueue(
-  ctx: MockContext,
-  { log, text, reply }: Pick<ReturnType<typeof prepareSend>, 'log' | 'text' | 'reply'>,
-  message: MessageEntity,
-  steer = false,
-) {
+type Sendable = ReturnType<typeof prepareSend>;
+type ToHost = Pick<Sendable, 'log' | 'text' | 'reply' | 'refs'> &
+  ReturnType<typeof sendBody> & { steer: boolean };
+
+/** The log of a copy is the host's: a message joins it once the host has it (L24b §5.25). */
+function sendToHost(ctx: MockContext, said: ToHost) {
+  const { log, text, reply, refs, blocks, extra } = said;
+  const { kernel, state, sim } = ctx;
+  const { conversationId, sessionId } = log;
+  if (said.steer) sim.mirrors.requireLink(conversationId);
+  const author = { kind: 'user' as const };
+  const message: MessageEntity = {
+    ...{ id: kernel.newId('msg'), sessionId, author, blocks, createdAt: kernel.iso(), ...extra },
+    conversationId: conversationId as MessageEntity['conversationId'],
+  };
+  const runId = kernel.newId('run');
+  for (const file of refs) state.files.claim(file.uploadId, message.id);
+  shown(ctx, log, text, message);
+  const busy = log.runs.some((run) => !isTerminal(run));
+  sim.mirrors.send(conversationId, {
+    message,
+    runId,
+    deliver(ids) {
+      const to = state.conversation(conversationId);
+      const { permissions } = state.agent(reply.agentId);
+      const mode = to.permissionMode ?? permissions.mode;
+      // The Core sends only its own runtime to a host so far.
+      if (dispatch(state, reply.agentId, to, mode, false).runtime !== 'native')
+        return 'host.unsupported_operation';
+      sim.sessions.addMessage(log, author, blocks, { ...extra, id: ids.messageId });
+      const input = { inputMessageId: ids.messageId, id: ids.runId };
+      sim.runs.enqueue(log, { ...reply, clientId: ctx.clientId }, input);
+      return undefined;
+    },
+  });
+  const disposition = busy ? 'queued' : 'started';
+  return result({ messageId: message.id, runId, disposition }, kernel.head);
+}
+
+/** The conversation as the list shows it after a new message. */
+function shown(ctx: MockContext, log: ConversationLog, text: string, message: MessageEntity) {
   // A new message also continues a queue paused after a failure (L06 §5.3 rule 4).
   ctx.state.putConversation({
     ...ctx.state.conversation(log.conversationId),
@@ -108,6 +146,15 @@ function enqueue(
     lastMessageId: message.id,
     lastMessageAt: message.createdAt,
   });
+}
+
+function enqueue(
+  ctx: MockContext,
+  { log, text, reply }: Pick<ReturnType<typeof prepareSend>, 'log' | 'text' | 'reply'>,
+  message: MessageEntity,
+  steer = false,
+) {
+  shown(ctx, log, text, message);
   const busy = log.runs.some((run) => !isTerminal(run));
   const run = ctx.sim.runs.enqueue(
     log,

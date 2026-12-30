@@ -47,7 +47,12 @@ Theme, language, density, reduce motion and mascot animation are wired to `usePr
   window never gets them back. "Test connection" lists its steps and stops at the one that failed.
 - A row says "No sandbox" with its reason, "Limited Windows mode" with each difference, and that
   forwarding is off, when the Core found it so.
-- What a host cannot do yet (Koda on the host, run on its own, its runtimes) is not shown (R4930).
+- "How Koda works there" is a choice of the host dialog: only commands over SSH, or a Koda of its own
+  on the host that goes on while this computer is away.
+- "Koda on this host" says what is there: its version, what it needs, and the steps while Koda is
+  installed or updated. An update waits until the host has no work, or a person stops the runs after
+  a question. A host with a newer Koda points to the update of this computer.
+- What a host cannot do yet (run on its own, its runtimes) is not shown (R4930).
 
 ## Git profiles
 

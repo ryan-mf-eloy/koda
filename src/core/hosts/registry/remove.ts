@@ -7,7 +7,12 @@ import type { RemoveFromHost } from './deps';
 const REMOVE_MS = 120_000;
 
 /** Removes the folder of this desktop on a host, and what no other desktop shares (§5.23). */
-export function removeOverLink(deps: { clock: Clock; ids: IdGenerator }): RemoveFromHost {
+export function removeOverLink(deps: {
+  clock: Clock;
+  ids: IdGenerator;
+  /** Whether Koda may run there. A running one keeps its folder (R4663). */
+  hasCore(hostId: string): boolean;
+}): RemoveFromHost {
   const removal = createHostRemoval(deps);
   return async (link, signal) => {
     const { namespace } = link;
@@ -21,12 +26,12 @@ export function removeOverLink(deps: { clock: Clock; ids: IdGenerator }): Remove
       const reason = /^\S+ fail ([a-z_]{1,32})$/.exec(said ?? '')?.[1] ?? 'failed';
       throw new KodaError('host.install_failed', { params: { step: 'remove', reason } });
     }
-    await removal.removeNamespace(
-      {
-        namespace,
-        script: (text, options) => runScript(link.exec, POSIX_COMMAND, text, options, deps.clock),
-      },
-      signal,
-    );
+    const host = {
+      namespace,
+      script: (text: string, options: { timeoutMs: number; signal: AbortSignal }) =>
+        runScript(link.exec, POSIX_COMMAND, text, options, deps.clock),
+    };
+    if (deps.hasCore(link.hostId)) await removal.stopCore(host, signal);
+    await removal.removeNamespace(host, signal);
   };
 }

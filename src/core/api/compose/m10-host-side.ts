@@ -13,11 +13,13 @@ import {
 import { compatibilityOf } from '../../link';
 import type { RecoveryFacade } from '../routes/recovery';
 import type { offlineRuns } from './m10-host-offline';
-import type { HostSide, Kernel } from './types';
+import type { CoreOverrides, HostSide, Kernel } from './types';
 
 /** The half of Koda that only runs on a host (L24b §2.7, §5.14). A desktop has none of it. */
 
 export interface HostSideArea extends HostSide {
+  /** The desktop is there now. */
+  linked(): boolean;
   stop(): void;
 }
 
@@ -43,6 +45,7 @@ export function buildHostSide(
     system: Required<Pick<SystemV1Services, 'version' | 'metrics'>>;
     running(): number;
     offline: ReturnType<typeof offlineRuns>;
+    speaks?: CoreOverrides['speaks'];
     /** The rest of `hostlink.*`, from the areas that own it. */
     services?: HostlinkServices;
   },
@@ -52,6 +55,8 @@ export function buildHostSide(
   const { killSwitch, recovery } = deps;
   const logger = k.logger.child({ module: 'host-link' });
   const desktop: Principal = `host:${namespace}`;
+  const { speaks = {} } = deps;
+  const contractVersion = () => speaks.contractVersion ?? CONTRACT_VERSION;
   const schemaVersion = k.opened.schemaHead ?? '';
   const state = createLinkState(k.db);
   const listeners = new Set<(drain: boolean) => void>();
@@ -72,13 +77,26 @@ export function buildHostSide(
     ...{ clock: k.clock, logger, namespace, state },
     key: () =>
       keyFile(join(k.opened.layout.root, 'link.key'), k.ports.runtime.platform !== 'win32'),
-    meta: { contractMajor: compatibilityOf(CONTRACT_VERSION), schemaVersion },
+    meta: {
+      get contractMajor() {
+        return compatibilityOf(contractVersion());
+      },
+      get schemaVersion() {
+        return speaks.schemaVersion ?? schemaVersion;
+      },
+    },
     runs: { running: deps.running },
     staysUp: () => false,
     pauseOffline: deps.offline.pause,
     services: {
       v1: {
         ...deps.system,
+        version: (input, options) => {
+          const known = deps.system.version(input, options);
+          if (known instanceof Promise) return known;
+          const coreVersion = speaks.coreVersion ?? known.coreVersion;
+          return { ...known, coreVersion, contractVersion: contractVersion() };
+        },
         listRuns: ({ states }) => recovery.listRuns(states),
         stopRuns: ({ runIds }) => recovery.stopRuns(runIds, desktop),
       },
@@ -115,6 +133,7 @@ export function buildHostSide(
   });
   return {
     accept: (ws) => server.accept(ws),
+    linked: () => server.live !== undefined,
     onExit: (listener) => void listeners.add(listener),
     stop: () => server.stop(),
   };

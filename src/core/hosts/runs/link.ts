@@ -11,11 +11,15 @@ export const isTransport = (error: unknown): boolean =>
  * what it did is unknown: the reconnect asks (L24b §5.28).
  */
 export function createBackground(
-  { cores, logger }: { cores: Pick<CoreLinks, 'current'>; logger: Logger },
+  { cores, logger }: { cores: Pick<CoreLinks, 'current' | 'frozen'>; logger: Logger },
   stopped: () => boolean,
 ) {
-  return (hostId: string, work: (session: CoreSession) => Promise<void>): void => {
-    const session = cores.current(hostId);
+  return (
+    hostId: string,
+    work: (session: CoreSession) => Promise<void>,
+    link: 'current' | 'frozen' = 'current',
+  ): void => {
+    const session = cores[link](hostId);
     if (!session || stopped()) return;
     void work(session).catch((error: unknown) => {
       if (stopped()) return;

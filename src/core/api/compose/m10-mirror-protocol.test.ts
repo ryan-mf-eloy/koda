@@ -25,6 +25,12 @@ const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest(
 const SLOW_MS = 60_000;
 const slow = (text: string) => said(text, { delayMs: SLOW_MS });
 
+/** The port of the local model server has nobody any more. */
+const turnedOff = (h: Pair) =>
+  h.t.db
+    .prepare("update provider_connections set base_url = 'http://127.0.0.1:9' where id = ?")
+    .run(h.t.model.providerId);
+
 /** The host changes what it says about a run while nobody looks. */
 function rewrite(h: Pair, runId: string, type: string, change: (payload: never) => object) {
   const row = h.host
@@ -214,7 +220,8 @@ describe.skipIf(process.platform === 'win32')('what a host may say', TIME, () =>
 
   it('L24b AC 98: a model that the host cannot reach is left out, and said', async () => {
     const h = await pair();
-    // The other model runs on this computer, and nothing leads there from the host.
+    // The other model runs on this computer, and its server is off.
+    turnedOff(h);
     await h.t.client.providers.setFallback({
       ...{ modelId: h.t.model.modelId, enabled: true, allowCrossing: true },
     });
@@ -230,6 +237,7 @@ describe.skipIf(process.platform === 'win32')('what a host may say', TIME, () =>
 
   it('L24b AC 98: a run whose only model the host cannot reach is refused', async () => {
     const h = await pair();
+    turnedOff(h);
     const { agent } = await h.t.chat('Local');
     const conversationId = await h.talk('Local model', agent.id);
     const { runId } = await h.send(conversationId, 'Hello?');

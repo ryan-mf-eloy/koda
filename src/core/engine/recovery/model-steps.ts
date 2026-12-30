@@ -1,13 +1,15 @@
 import * as z from 'zod';
 import type { WriteTx } from '../../db';
+import { OWN_RUNS_SQL } from '../mirror/rows';
 import type { EngineCtx } from '../runs/context';
 
 /**
  * L06 §6.1 step 5: the model steps of the dead Core. A model step still `running` becomes
  * `failed` (`run.interrupted`); a message it was streaming keeps its partial text: the open
  * block's last snapshot (§5.1, at most 500 ms behind) is closed as `message.block_closed`, the
- * snapshots are deleted, a thought that ran is cut and the message completes `stopped`. No message streams at boot, so every
- * `streaming` message is one the dead Core left open.
+ * snapshots are deleted, a thought that ran is cut and the message completes `stopped`. No message
+ * of this Core streams at boot, so every `streaming` one was left open by the dead Core. A message
+ * of a mirror goes on at its host, which says how it ends.
  */
 
 const DiscardSchema = z.object({ fromIndex: z.number().int().min(0) });
@@ -79,13 +81,14 @@ function openBlocks(tx: WriteTx, messageId: string): z.infer<typeof SnapshotSche
 }
 
 function stopStreaming(ctx: EngineCtx, tx: WriteTx): string[] {
-  const rows = z
-    .array(StreamingSchema)
-    .parse(
-      tx.conn
-        .prepare("select id, session_id, run_id from messages where status = 'streaming'")
-        .all(),
-    );
+  const rows = z.array(StreamingSchema).parse(
+    tx.conn
+      .prepare(
+        `select r.id, r.session_id, r.run_id from messages r
+            where r.status = 'streaming' and ${OWN_RUNS_SQL}`,
+      )
+      .all(),
+  );
   for (const message of rows) {
     for (const open of openBlocks(tx, message.id)) {
       ctx.log.append(tx, message.session_id, {

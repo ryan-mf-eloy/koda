@@ -1,7 +1,7 @@
 import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
 import { KodaError, toIso } from '../../kernel';
 import type { EngineCtx } from '../runs/context';
-import { transcriptSessions } from './queries';
+import { transcriptSessions } from '../sessions/transcript';
 import type { MessageRow } from './rows';
 
 /**

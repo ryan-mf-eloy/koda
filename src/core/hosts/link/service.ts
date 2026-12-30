@@ -10,7 +10,7 @@ export interface CoreLinkService extends CoreLinks {
   retry(hostId: string): void;
   /** Another network, or awake again. */
   nudge(): void;
-  /** The mode or the namespace of the host changed. */
+  /** The mode, the namespace or the version there changed: this link ends, and another one begins. */
   renew(hostId: string): void;
   start(): void;
   stop(): void;
@@ -21,8 +21,6 @@ const ABSENT: CoreLinkStatus = { state: 'absent', error: null };
 export function createCoreLinks(
   deps: Omit<CoreLinkDeps, 'steps' | 'hello'> & {
     links: Pick<HostConnections, 'current' | 'onStatus'>;
-    /** Whether this host has a Core that Koda installed. */
-    hasCore(hostId: string): boolean;
     hello(
       session: Parameters<CoreLinkDeps['hello']>[0],
       renewed: readonly NewDataDirectory[],
@@ -97,7 +95,10 @@ export function createCoreLinks(
       for (const run of runs.values()) run.nudge(false);
     },
     renew(hostId) {
-      entries.get(hostId)?.session?.drop();
+      const entry = entries.get(hostId);
+      if (entry) entry.starts.length = 0;
+      entry?.session?.drop();
+      runs.get(hostId)?.nudge(true);
       begin(hostId);
     },
     start() {

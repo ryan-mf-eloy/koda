@@ -6,6 +6,7 @@ import type { Principal } from '@koda/contracts/principal';
 import { createHostApprovals } from '../approvals';
 import { createLedgerPull } from '../ledger';
 import type { CoreSession } from '../link/ports';
+import type { LeaveReason } from '../registry/deps';
 import { createBundles } from './bundles';
 import { createLinkBytes } from './bytes';
 import { createHostCommands } from './commands';
@@ -17,6 +18,7 @@ import { createFollow, type ItemReader } from './follow';
 import { createLogJobs } from './jobs';
 import { createHostKillSwitch } from './kill-switch';
 import { createBackground } from './link';
+import { createLocalModels } from './local-models';
 import { createOutbox, type HostWork } from './outbox';
 import { createOwed } from './owed';
 import type { HostRunsDeps } from './ports';
@@ -55,7 +57,9 @@ export function createHostRuns(deps: HostRunsDeps) {
       else dispatch.waits(hostId);
     },
     deliver(hostId) {
-      if (!stopped && isOpen(hostId)) background(hostId, (session) => delivery.all(session));
+      if (stopped) return;
+      if (isOpen(hostId)) background(hostId, (session) => delivery.all(session));
+      else background(hostId, (session) => delivery.stopsOfFrozen(session), 'frozen');
     },
   };
   const owed = createOwed(db);
@@ -79,6 +83,7 @@ export function createHostRuns(deps: HostRunsDeps) {
   const bundles = createBundles(deps, cooled.settled);
   const bytes = createLinkBytes(deps);
   const delivery = createDelivery(deps, { owed, outbox, bundles, pull, approvals });
+  const local = createLocalModels(deps, bundles);
   const refresh = createRefresh(deps, (hostId, runId) => {
     if (isOpen(hostId))
       background(hostId, async (session) => {
@@ -87,7 +92,7 @@ export function createHostRuns(deps: HostRunsDeps) {
       });
   });
   const dispatch = createDispatch(deps, {
-    ...{ bundles, bytes, outbox, settling },
+    ...{ bundles, bytes, outbox, settling, local },
     async credentials(session, runId) {
       await delivery.credentials(session, runId);
       refresh.look();
@@ -111,7 +116,7 @@ export function createHostRuns(deps: HostRunsDeps) {
     await delivery.answers(session);
   }
   const steps = reconnectSteps({
-    ...{ db, cores, logger, kill, delivery, feed, follow, jobs, dispatch, caps },
+    ...{ db, cores, logger, kill, delivery, feed, follow, jobs, local, dispatch, caps },
     stopped: () => stopped,
     open(session) {
       open.set(session.hostId, session);
@@ -129,7 +134,10 @@ export function createHostRuns(deps: HostRunsDeps) {
   const offs = [
     cores.onStatus((hostId, now, before) => {
       if (stopped) return;
-      if (now.state === 'frozen') kill.frozen(hostId);
+      if (now.state === 'frozen') {
+        kill.frozen(hostId);
+        work.deliver(hostId);
+      }
       const up = LINKED.has(now.state);
       if (up === LINKED.has(before.state)) return;
       if (up) return dispatch.waits(hostId);
@@ -213,8 +221,7 @@ export function createHostRuns(deps: HostRunsDeps) {
           for (const { id } of mirrorsOf(db, hostId)) await pull.toHead(session, id);
         });
     },
-    left: (tx: WriteTx, hostId: string, reason: 'namespace_reset' | 'host_removed') =>
-      settling.left(tx, hostId, reason),
+    left: (tx: WriteTx, hostId: string, reason: LeaveReason) => settling.left(tx, hostId, reason),
     forget: jobs.remove,
     start(): void {
       db.write((tx) => {

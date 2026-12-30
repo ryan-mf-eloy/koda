@@ -1,4 +1,5 @@
 import type { KodaClient, KodaInputs } from '@koda/contracts/rpc';
+import { phoneRuntime } from '../phone/runtime';
 import type { KodaTarget } from '../target';
 import { createIpcTransport } from './core-client';
 import { selectTransport } from './select';
@@ -17,9 +18,8 @@ export {
   type Transport,
   type TransportKind,
 } from './types';
+export { WS_BACKOFF_MS, backoffDelay } from './retrying-transport';
 export {
-  WS_BACKOFF_MS,
-  backoffDelay,
   createWsTransport,
   devAttachAuthMessage,
   type AttachInfo,
@@ -60,6 +60,10 @@ export async function createTransport(
       };
     }
     return transport;
+  }
+  // The guard compares the define itself, as below: each build keeps one of the two.
+  if (__KODA_TARGET__ === 'pwa') {
+    return phoneRuntime().transport();
   }
   if (kind === 'ws') return createWsTransport(browserWsOptions());
   if (__KODA_TARGET__ === 'web') {

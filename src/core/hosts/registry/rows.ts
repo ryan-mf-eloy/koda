@@ -39,6 +39,19 @@ export interface HostSettings {
   keep_connected: boolean;
 }
 
+const ManagedSchema = z.partialRecord(
+  z.enum(views.MANAGED_RUNTIMES),
+  z.strictObject({ version: z.string().regex(/^\d+\.\d+\.\d+$/), consentedAt: z.int() }),
+);
+/** A damaged value counts as no consent, so it is asked for again (L24b §5.34). */
+function readManaged(text: string): z.infer<typeof ManagedSchema> {
+  try {
+    return ManagedSchema.parse(JSON.parse(text));
+  } catch {
+    return {};
+  }
+}
+
 const flag = z.literal([0, 1]).transform(Boolean);
 /** An unknown code is one of another version of Koda. It is no reason to lose the host. */
 const code = z
@@ -100,12 +113,13 @@ const RowSchema = z.object({
   autonomy_webhook_base: z.string().nullable(),
   autonomy_max_offline_days: z.int().nullable(),
   autonomy_orphan_days: z.int().nullable(),
-  managed_runtimes: z.string(),
+  managed_runtimes: z.string().transform(readManaged),
   archived_at: z.int().nullable(),
   created_at: z.int(),
   updated_at: z.int(),
 });
 export type HostRow = z.infer<typeof RowSchema>;
+export type ManagedRuntimes = HostRow['managed_runtimes'];
 
 /** Columns that the module changes after a row was made. */
 export type RowPatch = Partial<

@@ -1,8 +1,16 @@
+import { ProviderBrandSchema } from '@koda/contracts/entities/provider';
 import type { BundleModel, RunBundleV1 } from '@koda/contracts/link/run-bundle';
+import { BRANDS } from '@koda/contracts/providers/brands';
 import type { CatalogueModule } from '../../catalogue';
 import { KodaError, type Clock } from '../../kernel';
 import type { ModelPolicyModule } from '../../model-policy';
-import type { ConnectionInfo, CredentialInfo, ModelInfo, Providers } from '../../providers';
+import type {
+  ConnectionInfo,
+  CredentialInfo,
+  ModelInfo,
+  ProviderNet,
+  Providers,
+} from '../../providers';
 import { late } from './late';
 import { routeCredential } from './runner-routing';
 import { priceRulesOf } from './usage';
@@ -19,6 +27,20 @@ import { priceRulesOf } from './usage';
  */
 export type SignedIn = (hostId: string, runtime: string) => boolean;
 export const noneSignedIn: SignedIn = () => false;
+
+/** Where the calls to a model go. */
+export function originOfModel(
+  net: Pick<ProviderNet, 'keyOrigin'>,
+  { modelId, connection }: Pick<BundleModel, 'modelId' | 'connection'>,
+): string {
+  const brand = ProviderBrandSchema.parse(connection.brand);
+  const baseUrl = connection.baseUrl ?? BRANDS[brand].defaultBaseUrl;
+  if (baseUrl === null) throw new KodaError('provider.invalid_url');
+  return net.keyOrigin({
+    ...{ connectionId: modelId.slice(0, modelId.indexOf(':')), brand, baseUrl },
+    ...{ credentialId: null, secret: null, credentialKind: 'api-key' },
+  });
+}
 
 type Parts = Pick<RunBundleV1, 'models' | 'blockedModels' | 'prices' | 'credentialRefs'>;
 

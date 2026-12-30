@@ -48,6 +48,7 @@ export function npmArguments(
       below(folder, 'cache'),
       '--no-audit',
       '--no-fund',
+      '--no-update-notifier',
       '--fetch-retries=0',
       '--save-exact',
       '--registry=https://registry.npmjs.org/',

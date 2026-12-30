@@ -1586,7 +1586,8 @@ conversations that agent leads or is a member of, so an `agents` feed row (a ren
    (row 35).
 5. **Model steps** in `running` → `failed` (`run.interrupted`); partial text stays (message
    `stopped`): the open block's last `message.block_snapshot` becomes its `block_closed`, the
-   snapshots are deleted and `message.completed { status: 'stopped' }` is appended (§5.1).
+   snapshots are deleted and `message.completed { status: 'stopped' }` is appended (§5.1). A message
+   of a mirror stays `streaming`: its host goes on with it and says how it ends (L24b §5.16, R5038).
 6. **Native waits are rehydrated.** Before the first scheduler pass, expire overdue native
    approvals with the call resolver, projection and run transitions attached. External waits have
    already been cancelled by step 3. A native run still `waiting_approval` or `waiting_input` keeps

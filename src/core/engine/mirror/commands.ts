@@ -99,7 +99,8 @@ export function deleteOnHost(ctx: EngineCtx, messageId: string, principal: Princ
     .pluck()
     .get(messageId);
   const mirror = typeof found === 'string' ? readMirror(ctx.db, found) : waitsIn(ctx, messageId);
-  if (!mirror || mirror.sync_state === 'detached') return;
+  // The log of a session that was cut is this Core's. What never got into it is not.
+  if (!mirror || (mirror.sync_state === 'detached' && typeof found === 'string')) return;
   const runs = hostFor(ctx, mirror.host_id, 'delete');
   return ctx.db.write((tx) => {
     if (typeof found === 'string') {
@@ -163,8 +164,10 @@ function again(
   provenance: RunProvenance,
   replaced?: string,
 ) {
+  // Words that no host ever took open the next mirror after a cut, as `hosts.reattachMirror` does.
+  const open = { again: replaced !== undefined };
   return ctx.db.write((tx) => {
-    const mirror = mirrorFor(ctx, tx, run.conversation_id, provenance.principal);
+    const mirror = mirrorFor(ctx, tx, run.conversation_id, provenance.principal, open);
     const agent = ctx.agents.get(run.agent_id);
     if (!agent) throw new KodaError('agent.not_found', { params: { id: run.agent_id } });
     if (!mirror) throw new KodaError('host.unsupported_operation');

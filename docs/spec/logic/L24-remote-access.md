@@ -343,7 +343,8 @@ that origin's IndexedDB); Settings lists the devices the change strands.
 2. On upgrade, `Origin` must be present and equal the mode's origin. Otherwise `403`.
 3. No CORS: the server never emits `Access-Control-Allow-*`; `OPTIONS` returns `405`.
 4. Response headers on every response: `Content-Security-Policy` (the desktop renderer's, L03,
-   with `connect-src 'self'`), `Strict-Transport-Security: max-age=31536000` (TLS origins),
+   with `connect-src 'self'` and, for the web manifest, `manifest-src 'self'`, R4915),
+   `Strict-Transport-Security: max-age=31536000` (TLS origins),
    `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
    `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`,
    `Referrer-Policy: no-referrer`, `Cache-Control: no-store` on `/` and `/pair`.
@@ -352,6 +353,10 @@ that origin's IndexedDB); Settings lists the devices the change strands.
    a blocked source (§5.7), handshake, device, scope. Nothing of a later step is read before the
    earlier one passed. The last four answer after the upgrade, with 4401 or a refusal of the API
    (R4786). In every mode except `lan` a peer that is not loopback is cut without an answer.
+
+The Core takes the files of the shell from the folder `pwa` of its resources and reads them once,
+when the first phone asks (R4912). `/` and `/pair` are both `index.html`. Without the folder the
+server runs, and a phone finds nothing at a direct address.
 
 The relay applies the same headers and the same `Origin` check to the files and sockets it serves
 for a room (§5.8).
@@ -372,6 +377,8 @@ for a room (§5.8).
    Optionally, while the SAS is shown, the PWA offers "Use Face ID / fingerprint to confirm
    actions" and registers a platform credential with `remote.pairing.registerWebauthn` (§5.9); it
    is stored on the pairing row and becomes the device's only when the desktop approves.
+   The device computes the digits as well and goes on only when the Core names the same ones (R4897).
+   It takes the code out of its address bar as soon as it has read it.
 4. Both screens show the SAS. The desktop dialog shows device name, platform, source and the scopes
    to grant — `read` and `chat` checked, `approve`, `manage` and `observe` unchecked — and the
    lifetime (default `remote.deviceLifetimeDays`). The user confirms the digits match → `approve`.
@@ -783,6 +790,10 @@ the srcdoc policy.
   serves none of it (R51). Artifacts need scope `read`. A device must have scope `chat` to check the current step and blob with
   `mcp.appAvailable`. Remove the frame when that binding expires. MCP App tool calls go through
   `mcp.appToolCall` with scope `chat` and L15 §5.13's rules (same server, gesture, tainted). The
+  **Limit (R4916):** a `srcdoc` document inherits the policy of the page around it, so
+  `script-src 'self'` of the shell refuses every script in it. A page of an agent shows without its
+  scripts and an MCP App does not start, so "Open on your computer" is the way to use one. The
+  shell never allows inline scripts, because its origin holds the keys of the device. The
   residual (a browser cannot cancel a frame's self-navigation) is stated on the Labs row and in
   §7. "Open on your computer" stays available.
 - **Network side channels.** The device renderer's `srcdoc` frames (artifacts and MCP Apps) start
@@ -883,7 +894,7 @@ paired.
 | **New** Settings → Remote access           | `remote.status`, `remote.configure`, `remote.enable/disable`; rows: Allow remote access (switch), Reach this Koda via (This computer only / Tailscale / Tunnel / Local network / Relay), Port, Public address (tunnel), Client address header (tunnel, advanced), Relay URL (relay), Certificate fingerprint and expiry (local network), Keep this computer awake, Device lifetime; notes "works only while this computer is awake" and, for tunnel and relay, the shell-serving risk. The webhook public address row (L18) appears in this section but is L18's setting. |
 | **New** Settings → Remote access → Devices | `remote.devices.list`; each row: name, platform icon, scopes, last seen, source, expiry, biometric badge, ⋯ menu (Rename, Change access, Renew, Confirm on device, Revoke); devices stranded by a reach change are marked                                                                                                                                                                                                                                                                                                                                                 |
 | **New** pairing dialog                     | QR (rendered by the renderer from `qr` string), expiry countdown, then SAS digits with Allow/Deny, scope checkboxes (`read`, `chat` checked) and lifetime                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| Remote PWA                                 | `pwa` build (`build:pwa`, L30 §5.12), transport `ws` with the §5.5 handshake; reconnect backoff per L30 §4.1; close 4401/4403 → unpaired state; "Sign out" = revoke this device and clear every `koda.*` key (L30); expiry banner in the last 3 days; lock screen for opt-in devices; "Set up biometric confirmation" in the user menu                                                                                                                                                                                                                                    |
+| Remote PWA                                 | `pwa` build (`build:pwa`, L30 §5.12), transport `ws` with the §5.5 handshake; reconnect backoff per L30 §4.1; the last word `revoked` or `expired` in the channel → unpaired state, while a bare 4401 or 4403 says nothing about the device and is tried again (R4788); "Sign out" = revoke this device and clear every `koda.*` key (L30); expiry banner in the last 3 days, from the device's own row (R4911); below 700 px one column with the sidebar as a sheet (R4914); lock screen for opt-in devices; "Set up biometric confirmation" in the user menu            |
 | Approvals                                  | `decision` blocks and inbox show "Answered on <device>"; `remote_call` cards on devices show "Confirm on your computer" or the biometric button                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | Status bar                                 | **new** remote item (antenna glyph) only when enabled: `N devices`, amber on error; popover says how many are connected and lists the paired devices, the one seen last on top: the Core counts the connections and does not say whose they are (R4934) (L22)                                                                                                                                                                                                                                                                                                             |
 

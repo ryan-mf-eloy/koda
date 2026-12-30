@@ -10,4 +10,6 @@ export type {
   InstallHost,
   InstallOptions,
   InstallStep,
+  OpenRuntime,
+  RuntimePin,
 } from './ports';

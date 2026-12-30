@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Checkbox, Field, Input, Select } from '@/design-system/primitives';
+import { Button, Checkbox, Field, Input, RadioGroup, Select } from '@/design-system/primitives';
 import type { HostDetailView } from '@/services';
 import { LOCAL_HOST, useHosts } from '../hooks/use-hosts';
 import { MAX_CONCURRENCY } from '../lib/draft';
@@ -109,7 +109,24 @@ export function WorkFields({
         checked={draft.agentForwarding}
         onCheckedChange={(checked) => onChange({ agentForwarding: checked === true })}
       />
-      <p className="text-xs text-fg-muted">{t('form.mode')}</p>
+      <div className="flex flex-col gap-1.5">
+        <span className="text-sm font-medium text-fg">{t('form.mode')}</span>
+        <RadioGroup
+          aria-label={t('form.mode')}
+          value={draft.mode}
+          onValueChange={(mode) => onChange({ mode })}
+          options={(['agentless', 'remote-core'] as const).map((value) => ({
+            value,
+            label: t(`mode.${value}`),
+            description: t(`mode.${value}Hint`),
+          }))}
+        />
+        {host?.mode === 'remote-core' && draft.mode === 'agentless' ? (
+          <p role="status" className="text-xs text-warning">
+            {t('mode.leaves')}
+          </p>
+        ) : null}
+      </div>
     </div>
   );
 }

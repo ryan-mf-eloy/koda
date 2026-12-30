@@ -815,5 +815,79 @@
   "remote": {
     "restore_revokes_one": "O Koda reinicia e substitui seus dados atuais pelo backup. Você perderá as alterações feitas desde o backup. Será preciso conceder as permissões novamente para pastas confiáveis, regras de permissão permanente e confirmações de segurança. {{count}} dispositivo precisará ser pareado novamente.",
     "restore_revokes_other": "O Koda reinicia e substitui seus dados atuais pelo backup. Você perderá as alterações feitas desde o backup. Será preciso conceder as permissões novamente para pastas confiáveis, regras de permissão permanente e confirmações de segurança. {{count}} dispositivos precisarão ser pareados novamente."
+  },
+  "pwa": {
+    "needs_you": "O Koda precisa de você",
+    "pair": {
+      "title": "Parear este celular",
+      "body": "No computador, abra Configurações, depois Acesso remoto, e escolha Parear um dispositivo. Leia o código com a câmera deste celular.",
+      "installed": "Abriu pela tela inicial? Copie o endereço do código e cole aqui.",
+      "address": "Endereço do código",
+      "submit": "Parear",
+      "again": "Começar de novo",
+      "why": {
+        "revoked": "O acesso deste celular foi removido no computador. Tudo o que ele guardava foi apagado.",
+        "unreadable": "Este endereço não tem um código que este app consiga ler. Mostre um código novo no computador.",
+        "storage": "Este navegador não guarda nada aqui, então não pode manter uma chave. Saia da janela anônima e tente de novo."
+      },
+      "connecting": "Conectando ao computador…",
+      "compare": "Compare os dígitos",
+      "compareBody": "O computador mostra os mesmos seis dígitos. Permita este celular lá só se forem iguais.",
+      "digits": "Dígitos para comparar",
+      "approved": "Pareado",
+      "waiting": "Aguardando o computador…",
+      "rejected": "O computador recusou este celular.",
+      "expired": "O código venceu. Mostre um novo no computador.",
+      "failed": "O pareamento não funcionou. Mostre um código novo no computador.",
+      "biometric": "Configurar confirmação biométrica",
+      "biometricBody": "Opcional. Com ela você confirma ações sensíveis neste celular com o rosto ou o dedo.",
+      "biometricSet": "A confirmação biométrica está configurada"
+    },
+    "expired": {
+      "title": "O acesso deste celular venceu",
+      "body": "Renove no computador, em Configurações, depois Acesso remoto. Você também pode parear este celular de novo.",
+      "retry": "Tentar de novo",
+      "pair": "Parear de novo"
+    },
+    "incompatible": {
+      "relay": "Atualize o relay",
+      "computer": "Atualize o Koda no computador",
+      "device": "Atualize o Koda neste dispositivo",
+      "body": "Este app e o computador usam versões que não se entendem.",
+      "retry": "Tentar de novo"
+    },
+    "lock": {
+      "title": "O Koda está bloqueado",
+      "body": "Confirme que é você para continuar.",
+      "unlock": "Desbloquear",
+      "failed": "Não funcionou. Tente de novo."
+    },
+    "expiry_one": "O acesso deste celular termina em {{count}} dia. Renove no computador.",
+    "expiry_other": "O acesso deste celular termina em {{count}} dias. Renove no computador.",
+    "expiry_today": "O acesso deste celular termina hoje. Renove no computador.",
+    "menu": {
+      "biometric": "Configurar confirmação biométrica",
+      "biometricDone": "A confirmação biométrica está configurada",
+      "biometricFailed": "A confirmação biométrica não foi configurada. Primeiro permita isso para este dispositivo no computador.",
+      "pushOn": "Ativar notificações",
+      "pushOff": "Desativar notificações",
+      "pushBlocked": "As notificações estão bloqueadas para este site",
+      "pushFailed": "Não foi possível mudar as notificações",
+      "signOut": "Sair",
+      "signOutTitle": "Sair deste celular?",
+      "signOutBody": "O computador esquece este celular, e este celular esquece tudo o que guardava. Para voltar, pareie de novo."
+    },
+    "answer": {
+      "computer": "Confirme no computador",
+      "unreachable": "Você pode responder quando o Koda estiver conectado de novo.",
+      "biometric": "O celular pede seu rosto, seu dedo ou o código dele.",
+      "failed": "Não confirmado. Tente de novo.",
+      "by": {
+        "here": "Respondido neste celular",
+        "computer": "Respondido no computador",
+        "device": "Respondido em {{name}}",
+        "otherDevice": "Respondido em outro dispositivo"
+      }
+    }
   }
 }

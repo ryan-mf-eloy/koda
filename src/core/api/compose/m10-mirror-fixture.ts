@@ -13,11 +13,16 @@ export interface LogRow {
   type: string;
   payload: string;
 }
+type PairOptions = NonNullable<Parameters<ReturnType<typeof twoCores>>[0]>;
 interface Options {
-  /** How the Core of the host is made. */
-  host?: HostCoreOptions;
+  /** How the Core of the host is made, for each version that runs there. */
+  host?: HostCoreOptions | ((version: string) => HostCoreOptions);
+  /** The version that is there already. Null: Koda never was on this host. */
+  installed?: string | null;
   /** Before anything of the host is there. */
   offline?: boolean;
+  /** What the SSH server of the host allows. */
+  server?: PairOptions['server'];
   /** The agent may write files without a question. */
   writes?: boolean;
   /** Nothing asks. */
@@ -41,12 +46,17 @@ export const said = (text: string, more: object = {}) => ({
 
 export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
   const pair = twoCores(start);
-  return async ({ host, offline, writes, full }: Options = {}) => {
+  return async ({ host, installed, offline, server, writes, full }: Options = {}) => {
     const p: Awaited<ReturnType<typeof pair>> = await pair({
-      host: () => ({
-        ...host,
-        ports: { ...host?.ports, network: { testProviderBase: p.t.server.url } },
-      }),
+      ...(installed === undefined ? {} : { installed }),
+      ...(server ? { server } : {}),
+      host: (_home, version) => {
+        const there = typeof host === 'function' ? host(version) : host;
+        return {
+          ...there,
+          ports: { ...there?.ports, network: { testProviderBase: p.t.server.url } },
+        };
+      },
     });
     const { t } = p;
     const { providers, agents, conversations } = t.client;

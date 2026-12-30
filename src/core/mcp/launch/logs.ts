@@ -2,9 +2,8 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSy
 import { join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { McpLogItemSchema, type McpLogItem } from '@koda/contracts/entities/connection-flows';
-import { toIso, type Clock } from '../../kernel';
+import { eventBuffer, toIso, type Clock } from '../../kernel';
 import type { SecretRedactor } from '../../secrets';
-import { eventBuffer } from './stream';
 
 const limit = 1024 * 1024;
 export function createLogs(

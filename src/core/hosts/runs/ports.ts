@@ -1,3 +1,4 @@
+import type { KodaErrorCode } from '@koda/contracts/errors';
 import type { LinkInput, RunBundleV1 } from '@koda/contracts/link/run-bundle';
 import type { TaintState } from '@koda/contracts/entities/guardrails';
 import type { Db, EventPublisher, WriteTx } from '../../db';
@@ -9,6 +10,9 @@ import type { CoreLinks, HostCalls } from '../link/ports';
 import type { ApprovalCards } from '../approvals/ports';
 import type { LedgerDeps } from '../ledger/ports';
 import type { SyncRows } from '../link/sync-row';
+import type { LocalModels } from './local-models';
+
+export type { LocalModels };
 
 /** What the runs on hosts need from the rest of this desktop's Core (L24b §4.5, §4.6, §5.15). */
 
@@ -47,7 +51,8 @@ export type CutReason =
   | 'session_unknown'
   | 'data_dir_changed'
   | 'namespace_reset'
-  | 'host_removed';
+  | 'host_removed'
+  | 'mode_changed';
 
 export interface HostRunsDeps {
   db: Db;
@@ -67,8 +72,11 @@ export interface HostRunsDeps {
     /** What the whole tree of this run may cost in all, from what is left of the period now. */
     periodCap(rootRunId: string): number | null;
   };
+  local: LocalModels;
   /** Whether the host has a Core of its own. */
   hasCore(hostId: string): boolean;
+  /** Why it takes no new work now (L24b §5.22). */
+  refusal(hostId: string): KodaErrorCode | undefined;
   /** How many runs may be at work there (L24b §5.11). */
   concurrency(hostId: string): number;
   killEngaged(): boolean;

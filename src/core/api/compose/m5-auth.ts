@@ -20,15 +20,15 @@ interface AuthDeps {
   accountDraft: NonNullable<McpAuthorizationDeps['accountDraft']>;
 }
 
-function isolatedTransport(fixture?: OAuthTransport): OAuthTransport {
+function isolatedTransport(fixture?: OAuthTransport, registries = false): OAuthTransport {
   return {
     async checkOAuth(url, policy, signal) {
       if (!fixture) throw new KodaError('net.unreachable');
       return fixture.checkOAuth(url, policy, signal);
     },
     async send(request, policy) {
-      if (!fixture || policy.kind === 'registry' || policy.kind === 'runtime')
-        throw new KodaError('net.unreachable');
+      const kept = (policy.kind === 'registry' && !registries) || policy.kind === 'runtime';
+      if (!fixture || kept) throw new KodaError('net.unreachable');
       return fixture.send(request, policy);
     },
   };
@@ -83,7 +83,7 @@ export function buildMcpAuth(k: AuthKernel, deps: AuthDeps) {
         proxy: network?.proxy,
         resolver: network?.resolver,
       });
-  const transport = live ?? isolatedTransport(fixture?.transport);
+  const transport = live ?? isolatedTransport(fixture?.transport, fixture?.registries);
   const auth = createMcpAuthorization({
     db,
     clock,

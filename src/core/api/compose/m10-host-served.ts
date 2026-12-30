@@ -4,6 +4,7 @@ import { createGivenCaps, createHostRunServices, type HostRunServices } from '..
 import { KodaError } from '../../kernel';
 import type { LaunchManager } from '../../mcp';
 import type { ModelPolicyModule } from '../../model-policy';
+import type { DesktopServer } from '../../provider-net';
 import type { ProviderNet } from '../../providers';
 import type { Secrets } from '../../secrets';
 import type { SkillsModule } from '../../skills';
@@ -13,6 +14,7 @@ import { createOutgoingUsage } from '../../usage';
 import { hostModelPolicy } from './m10-host-models';
 import { hostSnapshot, type HostCheckouts, type HostTools } from './m10-host-snapshot';
 import { toolsOfRuns } from './m10-host-tools';
+import { serversOfDesktop } from './m10-local-models';
 import { createMcpLocks } from './m5-storage';
 import { late } from './late';
 import type { Kernel } from './types';
@@ -34,9 +36,13 @@ export interface ServedByHost {
   onQueued: HostRunServices['onQueued'];
   onLogged: HostRunServices['onLogged'];
   onFinished(runId: string): void;
+  /** The way to a model server of the desktop. */
+  desktopServer: DesktopServer;
+  /** Says whether the desktop is there, once somebody listens for it. */
+  linkedBy(linked: () => boolean): void;
   serve(deps: {
     engine: EngineRuns;
-    net: Pick<ProviderNet, 'probe' | 'checkBaseUrl'>;
+    net: Pick<ProviderNet, 'probe'>;
     storage: Storage;
     secrets: Secrets;
     skills: Pick<SkillsModule, 'refresh'>;
@@ -58,6 +64,7 @@ export function servedByHost(k: Kernel): ServedByHost | undefined {
   const lent = late<Secrets['store']>('lent keys');
   const servers = late<LaunchManager>('servers of the runs');
   const tools = toolsOfRuns(k);
+  let linked = () => false;
 
   return {
     policy: (module) => hostModelPolicy(k.db, module),
@@ -72,6 +79,10 @@ export function servedByHost(k: Kernel): ServedByHost | undefined {
       services.get().onFinished(runId);
       tools.finished(runId, servers.get());
     },
+    desktopServer: serversOfDesktop(k, () => linked()),
+    linkedBy(live) {
+      linked = live;
+    },
     serve({ engine, net, storage, secrets, skills, checkouts, safety, questions, connections }) {
       const { held } = secrets;
       if (!held) throw new KodaError('core.internal', { detail: 'a host without lent keys' });
@@ -81,16 +92,17 @@ export function servedByHost(k: Kernel): ServedByHost | undefined {
       servers.set(launcher);
       k.bus.on('core.stopping', () => tools.close());
       held.onLent(() => engine.scheduler.poke());
+      const snapshot = hostSnapshot(k, {
+        ...{ net, blobs, written: () => skills.refresh() },
+        ...{ checkouts, catalogue, inventory, locks: createMcpLocks(k.db, blobs) },
+        replaced(ids) {
+          for (const id of ids) void launcher.invalidate(id).catch(() => undefined);
+        },
+      });
       const served = createHostRunServices({
         ...{ db: k.db, clock: k.clock, logger: k.logger.child({ module: 'host-runs' }) },
         ...{ engine, blobs, credentials: held, questions },
-        snapshot: hostSnapshot(k, {
-          ...{ net, blobs, written: () => skills.refresh() },
-          ...{ checkouts, catalogue, inventory, locks: createMcpLocks(k.db, blobs) },
-          replaced(ids) {
-            for (const id of ids) void launcher.invalidate(id).catch(() => undefined);
-          },
-        }),
+        snapshot,
         changeSeq: () => k.feed.head(),
         usage: createOutgoingUsage(k.db),
         budgetRaised: (runId) => safety.budgets.raised(runId),
@@ -98,7 +110,7 @@ export function servedByHost(k: Kernel): ServedByHost | undefined {
       });
       services.set(served);
       k.domainBus.on('usage.recorded', () => served.onSpent());
-      return served;
+      return { ...served, snapshot };
     },
   };
 }

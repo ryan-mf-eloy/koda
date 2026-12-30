@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import core from '../../../scripts/host-bundle/node.json';
 import { managedRuntimePin, managedRuntimePins } from './runtime-pins';
 
 describe('managed runtimes (L15 §5.17, L29 §5.10)', () => {
@@ -26,6 +27,15 @@ describe('managed runtimes (L15 §5.17, L29 §5.10)', () => {
     }
     expect(hashes.size).toBe(16);
     expect(new Set(managedRuntimePins.map((item) => item.sha256)).size).toBe(18);
+  });
+  it('needs nothing of a plain Linux host that the Core of a host does not need', () => {
+    // Node 26 needs `libatomic.so.1`, which such a host lacks. Those hosts have no Node of their own.
+    for (const arch of ['arm64', 'x64'] as const)
+      expect(managedRuntimePin('node', { os: 'linux', arch }).version).toBe(core.version);
+    expect(managedRuntimePin('node', { os: 'linux', arch: 'x64' })).toMatchObject({
+      ...{ url: core['linux-x64'].url, bytes: core['linux-x64'].size },
+      sha256: core['linux-x64'].sha256,
+    });
   });
   it.each(['arm64', 'x64'] as const)(
     'preserves macOS 13.0–13.4 on %s and refuses a missing product version',

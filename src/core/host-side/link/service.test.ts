@@ -69,7 +69,7 @@ describe("the host's end of the link", () => {
     expect(host.state.quiesced()).toBe(true);
   });
 
-  it('L24b AC 94: a second desktop is refused while the first one answers', async () => {
+  it('L24b AC 37: a second desktop is refused while the first one answers', async () => {
     const first = await desktop();
     await first.hello();
     const second = await desktop();

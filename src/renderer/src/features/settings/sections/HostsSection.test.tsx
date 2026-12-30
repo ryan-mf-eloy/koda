@@ -1,6 +1,8 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { expect, it, vi } from 'vitest';
 import { HostsSection } from './HostsSection';
+import { fixtureId } from '@/services/data/test-harness';
 import { setupSection } from './settings-test';
 
 const SLOW = { timeout: 5_000 };
@@ -11,7 +13,11 @@ const type = (label: string | RegExp, value: string) =>
 async function show(locale: 'en' | 'pt-BR' = 'en') {
   Element.prototype.scrollIntoView ??= vi.fn();
   const h = await setupSection({}, locale);
-  h.show(<HostsSection />);
+  h.show(
+    <MemoryRouter>
+      <HostsSection />
+    </MemoryRouter>,
+  );
   await row('mac-mini');
   return h;
 }
@@ -149,4 +155,134 @@ it('says in Portuguese what a host needs', async () => {
   expect(within(await row('win-build')).getByRole('alert')).toHaveTextContent(
     'A chave deste host mudou',
   );
+});
+
+it('installs Koda on a host step by step, and says at which one it failed', async () => {
+  const h = await show();
+  const host = h.core.state.hosts.get(fixtureId('hst', 'mac-mini'));
+  host.core = { state: 'none' };
+  h.core.state.hosts.changed(host.id);
+  fireEvent.click(screen.getByRole('button', { name: 'Details of mac-mini' }));
+  const mini = within(await row('mac-mini'));
+  const card = within(await mini.findByRole('region', { name: 'Koda on this host' }));
+  expect(card.getByText(/Not installed yet/)).toBeVisible();
+  fireEvent.click(card.getByRole('button', { name: 'Install Koda' }));
+  expect(await card.findByText('Downloading', {}, SLOW)).toBeVisible();
+  expect(card.getByRole('progressbar', { name: 'Downloading' })).toBeVisible();
+  expect(card.queryByRole('button', { name: 'Install Koda' })).toBeNull();
+  expect(await card.findByText('Koda runs on this host.', {}, SLOW)).toBeVisible();
+  expect(await card.findByText('Version 0.0.0-mock')).toBeVisible();
+  // A connection that breaks is no failure of the host. The job says where it stopped.
+  host.core = { state: 'none' };
+  h.core.state.hosts.changed(host.id);
+  fireEvent.click(await card.findByRole('button', { name: 'Install Koda' }));
+  await card.findByText('Checking the host', {}, SLOW);
+  host.link.state = 'idle';
+  h.core.state.hosts.changed(host.id);
+  expect(await card.findByRole('alert', {}, SLOW)).toHaveTextContent(/Failed at “/);
+  expect(await card.findByRole('button', { name: 'Install Koda' })).toBeDisabled();
+  expect(card.getByText('Connect the host first.')).toBeVisible();
+});
+
+it('L24b §5.34: brings Node to a host after a yes that names what comes, and from where', async () => {
+  const h = await show();
+  const host = h.core.state.hosts.get(fixtureId('hst', 'mac-mini'));
+  host.capabilities = { ...host.capabilities!, uv: '0.9.1', node: '18.20.0' };
+  h.core.state.hosts.changed(host.id);
+  fireEvent.click(screen.getByRole('button', { name: 'Details of mac-mini' }));
+  const mini = within(await row('mac-mini'));
+  const card = within(await mini.findByRole('region', { name: 'Programs for MCP servers' }));
+  expect(await card.findByText('uv 0.9.1 of the host')).toBeVisible();
+  expect(card.queryByRole('button', { name: /Install uv/ })).toBeNull();
+  expect(card.getByText('Node 18.20.0 of the host is too old for MCP servers.')).toBeVisible();
+  fireEvent.click(card.getByRole('button', { name: 'Install Node 26.15.0' }));
+  const ask = within(await screen.findByRole('dialog', { name: 'Install Node on mac-mini?' }));
+  expect(ask.getByText('https://example.com/node-26.15.0.tar.gz')).toBeVisible();
+  expect(ask.getByText('~/.koda/runtime/node-26.15.0')).toBeVisible();
+  expect(ask.getByText(/^26\.15\.0 · 5\d/)).toBeVisible();
+  expect(h.callsTo('hosts.installRuntime')).toHaveLength(0);
+  fireEvent.click(ask.getByRole('button', { name: 'Install' }));
+  expect(await card.findByText('Downloading', {}, SLOW)).toBeVisible();
+  expect(await card.findByText('Node is ready on this host.', {}, SLOW)).toBeVisible();
+  expect(await card.findByText('Node 26.15.0 from Koda')).toBeVisible();
+  expect(card.queryByRole('button', { name: /Install/ })).toBeNull();
+  expect(h.callsTo('hosts.installRuntime')[0]?.input).toMatchObject({ id: host.id, kind: 'node' });
+});
+
+it('waits for the work of a host before an update, and stops it only after a question', async () => {
+  const h = await show();
+  const host = h.core.state.hosts.get(fixtureId('hst', 'mac-mini'));
+  host.core = { state: 'installed', version: '0.8.0' };
+  host.runs = 2;
+  h.core.state.hosts.changed(host.id);
+  fireEvent.click(screen.getByRole('button', { name: 'Details of mac-mini' }));
+  const mini = within(await row('mac-mini'));
+  const card = within(await mini.findByRole('region', { name: 'Koda on this host' }));
+  expect(await card.findByText('Version 0.8.0. This computer has 0.0.0-mock.')).toBeVisible();
+  fireEvent.click(card.getByRole('button', { name: 'Update when idle' }));
+  expect(await card.findByText('Waiting until no work is left', {}, SLOW)).toBeVisible();
+  expect(await card.findByText(/It starts when no work is left/)).toBeVisible();
+  fireEvent.click(card.getByRole('button', { name: 'Stop runs and update now' }));
+  const ask = within(await screen.findByRole('dialog', { name: 'Stop the work on mac-mini?' }));
+  expect(h.callsTo('hosts.updateCore')).toHaveLength(1);
+  fireEvent.click(ask.getByRole('button', { name: 'Stop and update' }));
+  expect(await card.findByText('Koda runs on this host.', {}, SLOW)).toBeVisible();
+  expect(h.callsTo('hosts.updateCore')[1]?.input).toMatchObject({
+    whenIdle: false,
+    stopRuns: true,
+  });
+  expect(host.runs).toBe(0);
+});
+
+it.each([
+  ['newer_on_host', /is newer than this one/, 'Update Koda on this computer'],
+  ['incompatible', /New messages are refused/, undefined],
+] as const)('says what a host with a Koda in state %s still does', async (state, text, link) => {
+  const h = await show();
+  const host = h.core.state.hosts.get(fixtureId('hst', 'mac-mini'));
+  host.core = { state, version: '0.9.0' };
+  h.core.state.hosts.changed(host.id);
+  fireEvent.click(screen.getByRole('button', { name: 'Details of mac-mini' }));
+  const mini = within(await row('mac-mini'));
+  const card = within(await mini.findByRole('region', { name: 'Koda on this host' }));
+  expect(await card.findByText(text)).toBeVisible();
+  if (link)
+    expect(card.getByRole('link', { name: link })).toHaveAttribute('href', '/settings/about');
+  else expect(card.getByRole('button', { name: 'Stop runs and update now' })).toBeVisible();
+});
+
+it('chooses how Koda works on a host, and says what happens to its conversations', async () => {
+  const h = await show();
+  fireEvent.keyDown(screen.getByRole('button', { name: 'More actions for mac-mini' }), {
+    key: 'Enter',
+  });
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit and test' }));
+  const modes = within(await screen.findByRole('radiogroup', { name: 'How Koda works there' }));
+  const dialog = within(screen.getByRole('dialog', { name: 'Edit mac-mini' }));
+  expect(modes.getByRole('radio', { name: /Koda on the host/ })).toBeChecked();
+  expect(dialog.queryByText(/Koda stops on the host/)).toBeNull();
+  fireEvent.click(modes.getByRole('radio', { name: /Over SSH only/ }));
+  expect(dialog.getByText(/Koda stops on the host/)).toBeVisible();
+  fireEvent.click(dialog.getByRole('button', { name: 'Save changes' }));
+  await waitFor(() => expect(h.callsTo('hosts.update')).toHaveLength(1));
+  expect(h.callsTo('hosts.update')[0]?.input).toMatchObject({ patch: { mode: 'agentless' } });
+  await waitFor(() =>
+    expect(h.core.state.hosts.get(fixtureId('hst', 'mac-mini')).mode).toBe('agentless'),
+  );
+});
+
+it('says who else reaches a model of this computer while the host forwards no sockets', async () => {
+  const h = await show();
+  const host = h.core.state.hosts.get(fixtureId('hst', 'mac-mini'));
+  fireEvent.click(screen.getByRole('button', { name: 'Details of mac-mini' }));
+  const mini = within(await row('mac-mini'));
+  const card = within(await mini.findByRole('region', { name: 'Koda on this host' }));
+  expect(card.queryByText(/other users of the host can reach/)).toBeNull();
+  const { capabilities } = host;
+  host.capabilities = {
+    ...capabilities!,
+    forwards: { ...capabilities!.forwards, streamLocal: false },
+  };
+  h.core.state.hosts.changed(host.id);
+  expect(await card.findByText(/other users of the host can reach/)).toBeVisible();
 });

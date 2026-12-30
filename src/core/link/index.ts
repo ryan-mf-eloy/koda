@@ -11,3 +11,4 @@ export { serveLink } from './server';
 export { linkRouter, type LinkCaller, type LinkServices } from './services';
 export { LINK_CLOSE, WIRE_BYTES, wireOf, type Wire } from './wire';
 export { compatibilityOf } from './version';
+export { localWayName } from './local-way';

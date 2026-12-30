@@ -12,12 +12,15 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { expect, onTestFinished } from 'vitest';
 import type { FakeSshOptions } from '../../../../test/fake-ssh';
 import type { Link } from '../../../../test/fake-ssh/link';
+import { file, smallBundle } from '../../../../test/fixtures/folder-host';
+import { standIn } from '../../../../test/fixtures/processes';
 import { listenForDesktop, type LinkListener } from '../../host-side/link';
+import { createProcInfo } from '../../processes';
 import { coreLinksOf } from '../compose';
 import { fakeGitConfig, fakeOsUser, openTestCore } from '../testing';
 import { desktopFixture, type DesktopOptions } from './m4-fixture';
@@ -29,23 +32,10 @@ import type { CoreOverrides, CorePorts } from './types';
  * server and its own socket. Each has its database, its home folder and its clock.
  */
 
+/** The version of the desktop, and of the bundle that it brings. */
 const VERSION = '9.9.9-test';
 const TARGET = `${process.platform === 'darwin' ? 'darwin' : 'linux'}-${process.arch}`;
-const SHA256 = createHash('sha256').update('the bundle of this version').digest('hex');
 const root = resolve(import.meta.dirname, '../../../..');
-
-/** The resources of an app that has a bundle for the host. No file of it is ever sent here. */
-function resources(folder: string): string {
-  const path = join(folder, 'resources');
-  mkdirSync(path);
-  for (const name of readdirSync(join(root, 'resources')))
-    if (name !== 'build-manifest.json')
-      symlinkSync(join(root, 'resources', name), join(path, name));
-  const url = 'https://releases.koda.invalid/koda-core.tar.gz';
-  const coreBundles = { [TARGET]: { url, size: 1, sha256: SHA256 } };
-  writeFileSync(join(path, 'build-manifest.json'), JSON.stringify({ coreBundles }));
-  return path;
-}
 
 /**
  * What the bundle has at \`bin/koda-core\`. The Core of the test runs in this process, so the
@@ -53,68 +43,117 @@ function resources(folder: string): string {
  */
 const PROGRAM = `#!/bin/sh
 for last in "$@"; do case $before in --socket) socket=$last ;; esac; before=$last; done
+version=\${0%/bin/koda-core}
+version=\${version##*/}
+printf '%s\\n' "$version" >> "$HOME/versions"
 printf '%s\\n' "$*" >> "$HOME/started"
 [ ! -e "$HOME/broken" ] || exit 70
-while [ ! -S "$socket" ] && [ ! -s "\${socket%sock}port" ] && [ ! -e "$HOME/over" ]; do sleep 0.05; done
+[ ! -e "$HOME/broken-$version" ] || exit "$(cat "$HOME/broken-$version")"
+case "$*" in *--loopback*) port="\${socket%sock}port" ;; esac
+listens() { if [ "$port" ]; then [ -s "$port" ]; else [ -S "$socket" ]; fi; }
+until listens || [ -e "$HOME/over" ]; do sleep 0.05; done
 `;
 
+/** The release, as far as the host gets there: `no-release` in its home folder takes it away. */
+const CURL = `#!/bin/sh
+printf 'x\\n' >> "$HOME/downloads"
+[ ! -e "$HOME/no-release" ] || exit 22
+while [ -e "$HOME/slow-release" ]; do sleep 0.05; done
+while [ $# -gt 0 ]; do
+  case $1 in -o) shift; cp "\${0%/*}/release.tar.gz" "$1" ;; esac
+  shift
+done
+`;
+
+/** The resources of an app that has a bundle for the host, and the release where that one is. */
+function resources(folder: string): { resourcesDir: string; bin: string; sha256: string } {
+  const path = join(folder, 'resources');
+  const bin = join(folder, 'bin');
+  mkdirSync(path);
+  mkdirSync(bin);
+  const release = smallBundle([file('bin/koda-core', PROGRAM, true)]);
+  writeFileSync(join(bin, 'release.tar.gz'), release);
+  writeFileSync(join(bin, 'curl'), CURL, { mode: 0o755 });
+  for (const name of readdirSync(join(root, 'resources')))
+    if (name !== 'build-manifest.json')
+      symlinkSync(join(root, 'resources', name), join(path, name));
+  const url = 'https://releases.koda.invalid/koda-core.tar.gz';
+  const sha256 = createHash('sha256').update(release).digest('hex');
+  const coreBundles = { [TARGET]: { url, size: release.length, sha256 } };
+  writeFileSync(join(path, 'build-manifest.json'), JSON.stringify({ coreBundles }));
+  return { resourcesDir: path, bin, sha256 };
+}
+
+type HostCore = ReturnType<typeof openTestCore>;
 export interface HostCoreOptions {
   ports?: Partial<CorePorts>;
   overrides?: CoreOverrides;
 }
 type Options = DesktopOptions & {
-  host?: (home: string) => HostCoreOptions;
+  /** The host's half, for the Core of one version. */
+  host?: (home: string, version: string) => HostCoreOptions;
+  /** The version that is there already. Null: Koda never was on this host. */
+  installed?: string | null;
   /** What the SSH server of the host allows. */
   server?: Partial<FakeSshOptions>;
 };
 
 export const twoCores =
   (start: Parameters<typeof desktopFixture>[0]) =>
-  async ({ host: hostOptions, server, ...options }: Options = {}) => {
+  async ({ host: hostOptions, installed = VERSION, server, ...options }: Options = {}) => {
     const temp = realpathSync(mkdtempSync(join(tmpdir(), 'koda-pair-')));
     const home = join(temp, 'home');
     mkdirSync(home);
     onTestFinished(() => rmSync(temp, { recursive: true, force: true }));
-    const resourcesDir = resources(temp);
+    const { resourcesDir, bin, sha256 } = resources(temp);
     const t = await desktopFixture(start, undefined, undefined, undefined, () => ({
       resourcesDir,
       ...options,
     }))();
     const hosts = hostsOf(t);
-    const fake = await hosts.server({ home, ...server });
+    const env = { PATH: `${bin}:${process.env['PATH'] ?? '/usr/bin:/bin'}` };
+    const fake = await hosts.server({ home, env, ...server });
     const id = await hosts.add('studio', fake);
     const { namespace } = t.db.prepare('select namespace from hosts where id = ?').get(id) as {
       namespace: string;
     };
     const space = join(home, '.koda/n', namespace);
-    const bundle = join(home, '.koda/core', VERSION);
-    for (const folder of [join(space, 'data'), join(space, 'run'), join(bundle, 'bin')])
-      mkdirSync(folder, { recursive: true, mode: 0o700 });
-    writeFileSync(join(bundle, 'bin/koda-core'), PROGRAM, { mode: 0o755 });
-    writeFileSync(join(bundle, '.complete'), `${SHA256}\n`);
-
-    // What the install leaves behind (L24b §5.13).
-    const cores = coreLinksOf(t.core);
-    writeFileSync(join(space, 'data/link.key'), cores.issueKey(id), { mode: 0o600 });
-    t.db
-      .prepare(
-        `update hosts set mode = 'remote-core', core_state = 'installed', core_version = ?,
-           keep_connected = 1 where id = ?`,
-      )
-      .run(VERSION, id);
+    /** What an install leaves behind (L24b §5.13). */
+    function put(version: string): void {
+      const bundle = join(home, '.koda/core', version);
+      for (const folder of [join(space, 'data'), join(space, 'run'), join(bundle, 'bin')])
+        mkdirSync(folder, { recursive: true, mode: 0o700 });
+      writeFileSync(join(bundle, 'bin/koda-core'), PROGRAM, { mode: 0o755 });
+      writeFileSync(join(bundle, '.complete'), `${sha256}\n`);
+      writeFileSync(join(space, 'core-version'), `${version}\n`);
+      writeFileSync(join(space, 'data/link.key'), coreLinksOf(t.core).issueKey(id), {
+        mode: 0o600,
+      });
+      t.db
+        .prepare(`update hosts set core_state = 'installed', core_version = ? where id = ?`)
+        .run(version, id);
+    }
+    if (installed !== null) put(installed);
+    t.db.prepare(`update hosts set mode = 'remote-core', keep_connected = 1 where id = ?`).run(id);
 
     const socket = join(space, 'run/core.sock');
-    let core: ReturnType<typeof openTestCore> | undefined;
-    let listener: LinkListener | undefined;
+    /** Each copy of Koda has one of its own there. The newest comes last. */
+    const running = new Map<
+      string,
+      { listener: LinkListener; alive: ReturnType<typeof standIn>; core: HostCore }
+    >();
+    let core: HostCore | undefined;
     let over = false;
-    async function run(): Promise<void> {
-      const there = hostOptions?.(home) ?? {};
+    async function run(at: string): Promise<void> {
+      const version = versions().at(-1) ?? VERSION;
+      const there = hostOptions?.(home, version) ?? {};
       const made = openTestCore(
-        { hostNamespace: namespace, appVersion: VERSION },
-        join(space, 'data'),
+        { hostNamespace: basename(at), appVersion: version },
+        join(at, 'data'),
         {
           ...there.overrides,
-          clockStart: (core ?? t).clock.now(),
+          // Later than the last one: the ids of a test come from its clock.
+          clockStart: (core ?? t).clock.now() + starts().length,
           ports: {
             osUser: fakeOsUser({ homeDir: home }),
             gitConfig: fakeGitConfig(),
@@ -126,31 +165,47 @@ export const twoCores =
       const { hostSide } = made.core;
       if (!hostSide) throw new Error('not the Core of a host');
       core = made;
-      listener = await listenForDesktop(
-        { socket, loopback: starts().at(-1)?.includes('--loopback') === true, detach: false },
+      const listener = await listenForDesktop(
+        {
+          socket: join(at, 'run/core.sock'),
+          loopback: starts().at(-1)?.includes('--loopback') === true,
+          detach: false,
+        },
         { accept: (ws) => hostSide.accept(ws), logger: made.logger },
       );
-      // The process of this file is the one of the test, which nobody should end by its number.
-      writeFileSync(join(space, 'run/core.pid'), '0 0\n');
+      // The process of that file is the one of the test, which nobody should end by its number.
+      const alive = standIn(join(temp, `alive-${String(starts().length)}`));
+      const began = createProcInfo().startTime(alive.pid) ?? 0;
+      writeFileSync(join(at, 'run/core.pid'), `${String(alive.pid)} ${String(began)}\n`);
+      running.set(at, { listener, alive, core: made });
     }
-    const starts = () =>
-      existsSync(join(home, 'started'))
-        ? readFileSync(join(home, 'started'), 'utf8').trim().split('\n')
-        : [];
-    const end = (how: 'close' | 'crash') => {
-      listener?.close();
-      core?.[how]();
-      listener = undefined;
+    const lines = (name: string) =>
+      existsSync(join(home, name)) ? readFileSync(join(home, name), 'utf8').trim().split('\n') : [];
+    const starts = () => lines('started');
+    const versions = () => lines('versions');
+    /** The folder of the copy of Koda that a program was started for. */
+    const spaceOf = (line: string | undefined) =>
+      /--data-dir (\S+)\/data/.exec(line ?? '')?.[1] ?? space;
+    const end = (how: 'close' | 'crash', at = [...running.keys()].at(-1)) => {
+      const one = running.get(at ?? '');
+      if (!one || at === undefined) return;
+      running.delete(at);
+      one.listener.close();
+      one.core[how]();
+      one.alive.over();
     };
     // The program above waits for the Core of the test.
     const watching = (async () => {
       let known = 0;
       while (!over) {
+        for (const [at, { alive }] of running) if (alive.asked()) end('close', at);
         const now = starts().length;
-        if (now > known && !existsSync(join(home, 'broken'))) {
+        const breaks = ['broken', `broken-${versions().at(-1) ?? ''}`];
+        if (now > known && !breaks.some((name) => existsSync(join(home, name)))) {
           // What stops a Core finds no process of its own here.
-          if (listener) end('close');
-          await run();
+          const at = spaceOf(starts().at(-1));
+          end('close', at);
+          await run(at);
         }
         known = now;
         await sleep(20);
@@ -160,7 +215,7 @@ export const twoCores =
       over = true;
       appendFileSync(join(home, 'over'), '');
       await watching;
-      if (listener) end('close');
+      for (const at of running.keys()) end('close', at);
     });
 
     const link = () => coreLinksOf(t.core).status(id);
@@ -177,7 +232,7 @@ export const twoCores =
         .toBe(wanted);
     return {
       cores: () => coreLinksOf(t.core),
-      ...{ t, hosts, id, namespace, home, space, socket, link, reaches, starts },
+      ...{ t, hosts, id, namespace, home, space, socket, link, reaches, starts, versions, lines },
       server: fake as typeof fake & { link: Link },
       /** The newest Core of the host. */
       get host() {
@@ -186,11 +241,19 @@ export const twoCores =
       },
       /** The Core dies. The files that it would have removed are removed for it. */
       kill: () => end('crash'),
-      /** Starting it fails from now on, or works again. */
-      broken(on: boolean) {
-        if (on) writeFileSync(join(home, 'broken'), '');
-        else rmSync(join(home, 'broken'), { force: true });
+      /** Starting it fails from now on, or works again. With a version, only of that one. */
+      broken(on: boolean, version?: string, code = 70) {
+        const path = join(home, version ? `broken-${version}` : 'broken');
+        if (on) writeFileSync(path, `${String(code)}\n`);
+        else rmSync(path, { force: true });
       },
+      /** What the desktop knows about the Core of the host. */
+      core: () =>
+        t.db
+          .prepare(
+            'select core_state as state, core_version as version, last_error as error from hosts where id = ?',
+          )
+          .get(id) as { state: string; version: string | null; error: string | null },
       trust: () => hosts.trust(id, fake),
     };
   };

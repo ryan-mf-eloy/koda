@@ -12,7 +12,13 @@ import { hostRun, mirrorRow, type MirrorRow } from './rows';
  * the answer is `host.offline`, and nothing is kept for later.
  */
 export function createHostCommands(
-  { db, ids, cores, hasCore }: Pick<HostRunsDeps, 'db' | 'ids' | 'cores' | 'hasCore'>,
+  {
+    db,
+    ids,
+    cores,
+    hasCore,
+    refusal,
+  }: Pick<HostRunsDeps, 'db' | 'ids' | 'cores' | 'hasCore' | 'refusal'>,
   { pull, bytes }: { pull: Pull; bytes: LinkBytes },
 ) {
   function linked(hostId: string): CoreSession {
@@ -42,6 +48,7 @@ export function createHostCommands(
     | 'mirrors'
     | 'isSupported'
     | 'linked'
+    | 'refusal'
     | 'control'
     | 'steer'
     | 'rewind'
@@ -50,6 +57,7 @@ export function createHostCommands(
     | 'continueQueue'
   > = {
     mirrors: hasCore,
+    refusal,
     linked: (hostId) => cores.current(hostId) !== undefined,
     isSupported(hostId, command) {
       const version = cores.current(hostId)?.contractVersion;

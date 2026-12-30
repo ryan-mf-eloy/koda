@@ -229,6 +229,7 @@ export {
   type SecretFormId,
 } from './secure-form';
 // Remote hosts and remote access (L24, L24b §3).
+export type { HostJobProgress } from '@koda/contracts/entities/hosts';
 export type {
   ForwardView,
   HostDetailView,
@@ -272,3 +273,18 @@ export {
   MAX_AUDIO_BYTES,
   MAX_AUDIO_MS,
 } from '@koda/contracts/lib/attachment-input';
+export {
+  canConfirm,
+  daysLeft,
+  phone,
+  phonePush,
+  startPhone,
+  useAnswerAccess,
+  useAnsweredBy,
+  usePhone,
+  type AnswerAccess,
+  type AnsweredBy,
+  type PairingView,
+  type PhoneView,
+  type PushState,
+} from './phone';

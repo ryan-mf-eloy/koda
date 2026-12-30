@@ -32,9 +32,11 @@ export const REASONS = [
   'glibc',
   'home',
   'incomplete',
+  'library',
   'link',
   'mismatch',
   'missing',
+  'newer',
   'no_curl',
   'no_gzip',
   'no_sha256',
@@ -61,6 +63,7 @@ why() {
     *'Read-only file system'*) die read_only ;;
     *'No space left'* | *[Qq]uota*) die disk_full ;;
     *'GLIBC_'*' not found'* | *'GLIBCXX_'*' not found'*) die glibc ;;
+    *'loading shared librar'*) die library ;;
     *'ermission denied'*) die denied ;;
   esac
   die "$2"
@@ -87,10 +90,11 @@ root() {
   [ -O . ] || die not_ours
   e=$(chmod 700 . 2>&1) || why "$e" failed
 }
+# With a hash the mark has to name it. Without one it only has to be there.
 complete() {
   [ ! -h "$1" ] && [ -d "$1" ] && [ -f "$1/.complete" ] && [ ! -h "$1/.complete" ] || return 1
   read -r found < "$1/.complete" || return 1
-  [ "$found" = "$2" ]
+  if [ -n "$2" ]; then [ "$found" = "$2" ]; else [ "\${#found}" -eq 64 ]; fi
 }
 `;
 

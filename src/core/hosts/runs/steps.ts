@@ -6,6 +6,7 @@ import type { Follow } from './follow';
 import type { LogJobs } from './jobs';
 import type { HostKillSwitch } from './kill-switch';
 import { isTransport } from './link';
+import type { LocalModelWays } from './local-models';
 import type { PeriodCaps } from './period-caps';
 import type { HostRunsDeps } from './ports';
 
@@ -15,6 +16,7 @@ interface Parts extends Pick<HostRunsDeps, 'db' | 'cores' | 'logger'> {
   feed: Feed;
   follow: Follow;
   jobs: LogJobs;
+  local: LocalModelWays;
   dispatch: Dispatch;
   caps: PeriodCaps;
   stopped(): boolean;
@@ -24,7 +26,7 @@ interface Parts extends Pick<HostRunsDeps, 'db' | 'cores' | 'logger'> {
 
 /** The reconnect order of L24b §5.28, as far as it is about runs and their logs. */
 export function reconnectSteps(parts: Parts): ReconnectStep[] {
-  const { db, cores, logger, kill, delivery, feed, follow, jobs, dispatch, caps } = parts;
+  const { db, cores, logger, kill, delivery, feed, follow, jobs, local, dispatch, caps } = parts;
   return [
     { number: 2, name: 'the kill switch', run: kill.reconnect },
     { number: 2, name: 'owed stops', run: (session) => delivery.stops(session) },
@@ -49,7 +51,15 @@ export function reconnectSteps(parts: Parts): ReconnectStep[] {
         db.write((tx) => jobs.done(tx, session.hostId));
       },
     },
-    { number: 7, name: 'starts without an answer', run: (session) => dispatch.resend(session) },
+    {
+      number: 7,
+      name: 'starts without an answer',
+      async run(session) {
+        // What works there already lost its way to the models of this computer with the link.
+        await local.settle(session);
+        await dispatch.resend(session);
+      },
+    },
     { number: 8, name: 'credentials', run: (session) => delivery.allCredentials(session) },
     { number: 8, name: 'budgets', run: (session) => caps.send(session, { always: true }) },
     { number: 9, name: 'answers', run: (session) => delivery.answers(session) },

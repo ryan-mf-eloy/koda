@@ -1,4 +1,5 @@
 import type { HostMetrics } from '@koda/contracts/entities/host-capabilities';
+import type { KodaErrorCode } from '@koda/contracts/errors';
 import type { Principal } from '@koda/contracts/principal';
 import type { probeHost } from '../probe';
 import type { CommandResult, WriteTx } from '../../db';
@@ -7,13 +8,23 @@ import type { FormAccess, QuestionForms, SecretStore } from '../../secrets';
 import type { HostLink } from '../ports';
 import type { Attempts, ConnectionManager } from '../ssh';
 import type { createLinkRecords, RecordDeps } from './records';
+import type { HostRow } from './rows';
+import type { HostDetailView } from './views';
 
 /** What the registry of hosts needs. The composition fills it (L24b §4, `core/api/compose`). */
 
 export interface HostWork {
   /** Runs that work on the host now, and worktrees whose folder is on it. */
-  of(hostId: string): { runs: number; worktrees: number };
+  of(hostId: string): {
+    runs: number;
+    /** The runs among them that this Core does itself over the connection. */
+    own: number;
+    worktrees: number;
+  };
 }
+
+/** Why what Koda had on a host is not its own any more. */
+export type LeaveReason = 'namespace_reset' | 'host_removed' | 'mode_changed';
 
 /** Removes what this desktop has on a host. Throws while it is not all gone. */
 export type RemoveFromHost = (link: HostLink, signal: AbortSignal) => Promise<void>;
@@ -32,9 +43,13 @@ export interface RegistryDeps extends RecordDeps {
   /** One transaction that also ends what other modules keep about the host (R72). */
   forgetting?(hostId: string, commit: (tx: WriteTx) => void): Promise<void>;
   /** What Koda had on the host is not its own any more, in the transaction that says so. */
-  left?(tx: WriteTx, hostId: string, reason: 'namespace_reset' | 'host_removed'): void;
+  left?(tx: WriteTx, hostId: string, reason: LeaveReason): void;
   /** A person asked for this host, and it is online. */
   asked?(hostId: string): void;
+  /** The runtimes that this version could bring to the host (L24b §5.34). */
+  runtimes?(row: HostRow): HostDetailView['offeredRuntimes'];
+  /** Why the Koda on a host does not answer, while SSH does. */
+  coreError?(hostId: string): KodaErrorCode | null;
   /** Modes that this version can serve. */
   modes: readonly ('agentless' | 'remote-core')[];
   home: string;

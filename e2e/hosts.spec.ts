@@ -53,6 +53,31 @@ test.describe('Settings → Hosts', () => {
     await expect(host.getByText(/^on port \d+ of this computer$/)).toBeVisible();
   });
 
+  test('Koda is put on a host, and each step shows', async ({ page }) => {
+    await open(page);
+    const row = page.getByRole('listitem', { name: 'koda-cloud-1' });
+    await row.getByRole('button', { name: 'More actions for koda-cloud-1' }).press('Enter');
+    await page.getByRole('menuitem', { name: 'Edit and test' }).press('Enter');
+    const modes = page.getByRole('radiogroup', { name: 'How Koda works there' });
+    await modes.getByRole('radio', { name: /Over SSH only/ }).focus();
+    // The group takes the arrow only while the key is down.
+    await page.keyboard.press('ArrowDown', { delay: 60 });
+    await expect(modes.getByRole('radio', { name: /Koda on the host/ })).toBeChecked();
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await row.getByRole('button', { name: 'Details of koda-cloud-1' }).press('Enter');
+    const card = row.getByRole('region', { name: 'Koda on this host' });
+    await expect(card.getByText('Connect the host first.')).toBeVisible();
+    await row.getByRole('button', { name: 'Connect koda-cloud-1' }).press('Enter');
+    const install = card.getByRole('button', { name: 'Install Koda' });
+    await expect(install).toBeEnabled();
+    await install.press('Enter');
+    await expect(card.getByRole('progressbar', { name: 'Downloading' })).toBeVisible();
+    expect(await blockingViolations(page)).toEqual([]);
+    await expect(card.getByText('Koda runs on this host.')).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Set up again' })).toBeVisible();
+    expect(await blockingViolations(page)).toEqual([]);
+  });
+
   test('a new conversation can run on a host', async ({ page }) => {
     await page.goto('/#/home');
     await page.getByRole('button', { name: 'Create', exact: true }).click();
@@ -64,6 +89,53 @@ test.describe('Settings → Hosts', () => {
     await expect(page).toHaveURL(/#\/chat\//);
   });
 });
+
+const CHAT = {
+  en: {
+    ...{ create: 'Create', item: 'New chat on a host', runOn: 'Run on', start: 'Start chat' },
+    ...{ agent: 'Agent', ask: /Ask anything/, off: 'Disconnect mac-mini' },
+    ...{ away: /^mac-mini is not connected\./, waits: 'Waiting for mac-mini', connect: 'Connect' },
+  },
+  'pt-BR': {
+    ...{ create: 'Criar', item: 'Nova conversa em um host', runOn: 'Executar em' },
+    ...{ start: 'Começar conversa', agent: 'Agente', ask: /Pergunte/ },
+    ...{ off: 'Desconectar mac-mini', away: /^mac-mini não está conectado\./ },
+    ...{ waits: 'Aguardando mac-mini', connect: 'Conectar' },
+  },
+};
+for (const theme of ['light', 'dark'])
+  for (const lang of ['en', 'pt-BR'] as const)
+    test(`axe: a chat whose host is away, in ${theme}, ${lang}`, async ({ page }) => {
+      const text = CHAT[lang];
+      await page.goto(`/?theme=${theme}&lang=${lang}#/home`);
+      await page.getByRole('button', { name: text.create, exact: true }).click();
+      await page.getByRole('menuitem', { name: text.item }).click();
+      const dialog = page.getByRole('dialog', { name: text.item });
+      await dialog.getByRole('combobox', { name: text.runOn }).click();
+      await page.getByRole('option', { name: /mac-mini/ }).click();
+      await dialog.getByRole('combobox', { name: text.agent }).click();
+      await page.getByRole('option', { name: /Juno/ }).click();
+      await dialog.getByRole('button', { name: text.start }).click();
+      const box = page.getByRole('textbox', { name: text.ask });
+      await box.fill('First');
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('article').nth(1)).toBeVisible();
+
+      const chat = page.url();
+      await page.evaluate(() => (location.hash = '#/settings/hosts'));
+      await page.getByRole('button', { name: text.off }).click();
+      await page.evaluate((url) => (location.hash = new URL(url).hash), chat);
+      await expect(page.getByText(text.away)).toBeVisible();
+      await box.fill('Second');
+      await page.keyboard.press('Enter');
+      await expect(page.getByText(text.waits)).toBeVisible();
+      expect(await blockingViolations(page)).toEqual([]);
+
+      await page.getByRole('button', { name: text.connect, exact: true }).click();
+      await expect(page.getByText(text.away)).toBeHidden();
+      await expect(page.getByText(text.waits)).toBeHidden();
+      await expect(page.getByText('Second')).toBeVisible();
+    });
 
 for (const theme of ['light', 'dark'])
   for (const lang of ['en', 'pt-BR'] as const)

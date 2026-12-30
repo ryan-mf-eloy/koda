@@ -16,6 +16,7 @@ import {
   type ConnectionManager,
   type HostLink,
   type HostTraits,
+  type RuntimePin,
 } from '../../hosts';
 import { KodaError } from '../../kernel';
 import type { TerminalSessions } from '../../terminals';
@@ -116,6 +117,9 @@ export function buildHostUse(
     /** Whether this version has the program for the way out of a sandbox there (L24b §5.7). */
     bridged: (target: HostTarget) => !!builds.manifest.hostHelpers[target]?.kodaNetbridge,
     installer,
+    /** The archive of a runtime, read by this computer for a host that cannot (L24b §5.34). */
+    openRuntime: ({ size }: RuntimePin, url: string, signal: AbortSignal) =>
+      builds.download(url, size, signal),
     /** What the driver of a link that works found out. The test of a host leaves nothing there. */
     traits: async (link: HostLink): Promise<HostTraits> =>
       (await drivers.opened(link)?.catch(() => undefined))?.traits() ?? {},

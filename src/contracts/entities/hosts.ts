@@ -182,6 +182,18 @@ export const HostDetailViewSchema = HostViewSchema.extend({
       }),
     )
     .max(views.MANAGED_RUNTIMES.length),
+  /** What `hosts.installRuntime` would bring there. Empty where no build of a runtime runs. */
+  offeredRuntimes: z
+    .array(
+      z.strictObject({
+        kind: z.enum(views.MANAGED_RUNTIMES),
+        version: z.string().min(1).max(128),
+        url: z.url({ protocol: /^https$/ }),
+        bytes: z.int().positive(),
+        directory: z.string().min(1).max(1_024),
+      }),
+    )
+    .max(views.MANAGED_RUNTIMES.length),
   webhookBase: z.string().max(2_048).optional(),
   maxOfflineDays: z.int().min(1).max(HOST_LIMITS.maxOfflineDays).nullable(),
   orphanDays: z.int().min(1).max(HOST_LIMITS.orphanDays).nullable(),

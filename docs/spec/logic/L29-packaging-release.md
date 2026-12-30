@@ -389,6 +389,7 @@ for every public release on both tracks.
   bundle ships its own Node 24, tests and headless development run on Node 22+.
 - `pnpm bundle:host <os>-<arch>` builds one and gives the same bytes for the same commit. The `host-bundle`
   CI job builds `linux-x64` twice and starts it on Debian 11 as a plain user without a network (R4656).
+  Then a desktop installs it over OpenSSH, runs an agent on it, restarts the host and updates it.
 - `SHA256SUMS-core` lists them and is signed (§5.4); the desktop's build manifest pins each
   file's SHA-256 and size (L24b verifies before unpacking).
 - The official Node binaries inside `koda-core` bundles are verified as in §5.10 (`SHASUMS256.txt`
@@ -587,7 +588,9 @@ The managed Node.js and `uv` that L15 §5.17 installs after consent (and L24b §
 not packaged in the installer; the app carries only their pins.
 
 - **Pins.** `resources/managed-runtimes.json` (input to the build manifest's `managedRuntimes`):
-  for `node`, the current LTS line's exact version; for `uv`, an exact release; per `<os>-<arch>`
+  for `node`, the current LTS line's exact version, except on Linux with glibc, where it is the
+  version of the host Core (§5.6), because Node 26 needs `libatomic.so.1` there and a plain server
+  lacks it (R5096); for `uv`, an exact release; per `<os>-<arch>`
   (the desktop platforms plus every host platform of §5.6, musl included) the vendor URL, size and
   SHA-256. Updated by a pull request like any dependency (Dependabot-style job weekly); a major
   version change of `node` is called out in the release notes because users re-consent (L15).
@@ -599,7 +602,9 @@ not packaged in the installer; the app carries only their pins.
   `resources/keys/nodejs/`, checks `uv`'s published `.sha256` files and its GitHub artifact
   attestation (`gh attestation verify`, m10-verify), and fails if any SHA-256 differs from the
   pin. Musl Node archives come from unofficial-builds and are checked against that site's
-  `SHASUMS256.txt` (no signature exists; the pin is what the desktop trusts).
+  `SHASUMS256.txt` (no signature exists; the pin is what the desktop trusts). The two archives for
+  Linux x64 are then installed on a plain Debian 11 and started:
+  `src/core/hosts/install/managed-runtimes.ssh.ts` with their folder in `KODA_RUNTIME_ARCHIVES`.
 - **Mirror.** The verified archives are attached to the GitHub Release as
   `runtime-<kind>-<version>-<os>-<arch>.<ext>` (`mirrorUrl`), so an install still works if the
   vendor URL moves; both URLs are checked against the same SHA-256.

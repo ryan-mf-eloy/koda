@@ -205,9 +205,9 @@ describe('L24b §4.5: pages of the host', () => {
       expect.objectContaining({ code: 'run.invalid_transition' }),
     );
     const again = rig.desktop.db.write((tx) => rig.mirrors.reopen(tx, rig.conversationId));
-    expect(again).toMatchObject({ sync_state: 'behind', status: 'active' });
+    expect(again).toMatch(/^ses_/);
     const next = rig.say('more');
-    expect(rig.fake.rows.at(-1)).toMatchObject({ runId: next.runId, sessionId: again?.id });
+    expect(rig.fake.rows.at(-1)).toMatchObject({ runId: next.runId, sessionId: again });
     expect(list().map((row) => row[2])).toContain('hello');
   });
 });

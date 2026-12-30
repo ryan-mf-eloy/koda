@@ -40,8 +40,7 @@ function secretsOf(ctx: MockContext, draft: HostPatch, id?: string): string[] {
 
 function check(ctx: MockContext, draft: HostPatch, host?: MockHost): void {
   const { hosts } = ctx.state;
-  if ((draft.mode ?? 'agentless') !== 'agentless' || (draft.transport ?? 'ssh2') !== 'ssh2')
-    fail('host.mode_unavailable');
+  if ((draft.transport ?? 'ssh2') !== 'ssh2') fail('host.mode_unavailable');
   const { keyPath, defaultDir, jumpHostId, name } = draft;
   if (keyPath && !/^(\/|~\/|[A-Za-z]:[\\/])/.test(keyPath)) invalid('keyPath');
   if (defaultDir && !/^(\/|[A-Za-z]:[\\/])/.test(defaultDir)) invalid('defaultDir');
@@ -77,7 +76,7 @@ function write(ctx: MockContext, host: MockHost, draft: HostPatch, formTarget?: 
   const {
     secretFormId: _form,
     env: _env,
-    mode: _mode,
+    mode = host.mode,
     name = host.name,
     port = host.port,
     auth = host.auth,
@@ -89,7 +88,16 @@ function write(ctx: MockContext, host: MockHost, draft: HostPatch, formTarget?: 
   } = draft;
   const movedKey = draft.keyPath !== undefined && draft.keyPath !== (host.keyPath ?? null);
   const stored = auth === host.auth && !(auth === 'key' && movedKey) && host.secretStored;
-  const settings = { name, port, auth, transport, concurrency, agentForwarding, keepConnected };
+  const settings = {
+    mode,
+    name,
+    port,
+    auth,
+    transport,
+    concurrency,
+    agentForwarding,
+    keepConnected,
+  };
   Object.assign(host, settings, { env, updatedAt: ctx.kernel.iso() });
   for (const field of CLEARED) put(host, field, open[field]);
   host.secretStored =
@@ -149,7 +157,7 @@ export function create(ctx: MockContext, draft: HostDraft): MockHost {
 }
 
 function changesReach(host: MockHost, patch: HostPatch): boolean {
-  const now: Partial<Record<(typeof REACH)[number], unknown>> = { ...host, mode: 'agentless' };
+  const now: Partial<Record<(typeof REACH)[number], unknown>> = host;
   return (
     patch.secretFormId !== undefined ||
     REACH.some((key) => patch[key] !== undefined && patch[key] !== (now[key] ?? null))

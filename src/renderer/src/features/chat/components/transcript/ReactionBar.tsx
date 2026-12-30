@@ -16,7 +16,7 @@ export interface ReactionBarProps {
 export function ReactionBar({ message, align = 'start' }: ReactionBarProps) {
   const { t } = useTranslation('chat');
   const reduced = useReducedMotion();
-  const { readOnly } = useChat();
+  const { readOnly, hostLink } = useChat();
   if (!message.reactions?.length) return null;
 
   return (
@@ -25,7 +25,7 @@ export function ReactionBar({ message, align = 'start' }: ReactionBarProps) {
         <motion.button
           key={reaction.emoji}
           type="button"
-          disabled={readOnly}
+          disabled={readOnly || hostLink?.phase === 'away'}
           aria-pressed={reaction.mine}
           aria-label={t('reactions.label', { emoji: reaction.emoji, count: reaction.count })}
           onClick={() => void reactTo(message.id, reaction.emoji, !reaction.mine)}

@@ -3,6 +3,7 @@ import { SessionCursorSchema } from '@koda/contracts/entities/message';
 import { KodaError } from '../../kernel';
 import type { Db } from '../../db';
 import type { EngineCtx } from '../runs/context';
+import { transcriptSessions } from '../sessions/transcript';
 import { hiddenMessages, pendingMessages } from '../mirror/view';
 import { transcriptHead, ensureActive, readSession } from '../sessions/sessions';
 import { requireMessage, toMessages, type MessageRow } from './rows';
@@ -30,23 +31,6 @@ export function asOf(ctx: EngineCtx, conversationId: string): SessionCursor {
     transcriptHead(ctx.db, conversationId) ??
     ctx.db.write((tx) => ensureActive(ctx, tx, conversationId, 'system'));
   return SessionCursorSchema.parse({ sessionId: session.id, seq: session.last_seq });
-}
-
-/** The active session and the sessions its transcript continues, newest first. */
-export function transcriptSessions(db: Pick<Db, 'conn'>, conversationId: string): string[] {
-  const out: string[] = [];
-  let session = transcriptHead(db, conversationId);
-  while (session && !out.includes(session.id)) {
-    out.push(session.id);
-    const next =
-      session.seed === 'inherit'
-        ? session.parent_session_id
-        : session.seed === 'handoff'
-          ? session.predecessor_session_id
-          : null;
-    session = next ? readSession(db, next) : undefined;
-  }
-  return out;
 }
 
 export interface ListInput {

@@ -7,8 +7,8 @@ import { toResponse } from './body';
 import { ERROR_BODY_MAX } from './error-map';
 import type { MediaDelivery } from './ports';
 import type { Egress } from './egress';
-import type { RawRequest, Transport } from './transport';
-import { cleartextKeyAllowed } from './url-policy';
+import type { RawRequest, ServerWay, Transport } from './transport';
+import { checkBaseUrl, cleartextKeyAllowed } from './url-policy';
 
 /**
  * The HTTP funnel (M2 breakdown §3 D item 1; L04 §5.10, §7): the one way provider-net sends a
@@ -67,7 +67,14 @@ export interface FunnelDeps {
   transport: Transport;
   secrets: Pick<SecretStore, 'resolve'>;
   clock: Clock;
+  desktopServer?: DesktopServer | undefined;
 }
+
+/**
+ * On the Core of a host, a local server on a loopback address is one of the desktop (L24b §5.15).
+ * This gives the way to it, or nothing while there is none.
+ */
+export type DesktopServer = (origin: string) => Promise<ServerWay | undefined>;
 
 /** Headers a caller (or an SDK) may not set: credentials, cookies, framing, encoding. */
 const STRIPPED = new Set([
@@ -136,7 +143,16 @@ function trackDelivery(req: ClientRequest, delivery: MediaDelivery) {
 }
 
 export function createFunnel(deps: FunnelDeps): Funnel {
-  const { egress, transport, secrets, clock } = deps;
+  const { egress, transport, secrets, clock, desktopServer } = deps;
+
+  async function wayTo(url: URL, policy: CallPolicy): Promise<ServerWay | undefined> {
+    if (!desktopServer || !policy.local) return undefined;
+    if (!checkBaseUrl(url.origin, { hasKey: false }).loopback) return undefined;
+    const way = await desktopServer(url.origin);
+    // Whatever listens on that port of the host is not the server that the person chose.
+    if (!way) throw new KodaError('provider.local_unreachable', { detail: 'no way to it' });
+    return way;
+  }
 
   async function exchange(
     url: URL,
@@ -168,6 +184,7 @@ export function createFunnel(deps: FunnelDeps): Funnel {
           fail(new KodaError('provider.timeout', { detail: 'first byte' })),
         );
         const go = async (): Promise<IncomingMessage> => {
+          const way = await wayTo(url, policy);
           const pinned = await egress.pin(url.hostname, policy.draftHost);
           if (cut.signal.aborted) throw abortError();
           const sent: Record<string, string> = { ...headers };
@@ -179,7 +196,7 @@ export function createFunnel(deps: FunnelDeps): Funnel {
             const key = secrets.resolve(policy.auth.ref, { targetOrigin: policy.auth.origin });
             Object.assign(sent, authHeaders(policy.auth.style, key));
           }
-          const raw: RawRequest = { url, method, headers: sent, body, pinned };
+          const raw: RawRequest = { url, method, headers: sent, body, pinned, way };
           return transport.send(
             raw,
             (r) => {

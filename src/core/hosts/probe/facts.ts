@@ -146,6 +146,7 @@ export function readFacts(
     arch,
     shell: (lines.one('shell') ?? '').slice(0, 4_096),
     ...folders(lines, windows),
+    ...optional('osVersion', version(lines.one('osver'))),
     ...optional('glibc', lines.one('glibc') && version(lines.one('glibc'))),
     ...optional('git', version(lines.one('git'))),
     ...optional('node', version(lines.one('node'))),

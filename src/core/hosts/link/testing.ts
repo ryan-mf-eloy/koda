@@ -89,7 +89,9 @@ export function desktopEnd(
     dial: ssh.dial,
     start: () => Promise.reject(new KodaError('host.install_failed')),
     home: () => ({}),
-    onFrozen: (_session, why) => void seen.push(`frozen ${why}`),
+    onMet(_session, _version, meeting) {
+      if (meeting !== 'fits') seen.push(`frozen ${meeting}`);
+    },
     onRefused: () => void seen.push('refused'),
     ...patch,
     hello: ({ call }) =>

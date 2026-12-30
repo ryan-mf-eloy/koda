@@ -353,6 +353,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     providers: providersLate,
     estimator: context.estimator,
   });
+  const served = servedByHost(k);
   // 4. provider-net: vault, redactor, ledger, effort, model targets and user hosts (providers).
   const providerNet = buildProviderNet(k, {
     pin: (agentId, modelId) => policyLate.get().pin(agentId, modelId),
@@ -361,6 +362,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     usage,
     catalogue,
     providers: providersLate,
+    desktopServer: served?.desktopServer,
   });
   netLate.set(providerNet);
   // 5. providers: the one `AgentModelRefs` of the agents table, model-policy's hooks (late).
@@ -387,7 +389,6 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     crossingConsent: () => consentHolds(signing, 'model_defaults', '1', 'fallback_allow_crossing'),
   });
   // M10 (C1): a host works for its desktop alone, with what a run brings along (L24b §5.15).
-  const served = servedByHost(k);
   const modelPolicy = served?.policy(localPolicy) ?? localPolicy;
   policyLate.set(modelPolicy);
   // --- end M2 ---
@@ -1072,8 +1073,10 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     offline: offlineRuns(k, {
       ...{ engine: engineRuns.runs, approvals: m3.safety.approvals, jobs: m3.tools.jobs },
     }),
+    ...(overrides.speaks ? { speaks: overrides.speaks } : {}),
     ...(runsOfDesktop ? { services: runsOfDesktop.services } : {}),
   });
+  if (hostSide) served?.linkedBy(hostSide.linked);
   const { core, abandon } = buildCoreObject(k, {
     ...api,
     hostSide,

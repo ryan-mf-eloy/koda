@@ -73,12 +73,12 @@
   },
   {
     "kind": "node",
-    "version": "26.15.0",
+    "version": "24.24.0",
     "os": "linux",
     "arch": "x64",
-    "url": "https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-x64.tar.gz",
-    "bytes": 63894106,
-    "sha256": "a531f5c08156828506cb0db029ef0ed4c4411482a2961763bcb1408ff2dbc0c0"
+    "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.gz",
+    "bytes": 58536341,
+    "sha256": "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937"
   },
   {
     "kind": "uv",
@@ -91,12 +91,12 @@
   },
   {
     "kind": "node",
-    "version": "26.15.0",
+    "version": "24.24.0",
     "os": "linux",
     "arch": "arm64",
-    "url": "https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-arm64.tar.gz",
-    "bytes": 63135532,
-    "sha256": "7fee839b2ac4e5f1ed4cf56c2e484b317e9ca8e06b7829fa10ba465a98251e67"
+    "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-arm64.tar.gz",
+    "bytes": 58151492,
+    "sha256": "b6f6681e3560e4d61ffbcd6686e25640624276f4b6b28015647bbeee0fb9a5a8"
   },
   {
     "kind": "uv",

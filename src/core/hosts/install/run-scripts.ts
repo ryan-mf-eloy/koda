@@ -22,15 +22,48 @@ folder "$ns/run"
 folder "$ns/data"
 `;
 
-/** \`--detach\` returns when the Core listens, so the exit code is the result. */
-export const start = (namespace: string, version: string, sha256: string, loopback: boolean) => `
+/**
+ * \`--detach\` returns when the Core listens, so the exit code is the result. A Core that is older than
+ * its database says so with 4 and changes nothing (L02 §5.4). Without \`sha256\` the version is one that
+ * another version of the desktop put there: its mark has to be there, and nobody knows its hash.
+ */
+export const start = (
+  namespace: string,
+  version: string,
+  sha256: string | undefined,
+  loopback: boolean,
+) => `
 ${space(namespace)}
-complete ${q(`core/${version}`)} ${q(sha256)} || die incomplete
+complete ${q(`core/${version}`)} ${q(sha256 ?? '')} || die incomplete
 here=$(pwd -P)
 ulimit -c 0
 "core/${version}/bin/koda-core" serve --data-dir "$here/$ns/data" \\
-  --socket "$here/$ns/run/core.sock" ${loopback ? '--loopback ' : ''}--detach < /dev/null > /dev/null 2>&1 || die failed
+  --socket "$here/$ns/run/core.sock" ${loopback ? '--loopback ' : ''}--detach < /dev/null > /dev/null 2>&1
+case $? in 0) say ok ;; 4) die newer ;; *) die failed ;; esac
+`;
+
+/** The folder for the key, made before the first start. */
+export const keyFolder = (namespace: string) => `
+${space(namespace)}
+say "ok $(pwd -P)/$ns/data"
+`;
+
+/** The key takes its name in one step, so a Core never reads half of it (L24b §5.13). */
+export const key = (namespace: string, temporary: string) => `
+${space(namespace)}
+e=$(chmod 600 "$ns/data/"${q(temporary)} 2>&1) || why "$e" failed
+e=$(mv -f "$ns/data/"${q(temporary)} "$ns/data/link.key" 2>&1) || why "$e" failed
 say ok
+`;
+
+/** The versions of \`core-version\`: the one that runs, and the one before it. */
+export const recorded = (namespace: string) => `
+root
+file=n/${namespace}/core-version
+[ -f "$file" ] && [ ! -h "$file" ] || { say ok; exit 0; }
+now= before=
+read -r now before rest < "$file"
+say "ok $now $before"
 `;
 
 /** `<port> <pid> <start time>`. A port whose process is gone may be anybody's by now. */

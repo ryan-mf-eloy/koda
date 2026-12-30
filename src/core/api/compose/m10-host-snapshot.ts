@@ -35,7 +35,7 @@ export interface HostTools {
 export function hostSnapshot(
   k: Kernel,
   deps: {
-    net: Pick<ProviderNet, 'probe' | 'checkBaseUrl'>;
+    net: Pick<ProviderNet, 'probe'>;
     blobs: Pick<Blobs, 'addRef' | 'pathOf'>;
     checkouts: HostCheckouts;
     /** After the commit: these servers were started from another review. */

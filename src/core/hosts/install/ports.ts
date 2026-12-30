@@ -41,6 +41,18 @@ export interface HostBuilds {
   helper(target: HostTarget, name: HelperName): Promise<Readable>;
 }
 
+/** One version of a runtime for the platform of a host, as this version of Koda pins it (L29 §5.10). */
+export interface RuntimePin {
+  kind: 'node' | 'uv';
+  version: string;
+  size: number;
+  sha256: string;
+  url: string;
+  mirrorUrl?: string | undefined;
+}
+/** Opens the archive of a runtime on this computer. The reader checks its size and its hash. */
+export type OpenRuntime = (pin: RuntimePin, url: string, signal: AbortSignal) => Promise<Readable>;
+
 export type HelperName = keyof NonNullable<HostHelpers[HostTarget]>;
 
 export type InstallStep =
@@ -80,7 +92,23 @@ export interface HostInstaller {
     name: HelperName,
     signal: AbortSignal,
   ): Promise<string | undefined>;
-  /** Checks the mark again, then starts the Core of this namespace. It outlives the connection. */
+  /** Leaves `runtime/<kind>-<version>/` complete, and gives the full path of its program (§5.34). */
+  ensureRuntime(
+    host: InstallHost,
+    pin: RuntimePin,
+    open: OpenRuntime,
+    options: InstallOptions,
+  ): Promise<{ reused: boolean; program: string }>;
+  /** What this namespace uses there. Versions that no namespace names go once they are a day old. */
+  claimRuntimes(
+    host: InstallHost,
+    used: readonly Pick<RuntimePin, 'kind' | 'version'>[],
+    signal: AbortSignal,
+  ): Promise<{ removed: string[] }>;
+  /**
+   * Checks the mark again, then starts the Core of this namespace. It outlives the connection.
+   * `host.core_newer` when its database is one of a later version.
+   */
   startCore(
     host: InstallHost,
     version: string,
@@ -88,8 +116,17 @@ export interface HostInstaller {
       signal: AbortSignal;
       /** Its sshd does not forward to a socket, so the Core takes a port of the loopback. */
       loopback: boolean;
+      /** Another version than this desktop's. Its hash is in the manifest of that one. */
+      other?: boolean;
     },
   ): Promise<void>;
+  /** Places what the link needs to know of its desktop, for the next start (`data/link.key`). */
+  placeKey(host: InstallHost, key: Uint8Array, signal: AbortSignal): Promise<void>;
+  /** What `core-version` says. Nothing when no version ever ran in this namespace. */
+  recorded(
+    host: InstallHost,
+    signal: AbortSignal,
+  ): Promise<{ current?: string; previous?: string }>;
   /** The port that the Core of this namespace took, while the process that took it lives. */
   corePort(host: InstallHost, signal: AbortSignal): Promise<number | undefined>;
   /** Ends the group of `run/core.pid`, when that process is still the one that wrote it. */

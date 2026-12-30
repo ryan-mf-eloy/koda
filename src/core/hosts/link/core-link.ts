@@ -17,6 +17,9 @@ import { givesUp, nextCoreLink, type CoreLinkEvent } from './table';
 
 /** The link with the Core of one host for as long as one SSH connection lasts (L24b §4.4, §5.14). */
 
+/** How the version of the Core that answers goes with this desktop (L24b §5.22). */
+export type CoreMeeting = 'fits' | 'contract' | 'newer';
+
 export interface CoreLinkDeps {
   clock: Clock;
   random(): number;
@@ -33,8 +36,13 @@ export interface CoreLinkDeps {
   hello(session: Pick<CoreSession, 'call' | 'hostId'>): Promise<HostHello>;
   /** The steps after the handshake. They end the link when they throw. */
   steps(session: CoreSession, hello: HostHello): Promise<void>;
-  /** Another version answers. Only `system.v1` works until somebody updates one side (§5.22). */
-  onFrozen(session: CoreSession, why: 'contract' | 'newer'): void;
+  /**
+   * A Core answers. Unless both sides fit, only `system.v1` works until somebody updates one of them
+   * (§5.22).
+   */
+  onMet(session: CoreSession, coreVersion: string, meeting: CoreMeeting): void;
+  /** Whether this link is still for a Core that anybody wants. */
+  hasCore(hostId: string): boolean;
   /** The listener did not know the key. */
   onRefused(hostId: string): void;
 }
@@ -146,7 +154,7 @@ export function runCoreLink(
     ready.catch(() => undefined);
     const drop = () => channel.cut();
     try {
-      const { contractVersion } = await call.system.v1.version({});
+      const { contractVersion, coreVersion } = await call.system.v1.version({});
       const session: CoreSession = {
         ...{ hostId, namespace: ssh.namespace, call, meta, contractVersion },
         ...{ signal: ended.signal, ready, drop },
@@ -156,10 +164,11 @@ export function runCoreLink(
       if (newer || compatibilityOf(contractVersion) !== deps.meta.contractMajor) {
         settle.failed(new KodaError(newer ? 'host.core_newer' : 'host.core_incompatible'));
         to('other-version', newer ? 'host.core_newer' : 'host.core_incompatible');
-        deps.onFrozen(session, newer ? 'newer' : 'contract');
+        deps.onMet(session, coreVersion, newer ? 'newer' : 'contract');
       } else {
         const hello = await deps.hello(session);
         to('hello');
+        deps.onMet(session, coreVersion, 'fits');
         await deps.steps(session, hello);
         entry.attempts = 0;
         settle.ready();
@@ -177,7 +186,7 @@ export function runCoreLink(
 
   async function turns(): Promise<void> {
     to('ssh-online');
-    while (!signal.aborted) {
+    while (!signal.aborted && deps.hasCore(hostId)) {
       const { state } = entry.status;
       if (state !== 'probing') {
         const waits = state === 'absent' || state === 'busy';

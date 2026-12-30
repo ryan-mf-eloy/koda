@@ -1,0 +1,57 @@
+import { execFile } from 'node:child_process';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { promisify } from 'node:util';
+import { beforeAll, expect, it } from 'vitest';
+import { SHELL_NAME, buildIdOf } from '../../scripts/vite-koda-pwa';
+import { tempDir } from '../../src/core/kernel/testing';
+
+/** `pnpm build:pwa` (L30 §5.12), once, into a folder of its own. */
+
+const ROOT = resolve(import.meta.dirname, '../..');
+let files: Map<string, string>;
+beforeAll(async () => {
+  const { path, cleanup } = tempDir('koda-pwa-');
+  await promisify(execFile)(process.execPath, ['scripts/build-pwa.mjs', path], {
+    cwd: ROOT,
+    env: { ...process.env, NODE_ENV: 'production', KODA_BUILD_ID: 'release-7' },
+  });
+  files = new Map(
+    readdirSync(path, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => {
+        const file = join(entry.parentPath, entry.name);
+        const name = file.slice(path.length + 1).replaceAll('\\', '/');
+        return [name, readFileSync(file, 'latin1')];
+      }),
+  );
+  return cleanup;
+}, 120_000);
+
+it('L30 §5.12: has every file of the shell under a name that the Core and the relay serve', () => {
+  expect([...files.keys()]).toEqual(
+    expect.arrayContaining(['index.html', 'sw.js', 'manifest.webmanifest', 'icon.svg']),
+  );
+  expect([...files.keys()].filter((name) => !SHELL_NAME.test(name))).toEqual([]);
+  // The worker keeps all of them. The bundler writes the list as one text or as many.
+  const names = new Set((files.get('sw.js') ?? '').split(/["'`,]/));
+  for (const name of files.keys()) if (name !== 'sw.js') expect(names, name).toContain(name);
+});
+
+it('L24 §5.8: works at any path, so each address in it is relative', () => {
+  const html = files.get('index.html') ?? '';
+  const addresses = [...html.matchAll(/(?:src|href)="([^"]*)"/g)].map(([, at]) => at ?? '');
+  expect(addresses.length).toBeGreaterThan(3);
+  expect(addresses.filter((at) => !at.startsWith('./'))).toEqual([]);
+  expect(html).not.toContain('Content-Security-Policy');
+  const manifest = JSON.parse(files.get('manifest.webmanifest') ?? '{}') as Record<string, unknown>;
+  expect(manifest).toMatchObject({ start_url: './', scope: './' });
+});
+
+it('L30 §5.1: knows its build and has no mock, no dev attach and no validator in it', () => {
+  const all = [...files.values()].join('\n');
+  expect(all).toContain('release-7');
+  for (const word of ['KODA_MOCK_CORE_SENTINEL', '__koda/attach', 'ZodError'])
+    expect(all, word).not.toContain(word);
+  expect(buildIdOf({})).toBe('dev');
+});

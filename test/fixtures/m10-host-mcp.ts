@@ -39,6 +39,39 @@ export function hostServer(home: string, log?: string): string {
 const DIGEST = `sha256:${'a'.repeat(64)}`;
 export const NPM_INTEGRITY = `sha512-${Buffer.alloc(64, 1).toString('base64')}`;
 
+const LOCK = JSON.stringify({
+  packages: {
+    'node_modules/example': {
+      version: '1.2.0',
+      integrity: NPM_INTEGRITY,
+      resolved: 'https://registry.npmjs.org/example/1.2.0.tgz',
+    },
+  },
+});
+const RUN = `exec "${realpathSync(process.execPath)}"`;
+
+/** The npm of these tests. It installs the server of `folder` and says so in the log there. */
+export const npmCli = (folder: string) => `const fs=require('fs');const a=process.argv.slice(2);
+if(a[0]==='--version'){console.log('10.9.0');process.exit(0);}
+fs.appendFileSync(${JSON.stringify(folder)}+'/install-log','npm '+a.join(' ')+' HOME='+process.env.HOME+' BY='+(process.env.BY??'')+'\\n');
+fs.mkdirSync('node_modules/example',{recursive:true});
+fs.writeFileSync('node_modules/example/package.json','{"bin":"index.mjs"}');
+fs.copyFileSync(${JSON.stringify(join(folder, 'server.mjs'))},'node_modules/example/index.mjs');
+if(a[0]==='install')fs.writeFileSync('package-lock.json',${JSON.stringify(LOCK)});`;
+
+/** The uv of these tests, which says that it is this version. */
+export const uvProgram = (folder: string, version = '0.9.1') => `#!/bin/sh
+[ "$1" = --version ] && { echo 'uv ${version}'; exit 0; }
+echo "uv $* BY=$0" >> "${folder}/install-log"
+case "$1 $2" in
+  'pip compile') printf 'example==1.2.0 --hash=sha256:${'b'.repeat(64)}\\n' > requirements.txt ;;
+  'venv .venv') mkdir -p .venv/bin ;;
+  'pip install')
+    printf '#!/bin/sh\\n${RUN} ${folder}/server.mjs "$@"\\n' > .venv/bin/example
+    chmod 700 .venv/bin/example ;;
+esac
+`;
+
 /** `node` with npm, `uv` and `docker` for the host. None of them asks anybody for a package. */
 export function hostInstallers(home: string): void {
   const bin = join(home, 'bin');
@@ -46,50 +79,19 @@ export function hostInstallers(home: string): void {
   mkdirSync(bin, { recursive: true });
   mkdirSync(npm, { recursive: true });
   const server = hostServer(home);
-  const note = (name: string) => `echo "${name} $*" >> "${home}/install-log"`;
-  const program = (name: string, script: string) => {
-    writeFileSync(join(bin, name), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
-  };
-  const run = `exec "${realpathSync(process.execPath)}"`;
-  program('node', `${run} "$@"`);
-  const lock = {
-    packages: {
-      'node_modules/example': {
-        version: '1.2.0',
-        integrity: NPM_INTEGRITY,
-        resolved: 'https://registry.npmjs.org/example/1.2.0.tgz',
-      },
-    },
-  };
-  writeFileSync(
-    join(npm, 'npm-cli.js'),
-    `const fs=require('fs');const a=process.argv.slice(2);
-if(a[0]==='--version'){console.log('10.9.0');process.exit(0);}
-fs.appendFileSync(${JSON.stringify(home)}+'/install-log','npm '+a.join(' ')+' HOME='+process.env.HOME+'\\n');
-fs.mkdirSync('node_modules/example',{recursive:true});
-fs.writeFileSync('node_modules/example/package.json','{"bin":"index.mjs"}');
-fs.copyFileSync(${JSON.stringify(server)},'node_modules/example/index.mjs');
-if(a[0]==='install')fs.writeFileSync('package-lock.json',${JSON.stringify(JSON.stringify(lock))});`,
-  );
-  program(
-    'uv',
-    `[ "$1" = --version ] && { echo 'uv 0.9.1'; exit 0; }
-${note('uv')}
-case "$1 $2" in
-  'pip compile') printf 'example==1.2.0 --hash=sha256:${'b'.repeat(64)}\\n' > requirements.txt ;;
-  'venv .venv') mkdir -p .venv/bin ;;
-  'pip install')
-    printf '#!/bin/sh\\n${run} ${server} "$@"\\n' > .venv/bin/example
-    chmod 700 .venv/bin/example ;;
-esac`,
-  );
-  program(
+  const put = (name: string, text: string) => writeFileSync(join(bin, name), text, { mode: 0o755 });
+  put('node', `#!/bin/sh\n${RUN} "$@"\n`);
+  writeFileSync(join(npm, 'npm-cli.js'), npmCli(home));
+  put('uv', uvProgram(home));
+  put(
     'docker',
-    `${note('docker')}
+    `#!/bin/sh
+echo "docker $*" >> "${home}/install-log"
 case "$1" in
   pull) echo layers ;;
   image) echo 'example@${DIGEST}' ;;
-  run) ${run} "${server}" "$@" ;;
-esac`,
+  run) ${RUN} "${server}" "$@" ;;
+esac
+`,
   );
 }

@@ -31,6 +31,7 @@ export {
 } from './logger';
 export { verifyMinisign, type MinisignResult } from './minisign';
 export { challengeProof, sameProof, type ChallengeParts } from './challenge';
+export { eventBuffer } from './event-buffer';
 export { createEventBus, type EventBus, type Handler, type KernelEvents } from './event-bus';
 export {
   createDomainBus,

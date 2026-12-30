@@ -218,7 +218,7 @@
     "keepConnectedHint": "O Koda se conecta sozinho e de novo depois de uma queda.",
     "agentForwarding": "Encaminhar o agente SSH",
     "agentForwardingHint": "Qualquer programa no host pode usar as suas chaves enquanto você estiver conectado. Ligue só para um host em que você confia.",
-    "mode": "O Koda trabalha neste host por SSH. Nada é instalado lá.",
+    "mode": "Como o Koda trabalha nesse host",
     "secretFailed": "Não foi possível guardar os segredos. Tente de novo."
   },
   "invalid": {
@@ -264,5 +264,85 @@
   },
   "panel": {
     "title": "Hosts"
+  },
+  "mode": {
+    "agentless": "Só por SSH",
+    "agentlessHint": "Este computador faz o trabalho pela conexão. Nada é instalado no host.",
+    "remote-core": "Koda no host",
+    "remote-coreHint": "O Koda se instala na sua pasta pessoal do host. O trabalho dele continua com este computador desligado.",
+    "leaves": "O Koda para no host e os dados dele ficam lá. As conversas desse host mantêm o histórico, e você pode continuá-las daqui."
+  },
+  "core": {
+    "title": "Koda neste host",
+    "none": "Ainda não instalado. A instalação acontece quando você envia a primeira mensagem para o host.",
+    "installing": "O Koda está iniciando neste host.",
+    "install_failed": "Não foi possível instalar o Koda.",
+    "installed": "Versão {{version}}",
+    "other": "Versão {{version}}. Este computador tem a {{own}}.",
+    "update_pending": "Há uma versão nova pronta. Ela começa quando não houver mais trabalho no host.",
+    "incompatible": "A versão {{version}} do host não combina com esta. Novas mensagens são recusadas até a atualização, que começa quando não houver mais trabalho no host.",
+    "newer_on_host": "A versão {{version}} do host é mais nova que esta. O trabalho de lá continua, mas novas mensagens são recusadas.",
+    "leaving": "O Koda ainda roda neste host. Ele para na próxima vez que o host responder. Os dados ficam lá.",
+    "install": "Instalar o Koda",
+    "again": "Tentar de novo",
+    "update": "Atualizar quando ocioso",
+    "stopAndUpdate": "Parar execuções e atualizar agora",
+    "repair": "Configurar de novo",
+    "updateHere": "Atualizar o Koda neste computador",
+    "connectFirst": "Conecte o host primeiro.",
+    "stopTitle": "Parar o trabalho em {{name}}?",
+    "stopText": "Todas as execuções desse host param na hora. O Koda é atualizado em seguida.",
+    "stopConfirm": "Parar e atualizar",
+    "failedAt": "Falhou em “{{step}}”.",
+    "done": "O Koda está rodando neste host.",
+    "steps": {
+      "connect": "Conectando",
+      "inspect": "Verificando o host",
+      "signature": "Verificando a assinatura",
+      "download": "Baixando",
+      "upload": "Enviando os arquivos",
+      "verify": "Verificando os arquivos",
+      "unpack": "Descompactando",
+      "place": "Colocando os arquivos no lugar",
+      "waiting": "Aguardando o fim do trabalho",
+      "stop_runs": "Parando as execuções",
+      "stop": "Parando a versão antiga",
+      "start": "Iniciando"
+    },
+    "reasons": {
+      "denied": "O host recusa o acesso à pasta do Koda.",
+      "glibc": "O sistema do host é antigo demais para isso.",
+      "home": "O usuário do host não tem uma pasta pessoal em que o Koda possa gravar.",
+      "incomplete": "O arquivo compactado não está completo.",
+      "library": "Falta no host uma biblioteca do sistema. Instale libstdc++ e libatomic nele e tente de novo.",
+      "link": "Uma pasta do Koda no host é um link. O Koda não o segue.",
+      "mismatch": "Os arquivos são diferentes dos que esta versão do Koda indica. Nada foi instalado.",
+      "no_gzip": "O host não tem gzip.",
+      "no_sha256": "O host não tem um programa que confira arquivos (sha256sum, shasum ou openssl).",
+      "no_tar": "O host não tem tar.",
+      "noexec": "A pasta pessoal do host não permite executar programas.",
+      "not_ours": "A pasta do Koda no host pertence a outro usuário.",
+      "not_runnable": "O host não consegue executá-lo.",
+      "read_only": "A pasta pessoal do host é somente leitura.",
+      "signature": "A assinatura não é a do Koda. Nada foi instalado.",
+      "no_answer": "O host parou de responder."
+    },
+    "sharedPort": "Este host não encaminha sockets. Enquanto um agente trabalha lá com um modelo que roda neste computador, outros usuários do host conseguem acessar esse servidor de modelos."
+  },
+  "runtimes": {
+    "title": "Programas para servidores MCP",
+    "node": "Node",
+    "uv": "uv",
+    "from": {
+      "host": "{{name}} {{version}} do host",
+      "koda": "{{name}} {{version}} do Koda",
+      "none": "O {{name}} não está neste host. Servidores MCP de pacotes precisam dele.",
+      "old": "O {{name}} {{version}} do host é antigo demais para servidores MCP."
+    },
+    "install": "Instalar {{name}} {{version}}",
+    "question": "Instalar o {{name}} em {{host}}?",
+    "why": "Só o Koda usa este programa. Nada mais muda no host. Versões seguintes com o mesmo primeiro número chegam sozinhas.",
+    "confirm": "Instalar",
+    "done": "O {{name}} está pronto neste host."
   }
 }

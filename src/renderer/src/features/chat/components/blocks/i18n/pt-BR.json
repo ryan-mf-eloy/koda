@@ -183,7 +183,7 @@
     }
   },
   "artifact": {
-    "onHost": "no host",
+    "onHost": "em {{host}}",
     "kind": {
       "document": "Documento",
       "page": "Página",

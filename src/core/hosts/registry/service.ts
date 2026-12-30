@@ -38,11 +38,18 @@ export function createHostRegistry(deps: RegistryDeps) {
   const leaving = createLeaving(deps);
   const test = createHostTest(deps);
 
+  function statusOf(row: HostRow): LiveHost['status'] {
+    if (row.archived_at !== null && !row.cleanup_pending)
+      return { state: 'idle', error: null, via: null };
+    const link = links.status(row.id);
+    // SSH is there. What does not answer then is the Koda on the host.
+    return link.state === 'online' && !link.error
+      ? { ...link, error: deps.coreError?.(row.id) ?? null }
+      : link;
+  }
+
   const live = (row: HostRow): LiveHost => ({
-    status:
-      row.archived_at !== null && !row.cleanup_pending
-        ? { state: 'idle', error: null, via: null }
-        : links.status(row.id),
+    status: statusOf(row),
     attempts: row.archived_at !== null ? 0 : links.attempts(row.id),
     activeRuns: deps.work.of(row.id).runs,
     metrics: deps.metrics?.(row.id),
@@ -59,6 +66,7 @@ export function createHostRegistry(deps: RegistryDeps) {
       proxy: target?.proxy,
       shown: links.shown(id),
       prompt: prompts.of(id, clientId),
+      offered: deps.runtimes?.(rows.get(id)),
     });
   }
   /** Commands answer with the host as it is after them. */

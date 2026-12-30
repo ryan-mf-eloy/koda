@@ -1,27 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
-import type * as SystemFacade from '../system-facade';
 import { mirrorPair, said } from './m10-mirror-fixture';
+import type { CoreOverrides } from './types';
 
 /** What stops the work of a host at once, and what stops it when nobody comes back (L24b §5.26). */
-
-const other = vi.hoisted(() => ({ contract: undefined as string | undefined }));
-/** Both Cores of this file are of one build. This makes the one of the host another. */
-vi.mock('../system-facade', async (original) => {
-  const real = await original<typeof SystemFacade>();
-  return {
-    ...real,
-    createSystemFacade: (deps: Parameters<typeof real.createSystemFacade>[0]) => {
-      const facade = real.createSystemFacade(deps);
-      const version = () => ({
-        ...facade.version(),
-        ...(other.contract ? { contractVersion: other.contract } : {}),
-      });
-      return { ...facade, version };
-    },
-  };
-});
-afterEach(() => void (other.contract = undefined));
 
 const pair = mirrorPair(() => startFakeProviderServer([...defaultRoutes]));
 type Pair = Awaited<ReturnType<typeof pair>>;
@@ -152,23 +134,34 @@ describe.skipIf(process.platform === 'win32')('stopping a host', { timeout: 30_0
   });
 
   it('L24b AC 107: on a frozen link the kill switch stops every run of the host', async () => {
-    const h = await pair();
+    const says: NonNullable<CoreOverrides['speaks']> = {};
+    let made = 0;
+    // The Core that takes over is the one of the desktop.
+    const h = await pair({
+      host: () => ({ overrides: { speaks: (made += 1) === 1 ? says : {} } }),
+    });
     const { runId } = await working(h);
+    const first = h.p.host.sink;
     await h.away();
-    other.contract = '99.0.0';
+    says.contractVersion = '99.0.0';
     h.p.server.link.restore();
     await h.t.client.hosts.connect({ id: h.p.id });
     await h.until(() => h.p.link().state).toBe('frozen');
     expect(statusThere(h, runId)).toBe('running');
     await h.t.client.guardrails.engageKillSwitch({});
     await expect.poll(() => statusThere(h, runId)).toBe('cancelled');
-    expect(h.linkCalls()).toContain('system.v1.stopRuns');
-    // Its Core never heard of the kill switch, so that stays owed.
-    expect(sent(h)).toBeNull();
-    other.contract = undefined;
-    await h.away();
-    await h.back();
+    // Its Core is stopped the only way that works with any version, and that stays owed.
+    const heard = first.records.filter(({ msg }) => msg === 'link call');
+    expect(heard.map(({ procedure }) => procedure)).toContain('system.v1.stopRuns');
+    expect(heard.map(({ procedure }) => procedure)).not.toContain('hostlink.killSwitch');
+    // Nothing works there now, so the version of this desktop takes over, and hears of it first.
+    await h
+      .until(() => {
+        h.t.clock.advance(1_000);
+        return sent(h);
+      })
+      .toBe('engaged');
+    expect(made).toBe(2);
     expect(newest(h).slice(0, 2)).toEqual(['hostlink.hello', 'hostlink.killSwitch']);
-    expect(sent(h)).toBe('engaged');
   });
 });

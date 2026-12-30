@@ -40,6 +40,8 @@ export const HostCapabilitiesSchema = z
     platform: z.enum(['posix', 'windows']),
     os: Label,
     arch: Label,
+    /** The product version of macOS. A managed Node needs to know it (L15 §5.17). */
+    osVersion: Label.optional(),
     shell: z.string().max(4_096),
     /** The folders of the user as full paths. The last two only where the user moved them. */
     folders: z

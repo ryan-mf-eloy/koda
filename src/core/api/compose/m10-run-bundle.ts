@@ -1,10 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import * as z from 'zod';
 import { ReasoningEffortSchema } from '@koda/contracts/entities/agent-parts';
-import { ProviderBrandSchema } from '@koda/contracts/entities/provider';
 import { InstructionSourceSchema, RunTriggerSchema } from '@koda/contracts/entities/session';
 import { LocaleSchema } from '@koda/contracts/entities/settings';
-import { BRANDS } from '@koda/contracts/providers/brands';
 import { PrincipalSchema } from '@koda/contracts/schemas/principal';
 import type { BundleModel, RunBundleV1 } from '@koda/contracts/link/run-bundle';
 import type { TrustedCheckout } from '../../code';
@@ -24,7 +22,12 @@ import type { CoveredSigning } from './covered';
 import type { M3Area } from './m3';
 import { bundleHistory } from './m10-bundle-history';
 import { bundleLibrary } from './m10-bundle-library';
-import { bundleModels, noneSignedIn, type BundleModelsDeps } from './m10-bundle-models';
+import {
+  bundleModels,
+  noneSignedIn,
+  originOfModel,
+  type BundleModelsDeps,
+} from './m10-bundle-models';
 import { bundlePolicy } from './m10-bundle-policy';
 import { bundleTools, type CarriedParts, type HostEnv } from './m10-bundle-tools';
 import { bundleValues } from './m10-bundle-values';
@@ -117,15 +120,7 @@ export function runBundles(k: Kernel, deps: RunBundleDeps): RunBundles {
   };
 
   /** Where the host sends the key. A key that is bound to another place does not leave (L03 §5.4). */
-  function originOf({ modelId, connection }: BundleModel): string {
-    const brand = ProviderBrandSchema.parse(connection.brand);
-    const baseUrl = connection.baseUrl ?? BRANDS[brand].defaultBaseUrl;
-    if (baseUrl === null) throw new KodaError('provider.invalid_url');
-    return deps.net.keyOrigin({
-      ...{ connectionId: modelId.slice(0, modelId.indexOf(':')), brand, baseUrl },
-      ...{ credentialId: null, secret: null, credentialKind: 'api-key' },
-    });
-  }
+  const originOf = (model: BundleModel) => originOfModel(deps.net, model);
 
   /** Refused here when the person does not trust the project, so nothing of it is sent. */
   function placeOf(worktreeId: string): RunBundleV1['checkout'] {

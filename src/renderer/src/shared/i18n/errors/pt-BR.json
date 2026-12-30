@@ -530,7 +530,7 @@
     "registry_unreachable": "O catálogo MCP está indisponível.",
     "resource_too_large": "O recurso solicitado excede o limite de tamanho.",
     "runtime_download_failed": "Não foi possível baixar o ambiente de execução.",
-    "runtime_missing": "Instale um ambiente de execução compatível para iniciar este servidor.",
+    "runtime_missing": "Este servidor precisa do Node ou do uv. Instale na lista de servidores MCP ou nos detalhes do host em que o servidor roda.",
     "runtime_verify_failed": "O ambiente de execução baixado falhou na verificação.",
     "sandbox_unavailable": "O isolamento não está disponível para este servidor.",
     "spawn_failed": "Não foi possível iniciar o processo MCP.",

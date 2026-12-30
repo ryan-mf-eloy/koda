@@ -84,6 +84,17 @@ export const removeQueuedRun = byRun('runs.removeQueued');
 export const retryMessage = (messageId: string) =>
   attempt(() => runCommand('runs.retry', { messageId: messageId as MessageId }));
 
+/** Says once more what the host did not take (L24b §5.24). There is no answer yet to retry. */
+export const retryRefused = (runId: string) =>
+  attempt(() => runCommand('runs.retry', { runId: runId as RunId }));
+
+/** "Continue" on a copy that was cut from its host (L24b §5.16). */
+export const reattachMirror = (id: string) =>
+  attempt(() => runCommand('hosts.reattachMirror', { conversationId: conversation(id) }));
+
+export const connectHost = (hostId: string) =>
+  attempt(() => runCommand('hosts.connect', { id: hostId as `hst_${string}` }));
+
 /** An expired approval: ask again (the run queues), or go on without the call (L09 §5.8 item 6). */
 export const retryApproval = (approvalId: string) =>
   attempt(() => runCommand('approvals.retry', { approvalId: approvalId as `apr_${string}` }));

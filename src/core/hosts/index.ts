@@ -38,18 +38,28 @@ export { createHostForwards, type HostForwardService } from './forwards';
 export { createHostMetrics, type HostMetricsSampler } from './metrics';
 export { doorVariables } from './agentless/launch';
 export { openPosixDriver, type PosixDriverDeps } from './posix/driver';
-export { createHostInstaller, openHostBuilds, type HostBuilds, type InstallHost } from './install';
+export {
+  createHostInstaller,
+  hostTargetOf,
+  openHostBuilds,
+  type HostBuilds,
+  type InstallHost,
+  type RuntimePin,
+} from './install';
+export { createHostJobs, type HostJobs } from './jobs';
 export {
   createCoreLinks,
   createSyncRows,
   greet,
   type CoreLinks,
+  type CoreMeeting,
   type CoreLinkService,
   type CoreSession,
   type HomeServices,
   type HostCalls,
   type ReconnectStep,
   type SyncRows,
+  openLocalWay,
 } from './link';
 export { createCommittedSpend } from './ledger';
 export {
@@ -59,11 +69,14 @@ export {
   type HostRunsDeps,
   type HostRunsModule,
   type KeepBlob,
+  type LocalModels,
   type LinkCredential,
   type LinkCredentials,
   type RunBundles,
   type RunToBuild,
 } from './runs';
+export { createCoreUpdates, type CoreUpdates } from './update';
+export { createHostRuntimes, type HostRuntimes } from './runtimes';
 export { openWindowsDriver, windowsRoom, type WindowsDriverDeps } from './windows';
 export { probeHost } from './probe';
 export {
@@ -76,6 +89,7 @@ export {
   type HostRow,
   type HostRows,
   type HostWork,
+  type LeaveReason,
   type RegistryDeps,
 } from './registry';
 export {
