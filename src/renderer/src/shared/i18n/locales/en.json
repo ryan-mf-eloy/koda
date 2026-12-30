@@ -576,7 +576,7 @@
         "helper_failed": "A part of the sandbox could not start. Reinstall Koda, or continue without a sandbox.",
         "seatbelt_failed": "The macOS sandbox could not start. Restart Koda, or continue without a sandbox.",
         "start_failed": "The sandbox of this host did not start for the last command. Test the host again, or continue without a sandbox.",
-        "host_unsupported": "This host has no sandbox that Koda can use. Install bubblewrap (bwrap) there, or continue without a sandbox."
+        "host_unsupported": "Koda has no sandbox for the system of this host. Commands can run there only without one, if you allow it."
       }
     },
     "anchor_unconfirmed": {
