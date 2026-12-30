@@ -3,7 +3,7 @@ import * as z from 'zod';
 import { ApprovalSchema } from '../entities/approval';
 import { TaintStateSchema } from '../entities/guardrails';
 import { InstallIdSchema } from '../entities/hosts';
-import { MessageIdSchema, RunStateSchema } from '../entities/session';
+import { InstructionSourceSchema, MessageIdSchema, RunStateSchema } from '../entities/session';
 import { SessionEventItemSchema } from '../entities/session-events';
 import { streamFrame } from '../rpc/feed';
 import { PrincipalSchema } from '../schemas/principal';
@@ -45,6 +45,8 @@ export const RunHeaderSchema = z.strictObject({
   state: RunStateSchema,
   installId: InstallIdSchema.optional(),
   occurrenceKey: Text(512).optional(),
+  /** Of an `autonomous` run: whose words it follows. */
+  instructionSource: InstructionSourceSchema.optional(),
   createdAt: Ms,
   endedAt: Ms.optional(),
 });
@@ -129,6 +131,8 @@ export const hostRuns = {
               .array(z.strictObject({ hostSessionId, lastSeq: Count, taint: TaintStateSchema }))
               .max(1_000),
             usageHead: Count,
+            /** The last run of an installed automation that ended there (`automations.runsAfter`). */
+            automationRunsHead: Count,
             /** Copies of what waits for an answer there (L24b §4.7). */
             approvals: z.array(ApprovalSchema).max(1_000),
           }),

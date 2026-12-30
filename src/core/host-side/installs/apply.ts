@@ -110,6 +110,7 @@ export function createApply(
     return {
       ...{ installId, generationApplied: Math.max(generation, tomb?.generation ?? 0) },
       state: 'removed',
+      ...(rows.isOpen(automationId) ? { running: true as const } : {}),
       ...(tomb?.last_scheduled_at == null ? {} : { lastScheduledAt: tomb.last_scheduled_at }),
       ...(tomb ? { intake: tomb.intake } : {}),
     };

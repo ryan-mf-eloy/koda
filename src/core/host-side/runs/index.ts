@@ -71,6 +71,8 @@ export function createHostRunServices(deps: HostRunsDeps) {
     onQueued: (tx: WriteTx, runId: string) => headers.write(tx, runId),
     /** After the commit of a row of the ledger. */
     onSpent: () => watch.moved(),
+    /** After the commit of a run of an installed automation, also of one that started nothing. */
+    onAutomationRun: () => watch.moved(),
     /** After the commit of anything that happened to an approval. */
     onApproval: (approvalId: string) => watch.asked(approvalId),
     /** After the commit of an event. */

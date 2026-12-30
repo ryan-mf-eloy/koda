@@ -19,6 +19,7 @@ interface Row {
   state: string;
   installId: string | null;
   occurrenceKey: string | null;
+  instructionSource: string | null;
   createdAt: number;
   endedAt: number | null;
 }
@@ -28,6 +29,7 @@ export function createHeaders(db: Db, now: () => number) {
     `select l.run_seq as runSeq, l.run_id as runId, r.root_run_id as rootRunId,
        r.parent_run_id as parentRunId, l.kind, r.agent_id as agentId, l.session_id as hostSessionId,
        r.status as state, l.install_id as installId, l.occurrence_key as occurrenceKey,
+       iif(l.kind = 'autonomous', r.instruction_source, null) as instructionSource,
        l.created_at as createdAt, r.ended_at as endedAt
        from link_runs l join runs r on r.id = l.run_id
       where l.run_seq > ? order by l.run_seq limit ?`,

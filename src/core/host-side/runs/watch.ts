@@ -16,6 +16,7 @@ export interface WatchItem {
   runsHead: number;
   sessions: { hostSessionId: string; lastSeq: number; taint: TaintState }[];
   usageHead: number;
+  automationRunsHead: number;
   approvals: Approval[];
 }
 export interface WatchFrame {
@@ -53,11 +54,15 @@ export function createWatch(
   },
 ) {
   const watchers = new Set<Watcher>();
+  const endedRuns = deps.db.conn
+    .prepare('select coalesce(max(seq), 0) from link_automation_runs')
+    .pluck();
 
   function frameOf(sessions: WatchItem['sessions'], approvals: Approval[]): WatchFrame {
     const changeSeq = deps.changeSeq();
     const item = (from: number): WatchItem => ({
       ...{ changeSeq, runsHead: heads.runsHead(), usageHead: deps.usage.head() },
+      automationRunsHead: endedRuns.get() as number,
       sessions: sessions.slice(from, from + PER_ITEM),
       approvals: from === 0 ? approvals : [],
     });

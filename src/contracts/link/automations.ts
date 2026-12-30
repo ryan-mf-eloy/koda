@@ -131,6 +131,8 @@ export const InstallObservedV1Schema = z.strictObject({
   leaseUntil: Ms.nullable().optional(),
   /** Where the listener of the host takes the webhook of this install, with the token it gave. */
   webhookPath: Text(512).startsWith('/hooks/').optional(),
+  /** A run of a removed install has not ended, so more of it comes. */
+  running: z.literal(true).optional(),
   /** Why this one could not be applied. The others were. */
   error: Label.optional(),
   intake: AutomationIntakeV1Schema.optional(),

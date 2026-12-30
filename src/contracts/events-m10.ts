@@ -172,6 +172,8 @@ export const M10_EVENT_CATALOGUE = {
       automationId: AutomationIdSchema,
       from: z.enum(HOST_INSTALL_STATES),
       to: z.enum(HOST_INSTALL_STATES),
+      /** Once when the host did not take the order for a day (L24b §4.8 note 1). `from` is `to`. */
+      waiting: z.enum(['install', 'update', 'pause', 'resume', 'uninstall']).optional(),
     }),
   ),
   'host.runtime_installed': host(

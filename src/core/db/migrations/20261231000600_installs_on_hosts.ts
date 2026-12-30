@@ -43,6 +43,7 @@ CREATE TABLE host_installs_new (
   forced_at           INTEGER,
   intake_json         TEXT    CHECK (intake_json IS NULL OR json_type(intake_json) = 'object'),
   removed_at          INTEGER,
+  told_at             INTEGER,
   updated_at          INTEGER NOT NULL,
   CHECK (generation_acked IS NULL OR generation_acked BETWEEN 1 AND generation),
   CHECK (CASE desired
