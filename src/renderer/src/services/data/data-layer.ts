@@ -153,6 +153,14 @@ export class DataLayer {
     if (this.connectTimer !== undefined) this.timers.clearTimeout(this.connectTimer);
   }
 
+  /** The phone lost its access (L24 §9): nothing of the Core stays in this page. */
+  forget(): void {
+    this.streams.dropAll();
+    this.cache.clear();
+    this.appliedSeq.clear();
+    this.booted = false;
+  }
+
   /**
    * A fresh idempotency key, for a command whose repeats must share one (an onboarding run's
    * `onboarding.createTeam`, L10 §5.10).
@@ -185,7 +193,7 @@ export class DataLayer {
         this.streams.dropAll();
         return;
       case 'refused':
-        this.connection.setState(event.reason === 'unpaired' ? 'unpaired' : 'reconnecting');
+        this.connection.setState(event.reason === 'unavailable' ? 'reconnecting' : event.reason);
         return;
     }
   }
