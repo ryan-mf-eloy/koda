@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 import type * as SqliteVec from 'sqlite-vec';
-import { unpackedPath } from '../kernel';
+import { unpackedPath } from '../kernel/unpacked';
 import type { Db } from './ports';
 
 const bundled = createRequire(import.meta.url);
