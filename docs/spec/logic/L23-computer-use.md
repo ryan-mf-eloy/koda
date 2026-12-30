@@ -518,7 +518,10 @@ thumbnailSize: physical size })` over the main bridge (L01), because the Core do
   ("Remove Koda from Screen Recording and Accessibility, then add it again", or
   `tccutil reset ScreenCapture dev.koda.app` and `tccutil reset Accessibility dev.koda.app`) and a
   needs-you item (event `computer.permission_missing` with `{ permission, state: 'stale' }`), and desktop
-  sessions refuse to start with tool error `computer.permission_stale` until a self-test passes. While a session has the screen no test runs, because it would move the pointer of the agent: "Check" answers from the flags and the last test (R5208). The signed track keeps its grants across updates; the self-test still runs.
+  sessions refuse to start with tool error `computer.permission_stale` until a self-test passes.
+  While a session has the screen no test runs, because it would move the pointer of the agent:
+  "Check" answers from the flags and the last test (R5208). The signed track keeps its grants across
+  updates; the self-test still runs.
 
 ### 5.5 Approvals per action class
 
@@ -613,6 +616,8 @@ refused outright by the self-target rule (§5.7), not asked.
   The Core says when an action begins and ends (`computer.indicator.update`). The sign shows only the
   kind of the action (`computer.desktop.action.observe`, `pointer`, `keyboard` or `system`): never a
   text, a key, a place or the name of a window. An action does not wait for the sign (R5200).
+  The hint names the keys that stop now: main writes the sign again when they change or are given
+  back, also when no action follows (R5206).
 - Browser sessions show no OS-level indicator; the chat card and the status bar Agents popover mark
   them. A headed window also gets the mark `[Koda · <agent>]` from the `--window-name` switch, where
   the browser honours it. Koda never writes it into the page title, which a page can read (R4454).
@@ -677,7 +682,9 @@ refused outright by the self-target rule (§5.7), not asked.
   `_NET_WM_STATE_ABOVE` with input focus not taken), placed on the controlled display away from the
   pointer's last target. Clicking its buttons answers the approval without activating Koda or
   changing the frontmost application, so the app the agent controls keeps focus and the session
-  continues; the main window is not raised. The same card also appears in the chat and inbox as
+  continues; the main window is not raised. It goes with the session to another screen, and finds a
+  new place on one whose size changed. Otherwise it stays where it opened, so that no button moves
+  under a hand (R5210). The same card also appears in the chat and inbox as
   usual (first answer wins, L09). The panel's buttons take pointer clicks only (§5.5), and the
   panel's bounds are reported like any Koda window, so the agent cannot click them. The panel's
   renderer attaches as a `local-desktop` client (L01 `attachClient`, §3.1) and answers through
