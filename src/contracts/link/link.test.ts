@@ -212,6 +212,34 @@ describe('what a host is told (L24b §5.10, §5.15)', () => {
     expect(fits('host')).toBe(false);
   });
 
+  it('a tool of an account stays at the desktop, and the run was given that account', () => {
+    const { tools, home } = runBundle();
+    const accountId = id('acc');
+    const account = {
+      ...{ integrationId: 'gitlab', accountId, label: '', externalId: '7' },
+      ...{ method: 0, via: 'home' as const, credentials: [] },
+    };
+    const entry = {
+      serverId: accountId,
+      name: 'gitlab__list_issues',
+      definition: '{}',
+      raised: [],
+    };
+    const fits = (via: 'host' | 'home', accounts: object[], mcp: object[] = []) =>
+      RunBundleV1Schema.safeParse({
+        ...runBundle(),
+        tools: { ...tools, accounts, mcpTools: [{ ...entry, via }] },
+        home: { ...home, mcp },
+      }).success;
+    expect(fits('home', [account])).toBe(true);
+    expect(fits('home', [], [{ serverId: accountId, tools: [entry.name] }])).toBe(true);
+    expect(fits('host', [account])).toBe(false);
+    expect(fits('home', [])).toBe(false);
+    expect(fits('home', [{ ...account, accountId: account.accountId.replace(/.$/, 'Z') }])).toBe(
+      false,
+    );
+  });
+
   it('the address of an account carries no name and no password', () => {
     const { tools } = runBundle();
     const fits = (baseUrl: string) =>
