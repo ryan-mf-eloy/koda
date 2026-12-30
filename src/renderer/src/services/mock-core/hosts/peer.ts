@@ -35,7 +35,7 @@ const TOOLS = {
   forgeClis: [],
 } as const;
 
-export const MAC: Peer['capabilities'] = {
+const POSIX: Peer['capabilities'] = {
   ...TOOLS,
   agentClis: [],
   forgeClis: [],
@@ -51,9 +51,10 @@ export const MAC: Peer['capabilities'] = {
   cpus: 10,
   memTotalBytes: 17_179_869_184,
 };
+export const MAC: Peer['capabilities'] = { ...POSIX, osVersion: '15.7' };
 /** Without `perl` or `python3`, and with user namespaces closed. */
 export const SMALL_LINUX: Peer['capabilities'] = {
-  ...MAC,
+  ...POSIX,
   os: 'Linux',
   arch: 'x86_64',
   shell: '/bin/sh',
@@ -71,7 +72,7 @@ export const SMALL_LINUX: Peer['capabilities'] = {
   memTotalBytes: 2_147_483_648,
 };
 export const LINUX: Peer['capabilities'] = {
-  ...MAC,
+  ...POSIX,
   os: 'Linux',
   arch: 'x86_64',
   shell: '/bin/bash',
@@ -80,7 +81,7 @@ export const LINUX: Peer['capabilities'] = {
   cpus: 8,
   memTotalBytes: 34_359_738_368,
 };
-const { posix: _, ...system } = MAC;
+const { posix: _, ...system } = POSIX;
 /** PowerShell only: the helper of Koda may not run there. */
 export const WINDOWS: Peer['capabilities'] = {
   ...system,

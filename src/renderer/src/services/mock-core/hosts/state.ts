@@ -13,7 +13,7 @@ import type { Journal } from '../connections/stream';
 import { fail, fixtureId, type MockKernel } from '../kernel';
 import { fingerprint, MAC, SMALL_LINUX, WINDOWS } from './peer';
 
-type Settings = Omit<HostDetailView, keyof HostView | 'prompt' | 'shownKey'>;
+type Settings = Omit<HostDetailView, keyof HostView | 'prompt' | 'shownKey' | 'offeredRuntimes'>;
 /** One host of the mock. What its link does is kept apart from what the user set. */
 export interface MockHost extends Settings {
   id: `hst_${string}`;

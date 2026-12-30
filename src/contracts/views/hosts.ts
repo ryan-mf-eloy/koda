@@ -42,6 +42,15 @@ export type BootServiceState = (typeof BOOT_SERVICE_STATES)[number];
 export const MANAGED_RUNTIMES = ['node', 'uv'] as const;
 export type ManagedRuntime = (typeof MANAGED_RUNTIMES)[number];
 
+export interface OfferedRuntime {
+  kind: ManagedRuntime;
+  version: string;
+  url: string;
+  bytes: number;
+  /** Its folder on the host. */
+  directory: string;
+}
+
 /** Why no sandbox, or `null` when there is one (L24b §5.7, §5.8). */
 export interface HostSandbox {
   mechanism: 'bwrap' | 'seatbelt' | null;
@@ -97,6 +106,8 @@ export interface HostWindowsCaps {
 export interface HostCapabilities {
   platform: 'posix' | 'windows';
   os: string;
+  /** The product version of macOS. */
+  osVersion?: string;
   arch: string;
   shell: string;
   /** The folders of the user as full paths. The last two only where the user moved them. */
@@ -165,6 +176,8 @@ export interface HostDetailView extends HostView {
   keepConnected: boolean;
   capabilities?: HostCapabilities;
   managedRuntimes: { kind: ManagedRuntime; version: string; consentedAt: ISODate }[];
+  /** What Koda would bring there after a yes: the consent names it (L24b §5.34). */
+  offeredRuntimes: OfferedRuntime[];
   webhookBase?: string;
   /** Days. `null` = until the user changes it. */
   maxOfflineDays: number | null;

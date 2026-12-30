@@ -1,4 +1,9 @@
-import type { HostDetailView, HostMetrics, HostView } from '@koda/contracts/views/hosts';
+import type {
+  HostDetailView,
+  HostMetrics,
+  HostView,
+  ManagedRuntime,
+} from '@koda/contracts/views/hosts';
 import type { MockKernel } from '../kernel';
 import { statusOf, type MockHost } from './state';
 
@@ -47,6 +52,16 @@ export function hostView(row: MockHost, kernel: MockKernel): HostView {
   };
 }
 
+/** The runtimes that a Koda like this one pins. None is for Windows. */
+export function offered({ capabilities }: MockHost): HostDetailView['offeredRuntimes'] {
+  if (capabilities?.platform !== 'posix') return [];
+  const of = (kind: ManagedRuntime, version: string, bytes: number) => ({
+    ...{ kind, version, bytes, directory: `~/.koda/runtime/${kind}-${version}` },
+    url: `https://example.com/${kind}-${version}.tar.gz`,
+  });
+  return [of('node', '26.15.0', 61_480_000), of('uv', '0.13.16', 17_250_000)];
+}
+
 export function detailView(row: MockHost, kernel: MockKernel, clientId: string): HostDetailView {
   const {
     runs: _runs,
@@ -66,6 +81,7 @@ export function detailView(row: MockHost, kernel: MockKernel, clientId: string):
   return structuredClone({
     ...settings,
     ...hostView(row, kernel),
+    offeredRuntimes: offered(row),
     ...(shownKey ? { shownKey } : {}),
     ...(mine ? { prompt: mine } : {}),
   });
