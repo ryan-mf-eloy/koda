@@ -20,10 +20,10 @@ import {
   automationSettings,
   importedRoutineLists,
   payloadStore,
-  settingOf,
 } from './m7-automation-parts';
 import { precheckRunner } from './m7-automation-precheck';
 import type { Outsiders } from './m7-outsiders';
+import { settingOf } from './setting-of';
 import type { Kernel } from './types';
 
 /** Automations, routines and the webhook listener over the rest of the Core (L18, M7). */

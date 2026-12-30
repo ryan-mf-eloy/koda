@@ -1,7 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import * as z from 'zod';
-import { SETTINGS_REGISTRY, type SettingValue } from '@koda/contracts/settings';
 import { KodaError } from '../../kernel';
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
@@ -13,6 +12,7 @@ import type {
   RunCost,
 } from '../../work/automations';
 import type { UsageReader } from '../../usage';
+import { settingOf } from './setting-of';
 import type { Kernel } from './types';
 
 /** The small adapters of the automations: secrets, payloads, settings, cost and imports. */
@@ -77,29 +77,6 @@ export function payloadStore(blobs: Storage['blobs']): PayloadStore {
     share: (tx, blobId, automationRunId) => blobs.addRef(tx, blobId, owner(automationRunId)),
     drop: (tx, blobId, automationRunId) => blobs.removeRef(tx, blobId, owner(automationRunId)),
   };
-}
-
-/** Keys whose default is a plain value. */
-type StaticKey =
-  | 'automations.maxRunsPerHour'
-  | 'automations.autoPauseAfter'
-  | 'automations.wakeToRun'
-  | 'automations.webhookPort'
-  | 'automations.webhookBaseUrl'
-  | 'automations.eventPollSeconds'
-  | 'automations.reconcileMinutes'
-  | 'guardrails.limits.unattendedWallMinutes';
-
-/** The stored value, or the default of the registry. */
-export function settingOf<K extends StaticKey>(
-  k: Pick<Kernel, 'settings'>,
-  key: K,
-): SettingValue<K> {
-  const { schema, default: spec } = SETTINGS_REGISTRY[key];
-  const stored = schema.safeParse(k.settings.get(key));
-  return (
-    stored.success ? stored.data : 'value' in spec ? spec.value : undefined
-  ) as SettingValue<K>;
 }
 
 export function automationSettings(k: Pick<Kernel, 'settings'>): AutomationSettings {
