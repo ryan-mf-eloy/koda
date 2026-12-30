@@ -636,6 +636,8 @@
       "model_fallback": "{{from}} estava indisponível; continuou com {{to}}",
       "model_effort_adjusted": "{{model}} não aceita esforço {{from}}; usou {{to}}",
       "model_fallback_blocked": "Não trocou para {{to}}: é de outro provedor",
+      "bridge_forward_refused": "{{runtime}} roda sem as ferramentas do Koda aqui: o servidor SSH do host recusa o encaminhamento remoto. Defina AllowStreamLocalForwarding ou AllowTcpForwarding como yes no sshd_config para usá-las",
+      "helper_unavailable": "{{runtime}} roda sem as ferramentas do Koda aqui: não há auxiliar do Koda para este host",
       "queue_paused": "A fila está pausada depois de uma execução que falhou",
       "context_cleared": "Contexto limpo",
       "context_compacted": "As mensagens anteriores foram resumidas",
