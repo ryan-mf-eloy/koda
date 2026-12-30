@@ -3,7 +3,6 @@ import { resolveRuntimeHelper, resolveWinsup } from './runtime-helper';
 import { appendFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { dirname, join, relative } from 'node:path';
-import { monitorEventLoopDelay } from 'node:perf_hooks';
 import {
   createIdGenerator,
   createLogger,
@@ -27,7 +26,8 @@ import {
   environmentsOfUser,
   secretLogRedactor,
 } from '../api';
-import type { CoreNetwork, CorePorts, EventLoopMonitor, OsUser } from '../api';
+import type { CoreNetwork, CorePorts, OsUser } from '../api';
+import { processProbe } from './perf-probe';
 
 /** The name of the OS account. The system may know none for its number, as in some containers. */
 export function accountName(read: () => { username: string } = userInfo): string {
@@ -46,23 +46,6 @@ export function systemUser(home: string = homedir()): OsUser {
   const homeDir = realFolder(home);
   const username = accountName();
   return { homeDir, username, info: () => Promise.resolve({ username, fullName: null, homeDir }) };
-}
-
-/**
- * Event-loop delay of this thread from `perf_hooks` (L01 §8): the mean of the last window, reset
- * on every read so a pong reports recent lag rather than the lifetime average.
- */
-export function eventLoopMonitor(): EventLoopMonitor {
-  const histogram = monitorEventLoopDelay({ resolution: 20 });
-  histogram.enable();
-  return {
-    lagMs() {
-      const mean = histogram.mean;
-      histogram.reset();
-      // Nanoseconds; NaN before the first sample.
-      return Number.isFinite(mean) ? Math.max(0, mean / 1e6) : 0;
-    },
-  };
 }
 
 /**
@@ -172,7 +155,7 @@ export function productionPorts(
       arch: process.arch,
     },
     osUser: systemUser(),
-    eventLoop: eventLoopMonitor(),
+    ...processProbe(env),
     redactor,
     network: networkFromEnv(env),
     ...(process.platform === 'linux' && env['XAUTHORITY'] ? { xAuthority: env['XAUTHORITY'] } : {}),

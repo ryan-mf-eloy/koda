@@ -86,6 +86,7 @@ import {
   switchModelAccessRow,
 } from './compose/m3-wiring';
 import { buildIdentity, buildKernel } from './compose/kernel';
+import { buildPerf } from './compose/m11-perf';
 import { buildProviderNet } from './compose/provider-net';
 import { buildProviders } from './compose/providers';
 import { bootRestore } from './compose/restore';
@@ -294,6 +295,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const redactor = ports.redactor ?? createRedactor();
   const logger = ports.redactor ? ports.logger : redactingLogger(ports.logger, redactor);
   const k = buildKernel(config, { ...ports, logger, redactor }, overrides, opened);
+  // M11 (D1): before the first module, so that the statements of each of them are seen.
+  const perf = buildPerf(k);
   // Step 8 of L01 §5.2: a test's recording stand-in for L06 recovery; the real one runs at the
   // M3 step 11 below, once every module it drives is wired. Jobs recovery is storage's.
   overrides.recovery?.recover({
@@ -1089,6 +1092,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     // A host asks no provider for its models: they come with each run.
     providers.start({ safeMode: k.config.safeMode || served !== undefined });
     notifications.start();
+    perf.start();
     return core;
   }
 
@@ -1170,6 +1174,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
         },
       },
       media: f.media ?? mediaFacade(k, runner.media, redactor),
+      release: f.release ?? { diagnostics: perf.services },
     },
     activity: runActivity,
     settings,
@@ -1202,6 +1207,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
         },
       }),
       disk: storage.diskGuard,
+      ...(perf.timed ? { timed: perf.timed } : {}),
     },
     lifecycle,
     ...identity,
@@ -1284,6 +1290,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     // the data key from memory and the Secure Form sweep (L03 §4.1). A Core abandoned like a
     // killed process writes nothing more (crash tests).
     closeModules: (mode) => {
+      perf.stop();
       hostSide?.stop();
       runsOfDesktop?.stop();
       alone?.stop();
@@ -1336,6 +1343,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       await libraries.recover();
     },
     async abort() {
+      perf.stop();
       hostSide?.stop();
       hosts?.stop();
       mirrored?.stop();

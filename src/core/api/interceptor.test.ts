@@ -9,7 +9,12 @@ type CallOptions = Parameters<CallInterceptor>[0];
 
 function setup() {
   const kernel = testKernel();
-  const intercept = createCallInterceptor({ ...kernel, guards: passThroughGuards() });
+  const timed: [procedure: string, ms: number][] = [];
+  const guards = {
+    ...passThroughGuards(),
+    timed: (procedure: string, ms: number) => void timed.push([procedure, ms]),
+  };
+  const intercept = createCallInterceptor({ ...kernel, guards });
   /** Calls `path` through the interceptor with `next` standing in for oRPC and the handler. */
   function call(
     path: string[],
@@ -28,7 +33,7 @@ function setup() {
     } as unknown as CallOptions;
     return intercept({ ...options, next: (o) => next(o?.signal) });
   }
-  return { ...kernel, call };
+  return { ...kernel, call, timed };
 }
 
 async function failure(call: Promise<unknown>) {
@@ -69,6 +74,42 @@ describe('timeoutMs (L01 §3.2)', () => {
       Promise.resolve('iterator'),
     );
     expect(t.clock.pendingTimers()).toBe(0);
+  });
+});
+
+describe('the time of a call (L27 §2)', () => {
+  it('is told for a query and a command, also when it fails', async () => {
+    const t = setup();
+    const slow = (answer: Promise<unknown>) => {
+      t.clock.advance(120);
+      return answer;
+    };
+    await t.call(['system', 'boot'], contract.system.boot, {}, () => slow(Promise.resolve({})));
+    await failure(
+      t.call(['system', 'info'], contract.system.info, {}, () => slow(Promise.reject(new Error()))),
+    );
+    expect(t.timed).toEqual([
+      ['system.boot', 120],
+      ['system.info', 120],
+    ]);
+  });
+
+  it('counts with the clock that nobody sets', async () => {
+    const t = setup();
+    await t.call(['system', 'ping'], contract.system.ping, {}, () => {
+      t.clock.setWall(t.clock.now() + 3_600_000);
+      return Promise.resolve({ ok: true });
+    });
+    expect(t.timed).toEqual([['system.ping', 0]]);
+  });
+
+  it('is not told for a stream, a dialog or a name that is no procedure', async () => {
+    const t = setup();
+    const answer = () => Promise.resolve('x');
+    await t.call(['feed', 'changes'], contract.feed.changes, { after: 0 }, answer);
+    await t.call(['app', 'exportDiagnostics'], contract.app.exportDiagnostics, {}, answer);
+    await failure(t.call(['app', 'KODA-CANARY'], {}, {}, answer));
+    expect(t.timed).toEqual([]);
   });
 });
 

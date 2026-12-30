@@ -35,4 +35,5 @@ export {
 } from './compose';
 export type { Lifecycle } from './lifecycle';
 export type * from './ports';
+export { LOOP_WORST, type LoopDelay, type PerfProbe } from '../diagnostics';
 export type { RpcContext } from './context';

@@ -60,6 +60,7 @@ import type {
   StreamRegistry,
 } from '../ports';
 import type { KodaRouter, ModuleFacades } from '../router';
+import type { PerfProbe } from '../../diagnostics';
 import type { HostsOwner } from './m7-hosts';
 
 /** L01 §5.2 step 12: a boot that ran this long without a crash is stable. */
@@ -103,6 +104,8 @@ export interface CorePorts {
   bootProgress?: (progress: BootProgress) => void;
   /** Event-loop delay of the Core thread (`system.health`, `system.v1.metrics`, `pong`). */
   eventLoop?: EventLoopMonitor;
+  /** What the process measures of itself (L27 §2). Absent: no sample is taken and nothing is timed. */
+  perf?: PerfProbe;
   /** Defaults to this process's memory and CPU use. */
   processStats?: ProcessStats;
   /**
