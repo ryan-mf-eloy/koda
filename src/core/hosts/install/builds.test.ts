@@ -101,3 +101,14 @@ it('ends a download that is too long, and its connection in every case', async (
   });
   await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(3));
 });
+
+it('gives a host with musl the program for Linux, which is static (L29 §5.2)', async () => {
+  const at = join(dir.path, 'host-helpers', 'linux-arm64');
+  mkdirSync(at, { recursive: true });
+  writeFileSync(join(at, 'koda-hook'), 'static');
+  manifest({ hostHelpers: { 'linux-arm64': { kodaHook: PIN } } });
+  const builds = open();
+  expect(builds.manifest.hostHelpers['linux-musl-arm64']).toEqual({ kodaHook: PIN });
+  expect(builds.manifest.hostHelpers['linux-musl-x64']).toBeUndefined();
+  expect(await text(await builds.helper('linux-musl-arm64', 'kodaHook'))).toBe('static');
+});

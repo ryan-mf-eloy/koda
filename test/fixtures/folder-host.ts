@@ -98,12 +98,16 @@ export function fakeBuilds(
     downloads,
     manifest: {
       coreBundles: { 'linux-x64': { ...pin(bundle), url: URL_OF } },
-      hostHelpers: {
-        'linux-x64': {
-          kodaHook: pin(kodaHook),
-          ...(kodaNetbridge ? { kodaNetbridge: pin(kodaNetbridge) } : {}),
-        },
-      },
+      hostHelpers: Object.fromEntries(
+        // One static program for both, as `openHostBuilds` says it.
+        ['linux-x64', 'linux-musl-x64'].map((target) => [
+          target,
+          {
+            kodaHook: pin(kodaHook),
+            ...(kodaNetbridge ? { kodaNetbridge: pin(kodaNetbridge) } : {}),
+          },
+        ]),
+      ),
     },
     ...(more.releasePublicKey === undefined ? {} : { releasePublicKey: more.releasePublicKey }),
     download(url) {
