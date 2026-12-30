@@ -201,6 +201,7 @@
       "ssh2"
     ],
     "overrides": {
+      "exceljs>unzipper": "0.12.5",
       "@anthropic-ai/sandbox-runtime>node-forge": "1.4.5",
       "@microsoft/copilot-sdk@2.0.15>@microsoft/copilot-sdk-linux-x64": "-",
       "@microsoft/copilot-sdk@2.0.15>@microsoft/copilot-sdk-win32-x64": "-",
