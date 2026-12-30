@@ -50,3 +50,14 @@ it('L21 §5.6: safe mode does no background work on the ledger', () => {
   t.clock.advance(60_000);
   expect(zone()).toBeUndefined();
 });
+
+it('L21 §5.7: a person who never set how long the detail stays has 400 days of it', () => {
+  t = openTestCore();
+  t.clock.setZone('UTC');
+  t.clock.advance(0);
+  event(1);
+  const rows = () => t?.core.db.conn.prepare('select count(*) from usage_events').pluck().get();
+  for (let minute = 0; minute < 16; minute += 1) t.clock.advance(60_000);
+  expect(t.sink.records.filter(({ msg }) => msg === 'usage background job failed')).toEqual([]);
+  expect(rows()).toBe(0);
+});

@@ -31,38 +31,42 @@ for await (const line of createInterface({input:process.stdin})) {
 }
 `;
 
-it('L08 AC 17: the tools of a CLI are rows of the reply, from the start of each', async () => {
-  const app = await claudeDesktop(() => startFakeProviderServer([listed, ...defaultRoutes]))();
-  const { client, conversationId } = await connectClaude(app);
-  writeFileSync(join(app.home, 'peer.mjs'), peer);
-  const { value } = await client.sessions.send({
-    conversationId,
-    text: 'go on',
-    delivery: 'queue',
-    uploadIds: [],
-  });
-  const blocks = async () =>
-    (await client.messages.list({ conversationId, limit: 50 })).items.flatMap((message) =>
-      message.author.kind === 'agent' ? message.blocks : [],
+// The CLI of the fixture is a script with a shebang.
+it.skipIf(process.platform === 'win32')(
+  'L08 AC 17: the tools of a CLI are rows of the reply, from the start of each',
+  async () => {
+    const app = await claudeDesktop(() => startFakeProviderServer([listed, ...defaultRoutes]))();
+    const { client, conversationId } = await connectClaude(app);
+    writeFileSync(join(app.home, 'peer.mjs'), peer);
+    const { value } = await client.sessions.send({
+      conversationId,
+      text: 'go on',
+      delivery: 'queue',
+      uploadIds: [],
+    });
+    const blocks = async () =>
+      (await client.messages.list({ conversationId, limit: 50 })).items.flatMap((message) =>
+        message.author.kind === 'agent' ? message.blocks : [],
+      );
+    await vi.waitFor(async () => {
+      expect(outline(await blocks())).toEqual([['think:done'], 'text', ['tool:running']]);
+    }, 15_000);
+    writeFileSync(join(app.home, 'go'), '');
+    await app.waitForRun(value.runId);
+    const all = await blocks();
+    expect(outline(all)).toEqual([['think:done'], 'text', ['tool:done', 'tool:failed'], 'text']);
+    const [, group] = all.filter(isWork);
+    expect(group).toMatchObject({
+      status: 'done',
+      calls: [
+        { label: 'Bash', labelKey: 'tool.label.used', status: 'done' },
+        { status: 'failed', output: 'run.interrupted' },
+      ],
+    });
+    // The rows are the calls of the log, and an argument of the CLI is in neither.
+    expect(group?.calls.map(({ id }) => id)).toEqual(
+      app.db.prepare('SELECT step_id FROM tool_calls ORDER BY rowid').pluck().all(),
     );
-  await vi.waitFor(async () => {
-    expect(outline(await blocks())).toEqual([['think:done'], 'text', ['tool:running']]);
-  }, 15_000);
-  writeFileSync(join(app.home, 'go'), '');
-  await app.waitForRun(value.runId);
-  const all = await blocks();
-  expect(outline(all)).toEqual([['think:done'], 'text', ['tool:done', 'tool:failed'], 'text']);
-  const [, group] = all.filter(isWork);
-  expect(group).toMatchObject({
-    status: 'done',
-    calls: [
-      { label: 'Bash', labelKey: 'tool.label.used', status: 'done' },
-      { status: 'failed', output: 'run.interrupted' },
-    ],
-  });
-  // The rows are the calls of the log, and an argument of the CLI is in neither.
-  expect(group?.calls.map(({ id }) => id)).toEqual(
-    app.db.prepare('SELECT step_id FROM tool_calls ORDER BY rowid').pluck().all(),
-  );
-  expect(JSON.stringify(all)).not.toContain('private-argument');
-});
+    expect(JSON.stringify(all)).not.toContain('private-argument');
+  },
+);
