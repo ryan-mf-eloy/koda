@@ -325,6 +325,7 @@ export const MOCK_IMPLEMENTED = {
   'hosts.probe': '0.11',
   'hosts.metrics': '0.11',
   'hosts.browse': '0.11',
+  'hosts.reattachMirror': '0.11',
   'hosts.forwards.list': '0.11',
   'hosts.forwards.open': '0.11',
   'hosts.forwards.close': '0.11',

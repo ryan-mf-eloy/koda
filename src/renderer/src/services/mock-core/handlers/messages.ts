@@ -28,8 +28,10 @@ function list(input: Record<string, unknown>, ctx: MockContext): MessagesPage {
   );
   const page = older.slice(-limit);
   const first = page[0];
+  // What waits for a host stands after everything that is stored (L24b §5.25).
+  const pending = before === Infinity ? ctx.sim.mirrors.pending(log.conversationId) : [];
   return {
-    items: page.map((row) => row.message),
+    items: [...page.map((row) => row.message), ...pending],
     nextCursor: first && older.length > page.length ? first.ord : null,
     asOf: asOf(log),
   };
@@ -89,6 +91,7 @@ function search(input: Record<string, unknown>, ctx: MockContext) {
 
 function react(input: Record<string, unknown>, ctx: MockContext) {
   const { log, stored } = ctx.sim.sessions.find(str(input, 'messageId'));
+  ctx.sim.mirrors.requireLink(log.conversationId);
   const emoji = str(input, 'emoji');
   const on = input.on === true;
   const reactions = (stored.message.reactions ?? []).filter((row) => row.emoji !== emoji);
@@ -107,6 +110,8 @@ function react(input: Record<string, unknown>, ctx: MockContext) {
 }
 
 function remove(input: Record<string, unknown>, ctx: MockContext) {
+  if (ctx.sim.mirrors.remove({ messageId: str(input, 'messageId') }))
+    return result({ ok: true as const }, ctx.kernel.head);
   const { log, stored } = ctx.sim.sessions.find(str(input, 'messageId'));
   if (stored.message.status === 'streaming') fail('message.not_deletable', stored.message.id);
   const { reactions: _reactions, ...rest } = stored.message;

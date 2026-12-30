@@ -22,6 +22,7 @@ function fork(input: Record<string, unknown>, ctx: MockContext) {
   if (!complete || stored.message.branch === 'rewound')
     fail('fork.invalid_point', stored.message.id);
   const source = ctx.state.conversation(log.conversationId);
+  if (source.kind === 'session') ctx.sim.mirrors.requireLink(source.id);
   const id = ctx.kernel.newId('cnv');
   const title =
     typeof input.title === 'string' ? input.title : `${source.title} (fork)`.slice(0, 200);
@@ -139,6 +140,8 @@ function rewindTarget(input: Record<string, unknown>, ctx: MockContext) {
 /** `sessions.rewind` (L06 §5.6): messages from the target on fold away; its text comes back. */
 export function rewind(input: Record<string, unknown>, ctx: MockContext) {
   const { log, stored, target, parents, conversationId } = rewindTarget(input, ctx);
+  // The files are on the host.
+  ctx.sim.mirrors.requireLink(conversationId);
   const sessions = ctx.sim.sessions;
   const folded = log.messages.filter(
     (row) =>

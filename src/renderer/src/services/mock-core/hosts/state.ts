@@ -22,6 +22,8 @@ export interface MockHost extends Settings {
   cleanupPending?: boolean;
   /** Runs that work there now. */
   runs: number;
+  /** `remote-core`: a Koda of its own works there, and conversations here are copies. */
+  mode: NonNullable<HostView['mode']>;
   link: {
     state: HostLinkState;
     error?: KodaErrorCode;
@@ -56,6 +58,7 @@ const blank = (at: string): Settings => ({
 export class MockHosts {
   readonly rows = new Map<string, MockHost>();
   readonly forwards = new Map<string, ForwardView>();
+  private readonly listeners = new Set<(id: string) => void>();
 
   constructor(
     readonly kernel: MockKernel,
@@ -75,6 +78,7 @@ export class MockHosts {
         id: fixtureId('hst', 'mac-mini'),
         name: 'mac-mini',
         kind: 'ssh',
+        mode: 'remote-core',
         address: 'mac-mini.local',
         username: 'dev',
         defaultDir: '/Users/dev/code',
@@ -124,8 +128,11 @@ export class MockHosts {
 
   private ago = (ms: number) => new Date(this.kernel.now() - ms).toISOString();
 
-  private add(row: Omit<MockHost, 'link' | 'runs'>, state: HostLinkState): MockHost {
-    const made: MockHost = { ...row, runs: 0, link: { state, attempt: 0 } };
+  private add(
+    row: Omit<MockHost, 'link' | 'runs' | 'mode'> & Partial<Pick<MockHost, 'mode'>>,
+    state: HostLinkState,
+  ): MockHost {
+    const made: MockHost = { mode: 'agentless', ...row, runs: 0, link: { state, attempt: 0 } };
     this.rows.set(row.id, made);
     return made;
   }
@@ -147,9 +154,14 @@ export class MockHosts {
   }
 
   changed(id: string): number {
+    for (const listener of this.listeners) listener(id);
     this.kernel.change('hosts', id);
     this.kernel.change('status', null, 'invalidate');
     return this.kernel.change(`host:${id}`, id);
+  }
+
+  onChanged(listener: (id: string) => void): void {
+    this.listeners.add(listener);
   }
 
   used(): MockHost[] {

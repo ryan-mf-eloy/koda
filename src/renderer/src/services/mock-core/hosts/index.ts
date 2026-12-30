@@ -11,7 +11,7 @@ import type { MockHost } from './state';
 import { metrics } from './streams';
 import { detailView, hostView } from './view';
 
-/** `hosts.*` of an agentless host (L24b §3.1), as far as the Core serves it. */
+/** `hosts.*` (L24b §3.1), as far as the Core serves it. */
 
 const target = (input: Record<string, unknown>, { state }: MockContext) =>
   state.hosts.get(str(input, 'id'));
@@ -32,7 +32,7 @@ const command =
       return answer(host, ctx);
     });
 
-/** Nothing was ever installed on a host of this mode, so only what waits is owed. */
+/** No Core puts anything on a host yet, so only what waits is owed. */
 const owed = (host: MockHost, reachable: boolean) => ({
   hostId: host.id,
   name: host.name,
@@ -153,6 +153,11 @@ export const hostHandlers: MockHandlers = {
     host.capabilities = { ...capabilities, probedAt: ctx.kernel.iso() };
     return result(host.capabilities, ctx.state.hosts.changed(host.id));
   },
+  'hosts.reattachMirror': (input, ctx) =>
+    ctx.kernel.once(optionalKey(input), 'hosts.reattachMirror', () => {
+      const sessionId = ctx.sim.mirrors.reattach(str(input, 'conversationId'));
+      return result({ sessionId }, ctx.kernel.head);
+    }),
   'hosts.metrics': metrics,
   'hosts.browse': browse,
   ...forwardHandlers,

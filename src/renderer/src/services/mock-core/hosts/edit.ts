@@ -40,7 +40,8 @@ function secretsOf(ctx: MockContext, draft: HostPatch, id?: string): string[] {
 
 function check(ctx: MockContext, draft: HostPatch, host?: MockHost): void {
   const { hosts } = ctx.state;
-  if ((draft.mode ?? 'agentless') !== 'agentless' || (draft.transport ?? 'ssh2') !== 'ssh2')
+  const mode = host?.mode ?? 'agentless';
+  if ((draft.mode ?? mode) !== mode || (draft.transport ?? 'ssh2') !== 'ssh2')
     fail('host.mode_unavailable');
   const { keyPath, defaultDir, jumpHostId, name } = draft;
   if (keyPath && !/^(\/|~\/|[A-Za-z]:[\\/])/.test(keyPath)) invalid('keyPath');
@@ -149,7 +150,7 @@ export function create(ctx: MockContext, draft: HostDraft): MockHost {
 }
 
 function changesReach(host: MockHost, patch: HostPatch): boolean {
-  const now: Partial<Record<(typeof REACH)[number], unknown>> = { ...host, mode: 'agentless' };
+  const now: Partial<Record<(typeof REACH)[number], unknown>> = host;
   return (
     patch.secretFormId !== undefined ||
     REACH.some((key) => patch[key] !== undefined && patch[key] !== (now[key] ?? null))
