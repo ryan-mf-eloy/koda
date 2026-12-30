@@ -18,6 +18,8 @@ import type { UsageLedger } from '../../usage';
 import type { CoveredSigning } from './covered';
 import { late } from './late';
 import type { buildLibraries } from './libraries';
+import { hostBridges, type HostBridgeDeps } from './m10-host-bridge';
+import { hostCliFiles } from './m10-host-cli-files';
 import type { HostMachines } from './m10-host-machines';
 import type { M3Area } from './m3';
 import { loginShell } from './login-shell';
@@ -44,6 +46,8 @@ interface Deps {
   inbox: InboxService;
   /** The SSH hosts of the user, which have CLIs and logins of their own. */
   machines: HostMachines;
+  hosts: HostBridgeDeps['hosts'];
+  hostRuns: HostBridgeDeps['runs'];
 }
 
 function runtimeLimit(
@@ -122,7 +126,8 @@ export function buildRuntimes(k: Kernel, d: Deps) {
   const engine = late<CliEngine>('runtime engine');
   const { access, installs, policy } = accounts(k, d, engine.get);
   const files = d.libraries.runtimeFiles;
-  const leases = runtimeLeases({ runner, m3, code: d.code, files, access });
+  const hostFiles = hostCliFiles(k, { m3, inputs: files.inputs });
+  const leases = runtimeLeases({ runner, m3, code: d.code, files, access, hostFiles });
   const providerFacade = { ...providers.facade, ...providers.attachCli(installs.providers) };
   const roles = buildRoleCalls(k, {
     modelPolicy,
@@ -179,6 +184,9 @@ export function buildRuntimes(k: Kernel, d: Deps) {
     redactor: secrets.redactor,
     adapters,
     ...(helper ? { helper } : {}),
+    hosts: hostBridges(k, {
+      ...{ hosts: d.hosts, runs: d.hostRuns, machines: d.machines, files: hostFiles },
+    }),
     tokenVia: (start) => installs.tokenVia(start.installation),
     active: (...args) => engine.get().active(...args),
     crossSession: (...args) => engine.get().crossSession(...args),

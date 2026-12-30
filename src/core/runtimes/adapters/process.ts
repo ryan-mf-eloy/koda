@@ -7,7 +7,7 @@ import { claude } from './claude';
 import { codex } from './codex';
 import { command } from './config';
 import { copilot } from './copilot';
-import type { AdapterLaunch, AdapterDeps } from './ports';
+import type { AdapterLaunch, AdapterDeps, PreparedBridge } from './ports';
 import type { Channel, Protocol, Stop } from './protocol';
 import type { Turn } from './turn';
 
@@ -78,7 +78,7 @@ export class Process {
     private active: () => Turn | undefined,
     private complete: (reason: Stop, error?: KodaError) => void,
     private exit: (released: Promise<void>) => void,
-    private bridge?: { check?(): Promise<void>; close(): Promise<void> },
+    private bridge?: Pick<PreparedBridge, 'check' | 'close' | 'scratch' | 'spawn'>,
   ) {}
   private lifecycle(type: 'started' | 'exited') {
     if (!this.shot && this.proc)
@@ -131,7 +131,8 @@ export class Process {
     const { deps, start, kind, shot, launch } = this;
     const id = start.resumeExternalId ?? deps.uuid();
     const token = kind === 'copilot' ? deps.uuid() : '';
-    const temp = kind === 'claude-cli' ? await deps.scratch(this.binding) : null;
+    const temp =
+      kind === 'claude-cli' ? await (this.bridge?.scratch ?? deps.scratch)(this.binding) : null;
     if (this.closing) {
       await temp?.close();
       throw new KodaError('runtime.killed');
@@ -142,7 +143,8 @@ export class Process {
     await this.bridge?.check?.();
     check(start, launch, kind, shot);
     if (this.closing) throw new KodaError('runtime.killed');
-    this.spawning = start.workspace.spawn(argv, {
+    const spawn = this.bridge?.spawn ?? start.workspace.spawn;
+    this.spawning = spawn(argv, {
       env: token ? { ...launch.env, COPILOT_CONNECTION_TOKEN: token } : launch.env,
       ...(token
         ? { runtimeEnvKeys: ['COPILOT_CONNECTION_TOKEN'] }

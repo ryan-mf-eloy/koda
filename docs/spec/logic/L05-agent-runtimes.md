@@ -1217,17 +1217,17 @@ request using another credential.
 
 #### 5.14.1 What runs where
 
-| Aspect                     | Remote-core host (L24b §5.12)                                                              | Agentless host (L24b §5.7), `drive = 'ssh-channel'`                                                                                                                            |
-| -------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Who spawns the CLI         | the host Core, through its own `LocalWorkspace`                                            | the desktop Core, through `SshWorkspace.spawn(argv, { streaming: true })` (L08 §5.7, L24b §5.6)                                                                                |
-| Binary and login           | the host's own CLI and a credential with `host_id` = that host (§5.1)                      | same                                                                                                                                                                           |
-| `koda` bridge              | the host Core's own loopback bridge, exactly as §5.6                                       | the desktop's bridge, reached through a stream-local forward to a socket in `rts/<prc_id>/`, or the TCP fallback under the challenge and per-message MAC (§5.14.2; L24b §5.31) |
-| Guardrail decisions        | the host Core's L09 with the bundle's snapshot (L09 §5.20)                                 | the desktop's L09, as for a local session                                                                                                                                      |
-| Approvals                  | proxied to the desktop (L24b §5.18)                                                        | the desktop's own                                                                                                                                                              |
-| Usage and budgets          | the host's ledger, mirrored (L24b §5.17); hard kill by the host Core under the bundle caps | the desktop's ledger; hard kill by the desktop (§5.9.3)                                                                                                                        |
-| Skills in the working root | materialised by the host Core (L12 §5.6)                                                   | materialised by the desktop's L12 through the same `SshWorkspace`                                                                                                              |
-| Run temp dir               | the host Core's (its L02 §5.1)                                                             | `~/.koda/n/<namespace>/run/rts/<prc_id>/` (0700, deleted at process end; L24b §2.6)                                                                                            |
-| Host platforms             | every platform L24b supports for a host Core, Windows included (R60)                       | every platform L24b supports for agentless mode, Windows included (R60; PowerShell `Workspace`, L08 §5.7)                                                                      |
+| Aspect                     | Remote-core host (L24b §5.12)                                                              | Agentless host (L24b §5.7), `drive = 'ssh-channel'`                                                                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Who spawns the CLI         | the host Core, through its own `LocalWorkspace`                                            | the desktop Core, through `SshWorkspace.spawn(argv, { streaming: true })` (L08 §5.7, L24b §5.6)                                                                              |
+| Binary and login           | the host's own CLI and a credential with `host_id` = that host (§5.1)                      | same                                                                                                                                                                         |
+| `koda` bridge              | the host Core's own loopback bridge, exactly as §5.6                                       | the desktop's bridge, reached through a stream-local forward to a socket in a 0700 folder, or the TCP fallback under the challenge and per-message MAC (§5.14.2; L24b §5.31) |
+| Guardrail decisions        | the host Core's L09 with the bundle's snapshot (L09 §5.20)                                 | the desktop's L09, as for a local session                                                                                                                                    |
+| Approvals                  | proxied to the desktop (L24b §5.18)                                                        | the desktop's own                                                                                                                                                            |
+| Usage and budgets          | the host's ledger, mirrored (L24b §5.17); hard kill by the host Core under the bundle caps | the desktop's ledger; hard kill by the desktop (§5.9.3)                                                                                                                      |
+| Skills in the working root | materialised by the host Core (L12 §5.6)                                                   | none (§5.14.7, R4845)                                                                                                                                                        |
+| Run temp dir               | the host Core's (its L02 §5.1)                                                             | `~/.koda/n/<namespace>/run/rts/<prc_id>/` (0700, deleted at process end; L24b §2.6)                                                                                          |
+| Host platforms             | every platform L24b supports for a host Core, Windows included (R60)                       | every platform L24b supports for agentless mode, Windows included (R60; PowerShell `Workspace`, L08 §5.7)                                                                    |
 
 The feature flags and disclosures of §5.10 are the desktop's; the run bundle carries the flag state
 of the runtime it needs, and a host Core refuses a runtime whose flag is off
@@ -1250,7 +1250,7 @@ upload (core4#5–7, R73); this section keeps only what the adapter does.
    channel's pipes; the `processes` row carries `host_id` and the group id the supervisor reports.
    Per-run files (token file, MCP config, settings, appended prompt) are written by the stdin script
    under `umask 077` into `rts/<prc_id>/` before the CLI starts, never over SFTP.
-2. **Bridge.** Preferred: a stream-local remote forward of `rts/<prc_id>/bridge.sock` to this
+2. **Bridge.** Preferred: a stream-local remote forward of the short socket of L24b §5.31 item 3 to this
    process's bridge instance (no desktop listener is opened); the CLI gets a stdio MCP entry
    `koda-hook mcp --socket <path>` and, for `claude-cli`, the hook command `koda-hook --socket
 <path>` (mediation `helper` over the socket). Fallback, where sshd refuses stream-local but
@@ -1428,6 +1428,18 @@ must never reopen a working forward (R3326). The Codex registry entry includes t
 [device code command](https://developers.openai.com/codex/auth/) for
 display. Never type or execute it on the user's behalf. M6 exercises the
 private interfaces with controlled peers. M10 supplies SSH.
+
+#### 5.14.7 Files around a turn on an agentless host
+
+- **Attachments** are checked as for a CLI of this computer, written by the desktop into the
+  temporary folder of the run (0600) and named to the CLI by their paths there.
+- **Taint.** What the CLI wrote in a tainted session is marked at the end of the turn and at the end
+  of the process, from a look of the host at the folders that the CLI may write to (L09 §5.15). The
+  host is asked only when a mark can change.
+- **Not there (R4845).** The run has no checkpoints of the CLI's own edits and no list of changed
+  files, so a rewind leaves them as they are and no artifact comes from them. A CLI on a host gets no
+  skills of the agent: the run of a skill command is refused with `skill.not_available`. Koda's own
+  tools do all of this on the host (L24b §5.7), through the bridge.
 
 ### 5.15 `full-access` acknowledgement (R63)
 
@@ -1763,7 +1775,7 @@ adapters are tested against recorded fixtures and fake binaries. §10.1 is the m
     (core4#8).
 22. Agentless host drive (fake SSH server with a fake `claude` and fake `codex`): the CLI is spawned
     through `spawn({ streaming: true })` under the supervisor; a stream-local forward of
-    `rts/<prc_id>/bridge.sock` is requested and the MCP config is a stdio entry `koda-hook mcp
+    the short socket of its process is requested and the MCP config is a stdio entry `koda-hook mcp
 --socket <path>`; with a fake sshd that refuses stream-local but allows TCP forwarding, a
     `tcpip-forward` of `127.0.0.1:0` is used, `koda-hook` sends no body before the bridge's challenge
     proof verifies, a call without a valid per-message MAC (or replaying a used counter) gets 401, the session continues, and 100 such calls in a minute write one

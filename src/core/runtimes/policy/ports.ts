@@ -14,6 +14,9 @@ import type { ExternalKind, ExternalStart, ExternalTurn, RuntimesService } from 
 import type { RuntimeMediation } from './mediation';
 
 export type PolicyTarget = Parameters<RuntimesService['acknowledgeFullAccess']>[0]['target'];
+/** Why an agent CLI on a host works without the bridge (L05 §5.14.2 items 4 and 6). */
+export type BridgeReason = 'runtime.bridge_forward_refused' | 'runtime.helper_unavailable';
+
 export interface PolicyFacts {
   runtime: ExternalKind;
   targetKey: string;
@@ -112,6 +115,11 @@ export interface ForwardChannel {
   readonly processId: string;
   readonly namespace: string;
   readonly runRoot: string;
+  /**
+   * Where the socket is when its path in the folder of the process would be too long (R4841). Null
+   * when there is no short enough place: the port is next then, as after a refusal (R4842).
+   */
+  readonly socketPath?: string | null;
   readonly helper: boolean;
   /** From the verified installation on this host, independent of the helper binary. */
   readonly mediation: Exclude<PolicyFacts['mediation'], 'http-hook'>;

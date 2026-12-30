@@ -47,21 +47,34 @@ export interface HostWorkspaceOptions {
     id: string;
     env: Readonly<Record<string, string>>;
     files?: readonly HostPrivateFile[];
+    /** The folders that it may write to, and what looks at them when it ends (L09 §5.15). */
+    writes?: {
+      roots: readonly string[];
+      quiet: readonly string[];
+      ended(driver: HostDriver): Promise<void>;
+    };
   };
   /** What a confined command may use. Without it none can be confined (L09 §5.10). */
   room?: HostRoom;
 }
 
+type Program = NonNullable<HostWorkspaceOptions['program']>;
 const settled = () => Promise.resolve();
-/** The files that a program gets before it starts, and nothing else around it. */
+/** The files that a program gets before it starts, and the look at what it wrote. */
 const prepared =
-  (files: readonly HostPrivateFile[] | undefined): NonNullable<HostProcessEnv['around']> =>
-  ({ command }) =>
-    Promise.resolve(
-      files
-        ? { command: { ...command, files }, egress: null, again: settled, after: settled }
-        : null,
-    );
+  ({ files, writes }: Program): NonNullable<HostProcessEnv['around']> =>
+  ({ id, command, driver }) => {
+    if (!files && !writes) return Promise.resolve(null);
+    const own = files ? { ...command, files } : command;
+    return Promise.resolve({
+      command: writes ? driver.boxes.noted(id, own, writes) : own,
+      egress: null,
+      again: settled,
+      async after(now) {
+        if (now) await writes?.ended(now);
+      },
+    });
+  };
 
 export function buildHostWorkspaces(
   k: Kernel,
@@ -141,7 +154,7 @@ export function buildHostWorkspaces(
       },
       ...(principal === null ? {} : { audit: auditOf(hostId, principal) }),
       ...(program
-        ? { rows: { ...source.rows, newId: () => program.id }, around: prepared(program.files) }
+        ? { rows: { ...source.rows, newId: () => program.id }, around: prepared(program) }
         : {}),
       ...(options.room ? { around: hostAround(aroundDeps, hostId, options.room) } : {}),
     };

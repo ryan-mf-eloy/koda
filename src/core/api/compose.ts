@@ -678,7 +678,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   // M10 (B3b): the agent CLIs of the hosts (L24b §5.31).
   const machines = hostMachines(k, { hosts: hostLinks, runs: hostRuns, terminals: tabsOfHosts });
   const cli = buildRuntimes(k, {
-    machines,
+    ...{ machines, hosts: hostLinks, hostRuns },
     inbox,
     code,
     m3,

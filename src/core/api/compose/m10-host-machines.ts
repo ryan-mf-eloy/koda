@@ -120,9 +120,11 @@ export function hostMachines(k: Kernel, deps: HostMachineDeps) {
         refused = false;
         last = now;
       },
-      bridged() {
+      unbridged() {
+        if (!hook) return 'runtime.helper_unavailable';
         const ways = caps()?.forwards;
-        return hook && !refused && !!ways && (ways.streamLocal || ways.remoteTcp);
+        const open = !refused && !!ways && (ways.streamLocal || ways.remoteTcp);
+        return open ? null : 'runtime.bridge_forward_refused';
       },
       async script(body, args) {
         const now = await driver();
@@ -170,6 +172,7 @@ export function hostMachines(k: Kernel, deps: HostMachineDeps) {
     of: (hostId: string) => of(hostId).machine,
     /** The host has a way back according to its probe, and its server refused both. */
     refuse: (hostId: string) => of(hostId).refuse(),
+    unbridged: (hostId: string) => of(hostId).machine.unbridged?.() ?? null,
     start(installs: Installs): void {
       off ??= links.onStatus((hostId, now, before) => {
         if (now.state !== 'online' || before.state === 'online') return;

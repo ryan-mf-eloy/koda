@@ -2,6 +2,7 @@ import { posix } from 'node:path';
 import { CredentialIdSchema } from '@koda/contracts/entities/provider';
 import { KodaError, type Clock } from '../../kernel';
 import type { ProcessSpawner } from '../../processes';
+import type { BridgeReason } from '../policy';
 import type { ExternalKind } from '../ports';
 import type { Executable, Machine } from './ports';
 import { probe, quota } from './probe';
@@ -23,7 +24,7 @@ export interface RemoteHost {
   shell(): string;
   /** Asks what an agent CLI there can reach, once for each connection. */
   learn(): Promise<void>;
-  bridged(): boolean;
+  unbridged(): BridgeReason | null;
   /** Runs a fixed script with these arguments and gives what it said. It rejects when it failed. */
   script(text: string, args: readonly string[]): Promise<string>;
   /** Programs with pipes that end with the link. Their variables belong to the host. */
@@ -147,7 +148,7 @@ export function remoteMachine(
           ),
       };
     },
-    bridged: host.bridged,
+    unbridged: host.unbridged,
     forward: host.forward,
     quota: (command) => quota(processes, command),
     run: (command) => processes.run(command),

@@ -27,10 +27,14 @@ export {
   createRuntimeMediation,
   createRuntimeScratch,
   openRuntimeBridge,
+  openForwardedRuntimeBridge,
   runRuntimeHelper,
   riskClasses,
   runtimeKindOf,
   type RuntimeMediation,
+  type BridgeReason,
+  type ForwardChannel,
+  type ForwardReservation,
   type MediationDeps,
 } from './policy';
 export { createNativeRuntime } from './native/runtime';

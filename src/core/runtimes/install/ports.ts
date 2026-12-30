@@ -1,3 +1,4 @@
+import type { BridgeReason } from '../policy';
 import type { RuntimeCapabilities } from '@koda/contracts/entities/runtime';
 import type { InstallKind, RuntimeProbe } from '@koda/contracts/entities/runtime-access';
 import type { EffortLevel } from '@koda/contracts/entities/common';
@@ -19,6 +20,8 @@ export interface InstallFacts {
   mediation: Entry['mediation'];
   sandboxed: boolean;
   bridge: boolean;
+  /** Why there is no bridge. */
+  unbridged: BridgeReason | null;
   reportsUsage: boolean;
   ackVersion: number;
   oneShot: boolean;
@@ -69,8 +72,8 @@ export interface Machine {
   /** A host that is away owes the removal until its next connection. */
   remove(id: string, runtime: ExternalKind): void | Promise<void>;
   scratch(id: string): Scratch | Promise<Scratch>;
-  /** Whether an agent CLI there can reach the bridge of this desktop (L05 §5.14.2 items 4, 6). */
-  bridged?(): boolean;
+  /** Why an agent CLI there cannot reach the bridge of this desktop, or null when it can. */
+  unbridged?(): BridgeReason | null;
   run(command: Command): Promise<{ stdout: string; code: number }>;
   probe(runtime: ExternalKind, command: Command): Promise<ProbeResult>;
   quota?(cmd: Command): Promise<{ key: string; used: number; resetsAt: string | null }[]>;

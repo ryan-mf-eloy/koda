@@ -48,7 +48,7 @@ async function mcp(entry){
     },
   };
 }
-function hook(entry,tool,input){
+function hook(entry,tool,input,id){
   return new Promise((resolve)=>{
     const child=spawn(entry.command,entry.args,{stdio:['pipe','pipe','inherit']});
     let out='';
@@ -56,7 +56,7 @@ function hook(entry,tool,input){
     child.on('error',()=>resolve('deny'));
     child.on('close',()=>{try{resolve(JSON.parse(out).hookSpecificOutput.permissionDecision);}catch{resolve('deny');}});
     child.stdin.on('error',()=>{});
-    child.stdin.end(JSON.stringify({hook_event_name:'PreToolUse',tool_name:tool,tool_input:input,tool_use_id:'call-'+Math.random().toString(36).slice(2)}));
+    child.stdin.end(JSON.stringify({hook_event_name:'PreToolUse',tool_name:tool,tool_input:input,tool_use_id:id}));
   });
 }
 async function act(text,{server,decide}){
@@ -80,11 +80,13 @@ async function claude(){
   note({start:args,env:Object.keys(process.env).sort(),config,settings,prompt:prompt.length>0,session,mode:flag('--permission-mode'),cwd:process.cwd()});
   const server=await mcp(config.koda);
   const pre=settings.hooks?.PreToolUse[0].hooks[0];
+  let calls=0;
   const decide=async(tool,input)=>{
     if(!pre)return 'no hook';
-    const first=await hook(pre,tool,input);
+    const id='call-'+(++calls);
+    const first=await hook(pre,tool,input,id);
     if(first!=='ask')return first;
-    return JSON.parse(await server.call('approve',{tool_name:tool,input,tool_use_id:'ask-1'})).behavior;
+    return JSON.parse(await server.call('approve',{tool_name:tool,input,tool_use_id:id})).behavior;
   };
   for await(const line of createInterface({input:process.stdin})){
     const frame=JSON.parse(line);

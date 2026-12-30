@@ -4,6 +4,7 @@ import { KodaError } from '../../kernel';
 import type { ExternalStart } from '../../runtimes';
 import type { buildLibraries } from './libraries';
 import type { M3Area } from './m3';
+import type { HostCliFiles } from './m10-host-cli-files';
 import type { buildCode } from './m6-code';
 import type { runtimeAccess } from './m6-runtime-access';
 import type { RunnerArea } from './runner';
@@ -16,6 +17,8 @@ interface Deps {
   code: Pick<ReturnType<typeof buildCode>, 'projects'>;
   files: Pick<ReturnType<typeof buildLibraries>['runtimeFiles'], 'lease'>;
   access: Pick<ReturnType<typeof runtimeAccess>, 'current'>;
+  /** The files of a CLI that works on an SSH host. */
+  hostFiles: Pick<HostCliFiles, 'lease'>;
 }
 function stale(): never {
   throw new KodaError('runtime.ack_stale');
@@ -35,7 +38,7 @@ function matches(start: ExternalStart, request: LeaseRequest, file: CliLease) {
   );
 }
 
-export function runtimeLeases({ runner, m3, code, files, access }: Deps) {
+export function runtimeLeases({ runner, m3, code, files, access, hostFiles }: Deps) {
   // The pool keeps the checkout between turns. Run IDs are short-lived and are not lease keys.
   const owners = new WeakMap<
     ExternalStart['workspace'],
@@ -56,7 +59,7 @@ export function runtimeLeases({ runner, m3, code, files, access }: Deps) {
     const nativePath = (path: string) =>
       workspace.platform === 'win32' ? path.replaceAll('/', '\\') : path;
     const checkout = scope.worktreeId;
-    const file = files.lease({
+    const asked = {
       agentId,
       sessionId,
       target,
@@ -71,7 +74,8 @@ export function runtimeLeases({ runner, m3, code, files, access }: Deps) {
             gitCommonDir: () => join(code.projects.access.sessionTarget(checkout).mainRoot, '.git'),
           }
         : {}),
-    });
+    };
+    const file = target.hostId ? hostFiles.lease({ ...asked, runId, tempDir }) : files.lease(asked);
     owners.set(workspace, { request, file });
     return {
       ...file,

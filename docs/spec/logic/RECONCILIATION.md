@@ -3121,17 +3121,19 @@ separately in the M3 exit gate.
 | R4758 | When a wait counts as told               | Each wait is told once. A push service that fails is not asked again: the next wait is told, and the item stays in the list. This replaces the part of R4133 about a missing port.                                                                                                                            | L25 §5.11                       |
 | R4759 | One lost sign-in, two items              | L25 AC 32 wants one notification for a held run. The connection has an item of its own by §5.2, with its own notification, and both appear when a run finds out. The criterion counts what belongs to the run. One of the two would have to wait for the other to become one.                                 | L25 §5.2, AC 32                 |
 
+### M10: agent CLIs and MCP servers on a host (B3)
+
+| Id    | Topic                                          | Decision                                                                                                                                                                                                                                                      |
+| ----- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R4841 | Where the bridge socket of a CLI on a host is  | In a short folder of its own next to the files of the process, because a socket path has at most 104 bytes. The folder is 0700 and goes with the process. L24b §5.31                                                                                          |
+| R4842 | No room for the socket of a bridge             | A path that is too long counts as a refused socket, so the loopback port under the challenge is used. L24b §5.31                                                                                                                                              |
+| R4843 | A login that is removed while its host is away | Each connect removes the folders of `cli/` that no credential names. It needs no list of owed removals and also covers a restart of Koda. L05 §5.14.6                                                                                                         |
+| R4844 | The variables of a CLI on a host               | It gets none of those set for the host, so an API key there never changes who pays. The folder of an isolated login comes from `/usr/bin/env`, because an SSH host takes no such variable from the desktop. A user's own ACP agent stays refused. L05 §5.14.4 |
+| R4845 | Files of a CLI on a host                       | Attachments and the marks of a tainted session work there. Checkpoints, the list of changed files and skills do not: the CLI edits files itself, and the journal of Koda needs a local folder. L05 §5.14.7                                                    |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
 entry addressed **to** your document by another one (search the other documents' §11 for your
 number), then delete from your own §11 the entries that are now resolved. What remains in §11 must
 be a real open item with an owner.
-
-### M10: agent CLIs and MCP servers on a host (B3)
-
-| Id    | Topic                                          | Decision                                                                                                                                                                                                                                                      |
-| ----- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| R4841 | Where the bridge socket of a CLI on a host is  | In a short folder of its own next to the files of the process, because a socket path has at most 104 bytes. The folder is 0700 and goes with the process. L24b §5.31                                                                                          |
-| R4843 | A login that is removed while its host is away | Each connect removes the folders of `cli/` that no credential names. It needs no list of owed removals and also covers a restart of Koda. L05 §5.14.6                                                                                                         |
-| R4844 | The variables of a CLI on a host               | It gets none of those set for the host, so an API key there never changes who pays. The folder of an isolated login comes from `/usr/bin/env`, because an SSH host takes no such variable from the desktop. A user's own ACP agent stays refused. L05 §5.14.4 |
