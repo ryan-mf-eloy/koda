@@ -20,6 +20,8 @@ export interface WaylandChoice {
   refresh(): Promise<void>;
   /** Asks now, and again by itself while there is no portal or no answer. */
   watch(): Promise<void>;
+  /** The driver went, perhaps with the portal. Asks again when main has ended it. */
+  driverLost(): void;
   /** Asks no more by itself. */
   stop(): void;
 }
@@ -75,7 +77,11 @@ export function createWaylandChoice(deps: {
       portal === 'none'
         ? LAST_RETRY_MS
         : Math.min(LAST_RETRY_MS, FIRST_RETRY_MS * 2 ** (silent - 1));
-    cancel = deps.clock.setTimer(wait, () => void refresh().catch(() => undefined));
+    later(wait);
+  }
+
+  function later(ms: number) {
+    cancel = deps.clock.setTimer(ms, () => void refresh().catch(() => undefined));
   }
 
   function refresh() {
@@ -92,6 +98,10 @@ export function createWaylandChoice(deps: {
       watching = true;
       silent = 0;
       return refresh();
+    },
+    driverLost() {
+      cancel();
+      if (watching) later(FIRST_RETRY_MS);
     },
     stop() {
       watching = false;

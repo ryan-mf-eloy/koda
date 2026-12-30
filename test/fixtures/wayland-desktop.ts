@@ -66,6 +66,9 @@ export async function removeDriver(): Promise<void> {
   built = undefined;
 }
 
+/** As Electron does it: a message to a process that just ended is lost and no error. */
+const gone = () => undefined;
+
 export async function waylandDesktop(told: PortalScript | null) {
   const file = await entry();
   const bus = await privateBus();
@@ -116,9 +119,9 @@ export async function waylandDesktop(told: PortalScript | null) {
         post(message, [given] = []) {
           if (given) {
             port = given;
-            given.on('message', (core) => child.connected && child.send({ core }));
+            given.on('message', (core) => child.connected && child.send({ core }, gone));
           }
-          if (child.connected) child.send({ main: message, attach: given !== undefined });
+          if (child.connected) child.send({ main: message, attach: given !== undefined }, gone);
         },
         kill: () => void child.kill('SIGKILL'),
       };

@@ -11,7 +11,7 @@ import { settleOnClock } from '../../kernel/testing';
 import type { Frames } from '../frames';
 import { DEFAULT_LIMITS, pictureSize } from '../frames/scale';
 import { screen } from '../frames/testing';
-import type { ComputerActor, DesktopHost, InputDriver } from '../ports';
+import type { ComputerActor, DesktopHost, DriverEnd, InputDriver } from '../ports';
 import type { DesktopPlatform, SessionBrowser, SessionDeps, StartApproval } from './ports';
 import { createSessions } from './service';
 
@@ -80,7 +80,7 @@ export const RETINA: Display = {
 /** Main and its driver process. */
 export function fakeDesktop(clock: FakeClock, options: { platform?: string } = {}) {
   const input = fakeDriver(clock);
-  const lost = new Set<() => void>();
+  const lost = new Set<Parameters<DesktopHost['onDriverLost']>[0]>();
   const changed = new Set<() => void>();
   const calls: { method: string; params: unknown }[] = [];
   const facts = {
@@ -137,7 +137,7 @@ export function fakeDesktop(clock: FakeClock, options: { platform?: string } = {
     facts,
     bridge: calls,
     named: (method: string) => calls.filter((call) => call.method === method),
-    loseDriver: () => lost.forEach((listener) => listener()),
+    loseDriver: (how: DriverEnd = 'died') => lost.forEach((listener) => listener(how)),
     changeDisplays: () => changed.forEach((listener) => listener()),
   };
 }

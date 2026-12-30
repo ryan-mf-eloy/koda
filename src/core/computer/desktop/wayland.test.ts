@@ -141,7 +141,7 @@ describe('the portal of a session', () => {
       code: 'computer.driver_failed',
     });
     t.clock.advance(LOST_GRACE_MS);
-    expect(t.lost).toHaveBeenCalledTimes(1);
+    expect(t.lost.mock.calls).toEqual([['ended']]);
   });
 
   it('gives `uinput` one screen only', async () => {
@@ -233,6 +233,18 @@ describe('the way into a Wayland desktop', () => {
     await made.refresh();
     expect(clock.pendingTimers()).toBe(0);
     expect(asked()).toBe(4);
+  });
+
+  it('asks again after the end of a driver, because the portal can have gone with it', async () => {
+    const { made, facts, clock } = choice(true, true);
+    made.driverLost();
+    expect(clock.pendingTimers()).toBe(0);
+    await made.watch();
+    facts.portal = false;
+    made.driverLost();
+    clock.advance(FIRST_RETRY_MS);
+    await settle();
+    expect(made.support()).toBe('wayland-no-portal');
   });
 
   it('keeps no old answer when the desktop says nothing any more', async () => {

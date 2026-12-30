@@ -93,7 +93,7 @@ export function buildDesktop(
     if (key === 'computer.desktop.enabled' || key === 'computer.desktop.uinputOptIn') look();
   });
   // The portal can have gone with the driver.
-  const offLost = host.onDriverLost(look);
+  const offLost = host.onDriverLost(() => wayland?.driverLost());
   return {
     platform: createDesktopPlatform({
       platform: runtime.platform,

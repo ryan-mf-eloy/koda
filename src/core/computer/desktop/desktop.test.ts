@@ -112,11 +112,50 @@ describe('the driver of the Core', () => {
     await expect(move).rejects.toMatchObject(FAILED);
     expect(t.lost).not.toHaveBeenCalled();
     t.clock.advance(LOST_GRACE_MS);
-    expect(t.lost).toHaveBeenCalledTimes(1);
+    expect(t.lost.mock.calls).toEqual([['died']]);
     // The next session gets a new one.
     t.next();
     const again = await t.driver();
     await again.input.releaseAll();
+  });
+
+  it('L23 §6: one that crashes right after its start counts as a death', async () => {
+    const t = setup();
+    const { peer } = await t.driver();
+    peer.die();
+    t.clock.advance(LOST_GRACE_MS);
+    expect(t.lost.mock.calls).toEqual([['died']]);
+  });
+
+  it('L23 §6: one that says that the sharing ended is no death, also when it stays', async () => {
+    const t = setup();
+    const { peer, input } = await t.driver();
+    peer.state.silent = true;
+    const move = input.move({ x: 1, y: 1 });
+    peer.say({ type: 'closed' });
+    await expect(move).rejects.toMatchObject(FAILED);
+    // The Core hears nothing more of it. Main ends it with the session.
+    expect(peer.state.closed).toBe(true);
+    peer.say({ type: 'closed' });
+    peer.die();
+    t.clock.advance(60_000);
+    expect(t.lost.mock.calls).toEqual([['ended']]);
+  });
+
+  it('believes no notice of a driver that is not the one of the session', async () => {
+    const t = setup();
+    const old = (await t.driver()).peer;
+    await t.host.call('computer.indicator.hide', { sessionId: SESSION });
+    t.next();
+    const { peer, input } = await t.driver();
+    old.say({ type: 'closed' });
+    t.clock.advance(60_000);
+    expect(t.lost).not.toHaveBeenCalled();
+    await input.releaseAll();
+    // A notice with more in it is nonsense, and that counts.
+    peer.say({ type: 'closed', reason: 'canary' });
+    t.clock.advance(LOST_GRACE_MS);
+    expect(t.lost.mock.calls).toEqual([['died']]);
   });
 
   it('L23 AC 5: a driver that main killed for a stop is not a lost one', async () => {
@@ -240,6 +279,7 @@ describe('what this computer can do', () => {
         known: () => known,
         refresh,
         watch: refresh,
+        driverLost: () => undefined,
         stop: () => undefined,
       },
       host: createDesktopHost({ clock: new FakeClock(0) }).host(bridge),

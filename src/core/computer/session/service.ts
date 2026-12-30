@@ -72,8 +72,8 @@ export function createSessions(deps: SessionDeps): SessionService {
   starter.onFree(screenFree);
   const offs = [
     machine.onEnded(({ kind }) => void (kind === 'desktop' && screenFree())),
-    host?.onDriverLost(() => {
-      starter.driverLost();
+    host?.onDriverLost((how) => {
+      if (how === 'died') starter.driverLost();
       onDesktop((live) => void machine.finish(live, 'error', 'failed'));
     }),
     host?.onDisplaysChanged(() => service.onDisplaysChanged()),

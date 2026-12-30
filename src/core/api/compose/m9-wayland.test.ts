@@ -239,4 +239,19 @@ describe.runIf(process.platform === 'linux')('desktop use on Wayland', () => {
     });
     expect(t.wayland.portal?.events).toEqual([]);
   }, 60_000);
+
+  it('L23 §6: a person who ends the sharing three times can still start desktop use', async () => {
+    const t = await waylandCore(script());
+    await portalFound(t);
+    const run = await oneRun(t);
+    for (let n = 0; n < 3; n += 1) {
+      const { id } = await started(t, run);
+      t.wayland.portal?.endSession();
+      await expect
+        .poll(() => t.computer.sessions.get(id)?.state, { timeout: 10_000 })
+        .toBe('ended');
+    }
+    expect((await t.platform()).needsRelaunch).toBe(false);
+    expect((await started(t, run)).state).toBe('active');
+  }, 60_000);
 });

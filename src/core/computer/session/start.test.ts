@@ -179,6 +179,17 @@ describe('the start of a desktop session', () => {
     }
     expect(await codeOf(b.open('desktop'))).toBe('computer.disabled');
   });
+
+  it('L23 §6: a sharing that ended is no death of the driver, however often', async () => {
+    const b = bench();
+    for (let n = 0; n < 5; n += 1) {
+      const { id } = await b.open('desktop');
+      b.desk.loseDriver('ended');
+      expect(b.sessions.get(id)?.endReason).toBe('failed');
+    }
+    expect(b.sessions.needsRelaunch()).toBe(false);
+    expect((await b.open('desktop')).state).toBe('active');
+  });
 });
 
 describe('the start of a browser session', () => {
