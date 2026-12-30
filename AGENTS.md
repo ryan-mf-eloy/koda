@@ -28,7 +28,7 @@ pnpm test:ssh      # hosts against OpenSSH in a container (needs Docker; skipped
 pnpm test:smoke    # opt-in calls to real vendors with real keys (L28 §5.8); never in CI or `pnpm check`
 pnpm catalogue:update # refresh the committed models.dev snapshot in resources/ (by hand, then commit)
 pnpm contract:top-commands # renderer call-site counts behind test/contract/behaviour.list.json
-                   # (`-- --write` updates the list, `-- --check` fails when it is stale)
+                   # (`--write` updates the list, `--check` fails when it is stale)
 pnpm build:relay   # pack the relay of L24 §5.8 into release/ (`-- --shell DIR` names the phone's app)
 pnpm test:relay    # tests of the relay, packed and in front of a composed Core
 pnpm e2e           # Playwright against the web build (mock transport)
