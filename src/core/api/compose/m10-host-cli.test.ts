@@ -61,7 +61,7 @@ it('L05 AC 29: finds the CLIs of the host, and none of this computer', async () 
   });
 });
 
-it('L05 AC 29: signs in on the host in a private folder, through the same port here', async () => {
+it('L05 AC 29, L24b AC 67: signs in on the host in a private folder, through the same port here', async () => {
   const s = await hostWithClis();
   await s.detect('codex');
   await s.enable('codex');

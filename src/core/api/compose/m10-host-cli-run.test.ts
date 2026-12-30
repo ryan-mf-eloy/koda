@@ -162,7 +162,7 @@ it('L05 §5.14.7: a CLI on a host reads the attachments, and what it writes is m
   });
 }, 60_000);
 
-it('L05 AC 22: without any forward Claude Code may only plan, and Codex still asks', async () => {
+it('L05 AC 22, L28 AC 20: without any forward Claude Code may only plan, and Codex still asks', async () => {
   const s = await there({ ssh: { forwarding: false } });
   const claude = await cliAgent(s, 'claude-cli', 'plan');
   const runId = await turn(s, await claude.session(), steps({ tools: 1 }));
