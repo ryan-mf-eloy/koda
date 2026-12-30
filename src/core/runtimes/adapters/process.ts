@@ -164,7 +164,7 @@ export class Process {
     this.proc = proc;
     this.done = proc.exited.then(
       () => this.onExit(),
-      () => this.onExit(),
+      (error: unknown) => this.onExit(error),
     );
     this.lifecycle('started');
     if (this.closing || start.signal.aborted) throw new KodaError('runtime.killed');
@@ -218,10 +218,12 @@ export class Process {
       }
     }
   }
-  private async onExit() {
+  /** A host that went away is told from a CLI that ended by itself (L05 §4.3). */
+  private async onExit(error?: unknown) {
+    const lost = isKodaError(error) && error.code === 'host.offline';
     this.exited = true;
     this.cancel();
-    this.complete('error', new KodaError('runtime.process_exited'));
+    this.complete('error', new KodaError(lost ? 'host.offline' : 'runtime.process_exited'));
     try {
       this.lifecycle('exited');
     } finally {

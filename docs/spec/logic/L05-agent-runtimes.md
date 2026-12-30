@@ -437,6 +437,8 @@ The §4.1 table applies, with one more event, **link lost** (L24b §4.1 leaves `
 
 A turn interrupted this way is resumed by L06 recovery per §6 (`--resume`, `thread/resume`,
 `session/load`); the tool call in flight is settled per L06 §6.2 with `executor = 'runtime'`.
+A held run goes on by itself when the host is back. A run with a call whose outcome nobody knows
+becomes `interrupted` at once and waits for a person, as after a crash of the CLI.
 
 ### 4.4 `full-access` acknowledgement (per runtime and execution target, §5.15)
 
@@ -1274,7 +1276,8 @@ upload (core4#5–7, R73); this section keeps only what the adapter does.
    bridge serves MCP tools without offering `approve` or accepting hook-based approvals (§5.7).
 3. **Rejected calls never stop a session** (core4#6). A bad MAC, stale nonce or malformed body is
    answered `401` and the connection closed; unauthenticated connections are capped at 4
-   concurrent with a 1 s read deadline; the audit event `runtime.bridge_rejected { hostId,
+   concurrent with a 1 s read deadline, and on a forward at 60, where the oldest gives way to a new
+   one (R4846); the audit event `runtime.bridge_rejected { hostId,
 sessionId, count }` is written at most once a minute per session. The session is ended only for
    a connection whose challenge proof verifies under another live process's key of the namespace
    (L24b §5.31 item 5). (The earlier

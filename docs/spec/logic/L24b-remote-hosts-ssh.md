@@ -2513,8 +2513,9 @@ false`, `forwards.remoteTcp = true`; typically Win32-OpenSSH, `m10-verify`), the
    that forward's). Deliver only the live reservation's streams, without opening a desktop listener (ADR 0179).
 5. **Malformed or unauthenticated calls never stop a session** (R73, core4#6). The bridge closes a
    connection that fails the challenge, sends a bad MAC or a malformed body (`401` where a status
-   can be sent); unauthenticated connections are capped at 4 concurrent per forward with a 1 s read
-   deadline per challenge message, rejected connections are rate-limited per peer (forward and
+   can be sent); unauthenticated connections are capped at 60 concurrent per forward with a 1 s read
+   deadline per challenge message, and the oldest gives way to a new one, so that nobody on the
+   host keeps the CLI out by staying silent (R4846); rejected connections are rate-limited per peer (forward and
    connection), and L05's `runtime.bridge_rejected` audit row is written at most once a minute per
    session. The session continues. It is ended only for a connection whose `proofC` verifies under
    another live process's key of the namespace (a real cross-session attempt; the bridge checks a

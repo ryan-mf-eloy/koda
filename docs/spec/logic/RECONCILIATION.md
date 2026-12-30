@@ -3145,6 +3145,7 @@ separately in the M3 exit gate.
 | R4843 | A login that is removed while its host is away | Each connect removes the folders of `cli/` that no credential names. It needs no list of owed removals and also covers a restart of Koda. L05 §5.14.6                                                                                                         |
 | R4844 | The variables of a CLI on a host               | It gets none of those set for the host, so an API key there never changes who pays. The folder of an isolated login comes from `/usr/bin/env`, because an SSH host takes no such variable from the desktop. A user's own ACP agent stays refused. L05 §5.14.4 |
 | R4845 | Files of a CLI on a host                       | Attachments and the marks of a tainted session work there. Checkpoints, the list of changed files and skills do not: the CLI edits files itself, and the journal of Koda needs a local folder. L05 §5.14.7                                                    |
+| R4846 | Silent connections to the port of a bridge     | Four places were taken by four connections of anybody on the host, and each one silent for a second kept the CLI out. On a forward there are 60, and the oldest that proved nothing gives way. L05 §5.14.2, L24b §5.31                                        |
 
 ## M7 review, round 2
 

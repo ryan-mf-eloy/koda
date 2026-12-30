@@ -148,3 +148,31 @@ export async function answers(s: There, runId: string, answer: 'allow-once' | 'd
     .toBeTruthy();
   if (id) await approvals.answer({ approvalId: id, answer });
 }
+
+export const steps = (...todo: object[]) => `Please.\nDO ${JSON.stringify(todo)}`;
+/** A question to the person stands in the text of the message before the answer. */
+export const answer = (s: There, runId: string) =>
+  JSON.parse(/\[.*\]$/.exec(said(s, runId) ?? '')?.[0] ?? 'null') as unknown[];
+export async function turn(s: There, conversation: `cnv_${string}`, text: string) {
+  const { runId } = await s.send(conversation, text);
+  if (!runId) throw new Error('nothing started');
+  return runId;
+}
+export const started = (home: string) => {
+  const entry = cliLog(home).find(({ start }) => start && start[0] !== 'login');
+  if (!entry) throw new Error('no CLI started');
+  return entry;
+};
+/** The arguments of its MCP entry, where the way to the desktop stands. */
+export const hook = ({ config, thread }: CliEntry) =>
+  config?.koda ?? (thread?.config.mcp_servers['koda'] as { command: string; args: string[] });
+
+/** Whether a process of the fake host, which is one of this computer, still runs. */
+export function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}

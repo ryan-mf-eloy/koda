@@ -209,20 +209,25 @@ it('L05 AC 36 accepts the challenge on a plain channel stream with no network en
   expect(f.clock.pendingTimers()).toBe(0);
 });
 
-it('L05 AC 22 keeps the four pending slots and one-second deadline on forwarded streams', async () => {
+it('L05 AC 22, L24b AC 80: silent streams end after one second, and the oldest gives way to a new one', async () => {
   const f = await peer();
-  const streams = Array.from({ length: 5 }, () => duplexPair());
+  const streams = Array.from({ length: 61 }, () => duplexPair());
   onTestFinished(() => {
     for (const stream of streams.flat()) stream.destroy();
   });
   if (!f.accept) throw new Error('Expected a private stream receiver');
   for (const [server] of streams) f.accept(server);
   f.clock.advance(999);
-  expect(streams.map(([server]) => server.destroyed)).toEqual([false, false, false, false, true]);
-  const closed = Promise.all(streams.slice(0, 4).map(([server]) => once(server, 'close')));
+  expect(streams.map(([server]) => server.destroyed)).toEqual([
+    true,
+    ...Array.from({ length: 60 }, () => false),
+  ]);
+  // With all of them open, the real one still gets through.
+  expect((await f.call()).toString()).toBe('ok');
+  const closed = Promise.all(streams.slice(2).map(([server]) => once(server, 'close')));
   f.clock.advance(1);
   await closed;
   expect(f.rejected).toHaveBeenCalledExactlyOnceWith(1);
   expect((await f.call()).toString()).toBe('ok');
-  expect(f.handle).toHaveBeenCalledOnce();
+  expect(f.handle).toHaveBeenCalledTimes(2);
 });

@@ -6,13 +6,18 @@ import { resourcesWithHelpers } from '../../../../test/fixtures/host-helpers';
 import { sha256Hex } from '../../workspace';
 import { withHostAgent } from './m10-host-agent-fixture';
 import {
+  answer,
   answers,
   cliAgent,
   cliLog,
+  notices,
+  hook,
   onlyFakes,
   runs,
   said,
-  type CliEntry,
+  started,
+  steps,
+  turn,
 } from './m10-host-cli-fixture';
 
 /** Turns of the agent CLIs of an SSH host through the bridge of this desktop (L05 §5.14.2). */
@@ -23,31 +28,9 @@ const agentWithHost = withHostAgent(
   undefined,
   (home) => ({ discovery: 'path', env: { HOME: home, PATH: home } }),
 );
+const bare = (options: Options = {}) => agentWithHost({ before: onlyFakes, ...options });
 const there = (options: Options = {}) =>
-  agentWithHost({
-    before: onlyFakes,
-    resourcesDir: resourcesWithHelpers('linux-x64'),
-    ...options,
-  });
-type There = Awaited<ReturnType<typeof there>>;
-const steps = (...todo: object[]) => `Please.\nDO ${JSON.stringify(todo)}`;
-/** A question to the person stands in the text of the message before the answer. */
-const answer = (s: There, runId: string) =>
-  JSON.parse(/\[.*\]$/.exec(said(s, runId) ?? '')?.[0] ?? 'null') as unknown[];
-async function turn(s: There, conversation: `cnv_${string}`, text: string) {
-  const { runId } = await s.send(conversation, text);
-  if (!runId) throw new Error('nothing started');
-  return runId;
-}
-const started = (home: string) => {
-  const entry = cliLog(home).find(({ start }) => start && start[0] !== 'login');
-  if (!entry) throw new Error('no CLI started');
-  return entry;
-};
-/** The arguments of its MCP entry, where the way to the desktop stands. */
-const hook = ({ config, thread }: CliEntry) =>
-  config?.koda ?? (thread?.config.mcp_servers['koda'] as { command: string; args: string[] });
-
+  bare({ resourcesDir: resourcesWithHelpers('linux-x64'), ...options });
 it('L05 AC 22: Claude Code on a host asks the bridge of this desktop through a socket', async () => {
   const s = await there();
   const { session } = await cliAgent(s, 'claude-cli');
@@ -109,18 +92,38 @@ it('L05 AC 22: Codex on a host has the tools of Koda, and asks on its own channe
   expect(hook(thread).args.slice(0, 2)).toEqual(['mcp', '--socket']);
 }, 60_000);
 
-it('L05 AC 36: goes over a port of the host where the path of a socket is too long', async () => {
-  const s = await there({ deepHome: true });
-  const { session } = await cliAgent(s, 'claude-cli');
-  const use = { use: 'Bash', with: { command: 'touch x' } };
-  const runId = await turn(s, await session(), steps({ tools: 1 }, use));
-  await answers(s, runId, 'allow-once');
+it.each([
+  ['the server refuses a socket', { ssh: { forwarding: { streamLocal: false } } }],
+  ['the path of a socket is too long', { deepHome: true }],
+])(
+  'L05 AC 22: goes over a port of the host where %s',
+  async (_, options) => {
+    const s = await there(options);
+    const { session } = await cliAgent(s, 'claude-cli');
+    const use = { use: 'Bash', with: { command: 'touch x' } };
+    const runId = await turn(s, await session(), steps({ tools: 1 }, use));
+    await answers(s, runId, 'allow-once');
+    await runs(s, runId, { status: 'completed' });
+    const [tools, decision] = answer(s, runId);
+    expect(tools).toContain('approve');
+    expect(decision).toBe('allow');
+    expect(hook(started(s.home)).args.slice(0, 2)).toEqual(['mcp', '--port']);
+    expect(notices(s, runId)).toEqual([]);
+  },
+  60_000,
+);
+
+it('L05 AC 37: without a build of the helper Claude Code may only plan, under the shell', async () => {
+  const s = await bare();
+  const { session } = await cliAgent(s, 'claude-cli', 'plan');
+  const conversation = await session();
+  const runId = await turn(s, conversation, steps({ tools: 1 }));
   await runs(s, runId, { status: 'completed' });
-  const [tools, decision] = answer(s, runId);
-  expect(tools).toContain('approve');
-  expect(decision).toBe('allow');
-  const { args } = hook(started(s.home));
-  expect(args.slice(0, 2)).toEqual(['mcp', '--port']);
+  expect(answer(s, runId)).toEqual(['no server']);
+  const again = await turn(s, conversation, 'Again');
+  await runs(s, again, { status: 'completed' });
+  // Said once in the session.
+  expect([...notices(s, runId), ...notices(s, again)]).toEqual(['run.notice.helper_unavailable']);
 }, 60_000);
 
 it('L05 §5.14.7: a CLI on a host reads the attachments, and what it writes is marked', async () => {
@@ -163,6 +166,7 @@ it('L05 AC 22: without any forward Claude Code may only plan, and Codex still as
   const runId = await turn(s, await claude.session(), steps({ tools: 1 }));
   await runs(s, runId, { status: 'completed' });
   expect(answer(s, runId)).toEqual(['no server']);
+  expect(notices(s, runId)).toEqual(['run.notice.bridge_forward_refused']);
   const entry = started(s.home);
   expect(entry).toMatchObject({ mode: 'plan', config: {} });
   expect(entry.settings?.hooks).toBeUndefined();
