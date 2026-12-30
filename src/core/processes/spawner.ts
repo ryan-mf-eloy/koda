@@ -47,8 +47,7 @@ export function createProcessSpawner(deps: SpawnerDeps): ProcessSpawner {
     async spawn(request) {
       checkEnv(request, deps.envPolicy);
       const launch = await confineIfAsked(request, deps.confiner);
-      const verbatim =
-        deps.platform === 'win32' && request.owner === 'mcp' && isBatchInvocation(launch);
+      const verbatim = deps.platform === 'win32' && isBatchInvocation(launch);
       const job =
         deps.platform === 'win32' && deps.winsup !== undefined
           ? inJob(deps.winsup, process.pid, launch, verbatim)

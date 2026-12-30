@@ -495,7 +495,7 @@ tool listing after 15 seconds, including callbacks and page changes (R746).
 
 Use separate private install directories per review, compare npm registry integrity to the lock, and verify the original lock before replay. Run script-enabled installs only after consent. Keep installer credentials separate from the server environment. Execute OCI images by digest, with a read-only filesystem and a writable data mount. (R592).
 
-Normalize npx and uvx exactly once before reviewing. Pin absolute binary and script paths as well as their contents. Resolve the reviewed Windows shim before execution and pass batch values only by delayed variable expansion. Reject ambiguous package selectors. (R590).
+Normalize npx and uvx exactly once before reviewing. Pin absolute binary and script paths as well as their contents. Resolve the reviewed Windows shim before execution and write each batch value in quotes that `cmd.exe` cannot leave. Reject ambiguous package selectors. (R590).
 
 The managed process registry owns one process per attempt. Run the official MCP client
 over bounded supervised pipes without the SDK launcher or its inherited environment.
@@ -516,14 +516,13 @@ powershell.exe pwsh pwsh.exe` with `-c`/`/c`/`-Command` after it) are marked "ru
    them instead of refusing them: an npm-generated shim (the `cmd-shim` format npm writes for
    `npx.cmd` and package bins) is parsed and replaced by the `node <script>` it wraps, recorded as
    the server's real command and hashed like any `binary`; any other batch file runs as
-   `cmd.exe /d /v:on /s /c "<file>"` with each argument passed in an environment variable and
-   referenced by delayed expansion (`"!KODA_ARG_1!"`), so no argument is parsed as cmd syntax (the
-   rule of L24b §5.30); the batch file is hashed into `file_hashes_json`. `mcp.shim_refused` is
-   retired.
-   Wrap the delayed references in one outer quote pair for `/s`. Only the
-   exact generated argument vector for this MCP launcher uses the Node
-   verbatim option. Every ordinary command retains its normal escaping
-   and all launches still use `shell: false` (R753).
+   `cmd.exe /e:on /v:off /d /s /c "…"` with each text in quotes, so no argument is parsed as cmd
+   syntax: a quote is doubled, a `%` cannot begin the name of a variable, and an argument with a line
+   break is `mcp.invalid_config` (the rule of L24b §5.30, R5353). The batch file is hashed into
+   `file_hashes_json`. `mcp.shim_refused` is retired.
+   One outer pair of quotes is for `/s`. Only a line that has exactly this form uses the verbatim
+   option of Node. Every ordinary command retains its normal escaping and all launches still use
+   `shell: false` (R753).
 4. **Interpreter.** Koda never runs server code with Electron's own binary: the packaged build turns
    the `RunAsNode` fuse off (L29), so `ELECTRON_RUN_AS_NODE` does not exist. npm servers run on a
    `node` ≥ 20 with npm ≥ 9: the user's own when one is on `PATH` and new enough, else the managed
@@ -636,8 +635,7 @@ on every invocation, including lock replay (R2180).
 
 **Platform binding (R1422).** Build a dedicated MCP spawner over the normal
 process registry. Permit reviewed keys and the base and MCP consumer rows
-only. Reject forbidden names without regard to case. Windows argument slots
-are reserved to the generated batch template. The test profile uses its own
+only. Reject forbidden names without regard to case. The test profile uses its own
 home and empty search path, refuses package helpers and permits no proxy
 destinations. Bind import reads to files under that home and verify the opened
 file identity. Read project sources only for registered local project paths supplied
