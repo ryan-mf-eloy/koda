@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHmac } from 'node:crypto';
 import type { Principal } from '@koda/contracts/principal';
-import { KodaError, type Clock } from '../kernel';
+import { canonicalJson, KodaError, type Clock } from '../kernel';
 import type { Db, WriteTx } from '../db';
 import type { IdempotencyArgs, IdempotencyStore } from './ports';
 
@@ -30,18 +30,6 @@ interface Row {
   input_hash: string;
   result: string;
   created_at: number;
-}
-
-/** JSON with object keys sorted, so equal inputs hash equally whatever their key order. */
-export function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-  if (value !== null && typeof value === 'object') {
-    const entries = Object.entries(value as Record<string, unknown>)
-      .filter(([, v]) => v !== undefined)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(',')}}`;
-  }
-  return JSON.stringify(value) ?? 'null';
 }
 
 function withoutKey(input: unknown): unknown {

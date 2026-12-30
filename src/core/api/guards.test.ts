@@ -9,7 +9,7 @@ import { resolveMeta } from '@koda/contracts/procedure-meta';
 import { contract, meta, type ProcedurePath } from '@koda/contracts/rpc';
 import { isAsyncIterator } from './call-helpers';
 import { createInProcessClient } from './client';
-import { canonicalJson } from './idempotency';
+import { canonicalJson } from '../kernel';
 import { createCallInterceptor, type CallInterceptor } from './interceptor';
 import { fakeHostBridge, openTestCore, testKeyWrapper } from './testing';
 
