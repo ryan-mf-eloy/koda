@@ -32,7 +32,7 @@ import { shellTaintOf } from './sandboxed-spawner';
 import type { HostSandboxStatus } from '../../sandbox';
 import { streamingSpawnerOf } from './streaming-spawner';
 import { createTools } from './tools';
-import { buildToolInputs, type ToolInputsModule } from './tools-ui';
+import { buildToolInputs, type ReplyThere, type ToolInputsModule } from './tools-ui';
 import { callCostOf } from './usage';
 import type { Spend } from '../../usage';
 import type { Activity } from '@koda/contracts/host-bridge';
@@ -92,8 +92,10 @@ export function buildM3(
     /** L's `Spend` (L21 §5.4) for A's budgets and the run table's counts for the tray. */
     spend: Spend;
     /** M10: the amounts of a run that came from a desktop, or what this desktop gave to hosts. */
-    caps?: Pick<SafetyDeps, 'capsOf' | 'committed'>;
+    caps?: Pick<SafetyDeps, 'capsOf' | 'committed' | 'linkedApprovals'>;
     activity: () => Activity;
+    /** The questions of agents on hosts (L24b §3.2). */
+    replyThere?: ReplyThere;
   },
 ): M3Area {
   const { secrets, signing } = deps;
@@ -166,7 +168,7 @@ export function buildM3(
     ...(deps.dynamic ? { dynamic: deps.dynamic } : {}),
     ...(deps.offered ? { offered: deps.offered } : {}),
   });
-  const toolInputs = buildToolInputs(k, secrets.agentForms);
+  const toolInputs = buildToolInputs(k, secrets.agentForms, deps.replyThere);
   const toolClasses: ToolClassesSource = {
     lookup(name, owner, appServerId) {
       const spec = tools.registry.spec(name);

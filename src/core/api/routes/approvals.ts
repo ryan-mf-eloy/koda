@@ -57,8 +57,8 @@ export interface SafetyFacade {
       warning?: 'memory.pin_limit';
       changeSeq: number;
     }>;
-    retry(approvalId: string, principal: Principal): Result<Approval | { ok: true }>;
-    continueWithout(approvalId: string): Result<{ ok: true }>;
+    retry(approvalId: string, principal: Principal): MaybePromise<Result<Approval | { ok: true }>>;
+    continueWithout(approvalId: string, principal: Principal): MaybePromise<Result<{ ok: true }>>;
   };
   budgets: {
     list(input: { agentId?: string | undefined }): Budget[];
@@ -149,8 +149,8 @@ export function safetyRoutes(os: Implementer, safety: SafetyFacade | undefined) 
       retry: a.retry.handler(({ input, context }) =>
         s.approvals.retry(input.approvalId, context.principal),
       ),
-      continueWithout: a.continueWithout.handler(({ input }) =>
-        s.approvals.continueWithout(input.approvalId),
+      continueWithout: a.continueWithout.handler(({ input, context }) =>
+        s.approvals.continueWithout(input.approvalId, context.principal),
       ),
     },
   };

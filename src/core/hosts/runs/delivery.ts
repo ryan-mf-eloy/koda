@@ -1,5 +1,6 @@
 import { asKodaError } from '../../kernel';
 import { createKeyedMutex } from '../../storage';
+import type { HostApprovals } from '../approvals';
 import type { CoreSession } from '../link/ports';
 import type { Bundles } from './bundles';
 import { isTransport } from './link';
@@ -19,10 +20,16 @@ export const stopId = (runId: string) => `stop-${runId}`;
 
 export function createDelivery(
   deps: Pick<HostRunsDeps, 'db' | 'clock' | 'logger' | 'mirrors' | 'bundles'>,
-  parts: { owed: Owed; outbox: Outbox; bundles: Bundles; pull: Pull },
+  parts: {
+    owed: Owed;
+    outbox: Outbox;
+    bundles: Bundles;
+    pull: Pull;
+    approvals: HostApprovals;
+  },
 ) {
   const { db, logger } = deps;
-  const { owed, outbox, bundles, pull } = parts;
+  const { owed, outbox, bundles, pull, approvals } = parts;
   const turns = createKeyedMutex();
 
   /** One item that the host refuses stays owed. The others go on. */
@@ -97,6 +104,9 @@ export function createDelivery(
       db.write((tx) => owed.closed(tx, session.hostId, item));
     });
 
+  const answers = (session: CoreSession) =>
+    each(session.hostId, approvals.owed(session.hostId), (row) => approvals.send(session, row));
+
   /** Only for a run that the host has accepted and that nobody stopped (L24b §4.6 rule 3). */
   async function credentials(session: CoreSession, runId: string): Promise<void> {
     const wants = () => {
@@ -136,6 +146,7 @@ export function createDelivery(
     },
     stops: (session: CoreSession) => turns.run(session.hostId, () => stops(session)),
     deletions: (session: CoreSession) => turns.run(session.hostId, () => deletions(session)),
+    answers: (session: CoreSession) => turns.run(session.hostId, () => answers(session)),
     closes: (session: CoreSession) => turns.run(session.hostId, () => closes(session)),
     /** A stop goes before everything else. */
     async all(session: CoreSession): Promise<void> {

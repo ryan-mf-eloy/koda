@@ -103,6 +103,7 @@ import { buildBrowser } from './compose/m9-browser';
 import { checkRooms } from './compose/m10-host-check';
 import type { CoreLinksArea } from './compose/m10-core-links';
 import { committedSpend, hostMirror, withMirrors } from './compose/m10-host-mirror';
+import { offlineRuns } from './compose/m10-host-offline';
 import { buildHostSide } from './compose/m10-host-side';
 import { hostMachines } from './compose/m10-host-machines';
 import { buildHostRuns, type HostRunsService } from './compose/m10-host-runs';
@@ -427,8 +428,17 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     providers: providersLate,
     engineRuns: engineRunsLate,
     spend,
-    caps: served ? { capsOf: served.capsOf } : { committed: committedSpend(k.db, spend) },
+    caps: served
+      ? { capsOf: served.capsOf, linkedApprovals: served.approvals }
+      : {
+          committed: committedSpend(k.db, spend),
+          linkedApprovals: {
+            copyAnswered: (...answer) => mirror?.answered(...answer),
+            again: (...what) => mirror?.again(...what),
+          },
+        },
     activity: runActivity,
+    replyThere: (...answer) => mirror?.reply(...answer),
   });
   // L09 §5.16: the global shortcut of the kill switch (not in safe mode, and headless has no main).
   const killKeys =
@@ -608,7 +618,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   engineRunsLate.set(engineRuns.runs);
   const runsOfDesktop = served?.serve({
     ...{ engine: engineRuns.runs, storage, secrets, skills: libraries.skills },
-    budgets: m3.safety.budgets,
+    ...{ safety: m3.safety, questions: m3.toolInputs.inputs },
     net: providerNetOf(providerNet),
     checkouts: { register: (checkout) => codeLate.get().projects.given.register(checkout) },
   });
@@ -1058,6 +1068,9 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     recovery: recovery.facade,
     system: { version: () => api.system.version(), metrics: () => api.system.metrics() },
     running: () => runActivity().runningRuns,
+    offline: offlineRuns(k, {
+      ...{ engine: engineRuns.runs, approvals: m3.safety.approvals, jobs: m3.tools.jobs },
+    }),
     ...(runsOfDesktop ? { services: runsOfDesktop.services } : {}),
   });
   const { core, abandon } = buildCoreObject(k, {

@@ -58,12 +58,10 @@ export {
   type CutReason,
   type HostRunsDeps,
   type HostRunsModule,
-  type ItemReader,
   type KeepBlob,
   type LinkCredential,
   type RunBundles,
   type RunToBuild,
-  type WatchItem,
 } from './runs';
 export { openWindowsDriver, windowsRoom, type WindowsDriverDeps } from './windows';
 export { probeHost } from './probe';

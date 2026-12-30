@@ -126,6 +126,12 @@ export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
         await until(() => p.link().state).toBe('linked');
         await p.cores().current(p.id)!.ready;
       },
+      /** The clock of the host jumps. That ends the link too, and it comes back at once. */
+      async later(ms: number) {
+        p.host.clock.advance(ms);
+        await until(() => p.link().state).not.toBe('linked');
+        await this.back();
+      },
       hostRun: (runId: string) =>
         t.db
           .prepare(
@@ -235,20 +241,28 @@ export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
   };
 };
 
-/** A host that is not ours: it changes one of its answers. The result makes it honest again. */
-export function lie(
+/** A host that is not ours: it answers this call otherwise. The result makes it honest again. */
+export function replaced(
   h: Awaited<ReturnType<ReturnType<typeof mirrorPair>>>,
   area: string,
   name: string,
-  change: (answer: never) => object,
+  answer: (honest: (input: unknown) => unknown, input: unknown) => unknown,
 ) {
   const session = h.p.cores().current(h.p.id)!;
   const { call } = session;
   const over = <T extends object>(whole: T, key: string, value: unknown): T =>
     new Proxy(whole, { get: (all, asked) => (asked === key ? value : Reflect.get(all, asked)) });
   const services = Reflect.get(call.hostlink, area) as Record<string, (input: unknown) => unknown>;
-  const answer = async (input: unknown) => change((await services[name]!(input)) as never);
-  const hostlink = over(call.hostlink, area, over(services, name, answer));
+  const given = async (input: unknown) => answer((asked) => services[name]!(asked), input);
+  const hostlink = over(call.hostlink, area, over(services, name, given));
   Object.assign(session, { call: over(call, 'hostlink', hostlink) });
   return () => Object.assign(session, { call });
 }
+
+/** The same for one that does what it is asked, and changes its answer. */
+export const lie = (
+  h: Parameters<typeof replaced>[0],
+  area: string,
+  name: string,
+  change: (answer: never) => object,
+) => replaced(h, area, name, async (honest, input) => change((await honest(input)) as never));

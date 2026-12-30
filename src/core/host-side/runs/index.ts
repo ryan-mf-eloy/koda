@@ -1,10 +1,12 @@
 import type { WriteTx } from '../../db';
 import type { HostlinkServices } from '../link';
+import { createLinkApprovals } from './approvals';
 import { createLinkBlobs } from './blobs';
 import { createGivenCaps } from './budget';
 import { createControl } from './control';
 import { createHeaders } from './headers';
 import type { HostRunsDeps } from './ports';
+import { createLinkQuestions } from './questions';
 import { createReplies } from './rows';
 import { createSessions } from './sessions';
 import { createStart } from './start';
@@ -22,7 +24,9 @@ export function createHostRunServices(deps: HostRunsDeps) {
   const now = () => deps.clock.now();
   const replies = createReplies(deps.db, now);
   const headers = createHeaders(deps.db, now);
-  const watch = createWatch(deps, headers.head);
+  const approvals = createLinkApprovals(deps, replies);
+  const questions = createLinkQuestions(deps);
+  const watch = createWatch(deps, { runsHead: headers.head, approvals: approvals.list });
   const blobs = createLinkBlobs(deps);
   const sessions = createSessions(deps, replies);
   const control = createControl(deps, replies);
@@ -50,6 +54,12 @@ export function createHostRunServices(deps: HostRunsDeps) {
     usage: {
       after: ({ cursor, limit }) => Promise.resolve(deps.usage.after(cursor, limit)),
     },
+    approvals: {
+      answer: approvals.answer,
+      retry: approvals.retry,
+      continueWithout: approvals.continueWithout,
+    },
+    inputs: { answer: questions.answer },
     messages: { delete: sessions.deleteMessage, react: sessions.react },
     queue: { continue: sessions.continueQueue },
     blobs: { have: blobs.have, put: blobs.put, read: blobs.read },
@@ -60,6 +70,8 @@ export function createHostRunServices(deps: HostRunsDeps) {
     onQueued: (tx: WriteTx, runId: string) => headers.write(tx, runId),
     /** After the commit of a row of the ledger. */
     onSpent: () => watch.moved(),
+    /** After the commit of anything that happened to an approval. */
+    onApproval: (approvalId: string) => watch.asked(approvalId),
     /** After the commit of an event. */
     onLogged: (sessionId: string) => watch.moved(sessionId),
     onFinished(runId: string) {

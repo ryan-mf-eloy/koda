@@ -6,6 +6,7 @@ import type { Clock, IdGenerator, Logger } from '../../kernel';
 import type { Blobs } from '../../storage';
 import type { MirroredFiles } from '../../uploads';
 import type { CoreLinks, HostCalls } from '../link/ports';
+import type { ApprovalCards } from '../approvals/ports';
 import type { LedgerDeps } from '../ledger/ports';
 import type { SyncRows } from '../link/sync-row';
 
@@ -56,6 +57,7 @@ export interface HostRunsDeps {
   files: Pick<MirroredFiles, 'drop' | 'arrived'>;
   bundles: RunBundles;
   mirrorUsage: LedgerDeps['mirrorUsage'];
+  approvals: ApprovalCards;
   budgets: {
     /** What the whole tree of this run may cost in all, from what is left of the period now. */
     periodCap(rootRunId: string): number | null;

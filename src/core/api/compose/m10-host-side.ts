@@ -12,6 +12,7 @@ import {
 } from '../../host-side/link';
 import { compatibilityOf } from '../../link';
 import type { RecoveryFacade } from '../routes/recovery';
+import type { offlineRuns } from './m10-host-offline';
 import type { HostSide, Kernel } from './types';
 
 /** The half of Koda that only runs on a host (L24b §2.7, §5.14). A desktop has none of it. */
@@ -41,6 +42,7 @@ export function buildHostSide(
     recovery: RecoveryFacade;
     system: Required<Pick<SystemV1Services, 'version' | 'metrics'>>;
     running(): number;
+    offline: ReturnType<typeof offlineRuns>;
     /** The rest of `hostlink.*`, from the areas that own it. */
     services?: HostlinkServices;
   },
@@ -73,6 +75,7 @@ export function buildHostSide(
     meta: { contractMajor: compatibilityOf(CONTRACT_VERSION), schemaVersion },
     runs: { running: deps.running },
     staysUp: () => false,
+    pauseOffline: deps.offline.pause,
     services: {
       v1: {
         ...deps.system,
@@ -92,7 +95,7 @@ export function buildHostSide(
           runs: { active },
           dataDirId: k.instanceId,
           changeSeqHead: () => k.feed.head(),
-          offlinePaused: () => [],
+          offlinePaused: () => deps.offline.still(state.offlinePaused()),
           vault: () => 'none',
         }),
       },

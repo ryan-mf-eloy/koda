@@ -6,6 +6,7 @@ import type { EffectiveMode } from '@koda/contracts/entities/guardrails';
 import {
   builtInDenylist,
   createGuardrailsPolicy,
+  createRunRules,
   expandDenyEntries,
   realpathAll,
   scopeOf,
@@ -360,6 +361,7 @@ export function buildGuardrails(k: Kernel, deps: GuardrailsDeps) {
     env: deps.env,
     runs,
     tools: deps.tools,
+    ...(k.config.hostNamespace === undefined ? {} : { runRules: createRunRules(k.db) }),
     shellTarget: platform === 'win32' ? 'win32' : 'posix',
     auditRetentionDays: () => {
       const days = k.settings.get('guardrails.auditRetentionDays');

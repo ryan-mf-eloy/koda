@@ -12,6 +12,7 @@ import {
   type LinkChannel,
 } from '../../link';
 import type { HostlinkServices, HostRunStates, SystemV1Services } from './ports';
+import { createOfflineLimit } from './offline';
 import { createSlot } from './slot';
 import type { LinkState } from './state';
 
@@ -31,6 +32,8 @@ export interface HostLinkDeps {
   meta: LinkMeta;
   state: LinkState;
   runs: Pick<HostRunStates, 'running'>;
+  /** Stops the runs when the offline limit is over (L24b §5.26). */
+  pauseOffline(): string[];
   /** Installed automations keep the Core up (L24b §5.13). */
   staysUp(): boolean;
   services: { hostlink: HostlinkServices; v1: SystemV1Services };
@@ -82,6 +85,12 @@ export function createHostLinkServer(deps: HostLinkDeps): HostLinkServer {
   }
   slot.onFree(watchIdle);
   watchIdle();
+  const offline = createOfflineLimit({
+    ...{ clock, state, pause: deps.pauseOffline },
+    linked: () => slot.live() !== undefined,
+  });
+  slot.onFree(offline.watch);
+  offline.watch();
 
   /** An installed automation must not fire for a desktop that cannot tell it to stop (§5.22). */
   const mismatched = (desktop: LinkMeta) =>
@@ -129,6 +138,7 @@ export function createHostLinkServer(deps: HostLinkDeps): HostLinkServer {
     stop() {
       stopped = true;
       cancelIdle();
+      offline.stop();
       slot.live()?.close(LINK_CLOSE.shutdown);
       for (const ws of open) if (ws.readyState !== ws.CLOSING) ws.terminate();
     },

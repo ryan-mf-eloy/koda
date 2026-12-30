@@ -1,7 +1,11 @@
 import type { WriteTx } from '../../db';
+import { KodaError } from '../../kernel';
 import type { HostRuns } from '../../engine';
+import type { ApprovalAnswer } from '@koda/contracts/entities/approval';
+import type { Principal } from '@koda/contracts/principal';
+import { createHostApprovals } from '../approvals';
 import { createLedgerPull } from '../ledger';
-import type { CoreSession, ReconnectStep } from '../link/ports';
+import type { CoreSession } from '../link/ports';
 import { createBundles } from './bundles';
 import { createLinkBytes } from './bytes';
 import { createHostCommands } from './commands';
@@ -10,24 +14,27 @@ import { createDispatch } from './dispatch';
 import { createFeed } from './feed';
 import { createFollow, type ItemReader } from './follow';
 import { createLogJobs } from './jobs';
-import { createBackground, isTransport } from './link';
+import { createHostKillSwitch } from './kill-switch';
+import { createBackground } from './link';
 import { createOutbox, type HostWork } from './outbox';
 import { createOwed } from './owed';
 import type { HostRunsDeps } from './ports';
 import { createPeriodCaps } from './period-caps';
 import { createPull } from './pull';
-import { mirrorsOf, runsOfHost } from './rows';
-import { createSettling } from './settle';
+import { createHostQuestions, type QuestionAnswer } from './questions';
+import { createRefresh } from './refresh';
+import { extendRunCap, mirrorsOf, runsOfHost } from './rows';
+import { createSettling, type Settling } from './settle';
+import { reconnectSteps } from './steps';
 
 export type * from './ports';
-export type { ItemReader, WatchItem } from './follow';
 export { logJob } from './jobs';
 
 /**
  * The runs of this desktop on hosts with a Core of their own (L24b §4.5, §4.6). The engine writes
  * down what a person wants, this module takes it to the host, and brings the log of the host back.
  */
-export function createHostRuns(deps: HostRunsDeps, readers: readonly ItemReader[] = []) {
+export function createHostRuns(deps: HostRunsDeps) {
   const { db, cores, logger } = deps;
   /** Hosts whose reconnect is done. Before that, what is new waits for its place in the order. */
   const open = new Map<string, CoreSession>();
@@ -37,6 +44,8 @@ export function createHostRuns(deps: HostRunsDeps, readers: readonly ItemReader[
     const session = cores.current(hostId);
     return session !== undefined && open.get(hostId) === session;
   };
+
+  const kill = createHostKillSwitch(deps, background);
 
   const work: HostWork = {
     dispatch(hostId) {
@@ -50,64 +59,64 @@ export function createHostRuns(deps: HostRunsDeps, readers: readonly ItemReader[
   };
   const owed = createOwed(db);
   const outbox = createOutbox(deps, owed, work);
-  const settling = createSettling(deps, { outbox, owed, work });
+  const approvals = createHostApprovals(deps, {
+    extended: extendRunCap,
+    distrust(hostId, approvalId) {
+      logger.warn('a host sent an approval that is not its own', { hostId, approvalId });
+      db.write((tx) => {
+        for (const { id } of mirrorsOf(tx, hostId)) settling.cut(tx, id, 'foreign_id');
+      });
+    },
+  });
+  const asked = createHostQuestions(db);
+  const settling: Settling = createSettling(deps, {
+    ...{ outbox, owed, work, detached: (tx, id) => approvals.detached(tx, id) },
+  });
   const ledger = createLedgerPull(deps, (session) => feed.read(session));
   const pull = createPull(deps, { settling, ledger });
   const bundles = createBundles(deps);
   const bytes = createLinkBytes(deps);
-  const delivery = createDelivery(deps, { owed, outbox, bundles, pull });
+  const delivery = createDelivery(deps, { owed, outbox, bundles, pull, approvals });
+  const refresh = createRefresh(deps, (hostId, runId) => {
+    if (isOpen(hostId))
+      background(hostId, async (session) => {
+        await delivery.credentials(session, runId);
+        refresh.look();
+      });
+  });
   const dispatch = createDispatch(deps, {
     ...{ bundles, bytes, outbox, settling },
-    credentials: (session, runId) => delivery.credentials(session, runId),
+    async credentials(session, runId) {
+      await delivery.credentials(session, runId);
+      refresh.look();
+    },
   });
   const feed = createFeed(deps, { owed, openedAs: dispatch.openedAs });
-  const follow = createFollow(deps, { feed, pull, ledger, readers });
+  const questions: ItemReader = ({ hostId }, item, first) =>
+    approvals.take(hostId, item.approvals, first);
+  const follow = createFollow(deps, { feed, pull, ledger, readers: [questions] });
   const jobs = createLogJobs(deps);
   const caps = createPeriodCaps(deps);
   const port: HostRuns = { ...outbox.port, ...createHostCommands(deps, { pull, bytes }) };
 
-  /** The reconnect order of L24b §5.28, as far as it is about runs and their logs. */
-  const steps: ReconnectStep[] = [
-    { number: 2, name: 'owed stops', run: (session) => delivery.stops(session) },
-    {
-      number: 4,
-      name: 'the runs of the host',
-      async run(session) {
-        db.write((tx) => jobs.running(tx, session.hostId));
-        await feed.read(session);
-      },
+  /** A key, a budget or an answer that came after its own step and before the link was open. */
+  async function missed(session: CoreSession): Promise<void> {
+    await delivery.allCredentials(session);
+    await caps.send(session, { always: false });
+    await delivery.answers(session);
+  }
+  const steps = reconnectSteps({
+    ...{ db, cores, logger, kill, delivery, feed, follow, jobs, dispatch, caps },
+    stopped: () => stopped,
+    open(session) {
+      open.set(session.hostId, session);
+      // What came in since its own step goes first.
+      work.deliver(session.hostId);
+      background(session.hostId, missed);
+      work.dispatch(session.hostId);
+      refresh.again();
     },
-    {
-      number: 5,
-      name: 'the logs of its sessions',
-      async run(session) {
-        await follow.start(session, (error) => {
-          // Without this stream nothing of the host arrives any more, so the link starts again.
-          if (!session.signal.aborted) session.drop();
-          if (!stopped && !isTransport(error))
-            logger.warn('the log of a host is not followed', { hostId: session.hostId, error });
-        });
-        db.write((tx) => jobs.done(tx, session.hostId));
-      },
-    },
-    { number: 7, name: 'starts without an answer', run: (session) => dispatch.resend(session) },
-    { number: 8, name: 'credentials', run: (session) => delivery.allCredentials(session) },
-    { number: 8, name: 'budgets', run: (session) => caps.send(session, { always: true }) },
-    { number: 9, name: 'deleted messages', run: (session) => delivery.deletions(session) },
-    { number: 10, name: 'closed sessions', run: (session) => delivery.closes(session) },
-    {
-      number: 11,
-      name: 'waiting messages',
-      run({ hostId }) {
-        const session = cores.current(hostId);
-        if (session) open.set(hostId, session);
-        // What came in since its own step goes first.
-        work.deliver(hostId);
-        work.dispatch(hostId);
-        return Promise.resolve();
-      },
-    },
-  ];
+  });
   for (const step of steps) cores.step(step);
   cores.onNewDataDirectory((tx, hostId) => settling.renewed(tx, hostId));
 
@@ -115,6 +124,7 @@ export function createHostRuns(deps: HostRunsDeps, readers: readonly ItemReader[
   const offs = [
     cores.onStatus((hostId, now, before) => {
       if (stopped) return;
+      if (now.state === 'frozen') kill.frozen(hostId);
       const up = LINKED.has(now.state);
       if (up === LINKED.has(before.state)) return;
       if (up) return dispatch.waits(hostId);
@@ -137,11 +147,45 @@ export function createHostRuns(deps: HostRunsDeps, readers: readonly ItemReader[
   return {
     port,
     poke,
+    /** The kill switch was engaged or released. */
+    killSwitched(): void {
+      kill.changed();
+      if (!deps.killEngaged()) poke();
+    },
     /** The vault is open again: runs that wait for a key get it. */
     unlocked(): void {
       for (const hostId of open.keys())
         background(hostId, (session) => delivery.allCredentials(session));
       poke();
+    },
+    /** A person answered an approval of a host, here or on a device (L24b §4.7). */
+    answered(tx: WriteTx, id: string, answer: ApprovalAnswer, by: Principal, at: number): void {
+      const hostId = approvals.answered(tx, id, answer, by, at);
+      if (hostId === undefined) return;
+      tx.afterCommit(() => {
+        if (isOpen(hostId)) background(hostId, (session) => delivery.answers(session));
+      });
+    },
+    /**
+     * Retry, or going on without, of an approval of a host that nobody answered in time. It needs
+     * the link. Undefined for an approval of this computer.
+     */
+    again(id: string, action: 'retry' | 'continueWithout', by: Principal) {
+      const hostId = approvals.hostOf(id);
+      if (hostId === undefined) return undefined;
+      const session = cores.current(hostId);
+      if (!session) throw new KodaError('host.offline', { params: { hostId } });
+      if (!port.isSupported(hostId, action)) throw new KodaError('host.unsupported_operation');
+      const approvalId = id as Parameters<typeof approvals.again>[2]['approvalId'];
+      return approvals.again(session, action, { approvalId, controlId: deps.ids.ulid(), by });
+    },
+    /** An answer to a question of an agent there. Undefined for a question of this computer. */
+    reply(input: QuestionAnswer, by: Principal): Promise<void> | undefined {
+      const hostId = asked.hostOf(input.requestId);
+      if (hostId === undefined) return undefined;
+      const session = cores.current(hostId);
+      if (!session) throw new KodaError('host.offline', { params: { hostId } });
+      return asked.send(session, input, by);
     },
     /** A budget of a day or of the month is another one now, or a new day began. */
     budgetsChanged(): void {
@@ -188,6 +232,7 @@ export function createHostRuns(deps: HostRunsDeps, readers: readonly ItemReader[
     stop(): void {
       stopped = true;
       for (const off of offs) off();
+      refresh.stop();
       open.clear();
     },
   };

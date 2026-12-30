@@ -33,3 +33,4 @@ export function createPeriodCaps({ db, budgets }: Pick<HostRunsDeps, 'db' | 'bud
     },
   };
 }
+export type PeriodCaps = ReturnType<typeof createPeriodCaps>;

@@ -64,6 +64,14 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
     .pluck();
 
   return {
+    /** An answer to an approval of a host (L24b §4.7). */
+    answered: (...answer: Parameters<HostRunsModule['answered']>) =>
+      built.get().answered(...answer),
+    again: (...what: Parameters<HostRunsModule['again']>) =>
+      built.isSet() ? built.get().again(...what) : undefined,
+    /** An answer to a question of an agent there (L24b §3.2). */
+    reply: (...answer: Parameters<HostRunsModule['reply']>) =>
+      built.isSet() ? built.get().reply(...answer) : undefined,
     /** For the engine. */
     link: (files: MirrorFiles, artifacts: MirrorArtifacts) => ({
       ...{ hosts, mirrorFiles: files, mirrorArtifacts: artifacts },
@@ -95,6 +103,7 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
         ...{ db: k.db, clock: k.clock, ids: k.ids, logger, publisher: k },
         ...{ cores, sync: cores.sync, mirrors: engine.mirrors, files: deps.files, meet },
         blobs: storage.blobs,
+        approvals: m3.safety.approvals.copies,
         mirrorUsage: (tx, hostId, rows, options) => deps.usage.mirror(hostId, rows, tx, options),
         budgets: {
           periodCap(rootRunId) {
@@ -120,9 +129,7 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
         if (reason === 'host_removed') module.forget(tx, hostId);
       });
       const offs = [
-        killSwitch.subscribe((engaged) => {
-          if (!engaged) module.poke();
-        }),
+        killSwitch.subscribe(() => module.killSwitched()),
         m3.safety.budgets.onChanged(({ scope }) => {
           if (scope !== 'run') module.budgetsChanged();
         }),

@@ -142,3 +142,18 @@ export const mirrorsOf = (db: Reader, hostId: string) =>
 export const mirrorOfSession = (db: Reader, hostId: string, hostSessionId: string) =>
   db.conn.prepare(`${MIRROR} and host_id = ? and mirror_of = ?`).get(hostId, hostSessionId) as
     MirrorRow | undefined;
+
+/**
+ * The host gave a run its limit once more, so it may spend that much more (R4951). The number of
+ * times is the number of answers, the newest included.
+ */
+export function extendRunCap(tx: WriteTx, runId: string): void {
+  tx.conn
+    .prepare(
+      `update host_runs as h set run_cap_micro_usd = run_cap_micro_usd + run_cap_micro_usd / (
+           select count(*) from host_approvals a join host_runs t on t.run_id = a.run_id
+            where t.root_run_id = h.run_id and a.outcome = 'applied' and a.answer_json = '"extend"')
+        where run_id = (select root_run_id from host_runs where run_id = ?)`,
+    )
+    .run(runId);
+}

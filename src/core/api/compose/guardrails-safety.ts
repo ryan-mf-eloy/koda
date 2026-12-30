@@ -1,3 +1,4 @@
+import type { Principal } from '@koda/contracts/principal';
 import type { GuardrailsState } from '@koda/contracts/entities/guardrails';
 import type { Activity } from '@koda/contracts/host-bridge';
 import type { EngineRuns } from '../../engine';
@@ -71,6 +72,15 @@ export interface SafetyDeps {
   spend: Spend | undefined;
   /** On a host: the amounts that came with a run. */
   capsOf?: CapsOf;
+  /** The approvals of hosts here, or of the desktop on a host (L24b §5.18). */
+  linkedApprovals?: Pick<ApprovalsDeps, 'copyAnswered' | 'onChanged' | 'runScoped'> & {
+    /** Undefined for an approval of this computer. */
+    again?(
+      approvalId: string,
+      action: 'retry' | 'continueWithout',
+      by: Principal,
+    ): Promise<void> | undefined;
+  };
   /** What the runs on hosts may still spend (L24b §5.17). */
   committed?: NonNullable<BudgetsDeps['committed']>;
   /** L's L01 §5.5 counts for the tray. */
@@ -117,6 +127,7 @@ export function buildSafety(k: Kernel, deps: SafetyDeps): SafetyArea {
   });
   const killRef: { current?: KillSwitchService } = {};
   const approvals = createApprovals({
+    ...deps.linkedApprovals,
     onResolved: deps.onResolved,
     clickedByPerson: deps.clickedByPerson,
     ...(deps.remoteCalls ? { remoteCalls: deps.remoteCalls } : {}),
@@ -176,7 +187,26 @@ export function buildSafety(k: Kernel, deps: SafetyDeps): SafetyArea {
   const offUsage = k.domainBus.on('usage.recorded', (event) => budgets.onUsageRecorded(event));
   const offResume = k.bus.on('power.resumed', () => budgets.resume());
   if (!k.config.safeMode) budgets.start();
-  const facade: SafetyFacade = { approvals, budgets, limits, killSwitch: engaged };
+  /** An expired approval of a host is tried again there, so it takes as long as the link does. */
+  async function onHost(work: Promise<void>) {
+    await work;
+    return { value: { ok: true } as const, changeSeq: k.feed.head() };
+  }
+  const again = deps.linkedApprovals?.again;
+  const facade: SafetyFacade = {
+    ...{ budgets, limits, killSwitch: engaged },
+    approvals: {
+      ...approvals,
+      retry(id, by) {
+        const there = again?.(id, 'retry', by);
+        return there ? onHost(there) : approvals.retry(id, by);
+      },
+      continueWithout(id, by) {
+        const there = again?.(id, 'continueWithout', by);
+        return there ? onHost(there) : approvals.continueWithout(id);
+      },
+    },
+  };
   return {
     approvals,
     budgets,

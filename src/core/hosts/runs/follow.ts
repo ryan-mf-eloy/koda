@@ -16,8 +16,11 @@ type Watch = Awaited<ReturnType<CoreSession['call']['hostlink']['sessions']['wat
 type Frame = Watch extends AsyncIterable<infer F> ? F : never;
 export type WatchItem = Extract<Frame, { type: 'items' }>['items'][number];
 
-/** Reads more of an item, after its runs, its amounts and its logs: the approvals (§5.18). */
-export type ItemReader = (session: CoreSession, item: WatchItem) => Promise<void>;
+/**
+ * Reads more of an item, after its runs, its amounts and its logs: the approvals (§5.18). The first
+ * item of a link names everything that is open there.
+ */
+export type ItemReader = (session: CoreSession, item: WatchItem, first: boolean) => void;
 
 export function createFollow(
   deps: Pick<HostRunsDeps, 'db' | 'clock' | 'sync' | 'raiseTaint'>,
@@ -40,7 +43,7 @@ export function createFollow(
     db.write((tx) => deps.raiseTaint(tx, sessionId, state));
   }
 
-  async function take(session: CoreSession, item: WatchItem): Promise<void> {
+  async function take(session: CoreSession, item: WatchItem, first: boolean): Promise<void> {
     const { hostId } = session;
     if (item.runsHead > sync.get(hostId).runs_cursor) await feed.read(session);
     // The amounts before the logs: what a run used is here when its end arrives.
@@ -52,7 +55,8 @@ export function createFollow(
       if (lastSeq !== mirror.last_seq || mirror.sync_state === 'behind')
         await pull.toHead(session, mirror.id);
     }
-    for (const read of readers) await read(session, item);
+    if (session.signal.aborted) return;
+    for (const read of readers) read(session, item, first);
   }
 
   /** The host names every session that is open there. One that it does not name is asked for. */
@@ -69,7 +73,7 @@ export function createFollow(
     for await (const frame of frames) {
       if (signal.aborted) return;
       if (frame.type !== 'items') continue;
-      for (const item of frame.items) await take(session, item);
+      for (const [at, item] of frame.items.entries()) await take(session, item, first && at === 0);
       if (first) await rest(session);
       first = false;
       db.write((tx) =>
