@@ -1,11 +1,19 @@
-import { posix } from 'node:path';
 import { createProjectGit, type ProjectGit } from '../../code';
 import type { HostDriver } from '../../hosts';
 import { KodaError } from '../../kernel';
-import { hostCredentialBridge, type Workspace } from '../../workspace';
+import { hostCredentialBridge, inlineCredential, rulesOf, type Workspace } from '../../workspace';
 import type { HostRoom } from './m10-host-around';
 import { projectTransfers, type AccountDeps, type Projects } from './m6-workspace';
 import type { Kernel } from './types';
+
+/** A Windows host has no program that could ask here, so the answer goes with Git (L20 §5.6, R4774). */
+async function inline(url: URL, answer: (request: string) => Promise<string>) {
+  const path = decodeURIComponent(url.pathname.slice(1));
+  const said = await answer(`protocol=https\nhost=${url.host}\npath=${path}\n\n`);
+  const [, username, password] = /^username=(.+)\npassword=(.+)\n\n$/.exec(said) ?? [];
+  if (!username || !password) throw new KodaError('git.auth_failed');
+  return { inline: inlineCredential(url, { username, password }), dispose: () => undefined };
+}
 
 /**
  * Git of a project on a host (L20 §5.1, L24b §5.7). It has the options and the empty environment
@@ -42,7 +50,7 @@ export function hostGit(
     if (own !== hostId || root !== cwd) throw new KodaError('code.path_denied');
     return {
       read: [mainRoot],
-      write: root === mainRoot ? [root] : [root, posix.join(mainRoot, '.git')],
+      write: root === mainRoot ? [root] : [root, rulesOf(mainRoot).join(mainRoot, '.git')],
       denylist: deps.denylist(),
     };
   }
@@ -64,9 +72,11 @@ export function hostGit(
         (opts.sandboxed ? deps.room(roomOf(opts.cwd)) : workspace).exec(file, args, opts),
     },
     authorize: projectTransfers(k, deps.accounts, deps.projects, {
-      async channel(signal, answer) {
+      async channel(signal, answer, url) {
+        const driver = await deps.driver(signal);
+        if (driver.os === 'windows') return inline(url, answer);
         const id = `crd_${k.ids.ulid()}`;
-        return hostCredentialBridge(await deps.driver(signal), k.clock, { id, signal, answer });
+        return hostCredentialBridge(driver, k.clock, { id, signal, answer });
       },
     }),
   });

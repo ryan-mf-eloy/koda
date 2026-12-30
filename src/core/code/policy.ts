@@ -65,6 +65,11 @@ async function credential(accountId: string | undefined, grant: GitAuthorization
   const helper = grant.credential;
   if (!helper && accountId === undefined) return [];
   if (!isId('acc', accountId) || !helper || accountId !== helper.accountId) throw invalidAccount();
+  if (helper.inline) {
+    // A line for the shell of Git. The Core wrote it, and only for a host.
+    if (!onHost || !/^!f\(\)\{[^\r\n\0]+$/.test(helper.inline.helper)) throw invalidAccount();
+    return ['credential.useHttpPath=true', 'credential.helper=' + helper.inline.helper];
+  }
   const path = helper.helperPath;
   // Git interprets helpers as command lines. Only a verified, absolute Core executable
   // can cross this boundary. Its account channel remains private to the grant.

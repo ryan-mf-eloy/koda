@@ -1,13 +1,12 @@
-import { execFile, spawn, spawnSync } from 'node:child_process';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:https';
-import type { AddressInfo } from 'node:net';
+import { execFile, spawnSync } from 'node:child_process';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { Readable } from 'node:stream';
 import { promisify } from 'node:util';
 import { expect, it, onTestFinished } from 'vitest';
 import { TEST_TLS } from '../../../../test/fake-provider-http';
+import { startForge } from '../../../../test/fixtures/git-forge';
 import { fakeWindows, hasPowerShell, windowsName } from '../../hosts/posix/testing';
 import { rootsGuard } from '../guard';
 import { inlineCredential } from './credential-inline';
@@ -61,50 +60,6 @@ it('takes no address and no token that would change the line', () => {
   expect(Object.keys(a.env)).not.toEqual(Object.keys(b.env));
 });
 
-/** A forge with one repository that wants a token, on this computer. */
-async function forge(root: string) {
-  const asked: (string | undefined)[] = [];
-  const wanted = `Basic ${Buffer.from(`${answer.username}:${TOKEN}`).toString('base64')}`;
-  const server = createServer({ key: TEST_TLS.key, cert: TEST_TLS.cert }, (req, res) => {
-    asked.push(req.headers.authorization);
-    if (req.headers.authorization !== wanted) {
-      res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="forge"' });
-      return void res.end();
-    }
-    const { pathname, search } = new URL(req.url ?? '/', 'https://forge.invalid');
-    const git = spawn('git', ['http-backend'], {
-      env: {
-        PATH: process.env['PATH'],
-        GIT_PROJECT_ROOT: root,
-        GIT_HTTP_EXPORT_ALL: '1',
-        REMOTE_USER: 'ada',
-        PATH_INFO: pathname,
-        QUERY_STRING: search.slice(1),
-        REQUEST_METHOD: req.method,
-        CONTENT_TYPE: req.headers['content-type'] ?? '',
-        HTTP_CONTENT_ENCODING: String(req.headers['content-encoding'] ?? ''),
-        ...(req.headers['content-length'] ? { CONTENT_LENGTH: req.headers['content-length'] } : {}),
-      },
-    });
-    req.pipe(git.stdin);
-    const chunks: Buffer[] = [];
-    git.stdout.on('data', (chunk: Buffer) => chunks.push(chunk));
-    git.on('close', () => {
-      const all = Buffer.concat(chunks);
-      const end = all.indexOf('\r\n\r\n');
-      for (const line of all.subarray(0, end).toString().split('\r\n')) {
-        const [name = '', value = ''] = line.split(': ');
-        if (name === 'Status') res.statusCode = Number(value.slice(0, 3));
-        else res.setHeader(name, value);
-      }
-      res.end(all.subarray(end + 4));
-    });
-  });
-  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-  onTestFinished(() => new Promise<void>((done) => void server.close(() => done())));
-  return { asked, port: (server.address() as AddressInfo).port };
-}
-
 it.runIf(hasPowerShell)(
   'L20 AC 41: a push from a tier-2 Windows host gets the token inline, in no argument and no file',
   { timeout: 120_000 },
@@ -115,12 +70,11 @@ it.runIf(hasPowerShell)(
     const run = promisify(execFile);
     const apart = join(host.home, '..', 'forge');
     const cwd = join(host.home, 'work');
-    await mkdir(join(apart, 'org'), { recursive: true });
-    await run('git', ['init', '-q', '--bare', join(apart, 'org', 'repo.git')]);
+    const { port, asked, repo, close } = await startForge(apart, answer);
+    onTestFinished(close);
     await run('git', ['init', '-q', '-b', 'main', cwd]);
     const me = ['-c', 'user.name=Ada', '-c', 'user.email=ada@local.invalid'];
     await run('git', ['-C', cwd, ...me, 'commit', '-q', '--allow-empty', '-m', 'one']);
-    const { port, asked } = await forge(apart);
     const cert = join(apart, 'cert.pem');
     await writeFile(cert, TEST_TLS.cert);
 
@@ -164,7 +118,7 @@ it.runIf(hasPowerShell)(
     expect(await push(TEST_TLS.host)).toEqual({ said: '', code: 0 });
     const at = async (folder: string, name: string) =>
       (await run('git', ['-C', folder, 'rev-parse', name])).stdout;
-    expect(await at(join(apart, 'org', 'repo.git'), 'main')).toBe(await at(cwd, 'HEAD'));
+    expect(await at(repo, 'main')).toBe(await at(cwd, 'HEAD'));
 
     const lines = await readFile(seen, 'utf8');
     expect(lines).toContain('credential.helper=!f()');

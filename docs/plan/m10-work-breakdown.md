@@ -346,19 +346,19 @@ local pages. Where a row names two levels, both must pass.
 
 **H, helpers, bundle and Windows**
 
-| Criterion   | Level               | Evidence                                                                                                                   |
-| ----------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| L24b AC 27  | fake SSH, container | The real bundle, one changed byte, a bad signature under a test key and the track without a key                            |
-| L24b AC 47  | container           | A stdio server over the channel, a cut link and a supervisor that was killed first                                         |
-| L24b AC 50  | Windows             | The two arguments, a batch file, the recorded requests and the contract suite                                              |
-| L24b AC 51  | Windows             | `ping` across a cut, the Job Object, a child process and a terminal                                                        |
-| L24b AC 66  | container           | The probe with and without stream-local forwarding (`compose/m10-host-sandbox.ssh.ts`), and in `hosts/probe/probe.test.ts` |
-| L24b AC 79  | container           | Both supervisors, a `noexec` home, a silent link loss and a resize, with the process list                                  |
-| L24b AC 81  | Windows             | The helper blocked by policy, the contract suite on tier 2 and a scan for the canary                                       |
-| L24b AC 100 | fake SSH, container | A folder without the marker, one with a wrong marker and a second namespace                                                |
-| L08 AC 33   | Windows             | The contract suite once for each tier, with the flags of tier 2 asserted                                                   |
-| L08 AC 40   | fake SSH            | A host without a helper build, then without `/bin/sh` supervision                                                          |
-| L20 AC 41   | fake SSH            | A tier 2 host that records argv and files during a push to two hosts                                                       |
+| Criterion   | Level               | Evidence                                                                                                                                                                                                                                          |
+| ----------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| L24b AC 27  | fake SSH, container | The real bundle, one changed byte, a bad signature under a test key and the track without a key                                                                                                                                                   |
+| L24b AC 47  | container           | A stdio server over the channel, a cut link and a supervisor that was killed first                                                                                                                                                                |
+| L24b AC 50  | Windows             | The two arguments, a batch file, the recorded requests and the contract suite                                                                                                                                                                     |
+| L24b AC 51  | Windows             | `ping` across a cut, the Job Object, a child process and a terminal                                                                                                                                                                               |
+| L24b AC 66  | container           | The probe with and without stream-local forwarding (`compose/m10-host-sandbox.ssh.ts`), and in `hosts/probe/probe.test.ts`                                                                                                                        |
+| L24b AC 79  | container           | Both supervisors, a `noexec` home, a silent link loss and a resize, with the process list                                                                                                                                                         |
+| L24b AC 81  | Windows             | The helper blocked by policy, the contract suite on tier 2 and a scan for the canary                                                                                                                                                              |
+| L24b AC 100 | fake SSH, container | A folder without the marker, one with a wrong marker and a second namespace                                                                                                                                                                       |
+| L08 AC 33   | Windows             | The contract suite once for each tier, with the flags of tier 2 asserted                                                                                                                                                                          |
+| L08 AC 40   | fake SSH            | A host without a helper build, then without `/bin/sh` supervision                                                                                                                                                                                 |
+| L20 AC 41   | fake SSH            | A push of a project through `code` to two hosts on a fake tier 2 host that records each Git, its variables, all command lines and all files (`compose/m10-project-git.test.ts`), and the helper alone (`workspace/ssh/credential-inline.test.ts`) |
 
 **C1, link and mirror**
 

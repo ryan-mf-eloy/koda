@@ -7,6 +7,7 @@ import { KodaError } from '../../kernel';
 import type { Workspace } from '../../workspace';
 import type { GitInvocation } from '../ports';
 import { createProjectGit } from './index';
+import { executor } from './process';
 import { setup } from './testing';
 
 const hostId = 'hst_01ARZ3NDEKTSV4RRFFQ69G5FAV';
@@ -171,6 +172,57 @@ it('L20 §5.6: a transfer over HTTPS on a host uses the helper that the grant pu
   expect(sent.map(([, , { env }]) => env.GIT_ALLOW_PROTOCOL)).toEqual(['https']);
   expect(sent[0]?.[1]).toContain('credential.helper=/home/there/.koda/n/abc/run/x.cred.d/helper');
   expect(dispose).toHaveBeenCalledOnce();
+});
+it('L20 §5.6: the secret of an inline helper goes to the Git that pushes, and never where a hook runs', async () => {
+  const t = await host('https://forge.invalid/org/repo.git');
+  await t.commit('a.txt', 'text');
+  const accountId = 'acc_01ARZ3NDEKTSV4RRFFQ69G5FAV';
+  const secret = 'canary-secret';
+  const name = 'KODA_0123456789ABCDEF01234567_P';
+  const grant = (env: Record<string, string>) => ({
+    ...{ host: 'forge.invalid', port: 443, address: '8.8.8.8' },
+    credential: {
+      accountId,
+      inline: { helper: `!f(){ printf %s "$${name}"; };f`, env },
+      dispose: () => undefined,
+    },
+  });
+  const sent = () => t.calls.filter(([, , { env }]) => JSON.stringify(env).includes(secret));
+  const again = () => t.run(push, { transfer: { ...transfer, accountId, repoId: 'rep_x' } });
+  t.authorize.mockResolvedValue(grant({ [name]: secret }));
+  await expect(again()).rejects.toMatchObject({ code: 'git.network' });
+  expect(sent().map(([, argv]) => argv.includes('push'))).toEqual([true]);
+  expect(JSON.stringify(t.calls.map(([, argv]) => argv))).not.toContain(secret);
+  expect(sent()[0]?.[1]).toContain(`credential.helper=!f(){ printf %s "$${name}"; };f`);
+
+  // A grant sets no other variable of Git.
+  t.authorize.mockResolvedValue(grant({ GIT_SSH_COMMAND: secret }));
+  await expect(again()).rejects.toMatchObject({ code: 'core.internal' });
+  expect(sent()).toHaveLength(1);
+
+  // A program of the repository could read it.
+  const target = { ...t.target, argv: push };
+  const execution = {
+    protocol: 'https',
+    sandboxed: true,
+    credentialEnv: { [name]: secret },
+  } as const;
+  await expect(executor(t.deps, target)(push, execution)).rejects.toMatchObject({
+    code: 'guardrail.denied',
+  });
+  expect(sent()).toHaveLength(1);
+
+  // This computer has a program for it, so no line of a shell is taken here.
+  const here = createProjectGit({
+    ...t.deps,
+    hostId: undefined,
+    workspace: { ...t.deps.workspace, target: { kind: 'local' } },
+  });
+  t.authorize.mockResolvedValue(grant({ [name]: secret }));
+  await expect(
+    here.run({ ...t.target, argv: push, transfer: { ...transfer, accountId, repoId: 'rep_x' } }),
+  ).rejects.toMatchObject({ code: 'integrations.account_expired' });
+  expect(sent()).toHaveLength(1);
 });
 it('L20 §5.1: LFS checks the host working tree even when no local config exists', async () => {
   const t = await host();

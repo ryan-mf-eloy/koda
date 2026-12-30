@@ -3225,6 +3225,7 @@ separately in the M3 exit gate.
 | R4867 | Own `ssh` on Windows                 | `host.mode_unavailable`. The client of Windows has no `ControlMaster`, and one login for each command would ask a person each time.                                                                                                  | L24b      |
 | R4868 | Instruction files changed on a host  | After a command there every changed file of L09 §5.15 waits for a review when the session is not clean. Until then an agent cannot read the new version.                                                                             | L09, L20  |
 | R4869 | Project instructions on a host       | Read before the run starts (128 KiB, no link) and kept for the run. A file that cannot be read counts as none.                                                                                                                       | L07, L20  |
+| R4870 | The secret of an inline Git helper   | Only the Git commands that talk to the forge get the variable: the transfer, its probe and `git lfs push`. One that runs a hook of the repository is refused with `guardrail.denied`, because the hook could read it.                | L20 §5.6  |
 
 ### M10: Windows hosts (H)
 

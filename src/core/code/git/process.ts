@@ -48,18 +48,20 @@ export function checkTarget(d: ProjectGitDeps, i: GitInvocation) {
   if (i.identity && i.identity.signing.kind !== 'none') throw new KodaError('git.signing_failed');
 }
 
-interface Execution {
+export interface Execution {
   overrides?: readonly string[];
   protocol?: 'https' | 'ssh';
   sandboxed?: boolean;
   primary?: boolean;
   lfsContent?: boolean;
+  /** The secret of an inline helper (R4774). It never goes to a command that runs a hook. */
+  credentialEnv?: Readonly<Record<string, string>> | undefined;
   exit?: readonly number[];
 }
 function environment(
   d: ProjectGitDeps,
   i: GitInvocation,
-  { protocol, primary, lfsContent }: Execution,
+  { protocol, primary, lfsContent, sandboxed, credentialEnv }: Execution,
 ) {
   const { workspace } = d;
   const env: ProjectGitDeps['env'] = d.hostId === undefined ? d.env : {};
@@ -88,7 +90,14 @@ function environment(
   for (const name of Object.keys(source))
     if (/^(?:https?|no)_proxy$/i.test(name)) delete source[name];
   source.LC_ALL = 'C';
-  return buildChildEnv({ consumer: 'git', platform: workspace.platform, source, set });
+  const own = buildChildEnv({ consumer: 'git', platform: workspace.platform, source, set });
+  if (!credentialEnv || protocol !== 'https') return own;
+  // A program of the repository would read it.
+  if (sandboxed) throw new KodaError('guardrail.denied');
+  // These names are of one call, so no list has them.
+  if (Object.keys(credentialEnv).some((name) => !/^KODA_[0-9A-F]{24}_[UP]$/.test(name)))
+    throw new KodaError('core.internal');
+  return { ...own, ...credentialEnv };
 }
 const TIMEOUTS: Readonly<Record<string, number>> = {
   status: 15000,

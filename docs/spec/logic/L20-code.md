@@ -928,7 +928,9 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
   forge host, with the token from a variable set only in that git child's environment (never in
   argv, never written to disk, the variable name per call), and nothing for `store`/`erase`; the
   Core still checks the forge host before setting the variable, and every other host gets no
-  answer (`git.credential_host_mismatch`). The variable is visible to processes running as the
+  answer (`git.credential_host_mismatch`). The children that get the variable are the ones that talk
+  to the forge: the transfer, its probe and `git lfs push`. A Git that runs a hook of the repository
+  never gets it and fails with `guardrail.denied` (R4870). The variable is visible to processes running as the
   same Windows user for the life of that git call, which the host card states for tier 2.
   This section is the only definition of the helper; L24b only transports it.
 - **Git LFS.** A repository whose `.gitattributes` uses `filter=lfs` is pushed with L08 §5.12's

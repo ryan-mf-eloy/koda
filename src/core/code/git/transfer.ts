@@ -152,19 +152,23 @@ export async function transfer(
       ...(grant ? await authorized(url, accountId, grant, d.hostId !== undefined) : []),
     ];
     const protocol = grant ? 'https' : 'ssh';
+    const credentialEnv = grant?.credential?.inline?.env;
     await recheck();
     if (t.direction === 'push' && i.argv[0] === 'ls-remote') {
       // A push URL can differ from the fetch URL. Never reconcile against the wrong repository.
       const probe = command(i.argv);
       probe[probe.indexOf('--end-of-options') + 1] = raw;
-      return await exec(probe, { overrides, protocol, primary: true });
+      return await exec(probe, { overrides, protocol, primary: true, credentialEnv });
     }
     if (t.direction === 'push') {
       if (i.agent) overrides.push('push.followTags=false', 'push.pushOption=');
-      await lfsUpload(d, exec, settings, i.cwd, url, t.remote, i.argv.at(-1)!, overrides);
+      const ref = i.argv.at(-1)!;
+      await lfsUpload(d, exec, settings, i.cwd, url, t.remote, ref, overrides, credentialEnv);
       await recheck();
     }
-    return await exec(command(i.argv), { overrides, sandboxed, protocol, primary: true });
+    return await exec(command(i.argv), {
+      ...{ overrides, sandboxed, protocol, primary: true, credentialEnv },
+    });
   } finally {
     await grant?.credential?.dispose();
   }
