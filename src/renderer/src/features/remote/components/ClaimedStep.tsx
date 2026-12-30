@@ -7,6 +7,7 @@ import { ScopeFields } from './ScopeFields';
 export interface ClaimedStepProps {
   progress: PairingProgress;
   scopes: DeviceScope[];
+  offered?: readonly DeviceScope[];
   onScopes: (scopes: DeviceScope[]) => void;
   lifetime: number;
   onLifetime: (days: number) => void;
@@ -16,6 +17,7 @@ export interface ClaimedStepProps {
 export function ClaimedStep({
   progress,
   scopes,
+  offered,
   onScopes,
   lifetime,
   onLifetime,
@@ -36,7 +38,7 @@ export function ClaimedStep({
           {digits.slice(0, 3)} {digits.slice(3)}
         </p>
       </div>
-      <ScopeFields value={scopes} onChange={onScopes} />
+      <ScopeFields value={scopes} {...(offered ? { offered } : {})} onChange={onScopes} />
       <LifetimeSelect label={t('pair.lifetime')} value={lifetime} onChange={onLifetime} />
     </>
   );
