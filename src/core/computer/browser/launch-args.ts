@@ -1,5 +1,6 @@
 import type { BrowserType } from 'playwright-core';
 import type { BrowserListener } from '../../egress-proxy';
+import { DISCLAIM_RUN } from '../../processes';
 
 export type LaunchOptions = NonNullable<Parameters<BrowserType['launchPersistentContext']>[1]>;
 
@@ -24,6 +25,17 @@ export function windowName(agentName: string | null): string {
   return name ? `[Koda · ${name}]` : '[Koda]';
 }
 
+/** The library puts its own arguments first, so `koda-disclaim` reads the program from its name. */
+export function browserProgram(
+  executablePath: string,
+  env: Record<string, string>,
+  disclaim: string | undefined,
+): Required<Pick<LaunchOptions, 'executablePath' | 'env'>> {
+  return disclaim === undefined
+    ? { executablePath, env }
+    : { executablePath: disclaim, env: { ...env, [DISCLAIM_RUN]: executablePath } };
+}
+
 export function launchOptions(input: {
   executablePath: string;
   headless: boolean;
@@ -33,10 +45,12 @@ export function launchOptions(input: {
   env: Record<string, string>;
   /** Tests only. A container without user namespaces cannot start the sandbox of Chromium. */
   sandbox?: boolean;
+  /** `koda-disclaim` of a host with macOS (§5.11). */
+  disclaim?: string | undefined;
 }): LaunchOptions {
   const { listener } = input;
   return {
-    executablePath: input.executablePath,
+    ...browserProgram(input.executablePath, input.env, input.disclaim),
     headless: input.headless,
     chromiumSandbox: input.sandbox ?? true,
     args: [
@@ -54,7 +68,6 @@ export function launchOptions(input: {
     acceptDownloads: true,
     downloadsPath: input.downloadsPath,
     viewport: VIEWPORT,
-    env: input.env,
     // The Core ends the browser. The library must not take the signals of the process.
     handleSIGHUP: false,
     handleSIGINT: false,

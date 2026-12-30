@@ -15,6 +15,7 @@ export type * from './ports';
 export type * from './tree-ports';
 export { askNow } from './ask-now';
 export { batchInvocation, isBatchInvocation } from './windows-batch';
+export { DISCLAIM_RUN } from './disclaim';
 export { commandHash } from './rows';
 export type { HostProcesses } from './hosts';
 export { createProbeRunner } from './probe';
@@ -30,6 +31,8 @@ export interface ProcessesDeps {
   envPolicy: ChildEnvPolicy;
   platform?: NodeJS.Platform;
   procInfo?: ProcInfo;
+  /** `koda-disclaim`: no child gets what somebody allowed to this Core (L23 §5.11). */
+  disclaim?: string | undefined;
 }
 
 /**
@@ -52,6 +55,7 @@ export function createProcesses(deps: ProcessesDeps) {
     procInfo,
     killer,
     envPolicy: deps.envPolicy,
+    disclaim: deps.disclaim,
     get confiner() {
       return confiner;
     },

@@ -83,8 +83,10 @@ export function buildBrowser(
   const { processes, egress, killEngaged } = deps.m3.procs;
   const bridge = k.ports.hostBridge;
   const engineRoot = join(root, 'ms-playwright');
-  const sandbox =
-    test.chromiumSandbox === undefined ? {} : { chromiumSandbox: test.chromiumSandbox };
+  const how = {
+    ...(test.chromiumSandbox === undefined ? {} : { chromiumSandbox: test.chromiumSandbox }),
+    disclaim: k.ports.disclaim,
+  };
 
   const invalidate = () => {
     k.db.write((tx) =>
@@ -123,7 +125,7 @@ export function buildBrowser(
     channel: (channel) => findChannel(channel, { platform, env: process.env }),
     download: createPinnedDownload({ egress, owner: 'browser-install' }),
     zip: { list: readZipDirectory, open: openZipEntry },
-    launches: (path) => startsOnce(path, { ...register, chromium: loadChromium, env, ...sandbox }),
+    launches: (path) => startsOnce(path, { ...register, chromium: loadChromium, env, ...how }),
     onChange: invalidate,
     clock: k.clock,
     ids: k.ids,
@@ -181,7 +183,7 @@ export function buildBrowser(
     onProfileUsed: (profileId) => profiles.used(profileId),
     report,
     programOf: programOf(platform, processes.probe),
-    ...sandbox,
+    ...how,
   });
   const profiles: Profiles = createProfiles({
     db: k.db,

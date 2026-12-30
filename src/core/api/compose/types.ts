@@ -129,6 +129,8 @@ export interface CorePorts {
    * host finds the screen of its user with it (L23 §5.11). Absent: it has none.
    */
   environments?: () => Iterable<Readonly<Record<string, string | undefined>>>;
+  /** `koda-disclaim` of a host with macOS: every child starts through it (L23 §5.11). */
+  disclaim?: string;
   /** A test host reads crash points once, before child environments are prepared. */
   faults?: FaultPoints;
   /**

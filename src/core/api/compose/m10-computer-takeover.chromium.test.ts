@@ -1,10 +1,12 @@
 import { dirname } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { atDesktop, browserWorld, onHost } from './m10-computer-fixture';
 import { calls, homeOf, type Pair } from './m10-home-fixture';
 import { mirrorPair, said } from './m10-mirror-fixture';
 import { hasPlacedChromium } from '../../../../test/fixtures/chromium';
+import { fakeDisclaim } from '../../../../test/fixtures/fake-disclaim';
+import { tempDir } from '../../kernel/testing';
 import { installChromium } from './m9-tools-fixture';
 
 /** The browser of a host, and its page in the hands of the person at the desktop (L23 §5.11). */
@@ -225,5 +227,22 @@ describe.skipIf(!hasPlacedChromium)('the browser of a host', { timeout: 90_000 }
     const shared = await w.run(w.open);
     await h.until(() => h.run(shared.runId)?.status).toBe('completed');
     expect(profiles.there()).toMatchObject([{ kind: 'agent' }, { kind: 'shared', agent_id: null }]);
+  });
+
+  it('L23 AC 32: the browser and the commands of a Mac host answer for themselves', async () => {
+    const { path, cleanup } = tempDir('koda-disclaim-');
+    onTestFinished(cleanup);
+    const disclaim = fakeDisclaim(path);
+    const h = await pair({ full: true, host: { ports: { disclaim: disclaim.program } } });
+    const w = await browserWorld(h, { '/': '<h1>Hello</h1>' });
+    const { runId } = await w.run(['shell', { command: 'echo canary' }], w.open);
+    await h.until(() => h.run(runId)?.status).toBe('completed');
+    expect(w.home.results(runId).map(({ status }) => status)).toEqual(['done', 'done']);
+    const started = disclaim.started();
+    expect(started).toContainEqual(expect.stringContaining('echo canary'));
+    const browser = started.filter((line) => line.includes('--remote-debugging-pipe'));
+    expect(browser).toHaveLength(1);
+    // The program comes first, and what the library asks of it after.
+    expect(browser[0]).toMatch(/^\/\S+ --/);
   });
 });

@@ -1,3 +1,4 @@
+import { disclaimer } from './disclaimer';
 import { resolveRuntimeHelper } from './runtime-helper';
 import { appendFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
@@ -176,6 +177,7 @@ export function productionPorts(
     ...(process.platform === 'linux' && uid !== undefined
       ? { environments: () => environmentsOfUser(uid) }
       : {}),
+    ...disclaimer(process.platform, process.execPath, electron !== undefined),
     ...(__KODA_TEST_HOOKS__ && (env['KODA_TEST_HOOKS'] === '1' || env['KODA_TEST_PROVIDER_BASE'])
       ? {}
       : {

@@ -228,6 +228,15 @@ describe('launch options (L23 §5.1)', () => {
     expect(JSON.stringify([options.args, options.proxy?.server])).not.toContain('canary');
   });
 
+  it('L23 AC 32: starts through koda-disclaim on a Mac host, which reads the program beside', () => {
+    const options = launchOptions({ ...base, disclaim: '/koda/koda-disclaim' });
+    expect(options).toMatchObject({
+      executablePath: '/koda/koda-disclaim',
+      env: { PATH: '/bin', KODA_DISCLAIM_RUN: '/x/chrome' },
+    });
+    expect(launchOptions(base)).toMatchObject({ executablePath: '/x/chrome', env: base.env });
+  });
+
   it('names the window after the agent, in one short line', () => {
     expect(launchOptions({ ...base, headless: false }).args).toContain(
       '--window-name=[Koda · Ada]',
