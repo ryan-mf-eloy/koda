@@ -1239,6 +1239,14 @@ process and Job Objects (§5.30).
    settles the call (R52). Shell jobs and terminals re-attach.
 6. Collected files are deleted; files older than 7 days in `run/` are deleted at each connect.
 
+**Hosts whose tools differ.** The scripts run on what the system has, so they do without what one of
+them does otherwise. `dd` of Ubuntu 26.04 cuts its output at its end, so it gets `conv=notrunc`
+(R5241). The shell of macOS (bash 3.2) breaks when the channel its script comes from is copied with
+`<&0`, so it is put aside with `>&0` (R5242), and its `ps -t` names nobody once a terminal is gone, so
+the watchdog of a terminal remembers the groups in it (R5243). `chmod` of macOS takes a `--` after the
+mode for a file (R5247). `sha256sum` marks a name with a line break only in the version of GNU, so the
+list of changed files (L09 §5.15) writes such names itself (R5246).
+
 Nothing restarts after a host reboot: processes die with it, and their rows become `lost` at the
 next connect. The host row states "Work on this host stops if it restarts".
 
