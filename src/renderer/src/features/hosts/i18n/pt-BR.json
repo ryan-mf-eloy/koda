@@ -335,8 +335,8 @@
     "exhausted": "A parte dele do orçamento acabou.",
     "installs": "Automações neste host",
     "noInstalls": "Nenhuma automação roda sozinha em {{name}} ainda.",
-    "unknownAutomation": "Automação desconhecida",
     "leaseUntil": "roda até",
+    "takeOver": "Executar “{{automation}}” neste computador agora",
     "install": {
       "removing": "Será removida quando {{name}} se conectar",
       "here": "Roda neste computador",

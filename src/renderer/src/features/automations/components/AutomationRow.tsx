@@ -8,6 +8,7 @@ import { useNow } from '@/shared/live';
 import { formatNextRun } from '../lib/stats';
 import { AutomationMenu } from './AutomationMenu';
 import { AutomationSwitch } from './AutomationSwitch';
+import { HostOwedNote } from './host/HostOwedNote';
 import { RunSparkline } from './RunSparkline';
 import { RunStatusGlyph } from './RunStatusGlyph';
 import { useTriggerLabel } from './use-trigger-label';
@@ -18,7 +19,7 @@ export interface AutomationRowProps {
 }
 
 /**
- * 60px row inside the list card: the agent who runs it (its mood shows on the avatar), name and
+ * Row of 60px inside the list card: the agent who runs it (its mood shows on the avatar), name and
  * trigger, last run, next run, recent history, switch and `⋯`.
  */
 export function AutomationRow({ automation, agent }: AutomationRowProps) {
@@ -43,7 +44,7 @@ export function AutomationRow({ automation, agent }: AutomationRowProps) {
   return (
     <div
       className={cn(
-        'group relative flex h-15 items-center gap-3 px-4 @lg:gap-4',
+        'group relative flex min-h-15 items-center gap-3 px-4 py-1 @lg:gap-4',
         'transition-colors duration-(--duration-fast) hover:bg-hover',
       )}
     >
@@ -71,6 +72,7 @@ export function AutomationRow({ automation, agent }: AutomationRowProps) {
           <p className="truncate text-xs text-fg-muted">
             {[triggerLabel(automation), agent?.name].filter(Boolean).join(' · ')}
           </p>
+          <HostOwedNote install={automation.hostInstall} className="truncate" />
         </div>
         <span className="hidden w-16 shrink-0 items-center gap-1.5 text-xs text-fg-muted tabular @lg:flex">
           {last ? (

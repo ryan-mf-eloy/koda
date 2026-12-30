@@ -133,11 +133,12 @@ export class MockInstalls {
   }
 
   status(hostId: string): HostAutonomyStatus['installs'] {
-    return this.ofHost(hostId).flatMap(({ id, install, installId }) =>
+    return this.ofHost(hostId).flatMap(({ id, name, install, installId }) =>
       install && installId
         ? [
             {
-              ...{ installId, automationId: id, state: install.state, desired: install.desired },
+              ...{ installId, automationId: id, name },
+              ...{ state: install.state, desired: install.desired },
               ...(install.desiredReason ? { desiredReason: install.desiredReason } : {}),
               ...{ revWanted: install.revWanted, revInstalled: install.revInstalled },
               uninstallOwed: install.desired === 'removed',

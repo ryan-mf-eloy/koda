@@ -79,6 +79,68 @@ test.describe('automations on the Core', () => {
   }
 });
 
+const THERE = {
+  en: {
+    ...{
+      details: 'Details of mac-mini',
+      start: 'Let it run on its own',
+      agree: /^I understand and/,
+    },
+    ...{ on: 'Turn on', off: 'Turn off', advanced: 'Advanced', runOn: 'Run on' },
+    ...{ there: /^Run on mac-mini even when/, allow: /^Allow on hosts/, go: 'Run there' },
+    ...{ takeOver: 'Take over now' },
+  },
+  'pt-BR': {
+    ...{ details: 'Detalhes de mac-mini', start: 'Deixar funcionar sozinho', agree: /^Entendo e/ },
+    ...{ on: 'Ligar', off: 'Desligar', advanced: 'Avançado', runOn: 'Executar em' },
+    ...{ there: /^Executar em mac-mini mesmo/, allow: /^Permitir em hosts/, go: 'Executar lá' },
+    ...{ takeOver: 'Assumir agora' },
+  },
+};
+for (const [theme, lang] of [
+  ['light', 'en'],
+  ['dark', 'pt-BR'],
+] as const)
+  test(`L18 §5.13.6: an automation goes to a host and comes back in ${lang} and ${theme}`, async ({
+    page,
+  }) => {
+    const text = THERE[lang];
+    const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });
+    await page.goto(`/?theme=${theme}&lang=${lang}#/settings/hosts`);
+    await button(text.details).click();
+    await button(text.start).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('checkbox', { name: text.agree }).click();
+    await dialog.getByRole('button', { name: text.on, exact: true }).click();
+    await expect(button(text.off)).toBeVisible();
+
+    // The mock Core of this page goes on, so the address changes without a load.
+    await page.evaluate(() => (location.hash = '#/automations/auto-1'));
+    await button(text.advanced).click();
+    await page.getByRole('combobox', { name: text.runOn }).click();
+    await page.getByRole('option', { name: /mac-mini/ }).click();
+    const there = page.getByRole('switch', { name: text.there });
+    await there.click();
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    expect(await blockingViolations(page)).toEqual([]);
+    const allow = dialog.getByRole('button', { name: text.allow });
+    for (let left = await allow.count(); left > 0; left -= 1) {
+      await allow.first().click();
+      // The Core says the risk of that service first.
+      await page.getByRole('dialog').last().getByRole('button', { name: text.allow }).click();
+      await expect(allow).toHaveCount(left - 1);
+    }
+    await dialog.getByRole('button', { name: text.go }).click();
+    await expect(dialog).toBeHidden();
+    await expect(there).toBeChecked();
+    await expect(button(text.takeOver)).toBeVisible();
+    expect(await blockingViolations(page)).toEqual([]);
+    await button(text.takeOver).click();
+    expect(await blockingViolations(page)).toEqual([]);
+    await dialog.getByRole('button', { name: text.takeOver }).click();
+    await expect(there).not.toBeChecked();
+  });
+
 test.describe('without data', () => {
   test.use({ seed: 'empty' });
   test('L18 §9: an empty list offers the templates', async ({ page }) => {

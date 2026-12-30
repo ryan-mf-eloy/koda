@@ -335,8 +335,8 @@
     "exhausted": "Its share of the budget is used up.",
     "installs": "Automations on this host",
     "noInstalls": "No automation runs on {{name}} by itself yet.",
-    "unknownAutomation": "Unknown automation",
     "leaseUntil": "runs until",
+    "takeOver": "Run “{{automation}}” on this computer now",
     "install": {
       "removing": "Is removed when {{name}} connects",
       "here": "Runs on this computer",

@@ -117,7 +117,7 @@ function Facts({ host, status }: { host: HostDetailView; status: HostAutonomySta
           {t('autonomy.exhausted')}
         </p>
       ) : null}
-      <HostInstalls name={host.name} installs={status.installs} />
+      <HostInstalls hostId={host.id} name={host.name} installs={status.installs} />
       {host.devicePath ? <HostRoom host={host} room={status.room} /> : null}
     </>
   );

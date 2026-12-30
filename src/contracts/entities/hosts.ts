@@ -298,6 +298,8 @@ export const HostAutonomyStatusSchema = z.strictObject({
       z.strictObject({
         installId: InstallIdSchema,
         automationId: AutomationIdSchema,
+        /** As the host got it. A routine has a row here too, and it is not in `automations.list`. */
+        name: z.string().max(200),
         state: z.enum(views.HOST_INSTALL_STATES),
         desired: z.enum(['installed', 'paused', 'removed']),
         desiredReason: z.string().max(64).optional(),

@@ -35,7 +35,9 @@ export function RunDetails({ run }: RunDetailsProps) {
     ...(missedCount !== undefined && missedCount > 1
       ? [t('detail.missed', { count: missedCount })]
       : []),
-    ...(run.origin === 'host' ? [t('detail.onHost', { host: nameOf(run.hostId) })] : []),
+    ...(run.origin === 'host'
+      ? [t(run.duplicateOf ? 'detail.alsoOnHost' : 'detail.onHost', { host: nameOf(run.hostId) })]
+      : []),
   ];
 
   return (

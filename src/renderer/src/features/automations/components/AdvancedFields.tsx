@@ -16,12 +16,12 @@ import type { AutomationDraft } from '../lib/draft';
 import { useModelSelectLabels } from '@/shared/models';
 import { HostSelect } from '@/features/hosts';
 import { HostCliNote } from '@/features/providers';
-import { HostPanel } from './HostPanel';
+import { HostPanel } from './host/HostPanel';
 import { PrecheckFields } from './PrecheckFields';
 
 export interface AdvancedFieldsProps {
   value: AutomationDraft;
-  automation: Pick<CoreAutomation, 'id' | 'hostId' | 'hostInstall'> | undefined;
+  automation: Pick<CoreAutomation, 'id' | 'name' | 'hostInstall'> | undefined;
   providers: Provider[];
   /** The agent that runs it; its model is what "Agent's model" means. */
   agent: AgentView | undefined;

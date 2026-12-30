@@ -74,6 +74,8 @@ export const AutomationRunSchema = z.strictObject({
   equivalentUsd: Usd,
   origin: z.enum(['local', 'host']),
   hostId: HostIdSchema.optional(),
+  /** The run here for the same time or event: the host started it too (§5.13.3). */
+  duplicateOf: AutomationRunIdSchema.optional(),
   /** Where to open it: `/chat/<conversation>?session=<id>`. */
   runId: RunIdSchema.optional(),
   sessionId: SessionIdSchema.optional(),

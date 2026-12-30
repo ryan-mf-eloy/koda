@@ -92,7 +92,8 @@ export function createAutonomyViews(
         installs: installs.of(id).map((one) => {
           const seen = Observed.safeParse(one.observed).data;
           return {
-            ...{ installId: one.installId, automationId: one.automationId, state: one.state },
+            ...{ installId: one.installId, automationId: one.automationId, name: one.name },
+            state: one.state,
             desired: one.desired,
             ...(one.desiredReason === null ? {} : { desiredReason: one.desiredReason }),
             ...{ revWanted: one.revWanted, revInstalled: one.revInstalled },

@@ -242,7 +242,8 @@
     "missed_other": "Stands for {{count}} missed times",
     "costUnknown": "Cost unknown",
     "equivalent": "≈ {{cost}} at API prices",
-    "onHost": "Ran on a host while this computer was off",
+    "onHost": "Ran on {{host}}",
+    "alsoOnHost": "Also ran on {{host}}",
     "fresh": "Start fresh",
     "freshHint": "The next run doesn't get the notes of the last one",
     "moreRuns": "Show older runs"
@@ -493,9 +494,11 @@
   "host_needs_desktop": "Runs on this computer, while Koda is open.",
   "host_needs_desktop_there": "Runs on {{host}}, while this computer is on and Koda is open.",
   "host_offline_tools": "Tools that need this computer wait until it is back.",
-  "pause_owed": "The pause reaches the host at the next link.",
-  "start_fresh_owed": "Your change reaches the host at the next link.",
-  "removal_owed": "The removal reaches the host at the next link.",
+  "pause_owed": "The pause reaches {{host}} at the next link.",
+  "start_fresh_owed": "Your change reaches {{host}} at the next link.",
+  "install_owed": "It goes to {{host}} at the next link.",
+  "removal_owed": "The removal reaches {{host}} at the next link.",
+  "force_takeover_risk": "This computer starts it again now. Until {{host}} is back and hears of it, both can run it, so the same work can happen twice.",
   "ran_on_host": "Ran on {{host}} at {{time}}",
   "host": {
     "title": "Runs on a host",
@@ -517,6 +520,57 @@
       "installed": "Running",
       "paused": "Paused",
       "removed": "Removed"
+    },
+    "switch": "Run on {{host}} even when this computer is off",
+    "switchHint": "You see what goes there first.",
+    "saveFirst": "Save it first. Then it can run on {{host}} while this computer is off.",
+    "turnOn": "Let {{host}} run on its own",
+    "lastSync": "Last synced",
+    "neverSynced": "Not yet",
+    "failed": "The newest version did not get to {{host}}.",
+    "runHere": "Run on this computer instead",
+    "pick": "Host"
+  },
+  "takeOver": {
+    "title": "Run “{{name}}” on this computer?",
+    "never": "{{host}} never got it, so nothing runs twice. This computer starts it from now on."
+  },
+  "host_copies": {
+    "title": "Run “{{name}}” on {{host}}",
+    "lease_one": "{{host}} runs it for up to {{count}} day without this computer. This is what goes there.",
+    "lease_other": "{{host}} runs it for up to {{count}} days without this computer. This is what goes there.",
+    "noLease": "{{host}} runs it until you change it. This is what goes there.",
+    "confirm": "Run there",
+    "memory": "Memory",
+    "noMemory": "The agent has no notes.",
+    "notes_one": "{{count}} note, {{size}}",
+    "notes_other": "{{count}} notes, {{size}}",
+    "knowledge": "Knowledge",
+    "knowledgeHint": "Only what you tick is copied to hosts.",
+    "accounts": "Accounts",
+    "openAccount": "Open the account",
+    "way": {
+      "grant": "{{host}} has its own sign-in.",
+      "copy": "A copy of its key goes to {{host}}.",
+      "allow": "Not allowed on hosts yet.",
+      "sign-in": "{{host}} needs a sign-in of its own.",
+      "here": "Its tools wait for this computer.",
+      "never": "Cannot work on a host that is alone."
+    },
+    "servers": "MCP servers that stay here",
+    "serversHint": "Their tools wait for this computer.",
+    "models": "Models that stay here",
+    "modelsHint": "{{host}} cannot reach them, so they do not take over there.",
+    "unknownModel": "A model that is gone",
+    "refusal": {
+      "desktop_events": "It reacts to things that happen in this app, so it can only run here.",
+      "runtime_unavailable": "The program that the agent uses is not ready on {{host}}.",
+      "provider_unreachable": "{{host}} cannot reach the model of the agent.",
+      "integration_not_allowed_on_host": "An account that it needs cannot be used on {{host}} yet.",
+      "precheck_path": "The program or folder of its check is not on {{host}}.",
+      "not_confirmed": "Turn it on first.",
+      "installed_elsewhere": "Another host has it. Take it back from there first.",
+      "removal_owed": "It is still being removed from a host. Try again after the next link."
     }
   },
   "paused": {

@@ -178,7 +178,8 @@ it('offers to turn it on again when the key file was open to others', async () =
 
 it('puts what a person has to know about an install first', () => {
   const one: HostAutonomyInstall = {
-    ...{ installId: 'ins_1', automationId: 'aut_1', state: 'installed', desired: 'installed' },
+    ...{ installId: 'ins_1', automationId: 'aut_1', name: 'One' },
+    ...{ state: 'installed', desired: 'installed' },
     ...{ revWanted: 2, revInstalled: 2, uninstallOwed: false, leaseUntil: null },
   };
   const paused = { state: 'paused', at: '2026-01-01T00:00:00.000Z' };

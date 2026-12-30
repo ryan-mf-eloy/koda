@@ -5,6 +5,7 @@ import { Button, ConfirmDialog, IconButton, Menu, MenuItem } from '@/design-syst
 import {
   AuthorNote,
   AutomationSwitch,
+  HostOwedNote,
   PausedNote,
   useAutomationCommands,
   useTriggerLabel,
@@ -28,7 +29,6 @@ export function RoutineCard({ routine, agentName, onEdit }: RoutineCardProps) {
   const [starting, setStarting] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const { trigger, enabled, lastRunAt, nextRunAt } = routine;
-  const hostOwed = routine.hostInstall?.controlOwed ?? false;
 
   return (
     <article
@@ -63,7 +63,7 @@ export function RoutineCard({ routine, agentName, onEdit }: RoutineCardProps) {
         />
       ) : null}
       <p className="line-clamp-2 text-sm text-fg-muted">{routine.instruction}</p>
-      {hostOwed ? <p className="text-xs text-warning">{t('automations:pause_owed')}</p> : null}
+      <HostOwedNote install={routine.hostInstall} />
       <footer className="flex items-center gap-3 text-xs text-fg-muted tabular">
         <span>
           {lastRunAt

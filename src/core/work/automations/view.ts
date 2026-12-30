@@ -130,6 +130,7 @@ export function runView(ctx: AutomationsCtx, row: RunRow): AutomationRun {
     ...ctx.cost(row.id),
     origin: row.origin,
     ...(row.host_id === null ? {} : { hostId: row.host_id }),
+    ...(row.dup_of_run_id === null ? {} : { duplicateOf: row.dup_of_run_id }),
     ...(row.run_id === null ? {} : { runId: row.run_id }),
     ...(row.session_id === null ? {} : { sessionId: row.session_id }),
     ...(conversationId === null ? {} : { conversationId }),

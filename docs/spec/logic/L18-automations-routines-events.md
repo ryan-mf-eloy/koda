@@ -1691,7 +1691,8 @@ firedThrough }`. `handled` lists every event the host ran or filtered for this a
   `AutomationIntakeV1` is stored as above (never into `event_keys`);
   a synced host run whose `occurrence_key` equals a desktop run's is stored as a duplicate:
   `scheduled_at = null`, `local_occurrence = null`, `trigger_ref = 'host-dup:<arn>'`,
-  `dup_of_run_id` = the desktop run, shown as "Also ran on <host>"; nothing is hidden or merged away.
+  `dup_of_run_id` = the desktop run (`AutomationRun.duplicateOf`), shown as "Also ran on <host>";
+  nothing is hidden or merged away.
 
 #### 5.13.4 Desired state, reconcile and sync back
 
@@ -1777,8 +1778,12 @@ yet. An installed one shows the install state, the error of a version that did n
 webhook URL on the host, "Last synced <time>" and the lease end. While a desired state is owed the
 automation row and editor show it: "Pause will reach <host> at the next link" (key
 `automations.pause_owed`), "Start fresh applies on <host> at the next link" (§5.8), "Removal will
-reach <host> at the next link", each with "Take over now". For a host with autonomy off the switch
-is replaced by a link to turn it on in Settings → Hosts, where L24b states the risk. The status bar
+reach <host> at the next link"; the editor and the host's card offer "Take over now", which first
+says that both can run it until the host is back (`automations.force_takeover_risk`). An install that
+never reached its host has "Run on this computer instead", without that risk. For a host with autonomy
+off the switch is replaced by a link to turn it on in Settings → Hosts, where L24b states the risk. A
+saved routine has the same panel in its dialog, for the hosts that run on their own; it chooses no
+other host (§1.1). The status bar
 and inbox items are L22 §5.8 and L25 §5.2.
 
 ### 5.14 Chat bridges: Telegram, Discord, WhatsApp (L16)

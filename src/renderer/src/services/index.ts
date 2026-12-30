@@ -185,6 +185,7 @@ export type {
   AutomationDraft as AutomationDraftInput,
   AutomationPatch as AutomationPatchInput,
   AutomationWebhook,
+  HostCopies,
   HostInstall,
   Routine as CoreRoutine,
 } from '@koda/contracts/entities/automations';

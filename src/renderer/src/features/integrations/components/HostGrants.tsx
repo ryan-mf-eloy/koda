@@ -1,13 +1,12 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { AccountView, IntegrationHostGrant, MessageRef } from '@/services/integrations';
+import type { AccountView, IntegrationHostGrant } from '@/services/integrations';
 import { KODA_TARGET } from '@/services/target';
-import { translateMessage } from '@/shared/i18n/translate-message';
-import { Button, Switch, ConfirmDialog } from '@/design-system/primitives';
+import { Button, Switch } from '@/design-system/primitives';
 import { HostName } from '@/features/hosts';
 import { changeIntegration } from '../lib/commands';
 import { httpsLink } from '../lib/connection';
 import { useIntegrations } from '../store';
+import { useAllowOnHosts } from './use-allow-on-hosts';
 
 export type OwedGrant = IntegrationHostGrant & { accountLabel: string; integrationId: string };
 interface Props {
@@ -26,21 +25,11 @@ function hasHostSetting(account?: AccountView) {
 
 export function HostGrants({ id, account, owed }: Props) {
   const { t } = useTranslation('integrations');
-  const [risk, setRisk] = useState<{ challenge: string; message: MessageRef }>();
   const grants = account?.grantsOnHosts ?? owed ?? [];
   const openConnect = useIntegrations((state) => state.openConnect);
   const local = KODA_TARGET !== 'pwa';
   const localOnly = id === 'postgres';
-  const allow = async (value: boolean, challenge?: string) => {
-    if (!account || (value && localOnly)) return;
-    const result = await changeIntegration('integrations.setAllowOnHosts', {
-      id,
-      accountId: account.id,
-      allow: value,
-      ...(challenge ? { challenge } : {}),
-    });
-    if (result && 'confirmationRequired' in result) setRisk(result);
-  };
+  const { allow, question } = useAllowOnHosts(id, account?.id);
   const offer = hasHostSetting(account);
   const canAuthorize = local && !localOnly;
   if (!offer && !grants.length) return null;
@@ -62,7 +51,7 @@ export function HostGrants({ id, account, owed }: Props) {
             size="sm"
             checked={account.allowOnHosts}
             disabled={localOnly && !account.allowOnHosts}
-            onCheckedChange={allow}
+            onCheckedChange={(next) => (next && localOnly ? undefined : void allow(next))}
           />
         </label>
       ) : null}
@@ -129,17 +118,7 @@ export function HostGrants({ id, account, owed }: Props) {
           </div>
         );
       })}
-      <ConfirmDialog
-        open={!!risk}
-        onOpenChange={(next) => {
-          if (!next) setRisk(undefined);
-        }}
-        title={t('core.allow')}
-        description={risk ? translateMessage(risk.message) : ''}
-        confirmLabel={t('core.allow')}
-        cancelLabel={t('common:actions.cancel')}
-        onConfirm={() => risk && allow(true, risk.challenge)}
-      />
+      {question}
     </div>
   );
 }

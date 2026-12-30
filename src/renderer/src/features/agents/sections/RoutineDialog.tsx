@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Dialog, Field, Input, Skeleton, Textarea } from '@/design-system/primitives';
 import {
+  RoutineHost,
   WhenFields,
   blankDraft,
   draftFromAutomation,
@@ -174,6 +175,7 @@ function RoutineForm({ agentId, routine, onClose, onCreated }: RoutineFormProps)
             onChange={(change) => set({ prompt: change.target.value })}
           />
         </Field>
+        {routine ? <RoutineHost routine={routine} /> : null}
       </div>
       {replaced ? (
         <p role="alert" className="text-sm text-fg-secondary">

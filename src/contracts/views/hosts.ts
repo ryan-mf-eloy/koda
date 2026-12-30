@@ -257,6 +257,7 @@ export type HostInstallState = (typeof HOST_INSTALL_STATES)[number];
 export interface HostAutonomyInstall {
   installId: string;
   automationId: ID;
+  name: string;
   state: HostInstallState;
   desired: 'installed' | 'paused' | 'removed';
   desiredReason?: string;
