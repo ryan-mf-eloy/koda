@@ -4,6 +4,7 @@ import type { WriteTx } from '../../db';
 import { createKeyedMutex } from '../../storage';
 import type { Caller, HostOwedView, HostRow, LeaveReason } from '../registry';
 import { createAbandon } from './abandon';
+import { createBoot } from './boot';
 import { readInstalls } from './installs';
 import { createOptIn, type AutonomyInput } from './opt-in';
 import type { AutonomyDeps } from './ports';
@@ -14,6 +15,7 @@ import { createAutonomyViews, type HostAutonomyStatus } from './views';
 
 export type { Amounts, AutonomyDeps, HostGrant, HostInstalls } from './ports';
 export type { AutonomyInput } from './opt-in';
+export type { BootAccess } from './boot';
 
 /** Changes come in bursts, and the host needs only what is true after them. */
 const SETTLE_MS = 500;
@@ -26,7 +28,8 @@ export function createAutonomy(deps: AutonomyDeps) {
   const installs = readInstalls(db);
   const sent = createSent(db);
   const parts = { installs, sent };
-  const telling = createTelling(deps, parts);
+  const boot = createBoot(deps, parts);
+  const telling = createTelling(deps, { ...parts, boot });
   const views = createAutonomyViews(deps, { db, ...parts });
   const standing = createStanding(deps, { installs, views });
   const optIn = createOptIn(deps);
@@ -119,8 +122,10 @@ export function createAutonomy(deps: AutonomyDeps) {
       if (reason === 'namespace_reset') return vault.lost(tx, hostId);
       vault.forget(tx, hostId);
       sent.set(tx, hostId, null);
-      if (row.autonomy === 'on')
-        rows.update(tx, hostId, { autonomy: 'off', autonomy_device_path: false });
+      if (row.autonomy === 'on' || row.boot_service !== 'none')
+        rows.update(tx, hostId, {
+          ...{ autonomy: 'off', autonomy_device_path: false, boot_service: 'none' },
+        });
     },
     isOn: (hostId: string) => rows.find(hostId)?.autonomy === 'on',
     installed: (hostId: string) => installs.of(hostId).length,
@@ -164,6 +169,7 @@ export function createAutonomy(deps: AutonomyDeps) {
               await deps.room?.send(session);
               await telling.tell(session, { rotateKey });
               await vault.settle(session);
+              await boot.settle(session);
             }),
           );
           return;
@@ -177,6 +183,8 @@ export function createAutonomy(deps: AutonomyDeps) {
         );
       },
       status: (id: string): HostAutonomyStatus => views.status(id, quiesced.get(id) ?? false),
+      /** For this computer only: it names the folders of the host and its search path. */
+      boot: boot.view,
       owed: (id?: string): HostOwedView[] => views.list(id),
       abandon(id: string, caller: Caller) {
         local(caller);

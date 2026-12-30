@@ -333,6 +333,33 @@
     "webhookBaseInvalid": "Enter an address that starts with https.",
     "devicePath": "Let my devices answer this host",
     "devicePathHint": "A paired phone can approve what {{name}} waits for, also while this computer is off.",
+    "boot": {
+      "label": "Start with the host",
+      "hint": "Koda starts again by itself when {{name}} restarts. Without this it waits for this computer.",
+      "show": "Show what is written there",
+      "hide": "Hide what is written there",
+      "commands": "Commands that run after that",
+      "unknown": "Koda shows what it writes there once {{name}} is connected.",
+      "admin": "It starts only when you sign in to {{name}}. An administrator there can change that with this command:",
+      "copy": "Copy",
+      "copied": "Command copied",
+      "notCopied": "The command could not be copied",
+      "state": {
+        "none": "No",
+        "requested": "When it connects",
+        "failed": "Could not be set up",
+        "atBoot": "Yes",
+        "atLogin": "When you sign in there",
+        "removing": "Is removed when it connects"
+      },
+      "step": {
+        "no_manager": "{{name}} has no service manager for your account, so nothing starts Koda there after a restart.",
+        "not_enabled": "{{name}} did not accept the service.",
+        "not_ours": "A file with the name of the service is already there and is not from Koda. Koda left it alone.",
+        "unsupported": "Koda does not know how to start with the system of {{name}}.",
+        "failed": "The service could not be written on {{name}}. Save the settings again to try once more."
+      }
+    },
     "noRelay": "This needs a relay. Enter its address in Remote access.",
     "vaultRefs": "Stored credentials",
     "lastSync": "Last connected",

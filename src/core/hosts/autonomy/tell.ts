@@ -4,6 +4,7 @@ import { publishEvent } from '../../db';
 import { shareOf } from '../ledger/envelopes';
 import type { CoreSession, HostHello } from '../link/ports';
 import type { HostRow } from '../registry';
+import type { Boot } from './boot';
 import type { Installs } from './installs';
 import type { Amounts, AutonomyDeps } from './ports';
 import type { SentRows } from './sent';
@@ -23,7 +24,7 @@ export function envelopeOf({ agentDay, workspaceMonth }: Amounts, pct: number): 
 
 export function createTelling(
   deps: AutonomyDeps,
-  { installs, sent }: { installs: Installs; sent: SentRows },
+  { installs, sent, boot }: { installs: Installs; sent: SentRows; boot: Pick<Boot, 'settle'> },
 ) {
   const { db, clock, rows, vault } = deps;
 
@@ -91,6 +92,8 @@ export function createTelling(
       throw error;
     }
     await vault.empty(session);
+    // While that is still there, the host counts as one that may run by itself.
+    if (!(await boot.settle(session))) return;
     db.write((tx) => {
       sent.set(tx, hostId, null);
       deps.feed.append(tx, [{ topic: 'hosts', entityId: hostId, op: 'upsert' }]);
@@ -123,11 +126,13 @@ export function createTelling(
     /** §5.28 step 3: credentials, installs, and at the very end what is turned off. */
     async installs(session: CoreSession): Promise<void> {
       await deps.installs.reconcile(session, first(session));
+      if (rows.get(session.hostId).autonomy === 'on') await boot.settle(session);
       await end(session);
     },
     /** What changed while the link was up, in the same order. */
     async news(session: CoreSession): Promise<void> {
       await deps.installs.deliver(session, first(session));
+      if (rows.get(session.hostId).autonomy === 'on') await boot.settle(session);
       await end(session);
     },
   };

@@ -128,6 +128,7 @@ export function desktopAutonomy(
       return brand === undefined ? undefined : keyPageOf(brand);
     },
     room: rooms.room,
+    boot: links.boot,
     giveUp(tx, { id }) {
       store.deleteOwned(tx, 'host', id, 'local-desktop');
       rows.update(tx, id, { core_state: 'none', core_version: null });
@@ -210,7 +211,11 @@ export function desktopAutonomy(
               return answer;
             },
           }),
-          autonomyStatus: ({ id }) => services.status(id),
+          async autonomyStatus({ id }, { principal }) {
+            const status = services.status(id);
+            const boot = principal === 'local-desktop' ? await services.boot(id) : undefined;
+            return boot ? { ...status, boot } : status;
+          },
           owed: ({ id }) => services.owed(id),
           async abandon({ id }, caller) {
             const value = await services.abandon(id, caller);

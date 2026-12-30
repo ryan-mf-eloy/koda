@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import type { HostAutonomyInstall, HostOwedView } from '@/services';
+import type { HostAutonomyInstall, HostAutonomyStatus, HostOwedView } from '@/services';
 import { HostsSection } from '../HostsSection';
 import { setupSection } from '../settings-test';
+import { BootNotes, bootText } from './BootService';
 import { installText } from './HostInstalls';
 import { OwedFacts } from './OwedFacts';
 
@@ -221,4 +222,52 @@ it('puts what a person has to know about an install first', () => {
       { ...one, observed: paused, uninstallOwed: true },
     ].map(installText),
   ).toEqual(['installed', 'older', 'waiting', 'pausing', 'paused', 'removing']);
+});
+
+it('L24b §5.33.5: shows every file and command of the boot service before it is written, and what it became', async () => {
+  const h = await show();
+  await turnOn(() => {
+    expect(screen.queryByRole('button', { name: 'Show what is written there' })).toBeNull();
+    click(/^Start with the host/, 'checkbox');
+    click('Show what is written there');
+    expect(screen.getByText(/systemd\/user\/koda-core-/)).toBeVisible();
+    expect(screen.getByText(/^\[Service\]/)).toBeVisible();
+    expect(screen.getByText(/systemctl --user enable/)).toBeVisible();
+  });
+  expect(calls(h)[0]).toMatchObject({ bootService: true });
+  const fact = async () =>
+    (await screen.findByText('Start with the host', { selector: 'dt' })).nextElementSibling;
+  await waitFor(async () => expect(await fact()).toHaveTextContent('Yes'));
+
+  const host = h.core.state.hosts.get((await row()).dataset['host'] ?? '');
+  host.boot = 'failed';
+  h.core.state.hosts.changed(host.id);
+  expect(await screen.findByText(/has no service manager for your account/)).toBeVisible();
+  expect(await fact()).toHaveTextContent('Could not be set up');
+  click('Change');
+  await screen.findByRole('dialog', { name: /How mac-mini runs/ });
+  expect(screen.getByRole('checkbox', { name: /^Start with the host/ })).toBeChecked();
+  click(/^Start with the host/, 'checkbox');
+  click('Save');
+  await waitFor(() => expect(calls(h)[1]).toMatchObject({ bootService: false }));
+  await waitFor(async () => expect(await fact()).toHaveTextContent('No'));
+});
+
+it('L24b §5.33.5: offers the command of an administrator when only a sign-in starts it', () => {
+  const status: HostAutonomyStatus = {
+    ...{ enabled: true, bootService: 'installed', installs: [], vaultRefs: 0, envelope: null },
+    ...{ lastSyncAt: null, quiesced: false, room: null },
+    boot: {
+      ...{ files: [], commands: [], startsAt: 'login', failedStep: null },
+      adminCommand: "sudo loginctl enable-linger 'ada'",
+    },
+  };
+  expect(bootText(status)).toBe('atLogin');
+  render(<BootNotes name="studio" status={status} />);
+  expect(screen.getByText("sudo loginctl enable-linger 'ada'")).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Copy' })).toBeVisible();
+  // Turned off while the host was away: it is still there.
+  expect(bootText({ ...status, bootService: 'none' })).toBe('removing');
+  const { boot: _boot, ...away } = status;
+  expect(bootText({ ...away, bootService: 'none' })).toBe('none');
 });

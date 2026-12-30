@@ -3,6 +3,7 @@ import type { MockContext, MockHandlers } from '../handlers/types';
 import { fail, optionalKey, result, str } from '../kernel';
 import { AUTONOMY_ACK_VERSION, ORPHAN_ACK_VERSION } from '../../limits';
 import type { InputOf } from '../../procedures';
+import { bootOf, saveBoot } from './boot';
 import { drop } from './link';
 import { fingerprint } from './peer';
 import type { MockHost } from './state';
@@ -66,6 +67,7 @@ function save(host: MockHost, input: Input, { state, kernel }: MockContext): voi
     if (webhookBase === null) delete host.webhookBase;
     if (host.link.error === 'vault.key_file_insecure') delete host.link.error;
   }
+  saveBoot(host, input);
   if (!host.devicePath) state.remote.revokeOfHost(host.id);
   if (!host.autonomyOn) state.installs.removeAll(host.id, 'autonomy_off');
   host.updatedAt = kernel.iso();
@@ -80,9 +82,11 @@ export function roomView(host: MockHost, { state }: MockContext): HostAutonomySt
 }
 
 function statusView(host: MockHost, ctx: MockContext): HostAutonomyStatus {
+  const boot = bootOf(host);
   return {
     enabled: host.autonomyOn,
-    bootService: 'none',
+    bootService: host.boot ?? 'none',
+    ...(boot && { boot }),
     installs: ctx.state.installs.status(host.id),
     vaultRefs: 0,
     envelope: host.autonomyOn
@@ -122,6 +126,7 @@ export const autonomyHandlers: MockHandlers = {
     host.archivedAt ??= ctx.kernel.iso();
     host.cleanupPending = false;
     host.autonomyOn = false;
+    host.boot = 'none';
     host.devicePath = false;
     ctx.state.remote.revokeOfHost(host.id);
     ctx.state.installs.forget(host.id);

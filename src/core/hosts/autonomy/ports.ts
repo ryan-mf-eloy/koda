@@ -4,6 +4,7 @@ import type { Clock, DomainBus, Logger } from '../../kernel';
 import type { CoreLinks, CoreSession } from '../link/ports';
 import type { HostRow, HostRows } from '../registry';
 import type { DesktopVault } from '../vault';
+import type { BootAccess } from './boot';
 
 /** "Run on its own" as the person sees it on this computer (L24b §5.33). */
 
@@ -86,6 +87,8 @@ export interface AutonomyDeps {
   };
   /** Where the person changes a credential at its vendor. */
   vendorOf?(ref: string): { vendor: string; rotateUrl?: string } | undefined;
+  /** The service that starts the Core of a host with the host (§5.33.5). */
+  boot?: BootAccess;
   /** The devices that may answer this host, before the policy (§5.18.1). */
   room?: {
     send(session: CoreSession): Promise<void>;

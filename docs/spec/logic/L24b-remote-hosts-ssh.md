@@ -2995,16 +2995,32 @@ AutomationIntakeV1 }`. The host reports `unknown` exactly when, after applying t
   "mac-mini runs an older version" while `generation_acked < generation`).
 
 **5.33.5 Boot service (optional, separate checkbox).** Installed by the desktop over SSH as the SSH
-user, never as root:
+user, never as root. The dialog shows every file and every command before anything is written
+(`boot` of `hosts.autonomyStatus`), and the host gets exactly these texts (R5154):
 
-| OS      | Service                                                                                                                                                     | Starts at                                                                                                                                                                               |
-| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Linux   | systemd user unit `koda-core-<ns>.service` (`ExecStart` = the pinned core with `serve --foreground`, `Restart=on-failure`), `systemctl --user enable --now` | user login; at boot when lingering is on (`loginctl show-user -p Linger`). If it is off and `loginctl enable-linger` is refused, the dialog shows the one command an administrator runs |
-| macOS   | launch agent `dev.koda.core.<ns>.plist` (`RunAtLoad`, `KeepAlive` on failure), `launchctl bootstrap gui/<uid>`                                              | user login (GUI session); boot without login needs a launch daemon, which the dialog offers as an administrator command                                                                 |
-| Windows | scheduled task `\Koda\core-<ns>` running `koda-winsup detach` of the core (tier 1) or `node.exe` with the core entry directly (tier 2, which has no helper) | user logon by default; at startup with an S4U principal when the SSH user may register it (`m10-verify`), else the dialog shows the administrator command                               |
+| OS      | Service                                                                                                                                              | Starts at                                                                                                                                                                                                  |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Linux   | the script `~/.koda/n/<ns>/boot` and the systemd user unit `koda-core-<ns>.service`, which runs it (`Restart=on-failure`), `systemctl --user enable` | boot when lingering is on (`loginctl show-user -p Linger`), which Koda turns on for the user when it is off; if that is refused, user login, and the card shows the one command that an administrator runs |
+| macOS   | the same script and the launch agent `~/Library/LaunchAgents/dev.koda.core.<ns>.plist` (`RunAtLoad`, `KeepAlive` on failure)                         | user login (GUI session); a boot without a login needs a launch daemon, which the card offers as an administrator command                                                                                  |
+| Windows | the script `boot.ps1` in the folder of the namespace and the scheduled task `\Koda\core-<ns>`, which runs it                                         | user logon; at startup needs an S4U principal, which the card offers as an administrator command                                                                                                           |
 
-The result is `boot_service` (`installed` or `failed` with `host.boot_service_failed { os, step }`).
-Without a boot service the host Core still runs autonomously until the host restarts.
+- **It starts nothing now.** The Core that runs keeps its data folder, so the service begins with
+  the next start of the host (R5153). The script starts the version that `core-version` names, so an
+  update writes nothing here, and it ends at once while a Core of the namespace runs or when Koda is
+  gone. It sets the search path that the login shell of the user has (R5103).
+- **What is not ours stays.** Each file has a line that names Koda. A file without it, a link, and a
+  file of another user are never changed or deleted (`not_ours`, R5158).
+- **Order.** The desktop writes down that it is about to put the service there, then puts it there,
+  then keeps what the host said. A cut at any point leaves a removal that is owed, never a service
+  that nobody remembers. It is put right again once per start of the desktop.
+- **The end.** Turning the service or "Run on its own" off removes the unit, the task and the
+  script, and lingering when Koda turned it on and no other desktop has a service there (R5157).
+  While that is still owed, the host counts as one that may run by itself. The cleanup of §5.23
+  removes it before it stops the Core, so that nothing starts the Core again behind the stop.
+
+The result is `boot_service`: `installed`, or `failed` with the step (R5155). A failure undoes
+nothing else: without a boot service the host Core still runs autonomously until the host restarts.
+A `failed` one is tried again when a person saves the settings again.
 
 **5.33.6 Webhook listener.** For installed automations with a webhook trigger the host Core runs
 L18's listener (§4.3, §5.5 there) bound to `127.0.0.1:<setting automations.webhookPort>` on the

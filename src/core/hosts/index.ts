@@ -52,6 +52,7 @@ export {
   type McpCall,
   type McpOwner,
 } from './home';
+export { type BootAccess } from './autonomy';
 export { createInstalls, type Built, type HostInstallsModule, type InstallsDeps } from './installs';
 export {
   createFills,
