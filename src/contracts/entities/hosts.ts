@@ -293,6 +293,23 @@ const Micro = z.int().min(0);
 export const HostAutonomyStatusSchema = z.strictObject({
   enabled: z.boolean(),
   bootService: z.enum(views.BOOT_SERVICE_STATES),
+  /**
+   * What the boot service writes there, byte for byte. Absent while nobody knows the folders of the
+   * host, and always for a paired device: it holds the home folder and the PATH of a computer.
+   */
+  boot: z
+    .strictObject({
+      files: z
+        .array(z.strictObject({ path: z.string().max(1_024), text: z.string().max(16_384) }))
+        .max(3),
+      commands: z.array(z.string().max(2_048)).max(4),
+      /** Null: the host did not say yet. */
+      startsAt: z.enum(['boot', 'login']).nullable(),
+      adminCommand: z.string().max(2_048).nullable(),
+      /** The step at which the last try failed (`host.boot_service_failed`). */
+      failedStep: z.string().max(64).nullable(),
+    })
+    .optional(),
   installs: z
     .array(
       z.strictObject({

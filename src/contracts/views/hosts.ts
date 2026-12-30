@@ -270,6 +270,19 @@ export interface HostAutonomyInstall {
 export interface HostAutonomyStatus {
   enabled: boolean;
   bootService: BootServiceState;
+  /**
+   * What the boot service writes there, byte for byte (L24b §5.33.5). Absent while nobody knows the
+   * folders of the host, and always for a paired device.
+   */
+  boot?: {
+    files: { path: string; text: string }[];
+    commands: string[];
+    /** Null: the host did not say yet. */
+    startsAt: 'boot' | 'login' | null;
+    /** What an administrator runs so that it starts with the host. */
+    adminCommand: string | null;
+    failedStep: string | null;
+  };
   installs: HostAutonomyInstall[];
   vaultRefs: number;
   /** What the host may spend by itself. `null` until autonomy was on once. */
