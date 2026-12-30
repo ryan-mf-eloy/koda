@@ -27,10 +27,11 @@ export function runEnvironment(
     scope: M3Area['guardrails']['scope'];
     /** This computer, read once by compose. */
     machine: { os: string; hostAlias: string };
-    hosts?: () => Pick<HostRunsService, 'about'>;
+    hosts?: () => Pick<HostRunsService, 'about' | 'instructionsOf'>;
   },
 ): EnvironmentRead {
   const branchOf = k.db.conn.prepare('select branch from worktrees where id = ?').pluck();
+  const nameOf = (id: string) => (branchOf.get(id) as string | null | undefined) ?? null;
   const { os, hostAlias } = deps.machine;
   /** The numbers of an old context are still read after its checkout went. No step starts there. */
   function scopeOf({ runId, sessionId, agentId }: ContextRun) {
@@ -46,13 +47,14 @@ export function runEnvironment(
       const scope = scopeOf(run);
       const host = scope?.hostId ? deps.hosts?.().about(scope.hostId) : undefined;
       if (scope && host)
-        // Its checkouts are read over the network, and a context is made at once.
         return {
           ...host,
           workingDirectory: scope.cwd,
           outputDir: scope.outputDir,
-          branch: null,
-          projectInstructions: null,
+          branch: scope.worktreeId ? nameOf(scope.worktreeId) : null,
+          projectInstructions: scope.worktreeId
+            ? (deps.hosts?.().instructionsOf(run.runId, scope.worktreeId) ?? null)
+            : null,
         };
       const checkout = scope?.worktreeId;
       return {
@@ -60,7 +62,7 @@ export function runEnvironment(
         shell: os === 'win32' ? 'powershell' : 'bash',
         hostAlias,
         workingDirectory: scope?.cwd ?? null,
-        branch: checkout ? ((branchOf.get(checkout) as string | null | undefined) ?? null) : null,
+        branch: checkout ? nameOf(checkout) : null,
         projectInstructions: checkout && scope ? projectInstructions(scope.cwd) : null,
       };
     },

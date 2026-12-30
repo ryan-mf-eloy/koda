@@ -10,6 +10,8 @@ import { addedDenyEntries } from './guardrails';
 import type { M3Area } from './m3';
 import { createHostGround } from './m10-host-ground';
 import { keepHosts } from './m10-host-keep';
+import { hostCheckouts } from './m10-host-checkouts';
+import { hostInstructions } from './m10-host-instructions';
 import { hostNetwork } from './m10-host-network';
 import { START_FAILED } from './m10-host-sandbox';
 import { servesWork } from './m10-host-use';
@@ -26,7 +28,7 @@ const AT_WORK = `('queued', 'running', 'waiting_approval', 'waiting_input', 'hel
 
 export interface HostRunsDeps {
   hosts: HostLinks;
-  m3: Pick<M3Area, 'procs' | 'guardrails'>;
+  m3: Pick<M3Area, 'procs' | 'guardrails' | 'safety'>;
   secrets: Secrets;
   storage: Pick<Storage, 'blobs'>;
   engine: Pick<EngineRuns, 'transitions' | 'scheduler'>;
@@ -50,7 +52,8 @@ export function buildHostRuns(k: Kernel, deps: HostRunsDeps) {
     vaultUnlocked: () => deps.secrets.vault.state() === 'unlocked',
     clock: k.clock,
   });
-  const workspaceOf = buildHostWorkspaces(k, {
+  const instructions = hostInstructions(k, deps.m3);
+  const files = buildHostWorkspaces(k, {
     hosts,
     targets: deps.m3.procs.targets,
     secrets: deps.secrets.store,
@@ -67,9 +70,20 @@ export function buildHostRuns(k: Kernel, deps: HostRunsDeps) {
           hostId,
           what === 'no_relay' ? { relay: false } : { mechanism: null, reasonKey: START_FAILED },
         ),
-      changed: (place, files) => trackHostChanges(k, deps.m3.guardrails, place, files),
+      async changed(place, look) {
+        let found: ReturnType<typeof look> | undefined;
+        const once = () => (found ??= look());
+        await trackHostChanges(k, deps.m3.guardrails, place, once);
+        if (instructions.wanted(place.runId)) instructions.changed(place, await once());
+      },
     },
   });
+
+  /** An agent does not read what nobody has reviewed. The Core and a person read everything. */
+  const workspaceOf: typeof files = (hostId, options) =>
+    options.principal?.startsWith('agent:')
+      ? instructions.guarded(hostId, files(hostId, options))
+      : files(hostId, options);
 
   /** The run gives its place to another one until its host is back (L06 row 31). */
   function holdRun(runId: string): void {
@@ -147,10 +161,19 @@ export function buildHostRuns(k: Kernel, deps: HostRunsDeps) {
   const poke = () => {
     if (!stopped) engine.scheduler.poke();
   };
+  const checkouts = hostCheckouts(k, {
+    ...{ ground, instructions, done: poke },
+    scope: deps.m3.guardrails.scope,
+    driver: (hostId) => up(hostId, new AbortController().signal),
+    files: (hostId, roots) =>
+      files(hostId, { guard: rootsGuard(roots), principal: null, bare: true }),
+  });
   const ended = (id: string) =>
     ['completed', 'failed', 'cancelled'].includes(statusOf.get(id) as string);
   const keep = keepHosts(k, hosts, () => {
-    for (const id of asked) if (hostOf.get(id) === undefined || ended(id)) asked.delete(id);
+    const over = (id: string) => hostOf.get(id) === undefined || ended(id);
+    for (const id of asked) if (over(id)) asked.delete(id);
+    checkouts.sweep(over);
     return wanted.all() as string[];
   });
   const unlisten = links.onStatus((_id, now, before) => {
@@ -200,6 +223,8 @@ export function buildHostRuns(k: Kernel, deps: HostRunsDeps) {
         hostAlias: row?.name ?? 'unknown',
       };
     },
+    /** The instructions of its project, as they were when the run began. */
+    instructionsOf: checkouts.of,
     clock: k.clock,
     ground,
     workspaceOf,
@@ -209,11 +234,12 @@ export function buildHostRuns(k: Kernel, deps: HostRunsDeps) {
     rewindFiles,
     /** Connects a host, and learns what it has when nobody looked yet. */
     meet,
-    /** Whether the host of a run is away. It is asked for once, for each run. */
+    /** Whether the host of a run is away, or its checkout is not read yet. It is asked for once, for each run. */
     away(runId: string): boolean {
       const hostId = hostOf.get(runId) as string | null | undefined;
       // A host with a Core of its own does the work there, without this link.
-      if (!hostId || rows.find(hostId)?.mode === 'remote-core' || ready(hostId)) return false;
+      if (!hostId || rows.find(hostId)?.mode === 'remote-core') return false;
+      if (ready(hostId)) return checkouts.waits(runId);
       ask(runId, hostId);
       return true;
     },
