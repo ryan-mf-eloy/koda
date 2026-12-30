@@ -169,7 +169,7 @@ describe.skipIf(process.platform === 'win32')('a run of the desktop on its host'
     });
     const text = '# Tides\n\nHigh tide comes twice a day.';
     const instructions = `blb_${sha(text)}`;
-    const chunk = Buffer.from(text).toString('base64');
+    const chunk = new TextEncoder().encode(text);
     await h.hostlink.blobs.put({ id: instructions, offset: 0, chunk, final: true });
     const skills = [
       {

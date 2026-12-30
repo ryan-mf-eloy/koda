@@ -21,8 +21,9 @@ it('L05 AC 29 / L20 AC 38 forwards only the live host login and probes after exi
   expect(f.sessions.current(id)).toMatchObject({ kind: 'signin', hostId: f.hostId });
   expect(f.exec).not.toHaveBeenCalled();
   expect(f.spawn).toHaveBeenCalledExactlyOnceWith(
-    ['/bin/codex', 'login'],
-    expect.objectContaining({ env: { CODEX_HOME: config, TERM: 'xterm-256color' } }),
+    // A host takes no variable for the folder of a program: `env` puts it there.
+    ['/usr/bin/env', `CODEX_HOME=${config}`, '/bin/codex', 'login'],
+    expect.objectContaining({ env: { TERM: 'xterm-256color' } }),
   );
   expect(f.probe).toHaveBeenCalledOnce();
   f.proc.output.write('http://localhost:3210');

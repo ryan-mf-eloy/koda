@@ -1,9 +1,9 @@
 import { isAbsolute, join } from 'node:path';
-import { mkdir, realpath, rm } from 'node:fs/promises';
+import { mkdir, realpath } from 'node:fs/promises';
 import { mcpEditBase } from '@koda/contracts/mcp-settings';
 import { McpDraftSchema, McpPatchSchema, type McpServerDraft } from '@koda/contracts/entities/mcp';
 import { sha256Hex } from '../../workspace';
-import type { createInstallations } from './installation';
+import { discard, type createInstallations } from './installation';
 import { KodaError } from '../../kernel';
 import { prepareFields, type ImportedValues } from './fields';
 import { type Pins, type Server, serverRecord } from './records';
@@ -49,6 +49,10 @@ export function patchDraft(row: Server, patch: unknown) {
     cwd: changes.cwd === null ? undefined : (changes.cwd ?? config.cwd),
   });
 }
+export function onHost(d: Deps) {
+  if (!d.host) throw new KodaError('mcp.host_kind_unsupported');
+  return d.host;
+}
 interface Review {
   pins: Pins;
   preview?: Preview;
@@ -68,8 +72,7 @@ async function reviewLaunch(
   draft.launch = launch;
   draft.args = args;
   if (draft.hostId) {
-    if (!d.host) throw new KodaError('mcp.host_kind_unsupported');
-    const remote = await d.host.review(
+    const remote = await onHost(d).review(
       {
         ...draft,
         env: (draft.env ?? []).map(({ key }) => ({ key })),
@@ -79,12 +82,18 @@ async function reviewLaunch(
             : arg,
         ),
       },
+      id,
       signal,
+      // A server that moves to another host is a new one there.
+      prior?.config.hostId === draft.hostId
+        ? { launch: prior?.config.launch, pins: prior?.pins ?? { files: [] } }
+        : undefined,
     );
     draft.launch = remote.launch;
-    return { pins: remote.pins };
+    if (remote.cwd !== undefined) draft.cwd = remote.cwd;
+    return { pins: remote.pins, ...(remote.preview ? { preview: remote.preview } : {}) };
   }
-  return reviewLocal(d, draft, id, signal, prior);
+  return reviewLocal(d, draft, id, signal, prior?.config.hostId ? undefined : prior);
 }
 async function reviewLocal(
   d: Deps,
@@ -181,11 +190,14 @@ export async function prepare(
     if (prior) row.origin = prior.origin;
     return { row, preview };
   } catch (e) {
-    if (preview) await rm(preview.path, { recursive: true, force: true });
+    await discard(preview);
     throw e;
   }
 }
-export type Preview = Awaited<ReturnType<typeof installPackage>>;
+export type Preview = Awaited<ReturnType<typeof installPackage>> & {
+  /** Of an installation on a host. */
+  there?: { fingerprint(): Promise<string>; remove(): Promise<void> };
+};
 export async function replay(
   d: Deps,
   row: Server,
@@ -202,11 +214,12 @@ export async function replay(
     const hit = await d.installations.get(row.id, lockHash);
     if (hit) return hit;
   }
-  const installed = await installPackage(d, pkg, row.id, signal, row.config.runInstallScripts, {
-    lock,
-    lockHash,
-    integrity,
-  });
+  const use = [pkg, row.id, signal, row.config.runInstallScripts] as const;
+  const pinned = { lock, lockHash, integrity };
+  const { hostId } = row.config;
+  const installed = hostId
+    ? await onHost(d).install(hostId, ...use, pinned)
+    : await installPackage(d, ...use, pinned);
   if (!preview) await d.installations.remember(row.id, installed);
   return installed;
 }

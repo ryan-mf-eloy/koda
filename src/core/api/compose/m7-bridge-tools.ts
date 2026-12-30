@@ -38,6 +38,7 @@ function attachmentReader(
   return async (file, signal) => {
     signal.throwIfAborted();
     const run = m3.guardrails.runs.forRun(runId);
+    // A path of a host could name another file of the same name here, so its runs send none.
     if (!run || run.hostId || run.agentId !== agentId || run.sessionId !== sessionId)
       throw denied();
     const id = find.get(file, file, agentId);

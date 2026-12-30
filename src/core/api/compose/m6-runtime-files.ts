@@ -193,6 +193,7 @@ export function buildRuntimeFiles(k: Kernel, d: RuntimeFilesDeps, skills: () => 
   }
   return {
     cli,
+    inputs,
     lease,
     skillsSynced,
     recovered: () => recovery,

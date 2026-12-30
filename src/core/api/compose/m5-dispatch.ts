@@ -52,7 +52,7 @@ function actorFor(
 ): NonNullable<McpCall['actor']> {
   const { agentId, sessionId, runId } = call;
   const run = d.m3.guardrails.runs.forRun(runId);
-  if (!run || run.sessionId !== sessionId || run.agentId !== agentId || run.hostId)
+  if (!run || run.sessionId !== sessionId || run.agentId !== agentId)
     throw new KodaError('guardrail.denied');
   const external = run.instructionSource === 'external';
   const workingRoot = runRoot(run.outputDir, {
@@ -64,6 +64,7 @@ function actorFor(
     sessionId,
     runId,
     workingRoot,
+    hostId: run.hostId,
     caller: { principal: `agent:${agentId}`, clientId: runId, signal },
   };
 }

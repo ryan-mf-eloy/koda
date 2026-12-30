@@ -18,6 +18,9 @@ import type { UsageLedger } from '../../usage';
 import type { CoveredSigning } from './covered';
 import { late } from './late';
 import type { buildLibraries } from './libraries';
+import { hostBridges, type HostBridgeDeps } from './m10-host-bridge';
+import { hostCliFiles } from './m10-host-cli-files';
+import type { HostMachines } from './m10-host-machines';
 import type { M3Area } from './m3';
 import { loginShell } from './login-shell';
 import { createM6Bridge, type M6BridgeDeps } from './m6-bridge';
@@ -41,6 +44,10 @@ interface Deps {
   signing: CoveredSigning;
   secrets: Secrets;
   inbox: InboxService;
+  /** The SSH hosts of the user, which have CLIs and logins of their own. */
+  machines: HostMachines;
+  hosts: HostBridgeDeps['hosts'];
+  hostRuns: HostBridgeDeps['runs'];
 }
 
 function runtimeLimit(
@@ -98,6 +105,7 @@ function accounts(k: Kernel, d: Deps, engine: () => Pick<CliEngine, 'revoked' | 
     enforcement: access.capabilities,
     agentCredential: access.agentCredential,
     sessionCredential: access.sessionCredential,
+    remote: d.machines.of,
     loginEnded: (...args) => engine().loginEnded(...args),
     notice: runtimeNotices(k, d.inbox),
   });
@@ -118,7 +126,8 @@ export function buildRuntimes(k: Kernel, d: Deps) {
   const engine = late<CliEngine>('runtime engine');
   const { access, installs, policy } = accounts(k, d, engine.get);
   const files = d.libraries.runtimeFiles;
-  const leases = runtimeLeases({ runner, m3, code: d.code, files, access });
+  const hostFiles = hostCliFiles(k, { m3, inputs: files.inputs });
+  const leases = runtimeLeases({ runner, m3, code: d.code, files, access, hostFiles });
   const providerFacade = { ...providers.facade, ...providers.attachCli(installs.providers) };
   const roles = buildRoleCalls(k, {
     modelPolicy,
@@ -164,6 +173,11 @@ export function buildRuntimes(k: Kernel, d: Deps) {
       }
     },
     oneShotStart: roles.oneShotStart,
+    // The SDK of Copilot needs TCP, and its CLI listens on the host (L05 §5.14.2 step 5).
+    forwardCopilot({ hostId }, port) {
+      if (!hostId) throw new KodaError('runtime.bridge_forward_refused');
+      return d.machines.lend(hostId, port);
+    },
     lifecycle: (start, event) => engine.get().lifecycle(start, event),
     established: (...args) => engine.get().established(...args),
   };
@@ -175,6 +189,9 @@ export function buildRuntimes(k: Kernel, d: Deps) {
     redactor: secrets.redactor,
     adapters,
     ...(helper ? { helper } : {}),
+    hosts: hostBridges(k, {
+      ...{ hosts: d.hosts, runs: d.hostRuns, machines: d.machines, files: hostFiles },
+    }),
     tokenVia: (start) => installs.tokenVia(start.installation),
     active: (...args) => engine.get().active(...args),
     crossSession: (...args) => engine.get().crossSession(...args),
@@ -201,6 +218,7 @@ export function buildRuntimes(k: Kernel, d: Deps) {
   let stopping: Promise<void> | undefined;
   async function shutdown() {
     installs.close();
+    d.machines.close();
     try {
       await cli.close();
     } finally {
@@ -217,7 +235,10 @@ export function buildRuntimes(k: Kernel, d: Deps) {
       access.nativeView(agentId, hostId, sessionId) ??
       policy.enforcement(agentId, hostId, sessionId),
     recover: cli.recover,
-    start: installs.start,
+    start() {
+      installs.start();
+      d.machines.start(installs);
+    },
     close: () =>
       (stopping ??= shutdown().catch(() => k.logger.warn('Runtime shutdown failed', {}))),
   };

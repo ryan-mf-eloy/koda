@@ -93,6 +93,7 @@ export function fileAuthority(k: Kernel, d: RuntimeFilesDeps) {
     const facts = d.m3.guardrails.runs.forRun(runId);
     if (
       !facts?.agentMacValid ||
+      // The files of a CLI on a host have their own keeper: `m10-host-cli-files.ts`.
       facts.hostId !== null ||
       facts.conversationId !== conversationId ||
       facts.runtime !== target.runtime ||

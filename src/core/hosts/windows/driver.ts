@@ -130,6 +130,9 @@ export async function openWindowsDriver(
       : error;
   };
   const work = async (): Promise<WorkDeps> => ({ link, clock, tier: await tier(), newMark });
+  /** Agent CLIs wait for their helper on Windows (`cliHelper: false`). Nothing half works. */
+  const noPrograms = () =>
+    new KodaError('host.unsupported_platform', { params: { target: 'win32-x64' } });
   const place = (id: string) => ({
     dir: run,
     id: ProcessIdSchema.parse(id),
@@ -152,6 +155,12 @@ export async function openWindowsDriver(
       ask: createFileQuestions(link, clock, tier),
     }),
     found,
+    hook: () => Promise.resolve(undefined),
+    programs: {
+      open: () => Promise.reject(noPrograms()),
+      listen: () => Promise.reject(noPrograms()),
+      close: () => Promise.resolve(),
+    },
     async traits() {
       const now = await work();
       return traitsOf(now.tier, await detachOf(now, { dir: run, id: deps.ids.ulid(), cwd: home }));
@@ -228,6 +237,7 @@ export async function openWindowsDriver(
       await words((mark) => discardWindowsJobs(mark, run, ids), use);
     },
     async pipes(id, command, stop) {
+      if (command.files?.length) throw noPrograms();
       const now = await work();
       await boxes.before(id, stop);
       const use = { class: 'long', ...withSignal(stop) } as const;

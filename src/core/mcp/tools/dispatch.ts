@@ -48,7 +48,7 @@ export interface Call {
   hash: string;
   args: Args;
   signal?: AbortSignal | undefined;
-  actor?: (Operation & { agentId: string; workingRoot: string }) | undefined;
+  actor?: (Operation & { agentId: string; workingRoot: string; hostId: string | null }) | undefined;
   guard(server: ServerRow, row: Observed): void;
   after?(policy: McpServerPolicy, client: Client, result: CallToolResult): Promise<void>;
 }
@@ -105,8 +105,9 @@ export function createDispatch(d: DispatchDeps) {
     )
       throw new KodaError('mcp.tool_changed');
     const release =
-      call.actor && server.transport === 'stdio'
-        ? d.roots.hold(client, call.actor.workingRoot)
+      // A folder of another computer says nothing to a server.
+      call.actor && server.transport === 'stdio' && server.host_id === call.actor.hostId
+        ? d.roots.hold(client, call.actor.workingRoot, server.host_id !== null)
         : undefined;
     try {
       const value = await d.request(

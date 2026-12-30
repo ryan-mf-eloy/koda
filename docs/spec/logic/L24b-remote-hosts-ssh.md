@@ -270,7 +270,7 @@ L05, L15, L20 and L23 link here.
 | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | `bin/<sha256>/<helper>`              | the desktop over SFTP to `<name>.tmp-<ulid>` (open flags carry mode 0700, so no wider window exists), then rename                            | directory 0700, file 0700                                                                                                      | SHA-256 against the build manifest at every first use per connect                                                                                                       | `hosts.forget` and `storage.wipe` (L02 §5.11) when no other namespace's `core-version` or `run/` names it      |
 | `run/rts/<prc_id>/` and its files    | the stdin script of the CLI spawn (§5.31), under `umask 077`: directory, bridge token file, MCP config, settings, appended system prompt     | 0700 directory, 0600 files, created by the script before the CLI starts; never written over SFTP (no create-then-chmod window) | —                                                                                                                                                                       | the supervisor on exit; the next connect's sweep of `run/` (§5.6 step 6)                                       |
-| `run/rts/<prc_id>/bridge.sock`       | sshd, as the listener of the stream-local forward the desktop requests (§5.31)                                                               | `StreamLocalBindMask` 0177 (sshd default) inside the 0700 directory                                                            | —                                                                                                                                                                       | sshd when the forward closes; the supervisor unlinks a stale socket before the forward is requested            |
+| `d/<last 10 of prc_id>/s`            | sshd, as the listener of the stream-local forward the desktop requests (§5.31)                                                               | `StreamLocalBindMask` 0177 (sshd default) inside the 0700 directory                                                            | —                                                                                                                                                                       | sshd when the forward closes; the supervisor unlinks a stale socket before the forward is requested            |
 | `d/<prc>/s`                          | sshd (stream-local forward, §5.7)                                                                                                            | as above                                                                                                                       | —                                                                                                                                                                       | with the process                                                                                               |
 | `run/<prc_id>.*`, `run/<id>.cred.d/` | the durable wrapper (§5.6) / the L20 §5.6 helper                                                                                             | `umask 077`                                                                                                                    | —                                                                                                                                                                       | after collection; files older than 7 days at each connect                                                      |
 | `run/core.sock`, `run/core.pid`      | the host Core (§5.13); `core.pid` holds `<pid> <start time>` (R4654)                                                                         | 0600 in the 0700 `run/`                                                                                                        | §5.14 challenge                                                                                                                                                         | the host Core on exit; `hosts.forget`                                                                          |
@@ -2512,8 +2512,10 @@ Durable across link loss like any host run.
    appended system prompt the adapter needs (§2.6; never over SFTP, so no file exists with a wider
    mode even briefly, core4#7). The directory is removed by the supervisor on exit.
 3. **Bridge, preferred: Unix socket.** The desktop requests a stream-local remote forward
-   (`streamlocal-forward@openssh.com`) of `rts/<prc_id>/bridge.sock` directly to the bridge for that
-   CLI process; sshd creates the socket inside the 0700 directory, so no other host user can connect
+   (`streamlocal-forward@openssh.com`) of `d/<last 10 of prc_id>/s` directly to the bridge for that
+   CLI process. A socket path has at most 104 bytes, so the socket is not in `rts/<prc_id>/`
+   (R4841); where even the short path is too long, the port of item 4 is used as after a refusal
+   (R4842). sshd creates the socket inside the 0700 directory, so no other host user can connect
    to it or bind it after a link loss. The CLI's MCP config is a stdio entry `koda-hook mcp --socket
 <path>` and its hooks call `koda-hook --socket <path>` (L05 selects the mediation path); the
    bridge's per-process token (L05 §5.6) is still checked on every request.
@@ -2534,8 +2536,9 @@ false`, `forwards.remoteTcp = true`; typically Win32-OpenSSH, `m10-verify`), the
    that forward's). Deliver only the live reservation's streams, without opening a desktop listener (ADR 0179).
 5. **Malformed or unauthenticated calls never stop a session** (R73, core4#6). The bridge closes a
    connection that fails the challenge, sends a bad MAC or a malformed body (`401` where a status
-   can be sent); unauthenticated connections are capped at 4 concurrent per forward with a 1 s read
-   deadline per challenge message, rejected connections are rate-limited per peer (forward and
+   can be sent); unauthenticated connections are capped at 60 concurrent per forward with a 1 s read
+   deadline per challenge message, and the oldest gives way to a new one, so that nobody on the
+   host keeps the CLI out by staying silent (R4846); rejected connections are rate-limited per peer (forward and
    connection), and L05's `runtime.bridge_rejected` audit row is written at most once a minute per
    session. The session continues. It is ended only for a connection whose `proofC` verifies under
    another live process's key of the namespace (a real cross-session attempt; the bridge checks a
@@ -2843,7 +2846,8 @@ npm and PyPI MCP servers with `host_id` (L15 §5.15) need Node and `uv` on the h
 
 Review install, lock verification and reinstall follow L15 §5.1 exactly, run on the host through
 its `Workspace` into `~/.koda/n/<ns>/mcp/pkgs/<kind>/<name>@<version>/`; the lock produced on the
-host is the one in `config_hash`. Updates of a managed runtime follow the desktop's pinned version
+host is the one in `config_hash`. The metadata of a package and its pins come over the desktop's
+connection; only the package itself is fetched by the host. Updates of a managed runtime follow the desktop's pinned version
 (a new Koda version may pin a new runtime; it is installed on next need, the old directory removed
 when no namespace names it). `hosts.forget` removes runtimes no other namespace uses.
 
@@ -3041,7 +3045,7 @@ Phase-2 criteria run against a real `koda-core` tarball installed in that contai
     directory as a read root.
 22. CLIs on an agentless host (R59, R73): with a fixture CLI (L28 fake CLI) installed in the
     container and signed in, a run on that host spawns it under the supervisor, its MCP config is a
-    `koda-hook mcp --socket` entry for `rts/<prc_id>/bridge.sock`, a tool call travels through the
+    `koda-hook mcp --socket` entry for the short socket of its process (§5.31 item 3), a tool call travels through the
     stream-local forward to the desktop bridge and is decided by L09 there, the token file is 0600
     from creation (inotify spy: never created with a wider mode) and appears in no argv on the host
     (`ps -eo args`); with `AllowStreamLocalForwarding no` the TCP fallback is used, a captured

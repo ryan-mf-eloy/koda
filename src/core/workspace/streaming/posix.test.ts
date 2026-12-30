@@ -102,6 +102,26 @@ describe.skipIf(process.platform === 'win32')(
       t.close();
     });
 
+    it.each(shells)(
+      'the program makes files as it would without the supervisor (%s)',
+      async (sh) => {
+        const mask = async (mode: Launch) => {
+          const channel = await launch('umask > mask', mode);
+          if (mode !== 'witness')
+            await superviseRuntime(channel, t.clock, new AbortController().signal);
+          await ended(channel);
+          return readFileSync(join(t.dir, 'mask'), 'utf8').trim();
+        };
+        const before = process.umask(0o027);
+        try {
+          expect(await mask('witness')).toBe('0027');
+          expect(await mask(sh)).toBe('0027');
+        } finally {
+          process.umask(before);
+        }
+      },
+    );
+
     it.each(['member', 'occupied'] as const)(
       'L05 AC 37: invalid setup (%s) leaves no CLI or watchdog',
       async (mode) => {

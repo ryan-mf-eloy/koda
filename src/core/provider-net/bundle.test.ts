@@ -23,7 +23,11 @@ async function sources(dir: string): Promise<string[]> {
 }
 
 /** Helpers that only tests import. */
-const TEST_ONLY = new Set(['src/core/provider-net/testing.ts', 'src/core/usage/testing-ledger.ts']);
+const TEST_ONLY = new Set([
+  'src/core/hosts/windows/testing-real.ts',
+  'src/core/provider-net/testing.ts',
+  'src/core/usage/testing-ledger.ts',
+]);
 
 describe('no fake model in production code (L28 §5.2)', () => {
   it('L28 AC 12: no production source imports the fake model or ai/test', async () => {

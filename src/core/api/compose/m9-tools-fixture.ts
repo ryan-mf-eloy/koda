@@ -16,6 +16,11 @@ export const hasChromium = existsSync(CHROMIUM);
 export async function useChromium(t: SessionCore) {
   // It writes into its profile until it has ended, and the folder of the test goes after that.
   onTestFinished(() => t.core.drain('quit', 15_000));
+  await installChromium(t);
+}
+
+/** The same for a fixture that ends its Core itself. */
+export async function installChromium(t: Pick<SessionCore, 'dataDir' | 'client'>) {
   const engine = join(t.dataDir, 'ms-playwright', `chromium-${pinnedRevision()}`);
   mkdirSync(join(engine, 'chrome-linux64'), { recursive: true });
   writeFileSync(join(engine, 'INSTALLATION_COMPLETE'), pinnedRevision());

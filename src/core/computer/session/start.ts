@@ -62,7 +62,8 @@ export function createStarter(
         agent_id: actor.agentId,
         profile_id: null,
         display_id: null,
-        host_id: actor.hostId,
+        // The browser and the screen of this computer, also for a run that works on a host.
+        host_id: null,
         input_backend: null,
         ...columns,
         state: 'starting',
@@ -254,7 +255,6 @@ export function createStarter(
       if (known) return known;
       const live = machine.of(actor.runId, kind);
       if (live) return Promise.resolve(live);
-      if (actor.hostId !== null) return Promise.reject(new KodaError('computer.unsupported'));
       const start = (kind === 'browser' ? browser(input) : desktop(input)).finally(() =>
         starts.delete(key),
       );
