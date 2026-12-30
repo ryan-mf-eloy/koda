@@ -1,4 +1,4 @@
-import { basename, dirname, isAbsolute, join } from 'node:path';
+import { basename, dirname, isAbsolute, join, normalize } from 'node:path';
 import { parseArgs } from 'node:util';
 import * as z from 'zod';
 import { KodaError } from '@koda/contracts/errors';
@@ -108,7 +108,8 @@ function parseLink(
     !NamespaceSchema.safeParse(namespace).success
   )
     throw invalid('invalid: data-dir');
-  if (socket !== join(dirname(dataDir), 'run', 'core.sock')) throw invalid('invalid: socket');
+  if (normalize(socket) !== join(dirname(dataDir), 'run', 'core.sock'))
+    throw invalid('invalid: socket');
   return { namespace, link: { socket, loopback, detach } };
 }
 
