@@ -212,6 +212,23 @@ test('L23 AC 25: the self-test sees the screen and the pointer, and leaves nothi
   await app.close();
 });
 
+/**
+ * The first half of L27 B29. Run with KODA_COMPUTER_BENCH=local on a screen of 2560×1600, as
+ * `xvfb-run -s '-screen 0 2560x1600x24'` gives. The pictures are made in `frames/workload.test.ts`.
+ */
+test('L23 §8: main takes a picture of the screen', async ({ desktop }) => {
+  test.skip(process.env['KODA_COMPUTER_BENCH'] !== 'local', 'a measurement');
+  const app = await started(desktop);
+  const rig = await computerRig(app);
+  const displayId = await rig.session();
+  const { size } = await app.evaluate(({ screen }) => screen.getPrimaryDisplay());
+  const picture = { displayId, size: { widthPx: size.width, heightPx: size.height } };
+  const took = await rig.timed('computer.capture', picture, 40);
+  process.stdout.write(`[capture] ${JSON.stringify({ size, ...took })}\n`);
+  expect(took.failed).toBe(0);
+  await app.close();
+});
+
 test('L01 AC 35: --prepare-removal opens no window, changes nothing yet and says so', async ({
   desktop,
 }) => {
