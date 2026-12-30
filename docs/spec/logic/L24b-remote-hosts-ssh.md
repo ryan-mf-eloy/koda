@@ -2645,7 +2645,9 @@ builds it from argv with the `CommandLineToArgvW` quoting rules. A target that i
 (`.bat`, `.cmd`) is run as `cmd.exe /e:on /v:off /d /s /c "<file> <arguments>"` with every argument in
 quotes. A quote in an argument is doubled, which leaves `cmd.exe` between quotes and which the program
 behind the batch file reads as one. A `%` is written as `%%cd:~,%`, so no name of a variable begins
-there. An argument with a line break is refused, because the line would end in it. So no argument byte
+there. A line break (CR or LF) is the one
+thing that cannot reach a batch file, because the line ends in it: such a start is refused before the
+program runs, and nothing is changed in silence. So no argument byte
 is parsed as cmd syntax, on this line or where the batch file puts in `%1` or `%*` (the BatBadBut class
 of injection, CVE-2024-24576). Variables with delayed expansion are not used: `/v:on` counts in the
 batch file too, and an argument like `!x!` was empty there (R5351). The request names the variables of the child: `keep` lists those that it

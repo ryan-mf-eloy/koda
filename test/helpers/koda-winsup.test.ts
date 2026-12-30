@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
+import { BATCH_LINES } from '../fake-windows/batch-lines';
 import { run, windows } from './program';
 import { ask, askDetached, connect, folder, frame, KEEP, SLOW } from './winsup';
 
@@ -92,6 +93,18 @@ describe.skipIf(!windows)('koda-winsup', { timeout: 60_000 }, () => {
       // A line break would begin another command.
       const broken = command(dir, 'd', [dir.there('show it.cmd'), 'a\r\necho b']);
       expect((await ask(['run'], broken)).code).toBe(1);
+    });
+
+    it('R5351: writes each argument of a batch file in quotes', async () => {
+      const dir = folder('with space');
+      writeFileSync(dir.inside('line.cmd'), '@echo off\r\necho [%*]\r\n');
+      for (const [i, [arg, text]] of BATCH_LINES.entries()) {
+        // Wine looks for variables a second time in what `%*` stands for. Windows does not.
+        if (arg.includes('%') && !native) continue;
+        await ask(['run'], command(dir, `l${i}`, [dir.there('line.cmd'), arg]));
+        const read = text.replaceAll('%%cd:~,%', '%');
+        expect(said(dir.inside(`l${i}.out`)).trim()).toBe(`[${read}]`);
+      }
     });
 
     it.skipIf(!native)('passes every argument through', async () => {
