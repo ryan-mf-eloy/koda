@@ -3296,6 +3296,12 @@ separately in the M3 exit gate.
 | R4937 | When webhooks can use the relay     | The switch works while remote access is on, goes over a relay and has a room. The state of the link is only a hint: a relay that is away for a minute must not lock the setting. A switch that is on can always be turned off.                                                    | L18 §5.5            |
 | R4938 | What the mock leaves out            | The mock is the window of the computer, so it does not serve the six procedures that only a phone calls. The contract test names them.                                                                                                                                            | L30 §5              |
 
+### M10: home services of a host (C3)
+
+| #     | Topic                            | Decision                                                                                                                                                                                                                                                                                                                                          | Applies to        |
+| ----- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| R4980 | Who asked for a worker on a host | The bundle of a worker has `run.worker`: the caller, its root, the `callId` and both depths. A host accepts the start before its `home.workers.start` is answered, so with two calls open it could not tell whose worker came. The desktop fills it from its own `runs` and `host_runs` rows. What a host says about root or depth is never used. | L24b §5.15, §5.32 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

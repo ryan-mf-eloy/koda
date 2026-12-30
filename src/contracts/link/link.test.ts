@@ -142,6 +142,29 @@ describe('what a host is told (L24b §5.10, §5.15)', () => {
     expect(RunBundleV1Schema.safeParse(valued).success).toBe(false);
   });
 
+  it('a bundle of a worker names its caller and its root', () => {
+    const accepts = (worker: object) => {
+      const bundle = runBundle();
+      return RunBundleV1Schema.safeParse({ ...bundle, run: { ...bundle.run, worker } }).success;
+    };
+    const { worker } = runBundle().run;
+    // A run that a person started has none.
+    expect(worker).toBeUndefined();
+    const whole = {
+      parentRunId: id('run'),
+      rootRunId: id('run'),
+      callId: 'call_0123456789abcdef',
+      depth: 1,
+      chainDepth: 0,
+    };
+    expect(accepts(whole)).toBe(true);
+    const { rootRunId: _root, ...noRoot } = whole;
+    expect(accepts(noRoot)).toBe(false);
+    // A worker is never its own root, and a call has a name that can be repeated.
+    expect(accepts({ ...whole, depth: 0 })).toBe(false);
+    expect(accepts({ ...whole, callId: 'short' })).toBe(false);
+  });
+
   it('a bundle declares each credential that it uses', () => {
     const issues = (bundle: object) =>
       RunBundleV1Schema.safeParse(bundle).error?.issues.map(({ path }) => path.join('.')) ?? [];

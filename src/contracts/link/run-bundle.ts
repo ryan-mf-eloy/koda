@@ -26,6 +26,7 @@ import { RunGuardrailsSchema } from './policy';
 import {
   AgentRef,
   BlobIdSchema,
+  CallIdSchema,
   Count,
   CredentialKindSchema,
   CredentialRefSchema,
@@ -278,6 +279,20 @@ export const RunBundleV1Schema = z
       instructionSource: InstructionSourceSchema,
       unattended: z.boolean(),
       input: LinkInputSchema,
+      /**
+       * Set for a worker that a run on this host asked for (L24b §5.32). The desktop fills it from
+       * its own rows, never from what the host said about the caller.
+       */
+      worker: z
+        .strictObject({
+          parentRunId: RunRef,
+          rootRunId: RunRef,
+          /** The call that asked, so that the host knows who waits for the result. */
+          callId: CallIdSchema,
+          depth: z.int().min(1),
+          chainDepth: Count,
+        })
+        .optional(),
     }),
     session: z.strictObject({
       conversationId: ConversationIdSchema,
