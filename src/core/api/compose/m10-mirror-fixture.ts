@@ -26,6 +26,8 @@ interface Options {
   offline?: boolean;
   /** What the SSH server of the host allows. */
   server?: PairOptions['server'];
+  /** What the user of the host has in the home folder. */
+  before?: (home: string) => void;
   /** The agent may write files without a question. */
   writes?: boolean;
   /** The agent may send messages, and asks first. */
@@ -52,11 +54,12 @@ export const said = (text: string, more: object = {}) => ({
 export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
   const pair = twoCores(start);
   return async (options: Options = {}) => {
-    const { desktop, host, installed, offline, server, writes, full, sends } = options;
+    const { desktop, host, installed, offline, server, before, writes, full, sends } = options;
     const p: Awaited<ReturnType<typeof pair>> = await pair({
       ...desktop,
       ...(installed === undefined ? {} : { installed }),
       ...(server ? { server } : {}),
+      ...(before ? { before } : {}),
       host: (_home, version) => {
         const there = typeof host === 'function' ? host(version) : host;
         return {

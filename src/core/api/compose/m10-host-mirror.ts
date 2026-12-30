@@ -98,7 +98,10 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
     }),
 
     build(
-      deps: Omit<RunBundleDeps, 'files' | 'secrets' | 'net' | 'providers' | 'hostEnv' | 'blobs'> & {
+      deps: Omit<
+        RunBundleDeps,
+        'files' | 'secrets' | 'net' | 'providers' | 'hostEnv' | 'hostRuntime' | 'blobs'
+      > & {
         net: Pick<ProviderNet, 'keyOrigin' | 'checkBaseUrl'>;
         providers: Pick<Providers, 'directory' | 'selection' | 'cooldowns'>;
         secrets: Pick<Secrets, 'store' | 'vault' | 'redactor'>;
@@ -139,6 +142,13 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
         bundles: runBundles(k, {
           ...{ ...deps, blobs: storage.blobs },
           hostEnv: (hostId) => rows.find(hostId)?.env ?? [],
+          async hostRuntime(hostId, kind) {
+            const never = new AbortController().signal;
+            await links.runtimeOf(hostId, kind, never).catch((error: unknown) => {
+              // The host may have one of its own. If not, the tool says what is missing.
+              logger.warn('no managed runtime for the servers of a host', { hostId, kind, error });
+            });
+          },
         }),
         local: localModels(deps.net, links),
         hasCore: (hostId) => rows.find(hostId)?.mode === 'remote-core',

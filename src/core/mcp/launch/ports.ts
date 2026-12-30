@@ -87,6 +87,8 @@ export interface McpLauncherDeps extends CommandDeps, Store, Credentials {
   transport: ConnectionTransport;
   target: RuntimeTarget;
   preferManaged(): boolean;
+  /** On a host, the runtimes that its desktop left there (L24b §5.34). */
+  kept?(kind: 'node' | 'uv'): { command: string; version: string } | undefined;
   sandbox: Pick<Sandbox, 'status' | 'reason'>;
   openEgress(
     serverId: string,

@@ -1,20 +1,11 @@
-import {
-  copyFileSync,
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { McpServerDraft } from '@koda/contracts/entities/mcp';
 import type { HostJobProgress } from '@koda/contracts/entities/hosts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { NPM_INTEGRITY } from '../../../../test/fixtures/m10-host-mcp';
+import { hostWithoutRuntimes } from '../../../../test/fixtures/runtime-vendor';
 import { call, done, withHostAgent } from './m10-host-agent-fixture';
 import { during } from './m10-host-cli-fixture';
 import { offeredRuntimes } from './m10-host-runtimes';
@@ -22,76 +13,29 @@ import { POLL, turn } from './m4-fixture';
 
 /** Node and uv that Koda brings to a host for its MCP servers (L24b §5.34), in the composed Core. */
 
-/** The vendors of these tests: a folder with the two archives, and what their programs note. */
 const vendor = await vi.hoisted(async () => {
-  const { mkdtempSync, realpathSync, writeFileSync } = await import('node:fs');
-  const { tmpdir } = await import('node:os');
-  const { join } = await import('node:path');
-  const { hostServer, npmCli, uvProgram } = await import('../../../../test/fixtures/m10-host-mcp');
-  const { runtimeArchive, runtimePin } = await import('../../../../test/fixtures/runtime-archive');
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'koda-vendor-')));
-  hostServer(folder);
-  const pack = (kind: 'node' | 'uv', version: string) => {
-    const node = `#!/bin/sh
-[ "$1" = --version ] && { echo v${version}; exit 0; }
-BY="$0" exec "${process.execPath}" "$@"
-`;
-    const files: Record<string, string> =
-      kind === 'node'
-        ? { 'bin/node': node, 'lib/node_modules/npm/bin/npm-cli.js': npmCli(folder) }
-        : { uv: uvProgram(folder, version) };
-    const archive = runtimeArchive({ kind, version, files });
-    writeFileSync(join(folder, `${kind}-${version}`), archive);
-    const { size: bytes, sha256, url } = runtimePin({ kind, version }, archive);
-    return { kind, version, bytes, sha256, url };
-  };
-  const everywhere = (pin: ReturnType<typeof pack>) =>
-    ['linux', 'linux-musl', 'darwin'].flatMap((os) =>
-      ['x64', 'arm64'].map((arch) => ({ ...pin, os, arch })),
-    );
-  const pins = [...everywhere(pack('node', '26.15.0')), ...everywhere(pack('uv', '0.13.16'))];
-  return { folder, pins };
+  const { runtimeVendor } = await import('../../../../test/fixtures/runtime-vendor');
+  return runtimeVendor();
 });
 vi.mock('../../../../resources/managed-runtimes.json', () => ({ default: vendor.pins }));
 
 const start = withHostAgent(() => startFakeProviderServer([...defaultRoutes]));
 type There = Awaited<ReturnType<typeof start>>;
 
-let tools: string;
+let there: ReturnType<typeof hostWithoutRuntimes>;
 beforeEach(() => {
-  tools = realpathSync(mkdtempSync(join(tmpdir(), 'koda-tools-')));
-  // The host fetches it by itself. Nothing of these tests reaches a network.
-  program(
-    'curl',
-    `echo "$*" >> "${tools}/curl-log"
-to=$(echo "$*" | sed 's/.* -o \\([^ ]*\\) .*/\\1/')
-case "$*" in
-  *node-v26.15.0*) cp "${tools}/node" "$to" ;;
-  *uv-v0.13.16*) cp "${tools}/uv" "$to" ;;
-  *) exit 22 ;;
-esac`,
-  );
-  for (const name of ['bwrap', 'sandbox-exec']) program(name, 'exit 1');
-  copyFileSync(join(vendor.folder, 'node-26.15.0'), join(tools, 'node'));
-  copyFileSync(join(vendor.folder, 'uv-0.13.16'), join(tools, 'uv'));
+  there = hostWithoutRuntimes(vendor);
 });
 afterEach(() => {
-  rmSync(tools, { recursive: true, force: true });
-  rmSync(join(vendor.folder, 'install-log'), { force: true });
+  there.close();
+  vendor.forget();
 });
-const program = (name: string, script: string) =>
-  writeFileSync(join(tools, name), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
-const lines = (file: string) =>
-  existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean) : [];
-const fetched = () => lines(join(tools, 'curl-log'));
 
 /** A host without a `node` and without a `uv`. */
-const host = () => {
-  const PATH = [tools, '/usr/bin', '/bin'].join(delimiter);
-  return start({
-    ssh: { env: { PATH } },
-    // This computer has a Node of its own, and its login shell finds it.
-    before: (home) => writeFileSync(join(home, '.profile'), `PATH=${PATH}\n`),
+const host = () =>
+  start({
+    ssh: { env: { PATH: there.PATH } },
+    before: there.login,
     connections: {
       registries: true,
       transport: {
@@ -101,7 +45,6 @@ const host = () => {
       },
     },
   });
-};
 const kept = (s: There) => {
   const folder = join(s.home, '.koda/runtime');
   return existsSync(folder) ? readdirSync(folder).sort() : [];
@@ -155,7 +98,7 @@ describe.skipIf(process.platform === 'win32')(
         code: 'mcp.runtime_missing',
         data: { message: { params: { tool: 'node' } } },
       });
-      expect(fetched()).toEqual([]);
+      expect(there.fetched()).toEqual([]);
       // What the consent names: it goes to the folder of Koda in the home of the host.
       const before = await hosts.get({ id: s.id });
       expect(before.managedRuntimes).toEqual([]);
@@ -177,17 +120,17 @@ describe.skipIf(process.platform === 'win32')(
       ]);
 
       await works(s, npm);
-      const [first = ''] = lines(join(vendor.folder, 'install-log'));
+      const [first = ''] = vendor.installs();
       expect(first).toContain('--ignore-scripts');
       expect(first).toContain(`BY=${s.home}/.koda/runtime/node-26.15.0/bin/node`);
-      expect(fetched()).toHaveLength(1);
+      expect(there.fetched()).toHaveLength(1);
     });
 
     it('L24b AC 56: a server from PyPI does the same with the managed uv', async () => {
       const s = await host();
       await job(s, 'uv');
       await works(s, { kind: 'pypi', name: 'example', version: '1.2.0' });
-      const steps = lines(join(vendor.folder, 'install-log'));
+      const steps = vendor.installs();
       expect(steps).toHaveLength(3);
       expect(steps[2]).toContain('pip install --require-hashes --only-binary :all:');
       for (const step of steps) expect(step).toContain(`BY=${s.home}/.koda/runtime/uv-0.13.16/uv`);
@@ -195,9 +138,9 @@ describe.skipIf(process.platform === 'win32')(
 
     it('L24b AC 56: with one other byte there is no runtime, no consent and no server', async () => {
       const s = await host();
-      const wrong = readFileSync(join(tools, 'node'));
+      const wrong = readFileSync(there.archive('node'));
       wrong.writeUInt8(wrong.readUInt8(40) ^ 1, 40);
-      writeFileSync(join(tools, 'node'), wrong);
+      writeFileSync(there.archive('node'), wrong);
       const { last } = await job(s, 'node');
       // This computer reaches no vendor in a test, so its own download does not help either.
       expect(last).toMatchObject({ done: true, error: { code: 'host.install_failed' } });

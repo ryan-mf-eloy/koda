@@ -1591,7 +1591,9 @@ Availability while a host run executes:
 ~/.koda/n/<ns>/data --socket ~/.koda/n/<ns>/run/core.sock --detach` (socket 0600 in a 0700
   directory, pid file next to it). `--detach` starts the same program again in a session of its own
   and returns its exit code once it listens, so it survives SSH disconnects. The Core reads its
-  namespace from the path of its data folder and refuses another socket (R4873).
+  namespace from the path of its data folder and refuses another socket (R4873). `PATH` is set for
+  it to the one of the user's login shell, which the desktop read when it opened the host: `sshd`
+  alone gives a command only the folders of the system (R5103).
 - **Port instead of the socket (R4874).** `--loopback` makes the Core listen on `127.0.0.1` and write
   the port to `run/core.port`. The desktop asks for it when the probe says that
   the host forwards no sockets, or when the socket does not answer right after a start that said it
@@ -3011,8 +3013,16 @@ npm and PyPI MCP servers with `host_id` (L15 §5.15) need Node and `uv` on the h
    folder and a program that prints the pinned version (R5090). Consent is recorded in
    `hosts.managed_runtimes` once the runtime is there; `host.runtime_installed` is emitted. There is
    none for a Windows host (R5095).
-3. Remote-core hosts may use the Node runtime shipped in the core bundle for npm servers when the
-   managed runtime is not installed (same pinned Node; npm is taken from the managed runtime only).
+3. The Node of the core bundle is not used: it has no npm, and without npm no such server can be
+   installed (R5104).
+
+**A host with a Core (R5104).** The desktop still reviews a server over SSH, and its folder is the one
+below. The Core of the host installs its own copy under its data folder from the lock that the bundle
+of a run carries. It looks for a runtime of its user first (`PATH`, R5103), then for the managed one:
+the names in the `runtimes` file of its namespace whose folder has a plain `.complete` and a plain
+program. It never downloads one. When a run needs an npm or PyPI server of that host, the desktop
+first brings the pinned version, with the consent and the rule for its major version from below; when
+that fails the run starts, and only the tool of that server says `mcp.runtime_missing`.
 
 Review install, lock verification and reinstall follow L15 §5.1 exactly, run on the host through
 its `Workspace` into `~/.koda/n/<ns>/mcp/pkgs/<kind>/<name>@<version>/`; the lock produced on the

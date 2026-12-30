@@ -100,11 +100,11 @@ export function createHostInstaller(deps: InstallerDeps): HostInstaller {
     },
     ensureRuntime: async (host, ...rest) => runtimes.ensureRuntime(checked(host), ...rest),
     claimRuntimes: async (host, ...rest) => runtimes.claimRuntimes(checked(host), ...rest),
-    async startCore(host, version, { signal, loopback, other = false }) {
+    async startCore(host, version, { signal, loopback, other = false, path = null }) {
       checked(host);
       const sha256 = other ? undefined : bundleOf(deps.builds, host).sha256;
       const known = VersionSchema.parse(version);
-      const script = scripts.start(host.namespace, known, sha256, loopback);
+      const script = scripts.start(host.namespace, known, sha256, { loopback, path });
       const answer = await run(host, 'start', script, signal, { except: ['newer'] });
       if ('reason' in answer) throw new KodaError('host.core_newer');
     },

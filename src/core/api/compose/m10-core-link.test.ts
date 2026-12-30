@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { join } from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
@@ -38,6 +38,14 @@ describe.skipIf(process.platform === 'win32')('the link with the Core of an SSH 
         .pluck()
         .get(),
     ).toBe(String(24 * 3_600_000));
+  });
+
+  it('L24b §5.13: the Core there finds the programs that its user has in a terminal', async () => {
+    const p = await pair();
+    writeFileSync(join(p.home, '.profile'), `PATH="$HOME/it's mine/bin:$PATH"\n`);
+    await p.trust();
+    await p.reaches('linked');
+    expect(p.lines('searched')).toEqual([expect.stringContaining(`${p.home}/it's mine/bin:/`)]);
   });
 
   it('L24b §5.14: a host that forwards no sockets is reached through its port', async () => {

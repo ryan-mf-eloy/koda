@@ -92,6 +92,7 @@ export interface RunBundleDeps extends Omit<BundleModelsDeps, 'clock' | 'signedI
   checkout(worktreeId: string): TrustedCheckout;
   connections: { carried: CarriedParts; policy: Pick<IntegrationAccessRows, 'grant'> };
   hostEnv(hostId: string): HostEnv;
+  hostRuntime(hostId: string, kind: 'node' | 'uv'): Promise<void>;
   blobs: Pick<Blobs, 'pathOf'>;
 }
 
@@ -106,6 +107,7 @@ export function runBundles(k: Kernel, deps: RunBundleDeps): RunBundles {
   const policy = bundlePolicy(k, deps);
   const carried = bundleTools(k, {
     ...{ carried: connections.carried, registry: m3.tools.registry, env: deps.hostEnv },
+    runtime: deps.hostRuntime,
     redactor: secrets.redactor,
     grant(integrationId, agentId) {
       const found = connections.policy.grant(integrationId, agentId);

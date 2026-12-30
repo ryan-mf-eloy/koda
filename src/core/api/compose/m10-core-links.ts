@@ -74,7 +74,7 @@ export function buildCoreLinks(
     const host = installable(driver);
     const other = version !== k.opened.appVersion;
     const start = (loopback: boolean) =>
-      use.installer.startCore(host, version, { signal, loopback, other });
+      use.installer.startCore(host, version, { signal, loopback, other, path: driver.path });
     if (!sockets(ssh.hostId)) return start(true);
     await start(false);
     // It listens now. An SSH server that forwards no sockets says the same as for one that nobody
