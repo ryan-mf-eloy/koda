@@ -367,6 +367,11 @@
       "fetching": "Buscando {{target}}",
       "searching_web": "Pesquisando na web por {{target}}",
       "using": "Usando {{tool}}"
+    },
+    "state": {
+      "cancelled": "Parado antes de terminar.",
+      "skipped": "Não foi executado.",
+      "unknown": "O Koda foi fechado durante a execução. Não dá para saber se terminou."
     }
   },
   "inbox": {

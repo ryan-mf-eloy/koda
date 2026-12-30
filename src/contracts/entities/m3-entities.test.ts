@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ApprovalKindSchema, APPROVAL_KINDS } from './approval';
 import { ReasonCodeSchema } from './guardrails';
 import { MessageBlockSchema, MESSAGE_BLOCK_TYPES } from './message-blocks';
-import { foldWork } from '../work-meta';
+import { foldWork } from '../work-rows';
 import { MessageSchema } from './message';
 import { ENFORCEMENT_MATRIX, RuntimeEventSchema } from './runtime';
 import { HOLD_REASONS, RUN_NON_TERMINAL_STATES, RUN_TERMINAL_STATES } from './session';

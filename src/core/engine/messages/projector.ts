@@ -3,7 +3,7 @@ import {
   type MessageBlockEntity,
   type WorkChange,
 } from '@koda/contracts/entities/message-blocks';
-import { foldWork } from '@koda/contracts/work-meta';
+import { foldWork } from '@koda/contracts/work-rows';
 import { MessageAuthorSchema } from '@koda/contracts/entities/message';
 import type { WriteTx } from '../../db';
 import type { StoredEvent } from '../runs/ports';

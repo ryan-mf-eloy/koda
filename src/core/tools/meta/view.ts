@@ -1,5 +1,5 @@
 import type { ToolCallKind, ToolCallRowEntity } from '@koda/contracts/entities/message-blocks';
-import { WORK_ROWS } from '@koda/contracts/work-meta';
+import { WORK_ROWS } from '@koda/contracts/work-rows';
 import type { ToolCallState } from '@koda/contracts/entities/tool';
 
 /**

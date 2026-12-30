@@ -1,4 +1,4 @@
-import { WORK_ROWS } from '../work-meta';
+import { WORK_ROWS } from '../work-rows';
 import * as z from 'zod';
 import { idSchema } from '../schemas/ids';
 import {

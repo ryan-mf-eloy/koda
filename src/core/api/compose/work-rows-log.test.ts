@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
-import { foldWork } from '@koda/contracts/work-meta';
+import { foldWork } from '@koda/contracts/work-rows';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { sessionCores } from './m9-session-fixture';
 import { ended } from './m9-tools-fixture';

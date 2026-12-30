@@ -33,7 +33,7 @@ const NO_PERMISSIONS = { screen: 'unsupported', accessibility: 'unsupported' } a
 type Services = Required<
   Pick<
     NonNullable<ComputerServices['computer']>,
-    'status' | 'sessions' | 'live' | 'stop' | 'resume'
+    'status' | 'sessions' | 'live' | 'stop' | 'resume' | 'permissions'
   >
 >;
 
@@ -128,6 +128,23 @@ export function sessionServices(
         () => watching.next(),
         async () => void (await watching.return(undefined)),
       );
+    },
+    permissions: {
+      async check() {
+        const value = (await desktop?.permissions({ test: true })) ?? NO_PERMISSIONS;
+        // The test can change what `computer.status` says, and nothing else tells the windows.
+        const changed = k.db.write((tx) =>
+          k.feed.append(tx, [{ topic: 'computer', entityId: null, op: 'invalidate' }]),
+        );
+        return { value, changeSeq: changed };
+      },
+      async request({ kind }) {
+        const value = (await desktop?.host.call('computer.requestPermission', { kind })) ?? {
+          openedSettings: false,
+          relaunchRequired: false,
+        };
+        return { value, changeSeq: k.feed.head() };
+      },
     },
     async stop({ computerSessionId: id }) {
       let stopped: number;

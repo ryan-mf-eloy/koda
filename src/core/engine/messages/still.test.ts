@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
-import { foldWork } from '@koda/contracts/work-meta';
+import { foldWork } from '@koda/contracts/work-rows';
 import type { WriteTx } from '../../db';
 import type { EngineLog } from '../log/log';
 import { appendMessage } from './append';

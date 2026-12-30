@@ -2,7 +2,7 @@ import type {
   MessageBlockEntity,
   ToolCallRowEntity,
 } from '@koda/contracts/entities/message-blocks';
-import { foldWork } from '@koda/contracts/work-meta';
+import { foldWork } from '@koda/contracts/work-rows';
 import { workBlocks, type WorkItem } from '../../tools';
 import type { WriteTx } from '../../db';
 import type { EngineCtx } from '../runs/context';

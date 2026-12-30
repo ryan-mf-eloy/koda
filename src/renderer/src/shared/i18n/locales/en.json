@@ -367,6 +367,11 @@
       "fetching": "Fetching {{target}}",
       "searching_web": "Searching the web for {{target}}",
       "using": "Using {{tool}}"
+    },
+    "state": {
+      "cancelled": "Stopped before it finished.",
+      "skipped": "Not run.",
+      "unknown": "Koda was closed while this ran, so it is not known whether it finished."
     }
   },
   "inbox": {

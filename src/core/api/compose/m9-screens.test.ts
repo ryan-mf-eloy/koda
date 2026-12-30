@@ -293,4 +293,35 @@ describe('a missing permission in the inbox (L25 §5.2)', () => {
     await ended(t, runId);
     expect(await item(t)).toMatchObject([{ read: true }]);
   });
+
+  it('L23 AC 25: the card tests the permissions and opens the settings of the system', async () => {
+    const t = await sessionCore();
+    const asked: boolean[] = [];
+    const flags = { screen: 'stale', accessibility: 'granted' } as const;
+    t.desk.platform.permissions = async ({ test }) => {
+      asked.push(test);
+      return flags;
+    };
+    const from = t.row<{ seq: number }>('SELECT max(change_seq) seq FROM change_feed')?.seq ?? 0;
+    const { value } = await t.client.computer.permissions.check({});
+    expect(value).toEqual(flags);
+    expect(asked).toEqual([true]);
+    // Every window shows what the test found.
+    expect(
+      t.row<{ n: number }>(
+        "SELECT count(*) n FROM change_feed WHERE topic = 'computer' AND change_seq > cast(? AS INTEGER)",
+        String(from),
+      )?.n,
+    ).toBe(1);
+
+    t.desk.facts.answer = (method) =>
+      method === 'computer.requestPermission'
+        ? { openedSettings: true, relaunchRequired: true }
+        : undefined;
+    const opened = await t.client.computer.permissions.request({ kind: 'screen' });
+    expect(opened.value).toEqual({ openedSettings: true, relaunchRequired: true });
+    expect(t.desk.named('computer.requestPermission')).toMatchObject([
+      { params: { kind: 'screen' } },
+    ]);
+  });
 });
