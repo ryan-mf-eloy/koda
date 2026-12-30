@@ -1,12 +1,5 @@
 import { createHash } from 'node:crypto';
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { onTestFinished } from 'vitest';
 import * as z from 'zod';
@@ -16,8 +9,8 @@ import { tempDir } from '../../src/core/kernel/testing';
 import type { SshContainer } from '../ssh-container';
 
 const root = resolve(import.meta.dirname, '../..');
-const TARGET = 'linux-x64';
-const BUILT = join(root, 'out/host', `${TARGET}.json`);
+type Target = 'linux-x64' | 'win32-x64';
+const builtFor = (target: Target) => join(root, 'out/host', `${target}.json`);
 const Pin = z.object({ file: z.string(), size: z.number(), sha256: z.string() });
 const RELEASES = 'https://releases.koda.invalid';
 
@@ -26,7 +19,16 @@ const RELEASES = 'https://releases.koda.invalid';
  * `host-bundle` does, and sets `KODA_REQUIRE_HOST_BUNDLE`, so that no test is left out there.
  */
 export const hasHostBundle =
-  process.platform === 'linux' && (!!process.env.KODA_REQUIRE_HOST_BUNDLE || existsSync(BUILT));
+  process.platform === 'linux' &&
+  (!!process.env.KODA_REQUIRE_HOST_BUNDLE || existsSync(builtFor('linux-x64')));
+
+/**
+ * The Core for a Windows host, which the CI job `ssh-windows` builds from its commit. Without that
+ * job's variable it may be missing, and the tests say so.
+ */
+export const hasWindowsBundle =
+  process.platform === 'win32' &&
+  (!!process.env.KODA_REQUIRE_HOST_BUNDLE || existsSync(builtFor('win32-x64')));
 
 /** One release of Koda: its version, the Core for a host and the resources of its app. */
 export interface Release {
@@ -36,9 +38,22 @@ export interface Release {
 }
 
 /** The release that this commit would be. */
-export function thisRelease(): Release {
-  const pin = Pin.parse(JSON.parse(readFileSync(BUILT, 'utf8')));
-  return release(version, readFileSync(join(root, 'out/host', pin.file)));
+export function thisRelease(target: Target = 'linux-x64', url?: string): Release {
+  const pin = Pin.parse(JSON.parse(readFileSync(builtFor(target), 'utf8')));
+  return release(version, readFileSync(join(root, 'out/host', pin.file)), target, url);
+}
+
+/** Gives a release the helper of a Windows host as well, as the app of the desktop has it. */
+export function withWinsup(of: Release): Release {
+  const helper = readFileSync(join(root, 'out/helpers/win32-x64/koda-winsup.exe'));
+  const folder = join(of.resourcesDir, 'host-helpers', 'win32-x64');
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'koda-winsup.exe'), helper);
+  const file = join(of.resourcesDir, 'build-manifest.json');
+  const hostHelpers = { 'win32-x64': { kodaWinsup: pinOf(helper) } };
+  const manifest = JSON.parse(readFileSync(file, 'utf8')) as object;
+  writeFileSync(file, JSON.stringify({ ...manifest, hostHelpers }));
+  return of;
 }
 
 /** The same program under the name of an earlier release. */
@@ -51,21 +66,27 @@ export function earlierRelease(of: Release, name: string): Release {
   return release(name, tarGz(entries, 0, 1));
 }
 
-function release(name: string, archive: Buffer): Release {
+const pinOf = (data: Buffer) => ({
+  size: data.length,
+  sha256: createHash('sha256').update(data).digest('hex'),
+});
+
+function release(
+  name: string,
+  archive: Buffer,
+  target: Target = 'linux-x64',
+  url = `${RELEASES}/${name}.tar.gz`,
+): Release {
   const { path, cleanup } = tempDir('koda-release-');
   onTestFinished(cleanup);
   for (const file of readdirSync(join(root, 'resources')))
     if (file !== 'build-manifest.json')
-      symlinkSync(join(root, 'resources', file), join(path, file));
+      cpSync(join(root, 'resources', file), join(path, file), { recursive: true });
   mkdirSync(join(path, 'host-helpers'));
-  const pin = {
-    url: `${RELEASES}/${name}.tar.gz`,
-    size: archive.length,
-    sha256: createHash('sha256').update(archive).digest('hex'),
-  };
+  const pin = { url, ...pinOf(archive) };
   writeFileSync(
     join(path, 'build-manifest.json'),
-    JSON.stringify({ coreBundles: { [TARGET]: pin } }),
+    JSON.stringify({ coreBundles: { [target]: pin } }),
   );
   return { version: name, archive, resourcesDir: path };
 }
