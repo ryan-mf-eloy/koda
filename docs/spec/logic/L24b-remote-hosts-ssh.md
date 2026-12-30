@@ -1518,6 +1518,8 @@ signed in comes from L05's `runtimes.list { hostId }` (§5.31). Koda never copie
   held for something else (`home`) or was working does not say that its host forgot them (R4990).
   They go once for each link: a run that got all of its values over this link gets them again only
   before they end.
+- **A stop counts from here (R5330, R5332).** The same test, and that the mirror is not `detached`,
+  is made again in the transaction that begins a call or sends a value after a person's yes (§5.20).
 - **Whose they are (R5101).** A run works with the bundle and the values of the nearest run upwards
   that has a bundle of its own (`grants_run_id`, §2.4): its models and their order (L04 §5.9), its
   keys, its tools and its accounts. So a worker of another agent never takes them from its caller,
@@ -1530,8 +1532,6 @@ signed in comes from L05's `runtimes.list { hostId }` (§5.31). Koda never copie
 - The desktop refreshes credentials while the link is up: 5 min before `credentials_expire_at` it
   sends new values for active runs (rows in `accepted` with `pending_control` NULL), and never for a
   run of a detached mirror (§4.5: its rows are `tombstoned` or `ended`). What came due while the link was down is sent when
-- **A stop counts from here (R5330, R5332).** The same test, and that the mirror is not `detached`,
-  is made again in the transaction that begins a call or sends a value after a person's yes (§5.20).
   the reconnect is done. A new value that could not be made is tried again every minute (R4964).
   This also holds for the first values: only a missing provider key stops a run. A tool or a server
   whose value could not be made fails with `host.credential_expired` until it arrives (R4973).
@@ -2149,6 +2149,18 @@ its own. The switch is local, off by default, needs `autonomy = 'on'` and shows
   account that the run was given; a connector that works on the host has no entry. The host keeps
   both kinds under the integration, so a run with the token and a run without it can work there at
   the same time (R5100).
+- **The question ends with its run (R5330).** When a run on a host is stopped here, ends, or its row
+  leaves `accepted` in any other way, the approvals that its `home.mcp.call` and
+  `home.vault.requestFill` wait for become `cancelled` (`run_stopped`) and their `host_home_calls`
+  rows `denied`, in the same transaction. A stop does it at once, also without a link, for every run
+  of the tree and for its proposals of memories and skills too; a normal end of a caller leaves the
+  calls of its workers alone. A call that was begun already goes on, because it may have happened. A
+  yes reads the run again before anything is called or sent.
+- **No doubt about a call that was not made (R5331).** A host that is told to stop a run ends its
+  waiting calls, and would ask "Did this happen?" about each (L08 §4.1). It asks the desktop once
+  more first, for at most 2 s, under the same `callId`: an answer `guardrail.denied` says that the
+  call was not made, and it ends `cancelled`. It asks only after a stop of its desktop, which takes
+  no new call of such a run; after a timeout or a stop of its own the question could begin the call.
 - **CLI runtimes** on hosts receive only the host-side `koda` bridge (§5.31); the bridge relays the
   tools above the same way.
 - **Vault fill for host browsers** (L23 §5.11 owns the rule, this section the protocol; R79,
@@ -2163,18 +2175,6 @@ its own. The switch is local, off by default, needs `autonomy = 'on'` and shows
   3. creates the fill approval **on the desktop** (L23 §5.9 "every fill asks"; L09 decides who may
      answer), whose card shows the host, the origin it checked and the fields — never the host's
      own approval details. Its kind is `tool` with `hostCall` and the tool `browser_fill_secret`, with
-- **The question ends with its run (R5330).** When a run on a host is stopped here, ends, or its row
-  leaves `accepted` in any other way, the approvals that its `home.mcp.call` and
-  `home.vault.requestFill` wait for become `cancelled` (`run_stopped`) and their `host_home_calls`
-  rows `denied`, in the same transaction. A stop does it at once, also without a link, for every run
-  of the tree and for its proposals of memories and skills too; a normal end of a caller leaves the
-  calls of its workers alone. A call that was begun already goes on, because it may have happened. A
-  yes reads the run again before anything is called or sent.
-- **No doubt about a call that was not made (R5331).** A host that is told to stop a run ends its
-  waiting calls, and would ask "Did this happen?" about each (L08 §4.1). It asks the desktop once
-  more first, for at most 2 s, under the same `callId`: an answer `guardrail.denied` says that the
-  call was not made, and it ends `cancelled`. It asks only after a stop of its desktop, which takes
-  no new call of such a run; after a timeout or a stop of its own the question could begin the call.
      Allow once and Deny and no rule (R5040);
   4. on allow, sends the values with `hostlink.runs.credentials` (`kind: 'vault-fill'`,
      `fillCallId`, `ttlMs: 30000` — a duration, so only the host's clock counts it): one value per

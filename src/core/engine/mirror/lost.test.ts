@@ -75,6 +75,28 @@ describe('a steer without an answer', () => {
     expect(rig.fake.rows).toHaveLength(1);
   });
 
+  it('R5335: goes to its run again while the log here is behind, and not to the queue', async () => {
+    const { runId } = working();
+    rig.fake.state.loses = 'rpc.timeout';
+    await expect(steer('faster')).rejects.toMatchObject({ code: 'rpc.timeout' });
+    rig.fake.state.loses = undefined;
+    const [messageId] = names();
+    const input = rig.fake.calls.at(-1)?.[2] as never;
+    const { transitions, commands } = rig.host.core;
+    transitions.apply(runId, 'input_requested', 'system');
+    transitions.apply(runId, 'input_expired', 'system', { slotFree: false });
+    const half = rig.page(rig.active().id);
+    transitions.apply(runId, 'clear', 'system');
+    const given = createGivenRuns(rig.host.ctx, transitions, commands);
+    rig.host.db.write((tx) => given.steer(tx, runId, input, OWNER));
+    // The desktop has a part of the log: the run waits, and the word is not there so far.
+    rig.mirrors.apply(half);
+    const { value } = await steer('faster');
+    expect(value).toMatchObject({ messageId, runId, disposition: 'steered' });
+    expect(names()).toEqual([messageId, messageId]);
+    expect(rig.fake.rows).toHaveLength(1);
+  });
+
   it('is forgotten when the host says no', async () => {
     working();
     rig.fake.state.loses = 'host.offline';
