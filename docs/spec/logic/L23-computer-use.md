@@ -442,7 +442,10 @@ thumbnailSize: physical size })` over the main bridge (L01), because the Core do
 - On X11 the driver types over its own connection to the X server, because `robotjs` drops `ã` and
   every emoji there (R4541, measured in the M9 spike
   `docs/research/spikes/desktop-driver-x11.md`). A character that the keyboard lacks borrows an
-  unused key for the time of the text.
+  unused key for the time of the text. With the caps lock on, a small letter of Latin-1 such as `ã`
+  gets the key together with its capital, and Shift turns the lock around as on any other key
+  (R5211). The server knows no such pair outside Latin-1. There the letter depends on the program:
+  one that uses `libX11` shows it as it is, and another one can make a capital of it.
 - `scroll` counts in the unit of a wheel: 120 is one notch, a positive `dy` goes down and a positive
   `dx` goes right (R4540).
 - Platform support:
