@@ -20,6 +20,7 @@ import { resolveZone } from '../../usage';
 import type { CoveredSigning } from './covered';
 import type { M3Area } from './m3';
 import { bundleHistory } from './m10-bundle-history';
+import { bundleHome } from './m10-bundle-home';
 import { bundleLibrary } from './m10-bundle-library';
 import { bundleModels, type BundleModelsDeps } from './m10-bundle-models';
 import { bundlePolicy } from './m10-bundle-policy';
@@ -93,6 +94,7 @@ export function runBundles(k: Kernel, deps: RunBundleDeps): RunBundles {
   const models = bundleModels({ ...deps, clock: k.clock });
   const policy = bundlePolicy(k, deps);
   const library = bundleLibrary({ ...deps, db });
+  const home = bundleHome(db);
   const history = bundleHistory(db, (messageId) => deps.files.of(messageId));
   const profile = createProfileStore(k);
   const setting = (key: string) => {
@@ -162,12 +164,15 @@ export function runBundles(k: Kernel, deps: RunBundleDeps): RunBundles {
         ...{ runId, sessionId, agentId, automationId: row.automation_id, repoId: row.repo_id },
         browserProfile: row.browser_profile,
       };
+      const tools = policy.tools(place);
+      const worker = home.worker(runId);
       return {
         v: 1,
         run: {
           ...{ id: runId as `run_${string}`, trigger: row.trigger, input },
           ...{ principal: row.initiating_principal, instructionSource: source },
           unattended: row.unattended,
+          ...(worker ? { worker } : {}),
         },
         session: {
           ...{ conversationId, hostSessionId: hostSessionId as `ses_${string}` | null, seed },
@@ -179,12 +184,19 @@ export function runBundles(k: Kernel, deps: RunBundleDeps): RunBundles {
         ...models(agentId, row.model_id),
         ...{ skills, memory },
         // The accounts, the MCP servers and the variables of an agent stay here for now (C3, D1).
-        tools: { ...policy.tools(), grants: [], accounts: [], mcpServers: [], env: [] },
-        guardrails: policy.guardrails(place),
-        home: {
-          ...{ tools: [], knowledgeItemIds: [], skillIds: [], routineIds: [], workerAgentIds: [] },
-          ...{ mcp: [], vaultEntries: [] },
+        tools: {
+          names: tools.names,
+          classes: tools.classes,
+          grants: [],
+          accounts: [],
+          mcpServers: [],
+          env: [],
         },
+        guardrails: policy.guardrails(place),
+        home: home.grants({
+          ...{ agentId, conversationId, tools: tools.home },
+          carried: skills.map(({ id }) => id),
+        }),
         budget: {
           ...{ runCapMicroUsd: left.runMicroUsd, periodCapMicroUsd: left.periodMicroUsd },
           ...{ basis: left.basis, maxTurns: row.max_steps_per_run },

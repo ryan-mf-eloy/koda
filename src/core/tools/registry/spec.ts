@@ -54,6 +54,11 @@ export interface ToolResult<O = unknown> {
    * dev server), which overrides a static `taints: true`; absent: the static taint decides.
    */
   untrusted?: UntrustedMark | null;
+  /**
+   * There is no result yet: the run of the call was stopped until there is one (L06 row 31b). The
+   * call stays `running`, and `execute` is asked again when the run goes on.
+   */
+  held?: true;
   /** The result already fits (read_file pages by lines, §5.4): never head/tail truncated. */
   selfLimited?: boolean;
   viewKind?: ViewKind;
@@ -122,6 +127,8 @@ export interface ToolSpec<I = unknown, O = unknown> {
    * set): an abort ends it `cancelled` with `tool.terminated`, never `unknown`.
    */
   processSet?: boolean;
+  /** The desktop of this host carries the call out, and may have when its answer is lost (L08 §4.1). */
+  homeCall?: boolean;
   view: {
     kind: ViewKind;
     labelKey: string;

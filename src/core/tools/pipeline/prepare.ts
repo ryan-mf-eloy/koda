@@ -253,6 +253,7 @@ export async function prepareCall(
     unknownSet: unknownSetOf(classes, {
       processSet: operation?.processSet ?? spec.processSet ?? false,
       remoteEffect: operation?.remoteEffect ?? false,
+      homeCall: spec.homeCall ?? false,
     }),
     ...cols,
     canonicalArgs:

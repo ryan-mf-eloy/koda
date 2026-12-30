@@ -102,6 +102,8 @@ import { confirmsUinput } from './compose/m9-wayland';
 import { buildBrowser } from './compose/m9-browser';
 import { checkRooms } from './compose/m10-host-check';
 import type { CoreLinksArea } from './compose/m10-core-links';
+import { desktopHome } from './compose/m10-home';
+import { hostHome, patienceOf, type HostHomeArea } from './compose/m10-host-home';
 import { hostMirror, withMirrors } from './compose/m10-host-mirror';
 import { buildHostSide } from './compose/m10-host-side';
 import { hostMachines } from './compose/m10-host-machines';
@@ -151,6 +153,11 @@ export function coreLinksOf(core: Core): CoreLinksArea {
   if (!links) throw new KodaError('core.internal', { detail: 'the links are not composed' });
   return links;
 }
+
+const homes = new WeakMap<Core, HostHomeArea>();
+
+/** What the Core of a host asks its desktop with, for composed tests (not exported). */
+export const hostHomeOf = (core: Core): HostHomeArea | undefined => homes.get(core);
 
 /** The computer sessions of a Core, for composed tests (not exported from `index.ts`). */
 export const computerOf = (core: Core): SessionsArea | undefined => computers.get(core);
@@ -387,6 +394,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   // M10 (C1): a host works for its desktop alone, with what a run brings along (L24b §5.15).
   const served = servedByHost(k);
+  // M10 (C3): its tools that work on what the desktop keeps (L24b §5.19).
+  const asks = served ? hostHome(k) : undefined;
   const modelPolicy = served?.policy(localPolicy) ?? localPolicy;
   policyLate.set(modelPolicy);
   // --- end M2 ---
@@ -417,6 +426,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     hostSandboxes: hostSandboxes(() => hostLinksLate.get().rows),
     dynamic: lateTools(() => connectionsLate.get().dynamic),
     ...(served ? { offered: served.offered } : {}),
+    ...(asks ? { divert: asks.divert } : {}),
     onResolved: (tx, id) => librariesLate.get().resolveApproval(tx, id),
     clickedByPerson: (clickAt) => computerLate.get().clickedByPerson(clickAt),
     remoteCalls: deviceCalls.answers,
@@ -631,10 +641,15 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     m3,
     engineRuns: engineRuns.runs,
     hosts: hostRunsLate.get,
+    ...(asks ? { home: asks.home } : {}),
     vendorWrites: {
       wrote: (stepId) => eventsLate.get().writes.wrote(stepId),
       record: (tx, stepId) => eventsLate.get().writes.record(tx, stepId),
     },
+  });
+  asks?.connect({
+    ...{ engine: engineRuns.runs, policy: m3.guardrails.policy, sent: context.sentResults },
+    wait: () => patienceOf(m3.safety.limits.get()),
   });
   const tasksLate = late<Tasks>('tasks');
   // M10 (B1): the hosts of the user and their links (L24b).
@@ -658,6 +673,11 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     ...{ engine: engineRuns.runs, links: hostLinks, runs: hostRuns, titles: runner.titles },
     net: providerNetOf(providerNet),
   });
+  // M10 (C3): what those runs ask of this desktop (L24b §5.19).
+  const home =
+    mirrored && !overrides.hosts
+      ? desktopHome(k, { ...{ links: hostLinks, mirrored, engine: engineRuns.runs, m3, storage } })
+      : undefined;
   const tabsOfHosts = hostTerminals(k, hostLinks, hostRuns);
   const code = buildCode(k, {
     ...{ hosts: hostLinks, hostRuns, signing },
@@ -852,7 +872,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     directory: providers.directory,
   });
   const outside = outsiders(signing, cliLate.get);
-  const hosts = buildHosts(k, overrides.hosts);
+  const hosts = buildHosts(k, overrides.hosts ?? home?.owner);
   const automations = buildAutomations(k, {
     outsiders: outside,
     elsewhere: hosts?.elsewhere,
@@ -930,6 +950,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       usageUpkeep.start();
       reports.start();
     }
+    home?.start();
     hostLinks.start();
     hostRuns.start();
     mirrored?.start();
@@ -955,7 +976,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
         computer: { ...computer.services.computer, ...computerTools.services },
       },
       hosts: f.hosts ?? {
-        ...withMirrors(hostLinks.services, mirrored),
+        ...withMirrors(hostLinks.services, mirrored, home),
         code: { cloneOnHost: code.projects.cloneOnHost },
       },
       remote: f.remote ?? remote.service,
@@ -1058,7 +1079,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     recovery: recovery.facade,
     system: { version: () => api.system.version(), metrics: () => api.system.metrics() },
     running: () => runActivity().runningRuns,
-    ...(runsOfDesktop ? { services: runsOfDesktop.services } : {}),
+    ...(runsOfDesktop ? { services: { ...runsOfDesktop.services, ...asks?.home.services } } : {}),
+    ...(asks ? { home: asks.home } : {}),
   });
   const { core, abandon } = buildCoreObject(k, {
     ...api,
@@ -1084,6 +1106,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       runsOfDesktop?.stop();
       hosts?.stop();
       await remote.stop();
+      home?.stop();
       mirrored?.stop();
       hostRuns.stop();
       tabsOfHosts.stop();
@@ -1150,6 +1173,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   vaults.set(core, secrets.vault);
   computers.set(core, computer);
   coreLinks.set(core, hostLinks.cores);
+  if (asks) homes.set(core, asks);
   return {
     start,
     async recover() {

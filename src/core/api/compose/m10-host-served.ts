@@ -42,22 +42,28 @@ export function servedByHost(k: Kernel): ServedByHost | undefined {
   if (k.config.hostNamespace === undefined) return undefined;
   const services = late<HostRunServices>('runs of the desktop');
   const names = new Map<string, ReadonlySet<string>>();
-  const namesOf = k.db.conn.prepare(
-    `select l.run_id as id, l.bundle_json is not null as given from runs r
-         join link_runs l on l.run_id = r.root_run_id where r.id = ?`,
-  );
+  // A run that began inside another one works with what that one was given.
+  const givenTo = k.db.conn
+    .prepare(
+      `with recursive up(id, n) as (values (?, 0) union all
+         select r.parent_run_id, n + 1 from up join runs r on r.id = up.id
+          where r.parent_run_id is not null and n < 16)
+       select l.run_id from up join link_runs l on l.run_id = up.id
+        where l.bundle_json is not null order by up.n limit 1`,
+    )
+    .pluck();
   const bundled = k.db.conn
     .prepare("select json_extract(bundle_json, '$.tools.names') from link_runs where run_id = ?")
     .pluck();
 
   function toolsOf(runId: string): ReadonlySet<string> {
-    const root = namesOf.get(runId) as { id: string; given: number } | undefined;
-    if (!root?.given) return new Set();
-    const known = names.get(root.id);
+    const id = givenTo.get(runId) as string | undefined;
+    if (id === undefined) return new Set();
+    const known = names.get(id);
     if (known) return known;
-    const found = new Set(Names.parse(JSON.parse(String(bundled.get(root.id)))));
+    const found = new Set(Names.parse(JSON.parse(String(bundled.get(id)))));
     if (names.size >= KEPT) names.delete(names.keys().next().value ?? '');
-    names.set(root.id, found);
+    names.set(id, found);
     return found;
   }
 
