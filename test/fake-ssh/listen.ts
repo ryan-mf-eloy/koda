@@ -46,7 +46,9 @@ export function createListeners(client: Connection) {
       if (!server) return false;
       open.delete(at);
       server.close();
-      if (at.startsWith('socket:')) await rm(at.slice('socket:'.length), { force: true });
+      // A named pipe of Windows is no file, and it is gone with its server.
+      if (at.startsWith('socket:') && process.platform !== 'win32')
+        await rm(at.slice('socket:'.length), { force: true });
       return true;
     },
   };

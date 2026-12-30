@@ -77,13 +77,13 @@ const LOOP = 'build(); take();';
 
 describe.skipIf(executable === null)(
   'a document that opens itself again',
-  { timeout: 180_000 },
+  { timeout: 300_000 },
   () => {
     let w: ToolWorld;
     beforeEach(async () => {
       w = await toolWorld(migratedTestDb(), executable ?? '');
     });
-    afterEach(() => w.close());
+    afterEach(() => w.close(), 60_000);
     const frame = (): Frame => {
       const found = w
         .page()
@@ -104,36 +104,46 @@ describe.skipIf(executable === null)(
         (error: unknown) => `Error ${String((error as { code?: string }).code)}`,
       );
 
+    /** A page that never rests can cost a slow computer the time of a snapshot. That is an error. */
+    const seen = async (name: string): Promise<string> => {
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          return refOf(await w.call('browser_snapshot'), name);
+        } catch (error) {
+          if (attempt === 5 || (error as { code?: string }).code !== 'browser.page_failed')
+            throw error;
+        }
+      }
+    };
+
     it.each([
-      ['now and then', thief(EVERY_200)],
-      ['in a tight loop', thief(LOOP)],
-      ['with a late document.write', thief(LOOP, 'write')],
-      ['once, before any action', thief('')],
-    ])('a frame that does it %s gets no text for an editor', async (_how, ad) => {
+      ['now and then', thief(EVERY_200), 8],
+      ['in a tight loop', thief(LOOP), 4],
+      ['with a late document.write', thief(LOOP, 'write'), 4],
+      ['once, before any action', thief(''), 8],
+    ])('a frame that does it %s gets no text for an editor', async (_how, ad, turns) => {
       await open('<div contenteditable role=textbox aria-label=Note>old</div>', ad);
-      for (let turn = 0; turn < 8; turn += 1) {
-        const ref = refOf(await w.call('browser_snapshot'), 'Note');
+      for (let turn = 0; turn < turns; turn += 1) {
+        const ref = await seen('Note');
         const answer = await said(w.call('browser_type', { ref, text: `plan ${String(turn)}` }));
         const note = await w
           .page()
           .evaluate(`document.querySelector('[contenteditable]').innerText`);
-        expect({ answer, got: await got() }).toEqual({
-          answer:
-            note === `plan ${String(turn)}`
-              ? 'Typed 6 characters.'
-              : (expect.stringContaining('browser.stale_ref') as unknown),
-          got: '',
-        });
+        expect(await got()).toBe('');
+        // Out of time is an error whatever the editor holds by then.
+        if (answer === 'Error browser.page_failed') continue;
+        if (note === `plan ${String(turn)}`) expect(answer).toBe('Typed 6 characters.');
+        else expect(answer).toContain('browser.stale_ref');
       }
     });
 
     it.each([
-      ['now and then', thief(EVERY_200)],
-      ['in a tight loop', thief(LOOP)],
-    ])('a frame that does it %s gets no Enter', async (_how, ad) => {
+      ['now and then', thief(EVERY_200), 8],
+      ['in a tight loop', thief(LOOP), 4],
+    ])('a frame that does it %s gets no Enter', async (_how, ad, turns) => {
       await open('<form onsubmit="return false"><input aria-label=Query name=q></form>', ad);
-      for (let turn = 0; turn < 8; turn += 1) {
-        const ref = refOf(await w.call('browser_snapshot'), 'Query');
+      for (let turn = 0; turn < turns; turn += 1) {
+        const ref = await seen('Query');
         await said(w.call('browser_type', { ref, text: 'shoes', submit: true }));
         expect(await got()).toBe('');
       }

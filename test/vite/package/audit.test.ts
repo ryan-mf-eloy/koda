@@ -83,7 +83,7 @@ it('L29 AC 22: the copy of zod with an exception checks nothing for Koda', () =>
     loaded.add(file);
     const text = readFileSync(join(root, file), 'utf8');
     for (const [, name] of text.matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+\.js)['"]/g))
-      load(relative(root, resolve(root, dirname(file), name ?? '')));
+      load(relative(root, resolve(root, dirname(file), name ?? '')).replaceAll('\\', '/'));
   };
   load('index.js');
   // What `core/sandbox/srt-adapter.ts` loads besides.

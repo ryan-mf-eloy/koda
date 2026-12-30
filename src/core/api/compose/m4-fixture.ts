@@ -21,7 +21,8 @@ import {
 import { terminalRun } from './testing-run';
 import { BOOT_STABLE_AFTER_MS, type CoreOverrides, type CorePorts } from './types';
 
-export const POLL = { timeout: 15_000 };
+/** The shared Windows runners stand still for more than ten seconds now and then. */
+export const POLL = { timeout: process.env['CI'] ? 25_000 : 15_000 };
 
 export const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 

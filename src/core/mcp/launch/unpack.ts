@@ -1,5 +1,5 @@
 import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname, join, posix } from 'node:path';
+import { dirname, join, posix, win32 } from 'node:path';
 import { extract, list } from 'tar';
 import { KodaError } from '../../kernel';
 import { readValidatedZip, validateArchiveEntries } from '../../storage';
@@ -42,7 +42,8 @@ export async function unpackRuntime(file: string, cwd: string, zip: boolean, sig
         const target = posix.join(posix.dirname(entry.path), entry.linkpath ?? '');
         if (
           !entry.linkpath ||
-          posix.isAbsolute(entry.linkpath) ||
+          // `C:/x` is not absolute for `posix`, and it is where the link would point on Windows.
+          [posix, win32].some((paths) => paths.isAbsolute(entry.linkpath ?? '')) ||
           target.split('/')[0] !== entry.path.split('/')[0]
         )
           unsafe = true;

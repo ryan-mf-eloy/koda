@@ -34,7 +34,7 @@ describe.skipIf(executable === null)('a link and the rest of the page', { timeou
     answers('http://evil.test/other', attached('other.txt'), 'other');
     w.sites['shop.test/part'] = 'part';
   });
-  afterEach(() => w.close());
+  afterEach(() => w.close(), 60_000);
 
   const get = async (body: string) => {
     w.sites['shop.test/'] = body;

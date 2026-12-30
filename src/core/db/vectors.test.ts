@@ -7,7 +7,13 @@ import { afterEach, expect, it } from 'vitest';
 import { enableVectors } from './vectors';
 
 const undo: (() => void)[] = [];
-afterEach(() => undo.splice(0).forEach((run) => run()));
+// The last one first: Windows keeps the file of a library as long as a database has it loaded.
+afterEach(() =>
+  undo
+    .splice(0)
+    .reverse()
+    .forEach((run) => run()),
+);
 function database() {
   const db = new Database(':memory:');
   undo.push(() => db.close());

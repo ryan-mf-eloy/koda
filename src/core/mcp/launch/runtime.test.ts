@@ -175,6 +175,8 @@ it('L15 AC 34 leaves a link inside the archive out and keeps the files', async (
 it.each([
   ['goes up', '../../secret'],
   ['is absolute', '/etc/hosts'],
+  ['is absolute on Windows', 'C:/Windows/win.ini'],
+  ['is a folder of another computer', '\\\\server\\share'],
 ])('L15 AC 34 refuses an archive with a link that %s', async (_name, target) => {
   const t = launchTestDb();
   try {

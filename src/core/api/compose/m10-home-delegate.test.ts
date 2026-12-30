@@ -105,7 +105,8 @@ describe.skipIf(process.platform === 'win32')('a worker that waits for the deskt
     h.p.host.clock.advance(5_000);
     await h.until(() => h.run(runId)?.status).toBe('completed');
     expect(workers.there()[0]!.state).toBe('running');
-    expect(workers.here()[0]!.state).toBe('running');
+    // This computer hears of it with the next page.
+    await h.until(() => workers.here()[0]?.state).toBe('running');
   });
 
   it('L19 AC 28: replayed when its caller is over, it starts once and shows a card and a notice', async () => {
