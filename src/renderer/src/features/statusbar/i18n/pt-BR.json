@@ -132,16 +132,6 @@
     "label": "{{online}} hosts online, {{total}} no total",
     "short": "{{count}} hosts",
     "title": "Hosts",
-    "kind": {
-      "local": "Local",
-      "ssh": "SSH",
-      "cloud": "Nuvem"
-    },
-    "status": {
-      "online": "Online",
-      "offline": "Offline",
-      "connecting": "Conectando"
-    },
     "own": {
       "linked_one": "{{count}} automação instalada",
       "linked_other": "{{count}} automações instaladas",
@@ -149,7 +139,11 @@
       "running-on-its-own_other": "Executa {{count}} automações por conta própria · última sincronização {{time}}",
       "likely-stopped-offline-limit": "Provavelmente parou (limite sem conexão atingido {{time}})",
       "paused-envelope": "Em pausa: orçamento de autonomia esgotado"
-    }
+    },
+    "manage": "Gerenciar hosts",
+    "lastSeen": "Visto {{time}}",
+    "runs_one": "{{count}} execução",
+    "runs_other": "{{count}} execuções"
   },
   "sync": {
     "label": "Sincronização: {{state}}",
@@ -218,5 +212,19 @@
   "list": {
     "failed": "Não foi possível carregar a lista."
   },
-  "today_excludes_host": "Não inclui o trabalho em {{host}} desde a última sincronização ({{time}})."
+  "today_excludes_host": "Não inclui o trabalho em {{host}} desde a última sincronização ({{time}}).",
+  "remote": {
+    "title": "Acesso remoto",
+    "label": "O acesso remoto está ligado",
+    "broken": "O acesso remoto não funciona agora.",
+    "devices_one": "{{count}} dispositivo",
+    "devices_other": "{{count}} dispositivos",
+    "none": "Nenhum dispositivo pareado.",
+    "manage": "Gerenciar dispositivos",
+    "paired": "Dispositivos pareados",
+    "seen": "Visto {{time}}",
+    "never": "Nunca conectou",
+    "connected_one": "{{count}} conectado",
+    "connected_other": "{{count}} conectados"
+  }
 }

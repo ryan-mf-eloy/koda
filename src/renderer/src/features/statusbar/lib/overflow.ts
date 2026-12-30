@@ -8,6 +8,7 @@ export type StatusItemId =
   | 'ports'
   | 'memory'
   | 'hosts'
+  | 'remote'
   | 'sync'
   | 'notifications'
   | 'killSwitch';
@@ -55,6 +56,7 @@ function steps(providerCount: number): Step[] {
     { kind: 'hide', item: 'notifications' },
     { kind: 'hide', item: 'sync' },
     { kind: 'hide', item: 'hosts' },
+    { kind: 'hide', item: 'remote' },
     { kind: 'hide', item: 'memory' },
     { kind: 'hide', item: 'ports' },
     { kind: 'hide', item: 'terminals' },

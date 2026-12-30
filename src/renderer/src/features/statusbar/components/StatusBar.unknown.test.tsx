@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StatusSnapshotEntity } from '@/services';
 import { setDataLayerForTests } from '@/services/data/runtime';
+import { fixtureId } from '@/services/data/test-harness';
 import { initI18n } from '@/shared/i18n';
 import { formatMoment } from '@/shared/lib/format';
 import * as live from '@/shared/live';
@@ -224,6 +225,8 @@ describe('synchronization (L22 §5.6)', () => {
   });
 });
 
+const STUDIO = fixtureId('hst', 'mac-mini');
+
 describe('the popovers of the machine', () => {
   it('asks for a sample every 2 s only while Memory is open, and lists parts and processes', async () => {
     const { harness } = await mountFixedBar({});
@@ -252,23 +255,22 @@ describe('the popovers of the machine', () => {
     const { harness } = await mountFixedBar({
       ports: [
         { port: 3_000, label: 'web', pid: null, hostId: null },
-        { port: 3_000, label: 'studio · web', pid: null, hostId: 'hst_1' },
+        { port: 3_000, label: 'studio · web', pid: null, hostId: STUDIO },
         { port: 4_999, label: 'gone', pid: null, hostId: null },
       ],
     });
     const run = vi.spyOn(harness.layer, 'runCommand');
     await open(/^3 ports/);
-    const [here, there] = screen.getAllByRole('button', { name: 'Open port 3000' });
-    if (!here || !there) throw new Error('both ports are in the list');
-    fireEvent.click(here);
+    expect(await screen.findByText('mac-mini:3000')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Open port 3000' }));
     await advance(300);
     expect(run).toHaveBeenCalledWith('status.openPort', { port: 3_000 }, expect.anything());
     expect(screen.queryByRole('alert')).toBeNull();
-    fireEvent.click(there);
+    fireEvent.click(screen.getByRole('button', { name: 'Open port mac-mini:3000' }));
     await advance(300);
     expect(run).toHaveBeenLastCalledWith(
       'status.openPort',
-      { port: 3_000, hostId: 'hst_1' },
+      { port: 3_000, hostId: STUDIO },
       expect.anything(),
     );
     fireEvent.click(screen.getByRole('button', { name: 'Open port 4999' }));
