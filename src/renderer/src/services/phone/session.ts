@@ -25,9 +25,12 @@ export interface PhoneSession {
 const OWN = 'own';
 
 export function startPhoneSession(layer: DataLayer, runtime: PhoneRuntime): PhoneSession {
-  const { store, keep } = runtime;
+  const { store, keep, devices } = runtime;
   const client = () => layer.transport.client;
   const ownId = () => layer.connection.current.principal?.slice('device:'.length);
+
+  const sign = async (question: LockQuestion) =>
+    confirm(question, (await devices.read())?.credentialId);
 
   async function refresh(): Promise<void> {
     const id = ownId();
@@ -69,12 +72,12 @@ export function startPhoneSession(layer: DataLayer, runtime: PhoneRuntime): Phon
     async unlock() {
       const question = await look();
       if (!question) return;
-      await client().remote.verify(await confirm(question));
+      await client().remote.verify(await sign(question));
       layer.connection.unlock();
     },
     async confirmApproval({ id, deviceChallenge }, answer) {
       if (!deviceChallenge) return;
-      const userVerification = await confirm(deviceChallenge);
+      const userVerification = await sign(deviceChallenge);
       await runCommand('approvals.answer', { approvalId: id, answer, userVerification });
     },
     async setUpBiometric() {
@@ -82,6 +85,8 @@ export function startPhoneSession(layer: DataLayer, runtime: PhoneRuntime): Phon
       if (!hash || !(await canConfirm())) throw new KodaError('remote.webauthn_not_allowed');
       const credential = await register(hash, store.get().own?.name ?? 'Koda');
       await client().remote.devices.registerWebauthn(credential);
+      const device = await devices.read();
+      if (device) await devices.write({ ...device, credentialId: credential.credentialId });
       await refresh();
     },
     /** The device leaves first. Without a connection it still forgets everything it has. */

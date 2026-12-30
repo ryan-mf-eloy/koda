@@ -151,6 +151,8 @@ export function runPairing(start: PairingCode | StoredDevice, deps: PairingDeps)
         const credential = await register(now.channel.handshakeHash, deps.describe().name);
         const pairingId = device.pairingId as PairingProgress['pairingId'];
         await now.client.remote.pairing.registerWebauthn({ pairingId, ...credential });
+        device = { ...device, credentialId: credential.credentialId };
+        await devices.write(device);
         show({ biometric: 'set' });
       } catch {
         // The person said no, or the browser did. The pairing goes on without it.

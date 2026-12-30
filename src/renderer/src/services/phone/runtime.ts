@@ -19,6 +19,7 @@ import { createPhoneStore, type PhoneStore } from './store';
 export interface PhoneRuntime {
   readonly place: Place;
   readonly keep: Keep;
+  readonly devices: DeviceStore;
   readonly store: PhoneStore;
   transport(): Transport;
   /** The hash of the open connection. Undefined while there is none. */
@@ -102,6 +103,7 @@ export function createPhoneRuntime(deps: RuntimeDeps): PhoneRuntime {
   return {
     place,
     keep,
+    devices,
     store,
     handshakeHash: () => hash,
     transport: () =>

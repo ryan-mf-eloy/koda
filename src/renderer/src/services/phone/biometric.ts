@@ -58,15 +58,23 @@ export async function register(
   };
 }
 
-/** Signs one question of the Core. Rejects when the person says no. */
-export async function confirm(question: {
-  challengeId: string;
-  challenge: string;
-}): Promise<UserVerification> {
+/**
+ * Signs one question of the Core. Rejects when the person says no. The id names the credential of
+ * this place: all rooms of a relay are one site for the browser, and it need not remember any.
+ */
+export async function confirm(
+  question: { challengeId: string; challenge: string },
+  credentialId: string | undefined,
+): Promise<UserVerification> {
+  const id = credentialId === undefined ? undefined : fromBase64Url(credentialId);
+  const named = id ? { allowCredentials: [{ type: 'public-key' as const, id }] } : {};
   const challenge = fromBase64Url(question.challenge);
   if (!challenge) throw new Error('challenge');
   const made = await navigator.credentials.get({
-    publicKey: { challenge, rpId: location.hostname, userVerification: 'required' },
+    publicKey: {
+      ...{ challenge, rpId: location.hostname, userVerification: 'required' },
+      ...named,
+    },
   });
   const { rawId, response } = made as PublicKeyCredential;
   const answer = response as AuthenticatorAssertionResponse;

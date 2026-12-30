@@ -13,6 +13,8 @@ export interface StoredDevice {
   state: 'claiming' | 'paired';
   pairingId?: string;
   deviceId?: string;
+  /** The credential that this phone confirms with (L24 §5.9). */
+  credentialId?: string;
 }
 
 const RECORD = 'device';
@@ -27,6 +29,7 @@ interface Row {
   state: StoredDevice['state'];
   pairingId?: string;
   deviceId?: string;
+  credentialId?: string;
 }
 
 export interface DeviceStore {
@@ -58,6 +61,7 @@ export function deviceStore(
         state: row.state,
         ...(row.pairingId === undefined ? {} : { pairingId: row.pairingId }),
         ...(row.deviceId === undefined ? {} : { deviceId: row.deviceId }),
+        ...(row.credentialId === undefined ? {} : { credentialId: row.credentialId }),
       };
     },
     async write({ key, coreKey, ...rest }) {

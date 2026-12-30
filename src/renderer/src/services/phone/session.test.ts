@@ -9,8 +9,8 @@ import { createPhoneStore } from './store';
 
 vi.mock('./biometric', () => ({
   canConfirm: () => Promise.resolve(true),
-  confirm: ({ challengeId }: { challengeId: string }) =>
-    Promise.resolve({ challengeId, assertion: 'proof' }),
+  confirm: ({ challengeId }: { challengeId: string }, credentialId: string) =>
+    Promise.resolve({ challengeId, assertion: `proof of ${credentialId}` }),
 }));
 vi.mock('./push', () => ({ refreshPush: () => Promise.resolve() }));
 beforeEach(() => void vi.useFakeTimers());
@@ -75,7 +75,8 @@ async function setup() {
   const store = createPhoneStore();
   const keep = memoryKeep();
   const forget = vi.fn(() => Promise.resolve());
-  const runtime = { store, keep, forget } as unknown as PhoneRuntime;
+  const devices = { read: () => Promise.resolve({ credentialId: 'crd_1' }) };
+  const runtime = { store, keep, forget, devices } as unknown as PhoneRuntime;
   const session = startPhoneSession(h.layer, runtime);
   await vi.advanceTimersByTimeAsync(100);
   return { h, store, keep, session, verify, lock: () => (locked = true) };
@@ -95,7 +96,7 @@ it('L30 AC 30: a command that needs the person locks the phone, and `remote.veri
   await session.unlock();
   // A new question: the first one may be older than its two minutes.
   expect(verify.mock.calls.map(([input]) => input)).toEqual([
-    { challengeId: 'chl_2', assertion: 'proof' },
+    { challengeId: 'chl_2', assertion: 'proof of crd_1' },
   ]);
   expect(h.layer.connection.current.state).toBe('ready');
   expect(h.reloads).toBe(0);
