@@ -6,6 +6,7 @@ import type { Secrets } from './create-secrets';
 import { secretsHarness } from './test-harness';
 
 const KEY = 'sk-lent-0123456789-abcdef';
+const MINUTE = 60_000;
 const REF = 'secret://sec_01J00000000000000000000001' as const;
 
 let t: MigratedTestDb;
@@ -40,10 +41,44 @@ describe('the credentials that a desktop lent to a host', () => {
     held().lend('run_a', [{ ref: REF, value: 'an-older-value-of-it' }]);
     held().lend('run_b', [{ ref: REF, value: KEY }]);
     held().drop('run_a');
+    held().drop('run_b');
+    t.clock.advance(MINUTE);
+    held().lend('run_b', [{ ref: REF, value: KEY }]);
+    t.clock.advance(9 * MINUTE);
     expect(held().has('run_a', REF)).toBe(false);
     expect(s.store.resolve(REF)).toBe(KEY);
-    held().drop('run_b');
+  });
+
+  it('L24b §5.10: ten minutes after the end of its run a value is overwritten and gone', () => {
+    const made = vi.spyOn(Buffer, 'from');
+    held().lend('run_a', [{ ref: REF, value: KEY }]);
+    const bytes = made.mock.results[0]?.value as Buffer;
+    made.mockRestore();
+    held().drop('run_a');
+    t.clock.advance(10 * MINUTE - 1);
+    held().drop('run_a');
+    expect(bytes.toString()).toBe(KEY);
+    t.clock.advance(1);
+    expect(bytes.every((byte) => byte === 0)).toBe(true);
     expect(() => s.store.resolve(REF)).toThrow();
+    expect(s.redactor.redact('an-older-value').text).toBe('an-older-value');
+    held().lend('run_b', [{ ref: REF, value: KEY }]);
+    s.close();
+    expect(held().has('run_b', REF)).toBe(false);
+  });
+
+  it('L24b §5.10: a value whose time is over is refused until a new one comes', () => {
+    const expiresAt = t.clock.now() + MINUTE;
+    held().lend('run_a', [{ ref: REF, value: 'an-older-value-of-it', expiresAt }]);
+    t.clock.advance(MINUTE - 1);
+    expect(held().has('run_a', REF)).toBe(true);
+    t.clock.advance(1);
+    expect(held().has('run_a', REF)).toBe(false);
+    expect(() => s.store.resolve(REF)).toThrow(
+      expect.objectContaining({ code: 'host.credential_expired', retryable: true }),
+    );
+    held().lend('run_a', [{ ref: REF, value: KEY, expiresAt: expiresAt + MINUTE }]);
+    expect(s.store.resolve(REF)).toBe(KEY);
   });
 
   it('L24b §5.10: the value that came last counts, and whoever waits is told', () => {
