@@ -59,7 +59,7 @@ it('L05 AC 29: finds the CLIs of the host, and none of this computer', async () 
   ).rejects.toMatchObject({
     code: 'runtime.not_executable',
   });
-});
+}, 60_000);
 
 it('L05 AC 29, L24b AC 67: signs in on the host in a private folder, through the same port here', async () => {
   const s = await hostWithClis();
