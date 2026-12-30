@@ -26,6 +26,10 @@ export const ownName = (path: string) => path.replace(/^[Zz]:/, '').replaceAll('
 
 const STAT = `function Started([int]$id){ try{ $line=[IO.File]::ReadAllText("/proc/$id/stat"); ($line.Substring($line.LastIndexOf(')')+2).Split(' '))[19]+'0000' }catch{ '' } }`;
 const ASK = `function Started([int]$id){ $said=('{"pid":'+$id+'}') | & '${runner}' '${HELPER}' proc | ConvertFrom-Json; if($said.created){ [string]$said.created }else{ '' } }`;
+/** Two questions that only Windows answers, in the form that it answers them. */
+const PORTS = `function Get-NetTCPConnection { param([string]$State,$ErrorAction) [pscustomobject]@{LocalAddress='127.0.0.1';LocalPort=[uint16]4321;OwningProcess=[uint32]77} }
+function Get-CimInstance { param($ClassName,$Property) [pscustomobject]@{ProcessId=[uint32]77;ParentProcessId=[uint32]70;Name='node.exe'}; [pscustomobject]@{ProcessId=[uint32]70;ParentProcessId=[uint32]4;Name='cmd.exe'} }
+`;
 const DOOR = `function Open-Door([string]$name){ New-Object IO.Pipes.NamedPipeServerStream $name,'InOut',1,'Byte','Asynchronous' }
 function By-Task([string]$name,[string]$line){ & /bin/sh -c ('setsid pwsh '+$line.Replace('-WindowStyle Hidden ','')+' </dev/null >/dev/null 2>&1 &') }
 function End-Task([string]$name){}
@@ -35,7 +39,8 @@ $own=@{}`;
 
 /** The same script for this computer. A script in a script is changed as well. */
 function here(script: string, first: boolean): string {
-  return script
+  return (script.includes('Get-NetTCPConnection') ? PORTS : '')
+    .concat(script)
     .replace(
       'function Native([string]$path){ $path }',
       `function Native([string]$path){ ($path -replace '^[Zz]:','').Replace('\\','/') }`,

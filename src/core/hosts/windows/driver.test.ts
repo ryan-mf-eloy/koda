@@ -321,4 +321,17 @@ describe.each([
       ).rejects.toMatchObject({ code: 'tool.unavailable' });
     },
   );
+
+  it.runIf(there)('tells who listens and whose child it is', { timeout: 60_000 }, async () => {
+    const found = await host.driver.native?.listeners();
+    if (tier === 'powershell')
+      expect(found).toEqual({
+        sockets: [{ address: '127.0.0.1', port: 4321, pid: 77 }],
+        processes: [
+          { pid: 77, parent: 70, name: 'node.exe' },
+          { pid: 70, parent: 4, name: 'cmd.exe' },
+        ],
+      });
+    else expect(found?.processes.length).toBeGreaterThan(0);
+  });
 });

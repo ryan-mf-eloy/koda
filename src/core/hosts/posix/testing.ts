@@ -4,6 +4,8 @@ import { fakeLink, linkTo } from '../ssh/testing';
 import { openPosixDriver, type OpenOptions, type PosixDriverDeps } from './driver';
 
 export { linkTo };
+/** Tests of other modules reach the helpers of this one through this file alone. */
+export { fakeWindows, hasPowerShell, hasWine, ownName, windowsName } from '../windows/testing';
 
 /** The work on a host over a link, without the manager of the links. */
 export function driverOn(

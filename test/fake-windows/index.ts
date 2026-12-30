@@ -1,6 +1,6 @@
-import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { delimiter, join, resolve } from 'node:path';
 
 /**
  * The programs of a Windows host on this computer: PowerShell 7 for its scripts, and wine for the
@@ -13,7 +13,8 @@ export const runner = process.env['KODA_HELPERS_RUNNER'] ?? 'false';
 
 /** PowerShell is there, so the scripts can be tested. */
 export const hasPowerShell =
-  process.platform !== 'win32' && spawnSync('pwsh', ['-Version'], { stdio: 'ignore' }).status === 0;
+  process.platform !== 'win32' &&
+  (process.env['PATH'] ?? '').split(delimiter).some((folder) => existsSync(join(folder, 'pwsh')));
 /** Wine and a built helper are there too. */
 export const hasWine = hasPowerShell && runner !== 'false' && existsSync(HELPER);
 

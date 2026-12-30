@@ -1,18 +1,17 @@
-import { posix } from 'node:path';
 import type { HostEntry, HostFiles } from '../../hosts';
 import { NO_IGNORE, parseGitignore, type IgnoreMatcher } from '../local/gitignore';
 import { pageOf, WALK_CAP, type ListOpts } from '../local/list';
 import type { DirEntry, DirPage } from '../ports';
 import { readFile } from './file-ops';
-import { folderAt, hostFailure, locate, missing, type HostFilesEnv } from './paths';
+import { folderAt, hostFailure, locate, missing, rulesOf, type HostFilesEnv } from './paths';
 
-/** Folders of a POSIX host (L08 §5.7). A listing names links and never follows them. */
+/** Folders of a host (L08 §5.7). A listing names links and never follows them. */
 
 /** Folders asked for at the same time. Each one is a few requests on the same channel. */
 const AT_ONCE = 16;
 
 export async function ignoreRules(env: HostFilesEnv, folder: string): Promise<IgnoreMatcher> {
-  const file = await readFile(env, posix.join(folder, '.gitignore')).catch(() => null);
+  const file = await readFile(env, rulesOf(folder).join(folder, '.gitignore')).catch(() => null);
   return file ? parseGitignore(Buffer.from(file.bytes).toString('utf8')) : NO_IGNORE;
 }
 
@@ -38,7 +37,7 @@ export async function eachFolder(
       const group = level.slice(at, at + AT_ONCE);
       const lists = await Promise.all(
         group.map((folder) =>
-          files.list(posix.join(base, folder)).catch((error: unknown) => {
+          files.list(rulesOf(base).join(base, folder)).catch((error: unknown) => {
             const failure = hostFailure(error, folder);
             if (!unreadable || failure.code === 'host.offline') throw failure;
             unreadable(folder);
