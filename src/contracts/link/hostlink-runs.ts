@@ -154,9 +154,19 @@ export const hostRuns = {
           controlId,
           toMessageId: MessageIdSchema,
           files: z.enum(['restore', 'keep']),
+          /** The answers to a `rewind.conflict`, as in `sessions.rewind`. */
+          force: z.boolean().optional(),
+          expectedConflictDigest: Text(128).optional(),
         }),
       )
-      .output(z.strictObject({ newHostSessionId: SessionRef, composerText: Text(1_048_576) })),
+      .output(
+        z.strictObject({
+          newHostSessionId: SessionRef,
+          composerText: Text(1_048_576),
+          restoredPaths: z.array(Text(4_096)).max(10_000),
+          skippedPaths: z.array(Text(4_096)).max(10_000),
+        }),
+      ),
   },
   messages: {
     delete: oc
