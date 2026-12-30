@@ -104,6 +104,8 @@ describe.skipIf(!windows)('koda-winsup with a mark', { timeout: 60_000 }, () => 
     expect(answer).toEqual({ killed: false });
     expect((await ask(['proc'], { pid: child.pid })).answer).toEqual(child);
     await ask(['kill'], { ...child, grace: 0, jobs: [request.job] });
+    // The program that waits for it writes this last. Only then can the folder go.
+    await vi.waitFor(() => expect(said(dir.inside('k.status'))).toBe('137\n'), SLOW);
   });
 
   it('reads the request of a terminal from its variable and does not hand it on', async () => {

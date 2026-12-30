@@ -227,6 +227,8 @@ describe.skipIf(!windows)('koda-winsup', { timeout: 60_000 }, () => {
       expect((await ask(['kill'], { ...child, job: request.job })).answer).toEqual({
         killed: true,
       });
+      // The program that waits for it writes this last. Only then can the folder go.
+      await vi.waitFor(() => expect(existsSync(dir.inside('u.status'))).toBe(true), SLOW);
     });
   });
 });
