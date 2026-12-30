@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import type * as SqliteVec from 'sqlite-vec';
+import { unpackedPath } from '../kernel/unpacked';
 import type { Db } from './ports';
 
 const bundled = createRequire(import.meta.url);
@@ -13,10 +14,13 @@ export function vectorAvailable(conn: Db['conn']): boolean {
 }
 
 /** A missing platform binary must not prevent boot or FTS recovery. */
-export function enableVectors(conn: Db['conn']): boolean {
+export function enableVectors(
+  conn: Db['conn'],
+  vectors = () => bundled('sqlite-vec') as Pick<typeof SqliteVec, 'getLoadablePath'>,
+): boolean {
   try {
-    const vectors = bundled('sqlite-vec') as typeof SqliteVec;
-    vectors.load(conn);
+    // SQLite opens the file itself, so in a packaged app it needs the one outside the archive.
+    conn.loadExtension(unpackedPath(vectors().getLoadablePath()));
     return vectorAvailable(conn);
   } catch {
     return false;

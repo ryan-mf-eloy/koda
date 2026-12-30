@@ -81,3 +81,4 @@ export { quoted } from './shell';
 export { canonicalJson } from './canonical-json';
 export { rpcPipe, type RpcPipe, type RpcSocket } from './rpc-pipe';
 export { systemPowerShell } from './powershell';
+export { unpackedPath } from './unpacked';

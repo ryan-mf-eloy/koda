@@ -328,6 +328,64 @@ jobs:
       - run: pnpm helpers darwin-arm64 darwin-x64
       - run: pnpm exec vitest run --project helpers test/helpers/koda-disclaim.test.ts
 
+  # The packaged app on the six systems that Koda ships for (L29 §5.7). A cross build has no native
+  # modules of the other processor, so each one is packed where it runs. Never on a pull request:
+  # it takes long, and the branches of the project have it already.
+  package-smoke:
+    if: github.event_name == 'push'
+    needs: helpers
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - macos-15
+          - macos-15-intel
+          - windows-2025
+          - windows-11-arm
+          - ubuntu-24.04
+          - ubuntu-24.04-arm
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.head_ref || github.ref_name }}
+        run: |
+          git clone --depth 1 --branch "$REF" "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Every package carries the helpers of every host, so they come from the job that built them.
+      - uses: actions/download-artifact@v4
+        with:
+          name: helpers
+          path: out/helpers
+      # Without the profile of the .deb, Ubuntu gives no user namespace to Chromium or to `bwrap`.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: pnpm package
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a pnpm package:smoke --report smoke.json
+      - if: runner.os != 'Linux'
+        run: pnpm package:smoke --report smoke.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-smoke-${{ matrix.os }}
+          path: smoke.json
+          if-no-files-found: warn
+
   # Real-provider smoke (L28 §5.8): opt-in, manual runs only, with repository secrets; never on
   # pull requests (forks get no secrets) and never on push.
   smoke:

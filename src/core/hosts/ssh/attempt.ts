@@ -135,7 +135,7 @@ export function createAttempts(deps: AttemptDeps) {
 
   function agentOf({ target }: Plan, only?: readonly Buffer[]): UserAgent | undefined {
     const paths = agentPaths(target.file?.identityAgent, deps.env(), deps.platform);
-    return paths.length > 0 ? new UserAgent(paths, only) : undefined;
+    return paths.length > 0 ? new UserAgent(paths, only, deps.proxy) : undefined;
   }
 
   async function credentials(plan: Plan, agent: UserAgent | undefined): Promise<Credentials> {

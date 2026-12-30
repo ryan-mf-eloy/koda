@@ -170,6 +170,28 @@ describe('sandbox status probe (L09 §5.10)', () => {
     expect(fine.status).toBe('active');
   });
 
+  it('L09 AC 40: a seccomp helper that bubblewrap cannot start is helper_failed, not a limit of the system', async () => {
+    const helper = '/opt/Koda/resources/app.asar/vendor/seccomp/x64/apply-seccomp';
+    const stderr = `bwrap: execvp ${helper}: Not a directory\n`;
+    const outcome = await probeSandbox({
+      platform: 'linux',
+      probe: fakeProbe({
+        bwrap: OK,
+        [`bwrap -- ${helper} /bin/true`]: { exitCode: 1, stderr },
+        socat: OK,
+        rg: OK,
+      }),
+      osRelease: () => UBUNTU_2404,
+      seccompHelper: helper,
+    });
+    expect(outcome).toEqual({
+      status: 'unavailable',
+      reason: 'helper_failed',
+      reasonKey: 'guardrails.sandbox.reason.helper_failed',
+      detail: stderr.trim(),
+    });
+  });
+
   it('the composed sandbox probes the helper its backend names, on Linux only', async () => {
     const helper = '/srt/apply-seccomp';
     const probe = fakeProbe({

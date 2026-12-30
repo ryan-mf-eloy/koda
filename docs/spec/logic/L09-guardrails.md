@@ -1403,7 +1403,7 @@ for review. CLI tools in the sandbox and host applications still see the files o
 
 Fail closed: on macOS and Linux, if the sandbox cannot start, `execute` is denied
 (`sandbox_unavailable`, step 9) with a reason (`bwrap_missing`, `socat_missing`,
-`rg_missing`, `userns_restricted`, `seatbelt_failed`; message key `guardrails.sandbox.reason.<reason>`) until the user turns on `allowUnsandboxed` for that target (`unsandboxed_targets`, §2.4; Settings,
+`rg_missing`, `userns_restricted`, `helper_failed`, `seatbelt_failed`; message key `guardrails.sandbox.reason.<reason>`) until the user turns on `allowUnsandboxed` for that target (`unsandboxed_targets`, §2.4; Settings,
 local-only, default off; default on for the local Windows target, where no sandbox exists). On Ubuntu 23.10 and later, AppArmor restricts
 unprivileged user namespaces; the first time Koda meets `userns_restricted` it shows the
 `guardrails.sandbox.ubuntu_userns` message with the two fixes the packaging owner documents (L29:
@@ -1425,8 +1425,10 @@ only): on Linux `bwrap` must start a user, PID and network namespace (`/bin/true
 library's seccomp helper (`apply-seccomp`, which runs every confined command) must start its own
 nested user namespace inside them (`bwrap … -- <helper> /bin/true`; an AppArmor policy that admits
 bubblewrap but strips its children's capabilities, such as Ubuntu's `bwrap-userns-restrict`, refuses
-it: `userns_restricted`, since every confined command would fail), and
-`socat`, which bridges the namespace to the egress proxy, must exist, and ripgrep, which the library runs on Linux to expand deny patterns into concrete paths, must run (`rg_missing`). Koda does not rely on `rg` being on the user's PATH: it passes the library the ripgrep it ships (`@vscode/ripgrep`, unpacked from the asar in a packaged app) through the library's `ripgrep` config, and the probe runs that same command with `--version`, so probe and spawn use one binary; on macOS `sandbox-exec` must
+it: `userns_restricted`, since every confined command would fail; when bubblewrap cannot start the
+helper's file at all the reason is `helper_failed`, because then the installation is damaged and no
+setting of the system helps, R5261), and
+`socat`, which bridges the namespace to the egress proxy, must exist, and ripgrep, which the library runs on Linux to expand deny patterns into concrete paths, must run (`rg_missing`). Koda does not rely on `rg` being on the user's PATH: it passes the library the ripgrep it ships (`@vscode/ripgrep`, unpacked from the asar in a packaged app) through the library's `ripgrep` config (the seccomp helper and the agent for Java programs the same way, as `seccomp.applyPath` and `javaAgentJarPath`, R5260), and the probe runs that same command with `--version`, so probe and spawn use one binary; on macOS `sandbox-exec` must
 run a trivial profile. Until the probe has answered, the status is `unavailable`. The library
 (`@anthropic-ai/sandbox-runtime`, evidence in `docs/testing/verify-log.md`) confines a command
 asynchronously, so confinement happens in L06's `ProcessSpawner` (`sandboxed: true` with the

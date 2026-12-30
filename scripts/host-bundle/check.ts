@@ -69,11 +69,22 @@ const NEEDED: Record<Target, readonly string[]> = {
   ],
 };
 
+/**
+ * Without this program beside Node, macOS counts every child of the Core as the Core itself, and a
+ * grant for the screen would go to all of them (R5061, R5062). It is asked by the name of the target,
+ * so a bundle for a Mac cannot come without the rule.
+ */
+export const disclaimProblems = (paths: ReadonlySet<string>, target: string): string[] =>
+  target.startsWith('darwin-') && !paths.has('bin/koda-disclaim')
+    ? ['missing: bin/koda-disclaim']
+    : [];
+
 export function problems(entries: readonly Listed[], target: Target, machine: string): string[] {
   const found: string[] = [];
   const paths = new Set(entries.map((entry) => entry.path));
   if (paths.size !== entries.length) found.push('a path is there twice');
   for (const path of NEEDED[target]) if (!paths.has(path)) found.push('missing: ' + path);
+  found.push(...disclaimProblems(paths, target));
   for (const { path, data, kind } of entries) {
     if (kind !== 'file') found.push('not a plain file: ' + path);
     if (path.startsWith('/') || path.split('/').some((part) => ['', '.', '..'].includes(part)))
