@@ -270,6 +270,7 @@ export const RunTemplateV1Schema = z
   .refine((bundle) => undeclaredRefs(bundle).length === 0, declared);
 
 export type RunBundleV1 = z.infer<typeof RunBundleV1Schema>;
+export type BundleModel = z.infer<typeof BundleModelSchema>;
 export type BundleSkill = z.infer<typeof BundleSkillSchema>;
 export type BundleMemory = z.infer<typeof BundleMemorySchema>;
 export type LinkInput = z.infer<typeof LinkInputSchema>;
