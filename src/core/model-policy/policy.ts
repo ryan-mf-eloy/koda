@@ -39,7 +39,7 @@ export interface ModelPolicyDeps {
 export interface ModelPolicyModule {
   pin(agentId: string, modelId: string): string | null;
   /** Ordered L04 §5.9 proposals with the signed consent read now. */
-  fallbacks(agentId: string): { modelId: string; allowCrossing: boolean }[];
+  fallbacks(agentId: string, runId?: string): { modelId: string; allowCrossing: boolean }[];
   service: ModelPolicyService;
   policy: ModelPolicy;
   hooks: DefaultsHooks;

@@ -92,6 +92,20 @@ function closePrevious(ctx: EngineCtx, tx: WriteTx, input: OpenSessionInput, nex
   return previous;
 }
 
+/** Closes the active session of a conversation and opens no other: a host is done with it. */
+export function closeSession(ctx: EngineCtx, tx: WriteTx, id: string, principal: Principal): void {
+  const row = readSession(tx, id);
+  if (row?.status !== 'active') return;
+  ctx.log.append(tx, id, { type: 'session.closed', payload: { reason: 'clear' }, principal });
+  tx.conn
+    .prepare("update sessions set status = 'closed', closed_at = ? where id = ?")
+    .run(ctx.clock.now(), id);
+  tx.conn
+    .prepare('update conversations set active_session_id = null where active_session_id = ?')
+    .run(id);
+  tx.afterCommit(() => ctx.cli?.endSession(id));
+}
+
 /** Closes the active session (if any) and opens the next one; returns the new session's id. */
 export function openSession(ctx: EngineCtx, tx: WriteTx, input: OpenSessionInput): Id<'ses'> {
   if (input.reason !== 'rewind' && ctx.maintenance.has(input.conversationId))

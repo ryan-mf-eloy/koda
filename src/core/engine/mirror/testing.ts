@@ -4,7 +4,7 @@ import { PrincipalSchema } from '@koda/contracts/schemas/principal';
 import { createTestIdGenerator, KodaError, type IdGenerator } from '../../kernel';
 import { toEventItem } from '../log/log';
 import { attendedRun } from '../queue/check-run';
-import { startGivenRun } from '../queue/given-run';
+import { startGivenRun } from '../given/start';
 import { engineHarness, type HarnessDb } from '../runs/testing';
 import { createSessionsService } from '../runs/service';
 import { createMirrors } from '.';

@@ -4,7 +4,7 @@ import { KodaError } from '../../kernel';
 import type { RunTransitions } from '../runs/ports';
 import { countSlots, limitFull } from '../scheduler/slots';
 import type { RunFacts, StepDeps, StepOutcome } from './model-step';
-import { crossingBlocked, modelNotice } from './model-notice';
+import { fallbackBlocked, modelNotice } from './model-notice';
 import type { RoutedModel, RunnerRouting } from './ports';
 
 const MAX_MODEL_HOPS = 2;
@@ -25,7 +25,7 @@ function confirmFallback(
 ) {
   const routing = d.ports.routing;
   const fresh = routing?.select({ ...run, modelId: to.modelId });
-  const grant = routing?.fallbacks(run.agentId).find((f) => f.modelId === to.modelId);
+  const grant = routing?.fallbacks(run.agentId, run.runId).find((f) => f.modelId === to.modelId);
   if (
     !routing ||
     !grant ||
@@ -111,7 +111,7 @@ export function fallback(
   if (history.length >= MAX_MODEL_HOPS) return null;
   const tried = new Set(history.flatMap((h) => [h.source, h.target]));
   tried.add(run.modelId);
-  for (const proposal of routing.fallbacks(run.agentId)) {
+  for (const proposal of routing.fallbacks(run.agentId, run.runId)) {
     const { modelId } = proposal;
     if (tried.has(modelId)) continue;
     const target = routing.select({ ...run, modelId });
@@ -124,7 +124,7 @@ export function fallback(
     )
       continue;
     if (!proposal.allowCrossing && routing.crosses(source, target)) {
-      crossingBlocked(d.ctx, run, modelId);
+      d.ctx.db.write((tx) => fallbackBlocked(d.ctx, tx, run, modelId, 'crossing'));
       continue;
     }
     return move(d, run, source, target, code.replace(/^(provider|model)\./, ''), discard);

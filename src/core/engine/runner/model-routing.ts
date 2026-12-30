@@ -3,7 +3,7 @@ import { firstTool } from './directive';
 import { KodaError } from '../../kernel';
 import { modelStep, type RunFacts, type StepControl, type StepOutcome } from './model-step';
 import { noteCredentialLimit, preventCliReplay } from './failure';
-import { crossingBlocked } from './model-notice';
+import { fallbackBlocked } from './model-notice';
 import type { RoutedModel, RunnerRouting } from './ports';
 import { fallback, type Deps, type Failed, type Moving, type Next } from './model-fallback';
 
@@ -99,7 +99,7 @@ function afterFailure(
   const stop = preventCliReplay(d.ctx.db, run.runId, outcome);
   if (stop) return stop;
   if (!routing.permitted(run.runId, run.agentId, model)) {
-    crossingBlocked(d.ctx, run, run.modelId);
+    d.ctx.db.write((tx) => fallbackBlocked(d.ctx, tx, run, run.modelId, 'crossing'));
     return outcome;
   }
   if (code !== 'provider.model_unavailable' && code !== 'model.unavailable') {
@@ -156,7 +156,7 @@ export function createRoutedStep(d: Deps) {
     if ((model.runtime ?? 'native') !== requireRun(d.ctx.db, run.runId).runtime)
       return { kind: 'failed', error: new KodaError('runtime.ack_stale'), resetAt: null };
     if (!routing.permitted(run.runId, run.agentId, model)) {
-      crossingBlocked(d.ctx, run, run.modelId);
+      d.ctx.db.write((tx) => fallbackBlocked(d.ctx, tx, run, run.modelId, 'crossing'));
       return { kind: 'failed', error: new KodaError('model.unavailable'), resetAt: null };
     }
     const skip = cooling(d, routing, run, model);

@@ -636,6 +636,7 @@
       "model_fallback": "{{from}} was unavailable; continued with {{to}}",
       "model_effort_adjusted": "{{model}} does not support {{from}} effort; used {{to}}",
       "model_fallback_blocked": "Not switched to {{to}}: it is on another provider",
+      "model_fallback_unreachable": "{{to}} cannot be reached from this host, so it will not be used",
       "queue_paused": "The queue is paused after a failed run",
       "context_cleared": "Context cleared",
       "context_compacted": "Earlier messages were summarised",

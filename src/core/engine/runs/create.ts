@@ -2,7 +2,7 @@ import type { WriteTx } from '../../db';
 import type { Principal } from '@koda/contracts/principal';
 import { createCheckpointStore } from '../checkpoints/store';
 import { writtenBy } from '../messages/authored';
-import { startGivenRun, type GivenRun } from '../queue/given-run';
+import { createGivenRuns } from '../given';
 import { messageSearchSource } from '../messages/search-source';
 import { closeMirrors } from '../mirror/open';
 import type { EngineRunsDeps } from './context';
@@ -30,9 +30,8 @@ export function createEngineRuns(deps: EngineRunsDeps & { readConversation(id: s
     },
     /** L19: members, requests and workers. */
     channels: core.channels,
-    /** L24b §5.15: a run that the desktop of this host asks for. */
-    startGiven: (tx: WriteTx, input: GivenRun) =>
-      startGivenRun(core.ctx, tx, input, core.ctx.mirrorFiles),
+    /** L24b §5.15, §5.24: on a host, what its desktop asks for. */
+    given: createGivenRuns(core.ctx, core.transitions, core.commands),
     /** L06 §5.10: a finished run's result, written into another conversation. */
     deliveries: core.deliveries,
     log: core.log,

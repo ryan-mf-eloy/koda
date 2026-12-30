@@ -636,6 +636,7 @@
       "model_fallback": "{{from}} estava indisponível; continuou com {{to}}",
       "model_effort_adjusted": "{{model}} não aceita esforço {{from}}; usou {{to}}",
       "model_fallback_blocked": "Não trocou para {{to}}: é de outro provedor",
+      "model_fallback_unreachable": "Este host não alcança {{to}}, que não será usado",
       "queue_paused": "A fila está pausada depois de uma execução que falhou",
       "context_cleared": "Contexto limpo",
       "context_compacted": "As mensagens anteriores foram resumidas",

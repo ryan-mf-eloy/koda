@@ -47,3 +47,4 @@ export {
 } from './recovery';
 export { createHistoryImporter } from './history-import';
 export type * from './history-ports';
+export type { GivenRun, GivenRuns, HistoryMessage } from './given';

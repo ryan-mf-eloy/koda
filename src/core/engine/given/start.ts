@@ -4,11 +4,12 @@ import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
 import { appendMessage, nextOrd } from '../messages/append';
 import type { MirrorFiles } from '../mirror/ports';
+import { checkRun, type EnqueueInput } from '../queue/check-run';
+import { fallbackBlocked } from '../runner/model-notice';
+import { insertRun } from '../queue/enqueue';
+import type { RunProvenance } from '../queue/ports';
 import type { EngineCtx } from '../runs/context';
 import { activeSession, openSession } from '../sessions/sessions';
-import { checkRun, type EnqueueInput } from './check-run';
-import { insertRun } from './enqueue';
-import type { RunProvenance } from './ports';
 
 /**
  * A run that a desktop asks this host for (L24b §5.15). The desktop has named the run and its
@@ -27,6 +28,8 @@ export interface GivenRun extends RunProvenance {
   /** The first free place in the conversation, as the desktop counts. */
   nextOrd: number;
   taint: readonly { source: string; state: 'exposed' | 'tainted' }[];
+  /** Models of its chain that this host cannot reach. */
+  unreachable?: readonly string[];
 }
 
 function sessionFor(ctx: EngineCtx, tx: WriteTx, input: GivenRun) {
@@ -50,40 +53,53 @@ function sessionFor(ctx: EngineCtx, tx: WriteTx, input: GivenRun) {
   return active.id;
 }
 
+/** Writes a message under the name that the desktop gave it. */
+export function appendGiven(
+  ctx: EngineCtx,
+  tx: WriteTx,
+  given: Pick<GivenRun, 'conversationId' | 'principal' | 'input' | 'nextOrd'> & {
+    sessionId: string;
+    /** The run at work that hears it. */
+    joins?: string;
+  },
+  files?: Pick<MirrorFiles, 'bind'>,
+): void {
+  const { messageId, author, blocks, attachments, replyToId } = given.input;
+  appendMessage(
+    ctx.log,
+    tx,
+    given.sessionId,
+    {
+      messageId,
+      ord: Math.max(given.nextOrd, nextOrd(tx, given.conversationId)),
+      author: { kind: author },
+      blocks,
+      ...(replyToId ? { replyToId } : {}),
+      ...(given.joins ? { runId: given.joins } : {}),
+    },
+    given.principal,
+  );
+  if (!attachments.length) return;
+  files?.bind(tx, messageId, attachments);
+  for (const block of ctx.attachments?.audio?.(messageId) ?? []) ctx.appendIn(tx, messageId, block);
+}
+
 export function startGivenRun(
   ctx: EngineCtx,
   tx: WriteTx,
   input: GivenRun,
   files?: Pick<MirrorFiles, 'bind'>,
 ): { sessionId: Id<'ses'> } {
-  const { conversationId, principal } = input;
+  const { conversationId } = input;
   const agent = ctx.agents.get(input.agentId);
   if (!agent) throw new KodaError('agent.not_found', { params: { id: input.agentId } });
   const sessionId = sessionFor(ctx, tx, input);
-  const { messageId, author, blocks, attachments, replyToId } = input.input;
   const paused = tx.conn
     .prepare("select 1 from conversations where id = ? and queue_state = 'paused_after_failure'")
     .get(conversationId);
   if (paused)
     ctx.log.append(tx, sessionId, { type: 'queue.continued', principal: 'system', payload: {} });
-  appendMessage(
-    ctx.log,
-    tx,
-    sessionId,
-    {
-      messageId,
-      ord: Math.max(input.nextOrd, nextOrd(tx, conversationId)),
-      author: { kind: author },
-      blocks,
-      ...(replyToId ? { replyToId } : {}),
-    },
-    principal,
-  );
-  if (attachments.length) {
-    files?.bind(tx, messageId, attachments);
-    for (const block of ctx.attachments?.audio?.(messageId) ?? [])
-      ctx.appendIn(tx, messageId, block);
-  }
+  appendGiven(ctx, tx, { ...input, sessionId }, files);
   for (const { source, state } of input.taint) ctx.taint.raise?.(sessionId, state, source, tx);
   const run: EnqueueInput = {
     sessionId,
@@ -91,10 +107,12 @@ export function startGivenRun(
     agent,
     provenance: input,
     tainted: input.taint.some(({ state }) => state === 'tainted'),
-    inputMessageId: messageId,
+    inputMessageId: input.input.messageId,
     inputOrigin: input.trigger === 'retry' ? 'rewind' : 'send',
     runId: input.runId,
   };
   insertRun(ctx, tx, run, checkRun(ctx, tx, run));
+  for (const to of input.unreachable ?? [])
+    fallbackBlocked(ctx, tx, { runId: input.runId, sessionId, conversationId }, to, 'unreachable');
   return { sessionId };
 }
