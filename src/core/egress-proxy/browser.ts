@@ -1,4 +1,4 @@
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer, request, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
@@ -56,6 +56,7 @@ async function openBrowser(
   const recorded = new Set<string>();
   const sockets = new Set<Duplex>();
   let closed = false;
+  let proof: { host: string; answer: string; asked: boolean } | null = null;
 
   const known = (message: IncomingMessage) => {
     const given = Buffer.from(message.headers['proxy-authorization'] ?? '');
@@ -126,6 +127,11 @@ async function openBrowser(
     const url = URL.parse(message.url ?? '');
     const target = url?.protocol === 'http:' ? parseAuthority(url.host, 80) : null;
     if (!url || !target) return plain(400);
+    if (proof && !proof.asked && target.host === proof.host) {
+      proof.asked = true;
+      answer.writeHead(200, { 'content-type': 'text/plain', connection: 'close' });
+      return answer.end(proof.answer);
+    }
     const out = await route(target.host, target.port);
     if ('refused' in out) return plain(out.refused === 'blocked' ? 403 : 502);
     const upstream = request({
@@ -181,6 +187,13 @@ async function openBrowser(
     port: (server.address() as AddressInfo).port,
     username: USER,
     password,
+    proof() {
+      // `.invalid` never resolves (RFC 6761). A name takes no upper case and no underscore.
+      const name = createHash('sha256').update(deps.token()).digest('hex').slice(0, 32);
+      const made = { host: `koda-${name}.invalid`, answer: deps.token(), asked: false };
+      proof = made;
+      return { url: `http://${made.host}/`, answer: made.answer, asked: () => made.asked };
+    },
     onBlocked(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);

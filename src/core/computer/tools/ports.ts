@@ -58,7 +58,8 @@ export interface ComputerToolDeps {
   /** The person answered the question of this call with "Allow for this session". */
   sessionAnswer(stepId: string): boolean;
   /** The browser has no window, so the person uses the page in Koda. */
-  headless(): boolean;
+  /** Whether the browser of this run has no window: the one that runs, not the setting. */
+  headless(runId: string): boolean;
   /** How long a program gets before the picture after an action. */
   settleMs: number;
   /** `runId`: absent, it is about this computer and no run. */

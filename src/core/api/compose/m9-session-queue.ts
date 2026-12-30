@@ -40,6 +40,8 @@ export function createComputerQueue(
     freed[kind] += 1;
     k.db.whenIdle(() => {
       if (!k.db.conn.open) return;
+      // There is one screen. The run that it was given to uses it or passes it on.
+      if (kind === 'desktop' && [...woken.values()].includes(kind)) return;
       const next = held.all().find((runId) => waits.get(runId) === kind);
       if (next === undefined) return;
       woken.set(next, kind);

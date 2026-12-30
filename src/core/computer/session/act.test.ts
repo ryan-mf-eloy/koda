@@ -195,6 +195,24 @@ describe('an action', () => {
     expect(events(b).map(({ payload }) => payload.n)).toEqual([1, 2, 3]);
   });
 
+  it('waits no longer for a picture when the clock was set back, and still tells the length', async () => {
+    const b = bench();
+    const { id } = await b.open('desktop');
+    const wait = (run: () => void) =>
+      b.settle(
+        b.sessions.act(id, { class: 'observe', name: 'wait', params: {}, run: async () => run() }),
+        5_000,
+      );
+    await wait(() => undefined);
+    await wait(() => b.clock.setWall(b.clock.now() - 600_000));
+    await wait(() => b.clock.setWall(b.clock.now() + 3_600_000));
+    for (const { payload } of events(b)) {
+      expect(payload).toMatchObject({ result: 'ok' });
+      expect(payload['afterFrame']).toBeDefined();
+      expect(payload['durationMs']).toBeLessThan(5_000);
+    }
+  });
+
   it('keeps no way to the screen after it returned', async () => {
     const b = bench();
     const { id } = await b.open('desktop');

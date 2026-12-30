@@ -194,7 +194,12 @@ describe.skipIf(!hasPlacedChromium)(
       const get = (ref: string) => ({ name: 'browser_download', args: { ref } });
       const open = { name: 'browser_open', args: { url: `${shop.url}/#x` } };
       const runId = await agent.run([open, get('s1e2'), get('s1e2'), get('s1e3')]);
-      await ended(t, runId);
+      // The page chose these addresses, so each of them is a question like one of browser_open.
+      expect(await t.question()).toMatchObject({
+        toolName: 'browser_download',
+        options: ['allow-once', 'deny'],
+      });
+      expect(await allowed(t, runId)).toBe(3);
       expect(calls(t, runId).map(({ error_code: code }) => code)).toEqual([
         null,
         null,
@@ -243,8 +248,8 @@ describe.skipIf(!hasPlacedChromium)(
       const open = { name: 'browser_open', args: { url: `${shop.url}/` } };
       const get = (ref: string) => ({ name: 'browser_download', args: { ref } });
       const earlier = await first.run([open, get('s1e2')]);
-      await ended(t, earlier);
-      await ended(t, await second.run([open, get('s2e2')]));
+      await allowed(t, earlier);
+      await allowed(t, await second.run([open, get('s2e2')]));
       const wrong = { ...open, args: { ...open.args, profile: 'shared' } };
       const runId = await own.run([wrong, open]);
       await ended(t, runId);
@@ -281,7 +286,10 @@ describe.skipIf(!hasPlacedChromium)(
         'full-access',
       );
       const open = { name: 'browser_open', args: { url: `${shop.url}/` } };
-      await ended(t, await agent.run([open, { name: 'browser_download', args: { ref: 's1e2' } }]));
+      await allowed(
+        t,
+        await agent.run([open, { name: 'browser_download', args: { ref: 's1e2' } }]),
+      );
       const { items } = await t.client.artifacts.list({ agentId: agent.agent.id, limit: 5 });
       const artifactId = items[0]?.id;
       if (!artifactId) throw new Error('no artifact');

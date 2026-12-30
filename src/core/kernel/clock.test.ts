@@ -39,6 +39,30 @@ describe('FakeClock', () => {
     expect(fired).toEqual([1_000, 1_100]);
   });
 
+  it('counts intervals and timers on, whatever the wall clock is set to (R5204)', () => {
+    const clock = new FakeClock(1_000_000);
+    const fired: number[] = [];
+    clock.setTimer(100, () => fired.push(clock.now()));
+    clock.advance(40);
+    const from = clock.monotonic();
+    clock.setWall(5_000);
+    expect(clock.now()).toBe(5_000);
+    expect(clock.nextDueIn()).toBe(60);
+    clock.advance(59);
+    expect(fired).toEqual([]);
+    clock.advance(1);
+    expect(fired).toEqual([5_060]);
+    expect(clock.monotonic() - from).toBe(60);
+  });
+
+  it('realClock measures with whole milliseconds', async () => {
+    const from = realClock.monotonic();
+    await new Promise<void>((resolve) => realClock.setTimer(20, resolve));
+    const passed = realClock.monotonic() - from;
+    expect(Number.isInteger(passed)).toBe(true);
+    expect(passed).toBeGreaterThanOrEqual(18);
+  });
+
   it('formats ISO-8601', () => {
     expect(toIso(Date.UTC(2026, 11, 11, 10, 0, 0))).toBe('2026-12-11T10:00:00.000Z');
   });

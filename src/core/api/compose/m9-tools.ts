@@ -99,7 +99,7 @@ export interface ToolsAreaDeps {
     resources: { media: Pick<MediaWorker, 'image'> };
     readBlob(id: string, limit: number): Promise<Uint8Array>;
   };
-  browser: Pick<BrowserArea, 'engine' | 'status' | 'headless'>;
+  browser: Pick<BrowserArea, 'engine' | 'status'>;
   computer: Pick<SessionsArea, 'facts' | 'queue'> & { sessions: SessionService };
   /** The sessions of hosts that this desktop has a copy of. */
   there?: Pick<HostComputers, 'has' | 'pages' | 'done'> | undefined;
@@ -187,7 +187,7 @@ export function buildComputerTools(k: Kernel, deps: ToolsAreaDeps): ComputerTool
         on('computer.browser.enabled') && (engineInstalled || installable || channels.length > 0)
       );
     },
-    headless: browser.headless,
+    headless: (runId) => browser.engine.pages.headless(runId),
     settleMs: SETTLE_MS,
     maxFileBytes: MAX_FILE_BYTES,
   };
@@ -222,6 +222,7 @@ export function buildComputerTools(k: Kernel, deps: ToolsAreaDeps): ComputerTool
   const { there } = deps;
   const here = takenPagesHere({
     ...{ clock: k.clock, machine: sessions.machine, pages: browser.engine.pages },
+    questions: memory.memories.questions,
   });
   const pagesOf = (id: string) => (there?.has(id) ? there.pages : here);
   const view = createTakeoverView({

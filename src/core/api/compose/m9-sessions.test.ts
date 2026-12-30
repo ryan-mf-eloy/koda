@@ -134,6 +134,40 @@ describe('two runs and one screen', () => {
     await t.drive(t.computer.sessions.end(session.id, 'completed'));
     expect((await t.question()).runId).toBe(third.runId);
   });
+
+  it('L23 §5.7: checks that fail wake exactly one of the runs that met them', async () => {
+    const t = await sessionCore();
+    const [first, second, third] = await t.runs(3);
+    if (!first || !second || !third) throw new Error('no runs');
+    // The system takes a moment to say that the screen permission is not granted.
+    const answers: (() => void)[] = [];
+    t.desk.platform.permissions = async () => {
+      await new Promise<void>((resolve) => answers.push(resolve));
+      return { screen: 'denied', accessibility: 'granted' };
+    };
+    const missing = code('computer.permission_missing');
+    const one = t.desktop(first).catch((error: unknown) => error);
+    const busy = { status: 'held', hold_reason: 'computer-busy' };
+    const [two, three] = await Promise.all(
+      [second, third].map(async (actor) => {
+        const work = t.desktop(actor).catch((error: unknown) => error);
+        await vi.waitFor(() => expect(t.status(actor.runId)).toEqual(busy), POLL);
+        return { work };
+      }),
+    );
+    // Each of them gets the answer of the system for itself, one after the other.
+    answers[0]?.();
+    expect(await one).toMatchObject(missing);
+    await t.drive(vi.waitFor(() => expect(answers).toHaveLength(2), POLL));
+    expect(t.status(second.runId)?.status).toBe('running');
+    expect(t.status(third.runId)).toEqual(busy);
+    answers[1]?.();
+    expect(await two?.work).toMatchObject(missing);
+    await t.drive(vi.waitFor(() => expect(answers).toHaveLength(3), POLL));
+    answers[2]?.();
+    expect(await three?.work).toMatchObject(missing);
+    expect((await t.client.computer.sessions.list({})).items).toEqual([]);
+  });
 });
 
 describe('stops', () => {
@@ -292,9 +326,9 @@ describe('pictures', () => {
     const frames = async () =>
       (await t.client.computer.sessions.frames({ computerSessionId: id })).items;
     const items = await frames();
-    expect(items.map(({ n, result }) => [n, result])).toEqual([
-      [1, 'ok'],
-      [2, 'ok'],
+    expect(items.map(({ n, result, hadPicture }) => [n, result, hadPicture])).toEqual([
+      [1, 'ok', true],
+      [2, 'ok', true],
     ]);
     for (const { frame } of items) {
       expect(frame).toMatch(/^blb_/);
@@ -306,7 +340,23 @@ describe('pictures', () => {
     await vi.waitFor(async () => {
       expect((await frames()).map(({ frame }) => frame)).toEqual([null, null]);
     }, POLL);
+    // It had one, which is something else than an action without a picture.
+    expect((await frames()).map(({ hadPicture }) => hadPicture)).toEqual([true, true]);
     expect(events(t, actor.runId, 'computer.action')).toEqual(before);
+  });
+
+  it('L23 §3.1: the actions of a session have the one that the person denied, without a picture', async () => {
+    const t = await sessionCore();
+    const [actor] = await t.runs(1);
+    if (!actor) throw new Error('no run');
+    const { id } = await started(t, actor);
+    await click(t, id);
+    t.computer.sessions.denied(id, { class: 'keyboard', name: 'type', params: { characters: 12 } });
+    const { items } = await t.client.computer.sessions.frames({ computerSessionId: id });
+    expect(items).toMatchObject([
+      { n: 1, result: 'ok', hadPicture: true, frame: expect.stringMatching(/^blb_/) as string },
+      { n: 2, action: 'type', result: 'denied', hadPicture: false, frame: null },
+    ]);
   });
 
   it('the live view gives the last picture, and ends with the session', async () => {

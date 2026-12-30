@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { TakeoverInput } from '@koda/contracts/entities/computer';
+import type { PageDialog, TakeoverInput } from '@koda/contracts/entities/computer';
 import { isKodaError, KodaError, type Clock, type Logger } from '../../kernel';
 import type { CoreLinks, CoreSession } from '../link/ports';
 import { pictureJoiner } from './pictures';
@@ -16,6 +16,8 @@ const REFUSED_MS = 10_000;
 /** So many inputs on their way at once. The pointer then skips places, and nothing else is lost. */
 const ON_ITS_WAY = 16;
 
+const NOTHING: { dialog: null; fileRefused: boolean } = { dialog: null, fileRefused: false };
+
 export interface HostPicture {
   jpeg: string;
   n: number;
@@ -24,8 +26,15 @@ export interface HostPicture {
   heightPx: number;
 }
 
+/** What the page there asks. Its texts are those of the page, and the host passes them on. */
+export interface HostAsks {
+  dialog: PageDialog | null;
+  fileRefused: boolean;
+}
+
 export interface HostPage {
   frame(): HostPicture | null;
+  asks(): HostAsks;
   taken(): void;
   send(event: TakeoverInput, inputId: string): Promise<void>;
   stop(): void;
@@ -46,6 +55,7 @@ export function createHostPages(deps: {
     const { id: sessionId, hostId } = session;
     const stop = new AbortController();
     let picture: HostPicture | null = null;
+    let asks: HostAsks = NOTHING;
     let n = 0;
     let onWay = 0;
     let cancel: () => void = () => undefined;
@@ -56,16 +66,28 @@ export function createHostPages(deps: {
         stop.signal.addEventListener('abort', () => resolve(), { once: true });
       });
 
+    function hears(next: HostAsks) {
+      if (next.dialog?.id === asks.dialog?.id && next.fileRefused === asks.fileRefused) return;
+      asks = next;
+      changed();
+    }
+
     /** Resolves when there is nothing more to see over this link, with the time until the next try. */
     async function look(link: CoreSession): Promise<number> {
       const signal = AbortSignal.any([stop.signal, link.signal]);
       const join = pictureJoiner();
       const shown = await link.call.hostlink.computer.screencast({ sessionId }, { signal });
+      // The host says it again when a question is still open.
+      hears(NOTHING);
       for await (const frame of shown) {
         if (stop.signal.aborted) return 0;
         if (frame.type === 'end') return AGAIN_MS;
         if (frame.type !== 'items') continue;
         for (const piece of frame.items) {
+          if ('dialog' in piece) {
+            hears(piece);
+            continue;
+          }
           const whole = join(piece);
           if (whole === undefined) continue;
           if (whole === 'refused') {
@@ -101,6 +123,7 @@ export function createHostPages(deps: {
 
     return {
       frame: () => picture,
+      asks: () => asks,
       taken: () => undefined,
       send(event, inputId) {
         const link = deps.cores.current(hostId);

@@ -261,7 +261,7 @@ describe('the person at the screen of a host', () => {
     clock.advance(5_000);
     now.lastInjectedAt = clock.now();
     expect(await watch.touched(true, signal)).toBe(false);
-    now.personAt = clock.now();
+    now.personAt = clock.monotonic();
     expect(await watch.touched(false, signal)).toBe(true);
     expect(await watch.interrupted()).toBe(true);
     expect(onPerson).toHaveBeenCalledTimes(1);

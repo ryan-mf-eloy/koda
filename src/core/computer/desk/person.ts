@@ -3,7 +3,7 @@ import type { Clock } from '../../kernel';
 import { movedBy } from '../frames/scale';
 import { ANSWER_WINDOW_MS, MOVED_POINTS, type PersonWatch } from '../session/person';
 
-/** What `koda-desk` saw, in the time of this Core. */
+/** What `koda-desk` saw, on the clock of this Core that nobody sets (R5204). */
 export interface DeskActivity {
   cursor: DriverPoint | null;
   lastInjectedAt: number | null;
@@ -17,14 +17,14 @@ export interface DeskActivity {
  * them, so it decides and this only asks (R5058).
  */
 export function createDeskWatch(deps: {
-  clock: Pick<Clock, 'now'>;
+  clock: Pick<Clock, 'monotonic'>;
   activity(): Promise<DeskActivity>;
   scale(): number;
   onPerson(): void;
 }): PersonWatch {
   let baseline: DriverPoint | null = null;
   /** Every input until here is known. */
-  let known = deps.clock.now() + ANSWER_WINDOW_MS;
+  let known = deps.clock.monotonic() + ANSWER_WINDOW_MS;
   let found = false;
 
   async function look(pointer: boolean): Promise<boolean> {
@@ -44,7 +44,7 @@ export function createDeskWatch(deps: {
   return {
     async reset() {
       found = false;
-      known = deps.clock.now() + ANSWER_WINDOW_MS;
+      known = deps.clock.monotonic() + ANSWER_WINDOW_MS;
       baseline = (await deps.activity()).cursor;
     },
     async acted(target) {

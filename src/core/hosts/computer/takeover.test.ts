@@ -87,6 +87,10 @@ function world() {
       for (const one of pieces) frames.push({ type: 'items', items: [one], cursor: one.seq });
       wake();
     },
+    asks(next: object) {
+      frames.push({ type: 'items', items: [next], cursor: 0 });
+      wake();
+    },
     cut: () => (link = undefined),
   };
 }
@@ -141,5 +145,18 @@ describe('the page of a host in a window here', () => {
     const w = world();
     w.cut();
     await expect(w.page.send(move, 'input-01')).rejects.toMatchObject({ code: 'host.offline' });
+  });
+
+  it('L23 §5.8: a question of the page is shown until its host says otherwise', async () => {
+    const w = world();
+    const dialog = { id: '7', kind: 'alert', text: 'Saved' };
+    w.asks({ dialog, fileRefused: false });
+    await vi.waitFor(() => expect(w.page.asks()).toEqual({ dialog, fileRefused: false }));
+    expect(w.changed).toHaveBeenCalledTimes(1);
+    await w.page.send({ kind: 'dialog', id: '7', accept: true }, 'input-01');
+    expect(w.inputs[0]?.input.event).toEqual({ kind: 'dialog', id: '7', accept: true });
+    w.asks({ dialog: null, fileRefused: false });
+    await vi.waitFor(() => expect(w.page.asks().dialog).toBeNull());
+    expect(w.changed).toHaveBeenCalledTimes(2);
   });
 });

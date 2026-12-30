@@ -2,6 +2,7 @@ import { KodaError, type Clock } from '../../kernel';
 import type { BrowserPages } from '../browser/ports';
 import type { LiveSession } from '../session/live-session';
 import type { Machine } from '../session/machine';
+import type { PageQuestions } from '../tools/page-questions';
 import { dispatch } from './dispatch';
 import { startScreencast } from './screencast';
 import type { TakenPages } from './takeover';
@@ -11,8 +12,9 @@ export function takenPagesHere(deps: {
   clock: Clock;
   machine: Pick<Machine, 'need'>;
   pages: Pick<BrowserPages, 'active' | 'cdp'>;
+  questions: Pick<PageQuestions, 'of' | 'onChange' | 'answer'>;
 }): TakenPages {
-  const { clock, machine, pages } = deps;
+  const { clock, machine, pages, questions } = deps;
 
   function taken(id: string): LiveSession {
     const live = machine.need(id);
@@ -28,11 +30,19 @@ export function takenPagesHere(deps: {
       return { id, watchers, taken: () => live.row.state === 'taken_over' };
     },
     page(id, changed) {
-      const cast = startScreencast({ clock, pages }, taken(id).actor.runId, changed);
-      const { frame, taken: went, stop } = cast;
+      const { runId } = taken(id).actor;
+      const cast = startScreencast({ clock, pages }, runId, changed);
+      const off = questions.onChange((of) => of === runId && changed());
+      const { frame, taken: went } = cast;
       return {
-        ...{ frame, taken: went, stop },
+        ...{ frame, taken: went },
+        asks: () => questions.of(runId),
+        stop() {
+          off();
+          cast.stop();
+        },
         async send(event) {
+          if (event.kind === 'dialog') return questions.answer(runId, event);
           const [shown, cdp] = [cast.frame(), cast.cdp()];
           if (shown && cdp) await dispatch(cdp, shown, event);
         },

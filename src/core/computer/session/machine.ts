@@ -159,7 +159,7 @@ export function createMachine(deps: SessionDeps): Machine {
         ...(code ? { errorCode: code } : {}),
         ...(action.before ? { beforeFrame: action.before } : {}),
         ...(action.after ? { afterFrame: action.after } : {}),
-        durationMs: Math.max(0, clock.now() - action.startedAt),
+        durationMs: clock.monotonic() - action.startedAt,
       });
     },
     finish(live, event, reason, by = 'system') {

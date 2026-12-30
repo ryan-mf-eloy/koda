@@ -68,12 +68,13 @@ export async function* takeover(
       }
       const mine = session.viewers[0]?.clientId === clientId;
       // A new picture after each input, and again when this client becomes the first.
-      const key = `${mine}:${session.inputs.size}`;
+      const asks = mine ? { ...session.asks } : {};
+      const key = JSON.stringify([mine, session.inputs.size, asks]);
       if (key !== sent) {
         sent = key;
         cursor += 1;
         const jpeg = mine ? SAMPLE_TAKEOVER : null;
-        const items = [{ jpeg, at: ctx.kernel.iso(), ...SAMPLE_SIZE }];
+        const items = [{ jpeg, at: ctx.kernel.iso(), ...SAMPLE_SIZE, ...asks }];
         yield { type: 'items', items, cursor } as const;
         continue;
       }

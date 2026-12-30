@@ -8,6 +8,7 @@ import {
   toolDigest,
   canonicalJson,
   type AnyToolSpec,
+  type Recheck,
   type ToolCtx,
   type ToolResult,
   type ToolSpec,
@@ -58,7 +59,7 @@ function refusal(kind: ComputerKind, error: unknown): Plan {
   });
 }
 
-async function perform(env: Env, plan: Plan, ctx: ToolCtx, check: () => void): Promise<ToolResult> {
+async function perform(env: Env, plan: Plan, ctx: ToolCtx, check: Recheck): Promise<ToolResult> {
   if (plan.name === 'refused') return plan.perform({ ctx, check, step: undefined as never });
   const rule = CLASS_RULES[plan.class];
   const session = liveOf(env, ctx.runId, plan.kind);
@@ -89,13 +90,22 @@ async function perform(env: Env, plan: Plan, ctx: ToolCtx, check: () => void): P
     }
     if (!session) throw new KodaError('computer.ended');
     const first = await plan.wait(ctx, session.id);
-    const after = await act(plan.perform, { class: 'observe', name: 'snapshot', params: {} });
+    const look = { class: 'observe', name: 'snapshot', params: {} } as const;
+    const after = await act(plan.perform, look).catch((error: unknown) => {
+      throw explained(error, first);
+    });
     return { ...after, text: `${first}\n${after.text ?? ''}` };
   } catch (error) {
+    const said = isKodaError(error) ? error.detail : undefined;
     const known = explained(error);
     if (known.code !== 'browser.stale_ref' || !plan.changed || ctx.signal.aborted) throw known;
     try {
-      return await act(plan.changed, { class: 'observe', name: 'snapshot', params: {} });
+      const { changed } = plan;
+      return await act((run) => changed(run, said), {
+        class: 'observe',
+        name: 'snapshot',
+        params: {},
+      });
     } catch {
       throw known;
     }

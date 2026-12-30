@@ -12,6 +12,8 @@ export function steeredClock(base: Clock): Clock & { sleep(ms: number): void } {
   const now = () => base.now() + ahead;
   return {
     now,
+    // Its timers count the sleep too, and spans are measured beside them.
+    monotonic: () => base.monotonic() + ahead,
     zone: () => base.zone(),
     refreshZone: () => base.refreshZone?.(),
     setTimer(ms, fn) {

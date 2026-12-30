@@ -2,97 +2,81 @@ import type { Dom, PageDom, PageState } from './in-page-dom';
 
 /** What the Core does in a page. As in `in-page.ts`, each function stands alone and runs isolated. */
 
-export type Written =
-  | { done: true; characters: number }
-  | { done: false; why: 'gone' | 'origin' | 'kind' | 'hidden' | 'frozen' | 'refused' };
-
-/**
- * Sets the value of a field on the field itself (R5181). It uses no keyboard, so it does not matter
- * who has the focus: the value reaches this element of this document, or nothing. `field` is the
- * part of a vault entry, which the document remembers with the element.
- */
-export function write(
-  dom: PageDom,
-  state: PageState,
-  start: Dom,
-  { text, origin, field }: { text: string; origin: string | null; field: string | null },
-): Written {
-  const page = globalThis as unknown as {
-    location: { origin: string };
-    Event: new (type: string, init: object) => Dom;
-    InputEvent: new (type: string, init: object) => Dom;
-  };
-  const { field: el } = dom.entry(start);
-  const type = dom.type(el);
-  // These hold a value of one form, so the browser empties or changes any other text.
-  const strict = /^(?:color|date|time|datetime-local|month|range|week)$/.test(type);
-  const typed = /^(?:text|email|number|password|search|tel|url)$/.test(type);
-  if (dom.tag(el) !== 'textarea' && !strict && !typed) return { done: false, why: 'kind' };
-  const refused = (): Exclude<Written, { done: true }> | null => {
-    if (!dom.here(el)) return { done: false, why: 'gone' };
-    if (origin !== null && page.location.origin !== origin) return { done: false, why: 'origin' };
-    const box = dom.call<{ width: number; height: number }>(el, 'getBoundingClientRect');
-    const seen = dom.call<boolean>(el, 'checkVisibility', { visibilityProperty: true });
-    if (!seen || box.width === 0 || box.height === 0) return { done: false, why: 'hidden' };
-    if (dom.matches(el, ':disabled,[readonly],[aria-disabled=true]'))
-      return { done: false, why: 'frozen' };
-    return null;
-  };
-  const before = refused();
-  if (before) return before;
-  // A page expects it. Its own code runs now and can change the field.
-  dom.call(el, 'focus');
-  const after = refused();
-  if (after) return after;
-  const old = dom.get<string>(el, 'value') ?? '';
-  const most = strict || type === 'number' ? -1 : (dom.get<number>(el, 'maxLength') ?? -1);
-  const value = most < 0 ? text : text.slice(0, most);
-  if (field !== null) {
-    // Before the value, so that nothing reads the one without the other.
-    state.filled.set(el, field);
-    state.known = [...state.known, text];
-  }
-  dom.set(el, 'value', value);
-  const now = dom.get<string>(el, 'value') ?? '';
-  if (strict ? now !== value.trim() : now === '' && value.trim() !== '') {
-    dom.set(el, 'value', old);
-    return { done: false, why: 'refused' };
-  }
-  const tell = (event: Dom) => void dom.call(el, 'dispatchEvent', event);
-  tell(
-    new page.InputEvent('input', {
-      bubbles: true,
-      composed: true,
-      inputType: 'insertReplacementText',
-    }),
-  );
-  tell(new page.Event('change', { bubbles: true }));
-  return { done: true, characters: value.length };
-}
-
-/**
- * Whether the keyboard reaches this element. `take` gives it the focus first. `select` marks all of
- * an editor, so that the next text takes the place of what is there.
- */
+/** Whether the keyboard reaches this element. `take` gives it the focus first. */
 export function focus(
   dom: PageDom,
   _state: PageState,
   start: Dom,
-  { take, select }: { take: boolean; select: boolean },
+  { take }: { take: boolean },
 ): { holds: boolean } {
-  const { getSelection } = globalThis as unknown as { getSelection(): Dom | null };
   const { field, editor } = dom.entry(start);
   const el = take ? (editor ?? field) : start;
   if (take && dom.active() !== el) dom.call(el, 'focus');
-  if (select) {
-    const range = dom.call<Dom>(dom.doc, 'createRange');
-    dom.call(range, 'selectNodeContents', field);
-    const selection = getSelection();
-    if (!selection) return { holds: false };
-    dom.call(selection, 'removeAllRanges');
-    dom.call(selection, 'addRange', range);
-  }
   return { holds: dom.here(el) && dom.call<boolean>(dom.doc, 'hasFocus') && dom.active() === el };
+}
+
+export type Inserted = { done: true } | { done: false; why: 'gone' | 'refused' };
+
+/**
+ * Puts text into an editor, in the place of what is there (R5220). An event of the keyboard goes to
+ * whoever has the focus of the page, and a frame that takes it reads the text before any guard. This
+ * goes to this document alone. An editor that draws by itself takes the text from `beforeinput`.
+ */
+export function insert(
+  dom: PageDom,
+  _state: PageState,
+  start: Dom,
+  { text }: { text: string },
+): Inserted {
+  type Make = new (type: string, init: object) => Dom;
+  const page = globalThis as unknown as {
+    getSelection(): Dom | null;
+    InputEvent: Make;
+    KeyboardEvent: Make;
+  };
+  const { field, editor } = dom.entry(start);
+  const el = editor ?? field;
+  if (dom.active() !== el) dom.call(el, 'focus');
+  if (!dom.here(el) || !dom.here(field) || dom.active() !== el) return { done: false, why: 'gone' };
+  const key = (type: string) =>
+    dom.call(
+      el,
+      'dispatchEvent',
+      new page.KeyboardEvent(type, { key: 'Unidentified', bubbles: true, composed: true }),
+    );
+  key('keydown');
+  const range = dom.call<Dom>(dom.doc, 'createRange');
+  dom.call(range, 'selectNodeContents', field);
+  const selection = page.getSelection();
+  if (!selection) return { done: false, why: 'refused' };
+  dom.call(selection, 'removeAllRanges');
+  dom.call(selection, 'addRange', range);
+  const inputType = text === '' ? 'deleteContentBackward' : 'insertText';
+  const open = dom.call<boolean>(
+    el,
+    'dispatchEvent',
+    new page.InputEvent('beforeinput', {
+      bubbles: true,
+      composed: true,
+      cancelable: true,
+      inputType,
+      data: text === '' ? null : text,
+    }),
+  );
+  let done = true;
+  if (open) {
+    // The code of the page ran at the events. The command goes where the selection is now.
+    const at = dom.get<Dom | null>(selection, 'anchorNode');
+    // Of a selection in a component, the document only shows the element around it.
+    const inside =
+      dom.call<Dom>(el, 'getRootNode') !== dom.doc || (at && dom.call<boolean>(el, 'contains', at));
+    if (!dom.here(el) || dom.active() !== el || !inside) return { done: false, why: 'gone' };
+    const command = text === '' ? 'delete' : 'insertText';
+    done = dom.call<boolean>(dom.doc, 'execCommand', command, false, text);
+  }
+  key('keyup');
+  // An empty editor has nothing to delete.
+  return done || text === '' ? { done: true } : { done: false, why: 'refused' };
 }
 
 /** Outside the document, so no script of the page sees the click. */

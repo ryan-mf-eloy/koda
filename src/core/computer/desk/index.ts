@@ -18,6 +18,7 @@ export function createDeskPlatform(deps: {
   return {
     platform: 'linux',
     support: () => (deps.screen() ? 'native' : 'unavailable'),
+    known: () => true,
     backend: () => 'koda-desk',
     hotkeyRegistered: () => true,
     permissions: () => host.call('computer.permissions', {}),

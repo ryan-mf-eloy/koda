@@ -1,11 +1,14 @@
 import { eventIterator, oc } from '@orpc/contract';
 import * as z from 'zod';
 import { ApprovalAnswerSchema } from '../entities/approval';
-import { TakeoverInputSchema } from '../entities/computer';
 import { RuntimeEntrySchema } from '../entities/runtime-access';
 import { ApprovalIdSchema } from '../entities/session';
 import { AgentInputIdSchema, agentInputAnswer, isOneAnswer } from '../entities/tool';
-import { ComputerSessionIdSchema } from '../entities/computer';
+import {
+  ComputerSessionIdSchema,
+  PageDialogSchema,
+  TakeoverInputSchema,
+} from '../entities/computer';
 import { PrincipalSchema } from '../schemas/principal';
 import { streamFrame } from '../rpc/feed';
 import { hostAutonomy } from './hostlink-autonomy';
@@ -150,13 +153,17 @@ export const hostlinkContract = {
     screencast: oc.input(z.strictObject({ sessionId: ComputerSessionIdSchema })).output(
       eventIterator(
         streamFrame(
-          z.strictObject({
-            jpeg: ChunkSchema,
-            final: z.boolean(),
-            width: z.int().min(1).max(16_384),
-            height: z.int().min(1).max(16_384),
-            seq: Count,
-          }),
+          z.union([
+            z.strictObject({
+              jpeg: ChunkSchema,
+              final: z.boolean(),
+              width: z.int().min(1).max(16_384),
+              height: z.int().min(1).max(16_384),
+              seq: Count,
+            }),
+            /** What the page asks the person from now on: a browser of a host has no window (R5225). */
+            z.strictObject({ dialog: PageDialogSchema.nullable(), fileRefused: z.boolean() }),
+          ]),
           Count,
         ),
       ),

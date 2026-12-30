@@ -158,6 +158,9 @@ export class ComputerCall {
     if (!allowed && this.starts) return this.computer.end(session, 'stopped_by_user');
     if (this.starts) session.controlled = true;
     this.computer.set(session, 'active');
+    if (allowed) return;
+    const { class: actionClass, action } = this.spec;
+    this.computer.act(session, { class: actionClass, action, result: 'denied' });
   }
 
   begin(): void {
@@ -186,7 +189,8 @@ export function computerCards(computer: MockComputer, runId: string, draft: Mess
   const cards = new Map<string, number>();
   return computer.onChange(({ view, actions }) => {
     if (view.runId !== runId) return;
-    const frame = actions.at(-1)?.frame;
+    // An action without a picture leaves the one before it.
+    const frame = actions.findLast(({ hadPicture }) => hadPicture)?.frame;
     const block: Extract<MessageBlockEntity, { type: 'computer' }> = {
       type: 'computer',
       computerSessionId: view.id,

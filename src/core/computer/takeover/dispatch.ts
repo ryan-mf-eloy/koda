@@ -16,7 +16,7 @@ const BUTTONS = { none: 0, left: 1, right: 2, middle: 4 } as const;
 export async function dispatch(
   cdp: Pick<CDPSession, 'send'>,
   size: ViewSize,
-  input: TakeoverInput,
+  input: Exclude<TakeoverInput, { kind: 'dialog' }>,
 ): Promise<void> {
   if (input.kind === 'text') {
     await cdp.send('Input.insertText', { text: input.text });

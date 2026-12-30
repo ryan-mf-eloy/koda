@@ -2,7 +2,8 @@ import type { HostCalls } from '../link/ports';
 
 type Answer = Awaited<ReturnType<HostCalls['hostlink']['computer']['screencast']>>;
 type Frame = Answer extends AsyncIterable<infer F> ? F : never;
-export type Piece = Extract<Frame, { type: 'items' }>['items'][number];
+type Item = Extract<Frame, { type: 'items' }>['items'][number];
+export type Piece = Extract<Item, { final: boolean }>;
 
 export interface Picture {
   jpeg: Uint8Array;

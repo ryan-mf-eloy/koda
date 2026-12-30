@@ -206,6 +206,7 @@ export function createBrowserEngine(deps: EngineDeps): Browser {
   }
 
   const pages: BrowserPages = {
+    headless: (runId) => leases.get(runId)?.context.headless ?? true,
     list: (runId) => leases.get(runId)?.context.pages.list(runId) ?? [],
     active: (runId) => leases.get(runId)?.context.pages.active(runId),
     activate: (runId, pageId) => leases.get(runId)?.context.pages.activate(runId, pageId),

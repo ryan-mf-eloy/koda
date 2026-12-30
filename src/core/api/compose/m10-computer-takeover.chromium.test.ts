@@ -28,6 +28,7 @@ interface Item {
   jpeg: string | null;
   widthPx: number;
   heightPx: number;
+  dialog?: { id: string; kind: string; text: string } | undefined;
 }
 /** What a window of the desktop gets, one item after the other. */
 function pictures(stream: AsyncIterable<{ type: string; items?: Item[] }>) {
@@ -157,6 +158,42 @@ describe.skipIf(!hasPlacedChromium)('the browser of a host', { timeout: 90_000 }
     expect(types(here)).toEqual(
       expect.arrayContaining(['computer.takeover_requested', 'computer.takeover_ended']),
     );
+  });
+
+  it('L23 §5.8, §5.11: a question of the page there is answered from here', async () => {
+    const h = await pair();
+    const ask = `<style>*{margin:0}button{width:300px;height:200px}</style>
+<button onclick="document.body.textContent = confirm('Send it now?') ? 'Sent' : 'Kept'">Send</button>`;
+    const w = await browserWorld(h, { '/': ask });
+    const { conversationId, runId } = await w.run(w.open, takeOver, ['browser_snapshot', {}]);
+    const { id } = await taken(h, runId);
+    const { takeover } = h.t.client.computer;
+    const stop = new AbortController();
+    const next = pictures(await takeover.view({ computerSessionId: id }, { signal: stop.signal }));
+    await moving(h, next());
+    await takeover.input(mouse(id, 'down', 'input-0001'));
+    await takeover.input(mouse(id, 'up', 'input-0002'));
+    const asked = await moving(
+      h,
+      (async () => {
+        for (;;) {
+          const item = await next();
+          if (item === 'over') throw new Error('the page asked nothing');
+          if (item?.dialog) return item.dialog;
+        }
+      })(),
+    );
+    expect(asked).toMatchObject({ kind: 'confirm', text: 'Send it now?' });
+    await takeover.input({
+      ...{ computerSessionId: id, inputId: 'input-0003' },
+      event: { kind: 'dialog', id: asked.id, accept: true },
+    });
+    await moving(h, takeover.done({ computerSessionId: id }));
+    await h.until(() => h.run(runId)?.status).toBe('completed');
+    stop.abort();
+    expect(w.home.results(runId)[2]?.text).toContain('Sent');
+    await h.until(() => h.mirror(conversationId).sync_state).toBe('live');
+    for (const kept of [onHost(h), atDesktop(h)]) expect(kept).not.toContain('Send it now?');
   });
 
   it('L24b §3.2: a take-over goes on when the link comes back, and "Stop" ends it from here', async () => {

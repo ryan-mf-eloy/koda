@@ -148,3 +148,55 @@ it('L23 §5.5: a grant is read at each decision, and one that went stops the act
   expect((await asked.done).status).toBe('done');
   expect(effects).toEqual([first.call.stepId, asked.call.stepId]);
 });
+
+it('L09 §5.15: an address that comes up during the action is judged with the others', async ({
+  onTestFinished,
+}) => {
+  const t = migratedTestDb();
+  onTestFinished(() => t.close());
+  const reached: string[] = [];
+  const judged: (readonly string[] | undefined)[] = [];
+  const spec = defineTool({
+    name: 'fixture_download',
+    input: z.strictObject({}),
+    group: 'browser',
+    origin: 'native',
+    description: 'Follow a temporary link.',
+    classes: ['write'],
+    taints: false,
+    timeout: { defaultMs: 60000, maxMs: 300000 },
+    maxResultTokens: 8000,
+    concurrency: 'serial',
+    deferred: false,
+    view: { kind: 'run', labelKey: 'tool.label.ran', activityKey: 'tool.label.running' },
+    available: () => true,
+    operation: () =>
+      Promise.resolve({
+        binding: 'f'.repeat(64),
+        target: 'Report',
+        declared: ['write'] as const,
+        facts: { urls: ['https://a.test/'] },
+        perform(_ctx, check) {
+          for (const url of ['https://a.test/2', 'https://b.test/']) {
+            check([url]);
+            reached.push(url);
+          }
+          return Promise.resolve({ output: 'saved' });
+        },
+      }),
+    execute: executeOperation,
+  });
+  const h = toolHarness(t, {
+    specs: [spec],
+    decide: ({ facts }) => {
+      judged.push(facts?.urls);
+      return facts?.urls?.includes('https://b.test/')
+        ? { decision: 'ask', reasonCodes: ['tainted_new_url'] }
+        : { decision: 'allow', reasonCodes: ['mode_allow'] };
+    },
+  });
+  const done = await h.pipeline.run(h.call(spec.name, {}), new AbortController().signal);
+  expect(done).toMatchObject({ errorCode: 'guardrail.denied' });
+  expect(reached).toEqual(['https://a.test/2']);
+  expect(judged.at(-1)).toEqual(['https://a.test/', 'https://b.test/']);
+});

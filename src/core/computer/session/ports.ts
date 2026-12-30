@@ -73,9 +73,14 @@ export interface DesktopPlatform {
   platform: string;
   support(): DesktopSupport;
   backend(): InputBackend;
+  /** The way to the screen is known. False: a Wayland desktop gave no answer yet (R5203). */
+  known(): boolean;
   /** The system accepted the stop hotkey (L23 §5.7). */
   hotkeyRegistered(): boolean;
-  /** The flags of the system. With `test`, a granted one passes the self-test or is `stale`. */
+  /**
+   * The flags of the system. With `test`, a granted one passes the self-test or is `stale`, and a
+   * Wayland desktop is asked again.
+   */
   permissions(options: { test: boolean }): Promise<DesktopPermissions>;
   host: DesktopHost;
   /** The driver of a host sees itself what its person does. Absent: L23 §5.7 finds it here. */

@@ -1,6 +1,6 @@
 import type { ToolClass } from '@koda/contracts/entities/tool';
 import type { ComputerActionClass } from '@koda/contracts/views/computer';
-import type { TargetFacts } from './target';
+import { pathOf, type TargetFacts } from './target';
 import { ESCALATIONS, escalationsIn, type Escalation } from './words';
 
 /** One row of the table of L23 §5.5. */
@@ -28,15 +28,6 @@ export interface Classified {
   escalation: Escalation[];
   /** No name: the person has to look each time. */
   unnamed: boolean;
-}
-
-/** `/cart/placeOrder` without the host, whose name says nothing about the action. */
-function pathOf(action: string): string {
-  try {
-    return decodeURIComponent(new URL(action).pathname);
-  } catch {
-    return '';
-  }
 }
 
 /**

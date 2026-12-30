@@ -1,12 +1,15 @@
 /** Timing of the supervisor (L01 §4.1); main has no access to the Core's kernel clock. */
 export interface MainClock {
   now(): number;
+  /** Whole milliseconds that nobody sets, for intervals (as the kernel clock of the Core). */
+  monotonic(): number;
   /** Runs `fn` once after `ms`; returns a canceller. */
   setTimer(ms: number, fn: () => void): () => void;
 }
 
 export const realMainClock: MainClock = {
   now: () => Date.now(),
+  monotonic: () => Math.floor(performance.now()),
   setTimer(ms, fn) {
     const handle = setTimeout(fn, ms);
     return () => clearTimeout(handle);

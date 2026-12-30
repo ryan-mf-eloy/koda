@@ -66,9 +66,10 @@ export function createPictures(
   return {
     async take(live, region) {
       const { limits, modelFormat } = deps.pictureFor(live.actor.runId);
-      const since = live.capturedAt === null ? MIN_INTERVAL_MS : clock.now() - live.capturedAt;
+      const since =
+        live.capturedAt === null ? MIN_INTERVAL_MS : clock.monotonic() - live.capturedAt;
       if (since < MIN_INTERVAL_MS) await orEnd(live, wait(MIN_INTERVAL_MS - since));
-      live.capturedAt = clock.now();
+      live.capturedAt = clock.monotonic();
       const { desktop } = live;
       let frame = desktop
         ? await orEnd(live, screen(live, desktop.display))

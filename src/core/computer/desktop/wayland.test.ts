@@ -10,7 +10,7 @@ import { supportOf } from './platform';
 import type { PortalTokens } from './portal';
 import { fakeDriverPort } from './testing';
 import { checkUinput } from './uinput';
-import { createWaylandChoice } from './wayland';
+import { createWaylandChoice, FIRST_RETRY_MS, LAST_RETRY_MS } from './wayland';
 
 const screen = (over: Partial<Display> = {}): Display => ({
   id: '1',
@@ -141,7 +141,7 @@ describe('the portal of a session', () => {
       code: 'computer.driver_failed',
     });
     t.clock.advance(LOST_GRACE_MS);
-    expect(t.lost).toHaveBeenCalledTimes(1);
+    expect(t.lost.mock.calls).toEqual([['ended']]);
   });
 
   it('gives `uinput` one screen only', async () => {
@@ -158,21 +158,26 @@ describe('the portal of a session', () => {
 });
 
 describe('the way into a Wayland desktop', () => {
-  function choice(portal: boolean | 'silent', optIn = false) {
+  function choice(portal: boolean | 'silent' | 'no answer', optIn = false) {
     const facts = { portal, optIn };
+    const clock = new FakeClock(0);
+    let asked = 0;
     const changed = vi.fn();
     const host = {
       call: async () => {
+        asked += 1;
         if (facts.portal === 'silent') throw new KodaError('computer.driver_failed');
+        if (facts.portal === 'no answer') return { ok: false, reason: 'driver_unavailable' };
         return facts.portal ? { ok: true } : { ok: false, reason: 'input_dropped' };
       },
     };
     const made = createWaylandChoice({
+      clock,
       host: host as never,
       uinputOptIn: async () => facts.optIn,
       changed,
     });
-    return { facts, changed, made };
+    return { facts, changed, made, clock, asked: () => asked };
   }
 
   it('is the portal, and `uinput` only as a choice where there is none', async () => {
@@ -181,21 +186,85 @@ describe('the way into a Wayland desktop', () => {
       [true, true, 'wayland-portal', 'wayland-portal'],
       [false, false, 'wayland-no-portal', 'wayland-portal'],
       [false, true, 'wayland-no-portal', 'uinput'],
-      ['silent', false, 'wayland-no-portal', 'wayland-portal'],
+      // No answer is no "no": `uinput` does not take the place of a portal that starts late.
+      ['silent', true, 'wayland-portal', 'wayland-portal'],
+      ['no answer', true, 'wayland-portal', 'wayland-portal'],
     ] as const) {
       const { made } = choice(portal, optIn);
+      expect(made.known()).toBe(false);
       await made.refresh();
       expect([made.support(), made.backend()]).toEqual([support, backend]);
+      expect(made.known()).toBe(typeof portal === 'boolean');
+    }
+  });
+
+  it('asks again by itself until the desktop answers, each time later', async () => {
+    const { made, facts, clock, asked } = choice('no answer', true);
+    await made.watch();
+    const waits: number[] = [];
+    for (let n = 0; n < 9; n += 1) {
+      waits.push(clock.nextDueIn() ?? 0);
+      clock.advance(clock.nextDueIn() ?? 0);
+      await settle();
+    }
+    expect(asked()).toBe(10);
+    expect(waits.slice(0, 3)).toEqual([FIRST_RETRY_MS, 2 * FIRST_RETRY_MS, 4 * FIRST_RETRY_MS]);
+    expect(waits.at(-1)).toBe(LAST_RETRY_MS);
+    facts.portal = true;
+    clock.advance(LAST_RETRY_MS);
+    await settle();
+    expect([made.known(), made.support()]).toEqual([true, 'wayland-portal']);
+    expect(clock.pendingTimers()).toBe(0);
+  });
+
+  it('finds a portal that came later, and asks nobody after a stop', async () => {
+    const { made, facts, clock, asked } = choice(false, true);
+    await made.watch();
+    expect(made.backend()).toBe('uinput');
+    facts.portal = true;
+    clock.advance(LAST_RETRY_MS);
+    await settle();
+    expect(made.backend()).toBe('wayland-portal');
+    facts.portal = 'no answer';
+    await made.watch();
+    made.stop();
+    expect(clock.pendingTimers()).toBe(0);
+    // Asked once from outside, it does not go on by itself.
+    await made.refresh();
+    expect(clock.pendingTimers()).toBe(0);
+    expect(asked()).toBe(4);
+  });
+
+  it('asks again after the end of a driver, because the portal can have gone with it', async () => {
+    const { made, facts, clock } = choice(true, true);
+    made.driverLost();
+    expect(clock.pendingTimers()).toBe(0);
+    await made.watch();
+    facts.portal = false;
+    made.driverLost();
+    clock.advance(FIRST_RETRY_MS);
+    await settle();
+    expect(made.support()).toBe('wayland-no-portal');
+  });
+
+  it('keeps no old answer when the desktop says nothing any more', async () => {
+    for (const before of [true, false]) {
+      const { made, facts } = choice(before, true);
+      await made.refresh();
+      facts.portal = 'no answer';
+      await made.refresh();
+      expect([made.known(), made.backend()]).toEqual([false, 'wayland-portal']);
     }
   });
 
   it('tells a change once', async () => {
     const { made, facts, changed } = choice(false);
     await made.refresh();
-    expect(changed).not.toHaveBeenCalled();
+    await made.refresh();
+    expect(changed).toHaveBeenCalledTimes(1);
     facts.portal = true;
     await Promise.all([made.refresh(), made.refresh()]);
-    expect(changed).toHaveBeenCalledTimes(1);
+    expect(changed).toHaveBeenCalledTimes(2);
   });
 
   it('knows a Wayland session by either variable', () => {

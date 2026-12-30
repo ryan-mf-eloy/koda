@@ -1,7 +1,7 @@
 import { KodaError } from '../../kernel';
 import { LINK_LIMITS } from '@koda/contracts/link/shared';
 import type { HostlinkServices } from '../link';
-import type { SessionControls, TakenView } from './ports';
+import type { SessionControls, TakenItem, TakenView } from './ports';
 
 /**
  * A session of this host in the hands of the person at the desktop (L23 §5.8, §5.11): the pictures
@@ -18,8 +18,12 @@ interface Chunk {
   height: number;
   seq: number;
 }
+const asksOf = ({ dialog, fileRefused }: Partial<TakenItem>) => ({
+  dialog: dialog ?? null,
+  fileRefused: fileRefused ?? false,
+});
 type Shown =
-  | { type: 'items'; items: Chunk[]; cursor: number }
+  | { type: 'items'; items: (Chunk | ReturnType<typeof asksOf>)[]; cursor: number }
   | { type: 'heartbeat'; at: string }
   | { type: 'end'; reason: 'completed' };
 
@@ -33,6 +37,7 @@ export function createHostScreen(deps: {
 
   async function* pictures(watching: ReturnType<TakenView['open']>): AsyncGenerator<Shown> {
     let seq = 0;
+    let told = asksOf({});
     try {
       for await (const event of watching) {
         if (event.type !== 'items') {
@@ -41,7 +46,13 @@ export function createHostScreen(deps: {
           continue;
         }
         const [picture] = event.items;
-        if (!picture?.jpeg) continue;
+        if (!picture) continue;
+        const asks = asksOf(picture);
+        if (asks.dialog?.id !== told.dialog?.id || asks.fileRefused !== told.fileRefused) {
+          told = asks;
+          yield { type: 'items' as const, items: [asks], cursor: seq };
+        }
+        if (!picture.jpeg) continue;
         const bytes = Buffer.from(picture.jpeg, 'base64');
         const { widthPx: width, heightPx: height } = picture;
         seq += 1;

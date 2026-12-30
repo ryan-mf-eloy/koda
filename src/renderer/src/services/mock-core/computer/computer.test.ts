@@ -78,6 +78,26 @@ describe('computer use of the mock Core (L23 §4.1)', () => {
     expect(await session()).toMatchObject({ state: 'ended', endReason: 'run_ended' });
   });
 
+  it('L23 §3.1: an action that the person denied is the last one, without a picture', async () => {
+    await play('browserPage');
+    const { id } = await session();
+    const card = () => {
+      const block = blocks().find(({ type }) => type === 'computer');
+      return block?.type === 'computer' ? block.lastFrame : undefined;
+    };
+    const shown = card();
+    expect(shown).toBeDefined();
+    await answer('deny');
+    const { items } = await client.computer.sessions.frames({ computerSessionId: id });
+    expect(items.map(({ result, hadPicture }) => [result, hadPicture])).toEqual([
+      ['ok', true],
+      ['ok', true],
+      ['denied', false],
+    ]);
+    expect(items.at(-1)?.frame).toBeNull();
+    expect(card()).toBe(shown);
+  });
+
   it('L23 §5.8: the first client sees the page and types, the second only the time', async () => {
     await play('takeOver');
     const { id, takeover } = await session();
@@ -110,6 +130,29 @@ describe('computer use of the mock Core (L23 §4.1)', () => {
     await expect(client.computer.takeover.done({ computerSessionId: id })).rejects.toMatchObject({
       code: 'computer.ended',
     });
+  });
+
+  it('R5225: the page asks the first client, its answer closes the question, and the second sees none', async () => {
+    await play('takeOverAsk');
+    const { id } = await session();
+    const open = async (from: KodaClient) =>
+      (await from.computer.takeover.view({ computerSessionId: id }))[Symbol.asyncIterator]();
+    const [mine, theirs] = [await open(client), await open(core.connect())];
+    const { value } = await mine.next();
+    expect(value).toMatchObject({
+      items: [{ dialog: { kind: 'confirm', text: 'Delete the draft?' } }],
+    });
+    const other = (await theirs.next()).value;
+    expect(JSON.stringify(other)).not.toContain('Delete the draft?');
+    const { items } = value as { items: { dialog?: { id: string } }[] };
+    await client.computer.takeover.input({
+      computerSessionId: id,
+      inputId: 'input-0001',
+      event: { kind: 'dialog', id: items[0]?.dialog?.id ?? '', accept: true },
+    });
+    const next = (await mine.next()).value;
+    expect(next).toMatchObject({ items: [{ jpeg: expect.any(String) }] });
+    expect(JSON.stringify(next)).not.toContain('dialog');
   });
 
   it('L23 AC 36: an answer while an agent has the screen needs the time of a click', async () => {

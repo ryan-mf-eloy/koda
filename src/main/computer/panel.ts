@@ -16,6 +16,19 @@ export interface PanelDeps {
   agentName(): string;
 }
 
+interface Open {
+  shown: Shown;
+  surface: Surface;
+  visible: boolean;
+  /** The screen that it is on, and where the pointer was when it got there. */
+  area: Box;
+  pointer: { x: number; y: number };
+  height: number;
+}
+
+const same = (a: Box, b: Box) =>
+  a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+
 const HeightSchema = z.number().min(0).max(10_000);
 
 /**
@@ -23,12 +36,21 @@ const HeightSchema = z.number().min(0).max(10_000);
  * page reads the approvals from the Core itself. Main knows their ids and nothing else.
  */
 export function createPanel(deps: PanelDeps) {
-  let current: { shown: Shown; surface: Surface; visible: boolean } | undefined;
+  let current: Open | undefined;
 
   function close(): void {
     const was = current;
     current = undefined;
     was?.surface.close();
+  }
+
+  /** To another screen, or on one that changed. Otherwise no button moves under a hand. */
+  function move(displayId: string): void {
+    const area = deps.workArea(displayId);
+    if (!current || !area || same(area, current.area)) return;
+    current.area = area;
+    current.pointer = deps.pointer();
+    current.surface.place(panelBox(area, current.pointer, current.height));
   }
 
   const send = () =>
@@ -41,6 +63,7 @@ export function createPanel(deps: PanelDeps) {
     async show(shown: Shown): Promise<void> {
       if (current?.shown.sessionId === shown.sessionId) {
         current.shown = shown;
+        move(shown.displayId);
         await current.surface.ready;
         send();
         return;
@@ -49,10 +72,9 @@ export function createPanel(deps: PanelDeps) {
       const area = deps.workArea(shown.displayId);
       // The questions are in the chat too.
       if (!area) return;
-      // Where the agent worked last. It stays there, so that no button moves under a hand.
       const pointer = deps.pointer();
       const surface = deps.open(panelBox(area, pointer, 0));
-      const mine = { shown, surface, visible: false };
+      const mine: Open = { shown, surface, visible: false, area, pointer, height: 0 };
       current = mine;
       surface.onGone(() => {
         if (current === mine) current = undefined;
@@ -60,7 +82,8 @@ export function createPanel(deps: PanelDeps) {
       surface.on(CHANNEL.height, (raw) => {
         const height = HeightSchema.safeParse(raw);
         if (!height.success || current !== mine) return;
-        surface.place(panelBox(area, pointer, height.data));
+        mine.height = height.data;
+        surface.place(panelBox(mine.area, mine.pointer, mine.height));
         // Only now is there something to see.
         if (!mine.visible && height.data > 0) surface.show();
         mine.visible ||= height.data > 0;
@@ -69,6 +92,11 @@ export function createPanel(deps: PanelDeps) {
       if (current !== mine) return;
       send();
       deps.connect(surface);
+    },
+
+    /** The session of the panel has this screen now (R5210). */
+    follow(session: Pick<Shown, 'sessionId' | 'displayId'>): void {
+      if (current?.shown.sessionId === session.sessionId) move(session.displayId);
     },
 
     /** An empty list takes the panel away. */

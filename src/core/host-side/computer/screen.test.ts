@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { FakeClock, KodaError } from '../../kernel';
-import { createTakeoverView } from '../../computer';
+import { createTakeoverView, type TakenPage } from '../../computer';
 import { createHostScreen } from './screen';
 
 const ID = 'cus_01JM0CK0000000000000000001' as const;
@@ -14,6 +14,7 @@ function world() {
     null;
   let changed = () => {};
   let went = 0;
+  let asks: ReturnType<TakenPage['asks']> = { dialog: null, fileRefused: false };
   const view = createTakeoverView({
     ...{ clock: new FakeClock(), logger: { debug: vi.fn() } as never },
     pages: {
@@ -26,6 +27,7 @@ function world() {
         changed = news;
         return {
           frame: () => shown,
+          asks: () => asks,
           taken: () => void (went += 1),
           send: (event) => Promise.resolve(void sent.push(event)),
           stop: () => undefined,
@@ -47,6 +49,10 @@ function world() {
   return {
     ...{ live, sent, screen, sessions, arrived },
     went: () => went,
+    ask(next: typeof asks) {
+      asks = next;
+      changed();
+    },
     paint(bytes: Buffer, n: number) {
       shown = { jpeg: bytes.toString('base64'), n, at: n, widthPx: 1_280, heightPx: 800 };
       changed();
@@ -116,4 +122,28 @@ it('L24b §3.2: a control sets a state, so a repeat changes nothing', async () =
   await control('stop');
   expect(w.sessions.end).toHaveBeenCalledWith(ID, 'stopped_by_user');
   await expect(control('stop', OTHER)).rejects.toMatchObject({ code: 'computer.not_found' });
+});
+
+it('L23 §5.8: a question of the page goes out before any picture, and its answer comes in', async () => {
+  const w = world();
+  const watch = w.screen.screencast({ sessionId: ID }, { signal }) as unknown as AsyncGenerator<{
+    items: object[];
+  }>;
+  const first = watch.next();
+  const dialog = { id: '1', kind: 'confirm' as const, text: 'Delete the draft?' };
+  await vi.waitFor(() => w.ask({ dialog, fileRefused: false }));
+  expect((await first).value.items).toEqual([{ dialog, fileRefused: false }]);
+  const input = { sessionId: ID, inputId: 'x'.repeat(16) };
+  // The page takes nothing else until it has its answer.
+  await w.screen.input({ ...input, event: click }, { signal });
+  const answer = { kind: 'dialog' as const, id: '1', accept: true };
+  await w.screen.input({ ...input, inputId: 'y'.repeat(16), event: answer }, { signal });
+  expect(w.sent).toEqual([answer]);
+  const next = watch.next();
+  w.ask({ dialog: null, fileRefused: true });
+  // Without a picture and a question there is nothing to show yet.
+  w.paint(Buffer.from('page'), 1);
+  expect((await next).value.items).toEqual([{ dialog: null, fileRefused: true }]);
+  expect((await watch.next()).value.items).toMatchObject([{ final: true }]);
+  await watch.return(undefined);
 });

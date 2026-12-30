@@ -17,6 +17,9 @@ export function ScreenGroup({
   const { t } = useTranslation('settings');
   const { platformSupport, permissions, needsRelaunch } = status;
   const unavailable = platformSupport === 'unavailable';
+  // The way into a Wayland desktop is its portal, unless the portal has not answered yet (L23 §5.4).
+  const unknown =
+    platformSupport === 'wayland-portal' && permissions.accessibility === 'not-determined';
   return (
     <SettingGroup id="computerScreen">
       <BooleanRow
@@ -32,7 +35,7 @@ export function ScreenGroup({
           <>
             {platformSupport === 'native' ? null : (
               <p className="text-xs text-fg-secondary">
-                {t(`computer.support.${platformSupport}`)}
+                {t(`computer.support.${unknown ? 'unknown' : platformSupport}`)}
               </p>
             )}
             {needsRelaunch ? (
@@ -54,6 +57,7 @@ export function ScreenGroup({
         kind="accessibility"
         state={permissions.accessibility}
         unavailable={unavailable}
+        noSettings={unknown}
       />
       {platformSupport === 'wayland-no-portal' ? (
         <UinputRow on={settings.values?.['computer.desktop.uinputOptIn']} />

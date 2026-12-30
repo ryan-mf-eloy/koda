@@ -43,12 +43,13 @@ without it was not measured.
 
 These need a real machine and stay open until someone runs them there.
 
-| What                                                                                                 | Machine                              |
-| ---------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| Chrome and Edge honour the preference, also against a user policy that sets another value            | Windows and macOS, with Chrome, Edge |
-| Chrome and Edge start with `launchPersistentContext` and a pipe in the profile of Koda               | Windows and macOS, with Chrome, Edge |
-| The places where the installers put Chrome and Edge                                                  | Windows and macOS                    |
-| `--window-name` in the title bar                                                                     | Windows and macOS                    |
-| The end of the whole process tree after a kill                                                       | Windows                              |
-| The real archive for macOS with its links, and that Gatekeeper lets the unpacked browser start       | macOS                                |
-| The sandbox of Chromium. The container runs as root, where Chromium refuses it, so tests turn it off | Linux desktop, Windows, macOS        |
+| What                                                                                                                                                                                                              | Machine                              |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| Chrome and Edge honour the preference, also against a user policy that sets another value                                                                                                                         | Windows and macOS, with Chrome, Edge |
+| Chrome and Edge start with `launchPersistentContext` and a pipe in the profile of Koda                                                                                                                            | Windows and macOS, with Chrome, Edge |
+| The places where the installers put Chrome and Edge                                                                                                                                                               | Windows and macOS                    |
+| Chrome and Edge under a policy that sets another proxy (`ProxySettings`, `ProxyMode`) do not get the proof of L23 §5.1 (R5224), so Koda closes them. Tests stand in for the policy with a second `--proxy-server` | Windows and macOS, with Chrome, Edge |
+| `--window-name` in the title bar                                                                                                                                                                                  | Windows and macOS                    |
+| The end of the whole process tree after a kill                                                                                                                                                                    | Windows                              |
+| The real archive for macOS with its links, and that Gatekeeper lets the unpacked browser start                                                                                                                    | macOS                                |
+| The sandbox of Chromium. The container runs as root, where Chromium refuses it, so tests turn it off                                                                                                              | Linux desktop, Windows, macOS        |

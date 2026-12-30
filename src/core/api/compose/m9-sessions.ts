@@ -142,10 +142,8 @@ export function buildSessions(k: Kernel, deps: SessionsAreaDeps): SessionsArea {
       if (engaged) void sessions.endAll('stopped_by_user');
     }),
     browser.engine.onFree(() => queue.free('browser')),
-    sessions.onEnded(() => {
-      if (!sessions.live().some(({ kind }) => kind === 'desktop')) queue.free('desktop');
-    }),
   ];
+  sessions.onScreenFree(() => queue.free('desktop'));
 
   let daily: (() => void) | undefined;
   const upkeep = () => {

@@ -49,6 +49,9 @@ export async function toolWorld(
     sessionAnswer: false,
     /** L09 changed its mind. */
     refuse: null as Error | null,
+    /** What L09 says to an address that came up after the question. */
+    judge: (_url: string): void => undefined,
+    headless: true,
     maxFileBytes: 1_000_000,
     upload: { name: 'plan.txt', mime: 'text/plain', bytes: Buffer.from('the plan') },
     takeOver: (() => Promise.resolve({ takenOverMs: 5_000 })) as ComputerSessions['takeOver'],
@@ -126,7 +129,7 @@ export async function toolWorld(
       markdown: htmlToMarkdown,
       sessionAnswer: () => state.sessionAnswer,
       enabled: () => true,
-      headless: () => true,
+      headless: () => state.headless,
       settleMs: 0,
       get maxFileBytes() {
         return state.maxFileBytes;
@@ -161,8 +164,9 @@ export async function toolWorld(
       go: (): Promise<ToolResult> =>
         operation.perform(
           ctx,
-          () => {
+          (urls = []) => {
             if (state.refuse) throw state.refuse;
+            for (const url of urls) state.judge(url);
           },
           false,
         ),

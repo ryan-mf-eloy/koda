@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { explained } from './explain';
 import { NAVIGATION_MS } from './limits';
 import { dialogNotes, takeSnapshot, whereabouts } from './observe';
 import type { Env } from './operation';
@@ -58,7 +59,9 @@ export async function go(env: Env, run: Performing, pageId: string, url: string,
     signal: AbortSignal.any([run.ctx.signal, run.step.signal]),
   });
   const status = httpStatus === null ? '' : `HTTP status: ${String(httpStatus)}\n`;
-  return view(env, run, pageId, source, status);
+  return view(env, run, pageId, source, status).catch((error: unknown) => {
+    throw explained(error, 'The page opened.');
+  });
 }
 
 export const UrlSchema = z.url({ protocol: /^https?$/ }).max(8_192);

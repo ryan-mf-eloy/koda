@@ -2,6 +2,7 @@ import * as z from 'zod';
 import { KodaError } from '../../kernel';
 import type { AnyToolSpec } from '../../tools';
 import { tabsTool } from './browser-tabs';
+import { explained } from './explain';
 import { NAVIGATION_MS } from './limits';
 import { extract, whereabouts } from './observe';
 import { computerTool, type Env } from './operation';
@@ -65,7 +66,9 @@ const back = (env: Env) =>
         await inPage(env, run, id, async (page) => {
           await page.goBack({ waitUntil: 'domcontentloaded', timeout: NAVIGATION_MS });
         });
-        return view(env, run, id, 'browser_back');
+        return view(env, run, id, 'browser_back').catch((error: unknown) => {
+          throw explained(error, 'The tab went back.');
+        });
       });
     },
   });

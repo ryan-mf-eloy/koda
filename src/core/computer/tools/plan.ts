@@ -1,6 +1,6 @@
 import type { ToolClass } from '@koda/contracts/entities/tool';
 import type { ComputerActionClass, ComputerKind } from '@koda/contracts/views/computer';
-import type { ToolCtx, ToolResult } from '../../tools';
+import type { Recheck, ToolCtx, ToolResult } from '../../tools';
 import { riskOf } from '../facts/classify';
 import type { Escalation } from '../facts/words';
 import type { ActionStep, ComputerAction } from '../ports';
@@ -9,8 +9,8 @@ import type { ActionStep, ComputerAction } from '../ports';
 export interface Performing {
   ctx: ToolCtx;
   step: ActionStep;
-  /** L09 decides again. Call it right before the act. */
-  check(): void;
+  /** L09 decides again, with the addresses that came up since. Call it right before the act. */
+  check: Recheck;
 }
 
 /** One call with everything that L09 and the person need to know, before anything happens. */
@@ -34,8 +34,11 @@ export interface Plan {
   wait?(ctx: ToolCtx, computerSessionId: string): Promise<string>;
   /** Asks another computer first and holds nothing meanwhile (L23 §5.11). */
   around?<T>(ctx: ToolCtx, work: () => Promise<T>): Promise<T>;
-  /** The element is not the one of the question. Gives the new view of the page (R4449). */
-  changed?(run: Performing): Promise<ToolResult>;
+  /**
+   * The element is not the one of the question. Gives the new view of the page (R4449). `said` is
+   * what the error says about a part that was done.
+   */
+  changed?(run: Performing, said?: string): Promise<ToolResult>;
 }
 
 type PlanInput = Pick<Plan, 'kind' | 'class' | 'name' | 'target' | 'perform'> &

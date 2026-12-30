@@ -266,6 +266,13 @@ export interface InputDriver {
 export type DesktopCall = Extract<CoreToMainMethod, `computer.${string}` | 'os.idleTime'>;
 
 /** Main, behind the bridge of L01 §3.6: screens, pictures, the indicator and the panel. */
+/**
+ * How a driver went without a stop. `died`: it crashed, hung or talked nonsense, and only that counts
+ * against desktop use (L23 §6). `ended`: the person ended the sharing, the portal went away or the
+ * screens changed, so its stream is over.
+ */
+export type DriverEnd = 'died' | 'ended';
+
 export interface DesktopHost {
   call<M extends DesktopCall>(method: M, params: BridgeParams<M>): Promise<BridgeResult<M>>;
   /**
@@ -274,8 +281,8 @@ export interface DesktopHost {
    * `computer.permission_missing` is their no.
    */
   driver(backend: InputBackend, display: Display): Promise<InputDriver>;
-  /** The process ended without a stop. The session ends with `failed`. */
-  onDriverLost(listener: () => void): () => void;
+  /** The session ends with `failed`, whatever the reason. */
+  onDriverLost(listener: (how: DriverEnd) => void): () => void;
   onDisplaysChanged(listener: () => void): () => void;
   /** The Stop of the sign on the screen of a host. Main tells the one of this computer itself. */
   onStopped?(listener: () => void): () => void;

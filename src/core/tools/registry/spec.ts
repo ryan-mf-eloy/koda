@@ -76,6 +76,12 @@ export interface AvailabilityCtx {
 }
 
 /**
+ * Decides again, right before the act. `urls` are addresses that nobody knew at the question, such
+ * as the next one of a chain of redirects. They are judged with those of the facts.
+ */
+export type Recheck = (urls?: readonly string[]) => void;
+
+/**
  * A native owner resolves data-dependent authority and the exact operation together.
  * Its binding is an opaque digest. No captured account or raw input enters the card.
  */
@@ -87,7 +93,7 @@ export interface NativeOperation {
   accountId?: string;
   processSet?: boolean;
   remoteEffect?: boolean;
-  perform(ctx: ToolCtx, check: () => void, retry: boolean): Promise<ToolResult>;
+  perform(ctx: ToolCtx, check: Recheck, retry: boolean): Promise<ToolResult>;
 }
 
 export interface ToolSpec<I = unknown, O = unknown> {

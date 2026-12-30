@@ -137,7 +137,7 @@ export function createDeskHost(deps: {
   const unsupported = () => Promise.reject(new KodaError('computer.unsupported'));
   async function activity(): Promise<DeskActivity> {
     const { cursor, injectedAgoMs, personAgoMs } = await ask({ op: 'activity' }, Seen);
-    const at = (ago: number | null) => (ago === null ? null : Math.max(0, clock.now() - ago));
+    const at = (ago: number | null) => (ago === null ? null : clock.monotonic() - ago);
     return { cursor, lastInjectedAt: at(injectedAgoMs), personAt: at(personAgoMs) };
   }
 
@@ -183,7 +183,7 @@ export function createDeskHost(deps: {
     async 'os.idleTime'() {
       const { lastInjectedAt, personAt } = await activity();
       const last = Math.max(lastInjectedAt ?? 0, personAt ?? 0);
-      return { seconds: Math.floor((clock.now() - last) / 1_000) };
+      return { seconds: Math.max(0, Math.floor((clock.monotonic() - last) / 1_000)) };
     },
   };
 
@@ -194,12 +194,17 @@ export function createDeskHost(deps: {
       return {
         ...inputDriver(backend, ask, DESK_ANSWER_MS),
         activity: async () => {
-          const { cursor, lastInjectedAt } = await activity();
-          return { cursor, lastInjectedAt };
+          const { cursor, lastInjectedAt: at } = await activity();
+          // A driver tells it as a time of the day.
+          const passed = at === null ? null : clock.monotonic() - at;
+          return {
+            cursor,
+            lastInjectedAt: passed === null ? null : Math.max(0, clock.now() - passed),
+          };
         },
       };
     },
-    onDriverLost: hear('lost'),
+    onDriverLost: (listener) => hear('lost')(() => listener('died')),
     onDisplaysChanged: hear('displays'),
     onStopped: hear('stopped'),
     activity,
