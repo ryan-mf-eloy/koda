@@ -5,11 +5,11 @@
     "settings.set",
     "secrets.submitRequested",
     "conversations.update",
+    "approvals.answer",
     "conversations.create",
     "runs.retry",
     "secrets.createForm",
     "uploads.cancel",
-    "app.chooseFolder",
-    "approvals.answer"
+    "app.chooseFolder"
   ]
 }
