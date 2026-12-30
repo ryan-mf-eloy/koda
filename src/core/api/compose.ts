@@ -101,6 +101,7 @@ import { buildDesktop } from './compose/m9-desktop';
 import { confirmsUinput } from './compose/m9-wayland';
 import { buildBrowser } from './compose/m9-browser';
 import { checkRooms } from './compose/m10-host-check';
+import { hostMachines } from './compose/m10-host-machines';
 import { buildHostRuns, type HostRunsService } from './compose/m10-host-runs';
 import { hostSandboxes } from './compose/m10-host-sandbox';
 import { hostTerminals } from './compose/m10-terminals';
@@ -674,7 +675,10 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   searchLate.set(search);
   inboxLate.set(inbox);
+  // M10 (B3b): the agent CLIs of the hosts (L24b §5.31).
+  const machines = hostMachines(k, { hosts: hostLinks, runs: hostRuns, terminals: tabsOfHosts });
   const cli = buildRuntimes(k, {
+    machines,
     inbox,
     code,
     m3,

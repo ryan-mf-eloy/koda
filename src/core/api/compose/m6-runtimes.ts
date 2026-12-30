@@ -18,6 +18,7 @@ import type { UsageLedger } from '../../usage';
 import type { CoveredSigning } from './covered';
 import { late } from './late';
 import type { buildLibraries } from './libraries';
+import type { HostMachines } from './m10-host-machines';
 import type { M3Area } from './m3';
 import { loginShell } from './login-shell';
 import { createM6Bridge, type M6BridgeDeps } from './m6-bridge';
@@ -41,6 +42,8 @@ interface Deps {
   signing: CoveredSigning;
   secrets: Secrets;
   inbox: InboxService;
+  /** The SSH hosts of the user, which have CLIs and logins of their own. */
+  machines: HostMachines;
 }
 
 function runtimeLimit(
@@ -98,6 +101,7 @@ function accounts(k: Kernel, d: Deps, engine: () => Pick<CliEngine, 'revoked' | 
     enforcement: access.capabilities,
     agentCredential: access.agentCredential,
     sessionCredential: access.sessionCredential,
+    remote: d.machines.of,
     loginEnded: (...args) => engine().loginEnded(...args),
     notice: runtimeNotices(k, d.inbox),
   });
@@ -201,6 +205,7 @@ export function buildRuntimes(k: Kernel, d: Deps) {
   let stopping: Promise<void> | undefined;
   async function shutdown() {
     installs.close();
+    d.machines.close();
     try {
       await cli.close();
     } finally {
@@ -217,7 +222,10 @@ export function buildRuntimes(k: Kernel, d: Deps) {
       access.nativeView(agentId, hostId, sessionId) ??
       policy.enforcement(agentId, hostId, sessionId),
     recover: cli.recover,
-    start: installs.start,
+    start() {
+      installs.start();
+      d.machines.start(installs);
+    },
     close: () =>
       (stopping ??= shutdown().catch(() => k.logger.warn('Runtime shutdown failed', {}))),
   };

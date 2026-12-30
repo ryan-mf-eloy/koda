@@ -10,6 +10,9 @@ export function facts(s: Discovery, row: Login, check = true): InstallFacts {
   const info = s.verified(installation, hostId);
   if (check && row.status !== 'ok') throw new KodaError('provider.cli_signed_out');
   const e = s.definition(installation);
+  const bridge = s.machine(hostId).bridged?.() ?? true;
+  // Without a bridge nothing decides on the calls of Claude Code (L05 §5.14.2 item 6).
+  const mediation = !bridge && runtime === 'claude-cli' ? 'none' : info.mediation;
   return {
     runtime,
     installation,
@@ -18,9 +21,9 @@ export function facts(s: Discovery, row: Login, check = true): InstallFacts {
     hostId,
     version: info.version,
     systemLogin: !row.config_dir,
-    mediation: info.mediation,
+    mediation,
     sandboxed: false,
-    bridge: true,
+    bridge,
     reportsUsage: e.reportsUsage,
     ackVersion: e.fullAccessAckVersion,
     oneShot: e.oneShot && info.tested,
@@ -34,6 +37,7 @@ export function facts(s: Discovery, row: Login, check = true): InstallFacts {
       row.config_dir,
       row.account,
       hostId,
+      ...(bridge ? [] : ['no-bridge']),
     ]),
   };
 }

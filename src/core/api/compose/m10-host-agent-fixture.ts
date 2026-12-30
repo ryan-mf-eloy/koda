@@ -32,16 +32,19 @@ interface Options extends DesktopOptions {
   sandbox?: 'none' | 'real';
   /** Whether a person already said yes to commands without a sandbox. They did by default. */
   accepted?: boolean;
+  /** Puts something into the home folder of the fake host before anybody connects. */
+  before?: (home: string) => void;
 }
 
 export const withHostAgent = (
   start: Parameters<typeof desktopFixture>[0],
   there?: () => { server: Server; key: TestKey },
+  runtimeHost?: Parameters<typeof desktopFixture>[3],
 ) => {
-  return ({ sandbox = 'none', accepted = true, ...options }: Options = {}) =>
+  return ({ sandbox = 'none', accepted = true, before, ...options }: Options = {}) =>
     agentWithHost(
-      desktopFixture(start, undefined, undefined, undefined, () => options),
-      { sandbox, accepted },
+      desktopFixture(start, undefined, undefined, runtimeHost, () => options),
+      { sandbox, accepted, ...(before ? { before } : {}) },
       there?.(),
     );
 };
@@ -54,7 +57,11 @@ export function programOf(home: string, name: string, script: string): void {
 
 async function agentWithHost(
   desktop: ReturnType<typeof desktopFixture>,
-  { sandbox, accepted }: Required<Pick<Options, 'sandbox' | 'accepted'>>,
+  {
+    sandbox,
+    accepted,
+    before,
+  }: Required<Pick<Options, 'sandbox' | 'accepted'>> & Pick<Options, 'before'>,
   there?: { server: Server; key: TestKey },
 ) {
   const t = await desktop();
@@ -69,6 +76,7 @@ async function agentWithHost(
   };
   if (sandbox === 'none')
     for (const name of ['bwrap', 'sandbox-exec']) programOf(temp, name, 'exit 1');
+  before?.(temp);
   const { home } = fake;
   const id = await hosts.add('studio', fake);
   onTestFinished(() => {

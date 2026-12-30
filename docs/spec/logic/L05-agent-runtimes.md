@@ -1361,6 +1361,12 @@ of §5.4 for a credential with `host_id` runs as a command on that host through 
 login files. A model call made by a probe is recorded on the machine that made it (the desktop's
 ledger for agentless hosts; the host's, mirrored, for remote-core hosts).
 
+On an agentless host Koda takes the path of the user's login shell there, and never the desktop's.
+A program under `~/.koda` or `~/koda` is refused, since an agent can write there. A command that
+Koda starts for a CLI gets none of the variables set for the host, so that an API key among them
+never changes who pays (R4844). A user's own ACP agent stays refused on a host: its review covers
+a file of this computer.
+
 #### 5.14.5 Matrix on hosts
 
 The §5.9 column of the runtime applies on a host with these changes; the result is what
@@ -1397,7 +1403,10 @@ cwd, hostId })` (L20 §3.2; L24b's PTY channel), for remote-core hosts too, sinc
    to the PTY. Clear the notice for the affected port on recovery or listener loss (R3275).
 4. When the PTY exits 0 the probe runs on the host (§5.14.4). Koda never reads, copies or moves the
    resulting login (ADR 0003 rule 1); removing the credential deletes its dir on the host after
-   confirmation, or at the next connect if the host is offline.
+   confirmation, or at the next connect if the host is offline: each connect removes the folders of
+   `cli/` that no credential names (R4843). The variable that names the folder is set by
+   `/usr/bin/env` in the command, because an SSH host takes none from the desktop. It is a path and
+   no secret.
 
 **Callback lifetime (R3730–R3732).** Start observing one second after
 the login PTY starts. Use its own Workspace and process group. Require

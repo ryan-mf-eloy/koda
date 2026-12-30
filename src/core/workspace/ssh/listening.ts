@@ -112,17 +112,20 @@ export function ownedBy(
 ): (OwnedListener & { socket: ListeningSocket })[] {
   const parent = new Map([...families].map(([pid, family]) => [pid, family.parent]));
   return roots.flatMap((rootPid) => {
+    // Without the helper a terminal is led by the login shell, and its program has that group.
+    const group = families.get(rootPid)?.pgid;
     const pids = descendants(parent, [rootPid]);
     return sockets
       .filter(({ pid }) => pids.has(pid))
       .map((socket) => {
         const { pid, port, address } = socket;
         const family = families.get(pid);
+        const groupOf = (pgid = pid) => (pgid === group ? rootPid : pgid);
         return {
           pid,
           port,
           label: family?.name || String(pid),
-          binding: { hostId, rootPid, pgid: family?.pgid ?? pid, address },
+          binding: { hostId, rootPid, pgid: groupOf(family?.pgid), address },
           socket,
         };
       });

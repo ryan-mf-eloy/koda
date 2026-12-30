@@ -11,6 +11,8 @@ export class ProbeProcesses {
     private readonly clock: Clock,
     private readonly spawner: ProcessSpawner,
     readonly uuid: () => string,
+    /** A port that a program of a host listens on, on this computer. */
+    readonly reach?: (port: number) => Promise<{ port: number; close(): Promise<void> }>,
   ) {}
   close() {
     this.closed = true;

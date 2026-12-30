@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Principal } from '@koda/contracts/principal';
 import { publishEvent } from '../../db';
-import type { HostDriver } from '../../hosts';
+import type { HostDriver, HostPrivateFile } from '../../hosts';
 import { KodaError } from '../../kernel';
 import type { Secrets } from '../../secrets';
 import {
@@ -39,9 +39,29 @@ export interface HostWorkspaceOptions {
   reading?: SshWorkspaceDeps['reading'];
   /** A command began and the host went away. The command waits for it. */
   lost?: () => void;
+  /**
+   * One program with pipes that Koda prepared: an agent CLI. Its id names its private folder, and
+   * its variables belong to the host, so all of them go there (L24b §5.31).
+   */
+  program?: {
+    id: string;
+    env: Readonly<Record<string, string>>;
+    files?: readonly HostPrivateFile[];
+  };
   /** What a confined command may use. Without it none can be confined (L09 §5.10). */
   room?: HostRoom;
 }
+
+const settled = () => Promise.resolve();
+/** The files that a program gets before it starts, and nothing else around it. */
+const prepared =
+  (files: readonly HostPrivateFile[] | undefined): NonNullable<HostProcessEnv['around']> =>
+  ({ command }) =>
+    Promise.resolve(
+      files
+        ? { command: { ...command, files }, egress: null, again: settled, after: settled }
+        : null,
+    );
 
 export function buildHostWorkspaces(
   k: Kernel,
@@ -95,7 +115,7 @@ export function buildHostWorkspaces(
 
   return function workspaceOf(id: string, options: HostWorkspaceOptions): Workspace {
     const { id: hostId } = rowOf(id);
-    const { guard, principal, tempDir } = options;
+    const { guard, principal, tempDir, program } = options;
     const source = drivers.of(hostId);
     const processes: HostProcessEnv = {
       ...source,
@@ -110,6 +130,7 @@ export function buildHostWorkspaces(
       },
       variables: () => {
         const env: Record<string, string> = tempDir === undefined ? {} : { TMPDIR: tempDir };
+        if (program) return Promise.resolve({ ...env, ...program.env });
         if (options.bare) return Promise.resolve(env);
         for (const entry of rowOf(hostId).env)
           env[entry.key] =
@@ -119,6 +140,9 @@ export function buildHostWorkspaces(
         return Promise.resolve(env);
       },
       ...(principal === null ? {} : { audit: auditOf(hostId, principal) }),
+      ...(program
+        ? { rows: { ...source.rows, newId: () => program.id }, around: prepared(program.files) }
+        : {}),
       ...(options.room ? { around: hostAround(aroundDeps, hostId, options.room) } : {}),
     };
     const admission = deps.targets.admitExecute(hostId);

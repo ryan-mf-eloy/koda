@@ -141,16 +141,19 @@ async function copilot(p: ProbeProcesses, cmd: Command) {
         const value = /\blistening on port (\d+)\s*$/i.exec(line)?.[1];
         if (!value) return false;
         const port = z.coerce.number().int().positive().max(65535).parse(value);
-        const sdk = new CopilotClient({
-          mode: 'coding-agent',
-          runtime: RuntimeConnection.forTcp('127.0.0.1', port, { connectionToken }),
-        });
-        release = async () => {
-          await sdk.forceStop();
-        };
-        return readCopilot(sdk).then((out) => {
-          result = out;
-        });
+        return (async () => {
+          const lent = await p.reach?.(port);
+          release = lent?.close;
+          const sdk = new CopilotClient({
+            mode: 'coding-agent',
+            runtime: RuntimeConnection.forTcp('127.0.0.1', lent?.port ?? port, { connectionToken }),
+          });
+          release = async () => {
+            await sdk.forceStop();
+            await lent?.close();
+          };
+          result = await readCopilot(sdk);
+        })();
       },
     );
     if (!result) throw new KodaError('runtime.protocol_error');

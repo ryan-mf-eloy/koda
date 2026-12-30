@@ -38,7 +38,7 @@ folder "$ns/${DOORS}"
 open=${q(` ${open.join(' ')} `)}
 # No program lives longer than ten seconds without its connection, so these folders are left over.
 # So are those of agent CLIs, with the key of a bridge in them.
-for entry in "$ns"/${PROGRAMS}/prc_*; do
+for entry in "$ns"/${PROGRAMS}/*; do
   [ ! -d "$entry" ] || [ -h "$entry" ] || { rm -rf "$entry"; rm -rf "$ns/${DOORS}/\${entry#"\${entry%??????????}"}"; }
 done
 for entry in "$ns"/run/prc_*.d; do [ ! -d "$entry" ] || [ -h "$entry" ] || rm -rf "$entry"; done

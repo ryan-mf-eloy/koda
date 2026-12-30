@@ -51,13 +51,22 @@ export function terminals(
       if (closed.aborted) throw new KodaError('runtime.killed');
       const m = s.machine(host);
       const target = host ? { hostId: host, callbacks: callbacks(row, m) } : {};
-      const scratch = m.scratch(d.ids.ulid());
+      const scratch = await m.scratch(d.ids.ulid());
       try {
         const interactive = row.installation.startsWith('acp:');
         const args = interactive ? (await login.probe(id)).terminalArgs : [];
         if (!args) throw new KodaError('runtime.blocked_by_policy');
         const cmd = launch(d, s, credential(d, id), d.ids.ulid(), true);
         cmd.argv.push(...args);
+        // A terminal of a host gets no HOME from here, so the folder of the login goes with `env`.
+        if (host) {
+          const own = Object.entries(cmd.env).map(([name, value]) => `${name}=${value}`);
+          cmd.argv = [
+            ...(own.length ? ['/usr/bin/env', ...own] : []),
+            ...cmd.argv,
+          ] as typeof cmd.argv;
+          cmd.env = {};
+        }
         const terminal = await d.terminals.spawnForSignIn({
           ...cmd,
           cwd: scratch.dir,
@@ -74,7 +83,7 @@ export function terminals(
           changeSeq: d.feed.head(),
         };
       } catch (error) {
-        scratch.close();
+        await scratch.close();
         throw error;
       }
     },

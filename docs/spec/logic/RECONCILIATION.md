@@ -3127,3 +3127,11 @@ For each document you own: apply every row that lists it, resolve every "Open co
 entry addressed **to** your document by another one (search the other documents' §11 for your
 number), then delete from your own §11 the entries that are now resolved. What remains in §11 must
 be a real open item with an owner.
+
+### M10: agent CLIs and MCP servers on a host (B3)
+
+| Id    | Topic                                          | Decision                                                                                                                                                                                                                                                      |
+| ----- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R4841 | Where the bridge socket of a CLI on a host is  | In a short folder of its own next to the files of the process, because a socket path has at most 104 bytes. The folder is 0700 and goes with the process. L24b §5.31                                                                                          |
+| R4843 | A login that is removed while its host is away | Each connect removes the folders of `cli/` that no credential names. It needs no list of owed removals and also covers a restart of Koda. L05 §5.14.6                                                                                                         |
+| R4844 | The variables of a CLI on a host               | It gets none of those set for the host, so an API key there never changes who pays. The folder of an isolated login comes from `/usr/bin/env`, because an SSH host takes no such variable from the desktop. A user's own ACP agent stays refused. L05 §5.14.4 |
