@@ -3,6 +3,7 @@ import type { MockContext, MockHandler, MockHandlers } from '../handlers/types';
 import { fail, optionalKey, result, str } from '../kernel';
 import type { InputOf } from '../../procedures';
 import { coreHandlers } from './host-core';
+import { runtimeHandlers } from './host-runtimes';
 import { create, update } from './edit';
 import { forwardHandlers } from './forwards';
 import { connect, drop } from './link';
@@ -161,6 +162,7 @@ export const hostHandlers: MockHandlers = {
       return result({ sessionId }, ctx.kernel.head);
     }),
   ...coreHandlers,
+  ...runtimeHandlers,
   'hosts.metrics': metrics,
   'hosts.browse': browse,
   ...forwardHandlers,

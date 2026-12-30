@@ -184,6 +184,31 @@ it('installs Koda on a host step by step, and says at which one it failed', asyn
   expect(card.getByText('Connect the host first.')).toBeVisible();
 });
 
+it('L24b §5.34: brings Node to a host after a yes that names what comes, and from where', async () => {
+  const h = await show();
+  const host = h.core.state.hosts.get(fixtureId('hst', 'mac-mini'));
+  host.capabilities = { ...host.capabilities!, uv: '0.9.1', node: '18.20.0' };
+  h.core.state.hosts.changed(host.id);
+  fireEvent.click(screen.getByRole('button', { name: 'Details of mac-mini' }));
+  const mini = within(await row('mac-mini'));
+  const card = within(await mini.findByRole('region', { name: 'Programs for MCP servers' }));
+  expect(await card.findByText('uv 0.9.1 of the host')).toBeVisible();
+  expect(card.queryByRole('button', { name: /Install uv/ })).toBeNull();
+  expect(card.getByText('Node 18.20.0 of the host is too old for MCP servers.')).toBeVisible();
+  fireEvent.click(card.getByRole('button', { name: 'Install Node 26.15.0' }));
+  const ask = within(await screen.findByRole('dialog', { name: 'Install Node on mac-mini?' }));
+  expect(ask.getByText('https://example.com/node-26.15.0.tar.gz')).toBeVisible();
+  expect(ask.getByText('~/.koda/runtime/node-26.15.0')).toBeVisible();
+  expect(ask.getByText(/^26\.15\.0 · 5\d/)).toBeVisible();
+  expect(h.callsTo('hosts.installRuntime')).toHaveLength(0);
+  fireEvent.click(ask.getByRole('button', { name: 'Install' }));
+  expect(await card.findByText('Downloading', {}, SLOW)).toBeVisible();
+  expect(await card.findByText('Node is ready on this host.', {}, SLOW)).toBeVisible();
+  expect(await card.findByText('Node 26.15.0 from Koda')).toBeVisible();
+  expect(card.queryByRole('button', { name: /Install/ })).toBeNull();
+  expect(h.callsTo('hosts.installRuntime')[0]?.input).toMatchObject({ id: host.id, kind: 'node' });
+});
+
 it('waits for the work of a host before an update, and stops it only after a question', async () => {
   const h = await show();
   const host = h.core.state.hosts.get(fixtureId('hst', 'mac-mini'));

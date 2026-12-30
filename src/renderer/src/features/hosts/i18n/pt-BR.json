@@ -310,5 +310,21 @@
       "start": "Iniciando"
     },
     "sharedPort": "Este host não encaminha sockets. Enquanto um agente trabalha lá com um modelo que roda neste computador, outros usuários do host conseguem acessar esse servidor de modelos."
+  },
+  "runtimes": {
+    "title": "Programas para servidores MCP",
+    "node": "Node",
+    "uv": "uv",
+    "from": {
+      "host": "{{name}} {{version}} do host",
+      "koda": "{{name}} {{version}} do Koda",
+      "none": "O {{name}} não está neste host. Servidores MCP de pacotes precisam dele.",
+      "old": "O {{name}} {{version}} do host é antigo demais para servidores MCP."
+    },
+    "install": "Instalar {{name}} {{version}}",
+    "question": "Instalar o {{name}} em {{host}}?",
+    "why": "Só o Koda usa este programa. Nada mais muda no host. Versões seguintes com o mesmo primeiro número chegam sozinhas.",
+    "confirm": "Instalar",
+    "done": "O {{name}} está pronto neste host."
   }
 }

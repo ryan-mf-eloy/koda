@@ -5,6 +5,7 @@ import { addressLine } from '../lib/state';
 import { ForwardsPanel } from './ForwardsPanel';
 import { HostCore } from './HostCore';
 import { LiveMetrics } from './HostMetricsLine';
+import { HostRuntimes } from './HostRuntimes';
 import { SandboxNotes, useSandboxText } from './SandboxLabel';
 import { WindowsDifferences } from './WindowsDifferences';
 
@@ -66,6 +67,7 @@ function Facts({ host }: { host: HostDetailView }) {
         <p className="text-xs text-warning">{t('agentForwardingOn')}</p>
       ) : null}
       <HostCore host={host} />
+      <HostRuntimes host={host} />
       <ForwardsPanel host={host} />
       <p className="text-xs text-fg-muted">{t('stopsWithHost')}</p>
     </div>

@@ -155,6 +155,26 @@ it('L24b §4.3: installs Koda on a host once, and tells each step', async () => 
   });
 });
 
+it('L24b §5.34: brings a runtime once for two clicks, and none to a host that is away or Windows', async () => {
+  const t = open();
+  const id = fixtureId('hst', 'mac-mini') as `hst_${string}`;
+  const ask = (to: string) =>
+    t.client.hosts.installRuntime({
+      ...{ id: to as `hst_${string}`, kind: 'uv', idempotencyKey: t.key() },
+    });
+  const { jobId } = (await ask(id)).value;
+  expect((await ask(id)).value.jobId).toBe(jobId);
+  await vi.advanceTimersByTimeAsync(10_000);
+  const known = await t.client.hosts.get({ id });
+  expect(known.managedRuntimes).toMatchObject([{ kind: 'uv', version: '0.13.16' }]);
+  expect(known.offeredRuntimes.map(({ kind }) => kind)).toEqual(['node', 'uv']);
+  await expect(ask(fixtureId('hst', 'cloud-1'))).rejects.toMatchObject({ code: 'host.offline' });
+  const windows = fixtureId('hst', 'win-build') as `hst_${string}`;
+  t.core.state.hosts.get(windows).link.state = 'online';
+  await expect(ask(windows)).rejects.toMatchObject({ code: 'host.unsupported_platform' });
+  expect((await t.client.hosts.get({ id: windows })).offeredRuntimes).toEqual([]);
+});
+
 it('L24b §5.22: refuses an update that would cut work, and one of a host that is newer', async () => {
   const t = open();
   const id = fixtureId('hst', 'mac-mini') as `hst_${string}`;

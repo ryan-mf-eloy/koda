@@ -310,5 +310,21 @@
       "start": "Starting"
     },
     "sharedPort": "This host does not forward sockets. While an agent works there with a model that runs on this computer, other users of the host can reach that model server."
+  },
+  "runtimes": {
+    "title": "Programs for MCP servers",
+    "node": "Node",
+    "uv": "uv",
+    "from": {
+      "host": "{{name}} {{version}} of the host",
+      "koda": "{{name}} {{version}} from Koda",
+      "none": "{{name}} is not on this host. MCP servers from packages need it.",
+      "old": "{{name}} {{version}} of the host is too old for MCP servers."
+    },
+    "install": "Install {{name}} {{version}}",
+    "question": "Install {{name}} on {{host}}?",
+    "why": "Only Koda uses it. Nothing else on the host changes. Later versions with the same first number come by themselves.",
+    "confirm": "Install",
+    "done": "{{name}} is ready on this host."
   }
 }

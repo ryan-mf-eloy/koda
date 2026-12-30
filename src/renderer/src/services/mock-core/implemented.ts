@@ -328,6 +328,7 @@ export const MOCK_IMPLEMENTED = {
   'hosts.reattachMirror': '0.11',
   'hosts.installCore': '0.11',
   'hosts.updateCore': '0.11',
+  'hosts.installRuntime': '0.11',
   'hosts.job': '0.11',
   'hosts.forwards.list': '0.11',
   'hosts.forwards.open': '0.11',

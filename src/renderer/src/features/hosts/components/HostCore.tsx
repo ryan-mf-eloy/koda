@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { Button, ConfirmDialog, Progress } from '@/design-system/primitives';
-import { useQuery, useStream, type HostDetailView, type HostJobProgress } from '@/services';
+import { Button, ConfirmDialog } from '@/design-system/primitives';
+import { useQuery, type HostDetailView } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { useHostCore } from '../hooks/use-host-core';
 import { coreNeeds } from '../lib/host-core';
+import { HostJob } from './HostJob';
 
 /** The Koda that works on the host itself: which version, and what it waits for (L24b §4.3, §9). */
 export function HostCore({ host }: { host: HostDetailView }) {
@@ -33,7 +34,9 @@ export function HostCore({ host }: { host: HostDetailView }) {
       <p className="text-xs text-fg-secondary">
         {t(`core.${needs.text}`, { version: host.coreVersion, own })}
       </p>
-      {core.jobId ? <Job jobId={core.jobId} said={core.said} hear={core.hear} /> : null}
+      {core.jobId ? (
+        <HostJob jobId={core.jobId} said={core.said} hear={core.hear} done={t('core.done')} />
+      ) : null}
       {core.refused ? (
         <p role="alert" className="text-xs text-danger">
           {translateMessage(core.refused.messageRef)}
@@ -75,43 +78,5 @@ export function HostCore({ host }: { host: HostDetailView }) {
         onConfirm={core.stopAndUpdate}
       />
     </section>
-  );
-}
-
-interface JobProps {
-  jobId: string;
-  said: HostJobProgress | undefined;
-  hear: (said: HostJobProgress) => void;
-}
-
-/** What the job is at. When it failed, the step and the reason stay. */
-function Job({ jobId, said, hear }: JobProps) {
-  const { t, i18n } = useTranslation('hosts');
-  useStream('hosts.job', { jobId: jobId as `job_${string}` }, (frame) => {
-    const last = frame.type === 'items' ? frame.items.at(-1) : undefined;
-    if (last) hear(last as HostJobProgress);
-  });
-  if (!said) return null;
-  const known = i18n.exists(`core.steps.${said.step}`, { ns: 'hosts' });
-  const step = known ? t(`core.steps.${said.step}`) : said.step;
-  if (said.error)
-    return (
-      <p role="alert" className="text-xs text-danger">
-        {t('core.failedAt', { step })} {translateMessage({ ...said.error, key: said.error.code })}
-      </p>
-    );
-  if (said.done)
-    return (
-      <p role="status" className="text-xs text-fg-secondary">
-        {t('core.done')}
-      </p>
-    );
-  return (
-    <div className="flex w-full max-w-80 flex-col gap-1">
-      <p role="status" className="text-xs text-fg-secondary">
-        {step}
-      </p>
-      {said.pct === null ? null : <Progress aria-label={step} value={said.pct / 100} />}
-    </div>
   );
 }

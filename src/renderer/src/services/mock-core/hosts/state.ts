@@ -65,7 +65,7 @@ const blank = (at: string): Settings => ({
 export class MockHosts {
   readonly rows = new Map<string, MockHost>();
   readonly forwards = new Map<string, ForwardView>();
-  /** The job that works on a host, and what each job said. */
+  /** The job that works on a host, or on a runtime of it (`<host>/<kind>`), and what each said. */
   readonly jobs = new Map<string, string>();
   readonly jobLogs = new Map<string, Journal<HostJobProgress>>();
   private readonly listeners = new Set<(id: string) => void>();
