@@ -34,7 +34,7 @@ export function PendingRule({ rule, agentName }: PendingRuleProps) {
         <p className="text-xs text-fg-muted">{ruleFacts(t, rule, agentName).join(' · ')}</p>
         <p className="text-xs text-fg-secondary">{t('safety.rules.waitingHint')}</p>
       </div>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button
           size="sm"
           variant="ghost"

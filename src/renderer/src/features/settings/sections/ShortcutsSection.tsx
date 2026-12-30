@@ -37,14 +37,14 @@ export function ShortcutsSection() {
   return (
     <div className="flex flex-col gap-5">
       {searching ? null : (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <SearchInput
             value={localQuery}
             onValueChange={setLocalQuery}
             placeholder={t('shortcuts.search')}
             aria-label={t('shortcuts.search')}
             clearLabel={t('common:actions.clear')}
-            containerClassName="flex-1"
+            containerClassName="min-w-48 flex-1"
           />
           <Button
             variant="ghost"
