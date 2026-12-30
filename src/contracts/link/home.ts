@@ -1,6 +1,5 @@
 import { oc } from '@orpc/contract';
 import * as z from 'zod';
-import { McpServerIdSchema } from '../entities/mcp';
 import {
   BlobIdSchema,
   CallIdSchema,
@@ -15,6 +14,7 @@ import {
   RunRef,
   SessionRef,
   Text,
+  ToolOwnerIdSchema,
 } from './shared';
 
 /**
@@ -92,7 +92,8 @@ export const homeContract = {
         z.strictObject({
           ...caller,
           callId: CallIdSchema,
-          serverId: McpServerIdSchema,
+          /** The server, or the account of a tool that has none. */
+          serverId: ToolOwnerIdSchema,
           tool,
           input: OwnedJson,
           /** What the host decided. Shown to the person, never used to decide (R79). */

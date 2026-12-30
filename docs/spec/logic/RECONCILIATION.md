@@ -3321,6 +3321,12 @@ separately in the M3 exit gate.
 | R4968 | The reset of a limit in the log                           | `model.fallback` has `resetsAt`, on a host and here. A desktop takes it from a host for an account and a model of that run's bundle, never in the past and never more than eight days ahead: no vendor has a longer window, and a host that lies could otherwise take a model away for years. A wrong value does not cut the copy.                    | L04 §5.9, L06 §4.4           |
 | R4969 | The first model of a bundle while another one has a limit | The desktop leaves the models with a limit out and starts with the next one of the chain, whose `fallback_hop` is then 0: the host knows no other. The row of the run shows the model that works. When every model has a limit the chain stays whole, and the host finds out and waits.                                                               | L04 §5.9, L21 §2.1           |
 
+### M10: home services of a host (C3)
+
+| #     | Topic                                 | Decision                                                                                                                                                                                                                                                                                                            | Applies to                  |
+| ----- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| R4985 | How a host names a tool of an account | `serverId` of `home.mcp.call`, of `mcpTools` and of the grants is an MCP server or an integration account, told apart by the prefix. A native connector has no server, and its token stays on the desktop unless L16 §5.11 lets it travel. Without this such a tool could not be offered to a run on a host at all. | L24b §3.2, §5.20, L16 §5.11 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

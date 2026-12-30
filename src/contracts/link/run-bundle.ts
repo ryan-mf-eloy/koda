@@ -38,6 +38,7 @@ import {
   SessionRef,
   Sha256Schema,
   Text,
+  ToolOwnerIdSchema,
 } from './shared';
 
 /**
@@ -137,10 +138,13 @@ export const BundleMcpServerSchema = z.strictObject({
 
 /**
  * A tool of an MCP server that the person approved. `host` runs where the run does, `home` on the
- * desktop (L24b §5.20, R4961). The definition is the text of a third party as canonical JSON.
+ * desktop (L24b §5.20, R4961). The definition is the text of a third party as canonical JSON. An
+ * integration that has no server is here with its account, and only when its token stays (R4985):
+ * a connector that works on the host needs no entry.
  */
 export const BundleMcpToolSchema = z.strictObject({
-  serverId: McpServerIdSchema,
+  /** `mcp_` for a server, `acc_` for an account. */
+  serverId: ToolOwnerIdSchema,
   name: Label,
   definition: Text(262_144),
   /** What the person added to its classes. */
@@ -211,7 +215,7 @@ export const HomeGrantsSchema = z.strictObject({
   routineIds: z.array(AutomationIdSchema).max(1_000),
   workerAgentIds: z.array(AgentRef).max(1_000),
   mcp: z
-    .array(z.strictObject({ serverId: McpServerIdSchema, tools: z.array(Label).max(1_000) }))
+    .array(z.strictObject({ serverId: ToolOwnerIdSchema, tools: z.array(Label).max(1_000) }))
     .max(256),
   /** Sign-ins the agent may have filled on that host (L23 §5.11). */
   vaultEntries: z.array(CredentialRefSchema).max(256),
@@ -322,7 +326,7 @@ const declared = { path: ['credentialRefs'] };
 type McpPart = Pick<z.infer<typeof shared.tools>, 'mcpServers' | 'mcpTools'>;
 /** A tool that runs there belongs to a server that starts there. */
 const hasServers = ({ tools }: { tools: McpPart }) => {
-  const servers = new Set(tools.mcpServers.map(({ id }) => id));
+  const servers = new Set<string>(tools.mcpServers.map(({ id }) => id));
   return tools.mcpTools.every(({ via, serverId }) => via === 'home' || servers.has(serverId));
 };
 const served = { path: ['tools', 'mcpTools'] };
@@ -333,6 +337,23 @@ interface Chain {
 const keepsApart = ({ models, blockedModels = [] }: Chain) =>
   !models.some(({ modelId }) => blockedModels.includes(modelId));
 const blocked = { path: ['blockedModels'] };
+/** An account in that list stays at the desktop, and the run was given it. */
+const hasAccounts = ({
+  tools,
+  home,
+}: {
+  tools: McpPart & { accounts: { accountId: string }[] };
+  home: Pick<HomeGrants, 'mcp'>;
+}) => {
+  const given = new Set<string>([
+    ...tools.accounts.map(({ accountId }) => accountId),
+    ...home.mcp.map(({ serverId }) => serverId),
+  ]);
+  return tools.mcpTools.every(
+    ({ via, serverId }) =>
+      !AccountIdSchema.safeParse(serverId).success || (via === 'home' && given.has(serverId)),
+  );
+};
 
 export const RunBundleV1Schema = z
   .strictObject({
@@ -359,14 +380,16 @@ export const RunBundleV1Schema = z
   })
   .refine((bundle) => undeclaredRefs(bundle).length === 0, declared)
   .refine(hasServers, served)
-  .refine(keepsApart, blocked);
+  .refine(keepsApart, blocked)
+  .refine(hasAccounts, served);
 
 /** The bundle of an installed automation: each run of it gets its own `run` and `session`. */
 export const RunTemplateV1Schema = z
   .strictObject({ ...shared, checkout: BundleCheckoutSchema.optional() })
   .refine((bundle) => undeclaredRefs(bundle).length === 0, declared)
   .refine(hasServers, served)
-  .refine(keepsApart, blocked);
+  .refine(keepsApart, blocked)
+  .refine(hasAccounts, served);
 
 /** The bytes that a bundle names. They are on the host before its run starts. */
 export function blobsOfBundle(bundle: RunBundleV1): string[] {
