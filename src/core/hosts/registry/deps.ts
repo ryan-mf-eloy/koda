@@ -1,4 +1,5 @@
 import type { HostMetrics } from '@koda/contracts/entities/host-capabilities';
+import type { KodaErrorCode } from '@koda/contracts/errors';
 import type { Principal } from '@koda/contracts/principal';
 import type { probeHost } from '../probe';
 import type { CommandResult, WriteTx } from '../../db';
@@ -35,6 +36,8 @@ export interface RegistryDeps extends RecordDeps {
   left?(tx: WriteTx, hostId: string, reason: 'namespace_reset' | 'host_removed'): void;
   /** A person asked for this host, and it is online. */
   asked?(hostId: string): void;
+  /** Why the Koda on a host does not answer, while SSH does. */
+  coreError?(hostId: string): KodaErrorCode | null;
   /** Modes that this version can serve. */
   modes: readonly ('agentless' | 'remote-core')[];
   home: string;

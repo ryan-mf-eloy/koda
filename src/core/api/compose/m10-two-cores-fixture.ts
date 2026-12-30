@@ -55,7 +55,9 @@ const PROGRAM = `#!/bin/sh
 for last in "$@"; do case $before in --socket) socket=$last ;; esac; before=$last; done
 printf '%s\\n' "$*" >> "$HOME/started"
 [ ! -e "$HOME/broken" ] || exit 70
-while [ ! -S "$socket" ] && [ ! -s "\${socket%sock}port" ] && [ ! -e "$HOME/over" ]; do sleep 0.05; done
+case "$*" in *--loopback*) port="\${socket%sock}port" ;; esac
+listens() { if [ "$port" ]; then [ -s "$port" ]; else [ -S "$socket" ]; fi; }
+until listens || [ -e "$HOME/over" ]; do sleep 0.05; done
 `;
 
 export interface HostCoreOptions {

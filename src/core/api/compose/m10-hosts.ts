@@ -124,6 +124,7 @@ export function buildHostLinks(
         },
       ),
     asked: (hostId) => cores.retry(hostId),
+    coreError: (hostId) => cores.status(hostId).error,
     left: (tx, hostId, reason) => {
       for (const listener of leaving) listener(tx, hostId, reason);
     },
@@ -131,6 +132,10 @@ export function buildHostLinks(
   });
   const cores = buildCoreLinks(k, { use, links, rows, secrets });
   const offs = [
+    cores.onStatus((hostId, now, before) => {
+      if (now.error === before.error) return;
+      k.db.write((tx) => k.feed.append(tx, [{ topic: 'hosts', entityId: hostId, op: 'upsert' }]));
+    }),
     k.bus.on('power.resumed', cores.nudge),
     k.bus.on('power.resumed', links.nudge),
     k.bus.on('network.changed', ({ online }) => {
