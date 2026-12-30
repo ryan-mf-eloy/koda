@@ -48,3 +48,5 @@ export {
 export { createHistoryImporter } from './history-import';
 export type * from './history-ports';
 export type { GivenRun, GivenRuns, HistoryMessage, LogPage } from './given';
+export type * from './mirror/ports';
+export type { Mirrors } from './mirror';

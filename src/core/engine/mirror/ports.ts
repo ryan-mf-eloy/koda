@@ -1,3 +1,4 @@
+import type { HostCommand } from '@koda/contracts/link/commands';
 import type { LinkInput } from '@koda/contracts/link/run-bundle';
 import type { MirroredEvent } from '@koda/contracts/link/hostlink-runs';
 import type { RunState } from '@koda/contracts/entities/session';
@@ -11,17 +12,7 @@ import type { MirroredFiles } from '../../uploads';
  */
 
 /** The commands of L24b §5.24 that need a procedure of the host. */
-export type MirrorCommand =
-  | 'send'
-  | 'stop'
-  | 'steer'
-  | 'pause'
-  | 'resume'
-  | 'promote'
-  | 'rewind'
-  | 'delete'
-  | 'react'
-  | 'continue';
+export type MirrorCommand = HostCommand;
 
 export interface HostSend {
   runId: string;

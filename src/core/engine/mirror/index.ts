@@ -1,6 +1,7 @@
 import type { WriteTx } from '../../db';
 import type { EngineCtx } from '../runs/context';
 import { requireRun } from '../runs/rows';
+import { adoptChild, type ChildRun } from './adopt';
 import { createMirrorPages } from './apply';
 import { detachMirror } from './detach';
 import { mirrorFor } from './open';
@@ -16,11 +17,25 @@ export function createMirrors(ctx: EngineCtx) {
     /** A step of a run that the log of the host does not tell, because the run is not there. */
     move: (tx: WriteTx, runId: string, move: MirroredMove) =>
       moveMirrored(ctx, tx, requireRun(tx, runId), move),
+    /** The row of a run that began there inside one of this mirror. */
+    adopt: (tx: WriteTx, child: ChildRun) => adoptChild(ctx, tx, child),
     detach: (tx: WriteTx, sessionId: string, code: string) =>
       detachMirror(ctx, tx, sessionId, code),
     /** The next mirror of a conversation, which goes on from the one that was cut. */
     reopen: (tx: WriteTx, conversationId: string) =>
       mirrorFor(ctx, tx, conversationId, 'local-desktop', { again: true }),
+    /** Whether the copy has all that the host has (L24b §4.5). */
+    synced(tx: WriteTx, sessionId: string, state: 'live' | 'behind'): boolean {
+      const row = tx.conn
+        .prepare(
+          `update sessions set sync_state = ? where id = ? and sync_state in ('live', 'behind')
+             and sync_state <> ? returning conversation_id`,
+        )
+        .pluck()
+        .get(state, sessionId, state) as string | undefined;
+      if (row !== undefined) ctx.touch(tx, row);
+      return row !== undefined;
+    },
     /** What waits for the host has changed. */
     changed: (tx: WriteTx, sessionId: string) => publishPending(ctx, tx, sessionId),
   };
