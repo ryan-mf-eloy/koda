@@ -160,4 +160,14 @@ describe.skipIf(executable === null)('what arrives in a page', { timeout: 90_000
     expect(await w.call('browser_click', { ref: refOf(page, 'Buy') })).toContain('Clicked');
     expect(await w.page().title()).toBe('bought');
   });
+
+  it('a choice that the page puts back is no success', async () => {
+    const list = (name: string, script: string) =>
+      `<select aria-label=${name} onchange="${script}"><option value=1>One</option><option value=2>Two</option></select>`;
+    const page = await open(list('Kept', '') + list('Lost', 'this.value = 1'));
+    const choose = (name: string) =>
+      first(w.call('browser_select', { ref: refOf(page, name), values: ['Two'] }));
+    expect(await choose('Kept')).toBe('Chose 1 option(s).');
+    expect(await choose('Lost')).toMatch(/did not keep the choice.*browser_take_over/);
+  });
 });

@@ -103,7 +103,7 @@ const type = (env: Env) =>
         intent: submit ? 'enter' : 'none',
         refuse: noFile,
         async act(target, again, { did }) {
-          const characters = await typeText(target, again, text);
+          const characters = await typeText(env.clock, target, again, text);
           const done = `Typed ${String(characters)} characters`;
           if (!submit) return `${done}.`;
           did(`${done}. Enter was not pressed.`);
@@ -172,6 +172,7 @@ const press = (env: Env) =>
   });
 
 const Options = z.object({ texts: z.array(z.string()) });
+const Chosen = z.object({ kept: z.boolean() });
 
 const select = (env: Env) =>
   computerTool(env, {
@@ -199,6 +200,12 @@ const select = (env: Env) =>
           const now = await askElement(handle, 'options', Options, { values });
           if (!isDeepStrictEqual(now.texts, chosen)) throw new KodaError('browser.stale_ref');
           await handle.selectOption(values, { timeout: STEP_MS });
+          // The page heard of it and can have put its own choice back (R5231).
+          const { kept } = await askElement(handle, 'chosen', Chosen, { values });
+          if (!kept)
+            throw invalid(
+              'Koda chose it, and the page did not keep the choice. Look at the page with browser_snapshot, or call browser_take_over, so that the person chooses.',
+            );
           return `Chose ${String(values.length)} option(s).`;
         },
         async prepare({ handle }) {

@@ -5,6 +5,7 @@ import { KodaError } from '../../kernel';
 import { pageFailed } from '../browser/errors';
 import { pageError } from './explain';
 import {
+  chosen,
   focusedElement,
   landing,
   optionTexts,
@@ -13,7 +14,7 @@ import {
   tokenOf,
   viewport,
 } from './in-page';
-import { focus, follow, insert } from './in-page-act';
+import { focus, follow, holding, insert } from './in-page-act';
 import { pageDom, pageState, type Dom, type PageDom, type PageState } from './in-page-dom';
 import { guard, pageGuard, quiet, unguard, type PageGuard } from './in-page-guard';
 import { covered, readField, readValues } from './in-page-secret';
@@ -42,11 +43,13 @@ const ASKS = {
   landing,
   viewport,
   options: optionTexts,
+  chosen,
   html: readableHtml,
   follow,
   write,
   focus,
   insert,
+  holding,
   guard,
   unguard,
   quiet,

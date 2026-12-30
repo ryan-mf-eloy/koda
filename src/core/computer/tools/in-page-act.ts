@@ -15,7 +15,7 @@ export function focus(
   return { holds: dom.here(el) && dom.call<boolean>(dom.doc, 'hasFocus') && dom.active() === el };
 }
 
-export type Inserted = { done: true } | { done: false; why: 'gone' | 'refused' };
+export type Inserted = { done: true; before: string } | { done: false; why: 'gone' | 'refused' };
 
 /**
  * Puts text into an editor, in the place of what is there (R5220). An event of the keyboard goes to
@@ -24,7 +24,7 @@ export type Inserted = { done: true } | { done: false; why: 'gone' | 'refused' }
  */
 export function insert(
   dom: PageDom,
-  _state: PageState,
+  state: PageState,
   start: Dom,
   { text }: { text: string },
 ): Inserted {
@@ -36,6 +36,7 @@ export function insert(
   };
   const { field, editor } = dom.entry(start);
   const el = editor ?? field;
+  state.typed = { field, editor: el };
   if (dom.active() !== el) dom.call(el, 'focus');
   if (!dom.here(el) || !dom.here(field) || dom.active() !== el) return { done: false, why: 'gone' };
   const key = (type: string) =>
@@ -44,6 +45,7 @@ export function insert(
       'dispatchEvent',
       new page.KeyboardEvent(type, { key: 'Unidentified', bubbles: true, composed: true }),
     );
+  const before = dom.get<string | null>(field, 'textContent') ?? '';
   key('keydown');
   const range = dom.call<Dom>(dom.doc, 'createRange');
   dom.call(range, 'selectNodeContents', field);
@@ -76,7 +78,26 @@ export function insert(
   }
   key('keyup');
   // An empty editor has nothing to delete.
-  return done || text === '' ? { done: true } : { done: false, why: 'refused' };
+  return done || text === '' ? { done: true, before } : { done: false, why: 'refused' };
+}
+
+/**
+ * What the part of the editor holds now that the text went into, without what nobody can edit (R5231).
+ * `part`: the editor drew that part again, so this is all of the editor. Null: the editor is gone.
+ */
+export function holding(
+  dom: PageDom,
+  { typed }: PageState,
+): { text: string | null; part: boolean } {
+  if (!typed || !dom.here(typed.editor)) return { text: null, part: false };
+  const part = !dom.here(typed.field);
+  const from = part ? typed.editor : typed.field;
+  const read = (node: Dom): string => {
+    if (node.nodeType === 3) return dom.get<string>(node, 'data') ?? '';
+    if (node !== from && dom.attr(node, 'contenteditable') === 'false') return '';
+    return Array.from(dom.get<ArrayLike<Dom>>(node, 'childNodes') ?? [], read).join('');
+  };
+  return { text: read(from), part };
 }
 
 /**
