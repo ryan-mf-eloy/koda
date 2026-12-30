@@ -329,7 +329,8 @@ polls the forge.
    `ranges`. Candidates whose fuzzy score is below the query length are dropped, as today. A query of
    several words also finds a title that has every word in another order: each word has to be one
    unbroken match, and the sum of their scores counts for three quarters (R4720).
-   Each kind and tier reads at most 500 candidates, the last indexed first (R4508).
+   Each kind and tier reads at most 500 candidates, the last indexed first (R4508). A kind without
+   documents is not asked.
 4. Body tier: FTS5 `bm25(search_fts, 10.0, 1.0, 4.0)` on body and keywords; message hits fold
    into their conversation (best message per conversation, `snippet` of 120 chars around the match).
 5. Final score = tier score × kind weight (agent 1.2, task 1.1, conversation 1.0, automation 1.0,

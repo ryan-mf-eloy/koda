@@ -20,6 +20,7 @@ import type { RandomSource } from '../../kernel';
 import type { GuardrailsPolicy } from '../../guardrails';
 import type { Providers } from '../../providers';
 import type { Secrets } from '../../secrets';
+import { createProfileStore } from '../../settings';
 import type { Storage } from '../../storage';
 import { envelopeId, recoverModelResult, wrapUntrusted, type ToolsModule } from '../../tools';
 import { channelHistory } from './m7-channel-history';
@@ -181,6 +182,7 @@ export function assemblerPortsOf(
   },
 ): AssemblerPorts {
   const { db } = k;
+  const profile = createProfileStore(k);
   const runRow = db.conn.prepare(
     `select r.id, r.session_id, r.conversation_id, r.agent_id, r.trigger, r.instruction_source, r.runtime,
        r.initiating_principal, r.unattended, r.permission_mode, r.input_message_id, r.model_id, r.provider_connection_id,
@@ -343,7 +345,6 @@ export function assemblerPortsOf(
           | undefined;
         if (!row) return undefined;
         const locale = setting('agentLocale');
-        const userName = setting('profile.name');
         return {
           agentId,
           name: row.name,
@@ -355,7 +356,7 @@ export function assemblerPortsOf(
           outputDir: deps.outputDir(agentId),
           memoryEnabled: row.memory_enabled === 1,
           compactPolicy: row.compact_policy === 'off' ? 'off' : 'auto',
-          userName: typeof userName === 'string' ? userName : '',
+          userName: profile.get()?.name ?? '',
         };
       },
     },

@@ -93,7 +93,8 @@ describe.runIf(local)('the budgets of what comes in (L18 §8)', () => {
     const missing = await sample(40, async () => void statuses.add(await send(unknown, '{}', 'x')));
     say('an unknown address', missing);
     expect([...statuses]).toEqual([404]);
-    while ((await send(url, '{}', `e${String((n += 1))}`)) === 202);
+    // A delivery that starts no run is answered 200, and it counts towards the limit too.
+    while ((await send(url, '{}', `e${String((n += 1))}`)) !== 429);
     statuses.clear();
     const refused = await sample(40, async () => void statuses.add(await send(url, '{}', 'y')));
     say('one request too many', refused);
