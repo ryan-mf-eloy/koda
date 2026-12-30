@@ -167,7 +167,7 @@ describe.skipIf(process.platform === 'win32')('answers that are lost', { timeout
     expect(await refusal(asked)).toBe('host.offline');
     await gone(h);
     await h.back();
-    await h.until(() => owed(h, 'pending_rewinds')).toMatchObject([{ looked: true }]);
+    await h.until(() => owed(h, 'pending_rewinds')).toEqual([]);
     await h.ask(conversationId, 'Third');
     expect(h.mirror(conversationId).id).toBe(before.id);
     expect(await texts(h, conversationId)).toEqual([
