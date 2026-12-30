@@ -92,6 +92,8 @@ export async function openWindowsDriver(
   const own = `${at}\\n\\${namespace}`;
   const run = `${own}\\run`;
 
+  /** Found out once for each connection, and no command waits for it a second time. */
+  let stays = false;
   /** One attempt for each connection. What cannot be installed leaves the other tier. */
   let choosing: Promise<Tier> | undefined;
   const tier = () => (choosing ??= choose());
@@ -171,6 +173,7 @@ export async function openWindowsDriver(
     async traits() {
       const now = await work();
       const detach = await detachOf(now, { dir: run, id: deps.ids.ulid(), cwd: home });
+      stays = detach === 'none';
       return traitsOf(now.tier, detach, (await hook()) !== undefined);
     },
     script,
@@ -187,17 +190,18 @@ export async function openWindowsDriver(
     async start(id, command, { input, signal: stop }) {
       const now = await work();
       const request = requestOf(command, { ...place(id), follow: true });
+      const withLink = () => attached(now, requestOf(command, place(id)), input, stop);
       await boxes.before(id, stop);
-      if (input) await files.create(`${run}\\${id}.in`, input, 0o600);
-      const follow = await followed(
-        ask(now, ['detach', 'run'], request, { class: 'short', ...withSignal(stop) }),
-      )
-        .catch((error: unknown) => {
-          if (error instanceof Refused && error.reason === 'not_detachable')
-            return attached(now, requestOf(command, place(id)), input, stop);
-          throw error;
-        })
-        .catch(refused);
+      async function leaving() {
+        if (input) await files.create(`${run}\\${id}.in`, input, 0o600);
+        const use = { class: 'short', ...withSignal(stop) } as const;
+        return followed(ask(now, ['detach', 'run'], request, use)).catch((error: unknown) => {
+          if (!(error instanceof Refused) || error.reason !== 'not_detachable') throw error;
+          stays = true;
+          return withLink();
+        });
+      }
+      const follow = await (stays ? withLink() : leaving()).catch(refused);
       jobs.set(keyOf(follow.identity), id);
       return follow;
     },

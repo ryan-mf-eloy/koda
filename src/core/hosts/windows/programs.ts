@@ -31,7 +31,8 @@ Say 'ok'
 `;
 
 const eraseFolder = (mark: string, path: string) => `${say(mark)}
-Remove-Tree (Native ${psq(placeOf(path))})
+$path=Native ${psq(placeOf(path))}
+Again { Remove-Tree $path }
 Say 'ok'
 `;
 
