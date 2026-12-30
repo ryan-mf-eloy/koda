@@ -5,22 +5,23 @@ import type { Scan } from './sql.ts';
 /** `node:sqlite` binds an empty blob without memory as NULL, so it gets a place in some. */
 const EMPTY = Buffer.alloc(1).subarray(0, 0);
 
+const bytesOf = (view: ArrayBufferView) =>
+  Buffer.from(view.buffer, view.byteOffset, view.byteLength);
+
 /** Undefined: SQLite has nothing for this value. */
 function toSql(value: unknown): SQLInputValue | undefined {
   if (value === null || value === undefined) return null;
   if (typeof value === 'number' || typeof value === 'string') return value;
   if (typeof value === 'bigint') return value;
   if (!ArrayBuffer.isView(value)) return undefined;
-  return value.byteLength === 0 ? EMPTY : value;
+  return value.byteLength === 0 ? EMPTY : bytesOf(value);
 }
 
 const tooBig = (value: unknown) => typeof value === 'bigint' && BigInt.asIntN(64, value) !== value;
 
 export function fromSql(value: SQLOutputValue | undefined, safe: boolean): unknown {
   if (typeof value === 'bigint') return safe ? value : Number(value);
-  if (ArrayBuffer.isView(value))
-    return Buffer.from(value.buffer, value.byteOffset, value.byteLength);
-  return value;
+  return ArrayBuffer.isView(value) ? bytesOf(value) : value;
 }
 
 /** What a function of Koda gives back to SQLite. */
