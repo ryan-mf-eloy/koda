@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createSrtBackend, type SrtManager } from './srt-adapter';
 
@@ -142,4 +143,50 @@ it('L09 AC 35: treats metadata paths with glob characters as literal filesystem 
       allowWrite: [{ path: '/work/repo[1]', literal: true }],
     },
   });
+});
+
+it('L29 AC 2: in a packaged app the seccomp helper is the file outside the archive, also for the library', async () => {
+  const file = join('vendor', 'seccomp', 'x64', 'apply-seccomp');
+  const outside = join('/opt/Koda/resources', 'app.asar.unpacked', file);
+  const configs: unknown[] = [];
+  const lib = {
+    ...fakeLibrary().lib,
+    initialize: (config: unknown) => Promise.resolve(void configs.push(config)),
+  } as unknown as SrtManager;
+  const inside = () => Promise.resolve(join('/opt/Koda/resources', 'app.asar', file));
+  const backend = createSrtBackend(() => Promise.resolve(lib), inside);
+  // The probe starts this one, and the library starts the same one for every command.
+  await expect(backend.seccompHelper?.()).resolves.toBe(outside);
+  await backend.initialize(4001);
+  expect(configs).toMatchObject([{ seccomp: { applyPath: outside } }]);
+});
+
+it('leaves the search to the library where it has no helper', async () => {
+  const configs: object[] = [];
+  const lib = {
+    ...fakeLibrary().lib,
+    initialize: (config: object) => Promise.resolve(void configs.push(config)),
+  } as unknown as SrtManager;
+  await createSrtBackend(
+    () => Promise.resolve(lib),
+    () => Promise.resolve(null),
+  ).initialize(4001);
+  expect(configs[0]).not.toHaveProperty('seccomp');
+});
+
+it('L29 AC 2: in a packaged app a Java program gets the agent that is outside the archive', async () => {
+  const file = join('vendor', 'java-proxy-agent', 'srt-proxy-agent.jar');
+  const configs: unknown[] = [];
+  const lib = {
+    ...fakeLibrary().lib,
+    initialize: (config: unknown) => Promise.resolve(void configs.push(config)),
+  } as unknown as SrtManager;
+  await createSrtBackend(
+    () => Promise.resolve(lib),
+    () => Promise.resolve(null),
+    () => Promise.resolve(join('/opt/Koda/resources', 'app.asar', file)),
+  ).initialize(4001);
+  expect(configs).toMatchObject([
+    { javaAgentJarPath: join('/opt/Koda/resources', 'app.asar.unpacked', file) },
+  ]);
 });

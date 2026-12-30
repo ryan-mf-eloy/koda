@@ -2,6 +2,7 @@ import { realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname } from 'node:path';
 import type * as Srt from '@anthropic-ai/sandbox-runtime';
+import { unpackedPath } from '../kernel';
 import type { SandboxBackend, SandboxFsConfig } from './ports';
 
 /**
@@ -29,7 +30,7 @@ export function libraryDirs(): string[] {
       '@anthropic-ai/sandbox-runtime/package.json',
     );
     const dir = dirname(pkg);
-    const unpacked = dir.replace(/app\.asar([\\/])/, 'app.asar.unpacked$1');
+    const unpacked = unpackedPath(dir);
     return unpacked === dir ? [dir] : [dir, unpacked];
   } catch {
     return [];
@@ -89,16 +90,33 @@ const findHelper = (): Promise<string | null> =>
         .then((m) => m.getApplySeccompBinaryPathAsync())
         .catch(() => null);
 
+/** The jar that points a Java program in the sandbox at the proxy. The library names it to each one. */
+const findJavaAgent = (): Promise<string | null> =>
+  import('@anthropic-ai/sandbox-runtime/dist/sandbox/java-proxy-agent.js')
+    .then((m) => m.getJavaProxyAgentJarPathAsync())
+    .catch(() => null);
+
 export function createSrtBackend(
   load: () => Promise<SrtManager> = manager,
   helper: () => Promise<string | null> = findHelper,
+  javaAgent: () => Promise<string | null> = findJavaAgent,
 ): SandboxBackend {
   const self = {};
   let myPort: number | null = null;
   let helperPath: Promise<string | null> | null = null;
-  const seccompHelper = () => (helperPath ??= helper().catch(() => null));
+  const seccompHelper = () =>
+    (helperPath ??= helper().then(
+      // `bwrap` starts it, and no program can be started from inside `app.asar`.
+      (path) => path && unpackedPath(path),
+      () => null,
+    ));
 
-  const baseConfig = (port: number, ripgrepCommand: string | null): SandboxRuntimeConfig => ({
+  const baseConfig = (
+    port: number,
+    ripgrepCommand: string | null,
+    applyPath: string | null,
+    javaAgentJarPath: string | null,
+  ): SandboxRuntimeConfig => ({
     network: {
       allowedDomains: [],
       deniedDomains: [],
@@ -108,6 +126,10 @@ export function createSrtBackend(
     filesystem: { denyRead: [], allowRead: [], allowWrite: [], denyWrite: [] },
     // Linux deny-path scan: the library defaults to `rg` on PATH, which users do not have.
     ...(ripgrepCommand ? { ripgrep: { command: ripgrepCommand } } : {}),
+    // Named, because the library would look for it again and find the one inside the archive.
+    ...(applyPath ? { seccomp: { applyPath } } : {}),
+    // Java does not start at all with an agent that it cannot open.
+    ...(javaAgentJarPath ? { javaAgentJarPath } : {}),
   });
 
   const owns = (lib: SrtManager) => {
@@ -132,7 +154,10 @@ export function createSrtBackend(
           state.ripgrep = null;
           await lib.reset();
         }
-        await lib.initialize(baseConfig(port, ripgrepCommand));
+        const jar = await javaAgent().catch(() => null);
+        await lib.initialize(
+          baseConfig(port, ripgrepCommand, await seccompHelper(), jar && unpackedPath(jar)),
+        );
         state.port = port;
         state.ripgrep = ripgrepCommand;
         state.owner = self;
