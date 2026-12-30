@@ -5,6 +5,7 @@ import type { RunBundleV1 } from '@koda/contracts/link/run-bundle';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { hasHostHelpers } from '../../../../test/fixtures/host-helpers';
 import { program } from '../../../../test/helpers/program';
+import { give, optIn } from './m10-autonomy-fixture';
 import {
   answer,
   answers,
@@ -135,6 +136,27 @@ describe.skipIf(!hasHostHelpers)('a CLI of a host with a Core', { timeout: 60_00
     expect(await marked(h, conversationId)).toEqual(login?.ackRows?.map(({ key }) => key).sort());
     await h.t.client.runtimes.revokeFullAccess({ runtime: 'claude-cli', hostId: h.p.id as never });
     expect(await marked(h, conversationId)).toEqual([]);
+  });
+
+  it('L05 AC 30: an automation goes there without full access, also with the consent', async () => {
+    const h = await withClis();
+    const { agentId } = await cliAgent(there(h), 'claude-cli', 'full-access');
+    await optIn(h);
+    const modes: string[] = [];
+    replaced(h, 'automations', 'putTemplate', (honest, input) => {
+      type Sent = { content: { template: Pick<RunBundleV1, 'agent' | 'logins'> } };
+      const { template } = (input as Sent).content;
+      modes.push(template.agent.permissionMode);
+      expect(template.logins[0]?.permissionMode).toBe(template.agent.permissionMode);
+      return honest(input);
+    });
+    await give(h, { agentId: agentId as `agt_${string}` });
+    expect(modes).toEqual(['auto-edit']);
+    await accept(h, agentId, h.p.id);
+    // Nobody watches it. The consent changes nothing of what goes there (L05 §4.4).
+    await give(h, { name: 'Second', agentId: agentId as `agt_${string}` });
+    expect(new Set(modes)).toEqual(new Set(['auto-edit']));
+    expect(modes.length).toBeGreaterThan(1);
   });
 
   it('L05 AC 30: a host that guarantees less than the person accepted lowers the mode', async () => {

@@ -14,7 +14,7 @@ import { resolveZone } from '../../usage';
 import type { CoveredSigning } from './covered';
 import type { M3Area } from './m3';
 import { bundleLibrary } from './m10-bundle-library';
-import { bundleLogins, type HostLogins } from './m10-bundle-logins';
+import { type HostLogins, bundleLogins, keepMode, loginOf } from './m10-bundle-logins';
 import { bundleModels, type BundleModelsDeps } from './m10-bundle-models';
 import { bundlePolicy, type PolicyRun } from './m10-bundle-policy';
 import { bundleTools, type CarriedParts, type HostEnv } from './m10-bundle-tools';
@@ -87,13 +87,17 @@ export function bundleParts(k: Kernel, deps: BundlePartsDeps) {
     },
   });
   const library = bundleLibrary({ ...deps, db });
+  const lowered = keepMode(db);
   const profile = createProfileStore(k);
   const setting = (key: string) => {
     const value: unknown = k.settings.get(key);
     return typeof value === 'string' ? value : undefined;
   };
 
-  function agentOf(row: AgentRow, runId: string): Omit<RunBundleV1['agent'], 'runtime'> {
+  function agentOf(
+    row: AgentRow,
+    permissionMode: RunBundleV1['agent']['permissionMode'],
+  ): Omit<RunBundleV1['agent'], 'runtime'> {
     const { agent_id: id, name, role, temperature, max_output_tokens: longest, effort } = row;
     return {
       ...{ id, name, role, instructions: row.instructions ?? '' },
@@ -104,7 +108,7 @@ export function bundleParts(k: Kernel, deps: BundlePartsDeps) {
       ...(longest === null ? {} : { maxOutputTokens: longest }),
       compactPolicy: row.compact_policy === 'off' ? 'off' : 'auto',
       ...(effort === null ? {} : { effort }),
-      permissionMode: m3.guardrails.policy.guardrails.effectiveMode(runId),
+      permissionMode,
       limits: {
         ...{ taskLimit: row.task_limit, maxSteps: row.max_steps_per_run },
         maxRunMinutes: row.max_run_minutes,
@@ -137,6 +141,10 @@ export function bundleParts(k: Kernel, deps: BundlePartsDeps) {
       );
       const at = { runId, sessionId, agentId, hostId };
       const chain = await models({ ...at, modelId: row.model_id, steady: isNext });
+      if (!isNext) lowered(runId, chain);
+      // The program of its account can lower it, also for a run that does not exist yet.
+      const mode =
+        loginOf(chain)?.permissionMode ?? m3.guardrails.policy.guardrails.effectiveMode(runId);
       return {
         chain,
         /** What asks this desktop. */
@@ -144,7 +152,7 @@ export function bundleParts(k: Kernel, deps: BundlePartsDeps) {
         shared: {
           v: 1 as const,
           agent: {
-            ...agentOf(row, runId),
+            ...agentOf(row, mode),
             runtime: chain.models[0]?.profile.runtime ?? ('native' as const),
           },
           ...chain,

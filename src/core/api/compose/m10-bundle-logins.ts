@@ -64,13 +64,18 @@ export function endFullAccess(
   };
 }
 
+type Chain = Pick<RunBundleV1, 'models' | 'logins'>;
+/** The account of a CLI that it begins with, if it begins with one. */
+export const loginOf = ({ models, logins }: Chain) =>
+  logins.find(({ credentialId }) => credentialId === models[0]?.loginId);
+
 /**
  * A run that this desktop lowers says so in its own row, as one of this computer does (L05 §5.7). The
  * host lowers it once more by itself, and its log tells of that.
  */
 export function keepMode(db: Pick<Db, 'write'>) {
-  return (runId: string, { models, logins }: Pick<RunBundleV1, 'models' | 'logins'>): void => {
-    const first = logins.find(({ credentialId }) => credentialId === models[0]?.loginId);
+  return (runId: string, chain: Chain): void => {
+    const first = loginOf(chain);
     if (first)
       db.write((tx) =>
         tx.conn

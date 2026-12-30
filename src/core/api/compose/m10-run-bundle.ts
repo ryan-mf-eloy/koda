@@ -10,7 +10,6 @@ import type { ProviderNet } from '../../providers';
 import type { MirroredFiles } from '../../uploads';
 import { bundleHistory } from './m10-bundle-history';
 import { bundleHome } from './m10-bundle-home';
-import { keepMode } from './m10-bundle-logins';
 import { originOfModel } from './m10-bundle-models';
 import {
   AGENT_COLUMNS,
@@ -66,7 +65,6 @@ export function runBundles(k: Kernel, deps: RunBundleDeps, parts: BundleParts): 
   const lastOrd = db.conn
     .prepare('select max(ord) from messages where conversation_id = ?')
     .pluck();
-  const lowered = keepMode(db);
   const home = bundleHome(db);
   const history = bundleHistory(db, (messageId) => deps.files.of(messageId));
 
@@ -109,8 +107,7 @@ export function runBundles(k: Kernel, deps: RunBundleDeps, parts: BundleParts): 
         : ('none' as const);
       const budget = parts.budget(row, row.root_run_id);
       const worker = home.worker(runId);
-      const { chain, home: asks, shared } = await parts.rest(subject, keep);
-      lowered(runId, chain);
+      const { home: asks, shared } = await parts.rest(subject, keep);
       return {
         run: {
           ...{ id: runId as `run_${string}`, trigger: row.trigger, input },
