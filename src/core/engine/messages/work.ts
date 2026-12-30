@@ -2,7 +2,7 @@ import type {
   MessageBlockEntity,
   ToolCallRowEntity,
 } from '@koda/contracts/entities/message-blocks';
-import { foldWork } from '@koda/contracts/work-rows';
+import { foldWork, WORK_ROWS } from '@koda/contracts/work-rows';
 import { workBlocks, type WorkItem } from '../../tools';
 import type { WriteTx } from '../../db';
 import type { EngineCtx } from '../runs/context';
@@ -12,8 +12,9 @@ import { thoughtRow } from './thought';
 
 /**
  * The `work` blocks of a reply (L08 §9.1, L06 §5.11, R4835). A step adds one row when it starts and
- * changes that row in place. The rows of steps that follow each other are one block; text and every
- * other block end it. All facts come from the stored blocks and steps, so a restart changes nothing.
+ * changes that row in place. The rows of steps that follow each other are one block; text, every
+ * other block and `WORK_ROWS` rows end it. All facts come from the stored blocks and steps, so a
+ * restart changes nothing.
  */
 
 type Work = Extract<MessageBlockEntity, { type: 'work' }>;
@@ -41,6 +42,8 @@ export interface WorkRows {
 
 /** The step of a row: a second thought of one step has a suffix (`thought.ts`). */
 const stepOf = (id: string) => id.split('.')[0] ?? id;
+
+const hasRoom = (calls: readonly Row[]) => calls.length < WORK_ROWS;
 
 /** When the steps of the rows began and ended. */
 function timesOf(tx: WriteTx, calls: readonly Row[]) {
@@ -84,10 +87,11 @@ export function createWorkRows(
     const { calls } = foldWork(before, { ...edit, status, durationSeconds }) as Work;
     const active =
       calls.some((row) => row.status === 'running') ||
-      (joins ??
-        (index === blocks.length - 1 &&
-          message.status === 'streaming' &&
-          open.get(message.id)?.textOpen !== true));
+      (hasRoom(calls) &&
+        (joins ??
+          (index === blocks.length - 1 &&
+            message.status === 'streaming' &&
+            open.get(message.id)?.textOpen !== true)));
     const now = ctx.clock.now();
     const times = timesOf(tx, calls);
     const items = calls.map((row): WorkItem => {
@@ -117,13 +121,14 @@ export function createWorkRows(
     if (!open.has(message.id)) ctx.touch(tx, message.conversation_id);
   }
 
-  /** The open group of the message, or a new one. */
+  /** The open group of the message, or a new one. A full group ends like one before a text. */
   function add(tx: WriteTx, messageId: string, call: Row) {
     const now = read(tx, messageId);
     if (!now) return;
     const index = now.blocks.length - 1;
+    const last = now.blocks[index];
     const state = open.get(messageId);
-    if (now.blocks[index]?.type === 'work' && state?.textOpen !== true)
+    if (last?.type === 'work' && hasRoom(last.calls) && state?.textOpen !== true)
       change(tx, now, index, { call });
     else
       appendIn(

@@ -1,8 +1,9 @@
 import { afterAll, describe, expect, it, vi } from 'vitest';
+import { hasPlacedChromium } from '../../../../test/fixtures/chromium';
 import { siteProcess } from '../../../../test/fixtures/local-sites';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { POLL, sessionCores } from './m9-session-fixture';
-import { agentOf, ended, hasChromium, useChromium } from './m9-tools-fixture';
+import { agentOf, ended, useChromium } from './m9-tools-fixture';
 
 /** What the screens get of a page (L23 §9), with the browser of Koda and a local site. */
 const { sessionCore, close } = sessionCores(() => startFakeProviderServer([...defaultRoutes]));
@@ -20,7 +21,7 @@ async function world(pages: Parameters<typeof siteProcess>[0]) {
   return { t, site, agent, live };
 }
 
-describe.skipIf(!hasChromium)('the page of a live browser', { timeout: 60_000 }, () => {
+describe.skipIf(!hasPlacedChromium)('the page of a live browser', { timeout: 60_000 }, () => {
   it('L23 §9: its address shows without the secret in it, and is the one of the request while the person has the page', async () => {
     const secret = 'sk-ant-api03-' + 'a1B2c3D4'.repeat(11) + 'AA';
     const { t, site, agent, live } = await world({

@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CHROMIUM, hasPlacedChromium } from '../../../../test/fixtures/chromium';
 import type { ComputerActor } from '../../computer';
 import { createEventStore } from '../../db';
 import { migratedTestDb, seedToolRun, type MigratedTestDb } from '../../db/testing';
@@ -12,7 +13,6 @@ import { buildBrowser, type BrowserArea } from './m9-browser';
 import { childEnvironment } from './processes';
 
 /** The wiring of the browser with a real Chromium in the place of the installed engine. */
-const CHROMIUM = '/opt/pw-browsers/chromium';
 const REVISION = 'INSTALLATION_COMPLETE';
 const signal = new AbortController().signal;
 
@@ -101,7 +101,7 @@ function build(bridge: ReturnType<typeof vi.fn>, served: () => number, revision:
 }
 let own: number[] = [];
 
-describe.skipIf(!existsSync(CHROMIUM))('the browser of the composed Core', () => {
+describe.skipIf(!hasPlacedChromium)('the browser of the composed Core', () => {
   it('L09 AC 54: opens the port of the worktree, refuses a port of Koda and stores the refusal', async () => {
     const bridge = vi.fn(() => Promise.resolve({}));
     const { pinnedRevision } = await import('../../computer');

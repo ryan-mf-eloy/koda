@@ -192,19 +192,25 @@ catalogue.
 
 ### 4.1 Computer session
 
-| State \ Event       | `ready`  | `action` | `needs_approval`    | `approved` | `denied`                      | `tainted` | `takeover_requested` | `takeover_done` | `user_input` / `display_changed` | `resume` | `stop` / hotkey | `limit`           | `run_ended` | `error` |
-| ------------------- | -------- | -------- | ------------------- | ---------- | ----------------------------- | --------- | -------------------- | --------------- | -------------------------------- | -------- | --------------- | ----------------- | ----------- | ------- |
-| `starting`          | `active` | —        | `awaiting_approval` | —          | `ended`                       | same      | —                    | —               | —                                | —        | `ended`         | —                 | `ended`     | `ended` |
-| `active`            | —        | `active` | `awaiting_approval` | —          | —                             | same      | `taken_over`         | —               | `paused`                         | —        | `ended`         | `ended`           | `ended`     | `ended` |
-| `awaiting_approval` | —        | —        | —                   | `active`   | `active` (tool gets `denied`) | same      | —                    | —               | —                                | —        | `ended`         | `ended`           | `ended`     | —       |
-| `taken_over`        | —        | rejected | —                   | —          | —                             | same      | —                    | `active`        | —                                | —        | `ended`         | `ended` (timeout) | `ended`     | —       |
-| `paused`            | —        | rejected | —                   | —          | —                             | same      | —                    | —               | —                                | `active` | `ended`         | `ended`           | `ended`     | —       |
+| State \ Event       | `ready`  | `action` | `needs_approval`    | `approved` | `denied`                      | `tainted` | `takeover_requested` | `takeover_done` | `user_input` | `display_changed` | `resume` | `stop` / hotkey | `limit`           | `run_ended` | `error` |
+| ------------------- | -------- | -------- | ------------------- | ---------- | ----------------------------- | --------- | -------------------- | --------------- | ------------ | ----------------- | -------- | --------------- | ----------------- | ----------- | ------- |
+| `starting`          | `active` | —        | `awaiting_approval` | —          | `ended`                       | same      | —                    | —               | —            | same (late)       | —        | `ended`         | —                 | `ended`     | `ended` |
+| `active`            | —        | `active` | `awaiting_approval` | —          | —                             | same      | `taken_over`         | —               | `paused`     | `paused`          | —        | `ended`         | `ended`           | `ended`     | `ended` |
+| `awaiting_approval` | —        | —        | —                   | `active`   | `active` (tool gets `denied`) | same      | —                    | —               | —            | same (late)       | —        | `ended`         | `ended`           | `ended`     | —       |
+| `taken_over`        | —        | rejected | —                   | —          | —                             | same      | —                    | `active`        | —            | same (late)       | —        | `ended`         | `ended` (timeout) | `ended`     | —       |
+| `paused`            | —        | rejected | —                   | —          | —                             | same      | —                    | —               | —            | same (late)       | `active` | `ended`         | `ended`           | `ended`     | —       |
 
 `—` means the event cannot occur in that state and is ignored; "rejected" means the agent's tool
 call returns `computer.taken_over` or `computer.paused`; "same" means the state does not change;
 when the taint's source is not this session itself (source other than
 `{ kind: 'computer', ref: <this cus_> }`), `ask_every_action` becomes 1 and `grants` is emptied. The
 session's own observations (§5.1) taint the run but leave `ask_every_action` at 0 (§5.5).
+
+"same (late)" means that the change of the screens is remembered. When the question is over, when the
+person gives the screen back or resumes, the session that would become `active` goes to `paused` with
+`display_changed`, whatever the answer was. The action that was allowed does not start, and its call
+returns `computer.paused` (R5195). A resume reads the screens again, so only a change after that
+counts.
 
 Triggers: `action`, `needs_approval`, `takeover_requested`, `limit`, `error` — the Core (on the
 agent's tool call); `approved`/`denied` — the answering principal (L09, first answer wins);
@@ -256,6 +262,9 @@ acceptDownloads: true, downloadsPath: userData/browser-downloads/<context id>/ }
   so no script of the page sees a click. Such a download is `write` alone (R4589). A button, a link
   that runs a script, and a link whose words or form say more (§5.5) are clicks too: they get `computer`
   and the classes of those words beside `write`, and the person is asked as for a click.
+  The address of such a link is a part of the question (R5190). The download follows that address and
+  no other. When the link has another one right before the act, or is no such link any more, nothing
+  is followed or clicked and the answer is `browser.stale_ref` with the page as it is now.
 - The name that the server gives is cleaned (R4590): its last part only, without control characters,
   leading dots, the characters and device names of Windows, and at most 200 bytes. A name that is taken
   gets a number, also between two runs at the same moment, so a download never replaces a file. A file
@@ -340,6 +349,38 @@ url, mirrorUrl, size, sha256 }` per platform in the build manifest (`browserBuil
   run — browser snapshots, screenshots and extracts, and desktop `screenshot` and `zoom` — with
   source `{ kind: 'computer', ref: <cus_id> }` (L09 §5.15, L08 §5.10 `taint` on these rows). A
   desktop screenshot can show a mail client or a web page, so it taints exactly as a page does.
+- **Reading a page (R5180).** What decides about an action is read in the isolated world of the
+  document: the focus, the texts of an element, its form, its link, its kind of field and whether it can
+  be changed. That world has the nodes of the page and none of its JavaScript, so a changed prototype
+  answers nothing. Names in the markup count for nothing either (`<img name="activeElement">`), because
+  each reading goes through the prototype of the node. The frame of an element comes from the browser,
+  and the document of the element confirms it. An element that moved to another document is stale. The
+  text itself stays a word of the page: this rule says that the Core reads the right word, not that the
+  word is true.
+- **Writing into a page (R5181, R5182).** `browser_type` and `browser_fill_secret` set the value on the
+  field itself, in the isolated world of its document, and tell the page with `input` and `change`. No key
+  is pressed, so who has the focus does not matter. A field takes at most its `maxlength`. A field that
+  is disabled, hidden or no field for text, and a text that the field empties, are refused. An editor
+  (`contenteditable`) needs real typing. For it, for the Enter of `submit` and for `browser_press` the
+  element must hold the focus right before, and every other document of the page refuses keys and text
+  meanwhile. When one of them had to, nothing was done and the answer is `browser.stale_ref`.
+  Limit: a frame that the page makes or that loads another document in these few milliseconds is not
+  told in time. A value of the vault never takes this way, because it goes into `input` and `textarea`
+  only.
+
+- **Where the pointer lands (R5187, R5188).** A frame or a plugin (`iframe`, `frame`, `object`,
+  `embed` and their newer kinds) is no target of a tool: it shows another document, and the approval
+  names this one. The answer is `tool.invalid_input` with the hint to use a ref inside the frame.
+  Before a click, a hover and the click of an upload or a download, and after the element is free, the
+  document says what lies in the middle of the element, down through its open components. When that is a
+  frame or a plugin, nothing is clicked and the answer is `browser.stale_ref` with the page as it is
+  now. From the first movement of a click to its end every other document of the page refuses the
+  press, also one that the look cannot see (a closed component) or that the pointer reveals. A press
+  that a document had to refuse is `browser.stale_ref` too. An upload gives its file only to a file
+  field of the site that was judged, and `browser_select` compares the texts of its options once more.
+  Limits: a frame that the page makes or that loads another document in these few milliseconds is not
+  told in time, and a plugin that appears in them gets the press. In a window, a click of the person
+  into another frame of the page is refused while a tool clicks.
 
 ### 5.2 Profiles
 
@@ -370,7 +411,11 @@ be cleared or deleted (`browser.profile_in_use`).
    `computer.out_of_bounds` (the model gets the error, nothing is clicked).
 5. `zoom { region }` captures the region at full resolution, scaled by the same rule.
 6. One display per desktop session: the primary display unless the user picks another in the
-   indicator. Displays added or removed mid-session pause the session (`display_changed`).
+   indicator. Displays added or removed mid-session pause the session (`display_changed`), and so does a
+   change of place, size or scale. News that comes while a question is open is kept until the answer
+   (§4.1). Before each action the Core also compares the display of the session with the ones that main
+   has now, so an action never uses the geometry of a screen that is gone (R5195). A resume takes the
+   display that is there and moves the indicator to it.
 7. Minimum interval between captures: 250 ms. A capture of the screen returns within 1 s, and one of a
    page within 5 s because it waits for fonts and a frame, or fails with `computer.capture_timeout`
    (R4533). When the picture before an action cannot be made, the action does not start.
@@ -516,7 +561,8 @@ A match adds `spend`, `send`, `publish` or `delete` to the action and L09 evalua
 agent's flags (`canSpendMoney`, `canSendMessages`, `canPublish`, `canDeleteFiles`). With the flag on
 or off the action asks each time. An off flag shows on the card and does not deny, as it does for
 other tools: a word is no proof of what the button does (R4584). This is a
-best-effort filter, shown in the UI as such; it is not a security boundary. On desktop there is no
+best-effort filter, shown in the UI as such; it is not a security boundary. The site is one: an
+action reaches only the document whose site is on the card (§5.1, R5187). On desktop there is no
 reliable accessible name, so `pointer` and `keyboard` keep their first-use approval and the agent's
 flags are shown in the start approval.
 
@@ -532,11 +578,23 @@ action cannot answer an approval that has focus. Screen readers announce the rea
 
 ### 5.6 System chords
 
-The `system` class covers: macOS `cmd+q`, `cmd+tab`, `cmd+space`, `cmd+option+esc`, `ctrl+cmd+q`,
-`cmd+shift+3/4/5`; Windows `win`, `alt+f4`, `alt+tab`, `ctrl+alt+delete`, `win+l`, `win+r`;
-Linux `super`, `alt+f4`, `ctrl+alt+t`, `ctrl+alt+fN`; and the `open`/`launch` actions of the generic
-tool. The list lives in `core/computer/chords.ts`. Chords aimed at Koda are refused outright by the
-self-target rule (§5.7), not asked.
+The `system` class covers every chord that leaves the program in front: it opens something of the
+system, changes, hides or ends the program or its desktop, or takes a picture of the screen. The
+lists are the defaults that each system documents. They live in `core/computer/chords.ts` (R5201).
+
+- **macOS**: `cmd+q`, `cmd+tab`, `cmd+space`, `cmd+esc`, `cmd+shift+3/4/5/6` and `cmd+f5`, also with
+  more modifiers (`ctrl+cmd+q` locks, `cmd+option+esc` forces to quit). Exactly as written: `cmd+h`,
+  `cmd+option+d`, `ctrl` with an arrow, `ctrl+f3/f4/f8` and `f11`.
+- **Windows**: `win` alone and with every key, `alt+tab`, `alt+esc`, `ctrl+esc`, `alt+f4`,
+  `alt+space`, `ctrl+alt+delete` and `printscreen`, also with more modifiers (`ctrl+shift+esc`,
+  `ctrl+alt+tab`).
+- **Linux**: `super` alone and with every key, the chords of Windows, `alt+f1/f2/f3/f9`, `ctrl+fN`,
+  `ctrl+alt+fN`, and `ctrl+alt` with `t`, `d`, `l`, `backspace`, an arrow, `pageup` or `pagedown`,
+  also with more modifiers, and `ctrl+alt+shift+r`. The lists of GNOME, KDE Plasma and Xfce count
+  together, because the Core does not know which one runs.
+
+The `open`/`launch` actions of the generic tool are in the class too. Chords aimed at Koda are
+refused outright by the self-target rule (§5.7), not asked.
 
 ### 5.7 Indicator, stop path, self-target rule and user-input detection
 
@@ -546,6 +604,9 @@ self-target rule (§5.7), not asked.
   `setContentProtection(true)` so it is excluded from captures on macOS and Windows, and
   `setIgnoreMouseEvents(true, { forward: true })` except over its button. The tray icon switches to
   a "controlling" variant. The indicator cannot be hidden while the session lives.
+  The Core says when an action begins and ends (`computer.indicator.update`). The sign shows only the
+  kind of the action (`computer.desktop.action.observe`, `pointer`, `keyboard` or `system`): never a
+  text, a key, a place or the name of a window. An action does not wait for the sign (R5200).
 - Browser sessions show no OS-level indicator; the chat card and the status bar Agents popover mark
   them. A headed window also gets the mark `[Koda · <agent>]` from the `--window-name` switch, where
   the browser honours it. Koda never writes it into the page title, which a page can read (R4454).
@@ -553,6 +614,11 @@ self-target rule (§5.7), not asked.
   others `Control+Alt+Shift+S`; L26 §5.4), registered by main whenever desktop use is enabled. The settings hold it like every global key (R4732). If
   registration fails, `hotkeyRegistered=false` and **desktop sessions refuse to start**
   (`computer.hotkey_unavailable`) until the user picks a free accelerator.
+  No session lives without its hotkey. When desktop use is turned off, every desktop session ends with
+  `stopped_by_user`, also one whose question waits, and the keys are given back after that. A session
+  ends as well when the keys are unassigned or the system refuses the new ones, and it lives on with
+  new keys that the system gave. A start looks at both once more right before the session exists
+  (R5199).
 - Stop path (hotkey and indicator Stop), owned by main so it works while the Core is busy:
   1. main kills the driver utility process at once (no message to the Core first);
   2. main starts a fresh driver whose only job is `releaseAll()`. It ends when it has answered
@@ -565,6 +631,9 @@ self-target rule (§5.7), not asked.
      A second press during a stop is the same stop. A session that was stopped cannot show its sign
      again, and main starts no driver for a session without a sign (R4547). When main loses the
      window of the sign, it stops too.
+- A release also ends what the driver does. The driver asks after each wait, and before each press,
+  button, scroll and key, whether it was stopped. It sends nothing after the release, not even a
+  button that goes up, because that button can be the one of the person by then (R5196).
 - The Core has no hold on a driver that hangs inside a call. At the end of a session it closes the
   port and hides the sign, and main kills a driver that is still there after 500 ms. A driver that
   leaves by itself is reported after one second, which is the time a stop of main needs to say who
@@ -671,21 +740,49 @@ totpSeed?, origins[] }`. The agent sees only `{ credentialId, label, origins }` 
   The check runs before the question and again at the write.
 - A secret that is no `login` entry has one value. It is filled only for the agent whose
   `request_secret` made it (R4593), so the key of a provider or of an account never goes into a page.
-- The Core resolves the value and calls `locator.fill()` directly; the value never enters the model
-  context, a tool result, an event, a log or a frame. Frames captured after a fill pass `mask:
-[locator]` for every filled element until the next navigation. TOTP codes are generated in the
-  Core (RFC 6238, 30 s, 6 digits) and filled the same way.
-- A filled value stays in the page's DOM, so every `observe` output of that page
-  (`browser_snapshot`, `browser_extract`, tab titles and URLs in `browser_tabs`) passes the L03
-  redactor primed with the resolved username, password and every TOTP code filled, for the life of
-  the page (until it closes or navigates to another origin). Matches become `[filled:<field>]`.
+- The Core resolves the value and sets it on the checked field, in the document whose origin was
+  checked, and never through the keyboard (§5.1, R5181). The document compares its own origin once more
+  in the same step. When it is gone, nothing is filled. The value never enters the model
+  context, a tool result, an event, a log or a frame. TOTP codes are generated in the Core (RFC 6238,
+  30 s, 6 digits) and filled the same way.
+- **Hidden by element (R5183).** A filled value stays in the DOM, and a key press or a script can
+  change it there. So the document remembers which field got which part, for as long as it lives. In
+  every snapshot that field reads `[filled:<field>]` and each other text field of the document
+  `[hidden]`, whatever they hold now. A password field reads `[hidden]` in every document, also when
+  the page gives it another role or no reference.
+- **Hidden by text (R5184).** The rest of what the page says (text, title, address, dialogs, names of
+  elements, the address of `browser_back`) is compared with the filled values and with what the
+  filled fields hold now. Only letters and digits count, in any case, so a value in groups, in an
+  address or in markup is found too. That needs six of them. A shorter value is compared as it
+  stands, and one of three characters or fewer only as a word. Matches become `[filled:<field>]`. A
+  text is cut to its length after that and never before.
+- The Core keeps the values of a browser until the browser closes, because another tab of the site can
+  show them and the browser puts them back into a field when the person or the agent returns (R5185).
+  Outside the browser the L03 redactor knows them until the page closes or navigates to another
+  origin.
+- **Pictures (R5186).** A picture covers every text field of a document with a fill, and each element
+  of the site that shows a value, also in groups. The document finds them itself: the selector of the
+  mask says nothing about the value, and only documents of the site that got the value are told it.
+  When one of them does not answer, there is no picture (`computer.capture_timeout`).
+- Limits: a page can show a value in a form that no comparison finds (reversed, spelled out, drawn in
+  a canvas or in the content of a style). A picture does not cover a value that a page gave to a frame
+  of another site. The text of such a frame is compared like any other.
 - Every fill asks (Allow once / Deny); no "Always allow" or session grant is offered, matching
   §5.5 (`credential`: always ask), L09 step 14 and the host rule (§5.11).
-- **No read-back through the clipboard.** While a page holds a filled value, `browser_press` chords
-  for copy and cut (`Control/Meta+C`, `Control/Meta+X`, `Control/Meta+Insert`, `Shift+Delete`) and
-  `browser_select`/drag gestures that start on a filled element are refused on that page with
-  `browser.filled_page_copy`, until it closes or navigates to another origin. Koda has no tool that
-  drags in a page. A download of such a page is kept only when the file does not hold the value.
+- **No tool uses the clipboard (R5191).** With a window it is the clipboard of the person, and all
+  browsers of Koda share it. `browser_press` takes no chord for copy, cut or paste
+  (`Control/Meta+C`, `+X` and `+V` with any other modifier, `Control/Shift/Meta+Insert`,
+  `Shift+Delete`): `tool.invalid_input` with the hint to use `browser_type` or `browser_extract`.
+  While a page holds a filled value, the answer to copy and cut is `browser.filled_page_copy`, until
+  the page closes or navigates to another origin. So is that of a `browser_select` that starts on a
+  filled element. Koda has no tool that drags in a page. A download is kept only when neither the
+  file nor its name or address holds the value.
+- **No page reads the clipboard (R5192).** Each browser denies the permissions `clipboard-read` and
+  `clipboard-write` for as long as it runs, with and without a window, and leaves every other
+  permission alone. A browser that cannot do so does not start (`browser.page_failed`). Limits: after
+  a click a page may still replace the clipboard with the old copy command, as in any browser. A
+  "Copy" button that uses the newer interface does not work, also while the person has the page. On
+  Linux a selection is a clipboard of its own, and the middle button of the mouse pastes it.
 
 ### 5.10 Recording and retention
 
@@ -694,7 +791,11 @@ totpSeed?, origins[] }`. The agent sees only `{ credentialId, label, origins }` 
   rewritten (the log is append-only, L00 principle 3): its frame reference then resolves as "no
   longer kept", as for a frame released by retention.
 - Frames older than the retention setting (`computer.frames.retentionDays`, L26) are released by a
-  daily job (L02 GC).
+  daily job (L02 GC). The same job lets go the pictures that these actions gave to the model, which are
+  the ones in the rows of the chat (L08 §9.1). A row stays as it is in the log and says that its
+  picture is no longer kept, also after a rebuild, and a later model call gets the text of the result
+  without the picture. A picture that the user sent, or that another tool made, is not touched. `0`
+  keeps both kinds as long as the conversation exists (R5198).
 - The replay is the ordered `computer.action` events; no video is encoded.
 
 ### 5.11 Computer use on SSH hosts
@@ -813,26 +914,28 @@ permissions }`).
 
 ## 7. Security
 
-| Threat                                                               | Control                                                                                                                                                                                                                                                                                                                                                                                                        |
-| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Desktop use is full access to the user's account                     | stated in the start approval; start always asks and is `local-desktop`-only; unattended runs refused; runs tainted by a source other than the session's own observation ask every action (§5.5); indicator, stop path, limits                                                                                                                                                                                  |
-| Prompt injection from a web page drives clicks or purchases          | taint (L09); per-domain first-use approval while the run's only taint is the session's own page, every action asks once any other source taints it (§5.5); escalation word list, agent flags, unattended cap                                                                                                                                                                                                   |
-| Desktop screenshot carries injected text                             | desktop `screenshot`/`zoom` taint the run like a page (§5.1), so every non-computer sensitive call of the run asks (L09 step 14)                                                                                                                                                                                                                                                                               |
-| Downloaded file read later as trusted                                | only `browser_download` saves, into the calling run's root, recorded in `tainted_files`; page-initiated downloads cancelled (§5.1)                                                                                                                                                                                                                                                                             |
-| Model picks another profile's sign-ins                               | no tool takes a profile; the agent's setting decides (§3.2, §5.2)                                                                                                                                                                                                                                                                                                                                              |
-| Phishing page or hostile iframe receives a vault credential          | origin binding of `login` entries to the field's frame; ask on every fill                                                                                                                                                                                                                                                                                                                                      |
-| Filled credential read back from the DOM or the clipboard            | redactor primed with the filled values over every `observe` output; copy/cut chords and drags from filled elements refused (§5.9)                                                                                                                                                                                                                                                                              |
-| Secrets leak through screenshots                                     | masking of filled fields; password inputs are already masked by the browser; frames leave the machine only to the model provider that ran the action, to paired devices with scope `observe` (`computer.live`, `computer.sessions.frames`, L24) and, for host sessions, from the host to the desktop mirror (§5.11); take-over frames never leave the take-over view (§5.8)                                    |
-| One agent uses another agent's sign-ins                              | per-agent browser profile by default (§5.2)                                                                                                                                                                                                                                                                                                                                                                    |
-| Agent operates the desktop without the user knowing                  | session-start approval local-only; indicator always visible and excluded from capture (macOS, Windows); tray state                                                                                                                                                                                                                                                                                             |
-| User cannot stop it                                                  | global hotkey required to start; stop path in main that does not depend on the Core (§5.7); indicator Stop; mouse-movement pause; `computer.stop` from paired devices                                                                                                                                                                                                                                          |
-| Agent quits apps or locks the screen                                 | `system` class always asks                                                                                                                                                                                                                                                                                                                                                                                     |
-| Agent clicks or presses a key on Koda's own approval                 | self-target rule refuses pointer actions inside any Koda window (the approval panel included) and keyboard actions while a Koda window has focus; the injected-input check refuses an answer click that coincides with an injected click, on every platform including Wayland; approvals appear in a non-activating panel; approval buttons take only pointer clicks during desktop sessions (§5.5, §5.7, R54) |
-| Linux X11: no content protection                                     | the indicator and Koda windows appear in captures sent to the model; the self-target rule is the control; documented in the Experimental notice                                                                                                                                                                                                                                                                |
-| Browser reaches the LAN, local admin panels or Koda's own servers    | every connection (HTTP, CONNECT, WebSocket, worker, redirect) goes through the Koda proxy, which applies the address rule at connect time; service workers blocked; QUIC off; Koda's loopback ports always refused (§5.1)                                                                                                                                                                                      |
-| DNS rebinding between Koda's resolution and the browser's connection | closed: the proxy resolves and connects to the same address it checks (§5.1)                                                                                                                                                                                                                                                                                                                                   |
-| Stale macOS grants make the app look allowed                         | real capture and input self-test after each update; `stale` state with reset steps (§5.4)                                                                                                                                                                                                                                                                                                                      |
-| Profiles hold session cookies                                        | profiles live under `userData` (file-tool denylist, L03); not exported; "Clear data"                                                                                                                                                                                                                                                                                                                           |
+| Threat                                                               | Control                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Desktop use is full access to the user's account                     | stated in the start approval; start always asks and is `local-desktop`-only; unattended runs refused; runs tainted by a source other than the session's own observation ask every action (§5.5); indicator, stop path, limits                                                                                                                                                                                                                        |
+| Prompt injection from a web page drives clicks or purchases          | taint (L09); per-domain first-use approval while the run's only taint is the session's own page, every action asks once any other source taints it (§5.5); escalation word list, agent flags, unattended cap                                                                                                                                                                                                                                         |
+| Desktop screenshot carries injected text                             | desktop `screenshot`/`zoom` taint the run like a page (§5.1), so every non-computer sensitive call of the run asks (L09 step 14)                                                                                                                                                                                                                                                                                                                     |
+| Downloaded file read later as trusted                                | only `browser_download` saves, into the calling run's root, recorded in `tainted_files`; page-initiated downloads cancelled (§5.1)                                                                                                                                                                                                                                                                                                                   |
+| Model picks another profile's sign-ins                               | no tool takes a profile; the agent's setting decides (§3.2, §5.2)                                                                                                                                                                                                                                                                                                                                                                                    |
+| Phishing page or hostile iframe receives a vault credential          | origin binding of `login` entries to the field's frame; ask on every fill                                                                                                                                                                                                                                                                                                                                                                            |
+| A page puts a frame of another site under the pointer                | a frame is no target; the point of the click is looked at last; every other document refuses the press meanwhile (R5187, R5188)                                                                                                                                                                                                                                                                                                                      |
+| Filled credential read back from the DOM or the clipboard            | the fields of a filled document are hidden by element, and every text of the page is compared with the values without spaces and signs, before it is cut (R5183, R5184); no tool presses a chord of the clipboard (R5191)                                                                                                                                                                                                                            |
+| A tool or a page takes or replaces what the person copied            | no chord for copy, cut or paste; both permissions of the clipboard denied in every browser (R5191, R5192); a page can still replace it after a click (§5.9)                                                                                                                                                                                                                                                                                          |
+| Secrets leak through screenshots                                     | masking of the text fields of a filled document and of every element that shows the value (R5186); password inputs are already masked by the browser; frames leave the machine only to the model provider that ran the action, to paired devices with scope `observe` (`computer.live`, `computer.sessions.frames`, L24) and, for host sessions, from the host to the desktop mirror (§5.11); take-over frames never leave the take-over view (§5.8) |
+| One agent uses another agent's sign-ins                              | per-agent browser profile by default (§5.2)                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Agent operates the desktop without the user knowing                  | session-start approval local-only; indicator always visible and excluded from capture (macOS, Windows); tray state                                                                                                                                                                                                                                                                                                                                   |
+| User cannot stop it                                                  | global hotkey required to start; stop path in main that does not depend on the Core (§5.7); indicator Stop; mouse-movement pause; `computer.stop` from paired devices                                                                                                                                                                                                                                                                                |
+| Agent quits apps or locks the screen                                 | `system` class always asks                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Agent clicks or presses a key on Koda's own approval                 | self-target rule refuses pointer actions inside any Koda window (the approval panel included) and keyboard actions while a Koda window has focus; the injected-input check refuses an answer click that coincides with an injected click, on every platform including Wayland; approvals appear in a non-activating panel; approval buttons take only pointer clicks during desktop sessions (§5.5, §5.7, R54)                                       |
+| Linux X11: no content protection                                     | the indicator and Koda windows appear in captures sent to the model; the self-target rule is the control; documented in the Experimental notice                                                                                                                                                                                                                                                                                                      |
+| Browser reaches the LAN, local admin panels or Koda's own servers    | every connection (HTTP, CONNECT, WebSocket, worker, redirect) goes through the Koda proxy, which applies the address rule at connect time; service workers blocked; QUIC off; Koda's loopback ports always refused (§5.1)                                                                                                                                                                                                                            |
+| DNS rebinding between Koda's resolution and the browser's connection | closed: the proxy resolves and connects to the same address it checks (§5.1)                                                                                                                                                                                                                                                                                                                                                                         |
+| Stale macOS grants make the app look allowed                         | real capture and input self-test after each update; `stale` state with reset steps (§5.4)                                                                                                                                                                                                                                                                                                                                                            |
+| Profiles hold session cookies                                        | profiles live under `userData` (file-tool denylist, L03); not exported; "Clear data"                                                                                                                                                                                                                                                                                                                                                                 |
 
 ## 8. Performance
 

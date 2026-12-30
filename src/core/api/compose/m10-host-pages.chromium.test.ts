@@ -1,13 +1,14 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
+import { hasPlacedChromium } from '../../../../test/fixtures/chromium';
 import { siteProcess } from '../../../../test/fixtures/local-sites';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { realClock } from '../../kernel';
 import { call, done, withHostAgent } from './m10-host-agent-fixture';
 import { POLL, turn } from './m4-fixture';
 import { statusWindow } from './m8-status-fixture';
-import { hasChromium, installChromium } from './m9-tools-fixture';
+import { installChromium } from './m9-tools-fixture';
 
 /** A page of a host in the browser of this computer: a real Chromium over a forward (L23 §5.11). */
 const agentWithHost = withHostAgent(() => startFakeProviderServer([...defaultRoutes]));
@@ -28,7 +29,7 @@ http.createServer((question, answer) => {
 setInterval(() => { if (!fs.existsSync('server.cjs')) process.exit(); }, 200);
 `;
 
-describe.skipIf(!hasChromium)('a page of an SSH host', { timeout: 120_000 }, () => {
+describe.skipIf(!hasPlacedChromium)('a page of an SSH host', { timeout: 120_000 }, () => {
   it('L23 AC 29: opens a detected port of the host, never one of this computer, and taints a download', async () => {
     const s = await agentWithHost();
     const { t } = s;

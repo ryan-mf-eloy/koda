@@ -60,6 +60,52 @@ describe('an action', () => {
     expect(await codeOf(b.settle(b.sessions.act(id, click(10, 10))))).toBe('computer.ended');
   });
 
+  it('L23 §5.7: the sign says the kind of the action while it runs, and nothing after it', async () => {
+    const b = bench();
+    const { id } = await b.open('desktop');
+    const sign = () =>
+      b.desk
+        .named('computer.indicator.update')
+        .map(({ params }) => (params as { actionKey: string | null }).actionKey);
+    const during: unknown[] = [];
+    b.desk.state.before = () => void during.push(sign().at(-1));
+    const typed = action((step) => step.type('hunter2 is secret'), {
+      class: 'keyboard',
+      name: 'type',
+      params: { characters: 17 },
+    });
+    await b.settle(b.sessions.act(id, click(10, 10)));
+    await b.settle(b.sessions.act(id, typed));
+    await codeOf(b.settle(b.sessions.act(id, click(5_000, 10))));
+    expect(during).toEqual(['computer.desktop.action.pointer', 'computer.desktop.action.keyboard']);
+    expect(sign()).toEqual([
+      'computer.desktop.action.pointer',
+      null,
+      'computer.desktop.action.keyboard',
+      null,
+      'computer.desktop.action.pointer',
+      null,
+    ]);
+    for (const { params } of b.desk.named('computer.indicator.update'))
+      expect(params).toEqual({
+        sessionId: id,
+        agentName: expect.any(String) as string,
+        actionKey: (params as { actionKey: string | null }).actionKey,
+      });
+
+    // A sign that does not answer stops no action, and a session that ended has no sign.
+    b.desk.facts.answer = (method) =>
+      method === 'computer.indicator.update' ? Promise.reject(new Error('gone')) : undefined;
+    await b.settle(b.sessions.act(id, click(10, 10)));
+    const before = sign().length;
+    const last = b.sessions.act(
+      id,
+      action(async () => void (await b.sessions.end(id, 'stopped_by_user'))),
+    );
+    expect(await codeOf(b.settle(last))).toBe('computer.ended');
+    expect(sign().slice(before)).toEqual(['computer.desktop.action.pointer']);
+  });
+
   it('takes a picture before and after, and one for a look', async () => {
     const b = bench();
     const { id } = await b.open('desktop');

@@ -1,16 +1,17 @@
 import { Readable } from 'node:stream';
-import type { Download, ElementHandle } from 'playwright-core';
+import type { Download } from 'playwright-core';
 import * as z from 'zod';
 import type { ToolClass } from '@koda/contracts/entities/tool';
 import { KodaError } from '../../kernel';
 import { toolDigest, type AnyToolSpec, type ToolCtx } from '../../tools';
 import { riskOf } from '../facts/classify';
 import { RefSchema } from './view';
-import type { Dom } from './in-page';
+import { askElement } from './isolated';
 import { ACTION_MS, DOWNLOAD_MS, STEP_MS, within } from './limits';
 import { computerTool, type Env } from './operation';
 import { activePage, refPlan } from './pages';
 import type { Performing } from './plan';
+import { clickElement, sameSite } from './pointer';
 import type { UploadFile } from './ports';
 import type { Target } from './target';
 
@@ -27,6 +28,9 @@ const UploadInput = z
     ({ artifactId, attachment }) => (artifactId === undefined) !== (attachment === undefined),
     'Give artifactId or attachment, and not both.',
   );
+
+/** The click waits for a free element, and the page opens the choice after it. */
+const CHOOSER_MS = 2 * STEP_MS;
 
 const digest = ({ bytes }: UploadFile) => toolDigest(Buffer.from(bytes).toString('base64'));
 
@@ -55,7 +59,7 @@ const upload = (env: Env) =>
         name: 'upload',
         params: { ref, bytes: asked.bytes.length },
         intent: 'click',
-        async act(_target, again, run) {
+        async act(target, again, run) {
           const file = await load(run.ctx);
           if (digest(file) !== sum)
             throw new KodaError('tool.stale_file', {
@@ -66,13 +70,16 @@ const upload = (env: Env) =>
             mimeType: file.mime,
             buffer: Buffer.from(file.bytes.buffer, file.bytes.byteOffset, file.bytes.byteLength),
           };
-          const { handle, facts, frame } = await again();
-          if (facts.type === 'file') await handle.setInputFiles(payload, { timeout: STEP_MS });
-          else {
-            const chooser = frame.page().waitForEvent('filechooser', { timeout: STEP_MS });
-            chooser.catch(() => undefined);
-            await handle.click({ timeout: STEP_MS });
-            await (await chooser).setFiles(payload, { timeout: STEP_MS });
+          if (target.facts.type === 'file') {
+            const { handle } = await again();
+            await handle.setInputFiles(payload, { timeout: STEP_MS });
+          } else {
+            const opens = target.frame.page().waitForEvent('filechooser', { timeout: CHOOSER_MS });
+            opens.catch(() => undefined);
+            await clickElement(target, again);
+            const chooser = await opens;
+            await sameSite(target, chooser);
+            await chooser.setFiles(payload, { timeout: STEP_MS });
           }
           return `Gave the file ${JSON.stringify(file.name)} (${String(file.bytes.length)} bytes) to the page.`;
         },
@@ -92,14 +99,7 @@ function plainLink({ reading }: Target, page: string): string | null {
   return href.replace(/#.*$/, '') === page.replace(/#.*$/, '') ? null : href;
 }
 
-/** Outside the document, so no script of the page sees the click. */
-function follow(el: Dom, href: string): void {
-  const doc = el.ownerDocument as unknown as { createElement(tag: string): unknown };
-  const link = doc.createElement('a') as { href: string; download: string; click(): void };
-  link.href = href;
-  link.download = '';
-  link.click();
-}
+const Done = z.object({ done: z.literal(true) });
 
 const tooLarge = (limit: number) =>
   new KodaError('browser.download_too_large', {
@@ -113,7 +113,7 @@ async function receive(
   env: Env,
   run: Performing,
   pageId: string,
-  target: Target,
+  begin: () => Promise<void>,
 ): Promise<{
   download: Download;
   bytes: Uint8Array;
@@ -135,18 +135,7 @@ async function receive(
   signal.addEventListener('abort', stop, { once: true });
   try {
     await cdp.send('Page.enable');
-    const page = target.frame.page();
-    const href = plainLink(target, page.url());
-    const element = target.handle as unknown as ElementHandle<Dom>;
-    download = await env.pages.takeDownload(
-      runId,
-      pageId,
-      () =>
-        href === null
-          ? target.handle.click({ timeout: STEP_MS })
-          : element.evaluate(follow as never, href as never),
-      { timeoutMs: ACTION_MS, signal },
-    );
+    download = await env.pages.takeDownload(runId, pageId, begin, { timeoutMs: ACTION_MS, signal });
     const from = download;
     if (over) stop();
     return await within(env.clock, DOWNLOAD_MS, [signal], async () => {
@@ -181,7 +170,8 @@ const download = (env: Env) =>
     listed: DOWNLOADS,
     async plan({ ref }, ctx) {
       const { id, page } = activePage(env, ctx.runId);
-      let plain = false;
+      /** The address that is judged. Null: this download is a click, and is asked as one. */
+      let judged: string | null = null;
       const plan = await refPlan(env, ctx, ref, {
         source: 'browser_download',
         class: 'download',
@@ -190,16 +180,26 @@ const download = (env: Env) =>
         ms: DOWNLOAD_MS + ACTION_MS,
         intent: 'click',
         prepare(target) {
-          plain = plainLink(target, page.url()) !== null;
+          judged = plainLink(target, page.url());
           return Promise.resolve();
         },
-        async act(_target, again, run) {
-          const { download: from, bytes } = await receive(env, run, id, await again());
-          if (env.memories.of(page).holds(bytes)) throw new KodaError('browser.filled_page_copy');
+        async act(target, again, run) {
+          const href = judged;
+          const { download: from, bytes } = await receive(env, run, id, async () => {
+            if (href === null) return clickElement(target, again);
+            const now = await again();
+            // There is no way from here to a click. The person was not asked about one.
+            if (plainLink(now, page.url()) !== href) throw new KodaError('browser.stale_ref');
+            await askElement(now.handle, 'follow', Done, { href });
+          });
+          const memory = env.memories.of(page);
+          const [suggestedName, sourceUrl] = [from.suggestedFilename(), from.url()];
+          const says = [suggestedName, sourceUrl].some((text) => memory.scrub(text) !== text);
+          if (says || memory.holds(bytes)) throw new KodaError('browser.filled_page_copy');
           const saved = await env.downloads.save({
             actor: env.actorOf(run.ctx.runId),
-            suggestedName: from.suggestedFilename(),
-            sourceUrl: from.url(),
+            suggestedName,
+            sourceUrl,
             content: Readable.from([bytes]),
             maxBytes: env.maxFileBytes,
           });
@@ -207,9 +207,10 @@ const download = (env: Env) =>
         },
       });
       // A button, or a link whose name says more than "download", is a click like any other (R4589).
-      const click = !plain || plan.escalation.length > 0;
+      const click = judged === null || plan.escalation.length > 0;
       return {
         ...plan,
+        binding: [judged, plan.binding],
         unnamed: click && plan.unnamed,
         declared: click
           ? [...new Set([...plan.declared, ...riskOf('pointer', plan.escalation)])]

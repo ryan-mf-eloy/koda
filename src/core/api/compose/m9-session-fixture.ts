@@ -5,7 +5,7 @@ import type { PermissionMode } from '@koda/contracts/entities/common';
 import type { Principal } from '@koda/contracts/principal';
 import { DEVICE_SCOPES } from '@koda/contracts/procedure-meta';
 import { tableForm } from '../../../../test/fixtures/agent-validation-table';
-import type { ComputerActor } from '../../computer';
+import { createDesktopHost, type ComputerActor } from '../../computer';
 // eslint-disable-next-line boundaries/dependencies -- the screen and the driver of the module's own tests
 import { fakeDesktop } from '../../computer/session/testing';
 import { FakeClock } from '../../kernel';
@@ -37,6 +37,16 @@ export function sessionCores(start: () => Promise<ModelServer>) {
   };
 }
 
+/** The half of main that `buildDesktop` gets, with the driver of the tests. */
+function mainOf(desk: ReturnType<typeof fakeDesktop>) {
+  desk.facts.answer = (method) =>
+    method === 'computer.permissions'
+      ? { screen: 'unsupported', accessibility: 'unsupported' }
+      : undefined;
+  const { inbox } = createDesktopHost({ clock: new FakeClock(0) });
+  return { inbox, host: () => desk.platform.host, close: () => undefined };
+}
+
 /** A Core with a screen, whose runs think for two hours of the clock, so that a test holds them in `running`. */
 async function sessionCoreAt(
   url: string,
@@ -46,7 +56,8 @@ async function sessionCoreAt(
     clockStart,
     ports = {},
   }: {
-    screen?: boolean;
+    /** `main`: through the ports, so the setting and the stop hotkey are the real ones. */
+    screen?: boolean | 'main';
     dataDir?: string;
     /** Of a Core that starts again: later than the first one, or its ids are the same. */
     clockStart?: number;
@@ -60,7 +71,7 @@ async function sessionCoreAt(
   const late = new Proxy(clock, { get: (_, key) => Reflect.get(clock, key, clock) as unknown });
   const desk = fakeDesktop(late);
   const t = openTestCore({}, dataDir, {
-    ...(screen ? { desktop: desk.platform } : {}),
+    ...(screen === true ? { desktop: desk.platform } : {}),
     ...(clockStart === undefined ? {} : { clockStart }),
     // A paired device with everything a person can give it.
     guards: { scopes: { scopesOf: () => [...DEVICE_SCOPES] } },
@@ -69,6 +80,7 @@ async function sessionCoreAt(
       keyWrapper: testKeyWrapper(),
       osUser: fakeOsUser({ homeDir: home.path }),
       network: { testProviderBase: url },
+      ...(screen === 'main' ? { desktop: mainOf(desk) } : {}),
       ...ports,
     },
   });

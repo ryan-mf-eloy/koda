@@ -1,8 +1,12 @@
 /** The tools that give the model a picture (L08 §5.10, L23 §3.2). */
-const NAMES = ['read_file', 'browser_screenshot', 'computer'];
+const ACTION_NAMES = ['browser_screenshot', 'computer'];
+const NAMES = ['read_file', ...ACTION_NAMES];
 export const isPictureTool = (name: string) => NAMES.includes(name);
-/** The same names for a statement. They are constants, so nothing has to be bound. */
-export const PICTURE_TOOLS = `(${NAMES.map((name) => `'${name}'`).join(',')})`;
+/** Names for a statement. They are constants, so nothing has to be bound. */
+const list = (names: readonly string[]) => `(${names.map((name) => `'${name}'`).join(',')})`;
+export const PICTURE_TOOLS = list(NAMES);
+/** Those of an action in the browser or on the screen. */
+export const ACTION_TOOLS = list(ACTION_NAMES);
 
 /** Rendering authority is stricter than retention. Rewinds and superseded answers still
  * own their bytes but cannot authorize a new model input or a new image block. */
@@ -23,7 +27,7 @@ export const visibleToolImages = `select i.blob_id,i.step_id,i.ord,c.session_id,
 /** The picture of an action in the browser or on the screen, in the row of its call (L23 §9). */
 export const actionPicture = `select 1 from (${visibleToolImages}) p
  join tool_calls t on t.step_id=p.step_id
- where p.blob_id=? and p.step_id=? and t.tool_name in ('browser_screenshot','computer')`;
+ where p.blob_id=? and p.step_id=? and t.tool_name in ${ACTION_TOOLS}`;
 
 /** A running call can be between storing bytes and publishing the terminal row. */
 export const toolOwners = `select step_id owner_id,blob_id,step_id scope,0 visible from tool_result_images

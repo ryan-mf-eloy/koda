@@ -1,6 +1,7 @@
 import type { Principal } from '@koda/contracts/principal';
 import { KodaError } from '../../kernel';
 import type { ActionFacts, ComputerSessions } from '../ports';
+import { sameScreen } from '../desktop/place';
 import { createActions } from './act';
 import { orEnd, type LiveSession } from './live-session';
 import { createMachine, type Machine } from './machine';
@@ -50,11 +51,13 @@ export function createSessions(deps: SessionDeps): SessionService {
   const takeOvers = createTakeOvers(deps, machine, pictures);
   const host = deps.desktop?.host;
   const windows = host && screenWindows(host);
+  const nameOf = ({ actor }: LiveSession) => deps.agentName(actor.agentId);
   let closed = false;
 
-  const matching = (filter: { runId?: string; hostId?: string } = {}) =>
+  const matching = (filter: NonNullable<Parameters<SessionService['endAll']>[1]> = {}) =>
     [...machine.live.values()].filter(
-      ({ actor }) =>
+      ({ actor, kind }) =>
+        (filter.kind === undefined || kind === filter.kind) &&
         (filter.runId === undefined || actor.runId === filter.runId) &&
         (filter.hostId === undefined || actor.hostId === filter.hostId),
     );
@@ -98,14 +101,19 @@ export function createSessions(deps: SessionDeps): SessionService {
       if (!live || state !== 'paused' || !cause) throw new KodaError('computer.not_paused');
       if (live.desktop && host) {
         const { displays } = await orEnd(live, host.call('computer.displays', {}));
+        // Another change from here on pauses the session again.
+        live.screensChanged = false;
         // The screen of the session can be gone. The main one takes its place (L23 §5.3).
         const display =
           displays.find((d) => d.id === live.desktop?.display.id) ??
           displays.find(({ primary }) => primary) ??
           displays[0];
         if (!display) throw new KodaError('computer.unsupported');
+        const moved = !sameScreen(display, live.desktop.display);
         live.desktop.display = display;
         machine.save(live, (tx) => machine.rows.display(tx, id, display.id));
+        // The sign is on the screen that the agent controls (L23 §5.7).
+        if (moved) await orEnd(live, screenWindows(host).showSign(live, nameOf(live)));
         await orEnd(live, live.desktop.person.reset());
       }
       machine.apply(live, 'resume', {

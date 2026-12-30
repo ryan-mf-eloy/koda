@@ -21,6 +21,8 @@ export interface LiveSession {
   readonly inside: Set<Promise<unknown>>;
   lease?: BrowserLease;
   desktop?: { display: Display; driver: InputDriver; person: PersonWatch };
+  /** The screens changed while the session could not pause (L23 §4.1). */
+  screensChanged: boolean;
   /** Coordinates outside the picture, one after another. */
   missed: number;
   capturedAt: number | null;
@@ -58,6 +60,7 @@ export function newLiveSession(row: StoredSession, actor: ComputerActor): LiveSe
     stop: new AbortController(),
     tail: Promise.resolve(),
     inside: new Set(),
+    screensChanged: false,
     missed: 0,
     capturedAt: null,
     approvals: new Set(),

@@ -24,7 +24,7 @@ const ADVICE: Partial<Record<KodaErrorCode, string>> = {
   'computer.install_failed': 'The browser could not be installed. Tell the person.',
   'computer.out_of_bounds': 'The coordinate is outside the last screenshot. Take a new one.',
   'computer.paused':
-    'The person used the computer. Nothing was done. Take a new screenshot before you go on.',
+    'The person used the computer, or its screens changed. Nothing was done. Take a new screenshot before you go on.',
   'computer.self_target': 'Koda never acts on its own windows. Nothing was done.',
   'computer.taken_over': 'The person has the page now. Wait for them.',
   'computer.target_elevated': 'The window belongs to a program with more rights. Ask the person.',
@@ -69,7 +69,7 @@ export function pageError(error: unknown): KodaError {
   const text = error instanceof Error ? error.message : '';
   if (name === 'TimeoutError') return pageFailed('timeout');
   if (/has been closed|Target closed|crashed/i.test(text)) return pageFailed('aborted');
-  if (/not attached|detached|Execution context was destroyed|frame was/i.test(text))
+  if (/not attached|detached|context was destroyed|Cannot find context|frame was/i.test(text))
     return new KodaError('browser.stale_ref');
   return pageFailed('unknown');
 }

@@ -141,6 +141,14 @@ describe('typing on X11', () => {
     expect(server.names.get(10)).toEqual(spareSymbols(0x61));
   });
 
+  it('presses nothing when the stop came while a free key got the character', async () => {
+    const server = fakeServer([SHIFT, A, FREE]);
+    let stopped = false;
+    const typist = createTypist(server.connection, { wait: async () => void (stopped = true) });
+    await typist.type('ã', () => stopped);
+    expect(server.pressed).toEqual([]);
+  });
+
   it('refuses when no key is free', async () => {
     await expect(type(fakeServer([SHIFT, A]), 'ã')).rejects.toMatchObject({
       code: 'computer.unsupported',

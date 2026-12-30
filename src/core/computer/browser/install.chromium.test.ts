@@ -16,7 +16,7 @@ import { loadChromium } from './vendor';
  * The first start of an installed engine with a real Chromium. The archive holds a small program
  * that becomes the Chromium of this machine, because the real archive has 170 MB.
  */
-const executable = await installedChromium();
+const executable = installedChromium();
 const revision = '1243';
 
 describe.skipIf(executable === null || process.platform !== 'linux')(
