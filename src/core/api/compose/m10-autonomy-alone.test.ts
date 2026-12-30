@@ -17,6 +17,7 @@ import {
   vaultOf,
   type Pair,
 } from './m10-autonomy-fixture';
+import { linked } from './m10-alone-fixture';
 import { mirrorPair, said } from './m10-mirror-fixture';
 import { tableForm } from '../../../../test/fixtures/agent-validation-table';
 
@@ -29,7 +30,7 @@ const ready = (h: Pair) => h.until(() => indexOf(h)[0]?.state).toBe('present');
 const runsOf = (h: Pair, id: string) => firedBy(h, id).filter(({ run_id }) => run_id !== null);
 
 describe.skipIf(process.platform === 'win32')('what stops a host that is alone', TIME, () => {
-  it('fires nothing after the lease, and a run that waited then stays for the person', async () => {
+  it('L24b AC 59: fires nothing after the lease, and a run that waited then stays for the person', async () => {
     const h = await pair();
     await optIn(h, { maxOfflineDays: 1 });
     const one = await give(h, { cron: '45 1,23 * * *' });
@@ -47,11 +48,18 @@ describe.skipIf(process.platform === 'win32')('what stops a host that is alone',
     // What it was trusted with is still there: that has a time of its own.
     expect(vaultOf(h)).toHaveLength(1);
     await h.back();
-    await pass(h, 60_000);
+    await linked(h, 60_000);
     expect(last()).toBe('paused');
+    const runId = String(runsOf(h, one.id).at(-1)?.['run_id']);
+    await h.until(() => h.run(runId)).toMatchObject({ status: 'paused' });
+    await h.t.client.runs.resume({ runId });
+    // Its question has expired in the meantime, so it stands where the person can answer it again.
+    await h
+      .until(() => firedBy(h, one.id).at(-1))
+      .toMatchObject({ run: 'held', hold_reason: 'approval-expired' });
   });
 
-  it('deletes what it was trusted with when no desktop comes, and gets it again from the next', async () => {
+  it('L24b AC 59: deletes what it was trusted with when no desktop comes, and gets it again from the next', async () => {
     const h = await pair();
     await optIn(h, { orphanDays: 1, maxOfflineDays: null });
     const one = await give(h, { cron: '0 */6 * * *' });
@@ -65,8 +73,14 @@ describe.skipIf(process.platform === 'win32')('what stops a host that is alone',
     const known = runsOf(h, one.id).length;
     await pass(h, 24 * HOUR);
     expect(runsOf(h, one.id)).toHaveLength(known);
+    // This is what it answers as `orphan_stopped`.
+    const orphaned = h.host.prepare("select count(*) from autonomy_state where key = 'orphaned'");
+    expect(orphaned.pluck().get()).toBe(1);
 
     await h.back();
+    // The stop is the host's own, and no pause that a person asked for.
+    const here = h.t.db.prepare('select enabled, paused_reason from automations where id = ?');
+    expect(here.get(one.id)).toEqual({ enabled: 1, paused_reason: null });
     await ready(h);
     const told = h.t.db.prepare(
       "select count(*) from events where name = 'host.vault_orphan_deleted'",
