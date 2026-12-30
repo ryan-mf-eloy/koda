@@ -171,9 +171,9 @@ export async function gitHubDesktop(desktop: () => Promise<Desktop>) {
     return { ...value, deliver };
   }
   /** The poll came back once more and found nothing new. Git answers in real time meanwhile. */
-  const unchanged = async (step = 5_000) => {
+  const unchanged = async (step = 5_000, interval = 50) => {
     const before = gitHub.state.unchanged;
-    await desk.until(() => gitHub.state.unchanged > before, step);
+    await desk.until(() => gitHub.state.unchanged > before, step, interval);
   };
   return { t, requests, agent, repoId, accountId, gitHub, trigger, webhook, unchanged, ...desk };
 }

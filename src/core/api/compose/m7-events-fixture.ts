@@ -122,13 +122,19 @@ export function eventDesk(t: Desktop) {
         for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
       }
     },
-    /** Lets the clock run until `read` says so. */
-    until: (read: () => unknown, step = 1_000) =>
+    /**
+     * Lets the clock run until `read` says so. A step longer than the limit of a request needs a
+     * longer `interval`, or a slow machine never gets an answer in time.
+     */
+    until: (read: () => unknown, step = 1_000, interval = 50) =>
       expect
-        .poll(() => {
-          t.clock.advance(step);
-          return read();
-        }, POLL)
+        .poll(
+          () => {
+            t.clock.advance(step);
+            return read();
+          },
+          { ...POLL, interval },
+        )
         .toBeTruthy(),
     /** The run ends. A message that follows from outside text asks first, and the person allows it. */
     ended: (id: string, index = 0, wait = 1_000) =>
