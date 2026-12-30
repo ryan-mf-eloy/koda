@@ -643,6 +643,9 @@ read_tool_output` (stale-file check AC 7, edit uniqueness AC 8).
   - `vault.prepareCovered` and `rowMac` (M).
 - **ACs.**
   - L08: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 16, 17, 19, 20, 21, 22, 28, 44, 46.
+    Correction made in M9: AC 17 was accepted with the pure mapping and its test alone. No code
+    called it in the desktop build, so no chat there showed a tool call or the thinking before M9
+    wrote the `work` blocks (R4836).
   - L03: 10, 11 (with G), 53, 54.
   - L10: AC 34.
 - **Deps:** freeze.
