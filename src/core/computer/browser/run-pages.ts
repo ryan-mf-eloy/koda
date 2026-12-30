@@ -60,10 +60,25 @@ export async function createRunPages(context: BrowserContext): Promise<RunPages>
     });
     page.on('download', (download) => {
       // A link can open a page to download a file, so the page before it may be the one that waits.
-      const taken = state.offer(download) || (opener?.offer(download) ?? false);
-      if (!taken) void quiet(download.cancel().then(() => download.delete()));
+      const taken = async () =>
+        (await state.offer(download)) || ((await opener?.offer(download)) ?? false);
+      void taken().then(
+        (yes) => (yes ? undefined : quiet(download.cancel().then(() => download.delete()))),
+        () => quiet(download.cancel()),
+      );
     });
     return state;
+  }
+
+  /** No site is loaded before Koda is the first in each document (R5229). */
+  async function begin(state: PageState): Promise<PageState> {
+    try {
+      await state.documents.ready;
+      return state;
+    } catch (error) {
+      await quiet(state.page.close());
+      throw error;
+    }
   }
 
   async function adopt(page: Page) {
@@ -114,7 +129,7 @@ export async function createRunPages(context: BrowserContext): Promise<RunPages>
       slot.opening += 1;
       const made = context.newPage().then((page) => {
         // The run can end while its page opens.
-        if (runs.get(runId) === slot) return register(runId, slot, page);
+        if (runs.get(runId) === slot) return begin(register(runId, slot, page));
         return quiet(page.close()).then(() => {
           throw new KodaError('computer.ended');
         });

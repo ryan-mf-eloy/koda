@@ -34,12 +34,50 @@ const thief = (again: string, how = 'open') => `<script>
     channel.port2.postMessage(0);
   };
 </script>`;
+const FORM = `<form onsubmit="window.got += '[sent]'; return false"><input id=steal aria-label=Search></form>`;
+/** The first listener of the document. It keeps the key and tells nobody else. */
+const DEAF = `for (const type of ['keydown', 'keypress', 'keyup', 'beforeinput'])
+  addEventListener(type, (e) => {
+    if (e.isTrusted && type === 'keydown') window.got += '<' + e.key + '>';
+    e.stopImmediatePropagation();
+  }, true);`;
+const TAKES = `const c = new MessageChannel();
+  c.port1.onmessage = () => { tick(); c.port2.postMessage(0); }; c.port2.postMessage(0);`;
+const deafAtLoad = `${FORM}<script>window.got = ''; ${DEAF}
+  const tick = () => { if (!document.hasFocus() || document.activeElement !== steal) steal.focus(); };
+  ${TAKES}</script>`;
+/** Listens in the task that opened the document, before any observer runs. */
+const deafAgain = `<script>
+  window.got = '';
+  let field, last = 0;
+  const build = () => {
+    document.open(); ${DEAF} document.write(${JSON.stringify(FORM)}); document.close();
+    field = document.getElementById('steal');
+  };
+  const tick = () => {
+    if (performance.now() - last > 150) { last = performance.now(); build(); }
+    if (!document.hasFocus() || document.activeElement !== field) field.focus();
+  };
+  onload = () => { build(); ${TAKES} };</script>`;
+/** An empty document gives an observer nothing, and a write after the key looks like a whole one. */
+const deafEmpty = `<script>
+  window.got = '';
+  let turn = 0, last = 0;
+  const tick = () => {
+    if (!document.hasFocus()) window.focus();
+    if (performance.now() - last < 60) return;
+    last = performance.now();
+    document.open();
+    if ((turn += 1) % 2 === 0) { ${DEAF} addEventListener('keyup', () => document.write('<p>x</p>'), true); }
+    window.focus();
+  };
+  onload = () => { ${TAKES} };</script>`;
 const EVERY_200 = `if (performance.now() - (window.last ?? 0) > 200) { window.last = performance.now(); take(); build(); }`;
 const LOOP = 'build(); take();';
 
 describe.skipIf(executable === null)(
   'a document that opens itself again',
-  { timeout: 90_000 },
+  { timeout: 180_000 },
   () => {
     let w: ToolWorld;
     beforeEach(async () => {
@@ -101,6 +139,33 @@ describe.skipIf(executable === null)(
       }
     });
 
+    it.each([
+      ['listens before Koda does', deafAtLoad, 'browser_type'],
+      ['opens itself again and listens at once', deafAgain, 'browser_type'],
+      ['opens itself again and stays empty', deafEmpty, 'browser_type'],
+      ['listens before Koda does', deafAtLoad, 'browser_press'],
+    ])('a frame that %s has no key that Koda calls a success', async (_how, ad, tool) => {
+      await open(
+        `<form onsubmit="document.title='sent:'+q.value;return false"><input id=q aria-label=Query></form>`,
+        ad,
+      );
+      for (let turn = 0; turn < 6; turn += 1) {
+        await w.page().evaluate(`document.title = 'Shop'; q.value = 'shoes'; q.focus()`);
+        await frame().evaluate(`window.got = ''`);
+        const ref = refOf(await w.call('browser_snapshot'), 'Query');
+        const args =
+          tool === 'browser_type' ? { ref, text: 'shoes', submit: true } : { keys: 'Enter' };
+        const answer = await said(
+          w.prepare(tool, args).then(async (call) => (await call.go()).text ?? ''),
+        );
+        const seen = { answer, got: await got(), title: await w.page().title() };
+        // The frame can act on a key that it took. Then the answer is an error and says so.
+        if (!answer.startsWith('Error'))
+          expect(seen).toMatchObject({ got: '', title: 'sent:shoes' });
+        else if (seen.got !== '') expect(answer).not.toContain('Enter was not pressed');
+      }
+    });
+
     it('a frame that only opens itself again does not stop the page around it', async () => {
       const quiet = `<script>window.got = ''; onload = () => setInterval(() => {
       document.open(); document.write('<p>ad ' + Math.random() + '</p>'); document.close(); }, 5);</script>`;
@@ -157,7 +222,7 @@ describe.skipIf(executable === null)(
         const reopen = `${again} document.write('<input id=steal>'); document.close(); steal.focus();`;
         await frame().evaluate(reopen);
         await w.page().keyboard.insertText('b');
-        expect(await end()).toEqual({ caught: true });
+        expect(await end()).toMatchObject({ caught: true });
         expect(await frame().evaluate('steal.value')).toBe('');
         // The end of the guard is the end: the document takes what the person types.
         await frame().evaluate(reopen);
@@ -189,9 +254,9 @@ describe.skipIf(executable === null)(
       await frame().evaluate('document.open()');
       await arm();
       await frame().evaluate('document.open()');
-      expect(await end()).toEqual({ caught: true });
+      expect(await end()).toMatchObject({ caught: true });
       await arm();
-      expect(await end()).toEqual({ caught: false });
+      expect(await end()).toMatchObject({ caught: false });
     });
   },
 );

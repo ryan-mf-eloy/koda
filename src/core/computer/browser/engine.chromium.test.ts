@@ -370,7 +370,8 @@ describe.skipIf(executable === null)(
         });
         expect(engine.contextsOf(profile(1))).toBe(0);
         expect(engine.pages.list(RUN)).toEqual([]);
-        const mine = asked.filter((url) => url.includes('koda-'));
+        // Chromium can ask for a picture of the site by itself.
+        const mine = asked.filter((url) => url.includes('koda-') && !url.endsWith('/favicon.ico'));
         expect(mine).toEqual([expect.stringMatching(/^http:\/\/koda-[0-9a-f]{32}\.invalid\/$/)]);
       } finally {
         await other.close();

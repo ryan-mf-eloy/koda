@@ -268,7 +268,21 @@ acceptDownloads: true, downloadsPath: userData/browser-downloads/<context id>/ }
   need a question is refused. A page of another site, an error status and a missing answer are refused
   before the tab leaves: `browser.download_failed`, with a detail that says so. Everything else arrives
   as a file. A click of `browser_download` or `browser_upload` that gives no file did click, and the
-  error says that. A button, a link
+  error says that. An error after an address was asked names the hosts of the chain, also when the kill
+  switch ended it. A value of the vault in a host is covered.
+- **Nothing else moves while Koda follows (R5230).** The link of Koda has an absolute address and opens in
+  its own document, so `<base target>` and `<base href>` of the page say nothing about it. The site gets
+  the referrer of an ordinary click, with the referrer policy of the link of the page, because sites
+  that keep files look at it. The page hears nothing: Koda is in the document before the page is and
+  keeps `navigate` and `beforeunload` from it. Every other document that a frame of the page or a new
+  tab asks for in this time waits, and goes on after the file is known. In a document where a listener
+  of the page can have come first, it is refused instead. Only the download whose address is the last
+  one of the chain is the file.
+- **The file of a click (R5232).** After the click of `browser_download`, only a download that began in a
+  frame of the same site counts, or one in a new tab when only that site opened a tab. Every other one
+  is dropped. Limit: a frame of another site that sends the whole tab to a file in this moment looks
+  like the page itself. The answer names the file, and its bytes are data in any case.
+- A button, a link
   that runs a script, and a link whose words or form say more (§5.5) are clicks too: they get `computer`
   and the classes of those words beside `write`, and the person is asked as for a click.
   The address of such a link is a part of the question (R5190). The download follows that address and
@@ -379,18 +393,35 @@ url, mirrorUrl, size, sha256 }` per platform in the build manifest (`browserBuil
   is pressed, so who has the focus does not matter. For pages that wait for a key, `keydown` and `keyup`
   go with it. Their key is `Unidentified`, and they never say a character (R5226). A field takes at most its
   `maxlength`. A field that is disabled, hidden or no field for text, and a text that the field empties,
-  are refused. An editor (`contenteditable`) has no value to set. Its document inserts the text at the
-  editor itself, so no other document gets a part of it (R5220). For the Enter of `submit` and for
+  are refused. What the page does at these events counts too: a field that is empty or has its old text
+  after them, and a list that lost the choice of `browser_select`, are an error (R5231). An editor
+  (`contenteditable`) has no value to set. Its document inserts the text at the
+  editor itself, so no other document gets a part of it (R5220). Then the Core reads what the editor
+  shows, for up to a second. Only white space and signs of no width may differ from the text. An editor
+  that shows its old text or another one, such as one that takes only real keys, is
+  `tool.invalid_input` with `browser_take_over` as the way out (R5231). For the Enter of `submit` and for
   `browser_press` the element must hold the focus right before, and every other document of the page
-  refuses keys and text meanwhile. When one of them had to, the answer is `browser.stale_ref`.
-- **The guard comes back (R5220).** `document.open()` takes every listener of a document away and lets
-  the document stay, also those of the isolated world. So each question sets the guard again, and while
-  it is on, an observer in the isolated world sets it as soon as the document is written anew. A document
-  that lost its guard and cannot show that it was whole all the time counts as one that had to refuse. A
-  frame that only opens itself again does not stop the page of the person from being used.
-  Limits: a frame that the page makes or that loads another document in these few milliseconds is not
-  told in time, and a frame that takes the focus in them can see which key was pressed (such as Enter).
-  It never sees a text or a value of the vault.
+  refuses keys and text meanwhile.
+- **The element says that it got it (R5229).** A key or a click is a success only when the document that was
+  judged recorded a trusted `keydown` or `pointerdown` at the element. A key that makes a character also
+  needs its `keypress`, unless the page stopped the `keydown`. The silence of the other documents is no
+  proof, because a page can listen before Koda and tell nobody. The record is made in the isolated
+  world, by a listener that is there before any script of the page, and it goes to the Core at once, so
+  it outlives a document that the key sends away. What the page does with the key is its own matter.
+  Without the record the answer is `browser.stale_ref`. When a document refused the event before anybody
+  got it, the error says that no part of the page acted on it. In every other case the error says that Koda pressed or clicked and that
+  another part of the page can have acted on it. A run gets a new page only after Koda is in it.
+- **The guard comes back (R5220, R5229).** `document.open()` takes every listener of a document away and
+  lets the document stay, also those of the isolated world. So each question sets the guard again, and
+  while a document lives, an observer in the isolated world sets it as soon as it is written anew. A
+  document whose listeners were once gone, or that began before Koda had it, can have a listener of the
+  page before the guard, and what it says is never taken for a proof. A frame that only opens itself again
+  does not stop the page of the person from being used.
+  Limits: a frame of another site has a process of its own, and Koda comes to it after its first document
+  began. Such a frame, and one that opens itself again, can take the focus or lie under the pointer in the
+  few milliseconds between the last look and the event. Then it gets this one key (such as Enter) or click
+  and can act on it. The answer is an error that says so, never a success. It never gets a text or a
+  value of the vault.
 - **What an error says (R5222).** "Nothing was done" is in an error only when it is true. A tool that did
   a part says which one: the text is typed and Enter was not pressed, the click is done and no file came.
 
@@ -402,7 +433,7 @@ url, mirrorUrl, size, sha256 }` per platform in the build manifest (`browserBuil
   frame or a plugin, nothing is clicked and the answer is `browser.stale_ref` with the page as it is
   now. From the first movement of a click to its end every other document of the page refuses the
   press, also one that the look cannot see (a closed component) or that the pointer reveals. A press
-  that a document had to refuse is `browser.stale_ref` too. An upload gives its file only to a file
+  that the element did not get is `browser.stale_ref` too (R5229). An upload gives its file only to a file
   field of the site that was judged, and `browser_select` compares the texts of its options once more.
   Limits: a frame that the page makes or that loads another document in these few milliseconds is not
   told in time, and a plugin that appears in them gets the press. In a window, a click of the person
@@ -976,10 +1007,10 @@ permissions }`).
 | Desktop use is full access to the user's account                     | stated in the start approval; start always asks and is `local-desktop`-only; unattended runs refused; runs tainted by a source other than the session's own observation ask every action (§5.5); indicator, stop path, limits                                                                                                                                                                                                                        |
 | Prompt injection from a web page drives clicks or purchases          | taint (L09); per-domain first-use approval while the run's only taint is the session's own page, every action asks once any other source taints it (§5.5); escalation word list, agent flags, unattended cap                                                                                                                                                                                                                                         |
 | Desktop screenshot carries injected text                             | desktop `screenshot`/`zoom` taint the run like a page (§5.1), so every non-computer sensitive call of the run asks (L09 step 14)                                                                                                                                                                                                                                                                                                                     |
-| Downloaded file read later as trusted                                | only `browser_download` saves, into the calling run's root, recorded in `tainted_files`; page-initiated downloads cancelled (§5.1)                                                                                                                                                                                                                                                                                                                   |
+| Downloaded file read later as trusted                                | only `browser_download` saves, into the calling run's root, recorded in `tainted_files`; page-initiated downloads cancelled, also those that begin beside the file of the call (§5.1, R5230, R5232)                                                                                                                                                                                                                                                  |
 | Model picks another profile's sign-ins                               | no tool takes a profile; the agent's setting decides (§3.2, §5.2)                                                                                                                                                                                                                                                                                                                                                                                    |
 | Phishing page or hostile iframe receives a vault credential          | origin binding of `login` entries to the field's frame; ask on every fill                                                                                                                                                                                                                                                                                                                                                                            |
-| A page puts a frame of another site under the pointer                | a frame is no target; the point of the click is looked at last; every other document refuses the press meanwhile (R5187, R5188)                                                                                                                                                                                                                                                                                                                      |
+| A page puts a frame of another site under the pointer                | a frame is no target; the point of the click is looked at last; every other document refuses the press meanwhile, and only the element can say that it came (R5187, R5188, R5229)                                                                                                                                                                                                                                                                    |
 | Filled credential read back from the DOM or the clipboard            | the fields of a filled document are hidden by element, and every text of the page is compared with the values without spaces and signs, before it is cut (R5183, R5184); no tool presses a chord of the clipboard (R5191)                                                                                                                                                                                                                            |
 | A tool or a page takes or replaces what the person copied            | no chord for copy, cut or paste; both permissions of the clipboard denied in every browser (R5191, R5192); a page can still replace it after a click (§5.9)                                                                                                                                                                                                                                                                                          |
 | Secrets leak through screenshots                                     | masking of the text fields of a filled document and of every element that shows the value (R5186); password inputs are already masked by the browser; frames leave the machine only to the model provider that ran the action, to paired devices with scope `observe` (`computer.live`, `computer.sessions.frames`, L24) and, for host sessions, from the host to the desktop mirror (§5.11); take-over frames never leave the take-over view (§5.8) |

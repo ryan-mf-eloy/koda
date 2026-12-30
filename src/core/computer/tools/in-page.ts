@@ -183,6 +183,27 @@ export function optionTexts(
   return { texts };
 }
 
+/** Whether the list still has each of these options, now that the code of the page ran. */
+export function chosen(
+  dom: PageDom,
+  _state: PageState,
+  el: Dom,
+  { values }: { values: string[] },
+): { kept: boolean } {
+  // The page replaced the list, so nobody can say what it has.
+  if (!dom.here(el)) return { kept: true };
+  const now = dom
+    .all(el, 'option')
+    .filter((option) => dom.get<boolean>(option, 'selected') === true)
+    .flatMap((option) => [
+      (dom.get<string>(option, 'label') ?? '').trim(),
+      (dom.get<string | null>(option, 'textContent') ?? '').trim().replace(/\s+/g, ' '),
+      dom.get<string>(option, 'value') ?? '',
+    ]);
+  const wanted = dom.get<boolean>(el, 'multiple') === true ? values : values.slice(0, 1);
+  return { kept: wanted.every((value) => now.includes(value.trim().replace(/\s+/g, ' '))) };
+}
+
 /** The markup of a part without what a person does not read and without what somebody typed. */
 export function readableHtml(
   dom: PageDom,

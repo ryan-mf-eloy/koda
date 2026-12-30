@@ -5,6 +5,7 @@ import { KodaError } from '../../kernel';
 import { pageFailed } from '../browser/errors';
 import { pageError } from './explain';
 import {
+  chosen,
   focusedElement,
   landing,
   optionTexts,
@@ -13,9 +14,9 @@ import {
   tokenOf,
   viewport,
 } from './in-page';
-import { focus, follow, insert } from './in-page-act';
+import { focus, follow, holding, insert } from './in-page-act';
 import { pageDom, pageState, type Dom, type PageDom, type PageState } from './in-page-dom';
-import { guard, unguard } from './in-page-guard';
+import { guard, pageGuard, quiet, unguard, type PageGuard } from './in-page-guard';
 import { covered, readField, readValues } from './in-page-secret';
 import { write } from './in-page-write';
 
@@ -42,22 +43,56 @@ const ASKS = {
   landing,
   viewport,
   options: optionTexts,
+  chosen,
   html: readableHtml,
   follow,
   write,
   focus,
   insert,
+  holding,
   guard,
   unguard,
+  quiet,
 } satisfies Record<string, Ask>;
 type Name = keyof typeof ASKS;
 
 const ENGINE = 'koda';
 
+/** How a document tells the Core that an event came. Only the isolated world has it. */
+export const SAY = 'kodaSay';
+
+interface World {
+  dom: PageDom;
+  state: PageState;
+}
+
+/**
+ * What Koda has in one document. It is made at the start of the document, before any script of the page
+ * (`documentStart`), or else at the first question.
+ */
+function world(
+  makeDom: () => PageDom,
+  makeState: (first: boolean) => PageState,
+  makeGuard: (...args: Parameters<typeof pageGuard>) => PageGuard,
+  say: string,
+  first: boolean,
+): World {
+  const page = globalThis as unknown as Record<string, unknown> & { document: Dom; koda?: World };
+  // `<div id=koda>` answers for the name in every world, so only a property of Koda counts.
+  const kept = Object.hasOwn(page, 'koda') ? page.koda : undefined;
+  // A window can live on with another document in it.
+  if (kept?.dom.doc === page.document) return kept;
+  const [dom, state] = [makeDom(), makeState(first)];
+  state.guards = makeGuard(dom, state, (id, what) => {
+    const tell = page[say];
+    if (typeof tell === 'function') (tell as (text: string) => void)(JSON.stringify({ id, what }));
+  });
+  return (page.koda = { dom, state });
+}
+
 /** Runs in the page. `root` is the document, or the element that the question is about. */
 function engine(
-  dom: PageDom,
-  state: PageState,
+  here: () => World,
   asks: Record<string, (dom: PageDom, state: PageState, root: Dom, input: unknown) => object>,
 ) {
   const page = globalThis as unknown as {
@@ -70,6 +105,7 @@ function engine(
       name: string;
       input: unknown;
     };
+    const { dom, state } = here();
     const answer = asks[name]?.(dom, state, root, input) ?? {};
     if ('nodes' in answer) return (answer.nodes as (Dom | null)[]).filter((node) => node !== null);
     const note = dom.call<Dom>(dom.doc, 'createElement', 'div');
@@ -79,9 +115,15 @@ function engine(
   return { queryAll, query: (root: Dom, body: string) => queryAll(root, body)[0] ?? null };
 }
 
+const worldAt = (first: boolean) =>
+  `(${String(world)})(${String(pageDom)}, ${String(pageState)}, ${String(pageGuard)}, ${JSON.stringify(SAY)}, ${String(first)})`;
+
+/** Runs in each new document in the isolated world, before the page (`document-start.ts`). */
+export const documentStart = () => `void ${worldAt(true)}`;
+
 const source = () => {
   const asks = Object.entries(ASKS).map(([name, ask]) => `${name}: (${String(ask)})`);
-  return `(${String(engine)})((${String(pageDom)})(), (${String(pageState)})(), { ${asks.join(', ')} })`;
+  return `(${String(engine)})(() => ${worldAt(false)}, { ${asks.join(', ')} })`;
 };
 
 /** Once for each copy of the library in this process. */
