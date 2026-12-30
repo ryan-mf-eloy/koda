@@ -637,6 +637,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     m3,
     runs: engineRuns.runs,
     terminals: code.terminals,
+    forwards: hostLinks.forwards,
   });
   browserLate.set(browser);
   // M9 (L23 §4.1): the sessions, which are the only way to a page or to the screen.

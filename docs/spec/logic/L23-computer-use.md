@@ -315,7 +315,7 @@ url, mirrorUrl, size, sha256 }` per platform in the build manifest (`browserBuil
   address is always refused (L03 §5.11, R4521). The others pass when the session is a coding
   session whose worktree has that port detected (L20) or the agent's egress rules allow the host
   (L09). Runs on one profile share the listener, so such an address is open only while every run with a
-  page in the context may reach it (R4497). Only an egress entry or a `host` rule that the person made
+  page in the context may reach it, and it means the same port for each of them (R4497, R4852). Only an egress entry or a `host` rule that the person made
   allows it, never the list that Koda brings and never an "Allow once" (R4525). Loopback ports owned by Koda (remote server, OAuth callback listeners, the CLI bridge, the
   webhook listener) are refused even then. Because the check and the connection use the same
   resolved address, DNS rebinding cannot pass it. A refused connection fails the request; the tool
@@ -710,6 +710,24 @@ permissions }`).
 | Remote-core, no display            | the host Core's own Chromium (§5.1 download with the `browserBuilds` pin for the host's platform, verified on the host, after the same consent; WebRTC flags of §5.1), headless       | not available; the card says the host has no display session                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Remote-core with a display session | headed or headless per `computer.browser.headless`                                                                                                                                    | `koda-desk` in the GUI session: macOS — `koda-desk` runs as its own app bundle and launch agent in the user's Aqua session (below) and the user grants Screen Recording and Accessibility to **Koda Desk only**, never to the Core's `node`, on the host's own screen (the card shows how, and the §5.4 self-test runs on the host); Windows — the Core runs from the logon scheduled task in the interactive session; Linux — X11 or the Wayland portal as on the desktop |
 
+- **The desktop's browser for a run on a host without a Core.** The run has the profile of its agent
+  on this computer, and its `computer_sessions.host_id` is null (§2.2). For its pages `localhost` is
+  the host and never this computer. The listener of §5.1 asks for a port of the host in place of the
+  one that the page named, and gets one only when the host was seen to listen there: by a command of
+  an agent, by a terminal of the host, or by a terminal of the run's own worktree. The connection
+  then goes to `127.0.0.1` and the number of a forward of L24b §5.9, while the page keeps its
+  address. A rule or an egress entry for a local address opens nothing to such a run, because the
+  person named an address of this computer's network (R4850).
+  - Every connection is judged for itself, so a redirect or a socket to another port of `localhost`
+    needs a port of its own. A port of Koda is refused both as the number that the page named and as
+    the number that would be dialled. The listeners of forwards are not ports of Koda here.
+  - The runs of one Core share the forward of one port. It closes with the last run that used it and
+    with the link of the host, and the next connection asks for a new one. It is looked up again
+    right before the connection: after its end the number can belong to any program of this computer,
+    so the page is refused (R4851).
+  - Two runs with pages in one browser have to get the same answer for an address. Runs on two
+    machines never do for `localhost`, so it is refused to both while both have a page there (R4852).
+  - A download is a file of this computer, and its taint mark says so.
 - **`koda-desk`** is a host helper (L29 §5.2) with one driver per OS behind the same
   `InputDriver` interface, plus capture and a native **indicator** (a small always-on-top,
   click-through window with the agent name, the action and a Stop button, the macOS and Windows
