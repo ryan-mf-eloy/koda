@@ -8,6 +8,7 @@ import type {
   HookScheme,
   TriggerInput,
 } from '@/services';
+import { LOCAL_HOST } from '@/features/hosts';
 import { joinArgs, splitArgs } from './args';
 import { normalizeSkillTokens } from './prompt-tokens';
 import { localTimezone, parseCron, toCron, type ScheduleSpec } from './schedule';
@@ -61,6 +62,8 @@ export interface AutomationDraft {
     overlap: OverlapPolicy;
   };
   destination: { kind: DestinationKind; conversationId: string; label: string };
+  /** `hst_local` = this computer. */
+  hostId: string;
   /** `''` = the agent's own model. */
   modelId: string;
   maxMinutes: number;
@@ -99,6 +102,7 @@ export function blankDraft(agentId: string): AutomationDraft {
     },
     webhook: { scheme: 'koda', filter: '', payloadIsRequest: false, overlap: 'queue' },
     destination: { kind: 'inbox', conversationId: '', label: '' },
+    hostId: LOCAL_HOST,
     modelId: '',
     maxMinutes: 10,
     maxRunsPerHour: 20,
@@ -149,6 +153,7 @@ export function draftFromAutomation(row: Definition): AutomationDraft {
       conversationId: row.destination.conversationId ?? '',
       label: row.destination.label,
     },
+    hostId: row.hostId ?? LOCAL_HOST,
     modelId: row.modelId ?? '',
     maxMinutes: row.maxRunSeconds / 60,
     maxRunsPerHour: row.maxRunsPerHour,
@@ -197,7 +202,7 @@ function toTrigger(draft: AutomationDraft, label: string): TriggerInput {
   } as TriggerInput;
 }
 
-type Sections = Required<Omit<AutomationPatchInput, 'resetHandoff' | 'confirmAuthor' | 'hostId'>>;
+type Sections = Required<Omit<AutomationPatchInput, 'resetHandoff' | 'confirmAuthor'>>;
 
 /** The draft as the contract says it, section by section. */
 function sections(draft: AutomationDraft, label: string): Sections {
@@ -214,6 +219,7 @@ function sections(draft: AutomationDraft, label: string): Sections {
       label: place,
       ...(kind === 'conversation' ? { conversationId: conversationId as `cnv_${string}` } : {}),
     },
+    hostId: draft.hostId as `hst_${string}`,
     modelId: draft.modelId || null,
     maxRunSeconds: Math.round(draft.maxMinutes * 60),
     maxRunsPerHour: draft.maxRunsPerHour,
@@ -223,8 +229,12 @@ function sections(draft: AutomationDraft, label: string): Sections {
 }
 
 export function toCreate(draft: AutomationDraft, label: string): AutomationDraftInput {
-  const { precheck, ...rest } = sections(draft, label);
-  return precheck === null ? rest : { ...rest, precheck };
+  const { precheck, hostId, ...rest } = sections(draft, label);
+  return {
+    ...rest,
+    ...(hostId === LOCAL_HOST ? {} : { hostId }),
+    ...(precheck === null ? {} : { precheck }),
+  };
 }
 
 /**

@@ -2,7 +2,8 @@ import { Eraser, Pencil, RotateCcw, Square } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, ConfirmDialog, Dialog, IconButton, Input } from '@/design-system/primitives';
-import { useCommand, useQuery } from '@/services';
+import { useRemoteHost } from '@/features/hosts';
+import { useCommand } from '@/services';
 import { useNow } from '@/shared/live';
 import type { TerminalView } from '@/services/code';
 import { useEndInputGrant } from '../hooks/use-end-input-grant';
@@ -23,7 +24,7 @@ function RemoteInput({ session, refresh }: Pick<PaneProps, 'session' | 'refresh'
   const grants = session.remoteInput?.filter((grant) => Date.parse(grant.until) > now);
   if (!grants?.length) return null;
   async function stop() {
-    if (await end?.run({ terminalId: session.id })) void refresh();
+    if (await end.run({ terminalId: session.id })) void refresh();
   }
   return (
     <div className="border-b border-line bg-inset px-3 py-2">
@@ -32,16 +33,11 @@ function RemoteInput({ session, refresh }: Pick<PaneProps, 'session' | 'refresh'
         role="status"
       >
         {t('terminal.remote', { devices: grants.map((g) => g.deviceName).join(', ') })}
-        <Button
-          size="sm"
-          disabled={!end}
-          loading={end?.state === 'pending'}
-          onClick={() => void stop()}
-        >
+        <Button size="sm" loading={end.state === 'pending'} onClick={() => void stop()}>
           {t('terminal.stop')}
         </Button>
       </div>
-      <CommandError error={end?.error} />
+      <CommandError error={end.error} />
     </div>
   );
 }
@@ -93,8 +89,7 @@ function TerminalActions({
 }) {
   const { t } = useTranslation('code');
   const reconnecting = session.state === 'lost' || session.state === 'reattaching';
-  const hosts = useQuery('code.listHosts', {}, { enabled: reconnecting && !!session.hostId });
-  const host = hosts.data?.find((item) => item.id === session.hostId);
+  const host = useRemoteHost(session.hostId);
   const [title, edit] = useState<string>();
   const rename = useCommand('code.renameTerminal');
   const kill = useCommand('code.killTerminal');
@@ -117,6 +112,9 @@ function TerminalActions({
     <>
       <div className="flex items-center gap-1 border-b border-line px-2 py-1 text-xs text-fg-muted">
         <span className="min-w-0 flex-1 truncate">{session.title}</span>
+        {host ? (
+          <span className="max-w-40 truncate">{t('terminal.on', { name: host.name })}</span>
+        ) : null}
         <span className="max-w-60 truncate" role="status">
           {reconnecting && host
             ? t('terminal.reconnectHost', { name: host.name })

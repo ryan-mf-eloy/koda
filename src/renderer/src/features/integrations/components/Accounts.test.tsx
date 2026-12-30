@@ -30,7 +30,9 @@ vi.mock('@/services/data/hooks', () => ({
               },
             ],
           }
-        : { methods: [] },
+        : path === 'hosts.list'
+          ? [{ id: 'hst_one', name: 'studio' }]
+          : { methods: [] },
   }),
 }));
 const account: AccountView = {

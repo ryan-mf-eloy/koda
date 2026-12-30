@@ -1,0 +1,71 @@
+import type { StatusTone } from '@/design-system/primitives';
+import type { HostDetailView, HostLinkState, HostView } from '@/services';
+import { translateMessage } from '@/shared/i18n/translate-message';
+
+/** What the row of a host says about its connection (L24b §4.1). */
+export type HostState = HostLinkState | 'local' | 'offline';
+
+export function hostState(host: Pick<HostView, 'kind' | 'linkState' | 'status'>): HostState {
+  if (host.kind === 'local') return 'local';
+  if (host.linkState) return host.linkState;
+  return host.status === 'online'
+    ? 'online'
+    : host.status === 'connecting'
+      ? 'connecting'
+      : 'offline';
+}
+
+const TONES: Record<HostState, StatusTone> = {
+  local: 'success',
+  online: 'success',
+  connecting: 'warning',
+  verifying: 'warning',
+  authenticating: 'warning',
+  backoff: 'warning',
+  awaiting_trust: 'warning',
+  needs_user: 'warning',
+  blocked: 'danger',
+  failed: 'danger',
+  idle: 'neutral',
+  offline: 'neutral',
+};
+export const hostTone = (state: HostState): StatusTone => TONES[state];
+
+const MOVING: readonly HostState[] = ['connecting', 'verifying', 'authenticating', 'backoff'];
+/** Koda is working on the connection, so the dot moves. */
+export const isMoving = (state: HostState) => MOVING.includes(state);
+
+/** A code of the catalogue, with or without the `errors.` that a message key carries. */
+export const hostErrorText = (error: { key: string; params?: Record<string, string | number> }) =>
+  translateMessage({ ...error, key: error.key.replace(/^errors\./, '') });
+
+export type HostQuestion = 'trust' | 'changed-key' | 'proxy';
+
+/** What only the person can answer before the connection goes on. */
+export function hostQuestion(host: HostView): HostQuestion | undefined {
+  const state = hostState(host);
+  if (state === 'awaiting_trust') return 'trust';
+  if (state === 'blocked') return 'changed-key';
+  const error = host.error?.key.replace(/^errors\./, '');
+  return state === 'needs_user' && error === 'host.proxy_command_unconfirmed' ? 'proxy' : undefined;
+}
+
+export function questionOfError(code: string | undefined): HostQuestion | undefined {
+  switch (code) {
+    case 'host.untrusted_key':
+      return 'trust';
+    case 'host.key_mismatch':
+      return 'changed-key';
+    case 'host.proxy_command_unconfirmed':
+      return 'proxy';
+    default:
+      return undefined;
+  }
+}
+
+/** `user@address:port`, without what is not known or is the usual port. */
+export function addressLine(host: HostDetailView): string {
+  const place = host.address ?? host.sshConfigAlias ?? '';
+  const port = host.port === 22 ? '' : `:${host.port}`;
+  return `${host.username ? `${host.username}@` : ''}${place}${port}`;
+}

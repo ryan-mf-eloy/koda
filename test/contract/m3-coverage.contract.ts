@@ -11,14 +11,17 @@ import { LEGS } from './transport';
 /** B1 and B2 of M10 serve the hosts, their links and what goes over them. */
 const LINKS =
   /^hosts\.(archive|browse|confirmProxyCommand|connect|create|disconnect|forget|forwards\.(close|list|open)|get|list|metrics|probe|sshConfigAliases|test|trustKey|update)$/;
-/** A1 of M10 serves the way in: the server, the pairing and the devices. */
-const WAY_IN =
-  /^remote\.(configure|disable|enable|status|pairing\.(approve|claim|reject|result|start)|devices\.(list|renew|revoke|update))$/;
+/** A1 and A2 of M10 serve the way in: the server, the pairing, the devices and their push. */
+const WAY_IN = /^remote\./;
+/** What only a phone calls. The mock is the window of the computer, so it does not serve these. */
+const PHONE_ONLY =
+  /^remote\.(verify|pairing\.(claim|registerWebauthn)|devices\.registerWebauthn|push\.(subscribe|unsubscribe))$/;
+const served = (path: string) => LINKS.test(path) || WAY_IN.test(path);
 const MISSING: Record<string, (path: string, since: string) => boolean> = {
-  mock: (_path, since) => since === '0.11',
-  real: (path, since) => since === '0.11' && !LINKS.test(path) && !WAY_IN.test(path),
+  mock: (path, since) => since === '0.11' && (!served(path) || PHONE_ONLY.test(path)),
+  real: (path, since) => since === '0.11' && !served(path),
 };
-const SERVED: Record<string, number> = { mock: 573, real: 604 };
+const SERVED: Record<string, number> = { mock: 607, real: 613 };
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const missing = MISSING[leg.name];

@@ -486,14 +486,18 @@
     "callbackBusy": "Port {{port}} is in use on this computer. Free it to finish signing in.",
     "deviceAlternative": "You can also sign in with a device code using",
     "missing": "Terminal not found. Reload sessions",
-    "link": { "title": "Check the destination", "open": "Open link" },
+    "link": {
+      "title": "Check the destination",
+      "open": "Open link"
+    },
     "state": {
       "starting": "Starting",
       "running": "Running",
       "lost": "Connection lost",
       "reattaching": "Reconnecting",
       "exited": "Exited"
-    }
+    },
+    "on": "on {{name}}"
   },
   "loading": "Reading the repository…",
   "load": {
@@ -551,7 +555,8 @@
     "number": "Number",
     "issue": "Issue",
     "pull": "Pull request",
-    "agent": "Start an agent"
+    "agent": "Start an agent",
+    "runsOn": "Runs on {{name}}, where the project is."
   },
   "setup": {
     "running": "Running",

@@ -5,10 +5,12 @@ import { codeFeature } from '@/features/code';
 import { computerFeature } from '@/features/computer';
 import { galleryFeature } from '@/features/gallery';
 import { homeFeature } from '@/features/home';
+import { hostsFeature } from '@/features/hosts';
 import { inboxFeature } from '@/features/inbox';
 import { integrationsFeature } from '@/features/integrations';
 import { onboardingFeature } from '@/features/onboarding';
 import { providersFeature } from '@/features/providers';
+import { remoteFeature } from '@/features/remote';
 import { reportsFeature } from '@/features/reports';
 import { searchFeature } from '@/features/search';
 import { settingsFeature } from '@/features/settings';
@@ -37,6 +39,8 @@ export const features: FeatureManifest[] = [
   statusbarFeature,
   searchFeature,
   computerFeature,
+  hostsFeature,
+  remoteFeature,
 ];
 
 export const shellRoutes = features.flatMap((feature) => feature.routes ?? []);

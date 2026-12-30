@@ -1,0 +1,89 @@
+import { blockingViolations } from './axe';
+import { expect, test, type Page } from './fixtures';
+
+const open = (page: Page, query = '') => page.goto(`/${query}#/settings/hosts`);
+const TEXT = {
+  en: { compare: 'Compare keys', add: 'Add host', details: 'Details of mac-mini' },
+  'pt-BR': {
+    compare: 'Comparar chaves',
+    add: 'Adicionar host',
+    details: 'Detalhes de mac-mini',
+  },
+};
+/** A phone shows the section alone, so it has to fit without the bar of the sections. */
+const tooWide = (page: Page) =>
+  page.getByRole('main').evaluate((main) => {
+    main.style.width = '390px';
+    return main.scrollWidth - main.clientWidth;
+  });
+/** A dialog of a phone: inside the window, and nothing in it is cut. */
+async function fits(page: Page) {
+  const dialog = page.getByRole('dialog');
+  const box = await dialog.boundingBox();
+  expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+  expect((box?.x ?? 0) + (box?.width ?? 999)).toBeLessThanOrEqual(390);
+  expect(await dialog.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
+}
+
+test.describe('Settings → Hosts', () => {
+  test('a host is added with the keyboard, shows its key first and connects after it', async ({
+    page,
+  }) => {
+    await open(page);
+    await page.getByRole('button', { name: 'Add host' }).focus();
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Add host' });
+    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('builder');
+    await dialog.getByRole('textbox', { name: 'Address' }).fill('builder.example.com');
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeHidden();
+    await page.getByRole('button', { name: 'Connect builder' }).click();
+    const ask = page.getByRole('dialog', { name: 'Is this builder?' });
+    await expect(ask.getByText(/^SHA256:/)).toBeVisible();
+    await ask.getByRole('button', { name: 'Trust and connect' }).click();
+    await expect(page.getByRole('listitem', { name: 'builder' }).getByText('online')).toBeVisible();
+  });
+
+  test('a port of the host opens here and closes with the connection', async ({ page }) => {
+    await open(page);
+    await page.getByRole('button', { name: 'Details of mac-mini' }).click();
+    const host = page.getByRole('listitem', { name: 'mac-mini' });
+    await host.getByRole('textbox', { name: 'Port on the host' }).fill('3000');
+    await page.keyboard.press('Enter');
+    await expect(host.getByText(/^on port \d+ of this computer$/)).toBeVisible();
+  });
+
+  test('a new conversation can run on a host', async ({ page }) => {
+    await page.goto('/#/home');
+    await page.getByRole('button', { name: 'Create', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'New chat on a host' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New chat on a host' });
+    await dialog.getByRole('combobox', { name: 'Run on' }).click();
+    await page.getByRole('option', { name: /mac-mini/ }).click();
+    await dialog.getByRole('button', { name: 'Start chat' }).click();
+    await expect(page).toHaveURL(/#\/chat\//);
+  });
+});
+
+for (const theme of ['light', 'dark'])
+  for (const lang of ['en', 'pt-BR'] as const)
+    test(`axe: hosts, a changed key and a new host in ${theme}, ${lang}`, async ({ page }) => {
+      const text = TEXT[lang];
+      await open(page, `?theme=${theme}&lang=${lang}`);
+      await page.getByRole('button', { name: text.details }).click();
+      expect(await blockingViolations(page)).toEqual([]);
+      await page.getByRole('button', { name: text.compare }).click();
+      await expect(page.getByRole('dialog').getByText(/^SHA256:/)).toHaveCount(2);
+      expect(await blockingViolations(page)).toEqual([]);
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: text.add }).click();
+      await expect(page.getByRole('dialog').getByRole('textbox').first()).toBeVisible();
+      expect(await blockingViolations(page)).toEqual([]);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await fits(page);
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: text.compare }).click();
+      await fits(page);
+      await page.keyboard.press('Escape');
+      expect(await tooWide(page)).toBeLessThanOrEqual(0);
+    });

@@ -32,16 +32,17 @@ One chip per connected subscription or CLI login:
 
 In order, each with icon + value:
 
-| Item          | Shows                                                | Popover                                                                                                                        |
-| ------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Today         | `1.8M tok · $14.62`                                  | tokens in/out/cached, billed cost, the price of subscription work at API prices on its own line, top 3 models, link to Reports |
-| Branch        | current worktree branch (mono, truncated) + CI glyph | ahead/behind, last commit, checks                                                                                              |
-| Terminals     | count                                                | list of sessions with cwd                                                                                                      |
-| Ports         | count                                                | port → label, "Open"                                                                                                           |
-| Memory        | `1.2 GB`, or `?` when the last measurement is old    | parts of Koda with processes, processor and memory, then the largest processes                                                 |
-| Hosts         | `2 hosts`                                            | each host with online/offline dot and its own automations                                                                      |
-| Sync          | glyph: synced / syncing (spins) / offline            | jobs by kind with last success and failures, "Sync now"                                                                        |
-| Notifications | bell with dot                                        | latest 5 inbox items                                                                                                           |
+| Item          | Shows                                                                  | Popover                                                                                                                         |
+| ------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Today         | `1.8M tok · $14.62`                                                    | tokens in/out/cached, billed cost, the price of subscription work at API prices on its own line, top 3 models, link to Reports  |
+| Branch        | current worktree branch (mono, truncated) + CI glyph                   | ahead/behind, last commit, checks                                                                                               |
+| Terminals     | count                                                                  | list of sessions with cwd                                                                                                       |
+| Ports         | count                                                                  | port → label, "Open"; a port of a host is `mac-mini:3000` and opens through a forward                                           |
+| Memory        | `1.2 GB`, or `?` when the last measurement is old                      | parts of Koda with processes, processor and memory, then the largest processes                                                  |
+| Hosts         | `2 hosts`                                                              | each host with its state, its processor and memory or when it was last seen, its runs and its own automations; link to Settings |
+| Remote access | antenna + `1 device`, only while it is on; amber when it does not work | the paired devices with their last visit; link to Settings                                                                      |
+| Sync          | glyph: synced / syncing (spins) / offline                              | jobs by kind with last success and failures, "Sync now"                                                                         |
+| Notifications | bell with dot                                                          | latest 5 inbox items                                                                                                            |
 
 ## Behaviour
 

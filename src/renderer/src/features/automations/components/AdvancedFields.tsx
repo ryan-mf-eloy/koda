@@ -13,6 +13,7 @@ import {
 import { cn } from '@/shared/lib/cn';
 import type { AutomationDraft } from '../lib/draft';
 import { useModelSelectLabels } from '@/shared/models';
+import { HostSelect } from '@/features/hosts';
 import { HostPanel } from './HostPanel';
 import { PrecheckFields } from './PrecheckFields';
 
@@ -125,8 +126,9 @@ export function AdvancedFields({
             />
           </Field>
         </div>
+        <HostSelect value={value.hostId} onValueChange={(hostId) => onChange({ hostId })} />
         <PrecheckFields value={value} onChange={onChange} />
-        <HostPanel automation={automation} />
+        <HostPanel automation={automation} hostId={value.hostId} />
       </div>
     </Collapsible>
   );

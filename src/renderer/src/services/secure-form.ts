@@ -64,3 +64,51 @@ export function submitWebhookSecret(value: string, id: string): Promise<SecretFo
     target: { kind: 'automation', id },
   });
 }
+
+/** What a host needs to sign in and the secret values of its variables (L24b §3.1). */
+export interface HostSecrets {
+  passphrase?: string;
+  password?: string;
+  /** By the name of the variable. */
+  env: Record<string, string>;
+}
+
+/**
+ * Every secret of one host in one form. A new host has no id yet, so its form names none. The Core
+ * keeps the form until `hosts.create` or `hosts.update` claims it, so a test can use it first.
+ */
+export async function submitHostSecrets(
+  { passphrase, password, env }: HostSecrets,
+  hostId?: string,
+): Promise<SecretFormId | undefined> {
+  const values: Record<string, string> = {
+    ...(passphrase ? { passphrase } : {}),
+    ...(password ? { password } : {}),
+    ...Object.fromEntries(Object.entries(env).map(([key, value]) => [`env_${key}`, value])),
+  };
+  const names = Object.keys(values);
+  if (names.length === 0) return undefined;
+  const form = await runCommand('secrets.createForm', {
+    purposeKey: 'hosts.secrets',
+    fields: names.map((name) => ({
+      name,
+      label: name,
+      kind: 'secret' as const,
+      required: true,
+      secretKind:
+        name === 'passphrase'
+          ? ('ssh-passphrase' as const)
+          : name === 'password'
+            ? ('password' as const)
+            : ('env' as const),
+    })),
+    target: { kind: 'host', ...(hostId ? { id: hostId } : {}) },
+  });
+  try {
+    await runCommand('secrets.submitRequested', { requestId: form.requestId, values });
+  } catch (error) {
+    await runCommand('secrets.cancelRequested', { requestId: form.requestId }).catch(() => {});
+    throw error;
+  }
+  return form.requestId as SecretFormId;
+}
