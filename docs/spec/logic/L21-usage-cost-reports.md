@@ -729,7 +729,10 @@ and calls `mirror(hostId, rows)`:
      Everything that says who, when and who pays is the desktop's own (R4953): session, conversation,
      agent, task, automation and project come from its copy of the run, source, connection and labels
      from its model, and `at`/`started_at` lie between the dispatch of the run and now. A rule that
-     the row names counts only when it is a price of that model.
+     the row names counts only when it is a price of that model. One name is the host's: the firing
+     (`automation_run_id`) of a run that it began by itself, because the cost comes before the row of
+     that firing and a fact is never changed later (R5162). It is not taken when this desktop
+     already has a firing of that name that is another one.
 4. `INSERT … ON CONFLICT DO NOTHING` on both unique columns (`id` and `idempotency_key`) makes
    delivery at-least-once safe: a row pulled twice is stored once, and a key collision under a
    different id is ignored rather than raised.

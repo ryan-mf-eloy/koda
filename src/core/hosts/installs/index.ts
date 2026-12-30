@@ -29,6 +29,9 @@ export function createInstalls(deps: InstallsDeps) {
   const runs = createRunSync(deps, rows);
   /** The place of the last run that each link told of. */
   const heads = new WeakMap<CoreSession, number>();
+  /** How long the leases were that each link gave. */
+  const leases = new WeakMap<CoreSession, number | null>();
+  const leaseOf = (hostId: string) => deps.host(hostId)?.leaseMs ?? null;
   let tick: (() => void) | undefined;
 
   /** What the host has to have before the installs: their credentials, and no others (§5.33.3). */
@@ -62,11 +65,14 @@ export function createInstalls(deps: InstallsDeps) {
   }
 
   /** Something here is not there, or the lease is to be given again. */
-  function isDue(hostId: string): boolean {
+  function isDue(session: CoreSession): boolean {
+    const { hostId } = session;
     const last = sync.get(hostId).reconciled_at;
     const all = rows.ofHost(hostId);
     if (all.length === 0) return false;
     if (last === null || clock.now() - last >= REPEAT_MS) return true;
+    // The person chose another time, and the host may be alone again soon (R5165).
+    if (leases.has(session) && leases.get(session) !== leaseOf(hostId)) return true;
     const isOwed = (row: InstallRow) =>
       row.removed_at !== null ||
       row.uninstall_owed === 1 ||
@@ -75,7 +81,9 @@ export function createInstalls(deps: InstallsDeps) {
   }
 
   async function run(session: CoreSession, first: () => Promise<void>): Promise<void> {
+    const lease = leaseOf(session.hostId);
     const over = await reconcile.run(session, first);
+    leases.set(session, lease);
     if (over.length === 0) return;
     want(session.hostId);
     await runs.pull(session, over);
@@ -145,7 +153,7 @@ export function createInstalls(deps: InstallsDeps) {
     /** After a change. At a new link all of them are said again, whatever this side thinks. */
     async deliver(session: CoreSession, first: () => Promise<void>): Promise<void> {
       await prepare(session.hostId);
-      await (isDue(session.hostId) ? run(session, first) : first());
+      await (isDue(session) ? run(session, first) : first());
     },
     removeAll: (tx: WriteTx, hostId: string, reason: 'autonomy-off' | 'host-archived') =>
       deps.work().removeAll(tx, hostId, reason),
@@ -154,8 +162,10 @@ export function createInstalls(deps: InstallsDeps) {
       const look = () => {
         tick = clock.setTimer(HOUR, look);
         tellWaiting(deps, rows);
-        for (const hostId of rows.hosts())
-          if (cores.current(hostId) && isDue(hostId)) deps.deliver(hostId);
+        for (const hostId of rows.hosts()) {
+          const session = cores.current(hostId);
+          if (session && isDue(session)) deps.deliver(hostId);
+        }
       };
       look();
     },

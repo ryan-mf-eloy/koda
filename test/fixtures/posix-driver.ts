@@ -15,6 +15,33 @@ const asRuntime = (channel: HostChannel) => ({
   exited: channel.exited.then(({ code, signal }) => ({ exitCode: code, signal })),
 });
 
+const screen = (terminal: HostTerminal) => {
+  let seen = '';
+  terminal.stdout.on('data', (chunk: Buffer) => (seen += chunk.toString()));
+  terminal.stderr.resume();
+  return () => seen;
+};
+const pty = { cols: 80, rows: 24, term: 'xterm-256color' };
+
+/** Enter, tab, interrupt, quit, suspend, end, stop, start, and the key that takes the next one as it is. */
+export const ODD = 'a\r\t\t\x03\x1c\x1a\x04\x13\x11\x16\x0fb';
+
+/** A program of a terminal gets what it was given, and finds the terminal as usual (R5315). */
+export async function everyByte({ driver, ids, host }: Awaited<ReturnType<typeof fakeDriver>>) {
+  const script = 'printf %s "$X$1" | od -An -v -tx1 | tr -d " \\n"; echo; stty -a; echo end';
+  const terminal = await driver.terminal(
+    ids.next('prc'),
+    { argv: ['/bin/sh', '-c', script, 'x', ODD], cwd: host.home, env: { X: ODD } },
+    { ...pty, cols: 200 },
+  );
+  const seen = screen(terminal);
+  await expect.poll(seen).toContain('end\r\n');
+  const [bytes = '', ...rules] = seen().split('\r\n');
+  expect(bytes).toBe(Buffer.from(ODD + ODD).toString('hex'));
+  for (const rule of ['echo', 'icanon', 'icrnl', 'isig', 'iexten', 'ixon'])
+    expect(rules.join(' ')).toMatch(new RegExp(`(?:^| )${rule}[ ;]`));
+}
+
 /** What both supervisors of a POSIX host do (L24b §5.6): the helper, and the shell without it. */
 export function liveSuite(helper: PosixDriverDeps['helper']): void {
   let t: Awaited<ReturnType<typeof fakeDriver>>;
@@ -57,14 +84,6 @@ export function liveSuite(helper: PosixDriverDeps['helper']): void {
     await expect.poll(() => gone(pid), { timeout: 15_000, interval: 200 }).toBe(true);
   }, 20_000);
 
-  const screen = (terminal: HostTerminal) => {
-    let seen = '';
-    terminal.stdout.on('data', (chunk: Buffer) => (seen += chunk.toString()));
-    terminal.stderr.resume();
-    return () => seen;
-  };
-  const pty = { cols: 80, rows: 24, term: 'xterm-256color' };
-
   it('owns a terminal of the size that was asked for', async () => {
     const script =
       'stty size; stty -a | grep -q " icanon" && stty -a | grep -q " echo " && echo as usual; read a; echo "<$a>"; exit 3';
@@ -77,23 +96,8 @@ export function liveSuite(helper: PosixDriverDeps['helper']): void {
     expect(seen()).toBe('24 80\r\nas usual\r\nhi\r\n<hi>\r\n');
   });
 
-  it('R5315: gives a program of a terminal every byte of its arguments and variables', async () => {
-    // Enter, interrupt, quit, suspend, end, stop, start, and the key that takes the next one as it is.
-    const odd = 'a\r\x03\x1a\x04\x13\x11\x16\x0fb';
-    const script = 'printf %s "$X$1" | od -An -v -tx1 | tr -d " \\n"; echo; stty -a; echo end';
-    const terminal = await driver.terminal(
-      id(),
-      { argv: ['/bin/sh', '-c', script, 'x', odd], cwd: t.host.home, env: { X: odd } },
-      { ...pty, cols: 200 },
-    );
-    const seen = screen(terminal);
-    await expect.poll(seen).toContain('end\r\n');
-    const [bytes = '', ...rules] = seen().split('\r\n');
-    expect(bytes).toBe(Buffer.from(odd + odd).toString('hex'));
-    // The program finds the terminal as usual.
-    for (const rule of ['echo', 'icanon', 'icrnl', 'isig', 'iexten', 'ixon'])
-      expect(rules.join(' ')).toMatch(new RegExp(`(?:^| )${rule}[ ;]`));
-  });
+  it('R5315: gives a program of a terminal every byte of its arguments and variables', () =>
+    everyByte(t));
 
   it('ends a terminal and its background jobs when nobody touches the file', async () => {
     const shell = { argv: ['/bin/bash', '--norc', '-i'], cwd: t.host.home, env: {} };

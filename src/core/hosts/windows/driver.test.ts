@@ -79,6 +79,28 @@ describe.each([
     );
   });
 
+  it.runIf(there && tier === 'powershell')(
+    'L24b AC 81: asks one time only whether a command can outlive its connection',
+    { timeout: 120_000 },
+    async () => {
+      const bound = await fakeWindows(tier, { env: { KODA_TEST_STAYS: '1' } });
+      try {
+        const asked = () => bound.ran.filter((script) => script.includes('Open-Door')).length;
+        const command = { ...sleeps(1), cwd: windowsName(bound.home) };
+        for (const n of [1, 2]) {
+          const { stdout, stderr, ended } = await bound.driver.start(id(n), command, {});
+          stderr.resume();
+          expect((await text(stdout)).trim()).toBe('begun');
+          expect(await ended).toMatchObject({ code: 0 });
+        }
+        expect(asked()).toBe(1);
+        expect((await bound.driver.traits()).windows?.detach).toBe('none');
+      } finally {
+        await bound.close();
+      }
+    },
+  );
+
   it.runIf(there)('works with files, folders and links', { timeout: 120_000 }, async () => {
     const { files, native } = host.driver;
     await files.mkdir(name('a'), 0o700);

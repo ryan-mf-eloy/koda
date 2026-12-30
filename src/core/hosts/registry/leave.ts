@@ -18,6 +18,7 @@ export function owedView(row: HostRow, reachable: boolean): HostOwedView {
     reachable,
     lastSeenAt: row.last_seen_at === null ? null : new Date(row.last_seen_at).toISOString(),
     // An agentless host has none of these.
+    lastSyncAt: null,
     uninstalls: [],
     vaultRefs: [],
     oauthGrants: [],

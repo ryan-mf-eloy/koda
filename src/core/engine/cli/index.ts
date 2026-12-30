@@ -82,10 +82,12 @@ export function createCliEngine(engine: Omit<CliHost, 'deps'>, deps: CliDeps) {
       for (const s of pool.sessions.values())
         if (s.input.sessionId === sessionId) void pool.dispose(s).catch(() => {});
     },
-    purge(tx: WriteTx, conversationId: string) {
+    purge(tx: WriteTx, conversationId: string, only: string | null = null) {
       const rows = tx.conn
-        .prepare('select id,handoff_summary_blob as blob from sessions where conversation_id=?')
-        .all(conversationId) as { id: string; blob: string | null }[];
+        .prepare(
+          'select id,handoff_summary_blob as blob from sessions where conversation_id=? and (? is null or id=?)',
+        )
+        .all(conversationId, only, only) as { id: string; blob: string | null }[];
       for (const { id, blob } of rows) {
         if (blob) deps.blobs.removeRef(tx, blob, { kind: 'compaction_summary', id });
         tx.afterCommit(() => cli.endSession(id));

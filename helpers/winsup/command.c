@@ -132,27 +132,42 @@ static bool ends_with(const wchar_t *text, const wchar_t *end) {
   return a > b && _wcsicmp(text + a - b, end) == 0;
 }
 
-/* As `src/core/processes/windows-batch.ts`: the texts reach `cmd.exe` only after it has parsed. */
-static bool batch(struct command *c, const struct texts *argv, struct bytes *line, struct texts *all) {
-  wchar_t name[32];
+/*
+ * One text on the line of `cmd.exe`, in quotes. A doubled quote leaves `cmd.exe` between quotes, and
+ * the program behind the batch file reads it as one. `%cd:~,%` stands for nothing and keeps a `%` from
+ * the name of a variable. A line break would end the line, so there is no way to write it.
+ */
+static bool batch_text(struct bytes *line, const wchar_t *text) {
+  if (wcspbrk(text, L"\r\n") != NULL) {
+    SetLastError(ERROR_BAD_ARGUMENTS);
+    return false;
+  }
+  bool good = add(line, L"\"", 1);
+  size_t slashes = 0;
+  for (; good && *text != 0; text++) {
+    if (*text == L'"') {
+      for (size_t i = 0; good && i < slashes; i++) good = add(line, L"\\", 1);
+      good = good && add(line, L"\"", 1);
+    } else if (*text == L'%') {
+      good = add_all(line, L"%%cd:~,");
+    }
+    slashes = *text == L'\\' ? slashes + 1 : 0;
+    good = good && add(line, text, 1);
+  }
+  for (size_t i = 0; good && i < slashes; i++) good = add(line, L"\\", 1);
+  return good && add(line, L"\"", 1);
+}
+
+/* `/v:off` counts in the batch file too, where `!x!` would else be a variable (R5351). */
+static bool batch(struct command *c, const struct texts *argv, struct bytes *line) {
   wchar_t folder[MAX_PATH];
   UINT len = GetSystemDirectoryW(folder, MAX_PATH);
   wchar_t *shell = len == 0 || len >= MAX_PATH ? NULL : malloc((len + 9) * sizeof *shell);
   if (shell == NULL) return false;
   (void)wcscpy(shell, folder);
   (void)wcscat(shell, L"\\cmd.exe");
-  bool good = quoted(line, shell) && add_all(line, L" /d /v:on /s /c \"");
-  wchar_t **more = realloc(all->at, (all->count + argv->count) * sizeof *more);
-  if (more == NULL) good = false;
-  else all->at = more;
-  for (size_t i = 0; good && i < argv->count; i++) {
-    const wchar_t *value = i == 0 ? c->program : argv->at[i];
-    (void)swprintf(name, 32, L"KODA_ARG_%u", (unsigned)i);
-    wchar_t *variable = joined(name, value);
-    good = variable != NULL;
-    if (good) all->at[all->count++] = variable;
-    good = good && add_all(line, i == 0 ? L"\"!" : L" \"!") && add_all(line, name) && add_all(line, L"!\"");
-  }
+  bool good = quoted(line, shell) && add_all(line, L" /e:on /v:off /d /s /c \"") && batch_text(line, c->program);
+  for (size_t i = 1; good && i < argv->count; i++) good = add(line, L" ", 1) && batch_text(line, argv->at[i]);
   free(c->program);
   c->program = shell;
   return good && add_all(line, L"\"");
@@ -175,7 +190,7 @@ bool command_make(struct command *c, const struct texts *argv, const struct text
   if (!good) SetLastError(ERROR_BAD_ENVIRONMENT);
   good = good && (c->program = find(argv->at[0], &all)) != NULL;
   if (good && (ends_with(c->program, L".cmd") || ends_with(c->program, L".bat"))) {
-    good = batch(c, argv, &line, &all);
+    good = batch(c, argv, &line);
   } else {
     good = good && quoted(&line, c->program);
     for (size_t i = 1; good && i < argv->count; i++) good = add(&line, L" ", 1) && argument(&line, argv->at[i]);

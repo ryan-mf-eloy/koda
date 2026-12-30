@@ -17,7 +17,15 @@ export function createAttempt(
     ssh,
     signal,
     to,
-  }: { entry: CoreEntry; ssh: HostLink; signal: AbortSignal; to: MoveLink },
+    wanted = () => true,
+  }: {
+    entry: CoreEntry;
+    ssh: HostLink;
+    signal: AbortSignal;
+    to: MoveLink;
+    /** Asked once there is a session: nobody could drop it before (R5347). */
+    wanted?(): boolean;
+  },
 ) {
   const { clock, logger } = deps;
   const { hostId } = entry;
@@ -77,6 +85,7 @@ export function createAttempt(
         ...{ hostId, namespace: ssh.namespace, call, meta, contractVersion },
         ...{ signal: ended.signal, ready, drop },
       };
+      if (!wanted()) throw new KodaError('host.offline');
       entry.session = session;
       const newer = meta.schemaVersion > deps.meta.schemaVersion;
       if (newer || compatibilityOf(contractVersion) !== deps.meta.contractMajor) {

@@ -40,6 +40,8 @@ export type ExecOutcome =
       partial: string;
       elapsedMs: number;
       untrusted: UntrustedMark | null;
+      /** A call of the desktop that its owner refused: nothing came of it (L24b §5.20). */
+      refused?: true;
     };
 
 /**
@@ -101,6 +103,9 @@ export interface ExecDeps {
 function causeOf(reason: unknown): AbortCause {
   return reason === 'kill' || reason === 'quit' || reason === 'drain' ? reason : 'stop';
 }
+
+const isRefused = ({ unknownSet }: PreparedCall, error: unknown): boolean =>
+  unknownSet === 'home-effect' && asKodaError(error).code === 'guardrail.denied';
 
 export async function executeCall(
   deps: ExecDeps,
@@ -182,7 +187,7 @@ export async function executeCall(
       const grace = new Promise<'grace'>((resolve) => {
         cancelGrace = deps.clock.setTimer(ABORT_GRACE_MS, () => resolve('grace'));
       });
-      const settled = await Promise.race([run.then(() => 'settled' as const), grace]);
+      const settled = await Promise.race([run, grace]);
       cancelGrace?.();
       if (settled === 'grace') deps.inFlight?.add(call.stepId, run, touchKeys(prepared));
       return {
@@ -192,6 +197,9 @@ export async function executeCall(
         // The time to the abort (the notice says when Koda ended it), not the grace after it.
         elapsedMs: (abortedAt ?? deps.clock.now()) - started,
         untrusted: reported(),
+        ...(settled !== 'grace' && !settled.ok && isRefused(prepared, settled.error)
+          ? { refused: true as const }
+          : {}),
       };
     }
     if (first.ok) return { kind: 'result', result: first.result, elapsedMs: elapsed() };

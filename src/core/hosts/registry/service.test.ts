@@ -8,6 +8,7 @@ import {
   type FakeSshOptions,
 } from '../../../../test/fake-ssh';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
+import { KodaError } from '../../kernel';
 import type { RegistryDeps } from './deps';
 import { hostRig, type HostRig } from './testing';
 
@@ -457,6 +458,12 @@ describe('a host that goes', () => {
   });
 });
 
+function deferred<T>() {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve };
+}
+
 describe('what a host can do', () => {
   it.skipIf(process.platform === 'win32')(
     'is asked at the first connect, when a person asks, and once a day',
@@ -477,4 +484,94 @@ describe('what a host can do', () => {
       expect(detected).toHaveLength(1);
     },
   );
+
+  const facts: Awaited<ReturnType<RegistryDeps['probe']>> = {
+    ...{ platform: 'posix', os: 'Linux 6.1', arch: 'x86_64', shell: '/bin/sh' },
+    ...{ tmux: false, rg: false, docker: false, watch: 'native', agentClis: [], forgeClis: [] },
+    folders: { home: '/home/ada' },
+    sandbox: { mechanism: null, relay: false },
+    forwards: { remoteTcp: true, streamLocal: true },
+    display: { kind: null, permissions: null },
+    ...{ cpus: null, memTotalBytes: null, probedAt: '2026-01-01T00:00:00.000Z' },
+  };
+
+  it('R5348: is unknown after an edit of the place, also for the hosts behind it', async () => {
+    const fake = await server();
+    await open({ modes: ['agentless', 'remote-core'] });
+    const jump = await create(withKey(fake));
+    const behind = await create({ ...withKey(fake, 'behind'), jumpHostId: jump.id });
+    const all = [jump.id, behind.id];
+    const known = () =>
+      all.map((id) => {
+        const { capabilities, probed_at } = rig.rows.get(id);
+        return [capabilities !== null, probed_at];
+      });
+    const learn = () =>
+      t.db.write((tx) => {
+        for (const id of all) rig.rows.update(tx, id, { capabilities: facts, probed_at: 5 });
+      });
+    const edit = (id: string, patch: object) => hosts.service.update({ id, patch } as never, ME);
+    const [yes, no] = [
+      [true, 5],
+      [false, null],
+    ];
+
+    learn();
+    for (const patch of [{ name: 'other' }, { mode: 'remote-core' }, { concurrency: 3 }])
+      await edit(jump.id, patch);
+    expect(known()).toEqual([yes, yes]);
+    for (const patch of [{ port: 2_222 }, { username: 'bob' }, { address: '127.0.0.2' }]) {
+      learn();
+      await edit(jump.id, patch);
+      expect(known()).toEqual([no, no]);
+      expect((await hosts.service.get({ id: jump.id }, ME)).capabilities).toBeUndefined();
+    }
+    learn();
+    await edit(behind.id, { jumpHostId: null });
+    expect(known()).toEqual([yes, no]);
+  });
+
+  it('R5348: takes nothing from a probe of the place before', async () => {
+    const fake = await server();
+    const asked = deferred<void>();
+    const said = deferred<typeof facts>();
+    await open({
+      probe() {
+        asked.resolve();
+        return said.promise;
+      },
+    });
+    const { id } = await create(withKey(fake));
+    rig.trust(id, fake);
+    const late = expect(hosts.service.probe({ id }, ME)).rejects.toMatchObject({
+      code: 'host.offline',
+    });
+    await asked.promise;
+    await hosts.service.update({ id, patch: { username: 'bob' } } as never, ME);
+    said.resolve(facts);
+    await late;
+    expect(rig.rows.get(id)).toMatchObject({ capabilities: null, probed_at: null });
+  });
+
+  it('R5350: is asked once a day while the host does not say it', async () => {
+    const fake = await server();
+    let times = 0;
+    await open({
+      probe() {
+        times += 1;
+        return Promise.reject(new KodaError('host.unreachable'));
+      },
+    });
+    const { id } = await create(withKey(fake));
+    rig.trust(id, fake);
+    rig.links.hold(id);
+    await rig.links.need(id);
+    for (let round = 0; round < 5; round += 1) {
+      t.clock.advance(1_000);
+      await new Promise(setImmediate);
+    }
+    expect(times).toBe(1);
+    t.clock.advance(24 * 3_600_000);
+    expect(times).toBe(2);
+  });
 });

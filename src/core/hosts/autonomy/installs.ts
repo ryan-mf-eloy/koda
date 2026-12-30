@@ -18,6 +18,7 @@ const Row = z.object({
     .string()
     .nullable()
     .transform((text): unknown => (text === null ? null : JSON.parse(text))),
+  owedAt: z.int().nullable(),
   uninstallOwed: z.literal([0, 1]).transform(Boolean),
   behind: z.literal([0, 1]).transform(Boolean),
 });
@@ -27,7 +28,7 @@ export function readInstalls(db: Db) {
     `select i.install_id as installId, i.automation_id as automationId, i.name, i.state,
        i.desired, i.desired_reason as desiredReason, i.rev_wanted as revWanted,
        i.rev_installed as revInstalled, i.observed_json as observed,
-       i.uninstall_owed as uninstallOwed,
+       i.uninstall_owed as uninstallOwed, i.owed_at as owedAt,
        coalesce(i.generation_acked < i.generation, 0) as behind
        from host_installs i
       where i.host_id = ? and i.removed_at is null order by i.name, i.install_id`,

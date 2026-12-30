@@ -133,15 +133,23 @@ export interface ProfileContext {
   listDir(path: string): readonly string[];
 }
 
-export function buildFsConfig(profile: SandboxProfile, ctx: ProfileContext): SandboxFsConfig {
-  const runTemp = profile.runTempDir ? [profile.runTempDir] : [];
-  const cache = profile.cacheDir ? [profile.cacheDir] : [];
-  const denied = unique([
+/** Everything that stays closed whatever else is open (§5.9). */
+export function deniedPaths(
+  profile: Pick<SandboxProfile, 'denyExtra'>,
+  ctx: Pick<ProfileContext, 'home' | 'dataDirs' | 'denylist'>,
+): string[] {
+  return unique([
     ...ctx.dataDirs,
     ...ctx.denylist,
     ...DENIED_INSIDE_TOOLCHAIN.map((p) => join(ctx.home, p)),
     ...(profile.denyExtra ?? []),
   ]);
+}
+
+export function buildFsConfig(profile: SandboxProfile, ctx: ProfileContext): SandboxFsConfig {
+  const runTemp = profile.runTempDir ? [profile.runTempDir] : [];
+  const cache = profile.cacheDir ? [profile.cacheDir] : [];
+  const denied = deniedPaths(profile, ctx);
   const allowWrite = unique([...profile.writeRoots, ...runTemp, ...cache]);
   const allowRead = unique([
     ...SYSTEM_TOOLCHAIN,

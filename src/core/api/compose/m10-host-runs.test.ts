@@ -235,40 +235,47 @@ describe.skipIf(process.platform === 'win32')('a run on an SSH host', () => {
     expect(told).not.toContain(join(t.home, 'Koda'));
   });
 
-  it('L24b §5.9: the server that an agent leaves running there is in the list of ports', async () => {
-    const { t, folder, id, session, send, calls } = await agentWithHost();
-    const bar = await statusWindow(t);
-    mkdirSync(folder, { recursive: true });
-    await writeFile(
-      join(folder, 'server.cjs'),
-      `const server = require('http').createServer((_, answer) => answer.end());
+  // Its commands and looks at the host take four to five seconds on a busy computer.
+  it(
+    'L24b §5.9: the server that an agent leaves running there is in the list of ports',
+    { timeout: 20_000 },
+    async () => {
+      const { t, folder, id, session, send, calls } = await agentWithHost();
+      const bar = await statusWindow(t);
+      mkdirSync(folder, { recursive: true });
+      await writeFile(
+        join(folder, 'server.cjs'),
+        `const server = require('http').createServer((_, answer) => answer.end());
 server.listen(0, '127.0.0.1', () => {
   require('fs').writeFileSync('pid', String(process.pid));
   require('fs').writeFileSync('port', String(server.address().port));
 });`,
-    );
-    const command = 'node server.cjs';
-    await t.load([turn([call('shell', { command, background: true })]), done]);
-    const { runId } = await send(await session(), 'Start the server');
-    await t.waitForRun(runId);
-    expect(calls(runId)).toEqual([{ tool_name: 'shell', status: 'done', error_code: null }]);
-    const job = t.db.prepare('select id, host_id, status from shell_jobs').get() as { id: string };
-    expect(job).toMatchObject({ host_id: id, status: 'running' });
-    const written = join(folder, 'port');
-    await expect
-      .poll(() => existsSync(written) && readFileSync(written, 'utf8'), POLL)
-      .toBeTruthy();
-    const port = Number(readFileSync(written, 'utf8'));
-    await bar.shows({
-      ports: [expect.objectContaining({ port, hostId: id, label: 'studio · node' }) as never],
-    });
-    // The end of the Core ends it there, before the link closes.
-    const pid = Number(readFileSync(join(folder, 'pid'), 'utf8'));
-    expect(gone(pid)).toBe(false);
-    await t.restart();
-    expect(gone(pid)).toBe(true);
-    expect(t.db.prepare('select status from shell_jobs').pluck().get()).toBe('killed');
-  });
+      );
+      const command = 'node server.cjs';
+      await t.load([turn([call('shell', { command, background: true })]), done]);
+      const { runId } = await send(await session(), 'Start the server');
+      await t.waitForRun(runId);
+      expect(calls(runId)).toEqual([{ tool_name: 'shell', status: 'done', error_code: null }]);
+      const job = t.db.prepare('select id, host_id, status from shell_jobs').get() as {
+        id: string;
+      };
+      expect(job).toMatchObject({ host_id: id, status: 'running' });
+      const written = join(folder, 'port');
+      await expect
+        .poll(() => existsSync(written) && readFileSync(written, 'utf8'), POLL)
+        .toBeTruthy();
+      const port = Number(readFileSync(written, 'utf8'));
+      await bar.shows({
+        ports: [expect.objectContaining({ port, hostId: id, label: 'studio · node' }) as never],
+      });
+      // The end of the Core ends it there, before the link closes.
+      const pid = Number(readFileSync(join(folder, 'pid'), 'utf8'));
+      expect(gone(pid)).toBe(false);
+      await t.restart();
+      expect(gone(pid)).toBe(true);
+      expect(t.db.prepare('select status from shell_jobs').pluck().get()).toBe('killed');
+    },
+  );
 
   it('L06 §5.13: a rewind puts the files of the host back as they were', async () => {
     const { t, folder, session, send } = await agentWithHost();

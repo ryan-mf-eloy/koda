@@ -44,14 +44,19 @@ export function thisRelease(target: Target = hostTarget, url?: string): Release 
   return release(version, readFileSync(join(root, 'out/host', pin.file)), target, url);
 }
 
-/** Gives a release the helper of a Windows host as well, as the app of the desktop has it. */
+/** Gives a release the helpers of a Windows host as well, as the app of the desktop has them. */
 export function withWinsup(of: Release): Release {
-  const helper = readFileSync(join(root, 'out/helpers/win32-x64/koda-winsup.exe'));
   const folder = join(of.resourcesDir, 'host-helpers', 'win32-x64');
   mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, 'koda-winsup.exe'), helper);
+  const bring = (name: string) => {
+    const helper = readFileSync(join(root, 'out/helpers/win32-x64', name));
+    writeFileSync(join(folder, name), helper);
+    return pinOf(helper);
+  };
   const file = join(of.resourcesDir, 'build-manifest.json');
-  const hostHelpers = { 'win32-x64': { kodaWinsup: pinOf(helper) } };
+  const hostHelpers = {
+    'win32-x64': { kodaWinsup: bring('koda-winsup.exe'), kodaHook: bring('koda-hook.exe') },
+  };
   const manifest = JSON.parse(readFileSync(file, 'utf8')) as object;
   writeFileSync(file, JSON.stringify({ ...manifest, hostHelpers }));
   return of;

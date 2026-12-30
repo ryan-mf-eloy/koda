@@ -1,37 +1,48 @@
 import { win32 } from 'node:path';
 
-const flags = ['/d', '/v:on', '/s', '/c'];
-const name = (index: number) => 'KODA_ARG_' + index;
+/**
+ * A batch file on Windows, whose line `cmd.exe` reads (L15 §5.1, L24b §5.30). Each text is in quotes:
+ * a quote in it is doubled, a `%` cannot begin the name of a variable, and a line break cannot be
+ * written at all. `/v:off` counts in the batch file too, where `!x!` would else be a variable (R5353).
+ * `batch_text` of `helpers/winsup/command.c` writes the same.
+ */
+const FLAGS = ['/e:on', '/v:off', '/d', '/s', '/c'];
+const PERCENT = '%%cd:~,%';
 
-function argumentsFor(count: number) {
-  const delayed = Array.from({ length: count }, (_, i) => '"!' + name(i) + '!"');
-  // /s strips one outer pair. The inner quotes must reach cmd.exe unchanged.
-  return [...flags, '"' + delayed.join(' ') + '"'];
+function textOf(value: string): string {
+  const text = value
+    .replace(/(\\*)"/g, '$1$1""')
+    .replace(/(\\+)$/, '$1$1')
+    .replaceAll('%', () => PERCENT);
+  return `"${text}"`;
 }
 
-export function batchInvocation(file: string, values: readonly string[]) {
+/** The arguments of `cmd.exe`; undefined when a text cannot reach a batch file. */
+export function batchArguments(file: string, values: readonly string[]): string[] | undefined {
   const fields = [file, ...values];
-  const env = Object.fromEntries(fields.map((value, i) => [name(i), value]));
-  return { env, args: argumentsFor(fields.length) };
+  if (fields.some((value) => /[\r\n]/.test(value))) return undefined;
+  // /s takes one outer pair away. The inner quotes must reach cmd.exe unchanged.
+  return [...FLAGS, `"${fields.map(textOf).join(' ')}"`];
 }
 
-interface Launch {
+/** The whole name of a file, every text in quotes, no quote that is not doubled, no name of a variable. */
+const LINE =
+  /^""(?:[a-z]:[\\/]|\\\\)(?:[^"%\r\n]|%%cd:~,%)+\.(?:bat|cmd)"(?: "(?:[^"%\r\n]|""|%%cd:~,%)*")*"$/i;
+
+/** Only these arguments may bypass Node's normal escaping. */
+export function isBatchInvocation({
+  command,
+  args,
+}: {
   command: string;
   args: readonly string[];
-  env: Readonly<Record<string, string>>;
-}
-
-/** Only the fixed template may bypass Node's normal escaping. */
-export function isBatchInvocation({ command, args, env }: Launch) {
+}): boolean {
   if (!win32.isAbsolute(command) || win32.basename(command).toLowerCase() !== 'cmd.exe')
     return false;
-  const file = env[name(0)];
-  if (!file || !win32.isAbsolute(file) || !/\.(bat|cmd)$/i.test(file)) return false;
-  const count = Object.keys(env).filter((key) => /^KODA_ARG_[0-9]+$/.test(key)).length;
-  const expected = argumentsFor(count);
+  const line = args[FLAGS.length] ?? '';
   return (
-    args.length === expected.length &&
-    expected.every((v, i) => args[i] === v) &&
-    Array.from({ length: count }, (_, i) => Object.hasOwn(env, name(i))).every(Boolean)
+    args.length === FLAGS.length + 1 &&
+    FLAGS.every((flag, i) => args[i] === flag) &&
+    LINE.test(line)
   );
 }

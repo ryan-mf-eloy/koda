@@ -6,6 +6,14 @@ import type { ExecOptions, HostChannel } from '../ports';
 /** The fixed text of an SSH request on a POSIX host. Everything else goes to its input (§5.5). */
 export const POSIX_COMMAND = '/bin/sh -s';
 
+/**
+ * The same for a terminal. A shell with a terminal on both sides is one for a person: it edits the
+ * line with keys of its own, answers with prompts, and some keep what they read in a history. So its
+ * outputs lead away until the script takes them back with `TAKE_TERMINAL` (R5354).
+ */
+export const TERMINAL_COMMAND = "/bin/sh -c 'exec /bin/sh -s 8>&1 9>&2 >/dev/null 2>&1'";
+export const TAKE_TERMINAL = 'exec >&8 2>&9 8>&- 9>&-';
+
 export interface ScriptResult {
   /** Null when a signal ended it, or when the host did not say. */
   code: number | null;

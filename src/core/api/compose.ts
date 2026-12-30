@@ -118,6 +118,7 @@ import {
   lateHostLink,
   type DesktopAutonomy,
 } from './compose/m10-autonomy-desktop';
+import { hostsOfWipe } from './compose/m10-cleanup';
 import { hostAlone, type AloneArea } from './compose/m10-autonomy';
 import { roomAccess } from '../host-side/room';
 import { buildHostSide } from './compose/m10-host-side';
@@ -341,6 +342,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       mcpRevokeAll: () => connectionsLate.get().storage.mcpRevokeAll(),
       integrationsRevokeAll: () => connectionsLate.get().storage.integrationsRevokeAll(),
       devicesRevokeAll: () => remoteLate.get().revokeAll(),
+      hostsWipeRemoteData: () =>
+        hostsOfWipe(k, { links: hostLinksLate.get(), autonomy: () => autonomyLate.value })(),
     },
     libraryPaths: (id) => librariesLate.get().pathsHeldOpen(id),
     content: contentLate,
@@ -675,6 +678,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     runsOfDesktop &&
     hostAlone(k, {
       ...{ engine: engineRuns.runs, snapshot: runsOfDesktop.snapshot, storage, secrets },
+      moreToSpend: runsOfDesktop.moreToSpend,
       killSwitch: m3.safety.killSwitch,
       catalogue: () => connections.carried.catalogue,
       remote: () => remoteLate.get(),

@@ -19,9 +19,14 @@ const RowSchema = z.object({
   root_kind: z.string(),
   root_state: z.string(),
   state: z.string(),
+  stops: z.int(),
+  repeated: z.int(),
 });
 const FIND = `select h.run_id, h.root_run_id, r.agent_id, h.session_id, g.home_grants,
-    root.kind as root_kind, root.state as root_state, h.state
+    root.kind as root_kind, root.state as root_state, h.state,
+    h.pending_control is not null or root.pending_control is not null as stops,
+    exists (select 1 from host_home_calls c where c.host_id = h.host_id and c.call_id = @callId
+      and c.run_id = h.run_id) as repeated
   from host_runs h join runs r on r.id = h.run_id
     join host_runs root on root.run_id = h.root_run_id and root.host_id = h.host_id
     join host_runs g on g.run_id = h.grants_run_id and g.host_id = h.host_id
@@ -47,12 +52,14 @@ export function createCheck(deps: Pick<HostHomeDeps, 'db' | 'publisher' | 'heade
   const { db } = deps;
   const find = db.conn.prepare(FIND);
 
-  function known(asked: Asked): HomeRun | undefined {
-    const { hostId, rootRunId, runId } = asked;
-    const row = RowSchema.optional().parse(find.get({ hostId, rootRunId, runId }));
+  function known(asked: Asked): HomeRun | 'stopped' | undefined {
+    const { hostId, rootRunId, runId, callId = null } = asked;
+    const row = RowSchema.optional().parse(find.get({ hostId, rootRunId, runId, callId }));
     if (!row || !ROOTS.has(row.root_kind)) return undefined;
     const open = (state: string) => state === 'accepted' || (asked.replayed && state === 'ended');
     if (!open(row.root_state) || !open(row.state)) return undefined;
+    // Nobody here waits for more of it. What was answered before is only said again.
+    if (row.stops && !row.repeated) return 'stopped';
     return {
       ...{ hostId, rootRunId, runId, agentId: row.agent_id, sessionId: row.session_id },
       // A run whose bundle was made before there were grants may reach nothing.
@@ -89,6 +96,11 @@ export function createCheck(deps: Pick<HostHomeDeps, 'db' | 'publisher' | 'heade
         run = known(asked);
       }
       if (!run) throw denied(asked, 'unknown_run');
+      if (run === 'stopped') {
+        // What waited on the host is decided when its log has said how the run ended.
+        if (asked.replayed) throw new KodaError('host.busy');
+        throw denied(asked, 'run_stopped');
+      }
       if (!may(run)) throw denied(asked, 'not_granted');
       return run;
     },

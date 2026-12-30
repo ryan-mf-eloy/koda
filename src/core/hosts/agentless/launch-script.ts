@@ -1,5 +1,6 @@
 import { STARTED } from '../install/shell';
 import { NAP } from '../posix/job-scripts';
+import { DENIED_SCRIPT } from './denied-script';
 import { GIT_SCRIPT } from './git-script';
 import { NOTES } from './note-script';
 
@@ -25,7 +26,7 @@ pins() {
   done | LC_ALL=C sort -u
 }
 survey() {
-  : > "$k_box/absent" && : > "$k_box/closed"
+  : > "$k_box/absent" && : > "$k_box/closed" && : > "$k_box/many"
   listed > "$k_box/found"
   ! grep -qx odd "$k_box/found" || return 1
   sed -n 's/^D //p' "$k_box/found" | LC_ALL=C sort -u > "$k_box/gits"
@@ -45,14 +46,9 @@ survey() {
     done
   done < "$k_box/gits" >> "$k_box/absent"
   # Another name of a protected file is a way around it.
-  while IFS= read -r k_p; do
-    find "$k_p" -type f -links +1 -exec ls -di {} \\; 2> /dev/null
-  done < "$k_box/before" | awk '{ print $1 }' | sort -u > "$k_box/inodes"
-  while read -r k_n; do
-    while IFS= read -r k_at; do
-      LC_ALL=C find "$k_at" -type f -inum "$k_n" -print 2> /dev/null
-    done < "$k_box/w"
-  done < "$k_box/inodes" > "$k_box/aliases"
+  others before > "$k_box/aliases" && others d > "$k_box/shut" || return 1
+  sorted d | ways > "$k_box/way" || return 1
+  sed -n '/^[LT] /p' "$k_box/way" > "$k_box/ways"
   # What is held as it is: the entries, their other names, and where their links lead.
   {
     cat "$k_box/before" "$k_box/aliases"
@@ -61,7 +57,11 @@ survey() {
       [ -z "$k_t" ] || ! below "$k_t" || printf '%s\\n' "$k_t"
     done
   } | LC_ALL=C sort -u > "$k_box/held"
-  { cat "$k_box/gits"; sed 's,/[^/]*$,,' "$k_box/before"; } | pins > "$k_box/pinned"
+  {
+    cat "$k_box/gits"
+    sed -n 's/^F //p' "$k_box/way"
+    cat "$k_box/before" "$k_box/aliases" "$k_box/shut" | sed 's,/[^/]*$,,'
+  } | pins > "$k_box/pinned"
 }
 `;
 
@@ -102,7 +102,7 @@ refuse() {
   rm -f "$k_box/before"
   exit 125
 }
-${NAP}${STARTED}${GIT_SCRIPT}${NOTES}${SURVEY}${functions}
+${NAP}${STARTED}${GIT_SCRIPT}${NOTES}${DENIED_SCRIPT}${SURVEY}${functions}
 [ -d "$k_box" ] || mkdir "$k_box" || exit 125
 for k_n in r w d k q; do : > "$k_box/$k_n" || refuse; done
 while [ "$1" != -- ]; do
@@ -130,7 +130,8 @@ k_code=143
   umask 077
 }
 # A \`TERM\` that comes before the watcher has put the trap away is lost (R5249).
-kill -KILL "$k_watch" 2> /dev/null
+# Bash says that it was killed, to the errors of the command, unless somebody waits for it (R5355).
+{ kill -KILL "$k_watch"; wait "$k_watch"; } 2> /dev/null
 finish
 ${missed}exit "$k_code"
 `;

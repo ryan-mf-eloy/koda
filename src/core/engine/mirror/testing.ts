@@ -50,6 +50,7 @@ export function fakeHostRuns() {
       if (state.refuseSend) throw new KodaError('host.offline');
       rows.push({ ...send, state: state.linked ? 'sending' : 'waiting' });
     },
+    release: (_tx, runId) => rows.some((row) => row.runId === runId && row.state === 'waiting'),
     pendingInputs: (sessionId) =>
       rows
         .filter((row) => row.sessionId === sessionId && waits(row))

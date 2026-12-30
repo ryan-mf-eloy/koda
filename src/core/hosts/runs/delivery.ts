@@ -50,8 +50,11 @@ export function createDelivery(
       ({ state, pending_control }) => state === 'tombstoned' || pending_control === 'stop',
     );
 
+  /** Stops that a host took on a link. Each stays owed until its log says how the run ended. */
+  const taken = new WeakMap<CoreSession, Set<string>>();
   const stops = (session: CoreSession) =>
-    each(session.hostId, owedStops(session.hostId), async ({ run_id: runId }) => {
+    each(session.hostId, owedStops(session.hostId), async ({ run_id: runId, state }) => {
+      if (state === 'accepted' && taken.get(session)?.has(runId)) return;
       const { known } = await session.call.hostlink.runs.control({
         ...{ action: 'stop', runId, controlId: stopId(runId) },
       });
@@ -59,7 +62,7 @@ export function createDelivery(
         const row = hostRun(tx, runId);
         if (row?.state === 'tombstoned') return outbox.end(tx, row);
         if (row?.state !== 'accepted') return;
-        if (known) return patchHostRun(tx, runId, { pending_control: null });
+        if (known) return void taken.set(session, (taken.get(session) ?? new Set()).add(runId));
         // The host lost the run, so its log will never tell how it ended.
         outbox.end(tx, row);
         deps.mirrors.move(tx, runId, {

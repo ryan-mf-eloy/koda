@@ -1,7 +1,7 @@
 import { delimiter, dirname, join } from 'node:path';
 import { realpath, rm } from 'node:fs/promises';
 import { KodaError } from '../../kernel';
-import { batchInvocation, type SpawnedProcess } from '../../processes';
+import { batchArguments, type SpawnedProcess } from '../../processes';
 import type { McpEndpoint, McpServerPolicy } from '../ports';
 import { boundValues } from './binding';
 import type { Server } from './records';
@@ -58,7 +58,6 @@ async function binaryCommand(
   cwd: string,
   args: string[],
   readRoots: string[],
-  env: Record<string, string>,
 ) {
   const c = row.config;
   const pins = await binaryPins(
@@ -76,9 +75,7 @@ async function binaryCommand(
   let command = l.command;
   readRoots.push(command, ...pins.files.map((f) => f.path));
   if (process.platform === 'win32' && /\.(bat|cmd)$/i.test(command)) {
-    const batch = batchInvocation(command, args);
-    args = batch.args;
-    Object.assign(env, batch.env);
+    args = batchArguments(command, args) ?? invalid();
     command = join(d.env.SystemRoot ?? invalid(), 'System32', 'cmd.exe');
   }
   return { command, args };
@@ -141,7 +138,7 @@ async function local(
   let command: string;
   let installation: Preview | undefined;
   if (l.kind === 'binary') {
-    ({ command, args } = await binaryCommand(d, row, l, cwd, args, readRoots, env));
+    ({ command, args } = await binaryCommand(d, row, l, cwd, args, readRoots));
   } else if (l.kind === 'oci') {
     command = await engine(d);
     args = containerInvocation(l, Object.keys(v.env), c.sandboxHosts, args, data);

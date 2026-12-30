@@ -93,7 +93,7 @@ export function AutonomyDialog({ host, again = false, onClose }: AutonomyDialogP
           </section>
         ) : null}
         <AutonomyFields
-          name={name}
+          host={host}
           draft={draft}
           errors={checked ? errors : []}
           onChange={change}

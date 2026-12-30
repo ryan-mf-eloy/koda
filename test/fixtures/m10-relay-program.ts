@@ -65,7 +65,7 @@ export function runRelay(home: string, args: readonly string[]) {
           ended.then(() => true),
           new Promise<false>((resolve) => child.stdout.once('data', () => resolve(false))),
         ]);
-        if (over) throw new Error('the relay did not start');
+        if (over) throw new Error('the relay did not start: ' + output);
       }
     },
     async stop(): Promise<number | null> {

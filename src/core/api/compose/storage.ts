@@ -62,7 +62,11 @@ export function buildStorage(
     secrets: Secrets;
     m5?: Pick<
       WipeParticipants,
-      'removeVendorHooks' | 'mcpRevokeAll' | 'integrationsRevokeAll' | 'devicesRevokeAll'
+      | 'removeVendorHooks'
+      | 'mcpRevokeAll'
+      | 'integrationsRevokeAll'
+      | 'devicesRevokeAll'
+      | 'hostsWipeRemoteData'
     > & {
       stopMcp(): Promise<void>;
     };

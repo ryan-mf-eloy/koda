@@ -22,7 +22,11 @@ export function removeOverLink(deps: {
           ? runScript(link.exec, WINDOWS_COMMAND, windowsLine(text), options, deps.clock)
           : runScript(link.exec, POSIX_COMMAND, text, options, deps.clock),
     };
-    if (deps.hasCore(link.hostId)) await removal.stopCore(host, signal);
+    // First, so that nothing starts the Core again behind the stop.
+    if (deps.hasCore(link.hostId)) {
+      await removal.removeBoot(host, signal);
+      await removal.stopCore(host, signal);
+    }
     await removal.removeNamespace(host, signal);
   };
 }

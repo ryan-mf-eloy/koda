@@ -19,7 +19,7 @@ const iso = (at: number | null) => (at === null ? null : new Date(at).toISOStrin
 
 export function createStanding(
   deps: Pick<AutonomyDeps, 'db' | 'clock' | 'rows' | 'cores' | 'killEngaged'>,
-  { installs, views }: { installs: Installs; views: Pick<AutonomyViews, 'owed'> },
+  { installs, views }: { installs: Installs; views: Pick<AutonomyViews, 'owed' | 'exhausted'> },
 ) {
   const { clock, rows } = deps;
   const synced = deps.db.conn.prepare<
@@ -44,6 +44,7 @@ export function createStanding(
 
   function stateOf(row: HostRow, end: number | null): OwnHost['state'] {
     if (deps.cores.current(row.id)) return 'linked';
+    if (views.exhausted(row.id)) return 'paused-envelope';
     return end !== null && clock.now() > end
       ? 'likely-stopped-offline-limit'
       : 'running-on-its-own';

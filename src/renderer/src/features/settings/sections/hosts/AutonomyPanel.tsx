@@ -4,6 +4,7 @@ import { Button, KeyValue, Skeleton, Timestamp } from '@/design-system/primitive
 import { useQuery, type HostAutonomyStatus, type HostDetailView } from '@/services';
 import { formatCost } from '@/shared/lib/format';
 import { AutonomyDialog } from './AutonomyDialog';
+import { BootNotes, bootText } from './BootService';
 import { HostInstalls } from './HostInstalls';
 import { HostRoom } from './HostRoom';
 import { TurnOffDialog } from './TurnOffDialog';
@@ -96,6 +97,7 @@ function Facts({ host, status }: { host: HostDetailView; status: HostAutonomySta
             }),
     },
     { label: t('autonomy.vaultRefs'), value: String(status.vaultRefs) },
+    { label: t('autonomy.boot.label'), value: t(`autonomy.boot.state.${bootText(status)}`) },
     ...(host.webhookBase
       ? [{ label: t('autonomy.webhookBase'), value: host.webhookBase, mono: true }]
       : []),
@@ -107,6 +109,7 @@ function Facts({ host, status }: { host: HostDetailView; status: HostAutonomySta
   return (
     <>
       <KeyValue items={items} />
+      <BootNotes name={host.name} status={status} />
       {status.quiesced ? (
         <p role="status" className="text-xs text-warning">
           {t('autonomy.quiesced')}

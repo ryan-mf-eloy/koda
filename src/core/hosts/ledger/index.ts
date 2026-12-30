@@ -6,6 +6,7 @@ import { page as retried } from '../link/steps';
 import type { LedgerDeps, SessionEventInput } from './ports';
 
 export { createCommittedSpend, type TreeSpend } from './committed';
+export { createEnvelopeSpend, shareOf } from './envelopes';
 export type * from './ports';
 
 /**
