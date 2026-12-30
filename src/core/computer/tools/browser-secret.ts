@@ -4,10 +4,10 @@ import { KodaError } from '../../kernel';
 import type { AnyToolSpec } from '../../tools';
 import { originOf } from '../facts/domain';
 import { RefSchema } from './view';
-import { STEP_MS } from './limits';
 import { computerTool, type Env } from './operation';
 import { refPlan } from './pages';
 import { addressOf, type Target } from './target';
+import { writeText } from './writer';
 
 const FIELDS = /^(?:text|password|email|tel|number|search|url|)$/;
 
@@ -66,13 +66,7 @@ export const secretTool = (env: Env): AnyToolSpec =>
           // First the memory, so that nothing can read the page between the two.
           env.memories.of(page).fill({ field, value, frame: target.frame, scopeId });
           if (run.ctx.signal.aborted) throw new KodaError('rpc.cancelled');
-          await target.handle.fill(value, { timeout: STEP_MS }).catch((error: unknown) => {
-            // The text of the library repeats what it was about to type.
-            const timedOut = error instanceof Error && error.name === 'TimeoutError';
-            throw new KodaError('browser.page_failed', {
-              params: { reason: timedOut ? 'timeout' : 'unknown' },
-            });
-          });
+          await writeText(target.handle, value, originFor(target));
           return `Filled the ${field}.`;
         },
       });

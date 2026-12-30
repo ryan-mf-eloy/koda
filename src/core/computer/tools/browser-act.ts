@@ -3,6 +3,7 @@ import { KodaError } from '../../kernel';
 import type { ToolClass } from '@koda/contracts/entities/tool';
 import type { AnyToolSpec } from '../../tools';
 import { RefSchema } from './view';
+import { keysTo } from './guard';
 import { askElement } from './isolated';
 import { scrollTool } from './browser-scroll';
 import { copies, moves, pageChord } from './keys';
@@ -10,6 +11,7 @@ import { STEP_MS } from './limits';
 import { computerTool, type Env } from './operation';
 import { elementPlan, refPlan } from './pages';
 import { focused, type Target } from './target';
+import { typeText } from './writer';
 
 const ACTS: readonly ToolClass[] = ['computer', 'send', 'spend', 'publish', 'delete'];
 /** The element was free a moment before. */
@@ -79,8 +81,6 @@ const hover = (env: Env) =>
       }),
   });
 
-const Frozen = z.object({ frozen: z.boolean() });
-
 const type = (env: Env) =>
   computerTool(env, {
     name: 'browser_type',
@@ -105,16 +105,15 @@ const type = (env: Env) =>
         params: { ref, characters: text.length, submit },
         intent: submit ? 'enter' : 'none',
         refuse: noFile,
-        async act(_target, again) {
-          const { handle } = await again();
-          if ((await askElement(handle, 'frozen', Frozen)).frozen)
-            throw invalid('This field is disabled or cannot be changed.');
-          await handle.fill(text, { timeout: STEP_MS });
-          if (!submit) return `Typed ${String(text.length)} characters.`;
+        async act(target, again) {
+          const characters = await typeText(target, again, text);
+          const done = `Typed ${String(characters)} characters`;
+          if (!submit) return `${done}.`;
           // The page may have changed the form while the text went in.
-          const now = await again();
-          await now.handle.press('Enter', { timeout: STEP_MS });
-          return `Typed ${String(text.length)} characters and pressed Enter.`;
+          await keysTo(target, again, { take: true }, () =>
+            target.frame.page().keyboard.press('Enter'),
+          );
+          return `${done} and pressed Enter.`;
         },
       });
     },
@@ -150,9 +149,10 @@ const press = (env: Env) =>
         refuse(_target, memory) {
           if (memory.filled() && copies(chord)) throw new KodaError('browser.filled_page_copy');
         },
-        async act(_target, again) {
-          const { frame } = await again();
-          await frame.page().keyboard.press(chord.press);
+        async act(target, again) {
+          await keysTo(target, again, { take: false }, () =>
+            target.frame.page().keyboard.press(chord.press),
+          );
           return `Pressed ${chord.press}.`;
         },
       });

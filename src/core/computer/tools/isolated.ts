@@ -1,11 +1,11 @@
 import { Buffer } from 'node:buffer';
 import type { ElementHandle, Frame, Locator, Page, Selectors } from 'playwright-core';
 import type * as z from 'zod';
+import { KodaError } from '../../kernel';
 import { pageFailed } from '../browser/errors';
 import { pageError } from './explain';
 import {
   focusedElement,
-  isFrozen,
   optionTexts,
   readableHtml,
   readElement,
@@ -13,8 +13,9 @@ import {
   tokenOf,
   viewport,
 } from './in-page';
-import { follow } from './in-page-act';
+import { focus, follow, write } from './in-page-act';
 import { pageDom, pageState, type Dom, type PageDom, type PageState } from './in-page-dom';
+import { guard, unguard } from './in-page-guard';
 
 /**
  * How the Core asks a document something (L23 §5.1). `evaluate` of the library runs beside the code of
@@ -34,11 +35,14 @@ const ASKS = {
   token: tokenOf,
   focused: focusedElement,
   field: readField,
-  frozen: isFrozen,
   viewport,
   options: optionTexts,
   html: readableHtml,
   follow,
+  write,
+  focus,
+  guard,
+  unguard,
 } satisfies Record<string, Ask>;
 type Name = keyof typeof ASKS;
 
@@ -90,6 +94,14 @@ const parsed = <T>(schema: z.ZodType<T>, text: string | null): T => {
   return answer.data;
 };
 
+/** A frame of another process that goes ends like a page. A page that goes ends the whole action. */
+function lost(error: unknown): KodaError {
+  const known = pageError(error);
+  return known.messageRef.params?.['reason'] === 'aborted'
+    ? new KodaError('browser.stale_ref')
+    : known;
+}
+
 /** Asks about one element. The document of the element answers, or nobody does. */
 export async function askElement<T>(
   handle: ElementHandle<unknown>,
@@ -104,7 +116,7 @@ export async function askElement<T>(
     void note?.dispose().catch(() => undefined);
     return parsed(schema, text ?? null);
   } catch (error) {
-    throw pageError(error);
+    throw lost(error);
   }
 }
 
@@ -131,7 +143,7 @@ async function askAt<T>(at: Locator, schema: z.ZodType<T>, timeout: number): Pro
   try {
     return parsed(schema, await at.textContent({ timeout }));
   } catch (error) {
-    throw pageError(error);
+    throw lost(error);
   }
 }
 
@@ -143,6 +155,6 @@ export async function focusedIn(
   try {
     return await frame.locator(question('focused', {})).elementHandle({ timeout });
   } catch (error) {
-    throw pageError(error);
+    throw lost(error);
   }
 }

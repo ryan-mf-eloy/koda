@@ -348,6 +348,16 @@ url, mirrorUrl, size, sha256 }` per platform in the build manifest (`browserBuil
   and the document of the element confirms it. An element that moved to another document is stale. The
   text itself stays a word of the page: this rule says that the Core reads the right word, not that the
   word is true.
+- **Writing into a page (R5181, R5182).** `browser_type` and `browser_fill_secret` set the value on the
+  field itself, in the isolated world of its document, and tell the page with `input` and `change`. No key
+  is pressed, so who has the focus does not matter. A field takes at most its `maxlength`. A field that
+  is disabled, hidden or no field for text, and a text that the field empties, are refused. An editor
+  (`contenteditable`) needs real typing. For it, for the Enter of `submit` and for `browser_press` the
+  element must hold the focus right before, and every other document of the page refuses keys and text
+  meanwhile. When one of them had to, nothing was done and the answer is `browser.stale_ref`.
+  Limit: a frame that the page makes or that loads another document in these few milliseconds is not
+  told in time. A value of the vault never takes this way, because it goes into `input` and `textarea`
+  only.
 
 ### 5.2 Profiles
 
@@ -679,7 +689,9 @@ totpSeed?, origins[] }`. The agent sees only `{ credentialId, label, origins }` 
   The check runs before the question and again at the write.
 - A secret that is no `login` entry has one value. It is filled only for the agent whose
   `request_secret` made it (R4593), so the key of a provider or of an account never goes into a page.
-- The Core resolves the value and calls `locator.fill()` directly; the value never enters the model
+- The Core resolves the value and sets it on the checked field, in the document whose origin was
+  checked, and never through the keyboard (§5.1, R5181). The document compares its own origin once more
+  in the same step. When it is gone, nothing is filled. The value never enters the model
   context, a tool result, an event, a log or a frame. Frames captured after a fill pass `mask:
 [locator]` for every filled element until the next navigation. TOTP codes are generated in the
   Core (RFC 6238, 30 s, 6 digits) and filled the same way.

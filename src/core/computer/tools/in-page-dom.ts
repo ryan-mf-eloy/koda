@@ -15,6 +15,8 @@ export interface PageDom {
   /** A property as the prototype of the node defines it. */
   get<T>(node: Dom, name: string): T | undefined;
   call<T>(node: Dom, name: string, ...args: unknown[]): T;
+  /** Sets a property as the prototype of the node does, past an accessor of the page. */
+  set(node: Dom, name: string, value: unknown): void;
   tag(el: Dom): string;
   type(el: Dom): string;
   attr(el: Dom, name: string): string | null;
@@ -25,10 +27,12 @@ export interface PageDom {
   here(el: Dom): boolean;
   /** The element with the focus, also inside a component. An `iframe` stands for its document. */
   active(): Dom | null;
+  /** The element whose action this is: the button around a picture, the field of a label. */
+  near(el: Dom): Dom;
   /** The field of a label. Any other element stands for itself. */
   field(el: Dom): Dom;
-  /** A field that somebody types into. */
-  isText(el: Dom): boolean;
+  /** The element that takes the text for a reference, and its editor when it is a part of one. */
+  entry(el: Dom): { field: Dom; editor: Dom | null };
   /** Whether nobody but the person should read the value. */
   isSecret(el: Dom): boolean;
 }
@@ -37,13 +41,20 @@ export interface PageDom {
 export interface PageState {
   /** No other document has it, and the page cannot read it. */
   token: string;
+  /** What this document refuses for now (`in-page-guard.ts`). */
+  guard: { until: number; only: Dom[]; caught: boolean } | null;
+  guards: boolean;
 }
 
 export function pageState(): PageState {
   const { crypto } = globalThis as unknown as {
     crypto: { getRandomValues(into: Uint32Array): Uint32Array };
   };
-  return { token: Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-') };
+  return {
+    token: Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'),
+    guard: null,
+    guards: false,
+  };
 }
 
 export function pageDom(): PageDom {
@@ -61,6 +72,14 @@ export function pageDom(): PageDom {
     if (typeof method !== 'function') throw new TypeError('no such method');
     return method.apply(node, args);
   };
+  const set = (node: Dom, name: string, value: unknown) => {
+    let from = Object.getPrototypeOf(node) as object | null;
+    for (; from; from = Object.getPrototypeOf(from) as object | null) {
+      const setter = Object.getOwnPropertyDescriptor(from, name)?.set;
+      if (setter) return setter.call(node, value);
+    }
+    throw new TypeError('no such property');
+  };
   const tag = (el: Dom) => (get<string>(el, 'tagName') ?? '').toLowerCase();
   const attr = (el: Dom, name: string) =>
     el.nodeType === 1 ? call<string | null>(el, 'getAttribute', name) : null;
@@ -76,27 +95,41 @@ export function pageDom(): PageDom {
     }
     return el ?? get<Dom | null>(doc, 'body') ?? get<Dom | null>(doc, 'documentElement') ?? null;
   };
+  const closest = (el: Dom, selector: string) => call<Dom | null>(el, 'closest', selector);
+  const near = (el: Dom) =>
+    closest(
+      el,
+      'button,a[href],input,select,textarea,summary,option,label,[role=button],[role=link],' +
+        '[role=menuitem],[role=tab],[role=checkbox],[role=switch],[role=radio],[role=option],[onclick]',
+    ) ?? el;
+  const field = (el: Dom) => (tag(el) === 'label' ? get<Dom | null>(el, 'control') : null) ?? el;
+  const edits = (el: Dom | null | undefined) =>
+    el ? get<boolean>(el, 'isContentEditable') === true : false;
   return {
     doc,
     get,
     call,
+    set,
     tag,
     type,
     attr,
     matches: (el, selector) => call<boolean>(el, 'matches', selector),
-    closest: (el, selector) => call<Dom | null>(el, 'closest', selector),
+    closest,
     all: (root, selector) => Array.from(call<ArrayLike<Dom>>(root, 'querySelectorAll', selector)),
     here: (el) => get<boolean>(el, 'isConnected') === true && get(el, 'ownerDocument') === doc,
     active,
-    field(el) {
-      const label = tag(el) === 'label' ? el : null;
-      return (label && get<Dom | null>(label, 'control')) ?? el;
+    near,
+    field,
+    entry(el) {
+      const typed = edits(el) || tag(el) === 'textarea' ? el : field(near(el));
+      if (!edits(typed)) return { field: typed, editor: null };
+      let editor = typed;
+      for (;;) {
+        const around = get<Dom | null>(editor, 'parentElement');
+        if (!around || !edits(around)) return { field: typed, editor };
+        editor = around;
+      }
     },
-    isText: (el) =>
-      tag(el) === 'textarea' ||
-      (tag(el) === 'input' &&
-        !/^(?:button|submit|reset|image|checkbox|radio|file|range|color)$/.test(type(el))) ||
-      get<boolean>(el, 'isContentEditable') === true,
     isSecret: (el) =>
       type(el) === 'password' ||
       /(?:^|\s)(?:current-password|new-password|one-time-code|cc-number|cc-csc)(?:\s|$)/i.test(

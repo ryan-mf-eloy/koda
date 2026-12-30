@@ -178,6 +178,7 @@ export async function toolWorld(
     tools,
     sites: local.sites,
     secrets,
+    vault,
     given,
     redactor,
     memories,

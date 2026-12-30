@@ -19,6 +19,8 @@ export interface ElementReading {
   submits: boolean;
   form: { action: string; method: string; button: string } | null;
   secret: boolean;
+  /** Text goes into it as typing, because it is no field. */
+  editor: boolean;
   /** The document as a whole: nothing has the focus. */
   body: boolean;
 }
@@ -29,9 +31,6 @@ export function readElement(
   start: Dom,
   { chars }: { chars: number },
 ): ElementReading {
-  const ACTS =
-    'button,a[href],input,select,textarea,summary,option,label,[role=button],[role=link],' +
-    '[role=menuitem],[role=tab],[role=checkbox],[role=switch],[role=radio],[role=option],[onclick]';
   const { get, attr, tag: tagOf, type: typeOf } = dom;
   const clean = (text: string | null | undefined) =>
     (text ?? '').replace(/\s+/g, ' ').trim().slice(0, chars);
@@ -40,7 +39,7 @@ export function readElement(
     return typeof found === 'string' ? found : null;
   };
   const list = (from: ArrayLike<Dom> | null | undefined) => Array.from(from ?? []);
-  const near = dom.closest(start, ACTS) ?? start;
+  const near = dom.near(start);
   const el = dom.field(near);
   const tag = tagOf(el);
   const type = typeOf(el);
@@ -107,6 +106,7 @@ export function readElement(
         }
       : null,
     secret: dom.isSecret(el),
+    editor: dom.entry(start).editor !== null,
     body: el === get(dom.doc, 'body') || tag === 'html',
   };
 }
@@ -119,10 +119,6 @@ export const focusedElement = (dom: PageDom) => ({ nodes: [dom.active()] });
 /** What the value of a field may show. */
 export const readField = (dom: PageDom, _state: PageState, el: Dom) => ({
   secret: dom.isSecret(el),
-});
-
-export const isFrozen = (dom: PageDom, _state: PageState, el: Dom) => ({
-  frozen: dom.matches(dom.field(el), ':disabled,[readonly],[aria-disabled=true]'),
 });
 
 export const viewport = () => {
