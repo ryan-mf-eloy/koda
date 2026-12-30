@@ -218,7 +218,7 @@
     "keepConnectedHint": "Koda connects by itself and again after a break.",
     "agentForwarding": "Forward the SSH agent",
     "agentForwardingHint": "Any program on the host can use your keys while you are connected. Turn it on only for a host you trust.",
-    "mode": "Koda works on this host over SSH. Nothing is installed there.",
+    "mode": "How Koda works there",
     "secretFailed": "The secrets could not be stored. Try again."
   },
   "invalid": {
@@ -264,5 +264,51 @@
   },
   "panel": {
     "title": "Hosts"
+  },
+  "mode": {
+    "agentless": "Over SSH only",
+    "agentlessHint": "This computer does the work over the connection. Nothing is installed on the host.",
+    "remote-core": "Koda on the host",
+    "remote-coreHint": "Koda installs itself in your home folder there. Its work goes on when this computer is off.",
+    "leaves": "Koda stops on the host and its data stays there. Conversations on this host keep their history, and you can continue them from here."
+  },
+  "core": {
+    "title": "Koda on this host",
+    "none": "Not installed yet. It is installed when you send the first message there.",
+    "installing": "Koda starts on this host.",
+    "install_failed": "Koda could not be installed.",
+    "installed": "Version {{version}}",
+    "other": "Version {{version}}. This computer has {{own}}.",
+    "update_pending": "A new version is ready. It starts when no work is left on the host.",
+    "incompatible": "Version {{version}} on the host does not fit this one. New messages are refused until the update, which starts when no work is left there.",
+    "newer_on_host": "Version {{version}} on the host is newer than this one. Its work goes on, but new messages are refused.",
+    "leaving": "Koda still runs on this host. It stops the next time the host answers. Its data stays.",
+    "install": "Install Koda",
+    "again": "Try again",
+    "update": "Update when idle",
+    "stopAndUpdate": "Stop runs and update now",
+    "repair": "Set up again",
+    "updateHere": "Update Koda on this computer",
+    "connectFirst": "Connect the host first.",
+    "stopTitle": "Stop the work on {{name}}?",
+    "stopText": "All runs on this host stop at once. Koda is updated right after.",
+    "stopConfirm": "Stop and update",
+    "failedAt": "Failed at “{{step}}”.",
+    "done": "Koda runs on this host.",
+    "steps": {
+      "connect": "Connecting",
+      "inspect": "Checking the host",
+      "signature": "Checking the signature",
+      "download": "Downloading",
+      "upload": "Sending the files",
+      "verify": "Checking the files",
+      "unpack": "Unpacking",
+      "place": "Putting the files in place",
+      "waiting": "Waiting until no work is left",
+      "stop_runs": "Stopping the runs",
+      "stop": "Stopping the old version",
+      "start": "Starting"
+    },
+    "sharedPort": "This host does not forward sockets. While an agent works there with a model that runs on this computer, other users of the host can reach that model server."
   }
 }

@@ -53,6 +53,31 @@ test.describe('Settings → Hosts', () => {
     await expect(host.getByText(/^on port \d+ of this computer$/)).toBeVisible();
   });
 
+  test('Koda is put on a host, and each step shows', async ({ page }) => {
+    await open(page);
+    const row = page.getByRole('listitem', { name: 'koda-cloud-1' });
+    await row.getByRole('button', { name: 'More actions for koda-cloud-1' }).press('Enter');
+    await page.getByRole('menuitem', { name: 'Edit and test' }).press('Enter');
+    const modes = page.getByRole('radiogroup', { name: 'How Koda works there' });
+    await modes.getByRole('radio', { name: /Over SSH only/ }).focus();
+    // The group takes the arrow only while the key is down.
+    await page.keyboard.press('ArrowDown', { delay: 60 });
+    await expect(modes.getByRole('radio', { name: /Koda on the host/ })).toBeChecked();
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await row.getByRole('button', { name: 'Details of koda-cloud-1' }).press('Enter');
+    const card = row.getByRole('region', { name: 'Koda on this host' });
+    await expect(card.getByText('Connect the host first.')).toBeVisible();
+    await row.getByRole('button', { name: 'Connect koda-cloud-1' }).press('Enter');
+    const install = card.getByRole('button', { name: 'Install Koda' });
+    await expect(install).toBeEnabled();
+    await install.press('Enter');
+    await expect(card.getByRole('progressbar', { name: 'Downloading' })).toBeVisible();
+    expect(await blockingViolations(page)).toEqual([]);
+    await expect(card.getByText('Koda runs on this host.')).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Set up again' })).toBeVisible();
+    expect(await blockingViolations(page)).toEqual([]);
+  });
+
   test('a new conversation can run on a host', async ({ page }) => {
     await page.goto('/#/home');
     await page.getByRole('button', { name: 'Create', exact: true }).click();

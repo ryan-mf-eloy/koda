@@ -22,7 +22,8 @@ export function metricsOf(row: MockHost, kernel: MockKernel): HostMetrics | unde
 export function hostView(row: MockHost, kernel: MockKernel): HostView {
   const { id, name, kind, runs } = row;
   if (kind === 'local') return { id, name, kind, status: 'online', activeRuns: runs };
-  const { state, error } = row.link;
+  const { state } = row.link;
+  const error = row.link.error ?? (state === 'online' ? row.core.error : undefined);
   const metrics = metricsOf(row, kernel);
   return {
     id,
@@ -32,7 +33,8 @@ export function hostView(row: MockHost, kernel: MockKernel): HostView {
     status: statusOf(row),
     mode: row.mode,
     linkState: state,
-    coreState: row.mode === 'remote-core' ? 'installed' : 'none',
+    coreState: row.core.state,
+    ...(row.core.version ? { coreVersion: row.core.version } : {}),
     activeRuns: runs,
     ...(row.lastSeenAt ? { lastSeenAt: row.lastSeenAt } : {}),
     ...(error ? { error: { key: error } } : {}),
@@ -46,7 +48,14 @@ export function hostView(row: MockHost, kernel: MockKernel): HostView {
 }
 
 export function detailView(row: MockHost, kernel: MockKernel, clientId: string): HostDetailView {
-  const { runs: _runs, link, archivedAt: _at, cleanupPending: _pending, ...settings } = row;
+  const {
+    runs: _runs,
+    core: _core,
+    link,
+    archivedAt: _at,
+    cleanupPending: _pending,
+    ...settings
+  } = row;
   const { shownKey, prompt } = link;
   let mine: HostDetailView['prompt'];
   // Another window is not asked.

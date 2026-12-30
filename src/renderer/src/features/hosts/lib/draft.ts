@@ -24,6 +24,8 @@ export interface HostDraft {
   password: string;
   jumpHostId: string;
   defaultDir: string;
+  /** `remote-core`: Koda installs itself there and works without this computer. */
+  mode: 'agentless' | 'remote-core';
   concurrency: string;
   env: EnvRow[];
   agentForwarding: boolean;
@@ -47,6 +49,7 @@ export const blankDraft: HostDraft = {
   password: '',
   jumpHostId: '',
   defaultDir: '',
+  mode: 'agentless',
   concurrency: '4',
   env: [],
   agentForwarding: false,
@@ -64,6 +67,7 @@ export const draftOf = (host: HostDetailView): HostDraft => ({
   keyPath: host.keyPath ?? '',
   jumpHostId: host.jumpHostId ?? '',
   defaultDir: host.defaultDir ?? '',
+  mode: host.mode ?? 'agentless',
   concurrency: String(host.concurrency),
   env: host.env.map(({ key, value, secret }) => ({
     key,
@@ -111,6 +115,7 @@ export function toPatch(draft: HostDraft, secretFormId?: `sfm_${string}`) {
     jumpHostId: (draft.jumpHostId || null) as HostInput['jumpHostId'],
     sshConfigAlias: draft.alias || null,
     defaultDir: text(draft.defaultDir),
+    mode: draft.mode,
     concurrency: Number(draft.concurrency),
     env: draft.env.map((row) =>
       row.secret

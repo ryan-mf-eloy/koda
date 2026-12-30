@@ -68,6 +68,8 @@ export async function connect(ctx: MockContext, host: MockHost): Promise<void> {
   if (peer.asksCode && !(await askCode(ctx, host)))
     end({ state: 'needs_user', error: 'host.auth_interactive_required' });
   go('online');
+  // Koda leaves a host that works over SSH only.
+  if (host.mode === 'agentless') host.core = { state: 'none' };
   host.capabilities = { ...peer.capabilities, probedAt: ctx.kernel.iso() };
   host.lastSeenAt = ctx.kernel.iso();
   hosts.changed(host.id);

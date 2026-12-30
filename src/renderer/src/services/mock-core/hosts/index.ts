@@ -2,6 +2,7 @@ import { KodaError } from '@koda/contracts/errors';
 import type { MockContext, MockHandler, MockHandlers } from '../handlers/types';
 import { fail, optionalKey, result, str } from '../kernel';
 import type { InputOf } from '../../procedures';
+import { coreHandlers } from './host-core';
 import { create, update } from './edit';
 import { forwardHandlers } from './forwards';
 import { connect, drop } from './link';
@@ -32,7 +33,7 @@ const command =
       return answer(host, ctx);
     });
 
-/** No Core puts anything on a host yet, so only what waits is owed. */
+/** Nothing runs there on its own yet, so only what waits is owed. */
 const owed = (host: MockHost, reachable: boolean) => ({
   hostId: host.id,
   name: host.name,
@@ -75,6 +76,7 @@ const forget: MockHandler = async (input, ctx) => {
   const host = target(input, ctx);
   if (host.runs > 0) fail('host.busy');
   const removed = await clean(host, ctx);
+  if (removed) host.core = { state: 'none' };
   return result(
     { removed, unreachable: !removed, owed: owed(host, removed) },
     ctx.state.hosts.changed(host.id),
@@ -158,6 +160,7 @@ export const hostHandlers: MockHandlers = {
       const sessionId = ctx.sim.mirrors.reattach(str(input, 'conversationId'));
       return result({ sessionId }, ctx.kernel.head);
     }),
+  ...coreHandlers,
   'hosts.metrics': metrics,
   'hosts.browse': browse,
   ...forwardHandlers,

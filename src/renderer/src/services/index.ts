@@ -229,6 +229,7 @@ export {
   type SecretFormId,
 } from './secure-form';
 // Remote hosts and remote access (L24, L24b §3).
+export type { HostJobProgress } from '@koda/contracts/entities/hosts';
 export type {
   ForwardView,
   HostDetailView,

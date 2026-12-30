@@ -1,6 +1,7 @@
 import type { KodaErrorCode } from '@koda/contracts/errors';
 import type { MessageEntity } from '@koda/contracts/entities/message';
 import type { RunView } from '@koda/contracts/entities/session';
+import { answers, wantCore } from '../hosts/host-core';
 import type { MockHost } from '../hosts/state';
 import { fail, type MockKernel } from '../kernel';
 import type { MockState } from '../state';
@@ -61,12 +62,17 @@ export class MockMirrors {
     this.waiting.set(conversationId, [...(this.waiting.get(conversationId) ?? []), message]);
     this.publish(conversationId);
     this.next(conversationId);
+    const host = this.hostOf(conversationId);
+    if (host) wantCore(this.deps.state.hosts, host);
   }
 
   pending(conversationId: string): MessageEntity[] {
-    const host = this.hostOf(conversationId);
+    const { hosts } = this.deps.state;
+    const { mirror } = this.deps.state.conversation(conversationId);
+    // What was on its way stays readable when the copy was cut from its host.
+    const host = this.hostOf(conversationId) ?? (mirror && hosts.rows.get(mirror.hostId));
     if (!host) return [];
-    const way = host.link.state === 'online' ? 'sending' : 'waiting';
+    const way = answers(host) ? 'sending' : 'waiting';
     return (this.waiting.get(conversationId) ?? []).map(({ message, runId, code }) => ({
       ...message,
       pending: { state: code ? 'failed' : way, hostId: host.id, runId, ...(code ? { code } : {}) },
@@ -98,10 +104,16 @@ export class MockMirrors {
 
   /** "Continue" on a copy that was cut from its host (§5.16). */
   reattach(conversationId: string): ConversationLog['sessionId'] {
+    const { state } = this.deps;
+    const { mirror, ...conversation } = state.conversation(conversationId);
     const host = this.hostOf(conversationId);
+    // Without a Koda there, this computer goes on with the conversation.
+    if (!host && mirror && !state.hosts.rows.get(mirror.hostId)?.archivedAt) {
+      state.putConversation(conversation);
+      return this.deps.sessions.log(conversationId).sessionId;
+    }
     if (!host || host.archivedAt) return fail('host.unsupported_operation', conversationId);
     this.requireLink(conversationId);
-    const { mirror } = this.deps.state.conversation(conversationId);
     if (mirror?.syncState === 'detached') {
       this.set(conversationId, host, 'behind');
       this.catchUp(conversationId, host);
@@ -149,7 +161,7 @@ export class MockMirrors {
     const host = this.hostOf(conversationId);
     const { mirror } = this.deps.state.conversation(conversationId);
     if (!host || (mirror && mirror.syncState !== 'detached')) return;
-    this.set(conversationId, host, host.link.state === 'online' ? 'live' : 'behind');
+    this.set(conversationId, host, answers(host) ? 'live' : 'behind');
   }
 
   /** Hands over one message after the other. */
@@ -174,14 +186,14 @@ export class MockMirrors {
   private moved(hostId: string): void {
     const { state, sessions, runs } = this.deps;
     const host = state.hosts.rows.get(hostId);
-    if (host?.mode !== 'remote-core') return;
+    if (!host) return;
     for (const { id, mirror } of [...state.conversations.values()]) {
       if (mirror?.hostId !== hostId || mirror.syncState === 'detached') continue;
-      if (host.archivedAt) {
-        this.waiting.delete(id);
+      if (host.archivedAt || host.mode !== 'remote-core') {
+        for (const row of this.waiting.get(id) ?? []) row.code = 'host.mirror_invalid';
         this.set(id, host, 'detached');
         runs.stopAll(sessions.log(id));
-      } else if (host.link.state === 'online') this.catchUp(id, host);
+      } else if (answers(host)) this.catchUp(id, host);
       else if (mirror.syncState === 'live') {
         this.set(id, host, 'behind');
         runs.rest(sessions.log(id), true);
@@ -194,7 +206,7 @@ export class MockMirrors {
     const { kernel, sessions, runs, state } = this.deps;
     if (state.conversation(conversationId).mirror?.syncState !== 'behind') return;
     kernel.timers.setTimeout(() => {
-      if (host.link.state !== 'online') return;
+      if (!answers(host)) return;
       if (state.conversation(conversationId).mirror?.syncState !== 'behind') return;
       this.set(conversationId, host, 'live');
       runs.rest(sessions.log(conversationId), false);

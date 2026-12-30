@@ -132,3 +132,45 @@ it('starts with only this computer on a first run', async () => {
     'hst_local',
   ]);
 });
+
+it('L24b §4.3: installs Koda on a host once, and tells each step', async () => {
+  const t = open();
+  const id = fixtureId('hst', 'mac-mini') as `hst_${string}`;
+  const host = t.core.state.hosts.get(id);
+  host.core = { state: 'none' };
+  const ask = () => t.client.hosts.installCore({ id, idempotencyKey: t.key() });
+  const { jobId } = (await ask()).value;
+  expect((await ask()).value.jobId).toBe(jobId);
+  expect((await t.client.hosts.get({ id })).coreState).toBe('installing');
+  await vi.advanceTimersByTimeAsync(10_000);
+  const steps: string[] = [];
+  for await (const frame of await t.client.hosts.job({ jobId }))
+    if (frame.type === 'items') steps.push(...frame.items.map(({ step }) => step));
+  expect([...new Set(steps)]).toEqual([
+    ...['connect', 'inspect', 'download', 'verify', 'upload', 'unpack', 'place', 'start'],
+  ]);
+  expect(await t.client.hosts.get({ id })).toMatchObject({
+    coreState: 'installed',
+    coreVersion: '0.0.0-mock',
+  });
+});
+
+it('L24b §5.22: refuses an update that would cut work, and one of a host that is newer', async () => {
+  const t = open();
+  const id = fixtureId('hst', 'mac-mini') as `hst_${string}`;
+  const host = t.core.state.hosts.get(id);
+  host.core = { state: 'installed', version: '0.8.0' };
+  host.runs = 1;
+  const update = (input: object) =>
+    t.client.hosts.updateCore({ id, whenIdle: false, idempotencyKey: t.key(), ...input });
+  await expect(update({})).rejects.toMatchObject({ code: 'host.busy' });
+  await update({ stopRuns: true });
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect((await t.client.hosts.get({ id })).coreVersion).toBe('0.0.0-mock');
+  host.core = { state: 'newer_on_host', version: '9.0.0' };
+  await expect(update({ whenIdle: true })).rejects.toMatchObject({ code: 'host.core_newer' });
+  const plain = fixtureId('hst', 'cloud-1') as `hst_${string}`;
+  await expect(
+    t.client.hosts.installCore({ id: plain, idempotencyKey: t.key() }),
+  ).rejects.toMatchObject({ code: 'host.mode_unavailable' });
+});

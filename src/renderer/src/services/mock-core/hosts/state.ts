@@ -1,12 +1,15 @@
 import type { Host } from '@koda/contracts/views/code';
 import type {
   ForwardView,
+  HostCoreState,
   HostDetailView,
   HostLinkState,
   HostPrompt,
   HostView,
 } from '@koda/contracts/views/hosts';
+import type { HostJobProgress } from '@koda/contracts/entities/hosts';
 import type { KodaErrorCode } from '@koda/contracts/errors';
+import type { Journal } from '../connections/stream';
 import { fail, fixtureId, type MockKernel } from '../kernel';
 import { fingerprint, MAC, SMALL_LINUX, WINDOWS } from './peer';
 
@@ -24,6 +27,8 @@ export interface MockHost extends Settings {
   runs: number;
   /** `remote-core`: a Koda of its own works there, and conversations here are copies. */
   mode: NonNullable<HostView['mode']>;
+  /** The Koda there (L24b §4.3). */
+  core: { state: HostCoreState; version?: string; error?: KodaErrorCode };
   link: {
     state: HostLinkState;
     error?: KodaErrorCode;
@@ -36,6 +41,8 @@ export interface MockHost extends Settings {
 
 const MINUTE = 60_000;
 const DAY = 1_440 * MINUTE;
+
+const INSTALLED: MockHost['core'] = { state: 'installed', version: '0.0.0-mock' };
 
 const blank = (at: string): Settings => ({
   port: 22,
@@ -58,6 +65,9 @@ const blank = (at: string): Settings => ({
 export class MockHosts {
   readonly rows = new Map<string, MockHost>();
   readonly forwards = new Map<string, ForwardView>();
+  /** The job that works on a host, and what each job said. */
+  readonly jobs = new Map<string, string>();
+  readonly jobLogs = new Map<string, Journal<HostJobProgress>>();
   private readonly listeners = new Set<(id: string) => void>();
 
   constructor(
@@ -129,10 +139,16 @@ export class MockHosts {
   private ago = (ms: number) => new Date(this.kernel.now() - ms).toISOString();
 
   private add(
-    row: Omit<MockHost, 'link' | 'runs' | 'mode'> & Partial<Pick<MockHost, 'mode'>>,
+    row: Omit<MockHost, 'link' | 'runs' | 'mode' | 'core'> & Partial<Pick<MockHost, 'mode'>>,
     state: HostLinkState,
   ): MockHost {
-    const made: MockHost = { mode: 'agentless', ...row, runs: 0, link: { state, attempt: 0 } };
+    const made: MockHost = {
+      mode: 'agentless',
+      ...row,
+      runs: 0,
+      core: row.mode === 'remote-core' ? INSTALLED : { state: 'none' },
+      link: { state, attempt: 0 },
+    };
     this.rows.set(row.id, made);
     return made;
   }
