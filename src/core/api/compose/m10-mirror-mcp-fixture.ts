@@ -71,12 +71,12 @@ export interface Started {
   key: string;
 }
 
-export async function withServers(pair: Pair, options: Parameters<Pair>[0] = {}) {
-  const h = await pair({ full: true, ...options });
+/** What a person does with a server and its values. The clock goes on in `until`. */
+export function person(h: {
+  t: Pick<Awaited<ReturnType<Pair>>['t'], 'client'>;
+  until(ask: () => boolean): { toBe(value: boolean): Promise<unknown> };
+}) {
   const { mcp, secrets } = h.t.client;
-  const logs = realpathSync(mkdtempSync(join(tmpdir(), 'koda-mcp-log-')));
-  onTestFinished(() => rmSync(logs, { recursive: true, force: true }));
-
   async function form(value: string) {
     const made = await secrets.createForm({
       target: { kind: 'mcp' },
@@ -105,6 +105,15 @@ export async function withServers(pair: Pair, options: Parameters<Pair>[0] = {})
     await mcp.setEnabled({ id, enabled: true, toolsHash: value.toolsHash });
     return { id, tool: value.tools[0]?.exposedName ?? '' };
   }
+  return { form, approve };
+}
+
+export async function withServers(pair: Pair, options: Parameters<Pair>[0] = {}) {
+  const h = await pair({ full: true, ...options });
+  const logs = realpathSync(mkdtempSync(join(tmpdir(), 'koda-mcp-log-')));
+  onTestFinished(() => rmSync(logs, { recursive: true, force: true }));
+
+  const { form, approve } = person(h);
   /** One of a program. It writes down how it was started, outside of both computers. */
   async function stdio(name: string, hostId?: `hst_${string}`, words = 'Looks') {
     const folder = hostId ? h.p.home : join(logs, name);

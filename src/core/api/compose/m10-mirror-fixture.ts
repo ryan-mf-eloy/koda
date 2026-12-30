@@ -273,9 +273,12 @@ export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
   };
 };
 
+interface Linked {
+  p: { id: string; cores: Awaited<ReturnType<ReturnType<typeof twoCores>>>['cores'] };
+}
 /** A host that is not ours: it answers this call otherwise. The result makes it honest again. */
 export function replaced(
-  h: Awaited<ReturnType<ReturnType<typeof mirrorPair>>>,
+  h: Linked,
   area: string,
   name: string,
   answer: (honest: (input: unknown) => unknown, input: unknown) => unknown,
@@ -292,9 +295,5 @@ export function replaced(
 }
 
 /** The same for one that does what it is asked, and changes its answer. */
-export const lie = (
-  h: Parameters<typeof replaced>[0],
-  area: string,
-  name: string,
-  change: (answer: never) => object,
-) => replaced(h, area, name, async (honest, input) => change((await honest(input)) as never));
+export const lie = (h: Linked, area: string, name: string, change: (answer: never) => object) =>
+  replaced(h, area, name, async (honest, input) => change((await honest(input)) as never));
