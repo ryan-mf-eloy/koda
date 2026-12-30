@@ -182,8 +182,9 @@ describe.skipIf(process.platform === 'win32')('a run of the desktop on its host'
       {
         ...{ id: 'rul_01JF0000000000000000000000', agentId: base.agent.id, automationId: null },
         ...{ effect: 'ask', matcher: { kind: 'tool' }, toolName: 'write_file' },
-        ...{ appliesUnattended: true, status: 'active', source: 'settings', enabled: true },
-        createdAt: '2026-01-01T00:00:00.000Z',
+        ...{ appliesUnattended: false, status: 'active', source: 'settings', enabled: true },
+        ...{ matchCount: 0, lastMatchedAt: null, createdAt: '2026-01-01T00:00:00.000Z' },
+        preview: { key: 'guardrails.rule.tool' },
       },
     ] as unknown as RunBundleV1['guardrails']['rules'];
     const permissions = { ...base.guardrails.permissions, mode: 'auto-edit' as const };
@@ -209,7 +210,7 @@ describe.skipIf(process.platform === 'win32')('a run of the desktop on its host'
     await h.lend(one.run.id);
     await h.until(() => h.run(one.run.id)).toMatchObject({ status: 'waiting_approval' });
     expect(JSON.stringify((await h.calls()).at(-1))).toContain('High tide comes twice a day.');
-    const stop = { action: 'stop' as const, runId: one.run.id, controlId: 'the-stop-of-one' };
+    const stop = { action: 'stop' as const, runId: one.run.id, controlId: 'the-stop-of-the-first' };
     expect(await h.hostlink.runs.control(stop)).toEqual({ ok: true, known: true });
     await h.until(() => h.run(one.run.id)).toMatchObject({ status: 'cancelled' });
 
@@ -222,7 +223,7 @@ describe.skipIf(process.platform === 'win32')('a run of the desktop on its host'
     await h.lend(two.run.id);
     await h.until(() => h.run(two.run.id)).toMatchObject({ status: 'completed' });
     const written = h.db.prepare('select status from tool_calls where run_id = ?').pluck();
-    expect(written.all(two.run.id)).toEqual(['completed']);
+    expect(written.all(two.run.id)).toEqual(['done']);
     // The skill went away with the bundle that had it.
     expect(JSON.stringify((await h.calls()).at(-1))).not.toContain('When the harbour');
   });
