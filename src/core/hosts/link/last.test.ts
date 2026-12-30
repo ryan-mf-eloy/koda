@@ -81,6 +81,49 @@ describe('the last link with a host', () => {
     expect(end.state()).toBe('absent');
   });
 
+  it('R5347: comes after a link that was only on its way', async () => {
+    const at = Promise.withResolvers<void>();
+    const go = Promise.withResolvers<void>();
+    let dials = 0;
+    const end: Awaited<ReturnType<typeof leaving>> = await leaving(
+      {},
+      {
+        async dial(link, signal) {
+          if ((dials += 1) === 1) {
+            at.resolve();
+            await go.promise;
+          }
+          return end.ssh.dial(link, signal);
+        },
+      },
+    );
+    end.wanted.is = true;
+    end.ssh.online();
+    await at.promise;
+    end.wanted.is = false;
+    const last = end.last();
+    go.resolve();
+    await last;
+    expect(end.ran).toEqual(['2', '6', 'the end of its work']);
+    expect(end.host?.said.filter((one) => one === 'hello')).toHaveLength(1);
+  });
+
+  it('R5347: does nothing once it was cancelled, whatever answers after that', async () => {
+    const end: Awaited<ReturnType<typeof leaving>> = await leaving(
+      {},
+      {
+        async dial(link, signal) {
+          const stream = await end.ssh.dial(link, signal);
+          end.abort.abort();
+          return stream;
+        },
+      },
+    );
+    end.ssh.online();
+    await expect(end.last()).rejects.toEqual(code('host.offline'));
+    expect([end.ran, end.host?.said, end.state()]).toEqual([[], [], 'absent']);
+  });
+
   it('starts a Core that nobody runs, and leaves one that does not start three times', async () => {
     const start = vi.fn(() => Promise.reject(new KodaError('host.install_failed')));
     const end = await leaving(undefined, { start });

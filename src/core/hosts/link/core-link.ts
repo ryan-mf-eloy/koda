@@ -82,7 +82,10 @@ export function runCoreLink(
   let asked = false;
 
   const to = moverOf(entry, set);
-  const attempt = createAttempt(deps, { entry, ssh, signal, to });
+  const attempt = createAttempt(deps, {
+    ...{ entry, ssh, signal, to },
+    wanted: () => deps.hasCore(hostId),
+  });
 
   /** Waits for the back-off, or for ever when only a person helps. */
   function pause(ms: number | null): Promise<'timer' | 'user' | 'ssh-lost'> {

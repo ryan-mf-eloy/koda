@@ -63,9 +63,14 @@ export async function openLink(
   deps: { clock: Clock; logger: Logger; signal: AbortSignal },
 ): Promise<OpenedLink> {
   const { clock, logger, signal } = deps;
+  if (signal.aborted) {
+    stream.destroy();
+    throw new KodaError('host.offline');
+  }
   const wire = wireOf(await upgrade(stream, clock, signal), clock);
   const cut = () => wire.cut();
   signal.addEventListener('abort', cut, { once: true });
+  if (signal.aborted) cut();
   void wire.closed.then(() => signal.removeEventListener('abort', cut));
   const meta = await challengeHost(wire, { ...side, clock, random: (size) => randomBytes(size) });
   const channel = openChannel(wire, clock);

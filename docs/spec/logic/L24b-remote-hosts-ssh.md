@@ -670,6 +670,8 @@ false }` while it holds an install that is not removed, §5.28 step 3). A CLI no
 - `authenticating` ends when the platform of the host is known (§5.29), so every link that is `online`
   says which driver it takes. A server that answers neither probe goes to `needs_user` with
   `host.unsupported_platform` (R4635).
+- `disconnect` and an edit end the attempt too while its first work on the host runs (what is owed
+  there, the driver). It changes no state after that, and one link per host is open (R5347).
 - Archiving closes the link and the host accepts no further `need`, except the owed cleanup of
   §5.23 while `cleanup_pending = 1` (reconnect steps 1–6 and the cleanup, never a dispatch).
 - `Host.status` mapping: `online` → `online`; `connecting`, `verifying`, `authenticating`, `backoff`
