@@ -105,8 +105,9 @@ export function installContents(
     const { source } = trigger;
     const watches = work().watches(automationId);
     const accountId = trigger.accountId ?? watches[0]?.accountId ?? null;
-    const account = accountId === null ? undefined : accounts.entry(source, accountId, 'host');
-    if (accountId === null || !account || !accounts.travel(source, [accountId]))
+    const account =
+      accountId === null ? undefined : accounts.entry(source, accountId, 'host', hostId);
+    if (accountId === null || !account || !accounts.travel(source, [accountId], hostId))
       throw new KodaError('automation.not_installable', {
         params: { reason: 'integration_not_allowed_on_host' },
       });

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import {
   alone,
+  automation,
   bundleOf,
   findIn,
   fire,
@@ -17,10 +18,7 @@ import {
 } from './m10-autonomy-fixture';
 import { mirrorPair, said } from './m10-mirror-fixture';
 
-/**
- * "Run on its own" from the desktop (L24b §5.33). `give` stands in for the reconcile of package
- * E1: it writes the records of an install on both sides. The rest is what both Cores do.
- */
+/** "Run on its own" from the desktop (L24b §5.33). */
 
 const TIME = { timeout: 30_000 };
 const pair = mirrorPair(() => startFakeProviderServer([...defaultRoutes]));
@@ -38,9 +36,13 @@ describe.skipIf(process.platform === 'win32')('a host that runs on its own', TIM
         { ref: ref!.ref, kind: 'provider', scope: ['aut_01ARZ3NDEKTSV4RRFFQ69G5FAV'] },
       ]),
     );
+    const id = await automation(h);
+    const install = () => h.t.client.automations.installOnHost({ id: id as never, hostId: h.p.id });
+    await expect(install()).rejects.toMatchObject({ code: 'automation.host_not_autonomous' });
     await h.away();
     await h.back();
-    expect(indexOf(h)).toMatchObject([{ state: 'put_owed' }]);
+    // No automation there needs it, so the first link already takes it from the list.
+    expect(indexOf(h)).toMatchObject([{ state: 'delete_owed' }]);
     expect(vaultOf(h)).toEqual([]);
     expect(existsSync(keyFile(h))).toBe(false);
     await h.away();
@@ -110,13 +112,9 @@ describe.skipIf(process.platform === 'win32')('a host that runs on its own', TIM
       { hostId: h.p.id, uninstalls: [{ automationId: one.id }], vaultRefs: [{ kind: 'provider' }] },
     ]);
     await h.back();
-    // The host still has an install, so it keeps what that needs until the reconcile took it.
-    expect(existsSync(keyFile(h))).toBe(true);
-    h.t.db.prepare('update host_installs set uninstall_owed = 0, removed_at = 1').run();
-    h.host.prepare('delete from link_installs').run();
-    await h.away();
-    await h.back();
-    expect(existsSync(keyFile(h))).toBe(false);
+    // The host gives the automation back first, and then what that needed.
+    await h.until(() => existsSync(keyFile(h))).toBe(false);
+    await h.until(() => indexOf(h)).toEqual([]);
     expect([vaultOf(h), indexOf(h), await h.t.client.hosts.owed({})]).toEqual([[], [], []]);
     const calls = h.linkCalls().filter((name) => /autonomy|vault\.delete/.test(name));
     expect(calls.slice(-2)).toEqual(['hostlink.autonomy.set', 'hostlink.vault.delete']);
@@ -134,8 +132,6 @@ describe.skipIf(process.platform === 'win32')('a host that runs on its own', TIM
     await hosts.setAutonomy({ id: h.p.id, enabled: false });
     // Without the link to its Core nothing would ever take the key back.
     await expect(leave()).rejects.toMatchObject({ code: 'host.autonomy_on' });
-    h.t.db.prepare('update host_installs set uninstall_owed = 0, removed_at = 1').run();
-    h.host.prepare('delete from link_installs').run();
     await h.back();
     await h.until(() => indexOf(h)).toEqual([]);
     expect((await leave()).value).toMatchObject({ mode: 'agentless' });

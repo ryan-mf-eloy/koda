@@ -19,7 +19,8 @@ export function createVaultRows(db: Db) {
   const lostGrant = db.conn.prepare(
     `select 1 from host_vault_index v join integration_host_grants g on g.id = v.grant_id
       where v.host_id = @hostId and v.state = 'put_owed' and v.pushed_at is null
-        and g.status = 'active' and g.account_id = coalesce(@accountId, g.account_id)`,
+        and g.status = 'active'
+        and (@refs is null or v.ref in (select value from json_each(@refs)))`,
   );
 
   /** A put is owed when the entry is new or belongs to other automations than before. */
@@ -67,6 +68,14 @@ export function createVaultRows(db: Db) {
         .prepare("update host_vault_index set state = 'delete_owed' where host_id = ? and ref = ?")
         .run(hostId, ref);
     },
+    /** Everything that was sent for a grant or a copy. */
+    dropGrant(tx: WriteTx, hostId: string, grantId: string): void {
+      tx.conn
+        .prepare(
+          "update host_vault_index set state = 'delete_owed' where host_id = ? and grant_id = ?",
+        )
+        .run(hostId, grantId);
+    },
     deleted(tx: WriteTx, hostId: string, refs: readonly string[]): void {
       const gone = tx.conn.prepare(
         "delete from host_vault_index where host_id = ? and ref = ? and state = 'delete_owed'",
@@ -86,8 +95,8 @@ export function createVaultRows(db: Db) {
         .run(hostId, ref ?? null);
     },
     /** Grants that count as delivered while the host has nothing of them. */
-    lostGrants: (hostId: string, accountId?: string) =>
-      lostGrant.get({ hostId, accountId: accountId ?? null }) !== undefined,
+    lostGrants: (hostId: string, refs?: readonly string[]) =>
+      lostGrant.get({ hostId, refs: refs ? JSON.stringify(refs) : null }) !== undefined,
     forget: (tx: WriteTx, hostId: string) =>
       void tx.conn.prepare('delete from host_vault_index where host_id = ?').run(hostId),
   };

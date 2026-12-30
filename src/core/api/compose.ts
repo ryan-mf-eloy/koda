@@ -716,6 +716,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const mirrored = mirror?.build({
     ...{ m3, signing, secrets, storage, providers, catalogue, policy: modelPolicy },
     ...{ skills: libraries.skills, memory: libraries.memory, files: content.uploads.mirrored },
+    grants: connections.hostGrants,
     checkout: (id: string) => codeLate.get().projects.trustedCheckout(id),
     ...{ engine: engineRuns.runs, links: hostLinks, runs: hostRuns, titles: runner.titles },
     ...{ net: providerNetOf(providerNet), usage, connections, runtimes: () => cliLate.get() },
@@ -724,7 +725,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   if (mirrored) {
     autonomyLate.value = desktopAutonomy(k, {
       ...{ m3, signing, secrets, links: hostLinks, net: providerNet },
-      grants: connections.hostGrants,
+      ...{ grants: connections.hostGrants, grantsOf: connections.policy.agentGrants },
       remote: () => remoteLate.get(),
       installs: mirrored.installs,
     });

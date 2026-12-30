@@ -6,6 +6,7 @@ import { lending } from './lend';
 import { deliveries } from './push';
 import { revocations } from './revocation';
 import { repository } from './rows';
+import { settling } from './settle';
 import { route } from './transfer';
 export type * from './ports';
 
@@ -14,16 +15,17 @@ export function createIntegrationHosts(deps: IntegrationHostDeps): IntegrationHo
   const rows = repository(deps);
   const review = reviews(deps);
   const revoke = revocations(deps, rows);
-  const delivery = deliveries(deps, rows);
+  const lend = lending(deps, rows);
+  const delivery = deliveries(deps, rows, lend);
   const auth = authorizations(deps, rows, delivery, revoke);
   const result = (id: string) => ({ value: deps.view(id), changeSeq: feed.head() });
   return {
-    lending: lending(deps),
+    lending: lend,
     grants: rows.grants,
     owed: rows.owed,
     ofHost: rows.ofHost,
     reconnect: delivery.reconnect,
-    installCopy: auth.installCopy,
+    settle: settling(deps, rows, revoke),
     authorizeHost: auth.authorizeHost,
     revokeHost: revoke.revokeHost,
     route: (run, signal) => route(deps, run, signal),
@@ -40,8 +42,8 @@ export function createIntegrationHosts(deps: IntegrationHostDeps): IntegrationHo
       );
     },
     accountRemoving(tx, accountId) {
-      for (const { hostId, ref, accountId: owner } of rows.list())
-        if (owner === accountId) deps.link?.queueDelete(tx, hostId, ref);
+      for (const { hostId, id, accountId: owner } of rows.list())
+        if (owner === accountId) deps.link?.queueDelete(tx, hostId, id);
     },
     revokeAll(signal) {
       review.clear();

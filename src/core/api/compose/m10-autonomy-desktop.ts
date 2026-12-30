@@ -1,6 +1,7 @@
 import type { HostServices } from '@koda/contracts/rpc/connection-service';
 import { ProviderBrandSchema } from '@koda/contracts/entities/provider';
 import { BRANDS } from '@koda/contracts/providers/brands';
+import type { IntegrationGrants } from '../../agents';
 import {
   createAutonomy,
   createDesktopVault,
@@ -39,6 +40,8 @@ export function desktopAutonomy(
     links: HostLinks;
     net: NetPeer;
     grants: Pick<IntegrationHostManager, 'reconnect' | 'revokeHost' | 'ofHost'>;
+    /** What each agent may use. */
+    grantsOf: Pick<IntegrationGrants, 'list'>;
     remote(): RemoteAccess;
     installs: HostInstalls;
   },
@@ -94,7 +97,7 @@ export function desktopAutonomy(
     ...{ db: k.db, clock: k.clock, feed: k.feed, events: k.events, domainBus: k.domainBus },
     ...{ logger, rows, cores, vault },
     installs: deps.installs,
-    policy: policySnapshots(k, { m3, signing }),
+    policy: policySnapshots(k, { m3, signing, grantsOf: deps.grantsOf }),
     webhookPort: () => settingOf(k, 'automations.webhookPort'),
     budgets(agentIds) {
       const list = budgets.list({}).filter(({ enabled }) => enabled);
@@ -209,10 +212,12 @@ export type DesktopAutonomy = ReturnType<typeof desktopAutonomy>;
 /** The integrations are built before the links, so they ask through this. */
 export function lateHostLink(built: () => DesktopAutonomy | undefined): IntegrationHostLink {
   return {
-    inspect: (hostId, accountId) => built()?.vault.link.inspect(hostId, accountId),
+    inspect: (hostId, refs) => built()?.vault.link.inspect(hostId, refs),
     send: (hostId, payload, signal) =>
       built()?.vault.link.send(hostId, payload, signal) ?? Promise.resolve({ ok: false }),
-    queueDelete: (tx, hostId, ref) => built()?.vault.link.queueDelete(tx, hostId, ref),
-    rescoped: (hostId, ref, scope) => built()?.vault.link.rescoped?.(hostId, ref, scope) ?? false,
+    queueDelete: (tx, hostId, grantId) => built()?.vault.link.queueDelete(tx, hostId, grantId),
+    rescoped: (hostId, grantId, scope) =>
+      built()?.vault.link.rescoped?.(hostId, grantId, scope) ?? false,
+    uses: (hostId, accountId) => built()?.vault.link.uses?.(hostId, accountId) ?? false,
   };
 }

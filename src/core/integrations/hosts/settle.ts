@@ -1,0 +1,67 @@
+import { idSchema } from '@koda/contracts/schemas/ids';
+import type { WriteTx } from '../../db';
+import { account, canCopy, type Account, type AccountKey } from './account';
+import { draft } from './authorize';
+import { credentialsOf, fieldsOf } from './lend';
+import type { IntegrationHostDeps, IntegrationHostManager } from './ports';
+import type { revocations } from './revocation';
+import { reference, type Row, type Rows } from './rows';
+
+/**
+ * The accounts of the automations that a host has (L16 §5.11, L24b §5.33.3). A copy gets its record
+ * when an automation there names the account, and before its value goes. When no automation there
+ * uses an account any more, its grant ends at the vendor and its entries leave the host.
+ */
+export function settling(
+  deps: IntegrationHostDeps,
+  rows: Rows,
+  revoke: ReturnType<typeof revocations>,
+): IntegrationHostManager['settle'] {
+  const allowed = deps.db.conn.prepare<[], AccountKey>(
+    `select id as accountId, integration_id as id from integration_accounts
+      where allow_on_hosts = 1 and status = 'connected' order by id`,
+  );
+  const signal = new AbortController().signal;
+
+  /** The record of this copy. It is the one from before when nothing about the credential changed. */
+  function record(tx: WriteTx, hostId: string, mine: readonly Row[], row: Account): void {
+    const known = mine.find((one) => one.accountId === row.accountId);
+    if (known?.kind === 'copy' && known.ref === reference(known.id, row, hostId)) {
+      if (known.status === 'revoke_owed') rows.move(tx, known, 'push_owed');
+      return;
+    }
+    // The former value stays owed: a person has to replace it at the vendor.
+    if (known) {
+      revoke.mark(tx, known, 'system');
+      tx.conn
+        .prepare('update integration_host_grants set account_id = null where id = ?')
+        .run(known.id);
+    }
+    rows.insert(tx, draft(deps, row, { hostId: idSchema('hst').parse(hostId) }));
+  }
+
+  return (hostId, refs) => {
+    const mine = rows.list().filter((one) => one.hostId === hostId);
+    const named = allowed.all().flatMap((key) => {
+      const row = account(deps, key);
+      const { fields } = fieldsOf(deps, key.accountId);
+      const isNamed = canCopy(row) && credentialsOf(row, fields).some(({ ref }) => refs.has(ref));
+      return isNamed ? [row] : [];
+    });
+    const unused = mine.filter(
+      ({ kind, status, accountId }) =>
+        accountId !== null &&
+        // A grant that is not there yet waits for its first automation.
+        (status === 'active' || (kind === 'copy' && status === 'push_owed')) &&
+        !named.some((row) => row.accountId === accountId) &&
+        deps.link?.uses?.(hostId, accountId) === false,
+    );
+    if (named.length === 0 && unused.length === 0) return;
+    deps.db.write((tx) => {
+      for (const row of named) record(tx, hostId, mine, row);
+      for (const row of unused) if (row.kind === 'copy') revoke.mark(tx, row, 'system');
+    });
+    for (const { id, kind } of unused)
+      if (kind === 'oauth-grant') void revoke.revokeHost(id, signal);
+  };
+}

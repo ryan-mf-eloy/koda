@@ -20,17 +20,16 @@ const status = z.strictObject({
   scope: z.array(idSchema('aut')),
   vault: z.enum(['ready', 'orphan_deleted', 'key_file_insecure', 'host_key_mismatch']),
 });
-export function inspect(deps: IntegrationHostDeps, target: HostTarget) {
+export function inspect(
+  deps: IntegrationHostDeps,
+  target: Pick<HostTarget, 'hostId'>,
+  refs: readonly string[] = [],
+) {
   if (target.hostId === 'hst_local') forbidden();
-  const result = status.safeParse(deps.link?.inspect(target.hostId, target.accountId));
+  const result = status.safeParse(deps.link?.inspect(target.hostId, refs));
   if (!result.success || result.data.hostId !== target.hostId)
     throw new KodaError('host.autonomy_not_installed');
   return result.data;
-}
-export function installation(deps: IntegrationHostDeps, target: HostTarget) {
-  const peer = inspect(deps, target);
-  if (!peer.installed || !peer.scope.length) throw new KodaError('host.autonomy_not_installed');
-  return peer;
 }
 export async function deliver(
   deps: IntegrationHostDeps,

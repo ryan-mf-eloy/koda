@@ -10,7 +10,7 @@ export function revocations(deps: IntegrationHostDeps, rows: Rows) {
   const active = new Map<string, Promise<boolean>>();
   function mark(tx: WriteTx, row: Row, actor: Principal) {
     if (row.status === 'revoke_owed') return;
-    deps.link?.queueDelete(tx, row.hostId, row.ref);
+    deps.link?.queueDelete(tx, row.hostId, row.id);
     rows.move(tx, row, 'revoke_owed', actor);
   }
   async function endpoint(row: Row, signal: AbortSignal) {

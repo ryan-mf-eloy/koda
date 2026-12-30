@@ -51,7 +51,7 @@ export interface HostAuthorization {
 }
 type Credential = { ref: string; kind: 'integration'; value: string; expiresAt?: number };
 type VaultPut = { ref: string; value: string; scope: string[] } & (
-  | { kind: 'copy' }
+  | { kind: 'copy'; grantId: string }
   | {
       kind: 'oauth-grant';
       oauth: { grantId: string; tokenUrl: string; client: string; accessExpiresAt: number };
@@ -62,10 +62,13 @@ export type HostDelivery =
   | { method: 'hostlink.vault.put'; input: VaultPut };
 
 export interface IntegrationHostLink {
-  /** Only trusted, locally installed automation ids for the requested account. */
+  /**
+   * Only trusted, locally installed automation ids: those whose content names one of the entries.
+   * Undefined for a host that does not run on its own.
+   */
   inspect(
     hostId: string,
-    accountId: string,
+    refs: readonly string[],
   ):
     | {
         hostId: string;
@@ -78,9 +81,12 @@ export interface IntegrationHostLink {
     | undefined;
   /** Fail on any change of peer or session between inspection and dispatch. */
   send(hostId: string, payload: HostDelivery, signal: AbortSignal): Promise<{ ok: boolean }>;
-  queueDelete(tx: WriteTx, hostId: string, ref: string): void;
+  /** Every entry that was sent for this grant. */
+  queueDelete(tx: WriteTx, hostId: string, grantId: string): void;
   /** What the host has belongs to other automations than those that use the account now. */
-  rescoped?(hostId: string, ref: string, scope: readonly string[]): boolean;
+  rescoped?(hostId: string, grantId: string, scope: readonly string[]): boolean;
+  /** Whether an automation that is on this host has the account, or an agent that may use it. */
+  uses?(hostId: string, accountId: string): boolean;
 }
 export interface IntegrationHostDeps {
   db: Db;
@@ -119,7 +125,11 @@ export interface HostAccount {
   credentials: { field: string; ref: string }[];
 }
 export interface HostLending {
-  describe(integrationId: string, accountId: string): HostAccount | undefined;
+  /**
+   * `alone`: the host for one of whose own runs it is. Nobody lends a value there, so it is the
+   * grant of that host or a copy (§5.11).
+   */
+  describe(integrationId: string, accountId: string, alone?: string): HostAccount | undefined;
   values(
     integrationId: string,
     accountId: string,
@@ -139,6 +149,10 @@ export interface IntegrationHostManager extends IntegrationHostService {
   ofHost(hostId: string): HostOwed[];
   cancelClient(clientId: string): void;
   reconnect(hostId: string, signal: AbortSignal): Promise<void>;
-  installCopy(target: HostTarget, signal: AbortSignal): Promise<void>;
+  /**
+   * The entries that the installs of a host name now. Each account with "Allow on hosts" gets a
+   * record of its copy, and what no automation there uses any more is revoked.
+   */
+  settle(hostId: string, refs: ReadonlySet<string>): void;
   route(run: HostRun, signal: AbortSignal): Promise<HostRoute>;
 }

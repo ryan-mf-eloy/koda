@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { RUN_FIXTURES } from '../../../../test/fixtures/runs';
-import { reconciledOf } from '../compose';
 import {
   bundleOf,
   findIn,
@@ -12,7 +11,6 @@ import {
   give,
   HOUR,
   indexOf,
-  install,
   optIn,
   pass,
   policyOf,
@@ -20,6 +18,7 @@ import {
   type Pair,
 } from './m10-autonomy-fixture';
 import { mirrorPair, said } from './m10-mirror-fixture';
+import { tableForm } from '../../../../test/fixtures/agent-validation-table';
 
 /** What stops a host that is alone (L24b §5.33.2, §5.33.3, §5.33.8). */
 
@@ -29,31 +28,27 @@ const keyFile = (h: Pair) => join(h.p.space, 'vault.key');
 const ready = (h: Pair) => h.until(() => indexOf(h)[0]?.state).toBe('present');
 const runsOf = (h: Pair, id: string) => firedBy(h, id).filter(({ run_id }) => run_id !== null);
 
-/** The next reconcile, as far as a lease and a stop go. Package E1 sends the real one. */
-function reconcile(h: Pair, leaseUntil: number | null): void {
-  h.host.prepare('update link_installs set lease_until = ?').run(leaseUntil);
-  reconciledOf(h.p.host.core);
-}
-
 describe.skipIf(process.platform === 'win32')('what stops a host that is alone', TIME, () => {
   it('fires nothing after the lease, and a run that waited then stays for the person', async () => {
     const h = await pair();
-    await optIn(h);
-    const one = await give(h, { leaseUntil: h.p.host.clock.now() + 1.5 * HOUR });
+    await optIn(h, { maxOfflineDays: 1 });
+    const one = await give(h, { cron: '45 1,23 * * *' });
     await ready(h);
     await h.away();
-    await h.load(RUN_FIXTURES.writeNeedsApproval.turns);
-    await pass(h, HOUR);
-    await h.until(() => firedBy(h, one.id)[0]?.run).toBe('waiting_approval');
-    await pass(h, 4 * HOUR);
-    await h.until(() => firedBy(h, one.id)[0]?.run).toBe('paused');
-    expect(runsOf(h, one.id)).toHaveLength(1);
+    await h.load([said('Quiet'), ...RUN_FIXTURES.writeNeedsApproval.turns]);
+    const last = () => firedBy(h, one.id).at(-1)?.run;
+    await fire(h, one.id, 1, 2 * HOUR);
+    await pass(h, 21.8 * HOUR, HOUR / 4);
+    await h.until(last).toBe('waiting_approval');
+    // The day of the lease ends a few minutes later, and then the schedule comes again.
+    await pass(h, 3 * HOUR, HOUR / 4);
+    await h.until(last).toBe('paused');
+    expect(runsOf(h, one.id)).toHaveLength(2);
     // What it was trusted with is still there: that has a time of its own.
     expect(vaultOf(h)).toHaveLength(1);
     await h.back();
-    reconcile(h, null);
     await pass(h, 60_000);
-    expect(firedBy(h, one.id)[0]?.run).toBe('paused');
+    expect(last()).toBe('paused');
   });
 
   it('deletes what it was trusted with when no desktop comes, and gets it again from the next', async () => {
@@ -79,10 +74,7 @@ describe.skipIf(process.platform === 'win32')('what stops a host that is alone',
     expect(told.pluck().get()).toBe(1);
     expect(existsSync(keyFile(h))).toBe(true);
     expect(findIn(h.p.space, h.t.providerKey)).toEqual([]);
-    // Entries alone start nothing. The reconcile after them does.
-    await pass(h, 6 * HOUR);
-    expect(runsOf(h, one.id)).toHaveLength(known);
-    reconcile(h, null);
+    // The entries came before the reconcile, which lets it fire again.
     await h.away();
     await pass(h, 6 * HOUR);
     await h.until(() => runsOf(h, one.id).length).toBeGreaterThan(known);
@@ -92,7 +84,7 @@ describe.skipIf(process.platform === 'win32')('what stops a host that is alone',
     const h = await pair();
     const bundle = await bundleOf(h);
     await optIn(h);
-    const one = await give(h, { bundle });
+    const one = await give(h);
     await ready(h);
     const { call } = h.p.cores().current(h.p.id)!;
     const policy = policyOf(bundle, h.t.clock.now() + 1);
@@ -115,12 +107,16 @@ describe.skipIf(process.platform === 'win32')('what stops a host that is alone',
 
   it('L03 AC 31: a run gets the entries of its own automation, also when a row was changed', async () => {
     const h = await pair();
-    const bundle = await bundleOf(h);
+    const second = await h.cloud('Another account');
+    const form = tableForm(second.connectionId, { modelId: second.modelId, name: 'Una' });
+    const agent = (await h.t.client.agents.create({ form })).value;
     await optIn(h);
-    const mine = await give(h, { bundle });
-    await ready(h);
-    const other = await install(h, { bundle });
+    const mine = await give(h);
+    const other = await give(h, { agentId: agent.id });
+    await h.until(() => vaultOf(h).length).toBe(2);
     await h.away();
+    // Somebody with the database lets the key of the other one serve the first one too.
+    h.host.prepare('update host_vault set scope_json = ?').run(JSON.stringify([mine.id]));
     await h.load([said('For the first'), said('Again')]);
     await pass(h, HOUR);
     await h.until(() => firedBy(h, mine.id)[0]?.run).toBe('completed');

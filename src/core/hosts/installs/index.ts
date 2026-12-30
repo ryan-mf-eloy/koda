@@ -34,11 +34,14 @@ export function createInstalls(deps: InstallsDeps) {
   /** What the host has to have before the installs: their credentials, and no others (§5.33.3). */
   function want(hostId: string): void {
     const wants = new Map<string, VaultWant & { scope: string[] }>();
+    const ofAccounts = new Set<string>();
     for (const row of rows.ofHost(hostId)) {
       if (row.removed_at !== null) continue;
       for (const { ref, kind, expiresAt } of rows.factsOf(row)?.refs ?? []) {
-        // Those leave by what the module of integrations decides (L16 §5.11).
-        if (kind === 'integration') continue;
+        if (kind === 'integration') {
+          ofAccounts.add(ref);
+          continue;
+        }
         const one = wants.get(ref) ?? {
           ...{ ref, kind: kind as VaultWant['kind'], scope: [] },
           ...(expiresAt === undefined ? {} : { expiresAt }),
@@ -47,6 +50,8 @@ export function createInstalls(deps: InstallsDeps) {
         wants.set(ref, one);
       }
     }
+    deps.accounts.settle(hostId, ofAccounts);
+    // It sends all of them after its commit.
     db.write((tx) => deps.vault.want(tx, hostId, [...wants.values()]));
   }
 
@@ -69,7 +74,9 @@ export function createInstalls(deps: InstallsDeps) {
 
   async function run(session: CoreSession): Promise<void> {
     const over = await reconcile.run(session);
-    if (over.length > 0) await runs.pull(session, over);
+    if (over.length === 0) return;
+    want(session.hostId);
+    await runs.pull(session, over);
   }
 
   const steps: ReconnectStep[] = [

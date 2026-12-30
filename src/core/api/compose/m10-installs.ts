@@ -1,4 +1,5 @@
 import { createInstalls, type HostInstallsModule, type HostRunsModule } from '../../hosts';
+import type { IntegrationHostManager } from '../../integrations';
 import type { Storage } from '../../storage';
 import type { HostWork } from '../../work/hosts';
 import { late } from './late';
@@ -22,6 +23,7 @@ export function desktopInstalls(
     storage: Pick<Storage, 'blobs'>;
     parts: BundleParts;
     runs: Pick<HostRunsModule, 'push' | 'catchUp'>;
+    grants: Pick<IntegrationHostManager, 'settle'>;
   },
 ) {
   const { links, storage, runs } = deps;
@@ -35,6 +37,7 @@ export function desktopInstalls(
     runs: { push: runs.push, catchUp: runs.catchUp },
     build: installContents(k, deps, work.get),
     vault: { want: (tx, hostId, wants) => autonomy.get().vault.want(tx, hostId, wants) },
+    accounts: deps.grants,
     host(hostId) {
       const row = rows.find(hostId);
       if (!row) return undefined;

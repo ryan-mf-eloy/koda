@@ -31,7 +31,7 @@ it('L16 AC 25: an authenticated link must name the exact target and a CLI login 
   const run = { ...f.input, ...f.request };
   const inspect = f.deps.link!.inspect;
   const other = f.t.ids.next('hst');
-  f.deps.link!.inspect = () => ({ ...inspect(f.hostId, f.accountId)!, hostId: other });
+  f.deps.link!.inspect = () => ({ ...inspect(f.hostId, [])!, hostId: other });
   await expect(f.hosts.route(run, signal)).rejects.toMatchObject({
     code: 'host.autonomy_not_installed',
   });
@@ -143,7 +143,7 @@ it('L16 AC 31: a fresh OAuth grant from a different issuer cannot be published f
 it('L16 AC 31: a modified target cannot receive an owed copy', async () => {
   await f.allow();
   f.state.online = false;
-  await f.hosts.installCopy({ ...f.input, hostId: f.hostId }, signal);
+  await f.installed();
   const other = f.t.ids.next('hst');
   f.conn.prepare('UPDATE integration_host_grants SET host_id=?').run(other);
   f.state.online = true;

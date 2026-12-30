@@ -33,8 +33,8 @@ export async function assertInstallable(
     throw notInstallable('provider_unreachable');
   const watched = row.trigger_kind === 'event' ? deps.intake.watchedBy(row.id) : [];
   if (
-    watched.some(({ accountId }) => !deps.accountOnHosts(accountId)) ||
-    deps.agents.keptAccounts(agentId).length > 0
+    watched.some(({ accountId }) => !deps.accountOnHosts(accountId, host.id)) ||
+    deps.agents.keptAccounts(agentId, host.id).length > 0
   )
     throw notInstallable('integration_not_allowed_on_host');
   if (row.precheck_cwd !== null && !(await seam.hasPath(host.id, row.precheck_cwd)))

@@ -1,19 +1,12 @@
-import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect } from 'vitest';
 import type { PolicySnapshotV1 } from '@koda/contracts/link/policy';
 import type { RunBundleV1 } from '@koda/contracts/link/run-bundle';
-import { canonicalJson, createIdGenerator } from '../../kernel';
-import { autonomyOf, reconciledOf } from '../compose';
-import { createAutomationRow, createInstallRow } from './m10-autonomy-rows-fixture';
+import { autonomyOf } from '../compose';
 import { type mirrorPair, said } from './m10-mirror-fixture';
 
-/**
- * A host that runs an automation on its own. Package E1 installs automations with the reconcile.
- * Until then `install` writes what a reconcile leaves on the host: the template as a file, the
- * automation, and its row of `link_installs`. Everything that happens after that is real.
- */
+/** A host that runs automations of this desktop on its own. */
 
 export type Pair = Awaited<ReturnType<ReturnType<typeof mirrorPair>>>;
 export const HOUR = 3_600_000;
@@ -22,7 +15,6 @@ export const DAY = 24 * HOUR;
 export interface Installed {
   id: string;
   installId: string;
-  template: Omit<RunBundleV1, 'run' | 'session'>;
 }
 
 /** A bundle that the desktop built for this agent. */
@@ -39,41 +31,49 @@ export async function bundleOf(h: Pair): Promise<RunBundleV1> {
   ) as RunBundleV1;
 }
 
-export async function install(
+type Create = Parameters<Pair['t']['client']['automations']['create']>[0];
+
+/** On this computer, and it fires here. */
+export async function automation(
   h: Pair,
-  options: { cron?: string; bundle?: RunBundleV1; leaseUntil?: number | null; id?: string } = {},
-): Promise<Installed> {
-  const { run: _run, session: _session, ...template } = options.bundle ?? (await bundleOf(h));
-  const { core, clock } = h.p.host;
-  const text = canonicalJson(template);
-  const sha256 = createHash('sha256').update(text).digest('hex');
-  const ids = createIdGenerator(clock);
-  const id = options.id ?? ids.next('aut');
-  const installId = ids.next('ses').slice(4);
-  const { blobs } = h.p.cores().current(h.p.id)!.call.hostlink;
-  const blobId = `blb_${sha256}` as const;
-  await blobs.put({ id: blobId, offset: 0, chunk: Buffer.from(text), final: true });
-  const now = clock.now();
-  core.db.write((tx) => {
-    tx.conn
-      .prepare(
-        'insert into blob_refs (blob_id, owner_kind, owner_id, created_at) values (?, ?, ?, ?)',
-      )
-      .run(blobId, 'automation', id, now);
-    createAutomationRow(tx.conn, {
-      ...{ id, agentId: template.agent.id, now, cron: options.cron ?? '0 * * * *' },
-    });
-    tx.conn
-      .prepare(
-        `insert into link_installs (install_id, automation_id, generation, desired, rev,
-           template_sha256, lease_until, resume_after, applied_at)
-         values (?, ?, 1, 'installed', 1, ?, ?, ?, ?)`,
-      )
-      .run(installId, id, sha256, options.leaseUntil ?? null, now, now);
+  { cron = '0 * * * *', ...more }: Partial<Create> & { cron?: string } = {},
+): Promise<string> {
+  const { value } = await h.t.client.automations.create({
+    ...{ name: 'Watch', agentId: h.agentId as `agt_${string}`, prompt: 'Look around' },
+    ...{ trigger: { kind: 'schedule', cron, tz: 'UTC' } },
+    destination: { kind: 'none', label: '' },
+    ...more,
   });
-  reconciledOf(core);
-  return { id, installId, template };
+  return value.id;
 }
+
+export const installRow = (h: Pair, automationId: string) =>
+  h.t.db
+    .prepare('select * from host_installs where automation_id = ? order by rowid desc limit 1')
+    .get(automationId) as Record<string, string | number | null> | undefined;
+
+/** Puts it on the host with the command of the screen. It is there when this is done. */
+export async function install(h: Pair, id: string): Promise<Installed> {
+  await h.t.client.automations.installOnHost({ id: id as never, hostId: h.p.id });
+  await h.until(() => installRow(h, id)).toMatchObject({ state: 'installed', last_error: null });
+  return { id, installId: String(installRow(h, id)?.['install_id']) };
+}
+
+/** A new automation that the host has. */
+export const give = async (h: Pair, more: Parameters<typeof automation>[1] = {}) =>
+  install(h, await automation(h, more));
+
+/** The runs of an automation as this desktop has them, the oldest first. */
+export const runsHere = (h: Pair, automationId: string) =>
+  h.t.db
+    .prepare(
+      `select a.occurrence_key, a.status, a.origin, a.host_id, a.run_id, a.dup_of_run_id,
+         r.status as run, r.conversation_id, h.kind
+         from automation_runs a left join runs r on r.id = a.run_id
+         left join host_runs h on h.run_id = a.run_id
+        where a.automation_id = ? order by a.created_at, a.rowid`,
+    )
+    .all(automationId) as Record<string, string | null>[];
 
 /** The policy of a desktop that allows exactly what this bundle allowed. */
 export function policyOf(bundle: Pick<RunBundleV1, 'agent' | 'guardrails'>, at: number) {
@@ -132,41 +132,6 @@ export const optIn = (h: Pair, more: object = {}) =>
   h.t.client.hosts.setAutonomy({ id: h.p.id, enabled: true, ackVersion: 1, ...more });
 
 export const alone = (h: Pair) => autonomyOf(h.t.core)!;
-
-/**
- * An automation that the desktop gave to the host: its row here and there, and the credentials
- * that its template names.
- */
-export async function give(
-  h: Pair,
-  options: Parameters<typeof install>[1] & { accountId?: string } = {},
-): Promise<Installed> {
-  const bundle = options.bundle ?? (await bundleOf(h));
-  const one = await install(h, { ...options, bundle });
-  const now = h.t.clock.now();
-  const { db } = h.t.core;
-  db.write((tx) => {
-    createAutomationRow(tx.conn, {
-      ...{ id: one.id, agentId: bundle.agent.id, now, cron: '0 * * * *', enabled: 0 },
-      ...(options.accountId ? { accountId: options.accountId } : {}),
-    });
-    createInstallRow(tx.conn, {
-      ...{ installId: one.installId, automationId: one.id, hostId: h.p.id, now },
-    });
-    // A grant is not asked for here: the module of integrations sends it by itself.
-    const refs = bundle.credentialRefs.filter(({ kind }) => kind !== 'integration');
-    const wants = refs.map(({ ref, kind }) => ({
-      ...{ ref, kind: kind as 'provider', scope: [one.id] },
-    }));
-    alone(h).vault.want(tx, h.p.id, wants);
-  });
-  if (!alone(h).module.isOn(h.p.id)) return one;
-  // A policy names the agents of the installs, so a new one is sent before its automation may run.
-  alone(h).module.changed();
-  const policy = h.host.prepare("select value from autonomy_state where key = 'policy'").pluck();
-  await h.until(() => policy.get()).toContain(bundle.agent.id);
-  return one;
-}
 
 export const indexOf = (h: Pair) =>
   h.t.db

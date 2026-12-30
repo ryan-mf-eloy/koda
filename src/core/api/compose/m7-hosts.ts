@@ -34,6 +34,11 @@ interface AgentRow {
   rev: number;
 }
 
+/** A copy of it may go to hosts, or this host has a grant of its own for it (L16 §5.11). */
+const GOES = `(a.allow_on_hosts = 1 or exists (select 1 from integration_host_grants h
+  where h.account_id = a.id and h.host_id = @hostId and h.kind = 'oauth-grant'
+    and h.status in ('push_owed', 'active', 'needs_reauthorize')))`;
+
 export function buildHosts(k: Kernel, owner: HostsOwner | undefined) {
   if (!owner) return undefined;
   const { conn } = k.db;
@@ -52,15 +57,16 @@ export function buildHosts(k: Kernel, owner: HostsOwner | undefined) {
       where agent_id = ? and status = 'indexed' and blob_id is not null order by id limit 5000`,
   );
   const kept = conn
-    .prepare<[string]>(
+    .prepare<{ agentId: string; hostId: string }>(
       `select a.id from integration_accounts a
-         join integration_grants g on g.integration_id = a.integration_id
-        where g.agent_id = ? and g.access <> 'off' and a.is_default = 1 and a.allow_on_hosts = 0`,
+         join integration_account_agents l on l.account_id = a.id and l.agent_id = @agentId
+         join integration_grants g on g.integration_id = a.integration_id and g.agent_id = l.agent_id
+        where g.access <> 'off' and a.status = 'connected' and not ${GOES}`,
     )
     .pluck();
   const account = conn
-    .prepare<[string]>(
-      "select 1 from integration_accounts where id = ? and allow_on_hosts = 1 and status = 'connected'",
+    .prepare<{ id: string; hostId: string }>(
+      `select 1 from integration_accounts a where a.id = @id and a.status = 'connected' and ${GOES}`,
     )
     .pluck();
 
@@ -142,9 +148,9 @@ export function buildHosts(k: Kernel, owner: HostsOwner | undefined) {
           mentioned: runs.channels.mentioned,
           memories: (id) => memories.all(id),
           knowledge: (id) => knowledge.all(id),
-          keptAccounts: (id) => kept.all(id) as string[],
+          keptAccounts: (agentId, hostId) => kept.all({ agentId, hostId }) as string[],
         },
-        accountOnHosts: (id) => account.get(id) !== undefined,
+        accountOnHosts: (id, hostId) => account.get({ id, hostId }) !== undefined,
         receivers: { sync: intake.refresh },
         home: homeTools(k, parts),
         note: (tx, input) => {

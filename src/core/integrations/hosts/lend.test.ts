@@ -9,12 +9,6 @@ let f: Awaited<ReturnType<typeof buildFixture>>;
 beforeEach(async () => {
   const t = migratedTestDb();
   f = await buildFixture(t, secretsHarness(t));
-  f.conn
-    .prepare(
-      `insert into integration_connection_details (account_id, method_index, fields_json)
-       select id, 0, json_object('token', secret_ref) from integration_accounts`,
-    )
-    .run();
 });
 afterEach(() => f.close());
 const describeIt = (id: string) => f.hosts.lending.describe(id, f.accountId);

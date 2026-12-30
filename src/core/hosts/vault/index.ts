@@ -35,8 +35,8 @@ export function createDesktopVault(deps: DesktopVaultDeps) {
   return {
     link: {
       ...link,
-      queueDelete(tx, hostId, ref) {
-        rows.drop(tx, hostId, ref);
+      queueDelete(tx, hostId, grantId) {
+        rows.dropGrant(tx, hostId, grantId);
         tx.afterCommit(() => push(hostId));
       },
     } satisfies IntegrationHostLink,

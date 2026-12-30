@@ -81,6 +81,7 @@ export function bundleTools(
     lockOf: (id: string) => Promise<Uint8Array>,
   ): Promise<CarriedTools> => {
     const { runId, sessionId, agentId, hostId, worktreeId, profileId, tainted } = run;
+    const alone = run.isNext ? hostId : undefined;
     const names = new Set(native.names);
     const classes = [...native.classes];
     const mcpTools: BundleMcpTool[] = [];
@@ -138,7 +139,7 @@ export function bundleTools(
       });
     function use(integrationId: string, accountId: string, via: 'host' | 'home'): boolean {
       if (used.get(accountId)?.via === 'host') return true;
-      const entry = accounts.entry(integrationId, accountId, via);
+      const entry = accounts.entry(integrationId, accountId, via, alone);
       if (!entry) return false;
       used.set(accountId, entry);
       for (const { ref } of entry.credentials) declare(ref, 'integration');
@@ -172,7 +173,7 @@ export function bundleTools(
         !STAYS.has(`${id}:`) &&
         !STAYS.has(`${id}:${op.raw}`) &&
         all.length === exposed.accountIds.length &&
-        accounts.travel(id, all);
+        accounts.travel(id, all, alone);
       for (const accountId of exposed.accountIds)
         if (use(id, accountId, goes ? 'host' : 'home') && !goes)
           home(op, accountId, exposed.schema);

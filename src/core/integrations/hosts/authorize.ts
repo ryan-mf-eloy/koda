@@ -2,24 +2,22 @@ import { idSchema } from '@koda/contracts/schemas/ids';
 import { ConnectionFlowSchema } from '@koda/contracts/entities/connection-flows';
 import type { ConnectionCaller } from '@koda/contracts/rpc/connection-service';
 import { KodaError } from '../../kernel';
-import {
-  account,
-  canCopy,
-  check,
-  connected,
-  forbidden,
-  local,
-  unsupported,
-  type Account,
-} from './account';
+import { account, check, connected, local, unsupported, type Account } from './account';
 import { policy, stage } from './custody';
 import type { HostTarget, IntegrationHostDeps } from './ports';
 import type { deliveries } from './push';
 import type { revocations } from './revocation';
-import { reference, type Rows, type Row } from './rows';
-import { installation } from './transfer';
+import { grantRef, reference, type Rows, type Row } from './rows';
+import { inspect } from './transfer';
 
-function draft(deps: IntegrationHostDeps, row: Account, target: HostTarget): Row {
+/** What the host has under it does not work, or is taken back. */
+const REPLACED: ReadonlySet<Row['status']> = new Set(['needs_reauthorize', 'revoke_owed']);
+
+export function draft(
+  deps: IntegrationHostDeps,
+  row: Account,
+  target: Pick<HostTarget, 'hostId'>,
+): Row {
   const id = deps.ids.next('ihg');
   return {
     id,
@@ -45,30 +43,18 @@ export function authorizations(
   function existing(target: HostTarget) {
     return rows.list().find((r) => r.hostId === target.hostId && r.accountId === target.accountId);
   }
-  async function installCopy(target: HostTarget, signal: AbortSignal) {
-    check(signal);
-    const row = account(deps, target);
-    connected(row);
-    if (!row.allow_on_hosts) forbidden();
-    if (!canCopy(row)) unsupported();
-    installation(deps, target);
-    const previous = existing(target);
-    if (previous) throw new KodaError('db.conflict');
-    const record = draft(deps, row, target);
-    deps.db.write((tx) => rows.insert(tx, record));
-    await delivery.push(record, signal);
-  }
   async function authorizeHost(target: HostTarget, caller: ConnectionCaller) {
     local(caller);
     const row = account(deps, target);
     connected(row);
     if (!row.eligible) unsupported();
-    if (installation(deps, target).vault !== 'ready') unsupported();
+    // An install that needs the account comes after it (R5123).
+    if (inspect(deps, target).vault !== 'ready') unsupported();
     const provider = deps.authorization;
     if (!provider) return unsupported();
     policy(deps, row);
     const previous = existing(target);
-    if (previous && previous.status !== 'needs_reauthorize') throw new KodaError('db.conflict');
+    if (previous && !REPLACED.has(previous.status)) throw new KodaError('db.conflict');
     const key = JSON.stringify([target.accountId, target.hostId]);
     for (const [k, p] of pending) if (p.expires <= deps.clock.now()) pending.delete(k);
     const request = {
@@ -91,7 +77,7 @@ export function authorizations(
         fresh.generation !== row.generation ||
         current?.id !== previous?.id ||
         current?.status !== previous?.status ||
-        installation(deps, target).vault !== 'ready'
+        inspect(deps, target).vault !== 'ready'
       )
         throw new KodaError('db.conflict');
     }
@@ -101,7 +87,10 @@ export function authorizations(
         claimed = true;
         verify(signal);
         const staged = await stage(deps, row, record.id, target.hostId, grant);
-        const next: Row = { ...record, ...staged, kind: 'oauth-grant' };
+        const next: Row = {
+          ...{ ...record, ...staged, kind: 'oauth-grant' },
+          ref: grantRef(record.id),
+        };
         try {
           deps.db.write((tx) => {
             verify(signal);
@@ -133,5 +122,5 @@ export function authorizations(
   function cancel(match: (item: { clientId: string; accountId: string }) => boolean) {
     for (const [key, value] of pending) if (match(value)) pending.delete(key);
   }
-  return { installCopy, authorizeHost, cancel };
+  return { authorizeHost, cancel };
 }

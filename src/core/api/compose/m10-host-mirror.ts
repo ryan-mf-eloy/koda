@@ -11,6 +11,7 @@ import {
   type HostRunsModule,
 } from '../../hosts';
 import { asKodaError, KodaError, type KodaErrorCode } from '../../kernel';
+import type { IntegrationHostManager } from '../../integrations';
 import type { ProviderNet, Providers } from '../../providers';
 import type { Secrets } from '../../secrets';
 import type { SyncOwner } from '../../status';
@@ -108,6 +109,7 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
         providers: Pick<Providers, 'directory' | 'selection' | 'cooldowns'>;
         secrets: Pick<Secrets, 'store' | 'vault' | 'redactor'>;
         storage: Pick<Storage, 'blobs'>;
+        grants: Pick<IntegrationHostManager, 'settle'>;
         files: MirroredFiles;
         engine: EngineRuns;
         links: HostLinks;
@@ -180,7 +182,10 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
         },
       });
       built.set(module);
-      const installs = desktopInstalls(k, { ...bundleDeps, links, storage, parts, runs: module });
+      const installs = desktopInstalls(k, {
+        ...{ ...bundleDeps, links, storage, parts },
+        ...{ runs: module, grants: deps.grants },
+      });
       installed.set(installs);
       links.waitsForCore((hostId) => waiting.get(hostId) === 1);
       links.onLeft((tx, hostId, reason) => {

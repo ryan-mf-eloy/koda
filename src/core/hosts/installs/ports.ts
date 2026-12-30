@@ -38,6 +38,8 @@ export interface InstallsDeps {
     keep: (bytes: Uint8Array) => Promise<string>,
   ): Promise<Built>;
   vault: { want(tx: WriteTx, hostId: string, wants: readonly VaultWant[]): void };
+  /** Their entries leave by what the module of integrations decides (L16 §5.11). */
+  accounts: { settle(hostId: string, refs: ReadonlySet<string>): void };
   /** Where the listener of the host is reached, and for how long an install may go without us. */
   host(hostId: string): { webhookBase: string | null; leaseMs: number | null } | undefined;
   /** Late: the automations are built after the hosts. */

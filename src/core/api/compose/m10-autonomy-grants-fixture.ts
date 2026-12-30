@@ -1,7 +1,8 @@
 import { vi } from 'vitest';
 import type { OAuthTransport } from '../../provider-net';
 import type { CoreOverrides } from './types';
-import { bundleOf, give, type Pair } from './m10-autonomy-fixture';
+import { tokenAccount } from './m5-grants-fixture';
+import type { Pair } from './m10-autonomy-fixture';
 
 /**
  * A vendor that hands out a grant for a host alone (L16 §5.11). No vendor has a reviewed policy
@@ -11,6 +12,16 @@ import { bundleOf, give, type Pair } from './m10-autonomy-fixture';
 
 const ISSUER = 'https://issuer.test';
 export const MANAGE = `${ISSUER}/manage`;
+
+function gitlab(pathname: string): Response {
+  if (pathname === '/api/v4/user') return Response.json({ id: 7, username: 'user', name: 'Work' });
+  if (pathname !== '/api/v4/personal_access_tokens/self')
+    return new Response(null, { status: 404 });
+  return Response.json({
+    ...{ user_id: 7, active: true, revoked: false, expires_at: null },
+    scopes: ['api', 'read_api', 'read_user'],
+  });
+}
 
 export function fakeIssuer({ revocation }: { revocation: 'manual' | 'endpoint' }) {
   let count = 0;
@@ -28,6 +39,7 @@ export function fakeIssuer({ revocation }: { revocation: 'manual' | 'endpoint' }
     checkOAuth: () => Promise.resolve(),
     async send(request) {
       const { origin, pathname } = new URL(request.url);
+      if (origin === 'https://gitlab.com') return gitlab(pathname);
       if (origin !== ISSUER || pathname !== '/token') return new Response(null, { status: 404 });
       const form = new URLSearchParams(await request.text());
       const token = form.get('refresh_token') ?? '';
@@ -78,26 +90,19 @@ export function fakeIssuer({ revocation }: { revocation: 'manual' | 'endpoint' }
 }
 export type FakeIssuer = ReturnType<typeof fakeIssuer>;
 
-/** An account of the desktop that was connected with OAuth. */
-export function connectAccount(h: Pair): string {
-  const { core } = h.t;
+/** An account of the desktop that was connected with OAuth. No vendor here has that flow. */
+export async function connectAccount(h: Pair): Promise<string> {
   const now = h.t.clock.now();
-  const id = 'acc_01ARZ3NDEKTSV4RRFFQ69G5FAV';
+  const id = await tokenAccount(h.t, 'gitlab', 'token-canary');
   const secret = (last: string) => `secret://sec_01ARZ3NDEKTSV4RRFFQ69G5FA${last}`;
-  core.db.write(({ conn }) => {
+  h.t.core.db.write(({ conn }) => {
+    conn.prepare('delete from integration_connection_details where account_id = ?').run(id);
     conn
       .prepare(
         `insert into mcp_oauth_clients (id, issuer, method, client_id, redirect_uris_json, created_at)
          values ('oac_01ARZ3NDEKTSV4RRFFQ69G5FAV', ?, 'preregistered', 'public', '[]', ?)`,
       )
       .run(ISSUER, now);
-    conn
-      .prepare(
-        `insert into integration_accounts
-           (id, integration_id, external_id, name, handle, auth_method, connected_at)
-         values (?, 'gitlab', 'user', 'Work', '@user', 'device', ?)`,
-      )
-      .run(id, now);
     conn
       .prepare(
         `insert into mcp_oauth_grants (id, integration_account_id, client_id, resource, issuer,
@@ -109,18 +114,13 @@ export function connectAccount(h: Pair): string {
     conn
       .prepare(
         `update integration_accounts set grant_id = 'ogr_01ARZ3NDEKTSV4RRFFQ69G5FAV',
-           client_id = 'oac_01ARZ3NDEKTSV4RRFFQ69G5FAV', expires_at = ? where id = ?`,
+           client_id = 'oac_01ARZ3NDEKTSV4RRFFQ69G5FAV', auth_method = 'device', secret_ref = null,
+           granted_scopes = 'api read_api read_user', external_id = 'user', name = 'Work',
+           expires_at = ? where id = ?`,
       )
       .run(now + 86_400_000, id);
   });
   return id;
-}
-
-/** One more automation, whose template names the grant, as E1 renders it once the grant is there. */
-export async function giveNaming(h: Pair, accountId: string, ref: string) {
-  const bundle = await bundleOf(h);
-  const credentialRefs = [...bundle.credentialRefs, { ref: ref as never, kind: 'integration' }];
-  return give(h, { bundle: { ...bundle, credentialRefs } as typeof bundle, accountId });
 }
 
 /** The link ends when the host has written the entry and before its answer arrives. */

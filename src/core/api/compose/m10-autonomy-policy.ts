@@ -1,5 +1,6 @@
 import { AgentPermissionsSchema } from '@koda/contracts/entities/agent-parts';
 import type { PolicySnapshotV1 } from '@koda/contracts/link/policy';
+import type { IntegrationGrants } from '../../agents';
 import { canonicalJson } from '../../kernel';
 import type { CoveredSigning } from './covered';
 import { addedDenyEntries } from './guardrails';
@@ -14,7 +15,15 @@ import type { Kernel } from './types';
  */
 export function policySnapshots(
   k: Kernel,
-  { m3, signing }: { m3: M3Area; signing: Pick<CoveredSigning, 'effective'> },
+  {
+    m3,
+    signing,
+    grantsOf,
+  }: {
+    m3: M3Area;
+    signing: Pick<CoveredSigning, 'effective'>;
+    grantsOf: Pick<IntegrationGrants, 'list'>;
+  },
 ) {
   const { policy } = m3.guardrails;
   const denied = addedDenyEntries(k);
@@ -43,7 +52,9 @@ export function policySnapshots(
   return (hostId: string, agentIds: readonly string[], at: number): PolicySnapshotV1 => {
     const agents = agentIds.flatMap((agentId) => {
       const known = permissions(hostId, agentId);
-      return known ? [{ agentId: agentId as `agt_${string}`, permissions: known, grants: [] }] : [];
+      if (!known) return [];
+      const grants = grantsOf.list(agentId).filter(({ access }) => access !== 'off');
+      return [{ agentId: agentId as `agt_${string}`, permissions: known, grants }];
     });
     return {
       ...{ v: 1, at, killSwitch: m3.safety.killSwitch.isEngaged() },

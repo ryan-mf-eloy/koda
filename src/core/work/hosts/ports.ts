@@ -240,9 +240,9 @@ export interface HostWorkDeps extends EventPublisher {
     memories(agentId: string): { id: string; text: string }[];
     knowledge(agentId: string): { itemId: string; name: string; blobId: string }[];
     /** Accounts that the grants of the agent use and that stay on this computer (L16 §5.11). */
-    keptAccounts(agentId: string): string[];
+    keptAccounts(agentId: string, hostId: string): string[];
   };
-  accountOnHosts(accountId: string): boolean;
+  accountOnHosts(accountId: string, hostId: string): boolean;
   /** Second registrations for the resources that installed automations watch. */
   receivers: { sync(): void };
   home: HomeTools;

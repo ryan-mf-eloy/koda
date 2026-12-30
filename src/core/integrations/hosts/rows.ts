@@ -16,6 +16,14 @@ const schema = IntegrationHostGrantSchema.omit({ revokeUrl: true }).extend({
   secret: SecretRefSchema.nullable(),
 });
 export type Row = z.infer<typeof schema>;
+const ULID = /^ihg_([0-9A-HJKMNP-TV-Z]{26})$/;
+/** Where the token of a grant is in the vault of its host. An account there has it as its own. */
+export function grantRef(id: string): string {
+  const [, ulid] = ULID.exec(id) ?? [];
+  if (ulid === undefined) throw new KodaError('core.internal');
+  return `secret://sec_${ulid}`;
+}
+/** A copy is for this host and this credential, and its entries are those of the account. */
 export function reference(id: string, row: Account, hostId: string) {
   return (
     'integration:' +

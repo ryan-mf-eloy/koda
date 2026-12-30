@@ -1,13 +1,17 @@
 import * as z from 'zod';
 import { SecretRefSchema } from '@koda/contracts/entities/vault';
-import { account, check, connected, unsupported } from './account';
+import { account, canCopy, check, connected, unsupported, type Account } from './account';
 import type { HostAccount, IntegrationHostDeps } from './ports';
+import type { Rows } from './rows';
 import { destination, transferable } from './transfer';
 
 /**
  * What of an account may go to a host with a run (L16 §5.11). A token that ends within two hours
  * goes. One without an end goes only with "Allow on hosts". A refresh token, a client secret and
  * the login of a program never do. It is decided when the run is sent, and again for each value.
+ *
+ * A run that a host begins alone has nobody to lend it a value. It uses a grant that was made for
+ * this host, or a copy of a token that has no end and may go there.
  */
 
 const Details = z.object({
@@ -21,44 +25,72 @@ const Details = z.object({
 });
 const ID = /^acc_([0-9A-HJKMNP-TV-Z]{26})$/;
 
-export function lending(deps: IntegrationHostDeps) {
-  const details = deps.db.conn.prepare(
-    `select method_index, fields_json as fields from integration_connection_details
-      where account_id = ?`,
+/** The values of an account by field. One of a program or of the browser has none of its own. */
+export function fieldsOf(deps: Pick<IntegrationHostDeps, 'db'>, accountId: string) {
+  const found = Details.optional().parse(
+    deps.db.conn
+      .prepare(
+        `select method_index, fields_json as fields from integration_connection_details
+          where account_id = ?`,
+      )
+      .get(accountId),
   );
+  return { method: found?.method_index ?? 0, fields: found?.fields ?? {} };
+}
 
+/** An access token has no secret of its own here: its reference is made from the account. */
+export function credentialsOf(
+  { accountId, grant_id: grantId }: Pick<Account, 'accountId' | 'grant_id'>,
+  fields: Record<string, string>,
+) {
+  const [, ulid] = ID.exec(accountId) ?? [];
+  if (grantId !== null) return ulid ? [{ field: 'token', ref: `secret://sec_${ulid}` }] : [];
+  return Object.entries(fields).map(([field, ref]) => ({ field, ref }));
+}
+
+export function lending(deps: IntegrationHostDeps, rows: Pick<Rows, 'list'>) {
   function read(integrationId: string, accountId: string) {
     const row = account(deps, { id: integrationId, accountId });
-    // An account of a program or of the browser has no values of its own.
-    const found = Details.optional().parse(details.get(accountId));
-    return { row, method: found?.method_index ?? 0, fields: found?.fields ?? {} };
+    return { row, ...fieldsOf(deps, accountId) };
   }
-
-  /** An access token has no secret of its own here: its reference is made from the account. */
-  function credentials(accountId: string, granted: boolean, fields: Record<string, string>) {
-    const [, ulid] = ID.exec(accountId) ?? [];
-    if (granted) return ulid ? [{ field: 'token', ref: `secret://sec_${ulid}` }] : [];
-    return Object.entries(fields).map(([field, ref]) => ({ field, ref }));
+  function leaves(row: Account): boolean {
+    const { oauthExpiry: ends } = row;
+    const now = deps.clock.now();
+    const fresh = ends !== null && ends <= now ? { ...row, oauthExpiry: now + 1 } : row;
+    return (
+      ID.test(row.accountId) &&
+      // One that is over is replaced here before its value goes.
+      transferable({ ...fresh, expires_at: fresh.oauthExpiry ?? row.expires_at }, now) &&
+      (row.grant_id === null || (!!row.resource && destination(row) === row.resource))
+    );
   }
+  const grantOf = (hostId: string, accountId: string) =>
+    rows
+      .list()
+      .find(
+        (one) =>
+          one.hostId === hostId &&
+          one.accountId === accountId &&
+          one.kind === 'oauth-grant' &&
+          one.status !== 'revoke_owed',
+      );
 
   return {
     /** Undefined for an account that does not work now. */
-    describe(integrationId: string, accountId: string): HostAccount | undefined {
+    describe(integrationId: string, accountId: string, alone?: string): HostAccount | undefined {
       const { row, method, fields } = read(integrationId, accountId);
       if (row.status !== 'connected') return undefined;
-      const { oauthExpiry: ends } = row;
-      const now = deps.clock.now();
-      const fresh = ends !== null && ends <= now ? { ...row, oauthExpiry: now + 1 } : row;
-      const goes =
-        ID.test(accountId) &&
-        // One that is over is replaced here before its value goes.
-        transferable({ ...fresh, expires_at: fresh.oauthExpiry ?? row.expires_at }, now) &&
-        (row.grant_id === null || (!!row.resource && destination(row) === row.resource));
+      const own = alone === undefined ? undefined : grantOf(alone, accountId);
+      const goes = alone === undefined ? leaves(row) : canCopy(row) && row.allow_on_hosts === 1;
       return {
         ...{ method, label: row.name, externalId: row.external_id },
         ...(row.base_url === null ? {} : { baseUrl: row.base_url }),
         ...(row.region === null ? {} : { region: row.region }),
-        credentials: goes ? credentials(accountId, row.grant_id !== null, fields) : [],
+        credentials: own
+          ? [{ field: 'token', ref: own.ref }]
+          : goes
+            ? credentialsOf(row, fields)
+            : [],
       };
     },
     async values(
@@ -77,7 +109,7 @@ export function lending(deps: IntegrationHostDeps) {
         unsupported();
       const { oauthExpiry: expiresAt } = latest;
       const ends = expiresAt === null ? {} : { expiresAt };
-      return credentials(accountId, row.grant_id !== null, fields).map(({ field, ref }) => {
+      return credentialsOf(row, fields).map(({ field, ref }) => {
         const value = row.grant_id === null ? context.fields?.[field] : context.token;
         if (value === undefined) unsupported();
         return { ref, value, ...ends };

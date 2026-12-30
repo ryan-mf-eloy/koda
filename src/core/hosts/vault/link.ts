@@ -17,15 +17,23 @@ const REPORT = {
   orphan_deleted: 'orphan_deleted',
 } as const;
 
-/** The automations there whose agent, or whose trigger, uses this account. */
-const SCOPE = `select distinct i.automation_id from host_installs i
-    join automations a on a.id = i.automation_id
-    join integration_accounts c on c.id = @accountId
-  where i.host_id = @hostId and i.desired <> 'removed' and (
-    a.event_account_id = c.id or (c.is_default = 1 and exists (
-      select 1 from integration_grants g where g.agent_id = a.agent_id
-        and g.integration_id = c.integration_id and g.access <> 'off')))
+/** The automations there whose content names one of these entries. */
+const SCOPE = `select distinct i.automation_id from host_installs i,
+    json_each(i.facts_json, '$.refs') f
+  where i.host_id = ? and i.removed_at is null and f.value ->> 'kind' = 'integration'
+    and f.value ->> 'ref' in (select value from json_each(?))
   order by i.automation_id`;
+/**
+ * An automation there with this account in its trigger, or with an agent that may use it. What the
+ * content names is less at times: an account that has to be connected again is not in it.
+ */
+const USES = `select 1 from host_installs i left join automations a on a.id = i.automation_id
+    join integration_accounts c on c.id = @accountId
+  where i.host_id = @hostId and i.removed_at is null and (a.event_account_id = c.id or exists (
+    select 1 from integration_account_agents l
+      join integration_grants g on g.agent_id = l.agent_id and g.integration_id = c.integration_id
+     where l.account_id = c.id and g.access <> 'off' and (l.agent_id = a.agent_id
+       or l.agent_id in (select value from json_each(i.facts_json, '$.agentIds')))))`;
 
 export function integrationLink(
   deps: DesktopVaultDeps,
@@ -34,15 +42,16 @@ export function integrationLink(
 ): Omit<IntegrationHostLink, 'queueDelete'> {
   const { db, clock, cores } = deps;
   const scopeOf = db.conn.prepare(SCOPE).pluck();
+  const uses = db.conn.prepare(USES).pluck();
 
   return {
-    inspect(hostId, accountId) {
+    inspect(hostId, refs) {
       if (!deps.isOn(hostId)) return undefined;
-      const scope = scopeOf.all({ hostId, accountId }) as string[];
+      const scope = scopeOf.all(hostId, JSON.stringify(refs)) as string[];
       return {
         ...{ hostId, encrypted: true, installed: scope.length > 0, scope },
         online: cores.current(hostId) !== undefined,
-        vault: rows.lostGrants(hostId, accountId)
+        vault: rows.lostGrants(hostId, refs)
           ? 'orphan_deleted'
           : REPORT[problems.get(hostId) ?? 'ok'],
       };
@@ -57,7 +66,7 @@ export function integrationLink(
       const { input } = payload;
       const { ref, scope, value } = input;
       const oauth = input.kind === 'oauth-grant' ? input.oauth : undefined;
-      const grantId = oauth?.grantId ?? ref.split(':')[1];
+      const grantId = input.kind === 'copy' ? input.grantId : input.oauth.grantId;
       db.write((tx) => rows.want(tx, hostId, { ref, kind: 'integration', scope, grantId }));
       const put = {
         ...{ ref, kind: 'integration' as const, value, scope },
@@ -68,9 +77,15 @@ export function integrationLink(
       db.write((tx) => rows.present(tx, hostId, { ref, scope }, clock.now()));
       return { ok: true };
     },
-    rescoped(hostId, ref, scope) {
-      const row = rows.get(hostId, ref);
-      return row?.state === 'present' && row.scope.join() !== [...scope].sort().join();
+    rescoped(hostId, grantId, scope) {
+      const wanted = [...scope].sort().join();
+      return rows
+        .of(hostId)
+        .some(
+          (row) =>
+            row.grantId === grantId && row.state === 'present' && row.scope.join() !== wanted,
+        );
     },
+    uses: (hostId, accountId) => uses.get({ hostId, accountId }) === 1,
   };
 }

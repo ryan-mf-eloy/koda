@@ -17,9 +17,8 @@ it('L16 AC 39: local review is client-bound, revision-bound, expiring and single
   const answer = await challenge();
   expect(answer.message.key).toBe('integrations.host_token_risk');
   expect(t.feed.head()).toBe(before);
-  await expect(hosts.installCopy({ ...input, hostId }, signal)).rejects.toMatchObject({
-    code: 'rpc.forbidden',
-  });
+  await f.installed();
+  expect(hosts.ofHost(hostId)).toEqual([]);
   expect(delivered).toEqual([]);
   const apply = (value: string, clientId = 'desktop') =>
     Promise.resolve().then(() =>
@@ -34,7 +33,7 @@ it('L16 AC 39: local review is client-bound, revision-bound, expiring and single
   const current = await challenge();
   await apply(current.challenge);
   await expect(apply(current.challenge)).rejects.toMatchObject({ code: 'rpc.forbidden' });
-  await hosts.installCopy({ ...input, hostId }, signal);
+  await f.installed();
   expect(delivered).toMatchObject([
     { method: 'hostlink.vault.put', input: { kind: 'copy', value: 'fixture-pat' } },
   ]);

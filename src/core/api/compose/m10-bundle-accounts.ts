@@ -37,8 +37,9 @@ export function bundleAccounts(
     return clean(plain, 2_048);
   }
 
-  function entry(integrationId: string, accountId: string, via: 'host' | 'home') {
-    const found = lending.describe(integrationId, accountId);
+  /** `alone`: the host that begins the run by itself, so the values are those that it keeps. */
+  function entry(integrationId: string, accountId: string, via: 'host' | 'home', alone?: string) {
+    const found = lending.describe(integrationId, accountId, alone);
     if (!found) return undefined;
     const { method, label, externalId, baseUrl, region, credentials } = found;
     const at = baseUrl === undefined ? undefined : address(baseUrl);
@@ -53,10 +54,12 @@ export function bundleAccounts(
 
   return {
     /** Whether all of these can work on the host. One that cannot keeps the tool at home. */
-    travel: (integrationId: string, accountIds: readonly string[]) =>
-      accountIds.every((id) => (lending.describe(integrationId, id)?.credentials.length ?? 0) > 0),
-    entry(integrationId: string, accountId: string, via: 'host' | 'home') {
-      const made = entry(integrationId, accountId, via);
+    travel: (integrationId: string, accountIds: readonly string[], alone?: string) =>
+      accountIds.every(
+        (id) => (lending.describe(integrationId, id, alone)?.credentials.length ?? 0) > 0,
+      ),
+    entry(integrationId: string, accountId: string, via: 'host' | 'home', alone?: string) {
+      const made = entry(integrationId, accountId, via, alone);
       return made && via === 'home' ? { ...made, credentials: [] } : made;
     },
     /**

@@ -49,6 +49,12 @@ export async function buildFixture(
       "INSERT INTO integration_accounts(id,integration_id,external_id,name,handle,auth_method,secret_ref,connected_at) VALUES (?,'github','user','Test','@user','token',?,0)",
     )
     .run(accountId, ref);
+  conn
+    .prepare(
+      `insert into integration_connection_details (account_id, method_index, fields_json)
+       select id, 0, json_object('token', secret_ref) from integration_accounts`,
+    )
+    .run();
   const issuer = new Map<string, string>();
   function refresh(key: string) {
     const family = issuer.get(key);
@@ -116,14 +122,15 @@ export async function buildFixture(
     runAccess: () => state.granted,
     headers: async () => new Headers({ authorization: 'Bearer desktop-access' }),
     link: {
-      inspect: (host) => ({
-        hostId: host,
-        encrypted: true,
-        online: state.online,
-        installed: state.installed,
-        scope,
-        vault: state.lost ? 'host_key_mismatch' : 'ready',
-      }),
+      inspect: (host) =>
+        state.installed
+          ? {
+              ...{ hostId: host, encrypted: true, online: state.online },
+              ...{ installed: scope.length > 0, scope },
+              vault: state.lost ? 'host_key_mismatch' : 'ready',
+            }
+          : undefined,
+      uses: () => scope.length > 0,
       async send(_host, payload) {
         delivered.push(payload);
         return { ok: state.ack };
@@ -169,9 +176,16 @@ export async function buildFixture(
       { ...input, allow: true, challenge: (await challenge()).challenge },
       local,
     );
+  /** An automation of this host names the account now. */
+  async function installed(to: string = hostId) {
+    const named = hosts.lending.describe(input.id, accountId, to)?.credentials ?? [];
+    hosts.settle(to, new Set(named.map((entry) => entry.ref)));
+    await hosts.reconnect(to, signal);
+  }
   return {
     t,
     hosts,
+    installed,
     input,
     hostId,
     accountId,
