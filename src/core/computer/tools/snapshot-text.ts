@@ -48,37 +48,41 @@ export interface Shaped {
   leftOut: number;
 }
 
-const HIDDEN = '[hidden]';
+const HIDDEN = 'hidden';
+const FIELD = /^(?:textbox|searchbox|combobox|spinbutton)$/;
 
 /**
- * `prefix` marks the references of this snapshot, so that one of an older snapshot is known. The
- * value of each node in `secret` is hidden. The cut is between two nodes.
+ * `prefix` marks the references of this snapshot, so that one of an older snapshot is known. Each
+ * node in `hide` shows the text given there and not its value. The cut is between two nodes.
  */
 export function shapeSnapshot(
   raw: string,
-  options: { prefix: string; secret: ReadonlySet<string>; maxTokens: number },
+  options: { prefix: string; hide: ReadonlyMap<string, string>; maxTokens: number },
 ): Shaped {
   const refs: Shaped['refs'] = new Map();
   const lines: string[] = [];
   let tokens = 0;
   let leftOut = 0;
-  let hiding = -1;
+  let hiding = null as { indent: number; text: string } | null;
   for (const line of raw.split('\n')) {
     if (line.trim() === '') continue;
     const node = readNode(line);
     const indent = /^ */.exec(line)?.[0].length ?? 0;
-    if (hiding >= 0 && indent <= hiding) hiding = -1;
-    // The value of a field with a hint is a line of its own below it.
-    let shown = hiding >= 0 ? line.replace(/^( *- text:).*$/, `$1 ${HIDDEN}`) : line;
-    if (node?.ref) {
-      const secret = options.secret.has(node.ref);
-      if (secret) hiding = node.indent;
-      const head = node.head.replace(
-        new RegExp(`\\[ref=${node.ref}\\](?!.*\\[ref=${node.ref}\\])`),
-        `[ref=${options.prefix}${node.ref}]`,
-      );
-      shown = head + (secret && node.rest.length > 1 ? `: ${HIDDEN}` : node.rest);
-    }
+    if (hiding && indent <= hiding.indent) hiding = null;
+    const own = node?.ref ? options.hide.get(node.ref) : undefined;
+    // Nobody can ask the page about a field without a reference.
+    const blind = node && !node.ref && FIELD.test(node.role) ? HIDDEN : undefined;
+    // What an editor or a field with a hint holds can be in lines of their own below it.
+    const text: string | undefined = hiding?.text ?? own ?? blind;
+    if (node && !hiding && text !== undefined) hiding = { indent, text };
+    const head = node?.ref
+      ? node.head.replace(
+          new RegExp(`\\[ref=${node.ref}\\](?!.*\\[ref=${node.ref}\\])`),
+          `[ref=${options.prefix}${node.ref}]`,
+        )
+      : node?.head;
+    const rest = text !== undefined && (node?.rest.length ?? 0) > 1 ? `: [${text}]` : node?.rest;
+    const shown = node ? `${head ?? ''}${rest ?? ''}` : line;
     tokens += estimateTokens(`${shown}\n`);
     if (leftOut > 0 || tokens > options.maxTokens) {
       if (node) leftOut += 1;
@@ -98,8 +102,30 @@ export function shapeSnapshot(
 export function valueRefs(raw: string): string[] {
   const nodes = raw.split('\n').map(readNode);
   return nodes.flatMap((node) =>
-    node?.ref && /^(?:textbox|searchbox|combobox|spinbutton|generic)$/.test(node.role) && node.rest
-      ? [node.ref]
-      : [],
+    node?.ref && (FIELD.test(node.role) || node.role === 'generic') && node.rest ? [node.ref] : [],
   );
+}
+
+const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
+
+/**
+ * Hides each node that shows a whole value of a field under another role, and each part of a value
+ * that a page prints in groups.
+ */
+export function hideWhole(raw: string, shown: { fields: string[]; pieces: string[] }): string {
+  const pieces = new Set(shown.pieces.map(oneLine).filter((text) => text !== ''));
+  const values = new Set([...pieces, ...shown.fields.map(oneLine)]);
+  if (values.size === 0) return raw;
+  return raw
+    .split('\n')
+    .map((line) => {
+      const node = readNode(line);
+      if (!node) return line;
+      const named = node.name !== '' && pieces.has(oneLine(node.name));
+      const head = named ? node.head.replace(/"(?:[^"\\]|\\.)*"/, `"[${HIDDEN}]"`) : node.head;
+      const text = node.rest.slice(2);
+      const value = oneLine(/^".*"$/.test(text) ? unquoted(text, false) : text);
+      return head + (value !== '' && values.has(value) ? `: [${HIDDEN}]` : node.rest);
+    })
+    .join('\n');
 }

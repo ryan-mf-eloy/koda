@@ -53,11 +53,19 @@ export function pageChord(text: string): PageChord | null {
   return { press: [...modifiers, key].join('+'), key, modifiers };
 }
 
+const isMain = (part: string) => part !== 'Shift' && part !== 'Alt';
+
 /** Copy and cut (L23 §5.9). Another modifier with them changes nothing in some programs. */
 export function copies({ key, modifiers }: PageChord): boolean {
-  const main = modifiers.some((part) => part !== 'Shift' && part !== 'Alt');
-  if (main && (/^[cx]$/i.test(key) || key === 'Insert')) return true;
+  if (modifiers.some(isMain) && (/^[cx]$/i.test(key) || key === 'Insert')) return true;
   return key === 'Delete' && modifiers.includes('Shift');
+}
+
+/** Copy, cut and paste: every chord that reaches the clipboard, which can be the one of the person. */
+export function usesClipboard(chord: PageChord): boolean {
+  const { key, modifiers } = chord;
+  if (copies(chord) || (modifiers.some(isMain) && /^v$/i.test(key))) return true;
+  return key === 'Insert' && modifiers.includes('Shift');
 }
 
 /** Moves in the page and changes nothing. */

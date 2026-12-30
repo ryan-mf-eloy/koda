@@ -11,6 +11,7 @@ import { ACTION_MS, STEP_MS, within } from './limits';
 import { dialogNotes, takeSnapshot, whereabouts, type Reader } from './observe';
 import type { Env } from './operation';
 import type { PageMemory } from './page-memory';
+import { noFrame } from './pointer';
 import { planOf, type Performing, type Plan } from './plan';
 import { addressOf, byRef, domainOf, type Intent, type Target } from './target';
 
@@ -192,4 +193,10 @@ export async function elementPlan(
 }
 
 export const refPlan = (env: Env, ctx: ToolCtx, ref: string, action: ElementAction) =>
-  elementPlan(env, ctx, (page, memory) => byRef(page, memory, ref, action.intent), action);
+  elementPlan(env, ctx, (page, memory) => byRef(page, memory, ref, action.intent), {
+    ...action,
+    refuse(target, memory) {
+      noFrame(target);
+      action.refuse?.(target, memory);
+    },
+  });

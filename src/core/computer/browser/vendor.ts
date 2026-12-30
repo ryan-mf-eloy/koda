@@ -4,11 +4,18 @@ import { dirname, join } from 'node:path';
 import type { BrowserType } from 'playwright-core';
 import * as z from 'zod';
 import { KodaError } from '../../kernel';
+import { registerIsolated } from '../tools/isolated';
 
-/** The library is loaded at the first use, so the start of the Core does not pay for it. */
+/**
+ * The library is loaded at the first use, so the start of the Core does not pay for it. It learns how
+ * the Core reads a page before it gives a browser.
+ */
 let loaded: Promise<BrowserType> | undefined;
 export const loadChromium = (): Promise<BrowserType> =>
-  (loaded ??= import('playwright-core').then((library) => library.chromium));
+  (loaded ??= import('playwright-core').then(async (library) => {
+    await registerIsolated(library.selectors);
+    return library.chromium;
+  }));
 
 const Browsers = z.object({
   browsers: z.array(z.object({ name: z.string(), revision: z.string().regex(/^\d{1,8}$/) })),

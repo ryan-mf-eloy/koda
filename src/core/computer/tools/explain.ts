@@ -69,7 +69,7 @@ export function pageError(error: unknown): KodaError {
   const text = error instanceof Error ? error.message : '';
   if (name === 'TimeoutError') return pageFailed('timeout');
   if (/has been closed|Target closed|crashed/i.test(text)) return pageFailed('aborted');
-  if (/not attached|detached|Execution context was destroyed|frame was/i.test(text))
+  if (/not attached|detached|context was destroyed|Cannot find context|frame was/i.test(text))
     return new KodaError('browser.stale_ref');
   return pageFailed('unknown');
 }

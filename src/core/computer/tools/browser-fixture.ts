@@ -72,7 +72,8 @@ export async function toolWorld(
       const picture = async () => {
         const front = world.engine.pages.active(id);
         if (!front) throw new Error('no page');
-        const bytes = await front.page.screenshot({ mask: [...memories.maskOf(id, front.page)] });
+        const mask = [...(await memories.maskOf(id, front.page))];
+        const bytes = await front.page.screenshot({ mask });
         const { width = 0, height = 0 } = front.page.viewportSize() ?? {};
         return { bytes, mime: 'image/png' as const, widthPx: width, heightPx: height };
       };
@@ -178,6 +179,7 @@ export async function toolWorld(
     tools,
     sites: local.sites,
     secrets,
+    vault,
     given,
     redactor,
     memories,

@@ -25,8 +25,7 @@ export const personTool = (env: Env): AnyToolSpec =>
       const { page } = activePage(env, runId);
       // The address without what can hold a key. The card and the session log show it.
       const origin = originOf(page.url());
-      const url =
-        origin === null ? undefined : `${origin}${new URL(page.url()).pathname}`.slice(0, 2_000);
+      const url = origin === null ? undefined : `${origin}${new URL(page.url()).pathname}`;
       return Promise.resolve(
         planOf({
           kind: 'browser',
@@ -35,6 +34,8 @@ export const personTool = (env: Env): AnyToolSpec =>
           params: { kind },
           target: origin ?? 'about:blank',
           async wait(ctx, id) {
+            const safe = (text: string, max: number) =>
+              env.redactor.redact(env.memories.of(page).scrub(text)).text.slice(0, max);
             const theirs = (has: boolean) => {
               if (env.headless()) return;
               for (const { page: tab } of env.pages.list(runId)) env.memories.of(tab).person(has);
@@ -44,8 +45,8 @@ export const personTool = (env: Env): AnyToolSpec =>
             try {
               const { takenOverMs } = await env.sessions.takeOver(id, {
                 reasonKey: `computer.takeover.${kind}`,
-                reason: env.redactor.redact(env.memories.of(page).scrub(reason)).text.slice(0, 500),
-                ...(url ? { url: env.redactor.redact(env.memories.of(page).scrub(url)).text } : {}),
+                reason: safe(reason, 500),
+                ...(url ? { url: safe(url, 2_000) } : {}),
                 signal: ctx.signal,
               });
               return `The person is done after ${String(Math.round(takenOverMs / 1_000))} seconds.`;

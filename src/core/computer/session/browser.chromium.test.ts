@@ -51,7 +51,7 @@ describe.skipIf(executable === null)(
       let on = false;
       const { browser } = await open((runId, p) => {
         masks.push(runId);
-        return on ? [p.locator('#secret')] : [];
+        return Promise.resolve(on ? [p.locator('#secret')] : []);
       });
       const plain = bytes(await browser.capture(RUN, signal));
       on = true;

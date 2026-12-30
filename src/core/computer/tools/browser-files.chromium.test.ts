@@ -176,21 +176,23 @@ describe.skipIf(executable === null)('files and secrets of a page', { timeout: 4
     ].join('\n');
     expect(seen).not.toContain('canary');
     expect(seen).toContain('[filled:password]');
-    // The copy that the script made is in a form field, so the picture covers it too.
-    expect(w.memories.maskOf('run', w.page())).toHaveLength(1);
-    expect(await w.memories.maskOf('run', w.page())[0]?.count()).toBe(2);
+    // The picture covers the copy that the script made in another field and in the text too.
+    const mask = await w.memories.maskOf('run', w.page());
+    expect(mask).toHaveLength(1);
+    expect(await mask[0]?.count()).toBe(3);
   });
 
   it('L23 AC 8: nothing copies out of a filled page until it shows another site', async () => {
     w.secrets.set(REF, ENTRY);
     w.sites['shop.test/leak'] = file('leak.txt', `the password is ${CANARY}`);
     const page = await open('<input aria-label=Password type=password><a href="/leak">Leak</a>');
-    await w.call('browser_press', { keys: 'Control+C' });
+    const refused = async (keys: string, code: string) =>
+      expect(await failure(w.call('browser_press', { keys }))).toMatchObject({ code });
+    await refused('Control+C', 'tool.invalid_input');
     await w.call('browser_fill_secret', { ref: refOf(page, 'Password'), secret_ref: REF });
     for (const keys of ['Control+C', 'Meta+c', 'Control+X', 'Control+Insert', 'Shift+Delete'])
-      expect(await failure(w.call('browser_press', { keys }))).toMatchObject({
-        code: 'browser.filled_page_copy',
-      });
+      await refused(keys, 'browser.filled_page_copy');
+    await refused('Control+V', 'tool.invalid_input');
     await w.call('browser_press', { keys: 'Control+A' });
     expect(await failure(w.call('browser_download', { ref: refOf(page, 'Leak') }))).toMatchObject({
       code: 'browser.filled_page_copy',
@@ -203,11 +205,9 @@ describe.skipIf(executable === null)('files and secrets of a page', { timeout: 4
     );
     const inside = await w.call('browser_snapshot');
     expect(inside).toContain('[filled:password]');
-    expect(await failure(w.call('browser_press', { keys: 'Control+C' }))).toMatchObject({
-      code: 'browser.filled_page_copy',
-    });
+    await refused('Control+C', 'browser.filled_page_copy');
     await open('other', 'http://other.test/');
-    await w.call('browser_press', { keys: 'Control+C' });
+    await refused('Control+C', 'tool.invalid_input');
     expect(w.redactor.redact(CANARY).text).toBe(CANARY);
   });
 
