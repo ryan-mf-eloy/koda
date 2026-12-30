@@ -287,8 +287,9 @@ interface DenylistInput {
 export const addedDenyEntries = (k: Pick<Kernel, 'settings'>) => (): string[] =>
   stringList(k.settings.get('guardrails.denylistExtra'));
 
-const thisMachine = (k: Kernel): DenylistInput => ({
-  home: k.ports.osUser.homeDir ?? homedir(),
+const homeOf = (k: Kernel) => k.ports.osUser.homeDir ?? homedir();
+const thisMachine = (k: Kernel, home: string): DenylistInput => ({
+  home,
   platform: platformOf(),
   dataDir: k.config.dataDir,
   extra: addedDenyEntries(k),
@@ -301,11 +302,12 @@ const thisMachine = (k: Kernel): DenylistInput => ({
   },
 });
 
-export const machineDenylist = (k: Kernel): (() => string[]) => denylistOf(thisMachine(k));
+export const machineDenylist = (k: Kernel): (() => string[]) =>
+  denylistOf(thisMachine(k, homeOf(k)));
 
 /** The same entries before a link was followed: the sandbox holds the links in them (R5346). */
-export function writtenDenylist(k: Kernel): () => string[] {
-  const { home, platform, dataDir, env, extra } = thisMachine(k);
+export function writtenDenylist(k: Kernel, home = homeOf(k)): () => string[] {
+  const { platform, dataDir, env, extra } = thisMachine(k, home);
   const builtIn = builtInDenylist(home, platform, dataDir, env);
   return () => [...builtIn, ...expandDenyEntries(extra(), home)];
 }

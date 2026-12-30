@@ -132,7 +132,7 @@ export function buildProcesses(k: Kernel, deps: ProcessesDeps): ProcessesArea {
     ...(deps.review ? { review: deps.review } : {}),
     ...(deps.changedFiles ? { changedFiles: deps.changedFiles } : {}),
   });
-  const denyEntries = writtenDenylist(k);
+  const denyEntries = writtenDenylist(k, deps.home);
   const sandbox = createSandbox({
     files,
     platform,
