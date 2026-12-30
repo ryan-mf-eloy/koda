@@ -343,4 +343,46 @@ describe('a Wayland session', () => {
     const reply = await rig.ask({ op: 'type', text: 'hi', delayMs: 0 });
     expect(reply).toEqual({ id: 2, ok: false, code: 'computer.driver_failed' });
   });
+
+  it.each([
+    { op: 'click', at: { x: 5, y: 6 }, button: 'left', count: 1 },
+    { op: 'down', at: { x: 5, y: 6 }, button: 'left' },
+    { op: 'releaseAll' },
+  ])('L23 AC 15: $op is injected until the desktop took it, however late', async (request) => {
+    const fake = fakeDevice();
+    let took = () => undefined as void;
+    const rig = driverRig({
+      wayland: { works: async () => true },
+      open: async () => ({
+        device: { ...fake.device, settled: () => new Promise((resolve) => (took = resolve)) },
+      }),
+    });
+    rig.windows(null);
+    await rig.ask({ op: 'open', backend: 'wayland-portal' });
+    const before = rig.now();
+    let id = 100;
+    const injected = async (at: number) => {
+      rig.driver.fromMain({ type: 'wasInjected', id: (id += 1), at });
+      await settle();
+      return rig.toMain.at(-1);
+    };
+    const answer = rig.ask(request);
+    await settle();
+    // The compositor is busy, and the click arrives between the answers of the portal.
+    rig.advance(400);
+    expect(await injected(rig.now())).toMatchObject({ injected: true });
+    rig.advance(400);
+    took();
+    expect(await answer).toMatchObject(ok);
+    const end = rig.now();
+    rig.advance(5_000);
+    for (const [at, was] of [
+      [before - 101, false],
+      [before + 400, true],
+      [end + 100, true],
+      [end + 101, false],
+    ] as const)
+      expect(await injected(at)).toMatchObject({ injected: was });
+    expect(await rig.ask({ op: 'activity' })).toMatchObject({ value: { lastInjectedAt: end } });
+  });
 });

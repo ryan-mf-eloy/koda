@@ -677,6 +677,11 @@ refused outright by the self-target rule (§5.7), not asked.
   starts the session comes before the driver, so it needs no `clickAt`. A driver that was killed
   takes its list with it. Main keeps the times at which each driver lived, and a click in the life of
   one that cannot answer counts as injected: the person clicks again (R4542).
+  With the portal an event counts from the moment it is sent until 100 ms after the portal answered,
+  however long that takes (R5212). Not proved: the answer of the portal says that the compositor has
+  the event, and no answer says that a program has it. A compositor that delivers a click more than
+  100 ms after its own answer gets it past this check, and
+  the place does not help there, because on Wayland no window of Koda knows where it is.
 - **Approval panel during desktop sessions (R54, edge3#20).** Main shows, updates and hides it on
   the Core's L01 bridge calls `computer.approvalPanel.show { sessionId, displayId, approvalIds }`,
   `computer.approvalPanel.update { approvalIds }` and `computer.approvalPanel.hide { sessionId }`.

@@ -9,21 +9,51 @@ export interface JournalClock {
   monotonic(): number;
 }
 
+interface Moment {
+  wall: number;
+  mono: number;
+}
+interface Span {
+  from: Moment;
+  /** Null: the system did not take the event yet. */
+  to: Moment | null;
+}
+
 /**
  * When the driver injected an event (L23 §5.7). It holds times and nothing else: no key, no text
  * and no place.
  */
 export class Journal {
-  private buttons: { wall: number; mono: number }[] = [];
+  private buttons: Span[] = [];
   private last: number | null = null;
 
   constructor(private readonly clock: JournalClock) {}
 
+  private moment(): Moment {
+    return { wall: this.clock.now(), mono: this.clock.monotonic() };
+  }
+
   record(kind: 'button' | 'other'): void {
-    const mono = this.clock.monotonic();
-    this.last = mono;
-    if (kind !== 'button') return;
-    this.buttons.push({ wall: this.clock.now(), mono });
+    const at = this.moment();
+    this.last = at.mono;
+    if (kind === 'button') this.keep({ from: at, to: at });
+  }
+
+  /**
+   * Events that the system takes some time after they were sent. Until the answer they count as
+   * happening, because nobody knows when the click arrives (R5212).
+   */
+  sent(kind: 'button' | 'other'): () => void {
+    const span: Span = { from: this.moment(), to: null };
+    if (kind === 'button') this.keep(span);
+    return () => {
+      span.to = this.moment();
+      this.last = span.to.mono;
+    };
+  }
+
+  private keep(span: Span): void {
+    this.buttons.push(span);
     if (this.buttons.length > MAX_TIMES) this.buttons.shift();
   }
 
@@ -38,7 +68,10 @@ export class Journal {
    */
   injectedAt(at: number): boolean {
     const mono = this.clock.monotonic() - (this.clock.now() - at);
-    const near = (a: number, b: number) => Math.abs(a - b) <= INJECTION_WINDOW_MS;
-    return this.buttons.some((event) => near(event.wall, at) || near(event.mono, mono));
+    const within = (time: number, from: number, to = Infinity) =>
+      time >= from - INJECTION_WINDOW_MS && time <= to + INJECTION_WINDOW_MS;
+    return this.buttons.some(
+      ({ from, to }) => within(at, from.wall, to?.wall) || within(mono, from.mono, to?.mono),
+    );
   }
 }
