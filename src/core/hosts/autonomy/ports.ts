@@ -72,7 +72,11 @@ export interface AutonomyDeps {
   /** Where the person changes a credential at its vendor. */
   vendorOf?(ref: string): { vendor: string; rotateUrl?: string } | undefined;
   /** The devices that may answer this host, before the policy (§5.18.1). */
-  room?: { send(session: CoreSession): Promise<void>; off(tx: WriteTx, hostId: string): void };
+  room?: {
+    send(session: CoreSession): Promise<void>;
+    off(tx: WriteTx, hostId: string): void;
+    view(hostId: string): { id: string; attached: boolean } | null;
+  };
   /** Ends the link and everything that this computer keeps to open one. */
   giveUp(tx: WriteTx, row: HostRow): void;
   dropLink(hostId: string): void;

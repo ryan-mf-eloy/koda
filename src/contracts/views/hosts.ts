@@ -268,6 +268,19 @@ export interface HostAutonomyStatus {
   lastSyncAt: ISODate | null;
   /** The host waits for an update and starts nothing. */
   quiesced: boolean;
+  /**
+   * The room at the relay where paired devices answer this host (§5.18.1). Null while the switch is
+   * off or the host has made no keys yet.
+   */
+  room: {
+    /** What the owner of the relay starts it with. */
+    id: string;
+    /**
+     * The host joined the relay, as far as this computer knows. False while the host is not linked,
+     * because then nobody can say so.
+     */
+    attached: boolean;
+  } | null;
 }
 
 /** A row of Settings, Hosts, Runtimes: `runtimes.list { hostId }` (L05) as the interface shows it. */

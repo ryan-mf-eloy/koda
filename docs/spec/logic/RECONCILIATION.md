@@ -3306,6 +3306,7 @@ separately in the M3 exit gate.
 | R5002 | How an OAuth grant is sent               | `CredentialKindSchema` has no `oauth-grant`. A grant is a `vault.put` of kind `integration` with `oauth`. The client secret is sealed together with the refresh token; `host_oauth_grants.client_json` holds the client id alone. A run gets the access token, never the refresh token. | L24b §2.7, §5.33.3, L16 §5.11 |
 | R5003 | What the host has to say about its vault | The report (`host_key_mismatch`, `orphan_deleted`) stays until a link carried it and the desktop then calls about the vault, so a link that breaks after `hello` loses nothing. The desktop always asks `vault.list` in its repair, also when it has nothing to send.                   | L03 §5.1.1, L24b §5.28        |
 | R5004 | Keys that the host makes for itself      | The keys of its room are entries of the same vault under a name that begins with `#`. `CredentialRefSchema` does not take such a name, so no desktop can write, delete or list one.                                                                                                     | L24b §5.18.1                  |
+| R5005 | The room of a host in its status         | `hosts.autonomyStatus` says `room: { id, attached }`, because the dialog prints the `--room` option for the relay. `attached` is what the host said on this link and is false without one.                                                                                              | L24b §3.1, §5.18.1            |
 
 ## How to apply
 

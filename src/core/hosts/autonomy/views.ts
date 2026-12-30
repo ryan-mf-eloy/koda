@@ -117,6 +117,7 @@ export function createAutonomyViews(
           : null,
         lastSyncAt: at == null ? null : iso(at),
         quiesced,
+        room: deps.room?.view(id) ?? null,
       };
     },
   };
