@@ -43,6 +43,8 @@ export interface ComputerAction<T> {
   name: string;
   /** For the session log. A fill gives the reference and the field, never the value. */
   params: Readonly<Record<string, unknown>>;
+  /** The call in the log. Its row in the chat shows the class (L08 §9.1). */
+  stepId?: string | undefined;
   run(step: ActionStep): Promise<T>;
 }
 export interface ActionStep {

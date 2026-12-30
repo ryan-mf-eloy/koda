@@ -8,7 +8,7 @@ left, control on the right, min height 44px, hairline between rows — grouped i
 
 | Section                  | Rows                                                                                                                                                                                                                                                                                                                                            |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **General**              | Launch at login (switch) · Default landing page (select) · Send messages with (Enter / mod+Enter) · Confirm before closing with running agents · Default permission mode · Workspace folder (path + Change).                                                                                                                                    |
+| **General**              | Launch at login (switch) · Default landing page (select) · Send messages with (Enter / mod+Enter) · Confirm before closing with running agents · Default permission mode · Workspace folder (path + Change) · Computer use, see below.                                                                                                          |
 | **Appearance**           | Theme (three preview cards: Dark, Light, System — live) · Density (Comfortable / Compact) · Interface font size (slider 12–15) · Chat width (Narrow / Comfortable / Wide) · Animate agents (switch) · Reduce motion (switch) · Usage shown as (used / remaining) · Status bar detail (compact / detailed) with a mini live preview.             |
 | **Language & region**    | Language (English / Português (Brasil) — applies immediately) · Date format · Time format (12h / 24h) · Timezone.                                                                                                                                                                                                                               |
 | **Notifications**        | Needs you · Agent finished · Agent failed · Mentions · Sounds · Do not disturb schedule · Badge the app icon · Escalate to devices. "Preview" asks the Core for a real test notification; the window shows none of its own.                                                                                                                     |
@@ -66,6 +66,22 @@ profile says projects will have none. After removing, a toast offers Undo; "Make
 **Stayed global** in Settings → Git: branch prefix, auto-fetch interval, worktree folder, co-author
 agent commits, draft pull requests. The former global "Commit author" and "Sign commits" rows are
 gone; they live in profiles.
+
+## Computer use
+
+Three cards at the end of General (L23 §9). A paired device sees them and changes nothing.
+
+- **Browser** — whether agents may use one, which one, and whether it is there. A download shows its
+  progress and, when it failed, why. Then the hidden window, the times, and how long Koda keeps the
+  pictures of actions.
+- **This computer** — off at start, with the badge Experimental. Each permission of the system has
+  its state (Allowed, Not working, Not allowed, Not asked yet, Blocked, Not needed) and, where the
+  person can change it, "Open system settings" and "Check again". On a Wayland desktop without a
+  portal a switch for the virtual mouse and keyboard comes with its udev rule and "Copy rule". The
+  system asks before it is stored.
+- **Browser profiles** — each with its browser, its size and its last use. An unknown size says so.
+  Rename and Delete are for named ones, "Clear data" is for all, and both delete steps ask. While a
+  session has a profile open the row says which agent, and it cannot be cleared or deleted.
 
 ## Permissions & safety
 

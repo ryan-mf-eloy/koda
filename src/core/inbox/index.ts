@@ -1,5 +1,6 @@
 /** The inbox (L25 §2.2, §3, §4.1, §5.4–§5.7): the M1 shell and, at M3, the needs-you producers (R106). */
 export { accountNotice } from './producers/connections';
+export { PERMISSION_KEY } from './producers/computer';
 export { createInbox } from './service';
 export type { InboxDeps } from './context';
 export { MessageKeySchema, NewInboxItemSchema } from './item-input';

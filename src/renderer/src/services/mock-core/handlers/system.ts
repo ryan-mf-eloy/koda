@@ -106,7 +106,7 @@ export function systemHandlers(identity: MockIdentity): MockHandlers {
       queuedRuns: running(ctx, 'queued'),
       heldRuns: running(ctx, 'held'),
       activeTerminals: 0,
-      activeComputerUse: false,
+      activeComputerUse: ctx.state.computer.live().length > 0,
       keepAwake: false,
     }),
     'system.v1.version': () => ({

@@ -419,6 +419,7 @@
     "placeholder": "lancamento-precos",
     "members": "Agentes",
     "noAgents": "Primeiro crie um agente. Um canal precisa de pelo menos um.",
+    "agentsFailed": "Não foi possível carregar os agentes.",
     "full": "Um canal comporta {{max}} agentes.",
     "lead": "Líder",
     "leadHint": "Responde às mensagens que não citam um agente e distribui o trabalho.",

@@ -80,6 +80,14 @@ it('L19 §3.2: a refused channel keeps the form', async () => {
   expect(screen.getByLabelText('Channel name')).toHaveValue('launch');
 });
 
+it('R4747: says that the agents could not be loaded', async () => {
+  await mountScreen(<NewChannelForm onDone={() => undefined} />, {
+    refusal: (path) => (path === 'agents.list' ? new KodaError('core.internal') : undefined),
+  });
+  await advance(5_000);
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load the agents.');
+});
+
 it('L19 §9: opens a worker conversation read-only with the way back', async () => {
   await chat('s-tax-rules');
   expect(screen.getByText(/record of a worker/)).toBeInTheDocument();

@@ -38,7 +38,7 @@ Column header: state glyph, name, count, collapse and `+`
 Card (`bg-surface`, `rounded-lg`, 12px padding): key (mono, muted) + priority icon on the top row;
 title (2 lines max); up to two labels (dot in the label's colour + name) then `+N`; footer with
 assignee avatar (`sm`, live mood), subtask progress `2/5`, the pull request glyph and the due date
-(red when overdue). The PR glyph is the stage's Git mark in its colour (draft grey, open / review
+(red once its day is over). The PR glyph is the stage's Git mark in its colour (draft grey, open / review
 requested / approved green, changes requested amber, merged violet, closed red) with a small red dot
 when checks fail. Needs-you cards show the waiting reason in a neutral `bg-inset` well.
 

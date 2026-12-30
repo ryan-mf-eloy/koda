@@ -40,7 +40,7 @@ export const unsnooze = (id: CoreInboxItem['id']) => settle(runCommand('inbox.un
  * Answers a decision. The first answer wins in the Core, so it waits for the undo window and goes
  * when that closes, or when the person leaves (L06 §5.11.1). The chat holds it under the same key.
  */
-export function answer(item: InboxEntry, optionId: DecisionOption): void {
+export function answer(item: InboxEntry, optionId: DecisionOption, clickAt?: number): void {
   const { decision } = item;
   if (!decision || decision.resolvedOptionId || !decision.options.includes(optionId)) return;
   const { approvalId } = decision;
@@ -54,7 +54,7 @@ export function answer(item: InboxEntry, optionId: DecisionOption): void {
       settle(
         runCommand(
           'approvals.answer',
-          { approvalId, answer: optionId },
+          { approvalId, answer: optionId, ...(clickAt === undefined ? {} : { clickAt }) },
           isUnloading() ? { immediate: true } : undefined,
         ),
       ),

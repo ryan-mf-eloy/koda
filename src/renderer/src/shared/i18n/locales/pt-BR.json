@@ -368,6 +368,11 @@
       "fetching": "Buscando {{target}}",
       "searching_web": "Pesquisando na web por {{target}}",
       "using": "Usando {{tool}}"
+    },
+    "state": {
+      "cancelled": "Parado antes de terminar.",
+      "skipped": "Não foi executado.",
+      "unknown": "O Koda foi fechado durante a execução. Não dá para saber se terminou."
     }
   },
   "inbox": {
@@ -390,6 +395,7 @@
       "outcome_unknown": "{{agent}} precisa que você confira o que aconteceu: {{title}}"
     },
     "approval_expired": "O pedido de {{agent}} expirou antes de alguém responder",
+    "computer_permission": "O Koda não consegue usar a tela: este computador ainda não permitiu",
     "form": "{{agent}} está esperando a sua resposta",
     "account_expired": "Reconecte a conta {{account}} em {{integration}}",
     "revoke_failed": "O Koda não conseguiu confirmar a revogação em {{integration}}",
@@ -630,6 +636,8 @@
       "model_fallback": "{{from}} estava indisponível; continuou com {{to}}",
       "model_effort_adjusted": "{{model}} não aceita esforço {{from}}; usou {{to}}",
       "model_fallback_blocked": "Não trocou para {{to}}: é de outro provedor",
+      "bridge_forward_refused": "{{runtime}} roda sem as ferramentas do Koda aqui: o servidor SSH do host recusa o encaminhamento remoto. Defina AllowStreamLocalForwarding ou AllowTcpForwarding como yes no sshd_config para usá-las",
+      "helper_unavailable": "{{runtime}} roda sem as ferramentas do Koda aqui: não há auxiliar do Koda para este host",
       "queue_paused": "A fila está pausada depois de uma execução que falhou",
       "context_cleared": "Contexto limpo",
       "context_compacted": "As mensagens anteriores foram resumidas",
@@ -765,6 +773,12 @@
         "not_confirmed": "Ligue a automação antes de movê-la para um host.",
         "installed_elsewhere": "Ela já executa em outro host. Traga-a de volta primeiro.",
         "removal_owed": "O host ainda não confirmou a última remoção. Tente de novo quando ele estiver online."
+      }
+    },
+    "computer": {
+      "unsupported": {
+        "uinput_missing": "Este sistema não tem /dev/uinput. Carregue antes o módulo uinput do kernel.",
+        "uinput_no_access": "Sua conta não tem acesso a /dev/uinput. Configurações → Geral mostra a regra que dá esse acesso."
       }
     }
   },

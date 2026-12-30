@@ -22,6 +22,7 @@ import { appHandlers } from './handlers/app';
 import { automationHandlers } from './handlers/automations';
 import { bridgeHandlers } from './handlers/bridge';
 import { channelHandlers } from './handlers/channels';
+import { browserHandlers, computerHandlers } from './handlers/computer';
 import { conversationHandlers } from './handlers/conversations';
 import { eventSubscriptionHandlers } from './handlers/event-subscriptions';
 import { reportHandlers } from './handlers/reports';
@@ -194,6 +195,8 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     ...messageSearchHandlers,
     ...taskHandlers,
     ...workflowHandlers,
+    ...computerHandlers,
+    ...browserHandlers,
     ...(__KODA_TEST_HOOKS__ ? fixtureHandlers : {}),
   };
   watchTaskRuns({ kernel, state, feed, sim, clientId: 'core' });
@@ -221,6 +224,7 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     dispose: () => {
       stopAutomations();
       state.connections.dispose();
+      state.computer.dispose();
       feed.dispose();
       sim.dispose();
     },

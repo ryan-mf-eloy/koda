@@ -1,12 +1,18 @@
 import type { WriteTx } from '../db';
+import { hasRow } from './producers/keys';
+import { PENDING } from './resolve';
 
 const DAY = 86_400_000;
 
 /** L25 §2.2: how long an item is kept, and how many. */
 export const INBOX_RETENTION = { readMs: 30 * DAY, unreadMs: 90 * DAY, maxRows: 5_000 } as const;
 
-/** What still waits for the user, or comes back later, stays whatever its age. */
-const KEPT = `(needs_you_key in (select key from needs_you)
+/**
+ * What still waits for the user, or comes back later, stays whatever its age. No part of it may be
+ * null, because the statements negate it. A key without a row waits as long as it is unread.
+ */
+const KEPT = `(${PENDING}
+  or (read_at is null and needs_you_key is not null and not ${hasRow('needs_you_key')})
   or (snoozed_until is not null and snoozed_until > @now))`;
 
 /** The daily retention of the inbox. Returns how many items went. */

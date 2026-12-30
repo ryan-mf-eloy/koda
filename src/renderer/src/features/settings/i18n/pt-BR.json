@@ -208,7 +208,10 @@
     "runs": "Execuções",
     "agentTools": "Ferramentas",
     "channelLimits": "Canais",
-    "archivedAgents": "Agentes arquivados"
+    "archivedAgents": "Agentes arquivados",
+    "computerBrowser": "Uso do computador: navegador",
+    "computerScreen": "Uso do computador: este computador",
+    "browserProfiles": "Perfis do navegador"
   },
   "rows": {
     "addAgents": {
@@ -650,6 +653,66 @@
     "archivedAgents": {
       "label": "Agentes arquivados",
       "description": "Mantêm conversas, memória e arquivos."
+    },
+    "browserEnabled": {
+      "label": "Permitir que agentes usem um navegador",
+      "description": "Um navegador próprio, sem nenhum dos seus logins."
+    },
+    "browserEngine": {
+      "label": "Navegador",
+      "description": "O que os agentes abrem."
+    },
+    "browserHeadless": {
+      "label": "Ocultar a janela do navegador",
+      "description": "Você ainda pode assistir na conversa. Alguns sites tratam um navegador oculto de outro jeito."
+    },
+    "browserIdleMinutes": {
+      "label": "Fechar um navegador parado depois de",
+      "description": "Ele abre de novo quando o agente precisar."
+    },
+    "browserMaxMinutes": {
+      "label": "Sessão mais longa do navegador",
+      "description": "A sessão termina depois desse tempo, mesmo com o agente trabalhando."
+    },
+    "takeOverMinutes": {
+      "label": "Esperar por você na página",
+      "description": "Quanto tempo um agente espera depois de pedir que você aja na página dele."
+    },
+    "framesRetentionDays": {
+      "label": "Guardar imagens das ações",
+      "description": "O Koda apaga depois desse tempo. 0 não guarda nenhuma."
+    },
+    "desktopEnabled": {
+      "label": "Permitir que agentes controlem este computador",
+      "description": "Um agente pode mover o mouse e digitar em todos os apps. Ele pergunta antes de cada sessão."
+    },
+    "permissionScreen": {
+      "label": "Permissão de gravação da tela",
+      "description": "Permite que o Koda veja a tela."
+    },
+    "permissionAccessibility": {
+      "label": "Permissão de acessibilidade",
+      "description": "Permite que o Koda mova o mouse e digite."
+    },
+    "uinputOptIn": {
+      "label": "Usar mouse e teclado virtuais",
+      "description": "Para um ambiente que não oferece permissão para isso. A entrada chega a todas as janelas, também à tela de bloqueio."
+    },
+    "desktopMaxMinutes": {
+      "label": "Sessão mais longa neste computador",
+      "description": "A sessão termina depois desse tempo."
+    },
+    "desktopMaxActions": {
+      "label": "Máximo de ações em uma sessão",
+      "description": "A sessão termina quando chega a esse número."
+    },
+    "desktopTypeDelay": {
+      "label": "Pausa entre teclas",
+      "description": "Aumente quando um app perder letras."
+    },
+    "browserProfiles": {
+      "label": "Perfis do navegador",
+      "description": "Cada um guarda os próprios logins, cookies e downloads."
     }
   },
   "options": {
@@ -1121,7 +1184,13 @@
     "seconds_other": "segundos",
     "minutes_one": "minuto",
     "minutes_other": "minutos",
-    "port": "porta"
+    "port": "porta",
+    "actions_one": "ação",
+    "actions_other": "ações",
+    "milliseconds_one": "ms",
+    "milliseconds_other": "ms",
+    "days_one": "dia",
+    "days_other": "dias"
   },
   "number": {
     "range": "Digite um número de {{min}} a {{max}}.",
@@ -1370,6 +1439,91 @@
       "restore": "Trazer de volta",
       "restoreNamed": "Trazer {{name}} de volta",
       "restored": "{{name}} voltou"
+    }
+  },
+  "computer": {
+    "experimental": "Experimental",
+    "engine": {
+      "playwright-chromium": "Chromium do Koda",
+      "chrome": "Google Chrome",
+      "msedge": "Microsoft Edge"
+    },
+    "install": {
+      "ready": "Pronto para usar.",
+      "missing": "Ainda não instalado. O download tem cerca de 170 MB.",
+      "start": "Instalar",
+      "again": "Tentar de novo",
+      "progress": "Instalando…",
+      "percent": "Instalando… {{pct}}%",
+      "notFound": "Não encontrado neste computador. Escolha outro navegador.",
+      "notForThisSystem": "O Koda não tem um navegador para este sistema. Escolha um que esteja instalado aqui.",
+      "failed": {
+        "download": "O download não terminou. Verifique sua conexão.",
+        "checksum": "O download veio danificado, então o Koda apagou o arquivo.",
+        "unpack": "O Koda não conseguiu descompactar o navegador. Verifique o espaço livre.",
+        "launch": "O navegador foi instalado, mas não abriu.",
+        "unavailable": "O download não está disponível agora."
+      }
+    },
+    "support": {
+      "wayland-portal": "Seu ambiente pede permissão quando uma sessão começa.",
+      "wayland-no-portal": "Seu ambiente não oferece permissão para isso. Só funciona com o mouse e o teclado virtuais abaixo.",
+      "unavailable": "O Koda não consegue controlar este computador. É preciso uma sessão gráfica."
+    },
+    "needsRelaunch": "O controle deste computador parou várias vezes. Feche o Koda e abra de novo.",
+    "permission": {
+      "state": {
+        "granted": "Permitido",
+        "stale": "Não funciona",
+        "denied": "Não permitido",
+        "not-determined": "Ainda não pedido",
+        "restricted": "Bloqueado neste computador",
+        "unsupported": "Não é preciso aqui"
+      },
+      "hint": {
+        "stale": "O sistema diz permitido, mas o Koda não consegue usar. Remova o Koda da lista, adicione de novo e reabra o Koda.",
+        "restricted": "Uma regra deste computador bloqueia. Fale com quem o administra."
+      },
+      "relaunch": "Depois de permitir, feche o Koda e abra de novo.",
+      "open": "Abrir ajustes do sistema",
+      "openOf": "Abrir ajustes do sistema: {{label}}",
+      "check": "Verificar de novo",
+      "checkOf": "Verificar de novo: {{label}}",
+      "unavailable": "Não disponível"
+    },
+    "uinput": {
+      "rule": "Sua conta precisa de acesso a /dev/uinput. O Koda não muda isso por você. Salve esta regra como {{file}} e reinicie o computador:",
+      "copy": "Copiar regra",
+      "copied": "Regra copiada",
+      "copyFailed": "Não foi possível copiar a regra"
+    },
+    "profile": {
+      "add": "Adicionar perfil",
+      "addTitle": "Novo perfil do navegador",
+      "renameTitle": "Renomear perfil do navegador",
+      "name": "Nome",
+      "rename": "Renomear",
+      "renameOf": "Renomear {{name}}",
+      "clear": "Limpar dados",
+      "clearOf": "Limpar dados de {{name}}",
+      "delete": "Excluir",
+      "deleteOf": "Excluir {{name}}",
+      "shared": "Perfil compartilhado",
+      "sharedNote": "Todos os agentes que usam este perfil têm os mesmos logins.",
+      "ownOf": "Perfil de {{agent}}",
+      "ownOfUnknown": "Perfil de um agente",
+      "missing": "Pasta ausente, tamanho desconhecido",
+      "sizeUnknown": "Tamanho desconhecido",
+      "unused": "Ainda não usado",
+      "lastUsed": "Último uso",
+      "inUse": "Em uso agora.",
+      "inUseBy": "{{agent}} está usando agora. Encerre a sessão para limpar ou excluir.",
+      "clearTitle": "Limpar os dados de {{name}}?",
+      "clearText": "Todos os logins, cookies e downloads dele são excluídos. Não é possível desfazer.",
+      "clearDone": "Dados de {{name}} limpos",
+      "deleteTitle": "Excluir {{name}}?",
+      "deleteText": "Os logins, cookies e downloads dele são excluídos. Os agentes que o usavam voltam ao próprio perfil. Não é possível desfazer.",
+      "deleteDone": "{{name}} excluído"
     }
   }
 }

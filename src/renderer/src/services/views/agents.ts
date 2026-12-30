@@ -18,6 +18,8 @@ import type { AgentExtras } from './agent-extras';
  */
 export interface AgentView extends Agent, AgentRuntimeView {
   knowledgeAutoInject?: boolean;
+  /** L23 §5.2. Beside `permissions`, so that a change of another permission does not send it. */
+  browserProfile?: CoreAgent['permissions']['browserProfile'];
   coreId: CoreAgent['id'];
   rev: number;
   state: CoreAgent['state'];
@@ -71,6 +73,7 @@ export function toAgentView(
     counts: row.counts,
     ...agentRuntimeView(row),
     knowledgeAutoInject: row.knowledgeAutoInject,
+    browserProfile: row.permissions.browserProfile,
     coreId: row.id,
     rev: row.rev,
     state: row.state,
@@ -241,6 +244,9 @@ export function agentPatch(draft: AgentView, changed: readonly string[]): AgentP
     patch.knowledgeAutoInject = draft.knowledgeAutoInject;
   if (has('disabledSkills')) patch.disabledSkills = draft.disabledSkills;
   if (has('permissions')) patch.permissions = { ...draft.permissions };
+  // A paired device needs an approval for it (`isSensitivePatch`), so only a change goes out.
+  if (has('browserProfile') && draft.browserProfile !== undefined)
+    patch.permissions = { ...patch.permissions, browserProfile: draft.browserProfile };
   applyRuntimePatch(patch, draft, has);
   if (has('storage')) {
     patch.storage = {

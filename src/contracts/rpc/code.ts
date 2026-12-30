@@ -76,6 +76,16 @@ const profile = commandResult(GitProfileSchema);
 const profiles = commandResult(GitProfilesSchema);
 const snapshotToken = z.string().min(22).max(128);
 
+/**
+ * A folder of a host, where no dialog of this computer can give a grant (R4856). It is absolute or
+ * starts at the home, so it never reads as a grant.
+ */
+const HostFolderSchema = z
+  .string()
+  .min(1)
+  .max(4_096)
+  .regex(/^(?:[/~]|[A-Za-z]:[\\/])/);
+
 export const codeContract = {
   listHosts: oc.input(z.strictObject({})).output(z.array(CodeHostSchema).max(500)),
   listRepos: oc.input(z.strictObject({ cursor, limit })).output(page(RepoSchema, 100)),
@@ -101,6 +111,7 @@ export const codeContract = {
       z.union([
         commandInput({ hostId, path: PathGrantSchema }),
         commandInput({ hostId, cloneUrl: z.string().min(1).max(8192), into: PathGrantSchema }),
+        commandInput({ hostId: idSchema('hst'), path: HostFolderSchema }),
       ]),
     )
     .output(repo),

@@ -1,5 +1,6 @@
 import type { WriteTx } from '../../db';
 import type { NeedsYouReason } from '@koda/contracts/entities/inbox';
+import { hasRow } from '../producers/keys';
 
 /** `needs_you` rows (L25 §2.4): the table and nothing else. */
 
@@ -92,11 +93,7 @@ export function deleteRow(tx: WriteTx, key: string): boolean {
 
 /** Rows of the families this projection produces (`run:`, `apr:` and `push:`). */
 export function deleteProducedRows(tx: WriteTx): void {
-  tx.conn
-    .prepare(
-      "delete from needs_you where key glob 'run:*' or key glob 'apr:*' or key glob 'push:*'",
-    )
-    .run();
+  tx.conn.prepare(`delete from needs_you where ${hasRow('key')}`).run();
 }
 
 export function countRows(tx: Pick<WriteTx, 'conn'>): number {
