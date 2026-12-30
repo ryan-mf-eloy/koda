@@ -5,7 +5,21 @@ import { describe, expect, it } from 'vitest';
 import { createLogger, FakeClock, loadHostArgs } from '../kernel';
 import { tempDir } from '../kernel/testing';
 import { InjectedFault } from '../kernel/faults';
-import { dailyFileSink, networkFromEnv, productionPorts, testCodeFixture } from './runtime';
+import {
+  accountName,
+  dailyFileSink,
+  networkFromEnv,
+  productionPorts,
+  testCodeFixture,
+} from './runtime';
+
+it('L29 §5.6: starts for a user number that the system has no account for', () => {
+  const unknown = () => {
+    throw new Error('uv_os_get_passwd returned ENOENT');
+  };
+  expect(accountName(unknown)).toBe('');
+  expect(accountName(() => ({ username: 'ana' }))).toBe('ana');
+});
 
 it.each(['desktop', 'headless'] as const)(
   'L05 §5.3 exposes a bounded CLI host to %s without importing ambient credentials',

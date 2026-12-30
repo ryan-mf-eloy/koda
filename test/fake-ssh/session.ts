@@ -25,6 +25,14 @@ function killGroup(child: ChildProcess): void {
   }
 }
 
+/**
+ * Windows has no `/bin/sh`. The server still says there which system it is, so keys, jumps, ports
+ * and the end of a link are tested on a Windows desktop as well. It knows `echo` with one word, and no other command.
+ */
+const NO_SHELL = process.platform === 'win32';
+const ECHO = /^echo (\w+)$/m;
+const WHICH_SYSTEM = /^printf '(\S+ posix) %s\\n' "\$\(uname -s\)"$/m;
+
 export function serveSession(session: Session, ctx: SessionContext): void {
   const { options, log, user, home, children } = ctx;
   const asked: Record<string, string> = {};
@@ -50,6 +58,19 @@ export function serveSession(session: Session, ctx: SessionContext): void {
     else channel.exit(code ?? 255);
     // The end of the stream sends what is left, and then closes the channel.
     channel.end();
+  }
+
+  function answerWithoutShell(channel: ServerChannel, command: string): void {
+    const answer = (script: string) => {
+      const asked = WHICH_SYSTEM.exec(script)?.[1];
+      const said = asked === undefined ? ECHO.exec(script)?.[1] : `${asked} Linux`;
+      if (said !== undefined) channel.write(`${said}\n`);
+      ended(channel, said === undefined ? 127 : 0);
+    };
+    if (ECHO.test(command)) return answer(command);
+    let input = '';
+    channel.on('data', (chunk: Buffer) => (input += chunk.toString('utf8')));
+    channel.on('end', () => answer(input));
   }
 
   function runPlain(channel: ServerChannel, args: string[]): void {
@@ -116,6 +137,7 @@ export function serveSession(session: Session, ctx: SessionContext): void {
       closed: new Promise((resolve) => channel.once('close', () => resolve())),
     };
     if (options.handlers?.some((handler) => handler(request))) return;
+    if (NO_SHELL && options.shell === undefined) return answerWithoutShell(channel, text);
     const args = command === null ? [] : ['-c', command];
     if (pty) runTerminal(channel, args, pty);
     else runPlain(channel, args);

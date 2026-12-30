@@ -62,7 +62,9 @@ export function buildCoreLinks(
   const logger = k.logger.child({ module: 'core-link' });
   const sync = createSyncRows(k.db);
   /** The first probe says whether the host forwards sockets. Until then one is tried. */
-  const sockets = (hostId: string) => find(hostId)?.capabilities?.forwards.streamLocal !== false;
+  const sockets = (hostId: string, { os }: HostDriver) =>
+    // A Core on Windows has a port and nothing else (R5070).
+    os !== 'windows' && find(hostId)?.capabilities?.forwards.streamLocal !== false;
   const homes: ((hostId: string) => HomeServices)[] = [];
 
   const open = async (ssh: HostLink, signal: AbortSignal): Promise<InstallHost> =>
@@ -75,7 +77,7 @@ export function buildCoreLinks(
     const other = version !== k.opened.appVersion;
     const start = (loopback: boolean) =>
       use.installer.startCore(host, version, { signal, loopback, other, path: driver.path });
-    if (!sockets(ssh.hostId)) return start(true);
+    if (!sockets(ssh.hostId, driver)) return start(true);
     await start(false);
     // It listens now. An SSH server that forwards no sockets says the same as for one that nobody
     // listens on, so this is the first moment that tells them apart.
@@ -102,7 +104,7 @@ export function buildCoreLinks(
     },
     async dial(ssh, signal) {
       const driver = await use.drivers.of(ssh.hostId).driver(signal);
-      if (sockets(ssh.hostId)) {
+      if (sockets(ssh.hostId, driver)) {
         try {
           return await ssh.dial(socketOf(driver), signal);
         } catch (error) {

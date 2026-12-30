@@ -41,7 +41,6 @@ async function put(hosts: MockHosts, host: MockHost, job: Journal<HostJobProgres
   if (!before) enter('installing');
   try {
     await step('connect', null);
-    if (host.capabilities?.platform === 'windows') throw new KodaError('host.unsupported_platform');
     for (const [name, pct] of STEPS) await step(name, pct);
     if (before && host.runs > 0) enter('update_pending', before);
     while (host.runs > 0) await step('waiting', null);

@@ -1,11 +1,6 @@
 import { unpacked, type PlacedFiles } from './place-scripts';
+import { PROBE } from './probe-node';
 import { q } from './shell';
-
-/** Loads what was compiled for one system: a wrong libc shows here and not at the first start. */
-const PROBE = [
-  `const load = require('node:module').createRequire(process.argv[1]);`,
-  `new (load('better-sqlite3'))(':memory:').close(); load('node-pty');`,
-].join(' ');
 
 /** A bundle of the Core has files and folders, and nothing that leads elsewhere (L24b §5.13). */
 export const unpack = (files: PlacedFiles) => `${unpacked(files)}

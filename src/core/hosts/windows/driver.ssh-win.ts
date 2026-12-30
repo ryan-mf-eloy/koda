@@ -227,6 +227,61 @@ foreach($file in Get-ChildItem -LiteralPath (Join-Path $env:USERPROFILE '.koda')
         .toMatchObject({ error: 'not_found' });
     },
   );
+
+  it(
+    'L24b §5.31: an agent CLI has files that nobody else may read, and a port that leads here',
+    { timeout: LONG },
+    async () => {
+      const { driver } = host;
+      const hook = await driver.hook();
+      expect(hook === undefined).toBe(tier === 'powershell');
+      if (hook) {
+        // Without words it only says how it is used. What counts is that Windows starts it.
+        const { exited, stdout, stderr } = await driver.run(
+          { argv: [hook], cwd, env: {} },
+          { class: 'short' },
+        );
+        stdout.resume();
+        stderr.resume();
+        expect((await exited).code).toEqual(expect.any(Number));
+      }
+      const { folder } = await driver.programs.open(id(8));
+      const file = `${folder}\\token`;
+      const door = await driver.programs.listen(id(8), 'port', (stream) => {
+        stream.on('error', () => undefined);
+        stream.once('data', (said: Buffer) => stream.end(`heard ${said.toString()}`));
+      });
+      const code = `const c=require('net').connect(${String(door.port)},'127.0.0.1',()=>c.write(require('fs').readFileSync(process.argv[1])));
+        c.on('data',(d)=>process.stdout.write(d));setInterval(()=>{},1000)`;
+      const files = [{ name: 'token', body: 'the file' }];
+      const pipes = await driver.pipes(id(8), { ...node(code, file), files });
+      pipes.stderr.resume();
+      let seen = '';
+      pipes.stdout.on('data', (part: Buffer) => (seen += part.toString()));
+      let stop = () => {};
+      const beat = () => {
+        pipes.stdin.write(HEART);
+        stop = realClock.setTimer(5_000, beat);
+      };
+      beat();
+      try {
+        await expect.poll(() => seen, { timeout: 60_000 }).toBe('heard the file');
+        const ask = `foreach($one in ${psq(folder)},${psq(file)}){ (((Get-Acl -LiteralPath $one).Access | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique) -join ' ') }
+([Security.Principal.WindowsIdentity]::GetCurrent()).User.Value`;
+        const { stdout } = await driver.script(ask, { timeoutMs: 60_000, signal: never });
+        const [ofFolder, ofFile, me = ''] = stdout.trim().split(/\r?\n/);
+        const both = ['S-1-5-18', me].sort();
+        expect([ofFolder, ofFile].map((said) => said?.split(' ').sort())).toEqual([both, both]);
+      } finally {
+        stop();
+        pipes.close();
+        await door.close();
+      }
+      await expect
+        .poll(() => driver.files.stat(folder), { timeout: 60_000, interval: 500 })
+        .toBeNull();
+    },
+  );
 });
 
 /** Every task and the arguments of every process, as an administrator sees them. */

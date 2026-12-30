@@ -36,9 +36,10 @@ describe.skipIf(process.platform === 'win32')('a worker of a host', TIME, () => 
     expect(result).toMatchObject({ tool: 'delegate', status: 'done' });
     expect(result!.text).toContain('It is green');
     await h.until(() => h.run(runId)?.status).toBe('completed');
+    // The end of a worker can come here after the end of its caller.
+    await h.until(() => workers.here().map(({ state }) => state)).toEqual(['finished']);
 
     const [here] = workers.here();
-    expect(workers.here()).toHaveLength(1);
     const same = { parent_run_id: runId, root_run_id: runId, agent_id: target, depth: 1 };
     expect(here).toMatchObject({ ...same, state: 'finished', summary: 'It is green', detached: 0 });
     expect(workers.there()).toMatchObject([

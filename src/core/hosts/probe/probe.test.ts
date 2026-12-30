@@ -118,56 +118,63 @@ describe('the platform of a host', () => {
 });
 
 describe('the probe of a host', () => {
-  it('L24b AC 6: reports the programs of the login shell, their versions and the forwards', async () => {
-    const at = await programs({
-      git: 'echo "git version 2.47.1"',
-      tmux: 'exit 0',
-      claude: 'echo "2.1.0 (Claude Code)"',
-      codex: 'exit 3',
-      gh: 'echo "gh version 2.89.0 (2026-01-01)"; echo "https://example.invalid"',
-      bwrap: 'exit 1',
-      node: 'sleep 30',
-    });
-    const { link } = await open({ home: at.home, env: at.env });
-    const facts = await probeHost(link, realClock);
-    expect(facts).toMatchObject({
-      platform: 'posix',
-      os: 'Linux',
-      arch: expect.stringMatching(/^(x86_64|aarch64)$/) as string,
-      shell: '/bin/sh',
-      git: '2.47.1',
-      tmux: true,
-      watch: 'polling',
-      sandbox: {
-        mechanism: null,
-        relay: false,
-        reasonKey: 'guardrails.sandbox.reason.userns_restricted',
-      },
-      forwards: { remoteTcp: true, streamLocal: true },
-      agentClis: [
-        { name: 'claude', version: '2.1.0', path: join(at.bin, 'claude') },
-        { name: 'codex', version: null, path: join(at.bin, 'codex') },
-      ],
-      forgeClis: [{ name: 'gh', version: '2.89.0' }],
-      display: { kind: null, permissions: null },
-      folders: { home: await realpath(at.home), config: '/srv/config' },
-    });
-    // It did not answer in five seconds, so its version stays unknown.
-    expect(facts.node).toBeUndefined();
-    expect(facts.cpus).toBeGreaterThan(0);
-    expect(facts.memTotalBytes).toBeGreaterThan(1_000_000);
-    // The folder of the socket test is gone again.
-    expect(await readdir(join(at.home, 'tmp'))).toEqual([]);
-  }, 20_000);
+  it.skipIf(process.platform === 'win32')(
+    'L24b AC 6: reports the programs of the login shell, their versions and the forwards',
+    async () => {
+      const at = await programs({
+        git: 'echo "git version 2.47.1"',
+        tmux: 'exit 0',
+        claude: 'echo "2.1.0 (Claude Code)"',
+        codex: 'exit 3',
+        gh: 'echo "gh version 2.89.0 (2026-01-01)"; echo "https://example.invalid"',
+        bwrap: 'exit 1',
+        node: 'sleep 30',
+      });
+      const { link } = await open({ home: at.home, env: at.env });
+      const facts = await probeHost(link, realClock);
+      expect(facts).toMatchObject({
+        platform: 'posix',
+        os: 'Linux',
+        arch: expect.stringMatching(/^(x86_64|aarch64)$/) as string,
+        shell: '/bin/sh',
+        git: '2.47.1',
+        tmux: true,
+        watch: 'polling',
+        sandbox: {
+          mechanism: null,
+          relay: false,
+          reasonKey: 'guardrails.sandbox.reason.userns_restricted',
+        },
+        forwards: { remoteTcp: true, streamLocal: true },
+        agentClis: [
+          { name: 'claude', version: '2.1.0', path: join(at.bin, 'claude') },
+          { name: 'codex', version: null, path: join(at.bin, 'codex') },
+        ],
+        forgeClis: [{ name: 'gh', version: '2.89.0' }],
+        display: { kind: null, permissions: null },
+        folders: { home: await realpath(at.home), config: '/srv/config' },
+      });
+      // It did not answer in five seconds, so its version stays unknown.
+      expect(facts.node).toBeUndefined();
+      expect(facts.cpus).toBeGreaterThan(0);
+      expect(facts.memTotalBytes).toBeGreaterThan(1_000_000);
+      // The folder of the socket test is gone again.
+      expect(await readdir(join(at.home, 'tmp'))).toEqual([]);
+    },
+    20_000,
+  );
 
-  it('L24b AC 6: a server without forwarding is a fact of the host, and no failure', async () => {
-    const at = await programs({ bwrap: 'shift 9; exec "$@"' });
-    const { link } = await open({ home: at.home, env: at.env, forwarding: false });
-    expect(await probeHost(link, realClock)).toMatchObject({
-      forwards: { remoteTcp: false, streamLocal: false },
-      sandbox: { mechanism: 'bwrap', relay: false },
-    });
-  });
+  it.skipIf(process.platform === 'win32')(
+    'L24b AC 6: a server without forwarding is a fact of the host, and no failure',
+    async () => {
+      const at = await programs({ bwrap: 'shift 9; exec "$@"' });
+      const { link } = await open({ home: at.home, env: at.env, forwarding: false });
+      expect(await probeHost(link, realClock)).toMatchObject({
+        forwards: { remoteTcp: false, streamLocal: false },
+        sandbox: { mechanism: 'bwrap', relay: false },
+      });
+    },
+  );
 });
 
 const read = (platform: 'posix' | 'windows', lines: string[]) =>

@@ -19,16 +19,17 @@ export const realGit = (process.env['PATH'] ?? '/usr/bin')
 const ADA = ['-c', 'user.name=Ada', '-c', 'user.email=ada@example.invalid'];
 
 export const withHostProject =
-  (start: Parameters<typeof desktopFixture>[0]) =>
+  (start: Parameters<typeof desktopFixture>[0], there?: Parameters<typeof withHostAgent>[1]) =>
   (options: Parameters<ReturnType<typeof withHostAgent>>[0] & DesktopOptions = {}) =>
-    hostProject(withHostAgent(start), options);
+    hostProject(withHostAgent(start, there), options);
 
 async function hostProject(
   rig: ReturnType<typeof withHostAgent>,
   options: Parameters<ReturnType<typeof withHostAgent>>[0] & DesktopOptions,
 ) {
   const t = await rig(options);
-  const { home, id, fake } = t;
+  const { id, fake } = t;
+  const home = fake.here ?? t.home;
   writeFileSync(
     join(home, '.gitconfig'),
     '[user]\n  name = Ada\n  email = ada@example.invalid\n[init]\n  defaultBranch = main\n',

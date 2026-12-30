@@ -90,7 +90,9 @@ export async function startSshContainer(options: SshContainerOptions): Promise<S
 
   const settings = (options.sshd ?? []).flatMap((line) => ['-o', line]);
   const link = await startLink(() => {
-    const child = dockerPipe([...args({ input: '' }), '/usr/sbin/sshd', '-i', ...settings]);
+    // An init mounts an empty `/run` at each start, and sshd wants its folder there.
+    const sshd = ['sh', '-c', 'mkdir -p /run/sshd && exec /usr/sbin/sshd -i "$@"', 'sshd'];
+    const child = dockerPipe([...args({ input: '' }), ...sshd, ...settings]);
     const { stdin, stdout } = child;
     if (!stdin || !stdout) throw new Error('docker has no pipes');
     // Node takes a pair of its own streams here; the types name the pair of web streams only.
@@ -125,7 +127,6 @@ export async function startSshContainer(options: SshContainerOptions): Promise<S
       async restart() {
         link.cut();
         await dockerOk(['restart', '--time=2', id]);
-        await run(['mkdir', '-p', '/run/sshd']);
         link.restore();
       },
       close,

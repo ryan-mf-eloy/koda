@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto';
 import { createReadStream, readFileSync } from 'node:fs';
 import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { Writable } from 'node:stream';
+import { dirname, join } from 'node:path';
+import { spawn as spawnPty } from 'node-pty';
 import { createIdGenerator, realClock, type Clock } from '../../kernel';
 import type { ExecRequest } from '../../../../test/fake-ssh';
 import { HELPER, runner, startProgram } from '../../../../test/fake-windows';
@@ -89,13 +89,18 @@ export interface FakeWindows {
   close(): Promise<void>;
 }
 
-/** A Koda that brings this helper and nothing else. */
+/** A Koda that brings the supervisor and `koda-hook.exe`, and nothing else. */
 export function buildsOf(helper: string): Pick<HostBuilds, 'manifest' | 'helper'> {
-  const bytes = readFileSync(helper);
-  const pin = { size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
+  const files = { kodaWinsup: helper, kodaHook: join(dirname(helper), 'koda-hook.exe') };
+  const pin = (file: string) => {
+    const bytes = readFileSync(file);
+    return { size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
+  };
+  const pins = { kodaWinsup: pin(files.kodaWinsup), kodaHook: pin(files.kodaHook) };
   return {
-    manifest: { hostHelpers: { 'win32-x64': { kodaWinsup: pin } } } as HostBuilds['manifest'],
-    helper: () => Promise.resolve(createReadStream(helper)),
+    manifest: { hostHelpers: { 'win32-x64': pins } } as HostBuilds['manifest'],
+    helper: (_, name) =>
+      Promise.resolve(createReadStream(name === 'kodaHook' ? files.kodaHook : files.kodaWinsup)),
   };
 }
 
@@ -128,8 +133,48 @@ export async function windowsSystem(
     ...more,
   };
 
+  /** A console takes its script from the keyboard, so it is changed before it is typed. */
+  function console(request: ExecRequest): true {
+    const { stream } = request;
+    const terminal = spawnPty('/bin/sh', ['-c', request.command], {
+      ...{ name: 'xterm-256color', cols: 80, rows: 24, cwd: home },
+      env: { ...process.env, ...env },
+    });
+    terminal.onData((text) => void stream.write(text));
+    let held = '';
+    let state: 'script' | 'typing' | 'keys' = 'script';
+    stream.on('data', (chunk: Buffer) => {
+      if (state === 'keys') return terminal.write(chunk.toString('utf8'));
+      held += chunk.toString('utf8');
+      const end = held.indexOf('\r');
+      if (state === 'typing' || end === -1) return;
+      state = 'typing';
+      const script = Buffer.from(held.split(':')[1] ?? '', 'base64').toString('utf8');
+      ran.push(script);
+      held = windowsLine(here(script, tier === 'winsup')).trimEnd() + held.slice(end);
+      realClock.setTimer(2_500, type);
+    });
+    // The terminal of this computer holds 4,096 characters, and nobody reads them yet.
+    function type() {
+      terminal.write(held.slice(0, 1_000));
+      held = held.slice(1_000);
+      if (held === '') state = 'keys';
+      else realClock.setTimer(30, type);
+    }
+    let over = false;
+    terminal.onExit(({ exitCode }) => {
+      over = true;
+      request.exit(exitCode);
+    });
+    void request.closed.then(() => {
+      if (!over) terminal.kill('SIGHUP');
+    });
+    return true;
+  }
+
   function serve(request: ExecRequest): boolean {
-    if (request.command !== WINDOWS_COMMAND || request.pty) return false;
+    if (request.command !== WINDOWS_COMMAND) return false;
+    if (request.pty) return console(request);
     const { stream } = request;
     let held = Buffer.alloc(0);
     const first = (chunk: Buffer) => {
@@ -176,32 +221,6 @@ export async function fakeWindows(
   /** The file transfer of this computer knows no drive. */
   const link: HostLink = {
     ...fake.link,
-    async exec(command, use) {
-      const channel = await fake.link.exec(command, use);
-      if (!use.pty) return channel;
-      // A console takes its script from the keyboard, so it is changed before it is typed.
-      const { stdin } = channel;
-      let first = true;
-      const typed = new Writable({
-        write(chunk: Buffer, _, done) {
-          const text = chunk.toString('latin1');
-          const end = text.indexOf('\r');
-          const script = Buffer.from(text.split(':')[1] ?? '', 'base64').toString('utf8');
-          const line = windowsLine(here(script, tier === 'winsup')).trimEnd();
-          if (!first) return void stdin.write(chunk, () => done());
-          first = false;
-          const all = line + text.slice(end);
-          // The terminal of this computer holds 4,096 characters, and nobody reads them yet.
-          const type = (from: number) => {
-            if (from >= all.length) return done();
-            stdin.write(all.slice(from, from + 1_000));
-            realClock.setTimer(30, () => type(from + 1_000));
-          };
-          realClock.setTimer(2_500, () => type(0));
-        },
-      });
-      return { ...channel, stdin: typed };
-    },
     async sftp() {
       const sftp = await fake.link.sftp();
       return new Proxy(sftp, {

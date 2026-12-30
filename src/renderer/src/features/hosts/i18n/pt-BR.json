@@ -421,6 +421,7 @@
       "noexec": "A pasta pessoal do host não permite executar programas.",
       "not_ours": "A pasta do Koda no host pertence a outro usuário.",
       "not_runnable": "O host não consegue executá-lo.",
+      "not_detachable": "O host encerra tudo quando a conexão termina, então o Koda não consegue permanecer nele.",
       "read_only": "A pasta pessoal do host é somente leitura.",
       "signature": "A assinatura não é a do Koda. Nada foi instalado.",
       "no_answer": "O host parou de responder."

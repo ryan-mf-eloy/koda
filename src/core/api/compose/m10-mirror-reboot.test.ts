@@ -34,8 +34,9 @@ describe.skipIf(process.platform === 'win32')(
         const { to, holdReason } = JSON.parse(payload) as { to?: string; holdReason?: string };
         return type === 'run.state_changed' ? [holdReason ?? to] : [];
       });
-      expect(states).toEqual([
-        ...['credentials', 'running', 'interrupted', 'queued'],
+      // The first keys can be there before the run asks for them. After the boot there are none.
+      expect(states.slice(states.indexOf('running'))).toEqual([
+        ...['running', 'interrupted', 'queued'],
         ...['credentials', 'running', 'completed'],
       ]);
       expect(asked()).toBe(2);

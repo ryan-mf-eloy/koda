@@ -174,7 +174,10 @@ describe.skipIf(!able)('a confined command on a host (L24b §5.7)', () => {
     });
     const terminal = await driver.terminal(two, command, { cols: 80, rows: 24, term: 'dumb' });
     terminal.stdin.write('hello\r');
-    expect((await text(terminal.stdout)).replace(/\r/g, '')).toMatch(/tty\nin\n(hello\n)+$/);
+    expect((await text(terminal.stdout)).replace(/\r/g, '')).toMatch(
+      // The echo of the terminal comes when it comes.
+      /tty\n(hello\n)?in\n(hello\n)+$/,
+    );
     await terminal.exited;
   });
 
@@ -248,7 +251,7 @@ describe.skipIf(!able)('a confined command on a host (L24b §5.7)', () => {
   });
 });
 
-describe('the door of a Mac host (L24b §5.7)', () => {
+describe.skipIf(process.platform === 'win32')('the door of a Mac host (L24b §5.7)', () => {
   it('is a port of the host, and stays the same after a cut', async () => {
     const asked: unknown[] = [];
     let closed = 0;

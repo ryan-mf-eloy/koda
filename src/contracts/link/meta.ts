@@ -68,6 +68,7 @@ export const linkMeta = {
   'hostlink.deferred.flush': { ...owed, timeoutMs: null },
   'hostlink.computer.screencast': { ...stream, sensitive: true },
   'hostlink.computer.input': { ...refused, sensitive: true },
+  'hostlink.computer.control': refused,
   'hostlink.automations.reconcile': owed,
   'hostlink.automations.putTemplate': { ...owed, sensitive: true },
   'hostlink.automations.runNow': refused,

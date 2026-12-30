@@ -85,7 +85,9 @@ export async function listenForDesktop(
     const address = server.address();
     port = typeof address === 'object' && address ? address.port : undefined;
   };
-  if (options.loopback || Buffer.byteLength(socket) > LONGEST) await onPort();
+  // On Windows Node knows named pipes and no sockets with a path (R5070).
+  if (options.loopback || process.platform === 'win32' || Buffer.byteLength(socket) > LONGEST)
+    await onPort();
   else await listen(server, { path: socket });
   const began = createProcInfo().startTime(process.pid) ?? 0;
   if (port !== undefined) place(files.port, [port, process.pid, began]);

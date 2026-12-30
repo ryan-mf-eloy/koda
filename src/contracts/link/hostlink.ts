@@ -170,5 +170,18 @@ export const hostlinkContract = {
         }),
       )
       .output(OkSchema),
+    /**
+     * "I'm done", Stop and Resume of a session on the host (L23 §5.8, §5.11). A session that has ended
+     * answers `ok`: the desktop wants it over, and a repeat changes nothing.
+     */
+    control: oc
+      .input(
+        z.strictObject({
+          sessionId: ComputerSessionIdSchema,
+          controlId: CallIdSchema,
+          action: z.enum(['done', 'stop', 'resume']),
+        }),
+      )
+      .output(OkSchema),
   },
 };

@@ -228,7 +228,13 @@ export const EVENT_CATALOGUE = {
 
   // L03 §3.2 (all audit)
   'secret.created': { producer: 'L03 §3.2', stored: true, audit: true, payload: SecretPayload },
-  'secret.updated': { producer: 'L03 §3.2', stored: true, audit: true, payload: SecretPayload },
+  'secret.updated': {
+    producer: 'L03 §3.2',
+    stored: true,
+    audit: true,
+    /** Present when the switch "Allow on hosts" changed: what it is now (L03 §5.3). */
+    payload: SecretPayload.extend({ allowOnHosts: z.boolean().optional() }),
+  },
   'secret.deleted': { producer: 'L03 §3.2', stored: true, audit: true, payload: SecretPayload },
   'secret.revealed': { producer: 'L03 §3.2', stored: true, audit: true, payload: SecretPayload },
   'secret.copied': { producer: 'L03 §3.2', stored: true, audit: true, payload: SecretPayload },

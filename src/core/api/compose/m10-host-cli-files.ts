@@ -1,8 +1,7 @@
-import { posix } from 'node:path';
 import type { HostDriver } from '../../hosts';
 import type { CliLease } from '../../engine';
 import { isKodaError, KodaError } from '../../kernel';
-import type { Workspace } from '../../workspace';
+import { rulesOf, type Workspace } from '../../workspace';
 import type { turnInputs } from './m6-runtime-files-input';
 import type { RuntimeFileRequest } from './m6-runtime-files-scope';
 import type { M3Area } from './m3';
@@ -53,12 +52,15 @@ export function hostCliFiles(k: Kernel, deps: HostCliFilesDeps) {
   function runs(request: HostCliRequest, runId: string): boolean {
     const { sessionId, agentId, target, cwd, external } = request;
     const facts = guardrails.runs.forRun(runId);
+    const root = guardrails.scope(runId, sessionId, agentId)?.cwd;
     return (
       !!facts?.agentMacValid &&
       facts.hostId === target.hostId &&
       facts.runtime === target.runtime &&
       (facts.instructionSource === 'external') === external &&
-      guardrails.scope(runId, sessionId, agentId)?.cwd === cwd &&
+      // The rules write a path of Windows with slashes.
+      root !== undefined &&
+      rulesOf(cwd).normalize(root) === cwd &&
       !!pin.get(sessionId, agentId, target.runtime, cwd, target.hostId)
     );
   }
@@ -101,11 +103,12 @@ export function hostCliFiles(k: Kernel, deps: HostCliFilesDeps) {
           const { items, verify } = await deps.inputs.prepare(request, runId, signal, () =>
             check(signal),
           );
-          const folder = posix.join(tempDir, `files-${runId}`);
+          const { join } = rulesOf(tempDir);
+          const folder = join(tempDir, `files-${runId}`);
           const written: string[] = [];
           if (items.length > 0) await workspace.mkdir(folder);
           for (const { name, bytes } of items) {
-            const path = posix.join(folder, name);
+            const path = join(folder, name);
             await workspace.write(path, bytes, 0o600);
             written.push(path);
           }
@@ -141,7 +144,7 @@ export function hostCliFiles(k: Kernel, deps: HostCliFilesDeps) {
       const { writeRoots = [], tempDir } = turn.request;
       return {
         roots: [...writeRoots, tempDir],
-        quiet: [posix.join(tempDir, 'cache')],
+        quiet: [rulesOf(tempDir).join(tempDir, 'cache')],
         async ended(now) {
           try {
             await look(turn, now);
