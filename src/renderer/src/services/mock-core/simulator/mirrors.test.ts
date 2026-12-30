@@ -160,7 +160,7 @@ it('says why a host does not take a message, and sends it again or takes it back
   const waiting = async () =>
     (await t.client.messages.list({ conversationId: t.conversationId })).items;
   expect(await waiting()).toMatchObject([
-    { id: messageId, pending: { state: 'failed', runId, code: 'host.unsupported_operation' } },
+    { id: messageId, pending: { state: 'failed', runId, code: 'runtime.host_login_missing' } },
   ]);
   const { value } = await t.client.runs.retry({ runId, idempotencyKey: key() });
   expect(await waiting()).toMatchObject([{ pending: { state: 'sending', runId: value.runId } }]);
