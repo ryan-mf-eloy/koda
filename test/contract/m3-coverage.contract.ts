@@ -13,15 +13,17 @@ const LINKS =
   /^hosts\.(archive|browse|confirmProxyCommand|connect|create|disconnect|forget|forwards\.(close|list|open)|get|list|metrics|probe|reattachMirror|sshConfigAliases|test|trustKey|update)$/;
 /** A1 and A2 of M10 serve the way in: the server, the pairing, the devices and their push. */
 const WAY_IN = /^remote\./;
+/** C4 of M10 serves "Run on its own" and what is left on a host. */
+const ALONE = /^hosts\.(abandon|autonomyStatus|owed|setAutonomy)$/;
 /** What only a phone calls. The mock is the window of the computer, so it does not serve these. */
 const PHONE_ONLY =
   /^remote\.(verify|pairing\.(claim|registerWebauthn)|devices\.registerWebauthn|push\.(subscribe|unsubscribe))$/;
-const served = (path: string) => LINKS.test(path) || WAY_IN.test(path);
+const served = (path: string) => LINKS.test(path) || WAY_IN.test(path) || ALONE.test(path);
 const MISSING: Record<string, (path: string, since: string) => boolean> = {
   mock: (path, since) => since === '0.11' && (!served(path) || PHONE_ONLY.test(path)),
   real: (path, since) => since === '0.11' && !served(path),
 };
-const SERVED: Record<string, number> = { mock: 608, real: 614 };
+const SERVED: Record<string, number> = { mock: 612, real: 618 };
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const missing = MISSING[leg.name];
