@@ -86,10 +86,16 @@ export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
         if (p.starts().length) p.host.clock.advance(10);
         return ask();
       }, PATIENCE);
+    const folders = t.db
+      .prepare("select capabilities ->> '$.folders.home' is not null from hosts where id = ?")
+      .pluck();
+    const probed = () => folders.get(p.id);
     const connected = async () => {
       await p.trust();
       await p.reaches('linked');
       await p.cores().current(p.id)!.ready;
+      // The rules for a run on the host name its folders, which the first probe finds.
+      await until(probed).toBe(1);
     };
     const talk = async (title = 'On the host', agentId = agent.id) =>
       (

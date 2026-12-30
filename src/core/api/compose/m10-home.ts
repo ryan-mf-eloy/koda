@@ -134,6 +134,7 @@ export function desktopHome(k: Kernel, parts: HomeParts) {
   const home = createHostHome({
     ...{ db: k.db, clock: k.clock, logger, publisher: k, cores: links.cores },
     ...{ sync: links.cores.sync, headers: mirrored.headers, owners, forget: calls.forget },
+    probed: (hostId) => links.rows.find(hostId)?.capabilities?.folders != null,
   });
   links.cores.serveHome(home.serve);
 

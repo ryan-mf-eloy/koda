@@ -11,6 +11,8 @@ import type { HomeReply, HomeRun, McpCall } from './ports';
  */
 
 export interface PreparedMcp {
+  /** The server and the account that the rules of here chose for the call. */
+  owners: readonly string[];
   /** What was approved: the tool, its definition, its classes and the account. */
   binding: string;
   /** With the rules as they are now. `again`: a person said yes, and only a refusal counts. */
@@ -108,9 +110,14 @@ export function createMcpCalls(deps: {
   }
 
   /** From the first request. A second one of the same name finds the row, or waits beside it. */
-  async function begin(job: Job): Promise<void> {
+  async function begin(job: Job, grants: HomeRun['grants']): Promise<void> {
     const prepared = await owner.prepare(job.run, job.call);
-    const { binding } = prepared;
+    const { binding, owners } = prepared;
+    // The name may belong to another server by now, and an agent can have several accounts.
+    const given = grants.mcp.some(
+      (one) => owners.includes(one.serverId) && one.tools.includes(job.call.tool),
+    );
+    if (!given) throw new KodaError('mcp.tool_changed');
     const { agentId, sessionId } = job.run;
     const { serverId, tool, input, hostVerdict } = job.call;
     const parked = { mcp: { serverId, tool, input }, hostVerdict, agentId, sessionId, binding };
@@ -160,7 +167,7 @@ export function createMcpCalls(deps: {
 
   return {
     call(run: HomeRun, call: McpCall, signal: AbortSignal | undefined): Promise<HomeReply> {
-      const { grants: _grants, ...asker } = run;
+      const { grants, ...asker } = run;
       const job: Job = { run: asker, call };
       const row = calls.find(run.hostId, call.callId);
       if (row && (row.tool !== TOOL || row.runId !== run.runId))
@@ -180,7 +187,7 @@ export function createMcpCalls(deps: {
           { once: true },
         );
       });
-      if (!row) work(job, () => begin(job));
+      if (!row) work(job, () => begin(job, grants));
       return answer;
     },
     /** Approvals may have been answered, or have run out. */

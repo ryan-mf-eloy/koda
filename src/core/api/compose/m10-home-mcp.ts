@@ -30,15 +30,16 @@ export function homeMcp(
   const origin = originOf(k.db.conn);
   const { registry } = m3.tools;
 
-  const prepare: McpOwner['prepare'] = async (run, { callId, serverId, tool, input }) => {
+  const prepare: McpOwner['prepare'] = async (run, { callId, tool, input }) => {
     const { runId, sessionId, agentId } = run;
     const call = {
       ...{ runId, sessionId, agentId, stepId: callId, providerCallId: callId },
       ...{ toolName: tool, args: input },
     };
     const made = await prepareHostCall({ registry, dynamic, redactor }, call);
-    // The bundle granted a tool of this server, and the name may belong to another one by now.
-    if (made.serverId !== serverId) throw new KodaError('mcp.tool_changed');
+    // As the pipeline names it: the server, or the account of a connector that has none.
+    const [owner = ''] = made.owners;
+    const source = `${owner.startsWith('acc_') ? 'integration' : 'mcp'}:${owner}`;
     const { external, unattended } = origin(runId);
     const question = {
       ...made.question,
@@ -49,7 +50,7 @@ export function homeMcp(
     };
     let verdict: ReturnType<typeof policy.guardrails.decide> | undefined;
     return {
-      binding: made.binding,
+      ...{ binding: made.binding, owners: made.owners },
       decide(tx, again) {
         verdict = policy.guardrails.decide(
           again ? { ...question, dispatchRecheck: true } : question,
@@ -88,7 +89,7 @@ export function homeMcp(
             scope: { ...run, cwd: null } as never,
             emitOutput: () => undefined,
           });
-          k.db.write((tx) => policy.taint.raise(sessionId, 'tainted', `mcp:${serverId}`, tx));
+          k.db.write((tx) => policy.taint.raise(sessionId, 'tainted', source, tx));
           const words = redactor.redact(typeof output === 'string' ? output : (text ?? '')).text;
           return {
             output: words.slice(0, RESULT_CHARS),

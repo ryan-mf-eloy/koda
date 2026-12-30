@@ -1955,7 +1955,8 @@ its own. The switch is local, off by default, needs `autonomy = 'on'` and shows
 - `home.memory.write` carries `pin?: boolean` in `input` (R67): a pin request becomes the
   desktop's `memory.write` approval with the pin flag shown, never an automatic pin.
 - Per run ≤ 10 concurrent home calls, enforced on the host: an eleventh waits on the host until
-  one returns (the desktop answers an eleventh that arrives anyway with retryable `host.busy`);
+  one returns (the desktop answers an eleventh that arrives anyway with retryable `host.busy`,
+  and so does a desktop that has not probed the host yet, R4986);
   each has a 30 s timeout, except `home.mcp.call` and `home.vault.requestFill`, whose timeouts
   include the L09 approval expiry (§3.2).
 

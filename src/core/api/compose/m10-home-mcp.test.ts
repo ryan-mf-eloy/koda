@@ -73,6 +73,26 @@ describe.skipIf(process.platform === 'win32')(
       expect(server.run).not.toHaveBeenCalled();
     });
 
+    it('L24b §5.19: a call before the first probe of the host comes again, and none of it is kept', async () => {
+      const { server, h, home } = await notes();
+      const run = await atWork(h);
+      const facts = h.t.db
+        .prepare('select capabilities from hosts where id = ?')
+        .pluck()
+        .get(h.p.id);
+      const set = h.t.db.prepare('update hosts set capabilities = ? where id = ?');
+      const call = {
+        ...{ ...run, callId: newId('stp') as `stp_${string}`, input: {} },
+        ...{ serverId: server.serverId, tool: 'notes__read', hostDecision: lying },
+      };
+      set.run(null, h.p.id);
+      await expect(home.raw.mcp.call(call)).rejects.toMatchObject({ code: 'host.busy' });
+      expect(home.kept()).toEqual([]);
+      set.run(facts, h.p.id);
+      expect(await home.raw.mcp.call(call)).toMatchObject({ result: { status: 'done' } });
+      expect(server.run).toHaveBeenCalledTimes(1);
+    });
+
     it('L09 AC 64: a host that decided allow is asked about all the same, and nothing runs before the answer', async () => {
       const { server, h, home, pending, answer } = await notes();
       const run = await atWork(h);

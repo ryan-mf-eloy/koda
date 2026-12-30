@@ -23,10 +23,11 @@ export async function prepareHostCall(
   const binding = prepared.dynamic?.binding;
   // No account of this agent fits the call.
   if (!binding) throw new KodaError('guardrail.denied');
+  const { serverId, accountId } = deps.dynamic.target(live, call);
   return {
     ...{ binding, timeoutMs: prepared.timeoutMs, classes: prepared.classes },
     question: decisionInput(call, prepared),
-    serverId: deps.dynamic.target(live, call).serverId,
+    owners: [serverId, accountId].filter((id) => id !== null),
     execute: (ctx: Parameters<typeof prepared.spec.execute>[1]) =>
       prepared.spec.execute(prepared.input, ctx),
   };

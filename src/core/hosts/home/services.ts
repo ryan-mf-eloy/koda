@@ -42,7 +42,7 @@ const waits = (input: unknown) =>
 const json = (value: unknown) => JSON.parse(JSON.stringify(value ?? null)) as never;
 
 export function createHomeServices(
-  deps: Pick<HostHomeDeps, 'clock' | 'owners'> & {
+  deps: Pick<HostHomeDeps, 'clock' | 'owners' | 'probed'> & {
     check: Check;
     /** The host may have given up on an answer. What it kept is asked for (§5.19). */
     late(hostId: string): void;
@@ -68,6 +68,11 @@ export function createHomeServices(
     }
   }
 
+  /** A first connection has calls before its probe has ended. No rule can decide them yet. */
+  function decidable(hostId: string): void {
+    if (!deps.probed(hostId)) throw new KodaError('host.busy');
+  }
+
   return (hostId: string): HomeServices => {
     async function write(
       service: string,
@@ -84,6 +89,7 @@ export function createHomeServices(
             return { status: 'failed', code: error.code };
           throw error;
         }
+        decidable(hostId);
         const call = { hostId, callId, rootRunId, runId, tool, input };
         if (!replay) return owners.write(call);
         const sources = replay.sources.map(({ kind, ref }) => (ref ? `${kind}:${ref}` : kind));
@@ -99,6 +105,7 @@ export function createHomeServices(
       signal: AbortSignal | undefined,
     ) {
       const run = await check.run({ hostId, rootRunId, runId, service, replayed: false }, may);
+      decidable(hostId);
       return counted(hostId, runId, async () => ({
         result: json(await owners.read(run, tool, input, signal)),
       }));
@@ -175,6 +182,7 @@ export function createHomeServices(
           const service = 'mcp.call';
           const asked = { hostId, ...who, service, callId, replayed: false };
           const run = await check.run(asked, targets.mcp(serverId, tool));
+          decidable(hostId);
           return counted(hostId, run.runId, async () => ({
             result: json(
               await owners.mcp(

@@ -1,10 +1,34 @@
 import { TOOL_CLASSES } from '@koda/contracts/entities/tool';
+import type { BundleMcpTool } from '@koda/contracts/link/run-bundle';
 import { onTestFinished, vi } from 'vitest';
 import { toolDigest, type DynamicToolDefinition, type DynamicToolSource } from '../../tools';
 import { newId } from './m10-home-fixture';
 import * as covered from './covered';
 import * as bundles from './m10-run-bundle';
 import * as dispatcher from './m5-dispatch';
+
+/** What the bundles of this desktop offer of its MCP servers and accounts, until C2 fills them. */
+export function offerAtHome() {
+  const offer: { tools: BundleMcpTool[] } = { tools: [] };
+  const build = bundles.runBundles;
+  const spy = vi.spyOn(bundles, 'runBundles').mockImplementation((...parts) => {
+    const made = build(...parts);
+    return {
+      ...made,
+      async build(...asked) {
+        const bundle = await made.build(...asked);
+        const mcp = offer.tools.map(({ serverId, name }) => ({ serverId, tools: [name] }));
+        return {
+          ...bundle,
+          tools: { ...bundle.tools, mcpTools: offer.tools },
+          home: { ...bundle.home, mcp },
+        };
+      },
+    };
+  });
+  onTestFinished(() => spy.mockRestore());
+  return offer;
+}
 
 /**
  * A desktop with one MCP server that its hosts may use. The server itself is a function: what is
@@ -41,34 +65,16 @@ export function notesServer() {
     ...dispatch(deps),
     dynamic,
   }));
-  const build = bundles.runBundles;
-  const offered = { on: true };
-  const makeBundles = vi.spyOn(bundles, 'runBundles').mockImplementation((...parts) => {
-    const made = build(...parts);
-    return {
-      ...made,
-      async build(...asked) {
-        const bundle = await made.build(...asked);
-        if (!offered.on) return bundle;
-        const mcpTools = tools.map(({ name }) => ({
-          ...{ serverId, name, definition, raised: [], via: 'home' as const },
-        }));
-        const mcp = [{ serverId, tools: tools.map(({ name }) => name) }];
-        return {
-          ...bundle,
-          tools: { ...bundle.tools, mcpTools },
-          home: { ...bundle.home, mcp },
-        };
-      },
-    };
-  });
+  const offer = offerAtHome();
+  offer.tools = tools.map(({ name }) => ({
+    ...{ serverId, name, definition, raised: [], via: 'home' as const },
+  }));
   onTestFinished(() => {
     signings.mockRestore();
     makeTools.mockRestore();
-    makeBundles.mockRestore();
   });
   return {
-    ...{ serverId, run, tools, offered },
+    ...{ serverId, run, tools, offer },
     /** The registry of the desktop knows a tool by its row, which the desktop has signed. */
     async install(): Promise<void> {
       const made = signings.mock.results[0];

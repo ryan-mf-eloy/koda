@@ -91,6 +91,8 @@ export interface HostHomeDeps {
   /** Reads the list of the runs of the host to its end (§5.16 "Run headers"). */
   headers(hostId: string): Promise<void>;
   owners: HomeOwners;
+  /** Whether this desktop has looked at the host. The rules for its runs name its folders. */
+  probed(hostId: string): boolean;
   /** Forgets answers that nobody asks for again, in the transaction that learns it. */
   forget(tx: WriteTx, hostId: string, through: number): void;
 }
