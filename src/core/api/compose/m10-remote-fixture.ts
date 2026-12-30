@@ -20,12 +20,23 @@ import { POLL, type Desktop } from './m4-fixture';
 const DEFAULTS: DeviceScope[] = ['read', 'chat'];
 type SocketOfLink = ConstructorParameters<typeof RPCLink>[0]['websocket'];
 
-/** The API client of the phone's app, whose messages go through the encrypted channel. */
+/** The last word of the Core to this phone, if there was one (L24 §5.5). */
+const words = new WeakMap<Phone, string>();
+export const lastWord = (phone: Phone): string | undefined => words.get(phone);
+
+/**
+ * The API client of the phone's app, whose messages go through the encrypted channel. The client of
+ * oRPC throws on a text that is not one of its own, so the app takes the last word out before.
+ */
 export function clientOver(phone: Phone): KodaClient {
   const target = new EventTarget();
   void (async () => {
     try {
-      for (;;) target.dispatchEvent(new MessageEvent('message', { data: await phone.hear() }));
+      for (;;) {
+        const data = await phone.hear();
+        if (data.startsWith('{"refused":')) words.set(phone, data);
+        else target.dispatchEvent(new MessageEvent('message', { data }));
+      }
     } catch {
       target.dispatchEvent(new Event('close'));
     }

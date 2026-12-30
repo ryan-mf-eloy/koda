@@ -401,7 +401,8 @@ for a room (§5.8).
   after 5 s the same close. When its first transport message proves the key, the Core sends one more
   text in the channel, `{"refused":"expired"}` or `{"refused":"revoked"}`, and closes with 4401. A
   device that is connected when it is revoked or expires gets the same text before the close. No
-  message of the API has the field `refused` without an `i`. A close carries no reason, because a
+  message of the API has the field `refused` without an `i`, and an app takes this text out before
+  its API client, which throws on it. A close carries no reason, because a
   tunnel or a relay can read and write it. An app wipes its keys only after the text. A 4401 without
   it says nothing, and the app tries again later.
 - The handshake's message 2 payload carries `{ coreBuildId, contractVersion }` so a PWA with an
