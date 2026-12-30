@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { permissionModeRank } from '@koda/contracts/entities/common';
 import { MessageAuthorSchema } from '@koda/contracts/entities/message';
 import {
   HoldReasonSchema,
@@ -6,6 +7,7 @@ import {
   RunIdSchema,
   RunStateSchema,
 } from '@koda/contracts/entities/session';
+import { SESSION_EVENT_PAYLOADS } from '@koda/contracts/entities/session-events';
 import type { MirroredEvent } from '@koda/contracts/link/hostlink-runs';
 import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
@@ -150,6 +152,17 @@ export function createMirrorPages(ctx: EngineCtx) {
       .run(change.to, change.to.slice(0, change.to.indexOf(':')), runId);
   }
 
+  /** The host guarantees less than this desktop expected. A host only ever lowers a mode. */
+  function capped(tx: WriteTx, payload: Record<string, unknown>) {
+    const { runId, mode } = SESSION_EVENT_PAYLOADS['runtime.full_access_capped'].parse(payload);
+    if (permissionModeRank(mode) >= permissionModeRank('full-access')) return;
+    tx.conn
+      .prepare(
+        "update runs set permission_mode = ? where id = ? and permission_mode = 'full-access'",
+      )
+      .run(mode, runId);
+  }
+
   function deleted(tx: WriteTx, page: MirrorPage, conversationId: string, event: MirroredEvent) {
     const messageId = String(event.payload['messageId']);
     ctx.log.scrubMessage(tx, messageId);
@@ -196,6 +209,8 @@ export function createMirrorPages(ctx: EngineCtx) {
         return moved(tx, page, event, payload);
       case 'model.fallback':
         return fell(tx, event.runId, payload);
+      case 'runtime.full_access_capped':
+        return capped(tx, payload);
       case 'step.started':
       case 'tool.requested':
         tx.conn

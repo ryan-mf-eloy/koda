@@ -39,7 +39,7 @@ export interface CliRequest extends CliChoice {
   /** Only for the intake of a run that opens its session: `sessionId` is not stored yet (R4190). */
   opensSession?: boolean;
   /** Only with `opensSession`: the first delivery of a sender writes its thread with the run (R4307). */
-  opensThread?: boolean;
+  opensThread?: { hostId: string | null };
 }
 export interface CliTarget {
   runtime: ExternalKind;
@@ -53,6 +53,8 @@ export interface CliTarget {
   ackId: string | null;
   /** Why it works without the bridge, on a host that has no way back (L05 §5.14.2 items 4, 6). */
   unbridged?: 'runtime.bridge_forward_refused' | 'runtime.helper_unavailable' | null;
+  /** What a host does not guarantee, so that full access was lowered there (L05 §5.14.3). */
+  capped?: readonly string[];
   view: EnforcementView;
   providerLabel: string;
 }

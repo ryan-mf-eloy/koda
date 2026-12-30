@@ -167,6 +167,8 @@ export function createProcesses(host: CliHost) {
         throw new KodaError('runtime.ack_stale');
       const s = cached ?? makeInstance(spec, lease, client, prev?.external_id);
       s.start.workspace = lease.workspace;
+      // The same powers as before, with what the policy says of them now.
+      s.target = target;
       pin(ctx, s, runId, caps.resume);
       s.input = input;
       s.lease = lease;
