@@ -79,6 +79,8 @@ export const MAIN_STRINGS_EN = {
   'settings.chooseFolder.worktrees': 'Choose the folder for worktrees',
   'settings.chooseFolder.projects': 'Choose the projects folder',
   // Notifications (`notify.show`, L25 §5.9); other inbox keys come from the renderer's files
+  'inbox.deferred_needs_user': 'A change from {host} waits for you',
+  'inbox.deferred_worker': '{host} asked for a worker while it was offline. Run it now?',
   'inbox.task_push_pending': 'Changes to {key} wait for you before Koda sends them to {source}',
   'inbox.task_push_dropped': 'Koda dropped changes to {key} that waited 30 days for {source}',
   'inbox.task_sync_conflict': '{key} changed in Koda and in {source}',
@@ -174,6 +176,8 @@ export const MAIN_STRINGS_PT_BR: Record<MainStringKey, string> = {
   'settings.chooseFolder.worktrees': 'Escolha a pasta dos worktrees',
   'settings.chooseFolder.projects': 'Escolha a pasta dos projetos',
   // Notifications (`notify.show`, L25 §5.9); other inbox keys come from the renderer's files
+  'inbox.deferred_needs_user': 'Uma alteração de {host} espera por você',
+  'inbox.deferred_worker': '{host} pediu um worker enquanto estava sem conexão. Executar agora?',
   'inbox.task_push_pending':
     'Alterações em {key} esperam por você antes de o Koda enviá-las para {source}',
   'inbox.task_push_dropped':

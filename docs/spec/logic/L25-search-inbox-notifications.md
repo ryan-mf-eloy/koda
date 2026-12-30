@@ -275,7 +275,7 @@ The needs-you consumer marks the item of a removed row read in the transaction t
 #16). A run can go from one block to the next at once: the unread `failed` items of its key that say
 something else than its present state are marked read as well (R4717). `needs-you.rebuild` ends with
 the unread items whose row is gone, because a restore and an import end work without an event (R4718).
-Only keys of the families that have rows count (`run:`, `apr:`, `push:`): the review of changed MCP
+Only keys of the families that have rows count (`run:`, `apr:`, `push:`, `home:`): the review of changed MCP
 tools carries a key without a row, and only its owner settles it (R4741).
 `run.held` and `run.interrupted` create an item only while the run is still in that state when the
 event is read.
@@ -701,7 +701,11 @@ A fourth family is keyed `home:<call_id>` (reason `deferred`, R77): a deferred h
 host that failed or was refused on replay (`host.deferred_needs_user`, L18 §5.13.5), and a
 deferred `delegate` older than 24 h (`worker.deferred_waiting`, L19 §5.4); it holds the payload in
 its inbox item's `detail` and stays until `host.deferred_resolved` (applied or discarded).
-Such a write is never dropped.
+Such a write is never dropped. The host chose the name of the call: one with characters that a key does
+not take is keyed by its SHA-256, and when two hosts use one name the older call has the row until it
+is settled, and then the other one (R4994). The item carries `deferred { hostId, callId }` for
+`hosts.resolveDeferred` while the call waits. A device without the `approve` scope gets neither that
+nor the two actions.
 
 A run row is removed when the run reaches a state outside this table or ends; an `apr:` row only
 when its approval resolves or expires; a `push:` row only when its task has no held push left; a
@@ -771,7 +775,7 @@ search results. An indexed query failure offers Retry while local commands remai
 Domain changes: `InboxItem.title` and `body` become `Text` (`{ key, params } | { raw }`);
 `InboxItem.kind` adds `'notice'`; `InboxItem` gains `count`, `snoozedUntil?`,
 `decision?: { approvalId, options, resolvedOptionId? }`, `actions?: { id, labelKey }[]`, `runId?`,
-`messageId?`, `approvalId?`, `taskId?`; new `NeedsYouItem`.
+`messageId?`, `approvalId?`, `taskId?`, `deferred? { hostId, callId }` (R4993); new `NeedsYouItem`.
 
 ## 10. Acceptance criteria
 
