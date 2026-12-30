@@ -3296,6 +3296,12 @@ separately in the M3 exit gate.
 | R4937 | When webhooks can use the relay     | The switch works while remote access is on, goes over a relay and has a room. The state of the link is only a hint: a relay that is away for a minute must not lock the setting. A switch that is on can always be turned off.                                                    | L18 §5.5            |
 | R4938 | What the mock leaves out            | The mock is the window of the computer, so it does not serve the six procedures that only a phone calls. The contract test names them.                                                                                                                                            | L30 §5              |
 
+### M10: money, approvals and credentials of a host (C2)
+
+| #     | Topic                                        | Decision                                                                                                                                                                                                                                                                                        | Applies to                   |
+| ----- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| R4961 | What a bundle says of MCP tools and accounts | A server comes with what the person approved: its files, lock, sandbox and limits. Each approved tool comes with its definition and where it runs. An account comes with its label, its address and one ref per field. Names alone gave a host nothing to check, and the model nothing to read. | L24b §5.15, §5.20, L15 §5.15 |
+
 ### M10: home services of a host (C3)
 
 | #     | Topic                            | Decision                                                                                                                                                                                                                                                                                                                                          | Applies to        |

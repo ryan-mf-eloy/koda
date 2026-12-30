@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { procedureMeta } from '../rpc';
 import {
   AutomationIntakeV1Schema,
+  blobsOfBundle,
   ClientHelloFrameSchema,
   CredentialRefSchema,
   desktopServesContract,
@@ -178,12 +179,57 @@ describe('what a host is told (L24b §5.10, §5.15)', () => {
       launch: { kind: 'binary' as const, command: 'notes' },
       args: ['--token', { ref: 'mcp-env:arg' }],
       env: [],
-      tools: ['read'],
-      callTimeoutMs: 30_000,
+      pins: { files: [], lock: `blb_${HASH}` as const },
+      ...{ sandbox: true, sandboxHosts: [], runInstallScripts: false },
+      ...{ idleStopMs: 0, concurrency: 8, callTimeoutMs: 30_000 },
     };
-    expect(issues(runBundle({ tools: { ...tools, mcpServers: [server] } }))).toEqual([
+    const served = runBundle({ tools: { ...tools, mcpServers: [server] } });
+    expect(issues(served)).toEqual(['credentialRefs']);
+    // The lock of a server is on the host before the run.
+    expect(blobsOfBundle(served)).toContain(`blb_${HASH}`);
+    const account = {
+      ...{ integrationId: 'gitlab', accountId: id('acc'), label: 'Ana', externalId: '7' },
+      ...{ method: 0, via: 'host' as const },
+      credentials: [{ field: 'token', ref: 'integration:other' as const }],
+    };
+    expect(issues(runBundle({ tools: { ...tools, accounts: [account] } }))).toEqual([
       'credentialRefs',
     ]);
+  });
+
+  it('a tool that runs on the host names a server that starts there', () => {
+    const { tools } = runBundle();
+    const fits = (via: 'host' | 'home') =>
+      RunBundleV1Schema.safeParse(
+        runBundle({
+          tools: {
+            ...tools,
+            mcpTools: [{ serverId: id('mcp'), name: 'read', definition: '{}', raised: [], via }],
+          },
+        }),
+      ).success;
+    expect(fits('home')).toBe(true);
+    expect(fits('host')).toBe(false);
+  });
+
+  it('the address of an account carries no name and no password', () => {
+    const { tools } = runBundle();
+    const fits = (baseUrl: string) =>
+      RunBundleV1Schema.safeParse(
+        runBundle({
+          tools: {
+            ...tools,
+            accounts: [
+              {
+                ...{ integrationId: 'gitlab', accountId: id('acc'), label: '', externalId: '7' },
+                ...{ method: 0, via: 'home', credentials: [], baseUrl },
+              },
+            ],
+          },
+        }),
+      ).success;
+    expect(fits('https://git.example.com/a@b')).toBe(true);
+    expect(fits('https://ana:pw@git.example.com')).toBe(false);
   });
 
   it('a skill stays in its folder and a run in its own', () => {

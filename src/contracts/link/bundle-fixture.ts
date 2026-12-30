@@ -80,7 +80,15 @@ export function runBundle(patch: Partial<RunBundleV1> = {}): RunBundleV1 {
     ],
     skills: [],
     memory: [],
-    tools: { names: ['read_file'], classes: [], grants: [], accounts: [], mcpServers: [], env: [] },
+    tools: {
+      names: ['read_file'],
+      classes: [],
+      grants: [],
+      accounts: [],
+      mcpServers: [],
+      mcpTools: [],
+      env: [],
+    },
     guardrails: {
       rules: [],
       limits: {

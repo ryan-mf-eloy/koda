@@ -190,6 +190,7 @@ export function runBundles(k: Kernel, deps: RunBundleDeps): RunBundles {
           grants: [],
           accounts: [],
           mcpServers: [],
+          mcpTools: [],
           env: [],
         },
         guardrails: policy.guardrails(place),
