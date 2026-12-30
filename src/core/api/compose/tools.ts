@@ -6,6 +6,7 @@ import type { Storage } from '../../storage';
 import {
   FIXTURE_TOOL_DATA,
   createToolsModule,
+  type RegistryDeps,
   nativeDefinitionRow,
   specFromFixture,
   type DynamicToolSource,
@@ -32,10 +33,12 @@ export function createTools(
     storage: Storage;
     signing: CoveredSigning;
     dynamic?: DynamicToolSource;
+    offered?: RegistryDeps['offered'];
   },
 ): ToolsModule {
   const tools = createToolsModule({
     ...(deps.dynamic ? { dynamic: deps.dynamic } : {}),
+    ...(deps.offered ? { offered: deps.offered } : {}),
     db: k.db,
     feed: k.feed,
     events: k.events,

@@ -53,6 +53,7 @@ export function createSkills(deps: SkillsDeps): SkillsModule {
       await maintain();
       await seedBuiltins(lib.ctx);
     },
+    refresh: lib.refresh,
     maintain,
     close: cli.close,
   };

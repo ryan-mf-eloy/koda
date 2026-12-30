@@ -10,7 +10,7 @@ import type { Vault } from './vault';
  * change, and a key beside the database would prove nothing. Rows are read as they are stored. The
  * data key lives in this process only, so what was sealed under it is gone after a restart.
  */
-const MARK = 'host-snapshot-v1';
+export const SNAPSHOT_MARK = 'host-snapshot-v1';
 const KEY_ID = 'vk_host';
 
 export function createSnapshotVault(clock: Clock): Vault {
@@ -47,8 +47,8 @@ export function createSnapshotVault(clock: Clock): Vault {
     },
     bindRowMac: nothing,
     prepareCovered: () => Promise.resolve({ epoch: 0 }),
-    rowMac: () => MARK,
-    verifyRowMac: (_table, _key, _canonical, mac) => mac === MARK,
+    rowMac: () => SNAPSHOT_MARK,
+    verifyRowMac: (_table, _key, _canonical, mac) => mac === SNAPSHOT_MARK,
     effectiveCovered: (_table, row) => ({ ...row }),
     absentCovered: (_table, row) => ({ ...row }),
     missingCovered: () => [],
@@ -78,10 +78,10 @@ export function snapshotRowMac(engine: RowMac): RowMac {
     load: () => Promise.resolve('verified'),
     reader,
     prepareCovered: () => Promise.resolve({ epoch: 0 }),
-    rowMac: () => MARK,
+    rowMac: () => SNAPSHOT_MARK,
     applyCovered: () => undefined,
-    verifyRowMac: (_table, _key, _canonical, mac) => mac === MARK,
-    signRow: () => MARK,
+    verifyRowMac: (_table, _key, _canonical, mac) => mac === SNAPSHOT_MARK,
+    signRow: () => SNAPSHOT_MARK,
     narrow: () => undefined,
     revoke: () => undefined,
     requestMerge: () => undefined,

@@ -189,6 +189,8 @@ export interface SkillsModule {
   prepareImport(folder: string, files: readonly ArchiveFile[]): Promise<SkillImport>;
   exportFiles(id: string): Promise<ArchiveFile[]>;
   boot(): Promise<void>;
+  /** Somebody else wrote the rows: a host gets its skills from the desktop (L24b §5.15). */
+  refresh(): void;
   maintain(): Promise<void>;
   settle(): Promise<void>;
   close(): Promise<void>;

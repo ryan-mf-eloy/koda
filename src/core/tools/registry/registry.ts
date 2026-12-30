@@ -99,6 +99,8 @@ export interface RegistryDeps {
   settings: SettingsRepository;
   covered: ToolCoveredWrites;
   dynamic?: DynamicToolSource;
+  /** Beside the tool's own `available`: on a host, what the desktop gave to the run (L24b §5.15). */
+  offered?(name: string, ctx: AvailabilityCtx): boolean;
 }
 
 const InputSchema = z.record(z.string(), z.unknown());
@@ -194,7 +196,14 @@ export function createRegistry(deps: RegistryDeps): Registry {
     register(raw) {
       const name = normaliseToolName(raw.name);
       if (specs.has(name)) throw new KodaError('tool.name_conflict', { params: { name } });
-      specs.set(name, name === raw.name ? raw : { ...raw, name });
+      const { offered } = deps;
+      const spec = name === raw.name ? raw : { ...raw, name };
+      specs.set(
+        name,
+        offered
+          ? { ...spec, available: (ctx) => offered(name, ctx) && spec.available(ctx) }
+          : spec,
+      );
     },
     spec: (name) => specs.get(name),
     specs: () => [...specs.values()],

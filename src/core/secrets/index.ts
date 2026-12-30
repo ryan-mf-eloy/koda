@@ -70,4 +70,5 @@ export {
   type IntegrityView,
   type RowMac,
 } from './row-mac';
+export { SNAPSHOT_MARK } from './snapshot';
 export type * from './ports';
