@@ -3,7 +3,7 @@ import type { Principal } from '@koda/contracts/principal';
 import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
 import type { EngineCtx } from '../runs/context';
-import { activeSession, openSession, readSession } from '../sessions/sessions';
+import { activeSession, openSession, readSession, type SessionRow } from '../sessions/sessions';
 import type { MirrorCommand } from './ports';
 import { readMirror, type Mirror } from './rows';
 
@@ -18,6 +18,9 @@ export function hostFor(
   const runs = ctx.hosts;
   if (!runs.isSupported(hostId, command))
     throw new KodaError('host.unsupported_operation', { params: { hostId, command } });
+  // A message may go at any time: its deletion waits like everything else that is owed.
+  const why = command === 'delete' ? undefined : runs.refusal(hostId);
+  if (why) throw new KodaError(why, { params: { hostId } });
   if (link === 'up' && !runs.linked(hostId))
     throw new KodaError('host.offline', { params: { hostId } });
   return runs;
@@ -73,11 +76,27 @@ export function mirrorFor(
     .pluck()
     .get(conversationId) as string | null | undefined;
   if (!hostId || !ctx.hosts?.mirrors(hostId)) return;
+  return readMirror(tx, openNext(ctx, tx, { conversationId, principal, current, fresh, id }));
+}
+
+/** The next session of a conversation, with the one before it as its history. */
+export function openNext(
+  ctx: EngineCtx,
+  tx: WriteTx,
+  next: {
+    conversationId: string;
+    principal: Principal;
+    current: SessionRow | undefined;
+    fresh?: boolean | undefined;
+    id?: Id<'ses'> | undefined;
+  },
+): Id<'ses'> {
+  const { conversationId, principal, current, fresh, id } = next;
   const history =
     !fresh &&
     current &&
     tx.conn.prepare('select 1 from messages where session_id = ? limit 1').get(current.id);
-  const opened = openSession(ctx, tx, {
+  return openSession(ctx, tx, {
     conversationId,
     principal,
     ...(id ? { id } : {}),
@@ -90,7 +109,6 @@ export function mirrorFor(
         }
       : { reason: 'new' as const, seed: 'empty' as const }),
   });
-  return readMirror(tx, opened);
 }
 
 /** The conversation goes, and with it what its hosts hold of it (L24b §5.23). */

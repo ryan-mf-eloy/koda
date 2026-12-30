@@ -1,5 +1,10 @@
 import type { Id } from '@koda/contracts/ids';
-import { createTestIdGenerator, KodaError, type IdGenerator } from '../../kernel';
+import {
+  createTestIdGenerator,
+  KodaError,
+  type IdGenerator,
+  type KodaErrorCode,
+} from '../../kernel';
 import { attendedRun } from '../queue/check-run';
 import { pageOfLog } from '../given/page';
 import { startGivenRun } from '../given/start';
@@ -26,6 +31,7 @@ export function fakeHostRuns() {
     mirrors: true,
     unsupported: new Set<MirrorCommand>(),
     refuseSend: false,
+    refusal: undefined as KodaErrorCode | undefined,
     deleting: [] as string[],
     steers: true,
     rewound: undefined as MirrorRewound | undefined,
@@ -36,6 +42,7 @@ export function fakeHostRuns() {
     mirrors: () => state.mirrors,
     isSupported: (_host, command) => !state.unsupported.has(command),
     linked: () => state.linked,
+    refusal: () => state.refusal,
     send(_tx, send) {
       if (state.refuseSend) throw new KodaError('host.offline');
       rows.push({ ...send, state: state.linked ? 'sending' : 'waiting' });
