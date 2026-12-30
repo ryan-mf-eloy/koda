@@ -1,6 +1,7 @@
 import type { Page } from 'playwright-core';
 import { KodaError } from '../../kernel';
 import type { ToolCtx, ToolResult } from '../../tools';
+import { documentsOf } from '../browser/document-start';
 import type { RunPage } from '../browser/ports';
 import { pageFailed } from '../browser/errors';
 import { classifyTarget } from '../facts/classify';
@@ -73,6 +74,9 @@ async function outcome(
   const front = env.pages.active(runId);
   if (!front) return { output: null, text: `${done}\nThe page closed. No tab is open.` };
   const text = await inPage(env, run, front.id, async (page, memory) => {
+    // What the action sent the page to is what the model has to hear of (R5233).
+    const leaving = documentsOf(page)?.leaving();
+    if (leaving) await within(env.clock, STEP_MS, [], () => leaving).catch(() => undefined);
     await page.waitForLoadState('domcontentloaded', { timeout: STEP_MS }).catch(() => undefined);
     const tabs = env.pages.list(runId);
     const lines = [done, dialogNotes(memory).trimEnd(), await whereabouts(page, memory)];

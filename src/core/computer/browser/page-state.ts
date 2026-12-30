@@ -1,5 +1,6 @@
 import type { CDPSession, Download, Page, Request } from 'playwright-core';
 import { allowedDocument, endpointOf, firstOf, watchFrames } from './document-guard';
+import { watchDocuments, type PageDocuments } from './document-start';
 import type { BlockedDocument, RunPage } from './ports';
 import type { Refusals } from './refusals';
 
@@ -20,9 +21,12 @@ export interface PageState extends RunPage {
   crashed(): boolean;
   onCrash(listener: () => void): () => void;
   cdp(): Promise<CDPSession>;
-  waitForDownload(take: (download: Download) => void): () => void;
-  /** Hands over a download when a caller waits for one. */
-  offer(download: Download): boolean;
+  /** What Koda has in each document of the page. */
+  documents: PageDocuments;
+  /** `take` says whether this download is the one that the caller waits for. */
+  waitForDownload(take: (download: Download) => boolean | Promise<boolean>): () => void;
+  /** Hands over a download when a caller waits for it. */
+  offer(download: Download): Promise<boolean>;
 }
 
 /** It comes within a few milliseconds. The limit is there for a browser that brings none. */
@@ -40,7 +44,7 @@ export function createPageState(id: string, page: Page, refusals: Refusals): Pag
   let crashed = false;
   let errorPageDue = false;
   let session: Promise<CDPSession> | null = null;
-  let taker: ((download: Download) => void) | null = null;
+  let taker: ((download: Download) => boolean | Promise<boolean>) | null = null;
   const crashes = new Set<() => void>();
 
   page.on('request', (request) => {
@@ -72,6 +76,7 @@ export function createPageState(id: string, page: Page, refusals: Refusals): Pag
     scheme = true;
   };
   watchFrames(page, refuseScheme);
+  const cdp = () => (session ??= page.context().newCDPSession(page));
 
   return {
     id,
@@ -98,16 +103,17 @@ export function createPageState(id: string, page: Page, refusals: Refusals): Pag
       crashes.add(listener);
       return () => crashes.delete(listener);
     },
-    cdp: () => (session ??= page.context().newCDPSession(page)),
+    cdp,
+    documents: watchDocuments(page, cdp),
     waitForDownload(take) {
       taker = take;
       return () => {
         if (taker === take) taker = null;
       };
     },
-    offer(download) {
-      if (!taker) return false;
-      taker(download);
+    async offer(download) {
+      const asked = taker;
+      if (!asked || !(await asked(download)) || taker !== asked) return false;
       taker = null;
       return true;
     },

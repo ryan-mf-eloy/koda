@@ -2,17 +2,20 @@ import { Readable } from 'node:stream';
 import type { Download } from 'playwright-core';
 import * as z from 'zod';
 import type { ToolClass } from '@koda/contracts/entities/tool';
-import { KodaError } from '../../kernel';
+import { isKodaError, KodaError } from '../../kernel';
 import { toolDigest, type AnyToolSpec, type ToolCtx } from '../../tools';
 import { riskOf } from '../facts/classify';
 import { RefSchema } from './view';
+import { watchClick, type ClickDownload } from './click-download';
+import { explained } from './explain';
 import { askElement } from './isolated';
-import { ACTION_MS, DOWNLOAD_MS, STEP_MS, within } from './limits';
+import { ACTION_MS, DOWNLOAD_MS, STEP_MS } from './limits';
 import { followLink, type Following } from './link-file';
 import { computerTool, type Env } from './operation';
+import { quieted } from './page-quiet';
 import { activePage, refPlan } from './pages';
-import type { Performing } from './plan';
 import { clickElement, sameSite } from './pointer';
+import { receive } from './receive-file';
 import type { UploadFile } from './ports';
 import type { Target } from './target';
 
@@ -77,7 +80,7 @@ const upload = (env: Env) =>
           } else {
             const opens = target.frame.page().waitForEvent('filechooser', { timeout: CHOOSER_MS });
             opens.catch(() => undefined);
-            await clickElement(target, again);
+            await clickElement(env.clock, target, again);
             run.did('Clicked it. No file was given to the page.');
             const chooser = await opens;
             await sameSite(target, chooser);
@@ -102,63 +105,6 @@ function plainLink({ reading }: Target, page: string): string | null {
 }
 
 const Done = z.object({ done: z.literal(true) });
-
-const tooLarge = (limit: number) =>
-  new KodaError('browser.download_too_large', {
-    detail: `The file has more than ${String(limit)} bytes. Nothing was saved.`,
-  });
-
-const Progress = z.object({ receivedBytes: z.number(), totalBytes: z.number() });
-
-/** The bytes of a download that stops as soon as it is over the limit. No file stays behind. */
-async function receive(
-  env: Env,
-  run: Performing,
-  pageId: string,
-  begin: () => Promise<void>,
-): Promise<{
-  download: Download;
-  bytes: Uint8Array;
-}> {
-  const { runId } = run.ctx;
-  const signal = AbortSignal.any([run.ctx.signal, run.step.signal]);
-  const limit = env.maxFileBytes;
-  const cdp = await env.pages.cdp(runId, pageId);
-  let over = false;
-  let download: Download | undefined;
-  const stop = () => void download?.cancel().catch(() => undefined);
-  const progress = (event: unknown) => {
-    const { data } = Progress.safeParse(event);
-    if (!data || (data.receivedBytes <= limit && data.totalBytes <= limit)) return;
-    over = true;
-    stop();
-  };
-  cdp.on('Page.downloadProgress', progress);
-  signal.addEventListener('abort', stop, { once: true });
-  try {
-    await cdp.send('Page.enable');
-    download = await env.pages.takeDownload(runId, pageId, begin, { timeoutMs: ACTION_MS, signal });
-    const from = download;
-    if (over) stop();
-    return await within(env.clock, DOWNLOAD_MS, [signal], async () => {
-      if ((await from.failure()) !== null)
-        throw over ? tooLarge(limit) : new KodaError('browser.download_failed');
-      const parts: Buffer[] = [];
-      let size = 0;
-      for await (const part of await from.createReadStream()) {
-        size += (part as Buffer).length;
-        if (size > limit) throw tooLarge(limit);
-        parts.push(part as Buffer);
-      }
-      return { download: from, bytes: Buffer.concat(parts) };
-    });
-  } finally {
-    stop();
-    void download?.delete().catch(() => undefined);
-    cdp.off('Page.downloadProgress', progress);
-    signal.removeEventListener('abort', stop);
-  }
-}
 
 const DOWNLOADS: readonly ToolClass[] = ['write', 'computer', 'send', 'spend', 'publish', 'delete'];
 
@@ -187,23 +133,48 @@ const download = (env: Env) =>
         },
         async act(target, again, run) {
           const href = judged;
-          let following: Following | undefined;
-          const { download: from, bytes } = await receive(env, run, id, async () => {
+          // A file can be there before the call that follows the link comes back.
+          let following: Promise<Following> | undefined;
+          let clicked: ClickDownload | undefined;
+          const begin = async () => {
             if (href === null) {
-              await clickElement(target, again);
+              clicked = watchClick(target.frame);
+              await clickElement(env.clock, target, again);
               run.did('Clicked it. No file was saved.');
               return;
             }
             const now = await again();
             // There is no way from here to a click. The person was not asked about one.
             if (plainLink(now, page.url()) !== href) throw new KodaError('browser.stale_ref');
-            following = await followLink(now.frame, {
+            const memory = env.memories.of(page);
+            following = followLink(now.frame, {
               href,
               judge: (url) => run.check([url]),
+              show: (host) => memory.clip(host, 200),
+              unseen: await quieted(now.frame, ACTION_MS),
               begin: () => askElement(now.handle, 'follow', Done, { href }),
             });
-            await following.file;
-          }).finally(() => following?.end());
+            await (
+              await following
+            ).file;
+          };
+          // Only the file of this link, or one that began where Koda clicked.
+          const gives = async (file: Download) =>
+            (href === null ? clicked?.gives(file) : (await following)?.gives(file.url())) ?? false;
+          const follows = () => following?.catch(() => undefined);
+          const { download: from, bytes } = await receive(env, run, id, begin, gives)
+            .catch(async (error: unknown) => {
+              // An address was asked, so "nothing was done" would not be true.
+              const said = (await follows())?.asked() ?? '';
+              throw said === '' || (isKodaError(error) && error.detail)
+                ? error
+                : explained(error, said);
+            })
+            .finally(async () => {
+              clicked?.end();
+              await (await follows())?.end();
+              if (href !== null) await quieted(target.frame, 0);
+            });
           const memory = env.memories.of(page);
           const [suggestedName, sourceUrl] = [from.suggestedFilename(), from.url()];
           const says = [suggestedName, sourceUrl].some((text) => memory.scrub(text) !== text);
