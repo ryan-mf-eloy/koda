@@ -1,5 +1,7 @@
 import ssh2 from 'ssh2';
 import type { IdentityCallback, ParsedKey, SignCallback, SigningRequestOptions } from 'ssh2';
+import { Pageant } from './pageant';
+import type { ProxyRunner } from './transport';
 
 /** The agent that holds the user's keys (L24b §5.2). Koda asks it to sign, and never for a key. */
 
@@ -18,6 +20,12 @@ export function agentPaths(
   return platform === 'win32' ? [OPENSSH_PIPE, 'pageant'] : [];
 }
 
+function agentAt(path: string, runner: ProxyRunner | undefined): ssh2.BaseAgent {
+  if (path !== 'pageant') return ssh2.createAgent(path);
+  if (!runner) throw new Error('no agent');
+  return new Pageant(runner);
+}
+
 /**
  * The first agent that answers. With `only`, it offers no other key than these: `IdentitiesOnly`
  * exists because a server counts each offer as an attempt.
@@ -30,6 +38,8 @@ export class UserAgent extends ssh2.BaseAgent<ParsedKey> {
   constructor(
     private readonly paths: readonly string[],
     private readonly only?: readonly Buffer[],
+    /** Starts the program that asks Pageant. */
+    private readonly runner?: ProxyRunner,
   ) {
     super();
   }
@@ -40,7 +50,7 @@ export class UserAgent extends ssh2.BaseAgent<ParsedKey> {
       if (path === undefined) return void done(undefined, []);
       let agent: ssh2.BaseAgent;
       try {
-        agent = ssh2.createAgent(path);
+        agent = agentAt(path, this.runner);
       } catch {
         return next(at + 1);
       }
@@ -76,7 +86,7 @@ export class UserAgent extends ssh2.BaseAgent<ParsedKey> {
       if (path === undefined) return void done(new Error('no agent'));
       let agent: ssh2.BaseAgent;
       try {
-        agent = ssh2.createAgent(path);
+        agent = agentAt(path, this.runner);
       } catch {
         return next(at + 1);
       }
