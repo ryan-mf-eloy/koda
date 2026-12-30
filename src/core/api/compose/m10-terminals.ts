@@ -57,7 +57,10 @@ export function hostTerminals(
     connection(hostId) {
       const link = links.current(hostId);
       const has = rows.find(hostId)?.capabilities;
-      return link && has ? { tmux: has.tmux, signal: signalOf(link), shell: has.shell } : undefined;
+      if (!link || !has) return undefined;
+      // A Windows host has no login shell. It says which PowerShell answered, and that is no path.
+      const shell = has.platform === 'windows' ? {} : { shell: has.shell };
+      return { tmux: has.tmux, signal: signalOf(link), ...shell };
     },
     onConnected: (recover) =>
       links.onStatus((hostId, now, before) => {

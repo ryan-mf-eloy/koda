@@ -38,7 +38,11 @@ export function resourcesWithHelpers(target: string): string {
   mkdirSync(join(path, 'host-helpers'));
   symlinkSync(built, join(path, 'host-helpers', target));
   const hostHelpers = {
-    [target]: { kodaHook: pins['koda-hook'], kodaNetbridge: pins['koda-netbridge'] },
+    [target]: {
+      kodaHook: pins['koda-hook'],
+      kodaNetbridge: pins['koda-netbridge'],
+      kodaWinsup: pins['koda-winsup'],
+    },
   };
   writeFileSync(join(path, 'build-manifest.json'), JSON.stringify({ hostHelpers }));
   return path;

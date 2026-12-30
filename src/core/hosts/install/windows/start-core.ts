@@ -1,4 +1,4 @@
-import { ensureWinsup } from '../../windows/install';
+import { ensureProgram } from '../../windows/install';
 import { COMMON } from '../../windows/shell';
 import { tier2 } from '../../windows/tier2';
 import { requestOf } from '../../windows/work';
@@ -20,13 +20,16 @@ export function createWindowsStart({ builds, ids }: InstallerDeps, run: RunStep)
   async function helperOf(host: InstallHost, root: string, signal: AbortSignal) {
     const { namespace, script, upload } = host;
     const newMark = () => 'koda-' + ids.ulid();
-    return ensureWinsup({ namespace, script, upload, root, newMark }, builds, signal).catch(
-      (error: unknown) => {
-        if (signal.aborted || (error instanceof KodaError && error.code === 'host.offline'))
-          throw error;
-        return undefined;
-      },
-    );
+    return ensureProgram(
+      'kodaWinsup',
+      { namespace, script, upload, root, newMark },
+      builds,
+      signal,
+    ).catch((error: unknown) => {
+      if (signal.aborted || (error instanceof KodaError && error.code === 'host.offline'))
+        throw error;
+      return undefined;
+    });
   }
 
   return async function startCore(

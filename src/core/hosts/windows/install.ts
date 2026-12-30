@@ -6,9 +6,9 @@ import { placeOf } from './places';
 import { COMMON, FOLDERS, psq } from './shell';
 
 /**
- * Brings `koda-winsup.exe` to a Windows host (L24b §5.30, tier 1). Its hash is checked there with
- * each connection before it is used, and it has to pass its own test: a policy of the host that
- * refuses it shows here, and the host then works without any program of Koda.
+ * Brings `koda-winsup.exe` and `koda-hook.exe` to a Windows host (L24b §5.30, tier 1). The hash of
+ * each is checked there with each connection before it is used, and it has to pass its own test: a
+ * policy of the host that refuses it shows here, and the host then works without it.
  */
 
 const MINUTE = 60_000;
@@ -23,7 +23,14 @@ export interface WindowsInstallHost extends Pick<InstallHost, 'namespace' | 'upl
 
 const script = (
   mark: string,
-  use: { folder: string; to: string; temporary: string; size: number; sha256: string },
+  use: {
+    folder: string;
+    to: string;
+    temporary: string;
+    size: number;
+    sha256: string;
+    named: string;
+  },
 ) => `${COMMON}${FOLDERS}
 function Say([string]$words){ Put $Out (${psq(mark + ' ')}+$words+"\`n") }
 function Right([string]$path){
@@ -47,7 +54,7 @@ function Test-Self([string]$path){
   $words=$test.StandardOutput.ReadToEndAsync()
   $null=$test.StandardError.ReadToEndAsync()
   if(-not $test.WaitForExit(20000)){ try{ $test.Kill() }catch{}; return $false }
-  $test.ExitCode -eq 0 -and $words.Wait(2000) -and $words.Result -match '"helper":"koda-winsup"'
+  $test.ExitCode -eq 0 -and $words.Wait(2000) -and $words.Result -match ${psq(`"helper":"${use.named}"`)}
 }
 try{
   $folder=Native ${psq(use.folder)}
@@ -66,18 +73,20 @@ try{
 }catch{ Say ('fail '+(Why $_)) }
 `;
 
-/** The full path of the helper. Undefined where it cannot run, or where this Koda has none. */
-export async function ensureWinsup(
+/** The full path of a helper. Undefined where it cannot run, or where this Koda has none. */
+export async function ensureProgram(
+  name: 'kodaWinsup' | 'kodaHook',
   host: WindowsInstallHost,
   builds: Pick<HostBuilds, 'manifest' | 'helper'>,
   signal: AbortSignal,
 ): Promise<string | undefined> {
   // Windows on ARM runs the programs of the other one.
   const target = 'win32-x64' as const;
-  const pin = builds.manifest.hostHelpers[target]?.kodaWinsup;
+  const pin = builds.manifest.hostHelpers[target]?.[name];
   if (!pin) return undefined;
+  const named = HELPER_FILES[name].replace(/\.exe$/, '');
   const folder = placeOf(`${host.root}\\bin\\${pin.sha256}`);
-  const to = `${folder}\\${HELPER_FILES.kodaWinsup}`;
+  const to = `${folder}\\${named}.exe`;
   const temporary = `${to}.tmp-${host.namespace}`;
   async function say(): Promise<string> {
     const mark = host.newMark();
@@ -85,6 +94,7 @@ export async function ensureWinsup(
       folder,
       to,
       temporary,
+      named,
       size: pin?.size ?? 0,
       sha256: pin?.sha256 ?? '',
     });
@@ -99,7 +109,7 @@ export async function ensureWinsup(
   // An upload that was cut leaves half a file, which is taken away.
   if (state === 'fail mismatch') state = await say();
   if (state === 'absent') {
-    const body = await builds.helper(target, 'kodaWinsup');
+    const body = await builds.helper(target, name);
     const pinned = pinnedStream(pin, () => undefined);
     body.once('error', (error) => pinned.destroy(error));
     pinned.once('close', () => body.destroy());

@@ -8,6 +8,8 @@ import { COMMON, FOLDERS, psList, psq } from './shell';
 
 export const RUN_DAYS = 7;
 const MAX_JOBS = 500;
+/** The folder of the private folders of agent CLIs, in `run`. */
+export const PROGRAMS = 'rts';
 
 /** `<state> <pid> <created>` of one job. */
 const LOOK = `function Look([string]$id){
@@ -40,8 +42,10 @@ try{
   $old=[DateTime]::UtcNow.AddDays(-${RUN_DAYS})
   foreach($item in Get-ChildItem -LiteralPath $run -Force){
     # What a Core keeps there says where it is, however long it runs.
-    if($item.Name -match '^prc_' -and $item.LastWriteTimeUtc -lt $old -and $open -notcontains $item.Name.Split('.')[0]){ try{ Remove-Tree $item.FullName }catch{} }
+    if($item.Name -match '^(?:prc_|idx-)' -and $item.LastWriteTimeUtc -lt $old -and $open -notcontains $item.Name.Split('.')[0]){ try{ Remove-Tree $item.FullName }catch{} }
   }
+  # No program outlives its connection, so these are left over, with the key of a bridge in them.
+  try{ Remove-Tree (Join-Path $run ${psq(PROGRAMS)}) }catch{}
   $old=[DateTime]::UtcNow.AddDays(-${options.trashDays})
   foreach($group in Get-ChildItem -LiteralPath $trash -Force -Directory){
     foreach($item in Get-ChildItem -LiteralPath $group.FullName -Force){
