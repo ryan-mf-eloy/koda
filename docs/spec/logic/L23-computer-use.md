@@ -256,6 +256,9 @@ acceptDownloads: true, downloadsPath: userData/browser-downloads/<context id>/ }
   so no script of the page sees a click. Such a download is `write` alone (R4589). A button, a link
   that runs a script, and a link whose words or form say more (§5.5) are clicks too: they get `computer`
   and the classes of those words beside `write`, and the person is asked as for a click.
+  The address of such a link is a part of the question (R5190). The download follows that address and
+  no other. When the link has another one right before the act, or is no such link any more, nothing
+  is followed or clicked and the answer is `browser.stale_ref` with the page as it is now.
 - The name that the server gives is cleaned (R4590): its last part only, without control characters,
   leading dots, the characters and device names of Windows, and at most 200 bytes. A name that is taken
   gets a number, also between two runs at the same moment, so a download never replaces a file. A file

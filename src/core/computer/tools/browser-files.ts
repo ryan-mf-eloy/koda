@@ -113,8 +113,7 @@ async function receive(
   env: Env,
   run: Performing,
   pageId: string,
-  target: Target,
-  again: () => Promise<Target>,
+  begin: () => Promise<void>,
 ): Promise<{
   download: Download;
   bytes: Uint8Array;
@@ -136,17 +135,7 @@ async function receive(
   signal.addEventListener('abort', stop, { once: true });
   try {
     await cdp.send('Page.enable');
-    const page = target.frame.page();
-    const href = plainLink(target, page.url());
-    download = await env.pages.takeDownload(
-      runId,
-      pageId,
-      async () => {
-        if (href === null) await clickElement(target, again);
-        else await askElement(target.handle, 'follow', Done, { href });
-      },
-      { timeoutMs: ACTION_MS, signal },
-    );
+    download = await env.pages.takeDownload(runId, pageId, begin, { timeoutMs: ACTION_MS, signal });
     const from = download;
     if (over) stop();
     return await within(env.clock, DOWNLOAD_MS, [signal], async () => {
@@ -181,7 +170,8 @@ const download = (env: Env) =>
     listed: DOWNLOADS,
     async plan({ ref }, ctx) {
       const { id, page } = activePage(env, ctx.runId);
-      let plain = false;
+      /** The address that is judged. Null: this download is a click, and is asked as one. */
+      let judged: string | null = null;
       const plan = await refPlan(env, ctx, ref, {
         source: 'browser_download',
         class: 'download',
@@ -190,11 +180,18 @@ const download = (env: Env) =>
         ms: DOWNLOAD_MS + ACTION_MS,
         intent: 'click',
         prepare(target) {
-          plain = plainLink(target, page.url()) !== null;
+          judged = plainLink(target, page.url());
           return Promise.resolve();
         },
-        async act(_target, again, run) {
-          const { download: from, bytes } = await receive(env, run, id, await again(), again);
+        async act(target, again, run) {
+          const href = judged;
+          const { download: from, bytes } = await receive(env, run, id, async () => {
+            if (href === null) return clickElement(target, again);
+            const now = await again();
+            // There is no way from here to a click. The person was not asked about one.
+            if (plainLink(now, page.url()) !== href) throw new KodaError('browser.stale_ref');
+            await askElement(now.handle, 'follow', Done, { href });
+          });
           const memory = env.memories.of(page);
           const [suggestedName, sourceUrl] = [from.suggestedFilename(), from.url()];
           const says = [suggestedName, sourceUrl].some((text) => memory.scrub(text) !== text);
@@ -210,9 +207,10 @@ const download = (env: Env) =>
         },
       });
       // A button, or a link whose name says more than "download", is a click like any other (R4589).
-      const click = !plain || plan.escalation.length > 0;
+      const click = judged === null || plan.escalation.length > 0;
       return {
         ...plan,
+        binding: [judged, plan.binding],
         unnamed: click && plan.unnamed,
         declared: click
           ? [...new Set([...plan.declared, ...riskOf('pointer', plan.escalation)])]
