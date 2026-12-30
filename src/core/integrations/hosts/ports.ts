@@ -78,6 +78,8 @@ export interface IntegrationHostLink {
   /** Fail on any change of peer or session between inspection and dispatch. */
   send(hostId: string, payload: HostDelivery, signal: AbortSignal): Promise<{ ok: boolean }>;
   queueDelete(tx: WriteTx, hostId: string, ref: string): void;
+  /** What the host has belongs to other automations than those that use the account now. */
+  rescoped?(hostId: string, ref: string, scope: readonly string[]): boolean;
 }
 export interface IntegrationHostDeps {
   db: Db;
@@ -102,9 +104,13 @@ export interface IntegrationHostDeps {
 export interface IntegrationHostManager extends IntegrationHostService {
   revokeHost(grantId: string, signal: AbortSignal): Promise<boolean>;
   revokeAccount(accountId: string, signal: AbortSignal): Promise<boolean>;
+  /** The account goes: whatever its grants are owed at the vendor, no host keeps an entry. */
+  accountRemoving(tx: WriteTx, accountId: string): void;
   revokeAll(signal: AbortSignal): Promise<boolean>;
   grants(accountId: string): IntegrationHostGrant[];
   owed(): HostOwed[];
+  /** Every grant and copy that is not revoked, also of an account that is gone. */
+  ofHost(hostId: string): HostOwed[];
   cancelClient(clientId: string): void;
   reconnect(hostId: string, signal: AbortSignal): Promise<void>;
   installCopy(target: HostTarget, signal: AbortSignal): Promise<void>;
