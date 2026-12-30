@@ -2,6 +2,9 @@ import { BlockList, isIP } from 'node:net';
 
 /** Where a connection comes from (L24 §5.7). `null`: nobody knows, so nothing is counted. */
 
+/** Every device at the relay has this source. The relay says no address, and nobody could check it. */
+export const RELAY_SOURCE = 'relay';
+
 const LINK_LOCAL = new BlockList();
 LINK_LOCAL.addSubnet('fe80::', 10, 'ipv6');
 

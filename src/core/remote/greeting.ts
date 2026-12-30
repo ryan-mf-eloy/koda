@@ -42,7 +42,7 @@ export interface GreetingDeps {
   random: RandomBytes;
   keys: KeyPair;
   hello: { coreBuildId: string; contractVersion: string };
-  admit(key: Uint8Array): Admission;
+  admit(key: Uint8Array, source: string | null): Admission;
   failed(source: string | null, reason: string): void;
   /** A fault of Koda. The peer is closed, the Core goes on. */
   broke(error: unknown): void;
@@ -114,9 +114,23 @@ export function greet(link: RemoteLink, deps: GreetingDeps): void {
       random: deps.random,
     });
     const { remotePublicKey } = responder.read(message);
-    const who = deps.admit(remotePublicKey);
-    if ('refused' in who) return refuse(who.refused);
-    const answer = responder.write(Buffer.from(JSON.stringify(deps.hello), 'utf8'));
+    const who = deps.admit(remotePublicKey, link.source);
+    if ('refused' in who && who.refused === 'unknown') return refuse('unknown');
+    const answer = responder.write(
+      Buffer.from(
+        JSON.stringify({
+          ...deps.hello,
+          ...('refused' in who ? { refused: who.refused } : {}),
+        }),
+        'utf8',
+      ),
+    );
+    if ('refused' in who) {
+      // A relay hands on no reason of a close, so the last message has it too.
+      link.send(answer.message);
+      answer.transport.wipe();
+      return refuse(who.refused);
+    }
     key = remotePublicKey;
     transport = answer.transport;
     if (who.as === 'pairing') transport.limit({ textBytes: PAIRING_TEXT });
@@ -125,7 +139,7 @@ export function greet(link: RemoteLink, deps: GreetingDeps): void {
   /** The peer sent something that only the owner of the key can send. */
   function proven(at: Transport, publicKey: Uint8Array): void {
     // The answer of before is old: the user may have removed the device in between.
-    const who = deps.admit(publicKey);
+    const who = deps.admit(publicKey, link.source);
     if ('refused' in who) return refuse(who.refused);
     const peer = { key: publicKey, handshakeHash: at.handshakeHash, source: link.source };
     const opened = deps.open(who, peer, wire, link);

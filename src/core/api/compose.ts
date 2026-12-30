@@ -814,8 +814,10 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     conversations: engine.service,
     runs: engineRuns.runs,
     untrusted: content.untrusted,
+    relayBase: remote.relay.base,
   });
   automationsLate.set(automations);
+  remote.relay.take(automations.listener);
   registerRoutineTools(k, { tools: m3.tools, automations, tasks });
   // M7 (B3, L18 §5.14): WhatsApp reaches its bridge through the intake.
   const bridges = buildBridges(k, {

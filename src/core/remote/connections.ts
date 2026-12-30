@@ -7,6 +7,7 @@ import { CLOSE } from './close-codes';
 import type { Devices } from './devices';
 import type { Admission, OpenChannel, Wire } from './greeting';
 import type { ProvenPeer } from './pairing';
+import { RELAY_SOURCE } from './source';
 import { rpcPipe, type RpcPipe } from './rpc-socket';
 
 /** The open channels, their limits, and the end of a device that is connected (L24 §4.3, §5.7). */
@@ -109,6 +110,13 @@ export function createConnections(deps: ConnectionsDeps) {
     }
   }
 
+  /** A place at a relay is rare: the phone that came back takes the one that it had (L24 §5.8). */
+  function replaceClaimed(entry: Entry): void {
+    if (entry.source !== RELAY_SOURCE) return;
+    for (const one of all())
+      if (one !== entry && one.claimed && one.deviceId === null) one.wire.close(CLOSE.again);
+  }
+
   return {
     open(
       who: Exclude<Admission, { refused: unknown }>,
@@ -137,6 +145,7 @@ export function createConnections(deps: ConnectionsDeps) {
         why: undefined,
       };
       open.set(id, entry);
+      if (entry.claimed) replaceClaimed(entry);
       deps.rpc.attach(entry.pipe.socket, { clientId: id, principal });
       let seenAt = -Infinity;
       if (deviceId !== null) {
@@ -162,6 +171,7 @@ export function createConnections(deps: ConnectionsDeps) {
       const entry = open.get(clientId);
       if (!entry || entry.claimed) return;
       entry.claimed = true;
+      replaceClaimed(entry);
       entry.wire.known();
     },
     /** The pairing has its last state. The phone reads it and comes back as a device, or not. */

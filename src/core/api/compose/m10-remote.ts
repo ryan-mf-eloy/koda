@@ -26,6 +26,7 @@ import type { WipeOutcome } from '../../storage';
 import type { Core } from '../compose';
 import { createWsServer } from '../ws';
 import { late } from './late';
+import { buildRelay } from './m10-relay';
 import type { Kernel } from './types';
 
 /** Remote access (L24) over the rest of the Core: its keys, its settings and the API behind it. */
@@ -103,10 +104,12 @@ export function buildRemote(
   const { secrets } = deps;
   const api = late<RemoteRpc>('remote API');
   const keys = remoteSecrets(k, secrets);
+  const { relayConnect, ...overrides } = k.overrides.remote ?? {};
+  const relay = buildRelay(k, () => remote.room(), relayConnect);
   const wasSetUp = k.db.conn
     .prepare('select exists (select 1 from secrets where owner_kind = ?)')
     .pluck();
-  const remote = createRemote({
+  const remote: ReturnType<typeof createRemote> = createRemote({
     ...k,
     logger: k.logger.child({ module: 'remote' }),
     random: (size) => new Uint8Array(randomBytes(size)),
@@ -125,7 +128,8 @@ export function buildRemote(
     ...deps.calls,
     card: deps.card,
     pushTransport: deps.pushTransport,
-    ...k.overrides.remote,
+    relay: relay.front,
+    ...overrides,
   });
 
   let stopped = k.config.safeMode;
@@ -163,16 +167,20 @@ export function buildRemote(
 
   return {
     remote,
+    /** Webhooks that come over the relay. */
+    relay: { base: relay.base, take: relay.take },
     service: remoteApi(remote, k),
     start,
     /** The sockets are gone when it resolves. */
     async stop() {
       unwatch();
+      relay.stop();
       await remote.shutdown();
     },
     /** The database closes next, so nothing is written after this returns. */
     close() {
       unwatch();
+      relay.stop();
       remote.abandon();
     },
     /** Channels talk to the API once there is one. */

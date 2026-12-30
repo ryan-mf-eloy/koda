@@ -14,7 +14,7 @@ import { serverStep, type ServerEvent } from './states';
 const DAY_MS = 86_400_000;
 type StopReason = EventPayload<'remote.server_stopped'>['reason'];
 
-export interface ServerDeps extends EventPublisher, Omit<FrontDeps, 'relayChanged'> {
+export interface ServerDeps extends EventPublisher, Omit<FrontDeps, 'relayChanged' | 'patient'> {
   db: Db;
   logger: Logger;
   /** Ends every connection, before the sockets close. */
@@ -100,7 +100,7 @@ export function createServer(deps: ServerDeps) {
     if (config) tell(config.reach, reason);
   }
   /** From `starting` to `listening` or `error`. */
-  async function open(next: ReachConfig): Promise<void> {
+  async function open(next: ReachConfig, patient: boolean): Promise<void> {
     if (dead) throw new KodaError('core.shutting_down');
     config = next;
     try {
@@ -109,14 +109,17 @@ export function createServer(deps: ServerDeps) {
       keys ??= await coreKeys(deps.secrets, deps.random);
       front = await openFront(next, keys, {
         ...deps,
-        relayChanged(now) {
+        patient,
+        relayChanged(now, why) {
           relay = now;
           // The client goes on trying, and the state follows it (L24 §4.1).
-          if (now === 'error') step('failed', new KodaError('remote.relay_unreachable'));
-          else if (now === 'attached' && state === 'error') {
-            step('enable');
-            step('attached');
-          } else deps.changed();
+          const moved =
+            now === 'error'
+              ? step('failed', why)
+              : now === 'attached'
+                ? step('attached')
+                : state === 'error' && step('enable');
+          if (!moved) deps.changed();
         },
       });
     } catch (problem) {
@@ -130,12 +133,15 @@ export function createServer(deps: ServerDeps) {
     }
     tell(next.reach);
     everyDay();
-    step('attached');
+    if (next.reach !== 'relay' || relay === 'attached') step('attached');
   }
 
   return {
-    /** Listens as `next` says, or throws and stays in `error`. */
-    start: (next: ReachConfig) =>
+    /**
+     * Listens as `next` says, or throws and stays in `error`. `patient`: nobody waits for it, so a
+     * relay that is away is no failure but something that comes later.
+     */
+    start: (next: ReachConfig, { patient = false } = {}) =>
       run(async () => {
         const moves = state === 'listening';
         if (front) {
@@ -143,7 +149,7 @@ export function createServer(deps: ServerDeps) {
           await close('rebind');
         }
         step(moves ? 'network' : 'enable');
-        await open(next);
+        await open(next, patient);
       }),
     stop: (reason: 'disabled' | 'shutdown') =>
       run(async () => {
@@ -158,11 +164,13 @@ export function createServer(deps: ServerDeps) {
     network: () =>
       run(async () => {
         const current = config;
+        // The room and its devices stay. Only the socket to the relay may be of the old network.
+        if (current?.reach === 'relay' && front) return front.nudge();
         if (!current || (state === 'listening' && current.reach !== 'lan')) return;
         if (state !== 'listening' && state !== 'error') return;
         await close('rebind');
         step('network');
-        await open(current);
+        await open(current, true);
       }).catch(() => undefined),
     /** For a Core that closes without a drain: the sockets end, and nothing is written. */
     abandon(): void {

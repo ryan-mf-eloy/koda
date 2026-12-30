@@ -17,6 +17,7 @@ import type { Devices } from './devices';
 import type { Limits } from './limits';
 import { createPairingRows, type PairingRecord } from './pairing-rows';
 import type { DeviceParticipant, DeviceRecord } from './ports';
+import { RELAY_SOURCE } from './source';
 import { isFinal, pairingStep, type PairingEvent } from './states';
 
 /** Pairing by a code (L24 §4.2, §5.4). The person compares the digits; nothing here does it. */
@@ -148,7 +149,12 @@ export function createPairing(deps: PairingDeps) {
     },
 
     claim(input: { token: string; name: string; platform: DevicePlatform }, peer: ProvenPeer) {
-      if (!limits.mayClaim(peer.source)) throw new KodaError('remote.rate_limited');
+      // At a relay every device has the same source, so one connection counts for itself.
+      const claimant =
+        peer.source === RELAY_SOURCE
+          ? Buffer.from(peer.handshakeHash).toString('base64url')
+          : peer.source;
+      if (!limits.mayClaim(claimant)) throw new KodaError('remote.rate_limited');
       if (limits.pairingLocked()) throw new KodaError('remote.pairing_locked');
       expireDue();
       const row = rows.byTokenHash(hashOf(input.token));

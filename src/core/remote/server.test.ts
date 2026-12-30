@@ -112,7 +112,7 @@ describe('the gate', () => {
     expect(statusOf(await ask(port, twice))).toBe(421);
   });
 
-  it('serves the shell and nothing else, and no answer opens itself to another origin', async () => {
+  it('L24 AC 3: serves the shell and nothing else, and no answer opens itself to another origin', async () => {
     const { port } = await start();
     const send = (line: string, more = '') =>
       ask(port, `${line} HTTP/1.1\r\nHost: localhost:${port.toString()}\r\n${more}\r\n`);

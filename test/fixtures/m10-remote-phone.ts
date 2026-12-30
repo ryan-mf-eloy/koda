@@ -36,16 +36,27 @@ export interface PhoneOptions {
   coreKey: Uint8Array;
   /** `wss` when the origin says so. The name of the certificate is not checked by this client. */
   headers?: Record<string, string>;
+  /** TLS to the name in the origin, checked against this certificate. */
+  ca?: string;
+  /** Another address of this computer to come from (127.0.0.2). */
+  from?: string;
 }
 
 export function openSocket(options: Omit<PhoneOptions, 'key' | 'coreKey'>) {
   const url = new URL(options.origin);
-  const scheme = url.protocol === 'https:' && url.hostname.endsWith('.local') ? 'wss' : 'ws';
-  const ws = new WebSocket(`${scheme}://127.0.0.1:${options.port.toString()}/rpc`, {
-    origin: options.origin,
+  const { ca } = options;
+  const scheme =
+    ca !== undefined || (url.protocol === 'https:' && url.hostname.endsWith('.local'))
+      ? 'wss'
+      : 'ws';
+  // Over a relay the origin of the pairing has the path of the room.
+  const path = `${url.pathname}rpc`;
+  const ws = new WebSocket(`${scheme}://127.0.0.1:${options.port.toString()}${path}`, {
+    origin: url.origin,
     headers: { Host: url.host, ...options.headers },
-    rejectUnauthorized: false,
+    ...(ca === undefined ? { rejectUnauthorized: false } : { ca, servername: url.hostname }),
     perMessageDeflate: false,
+    ...(options.from === undefined ? {} : { localAddress: options.from }),
   });
   const ended = new Promise<Ended>((resolve) => {
     ws.on('error', (error) => resolve({ code: 0, reason: error.message }));
@@ -85,11 +96,14 @@ export async function connect(options: PhoneOptions): Promise<Phone | Ended> {
   const answer = await message();
   if (!answer) return ended;
   const { transport, payload } = initiator.read(answer);
+  const hello = JSON.parse(Buffer.from(payload).toString('utf8')) as { refused?: string };
+  // The code comes from whoever holds the socket. The word comes from the Core itself.
+  if (hello.refused) return { code: (await ended).code, reason: hello.refused };
   return {
     ws,
     ended,
     transport,
-    hello: JSON.parse(Buffer.from(payload).toString('utf8')) as unknown,
+    hello,
     say(text) {
       for (const one of transport.send(Buffer.from(text, 'utf8'))) ws.send(one);
     },

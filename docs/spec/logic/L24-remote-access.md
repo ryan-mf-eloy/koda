@@ -394,7 +394,9 @@ for a room (§5.8).
   (R4614). Until then the connection has no device slot, no access to the API and a limit of 5 s, so
   a device sends something at once, for example the first call of the shell.
 - The handshake's message 2 payload carries `{ coreBuildId, contractVersion }` so a PWA with an
-  older shell updates itself before calling anything (§6).
+  older shell updates itself before calling anything (§6). For the key of a device that is expired
+  or was revoked it has `refused: 'expired' | 'revoked'` too, and the Core closes after it. A relay
+  hands on no close reason, and this way the word also comes from the Core itself (R4894).
 - Transport: Noise transport messages (≤ 65 535 bytes each, nonces implicit and strictly
   increasing per direction); a failed decryption — which includes a replayed, reordered or
   modified message — closes the connection. RPC messages up to the L01 limit (4 MiB) are split
@@ -427,20 +429,20 @@ kill switch (L09), whatever its scopes.
 The **source** of a connection is its peer address, except: a loopback peer is never counted or
 blocked; in `tunnel` mode the source is the value of `remote.tunnelClientHeader` when set (read only
 when the peer is loopback, otherwise ignored) and none when unset; in `tailscale` mode there is no
-source (the tailnet is the boundary); in `relay` mode the source is the relay stream, and the room
-has its own limit.
+source (the tailnet is the boundary); in `relay` mode all streams are one
+source, `relay`, because the relay tells no address (R4894).
 
-| Subject                                                       | Limit                                    | On exceed                                                                                         |
-| ------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Pairing claims per source (or per relay stream)               | 5 / min                                  | `remote.rate_limited`                                                                             |
-| Failed pairing claims, global                                 | 20 / hour                                | all pairing disabled (`remote.pairing_locked`) until the user starts a new pairing on the desktop |
-| Handshakes with an unknown, expired or revoked key per source | 10 / 10 min                              | source blocked 15 min (`remote_blocks`)                                                           |
-| Same, per relay room                                          | 30 / 10 min                              | the Core refuses new relay streams with unknown keys for 15 min; known device keys still connect  |
-| Concurrent connections                                        | 8 total, 3 per device                    | new connection refused (4429)                                                                     |
-| Inbound transport messages per connection                     | 50 / s sustained, burst 200              | connection closed                                                                                 |
-| RPC message size                                              | 4 MiB (L01); blob chunks 256 KiB (§5.12) | connection closed                                                                                 |
-| Unauthenticated connection lifetime                           | 5 s                                      | closed                                                                                            |
-| Relay device sockets per room (enforced by the relay, §5.8)   | 4 verified + 4 unverified                | unverified: closed after 5 s, the oldest evicted by a new one; a 5th verified stream is closed    |
+| Subject                                                       | Limit                                    | On exceed                                                                                                                              |
+| ------------------------------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Pairing claims per source (or per relay stream)               | 5 / min                                  | `remote.rate_limited`                                                                                                                  |
+| Failed pairing claims, global                                 | 20 / hour                                | all pairing disabled (`remote.pairing_locked`) until the user starts a new pairing on the desktop                                      |
+| Handshakes with an unknown, expired or revoked key per source | 10 / 10 min                              | source blocked 15 min (`remote_blocks`)                                                                                                |
+| Same, per relay room                                          | 30 / 10 min                              | the Core refuses new relay streams with unknown keys for 15 min; known device keys still connect. A new pairing on the desktop ends it |
+| Concurrent connections                                        | 8 total, 3 per device                    | new connection refused (4429)                                                                                                          |
+| Inbound transport messages per connection                     | 50 / s sustained, burst 200              | connection closed                                                                                                                      |
+| RPC message size                                              | 4 MiB (L01); blob chunks 256 KiB (§5.12) | connection closed                                                                                                                      |
+| Unauthenticated connection lifetime                           | 5 s                                      | closed                                                                                                                                 |
+| Relay device sockets per room (enforced by the relay, §5.8)   | 4 verified + 4 unverified                | unverified: closed after 5 s, the oldest evicted by a new one; a 5th verified stream is closed                                         |
 
 Before the handshake at most 64 connections wait, each for 5 s from the TCP connection on. A new one
 takes the place of the oldest one of the busiest source, so silent sockets never cost a paired device
@@ -467,8 +469,10 @@ the relay on a machine with a public name and a public-CA certificate (a small V
 `remote.reach = relay` and `remote.relay.url = https://relay.example.org`, pairs a phone by QR, and
 from then on chats, answers approvals and receives push notifications from anywhere.
 
-- **Package.** A standalone Node 24 service (`ws`), MIT, published as a Docker image and as
-  `npx koda-relay`. Options: `--port`, `--tls-cert`/`--tls-key` (serves HTTPS itself), or
+- **Package.** A standalone Node 24 service, MIT, published as a Docker image and as
+  `npx koda-relay`. `pnpm build:relay` makes it: one JavaScript file with `ws` in it, the shell, the
+  licences and a `Dockerfile`, with nothing to install. It writes no file, and the image starts it
+  with Node's `--permission`, which refuses a write (R4896). Options: `--port`, `--tls-cert`/`--tls-key` (serves HTTPS itself), or
   `--behind-proxy` (binds `127.0.0.1` only and expects a TLS reverse proxy in front). It refuses to
   start on a non-loopback address without TLS. `--host` names the address, and `SIGHUP` reads the
   certificate again. **Allowed rooms (edge3#18):** the relay serves only
@@ -481,6 +485,11 @@ from then on chats, answers approvals and receives push notifications from anywh
   the relay is used (`state: 'off'`). The owner of the relay needs the room id for `--room` before
   the first connection can work, so it is told without one. It is absent until the vault was open
   once, because the key of the room is made there (R4892).
+- **The Core's side.** The Core dials the relay through the proxy of the user and checks its
+  certificate like any other; there is no switch for a private one. It waits 10 s for the
+  connection and 10 s for `attached`, and connects again after 60 s without a sign of life, and
+  sooner when the network comes back or the computer wakes. When the user turns the relay on, the
+  first failure is the answer. After a start of the Core it goes on trying and shows why.
 - **Room.** `roomId = base64url(SHA-256(remote.relay_room_key))` (43 chars). The room id appears in
   URLs and is not a secret. The Core attaches with `WS /v1/core` and proves the room by sending the
   room key over TLS in its first message; the relay hashes it and keeps the room while the socket
@@ -571,7 +580,8 @@ For a user without a tunnel, the relay can receive vendor webhooks for L18 (sett
   `user-agent`, and the signature, timestamp and delivery-id headers of L18's schemes, together
   ≤ 16 KiB, else `431`); the body is ≤ 1 MiB (else `413`; a larger WhatsApp batch needs a tunnel, R4467), split
   into frames of ≤ 65 535 bytes. The Core hands
-  the reassembled request to L18's listener in process, which runs every check of L18 §4.3
+  the reassembled request to L18's listener in process (no port of this computer is open for it; at
+  most 32 MiB wait there, above it the answer is `503`), which runs every check of L18 §4.3
   (`reachability: 'relay'`) and answers a status; the relay returns that status, with no body, to
   the vendor within 10 s, else `504`.
 - **Limits.** Only requests to announced paths count. Per path 10 requests/s; per room 30

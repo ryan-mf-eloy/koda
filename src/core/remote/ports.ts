@@ -6,6 +6,7 @@ import type { DevicePlatform } from '@koda/contracts/views/remote';
 import type { DeviceChallenge, UserVerification } from '@koda/contracts/entities/remote';
 import type { MessageParams } from '@koda/contracts/errors';
 import type { WriteTx } from '../db';
+import type { KodaError } from '../kernel';
 
 /**
  * Remote access (L24): what this module offers to the others and what it needs from them.
@@ -207,7 +208,8 @@ export interface CallApprovals {
 
 // --- Needed --------------------------------------------------------------------------------------
 
-export type RemoteSecretName = 'core_static_key' | 'tls_key' | 'vapid_private_key';
+export type RemoteSecretName =
+  'core_static_key' | 'tls_key' | 'vapid_private_key' | 'relay_room_key';
 
 /** The keys of the Core, each in the vault under its own name (L24 §2.5). */
 export interface RemoteSecrets {
@@ -255,13 +257,35 @@ export interface TailnetFront {
 }
 
 export type RelayState = 'attached' | 'connecting' | 'error';
-/** The relay client (A3). It gives each stream of a device to `accept`. */
+/** The relay client. It gives each stream of a device to `accept` (L24 §5.8). */
 export interface RelayFront {
+  /**
+   * `patient`: resolves at once and goes on trying, for the start of the Core. Otherwise the user
+   * waits: it resolves when the room is there, and rejects after the first failure.
+   */
   start(options: {
     url: string;
+    roomKey: string;
+    patient: boolean;
     accept(link: RemoteLink): void;
-    /** The client keeps trying on its own after an error. */
-    changed(state: RelayState): void;
+    /** After an error the client goes on trying on its own. `why` comes with every error. */
+    changed(state: RelayState, why?: KodaError): void;
   }): Promise<{ origin: string }>;
+  /** The network changed: look at once whether the connection still lives, or try again now. */
+  nudge(): void;
   stop(): Promise<void>;
+}
+
+/** The webhooks of L18 that come over the relay (§5.8.1). */
+export interface RelayWebhooks {
+  /** `hooks/<token>` and `events/<token>` of every live token. Undefined: the user did not ask. */
+  paths(): readonly string[] | undefined;
+  /** Told before the vendor hears of a new path. */
+  onChanged(listener: () => void): () => void;
+  /** Every check of L18 §4.3. The result is the status for the vendor. */
+  receive(request: {
+    path: string;
+    headers: Record<string, string>;
+    body: Buffer;
+  }): Promise<number>;
 }
