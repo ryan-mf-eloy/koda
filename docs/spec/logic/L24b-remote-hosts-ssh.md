@@ -1445,6 +1445,14 @@ mode, detach method, ConPTY, Developer Mode, `Get-Command` for the same tools, a
 needs: a `streamlocal-forward@openssh.com` of a socket in `run/` and a `tcpip-forward` of
 `127.0.0.1:0`, each opened and closed at once (§5.31).
 
+An edit of the address, the port, the user, the alias, the jump host or the transport is a first
+connect to another place. The write that stores it also clears the answer of that host and of each host
+behind it, and the answer of a probe that still ran is dropped. The first script of each connection says
+the home folder; when it is not the one of the last probe, the answer is cleared too, before anybody
+uses the link. A run waits for the new answer, and the screen shows none until then (R5348, R5349). Two
+machines with the same home folder and the same host key behind one name are not told apart. A probe that
+fails is tried again after 24 h or when a person asks (R5350).
+
 Stored as `{ platform, os, osVersion?, arch, shell, glibc?, git?: version, tmux, rg, docker, watch: 'native' |
 'polling', sandbox: { mechanism: 'bwrap' | 'seatbelt' | null, relay: boolean, reason? },
 forwards: { remoteTcp: boolean, streamLocal: boolean }, display: DisplayCaps, node?: version,

@@ -58,6 +58,12 @@ const over = (end: () => void) => async (session: CoreSession) => {
 };
 const code = (code: string) => expect.objectContaining({ code }) as unknown;
 
+function deferred<T>() {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve };
+}
+
 describe('the last link with a host', () => {
   it('reads all of it, sends no work, and closes', async () => {
     const end = await leaving({});
@@ -82,8 +88,8 @@ describe('the last link with a host', () => {
   });
 
   it('R5347: comes after a link that was only on its way', async () => {
-    const at = Promise.withResolvers<void>();
-    const go = Promise.withResolvers<void>();
+    const at = deferred<void>();
+    const go = deferred<void>();
     let dials = 0;
     const end: Awaited<ReturnType<typeof leaving>> = await leaving(
       {},

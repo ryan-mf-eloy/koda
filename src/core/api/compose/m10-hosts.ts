@@ -22,6 +22,7 @@ import type { CoveredSigning } from './covered';
 import { late } from './late';
 import { buildCoreLinks } from './m10-core-links';
 import { buildHostUse, servesWork, type HostUseDeps } from './m10-host-use';
+import { createSameHome } from './m10-host-place';
 import { hostRuntimePin, offeredRuntimes } from './m10-host-runtimes';
 import { hostWorkOf } from './m10-host-work';
 import { systemSsh } from './m10-system-ssh';
@@ -79,9 +80,11 @@ export function buildHostLinks(
       // What an earlier use still owes the host goes first.
       await registry.prepare(link, signal);
       await use.drivers.prepare(link, signal);
+      await sameHome(link);
     },
   });
   const use = buildHostUse(k, links, rows.find, deps);
+  const sameHome = createSameHome(k, { rows, opened: use.drivers.opened });
 
   /** The acknowledgements that count for this host only (R72). */
   function kept(conn: WriteTx['conn'], hostId: string) {

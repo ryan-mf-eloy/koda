@@ -5,6 +5,12 @@ import { hostRig, type HostRig } from '../registry/testing';
 
 const DAY = 24 * 3_600_000;
 
+function deferred<T>() {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve };
+}
+
 /** The time between the login and the link that everybody may use (L24b §4.1, §5.23). */
 describe('a link whose first work still runs', () => {
   let t: MigratedTestDb;
@@ -29,8 +35,8 @@ describe('a link whose first work still runs', () => {
   const state = (id: string) => rig.links.status(id).state;
   /** The first work of the first link waits for the test. */
   function held() {
-    const at = Promise.withResolvers<void>();
-    const go = Promise.withResolvers<void>();
+    const at = deferred<void>();
+    const go = deferred<void>();
     let calls = 0;
     rig.state.prepare = async () => {
       if ((calls += 1) > 1) return;

@@ -32,6 +32,16 @@ const REACH: ReadonlySet<string> = new Set<keyof HostInput>([
   'mode',
 ]);
 
+/** What decides which machine and which account that is. */
+const PLACE: ReadonlySet<string> = new Set<keyof HostInput>([
+  'address',
+  'port',
+  'username',
+  'jumpHostId',
+  'transport',
+  'sshConfigAlias',
+]);
+
 type Login = Pick<HostRow, 'auth' | 'key_path' | 'key_passphrase_secret' | 'password_secret'>;
 
 /** A secret stays while its login is in use, and goes with the key that it opened. */
@@ -106,6 +116,16 @@ export function createEdits(deps: RegistryDeps) {
     secrets.deleteOwned(tx, 'host', id, by.principal, keep);
   }
 
+  /** It may be another place now, and so may each host behind it. They are asked again (R5348). */
+  function forgetFacts(tx: WriteTx, id: string, done = new Set<string>()): void {
+    if (done.has(id)) return;
+    done.add(id);
+    rows.update(tx, id, { capabilities: null, probed_at: null });
+    if (done.size > 1) hostChanged(deps, tx, id);
+    else deps.feed.append(tx, [{ topic: 'guardrails', entityId: null, op: 'invalidate' }]);
+    for (const next of rows.behind(id)) forgetFacts(tx, next, done);
+  }
+
   return {
     async create(input: HostInput, by: Caller) {
       const settings = { ...DEFAULTS, ...settingsOf(input, home), name: input.name };
@@ -159,6 +179,7 @@ export function createEdits(deps: RegistryDeps) {
               }
             : {}),
         });
+        if (changed.some((field) => PLACE.has(field))) forgetFacts(tx, id);
         store(tx, id, patch, row, by);
         if (resetNamespace) deps.left?.(tx, id, 'namespace_reset');
         else if (withoutCore(row)) deps.left?.(tx, id, 'mode_changed');

@@ -13,12 +13,15 @@ const DAY = 24 * 3_600_000;
 /** What a host can do: at the first connect, when asked, and each day while connected (§5.8). */
 export function createProbes(deps: RegistryDeps) {
   const { db, rows, links, clock, logger } = deps;
-  const running = new Map<string, Promise<HostCapabilities>>();
+  /** Of a link, because the next link of a host can lead to another place. */
+  const running = new Map<HostLink, Promise<HostCapabilities>>();
   const timers = new Map<string, () => void>();
 
   async function measure(link: HostLink): Promise<HostCapabilities> {
     const { hostId } = link;
     const facts = await deps.probe(link);
+    // It was edited meanwhile, and these are facts of the place before (R5348).
+    if (links.current(hostId) !== link) throw new KodaError('host.offline');
     const row = rows.get(hostId);
     const driver = facts.windows?.driver ?? 'posix';
     const before = row.capabilities && (row.capabilities.windows?.driver ?? 'posix');
@@ -46,13 +49,15 @@ export function createProbes(deps: RegistryDeps) {
   /** Callers at the same time share one. */
   function run(link: HostLink): Promise<HostCapabilities> {
     const { hostId } = link;
-    const known = running.get(hostId);
+    const known = running.get(link);
     if (known) return known;
-    const work = measure(link).finally(() => {
-      running.delete(hostId);
-      plan(hostId);
-    });
-    running.set(hostId, work);
+    const work = measure(link)
+      .then((facts) => {
+        plan(hostId);
+        return facts;
+      })
+      .finally(() => running.delete(link));
+    running.set(link, work);
     return work;
   }
 
@@ -78,7 +83,7 @@ export function createProbes(deps: RegistryDeps) {
     run(link).catch((error: unknown) => {
       // It is tried again tomorrow, or when a person asks.
       logger.warn('host probe failed', { hostId: id, error });
-      if (links.current(id))
+      if (links.current(id) === link)
         timers.set(
           id,
           clock.setTimer(DAY, () => quietly(id)),
