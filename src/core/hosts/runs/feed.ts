@@ -39,20 +39,39 @@ export function createFeed(
     owed.close(tx, hostId, { session: header.hostSessionId, delete: true });
   }
 
-  /** A run that began inside one that is known: it belongs to the same session. */
+  const sameAgent = (tx: WriteTx, runId: string, agentId: string) =>
+    tx.conn.prepare('select agent_id from runs where id = ?').pluck().get(runId) === agentId;
+
+  /**
+   * A run that began inside one that is known: in the same session, or as a worker of the same agent
+   * that its caller started without a link (§5.32).
+   */
   function child(tx: WriteTx, hostId: string, header: RunHeader): boolean {
     const { runId, parentRunId, rootRunId, createdAt } = header;
     const parent = parentRunId === undefined ? undefined : hostRun(tx, parentRunId);
-    if (header.kind !== 'sub' || !parentRunId || parent?.host_id !== hostId) return false;
-    if (parent.root_run_id !== rootRunId) return false;
-    if (mirrorOfSession(tx, hostId, header.hostSessionId)?.id !== parent.session_id) return false;
+    const { kind } = header;
+    if (kind !== 'sub' && kind !== 'worker') return false;
+    if (!parentRunId || parent?.host_id !== hostId || parent.root_run_id !== rootRunId)
+      return false;
     // The name of a run of this desktop, or of another host.
     if (tx.conn.prepare('select 1 from runs where id = ?').get(runId)) return false;
-    deps.mirrors.adopt(tx, { runId, parentRunId, createdAt });
+    const there = mirrorOfSession(tx, hostId, header.hostSessionId)?.id;
+    const one = { runId, parentRunId, createdAt };
+    let sessionId: string | undefined = parent.session_id;
+    if (kind === 'sub') {
+      if (there !== sessionId) return false;
+      deps.mirrors.adopt(tx, one);
+    } else {
+      // A worker for another agent, or in a session that has its own runs, began here.
+      if (there !== undefined || !sameAgent(tx, parentRunId, header.agentId)) return false;
+      const { hostSessionId } = header;
+      sessionId = deps.mirrors.adoptWorker(tx, { ...one, hostId, hostSessionId });
+      if (!sessionId) return false;
+    }
     const over = TERMINAL.has(header.state);
     const now = deps.clock.now();
     addHostRun(tx, {
-      ...{ run_id: runId, host_id: hostId, session_id: parent.session_id, kind: 'sub' },
+      ...{ run_id: runId, host_id: hostId, session_id: sessionId, kind },
       ...{ root_run_id: rootRunId, grants_run_id: parent.grants_run_id, input_json: null },
       ...{ state: over ? 'ended' : 'accepted', dispatched_at: now, created_at: now },
       ended_at: over ? now : null,

@@ -18,6 +18,7 @@ import type { MirrorPage, MirrorResult } from './ports';
 import { Refused } from './refused';
 import { readMirror } from './rows';
 import { moveMirrored } from './state';
+import { ownWorkers } from './workers';
 
 /**
  * Writes one page of the log of a host into its mirror (L24b §5.16, §5.27): the numbers follow the
@@ -78,12 +79,13 @@ export function createMirrorPages(ctx: EngineCtx) {
   /** The names that this desktop gives, in place of the ones the host wrote. */
   function named(
     tx: WriteTx,
+    page: MirrorPage,
     conversationId: string,
     event: MirroredEvent,
     payload: Record<string, unknown>,
     inConversation: (id: string) => boolean,
   ) {
-    const out = { ...payload };
+    const out = ownWorkers(tx, page, payload);
     if (event.type === 'session.opened') for (const field of THERE) delete out[field];
     if (event.type !== 'message.created') return out;
     if (out['copiedFromId'] || out['imported']) throw new Refused('invalid_page', 'copied message');
@@ -197,7 +199,7 @@ export function createMirrorPages(ctx: EngineCtx) {
     for (const event of page.events) {
       const payload = payloadOf(event);
       ids.check(event, payload);
-      const own = named(tx, mirror.conversation_id, event, payload, ids.inConversation);
+      const own = named(tx, page, mirror.conversation_id, event, payload, ids.inConversation);
       const messageId = own['messageId'];
       const stepId = own['stepId'];
       ctx.log.copy(tx, page.sessionId, {

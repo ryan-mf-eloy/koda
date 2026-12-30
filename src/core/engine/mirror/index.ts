@@ -2,6 +2,7 @@ import type { WriteTx } from '../../db';
 import type { EngineCtx } from '../runs/context';
 import { requireRun } from '../runs/rows';
 import { adoptChild, type ChildRun } from './adopt';
+import { adoptWorker, type ChildWorker } from './adopt-worker';
 import { createMirrorPages } from './apply';
 import { detachMirror } from './detach';
 import { mirrorFor } from './open';
@@ -19,6 +20,8 @@ export function createMirrors(ctx: EngineCtx) {
       moveMirrored(ctx, tx, requireRun(tx, runId), move),
     /** The row of a run that began there inside one of this mirror. */
     adopt: (tx: WriteTx, child: ChildRun) => adoptChild(ctx, tx, child),
+    /** The same for a worker with a session of its own. It returns the mirror of that session. */
+    adoptWorker: (tx: WriteTx, child: ChildWorker) => adoptWorker(ctx, tx, child),
     detach: (tx: WriteTx, sessionId: string, code: string) =>
       detachMirror(ctx, tx, sessionId, code),
     /** The next mirror of a conversation, which goes on from the one that was cut. */
