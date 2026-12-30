@@ -19,6 +19,8 @@ export interface ElementReading {
   submits: boolean;
   form: { action: string; method: string; button: string } | null;
   secret: boolean;
+  /** It shows another document or a plugin. */
+  frame: boolean;
   /** Text goes into it as typing, because it is no field. */
   editor: boolean;
   /** The document as a whole: nothing has the focus. */
@@ -106,6 +108,8 @@ export function readElement(
         }
       : null,
     secret: dom.isSecret(el),
+    // The element itself, and not the button that it can be in.
+    frame: dom.isFrame(start),
     editor: dom.entry(start).editor !== null,
     body: el === get(dom.doc, 'body') || tag === 'html',
   };
@@ -123,6 +127,43 @@ export const viewport = () => {
   };
   return { width, height };
 };
+
+/**
+ * Whether the middle of the element, where the pointer goes, belongs to another document now: a frame
+ * or a plugin that lies there, also inside a component. An element without a place answers yes.
+ */
+export function landing(dom: PageDom, _state: PageState, el: Dom) {
+  const { innerWidth: width, innerHeight: height } = globalThis as unknown as {
+    innerWidth: number;
+    innerHeight: number;
+  };
+  const rects = Array.from(
+    dom.call<ArrayLike<{ left: number; top: number; right: number; bottom: number }>>(
+      el,
+      'getClientRects',
+    ),
+    ({ left, top, right, bottom }) => ({
+      left: Math.max(0, left),
+      top: Math.max(0, top),
+      right: Math.min(width, right),
+      bottom: Math.min(height, bottom),
+    }),
+  );
+  const box = rects.find(({ left, top, right, bottom }) => right > left && bottom > top);
+  if (!box) return { foreign: true };
+  let at: Dom | null = null;
+  for (
+    let root: Dom | null | undefined = dom.doc;
+    root;
+    root = dom.get<Dom | null>(at, 'shadowRoot')
+  ) {
+    const [x, y] = [(box.left + box.right) / 2, (box.top + box.bottom) / 2];
+    const inner: Dom | null = dom.call<Dom | null>(root, 'elementFromPoint', x, y);
+    if (!inner || inner === at) break;
+    at = inner;
+  }
+  return { foreign: at === null || dom.isFrame(at) };
+}
 
 /** The texts of the options with these values or names. A choice can start an action. */
 export function optionTexts(

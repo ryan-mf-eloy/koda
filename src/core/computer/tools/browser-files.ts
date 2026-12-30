@@ -11,6 +11,7 @@ import { ACTION_MS, DOWNLOAD_MS, STEP_MS, within } from './limits';
 import { computerTool, type Env } from './operation';
 import { activePage, refPlan } from './pages';
 import type { Performing } from './plan';
+import { clickElement, sameSite } from './pointer';
 import type { UploadFile } from './ports';
 import type { Target } from './target';
 
@@ -27,6 +28,9 @@ const UploadInput = z
     ({ artifactId, attachment }) => (artifactId === undefined) !== (attachment === undefined),
     'Give artifactId or attachment, and not both.',
   );
+
+/** The click waits for a free element, and the page opens the choice after it. */
+const CHOOSER_MS = 2 * STEP_MS;
 
 const digest = ({ bytes }: UploadFile) => toolDigest(Buffer.from(bytes).toString('base64'));
 
@@ -55,7 +59,7 @@ const upload = (env: Env) =>
         name: 'upload',
         params: { ref, bytes: asked.bytes.length },
         intent: 'click',
-        async act(_target, again, run) {
+        async act(target, again, run) {
           const file = await load(run.ctx);
           if (digest(file) !== sum)
             throw new KodaError('tool.stale_file', {
@@ -66,13 +70,16 @@ const upload = (env: Env) =>
             mimeType: file.mime,
             buffer: Buffer.from(file.bytes.buffer, file.bytes.byteOffset, file.bytes.byteLength),
           };
-          const { handle, facts, frame } = await again();
-          if (facts.type === 'file') await handle.setInputFiles(payload, { timeout: STEP_MS });
-          else {
-            const chooser = frame.page().waitForEvent('filechooser', { timeout: STEP_MS });
-            chooser.catch(() => undefined);
-            await handle.click({ timeout: STEP_MS });
-            await (await chooser).setFiles(payload, { timeout: STEP_MS });
+          if (target.facts.type === 'file') {
+            const { handle } = await again();
+            await handle.setInputFiles(payload, { timeout: STEP_MS });
+          } else {
+            const opens = target.frame.page().waitForEvent('filechooser', { timeout: CHOOSER_MS });
+            opens.catch(() => undefined);
+            await clickElement(target, again);
+            const chooser = await opens;
+            await sameSite(target, chooser);
+            await chooser.setFiles(payload, { timeout: STEP_MS });
           }
           return `Gave the file ${JSON.stringify(file.name)} (${String(file.bytes.length)} bytes) to the page.`;
         },
@@ -107,6 +114,7 @@ async function receive(
   run: Performing,
   pageId: string,
   target: Target,
+  again: () => Promise<Target>,
 ): Promise<{
   download: Download;
   bytes: Uint8Array;
@@ -134,7 +142,7 @@ async function receive(
       runId,
       pageId,
       async () => {
-        if (href === null) await target.handle.click({ timeout: STEP_MS });
+        if (href === null) await clickElement(target, again);
         else await askElement(target.handle, 'follow', Done, { href });
       },
       { timeoutMs: ACTION_MS, signal },
@@ -186,7 +194,7 @@ const download = (env: Env) =>
           return Promise.resolve();
         },
         async act(_target, again, run) {
-          const { download: from, bytes } = await receive(env, run, id, await again());
+          const { download: from, bytes } = await receive(env, run, id, await again(), again);
           const memory = env.memories.of(page);
           const [suggestedName, sourceUrl] = [from.suggestedFilename(), from.url()];
           const says = [suggestedName, sourceUrl].some((text) => memory.scrub(text) !== text);

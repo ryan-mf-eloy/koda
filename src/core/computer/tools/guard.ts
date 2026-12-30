@@ -26,10 +26,8 @@ export async function guarded<T>(
   /** `only` lets the keyboard reach one element of the judged document. */
   work: (only: (handle: ElementHandle<unknown>) => Promise<void>) => Promise<T>,
 ): Promise<T> {
-  const others = frame
-    .page()
-    .frames()
-    .filter((one) => one !== frame);
+  const page = frame.page();
+  const others = page.frames().filter((one) => one !== frame);
   const armed = new Set<Frame>();
   const arm = (one: Frame) =>
     askFrame(one, 'guard', Armed, { input: { ms: GUARD_MS }, timeout: ANSWER_MS }).then(
@@ -41,6 +39,10 @@ export async function guarded<T>(
       ({ caught }) => caught,
       () => false,
     );
+  // A frame that comes meanwhile listens as soon as it has a document.
+  const late: Promise<void>[] = [];
+  const comes = (one: Frame) => void (one !== frame && late.push(arm(one)));
+  page.on('framenavigated', comes);
   await Promise.all(others.map(arm));
   const result = await work(async (handle) => {
     await askElement(handle, 'guard', Armed, { ms: GUARD_MS });
@@ -49,6 +51,8 @@ export async function guarded<T>(
     (value) => ({ value }),
     (error: unknown) => ({ error }),
   );
+  page.off('framenavigated', comes);
+  await Promise.all(late);
   const caught = await Promise.all([...armed].map(disarm));
   if (caught.includes(true)) throw stale();
   if ('error' in result) throw result.error;

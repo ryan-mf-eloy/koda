@@ -359,6 +359,20 @@ url, mirrorUrl, size, sha256 }` per platform in the build manifest (`browserBuil
   told in time. A value of the vault never takes this way, because it goes into `input` and `textarea`
   only.
 
+- **Where the pointer lands (R5187, R5188).** A frame or a plugin (`iframe`, `frame`, `object`,
+  `embed` and their newer kinds) is no target of a tool: it shows another document, and the approval
+  names this one. The answer is `tool.invalid_input` with the hint to use a ref inside the frame.
+  Before a click, a hover and the click of an upload or a download, and after the element is free, the
+  document says what lies in the middle of the element, down through its open components. When that is a
+  frame or a plugin, nothing is clicked and the answer is `browser.stale_ref` with the page as it is
+  now. From the first movement of a click to its end every other document of the page refuses the
+  press, also one that the look cannot see (a closed component) or that the pointer reveals. A press
+  that a document had to refuse is `browser.stale_ref` too. An upload gives its file only to a file
+  field of the site that was judged, and `browser_select` compares the texts of its options once more.
+  Limits: a frame that the page makes or that loads another document in these few milliseconds is not
+  told in time, and a plugin that appears in them gets the press. In a window, a click of the person
+  into another frame of the page is refused while a tool clicks.
+
 ### 5.2 Profiles
 
 | Kind     | Created                                                            | Used by                                            | Deletable                |
@@ -534,7 +548,8 @@ A match adds `spend`, `send`, `publish` or `delete` to the action and L09 evalua
 agent's flags (`canSpendMoney`, `canSendMessages`, `canPublish`, `canDeleteFiles`). With the flag on
 or off the action asks each time. An off flag shows on the card and does not deny, as it does for
 other tools: a word is no proof of what the button does (R4584). This is a
-best-effort filter, shown in the UI as such; it is not a security boundary. On desktop there is no
+best-effort filter, shown in the UI as such; it is not a security boundary. The site is one: an
+action reaches only the document whose site is on the card (§5.1, R5187). On desktop there is no
 reliable accessible name, so `pointer` and `keyboard` keep their first-use approval and the agent's
 flags are shown in the start approval.
 
@@ -840,6 +855,7 @@ permissions }`).
 | Downloaded file read later as trusted                                | only `browser_download` saves, into the calling run's root, recorded in `tainted_files`; page-initiated downloads cancelled (§5.1)                                                                                                                                                                                                                                                                                                                   |
 | Model picks another profile's sign-ins                               | no tool takes a profile; the agent's setting decides (§3.2, §5.2)                                                                                                                                                                                                                                                                                                                                                                                    |
 | Phishing page or hostile iframe receives a vault credential          | origin binding of `login` entries to the field's frame; ask on every fill                                                                                                                                                                                                                                                                                                                                                                            |
+| A page puts a frame of another site under the pointer                | a frame is no target; the point of the click is looked at last; every other document refuses the press meanwhile (R5187, R5188)                                                                                                                                                                                                                                                                                                                      |
 | Filled credential read back from the DOM or the clipboard            | the fields of a filled document are hidden by element, and every text of the page is compared with the values without spaces and signs, before it is cut (R5183, R5184); copy/cut chords and drags from filled elements refused (§5.9)                                                                                                                                                                                                               |
 | Secrets leak through screenshots                                     | masking of the text fields of a filled document and of every element that shows the value (R5186); password inputs are already masked by the browser; frames leave the machine only to the model provider that ran the action, to paired devices with scope `observe` (`computer.live`, `computer.sessions.frames`, L24) and, for host sessions, from the host to the desktop mirror (§5.11); take-over frames never leave the take-over view (§5.8) |
 | One agent uses another agent's sign-ins                              | per-agent browser profile by default (§5.2)                                                                                                                                                                                                                                                                                                                                                                                                          |

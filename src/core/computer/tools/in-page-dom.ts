@@ -37,6 +37,8 @@ export interface PageDom {
   isText(el: Dom): boolean;
   /** Whether nobody but the person should read the value. */
   isSecret(el: Dom): boolean;
+  /** The element shows another document, or a plugin that takes every event for itself. */
+  isFrame(el: Dom): boolean;
   /** The elements of the document and of every open component in it. */
   everywhere(selector: string): Dom[];
   /** Whether a text shows one of the values, also in groups. */
@@ -174,6 +176,7 @@ export function pageDom(): PageDom {
       tag(el) === 'textarea' ||
       (tag(el) === 'input' &&
         !/^(?:button|submit|reset|image|checkbox|radio|file|range|color|hidden)$/.test(type(el))),
+    isFrame: (el) => /^(?:iframe|frame|object|embed|fencedframe|portal|webview)$/.test(tag(el)),
     isSecret: (el) =>
       type(el) === 'password' ||
       /(?:^|\s)(?:current-password|new-password|one-time-code|cc-number|cc-csc)(?:\s|$)/i.test(

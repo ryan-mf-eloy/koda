@@ -43,6 +43,7 @@ const Reading: z.ZodType<ElementReading> = z.object({
   submits: z.boolean(),
   form: z.object({ action: z.string(), method: z.string(), button: z.string() }).nullable(),
   secret: z.boolean(),
+  frame: z.boolean(),
   editor: z.boolean(),
   body: z.boolean(),
 });

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import * as z from 'zod';
 import { KodaError } from '../../kernel';
 import type { ToolClass } from '@koda/contracts/entities/tool';
@@ -10,12 +11,11 @@ import { copies, moves, pageChord } from './keys';
 import { STEP_MS } from './limits';
 import { computerTool, type Env } from './operation';
 import { elementPlan, refPlan } from './pages';
+import { clickElement, hoverElement, noFrame } from './pointer';
 import { focused, type Target } from './target';
 import { typeText } from './writer';
 
 const ACTS: readonly ToolClass[] = ['computer', 'send', 'spend', 'publish', 'delete'];
-/** The element was free a moment before. */
-const NOW_MS = 1_500;
 const POPUP_MS = 300;
 
 const invalid = (detail: string) => new KodaError('tool.invalid_input', { detail });
@@ -43,15 +43,12 @@ const click = (env: Env) =>
         intent: 'click',
         refuse: noFile,
         async act(target, again) {
-          // Scrolls to it and waits until it is free. Only then the last look.
-          await target.handle.click({ trial: true, timeout: STEP_MS });
-          const { handle } = await again();
           // A new tab says that it exists only after the click.
           const page = target.frame.page();
           let opened = false;
           const seen = () => (opened = true);
           page.once('popup', seen);
-          await handle.click({ timeout: NOW_MS }).finally(() => page.off('popup', seen));
+          await clickElement(target, again).finally(() => page.off('popup', seen));
           if (!opened)
             await page.waitForEvent('popup', { timeout: POPUP_MS }).catch(() => undefined);
           return `Clicked ${words(target)}.`;
@@ -75,7 +72,7 @@ const hover = (env: Env) =>
         intent: 'none',
         classified: false,
         async act(target, again) {
-          await (await again()).handle.hover({ timeout: STEP_MS });
+          await hoverElement(target, again);
           return `The pointer is over ${words(target)}.`;
         },
       }),
@@ -146,7 +143,9 @@ const press = (env: Env) =>
         params: { characters: keys.length },
         intent,
         classified: !moves(chord),
-        refuse(_target, memory) {
+        refuse(target, memory) {
+          // A plugin has the focus. A key that only moves can do nothing there but scroll.
+          if (!moves(chord)) noFrame(target);
           if (memory.filled() && copies(chord)) throw new KodaError('browser.filled_page_copy');
         },
         async act(target, again) {
@@ -188,6 +187,9 @@ const select = (env: Env) =>
         texts: () => [...values, ...chosen],
         async act(_target, again) {
           const { handle } = await again();
+          // The page can give the same value to another option after the question.
+          const now = await askElement(handle, 'options', Options, { values });
+          if (!isDeepStrictEqual(now.texts, chosen)) throw new KodaError('browser.stale_ref');
           await handle.selectOption(values, { timeout: STEP_MS });
           return `Chose ${String(values.length)} option(s).`;
         },

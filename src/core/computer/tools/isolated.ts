@@ -6,6 +6,7 @@ import { pageFailed } from '../browser/errors';
 import { pageError } from './explain';
 import {
   focusedElement,
+  landing,
   optionTexts,
   readableHtml,
   readElement,
@@ -37,6 +38,7 @@ const ASKS = {
   field: readField,
   values: readValues,
   covered,
+  landing,
   viewport,
   options: optionTexts,
   html: readableHtml,
