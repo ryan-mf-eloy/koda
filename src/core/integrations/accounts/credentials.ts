@@ -48,7 +48,9 @@ function resolve(d: Deps, refs: Fields, origin: string | undefined, accountId?: 
   );
   return Object.fromEntries(
     Object.entries(refs).map(([name, ref]) => {
-      if (accountId && !matches.get(ref, accountId)) throw new KodaError('secret.not_found');
+      // A host has no secret of its own to own. It reads only what came for a run.
+      if (accountId && !d.secrets.held && !matches.get(ref, accountId))
+        throw new KodaError('secret.not_found');
       return [name, d.secrets.store.resolve(ref, origin ? { targetOrigin: origin } : {})];
     }),
   );

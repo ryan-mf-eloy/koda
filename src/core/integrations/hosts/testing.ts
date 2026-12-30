@@ -106,6 +106,13 @@ export async function buildFixture(
     view(id) {
       return integrationViews(catalogue, new Map()).find((row) => row.id === id)!;
     },
+    context: (id) => {
+      const row = conn
+        .prepare('select secret_ref, grant_id from integration_accounts where id = ?')
+        .get(id) as { secret_ref: `secret://${string}`; grant_id: string | null };
+      const token = row.grant_id ? 'desktop-access' : secrets.store.resolve(row.secret_ref);
+      return Promise.resolve({ fields: { token }, token });
+    },
     runAccess: () => state.granted,
     headers: async () => new Headers({ authorization: 'Bearer desktop-access' }),
     link: {
