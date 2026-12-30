@@ -255,10 +255,10 @@ describe.skipIf(!ready)('koda-desk', { timeout: 60_000 }, () => {
     await driver.move({ x: 300, y: 300 });
     await wait(300);
     const own = await host.activity();
-    expect(own.lastInjectedAt).toBeGreaterThan(Date.now() - 2_000);
+    expect(own.lastInjectedAt).toBeGreaterThan(realClock.monotonic() - 2_000);
     const known = own.personAt ?? 0;
     await wait(300);
-    const at = Date.now();
+    const at = realClock.monotonic();
     await mouse.move({ x: 500, y: 300 });
     await wait(150);
     const after = await host.activity();
