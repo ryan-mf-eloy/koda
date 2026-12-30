@@ -43,9 +43,7 @@ async function question(h: Pair, automationId: string) {
 }
 
 describe.skipIf(process.platform === 'win32')('the room of a host', TIME, () => {
-  // Everything that criterion 55 of L09 asks of the host. The copies that the desktop gets on the
-  // next link come with the approvals of hosts (C2), so the criterion is not named here yet.
-  it('an approval waits on the host, a device with approve answers it, and one that nobody answers holds the run', async () => {
+  it('L09 AC 55: an approval waits on the host, a device with approve answers it, and one that nobody answers holds the run', async () => {
     const h = await roomPair();
     const room = await openRoom(h);
     const one = await give(h);
@@ -104,6 +102,50 @@ describe.skipIf(process.platform === 'win32')('the room of a host', TIME, () => 
         ...{ run: 'held', hold_reason: 'approval-expired' },
       });
     expect(approval(h, late.id)).toMatchObject({ state: 'expired' });
+  });
+
+  it('L09 AC 55: the desktop that is back has copies, says itself who may answer, and hears what ended', async () => {
+    const h = await roomPair();
+    const room = await openRoom(h);
+    const { id: automationId } = await give(h);
+    const { id: deviceId, key } = await room.device();
+    const copy = (id: string) =>
+      h.t.db
+        .prepare(
+          'select kind, state, answer, answerable_by, answered_by from approvals where id = ?',
+        )
+        .get(id);
+    await h.load(RUN_FIXTURES.writeNeedsApproval.turns);
+    for (let step = 0; step < 4; step += 1) {
+      h.t.clock.advance(HOUR / 4);
+      await pass(h, HOUR / 4, HOUR / 4);
+    }
+    await h.until(() => pending(h).length).toBe(1);
+    const first = pending(h)[0]!.id;
+    await h.until(() => copy(first)).toMatchObject({ state: 'pending', answerable_by: 'any' });
+
+    await h.away();
+    const phone = await room.again(key);
+    await phone.client.approvals.answer({ approvalId: first, answer: 'allow-once' });
+    await h.until(() => firedBy(h, automationId)).toMatchObject([{ run: 'completed' }]);
+    // The host says that anybody may answer this one, which its kind does not allow.
+    const { id: second } = await question(h, automationId);
+    h.host
+      .prepare(
+        "update approvals set kind = 'outcome_unknown', answerable_by = 'any', options = ? where id = ?",
+      )
+      .run('["happened","run_again","skip"]', second);
+    await h.back();
+    await h
+      .until(() => copy(second))
+      .toEqual({
+        ...{ kind: 'outcome_unknown', state: 'pending', answer: null, answered_by: null },
+        answerable_by: 'local-desktop',
+      });
+    expect(copy(first)).toEqual({
+      ...{ kind: 'tool', state: 'answered', answer: 'allow-once', answerable_by: 'any' },
+      answered_by: `device:${deviceId}`,
+    });
   });
 
   it('a device has the runs, the approvals and the stop of this host, and nothing else', async () => {
