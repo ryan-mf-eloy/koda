@@ -1660,7 +1660,8 @@ Availability while a host run executes:
      bridge, is a zero length), so both proofs authenticate the values the host later acts on;
    - the client verifies `proofS` in constant time and **sends nothing else** until it verifies;
      on failure it closes, emits `host.link_auth_failed` (`side: 'host'`) and never sends a frame
-     that names a run, a credential or a blob;
+     that names a run, a credential or a blob. A host that has no key at all closes with 4401 before
+     its first frame, and that is the same failure (R5168);
    - client → server: `proofC = HMAC-SHA256(K, L ‖ ctx ‖ nonceC ‖ nonceS ‖ M ‖ "client")`; the server
      verifies in constant time and closes on mismatch (audit row on the host).
      Each nonce is fresh per attempt, so a recorded exchange cannot be replayed, and a listener that

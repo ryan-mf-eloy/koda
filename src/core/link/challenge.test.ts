@@ -106,4 +106,16 @@ describe('the challenge of a link', () => {
     clock.advance(5_000);
     await expect(asked).rejects.toMatchObject({ code: 'host.offline' });
   });
+
+  it('L24b §5.14: a host that has no key does not count as one that is away', async () => {
+    const { desktop, host, clock } = await pair();
+    const asked = challengeHost(desktop, sideOf(clock));
+    await host.next();
+    host.close(4401);
+    await expect(asked).rejects.toMatchObject({ code: 'host.link_auth_failed' });
+    const later = await pair();
+    const again = challengeHost(later.desktop, sideOf(later.clock));
+    later.host.close(4503);
+    await expect(again).rejects.toMatchObject({ code: 'host.offline' });
+  });
 });
