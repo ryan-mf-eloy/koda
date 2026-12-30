@@ -103,6 +103,7 @@ import { buildBrowser } from './compose/m9-browser';
 import { checkRooms } from './compose/m10-host-check';
 import type { CoreLinksArea } from './compose/m10-core-links';
 import { hostMirror, withMirrors } from './compose/m10-host-mirror';
+import { hostAlone } from './compose/m10-autonomy';
 import { buildHostSide } from './compose/m10-host-side';
 import { hostMachines } from './compose/m10-host-machines';
 import { buildHostRuns, type HostRunsService } from './compose/m10-host-runs';
@@ -610,6 +611,13 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     net: providerNetOf(providerNet),
     checkouts: { register: (checkout) => codeLate.get().projects.given.register(checkout) },
   });
+  // M10 (C4): what a host does while its desktop is away (L24b §5.33).
+  const alone =
+    runsOfDesktop &&
+    hostAlone(k, {
+      ...{ engine: engineRuns.runs, snapshot: runsOfDesktop.snapshot, storage, secrets },
+      killSwitch: m3.safety.killSwitch,
+    });
   // M7 (C1): channels and workers (L19) over the engine's module.
   const channels = buildChannels(k, { runs: engineRuns.runs, tools: m3.tools });
   recoverAgents(k, agents);
@@ -855,7 +863,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const hosts = buildHosts(k, overrides.hosts);
   const automations = buildAutomations(k, {
     outsiders: outside,
-    elsewhere: hosts?.elsewhere,
+    elsewhere: alone?.elsewhere ?? hosts?.elsewhere,
+    engine: alone?.engine,
     events: eventParts.names,
     secrets,
     signing,
@@ -920,6 +929,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       engineRuns.runs.scheduler.start();
       hosts?.start();
       automations.start();
+      alone?.connect(automations);
       intake.start();
       bridges.start();
       taskSync.start();
@@ -1057,6 +1067,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     system: { version: () => api.system.version(), metrics: () => api.system.metrics() },
     running: () => runActivity().runningRuns,
     ...(runsOfDesktop ? { services: runsOfDesktop.services } : {}),
+    alone,
   });
   const { core, abandon } = buildCoreObject(k, {
     ...api,
@@ -1080,6 +1091,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     async drainWork(budgetMs) {
       hostSide?.stop();
       runsOfDesktop?.stop();
+      alone?.stop();
       hosts?.stop();
       await remote.stop();
       mirrored?.stop();
@@ -1108,6 +1120,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     closeModules: (mode) => {
       hostSide?.stop();
       runsOfDesktop?.stop();
+      alone?.stop();
       hosts?.stop();
       mirrored?.stop();
       hostRuns.stop();

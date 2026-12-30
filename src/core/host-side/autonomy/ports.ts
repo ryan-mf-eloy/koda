@@ -1,0 +1,60 @@
+import type { RunBundleV1 } from '@koda/contracts/link/run-bundle';
+import type { Db, WriteTx } from '../../db';
+import type { EngineRuns } from '../../engine';
+import type { Clock, IdGenerator, Logger } from '../../kernel';
+import type { HeldSecrets } from '../../secrets';
+import type { Blobs } from '../../storage';
+import type { RunRequest, RunStarted } from '../../work/automations';
+import type { HostlinkServices } from '../link';
+import type { RunSnapshot } from '../runs';
+import type { HostVault, VaultAccess, VaultGrant } from '../vault';
+
+/** What a host does alone for the automations that its desktop installed (L24b §5.33). */
+
+export type SetAutonomy = Required<NonNullable<HostlinkServices['autonomy']>>['set'];
+export type AutonomyInput = Parameters<SetAutonomy>[0];
+
+/** An install as this host holds it. */
+export interface HeldInstall {
+  installId: string;
+  automationId: string;
+  generation: number;
+  desired: 'installed' | 'paused' | 'removed';
+  desiredReason: string | null;
+  templateSha256: string | null;
+  leaseUntil: number | null;
+}
+
+/** The stops that the host makes by itself (L24b §5.33.4 `pausedReason`). */
+export type ObservedStop = 'lease_expired' | 'orphan_stopped';
+
+/** The vendor's answer to a refresh token. */
+export type RefreshGrant = (
+  grant: VaultGrant,
+) => Promise<VaultAccess & { refreshToken?: string | undefined }>;
+
+export interface AutonomyDeps {
+  db: Db;
+  clock: Clock;
+  ids: IdGenerator;
+  logger: Logger;
+  vault: HostVault;
+  killSwitch: { isEngaged(): boolean; engage(): Promise<void> };
+  engine: Pick<EngineRuns, 'given' | 'service'>;
+  snapshot: RunSnapshot;
+  held: Pick<HeldSecrets, 'lend' | 'has'>;
+  blobs: Pick<Blobs, 'info' | 'pathOf'>;
+  refresh: RefreshGrant;
+  /** An install that may fire again. Its schedule goes on from now. */
+  wake(): void;
+}
+
+/** What the engine of automations asks of a host in place of a desktop's own agents. */
+export interface HostFiring {
+  /** False while the run has to wait. It reads and asks everything that a transaction cannot. */
+  prepare(automationId: string): Promise<boolean>;
+  open(tx: WriteTx, automationId: string): string;
+  start(tx: WriteTx, request: RunRequest & { conversationId: string }): RunStarted;
+}
+
+export type BundleRun = Pick<RunBundleV1, 'run' | 'session'>;

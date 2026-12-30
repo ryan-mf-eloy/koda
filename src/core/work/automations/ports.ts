@@ -76,6 +76,11 @@ export interface AutomationEngine {
    * and its connections have not answered. A run waits for that and does not fail.
    */
   ready(agentId: string, modelId: string | null): boolean;
+  /**
+   * A host reads the installed template and asks its models before the transaction that starts the
+   * run (L24b §5.33.2). False while the run has to wait. A desktop has nothing to prepare.
+   */
+  prepare?(automationId: string): Promise<boolean>;
   /** Opens a new session in `conversationId`. `conversation.busy` while its last run is going. */
   start(tx: WriteTx, request: RunRequest & { conversationId: string }): RunStarted;
   /** A run whose instruction came from outside, in the hidden conversation of its thread. */

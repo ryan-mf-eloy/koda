@@ -8,7 +8,11 @@ import type { Providers } from '../../providers';
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
 import { createUsageReader } from '../../usage';
-import { createAutomations, type AutomationsDeps } from '../../work/automations';
+import {
+  createAutomations,
+  type AutomationEngine,
+  type AutomationsDeps,
+} from '../../work/automations';
 import { createListener } from '../../work/listener';
 import type { CoveredSigning } from './covered';
 import type { M3Area } from './m3';
@@ -45,6 +49,8 @@ export interface AutomationParts {
   /** The names of the intake's table (§5.7.1). */
   events: AutomationsDeps['events'];
   outsiders: Outsiders;
+  /** How a host starts a run from an installed template (L24b §5.33.2). */
+  engine?: ((base: AutomationEngine) => AutomationEngine) | undefined;
   /** Where a relay takes webhooks for this Core, or null (L24 §5.8.1). */
   relayBase(): string | null;
 }
@@ -104,6 +110,11 @@ export function buildAutomations(k: Kernel, parts: AutomationParts) {
     call.catch(() => logger.info('wake timer not available'));
   }
 
+  const engine = automationEngine(k, {
+    ...parts,
+    directory: parts.providers.directory,
+    locked: () => parts.secrets.vault.state() !== 'unlocked',
+  });
   const automations = createAutomations({
     db,
     clock,
@@ -121,11 +132,7 @@ export function buildAutomations(k: Kernel, parts: AutomationParts) {
     accounts: { connected: (id) => account.get(id) !== undefined },
     events: parts.events,
     killSwitch: parts.m3.safety.killSwitch,
-    engine: automationEngine(k, {
-      ...parts,
-      directory: parts.providers.directory,
-      locked: () => parts.secrets.vault.state() !== 'unlocked',
-    }),
+    engine: parts.engine?.(engine) ?? engine,
     secrets: automationSecrets(parts.secrets),
     payloads: payloadStore(parts.storage.blobs),
     precheck: precheckRunner(k, parts),
@@ -175,6 +182,7 @@ export function buildAutomations(k: Kernel, parts: AutomationParts) {
     external: automations.external,
     /** How an automation leaves this computer and comes back (§5.13.3). */
     handOver: automations.handOver,
+    modelsChanged: automations.modelsChanged,
     listener,
     workEvents,
     /** For L16's `onAccountRemoving`. */
