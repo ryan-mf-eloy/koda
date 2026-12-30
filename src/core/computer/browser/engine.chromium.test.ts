@@ -13,6 +13,8 @@ import { lockedByBrowser } from './profile-lock';
 interface Site {
   port: number;
   requests: { url: string; headers: IncomingMessage['headers'] }[];
+  /** Ends the connections that a browser keeps open. */
+  drop(): void;
   close(): Promise<void>;
 }
 
@@ -29,6 +31,7 @@ async function site(
   return {
     port: (server.address() as AddressInfo).port,
     requests,
+    drop: () => server.closeAllConnections(),
     async close() {
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
@@ -138,6 +141,44 @@ describe.skipIf(executable === null)(
       await vi.waitFor(() => expect(pages.blocked(RUN, id)).toEqual({ host: '127.0.0.1' }));
       expect(koda.requests).toEqual([]);
       expect(world.blocked).toContainEqual({ host: '127.0.0.1', reason: 'ssrf' });
+    });
+
+    it('L23 AC 29: two runs in one browser for which an address means different ports are refused', async () => {
+      const { engine, go, run } = await page();
+      const ends: AbortSignal[] = [];
+      const lent: Record<string, number> = { [RUN]: home.port, [actor(2).runId]: home.port };
+      world.asked.mockImplementation(({ runId }, { port }, ended) => {
+        ends.push(ended);
+        return port === 3_000 && { port: lent[runId] ?? 0, live: () => true };
+      });
+      const at = 'http://localhost:3000/';
+      expect(await go(at)).toMatchObject({ httpStatus: 200 });
+      // Each port that the page names is judged for itself.
+      const load = (port: number) =>
+        run(`fetch('http://localhost:${port}/from-${port}', { mode: 'no-cors' }).then(() => 1)`);
+      await load(3_000);
+      await load(3_001);
+      expect(home.requests.map(({ url }) => url)).toContain('/from-3000');
+      expect(home.requests.map(({ url }) => url)).not.toContain('/from-3001');
+      expect(world.blocked).toEqual([{ host: 'localhost', reason: 'ssrf' }]);
+
+      const lease = await engine.acquire({ actor: actor(2), profileId: profile(1), signal });
+      await engine.pages.open(actor(2).runId);
+      expect(await go(`${at}same`)).toMatchObject({ httpStatus: 200 });
+      lent[actor(2).runId] = koda.port;
+      home.drop();
+      await expect(go(`${at}other`)).rejects.toMatchObject({ code: 'browser.url_blocked' });
+      world.asked.mockImplementation(
+        ({ runId }) => runId === RUN && { port: home.port, live: () => true },
+      );
+      await expect(go(`${at}none`)).rejects.toMatchObject({ code: 'browser.url_blocked' });
+      await lease.release();
+      expect(await go(`${at}alone`)).toMatchObject({ httpStatus: 200 });
+      expect(koda.requests).toEqual([]);
+      expect(ends.filter(({ aborted }) => aborted).length).toBeGreaterThan(0);
+      expect(ends[0]?.aborted).toBe(false);
+      await engine.closeAll();
+      expect(ends[0]?.aborted).toBe(true);
     });
 
     it('L23 AC 13: the fourth profile gets computer.busy and starts when one browser closes', async () => {
