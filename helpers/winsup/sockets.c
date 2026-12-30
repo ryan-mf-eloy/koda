@@ -53,6 +53,8 @@ static void parents(struct bytes *out) {
     say_number(out, entry.th32ProcessID);
     say(out, ",");
     say_number(out, entry.th32ParentProcessID);
+    say(out, ",");
+    say_text(out, entry.szExeFile);
     say(out, "]");
   }
   (void)CloseHandle(all);

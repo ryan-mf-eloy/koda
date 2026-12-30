@@ -7,6 +7,31 @@
 #include "../common/platform.h"
 #include "../win32/text.h"
 
+static bool accept_line(struct request *r) {
+  struct span ignored;
+  r->root = (struct span){(const char *)r->line.data, r->line.len};
+  return r->line.len > 0 && json_valid(r->root) && json_member(r->root, "", &ignored) == JSON_ABSENT;
+}
+
+bool request_take(struct request *r) {
+  static const wchar_t *const name = L"KODA_WINSUP_REQUEST";
+  DWORD room = GetEnvironmentVariableW(name, NULL, 0);
+  if (room == 0) return request_read(r, GetStdHandle(STD_INPUT_HANDLE));
+  memset(r, 0, sizeof *r);
+  wchar_t *value = calloc(room, sizeof *value);
+  bool good = value != NULL && GetEnvironmentVariableW(name, value, room) == room - 1;
+  int size = good ? WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, value, -1, NULL, 0, NULL, NULL) : 0;
+  char *text = size > 1 ? malloc((size_t)size) : NULL;
+  good = text != NULL && WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, value, -1, text, size, NULL, NULL) == size &&
+         bytes_add(&r->line, text, (size_t)size - 1, REQUEST_LIMIT);
+  if (text != NULL) wipe(text, (size_t)size);
+  if (value != NULL) wipe(value, room * sizeof *value);
+  free(text);
+  free(value);
+  (void)SetEnvironmentVariableW(name, NULL);
+  return good && accept_line(r);
+}
+
 bool request_read(struct request *r, HANDLE from) {
   char byte;
   DWORD got;
@@ -16,9 +41,7 @@ bool request_read(struct request *r, HANDLE from) {
     if (!ReadFile(from, &byte, 1, &got, NULL) || got == 0 || byte == '\n') break;
     if (!bytes_add(&r->line, &byte, 1, REQUEST_LIMIT)) return false;
   }
-  r->root = (struct span){(const char *)r->line.data, r->line.len};
-  struct span ignored;
-  return r->line.len > 0 && json_valid(r->root) && json_member(r->root, "", &ignored) == JSON_ABSENT;
+  return accept_line(r);
 }
 
 void request_free(struct request *r) { bytes_free(&r->line); }
@@ -97,6 +120,39 @@ bool plain_name(const wchar_t *name) {
   return len > 0;
 }
 
+static char mark[104];
+
+bool mark_read(const struct request *r) {
+  struct span value;
+  if (json_member(r->root, "mark", &value) == JSON_ABSENT) return true;
+  wchar_t *text = want_text(r, "mark");
+  bool good = text != NULL && plain_name(text);
+  /* A plain name has one byte for each character. */
+  for (size_t i = 0; good && i <= wcslen(text); i++) mark[i] = (char)text[i];
+  free(text);
+  return good;
+}
+
+bool marked(void) { return mark[0] != 0; }
+
+static bool put_all(DWORD stream, const char *text) {
+  DWORD put = 0;
+  DWORD len = (DWORD)strlen(text);
+  return WriteFile(GetStdHandle(stream), text, len, &put, NULL) && put == len;
+}
+
+bool mark_output(void) {
+  char line[112];
+  (void)snprintf(line, sizeof line, "%s\n", mark);
+  return put_all(STD_OUTPUT_HANDLE, line);
+}
+
+bool mark_say(const char *words) {
+  char line[240];
+  (void)snprintf(line, sizeof line, "%s%s%s\n", mark, words == NULL ? "" : " ", words == NULL ? "" : words);
+  return put_all(STD_ERROR_HANDLE, line);
+}
+
 void say(struct bytes *out, const char *text) { (void)bytes_text(out, text, SIZE_MAX / 2); }
 
 void say_number(struct bytes *out, int64_t number) {
@@ -140,6 +196,12 @@ int answer(struct bytes *out) {
 }
 
 int refuse(const char *error, DWORD code) {
+  if (marked()) {
+    char words[64];
+    (void)snprintf(words, sizeof words, "fail %s", error);
+    (void)mark_say(words);
+    return 1;
+  }
   struct bytes out = {0};
   say(&out, "{\"error\":\"");
   say(&out, error);

@@ -1,6 +1,5 @@
-import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { moreWorkspaceCases } from './contract-more';
+import { join, moreWorkspaceCases } from './contract-more';
 import { sha256Hex } from './local/fs-ops';
 import type { StreamingSpawner, Workspace } from './ports';
 

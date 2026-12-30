@@ -89,6 +89,16 @@ function otherSockets(text: string): ListeningSocket[] {
 }
 
 export async function hostListeners(driver: HostDriver): Promise<HostListeners> {
+  if (driver.native) {
+    const { sockets, processes } = await driver.native.listeners();
+    return {
+      sockets: sockets.map((socket) => ({ ...socket, inode: '' })),
+      families: new Map(
+        // Windows has no groups. A process stands for itself.
+        processes.map(({ pid, parent, name }) => [pid, { parent, pgid: pid, name }]),
+      ),
+    };
+  }
   const linux = driver.os === 'linux';
   const { signal } = new AbortController();
   const { stdout, code } = await driver.script(linux ? LINUX : OTHERS, {

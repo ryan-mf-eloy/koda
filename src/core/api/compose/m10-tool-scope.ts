@@ -1,10 +1,10 @@
-import { posix } from 'node:path';
 import type { HostDriver } from '../../hosts';
 import { KodaError, isKodaError, type Clock } from '../../kernel';
 import type { ToolScope } from '../../tools';
-import { isWithin, rootsGuard, type Workspace } from '../../workspace';
+import { isWithin, rootsGuard, rulesOf, type Workspace } from '../../workspace';
 import type { M3Area } from './m3';
 import type { HostGroundService } from './m10-host-ground';
+import { shellOf } from './m10-host-platform';
 import type { HostWorkspaces } from './m10-workspaces';
 
 /** What the tools of a run on an SSH host act on (L08 §5.7, L09 §5.9, L24b §5.7). */
@@ -22,18 +22,6 @@ export interface HostRuns {
 const NEVER = new AbortController().signal;
 /** How often a read starts. Each time it waits until the host is there. */
 const READS = 4;
-
-/** `bash -c` as on this computer, or `sh -c` where the host has no bash (L08 §5.10). */
-const HOST_SHELL: NonNullable<ToolScope['shell']> = {
-  platform: 'posix',
-  argv: (command) => [
-    '/bin/sh',
-    '-c',
-    'exec "$(command -v bash || echo /bin/sh)" -c "$1"',
-    'sh',
-    command,
-  ],
-};
 
 /**
  * A read that lost its host goes on with the next link, since nothing changes by reading again. One
@@ -68,10 +56,11 @@ export async function hostToolScope(
     return { ...scope, tempDir: scope.tempDir };
   };
   const reading = readAgain(clock, signal);
-  await reading(async () => {
+  const shell = await reading(async () => {
     const driver = await reach(place, signal);
     const { worktreeId, cwd, tempDir } = scopeNow();
     await ground.ready(hostId, { outputDir: worktreeId ? null : cwd, tempDir }, driver, signal);
+    return shellOf(driver);
   });
 
   // The host has said where its folders lead, so these are the ones that its paths compare with.
@@ -102,9 +91,9 @@ export async function hostToolScope(
     tempDir,
     hostId,
     workspace,
-    shell: HOST_SHELL,
+    shell,
     async resolvePath(path) {
-      const real = await workspace.realpath(posix.isAbsolute(path) ? path : posix.join(root, path));
+      const real = await workspace.realpath(rulesOf(root).resolve(root, path));
       return { real, inRoots: scope.read.some((dir) => isWithin(real, dir, caseInsensitive)) };
     },
   };

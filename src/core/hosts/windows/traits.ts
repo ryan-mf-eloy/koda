@@ -1,0 +1,47 @@
+import type { WindowsCaps } from '@koda/contracts/entities/host-capabilities';
+import * as z from 'zod';
+import type { HostTraits } from '../ports';
+import { askOnce } from './ask';
+import type { Tier } from './launch';
+import { requestOf, type WorkDeps } from './work';
+
+/** What the card of a Windows host says about it (L24b §5.30, `WindowsCaps`). */
+
+const ViaSchema = z.object({ via: z.enum(['wmi', 'breakaway', 'scheduled-task']) });
+const DETACH_MS = 60_000;
+
+/** Leaves a command that does nothing behind, and hears which way worked. */
+export async function detachOf(
+  { link, clock, tier }: WorkDeps,
+  use: { dir: string; id: string; cwd: string },
+): Promise<WindowsCaps['detach']> {
+  const { dir, id, cwd } = use;
+  const job = `probe-${id}`;
+  const nothing = { argv: ['cmd.exe', '/d', '/c', 'exit', '0'], cwd, env: {} };
+  const request = requestOf(nothing, { dir, id: job, job });
+  const answer = await askOnce(link, clock, tier, ['detach', 'run'], request, {
+    ...{ class: 'short', timeoutMs: DETACH_MS },
+  });
+  const said = ViaSchema.safeParse(answer);
+  return said.success ? said.data.via : 'none';
+}
+
+export function traitsOf(tier: Tier, detach: WindowsCaps['detach']): HostTraits {
+  const first = tier.name === 'winsup';
+  return {
+    watch: first ? 'native' : 'polling',
+    windows: {
+      driver: tier.name,
+      detach,
+      treeKill: first ? 'job' : 'taskkill',
+      atomicWrite: first ? 'write-through' : 'replace',
+      // A tab of Koda does not come back to a terminal of a Windows host yet (R4773).
+      durableTerminals: false,
+      // The line for the `sh` of Git serves both. Koda has no program for this on Windows (R4774).
+      gitCredential: 'env',
+      // Until the server for the tools of a CLI works over this driver (L24b §5.31).
+      cliHelper: false,
+      crashDumpGuard: false,
+    },
+  };
+}

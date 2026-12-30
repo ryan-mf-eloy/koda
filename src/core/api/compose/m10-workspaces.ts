@@ -14,6 +14,7 @@ import {
 import type { M3Area } from './m3';
 import type { HostLinks } from './m10-hosts';
 import { hostAround, type HostAroundDeps, type HostRoom } from './m10-host-around';
+import { osOf, tempVariables } from './m10-host-platform';
 import { servesWork } from './m10-host-use';
 import type { Kernel } from './types';
 
@@ -63,6 +64,11 @@ export function buildHostWorkspaces(
     return row;
   }
 
+  const systemOf = (hostId: string) => {
+    const caps = rowOf(hostId).capabilities;
+    return caps ? osOf(caps) : 'linux';
+  };
+
   const aroundDeps: HostAroundDeps = {
     ...deps.around,
     homeOf(hostId) {
@@ -109,7 +115,7 @@ export function buildHostWorkspaces(
         return source.next(lost, signal);
       },
       variables: () => {
-        const env: Record<string, string> = tempDir === undefined ? {} : { TMPDIR: tempDir };
+        const env = tempDir === undefined ? {} : tempVariables(systemOf(hostId), tempDir);
         if (options.bare) return Promise.resolve(env);
         for (const entry of rowOf(hostId).env)
           env[entry.key] =
@@ -132,7 +138,8 @@ export function buildHostWorkspaces(
         const caps = rowOf(hostId).capabilities;
         return {
           watch: caps?.watch ?? 'polling',
-          darwin: caps?.os.startsWith('Darwin') ?? false,
+          darwin: systemOf(hostId) === 'darwin',
+          windows: systemOf(hostId) === 'win32',
         };
       },
       sandbox:

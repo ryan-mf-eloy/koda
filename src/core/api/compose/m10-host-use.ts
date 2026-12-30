@@ -12,7 +12,10 @@ import {
   createHostMetrics,
   openHostBuilds,
   openPosixDriver,
+  openWindowsDriver,
   type ConnectionManager,
+  type HostLink,
+  type HostTraits,
 } from '../../hosts';
 import { KodaError } from '../../kernel';
 import type { TerminalSessions } from '../../terminals';
@@ -62,9 +65,8 @@ export function buildHostUse(
   const drivers = createHostDrivers({
     links,
     open(link, options) {
-      // Package H has the driver of Windows hosts.
       if (link.platform === 'windows')
-        return Promise.reject(new KodaError('host.unsupported_platform'));
+        return openWindowsDriver(link, { clock: k.clock, ids: k.ids, builds }, options);
       const { ensureHelper: helper } = installer;
       const files = { clock: k.clock, ids: k.ids, streamSupervisor: POSIX_STREAM_SUPERVISOR };
       return openPosixDriver(link, { ...files, helper }, options);
@@ -113,6 +115,9 @@ export function buildHostUse(
   return {
     /** Whether this version has the program for the way out of a sandbox there (L24b §5.7). */
     bridged: (target: HostTarget) => !!builds.manifest.hostHelpers[target]?.kodaNetbridge,
+    /** What the driver of a link that works found out. The test of a host leaves nothing there. */
+    traits: async (link: HostLink): Promise<HostTraits> =>
+      (await drivers.opened(link)?.catch(() => undefined))?.traits() ?? {},
     drivers,
     forwards,
     metrics,

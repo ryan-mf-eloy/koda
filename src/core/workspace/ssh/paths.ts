@@ -1,4 +1,4 @@
-import { posix } from 'node:path';
+import { posix, win32 } from 'node:path';
 import { KodaError } from '../../kernel';
 import type { HostDriver, HostFiles, HostStat } from '../../hosts';
 import { assertInScope } from '../guard';
@@ -6,7 +6,7 @@ import { fsFailure, scopeRace } from '../local/verified';
 import type { ScopeGuard, WorkspaceStat } from '../ports';
 
 /**
- * L09 §5.9 on a POSIX host. The host resolves the folder of a path, the Core compares the result
+ * L09 §5.9 on a host. The host resolves the folder of a path, the Core compares the result
  * with the scope, and the call uses the path that was resolved. No handle can be checked over this
  * protocol, so a change on the host between two of these steps is seen only where a call says so.
  */
@@ -31,12 +31,20 @@ export const toStat = ({ kind, size, mtimeMs, mode }: HostStat): WorkspaceStat =
   nlink: 1,
 });
 
+/** How the system that an absolute path is from spells its names. */
+export const rulesOf = (path: string): typeof posix =>
+  /^(?:[A-Za-z]:[\\/]|\\\\)/.test(path) ? win32 : posix;
+/** Windows gives one name back in another spelling of its letters. */
+const samePlace = (a: string, b: string) =>
+  a === b || (rulesOf(a) === win32 && a.toLowerCase() === b.toLowerCase());
+
 const withCode = (code: string) => Object.assign(new Error(code), { code });
 
 /** A failure of a file call, as the rest of the Core knows it. */
 export function hostFailure(error: unknown, path: string): KodaError {
   const { code } = error as { code?: unknown };
-  if (code === 'EACCES') return new KodaError('host.path_denied', { detail: posix.basename(path) });
+  if (code === 'EACCES')
+    return new KodaError('host.path_denied', { detail: rulesOf(path).basename(path) });
   return fsFailure(error, path);
 }
 export const missing = (path: string) => fsFailure(withCode('ENOENT'), path);
@@ -46,6 +54,7 @@ export const taken = (path: string) => fsFailure(withCode('EEXIST'), path);
 
 /** The deepest folder that is there, resolved, and the rest of the path (step 2). */
 export async function realpathOf(files: HostFiles, path: string): Promise<string> {
+  const rules = rulesOf(path);
   const rest: string[] = [];
   let current = path;
   for (;;) {
@@ -59,11 +68,11 @@ export async function realpathOf(files: HostFiles, path: string): Promise<string
       const known = await real.catch((error: unknown) => {
         throw hostFailure(error, path);
       });
-      return rest.length === 0 ? known : posix.join(known, ...rest.reverse());
+      return rest.length === 0 ? known : rules.join(known, ...rest.reverse());
     }
-    const parent = posix.dirname(current);
+    const parent = rules.dirname(current);
     if (parent === current) return path;
-    rest.push(posix.basename(current));
+    rest.push(rules.basename(current));
     current = parent;
   }
 }
@@ -105,8 +114,9 @@ export async function locate(
   /** What a link in this place means. Reading and writing never follow one. */
   link: 'refuse' | 'keep' = 'refuse',
 ): Promise<Located> {
-  const name = posix.basename(path);
-  const parent = posix.dirname(path);
+  const rules = rulesOf(path);
+  const name = rules.basename(path);
+  const parent = rules.dirname(path);
   const real = files.realpath(parent);
   real.catch(() => undefined);
   try {
@@ -114,7 +124,7 @@ export async function locate(
     if (!folder) throw missing(path);
     if (folder.kind === 'symlink') throw scopeRace(path);
     if (folder.kind !== 'dir') throw wrongKind('ENOTDIR', path);
-    const place = posix.join(await real, name);
+    const place = rules.join(await real, name);
     assertInScope(env.guard, place, access);
     const stat = await files.lstat(place);
     if (stat?.kind === 'symlink' && link === 'refuse') throw scopeRace(path);
@@ -124,8 +134,11 @@ export async function locate(
   }
 }
 
+/** Whether a path that was resolved still leads to itself. */
+export async function stays(files: HostFiles, path: string): Promise<boolean> {
+  return samePlace(await files.realpath(path), path);
+}
 /** Whether the folder still leads where it did (step 5). */
 export async function recheck(files: HostFiles, { path }: Located): Promise<void> {
-  const parent = posix.dirname(path);
-  if ((await files.realpath(parent)) !== parent) throw scopeRace(path);
+  if (!(await stays(files, rulesOf(path).dirname(path)))) throw scopeRace(path);
 }

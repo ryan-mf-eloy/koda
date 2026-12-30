@@ -22,6 +22,8 @@ interface Server {
   hostKey: { fingerprint: string };
   link: Link;
   home: string;
+  /** What this computer calls that folder, when the host has another name for it. */
+  here?: string;
 }
 
 interface Options extends DesktopOptions {
@@ -99,7 +101,8 @@ async function agentWithHost(
     },
   });
   const { value: agent } = await t.client.agents.create({ form });
-  const folder = join(home, 'koda', 'agents', `rune-${agent.id.slice(-6).toLowerCase()}`);
+  const { here = home } = fake;
+  const folder = join(here, 'koda', 'agents', `rune-${agent.id.slice(-6).toLowerCase()}`);
   const session = async () =>
     (
       await t.client.conversations.create({

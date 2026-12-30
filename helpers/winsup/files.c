@@ -154,11 +154,63 @@ static int answer_secure(const struct request *r) {
   return code;
 }
 
+struct listing {
+  struct bytes *out;
+  bool first;
+};
+
+static bool list_entry(const WIN32_FIND_DATAW *entry, void *given) {
+  struct listing *l = given;
+  DWORD kind = entry->dwFileAttributes;
+  DWORD tag = (kind & FILE_ATTRIBUTE_REPARSE_POINT) != 0 ? entry->dwReserved0 : 0;
+  bool link = tag == IO_REPARSE_TAG_SYMLINK || tag == IO_REPARSE_TAG_MOUNT_POINT;
+  BY_HANDLE_FILE_INFORMATION info = {.dwFileAttributes = kind};
+  int64_t changed = (int64_t)(((uint64_t)entry->ftLastWriteTime.dwHighDateTime << 32) | entry->ftLastWriteTime.dwLowDateTime);
+  say(l->out, l->first ? "[" : ",[");
+  l->first = false;
+  say_text(l->out, entry->cFileName);
+  say(l->out, ",\"");
+  say(l->out, kind_of(&info, tag, link));
+  say(l->out, "\",");
+  say_number(l->out, (int64_t)(((uint64_t)entry->nFileSizeHigh << 32) | entry->nFileSizeLow));
+  say(l->out, ",");
+  say_number(l->out, changed / 10000 - 11644473600000LL);
+  say(l->out, "]");
+  return true;
+}
+
+static int answer_list(const struct request *r) {
+  struct bytes out = {0};
+  struct listing l = {&out, true};
+  wchar_t *path = want_place(r, "path");
+  if (path == NULL) return refuse("path", 0);
+  say(&out, "{\"entries\":[");
+  bool good = tree_list(path, list_entry, &l);
+  DWORD code = GetLastError();
+  free(path);
+  say(&out, "]}");
+  if (good) return answer(&out);
+  bytes_free(&out);
+  SetLastError(code);
+  return refuse_last();
+}
+
+static int answer_free(const struct request *r) {
+  ULARGE_INTEGER left;
+  wchar_t *path = want_place(r, "path");
+  if (path == NULL) return refuse("path", 0);
+  bool good = GetDiskFreeSpaceExW(path, &left, NULL, NULL) != 0;
+  free(path);
+  return good ? done((int64_t)left.QuadPart) : refuse_last();
+}
+
 static int one(const struct request *r) {
   struct span op;
   if (json_member(r->root, "op", &op) != JSON_FOUND) return refuse("request", 0);
   if (json_is(op, "realpath")) return answer_real_path(r);
   if (json_is(op, "lstat")) return answer_lstat(r);
+  if (json_is(op, "list")) return answer_list(r);
+  if (json_is(op, "free")) return answer_free(r);
   if (json_is(op, "rename")) return answer_two(r, replace);
   if (json_is(op, "move")) return answer_two(r, tree_move);
   if (json_is(op, "copy")) return answer_two(r, tree_copy);

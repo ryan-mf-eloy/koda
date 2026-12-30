@@ -113,6 +113,11 @@ int detach(const char *what, const struct request *r) {
     return refuse("not_detachable", 0);
   }
   if (sscanf((const char *)said.data, "%lld %lld", &child, &created) == 2) {
+    bool follow;
+    if (want_flag(r, "follow", &follow) && follow) {
+      bytes_free(&said);
+      return run_follow(r);
+    }
     say(&out, "{\"pid\":");
     say_number(&out, child);
     say(&out, ",\"created\":");
@@ -124,6 +129,13 @@ int detach(const char *what, const struct request *r) {
     say(&out, "\"}");
     bytes_free(&said);
     return answer(&out);
+  }
+  if (marked()) {
+    /* `{"error":"<word>",…}`: the word is one of ours. */
+    char word[32] = "system";
+    (void)sscanf((const char *)said.data, "{\"error\":\"%31[a-z_]", word);
+    bytes_free(&said);
+    return refuse(word, 0);
   }
   /* What the other side refused is passed on as it is. */
   say(&out, (const char *)said.data);

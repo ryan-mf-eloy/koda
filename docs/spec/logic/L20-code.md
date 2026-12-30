@@ -911,8 +911,8 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
   rule and "any number of `get` requests for the life of the git process" apply, the token travels
   only inside the SSH channel, and the dir is removed when the call ends. On remote-core hosts the
   host Core runs this same helper locally with the credential it received in memory (L24b §5.10).
-  On a Windows agentless host on L24b §5.30 tier 2 (`capabilities.windows.gitCredential = 'env'`,
-  no executable uploaded, R75) the helper is an inline `credential.helper` string run by Git for
+  On a Windows agentless host (`capabilities.windows.gitCredential = 'env'`, L24b §5.30 tier 2 and,
+  until a program for it is uploaded, tier 1 too, R4774) the helper is an inline `credential.helper` string run by Git for
   Windows' own `sh`: it answers `get` only when `protocol = https` and `host` equals the account's
   forge host, with the token from a variable set only in that git child's environment (never in
   argv, never written to disk, the variable name per call), and nothing for `store`/`erase`; the
