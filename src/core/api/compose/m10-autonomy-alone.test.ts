@@ -119,7 +119,7 @@ describe.skipIf(process.platform === 'win32')('what stops a host that is alone',
     expect(runsOf(h, one.id)).toEqual([]);
   });
 
-  it('L03 AC 31: a run gets the entries of its own automation, also when a row was changed', async () => {
+  it('L24b AC 57, L03 AC 31: a run gets the entries of its own automation, also when a row was changed', async () => {
     const h = await pair();
     const second = await h.cloud('Another account');
     const form = tableForm(second.connectionId, { modelId: second.modelId, name: 'Una' });
