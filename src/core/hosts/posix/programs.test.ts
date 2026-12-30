@@ -45,7 +45,7 @@ describe.skipIf(process.platform === 'win32')('the folder of a program with pipe
     expect(folder).toBe(`${driver.scratch}/rts/${id}`);
     expect(statSync(folder).mode & 0o777).toBe(0o700);
     const body = 'key-\'; rm -rf "$HOME"\n%s\\n é';
-    const script = `cat "${folder}/mcp.json"; echo; stat -c %a "${folder}/mcp.json" "${folder}/bridge.token"; read x`;
+    const script = `cat "${folder}/mcp.json"; echo; echo there; read x`;
     const { proc, seen, read } = await runs(id, {
       argv: ['/bin/sh', '-c', script],
       files: [
@@ -53,8 +53,9 @@ describe.skipIf(process.platform === 'win32')('the folder of a program with pipe
         { name: 'bridge.token', body: 'canary-9271' },
       ],
     });
-    await expect.poll(seen).toMatch(/600\n600\n$/);
-    expect(seen().startsWith(body + '\n')).toBe(true);
+    await expect.poll(seen).toBe(`${body}\nthere\n`);
+    for (const name of ['mcp.json', 'bridge.token'])
+      expect(statSync(join(folder, name)).mode & 0o777).toBe(0o600);
     expect(execFileSync('ps', ['-eo', 'args']).toString()).not.toContain('canary-9271');
     expect(JSON.stringify(t.host.log)).not.toContain('canary-9271');
     proc.endInput();
