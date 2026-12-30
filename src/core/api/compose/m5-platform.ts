@@ -94,6 +94,7 @@ function mcpSpawner(k: Kernel, area: ProcessesArea): ProcessSpawner {
     logger: k.logger.child({ module: 'mcp' }),
     envPolicy: { isAllowedName: (name) => !forbidden(name) || slot.test(name) },
     disclaim: k.ports.disclaim,
+    winsup: k.ports.winsup,
   });
   dedicated.setConfiner(area.sandbox);
   return {

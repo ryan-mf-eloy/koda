@@ -116,7 +116,11 @@ export function buildProcesses(k: Kernel, deps: ProcessesDeps): ProcessesArea {
     platform,
     envPolicy: childEnvironment,
     disclaim: k.ports.disclaim,
+    winsup: k.ports.winsup,
   });
+  // A crash of this Core can then leave children behind (L01 §5.11).
+  if (platform === 'win32' && k.ports.winsup === undefined)
+    logger.warn('process.no_job', { ends: 'taskkill' });
   const backend = createSrtBackend();
   const files = createCommandFiles({
     db: k.db,

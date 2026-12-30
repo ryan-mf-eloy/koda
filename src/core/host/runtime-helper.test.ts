@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, it, onTestFinished } from 'vitest';
 import { tempDir } from '../kernel/testing';
-import { resolveRuntimeHelper } from './runtime-helper';
+import { resolveRuntimeHelper, resolveWinsup } from './runtime-helper';
 
 function fixture() {
   const root = tempDir('koda runtime helper ');
@@ -114,4 +114,33 @@ it('L05 §5.6 refuses an entry redirected outside the app bundle', () => {
   symlinkSync(path('bundle'), path('aliased'), process.platform === 'win32' ? 'junction' : 'dir');
   const moduleUrl = pathToFileURL(path('aliased', 'core-cli.js')).href;
   expect(resolveRuntimeHelper({ ...options, moduleUrl })).toBeUndefined();
+});
+
+it('L01 AC 18: finds the program for Job Objects in the app and in the bundle of a host', () => {
+  const { path, options } = fixture();
+  const windows = { ...options, platform: 'win32' as const, arch: 'arm64' };
+  const body = Buffer.from('winsup');
+  const host = path('resources', 'host-helpers', 'win32-arm64', 'koda-winsup.exe');
+  mkdirSync(path('resources', 'host-helpers', 'win32-arm64'), { recursive: true });
+  writeFileSync(host, body, { mode: 0o755 });
+  const sha256 = createHash('sha256').update(body).digest('hex');
+  const pins = (hash: string) =>
+    writeFileSync(
+      path('resources', 'build-manifest.json'),
+      JSON.stringify({
+        hostHelpers: { 'win32-arm64': { kodaWinsup: { size: body.length, sha256: hash } } },
+      }),
+    );
+  pins(sha256);
+  expect(resolveWinsup({ ...windows, electron: true })).toBe(host);
+  expect(resolveWinsup({ ...windows, electron: true, arch: 'x64' })).toBeUndefined();
+  pins('0'.repeat(64));
+  expect(resolveWinsup({ ...windows, electron: true })).toBeUndefined();
+
+  const bundled = { ...windows, execPath: path('bin', 'node.exe') };
+  expect(resolveWinsup(bundled)).toBeUndefined();
+  mkdirSync(path('bin'));
+  writeFileSync(path('bin', 'koda-winsup.exe'), body, { mode: 0o755 });
+  expect(resolveWinsup(bundled)).toBe(path('bin', 'koda-winsup.exe'));
+  expect(resolveWinsup({ ...bundled, platform: 'linux' })).toBeUndefined();
 });

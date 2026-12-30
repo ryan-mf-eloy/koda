@@ -834,8 +834,9 @@ POSIX children lead their own groups. On Windows each child starts through `koda
 puts it into a Job Object before it runs (R5282). The job ends with that process, so `taskkill /T /F`
 takes everything along, and with the Core, also after a crash. What a command that is done left behind goes
 on until the Core ends. `processes.win_job` names the process that holds the job. It is null when there is
-none: in a build without the helper, and for a file that is no `.exe` or `.com`. Then `taskkill` ends the
-tree, and nothing does after a crash. The Core logs `process.no_job` once at its start.
+none: for a file that is no `.exe` or `.com`, and in a Core without the program. When the program is
+missing or its pin is wrong, the Core works as before: it logs `process.no_job` once at its start, `taskkill`
+ends the tree of a child, and a crash of the Core can leave children on Windows.
 
 ### 5.12 Multi-window
 
