@@ -170,6 +170,8 @@ export interface HostDetailView extends HostView {
   maxOfflineDays: number | null;
   /** Days. `null` = never. */
   orphanDays: number | null;
+  /** The part of each budget that the host may spend by itself, in percent. */
+  envelopePct: number;
   devicePath: boolean;
   createdAt: ISODate;
   updatedAt: ISODate;

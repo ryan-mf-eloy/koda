@@ -20,7 +20,7 @@ export const M10_ROWS: Record<string, string> = {
   link_dedupe: `insert into link_dedupe (kind, id, result_json, at) values ('runs.control', 'c1', '{}', 0)`,
   deferred_home_calls: `insert into deferred_home_calls (call_id, seq, root_run_id, run_id, service, input_json, recorded_at, taint_state, instruction_source, unattended, chain_depth, mode) values ('call_1', 1, 'run_1', 'run_1', 'memory.write', '{}', 0, 'clean', 'user', 0, 0, 'ask')`,
   worker_results: `insert into worker_results (call_id, worker_run_id, result_json, at) values ('call_1', 'run_2', '{}', 0)`,
-  host_vault: `insert into host_vault (ref, kind, nonce, ciphertext, scope_json, updated_at) values ('secret://sec_1', 'provider', zeroblob(12), zeroblob(16), '["aut_1"]', 0)`,
+  host_vault: `insert into host_vault (ref, kind, key_id, nonce, ciphertext, scope_json, updated_at) values ('secret://sec_1', 'provider', zeroblob(16), zeroblob(12), zeroblob(16), '["aut_1"]', 0)`,
   autonomy_state: `insert into autonomy_state (key, value) values ('enabled', '1')`,
   host_oauth_grants: `insert into host_oauth_grants (ref, grant_id, token_url, client_json) values ('secret://sec_1', 'ihg_1', 'https://as.test/token', '{}')`,
   link_installs: `insert into link_installs (install_id, automation_id, generation, desired, rev, resume_after, applied_at) values ('01J', 'aut_1', 1, 'installed', 1, 0, 0)`,

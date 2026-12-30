@@ -342,7 +342,7 @@ it('L24b §2.7: a deferred call has its result when it is stored, and a grant go
   exec(call({}));
   expect(() => exec(call({ call_id: "'call_2'" })), 'one number for each call').toThrow(/unique/i);
   exec(
-    `insert into host_vault(ref,kind,nonce,ciphertext,scope_json,updated_at) values('r','oauth',zeroblob(12),zeroblob(16),'[]',0)`,
+    `insert into host_vault(ref,kind,key_id,nonce,ciphertext,scope_json,updated_at) values('r','oauth',zeroblob(16),zeroblob(12),zeroblob(16),'[]',0)`,
   );
   exec(
     "insert into host_oauth_grants(ref,grant_id,token_url,client_json) values('r','ihg_1','https://as.test/t','{}')",

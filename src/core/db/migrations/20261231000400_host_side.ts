@@ -62,6 +62,7 @@ CREATE TABLE worker_results (
 CREATE TABLE host_vault (
   ref        TEXT    NOT NULL PRIMARY KEY,
   kind       TEXT    NOT NULL,
+  key_id     BLOB    NOT NULL CHECK (length(key_id) = 16),
   nonce      BLOB    NOT NULL CHECK (length(nonce) = 12),
   ciphertext BLOB    NOT NULL CHECK (length(ciphertext) >= 16),
   scope_json TEXT    NOT NULL CHECK (json_type(scope_json) = 'array'),

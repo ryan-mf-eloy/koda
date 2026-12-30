@@ -185,6 +185,7 @@ export const HostDetailViewSchema = HostViewSchema.extend({
   webhookBase: z.string().max(2_048).optional(),
   maxOfflineDays: z.int().min(1).max(HOST_LIMITS.maxOfflineDays).nullable(),
   orphanDays: z.int().min(1).max(HOST_LIMITS.orphanDays).nullable(),
+  envelopePct: z.int().min(1).max(100),
   devicePath: z.boolean(),
   createdAt: IsoTime,
   updatedAt: IsoTime,

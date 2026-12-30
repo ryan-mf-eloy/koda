@@ -49,6 +49,7 @@ const blank = (at: string): Settings => ({
   managedRuntimes: [],
   maxOfflineDays: 30,
   orphanDays: 7,
+  envelopePct: 20,
   devicePath: false,
   createdAt: at,
   updatedAt: at,

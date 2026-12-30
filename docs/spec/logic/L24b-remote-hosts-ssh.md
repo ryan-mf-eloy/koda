@@ -115,6 +115,7 @@ picker in new conversation / task / worktree dialogs, the mirror banner on host 
 | `autonomy_webhook_base`     | TEXT    | yes  | NULL          | public `https://` base URL the user points at the host's webhook listener (§5.33.6)                                                                                                                           |
 | `autonomy_max_offline_days` | INTEGER | yes  | 30            | the install lease (R78): 1–365, NULL = "until I change it"; an install whose lease ran out stops firing on the host (§5.33.8)                                                                                 |
 | `autonomy_orphan_days`      | INTEGER | yes  | 30            | 1–3650, NULL = never (only after the `hosts.autonomy.orphan_risk` statement); with no desktop for this long the host deletes its vault and key file (§5.33.8)                                                 |
+| `autonomy_envelope_pct`     | INTEGER | no   | 20            | 1–100: the part of each budget that applies which the host may spend by itself (§5.33.7, R5001)                                                                                                               |
 | `managed_runtimes`          | TEXT    | no   | `'{}'`        | JSON `{ node?: {version, consentedAt}, uv?: {…} }` consented for this host (§5.34)                                                                                                                            |
 | `archived_at`               | INTEGER | yes  | NULL          |                                                                                                                                                                                                               |
 | `created_at`, `updated_at`  | INTEGER | no   | —             |                                                                                                                                                                                                               |
@@ -305,7 +306,7 @@ its namespace only, by turning its opt-in off, `hosts.forget` and `hosts.archive
 | `mirror_blobs`        | `message_id`, `blob_id`, `ord`, `file_json`; PK `(message_id, blob_id)`                                                                                                                                                                                       | on the desktop: files of mirrored messages whose bytes are not here yet                                                                                                                                                                                                                          |
 | `link_state`          | `key` TEXT PK, `value` TEXT                                                                                                                                                                                                                                   | `lastLinkedAt`, `maxOfflineMs`, `killSwitch` (§5.26)                                                                                                                                                                                                                                             |
 | `link_dedupe`         | `kind` TEXT, `id` TEXT, `result_json` TEXT, `at`; PK `(kind,id)`                                                                                                                                                                                              | results of `runs.control` by `controlId` and `approvals.answer` by `approvalId`; kept 24 h                                                                                                                                                                                                       |
-| `host_vault`          | `ref` TEXT PK, `kind` TEXT, `nonce` BLOB, `ciphertext` BLOB, `scope_json` TEXT, `expires_at` INTEGER NULL, `updated_at`                                                                                                                                       | only with "Run on its own" (§5.33.3): credentials of installed automations, AES-256-GCM under the key in `vault.key`; `scope_json` = the automation ids allowed to use the entry                                                                                                                 |
+| `host_vault`          | `ref` TEXT PK, `kind` TEXT, `key_id` BLOB (16 bytes, L03 §5.1.1), `nonce` BLOB, `ciphertext` BLOB, `scope_json` TEXT, `expires_at` INTEGER NULL, `updated_at`                                                                                                 | only with "Run on its own" (§5.33.3): credentials of installed automations, AES-256-GCM under the key in `vault.key`; `scope_json` = the automation ids allowed to use the entry                                                                                                                 |
 | `autonomy_state`      | `key` TEXT PK, `value` TEXT                                                                                                                                                                                                                                   | `enabled`, `orphanAfterMs`, `envelope` (budget envelope, §5.33.7), `lastDesktopAt`, `quiesced` (§5.22)                                                                                                                                                                                           |
 | `deferred_home_calls` | `call_id` TEXT PK, `seq` INTEGER UNIQUE, `root_run_id`, `run_id`, `service`, `input_json`, `recorded_at`, `taint_state`, `taint_sources_json`, `instruction_source`, `unattended`, `chain_depth`, `mode`, `result_json` NULL, `state` (`pending` \| `stored`) | §5.19: home writes made while the link was down or in flight when it dropped, with the caller's provenance at call time (R77); replayed in `seq` order at reconnect step 6; a row is deleted only when it is `stored` and a flush request's `ackedSeq` covers its `seq` (§5.19); ≤ 500 `pending` |
 | `host_oauth_grants`   | `ref` TEXT PK (vault ref), `token_url`, `client_json`, `access_expires_at` INTEGER                                                                                                                                                                            | only with "Run on its own": OAuth grants made for this host (L16 §5.11 `authorizeHost`); the refresh token is a `host_vault` entry, refreshed by the host itself                                                                                                                                 |
@@ -417,7 +418,7 @@ the approval resolves them. There is no time-based expiry.
 | `hosts.reattachMirror`      | command | `{ conversationId }` → `{ sessionId }` — opens a new mirror session re-seeded on the host (§4.5) (phase 2)                                                                                                                                                                                                                                                                                 | remote-allowed                                                                                                                     | `host.offline`, `host.core_incompatible`                                                                                                |
 | `code.cloneOnHost`          | command | `{ hostId, url, dir?, gitProfileId? }` → `Repo` (L20 owns the repo record and the argument and URL rules of L20 §5.1)                                                                                                                                                                                                                                                                      | remote-with-approval                                                                                                               | `host.offline`, `git.clone_failed`, L20 §5.1 errors                                                                                     |
 | `hosts.installRuntime`      | command | `{ id, kind: 'node' \| 'uv' }` → `{ jobId }`: managed runtime on the host after consent (§5.34)                                                                                                                                                                                                                                                                                            | local-only                                                                                                                         | `host.offline`, `host.install_failed`, `host.unsupported_platform`                                                                      |
-| `hosts.setAutonomy`         | command | `{ id, enabled, ackVersion?, bootService?: boolean, webhookBase?: string \| null, maxOfflineDays?: number \| null, orphanDays?: number \| null, orphanAckVersion? }` → view (§5.33); `maxOfflineDays` is the install lease (R78)                                                                                                                                                           | local-only                                                                                                                         | `host.autonomy_requires_core`, `host.autonomy_ack_required`, `host.offline`, `host.boot_service_failed`                                 |
+| `hosts.setAutonomy`         | command | `{ id, enabled, ackVersion?, bootService?: boolean, webhookBase?: string \| null, maxOfflineDays?: number \| null, orphanDays?: number \| null, orphanAckVersion?, envelopePct?: number, devicePath?: boolean }` → view (§5.33); `maxOfflineDays` is the install lease (R78)                                                                                                               | local-only                                                                                                                         | `host.autonomy_requires_core`, `host.autonomy_ack_required`, `host.offline`, `host.boot_service_failed`                                 |
 | `hosts.autonomyStatus`      | query   | `{ id }` → `{ enabled, bootService, installs: { installId, automationId, state, desired, desiredReason, revWanted, revInstalled, observed, uninstallOwed, leaseUntil }[], vaultRefs: number, envelope, lastSyncAt, quiesced }`                                                                                                                                                             | remote-allowed                                                                                                                     | —                                                                                                                                       |
 | `hosts.takeOverAutomation`  | command | `{ automationId, ack: true }` → `{ ok }`: "Take over now" from any state in which the host may fire (§4.8): the install becomes `removed` (`taken_over`), the desktop may fire from now on (occurrences before the take-over are never caught up on the desktop, L18 §5.13.3), and the dialog's statement (`automations.force_takeover_risk`) says both may fire until the host reconnects | local-only                                                                                                                         | `host.autonomy_not_installed`                                                                                                           |
 
@@ -587,7 +588,9 @@ the derived `state` of §4.8 changes; inbox when `installing` (§4.8 ¹) or `uni
 §5.14 challenge), `host.deferred_needs_user` (`{ hostId, callId, service, runId, code }`, §5.19;
 inbox needs-you), `host.deferred_resolved` (`{ hostId, callId, outcome: 'applied' | 'discarded' }`,
 §5.19; closes that needs-you row), `host.abandoned` (`{ hostId, revoked, manual }`, audit 1 year, §5.23),
-`host.vault_orphan_deleted` (`{ hostId, at }`, reported by the host in `hello`, §5.33.8). Consumed: `run.started` and `run.completed`/`run.failed`/`run.cancelled` (link
+`host.vault_orphan_deleted` (`{ hostId, at }`, reported by the host in `hello`, §5.33.8),
+`host.vault_used` (`{ hostId, runId, automationId, refs }`, written on the host once for each run and
+set of entries that it opens, audit 1 year, L03 §5.1.1). Consumed: `run.started` and `run.completed`/`run.failed`/`run.cancelled` (link
 reference counting), `guardrails.kill_engaged` / `guardrails.kill_released` (L09; §5.26),
 `power.resumed`, `network.changed` (from main via L01: immediate reconnect attempt).
 
@@ -2692,7 +2695,7 @@ pushes, with `hostlink.vault.put`, exactly the credential refs the installed tem
 (provider keys of their model chains, integration tokens L16 §5.11 allows for autonomous hosts, MCP
 env secrets of their host servers, `secret://` env, webhook signing secrets), each with `scope` =
 the automation ids that may use it, and records each in `host_vault_index`. The host stores each
-value per L03 §5.1.1 (AES-256-GCM, random nonce, AAD `koda-host-vault-v1|<ns>|<ref>|<kind>`). A run
+value per L03 §5.1.1 (AES-256-GCM, random nonce, AAD `koda-host-vault-v1|<ns>|<ref>|<kind>|<key_id>`). A run
 of an installed automation receives a credential only if its automation id is in the entry's scope.
 
 - **Vault problems reported in `hello`.** `key_file_insecure` (a failing key-file check: another
@@ -2702,7 +2705,9 @@ of an installed automation receives a credential only if its automation id is in
   every `host_vault_index` row of the host `put_owed`, shows the host-row warning, and the reconnect
   sequence continues (runs dispatched from the desktop, which never read the host vault, start
   normally). Re-enabling autonomy (the host-row warning's "Re-enable", a `local-desktop`
-  `hosts.setAutonomy`) makes the host discard the locked vault and create a fresh key; once
+  `hosts.setAutonomy`, sent as `hostlink.autonomy.set { enabled: true, rotateKey: true }`; the same
+  call of step 2 has no `rotateKey` and never replaces a key that failed its check, R5000) makes the
+  host discard the locked vault and create a fresh key; once
   `hostlink.autonomy.set` has answered `vaultKey: 'created'` the owed puts go out under it.
   `host_key_mismatch` (L03 §5.1.1: entries that authenticate under neither `vault.key` nor
   `vault.key.next`, e.g. after a crash or a restored database) and `orphan_deleted` (§5.33.8):
@@ -2717,7 +2722,7 @@ of an installed automation receives a credential only if its automation id is in
   a connect flow on the desktop, records the grant in L16's `integration_host_grants` (with the
   initial refresh token kept in the desktop vault as `revoke_secret_ref`, used only for the owed
   first push and for revocation), and pushes the refresh token with `hostlink.vault.put { kind:
-'oauth-grant', oauth: { grantId, … } }`. Until that put is acknowledged it is owed
+'integration', oauth: { grantId, … } }` (R5002). Until that put is acknowledged it is owed
   (`host_vault_index.state = 'put_owed'`), so a link drop between the token exchange and the ack
   loses nothing. From then on the host refreshes it itself (`host_oauth_grants`), so the desktop's
   and the host's refresh tokens never rotate each other out. Revocation (disconnect, uninstall of the
@@ -2812,8 +2817,12 @@ host; the user points their own tunnel or reverse proxy at it and sets `autonomy
 which L18 uses to show the URL. The signing secret is a host vault entry scoped to that automation.
 
 **5.33.7 Budgets.** The desktop cannot check live spend while it is off, so autonomy runs inside a
-**budget envelope**: per agent an agent-day amount and per workspace a month amount, chosen by the
-user at opt-in (default: 20 % of each budget that applies) and sent with `hostlink.autonomy.set`.
+**budget envelope**: per agent an agent-day amount and per workspace a month amount. The user chooses
+one share for all of them at opt-in, 1 to 100 % of each budget that applies (default 20 %, R5001).
+The desktop works out the amounts in micro USD from its budgets, sends them with
+`hostlink.autonomy.set`, and sends them again when a budget or the share changes. An agent without a
+day budget has no entry; without a month budget the month amount is 0, which means that no month
+limit applies.
 The desktop counts the unspent envelope as committed spend in its own L09 checks (the §5.17 rule
 applied to the envelope), so desktop and host together never exceed a budget. Exhausting the
 envelope holds the host's runs `budget`; the user raises it from the desktop.
@@ -3295,7 +3304,7 @@ task boot services, real vendor CLI sign-in in a host terminal.
     second flush applies nothing), the memory-write approval it needs is created then, and
     `memory_search` while offline answers from the installed memory snapshot. `linux-ci` (M10)
 64. Host vault: `hostlink.autonomy.set { rotateKey: true }` re-encrypts every entry (old key file
-    gone, entries decrypt with the new one, AAD `koda-host-vault-v1|<ns>|<ref>|<kind>`); a key file
+    gone, entries decrypt with the new one, AAD `koda-host-vault-v1|<ns>|<ref>|<kind>|<key_id>`); a key file
     changed to mode 0644 makes `hostlink.hello` report `vault.key_file_insecure` and the next run of
     an installed automation is held `credentials`; no `hostlink.vault.put` reaches the host before
     the user re-enables autonomy (spy), the link stays up through every reconnect, a run dispatched
@@ -3311,7 +3320,7 @@ task boot services, real vendor CLI sign-in in a host terminal.
     forward on port 1455 within 2 s, closed when the sign-in terminal exits; with that desktop port
     taken the terminal shows `runtime.sign_in_port_busy`. `linux-ci`
 68. `integrations.authorizeHost` against a fake AS: the refresh token reaches the host only in
-    `hostlink.vault.put { kind: 'oauth-grant' }`, the desktop records the grant with its
+    `hostlink.vault.put` with `oauth` (kind `integration`, R5002), the desktop records the grant with its
     `revoke_secret_ref` (L16 §5.11) and no other copy; dropping the link between the token exchange
     and the put's ack leaves the put owed and it is delivered at the next link; the host refreshes it
     with the desktop offline; `hosts.abandon` revokes it at the fake AS. `linux-ci` (M10)

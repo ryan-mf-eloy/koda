@@ -102,6 +102,7 @@ export function detailView(
     ...(row.autonomy_webhook_base === null ? {} : { webhookBase: row.autonomy_webhook_base }),
     maxOfflineDays: row.autonomy_max_offline_days,
     orphanDays: row.autonomy_orphan_days,
+    envelopePct: row.autonomy_envelope_pct,
     devicePath: row.autonomy_device_path,
     createdAt: time(row.created_at),
     updatedAt: time(row.updated_at),
