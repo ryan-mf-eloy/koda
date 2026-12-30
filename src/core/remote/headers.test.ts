@@ -3,7 +3,9 @@ import { expect, it } from 'vitest';
 import { SHELL_CSP, answerHeaders } from './headers';
 
 it('L24 §5.3: sends the policy of the desktop renderer, and lets the browser read the manifest', () => {
-  const source = readFileSync(new URL('../../main/protocol.ts', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../../main/protocol.ts', import.meta.url), 'utf8')
+    // A checkout on Windows has other ends of a line.
+    .replaceAll('\r\n', '\n');
   const list = /PRODUCTION_CSP = \[(.*?)\]/s.exec(source)?.[1] ?? '';
   const parts = [...list.matchAll(/"([^"]*)"|'([^']*)'(?=,\n)/g)].map((m) => m[1] ?? m[2] ?? '');
   expect(parts.length).toBeGreaterThan(8);

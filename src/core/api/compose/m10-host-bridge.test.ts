@@ -38,7 +38,12 @@ function there(kind: 'claude-cli' | 'codex', listen: () => Promise<never>) {
     fullAccessAuthorized: false,
   };
   const owner = { ...deps, attached: () => true } as unknown as HostBridgeOwner;
-  return { open: () => bridges(deps.start, base as never, owner), programs, refuse };
+  // The folder is one of the host, also where the desktop is a Windows computer.
+  const start = {
+    ...deps.start,
+    workspace: { ...deps.start.workspace, platform: 'linux' },
+  } as const;
+  return { open: () => bridges(start, base as never, owner), programs, refuse };
 }
 const fails = (code: KodaErrorCode) => () => Promise.reject(new KodaError(code));
 

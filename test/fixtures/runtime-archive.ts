@@ -49,7 +49,7 @@ export function runtimeArchive(of: RuntimeArchive): Buffer {
       symlinkSync(to, join(root, top, path));
     }
     if (of.second) mkdirSync(join(root, 'other'));
-    const tar = spawnSync('tar', ['-czf', join(root, 'a.tar.gz'), ...tops(top, of)], { cwd: root });
+    const tar = spawnSync('tar', ['-czf', 'a.tar.gz', ...tops(top, of)], { cwd: root });
     if (tar.status !== 0) throw new Error('tar: ' + tar.stderr.toString());
     return readFileSync(join(root, 'a.tar.gz'));
   } finally {

@@ -37,7 +37,10 @@ export interface FakeSshOptions {
   banner?: string;
   /** The home folder of every user. A new temporary one when it is left out. */
   home?: string;
-  /** The shell that runs a command, `/bin/sh` by default. Its login is not emulated. */
+  /**
+   * The shell that runs a command, `/bin/sh` by default. Its login is not emulated. On Windows,
+   * which has none, the server only says which system it is.
+   */
   shell?: string;
   /** Added to the small environment of each command. */
   env?: Readonly<Record<string, string>>;

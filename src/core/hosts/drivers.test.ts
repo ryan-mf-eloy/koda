@@ -172,19 +172,22 @@ describe.skipIf(process.platform === 'win32')('the driver of a connection', () =
 });
 
 describe('a wait for a host', () => {
-  it('ends with its signal and with the Core, and wants the host for as long as it lasts', async () => {
-    const host = drivers.of(id);
-    const lost = await host.driver();
-    fake.link.cut({ refuse: true });
-    await expect.poll(() => rig.links.status(id).state).toBe('idle');
-    const stop = new AbortController();
-    const waiting = host.next(lost, stop.signal);
-    await expect.poll(() => rig.links.status(id).state).toBe('backoff');
-    stop.abort();
-    await expect(waiting).rejects.toMatchObject({ code: 'rpc.cancelled' });
-    expect(rig.links.status(id).state).toBe('idle');
-    const last = host.whenUp(forever);
-    drivers.stop();
-    await expect(last).rejects.toMatchObject({ code: 'host.offline' });
-  });
+  it.skipIf(process.platform === 'win32')(
+    'ends with its signal and with the Core, and wants the host for as long as it lasts',
+    async () => {
+      const host = drivers.of(id);
+      const lost = await host.driver();
+      fake.link.cut({ refuse: true });
+      await expect.poll(() => rig.links.status(id).state).toBe('idle');
+      const stop = new AbortController();
+      const waiting = host.next(lost, stop.signal);
+      await expect.poll(() => rig.links.status(id).state).toBe('backoff');
+      stop.abort();
+      await expect(waiting).rejects.toMatchObject({ code: 'rpc.cancelled' });
+      expect(rig.links.status(id).state).toBe('idle');
+      const last = host.whenUp(forever);
+      drivers.stop();
+      await expect(last).rejects.toMatchObject({ code: 'host.offline' });
+    },
+  );
 });

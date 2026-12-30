@@ -117,29 +117,32 @@ describe('hosts.test', () => {
     await rig.links.need(id);
   });
 
-  it('goes through every step, reports what the host can do and leaves no link behind', async () => {
-    const [jump, fake] = [await server(), await server()];
-    await open();
-    const front = await create(withKey(jump, 'front'));
-    rig.trust(front.id, jump);
-    const { id } = await create({ ...withKey(fake), jumpHostId: front.id });
-    rig.trust(id, fake);
-    const { value } = await hosts.service.test({ target: { id } }, ME);
-    expect(value.steps.map((step) => step.id)).toEqual([
-      // The name is read by the host in front.
-      'jump',
-      'hostkey',
-      'auth',
-      'platform',
-      'shell',
-      'probe',
-    ]);
-    expect(value.steps.every((step) => step.ok)).toBe(true);
-    expect(value.hostKey?.known).toBe('match');
-    expect(rig.links.status(id).state).toBe('idle');
-    expect(rig.rows.get(id).probed_at).toBeNull();
-    await expect.poll(() => fake.link.open()).toBe(0);
-  });
+  it.skipIf(process.platform === 'win32')(
+    'goes through every step, reports what the host can do and leaves no link behind',
+    async () => {
+      const [jump, fake] = [await server(), await server()];
+      await open();
+      const front = await create(withKey(jump, 'front'));
+      rig.trust(front.id, jump);
+      const { id } = await create({ ...withKey(fake), jumpHostId: front.id });
+      rig.trust(id, fake);
+      const { value } = await hosts.service.test({ target: { id } }, ME);
+      expect(value.steps.map((step) => step.id)).toEqual([
+        // The name is read by the host in front.
+        'jump',
+        'hostkey',
+        'auth',
+        'platform',
+        'shell',
+        'probe',
+      ]);
+      expect(value.steps.every((step) => step.ok)).toBe(true);
+      expect(value.hostKey?.known).toBe('match');
+      expect(rig.links.status(id).state).toBe('idle');
+      expect(rig.rows.get(id).probed_at).toBeNull();
+      await expect.poll(() => fake.link.open()).toBe(0);
+    },
+  );
 
   it('names the host in front whose key is the problem', async () => {
     const [jump, fake] = [await server(), await server()];
@@ -156,25 +159,28 @@ describe('hosts.test', () => {
     });
   });
 
-  it('tries the password of a form that no host has yet, and keeps none', async () => {
-    const fake = await server({ users: { ada: { password: 'sesame-43' } } });
-    rig.file('known_hosts', `[${fake.host}]:${fake.port} ${fake.hostKey.publicKey}\n`);
-    await open();
-    const draft = { name: 'draft', ...at(fake), auth: 'password' } as const;
-    const secretFormId = await form({ password: 'sesame-43' });
-    const { value } = await hosts.service.test(
-      { target: { draft: { ...draft, secretFormId } } },
-      ME,
-    );
-    expect(value.steps.every((step) => step.ok)).toBe(true);
-    const wrong = await form({ password: 'sesame-42' });
-    const again = await hosts.service.test(
-      { target: { draft: { ...draft, secretFormId: wrong } } },
-      ME,
-    );
-    expect(again.value.steps.at(-1)).toMatchObject({ id: 'auth', errorCode: 'host.auth_failed' });
-    expect(secrets()).toBe(0);
-  });
+  it.skipIf(process.platform === 'win32')(
+    'tries the password of a form that no host has yet, and keeps none',
+    async () => {
+      const fake = await server({ users: { ada: { password: 'sesame-43' } } });
+      rig.file('known_hosts', `[${fake.host}]:${fake.port} ${fake.hostKey.publicKey}\n`);
+      await open();
+      const draft = { name: 'draft', ...at(fake), auth: 'password' } as const;
+      const secretFormId = await form({ password: 'sesame-43' });
+      const { value } = await hosts.service.test(
+        { target: { draft: { ...draft, secretFormId } } },
+        ME,
+      );
+      expect(value.steps.every((step) => step.ok)).toBe(true);
+      const wrong = await form({ password: 'sesame-42' });
+      const again = await hosts.service.test(
+        { target: { draft: { ...draft, secretFormId: wrong } } },
+        ME,
+      );
+      expect(again.value.steps.at(-1)).toMatchObject({ id: 'auth', errorCode: 'host.auth_failed' });
+      expect(secrets()).toBe(0);
+    },
+  );
 });
 
 describe('the registry of hosts', () => {
@@ -419,20 +425,23 @@ describe('a host that goes', () => {
 });
 
 describe('what a host can do', () => {
-  it('is asked at the first connect, when a person asks, and once a day', async () => {
-    const fake = await server();
-    await open();
-    const { id } = await create(withKey(fake));
-    rig.trust(id, fake);
-    const detected: unknown[] = [];
-    rig.domainBus.on('host.platform_detected', (event) => detected.push(event));
-    rig.links.hold(id);
-    const { value } = await hosts.service.probe({ id }, ME);
-    expect(value).toMatchObject({ platform: 'posix', os: expect.any(String) });
-    expect(detected).toEqual([{ hostId: id, platform: 'posix', driver: 'posix' }]);
-    const first = rig.rows.get(id).probed_at;
-    t.clock.advance(24 * 3_600_000);
-    await expect.poll(() => rig.rows.get(id).probed_at).toBe((first ?? 0) + 24 * 3_600_000);
-    expect(detected).toHaveLength(1);
-  });
+  it.skipIf(process.platform === 'win32')(
+    'is asked at the first connect, when a person asks, and once a day',
+    async () => {
+      const fake = await server();
+      await open();
+      const { id } = await create(withKey(fake));
+      rig.trust(id, fake);
+      const detected: unknown[] = [];
+      rig.domainBus.on('host.platform_detected', (event) => detected.push(event));
+      rig.links.hold(id);
+      const { value } = await hosts.service.probe({ id }, ME);
+      expect(value).toMatchObject({ platform: 'posix', os: expect.any(String) });
+      expect(detected).toEqual([{ hostId: id, platform: 'posix', driver: 'posix' }]);
+      const first = rig.rows.get(id).probed_at;
+      t.clock.advance(24 * 3_600_000);
+      await expect.poll(() => rig.rows.get(id).probed_at).toBe((first ?? 0) + 24 * 3_600_000);
+      expect(detected).toHaveLength(1);
+    },
+  );
 });

@@ -195,7 +195,10 @@ describe('the gate', () => {
     const first = await connected(phone(key));
     first.say('one');
     expect(await first.hear()).toBe('one');
-    const crowd = await Promise.all(Array.from({ length: 1_000 }, () => silent(port)));
+    // They come in groups: Windows turns a crowd away that knocks at the same moment.
+    const crowd: Awaited<ReturnType<typeof silent>>[] = [];
+    while (crowd.length < 1_000)
+      crowd.push(...(await Promise.all(Array.from({ length: 100 }, () => silent(port)))));
     let left = crowd.length;
     for (const { closed } of crowd) void closed.then(() => (left -= 1));
     await until(() => left <= 64);
@@ -205,7 +208,7 @@ describe('the gate', () => {
     first.say('three');
     expect(await first.hear()).toBe('three');
     for (const { socket } of crowd) socket.destroy();
-  }, 30_000);
+  }, 60_000);
 });
 
 describe('a paired device', () => {

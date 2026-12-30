@@ -251,7 +251,7 @@ describe.skipIf(!able)('a confined command on a host (L24b §5.7)', () => {
   });
 });
 
-describe('the door of a Mac host (L24b §5.7)', () => {
+describe.skipIf(process.platform === 'win32')('the door of a Mac host (L24b §5.7)', () => {
   it('is a port of the host, and stays the same after a cut', async () => {
     const asked: unknown[] = [];
     let closed = 0;
