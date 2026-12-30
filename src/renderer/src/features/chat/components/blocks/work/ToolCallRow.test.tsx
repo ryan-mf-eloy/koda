@@ -42,3 +42,31 @@ it('L23 §9: a call of the browser shows its class, and its picture when the row
   fireEvent.click(screen.getByRole('button'));
   expect(await screen.findByRole('img', { name: 'Picture after this action' })).toBeVisible();
 });
+
+it.each([
+  ['en', 'The picture is no longer kept.'],
+  ['pt-BR', 'A imagem não está mais guardada.'],
+] as const)(
+  'L23 §5.10: a row whose picture was let go stays and says so (%s)',
+  async (lng, words) => {
+    initI18n({ computer: computerFeature.locales }, lng);
+    const call = {
+      id: 'call_1',
+      kind: 'web' as const,
+      label: 'computer',
+      status: 'done' as const,
+      actionClass: 'observe' as const,
+      frame: `blb_${'0'.repeat(64)}` as const,
+    };
+    render(
+      <DataLayerProvider layer={harness.layer}>
+        <ToolCallRow call={call} />
+      </DataLayerProvider>,
+    );
+    fireEvent.click(screen.getByRole('button'));
+    // The desktop asks for the bytes in the image element, and the Core refuses them.
+    fireEvent.error(await screen.findByRole('img'));
+    expect(await screen.findByText(words)).toBeVisible();
+    expect(screen.queryByRole('img')).toBeNull();
+  },
+);

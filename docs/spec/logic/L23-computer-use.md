@@ -707,7 +707,11 @@ totpSeed?, origins[] }`. The agent sees only `{ credentialId, label, origins }` 
   rewritten (the log is append-only, L00 principle 3): its frame reference then resolves as "no
   longer kept", as for a frame released by retention.
 - Frames older than the retention setting (`computer.frames.retentionDays`, L26) are released by a
-  daily job (L02 GC).
+  daily job (L02 GC). The same job lets go the pictures that these actions gave to the model, which are
+  the ones in the rows of the chat (L08 §9.1). A row stays as it is in the log and says that its
+  picture is no longer kept, also after a rebuild, and a later model call gets the text of the result
+  without the picture. A picture that the user sent, or that another tool made, is not touched. `0`
+  keeps both kinds as long as the conversation exists (R5198).
 - The replay is the ordered `computer.action` events; no video is encoded.
 
 ### 5.11 Computer use on SSH hosts
