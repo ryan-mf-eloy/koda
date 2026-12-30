@@ -146,10 +146,11 @@ describe.runIf(hasHostBundle)('credentials on a real host', { timeout: 180_000 }
         form: tableForm(providerId, { modelId, name: 'There', permissions }),
       })
     ).value;
-    const { value: talk } = await client.conversations.create({
-      ...{ kind: 'session', title: 'There', agentIds: [agent.id], hostId: id },
-    });
+    /** In a conversation of its own: after the answer of a server, the next call asks a person. */
     const send = async (words: string) => {
+      const { value: talk } = await client.conversations.create({
+        ...{ kind: 'session', title: 'There', agentIds: [agent.id], hostId: id },
+      });
       const before = worked;
       const how = { uploadIds: [], delivery: 'queue' as const };
       const sent = await client.sessions.send({ conversationId: talk.id, text: words, ...how });
@@ -169,7 +170,7 @@ describe.runIf(hasHostBundle)('credentials on a real host', { timeout: 180_000 }
       return all.filter(({ pid, args }) => args === `${NODE} server.mjs` && !ofSsh(pid));
     };
     return {
-      ...{ t, id, until, agent, talk, send, servers, tool, key },
+      ...{ t, id, until, agent, send, servers, tool, key },
       run: (runId: string) =>
         t.db.prepare('select status, error_code from runs where id = ?').get(runId),
       /** The child ends after the answer of the host. */
