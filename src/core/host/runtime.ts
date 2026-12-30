@@ -26,15 +26,23 @@ import {
 } from '../api';
 import type { CoreNetwork, CorePorts, EventLoopMonitor, OsUser } from '../api';
 
+/** The name of the OS account. The system may know none for its number, as in some containers. */
+export function accountName(read: () => { username: string } = userInfo): string {
+  try {
+    return read().username;
+  } catch {
+    return '';
+  }
+}
+
 /**
  * The OS account from `os.userInfo()`. The platform full-name lookup of L26 §5.3 is P5's; until
  * then the full name is unknown.
  */
 const osUser: OsUser = {
   homeDir: homedir(),
-  username: userInfo().username,
-  info: () =>
-    Promise.resolve({ username: userInfo().username, fullName: null, homeDir: homedir() }),
+  username: accountName(),
+  info: () => Promise.resolve({ username: accountName(), fullName: null, homeDir: homedir() }),
 };
 
 /**
