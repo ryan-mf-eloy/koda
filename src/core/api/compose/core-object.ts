@@ -18,6 +18,7 @@ export interface CoreParts {
   clientChanged?: Core['recordClient'];
   hostSide: Core['hostSide'];
   hostMessage(message: MainToCoreMessage): boolean;
+  crashed(error: unknown): void;
   /** Main → Core calls a module answers (`media.fetchImage`). */
   hostCall(method: ServiceCall, params: unknown): Promise<unknown>;
   /**
@@ -75,6 +76,7 @@ export function buildCoreObject(k: Kernel, parts: CoreParts): { core: Core; aban
     hello: parts.hello,
     activity: parts.activity,
     hostMessage: parts.hostMessage,
+    crashed: parts.crashed,
     hostCall: parts.hostCall,
     markReady() {
       if (closed || cancelStable) return;

@@ -207,6 +207,7 @@ export function createHostChannel(deps: HostChannelDeps): HostChannel {
           opened.ports.logger.warn('attachClient without a port', { clientId: message.clientId });
           return;
         }
+        if (message.windowId === null) opened.hostMessage(message);
         server.attach(port, { principal: message.principal, clientId: message.clientId });
         opened.ports.logger.info('client attached', { clientId: message.clientId });
         return;

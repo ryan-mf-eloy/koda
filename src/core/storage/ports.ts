@@ -193,7 +193,14 @@ export interface DiskMonitor {
 
 /** The HostBridge calls this module makes (L01 §3.6). */
 export interface StorageBridge {
-  call<M extends 'os.confirm' | 'os.pickSave' | 'loginItem.remove' | 'power.cancelAllWakes'>(
+  call<
+    M extends
+      | 'os.confirm'
+      | 'os.pickSave'
+      | 'loginItem.remove'
+      | 'power.cancelAllWakes'
+      | 'vault.anchorDelete',
+  >(
     method: M,
     params: BridgeParams<M>,
   ): Promise<BridgeResult<M>>;

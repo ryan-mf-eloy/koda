@@ -625,11 +625,12 @@ the project's Pages site on pushes to `main` that touch `site/**`; a test in `ch
 - Electron's Crashpad writes minidumps to `userData/Crashpad` with Crashpad's own upload disabled
   (`uploadToServer: false`) in every build: a minidump can hold memory fragments, including
   conversation text, so it never leaves the machine except in an export the user asks for. The
-  Core and utility processes log uncaught errors to the local log (L01).
+  Core and utility processes log uncaught errors to the local log (L01). The line of the Core has
+  the type, the code and Koda's own frames, and not the message (R5364).
 - `app.exportDiagnostics` writes `koda-diagnostics-<ts>.zip` to the chosen folder: `app.about`
-  output, the last 3 days of logs passed through the L03 secret redactor with absolute paths
-  replaced by `~`, `perf.slow` (L27), and, only with `includeCrashDumps`, the minidumps of the last
-  7 days. Minidumps are copied as-is and are **not redacted**: the option's text (message key
+  output, the last 3 days of logs passed through the L03 secret redactor with the home folder
+  replaced by `~`, `perf.slow` with the marks and samples (L27), and, only with `includeCrashDumps`
+  and after a system dialog, the minidumps of the last 7 days (R5365). Minidumps are copied as-is and are **not redacted**: the option's text (message key
   `privacy.export_dumps_risk`) says dumps "can contain passwords, API keys and conversation text
   and are not redacted", and the option is off by default.
 - Crash dumps older than 30 days are deleted at launch.
@@ -730,7 +731,8 @@ url, mirrorUrl, size, sha256 }` in the build manifest's `browserBuilds`, and att
 after the files are removed nothing can. So the uninstaller, before removing files, runs the
 installed binary as `Koda.exe --prepare-removal [--wipe-data]`: a main flag that starts the Core
 without a window (with the main bridge, so wake, login-item and anchor steps work; L01 §3.6), calls `app.prepareRemoval` with the user's choice (`wipeData` runs `revokeAll` and then
-the L02 wipe), prints the steps and exits within 60 s. On failure or timeout the uninstaller says
+the L02 wipe), prints the steps and exits within 60 s. When `revokeAll` could not take everything
+back, the data stays for a second try (R5366). On failure or timeout the uninstaller says
 the data folder was left in place and where it is. The same flag (without `--wipe-data`) serves the
 `deb` `prerm` to remove the login item.
 

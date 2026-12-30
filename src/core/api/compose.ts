@@ -86,6 +86,7 @@ import {
   switchModelAccessRow,
 } from './compose/m3-wiring';
 import { buildIdentity, buildKernel } from './compose/kernel';
+import { buildDiagnostics } from './compose/m11-diagnostics';
 import { buildPerf } from './compose/m11-perf';
 import { buildProviderNet } from './compose/provider-net';
 import { buildProviders } from './compose/providers';
@@ -1099,6 +1100,10 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const lifecycle = createLifecycle();
   const f = overrides.facades ?? {};
   const fakeHost = __KODA_TEST_HOOKS__ ? (ports.fakeModel ?? providerNet.scripted) : undefined;
+  const diagnostics = buildDiagnostics(k, {
+    ...{ perf, redactor, secrets, settings, storage },
+    activeRuns: () => runActivity().runningRuns,
+  });
   const api = buildApi(k, {
     facades: {
       automations:
@@ -1174,7 +1179,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
         },
       },
       media: f.media ?? mediaFacade(k, runner.media, redactor),
-      release: f.release ?? { diagnostics: perf.services },
+      release: f.release ?? diagnostics.services,
     },
     activity: runActivity,
     settings,
@@ -1244,7 +1249,9 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     lifecycle,
     info: identity.info,
     hello: identity.hello,
-    hostMessage: (message) => m3.hostMessage(message) || notifications.handle(message),
+    crashed: diagnostics.crashed,
+    hostMessage: (message) =>
+      m3.hostMessage(message) || notifications.handle(message) || diagnostics.hostMessage(message),
     clientChanged(change, client) {
       content.host.recordClient(change, client);
       if (change === 'disconnected') notifications.release(client.clientId);

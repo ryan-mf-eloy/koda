@@ -247,6 +247,8 @@ export interface Core {
    * owns them (the kill switch). Returns false when no module took the message.
    */
   hostMessage(message: MainToCoreMessage): boolean;
+  /** An error that ends this process (L29 §5.9.2): its report, and a line in the log. */
+  crashed(error: unknown): void;
   /**
    * Main → Core calls other than `ping` (L01 §3.6): `media.fetchImage` for `koda-img` (L03
    * §5.8). Resolves to the call's result; rejects with a `KodaError`.

@@ -58,6 +58,8 @@ export interface WipeDeps {
   /** One replacement at a time (`replace-guard.ts`). */
   guard: ReplacementGuard;
   restart: CoreRestart;
+  /** Names the Keychain item of the guardrail anchor. */
+  instanceId(): string | undefined;
   /** Crash injection (tests): `wipe.afterDeletions`. */
   fault?: FaultPoint;
 }
@@ -94,16 +96,36 @@ async function participant(
   }
 }
 
+export interface WipeOptions {
+  alsoWorkspaceFiles: boolean;
+  /** Steps 2 to 4 are done (`app.prepareRemoval`, L29 §5.11), and these are their rows. */
+  revoked?: WipeOutcome;
+}
+
+/** Steps 2 and 3: vendor hooks first, then OAuth grants (storage-secrets #21), then the devices. */
+export async function revokeAll(
+  deps: Pick<WipeDeps, 'clock' | 'participants'>,
+): Promise<WipeStepResult[]> {
+  const p = deps.participants;
+  return [
+    ...(await participant(deps, 'revoke', 'vendor-hooks', p.removeVendorHooks)),
+    ...(await participant(deps, 'revoke', 'mcp', p.mcpRevokeAll)),
+    ...(await participant(deps, 'revoke', 'integrations', p.integrationsRevokeAll)),
+    ...(await participant(deps, 'devices', 'remote-devices', p.devicesRevokeAll)),
+  ];
+}
+
+/** Step 4: what the hosts have of this computer (L24b §5.23). */
+export const wipeHosts = (deps: Pick<WipeDeps, 'clock' | 'participants'>) =>
+  participant(deps, 'hosts', 'remote-hosts', deps.participants.hostsWipeRemoteData);
+
 /**
  * `storage.wipe` (L02 §5.11) after the native confirm. Steps 2–6 are best effort, each outcome a
  * row of `results`. Step 7 deletes every data-dir path but the database, the lock and today's
  * log; the database itself is deleted and recreated at the restart, before it opens (the
  * committed marker carries `results` into the fresh database's `storage.wiped` event).
  */
-export async function runWipe(
-  deps: WipeDeps,
-  options: { alsoWorkspaceFiles: boolean },
-): Promise<WipeStepResult[]> {
+export async function runWipe(deps: WipeDeps, options: WipeOptions): Promise<WipeStepResult[]> {
   // A restore in flight is refused at once; an import runs as a job and is awaited below.
   if (deps.guard.running() === 'restore') deps.guard.check('wipe');
   // 1. Stop work: no new job, and the one in flight (an import, an export) returns first.
@@ -111,10 +133,7 @@ export async function runWipe(
   return deps.guard.run('wipe', () => wipeSteps(deps, options));
 }
 
-async function wipeSteps(
-  deps: WipeDeps,
-  options: { alsoWorkspaceFiles: boolean },
-): Promise<WipeStepResult[]> {
+async function wipeSteps(deps: WipeDeps, options: WipeOptions): Promise<WipeStepResult[]> {
   const { participants: p, layout } = deps;
   const fault = async (point: string) => deps.fault?.(point);
   // The commit point comes first: from here a restart finishes the deletions and drops the
@@ -128,13 +147,8 @@ async function wipeSteps(
         return [{ step: 'stop', target: 'work', ok: true }];
       })),
     );
-  // 2. Vendor hooks first, then OAuth grants (storage-secrets #21).
-  results.push(...(await participant(deps, 'revoke', 'vendor-hooks', p.removeVendorHooks)));
-  results.push(...(await participant(deps, 'revoke', 'mcp', p.mcpRevokeAll)));
-  results.push(...(await participant(deps, 'revoke', 'integrations', p.integrationsRevokeAll)));
-  // 3. Paired devices. 4. Remote hosts.
-  results.push(...(await participant(deps, 'devices', 'remote-devices', p.devicesRevokeAll)));
-  results.push(...(await participant(deps, 'hosts', 'remote-hosts', p.hostsWipeRemoteData)));
+  // 2. Hooks and grants. 3. Paired devices. 4. Remote hosts.
+  results.push(...(options.revoked ?? [...(await revokeAll(deps)), ...(await wipeHosts(deps))]));
   // 5. Login item and wake timers.
   for (const method of ['loginItem.remove', 'power.cancelAllWakes'] as const) {
     try {
@@ -160,6 +174,7 @@ async function wipeSteps(
       deps.logger.warn('vault forget failed', { code: asKodaError(error).code });
     }
   }
+  results.push(...(await deleteAnchor(deps)));
   results.push(...deleteDataDirEntries(layout.root, deps.mcpRoot));
   const today = toIso(deps.clock.now()).slice(0, 10);
   results.push(
@@ -179,6 +194,20 @@ async function wipeSteps(
   writeMarker(layout, { op: 'wipe', phase: 'done', results: fitted });
   deps.restart.request('wipe');
   return fitted.length <= WIPE_RESULTS_MAX ? fitted : fitted.slice(0, WIPE_RESULTS_MAX);
+}
+
+/** Step 7: the guardrail anchor in the Keychain of macOS. Elsewhere it is in the database. */
+async function deleteAnchor(deps: WipeDeps): Promise<WipeStepResult[]> {
+  const row = { step: 'os', target: 'vault.anchorDelete' } as const;
+  try {
+    const instanceId = deps.instanceId();
+    if (instanceId === undefined) return [];
+    const answer = await deps.bridge.call('vault.anchorDelete', { instanceId });
+    return 'unsupported' in answer ? [] : [{ ...row, ok: true }];
+  } catch (error) {
+    const { code } = asKodaError(error);
+    return code === 'core.no_host' ? [] : [{ ...row, ok: false, errorKey: code }];
+  }
 }
 
 function clearLogs(logs: string, today: string) {
