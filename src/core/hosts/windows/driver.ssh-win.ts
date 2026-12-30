@@ -88,12 +88,21 @@ describe.each([
       ];
       expect(JSON.parse(await says(node(PRINT, '--', ...args)))).toEqual(args);
 
-      // The batch file hands on what it got, and a quote has another meaning for it.
+      // The batch file hands on what it got.
       const batch = join(cwd, 'echo it.cmd');
       writeFileSync(batch, `@"${process.execPath}" "%~dp0print.js" %*\r\n`);
       writeFileSync(join(cwd, 'print.js'), PRINT.replace('slice(1)', 'slice(2)'));
-      const plain = ['a & b', '!x!', '^', 'a|b', '<in', '>out', '(x)'];
+      const plain = ['a & b', '!x!', '^', 'a|b', '<in', '>out', '(x)', '%PATH%', '100%'];
       expect(JSON.parse(await says({ argv: [batch, ...plain], cwd, env: {} }))).toEqual(plain);
+      const quotes = ['a" & echo {} & "', 'a"b', 'end\\', 'a\\"b', '"', '', 'ü€😀', '!PATH!'];
+      expect(JSON.parse(await says({ argv: [batch, ...quotes], cwd, env: {} }))).toEqual(quotes);
+      // `%1` is one argument, also with a quote and a `!` in it.
+      const first = join(cwd, 'first.cmd');
+      writeFileSync(first, `@"${process.execPath}" "%~dp0print.js" %1\r\n`);
+      const one = '!x! ^ %PATH% & "y"';
+      expect(JSON.parse(await says({ argv: [first, one, 'two'], cwd, env: {} }))).toEqual([one]);
+      // It would end the line, and what follows would be a command.
+      await expect(says({ argv: [batch, 'a\r\necho b'], cwd, env: {} })).rejects.toThrow();
       expect(new Set(host.requests)).toEqual(new Set([WINDOWS_COMMAND]));
     },
   );

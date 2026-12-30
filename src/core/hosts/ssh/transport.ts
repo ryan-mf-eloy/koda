@@ -3,7 +3,7 @@ import { connect, type Socket } from 'node:net';
 import { win32 } from 'node:path';
 import { Duplex, type Readable, type Writable } from 'node:stream';
 import type { Clock } from '../../kernel';
-import { batchInvocation, type ProcessSpawner } from '../../processes';
+import { batchArguments, type ProcessSpawner } from '../../processes';
 import { unreachable } from './failure';
 
 /** The bytes under the SSH protocol: a socket, or a command that the user confirmed (§5.1). */
@@ -136,7 +136,7 @@ export function splitWindowsCommand(text: string): string[] {
 
 /**
  * OpenSSH hands the text to the shell. Windows has no such rule that quotes survive, so there the
- * words go to the program itself, and a batch file through the reviewed template.
+ * words go to the program itself, and a batch file through the line that is made for one.
  */
 function launchOf(command: string, { platform, env }: ProxyRunner) {
   const own = env();
@@ -144,9 +144,9 @@ function launchOf(command: string, { platform, env }: ProxyRunner) {
     return { command: '/bin/sh', args: ['-c', `exec ${command}`], env: own };
   const [file = '', ...args] = splitWindowsCommand(command);
   if (!/\.(bat|cmd)$/i.test(file)) return { command: file, args, env: own };
-  const batch = batchInvocation(file, args);
   const shell = win32.join(own['SystemRoot'] ?? 'C:\\Windows', 'System32', 'cmd.exe');
-  return { command: shell, args: batch.args, env: { ...own, ...batch.env } };
+  // The text is one line of a file, so every word of it can be written.
+  return { command: shell, args: batchArguments(file, args) ?? [], env: own };
 }
 
 /** Runs the exact text that the user confirmed. */

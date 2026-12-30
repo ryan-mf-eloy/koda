@@ -682,6 +682,8 @@ false }` while it holds an install that is not removed, §5.28 step 3). A CLI no
 - `authenticating` ends when the platform of the host is known (§5.29), so every link that is `online`
   says which driver it takes. A server that answers neither probe goes to `needs_user` with
   `host.unsupported_platform` (R4635).
+- `disconnect` and an edit end the attempt too while its first work on the host runs (what is owed
+  there, the driver). It changes no state after that, and one link per host is open (R5347).
 - Archiving closes the link and the host accepts no further `need`, except the owed cleanup of
   §5.23 while `cleanup_pending = 1` (reconnect steps 1–6 and the cleanup, never a dispatch).
 - `Host.status` mapping: `online` → `online`; `connecting`, `verifying`, `authenticating`, `backoff`
@@ -1151,7 +1153,9 @@ RequestTTY=no` (a PTY spawn's client runs in a local terminal of Koda and passes
    When the user's known_hosts has another key of the same kind for this host, the presented one is a
    changed key and not an unknown one: `blocked`, as the user's own `ssh` would refuse it (R4636).
 4. A changed key is trusted again only through `hosts.trustKey` from a dialog showing old and new
-   fingerprints side by side. Koda never writes to the user's `known_hosts`.
+   fingerprints side by side. Koda never writes to the user's `known_hosts`. Another key is another
+   machine, so what the user accepted for the one before ("without a sandbox", full access of a
+   runtime, the trusted folders) ends in the same transaction (R5352).
 5. Every jump host is verified the same way, independently, against its own (possibly hidden) row;
    a jump host in `blocked` blocks every host reached through it.
 6. **What `hosts.trustKey` compares.** The fingerprint presented in the latest `hosts.test { id }`
@@ -1380,8 +1384,8 @@ terminal becomes `exited` with a null exit code (L20 §4.3).
   | Linux without `bwrap` or with user namespaces restricted; other POSIX; Windows | `{ mechanism: null, relay, reason: 'no_bwrap' \| 'userns_restricted' \| 'no_mechanism' }` | "No sandbox": L09 §5.10's unsandboxed card; a tainted `execute` asks; only the tool-level directory scope applies (L09 §5.9, `partial`). The host row says what to install (`bubblewrap`) or which sysctl/AppArmor setting blocks it                                                                                                                                                                                                                                                                                                                         |
 
   **What the launcher does.** One script of the host makes the sandbox, because only the host knows
-  what is there (R4797). It notes the folders of the run, holds what Git reads its commands from (L09
-  §5.9), tries the sandbox with an empty command and only then runs the real one. Exit 125 with the
+  what is there (R4797). It notes the folders of the run, holds what Git reads its commands from and
+  the ways to denied paths (L09 §5.9, R5345), closes the other names of denied files, tries the sandbox with an empty command and only then runs the real one. Exit 125 with the
   file `refused` means that nothing ran. The file `failed` beside it means that the host makes no
   sandbox at all. The call is then `guardrail.denied {reason: 'sandbox_unavailable'}`, and the target
   is `unavailable` until the next probe or an accepted "Allow without a sandbox" (L09 §5.10, R4798).
@@ -1454,6 +1458,14 @@ mode, detach method, ConPTY, Developer Mode, `Get-Command` for the same tools, a
 `koda-winsup` may run: the tier choice of §5.30). Both also test the two SSH forwards a CLI bridge
 needs: a `streamlocal-forward@openssh.com` of a socket in `run/` and a `tcpip-forward` of
 `127.0.0.1:0`, each opened and closed at once (§5.31).
+
+An edit of the address, the port, the user, the alias, the jump host or the transport is a first
+connect to another place. The write that stores it also clears the answer of that host and of each host
+behind it, and the answer of a probe that still ran is dropped. The first script of each connection says
+the home folder; when it is not the one of the last probe, the answer is cleared too, before anybody
+uses the link. A run waits for the new answer, and the screen shows none until then (R5348, R5349). Two
+machines with the same home folder and the same host key behind one name are not told apart. A probe that
+fails is tried again after 24 h or when a person asks (R5350).
 
 Stored as `{ platform, os, osVersion?, arch, shell, glibc?, git?: version, tmux, rg, docker, watch: 'native' |
 'polling', sandbox: { mechanism: 'bwrap' | 'seatbelt' | null, relay: boolean, reason? },
@@ -2661,11 +2673,17 @@ every first use per connect. It takes its request as JSON on stdin (never in arg
 
 **Argument passing.** Windows passes one command line, parsed by each program. The supervisor
 builds it from argv with the `CommandLineToArgvW` quoting rules. A target that is a batch file
-(`.bat`, `.cmd`) is run as `cmd.exe /d /v:on /s /c "<file>" "!KODA_ARG_1!" …` with each argument
-placed in an environment variable of the child and referenced by delayed expansion, which cmd.exe
-expands after parsing, so no argument byte is ever parsed as cmd syntax (the BatBadBut class of
-injection, CVE-2024-24576). The request names the variables of the child: `keep` lists those that it
-takes from the connection and `env` holds the others, so nothing else reaches it. The batch file's own handling of `%1` is its own.
+(`.bat`, `.cmd`) is run as `cmd.exe /e:on /v:off /d /s /c "<file> <arguments>"` with every argument in
+quotes. A quote in an argument is doubled, which leaves `cmd.exe` between quotes and which the program
+behind the batch file reads as one. A `%` is written as `%%cd:~,%`, so no name of a variable begins
+there. A line break (CR or LF) is the one
+thing that cannot reach a batch file, because the line ends in it: such a start is refused before the
+program runs, and nothing is changed in silence. So no argument byte
+is parsed as cmd syntax, on this line or where the batch file puts in `%1` or `%*` (the BatBadBut class
+of injection, CVE-2024-24576). Variables with delayed expansion are not used: `/v:on` counts in the
+batch file too, and an argument like `!x!` was empty there (R5351). The request names the variables of the child: `keep` lists those that it
+takes from the connection and `env` holds the others, so nothing else reaches it. What the batch file does with an
+argument beyond that (`call`, `%~1`, its own delayed expansion) is its own.
 
 **`Workspace` members on the Windows driver** (semantics: L08 §5.7; the contract suite runs against
 both tiers, §10):

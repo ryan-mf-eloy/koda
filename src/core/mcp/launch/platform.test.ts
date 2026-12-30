@@ -48,15 +48,23 @@ it.skipIf(process.platform === 'win32')(
   },
 );
 it.skipIf(process.platform !== 'win32')(
-  'L15 AC 2 passes batch arguments through delayed environment variables on Windows',
+  'L15 AC 2 passes the arguments of a batch file as they are on Windows',
   async ({ onTestFinished }) => {
     const h = await harness();
     onTestFinished(h.cleanup);
     const cmd = join(h.home, 'fixture & spaces.cmd');
-    await writeFile(cmd, '@echo off\r\nset KODA_ARG_1\r\n');
-    const arg = 'a & echo bad > injected.txt %PATH%';
+    await writeFile(
+      cmd,
+      `@"${process.execPath}" -p "JSON.stringify(process.argv.slice(1))" -- %*\r\n`,
+    );
+    const args = [
+      'a & echo bad > injected.txt %PATH%',
+      '!x!',
+      '^1.2',
+      'a" & echo bad > injected.txt',
+    ];
     const { value: s } = await h.m.createServer(
-      { ...h.draft, launch: { kind: 'binary', command: cmd }, args: [arg] },
+      { ...h.draft, launch: { kind: 'binary', command: cmd }, args },
       desktop,
     );
     await h.m.consent({ id: s.id, configHash: s.configHash }, desktop);
@@ -67,7 +75,7 @@ it.skipIf(process.platform !== 'win32')(
     peer.child.stdout?.on('data', (chunk) => (output += String(chunk)));
     const status = await peer.child.exited;
     expect(status.exitCode).toBe(0);
-    expect(output).toContain('KODA_ARG_1=' + arg);
+    expect(JSON.parse(output)).toEqual(args);
     expect(existsSync(join(h.root, 'data', s.id, 'injected.txt'))).toBe(false);
     lease.release();
   },

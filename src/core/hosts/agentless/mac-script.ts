@@ -101,11 +101,11 @@ K_TERMINAL
     {
       sorted w
       cat "$k_box/pinned"
-      sed -n 's/^L //p' "$k_box/links"
+      sed -n 's/^L //p' "$k_box/links" "$k_box/ways"
       sorted d | both | pins
     } | LC_ALL=C sort -u | rule 'deny file-write-unlink' literal
     # A denied path goes last, so nothing opens it again.
-    sorted d | both | rule 'deny file-read* file-write*' subpath
+    { sorted d | both; cat "$k_box/shut"; } | rule 'deny file-read* file-write*' subpath
     sorted k | both | rule 'allow file-read*' subpath
     sorted k | both | above | rule 'allow file-read-metadata' literal
   } > "$k_box/profile"

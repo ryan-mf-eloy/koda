@@ -111,3 +111,36 @@ it.skipIf(process.platform === 'win32')(
     expect(targets('runtime_full_access_acks')).toEqual([kept]);
   },
 );
+
+it('L24b §5.3, R5352: what the user accepted for a machine does not count for another one', async () => {
+  const { t, hosts } = await open();
+  const fake = await hosts.server();
+  const id = await hosts.add('studio', fake);
+  await hosts.trust(id, fake);
+  await t.client.guardrails.setAllowUnsandboxed({ hostId: id, value: true, acknowledge: true });
+  t.db
+    .prepare(
+      `insert into runtime_full_access_acks (id, runtime, target_key, rows_json, ack_version,
+         accepted_at, accepted_by) values ('rfa_1', 'codex', ?, '[]', 1, 0, 'local-desktop')`,
+    )
+    .run(id);
+  const accepted = () =>
+    ['unsandboxed_targets', 'runtime_full_access_acks'].map((table) =>
+      t.db.prepare(`select count(*) from ${table} where target_key = ?`).pluck().get(id),
+    );
+
+  // The same machine under another address is the same one.
+  const moved = await hosts.server({ hostKeys: [fake.hostKey] });
+  await t.client.hosts.update({ id, patch: { address: moved.host, port: moved.port } });
+  await t.client.hosts.connect({ id });
+  await hosts.reaches(id, 'online');
+  expect(accepted()).toEqual([1, 1]);
+
+  const other = await hosts.server();
+  await t.client.hosts.update({ id, patch: { address: other.host, port: other.port } });
+  await t.client.hosts.connect({ id }).catch(() => undefined);
+  await expect.poll(() => hosts.state(id), POLL).toBe('blocked');
+  expect(accepted()).toEqual([1, 1]);
+  await t.client.hosts.trustKey({ id, sha256: other.hostKey.fingerprint });
+  expect(accepted()).toEqual([0, 0]);
+});

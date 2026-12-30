@@ -14,7 +14,7 @@ import { createProcessSpawner } from './spawner';
 export type * from './ports';
 export type * from './tree-ports';
 export { askNow } from './ask-now';
-export { batchInvocation, isBatchInvocation } from './windows-batch';
+export { batchArguments, isBatchInvocation } from './windows-batch';
 export { DISCLAIM_RUN } from './disclaim';
 export { commandHash } from './rows';
 export type { HostProcesses } from './hosts';

@@ -2,7 +2,6 @@ import { writeFile, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { tempDir } from '../../kernel/testing';
-import { batchInvocation } from '../../processes';
 import { normalizeLaunch, binaryPins, runsShell, npmShim } from './review';
 
 it('L15 AC 1 converts npx only at review and keeps the package argv', () => {
@@ -15,20 +14,9 @@ it('L15 AC 1 converts npx only at review and keeps the package argv', () => {
   });
   expect(() => normalizeLaunch({ kind: 'binary', command: 'npx' }, ['--package=evil'])).toThrow();
 });
-it('L15 AC 2 identifies shell commands and separates batch arguments from command syntax', () => {
+it('L15 AC 2 identifies shell commands and the program behind a shim of npm', () => {
   expect(runsShell('/bin/bash', ['-c', 'echo ok'])).toBe(true);
   expect(runsShell('pwsh.exe', ['-Command', 'test'])).toBe(true);
-  const values = ['A&B', '%PATH%', '!X!', 'a"b', ''];
-  const batch = batchInvocation('C:\\A&B\\tool.cmd', values);
-  expect(batch.args.join(' ')).not.toContain('&');
-  expect(batch.args).toEqual([
-    '/d',
-    '/v:on',
-    '/s',
-    '/c',
-    '""!KODA_ARG_0!" "!KODA_ARG_1!" "!KODA_ARG_2!" "!KODA_ARG_3!" "!KODA_ARG_4!" "!KODA_ARG_5!""',
-  ]);
-  expect(Object.values(batch.env)).toEqual(['C:\\A&B\\tool.cmd', ...values]);
   expect(
     npmShim(
       'C:\\npm\\tool.cmd',

@@ -81,7 +81,10 @@ export async function isolateMetadata(path: string) {
   });
 }
 
-export async function protectNewMetadata(before: ReadonlySet<string>, after: GitInventory) {
+export async function protectNewMetadata(
+  before: ReadonlySet<string>,
+  after: Pick<GitInventory, 'existing'>,
+) {
   let count = 0;
   for (const path of after.existing) {
     if (before.has(path)) continue;

@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { migratedTestDb } from '../../src/core/db/testing';
 import { realClock } from '../../src/core/kernel';
-import { batchInvocation, createProcesses } from '../../src/core/processes';
+import { batchArguments, createProcesses } from '../../src/core/processes';
 import { fakeEnvPolicy, firstLine, readAll } from '../../src/core/processes/testing';
 import { program, run, windows } from './program';
 import { folder } from './winsup';
@@ -46,7 +46,7 @@ describe.skipIf(!native)('L01 AC 18: a child of the Core on Windows', { timeout:
   function setUp(winsup: string | undefined = program('koda-winsup')) {
     const t = migratedTestDb();
     onTestFinished(() => t.close());
-    const names = ['PATH', 'SystemRoot', 'KODA_ARG_0', 'KODA_ARG_1'];
+    const names = ['PATH', 'SystemRoot'];
     const { spawner } = createProcesses({
       ...{ db: t.db, clock: realClock, ids: t.ids, logger: t.logger, bootId: 'a', winsup },
       envPolicy: fakeEnvPolicy(names),
@@ -85,17 +85,14 @@ describe.skipIf(!native)('L01 AC 18: a child of the Core on Windows', { timeout:
     expect((await child.exited).exitCode).toBe(300);
   });
 
-  it('runs a batch file with the template of the Core', async () => {
+  it('runs a batch file with the line of the Core', async () => {
     const { spawn } = setUp();
     const dir = folder('with space');
-    writeFileSync(
-      dir.inside('show it.cmd'),
-      '@echo off\r\nsetlocal disabledelayedexpansion\r\necho [%1]\r\n',
-    );
-    const { env, args } = batchInvocation(dir.there('show it.cmd'), ['x^y & echo broken']);
+    writeFileSync(dir.inside('show it.cmd'), '@echo off\r\necho [%1]\r\n');
+    const args = batchArguments(dir.there('show it.cmd'), ['x^y !z! & echo broken']) ?? [];
     const shell = `${process.env.SystemRoot}\\System32\\cmd.exe`;
-    const child = await spawn(shell, args, env);
-    expect((await readAll(child.stdout)).trim()).toBe('["x^y & echo broken"]');
+    const child = await spawn(shell, args);
+    expect((await readAll(child.stdout)).trim()).toBe('["x^y !z! & echo broken"]');
   });
 
   it('ends with the Core, also what a finished command left behind', async () => {
