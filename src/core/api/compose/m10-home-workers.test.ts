@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { createInProcessClient } from '../testing';
+import { POLL } from './m4-fixture';
 import { calls, homeOf, newId, teamOf, workersOf, type Pair } from './m10-home-fixture';
 import { lie, mirrorPair, said } from './m10-mirror-fixture';
 
@@ -221,6 +222,8 @@ describe.skipIf(process.platform === 'win32')('a worker of a host', TIME, () => 
     const { runId } = await home.starts();
     await h.until(() => workers.there()[0]?.state).toBe('running');
     await h.until(() => workers.here()[0]?.state).toBe('running');
+    // Its model was asked, so the next answer of the script is the caller's.
+    await expect.poll(async () => (await h.calls()).length, POLL).toBe(2);
     const workerId = workers.here()[0]!.run_id as `run_${string}`;
     await h.t.client.workers.stop({ workerId });
     await h.until(() => home.hostStatus(runId)).toBe('completed');

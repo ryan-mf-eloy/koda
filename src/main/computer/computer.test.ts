@@ -29,6 +29,24 @@ describe('the driver', () => {
     ]);
   });
 
+  it('L23 §5.4: a session right after another one gets a driver of its own', async () => {
+    const t = computerRig();
+    const { driver } = await t.live();
+    if (driver) driver.hangs = true;
+    const ended = t.call['computer.indicator.hide']({ sessionId: SESSION });
+    // The old driver still lets its keys go. It answers nothing any more.
+    const tested = t.call['computer.selfTest']({ kind: 'input' });
+    const next = t.live({ sessionId: OTHER });
+    await settle();
+    driver?.say({ type: 'released' });
+    await ended;
+    expect(await tested).toEqual({ ok: true });
+    await next;
+    expect(driver?.killed).toBe(true);
+    expect(t.drivers.at(-1)?.killed).toBe(false);
+    expect(t.toCore.filter(({ port }) => port)).toHaveLength(2);
+  });
+
   it('a driver that hangs when its session ends is killed, and a fresh one lets go', async () => {
     const t = computerRig();
     const { driver } = await t.live();

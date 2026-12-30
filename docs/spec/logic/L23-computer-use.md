@@ -493,6 +493,8 @@ drag(from, to); scroll(p, dx, dy); type(text, perCharDelayMs); key(chord); relea
 - The driver runs in a dedicated Electron `utilityProcess` ("computer-driver") that main starts on
   the Core's request and connects with a MessagePort. A native crash kills only that process; the
   session ends with `failed` and the run receives a tool error. Main also kills it to stop (§5.7).
+  A driver that lets its keys go at the end of a session serves nobody any more: a start or a
+  self-test in that moment waits for its end and gets a new one (R5299).
 - Screenshots on desktop are taken by main with `desktopCapturer.getSources({ types: ['screen'],
 thumbnailSize: physical size })` over the main bridge (L01), because the Core does not import
   Electron.

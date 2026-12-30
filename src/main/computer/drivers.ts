@@ -67,6 +67,7 @@ export class Drivers<P> {
   private nextId = 1;
   private lives: { from: Moment; to: Moment }[] = [];
   private releasing: Promise<void> | undefined;
+  private retiring: Promise<void> | undefined;
 
   constructor(private readonly deps: DriversDeps<P>) {}
 
@@ -76,7 +77,7 @@ export class Drivers<P> {
 
   /** Starts a driver for the Core, or keeps the one it has. */
   async start(): Promise<number> {
-    await this.releasing;
+    await this.settled();
     const driver = this.running ?? this.launch();
     if (!driver.attached) {
       const { core, driver: port } = this.deps.channel();
@@ -96,7 +97,20 @@ export class Drivers<P> {
   }
 
   /** The session ended by itself: its driver lets go and leaves. */
-  async retire(): Promise<void> {
+  retire(): Promise<void> {
+    this.retiring ??= this.letGo().finally(() => {
+      this.retiring = undefined;
+    });
+    return this.retiring;
+  }
+
+  /** A driver on its way out serves nobody any more. The next one waits for its end (R5299). */
+  private async settled(): Promise<void> {
+    await this.retiring;
+    await this.releasing;
+  }
+
+  private async letGo(): Promise<void> {
     const driver = this.running;
     if (!driver) return;
     const released = await this.releasedBy(driver, RETIRE_MS);
@@ -143,7 +157,7 @@ export class Drivers<P> {
 
   /** Whether an event arrives. Without a session the process lives for this question only. */
   async selfTest(): Promise<boolean | null> {
-    await this.releasing;
+    await this.settled();
     const driver = this.running ?? this.launch();
     const answer = await this.ask(driver, { type: 'selfTest' }, SELF_TEST_MS);
     if (this.running === driver && !driver.attached) this.end(driver);
