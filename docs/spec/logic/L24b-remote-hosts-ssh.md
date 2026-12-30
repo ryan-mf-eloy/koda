@@ -1304,7 +1304,8 @@ below are the same for both tiers. Nothing a streaming spawn starts outlives the
    Tier 1 (`hook`) keeps the same budget: it asks the group to end after ten seconds without a
    heartbeat and kills it two seconds later. It stays outside the group of the CLI, holds up to
    16 MiB of input for a CLI that does not read, and ends on more. On Linux it also adopts what the
-   CLI started in another session, so nothing leaves the tree (R4655). It answers with the code of
+   CLI started in another session, so nothing leaves the tree (R4655). macOS hands nobody over, so
+   there a program that made a session of its own stays (R5281). It answers with the code of
    the CLI, 128 and the signal, or 125 when it ended the CLI itself, as the shell does.
 5. Windows: `koda-winsup run --stream` (tier 1) or the tier-2 PowerShell supervisor (§5.30) applies
    the same frame stream, heartbeat and 15 s rule, and its kill-on-close Job Object covers the tree.
@@ -2537,7 +2538,11 @@ it has received step 3.
 | Windows 10 1809+ / Server 2019+, x64/arm64, OpenSSH Server | Windows driver (§5.30)               | yes (§5.30)                                                                                                                                                                                                                                                                                      |
 | other POSIX (FreeBSD, …)                                   | POSIX driver if its self-test passes | the `portable` bundle (L29 §5.6) on the host's own Node of the pinned major, after the user confirms the opt-in `host.portable_core_risk` (Koda does not pin or verify that Node; terminals use `script(1)`); without such a Node, `host.unsupported_platform` names the Node version to install |
 
-The probe's `node` field gives the host's own Node version for the `portable` choice.
+The probe's `node` field gives the host's own Node version for the `portable` choice. The Core of that
+bundle searches by words only, makes no local embeddings and draws no canvas; everything else works as on
+the other hosts (R5285). The same is missing in part elsewhere: no local embeddings on musl and on macOS
+x64, and no vectors on Windows arm64 (L29 §5.6). The desktop does not offer `portable` yet: `hostTargetOf`
+answers null for such a host.
 
 **Detection** (the `platform` step of `hosts.test`, repeated at every connect as one round trip):
 

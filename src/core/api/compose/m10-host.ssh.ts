@@ -11,7 +11,7 @@ import { desktopFixture, POLL, turn } from './m4-fixture';
 import { call, done, withHostAgent } from './m10-host-agent-fixture';
 import { hostsOf } from './m10-hosts-fixture';
 
-/** The composed Core with a host behind OpenSSH, with the tools of Debian 11. */
+/** The composed Core with a host behind OpenSSH, with the tools of Debian 11 or of Alpine. */
 
 const provider = () => startFakeProviderServer([...defaultRoutes]);
 const desktop = desktopFixture(provider);
@@ -47,7 +47,7 @@ describeSsh('a host behind OpenSSH in the composed Core', () => {
     },
   }));
 
-  it('S11: a run without anything of Koda on the host waits for a lost link and completes', async () => {
+  it('L29 AC 18, S11: a run without anything of Koda on the host waits for a lost link and completes', async () => {
     const { t, folder, session, send, becomes, calls, reconnects } = await agentWithHost();
     const later = { ...call('shell', { command: 'cat one > two' }), delayMs: 5_000 };
     await t.load([

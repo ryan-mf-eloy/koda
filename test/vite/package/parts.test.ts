@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PackagePartSchema, type PackagePart } from '../../../src/contracts/build-manifest';
-import { disclaimProblems } from '../../../scripts/host-bundle/check';
+import { problems } from '../../../scripts/host-bundle/check';
 import { KNOWN_GAPS } from '../../../scripts/package/gaps';
 import { missingParts, partsOf, pinsOf } from '../../../scripts/package/parts';
 import { MOST_BYTES, sizeProblems } from '../../../scripts/package/size';
@@ -78,10 +78,10 @@ describe('the parts of a package', () => {
   });
 
   it('L29 AC 2: a bundle for a Mac needs `koda-disclaim` beside Node', () => {
-    const mac = new Set(['bin/node']);
-    expect(disclaimProblems(mac, 'darwin-arm64')).toEqual(['missing: bin/koda-disclaim']);
-    expect(disclaimProblems(new Set([...mac, 'bin/koda-disclaim']), 'darwin-x64')).toEqual([]);
-    expect(disclaimProblems(mac, 'linux-x64')).toEqual([]);
+    const missing = 'missing: bin/koda-disclaim';
+    for (const target of ['darwin-arm64', 'darwin-x64'] as const)
+      expect(problems([], target, '/build')).toContain(missing);
+    expect(problems([], 'linux-x64', '/build')).not.toContain(missing);
   });
 });
 

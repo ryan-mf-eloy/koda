@@ -9,7 +9,7 @@ import {
   readSync,
   realpathSync,
 } from 'node:fs';
-import { basename, isAbsolute, join, relative } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as z from 'zod';
 import { KodaError, sameFileIdentity, workerEntry } from '../kernel';
@@ -48,9 +48,9 @@ const unavailable = () => new KodaError('runtime.helper_unavailable');
 const manifestLimit = 1_048_576;
 const hashChunk = 65_536;
 const pins = z.object({ hostHelpers: z.record(z.string(), z.unknown()) });
-const target = z.object({
-  kodaHook: z.object({ size: z.int().positive(), sha256: z.string().regex(/^[a-f0-9]{64}$/) }),
-});
+const pin = z.object({ size: z.int().positive(), sha256: z.string().regex(/^[a-f0-9]{64}$/) });
+const target = z.object({ kodaHook: pin });
+const windowsTarget = z.object({ kodaWinsup: pin });
 
 function checkedFile(file: string, access: number) {
   if (!isAbsolute(file) || relative(file, realpathSync.native(file)) !== '') throw unavailable();
@@ -81,9 +81,9 @@ function manifest(fd: number, size: number) {
   return pins.parse(JSON.parse(bytes.toString('utf8')));
 }
 
-function verifyHelper(file: string, pin: z.infer<typeof target>['kodaHook']) {
+function verifyHelper(file: string, expected: z.infer<typeof pin>) {
   readResource(file, constants.R_OK | constants.X_OK, (fd, size) => {
-    if (size !== pin.size) throw unavailable();
+    if (size !== expected.size) throw unavailable();
     const bytes = Buffer.alloc(Math.min(size, hashChunk));
     const hash = createHash('sha256');
     for (let remaining = size; remaining > 0;) {
@@ -92,16 +92,21 @@ function verifyHelper(file: string, pin: z.infer<typeof target>['kodaHook']) {
       hash.update(bytes.subarray(0, count));
       remaining -= count;
     }
-    if (hash.digest('hex') !== pin.sha256) throw unavailable();
+    if (hash.digest('hex') !== expected.sha256) throw unavailable();
   });
 }
 
-function packaged(host: Host): RuntimeHelperCommand {
+function packagedPins(host: Host): { root: string; pins: unknown } {
   if (typeof host.resourcesPath !== 'string' || !isAbsolute(host.resourcesPath))
     throw unavailable();
   const root = join(host.resourcesPath, 'resources');
   const { hostHelpers } = readResource(join(root, 'build-manifest.json'), constants.R_OK, manifest);
-  const { kodaHook } = target.parse(hostHelpers[host.platform + '-' + host.arch]);
+  return { root, pins: hostHelpers[`${host.platform}-${host.arch}`] };
+}
+
+function packaged(host: Host): RuntimeHelperCommand {
+  const { root, pins } = packagedPins(host);
+  const { kodaHook } = target.parse(pins);
   const command = join(root, 'helpers', host.platform === 'win32' ? 'koda-hook.exe' : 'koda-hook');
   verifyHelper(command, kodaHook);
   return { command, args: [] };
@@ -119,6 +124,27 @@ export function resolveRuntimeHelper(host: Host = localHost()): RuntimeHelperCom
     if (basename(script) !== 'koda-hook.js') return;
     checkedFile(script, constants.R_OK);
     return { command, args: [script] };
+  } catch {
+    return;
+  }
+}
+
+/**
+ * `koda-winsup` on Windows, which starts each child of the Core in a Job Object (L01 §5.11). The app
+ * has it among the helpers for hosts, and the bundle of a host beside its Node.
+ */
+export function resolveWinsup(host: Host = localHost()): string | undefined {
+  if (host.platform !== 'win32') return;
+  try {
+    if (!host.electron) {
+      const file = join(dirname(host.execPath), 'koda-winsup.exe');
+      checkedFile(file, constants.X_OK);
+      return file;
+    }
+    const { root, pins } = packagedPins(host);
+    const file = join(root, 'host-helpers', `win32-${host.arch}`, 'koda-winsup.exe');
+    verifyHelper(file, windowsTarget.parse(pins).kodaWinsup);
+    return file;
   } catch {
     return;
   }

@@ -14,6 +14,8 @@ export interface NewProcessRow {
   hostId: string | null;
   pid: number;
   pgid: number | null;
+  /** Windows: `pid:<n>`, the process that holds the Job Object. Null: only `taskkill` ends the tree. */
+  winJob?: string | null;
   procStartTime: number | null;
   commandHash: string;
   bootId: string;
@@ -36,7 +38,7 @@ export function createProcessRows(db: Db) {
           .prepare(
             `INSERT INTO processes (id, owner, run_id, step_id, host_id, pid, pgid, win_job,
                proc_start_time, command_hash, boot_id, started_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)`,
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           )
           .run(
             row.id,
@@ -46,6 +48,7 @@ export function createProcessRows(db: Db) {
             row.hostId,
             row.pid,
             row.pgid,
+            row.winJob ?? null,
             row.procStartTime,
             row.commandHash,
             row.bootId,

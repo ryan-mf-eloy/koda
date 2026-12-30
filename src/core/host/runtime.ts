@@ -1,5 +1,5 @@
 import { disclaimer } from './disclaimer';
-import { resolveRuntimeHelper } from './runtime-helper';
+import { resolveRuntimeHelper, resolveWinsup } from './runtime-helper';
 import { appendFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { dirname, join, relative } from 'node:path';
@@ -154,6 +154,7 @@ export function productionPorts(
     redact: secretLogRedactor(redactor),
   });
   const electron = process.versions['electron'];
+  const winsup = resolveWinsup();
   const uid = process.getuid?.();
   const steered = env['KODA_TEST_CLOCK'];
   const clock =
@@ -180,6 +181,7 @@ export function productionPorts(
       ? { environments: () => environmentsOfUser(uid) }
       : {}),
     ...disclaimer(process.platform, process.execPath, electron !== undefined),
+    ...(winsup === undefined ? {} : { winsup }),
     ...(__KODA_TEST_HOOKS__ && (env['KODA_TEST_HOOKS'] === '1' || env['KODA_TEST_PROVIDER_BASE'])
       ? {}
       : {

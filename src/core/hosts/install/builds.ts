@@ -7,6 +7,7 @@ import {
   HostHelpersSchema,
   type CoreBundles,
   type HostHelpers,
+  type HostTarget,
 } from '@koda/contracts/host-builds';
 import { KodaError, type Logger } from '../../kernel';
 import type { HelperName, HostBuilds } from './ports';
@@ -42,7 +43,7 @@ export interface HostBuildsDeps {
 export function openHostBuilds(deps: HostBuildsDeps): HostBuilds {
   const found = readManifest(deps);
   return {
-    manifest: { coreBundles: found.coreBundles, hostHelpers: found.hostHelpers },
+    manifest: { coreBundles: found.coreBundles, hostHelpers: withMusl(found.hostHelpers) },
     ...(found.releasePublicKey === undefined ? {} : { releasePublicKey: found.releasePublicKey }),
     async download(url, size, signal) {
       const { body, close } = await deps.download(url, signal);
@@ -54,7 +55,7 @@ export function openHostBuilds(deps: HostBuildsDeps): HostBuilds {
     helper(target, name) {
       const file = HELPER_FILES[name] + (target.startsWith('win32') ? exe(name) : '');
       const path = deps.resourceDirs
-        .map((dir) => join(dir, 'host-helpers', target, file))
+        .map((dir) => join(dir, 'host-helpers', builtFor(target), file))
         .find((candidate) => lstatSync(candidate, { throwIfNoEntry: false })?.isFile());
       return path === undefined
         ? Promise.reject(
@@ -62,6 +63,18 @@ export function openHostBuilds(deps: HostBuildsDeps): HostBuilds {
           )
         : Promise.resolve(createReadStream(path));
     },
+  };
+}
+
+/** The programs for Linux are static, so a host with musl runs the same ones (L29 §5.2). */
+const builtFor = (target: HostTarget) => target.replace('linux-musl-', 'linux-');
+
+function withMusl(helpers: HostHelpers): HostHelpers {
+  const { 'linux-x64': x64, 'linux-arm64': arm64 } = helpers;
+  return {
+    ...(x64 ? { 'linux-musl-x64': x64 } : {}),
+    ...(arm64 ? { 'linux-musl-arm64': arm64 } : {}),
+    ...helpers,
   };
 }
 

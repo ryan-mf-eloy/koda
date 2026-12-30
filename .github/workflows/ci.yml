@@ -226,7 +226,12 @@ jobs:
       - run: pnpm helpers linux-x64 --sanitize --test
         env:
           KODA_REQUIRE_X11: '1'
-      - run: pnpm helpers linux-x64 win32-x64 --test
+      # The compiler for the ARM programs (R5280). The script checks its hash before it runs.
+      - uses: actions/cache@v4
+        with:
+          path: out/tools
+          key: zig-${{ hashFiles('scripts/zig.json') }}
+      - run: pnpm helpers linux-x64 win32-x64 linux-arm64 win32-arm64 --test
         env:
           KODA_REQUIRE_X11: '1'
       # The agent CLIs of a host answer through these programs, so these tests are skipped elsewhere.
@@ -260,6 +265,8 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The pins of Node against the list that its project signed (L29 §5.10).
+      - run: node --experimental-strip-types --no-warnings scripts/package/publish/index.ts node-pins
       - run: pnpm build
       - run: pnpm bundle:host linux-x64
       - run: |
@@ -283,9 +290,168 @@ jobs:
         env:
           KODA_REQUIRE_HOST_BUNDLE: '1'
 
+  # The same Core for a host with musl (L29 AC 18): the tests of the job `host-bundle` again, with
+  # Alpine behind OpenSSH.
+  ssh-musl:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.head_ref || github.ref_name }}
+        run: |
+          git clone --depth 1 --branch "$REF" "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@v4
+        with:
+          path: out/tools
+          key: zig-${{ hashFiles('scripts/zig.json') }}
+      - run: pnpm build
+      - run: pnpm bundle:host linux-musl-x64
+      - run: scripts/host-bundle/smoke.sh out/host/koda-core-*-linux-musl-x64.tar.gz
+      # The sandbox of the host, as in the job `host-bundle`.
+      - run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          profile=/etc/apparmor.d/bwrap-userns-restrict
+          if [ -f "$profile" ]; then sudo apparmor_parser -R "$profile" && echo "unloaded $profile"; fi
+      - run: >-
+          pnpm exec vitest run --project ssh --maxWorkers=1
+          test/ssh-container src/core/api/compose/m10-host.ssh.ts
+          src/core/api/compose/m10-core.ssh.ts
+        env:
+          KODA_HOST_TARGET: linux-musl-x64
+          KODA_REQUIRE_HOST_BUNDLE: '1'
+
+  # The Cores for the other systems (L29 §5.6). One Linux computer builds them all, and
+  # `host-bundles-start` starts these very files where they belong.
+  host-bundles:
+    needs: [helpers, helpers-macos]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.head_ref || github.ref_name }}
+        run: |
+          git clone --depth 1 --branch "$REF" "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@v4
+        with:
+          path: out/tools
+          key: zig-${{ hashFiles('scripts/zig.json') }}
+      # `koda-winsup` and `koda-disclaim` go into the bundles. An artifact forgets who may run a file.
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: helpers*
+          path: out/helpers
+          merge-multiple: true
+      - run: pnpm build
+      - run: >-
+          pnpm bundle:host linux-arm64 linux-musl-arm64 darwin-arm64 darwin-x64 win32-arm64 portable
+      # `portable` runs on the Node of the host, which has to be of the pinned major version.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: scripts/host-bundle/smoke.sh out/host/koda-core-*-portable.tar.gz "$(which node)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: host-bundles
+          path: out/host/koda-core-*
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+
+  host-bundles-start:
+    needs: host-bundles
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04-arm, target: linux-arm64, file: linux-arm64.tar.gz }
+          - { os: ubuntu-24.04-arm, target: linux-musl-arm64, file: linux-musl-arm64.tar.gz }
+          - { os: macos-15, target: darwin-arm64, file: darwin-arm64.tar.gz }
+          - { os: macos-15-intel, target: darwin-x64, file: darwin-x64.tar.gz }
+          - { os: windows-11-arm, target: win32-arm64, file: win32-arm64.zip }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.head_ref || github.ref_name }}
+        run: |
+          git clone --depth 1 --branch "$REF" "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
+      - uses: actions/download-artifact@v4
+        with:
+          name: host-bundles
+          path: out/host
+      - if: runner.os == 'Linux'
+        run: scripts/host-bundle/smoke.sh out/host/koda-core-*-${{ matrix.file }}
+      - if: runner.os != 'Linux'
+        run: sh scripts/host-bundle/start.sh out/host/koda-core-*-${{ matrix.file }} ${{ matrix.target }}
+
+  # The programs for ARM hosts were made on x64 (R5280), so here they run on the real processor.
+  helpers-linux-arm:
+    needs: helpers
+    runs-on: ubuntu-24.04-arm
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.head_ref || github.ref_name }}
+        run: |
+          git clone --depth 1 --branch "$REF" "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: helpers
+          path: out/helpers
+      - run: |
+          chmod +x out/helpers/linux-arm64/*
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap xvfb xterm
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: pnpm exec vitest run --project helpers
+        env:
+          KODA_REQUIRE_X11: '1'
+
   helpers-windows:
     needs: helpers
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         shell: bash
@@ -309,7 +475,7 @@ jobs:
           path: out/helpers
       - run: pnpm exec vitest run --project helpers
 
-  # Only a Mac has the compiler and the responsible process that this program is about (L23 §5.11).
+  # Only a Mac has the compiler of Apple, and the responsible process of L23 §5.11.
   helpers-macos:
     runs-on: macos-latest
     defaults:
@@ -330,14 +496,22 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm helpers darwin-arm64 darwin-x64
-      - run: pnpm exec vitest run --project helpers test/helpers/koda-disclaim.test.ts
+      # The folder of a Mac for temporary files is too long for the name of a socket.
+      - run: pnpm exec vitest run --project helpers
+        env:
+          TMPDIR: /private/tmp
+      - uses: actions/upload-artifact@v4
+        with:
+          name: helpers-macos
+          path: out/helpers
+          if-no-files-found: error
 
   # The packaged app on the six systems that Koda ships for (L29 §5.7). A cross build has no native
   # modules of the other processor, so each one is packed where it runs. Never on a pull request:
   # it takes long, and the branches of the project have it already.
   package-smoke:
     if: github.event_name == 'push'
-    needs: helpers
+    needs: [helpers, helpers-macos]
     strategy:
       fail-fast: false
       matrix:
@@ -370,8 +544,9 @@ jobs:
       # Every package carries the helpers of every host, so they come from the job that built them.
       - uses: actions/download-artifact@v4
         with:
-          name: helpers
+          pattern: helpers*
           path: out/helpers
+          merge-multiple: true
       # Without the profile of the .deb, Ubuntu gives no user namespace to Chromium or to `bwrap`.
       - if: runner.os == 'Linux'
         run: |

@@ -12,17 +12,16 @@ until the opt-in smoke run (L28 §5.8, `pnpm test:smoke`).
 This table links current source lines to the observations below. A package check leaves the
 corresponding live vendor behaviour open where stated. Each unavailable check names its blocker.
 
-| Marker    | Location | Evidence                                                        | Result                                                                                                                    |
-| --------- | -------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| m3-verify | L03:1541 | [Anchor handoff](../plan/m3-integration-owed.md)                | Not verifiable here. The same-machine branch needs the macOS Keychain addon scheduled for M11.                            |
-| m3-verify | L08:1579 | [Platform tests](../../src/core/processes/platforms.test.ts)    | Not verifiable here. The Windows fallback can stop a running tree, but Job Objects require a native addon. See M3 item 7. |
-| m2-verify | L04:565  | [Catalogue snapshot](../../src/core/catalogue/snapshot.test.ts) | Verified against the models.dev snapshot in M2 item 1.                                                                    |
-| m2-verify | L04:651  | [Provider listing](../../src/core/provider-net/listing.test.ts) | Verified against the fake server. A live probe needs vendor accounts.                                                     |
-| m2-verify | L04:668  | [Provider options](../../src/core/provider-net/sdk.test.ts)     | Verified in pinned SDK payloads. A live request needs vendor accounts.                                                    |
-| m2-verify | L04:725  | [Local endpoints](../../src/core/provider-net/local.test.ts)    | Verified offline. Whether a live Ollama honours the think option needs a running model.                                   |
-| m2-verify | L04:976  | [Error mapping](../../src/core/provider-net/error-map.test.ts)  | Verified against fixtures. Live headers and error responses need vendor accounts.                                         |
-| m2-verify | L04:1031 | [OpenRouter probe](../../src/core/provider-net/local.test.ts)   | Verified package cost parsing in M2 item 6. A live limits probe needs an OpenRouter account.                              |
-| m2-verify | L21:291  | [TTL split](../../src/core/provider-net/one-shot.test.ts)       | Verified against the pinned Anthropic package in M2 item 8.                                                               |
+| Marker    | Location | Evidence                                                        | Result                                                                                         |
+| --------- | -------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| m3-verify | L03:1541 | [Anchor handoff](../plan/m3-integration-owed.md)                | Not verifiable here. The same-machine branch needs the macOS Keychain addon scheduled for M11. |
+| m2-verify | L04:565  | [Catalogue snapshot](../../src/core/catalogue/snapshot.test.ts) | Verified against the models.dev snapshot in M2 item 1.                                         |
+| m2-verify | L04:651  | [Provider listing](../../src/core/provider-net/listing.test.ts) | Verified against the fake server. A live probe needs vendor accounts.                          |
+| m2-verify | L04:668  | [Provider options](../../src/core/provider-net/sdk.test.ts)     | Verified in pinned SDK payloads. A live request needs vendor accounts.                         |
+| m2-verify | L04:725  | [Local endpoints](../../src/core/provider-net/local.test.ts)    | Verified offline. Whether a live Ollama honours the think option needs a running model.        |
+| m2-verify | L04:976  | [Error mapping](../../src/core/provider-net/error-map.test.ts)  | Verified against fixtures. Live headers and error responses need vendor accounts.              |
+| m2-verify | L04:1031 | [OpenRouter probe](../../src/core/provider-net/local.test.ts)   | Verified package cost parsing in M2 item 6. A live limits probe needs an OpenRouter account.   |
+| m2-verify | L21:291  | [TTL split](../../src/core/provider-net/one-shot.test.ts)       | Verified against the pinned Anthropic package in M2 item 8.                                    |
 
 ## M7
 
@@ -63,8 +62,8 @@ and application coverage. The [runtime checks](../research/runtimes/verification
 | m6-verify | L08:1433 | [Recursion](../research/git/verification.md)                          | Verified by execution. Six repositories reproduced exit 129 for the unsupported worktree flag. All six passed with the configuration override and no nested checkout.                  | L08:1355    |
 | m6-verify | L08:1439 | [Configuration reference](../research/git/verification.md)            | Verified against the local snapshot. Cross-checked help names and the released documentation against the classified snapshot. The reference describes policy, not a live network test. | L08:1361    |
 | m6-verify | L08:1490 | [Merge drivers](../research/git/verification.md)                      | Verified by execution. The merge-file fallback produced conflict markers and retained the stash in all six cases.                                                                      | L08:1404    |
-| m6-verify | L08:1822 | [Configuration reference](../research/git/verification.md)            | Verified against the local snapshot. The independent list covers 261 names and patterns. Exercise policy completeness with a synthetic missing command.                                | L08:1706    |
-| m6-verify | L08:1890 | [Git and LFS](../research/git/verification.md)                        | Verified reference on Git 2.56.1, with local controls on 2.39.5 and 2.54.0. The newest build had no curl.                                                                              | L08:1774    |
+| m6-verify | L08:1819 | [Configuration reference](../research/git/verification.md)            | Verified against the local snapshot. The independent list covers 261 names and patterns. Exercise policy completeness with a synthetic missing command.                                | L08:1706    |
+| m6-verify | L08:1887 | [Git and LFS](../research/git/verification.md)                        | Verified reference on Git 2.56.1, with local controls on 2.39.5 and 2.54.0. The newest build had no curl.                                                                              | L08:1774    |
 | m6-verify | L20:1027 | [Pull requests and forks](../research/integrations/bitbucket-code.md) | Verified in vendor documentation. The Cloud API documents the draft flag separately from lifecycle state. No live account used.                                                        | L20:742     |
 | m6-verify | L20:1035 | [Credentials and scopes](../research/integrations/bitbucket-code.md)  | Verified in vendor documentation. OAuth uses x-token-auth. Scoped API tokens support x-bitbucket-api-token-auth. Live pushes require an owner account.                                 | L20:750     |
 | m6-verify | L28:275  | [Configuration reference](../research/git/verification.md)            | Verified against the local snapshot. The fixture inventory is pinned to 2.56.1. The bundled name list omits the empty line and the help footer.                                        | L28:249     |

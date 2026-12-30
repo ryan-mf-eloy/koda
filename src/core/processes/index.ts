@@ -33,6 +33,8 @@ export interface ProcessesDeps {
   procInfo?: ProcInfo;
   /** `koda-disclaim`: no child gets what somebody allowed to this Core (L23 §5.11). */
   disclaim?: string | undefined;
+  /** `koda-winsup` on Windows: each child is in a Job Object that ends with this Core (R4562). */
+  winsup?: string | undefined;
 }
 
 /**
@@ -56,6 +58,7 @@ export function createProcesses(deps: ProcessesDeps) {
     killer,
     envPolicy: deps.envPolicy,
     disclaim: deps.disclaim,
+    winsup: deps.winsup,
     get confiner() {
       return confiner;
     },

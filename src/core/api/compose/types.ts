@@ -131,6 +131,8 @@ export interface CorePorts {
   environments?: () => Iterable<Readonly<Record<string, string | undefined>>>;
   /** `koda-disclaim` of a host with macOS: every child starts through it (L23 §5.11). */
   disclaim?: string;
+  /** `koda-winsup` on Windows: every child is in a Job Object that ends with the Core (L01 §5.11). */
+  winsup?: string;
   /** A test host reads crash points once, before child environments are prepared. */
   faults?: FaultPoints;
   /**

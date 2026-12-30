@@ -5,8 +5,8 @@ import type { ProcInfo } from './ports';
 /**
  * Signalling a whole process group (L06 AC 9, L08 AC 11). POSIX children are spawned `detached`,
  * so each leads its own group (`pgid = pid`) and `kill(-pgid)` reaches grandchildren too.
- * Windows has no groups: `taskkill /T /F` ends the tree (`m3-verify`: Job Objects need a native
- * binding Node does not ship; see docs/testing/verify-log.md).
+ * Windows has no groups: `taskkill /T /F` ends the tree. The child is in a Job Object (`job.ts`),
+ * so what it left behind goes too.
  */
 
 export type GroupSignal = 'SIGTERM' | 'SIGKILL';

@@ -5,7 +5,8 @@
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, posix } from 'node:path';
-import { foreign, type Target } from './files.ts';
+import { foreign } from './files.ts';
+import type { Target } from './targets.ts';
 
 /** Every entry of `electron.vite.config.ts` that the Core of a host starts. */
 export const ENTRIES = [

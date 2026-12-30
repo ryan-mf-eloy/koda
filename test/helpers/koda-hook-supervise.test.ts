@@ -75,8 +75,13 @@ const fail = (): never => {
 };
 const gone = (pid: number) =>
   vi.waitFor(() => expect(info.pidAlive(pid)).toBe(false), { timeout: 3000 });
-/** Ignores a request to end, and so does a child in a session of its own. */
-const STUBBORN = `trap '' TERM HUP; setsid sh -c 'trap "" TERM HUP; echo $$ > far; sleep 60' & echo $$ > near; sleep 60 & wait; wait; sleep 60`;
+/**
+ * A child in a session of its own. Only Linux hands it over to the helper when its parent has ended,
+ * so on a Mac the child stays in the group (L24b §5.13).
+ */
+const APART = process.platform === 'linux' ? 'setsid ' : '';
+/** Ignores a request to end, and so does the child apart. */
+const STUBBORN = `trap '' TERM HUP; ${APART}sh -c 'trap "" TERM HUP; echo $$ > far; sleep 60' & echo $$ > near; sleep 60 & wait; wait; sleep 60`;
 
 describe.skipIf(windows)('koda-hook supervise', () => {
   it('names the group, carries every byte and gives the code of the program', async () => {
@@ -149,7 +154,7 @@ describe.skipIf(windows)('koda-hook supervise', () => {
   );
 
   it('ends what the program left behind when it was done', async () => {
-    const run = start('setsid sleep 60 & echo $! > near; exit 8');
+    const run = start(`${APART}sleep 60 & echo $! > near; exit 8`);
     const near = await noted('near');
     expect(await run.exited).toBe(8);
     await gone(near);

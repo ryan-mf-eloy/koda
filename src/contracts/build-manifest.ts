@@ -36,6 +36,7 @@ export const PackagePartSchema = z.enum([
   'host-helpers/linux-x64/koda-desk',
   'host-helpers/linux-arm64/koda-hook',
   'host-helpers/linux-arm64/koda-netbridge',
+  'host-helpers/linux-arm64/koda-desk',
   'host-helpers/win32-x64/koda-hook.exe',
   'host-helpers/win32-x64/koda-git-credential.exe',
   'host-helpers/win32-x64/koda-desk.exe',

@@ -1,7 +1,7 @@
 /*
  * koda-winsup: what a POSIX host does with `sh`, `setsid`, `tmux` and `lsof`, for a Windows host
  * (L24b §5.30, tier 1). The subcommand is the only argument. The request is one line of JSON on
- * the standard input.
+ * the standard input. `own` is different: it takes the command of a child of the Core as it is.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,6 +12,7 @@
 #include "../common/selftest.h"
 #include "detach.h"
 #include "files.h"
+#include "own.h"
 #include "run.h"
 #include "sockets.h"
 #include "terminal.h"
@@ -84,7 +85,8 @@ int helper(int count, char **args) {
   if (count == 1 && strcmp(args[0], "selftest") == 0) return winsup_selftest();
   if (count == 1 && strcmp(args[0], "ports") == 0) return sockets();
   if (count == 1 && strcmp(args[0], "fs") == 0) return files();
+  if (count > 0 && strcmp(args[0], "own") == 0) return own();
   if (count > 0) return with_request(count, args);
-  (void)fprintf(stderr, "usage: koda-winsup run|follow|kill|proc|detach|attach|fs|watch|ports|selftest\n");
+  (void)fprintf(stderr, "usage: koda-winsup run|follow|kill|proc|detach|attach|fs|watch|ports|own|selftest\n");
   return 2;
 }

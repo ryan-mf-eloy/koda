@@ -1571,12 +1571,9 @@ untrusted repository `run_hooks = true` fails `code.untrusted` (L20).
   process calls go to `unknown`; process calls Koda terminated tell the model they may have partly
   run; `tool.started` of the three sets is a durable write (§4.1).
 - No tool can widen its own permissions (§5.10).
-- **Residual (Windows, until M11 release hardening).** Node offers no Job Object without a native
-  addon, so at M3 a Windows child is not in a Job Object with `KILL_ON_JOB_CLOSE`: a stop kills
-  the tree with `taskkill /PID <pid> /T /F`, but after a Core crash an orphaned tree is not
-  reaped (the process registry has no start time to match on Windows and never signals an
-  unmatched pid; it only closes the row). The addon, or another reaper, is owned by M11 release
-  hardening (`docs/plan/m3-integration-owed.md`; `m3-verify` item 7 in `docs/testing/verify-log.md`).
+- **Windows trees.** A child is in a Job Object that ends with the Core, also after a crash (L01 §5.11,
+  R5282). A build without `koda-winsup` stops a tree with `taskkill /PID <pid> /T /F` and has nothing
+  that ends it after a crash: the registry has no start time to compare on Windows, so it only closes the row.
 - Tool definition changes of MCP servers are detected by `definition_hash` and require re-consent
   before the tool is exposed again (L15).
 

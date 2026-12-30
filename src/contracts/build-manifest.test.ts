@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { BuildManifestSchema } from './build-manifest';
+import { BuildManifestSchema, PackagePartSchema } from './build-manifest';
 
 const sha256 = 'a'.repeat(64);
 const manifest = {
@@ -49,4 +49,18 @@ it('names a missing part from the list, with a reason', () => {
   expect(accepts({ missingParts: [{ part }] })).toBe(false);
   expect(accepts({ missingParts: [part] })).toBe(false);
   expect(accepts({ missingParts: [{ part: 'app.asar', reason: 'developer_build' }] })).toBe(false);
+});
+
+it('every host with `koda-hook` has its other programs on the list of parts', () => {
+  const programs = (target: string) =>
+    PackagePartSchema.options
+      .filter((part) => part.startsWith(`host-helpers/${target}/`))
+      .map((part) => part.slice(`host-helpers/${target}/`.length));
+  const linux = ['koda-hook', 'koda-netbridge', 'koda-desk'];
+  const windows = ['koda-hook', 'koda-git-credential', 'koda-desk', 'koda-winsup'];
+  for (const arch of ['x64', 'arm64']) {
+    expect(programs(`linux-${arch}`)).toEqual(linux);
+    expect(programs(`win32-${arch}`)).toEqual(windows.map((name) => name + '.exe'));
+    expect(programs(`darwin-${arch}`)).toEqual(['koda-hook', 'koda-desk']);
+  }
 });

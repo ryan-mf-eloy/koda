@@ -1,0 +1,69 @@
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import { spawn } from '../../scripts/host-bundle/portable/pty';
+
+const hasScript = spawnSync('script', ['--version']).error === undefined;
+
+function terminal(command: string, args: string[], env: Record<string, string> = {}) {
+  const pty = spawn(command, args, {
+    cwd: tmpdir(),
+    env: { PATH: process.env.PATH ?? '', LC_ALL: 'C', ...env },
+    cols: 100,
+    rows: 30,
+    name: 'xterm-256color',
+  });
+  let output = '';
+  const seen: (() => void)[] = [];
+  pty.onData((text) => {
+    output += text;
+    seen.forEach((look) => look());
+  });
+  const exit = new Promise<{ exitCode: number; signal?: number }>((resolve) => pty.onExit(resolve));
+  onTestFinished(async () => {
+    pty.kill('SIGKILL');
+    await exit;
+  });
+  const shows = (text: string) =>
+    new Promise<void>((resolve) => {
+      const look = () => {
+        if (output.includes(text)) resolve();
+      };
+      seen.push(look);
+      look();
+    });
+  return { pty, exit, shows, output: () => output };
+}
+
+// Windows has bundles of its own, and `portable` is for POSIX systems only.
+describe.skipIf(process.platform === 'win32' || !hasScript)(
+  'node-pty on the `script` of the host (L24b §5.29, R5285)',
+  () => {
+    it('gives a program a terminal with a size, its words, its environment and its exit code', async () => {
+      const words = `test -t 0 && test -t 1 && stty size && echo "[$1][$2]$TERM $KEPT \${SHELL-none}"; exit 7`;
+      const run = terminal('sh', ['-c', words, 'sh', "it's $HOME", 'a  b'], { KEPT: 'kept' });
+      expect(await run.exit).toEqual({ exitCode: 7 });
+      expect(run.output()).toContain('30 100');
+      expect(run.output()).toContain("[it's $HOME][a  b]xterm-256color kept none");
+      expect(run.pty.pid).toBeGreaterThan(1);
+    });
+
+    it('writes to the program and tells it a new size', async () => {
+      const words = 'echo ready; while read -r x; do echo "got $x at $(stty size)"; done';
+      const run = terminal('sh', ['-c', words]);
+      await run.shows('ready');
+      run.pty.resize(120, 40);
+      run.pty.write('hello\r');
+      await run.shows('got hello at 40 120');
+      run.pty.write('\u0004');
+      expect(await run.exit).toEqual({ exitCode: 0 });
+    });
+
+    it('ends with its session leader, whose id it has', async () => {
+      const run = terminal('sh', ['-c', 'echo "leader $PPID"; exec sleep 600']);
+      await run.shows(`leader ${run.pty.pid}`);
+      run.pty.kill('SIGKILL');
+      expect(await run.exit).toEqual({ exitCode: 0, signal: 9 });
+    });
+  },
+);
