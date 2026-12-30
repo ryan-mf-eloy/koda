@@ -76,7 +76,7 @@ describe('the link with the Core of a host', () => {
     expect(start).toHaveBeenCalledOnce();
   });
 
-  it('L24b AC 94: busy clears itself when the other desktop is gone', async () => {
+  it('L24b AC 37: busy is said, and clears itself when the other desktop is gone', async () => {
     const host = await core({ closeWith: 4409 });
     const end = desktop(host);
     end.ssh.online();

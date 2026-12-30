@@ -1,9 +1,11 @@
+import { Readable } from 'node:stream';
 import { KodaError, type IdGenerator } from '../../kernel';
 import { createCoreInstall } from './core-install';
 import { createHelperInstall } from './helper-install';
 import type { HostBuilds, HostInstaller, InstallHost, InstallStep } from './ports';
 import {
   answerOf,
+  HostPathSchema,
   NamespaceSchema,
   PortSchema,
   prelude,
@@ -58,6 +60,14 @@ export function createHostRemoval({ ids }: Pick<InstallerDeps, 'ids'>) {
   };
   return {
     pruneCores,
+    async stopCore(
+      host: Pick<InstallHost, 'script' | 'namespace'>,
+      signal: AbortSignal,
+    ): Promise<{ running: boolean }> {
+      const script = scripts.stop(NamespaceSchema.parse(host.namespace));
+      const answer = await run(host, 'stop', script, signal);
+      return { running: 'words' in answer && answer.words === 'stopped' };
+    },
     async removeNamespace(
       host: Pick<InstallHost, 'script' | 'namespace'>,
       signal: AbortSignal,
@@ -84,22 +94,37 @@ export function createHostInstaller(deps: InstallerDeps): HostInstaller {
     async ensureHelper(host, name, signal) {
       return helpers(checked(host), name, signal);
     },
-    async startCore(host, version, { signal, loopback }) {
-      const { sha256 } = bundleOf(deps.builds, checked(host));
+    async startCore(host, version, { signal, loopback, other = false }) {
+      checked(host);
+      const sha256 = other ? undefined : bundleOf(deps.builds, host).sha256;
       const known = VersionSchema.parse(version);
       const script = scripts.start(host.namespace, known, sha256, loopback);
-      await run(host, 'start', script, signal);
+      const answer = await run(host, 'start', script, signal, { except: ['newer'] });
+      if ('reason' in answer) throw new KodaError('host.core_newer');
+    },
+    async placeKey(host, key, signal) {
+      const { namespace } = checked(host);
+      const answer = await run(host, 'place', scripts.keyFolder(namespace), signal);
+      const folder = HostPathSchema.safeParse('words' in answer ? answer.words : '');
+      if (!folder.success) throw failed('place', 'home');
+      const temporary = 'link.key.tmp-' + deps.ids.ulid();
+      const body = Readable.from([Buffer.from(key)]);
+      await host.upload(`${folder.data}/${temporary}`, body, { mode: 0o600, signal });
+      await run(host, 'place', scripts.key(namespace, temporary), signal);
+    },
+    async recorded(host, signal) {
+      const answer = await run(host, 'inspect', scripts.recorded(checked(host).namespace), signal);
+      const [current, previous] = ('words' in answer ? answer.words : '')
+        .split(' ')
+        .map((word) => VersionSchema.safeParse(word).data);
+      return { ...(current ? { current } : {}), ...(previous ? { previous } : {}) };
     },
     async corePort(host, signal) {
       const answer = await run(host, 'inspect', scripts.port(checked(host).namespace), signal);
       const port = PortSchema.safeParse('words' in answer ? answer.words : undefined);
       return port.success ? port.data : undefined;
     },
-    async stopCore(host, signal) {
-      const script = scripts.stop(checked(host).namespace);
-      const answer = await run(host, 'stop', script, signal);
-      return { running: 'words' in answer && answer.words === 'stopped' };
-    },
+    stopCore: async (host, signal) => removal.stopCore(checked(host), signal),
     async recordVersion(host, version, signal) {
       const temporary = 'core-version.tmp-' + deps.ids.ulid();
       const known = VersionSchema.parse(version);

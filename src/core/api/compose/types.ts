@@ -181,6 +181,8 @@ export interface CoreOverrides {
     relayConnect?: ConnectTls;
   };
   recovery?: BootRecovery;
+  /** What a Core of a host says about its version, for a test with two versions (L24b §5.22). */
+  speaks?: { coreVersion?: string; contractVersion?: string; schemaVersion?: string };
   /** Main's half of desktop use (L23 §5.4), for tests. */
   desktop?: DesktopPlatform;
   /** Where the egress proxy finds an allowed name, for a test that stays on this computer. */

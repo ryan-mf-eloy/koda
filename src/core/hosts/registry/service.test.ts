@@ -269,7 +269,7 @@ describe('the registry of hosts', () => {
   it('lets a run go on: what leads to the host changes only when none works there', async () => {
     const fake = await server();
     let runs = 0;
-    await open({ work: { of: () => ({ runs, worktrees: 0 }) } });
+    await open({ work: { of: () => ({ runs, own: runs, worktrees: 0 }) } });
     const { id } = await create(withKey(fake));
     rig.trust(id, fake);
     await rig.links.need(id);
@@ -402,7 +402,7 @@ describe('a host that goes', () => {
 
   it('is not archived under a run, a worktree or a host behind it', async () => {
     const fake = await server();
-    let work = { runs: 0, worktrees: 2 };
+    let work = { runs: 0, own: 0, worktrees: 2 };
     await open({ work: { of: () => work } });
     const { id } = await create(withKey(fake));
     const archive = () => hosts.service.archive({ id }, ME);
@@ -410,7 +410,7 @@ describe('a host that goes', () => {
       code: 'host.in_use',
       messageRef: { params: { runs: 0, worktrees: 2 } },
     });
-    work = { runs: 0, worktrees: 0 };
+    work = { runs: 0, own: 1, worktrees: 0 };
     const behind = await create({ ...withKey(fake, 'behind'), jumpHostId: id });
     await expect(archive()).rejects.toMatchObject({ code: 'host.in_use' });
     await hosts.service.archive({ id: behind.id }, ME);

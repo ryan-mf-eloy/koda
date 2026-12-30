@@ -159,7 +159,7 @@ export function hostRig(
         random,
         secrets: secrets.store,
         questions: secrets.questions,
-        work: { of: () => ({ runs: 0, worktrees: 0 }) },
+        work: { of: () => ({ runs: 0, own: 0, worktrees: 0 }) },
         probe: (link: HostLink, signal) => probeHost(link, t.clock, { signal }),
         remove: () => Promise.resolve(),
         modes: ['agentless'],

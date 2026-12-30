@@ -80,7 +80,10 @@ export interface HostInstaller {
     name: HelperName,
     signal: AbortSignal,
   ): Promise<string | undefined>;
-  /** Checks the mark again, then starts the Core of this namespace. It outlives the connection. */
+  /**
+   * Checks the mark again, then starts the Core of this namespace. It outlives the connection.
+   * `host.core_newer` when its database is one of a later version.
+   */
   startCore(
     host: InstallHost,
     version: string,
@@ -88,8 +91,17 @@ export interface HostInstaller {
       signal: AbortSignal;
       /** Its sshd does not forward to a socket, so the Core takes a port of the loopback. */
       loopback: boolean;
+      /** Another version than this desktop's. Its hash is in the manifest of that one. */
+      other?: boolean;
     },
   ): Promise<void>;
+  /** Places what the link needs to know of its desktop, for the next start (`data/link.key`). */
+  placeKey(host: InstallHost, key: Uint8Array, signal: AbortSignal): Promise<void>;
+  /** What `core-version` says. Nothing when no version ever ran in this namespace. */
+  recorded(
+    host: InstallHost,
+    signal: AbortSignal,
+  ): Promise<{ current?: string; previous?: string }>;
   /** The port that the Core of this namespace took, while the process that took it lives. */
   corePort(host: InstallHost, signal: AbortSignal): Promise<number | undefined>;
   /** Ends the group of `run/core.pid`, when that process is still the one that wrote it. */

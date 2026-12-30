@@ -37,29 +37,29 @@ export function createDelivery(
     }
   }
 
-  const stops = (session: CoreSession) =>
-    each(
-      session.hostId,
-      runsOfHost(db, session.hostId, ['tombstoned', 'accepted']).filter(
-        ({ state, pending_control }) => state === 'tombstoned' || pending_control === 'stop',
-      ),
-      async ({ run_id: runId }) => {
-        const { known } = await session.call.hostlink.runs.control({
-          ...{ action: 'stop', runId, controlId: stopId(runId) },
-        });
-        db.write((tx) => {
-          const row = hostRun(tx, runId);
-          if (row?.state === 'tombstoned') return outbox.end(tx, row);
-          if (row?.state !== 'accepted') return;
-          if (known) return patchHostRun(tx, runId, { pending_control: null });
-          // The host lost the run, so its log will never tell how it ended.
-          outbox.end(tx, row);
-          deps.mirrors.move(tx, runId, {
-            ...{ to: 'cancelled', at: deps.clock.now(), principal: 'system' },
-          });
-        });
-      },
+  /** Every run whose end the host has not confirmed. */
+  const owedStops = (hostId: string) =>
+    runsOfHost(db, hostId, ['tombstoned', 'accepted']).filter(
+      ({ state, pending_control }) => state === 'tombstoned' || pending_control === 'stop',
     );
+
+  const stops = (session: CoreSession) =>
+    each(session.hostId, owedStops(session.hostId), async ({ run_id: runId }) => {
+      const { known } = await session.call.hostlink.runs.control({
+        ...{ action: 'stop', runId, controlId: stopId(runId) },
+      });
+      db.write((tx) => {
+        const row = hostRun(tx, runId);
+        if (row?.state === 'tombstoned') return outbox.end(tx, row);
+        if (row?.state !== 'accepted') return;
+        if (known) return patchHostRun(tx, runId, { pending_control: null });
+        // The host lost the run, so its log will never tell how it ended.
+        outbox.end(tx, row);
+        deps.mirrors.move(tx, runId, {
+          ...{ to: 'cancelled', at: deps.clock.now(), principal: 'system' },
+        });
+      });
+    });
 
   const deletions = (session: CoreSession) =>
     each(session.hostId, owed.deletions(session.hostId), async (item) => {
@@ -117,6 +117,14 @@ export function createDelivery(
   }
 
   return {
+    /**
+     * A Core with another contract knows only `system.v1` (L24b §5.22). It stops the runs. That it
+     * did stays owed until both sides speak the same contract again, so nothing is written here.
+     */
+    async stopsOfFrozen(session: CoreSession): Promise<void> {
+      const runIds = owedStops(session.hostId).map(({ run_id }) => run_id as `run_${string}`);
+      if (runIds.length) await session.call.system.v1.stopRuns({ runIds });
+    },
     credentials: (session: CoreSession, runId: string) =>
       turns.run(session.hostId, async () => {
         try {

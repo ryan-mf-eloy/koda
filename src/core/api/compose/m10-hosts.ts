@@ -4,14 +4,18 @@ import type { WriteTx } from '../../db';
 import {
   createAttempts,
   createConnections,
+  createCoreUpdates,
   createHostRegistry,
   createHostRows,
   createLinkRecords,
   probeHost,
   removeOverLink,
   systemDialer,
+  type CoreUpdates,
+  type LeaveReason,
 } from '../../hosts';
 import type { CoveredSigning } from './covered';
+import { late } from './late';
 import { buildCoreLinks } from './m10-core-links';
 import { buildHostUse, servesWork, type HostUseDeps } from './m10-host-use';
 import { hostWorkOf } from './m10-host-work';
@@ -27,8 +31,6 @@ const LOST_WITH_HOST = [
   { table: 'unsandboxed_targets', key: 'target_key' },
   { table: 'runtime_full_access_acks', key: 'id' },
 ] as const;
-
-type LeaveReason = 'namespace_reset' | 'host_removed';
 
 export function buildHostLinks(
   k: Kernel,
@@ -91,6 +93,10 @@ export function buildHostLinks(
   }
 
   const leaving: ((tx: WriteTx, hostId: string, reason: LeaveReason) => void)[] = [];
+  const remove = removeOverLink({
+    ...k,
+    hasCore: (hostId) => rows.find(hostId)?.core_version != null,
+  });
   const registry = createHostRegistry({
     ...k,
     logger,
@@ -109,7 +115,10 @@ export function buildHostLinks(
       ...(await probeHost(link, k.clock, { bridged: use.bridged, signal })),
       ...(await use.traits(link)),
     }),
-    remove: removeOverLink(k),
+    async remove(link, signal) {
+      await updates.cancel(link.hostId);
+      await remove(link, signal);
+    },
     forgetting: (hostId, commit) =>
       signing.remove(
         (conn) => kept(conn, hostId),
@@ -128,9 +137,25 @@ export function buildHostLinks(
     left: (tx, hostId, reason) => {
       for (const listener of leaving) listener(tx, hostId, reason);
     },
-    modes: ['agentless'],
+    modes: ['agentless', 'remote-core'],
   });
-  const cores = buildCoreLinks(k, { use, links, rows, secrets });
+  const updated = late<CoreUpdates>('versions of the Cores on hosts');
+  const cores = buildCoreLinks(k, { use, links, rows, secrets, updates: updated.get });
+  const updates = createCoreUpdates({
+    ...{ ...k, logger, rows, links, cores },
+    version: k.opened.appVersion,
+    installer: use.installer,
+    open: cores.open,
+    start: cores.startCore,
+    issueKey: cores.issueKey,
+    probe: async (id) => void (await probe(id)),
+    wanted: (hostId) => waiting.some((waits) => waits(hostId)),
+    automatic: !k.config.safeMode,
+  });
+  updated.set(updates);
+  const waiting: ((hostId: string) => boolean)[] = [];
+  const probe = (id: string) =>
+    registry.service.probe({ id: id as `hst_${string}` }, { principal: 'system', clientId: '' });
   const offs = [
     cores.onStatus((hostId, now, before) => {
       if (now.error === before.error) return;
@@ -147,6 +172,7 @@ export function buildHostLinks(
   k.bus.on('core.stopping', stop);
   function stop(): void {
     for (const off of offs.splice(0)) off();
+    updates.stop();
     cores.stop();
     use.stop();
     registry.stop();
@@ -163,8 +189,10 @@ export function buildHostLinks(
     forwards: use.forwards,
     forwardAccess: use.forwardAccess,
     /** What the host has and where its folders are. It connects for that. */
-    probe: (id: string) =>
-      registry.service.probe({ id: id as `hst_${string}` }, { principal: 'system', clientId: '' }),
+    probe,
+    /** What waits for the Core of a host. It is installed for that (L24b §4.3). */
+    waitsForCore: (waits: (typeof waiting)[number]) => void waiting.push(waits),
+    useCore: updates.use,
     /** A new session may work there. A hidden host is only a step on the way to another one. */
     requireTarget(id: string) {
       const row = rows.find(id);
@@ -174,6 +202,7 @@ export function buildHostLinks(
       hosts: {
         ...registry.service,
         ...use.services,
+        ...updates.services,
         async archive(input: Parameters<typeof archive>[0], caller: Parameters<typeof archive>[1]) {
           const answer = await archive(input, caller);
           use.forwards.drop(input.id, caller.principal);
@@ -202,6 +231,7 @@ export function buildHostLinks(
     /** Called in the transaction in which what Koda has on a host stops being its own. */
     onLeft: (listener: (typeof leaving)[number]) => void leaving.push(listener),
     start: () => {
+      updates.start();
       cores.start();
       registry.start({ dial: !k.config.safeMode });
     },

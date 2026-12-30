@@ -35,6 +35,7 @@ export const REASONS = [
   'link',
   'mismatch',
   'missing',
+  'newer',
   'no_curl',
   'no_gzip',
   'no_sha256',
@@ -87,10 +88,11 @@ root() {
   [ -O . ] || die not_ours
   e=$(chmod 700 . 2>&1) || why "$e" failed
 }
+# With a hash the mark has to name it. Without one it only has to be there.
 complete() {
   [ ! -h "$1" ] && [ -d "$1" ] && [ -f "$1/.complete" ] && [ ! -h "$1/.complete" ] || return 1
   read -r found < "$1/.complete" || return 1
-  [ "$found" = "$2" ]
+  if [ -n "$2" ]; then [ "$found" = "$2" ]; else [ "\${#found}" -eq 64 ]; fi
 }
 `;
 

@@ -21,7 +21,7 @@ const MISSING: Record<string, (path: string, since: string) => boolean> = {
   mock: (path, since) => since === '0.11' && (!served(path) || PHONE_ONLY.test(path)),
   real: (path, since) => since === '0.11' && !served(path),
 };
-const SERVED: Record<string, number> = { mock: 608, real: 614 };
+const SERVED: Record<string, number> = { mock: 611, real: 617 };
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const missing = MISSING[leg.name];

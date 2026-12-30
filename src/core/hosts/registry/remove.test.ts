@@ -19,7 +19,7 @@ beforeEach(async () => {
   rig = hostRig(t);
   there = mkdtempSync(join(tmpdir(), 'koda-host-'));
   fake = await startFakeSsh({ users: rig.users, home: there });
-  hosts = await rig.registry({ remove: removeOverLink(t) });
+  hosts = await rig.registry({ remove: removeOverLink({ ...t, hasCore: () => false }) });
 });
 afterEach(async () => {
   hosts.stop();

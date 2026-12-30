@@ -5,6 +5,7 @@ import type { CoreSession } from '../link/ports';
 import type { LinkBytes } from './bytes';
 import type { Bundles } from './bundles';
 import { isTransport } from './link';
+import type { LocalModelWays } from './local-models';
 import type { Outbox } from './outbox';
 import type { HostRunsDeps } from './ports';
 import { AT_WORK, hostRun, mirrorOfSession, mirrorRow, patchHostRun, runsOfHost } from './rows';
@@ -23,6 +24,7 @@ export interface DispatchParts {
   bytes: LinkBytes;
   outbox: Outbox;
   settling: Settling;
+  local: LocalModelWays;
   credentials(session: CoreSession, runId: string): Promise<void>;
 }
 
@@ -31,7 +33,7 @@ export function createDispatch(
     HostRunsDeps,
     'db' | 'clock' | 'logger' | 'mirrors' | 'concurrency' | 'killEngaged' | 'cores'
   >,
-  { bundles, bytes, outbox, settling, credentials }: DispatchParts,
+  { bundles, bytes, outbox, settling, local, credentials }: DispatchParts,
 ) {
   const { db, clock, mirrors } = deps;
 
@@ -133,6 +135,8 @@ export function createDispatch(
         return true;
       });
       if (!sends || sha256 === null) return;
+      // The host asks its models before it takes the run.
+      await local.settle(session);
       const answer = await session.call.hostlink.runs.start({ bundle });
       if (accept(runId, sha256, answer)) await credentials(session, runId);
     } catch (error) {
@@ -202,6 +206,7 @@ export function createDispatch(
           mine.again = false;
           for (let id = next(hostId); id; id = next(hostId)) await start(session, id);
           waits(hostId);
+          await local.settle(session);
           if (!mine.again) return;
         }
       } finally {

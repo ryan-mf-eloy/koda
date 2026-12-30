@@ -1,6 +1,7 @@
 import type { WriteTx } from '../../db';
 import type { HostRuns } from '../../engine';
 import type { CoreSession, ReconnectStep } from '../link/ports';
+import type { LeaveReason } from '../registry/deps';
 import { createBundles } from './bundles';
 import { createLinkBytes } from './bytes';
 import { createHostCommands } from './commands';
@@ -10,6 +11,7 @@ import { createFeed } from './feed';
 import { createFollow, type ItemReader } from './follow';
 import { createLogJobs } from './jobs';
 import { createBackground, isTransport } from './link';
+import { createLocalModels } from './local-models';
 import { createOutbox, type HostWork } from './outbox';
 import { createOwed } from './owed';
 import type { HostRunsDeps } from './ports';
@@ -43,7 +45,9 @@ export function createHostRuns(deps: HostRunsDeps, readers: readonly ItemReader[
       else dispatch.waits(hostId);
     },
     deliver(hostId) {
-      if (!stopped && isOpen(hostId)) background(hostId, (session) => delivery.all(session));
+      if (stopped) return;
+      if (isOpen(hostId)) background(hostId, (session) => delivery.all(session));
+      else background(hostId, (session) => delivery.stopsOfFrozen(session), 'frozen');
     },
   };
   const owed = createOwed(db);
@@ -53,8 +57,9 @@ export function createHostRuns(deps: HostRunsDeps, readers: readonly ItemReader[
   const bundles = createBundles(deps);
   const bytes = createLinkBytes(deps);
   const delivery = createDelivery(deps, { owed, outbox, bundles, pull });
+  const local = createLocalModels(deps, bundles);
   const dispatch = createDispatch(deps, {
-    ...{ bundles, bytes, outbox, settling },
+    ...{ bundles, bytes, outbox, settling, local },
     credentials: (session, runId) => delivery.credentials(session, runId),
   });
   const feed = createFeed(deps, { owed, openedAs: dispatch.openedAs });
@@ -86,7 +91,15 @@ export function createHostRuns(deps: HostRunsDeps, readers: readonly ItemReader[
         db.write((tx) => jobs.done(tx, session.hostId));
       },
     },
-    { number: 7, name: 'starts without an answer', run: (session) => dispatch.resend(session) },
+    {
+      number: 7,
+      name: 'starts without an answer',
+      async run(session) {
+        // What works there already lost its way to the models of this computer with the link.
+        await local.settle(session);
+        await dispatch.resend(session);
+      },
+    },
     { number: 8, name: 'credentials', run: (session) => delivery.allCredentials(session) },
     { number: 9, name: 'deleted messages', run: (session) => delivery.deletions(session) },
     { number: 10, name: 'closed sessions', run: (session) => delivery.closes(session) },
@@ -110,6 +123,7 @@ export function createHostRuns(deps: HostRunsDeps, readers: readonly ItemReader[
   const offs = [
     cores.onStatus((hostId, now, before) => {
       if (stopped) return;
+      if (now.state === 'frozen') work.deliver(hostId);
       const up = LINKED.has(now.state);
       if (up === LINKED.has(before.state)) return;
       if (up) return dispatch.waits(hostId);
@@ -154,8 +168,7 @@ export function createHostRuns(deps: HostRunsDeps, readers: readonly ItemReader[
           for (const { id } of mirrorsOf(db, hostId)) await pull.toHead(session, id);
         });
     },
-    left: (tx: WriteTx, hostId: string, reason: 'namespace_reset' | 'host_removed') =>
-      settling.left(tx, hostId, reason),
+    left: (tx: WriteTx, hostId: string, reason: LeaveReason) => settling.left(tx, hostId, reason),
     forget: jobs.remove,
     start(): void {
       db.write((tx) => {

@@ -33,14 +33,12 @@ const kindOf = ({ connection, credentialRef }: BundleModel) =>
   connection.kind === 'local' ? 'local' : credentialRef ? 'api-key' : 'none';
 
 /** Asks the server of each connection once, without the key. */
-export function reachableModels(net: Pick<ProviderNet, 'probe' | 'checkBaseUrl'>) {
+export function reachableModels(net: Pick<ProviderNet, 'probe'>) {
   async function answers(model: BundleModel): Promise<boolean> {
     const { kind } = model.connection;
     const brand = ProviderBrandSchema.parse(model.connection.brand);
     const baseUrl = model.connection.baseUrl ?? BRANDS[brand].defaultBaseUrl;
     if (kind === 'acp' || baseUrl === null) return false;
-    // This is the loopback of the desktop, and nothing leads there yet (package D1, L24b AC 109).
-    if (kind === 'local' && net.checkBaseUrl(baseUrl, { hasKey: false }).loopback) return false;
     const target = {
       ...{ connectionId: partsOf(model.modelId).connectionId, brand },
       ...{ baseUrl, credentialId: null, secret: null },

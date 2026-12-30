@@ -53,10 +53,19 @@ export function createOutbox(
 
   /** The row is over. Nothing of the run is sent any more. */
   function end(tx: WriteTx, row: Pick<HostRunRow, 'run_id' | 'host_id'>): void {
-    patchHostRun(tx, row.run_id, {
-      ...{ state: 'ended', input_json: null, pending_control: null, ended_at: clock.now() },
-    });
+    const { state, input_json: words } = hostRun(tx, row.run_id) ?? {};
+    // The words that a cut left are still the user's (see `cut`).
+    if (state === 'tombstoned' && words) return over(tx, row, { state: 'rejected' });
     files.drop(tx, row.run_id);
+    over(tx, row, { state: 'ended', input_json: null });
+  }
+
+  function over(
+    tx: WriteTx,
+    row: Pick<HostRunRow, 'run_id' | 'host_id'>,
+    patch: { state: 'ended' | 'rejected'; input_json?: null },
+  ): void {
+    patchHostRun(tx, row.run_id, { ...patch, pending_control: null, ended_at: clock.now() });
     dropBundle(tx, row.run_id);
     tx.afterCommit(() => work.dispatch(row.host_id));
   }
@@ -73,6 +82,17 @@ export function createOutbox(
       work.deliver(row.host_id);
       work.dispatch(row.host_id);
     });
+  }
+
+  /**
+   * The mirror of the run is cut. A message that its log never showed exists only in this row, so
+   * its words stay as one that failed, and the user may send them again (L24b §4.5).
+   */
+  function cut(tx: WriteTx, row: HostRunRow, there: boolean): void {
+    if (!row.input_json) return there ? bury(tx, row) : end(tx, row);
+    if (!there) return over(tx, row, { state: 'rejected' });
+    patchHostRun(tx, row.run_id, { state: 'tombstoned', pending_control: 'stop' });
+    tx.afterCommit(() => work.dispatch(row.host_id));
   }
 
   const port: Pick<
@@ -96,9 +116,8 @@ export function createOutbox(
       const gone = new Set(port.deleting(sessionId));
       return runsOfSession(db, sessionId).flatMap((row): PendingInput[] => {
         const { input_json: input, state } = row;
-        if (!input || gone.has(input.messageId) || (!OPEN.has(state) && state !== 'rejected'))
-          return [];
-        const failed = state === 'rejected';
+        if (!input || gone.has(input.messageId)) return [];
+        const failed = !OPEN.has(state);
         return [
           {
             ...{ runId: row.run_id, hostId: row.host_id, input, sentAt: row.created_at },
@@ -142,7 +161,7 @@ export function createOutbox(
       for (const row of runsOfSession(tx, sessionId)) {
         if (row.input_json?.messageId !== messageId) continue;
         carried = true;
-        if (row.state === 'rejected') {
+        if (row.state === 'rejected' || row.state === 'tombstoned') {
           patchHostRun(tx, row.run_id, { input_json: null });
           files.drop(tx, row.run_id);
           continue;
@@ -184,6 +203,6 @@ export function createOutbox(
       if (to === 'completed') tx.afterCommit(() => deps.completed?.(runId));
     },
   };
-  return { port, end, bury, dropBundle };
+  return { port, end, bury, cut, dropBundle };
 }
 export type Outbox = ReturnType<typeof createOutbox>;

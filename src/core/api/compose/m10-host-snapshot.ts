@@ -24,7 +24,7 @@ export interface HostCheckouts {
 export function hostSnapshot(
   k: Kernel,
   deps: {
-    net: Pick<ProviderNet, 'probe' | 'checkBaseUrl'>;
+    net: Pick<ProviderNet, 'probe'>;
     blobs: Pick<Blobs, 'addRef' | 'pathOf'>;
     checkouts: HostCheckouts;
     /** After the commit: what the modules keep in memory is old. */

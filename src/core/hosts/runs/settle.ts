@@ -1,5 +1,6 @@
 import { publishEvent, type WriteTx } from '../../db';
 import type { HostRunsDeps, CutReason } from './ports';
+import type { LeaveReason } from '../registry/deps';
 import type { Outbox, HostWork } from './outbox';
 import type { Owed } from './owed';
 import { mirrorRow, mirrorsOf, OPEN, runsOfHost, runsOfSession } from './rows';
@@ -47,10 +48,8 @@ export function createSettling(
     if (!mirror || mirror.sync_state === 'detached') return false;
     const gone = GONE.has(reason);
     for (const row of runsOfSession(tx, sessionId)) {
-      if (row.state === 'tombstoned' ? gone : OPEN.has(row.state)) {
-        if (gone || row.state === 'outbox') outbox.end(tx, row);
-        else outbox.bury(tx, row);
-      }
+      if (row.state === 'tombstoned' && gone) outbox.end(tx, row);
+      if (OPEN.has(row.state)) outbox.cut(tx, row, !gone && row.state !== 'outbox');
     }
     deps.mirrors.detach(tx, sessionId, CUT_CODE);
     if (!gone && mirror.mirror_of)
@@ -85,9 +84,13 @@ export function createSettling(
       for (const row of runsOfHost(tx, hostId, ['tombstoned'])) outbox.end(tx, row);
     },
 
-    /** This desktop left the host, or gave itself another name there. */
-    left(tx: WriteTx, hostId: string, reason: 'namespace_reset' | 'host_removed'): void {
+    /**
+     * This desktop left the host, gave itself another name there, or works there without a Core from
+     * now on. That Core may come back, so only then something stays owed to it.
+     */
+    left(tx: WriteTx, hostId: string, reason: LeaveReason): void {
       for (const { id } of mirrorsOf(tx, hostId)) cut(tx, id, reason);
+      if (!GONE.has(reason)) return;
       for (const row of runsOfHost(tx, hostId, ['tombstoned'])) outbox.end(tx, row);
     },
   };

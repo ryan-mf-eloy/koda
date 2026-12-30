@@ -44,12 +44,14 @@ export {
   createSyncRows,
   greet,
   type CoreLinks,
+  type CoreMeeting,
   type CoreLinkService,
   type CoreSession,
   type HomeServices,
   type HostCalls,
   type ReconnectStep,
   type SyncRows,
+  openLocalWay,
 } from './link';
 export {
   createHostRuns,
@@ -59,11 +61,13 @@ export {
   type HostRunsModule,
   type ItemReader,
   type KeepBlob,
+  type LocalModels,
   type LinkCredential,
   type RunBundles,
   type RunToBuild,
   type WatchItem,
 } from './runs';
+export { createCoreUpdates, type CoreUpdates } from './update';
 export { openWindowsDriver, windowsRoom, type WindowsDriverDeps } from './windows';
 export { probeHost } from './probe';
 export {
@@ -76,6 +80,7 @@ export {
   type HostRow,
   type HostRows,
   type HostWork,
+  type LeaveReason,
   type RegistryDeps,
 } from './registry';
 export {

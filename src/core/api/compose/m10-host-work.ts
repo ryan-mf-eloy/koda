@@ -14,6 +14,12 @@ export function hostWorkOf(conn: Db['conn']): HostWork {
           and status in ('running', 'waiting_approval', 'waiting_input', 'paused')`,
     )
     .pluck();
+  const mirrored = conn
+    .prepare<[string]>(
+      `select count(*) from host_runs h join runs r on r.id = h.run_id where h.host_id = ?
+          and r.status in ('running', 'waiting_approval', 'waiting_input', 'paused')`,
+    )
+    .pluck();
   const worktrees = conn
     .prepare<[string]>(
       `select count(*) from worktrees w join repos r on r.id = w.repo_id
@@ -21,9 +27,13 @@ export function hostWorkOf(conn: Db['conn']): HostWork {
     )
     .pluck();
   return {
-    of: (hostId) => ({
-      runs: runs.get(hostId) as number,
-      worktrees: worktrees.get(hostId) as number,
-    }),
+    of(hostId) {
+      const all = runs.get(hostId) as number;
+      return {
+        runs: all,
+        own: all - (mirrored.get(hostId) as number),
+        worktrees: worktrees.get(hostId) as number,
+      };
+    },
   };
 }

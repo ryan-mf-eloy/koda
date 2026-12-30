@@ -2,8 +2,9 @@ import { createReadStream } from 'node:fs';
 import type { Readable } from 'node:stream';
 import type { HostServices } from '@koda/contracts/rpc/connection-service';
 import type { EngineRuns, MirrorArtifacts, MirrorFiles } from '../../engine';
-import { createHostRuns, logJob, type HostRunsModule } from '../../hosts';
-import { KodaError } from '../../kernel';
+import { createHostRuns, logJob, type HostRow, type HostRunsModule } from '../../hosts';
+import { KodaError, type KodaErrorCode } from '../../kernel';
+import type { ProviderNet } from '../../providers';
 import type { Secrets } from '../../secrets';
 import type { SyncOwner } from '../../status';
 import type { Storage } from '../../storage';
@@ -11,6 +12,7 @@ import type { MirroredFiles } from '../../uploads';
 import { late } from './late';
 import type { HostRunsService } from './m10-host-runs';
 import type { HostLinks } from './m10-hosts';
+import { localModels } from './m10-local-models';
 import { runBundles, type RunBundleDeps } from './m10-run-bundle';
 import type { RunnerArea } from './runner';
 import type { Kernel } from './types';
@@ -22,6 +24,12 @@ import type { Kernel } from './types';
 
 const DEFAULT_ON_HOST = 2;
 
+/** States in which only `system.v1` of the host has an answer. */
+const REFUSALS: Partial<Record<HostRow['core_state'], KodaErrorCode>> = {
+  incompatible: 'host.core_incompatible',
+  newer_on_host: 'host.core_newer',
+};
+
 export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
   const built = late<HostRunsModule>('runs on the Core of a host');
   const port = (): HostRunsModule['port'] => built.get().port;
@@ -29,6 +37,7 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
     mirrors: (id) => port().mirrors(id),
     isSupported: (id, command) => port().isSupported(id, command),
     linked: (id) => port().linked(id),
+    refusal: (id) => port().refusal(id),
     send: (tx, send) => port().send(tx, send),
     pendingInputs: (id) => port().pendingInputs(id),
     deleting: (id) => port().deleting(id),
@@ -52,6 +61,9 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
     )
     .pluck();
   const conversation = k.db.conn.prepare('select host_id from conversations where id = ?');
+  const waiting = k.db.conn
+    .prepare("select exists (select 1 from host_runs where host_id = ? and state = 'outbox')")
+    .pluck();
   const jobs = k.db.conn
     .prepare("select target_id from sync_jobs where kind = 'host-log' order by id")
     .pluck();
@@ -63,7 +75,8 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
     }),
 
     build(
-      deps: Omit<RunBundleDeps, 'files' | 'secrets'> & {
+      deps: Omit<RunBundleDeps, 'files' | 'secrets' | 'net'> & {
+        net: Pick<ProviderNet, 'keyOrigin' | 'checkBaseUrl'>;
         secrets: Pick<Secrets, 'store' | 'vault'>;
         storage: Pick<Storage, 'blobs'>;
         files: MirroredFiles;
@@ -81,14 +94,19 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
         // In safe mode nothing connects by itself.
         if (k.config.safeMode) return;
         // The host says what is wrong, and the run waits.
-        deps.runs.meet(hostId).catch(() => undefined);
+        deps.runs.meet(hostId).then(
+          () => links.useCore(hostId),
+          () => undefined,
+        );
       };
       const module = createHostRuns({
         ...{ db: k.db, clock: k.clock, ids: k.ids, logger, publisher: k },
         ...{ cores, sync: cores.sync, mirrors: engine.mirrors, files: deps.files, meet },
         blobs: storage.blobs,
         bundles: runBundles(k, deps),
+        local: localModels(deps.net, links),
         hasCore: (hostId) => rows.find(hostId)?.mode === 'remote-core',
+        refusal: (hostId) => REFUSALS[rows.find(hostId)?.core_state ?? 'none'],
         concurrency: (hostId) => rows.find(hostId)?.concurrency ?? DEFAULT_ON_HOST,
         killEngaged: () => k.config.safeMode || killSwitch.isEngaged(),
         raiseTaint: (tx, sessionId, state) =>
@@ -100,6 +118,7 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
         },
       });
       built.set(module);
+      links.waitsForCore((hostId) => waiting.get(hostId) === 1);
       links.onLeft((tx, hostId, reason) => {
         module.left(tx, hostId, reason);
         if (reason === 'host_removed') module.forget(tx, hostId);
@@ -136,19 +155,15 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
           const row = conversation.get(conversationId) as { host_id: string | null } | undefined;
           if (!row) throw new KodaError('conversation.not_found', { params: { conversationId } });
           const { host_id: hostId } = row;
-          if (hostId === null || !port().mirrors(hostId))
-            throw new KodaError('host.unsupported_operation');
-          if (!cores.current(hostId))
-            throw new KodaError(
-              cores.status(hostId).error === 'host.core_incompatible'
-                ? 'host.core_incompatible'
-                : 'host.offline',
-              { params: { hostId } },
-            );
+          if (hostId === null) throw new KodaError('host.unsupported_operation');
+          // A host without a Core gets one for the next message (§4.3).
+          const there = rows.find(hostId)?.core_state !== 'none';
+          if (port().mirrors(hostId) && there && !cores.current(hostId))
+            throw new KodaError(port().refusal(hostId) ?? 'host.offline', { params: { hostId } });
           return k.db.write((tx) => {
-            const mirror = engine.mirrors.reopen(tx, conversationId);
-            if (!mirror) throw new KodaError('host.unsupported_operation');
-            return { value: { sessionId: mirror.id as `ses_${string}` }, changeSeq: k.feed.head() };
+            const sessionId = engine.mirrors.reopen(tx, conversationId);
+            if (!sessionId) throw new KodaError('host.unsupported_operation');
+            return { value: { sessionId }, changeSeq: k.feed.head() };
           });
         },
       };

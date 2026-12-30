@@ -13,8 +13,16 @@ import type { createLinkRecords, RecordDeps } from './records';
 
 export interface HostWork {
   /** Runs that work on the host now, and worktrees whose folder is on it. */
-  of(hostId: string): { runs: number; worktrees: number };
+  of(hostId: string): {
+    runs: number;
+    /** The runs among them that this Core does itself over the connection. */
+    own: number;
+    worktrees: number;
+  };
 }
+
+/** Why what Koda had on a host is not its own any more. */
+export type LeaveReason = 'namespace_reset' | 'host_removed' | 'mode_changed';
 
 /** Removes what this desktop has on a host. Throws while it is not all gone. */
 export type RemoveFromHost = (link: HostLink, signal: AbortSignal) => Promise<void>;
@@ -33,7 +41,7 @@ export interface RegistryDeps extends RecordDeps {
   /** One transaction that also ends what other modules keep about the host (R72). */
   forgetting?(hostId: string, commit: (tx: WriteTx) => void): Promise<void>;
   /** What Koda had on the host is not its own any more, in the transaction that says so. */
-  left?(tx: WriteTx, hostId: string, reason: 'namespace_reset' | 'host_removed'): void;
+  left?(tx: WriteTx, hostId: string, reason: LeaveReason): void;
   /** A person asked for this host, and it is online. */
   asked?(hostId: string): void;
   /** Why the Koda on a host does not answer, while SSH does. */

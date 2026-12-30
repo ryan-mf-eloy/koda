@@ -3,6 +3,7 @@ import type { EngineRuns } from '../../engine';
 import { createHostRunServices, type HostRunServices } from '../../host-side/runs';
 import { KodaError } from '../../kernel';
 import type { ModelPolicyModule } from '../../model-policy';
+import type { DesktopServer } from '../../provider-net';
 import type { ProviderNet } from '../../providers';
 import type { Secrets } from '../../secrets';
 import type { SkillsModule } from '../../skills';
@@ -10,6 +11,7 @@ import type { Storage } from '../../storage';
 import type { AvailabilityCtx } from '../../tools';
 import { hostModelPolicy } from './m10-host-models';
 import { hostSnapshot, type HostCheckouts } from './m10-host-snapshot';
+import { serversOfDesktop } from './m10-local-models';
 import { late } from './late';
 import type { Kernel } from './types';
 
@@ -24,9 +26,13 @@ export interface ServedByHost {
   onQueued: HostRunServices['onQueued'];
   onLogged: HostRunServices['onLogged'];
   onFinished(runId: string): void;
+  /** The way to a model server of the desktop. */
+  desktopServer: DesktopServer;
+  /** Says whether the desktop is there, once somebody listens for it. */
+  linkedBy(linked: () => boolean): void;
   serve(deps: {
     engine: EngineRuns;
-    net: Pick<ProviderNet, 'probe' | 'checkBaseUrl'>;
+    net: Pick<ProviderNet, 'probe'>;
     storage: Storage;
     secrets: Secrets;
     skills: Pick<SkillsModule, 'refresh'>;
@@ -42,6 +48,7 @@ export function servedByHost(k: Kernel): ServedByHost | undefined {
   if (k.config.hostNamespace === undefined) return undefined;
   const services = late<HostRunServices>('runs of the desktop');
   const names = new Map<string, ReadonlySet<string>>();
+  let linked = () => false;
   const namesOf = k.db.conn.prepare(
     `select l.run_id as id, l.bundle_json is not null as given from runs r
          join link_runs l on l.run_id = r.root_run_id where r.id = ?`,
@@ -67,6 +74,10 @@ export function servedByHost(k: Kernel): ServedByHost | undefined {
     onQueued: (tx, runId) => services.get().onQueued(tx, runId),
     onLogged: (sessionId) => services.get().onLogged(sessionId),
     onFinished: (runId) => services.get().onFinished(runId),
+    desktopServer: serversOfDesktop(k, () => linked()),
+    linkedBy(live) {
+      linked = live;
+    },
     serve({ engine, net, storage, secrets, skills, checkouts }) {
       const { held } = secrets;
       if (!held) throw new KodaError('core.internal', { detail: 'a host without lent keys' });
