@@ -117,7 +117,7 @@ defaults and ranges. The browser's 1,000-action limit per session is fixed. The 
 | ------------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------- |
 | `computer.status`              | query   | `{}` → `{ browser: {enabled, engine, engineInstalled, installable, installFailed?, installing?: {pct}, channels}, desktop: {enabled, experimental: true, platformSupport, permissions: {screen, accessibility}, hotkeyRegistered, needsRelaunch}, live: ComputerSessionView[] }`. `installable` is false in a build without a browser for this platform, and `channels` lists the installed Chrome and Edge (R4495) | remote-allowed                        | —                                                       |
 | `computer.sessions.list`       | query   | `{ conversationId?, runId?, cursor? }` → page of `ComputerSessionView`                                                                                                                                                                                                                                                                                                                                              | remote-allowed                        | —                                                       |
-| `computer.sessions.frames`     | query   | `{ computerSessionId, cursor? }` → page of `{ n, at, class, action, result, frame: blb_ \| null }`; null when the picture is no longer kept (§5.10)                                                                                                                                                                                                                                                                 | remote-allowed (scope `observe`, L24) | `computer.not_found`                                    |
+| `computer.sessions.frames`     | query   | `{ computerSessionId, cursor? }` → page of `{ n, at, class, action, result, hadPicture, frame: blb_ \| null }`, one for each action in order. `hadPicture` is false for an action that never had a picture (a denied one, for example); with true and a null `frame` the picture is no longer kept (§5.10, R5207)                                                                                                   | remote-allowed (scope `observe`, L24) | `computer.not_found`                                    |
 | `computer.live`                | stream  | `{ computerSessionId }` → `{ jpeg: bytes, at, widthPx, heightPx }`, ≤ 640 px wide at ≤ 2 fps and never stored (R4495); sends nothing while the session is `taken_over`                                                                                                                                                                                                                                              | remote-allowed (scope `observe`)      | `computer.not_found`, `computer.ended`                  |
 | `computer.takeover.view`       | stream  | `{ computerSessionId }` → `{ jpeg: bytes \| null, at, widthPx, heightPx }` (CDP screencast of the taken-over page, §5.8); the bytes are null for a second viewer (R4452); never stored, logged or mirrored                                                                                                                                                                                                          | local-only                            | `computer.not_taken_over`                               |
 | `computer.takeover.input`      | command | `{ computerSessionId, inputId, event: { kind: 'mouse' \| 'key' \| 'wheel' \| 'text', … } }` → `{ ok }` (forwarded as CDP `Input.*`); never stored, logged or mirrored                                                                                                                                                                                                                                               | local-only                            | `computer.not_taken_over`                               |
@@ -414,8 +414,8 @@ be cleared or deleted (`browser.profile_in_use`).
    indicator. Displays added or removed mid-session pause the session (`display_changed`), and so does a
    change of place, size or scale. News that comes while a question is open is kept until the answer
    (§4.1). Before each action the Core also compares the display of the session with the ones that main
-   has now, so an action never uses the geometry of a screen that is gone (R5195). A resume takes the
-   display that is there and moves the indicator to it.
+   has now, so an action never uses the geometry of a screen that is gone (R5195). A start, once
+   it is allowed, and a resume take the display that is there and move the indicator to it (R5209).
 7. Minimum interval between captures: 250 ms. A capture of the screen returns within 1 s, and one of a
    page within 5 s because it waits for fonts and a frame, or fails with `computer.capture_timeout`
    (R4533). When the picture before an action cannot be made, the action does not start.
@@ -442,7 +442,10 @@ thumbnailSize: physical size })` over the main bridge (L01), because the Core do
 - On X11 the driver types over its own connection to the X server, because `robotjs` drops `ã` and
   every emoji there (R4541, measured in the M9 spike
   `docs/research/spikes/desktop-driver-x11.md`). A character that the keyboard lacks borrows an
-  unused key for the time of the text.
+  unused key for the time of the text. With the caps lock on, a small letter of Latin-1 such as `ã`
+  gets the key together with its capital, and Shift turns the lock around as on any other key
+  (R5211). The server knows no such pair outside Latin-1. There the letter depends on the program:
+  one that uses `libX11` shows it as it is, and another one can make a capital of it.
 - `scroll` counts in the unit of a wheel: 120 is one notch, a positive `dy` goes down and a positive
   `dx` goes right (R4540).
 - Platform support:
@@ -471,12 +474,19 @@ thumbnailSize: physical size })` over the main bridge (L01), because the Core do
     pixel: 1920 pixels at 1.25 are 1536. The Core maps a pixel of the session's screen with the size
     of the stream. The size, and between screens of one size the place, must fit that screen, else
     the start is refused as below (R4596).
-  - _States._ `platformSupport` comes from asking the portal, without a dialog, when Koda starts and
-    when desktop use is turned on (R4594). No portal, or one without pointer, keyboard or monitor:
-    `wayland-no-portal` and `computer.unsupported`. The user refuses, keeps the input or gives
+  - _States._ `platformSupport` comes from asking the portal, without a dialog, when Koda starts,
+    when desktop use is turned on (R4594), after the end of a driver and before each start. There are
+    three answers (R5203). A portal: `wayland-portal`. No portal, or one without pointer, keyboard or
+    monitor: `wayland-no-portal` and `computer.unsupported`; only the driver's own refusal says that.
+    No answer, for example while the desktop or its portal starts: `wayland-portal` with
+    `permissions.accessibility = 'not-determined'`. Settings says that Koda does not know yet and
+    "Check" asks again. A start is refused with `computer.driver_failed`, and `uinput` does not take
+    the place of the portal. Koda asks again after 5 s, then after twice the time, at most ten
+    minutes; a desktop without a portal is asked again every ten minutes. The user refuses, keeps the input or gives
     another screen: `computer.permission_missing`. The user ends the sharing, the portal or
     compositor ends, or the screen changes: the driver ends, the session is `failed` and the next
-    start is a new one (R4598). Nothing takes the portal's place by itself, and the driver never
+    start is a new one (R4598). The driver says so before it goes (`DriverNoticeSchema`), so the Core
+    does not take it for a crash (R5205). Nothing takes the portal's place by itself, and the driver never
     opens the X server that runs beside a compositor.
   - _`uinput`._ The portal works where its backend implements RemoteDesktop (GNOME, KDE Plasma; real
     desktops `manual`, recorded in `docs/research/spikes/wayland-portal.md`). Where it does not, the
@@ -512,7 +522,10 @@ thumbnailSize: physical size })` over the main bridge (L01), because the Core do
   ("Remove Koda from Screen Recording and Accessibility, then add it again", or
   `tccutil reset ScreenCapture dev.koda.app` and `tccutil reset Accessibility dev.koda.app`) and a
   needs-you item (event `computer.permission_missing` with `{ permission, state: 'stale' }`), and desktop
-  sessions refuse to start with tool error `computer.permission_stale` until a self-test passes. The signed track keeps its grants across updates; the self-test still runs.
+  sessions refuse to start with tool error `computer.permission_stale` until a self-test passes.
+  While a session has the screen no test runs, because it would move the pointer of the agent:
+  "Check" answers from the flags and the last test (R5208). The signed track keeps its grants across
+  updates; the self-test still runs.
 
 ### 5.5 Approvals per action class
 
@@ -607,6 +620,8 @@ refused outright by the self-target rule (§5.7), not asked.
   The Core says when an action begins and ends (`computer.indicator.update`). The sign shows only the
   kind of the action (`computer.desktop.action.observe`, `pointer`, `keyboard` or `system`): never a
   text, a key, a place or the name of a window. An action does not wait for the sign (R5200).
+  The hint names the keys that stop now: main writes the sign again when they change or are given
+  back, also when no action follows (R5206).
 - Browser sessions show no OS-level indicator; the chat card and the status bar Agents popover mark
   them. A headed window also gets the mark `[Koda · <agent>]` from the `--window-name` switch, where
   the browser honours it. Koda never writes it into the page title, which a page can read (R4454).
@@ -662,6 +677,11 @@ refused outright by the self-target rule (§5.7), not asked.
   starts the session comes before the driver, so it needs no `clickAt`. A driver that was killed
   takes its list with it. Main keeps the times at which each driver lived, and a click in the life of
   one that cannot answer counts as injected: the person clicks again (R4542).
+  With the portal an event counts from the moment it is sent until 100 ms after the portal answered,
+  however long that takes (R5212). Not proved: the answer of the portal says that the compositor has
+  the event, and no answer says that a program has it. A compositor that delivers a click more than
+  100 ms after its own answer gets it past this check, and
+  the place does not help there, because on Wayland no window of Koda knows where it is.
 - **Approval panel during desktop sessions (R54, edge3#20).** Main shows, updates and hides it on
   the Core's L01 bridge calls `computer.approvalPanel.show { sessionId, displayId, approvalIds }`,
   `computer.approvalPanel.update { approvalIds }` and `computer.approvalPanel.hide { sessionId }`.
@@ -671,7 +691,9 @@ refused outright by the self-target rule (§5.7), not asked.
   `_NET_WM_STATE_ABOVE` with input focus not taken), placed on the controlled display away from the
   pointer's last target. Clicking its buttons answers the approval without activating Koda or
   changing the frontmost application, so the app the agent controls keeps focus and the session
-  continues; the main window is not raised. The same card also appears in the chat and inbox as
+  continues; the main window is not raised. It goes with the session to another screen, and finds a
+  new place on one whose size changed. Otherwise it stays where it opened, so that no button moves
+  under a hand (R5210). The same card also appears in the chat and inbox as
   usual (first answer wins, L09). The panel's buttons take pointer clicks only (§5.5), and the
   panel's bounds are reported like any Koda window, so the agent cannot click them. The panel's
   renderer attaches as a `local-desktop` client (L01 `attachClient`, §3.1) and answers through
@@ -693,12 +715,18 @@ kCGAnyInputEventType)`, Windows `GetLastInputInfo`, X11 XScreenSaver `idle`, Way
 - The operating system tells the last input in full seconds (R4444). The Core
   reads it one full second after the last event of Koda, and an action that comes earlier waits for
   that look. An answer, a resume and the end of a take-over begin such a second too (R4532).
+- The time service, a resume of the computer and the person can set the clock of the day. So every
+  span above is measured on a clock that nobody sets: the second before a look, the 100 ms, the time
+  between two pictures, the length of an action and the ten minutes of §6 (R5204). Only a time that
+  is shown, stored or told by a page is one of the day. The driver tells its last event as a time of
+  the day counted back from now, and a click counts as injected when either of the two clocks says so.
 - Limits per desktop session: settings `computer.desktop.maxSessionMinutes` and
   `computer.desktop.maxActions`. Per browser session: setting `computer.browser.maxSessionMinutes`
   and 1,000 actions (fixed). One desktop session in the whole app at a time; a second run is held
   `computer-busy`. The end of a session releases the run that waits longest and no other one. A run
   that was released and does not take the place passes it on. After a restart every place is free
-  (R4535).
+  (R4535). A start has the place too, from its first check on. When its checks end without a session,
+  whatever the reason, the longest waiting run is released in the same way (R5202).
 
 ### 5.8 Take over → I'm done
 
@@ -796,7 +824,9 @@ totpSeed?, origins[] }`. The agent sees only `{ credentialId, label, origins }` 
   picture is no longer kept, also after a rebuild, and a later model call gets the text of the result
   without the picture. A picture that the user sent, or that another tool made, is not touched. `0`
   keeps both kinds as long as the conversation exists (R5198).
-- The replay is the ordered `computer.action` events; no video is encoded.
+- The replay is the ordered `computer.action` events; no video is encoded. A strip of pictures shows
+  the actions with `hadPicture`. "Last action" shows the newest one with its result, also one that the
+  person denied (R5207).
 
 ### 5.11 Computer use on SSH hosts
 
@@ -881,7 +911,7 @@ permissions }`).
 | Answering an approval during a desktop session                                        | the card appears in the non-activating panel; answering it does not activate Koda                                                                                           | the session continues on the controlled app (§5.7, R54)                                                                                                                     |
 | Driver process dies                                                                   | session `failed`, run gets tool error                                                                                                                                       | driver restarted on next session start; 3 deaths in 10 min disable desktop use until relaunch                                                                               |
 | Wayland: the user refuses the portal, or gives another screen                         | tool error `computer.permission_missing`; the session ends `failed`                                                                                                         | the next start asks again                                                                                                                                                   |
-| Wayland: sharing ended in the desktop, portal or compositor restarted, screen changed | session `failed`, as when the driver dies                                                                                                                                   | the next start opens a new portal session                                                                                                                                   |
+| Wayland: sharing ended in the desktop, portal or compositor restarted, screen changed | session `failed`, as when the driver dies, and no death of the driver: it does not count for the three deaths above (R5205)                                                 | the next start opens a new portal session                                                                                                                                   |
 | `uinput` chosen and `/dev/uinput` missing or closed to the user                       | tool error `computer.unsupported` with `params.reason`                                                                                                                      | the user gives access; Koda changes no permission                                                                                                                           |
 | Stop pressed while the Core is busy                                                   | indicator disappears; input stops                                                                                                                                           | main's stop path (§5.7); the Core ends sessions when it processes `computer.stopped`                                                                                        |
 | Agent clicks inside a Koda window or types while one has focus                        | tool error `computer.self_target` to the model                                                                                                                              | the agent waits or asks the user; nothing is clicked or typed                                                                                                               |

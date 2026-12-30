@@ -46,7 +46,21 @@ interface Portal {
   version: number;
 }
 
-const ofBus = (error: unknown) => error instanceof BusError && !error.busName.startsWith('koda.');
+const DBUS = 'org.freedesktop.DBus.Error.';
+/** Nobody can start a portal here. */
+const NOBODY = new Set(['ServiceUnknown', 'Spawn.ServiceNotFound'].map((name) => DBUS + name));
+/** The portal is there and does not have what was asked for. GLib says `InvalidArgs` for that. */
+const WITHOUT = new Set(
+  ['UnknownInterface', 'UnknownProperty', 'UnknownMethod', 'UnknownObject', 'InvalidArgs'].map(
+    (name) => DBUS + name,
+  ),
+);
+const says = (names: ReadonlySet<string>, error: unknown) =>
+  error instanceof BusError && names.has(error.busName);
+/** Every other error (a start that takes too long, a portal that left meanwhile) says nothing. */
+const refused = (names: ReadonlySet<string>) => (error: unknown) => {
+  throw says(names, error) ? new DriverRefusal('computer.unsupported') : error;
+};
 
 /** The portal of this session, or a refusal with `computer.unsupported` when it cannot do this. */
 export async function findPortal(bus: Bus): Promise<Portal> {
@@ -61,43 +75,39 @@ export async function findPortal(bus: Bus): Promise<Portal> {
         body,
       })
     ).body?.[0];
-  try {
-    const whose = () => ask('GetNameOwner', 's', PORTAL);
-    const owner = Unique.parse(
-      await whose().catch(async (error: unknown) => {
-        if (!ofBus(error)) throw error;
-        // It starts with its first user.
-        await ask('StartServiceByName', 'su', PORTAL, 0);
-        return whose();
-      }),
-    );
-    if ((await ask('GetConnectionUnixUser', 's', owner)) !== process.getuid?.())
-      throw new DriverRefusal('computer.unsupported');
-    const property = async (iface: string, name: string) => {
-      const answer = await bus.call({
+  const whose = () => ask('GetNameOwner', 's', PORTAL);
+  const owner = Unique.parse(
+    await whose().catch(async (error: unknown) => {
+      if (!says(new Set([`${DBUS}NameHasNoOwner`]), error)) throw error;
+      // It starts with its first user.
+      await ask('StartServiceByName', 'su', PORTAL, 0).catch(refused(NOBODY));
+      return whose();
+    }),
+  );
+  if ((await ask('GetConnectionUnixUser', 's', owner)) !== process.getuid?.())
+    throw new DriverRefusal('computer.unsupported');
+  const property = async (iface: string, name: string) => {
+    const answer = await bus
+      .call({
         destination: owner,
         path: PORTAL_PATH,
         interface: 'org.freedesktop.DBus.Properties',
         member: 'Get',
         signature: 'ss',
         body: [iface, name],
-      });
-      const { signature, value } = readVariant(answer.body?.[0]);
-      if (signature !== 'u') throw new DriverRefusal('computer.unsupported');
-      return U32.parse(value);
-    };
-    const version = await property(REMOTE, 'version');
-    const devices = await property(REMOTE, 'AvailableDeviceTypes');
-    const sources = await property(CAST, 'AvailableSourceTypes');
-    const enough =
-      (devices & KEYBOARD_AND_POINTER) === KEYBOARD_AND_POINTER && (sources & MONITOR) !== 0;
-    if (version < 1 || !enough) throw new DriverRefusal('computer.unsupported');
-    return { owner, version };
-  } catch (error) {
-    // The bus says that nobody has the name or the interface.
-    if (ofBus(error)) throw new DriverRefusal('computer.unsupported');
-    throw error;
-  }
+      })
+      .catch(refused(WITHOUT));
+    const { signature, value } = readVariant(answer.body?.[0]);
+    if (signature !== 'u') throw new DriverRefusal('computer.unsupported');
+    return U32.parse(value);
+  };
+  const version = await property(REMOTE, 'version');
+  const devices = await property(REMOTE, 'AvailableDeviceTypes');
+  const sources = await property(CAST, 'AvailableSourceTypes');
+  const enough =
+    (devices & KEYBOARD_AND_POINTER) === KEYBOARD_AND_POINTER && (sources & MONITOR) !== 0;
+  if (version < 1 || !enough) throw new DriverRefusal('computer.unsupported');
+  return { owner, version };
 }
 
 const Streams = z.array(z.tuple([U32, z.unknown()])).length(1);

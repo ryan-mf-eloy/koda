@@ -4,10 +4,12 @@ import type { ComputerSessions } from '../ports';
 import { newLiveSession, orEnd, type LiveSession } from './live-session';
 import type { Machine } from './machine';
 import type { Actor } from './act';
+import { takeScreen } from './on-screen';
 import { createPersonWatch } from './person';
-import type { DesktopPermissions, DesktopPlatform, SessionDeps } from './ports';
+import { createChecks, type Ready } from './checks';
+import type { DesktopPlatform, SessionDeps } from './ports';
 import { toView, type SessionRow } from './rows';
-import { canUseScreen, screenWindows } from './screen';
+import { screenWindows } from './screen';
 import type { Taints } from './taint';
 
 type Opening = Parameters<ComputerSessions['open']>[0];
@@ -22,6 +24,8 @@ export interface Starter {
   /** The driver died too often. Koda has to start again. */
   needsRelaunch(): boolean;
   driverLost(): void;
+  /** Checks ended without a session. A run that met them waits for the screen (R5202). */
+  onFree(listener: () => void): void;
 }
 
 /** Checks and builds a session (L23 §5.4, §5.5, §5.7). Everything before the first action. */
@@ -35,6 +39,8 @@ export function createStarter(
   /** The run whose desktop session is being checked. It has no row yet. */
   let checking: string | null = null;
   let lost: number[] = [];
+  let free: () => void = () => undefined;
+  const checks = createChecks(deps);
 
   const alone = (actor: Opening['actor']) => actor.unattended || taints.unattended(actor.runId);
 
@@ -107,56 +113,20 @@ export function createStarter(
     const lease = await deps.browser.acquire(input.actor, input.signal);
     const other = machine.of(input.actor.runId, 'browser');
     if (other) return other;
-    if (input.signal.aborted) throw new KodaError('rpc.cancelled');
-    const live = insert(input, { profile_id: lease.profileId });
+    let live: LiveSession;
+    try {
+      if (input.signal.aborted) throw new KodaError('rpc.cancelled');
+      live = insert(input, { profile_id: lease.profileId });
+    } catch (error) {
+      // No session will give it back.
+      await lease.release();
+      throw error;
+    }
     live.lease = lease;
     limitTime(live, settings.browserMaxMinutes());
     live.opening = false;
     machine.apply(live, 'ready');
     return live;
-  }
-
-  function missing(permission: keyof DesktopPermissions, stale: boolean): KodaError {
-    deps.db.write((tx) =>
-      records.publish(
-        tx,
-        'computer.permission_missing',
-        'system',
-        { permission, state: stale ? 'stale' : 'missing' },
-        null,
-      ),
-    );
-    return new KodaError(stale ? 'computer.permission_stale' : 'computer.permission_missing', {
-      params: { permission },
-    });
-  }
-
-  /** Desktop use is on, and the keys that stop it are held. */
-  function allowed(platform: DesktopPlatform): void {
-    if (!settings.desktopEnabled()) throw new KodaError('computer.disabled');
-    if (!platform.hotkeyRegistered()) throw new KodaError('computer.hotkey_unavailable');
-  }
-
-  /** Everything that is wrong before the person is asked. */
-  async function check({
-    actor,
-  }: Opening): Promise<{ platform: DesktopPlatform; display: Display }> {
-    const platform = deps.desktop;
-    if (!settings.desktopEnabled() || needsRelaunch()) throw new KodaError('computer.disabled');
-    if (!platform || !canUseScreen(platform) || actor.hostId !== null)
-      throw new KodaError('computer.unsupported');
-    allowed(platform);
-    const permissions = await platform.permissions({ test: true });
-    for (const permission of ['screen', 'accessibility'] as const) {
-      const state = permissions[permission];
-      // `unsupported`: this system has no such permission.
-      if (state !== 'granted' && state !== 'unsupported')
-        throw missing(permission, state === 'stale');
-    }
-    const { displays } = await platform.host.call('computer.displays', {});
-    const display = displays.find(({ primary }) => primary) ?? displays[0];
-    if (!display) throw new KodaError('computer.unsupported');
-    return { platform, display };
   }
 
   async function connect(live: LiveSession, platform: DesktopPlatform, display: Display) {
@@ -189,25 +159,37 @@ export function createStarter(
     if (alone(actor)) throw new KodaError('computer.unattended_denied');
     if (checking !== null || machine.rows.desktop()) throw new KodaError('computer.busy');
     checking = actor.runId;
-    let live: LiveSession;
-    let ready: Awaited<ReturnType<typeof check>>;
+    let live: LiveSession | undefined;
+    let ready: Ready;
     try {
-      ready = await check(input);
+      if (needsRelaunch()) throw new KodaError('computer.disabled');
+      ready = await checks.run(actor);
       if (signal.aborted) throw new KodaError('rpc.cancelled');
       // The permissions take a moment, and desktop use can be off by now.
-      allowed(ready.platform);
+      checks.allowed(ready.platform);
       const columns = { display_id: ready.display.id, input_backend: ready.platform.backend() };
       live = insert(input, columns, ready.display);
     } finally {
       checking = null;
+      if (!live) free();
     }
-    const { platform, display } = ready;
+    return begin(live, ready, signal);
+  }
+
+  /** The sign, the question and the driver of a session that has its row. */
+  async function begin(
+    live: LiveSession,
+    { platform, display }: Ready,
+    signal: AbortSignal,
+  ): Promise<LiveSession> {
+    const { actor } = live;
+    const agentName = deps.agentName(actor.agentId);
     const cancelled = () => void machine.finish(live, 'run_ended', 'run_ended');
     signal.addEventListener('abort', cancelled, { once: true });
     try {
       limitTime(live, settings.desktopMaxMinutes());
       // Nobody controls the screen without the sign that says so.
-      await orEnd(live, screenWindows(platform.host).showSign(live, deps.agentName(actor.agentId)));
+      await orEnd(live, screenWindows(platform.host).showSign(live, agentName));
       machine.apply(live, 'needs_approval');
       const answer = await orEnd(
         live,
@@ -230,8 +212,10 @@ export function createStarter(
           ? new KodaError('computer.ended', { params: { reason: 'timeout' } })
           : new KodaError('guardrail.denied', { params: { reason: 'user_denied' } });
       }
+      // The person can take minutes, and dock the laptop meanwhile.
+      const now = await takeScreen(live, display, { host: platform.host, machine, agentName });
       machine.apply(live, 'approved');
-      await orEnd(live, connect(live, platform, display));
+      await orEnd(live, connect(live, platform, now));
       return live;
     } catch (error) {
       await machine.finish(live, 'error', 'failed');
@@ -251,9 +235,11 @@ export function createStarter(
 
   return {
     needsRelaunch,
+    onFree: (listener) => void (free = listener),
     driverLost() {
       if (needsRelaunch()) return;
-      lost = [...lost.filter((at) => clock.now() - at < LOST_WINDOW_MS), clock.now()];
+      const now = clock.monotonic();
+      lost = [...lost.filter((at) => now - at < LOST_WINDOW_MS), now];
     },
     open(input) {
       const { actor, kind } = input;

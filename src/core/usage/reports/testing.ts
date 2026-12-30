@@ -41,7 +41,12 @@ export function reportsHarness(h: UsageHarness, zone: string) {
     new Map(ids.flatMap((id) => (map.has(id) ? [[id, map.get(id) as T] as const] : [])));
   const reports = createReports({
     readers,
-    clock: { now: () => facts.now, zone: () => facts.zone, setTimer: () => () => undefined },
+    clock: {
+      now: () => facts.now,
+      monotonic: () => facts.now,
+      zone: () => facts.zone,
+      setTimer: () => () => undefined,
+    },
     plans: {
       periods: (from, to) =>
         facts.periods.filter((p) => p.from < to && (p.to === null || p.to > from)),

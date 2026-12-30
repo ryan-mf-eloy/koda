@@ -1467,6 +1467,7 @@
     },
     "support": {
       "wayland-portal": "Your desktop asks for permission when a session starts.",
+      "unknown": "Koda does not know yet whether your desktop can ask for this permission. It gave no answer.",
       "wayland-no-portal": "Your desktop offers no permission for this. It works only with the virtual mouse and keyboard below.",
       "unavailable": "Koda cannot control this computer. It needs a desktop session."
     },

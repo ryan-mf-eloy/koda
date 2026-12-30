@@ -88,7 +88,7 @@ describe('a stop', () => {
     const b = bench();
     const { id } = await b.open('desktop');
     const ended = vi.fn();
-    b.sessions.onEnded(ended);
+    b.sessions.onScreenFree(ended);
     await b.settle(b.sessions.end(id, 'completed'));
     expect(ended).toHaveBeenCalledOnce();
     expect((await b.open('desktop')).state).toBe('active');

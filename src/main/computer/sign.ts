@@ -94,6 +94,11 @@ export function createSign(deps: SignDeps) {
       current.surface.send(CHANNEL.text, words(current.shown));
     },
 
+    /** The keys that stop are other ones now, or none (R5206). */
+    keysChanged(): void {
+      current?.surface.send(CHANNEL.text, words(current.shown));
+    },
+
     /** True when this session had the sign. */
     hide(sessionId: string): boolean {
       if (current?.shown.sessionId !== sessionId) return false;

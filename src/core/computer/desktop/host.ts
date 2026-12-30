@@ -1,6 +1,6 @@
 import type { BridgeParams, BridgeResult, CoreToMainMethod } from '@koda/contracts/host-bridge';
 import { KodaError, type Clock } from '../../kernel';
-import type { DesktopHost } from '../ports';
+import type { DesktopHost, DriverEnd } from '../ports';
 import { onStream, sameScreen } from './place';
 import { openPortal, type PortalTokens } from './portal';
 import { checkUinput } from './uinput';
@@ -36,7 +36,7 @@ export function createDesktopHost(deps: {
   close(): void;
 } {
   const { clock } = deps;
-  const lost = new Set<() => void>();
+  const lost = new Set<(how: DriverEnd) => void>();
   const changed = new Set<() => void>();
   const arrivals = new Set<() => void>();
   let current: DriverConnection | undefined;
@@ -51,12 +51,12 @@ export function createDesktopHost(deps: {
     grace = undefined;
   }
 
-  function reportLost() {
+  function reportLost(how: DriverEnd) {
     placed = undefined;
     settleGrace();
     grace = clock.setTimer(LOST_GRACE_MS, () => {
       grace = undefined;
-      for (const listener of [...lost]) listener();
+      for (const listener of [...lost]) listener(how);
     });
   }
 
@@ -68,7 +68,7 @@ export function createDesktopHost(deps: {
     if (holds || placed !== before) return;
     current?.close();
     current = undefined;
-    reportLost();
+    reportLost('ended');
   }
 
   const inbox: DesktopInbox = {
@@ -80,9 +80,9 @@ export function createDesktopHost(deps: {
         epoch,
         port,
         clock,
-        onLost() {
+        onLost(how) {
           if (current?.epoch === epoch) current = undefined;
-          reportLost();
+          reportLost(how);
         },
       });
       for (const arrived of [...arrivals]) arrived();

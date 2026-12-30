@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { setImmediate as nextTurn, setTimeout as sleep } from 'node:timers/promises';
-import type { InputBackend } from '@koda/contracts/computer-driver';
+import type { DriverNotice, InputBackend } from '@koda/contracts/computer-driver';
 import { DriverRefusal, type Device } from './device';
 import { createDriver, type Opened } from './driver';
 import { robotDevice } from './robot';
@@ -25,6 +25,18 @@ interface ParentPort {
   postMessage(message: unknown): void;
 }
 
+/** The Core closes the port when it read the notice. Without a Core the driver goes by itself. */
+const LEAVE_MS = 1_000;
+let core: Port | undefined;
+
+/** The person took the screen back, or the compositor ended. That is no crash (L23 §6). */
+function leave(): void {
+  const notice: DriverNotice = { type: 'closed' };
+  core?.postMessage(notice);
+  core?.on('close', () => process.exit(0));
+  setTimeout(() => process.exit(0), core ? LEAVE_MS : 0);
+}
+
 const wait = async (ms: number) => void (await sleep(ms));
 
 const wayland = isWayland(process.platform, process.env);
@@ -34,8 +46,7 @@ async function open(backend: InputBackend, restoreToken?: string): Promise<Opene
     return openPortal(process.env, {
       restoreToken,
       random: () => `koda_${randomUUID().replaceAll('-', '')}`,
-      // The person took the screen back, or the compositor ended. Main and the Core see the exit.
-      onLost: () => process.exit(0),
+      onLost: leave,
     });
   if (wayland && backend === 'uinput') return openUinput(process.env);
   // The X server beside a compositor would take the input and pass it to few programs.
@@ -77,6 +88,7 @@ const driver = createDriver({
   open,
   ...(wayland ? { wayland: { works: () => hasPortal(process.env) } } : {}),
   now: () => Date.now(),
+  monotonic: () => Math.floor(performance.now()),
   platform: process.platform,
   wait,
   yield: async () => void (await nextTurn()),
@@ -86,6 +98,7 @@ const driver = createDriver({
 parent.on('message', ({ data, ports }) => {
   const [port] = ports;
   if (port) {
+    core = port;
     port.on('message', (event) =>
       driver.fromCore(event.data, { post: (reply) => port.postMessage(reply) }),
     );

@@ -37,12 +37,15 @@ export function driverRig(overrides: Partial<DriverDeps> = {}, at?: DriverPoint)
   const fake = fakeDevice(at);
   const toMain: DriverToMain[] = [];
   const replies: DriverReply[] = [];
-  let now = 1_000;
+  let now = 1_000_000;
+  /** What someone set the clock by. */
+  let set = 0;
   let id = 0;
   const waiting = new Map<number, (reply: DriverReply) => void>();
   const driver = createDriver({
     open: async () => ({ device: fake.device }),
-    now: () => now,
+    now: () => now + set,
+    monotonic: () => now,
     platform: 'linux',
     wait: async () => undefined,
     yield: async () => undefined,
@@ -61,7 +64,8 @@ export function driverRig(overrides: Partial<DriverDeps> = {}, at?: DriverPoint)
     toMain,
     replies,
     advance: (ms: number) => void (now += ms),
-    now: () => now,
+    now: () => now + set,
+    setWall: (ms: number) => void (set = ms - now),
     /** Sends one request of the Core and waits for its answer. */
     ask(request: Record<string, unknown>): Promise<DriverReply> {
       id += 1;

@@ -49,7 +49,7 @@ export const computerContract = {
         }),
       )
       .output(page(ComputerSessionViewSchema, 100)),
-    /** One item for each action with a picture, in order. Errors: `computer.not_found`. */
+    /** One item for each action, in order, also without a picture. Errors: `computer.not_found`. */
     frames: oc
       .input(z.strictObject({ computerSessionId, cursor: CursorSchema.optional() }))
       .output(page(ComputerFrameSchema, 200)),

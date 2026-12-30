@@ -2,7 +2,7 @@ import { Buffer } from 'node:buffer';
 import { DriverRefusal } from '../device';
 import type { XConnection } from './connection';
 import { readKeyboard } from './keyboard';
-import { spareSymbols, symbolOf, type Keymap } from './keymap';
+import { capitalOf, spareSymbols, symbolOf, type Keymap } from './keymap';
 import {
   changeKeyboardMapping,
   fakeKey,
@@ -42,9 +42,10 @@ export function createTypist(
   const { root } = connection.setup;
   let extension: number | undefined;
   let keymap: Keymap | undefined;
-  /** Symbol to key, the one used last at the end. */
-  const borrowed = new Map<number, number>();
+  /** What was given to a key (`given`) to that key, the one used last at the end. */
+  const borrowed = new Map<string, number>();
   let ahead: number[] = [];
+  let locked = false;
 
   async function load(): Promise<Keymap> {
     if (extension === undefined) {
@@ -57,16 +58,20 @@ export function createTypist(
     return keymap;
   }
 
+  const symbolsFor = (symbol: number) =>
+    spareSymbols(symbol, (locked ? capitalOf(symbol) : undefined) ?? symbol);
+  const given = (symbol: number) => symbolsFor(symbol).join();
+
   /** Gives free keys to this character and to the ones that come after it, all at once. */
   async function borrow(symbol: number, map: Keymap): Promise<number> {
-    const known = borrowed.get(symbol);
+    const known = borrowed.get(given(symbol));
     if (known !== undefined) {
-      borrowed.delete(symbol);
-      borrowed.set(symbol, known);
+      borrowed.delete(given(symbol));
+      borrowed.set(given(symbol), known);
       return known;
     }
     const wanted = [...new Set([symbol, ...ahead.filter((next) => !map.find(next))])]
-      .filter((next) => !borrowed.has(next))
+      .filter((next) => !borrowed.has(given(next)))
       .slice(0, MAX_BORROWED);
     const taken = new Set(borrowed.values());
     const free = map.spare
@@ -79,14 +84,14 @@ export function createTypist(
       if (keycode === undefined) {
         const [oldest] = borrowed;
         // A key of this round is not free again before it was pressed.
-        if (!oldest || wanted.includes(oldest[0])) break;
+        if (!oldest || wanted.map(given).includes(oldest[0])) break;
         borrowed.delete(oldest[0]);
         keycode = oldest[1];
       }
-      borrowed.set(next, keycode);
-      connection.send(changeKeyboardMapping(keycode, spareSymbols(next)));
+      borrowed.set(given(next), keycode);
+      connection.send(changeKeyboardMapping(keycode, symbolsFor(next)));
     }
-    const keycode = borrowed.get(symbol);
+    const keycode = borrowed.get(given(symbol));
     if (keycode === undefined) throw new DriverRefusal('computer.unsupported');
     await connection.ask(getInputFocus());
     await options.wait(SETTLE_MS);
@@ -101,13 +106,15 @@ export function createTypist(
       ahead.shift();
       const map = await load();
       const state = (await connection.ask(queryPointer(root))).readUInt16LE(24);
+      locked = (state & LOCK_MASK) !== 0;
       const symbol = symbolOf(character);
       const own = (state & GROUP_MASK) === 0 ? map.find(symbol) : undefined;
       const letter = character.toLowerCase() !== character.toUpperCase();
       const keycode = own?.keycode ?? (await borrow(symbol, map));
-      const locked = (state & LOCK_MASK) !== 0 && letter;
-      const shift =
-        own !== undefined && own.shift !== locked ? map.find(SHIFT_L)?.keycode : undefined;
+      const shifted = own
+        ? own.shift !== (locked && letter)
+        : locked && capitalOf(symbol) !== undefined;
+      const shift = shifted ? map.find(SHIFT_L)?.keycode : undefined;
       if (extension === undefined || stopped()) return;
       const keys = [
         ...(shift === undefined ? [] : [fakeKey(extension, shift, true)]),

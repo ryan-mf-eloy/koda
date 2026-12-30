@@ -85,7 +85,7 @@ async function sessionCoreAt(
     },
   });
   clock = t.clock;
-  desk.state.lastInput = clock.now() - 3_600_000;
+  desk.state.lastInput = clock.monotonic() - 3_600_000;
   let open = true;
   const end = (how: () => void) => {
     if (open) how();

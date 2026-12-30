@@ -78,6 +78,26 @@ describe('computer use of the mock Core (L23 §4.1)', () => {
     expect(await session()).toMatchObject({ state: 'ended', endReason: 'run_ended' });
   });
 
+  it('L23 §3.1: an action that the person denied is the last one, without a picture', async () => {
+    await play('browserPage');
+    const { id } = await session();
+    const card = () => {
+      const block = blocks().find(({ type }) => type === 'computer');
+      return block?.type === 'computer' ? block.lastFrame : undefined;
+    };
+    const shown = card();
+    expect(shown).toBeDefined();
+    await answer('deny');
+    const { items } = await client.computer.sessions.frames({ computerSessionId: id });
+    expect(items.map(({ result, hadPicture }) => [result, hadPicture])).toEqual([
+      ['ok', true],
+      ['ok', true],
+      ['denied', false],
+    ]);
+    expect(items.at(-1)?.frame).toBeNull();
+    expect(card()).toBe(shown);
+  });
+
   it('L23 §5.8: the first client sees the page and types, the second only the time', async () => {
     await play('takeOver');
     const { id, takeover } = await session();

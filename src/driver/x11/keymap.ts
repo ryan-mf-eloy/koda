@@ -14,11 +14,27 @@ export function symbolOf(character: string): number {
 }
 
 /** Both levels of both layouts, so that it stands in whatever layout is chosen. */
-export const spareSymbols = (symbol: number): number[] => [symbol, symbol, symbol, symbol];
+export const spareSymbols = (symbol: number, shifted = symbol): number[] => [
+  symbol,
+  shifted,
+  symbol,
+  shifted,
+];
+
+/**
+ * The capital of a small letter of Latin-1. With the caps lock on a program makes such a letter a
+ * capital, unless its key has both and shift is down. The server knows no such pair outside Latin-1.
+ */
+export function capitalOf(symbol: number): number | undefined {
+  const capital = symbol <= 0xff ? String.fromCharCode(symbol).toUpperCase() : '';
+  const code = capital.length === 1 ? capital.charCodeAt(0) : symbol;
+  return code <= 0xff && code !== symbol ? code : undefined;
+}
 
 /**
  * A driver that was killed left the symbol of `spareSymbols` behind. No layout names one
- * character above ASCII four times on a key, so that key is free again.
+ * character above ASCII four times on a key, so that key is free again. A pair for the caps lock
+ * looks like a key of the person and stays one.
  */
 function left(symbols: readonly number[]): boolean {
   const [first = 0] = symbols;
