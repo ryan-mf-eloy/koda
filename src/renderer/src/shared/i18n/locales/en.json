@@ -511,6 +511,7 @@
       "resume": "{{host}} has not resumed {{automation}} yet",
       "uninstall": "{{host}} has not removed {{automation}} yet and may still run it"
     },
+    "host_install_lost": "{{host}} no longer had {{automation}}. Koda installs it there again",
     "host_grant_reauthorize": "{{host}} needs a new sign-in for one of its accounts",
     "host_runs_synced": "{{host}} sent older runs of your automations: {{count}}. You find them in the history",
     "host_autonomy_resumed": "{{host}} is back. It had stopped its automations because it was away for too long",

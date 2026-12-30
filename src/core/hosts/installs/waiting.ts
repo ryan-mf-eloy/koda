@@ -1,22 +1,18 @@
-import { publishEvent } from '../../db';
 import type { InstallsDeps } from './ports';
-import type { InstallRow, InstallRows } from './rows';
+import type { InstallRow, InstallRows, Waiting } from './rows';
 
 /** An order that a host did not take for this long is said to the person, once (L24b §4.8 note 1). */
 
 const DAY = 24 * 3_600_000;
 
-function whatOf(row: InstallRow, observed: 'active' | 'paused' | undefined) {
+function whatOf(row: InstallRow, observed: 'active' | 'paused' | undefined): Waiting {
   if (row.desired === 'removed') return 'uninstall';
   if (row.rev_installed === null) return 'install';
   if (row.desired === 'paused' && observed !== 'paused') return 'pause';
   return row.desired === 'installed' && observed === 'paused' ? 'resume' : 'update';
 }
 
-export function tellWaiting(
-  deps: Pick<InstallsDeps, 'db' | 'clock' | 'ids' | 'events' | 'domainBus' | 'feed'>,
-  rows: InstallRows,
-): void {
+export function tellWaiting(deps: Pick<InstallsDeps, 'db' | 'clock'>, rows: InstallRows): void {
   const now = deps.clock.now();
   const late = rows
     .waiting()
@@ -27,19 +23,7 @@ export function tellWaiting(
   deps.db.write((tx) => {
     for (const row of late) {
       rows.patch(tx, row.install_id, { told_at: now });
-      const hostId = row.host_id as `hst_${string}`;
-      publishEvent(
-        deps,
-        tx,
-        'host.automation_install_changed',
-        'system',
-        {
-          ...{ hostId, automationId: row.automation_id as `aut_${string}` },
-          ...{ from: row.state, to: row.state },
-          waiting: whatOf(row, rows.observedOf(row)?.state),
-        },
-        { entityKind: 'host', entityId: hostId },
-      );
+      rows.tell(tx, row, { waiting: whatOf(row, rows.observedOf(row)?.state) });
     }
   });
 }

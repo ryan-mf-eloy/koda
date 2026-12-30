@@ -87,7 +87,8 @@ export function createAnswers(
     if (seen.state === 'unknown') {
       // The host lost it, or never had it. It gets the same one, and goes on where it was.
       const resumeAfter = later(row.resume_after, last);
-      rows.patch(tx, id, { ...NOT_THERE, resume_after: resumeAfter });
+      const next = rows.patch(tx, id, { ...NOT_THERE, resume_after: resumeAfter });
+      if (row.rev_installed !== null) rows.tell(tx, next, { lost: true });
       return DONE;
     }
     // It counts further than this side. A copy of an older time was put back here (§4.8).

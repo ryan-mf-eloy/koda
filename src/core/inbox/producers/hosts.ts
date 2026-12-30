@@ -74,15 +74,21 @@ function itemOf(
         coalesceKey: `host-vault:${event.payload.hostId}`,
       };
     case 'host.automation_install_changed': {
-      const { automationId, waiting } = event.payload;
+      const { automationId, waiting, lost } = event.payload;
       const automation = sources.installedName(automationId);
-      return waiting === undefined || automation === undefined
+      if (automation === undefined) return undefined;
+      const about = { titleParams: { automation }, href: automationHref(deps, automationId) };
+      // The host has it again soon, and what it did not fire in between is told by its history.
+      if (lost)
+        return {
+          ...{ ...about, kind: 'notice', titleKey: 'inbox.host_install_lost' },
+          coalesceKey: `host-install-lost:${automationId}`,
+        };
+      return waiting === undefined
         ? undefined
         : {
-            ...{ kind: 'failed', titleKey: `inbox.host_install_waiting.${waiting}` },
-            titleParams: { automation },
+            ...{ ...about, kind: 'failed', titleKey: `inbox.host_install_waiting.${waiting}` },
             coalesceKey: installKey(automationId),
-            href: automationHref(deps, automationId),
           };
     }
     case 'host.mirror_state_changed': {

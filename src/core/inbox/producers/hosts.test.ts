@@ -148,6 +148,22 @@ it('L25 §5.2: an order that a host did not take for a day is an item until it d
   expect(items()[0]).toMatchObject({ href: `/agents/${nid('agt', 1)}` });
 });
 
+it('L18 §6: an automation that its host lost is told, and stays told after it is there again', () => {
+  const automationId = nid('aut', 1);
+  const install = { automationId, from: 'installing', to: 'installing' };
+  record('host.automation_install_changed', { ...install, lost: true });
+  record('host.automation_install_changed', { ...install, to: 'installed' });
+  expect(items()).toMatchObject([
+    {
+      ...{ kind: 'notice', href: `/automations/${automationId}`, read: false },
+      title: {
+        key: 'inbox.host_install_lost',
+        params: { host: 'mac-mini', automation: 'Watch the build' },
+      },
+    },
+  ]);
+});
+
 it('L25 §5.2: what a host did alone is told when it is back', () => {
   sources.hadStopped = () => false;
   record('host.connected');

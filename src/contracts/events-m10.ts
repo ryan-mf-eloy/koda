@@ -174,6 +174,8 @@ export const M10_EVENT_CATALOGUE = {
       to: z.enum(HOST_INSTALL_STATES),
       /** Once when the host did not take the order for a day (L24b §4.8 note 1). `from` is `to`. */
       waiting: z.enum(['install', 'update', 'pause', 'resume', 'uninstall']).optional(),
+      /** The host had it and has it no more. Koda sends it again. `from` is `to`. */
+      lost: z.literal(true).optional(),
     }),
   ),
   'host.runtime_installed': host(

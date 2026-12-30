@@ -5,6 +5,9 @@ import { KodaError } from '../../kernel';
 import type { DesiredReason, Install } from '../../work/hosts';
 import type { InstallsDeps } from './ports';
 
+/** What a host did not do yet (L24b §4.8 note 1). */
+export type Waiting = 'install' | 'update' | 'pause' | 'resume' | 'uninstall';
+
 /** `host_installs` (L24b §2.8). `state` is worked out from the other columns (§4.8). */
 
 export interface InstallRow {
@@ -146,15 +149,22 @@ export function createInstallRows(
     ]);
   }
 
-  function moved(tx: WriteTx, before: InstallRow, to: InstallRow['state']): void {
-    if (before.state === to) return;
-    const hostId = before.host_id as `hst_${string}`;
+  /** What happened to it, for the inbox and the log. `from` is the state before, if it moved. */
+  function tell(
+    tx: WriteTx,
+    row: InstallRow,
+    more: { from?: InstallRow['state'] } | { waiting: Waiting } | { lost: true },
+  ): void {
+    const hostId = row.host_id as `hst_${string}`;
     publishEvent(
       deps,
       tx,
       'host.automation_install_changed',
       'system',
-      { hostId, automationId: before.automation_id as `aut_${string}`, from: before.state, to },
+      {
+        ...{ hostId, automationId: row.automation_id as `aut_${string}` },
+        ...{ from: row.state, to: row.state, ...more },
+      },
       { entityKind: 'host', entityId: hostId },
     );
   }
@@ -175,13 +185,13 @@ export function createInstallRows(
             where install_id = @id`,
         )
         .run({ ...next, id });
-    moved(tx, before, next.state);
+    if (before.state !== next.state) tell(tx, next, { from: before.state });
     if (isShown(before) !== isShown(next)) shown(tx, next);
     return next;
   }
 
   return {
-    ...{ patch, ownerOf, keepFiles, keeps },
+    ...{ patch, tell, ownerOf, keepFiles, keeps },
     get: (id: string) => one.get(id),
     newest: (automationId: string) => newest.get(automationId),
     wanted: () => wanted.all(),
@@ -205,7 +215,7 @@ export function createInstallRows(
       if (!row) return;
       keepFiles(tx, id, new Set());
       tx.conn.prepare('delete from host_installs where install_id = ?').run(id);
-      moved(tx, row, 'desktop');
+      if (row.state !== 'desktop') tell(tx, { ...row, state: 'desktop' }, { from: row.state });
       shown(tx, row);
     },
     factsOf(row: InstallRow): Facts | undefined {

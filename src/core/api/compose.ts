@@ -173,9 +173,6 @@ const autonomies = new WeakMap<Core, DesktopAutonomy>();
 /** "Run on its own" of a Core, for composed tests (not exported from `index.ts`). */
 export const autonomyOf = (core: Core): DesktopAutonomy | undefined => autonomies.get(core);
 
-const reconciles = new WeakMap<Core, () => void>();
-/** What a host does after a reconcile, until package E1 calls it (composed tests only). */
-export const reconciledOf = (core: Core): void => reconciles.get(core)?.();
 const homes = new WeakMap<Core, HostHomeArea>();
 
 /** What the Core of a host asks its desktop with, for composed tests (not exported). */
@@ -1330,11 +1327,6 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   computers.set(core, computer);
   coreLinks.set(core, hostLinks.cores);
   if (autonomyLate.value) autonomies.set(core, autonomyLate.value);
-  if (alone)
-    reconciles.set(core, () => {
-      alone.autonomy.returned();
-      alone.autonomy.reconciled();
-    });
   if (asks) homes.set(core, asks);
   return {
     start,

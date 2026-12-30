@@ -585,9 +585,9 @@ online/went offline"), `host.connected`, `host.disconnected` (`reason`), `host.n
 `host.mirror_state_changed` (`{ sessionId, from, to, reason? }`, `reason` on `detached`: one of
 `invalid_page`, `foreign_id`, `session_unknown`, `data_dir_changed`, `namespace_reset`,
 `host_removed`, `mode_changed`), `host.autonomy_changed` (`{ hostId, enabled, bootService }`, persisted, audit 1
-year), `host.automation_install_changed` (`{ hostId, automationId, from, to }`, emitted whenever
-the derived `state` of §4.8 changes; inbox when `installing` (§4.8 ¹) or `uninstall_owed` lasts
-24 h), `host.runtime_installed` (`{ hostId, kind, version }`, §5.34),
+year), `host.automation_install_changed` (`{ hostId, automationId, from, to, waiting?, lost? }`, emitted
+whenever the derived `state` of §4.8 changes; inbox when `installing` (§4.8 ¹) or `uninstall_owed`
+lasts 24 h, and when the host lost an install that it had), `host.runtime_installed` (`{ hostId, kind, version }`, §5.34),
 `host.platform_detected` (`{ hostId, platform, driver, windowsTier? }`, §5.29),
 `host.link_auth_failed` (`{ hostId, side: 'desktop' | 'host' }`, audit 1 year: a listener failed the
 §5.14 challenge), `host.deferred_needs_user` (`{ hostId, callId, service, runId, code }`, §5.19;
