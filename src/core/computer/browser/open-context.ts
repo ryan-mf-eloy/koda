@@ -28,6 +28,11 @@ export interface OpenContext {
 
 /** How long a browser may take to end by itself. The stop of the person waits a second at most. */
 const CLOSE_MS = 700;
+/**
+ * How long a killed browser may take. Windows only knows a process by its number, which another
+ * program can have by now, and then nothing would ever tell that it is gone (R5357).
+ */
+const KILL_MS = 5_000;
 
 /** Everything a context needs exists before the browser starts, and goes when it ends. */
 export async function openContext(input: {
@@ -61,6 +66,16 @@ export async function openContext(input: {
     await listener.close();
     await input.cleanUp();
   };
+  const kill = async () => {
+    let cancel: () => void = () => undefined;
+    const late = new Promise<'late'>((resolve) => {
+      cancel = clock.setTimer(KILL_MS, () => resolve('late'));
+    });
+    const over = await Promise.race([child?.kill(), late]);
+    cancel();
+    // It reaches nothing any more: its listener goes now.
+    if (over === 'late') input.logger.warn('browser.not_ended', { contextId: id });
+  };
   const end = async () => {
     if (context) {
       const timeout = new Promise<'late'>((resolve) => {
@@ -71,7 +86,7 @@ export async function openContext(input: {
         () => 'closed' as const,
         () => 'late' as const,
       );
-      if ((await Promise.race([closing, timeout])) === 'late') await child?.kill();
+      if ((await Promise.race([closing, timeout])) === 'late') await kill();
     }
     await finish();
   };
@@ -96,7 +111,7 @@ export async function openContext(input: {
   void disconnected.then(() => {
     if (state !== 'open') return;
     state = 'lost';
-    closing = child?.kill().then(finish);
+    closing = kill().then(finish);
     input.logger.warn('browser.lost', { contextId: id });
     for (const listener of losses) listener();
   });

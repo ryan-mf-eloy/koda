@@ -1353,7 +1353,10 @@ accounting remain M10 work.
 
 **PTY variant (hosts-a #5).** A terminal or sign-in terminal needs the child to own a real
 terminal, so no frame can travel on its channel, and the identity goes to `run/<prc_id>.pid` instead of the diagnostics. The request is an exec channel with `pty-req` and
-the fixed exec string; the pty-req's terminal modes turn `ECHO`, `ICANON`, `ICRNL`, `ISIG`, `IEXTEN`
+the fixed exec string `/bin/sh -c 'exec /bin/sh -s 8>&1 9>&2 >/dev/null 2>&1'`: a shell whose input
+and output are a terminal edits the line itself, answers with prompts and can keep a history, as bash
+(macOS, RHEL, Arch) and busybox (Alpine) do when they are `sh`, so the script takes its outputs back
+in its first line (R5354). The pty-req's terminal modes turn `ECHO`, `ICANON`, `ICRNL`, `ISIG`, `IEXTEN`
 and `IXON` off, so the stdin script is never echoed, no line is cut at the terminal's line limit and
 no byte of an argument or a variable is taken for a key (R5315; `stty` with the same names is also
 its first line). The script creates `run/<prc_id>.hb` (0600), turns the modes on again and ends by starting the supervisor (either tier) with the child on the terminal; from then

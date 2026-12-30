@@ -130,7 +130,8 @@ k_code=143
   umask 077
 }
 # A \`TERM\` that comes before the watcher has put the trap away is lost (R5249).
-kill -KILL "$k_watch" 2> /dev/null
+# Bash says that it was killed, to the errors of the command, unless somebody waits for it (R5355).
+{ kill -KILL "$k_watch"; wait "$k_watch"; } 2> /dev/null
 finish
 ${missed}exit "$k_code"
 `;

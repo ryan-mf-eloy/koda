@@ -108,7 +108,7 @@ describe.skipIf(process.platform === 'win32')('a hostile repository on an SSH ho
     mkdirSync(other);
     await git(other, 'init', '--quiet');
     const { value } = await code.createWorktree({ repoId, from: { ref: 'main' }, name: 'topic' });
-    const topic = join(home, 'Koda', 'worktrees', 'app', 'topic');
+    const topic = join(home, 'koda', 'worktrees', 'app', 'topic');
     // An agent of the host turns the checkout into one of another repository.
     writeFileSync(join(topic, '.git'), `gitdir: ${join(other, '.git')}\n`);
     await expect(code.sourceControl({ worktreeId: value.id })).rejects.toMatchObject({
