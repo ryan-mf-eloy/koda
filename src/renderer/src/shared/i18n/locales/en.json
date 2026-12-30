@@ -883,7 +883,6 @@
         "device": "Answered on {{name}}",
         "otherDevice": "Answered on another device"
       }
-    },
-    "sidebar": "Navigation"
+    }
   }
 }
