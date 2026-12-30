@@ -5,12 +5,22 @@ import { createDriver, type DriverDeps } from './driver';
 /** A device that writes down what it did (only for `*.test.ts`). */
 export function fakeDevice(start: DriverPoint = { x: 10, y: 10 }) {
   const calls: unknown[][] = [];
-  const state = { at: start as DriverPoint | null, dropped: false };
+  /** `late`: how many looks still show the old place after a move, as on macOS. */
+  const state = { at: start as DriverPoint | null, dropped: false, late: 0 };
+  let ahead: { to: DriverPoint; looks: number } | undefined;
   const go = (to: DriverPoint) => {
-    if (!state.dropped) state.at = to;
+    if (state.dropped) return;
+    if (state.late > 0) ahead = { to, looks: state.late };
+    else state.at = to;
   };
   const device: Device = {
-    position: () => state.at,
+    position: () => {
+      if (ahead && (ahead.looks -= 1) < 0) {
+        state.at = ahead.to;
+        ahead = undefined;
+      }
+      return state.at;
+    },
     move: (to) => (calls.push(['move', to.x, to.y]), go(to)),
     dragTo: (to) => (calls.push(['dragTo', to.x, to.y]), go(to)),
     button: (name, down) => void calls.push([down ? 'down' : 'up', name]),

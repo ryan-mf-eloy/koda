@@ -575,6 +575,9 @@ self-target rule (§5.7), not asked.
      A second press during a stop is the same stop. A session that was stopped cannot show its sign
      again, and main starts no driver for a session without a sign (R4547). When main loses the
      window of the sign, it stops too.
+- A release also ends what the driver does. The driver asks after each wait, and before each press,
+  button, scroll and key, whether it was stopped. It sends nothing after the release, not even a
+  button that goes up, because that button can be the one of the person by then (R5196).
 - The Core has no hold on a driver that hangs inside a call. At the end of a session it closes the
   port and hides the sign, and main kills a driver that is still there after 500 ms. A driver that
   leaves by itself is reported after one second, which is the time a stop of main needs to say who
