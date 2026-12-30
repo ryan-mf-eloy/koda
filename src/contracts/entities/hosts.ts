@@ -258,8 +258,15 @@ export const HostOwedViewSchema = z.strictObject({
   name: z.string().max(200),
   reachable: z.boolean(),
   lastSeenAt: IsoTime.nullable(),
+  lastSyncAt: IsoTime.nullable(),
   uninstalls: z
-    .array(z.strictObject({ automationId: AutomationIdSchema, name: z.string().max(200) }))
+    .array(
+      z.strictObject({
+        automationId: AutomationIdSchema,
+        name: z.string().max(200),
+        since: IsoTime.optional(),
+      }),
+    )
     .max(1_000),
   vaultRefs: z
     .array(

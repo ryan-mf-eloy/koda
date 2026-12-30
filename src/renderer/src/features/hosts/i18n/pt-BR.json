@@ -165,6 +165,11 @@
     "send": "Enviar",
     "failed": "O host não espera mais por esta resposta. Conecte de novo."
   },
+  "sync": {
+    "last": "Última sincronização:",
+    "never": "Este computador nunca leu o que o host fez.",
+    "lost": "As execuções desde a última sincronização não vão aparecer aqui, e eventos que o host já tratou podem disparar de novo."
+  },
   "remove": {
     "archive": "Remover host",
     "archiveTitle": "Remover {{name}}?",
@@ -364,6 +369,7 @@
     "automations": "Automações que ainda podem rodar lá",
     "credentials": "Credenciais que ainda estão lá",
     "grants": "Acessos que foram dados a ele",
+    "since": "aguardando desde",
     "change": "Trocar no serviço",
     "revokeThere": "Encerrar no serviço",
     "waiting_one": "{{count}} parada ou pausa ainda não chegou",

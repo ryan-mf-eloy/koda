@@ -26,6 +26,19 @@ export function createAutonomyViews(
 ) {
   const { rows, vault } = deps;
   const lastSync = db.conn.prepare('select last_sync_at from host_sync where host_id = ?').pluck();
+  const syncedAt = (id: string) => {
+    const at = lastSync.get(id) as number | null | undefined;
+    return at == null ? null : iso(at);
+  };
+  /** The host holds runs of its own because its share is used up. It says so with their state. */
+  const waits = db.conn
+    .prepare(
+      `select 1 from host_runs h join runs r on r.root_run_id = h.run_id
+        where h.host_id = ? and h.kind = 'autonomous'
+          and r.status = 'held' and r.hold_reason = 'budget' limit 1`,
+    )
+    .pluck();
+  const exhausted = (hostId: string) => waits.get(hostId) !== undefined;
   const owedRuns = db.conn.prepare(
     `select count(*) from host_runs where host_id = ? and pending_control = 'stop'`,
   );
@@ -41,9 +54,13 @@ export function createAutonomyViews(
     const installed = installs.of(row.id);
     return {
       ...owedView(row, deps.reachable(row.id)),
+      lastSyncAt: syncedAt(row.id),
       uninstalls: installed
         .filter(({ uninstallOwed }) => uninstallOwed || all)
-        .map(({ automationId, name }) => ({ automationId, name })),
+        .map(({ automationId, name, uninstallOwed, owedAt }) => ({
+          ...{ automationId, name },
+          ...(uninstallOwed && owedAt !== null ? { since: iso(owedAt) } : {}),
+        })),
       vaultRefs: vault
         .of(row.id)
         .filter(({ state, pushedAt }) => state === 'delete_owed' || (all && pushedAt !== null))
@@ -67,6 +84,7 @@ export function createAutonomyViews(
   return {
     leaving,
     owed,
+    exhausted,
     isOwed,
     /** Only the Koda there can end it: it works alone, or it does not know yet that it no longer may. */
     holds: (row: HostRow) =>
@@ -117,10 +135,10 @@ export function createAutonomyViews(
               agentDay: Object.entries(amounts.agentDay).map(([agentId, microUsd]) => ({
                 ...{ agentId: agentId as `agt_${string}`, microUsd },
               })),
-              exhausted: false,
+              exhausted: exhausted(id),
             }
           : null,
-        lastSyncAt: at == null ? null : iso(at),
+        lastSyncAt: syncedAt(id),
         quiesced,
         room: deps.room?.view(id) ?? null,
       };

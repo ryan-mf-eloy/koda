@@ -435,7 +435,7 @@ additions (§9): `mode`, `linkState`, `lastSeenAt`, `error?: { key }`, `metrics?
 that Core does not answer while SSH is `online` (`host.core_down`, `host.link_auth_failed`, …), and
 it goes when the Core link is up (R5030).
 
-`HostOwedView = { hostId, name, reachable: boolean, lastSeenAt, uninstalls: { automationId, name }[],
+`HostOwedView = { hostId, name, reachable: boolean, lastSeenAt, lastSyncAt, uninstalls: { automationId, name, since? }[],
 vaultRefs: { ref, kind, vendor?, rotateUrl? }[], oauthGrants: { grantId, vendor, accountLabel,
 status: 'push_owed' | 'active' | 'needs_reauthorize' | 'revoke_owed', revocable: 'endpoint' |
 'manual', manualUrl? }[], cleanupPending: boolean, stopsOwed: number, pausesOwed: number,

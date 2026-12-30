@@ -15,18 +15,30 @@ type Input = InputOf<'hosts.setAutonomy'>;
 /** The room is a hash of a key of the host, so each host always has the same one here. */
 const roomOf = (host: MockHost) => fingerprint(`room of ${host.id}`).replace(/^SHA256:/, '');
 
+const syncedAt = (host: MockHost, { kernel }: MockContext) =>
+  host.link.state === 'online' ? kernel.iso() : (host.lastSeenAt ?? null);
+
 /** Only what waits. */
-export const owedView = (host: MockHost, { state }: MockContext): HostOwedView => ({
-  hostId: host.id,
-  name: host.name,
-  reachable: host.link.state === 'online',
-  lastSeenAt: host.lastSeenAt ?? null,
-  vaultRefs: [],
-  oauthGrants: [],
-  cleanupPending: host.cleanupPending === true,
-  stopsOwed: 0,
-  ...state.installs.owed(host.id),
-});
+export function owedView(host: MockHost, ctx: MockContext): HostOwedView {
+  const { installs, automations } = ctx.state;
+  const { uninstalls, ...counts } = installs.owed(host.id);
+  return {
+    hostId: host.id,
+    name: host.name,
+    reachable: host.link.state === 'online',
+    lastSeenAt: host.lastSeenAt ?? null,
+    lastSyncAt: syncedAt(host, ctx),
+    uninstalls: uninstalls.map((one) => {
+      const since = automations.get(one.automationId).install?.owedSince;
+      return { ...one, ...(since ? { since } : {}) };
+    }),
+    vaultRefs: [],
+    oauthGrants: [],
+    cleanupPending: host.cleanupPending === true,
+    stopsOwed: 0,
+    ...counts,
+  };
+}
 const isOwed = ({ uninstalls, pausesOwed, controlsOwed, cleanupPending }: HostOwedView) =>
   cleanupPending || uninstalls.length + pausesOwed + controlsOwed > 0;
 
@@ -76,7 +88,7 @@ function statusView(host: MockHost, ctx: MockContext): HostAutonomyStatus {
     envelope: host.autonomyOn
       ? { workspaceMonthMicroUsd: null, agentDay: [], exhausted: false }
       : null,
-    lastSyncAt: host.link.state === 'online' ? ctx.kernel.iso() : (host.lastSeenAt ?? null),
+    lastSyncAt: syncedAt(host, ctx),
     quiesced: false,
     room: roomView(host, ctx),
   };

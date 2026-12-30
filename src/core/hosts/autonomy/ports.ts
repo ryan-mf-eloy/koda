@@ -37,6 +37,8 @@ export interface Install {
   revInstalled: number | null;
   observed: unknown;
   uninstallOwed: boolean;
+  /** Since when the host does something else than what is wanted. */
+  owedAt: number | null;
   /** It did an older order. The newest one has not reached it. */
   behind: boolean;
 }

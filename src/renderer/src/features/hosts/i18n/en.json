@@ -165,6 +165,11 @@
     "send": "Send",
     "failed": "The host no longer waits for this answer. Connect again."
   },
+  "sync": {
+    "last": "Last sync:",
+    "never": "This computer never read what the host did.",
+    "lost": "Runs since the last sync will not appear here, and events that the host has handled may fire again."
+  },
   "remove": {
     "archive": "Remove host",
     "archiveTitle": "Remove {{name}}?",
@@ -364,6 +369,7 @@
     "automations": "Automations that may still run there",
     "credentials": "Credentials that are still there",
     "grants": "Access that was given to it",
+    "since": "waiting since",
     "change": "Change it at the service",
     "revokeThere": "End it at the service",
     "waiting_one": "{{count}} stop or pause has not reached it",

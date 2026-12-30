@@ -229,7 +229,10 @@ export interface HostOwedView {
   name: string;
   reachable: boolean;
   lastSeenAt: ISODate | null;
-  uninstalls: { automationId: ID; name: string }[];
+  /** Runs, spend and events of the host after this are not known here. */
+  lastSyncAt: ISODate | null;
+  /** `since`: when the host was to end it. Absent while nobody asked it to. */
+  uninstalls: { automationId: ID; name: string; since?: ISODate }[];
   vaultRefs: { ref: string; kind: string; vendor?: string; rotateUrl?: string }[];
   oauthGrants: {
     grantId: ID;
