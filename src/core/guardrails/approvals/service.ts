@@ -4,6 +4,7 @@ import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
 import type { Decision } from '../ports';
 import { answerApproval, type AnswerInput, type AnswerOutcome } from './answer';
+import { createApprovalCopies, type ApprovalCopies } from './copies';
 import { createApprovalsContext, type ApprovalsDeps } from './context';
 import { createRetryGrants, type RetryGrants } from './grants';
 import { listApprovals, type ListApprovalsInput } from './list';
@@ -40,6 +41,10 @@ export interface ApprovalsService {
   /** `answerable_by` of a row for the interceptor's `accessFor` (undefined: no such row). */
   accessRow(approvalId: string): { answerableBy: 'any' | 'local-desktop' } | undefined;
   answer(input: AnswerInput, principal: Principal): Promise<AnswerOutcome>;
+  /** On a host: an answer that its desktop passes on. */
+  answerForwarded(input: AnswerInput, principal: Principal): Promise<AnswerOutcome>;
+  /** The approvals of hosts that are shown here (L24b §4.7). */
+  copies: ApprovalCopies;
   retry(approvalId: string, principal: Principal): { value: RetryValue; changeSeq: number };
   continueWithout(approvalId: string): { value: { ok: true }; changeSeq: number };
   cancelRuntime(tx: WriteTx, id: string, stepId: string): boolean;
@@ -100,6 +105,9 @@ export function createApprovals(deps: ApprovalsDeps): ApprovalsService {
       return { answerableBy: row.answerable_by === 'local-desktop' ? 'local-desktop' : 'any' };
     },
     answer: (input, principal) => answerApproval(ctx, input, principal),
+    answerForwarded: (input, principal) =>
+      answerApproval(ctx, input, principal, { forwarded: true }),
+    copies: createApprovalCopies(ctx),
     retry(approvalId, principal) {
       const result = retryApproval(ctx, grants, approvalId, principal);
       timer.arm();

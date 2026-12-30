@@ -31,6 +31,8 @@ const reasonsOf = (row: ApprovalRow) =>
 function requireExpired(ctx: ApprovalsContext, id: string): ApprovalRow {
   const row = ctx.store.get(id);
   if (!row) throw new KodaError('approval.not_found', { params: { id } });
+  // Its run waits on the host, so the host is asked (L24b §5.18).
+  if (row.host_id !== null) throw new KodaError('host.unsupported_operation');
   if (row.state !== 'expired') throw new KodaError('approval.not_expired', { params: { id } });
   return row;
 }

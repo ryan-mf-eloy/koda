@@ -15,5 +15,7 @@ export const hostCommands = {
   delete: { path: 'hostlink.messages.delete', since: '0.11.0' },
   react: { path: 'hostlink.messages.react', since: '0.11.0' },
   continue: { path: 'hostlink.queue.continue', since: '0.11.0' },
+  retry: { path: 'hostlink.approvals.retry', since: '0.11.0' },
+  continueWithout: { path: 'hostlink.approvals.continueWithout', since: '0.11.0' },
 } as const satisfies Record<string, { path: LinkPath; since: string }>;
 export type HostCommand = keyof typeof hostCommands;

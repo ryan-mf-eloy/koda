@@ -12,6 +12,7 @@ import { realpathAll, type PathFlavour, type RealpathAllOptions } from '../paths
 import type { ScopeRoots } from '../paths/scope';
 import type { RunPolicyFacts } from '../ports';
 import type { FirstUseStore } from '../audit/first-use';
+import type { RunRules } from '../rules/of-run';
 import type { RuleStore } from '../rules/store';
 import type { TaintStore } from '../taint/store';
 import type { PolicyEnvironment } from '../ports';
@@ -59,6 +60,8 @@ export interface ContextDeps {
   hostMachine?(hostId: string): MachineFacts;
   env: PolicyEnvironment;
   rules: RuleStore;
+  /** On a host: what the person allowed for the rest of a run (L24b §5.18). */
+  runRules?: RunRules;
   taint: TaintStore;
   firstUse: FirstUseStore;
 }
@@ -203,7 +206,10 @@ export function policyContextFor(
     storageFull: facts.hostId === null && deps.env.storageFull(facts.agentId, facts.outputDir),
     sandbox: deps.env.sandbox(facts.hostId),
     grant: extra.grant,
-    rules: deps.rules.compiled(facts.agentId, facts.automation?.id),
+    rules: [
+      ...deps.rules.compiled(facts.agentId, facts.automation?.id),
+      ...((rootRunId !== null && deps.runRules?.(rootRunId)) || []),
+    ],
     firstUseRecorded: (tool, cls) => deps.firstUse.recorded(facts.agentId, tool, cls),
     recipientKnown: (r) => deps.firstUse.recipientKnown(facts.agentId, r),
     urlFree: (url) => rootRunId !== null && deps.taint.urlFree(rootRunId, url),

@@ -67,7 +67,11 @@ function settled(
       changeSeq: ctx.feed.head(),
     };
   }
-  const due = row.state === 'pending' && row.expires_at !== null && row.expires_at <= now;
+  const due =
+    row.host_id === null &&
+    row.state === 'pending' &&
+    row.expires_at !== null &&
+    row.expires_at <= now;
   if (row.state === 'expired' || due) {
     throw new KodaError('approval.expired', { params: { id: row.id } });
   }
@@ -81,8 +85,9 @@ function validate(
   input: AnswerInput,
   p: Principal,
   proved: boolean,
+  forwarded: boolean,
 ) {
-  const local = principalKind(p) === 'local-desktop';
+  const local = forwarded || principalKind(p) === 'local-desktop';
   if (row.answerable_by === 'local-desktop' && !local && !proved) {
     throw new KodaError('approval.forbidden_principal', { params: { id: row.id } });
   }
@@ -100,10 +105,10 @@ function validate(
   if (input.ruleEdit?.automationId) {
     throw new KodaError('approval.invalid_answer', { params: { id: row.id } });
   }
-  if (input.ruleEdit !== undefined && input.answer !== 'always-allow') {
+  if (input.ruleEdit !== undefined && (input.answer !== 'always-allow' || row.host_id !== null)) {
     throw new KodaError('approval.invalid_answer', { params: { id: row.id } });
   }
-  if (input.answer === 'run_again' && ctx.kill.isEngaged()) {
+  if (row.host_id === null && input.answer === 'run_again' && ctx.kill.isEngaged()) {
     throw new KodaError('guardrail.killed');
   }
 }
@@ -162,6 +167,28 @@ function recordFirstUse(ctx: ApprovalsContext, row: ApprovalRow, at: number, tx:
   }
 }
 
+/** The first answer here goes to the host, and what the host makes of it comes back (L24b §4.7). */
+function answerCopy(
+  ctx: ApprovalsContext,
+  row: ApprovalRow,
+  answer: ApprovalAnswer,
+  by: Principal,
+): AnswerOutcome {
+  const at = ctx.clock.now();
+  const changeSeq = ctx.db.write((tx) => {
+    if (!ctx.copyAnswered || !ctx.store.answer(tx, row.id, answer, by, at, null)) return null;
+    ctx.copyAnswered(tx, row.id, answer, by, at);
+    ctx.emit(tx, 'approval.resolved', by, {
+      ...{ approvalId: row.id, kind: kindOf(row), answer, answeredBy: by },
+      resolutionReason: 'answered',
+    });
+    return ctx.touch(tx, row.id);
+  });
+  const now = requireRow(ctx, row.id);
+  if (changeSeq === null) return settled(ctx, now, answer);
+  return { approval: toApproval(ctx, now), ruleCreated: false, changeSeq };
+}
+
 /**
  * `approvals.answer` (§3.2, §4.1, §5.8.2 item 5). The answer is a compare-and-set on `pending`, so
  * exactly one of two concurrent answers wins (AC 15); the same answer again is an idempotent
@@ -173,18 +200,22 @@ export async function answerApproval(
   ctx: ApprovalsContext,
   input: AnswerInput,
   principal: Principal,
+  /** The desktop has checked who it was and passes the answer on (L24b §5.18). */
+  { forwarded = false }: { forwarded?: boolean } = {},
 ): Promise<AnswerOutcome> {
   const row = requireRow(ctx, input.approvalId);
   const proved = provedByDevice(ctx, row, principal, input.userVerification);
   if (row.state !== 'pending') return settled(ctx, row, input.answer);
-  validate(ctx, row, input, principal, proved);
-  if (principalKind(principal) === 'local-desktop' && ctx.clickedByPerson) {
+  validate(ctx, row, input, principal, proved, forwarded);
+  if (!forwarded && principalKind(principal) === 'local-desktop' && ctx.clickedByPerson) {
     const byPerson = await ctx.clickedByPerson(input.clickAt);
     if (!byPerson) throw new KodaError('approval.injected_input', { params: { id: row.id } });
   }
 
+  if (row.host_id !== null) return answerCopy(ctx, row, input.answer, principal);
+
   let prepared: PreparedRule | null = null;
-  if (input.answer === 'always-allow' && ctx.vault.unlocked()) {
+  if (input.answer === 'always-allow' && !ctx.runScoped && ctx.vault.unlocked()) {
     const rule = ruleOf(row, input);
     if (rule) {
       prepared = await ctx.rules.prepare({
