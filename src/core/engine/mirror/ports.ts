@@ -77,6 +77,8 @@ export interface HostRuns {
    * of this mirror so far: nothing of it ran.
    */
   rewind(sessionId: string, input: MirrorRewind): Promise<MirrorRewound | undefined>;
+  /** Where the files of the host stood at a message; null when it kept nothing (L20 §5.10). */
+  checkpoint(sessionId: string, messageId: string): Promise<string | null>;
   /**
    * Takes a message away there. It returns the runs that carried it and that the host never saw:
    * they end with it.

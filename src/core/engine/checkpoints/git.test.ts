@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { idSchema } from '@koda/contracts/schemas/ids';
 import { migratedTestDb, projectFixture } from '../../db/testing';
+import { fakeHostRuns } from '../mirror/testing';
 import { requireRun } from '../runs/rows';
 import { createSessionsService } from '../runs/service';
 import { engineHarness, type EngineHarness } from '../runs/testing';
@@ -8,11 +9,13 @@ import { checkpointProject } from '../worktrees.testing';
 
 let h: EngineHarness;
 let id: string;
+let host: ReturnType<typeof fakeHostRuns>;
 const principal = 'local-desktop';
 const signal = new AbortController().signal;
 
 beforeEach(() => {
-  h = engineHarness(migratedTestDb());
+  host = fakeHostRuns();
+  h = engineHarness(migratedTestDb(), { hosts: host.port });
   id = projectFixture(h);
 });
 afterEach(async () => {
@@ -201,8 +204,9 @@ describe('Git checkpoints and writer ownership', () => {
     const s = setup();
     const first = await s.turn('before');
     const hostId = s.mirror(first.runId);
+    host.state.checkpoint = 'refs/koda/checkpoints/there/1';
     const copy = await s.service.fork({ fromMessageId: first.messageId }, principal);
-    expect(s.forks).toEqual([expect.stringMatching(/\/1$/)]);
+    expect(s.forks).toEqual(['refs/koda/checkpoints/there/1']);
     expect(
       h.db.conn
         .prepare('select host_id,mirror_of,sync_state from sessions where conversation_id=?')
@@ -215,10 +219,7 @@ describe('Git checkpoints and writer ownership', () => {
       const s = setup();
       const { messageId, runId } = await s.turn('before');
       s.mirror(runId);
-      if (reason === 'pruned')
-        h.db.write((tx) =>
-          tx.conn.prepare('update checkpoints set pruned_at=1 where run_id=?').run(runId),
-        );
+      host.state.checkpoint = reason === 'pruned' ? null : 'refs/koda/checkpoints/there/1';
       if (reason === 'other run target')
         h.db.write((tx) => tx.conn.prepare('update runs set host_id=null where id=?').run(runId));
       if (reason === 'desktop') s.target.hostId = null;
@@ -236,6 +237,7 @@ describe('Git checkpoints and writer ownership', () => {
       const s = setup();
       const { messageId, runId } = await s.turn('before');
       s.mirror(runId);
+      host.state.checkpoint = 'refs/koda/checkpoints/there/1';
       const fork = s.projects.forkCheckpoint;
       s.projects.forkCheckpoint = async (...args) => {
         const copy = await fork(...args);

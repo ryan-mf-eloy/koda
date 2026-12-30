@@ -31,6 +31,7 @@ export function fakeHostRuns() {
     deleting: [] as string[],
     steers: true,
     rewound: undefined as MirrorRewound | undefined,
+    checkpoint: null as string | null,
   };
   const waits = (row: Row) => ['sending', 'waiting', 'failed'].includes(row.state);
   const port: HostRuns = {
@@ -72,6 +73,10 @@ export function fakeHostRuns() {
     async rewind(sessionId, input) {
       calls.push(['rewind', sessionId, input]);
       return state.rewound;
+    },
+    async checkpoint(sessionId, messageId) {
+      calls.push(['checkpoint', sessionId, messageId]);
+      return state.checkpoint;
     },
     delete(_tx, sessionId, messageId) {
       calls.push(['delete', sessionId, messageId]);

@@ -188,8 +188,13 @@ export function createGitSessions(ctx: EngineCtx, projects: () => Checkout): Run
       )
         throw invalid();
     }
-    let ref = point.ref;
-    if (!ref) {
+    let { ref } = point;
+    if (point.syncState !== null) {
+      // The host keeps the places of its own runs. The files as they are now are no answer.
+      ref = (await ctx.hosts?.checkpoint(point.sessionId, messageId)) ?? null;
+      if (!ref) throw invalid();
+      recheck();
+    } else if (!ref) {
       ref = (await p.createCheckpoint(tree, { sessionId: point.sessionId, label: 'run-end' })).ref;
       recheck();
     }
