@@ -1599,7 +1599,9 @@ Availability while a host run executes:
   the port to `run/core.port`. The desktop asks for it when the probe says that
   the host forwards no sockets, or when the socket does not answer right after a start that said it
   listens, and the Core does it by itself when the name of the socket is longer than a
-  socket name may be there (107 bytes, on macOS 103). It is the way of a Windows host too: Windows hosts start it through the
+  socket name may be there (107 bytes, on macOS 103). So when a start said that it listens and the
+  socket is not there, the desktop looks for the port first and restarts nothing when it finds one
+  (R5240). It is the way of a Windows host too: Windows hosts start it through the
   supervisor's detach (§5.30). By default no service is installed and after a host reboot the host
   Core starts again when the desktop reconnects; with "Run on its own" the user may add a user-level
   boot service per OS (§5.33.5).

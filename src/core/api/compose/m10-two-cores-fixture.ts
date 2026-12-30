@@ -3,15 +3,12 @@ import {
   appendFileSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
-  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { expect, onTestFinished } from 'vitest';
@@ -19,6 +16,7 @@ import type { FakeSshOptions } from '../../../../test/fake-ssh';
 import type { Link } from '../../../../test/fake-ssh/link';
 import { file, smallBundle } from '../../../../test/fixtures/folder-host';
 import { standIn } from '../../../../test/fixtures/processes';
+import { shortFolder } from '../../../../test/fixtures/short-folder';
 import { listenForDesktop, type LinkListener } from '../../host-side/link';
 import { createProcInfo } from '../../processes';
 import { coreLinksOf } from '../compose';
@@ -50,8 +48,8 @@ printf '%s\\n' "$*" >> "$HOME/started"
 printf '%s\\n' "$PATH" >> "$HOME/searched"
 [ ! -e "$HOME/broken" ] || exit 70
 [ ! -e "$HOME/broken-$version" ] || exit "$(cat "$HOME/broken-$version")"
-case "$*" in *--loopback*) port="\${socket%sock}port" ;; esac
-listens() { if [ "$port" ]; then [ -s "$port" ]; else [ -S "$socket" ]; fi; }
+# As the Core does: a port also without \`--loopback\`, when the name of the socket is too long.
+listens() { [ -S "$socket" ] || [ -s "\${socket%sock}port" ]; }
 until listens || [ -e "$HOME/over" ]; do sleep 0.05; done
 `;
 
@@ -97,6 +95,8 @@ type Options = DesktopOptions & {
   installed?: string | null;
   /** What the SSH server of the host allows. */
   server?: Partial<FakeSshOptions>;
+  /** Its home folder. The name of a socket has to fit in unless this is a long one. */
+  homeName?: string;
   /** What its user has in the home folder. */
   before?: (home: string) => void;
   /** The agent programs that the desktop finds. Without it, Koda looks for none. */
@@ -106,9 +106,9 @@ type Options = DesktopOptions & {
 export const twoCores =
   (start: Parameters<typeof desktopFixture>[0]) =>
   async ({ host: hostOptions, installed = VERSION, server, before, ...more }: Options = {}) => {
-    const { runtimeHost, ...options } = more;
-    const temp = realpathSync(mkdtempSync(join(tmpdir(), 'koda-pair-')));
-    const home = join(temp, 'home');
+    const { runtimeHost, homeName = 'home', ...options } = more;
+    const temp = shortFolder('koda-pair-');
+    const home = join(temp, homeName);
     mkdirSync(home);
     before?.(home);
     onTestFinished(() => rmSync(temp, { recursive: true, force: true }));
