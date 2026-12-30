@@ -15,6 +15,22 @@ export type EnvConsumer = keyof typeof CONSUMER_ENV;
 /** The secret-name pattern of §5.3, refused for user-declared shell variables (`env.secret_name`). */
 export const SECRET_ENV_NAME = /(TOKEN|KEY|SECRET|PASS|PASSWORD|AUTH|CREDENTIAL|COOKIE)/i;
 
+/** The author of a commit, and what Koda sets for the shell itself. */
+const HARMLESS_GIT = /^GIT_((AUTHOR|COMMITTER)_(NAME|EMAIL|DATE)|PAGER|TERMINAL_PROMPT)$/;
+
+/**
+ * Names that change which program runs, or what a shell or Git runs before the command (R4971). A
+ * command can still set one in its own line, where the guardrails and the person read it.
+ */
+export function changesPrograms(name: string): boolean {
+  // Windows does not tell the case of a name.
+  const upper = name.toUpperCase();
+  if (upper.startsWith('GIT_')) return !HARMLESS_GIT.test(upper);
+  return /^(PATH|PATHEXT|COMSPEC|LD_.*|DYLD_.*|NODE_OPTIONS|NODE_PATH|KODA_.*|ELECTRON_.*|BASH_ENV|ENV|BASH_FUNC_.*|BASHOPTS|SHELLOPTS|PROMPT_COMMAND|IFS|ZDOTDIR)$/.test(
+    upper,
+  );
+}
+
 const PROXY_NAMES = new Set(['HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy']);
 
 /** A proxy URL without `user:password@`; the removed part is returned for the redactor. */
@@ -77,15 +93,17 @@ export function buildChildEnv(options: ChildEnvOptions): Record<string, string> 
     }
     env[name] = value;
   }
+  const refused = (name: string) =>
+    isNeverPassed(name) || (options.consumer === 'agent-shell' && changesPrograms(name));
   const fixed = new Set(Object.keys(options.set ?? {}));
   for (const [name, value] of Object.entries(options.userVars ?? {})) {
     if (SECRET_ENV_NAME.test(name)) throw new KodaError('env.secret_name', { params: { name } });
     // What Koda sets for the consumer (`TMPDIR` = the run temp dir, `KODA_RUN`, `PAGER=cat`)
     // is never replaced by a user or model variable (adv-m3 guardrails #3).
-    if (!isNeverPassed(name) && !fixed.has(name)) env[name] = value;
+    if (!refused(name) && !fixed.has(name)) env[name] = value;
   }
   for (const [name, value] of Object.entries(options.serverEnv ?? {})) {
-    if (!isNeverPassed(name)) env[name] = value;
+    if (!refused(name)) env[name] = value;
   }
   return env;
 }

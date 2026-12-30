@@ -30,6 +30,7 @@ export {
   gitEnv,
   GIT_HARDENING_ARGS,
   isListedEnvName,
+  changesPrograms,
   isNeverPassed,
   type ChildEnvOptions,
   type EnvConsumer,

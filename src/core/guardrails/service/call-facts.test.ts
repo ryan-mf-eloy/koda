@@ -33,6 +33,16 @@ const derive = (
   });
 
 describe('call facts derived from args (adv-m3 guardrails #4)', () => {
+  it('R4971: a person who is asked about a command sees which variables it sets', () => {
+    const env = { STAGE: 's3cret-of-a-value', BASH_ENV: '/x' };
+    const call = derive('shell', ['execute'], { command: 'make test', env });
+    const e = evaluate(call, policyContext({}), { agentId: null, dynamicClasses: false });
+    const { rows } = approvalDetails(
+      ...([call, e, { external: false, confined: true }, createRedactor()] as const),
+    );
+    expect(rows.at(-1)?.value).toBe('STAGE=… BASH_ENV=… make test');
+  });
+
   it('L20 AC 21: an owner sees the complete Bitbucket method and head without an allow rule', () => {
     const nonAtomicHead = 'squash · ' + 'b'.repeat(64) + ' · org/project #3';
     const git = {

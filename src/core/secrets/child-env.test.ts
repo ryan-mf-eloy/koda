@@ -124,6 +124,18 @@ describe('child environment (L03 §5.5)', () => {
     expect(env).toMatchObject({ TMPDIR: '/run/tmp', KODA_RUN: 'run_1', PAGER: 'cat', FOO: 'bar' });
   });
 
+  it('R4971: a variable of the shell never changes which program runs', () => {
+    const bad = ['PATH', 'LD_PRELOAD', 'NODE_OPTIONS', 'KODA_HOME', 'BASH_ENV', 'GIT_SSH_COMMAND'];
+    const vars = Object.fromEntries([...bad, 'GIT_COMMITTER_NAME', 'STAGE'].map((n) => [n, 'mine']));
+    const made = (more: object) =>
+      buildChildEnv({
+        ...{ consumer: 'agent-shell', source: { PATH: '/usr/bin' }, platform: 'linux', ...more },
+      });
+    const left = { PATH: '/usr/bin', GIT_COMMITTER_NAME: 'mine', STAGE: 'mine' };
+    expect(made({ userVars: vars })).toEqual(left);
+    expect(made({ serverEnv: vars })).toEqual(left);
+  });
+
   it('L03 AC 53: a spawn setting a name outside its row fails', () => {
     expect(() =>
       buildChildEnv({

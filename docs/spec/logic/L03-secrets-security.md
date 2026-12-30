@@ -752,6 +752,10 @@ The Windows batch adapter alone emits transient numbered argument slots
 for the fixed command template in L15 §5.1 (R1422). A server declaration
 cannot provide those names or any case variant.
 
+A variable of a `shell` call never changes which program runs: `PATH`, `LD_*`, `GIT_*` other than
+author and committer, `BASH_ENV` and similar names are left out, like the names that are never
+passed (R4971). A command can set them in its own line, where the guardrails read it.
+
 A static test (storage-secrets #18) collects every environment variable name that a spawn in
 `src/core` sets and fails when a name is in neither the base groups nor a consumer row above.
 

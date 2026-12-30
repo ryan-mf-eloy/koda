@@ -40,6 +40,21 @@ it('L03 AC 53 L05 AC 17 scopes special launch keys to the individual runtime chi
   expect(childEnvironment.isAllowedName('CLAUDE_CONFIG_DIR', { owner: 'runtime' })).toBe(true);
 });
 
+it('L08 §5.10: a shell command gets the names that its call set, and nothing else gets more', async () => {
+  const { childEnvironment } = await import('./processes');
+  const shellEnvKeys = [
+    ...['STAGE', 'LD_PRELOAD', 'LD_AUDIT', 'NODE_OPTIONS', 'KODA_TOKEN', 'BASH_ENV', 'ENV'],
+    ...['GIT_EXEC_PATH', 'GIT_EXTERNAL_DIFF', 'GIT_CONFIG_COUNT', 'git_exec_path'],
+    ...['COPILOT_CONNECTION_TOKEN', 'XAUTHORITY'],
+  ];
+  const allowed = (name: string, owner: 'tool' | 'mcp' | 'runtime' | 'terminal') =>
+    childEnvironment.isAllowedName(name, { owner, shellEnvKeys });
+  expect(shellEnvKeys.filter((name) => allowed(name, 'tool'))).toEqual(['STAGE']);
+  expect(allowed('OTHER', 'tool')).toBe(false);
+  for (const owner of ['mcp', 'runtime', 'terminal'] as const)
+    expect(allowed('STAGE', owner)).toBe(false);
+});
+
 it('R4499: a shell command, an MCP server and a CLI runtime never get the X authority file', async () => {
   const { childEnvironment } = await import('./processes');
   const source = { PATH: '/usr/bin', XAUTHORITY: '/run/user/1000/gdm/Xauthority' };
