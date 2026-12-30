@@ -102,6 +102,7 @@ import { confirmsUinput } from './compose/m9-wayland';
 import { buildBrowser } from './compose/m9-browser';
 import { checkRooms } from './compose/m10-host-check';
 import type { CoreLinksArea } from './compose/m10-core-links';
+import { hostMirror, withMirrors } from './compose/m10-host-mirror';
 import { buildHostSide } from './compose/m10-host-side';
 import { hostMachines } from './compose/m10-host-machines';
 import { buildHostRuns, type HostRunsService } from './compose/m10-host-runs';
@@ -446,7 +447,9 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     net: providerNet,
     estimateTokens: o200kCount,
   });
+  const mirror = served ? undefined : hostMirror(k);
   const content = buildContent(k, {
+    ...(mirror ? { arrive: mirror.arrive } : {}),
     mcpResource: (...a) =>
       connectionsLate
         .get()
@@ -577,6 +580,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       served?.onFinished(runId);
     },
     ...(served ? { link: served } : {}),
+    ...(mirror ? { link: mirror.link(content.uploads.mirrored) } : {}),
     onCancelled(runId, tx) {
       m3.safety.approvals.cancel({ runId }, 'run_stopped', tx);
       m3.toolInputs.inputs.cancelForRun(runId, tx);
@@ -637,6 +641,13 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     engine: engineRuns.runs,
   });
   hostRunsLate.set(hostRuns);
+  // M10 (C1): the runs on hosts that have a Core of their own (L24b §4.5).
+  const mirrored = mirror?.build({
+    ...{ m3, signing, secrets, storage, providers, catalogue, policy: modelPolicy },
+    ...{ skills: libraries.skills, memory: libraries.memory, files: content.uploads.mirrored },
+    ...{ engine: engineRuns.runs, links: hostLinks, runs: hostRuns, titles: runner.titles },
+    net: providerNetOf(providerNet),
+  });
   const tabsOfHosts = hostTerminals(k, hostLinks, hostRuns);
   const code = buildCode(k, {
     hosts: hostLinks,
@@ -750,6 +761,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       libraries.resources.knowledge.sync,
       { kind: 'task-sync', runNow: (ids) => taskSyncLate.get().runNow(ids) },
       { kind: 'integration-events', runNow: (ids) => eventsLate.get().sync.runNow(ids) },
+      ...(mirrored ? [mirrored.sync] : []),
     ],
   });
   // M3 step 10 (L): live facts, the status stream, `usage.today`; the activity consumer catches up.
@@ -905,6 +917,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     }
     hostLinks.start();
     hostRuns.start();
+    mirrored?.start();
     tabsOfHosts.start();
     remote.start();
     storage.start({ safeMode: k.config.safeMode });
@@ -926,7 +939,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
         ...browser.services,
         computer: { ...computer.services.computer, ...computerTools.services },
       },
-      hosts: f.hosts ?? hostLinks.services,
+      hosts: f.hosts ?? withMirrors(hostLinks.services, mirrored),
       remote: f.remote ?? remote.service,
       reports: f.reports ?? { ...reports.services, status: statusParts.services },
       code: f.code ?? code.service,
@@ -1053,6 +1066,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       runsOfDesktop?.stop();
       hosts?.stop();
       await remote.stop();
+      mirrored?.stop();
       hostRuns.stop();
       tabsOfHosts.stop();
       await Promise.all([intake.stop(), taskSync.stop(), automations.close(), bridges.close()]);
@@ -1079,6 +1093,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       hostSide?.stop();
       runsOfDesktop?.stop();
       hosts?.stop();
+      mirrored?.stop();
       hostRuns.stop();
       tabsOfHosts.stop();
       hostLinks.stop();
@@ -1126,6 +1141,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     async abort() {
       hostSide?.stop();
       hosts?.stop();
+      mirrored?.stop();
       hostRuns.stop();
       tabsOfHosts.stop();
       hostLinks.stop();

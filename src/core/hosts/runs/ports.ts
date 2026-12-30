@@ -51,7 +51,7 @@ export interface HostRunsDeps {
   cores: CoreLinks;
   sync: SyncRows;
   mirrors: Mirrors;
-  blobs: Pick<Blobs, 'info' | 'put' | 'removeRef' | 'pathOf'>;
+  blobs: Pick<Blobs, 'info' | 'put' | 'addRef' | 'removeRef' | 'pathOf'>;
   files: Pick<MirroredFiles, 'drop' | 'arrived'>;
   bundles: RunBundles;
   /** Whether the host has a Core of its own. */

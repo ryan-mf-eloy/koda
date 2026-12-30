@@ -3,6 +3,8 @@ import { imageQuery } from './image-query.ts';
 import type { Principal } from '@koda/contracts/principal';
 import type { BlobOwnerKind } from '../storage';
 export interface BlobVisibility {
+  /** Brings bytes that only the host of a mirrored message has (L24b §5.16). */
+  arrive?(blobId: string): Promise<void>;
   mcpApp?(principal: Principal, toolCallId: string, blobId: string): boolean;
   conversation(principal: Principal, conversationId: string): boolean;
   agent(principal: Principal, agentId: string): boolean;
@@ -11,7 +13,7 @@ export interface BlobVisibility {
 }
 
 export type Gate =
-  Exclude<keyof BlobVisibility, 'mcpApp'> | 'local' | 'internal' | 'receipt' | 'source';
+  Exclude<keyof BlobVisibility, 'mcpApp' | 'arrive'> | 'local' | 'internal' | 'receipt' | 'source';
 interface Resolver {
   kind: BlobOwnerKind;
   gate: Gate;

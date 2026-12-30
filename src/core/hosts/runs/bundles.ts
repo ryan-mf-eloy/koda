@@ -1,6 +1,11 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { RunBundleV1Schema, type RunBundleV1 } from '@koda/contracts/link/run-bundle';
+import { HistorySeedV1Schema } from '@koda/contracts/link/history';
+import {
+  blobsOfBundle,
+  RunBundleV1Schema,
+  type RunBundleV1,
+} from '@koda/contracts/link/run-bundle';
 import { LINK_LIMITS } from '@koda/contracts/link/shared';
 import { canonicalJson, KodaError } from '../../kernel';
 import { bundleOwner } from './outbox';
@@ -20,9 +25,26 @@ export function createBundles({
   blobs,
   bundles,
 }: Pick<HostRunsDeps, 'db' | 'blobs' | 'bundles'>) {
+  const here = (id: string) => blobs.info(id)?.status === 'ok';
+
+  /**
+   * The files that go to the host before the run. One that only the history names may be gone from
+   * this computer: the host then shows it as missing, as this desktop does.
+   */
+  async function filesOf(bundle: RunBundleV1): Promise<string[]> {
+    const ids = new Set(blobsOfBundle(bundle));
+    const { seed } = bundle.session;
+    if (seed !== 'none') {
+      const text = await readFile(blobs.pathOf(seed.historyBlobId), 'utf8');
+      for (const { files } of HistorySeedV1Schema.parse(JSON.parse(text)).messages)
+        for (const { blobId } of files ?? []) if (here(blobId)) ids.add(blobId);
+    }
+    return [...ids];
+  }
+
   async function stored(runId: string, sha256: string): Promise<RunBundleV1> {
     const id = `blb_${sha256}`;
-    if (blobs.info(id)?.status !== 'ok') throw new KodaError('blob.not_found', { params: { id } });
+    if (!here(id)) throw new KodaError('blob.not_found', { params: { id } });
     const bytes = await readFile(blobs.pathOf(id));
     if (sha256Of(bytes) !== sha256)
       throw new KodaError('host.bundle_mismatch', { params: { runId } });
@@ -45,6 +67,7 @@ export function createBundles({
         keep,
       ),
     );
+    const files = await filesOf(bundle);
     const bytes = Buffer.from(canonicalJson(bundle), 'utf8');
     if (bytes.byteLength > LINK_LIMITS.bundleBytes) throw new KodaError('host.bundle_too_large');
     const sha256 = sha256Of(bytes);
@@ -57,6 +80,9 @@ export function createBundles({
         bind(tx) {
           // The person may have stopped it while its bundle was made.
           if (hostRun(tx, runId)?.state !== 'outbox') throw new KodaError('rpc.cancelled');
+          // A skill or a message may go while its run waits for the host.
+          for (const [i, id] of files.entries())
+            blobs.addRef(tx, id, { kind: 'host_run', id: `${bundleOwner(runId)}:file-${i}` });
           patchHostRun(tx, runId, {
             bundle_sha256: sha256,
             model_ids: JSON.stringify([...new Set(models.map(({ modelId }) => modelId))]),
@@ -75,6 +101,7 @@ export function createBundles({
     /** The bundle that this run goes with, made at the first call. */
     of: (row: HostRunRow): Promise<RunBundleV1> =>
       row.bundle_sha256 ? stored(row.run_id, row.bundle_sha256) : made(row),
+    filesOf,
   };
 }
 export type Bundles = ReturnType<typeof createBundles>;

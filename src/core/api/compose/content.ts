@@ -39,6 +39,7 @@ import type { Kernel } from './types';
 interface Deps {
   mcpApp?: ReturnType<typeof contentVisibility>['mcpApp'];
   mcpResource?: FrameDeps['mcpResource'];
+  arrive?: ReturnType<typeof contentVisibility>['arrive'];
   storage: Storage;
   agents: Late<Agents>;
   secrets: Secrets;
@@ -143,6 +144,7 @@ export function buildContent(k: Kernel, deps: Deps) {
   };
   const visibility = contentVisibility(db);
   if (deps.mcpApp) visibility.mcpApp = deps.mcpApp;
+  if (deps.arrive) visibility.arrive = deps.arrive;
   const untrusted = (text: string, source: string) =>
     wrapUntrusted(text, { id: randomBytes(8).toString('hex'), source, origin: null });
   const uploads = createUploads({

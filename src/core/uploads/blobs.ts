@@ -52,6 +52,9 @@ export function createBlobAccess(deps: UploadResources, visibility: BlobVisibili
   const derivatives = createDerivatives(deps);
   async function target(principal: Principal, { blobId, derivative }: Query) {
     const check = () => authorize(principal, blobId);
+    // Who may read it is decided after that, by the message that names it.
+    if (visibility.arrive && deps.blobs.info(blobId)?.status !== 'ok')
+      await visibility.arrive(blobId);
     check();
     const id = derivative ? await derivatives.image(blobId, derivative, check) : blobId;
     check();

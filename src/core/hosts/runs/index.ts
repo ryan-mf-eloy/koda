@@ -1,3 +1,4 @@
+import type { WriteTx } from '../../db';
 import type { HostRuns } from '../../engine';
 import type { CoreSession, ReconnectStep } from '../link/ports';
 import { createBundles } from './bundles';
@@ -13,7 +14,7 @@ import { createOutbox, type HostWork } from './outbox';
 import { createOwed } from './owed';
 import type { HostRunsDeps } from './ports';
 import { createPull } from './pull';
-import { runsOfHost } from './rows';
+import { mirrorsOf, runsOfHost } from './rows';
 import { createSettling } from './settle';
 
 export type * from './ports';
@@ -142,7 +143,15 @@ export function createHostRuns(deps: HostRunsDeps, readers: readonly ItemReader[
       const session = cores.current(hostId);
       if (session) await bytes.fetch(session, blobId);
     },
-    left: settling.left,
+    /** Reads again what the host has, when it is there. */
+    look(hostId: string): void {
+      if (isOpen(hostId))
+        background(hostId, async (session) => {
+          for (const { id } of mirrorsOf(db, hostId)) await pull.toHead(session, id);
+        });
+    },
+    left: (tx: WriteTx, hostId: string, reason: 'namespace_reset' | 'host_removed') =>
+      settling.left(tx, hostId, reason),
     forget: jobs.remove,
     start(): void {
       db.write((tx) => {

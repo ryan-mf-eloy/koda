@@ -53,6 +53,7 @@ export {
 } from './link';
 export {
   createHostRuns,
+  logJob,
   type CutReason,
   type HostRunsDeps,
   type HostRunsModule,

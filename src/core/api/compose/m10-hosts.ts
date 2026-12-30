@@ -26,6 +26,8 @@ const LOST_WITH_HOST = [
   { table: 'runtime_full_access_acks', key: 'id' },
 ] as const;
 
+type LeaveReason = 'namespace_reset' | 'host_removed';
+
 export function buildHostLinks(
   k: Kernel,
   deps: HostUseDeps & {
@@ -82,6 +84,7 @@ export function buildHostLinks(
     );
   }
 
+  const leaving: ((tx: WriteTx, hostId: string, reason: LeaveReason) => void)[] = [];
   const registry = createHostRegistry({
     ...k,
     logger,
@@ -113,6 +116,9 @@ export function buildHostLinks(
         },
       ),
     asked: (hostId) => cores.retry(hostId),
+    left: (tx, hostId, reason) => {
+      for (const listener of leaving) listener(tx, hostId, reason);
+    },
     modes: ['agentless'],
   });
   const cores = buildCoreLinks(k, { use, links, rows, secrets });
@@ -179,6 +185,8 @@ export function buildHostLinks(
     counts: registry.counts,
     sandboxFound: registry.sandboxFound,
     onStatus: links.onStatus,
+    /** Called in the transaction in which what Koda has on a host stops being its own. */
+    onLeft: (listener: (typeof leaving)[number]) => void leaving.push(listener),
     start: () => {
       cores.start();
       registry.start({ dial: !k.config.safeMode });

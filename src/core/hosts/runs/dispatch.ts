@@ -1,4 +1,3 @@
-import { blobsOfBundle } from '@koda/contracts/link/run-bundle';
 import type { WriteTx } from '../../db';
 import { asKodaError, KodaError } from '../../kernel';
 import { BadAnswer } from '../../link';
@@ -111,8 +110,10 @@ export function createDispatch(
     if (!row || (row.state !== 'outbox' && row.state !== 'dispatching')) return;
     let sha256: string | null;
     let bundle;
+    let files;
     try {
       bundle = await bundles.of(row);
+      files = await bundles.filesOf(bundle);
       sha256 = hostRun(db, runId)?.bundle_sha256 ?? null;
     } catch (error) {
       const { code } = asKodaError(error);
@@ -120,7 +121,7 @@ export function createDispatch(
       return reject(runId, code);
     }
     try {
-      await bytes.push(session, blobsOfBundle(bundle));
+      await bytes.push(session, files);
       if (session.signal.aborted) throw new KodaError('host.offline');
       const sends = db.write((tx) => {
         const now = hostRun(tx, runId);
