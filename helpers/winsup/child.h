@@ -27,6 +27,8 @@ struct start {
   bool with_us;
   /** It uses the console of this process. Otherwise it gets one of its own without a window. */
   bool shares_console;
+  /** Called while the program is in its job and does nothing yet. False ends it. */
+  bool (*ready)(const struct child *c);
 };
 
 /** False with the last error set. The program runs only once it is in its job. */

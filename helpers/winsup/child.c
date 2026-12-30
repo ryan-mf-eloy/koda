@@ -91,7 +91,7 @@ bool child_start(const struct start *s, struct child *c) {
     c->process = made.hProcess;
     c->pid = made.dwProcessId;
     good = AssignProcessToJobObject(c->job, made.hProcess) && process_created(made.hProcess, &c->created) &&
-           ResumeThread(made.hThread) != (DWORD)-1;
+           (s->ready == NULL || s->ready(c)) && ResumeThread(made.hThread) != (DWORD)-1;
     code = GetLastError();
     if (!good) (void)TerminateProcess(made.hProcess, 1);
     (void)CloseHandle(made.hThread);

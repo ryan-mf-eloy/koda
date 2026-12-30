@@ -64,6 +64,8 @@ bool put_file(const wchar_t *path, const char *text) {
 struct copy {
   HANDLE from;
   HANDLE to;
+  /** The disk had no room for something that belongs in the file. */
+  bool full;
 };
 
 /* What passes the limit is read and dropped, so the program never waits for its reader. */
@@ -75,7 +77,9 @@ static DWORD WINAPI collect(void *given) {
   size_t kept = 0;
   while (ReadFile(c->from, part, sizeof part, &got, NULL) && got > 0) {
     DWORD now = kept + got > KEPT ? (DWORD)(KEPT - kept) : got;
-    if (now > 0 && WriteFile(c->to, part, now, &put, NULL)) kept += put;
+    if (now == 0 || c->full) continue;
+    if (WriteFile(c->to, part, now, &put, NULL)) kept += put;
+    else c->full = true;
   }
   return 0;
 }
@@ -125,7 +129,7 @@ int run_durable(const struct request *r, bool (*started)(const char *line)) {
     copies[i].to = new_file(r, i == 0 ? L".out" : L".err");
     good = copies[i].to != INVALID_HANDLE_VALUE && CreatePipe(&copies[i].from, &ends[i], NULL, 0);
   }
-  struct start s = {&w.command, w.folder, in, ends[0], ends[1], NULL, name, false, false};
+  struct start s = {&w.command, w.folder, in, ends[0], ends[1], NULL, name, false, false, NULL};
   good = good && child_start(&s, &c);
   DWORD code = GetLastError();
   shut(&in);
@@ -147,7 +151,7 @@ int run_durable(const struct request *r, bool (*started)(const char *line)) {
     (void)WaitForSingleObject(c.process, INFINITE);
     (void)GetExitCodeProcess(c.process, &result);
     (void)WaitForMultipleObjects(2, threads, TRUE, LAST_WORDS_MS);
-    (void)snprintf(line, sizeof line, "%lu\n", result);
+    (void)snprintf(line, sizeof line, copies[0].full || copies[1].full ? "%lu full\n" : "%lu\n", result);
     (void)put_file(status_file, line);
     /* What the command left behind still writes, and `kill` still finds its job by name. */
     (void)WaitForMultipleObjects(2, threads, TRUE, INFINITE);
@@ -164,121 +168,4 @@ int run_durable(const struct request *r, bool (*started)(const char *line)) {
   free(pid_file);
   free(status_file);
   return answered;
-}
-
-/* Copies what is new. False when the reader is gone. */
-static bool copy_new(HANDLE file, DWORD stream, bool *any) {
-  char part[32768];
-  DWORD got;
-  DWORD put;
-  while (file != INVALID_HANDLE_VALUE && ReadFile(file, part, sizeof part, &got, NULL) && got > 0) {
-    *any = true;
-    for (DWORD at = 0; at < got; at += put)
-      if (!WriteFile(GetStdHandle(stream), part + at, got - at, &put, NULL) || put == 0) return false;
-  }
-  return true;
-}
-
-static HANDLE open_shared(const struct request *r, const wchar_t *ending) {
-  wchar_t *path = file_of(r, ending);
-  DWORD share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
-  HANDLE file = path == NULL ? INVALID_HANDLE_VALUE
-                             : CreateFileW(path, GENERIC_READ, share, NULL, OPEN_EXISTING,
-                                           FILE_FLAG_OPEN_REPARSE_POINT, NULL);
-  free(path);
-  return file;
-}
-
-int run_follow(const struct request *r) {
-  static const wchar_t *const endings[2] = {L".out", L".err"};
-  static const char *const names[2] = {"out", "err"};
-  static const DWORD streams[2] = {STD_OUTPUT_HANDLE, STD_ERROR_HANDLE};
-  HANDLE files[2];
-  wchar_t *status = file_of(r, L".status");
-  bool good = status != NULL;
-  for (int i = 0; good && i < 2; i++) {
-    LARGE_INTEGER from = {.QuadPart = 0};
-    int64_t given = 0;
-    struct span member;
-    /* A missing number starts at the beginning. */
-    if (json_member(r->root, names[i], &member) != JSON_ABSENT && !want_number(r, names[i], 0, KEPT, &given))
-      return refuse("request", 0);
-    from.QuadPart = given;
-    files[i] = open_shared(r, endings[i]);
-    good = files[i] != INVALID_HANDLE_VALUE && SetFilePointerEx(files[i], from, NULL, FILE_BEGIN);
-  }
-  if (!good) return status == NULL ? refuse("request", 0) : refuse_last();
-  bool last = false;
-  for (;;) {
-    bool any = false;
-    for (int i = 0; good && i < 2; i++) good = copy_new(files[i], streams[i], &any);
-    if (!good || last) break;
-    /* The status comes after the last output, so one more look after it finds everything. */
-    last = GetFileAttributesW(status) != INVALID_FILE_ATTRIBUTES;
-    if (!any && !last) Sleep(50);
-  }
-  for (int i = 0; i < 2; i++) (void)CloseHandle(files[i]);
-  free(status);
-  return good ? 0 : 1;
-}
-
-static HANDLE open_process(int64_t pid, int64_t created, DWORD more) {
-  int64_t real;
-  HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE | more, FALSE, (DWORD)pid);
-  if (process == NULL) return NULL;
-  if (WaitForSingleObject(process, 0) == WAIT_TIMEOUT && process_created(process, &real) &&
-      (created == 0 || real == created))
-    return process;
-  (void)CloseHandle(process);
-  return NULL;
-}
-
-int run_kill(const struct request *r) {
-  int64_t pid;
-  int64_t created;
-  wchar_t name[160];
-  BOOL inside = FALSE;
-  struct bytes out = {0};
-  wchar_t *job_text = want_text(r, "job");
-  bool good = job_text != NULL && job_name(job_text, name) && want_number(r, "pid", 4, 0xffffffffLL, &pid) &&
-              want_number(r, "created", 1, INT64_MAX, &created);
-  free(job_text);
-  if (!good) return refuse("request", 0);
-  HANDLE job = OpenJobObjectW(JOB_OBJECT_TERMINATE | JOB_OBJECT_QUERY, FALSE, name);
-  HANDLE process = open_process(pid, created, PROCESS_QUERY_INFORMATION);
-  /* The name of a job can belong to somebody else. Ours holds the process that was recorded. */
-  if (job != NULL && process != NULL && (!IsProcessInJob(process, job, &inside) || !inside)) {
-    (void)CloseHandle(job);
-    job = NULL;
-  }
-  bool asked = job != NULL && process != NULL;
-  if (asked) {
-    child_ask((DWORD)pid, false);
-    (void)WaitForSingleObject(process, 5000);
-  }
-  /* The leader can be gone while what it started runs on. The job is still under its name. */
-  bool ended = job != NULL && TerminateJobObject(job, 1);
-  if (process != NULL) (void)CloseHandle(process);
-  if (job != NULL) (void)CloseHandle(job);
-  say(&out, asked || ended ? "{\"killed\":true}" : "{\"killed\":false}");
-  return answer(&out);
-}
-
-int run_proc(const struct request *r) {
-  int64_t pid;
-  int64_t created;
-  struct bytes out = {0};
-  if (!want_number(r, "pid", 4, 0xffffffffLL, &pid)) return refuse("request", 0);
-  HANDLE process = open_process(pid, 0, 0);
-  if (process == NULL || !process_created(process, &created)) {
-    say(&out, "{\"pid\":null,\"created\":null}");
-    return answer(&out);
-  }
-  (void)CloseHandle(process);
-  say(&out, "{\"pid\":");
-  say_number(&out, pid);
-  say(&out, ",\"created\":");
-  say_number(&out, created);
-  say(&out, "}");
-  return answer(&out);
 }

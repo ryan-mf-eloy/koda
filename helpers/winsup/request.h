@@ -29,6 +29,11 @@ struct texts {
 
 /** Reads up to the first line feed and not one byte more: what follows belongs to the frames. */
 bool request_read(struct request *r, HANDLE from);
+/**
+ * The request of this process: from the variable `KODA_WINSUP_REQUEST` when it is there, because the
+ * standard input of a terminal is its keyboard, else from the standard input. The variable goes.
+ */
+bool request_take(struct request *r);
 void request_free(struct request *r);
 
 /** The text of a member, or NULL when it is missing or no text. The caller frees it. */
@@ -43,6 +48,18 @@ void texts_free(struct texts *t);
 /** A name that is one part of a path or of a pipe: letters, digits, `-` and `_`, at most 100. */
 bool plain_name(const wchar_t *name);
 
+/**
+ * The member `mark` (L24b §5.30): a word of the desktop that no profile of the host prints. With it
+ * the standard output begins with `<mark>`, and the standard error says `<mark> <words>`. False when
+ * it is no plain name. A request without one speaks as before.
+ */
+bool mark_read(const struct request *r);
+bool marked(void);
+/** `<mark>` on the standard output. */
+bool mark_output(void);
+/** `<mark> <words>` on the standard error, and `<mark>` alone for NULL. */
+bool mark_say(const char *words);
+
 void say(struct bytes *out, const char *text);
 void say_number(struct bytes *out, int64_t number);
 /** The text in quotes, or `null`. Half a surrogate pair is written as an escape. */
@@ -51,6 +68,7 @@ void say_text(struct bytes *out, const wchar_t *text);
 void answer_through(bool (*write)(const char *line));
 /** Prints the line and returns the exit code. */
 int answer(struct bytes *out);
+/** With a mark it is `<mark> fail <error>` on the standard error, so it is no output of a program. */
 int refuse(const char *error, DWORD code);
 /** Names the last failure of Windows. */
 int refuse_last(void);
