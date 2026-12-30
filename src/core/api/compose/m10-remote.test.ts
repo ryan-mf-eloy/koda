@@ -5,7 +5,7 @@ import { CONTRACT_VERSION } from '@koda/contracts/version';
 import { DEVICE_SCOPES, type DeviceScope } from '@koda/contracts/procedure-meta';
 import { meta, procedureMeta, type KodaClient } from '@koda/contracts/rpc';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
-import { connect, random } from '../../../../test/fixtures/m10-remote-phone';
+import { random, turnedAway } from '../../../../test/fixtures/m10-remote-phone';
 import { desktopFixture, turn } from './m4-fixture';
 import { POLL, forbidden, remoteOf } from './m10-remote-fixture';
 
@@ -174,8 +174,8 @@ it('L24 AC 10: a device that is removed loses its stream and its key at once', a
   );
   const from = performance.now();
   await t.client.remote.devices.revoke({ id });
-  expect(await phone.ended).toEqual({ code: 4401, reason: 'revoked' });
+  expect(await phone.ended).toEqual({ code: 4401, reason: '' });
   expect(performance.now() - from).toBeLessThan(1_000);
   await rest;
-  expect(await connect(remote.options(key))).toEqual({ code: 4401, reason: 'revoked' });
+  expect(await turnedAway(remote.options(key))).toMatchObject({ word: { refused: 'revoked' } });
 });

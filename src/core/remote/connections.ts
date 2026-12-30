@@ -1,4 +1,4 @@
-import type { RemoteChannel, RemoteLink, RemoteRpc } from './ports';
+import type { RefusedWord, RemoteChannel, RemoteLink, RemoteRpc } from './ports';
 import { DeviceIdSchema } from '@koda/contracts/entities/remote';
 import type { Principal } from '@koda/contracts/principal';
 import { publishEvent, type Db, type EventPublisher } from '../db';
@@ -39,7 +39,7 @@ interface Entry extends RemoteChannel {
   why: string | undefined;
 }
 export type Goodbye = 'revoked' | 'expired' | 'scopes' | 'stopped';
-const WORDS: Record<Goodbye, [code: number, reason?: string]> = {
+const WORDS: Record<Goodbye, [code: number, word?: RefusedWord]> = {
   revoked: [CLOSE.auth, 'revoked'],
   expired: [CLOSE.auth, 'expired'],
   scopes: [CLOSE.again],
@@ -129,7 +129,7 @@ export function createConnections(deps: ConnectionsDeps) {
         source: link.source,
         openedAt: clock.now(),
         deviceId,
-        close: (code, reason) => wire.close(code, reason),
+        close: (code, word) => wire.close(code, word),
         peer,
         wire,
         pipe: rpcPipe(wire.send, () => wire.close(CLOSE.tooLarge)),

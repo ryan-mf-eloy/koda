@@ -1,4 +1,7 @@
-/** WebSocket close codes (L24 §4.4). The code is all that a refused peer learns. */
+/**
+ * WebSocket close codes (L24 §4.4). The code is all that a refused peer learns. A device that lost
+ * its access hears why inside the encrypted channel, just before 4401 (R4788).
+ */
 export const CLOSE = {
   done: 1000,
   tooLarge: 1009,

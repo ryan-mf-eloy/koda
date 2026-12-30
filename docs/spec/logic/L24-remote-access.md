@@ -270,11 +270,11 @@ authenticates it as the new device.
 
 ### 4.3 Device
 
-| State \ Event | handshake with its key            | `expires_at` passes | renew (desktop) | revoke (desktop or self) | restore sealing (L02 §4.4 step 7, §5.13) |
-| ------------- | --------------------------------- | ------------------- | --------------- | ------------------------ | ---------------------------------------- |
-| `active`      | `active` (`last_seen_at` set)     | `expired`           | `active`        | `revoked`                | `revoked` when §5.13 selects it          |
-| `expired`     | rejected (4401, reason `expired`) | —                   | `active`        | `revoked`                | `revoked` when §5.13 selects it          |
-| `revoked`     | rejected (4401, terminal)         | —                   | —               | —                        | —                                        |
+| State \ Event | handshake with its key              | `expires_at` passes | renew (desktop) | revoke (desktop or self) | restore sealing (L02 §4.4 step 7, §5.13) |
+| ------------- | ----------------------------------- | ------------------- | --------------- | ------------------------ | ---------------------------------------- |
+| `active`      | `active` (`last_seen_at` set)       | `expired`           | `active`        | `revoked`                | `revoked` when §5.13 selects it          |
+| `expired`     | told `expired` in the channel, 4401 | —                   | `active`        | `revoked`                | `revoked` when §5.13 selects it          |
+| `revoked`     | told `revoked` in the channel, 4401 | —                   | —               | —                        | —                                        |
 
 Expiry and revoke close the device's open connections within 1 s and end its remote-input grants
 (§3.4); revoke also deletes its push subscription. A restore's sealing step revokes a device with no
@@ -286,7 +286,8 @@ renewal needs no re-pairing.
 
 `tcp/tls open → upgraded (Host/Origin checked) → handshaking (Noise IK, ≤ 5 s) → authenticated
 (device) | pairing (unknown key, only pairing procedures) → closed`. Any check failure closes with
-WebSocket code 4401 (auth) or 4403 (policy) and no detail; too many connections close with 4429.
+WebSocket code 4401 (auth) or 4403 (policy) and no detail; too many connections close with 4429. A
+device that lost its access hears why inside the encrypted channel, never in the close (R4788, §5.5).
 
 ## 5. Rules and limits
 
@@ -347,9 +348,10 @@ that origin's IndexedDB); Settings lists the devices the change strands.
    `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`,
    `Referrer-Policy: no-referrer`, `Cache-Control: no-store` on `/` and `/pair`.
 5. The shell is public code; every API call happens over `/rpc` after the handshake.
-6. The order is fixed (R4615): address of the peer, `Host`, method and path, `Origin`, the block of
-   the source (`429`), handshake, device, scope. Nothing of a later step is read before the earlier
-   one passed. In every mode except `lan` a peer that is not loopback is cut without an answer.
+6. The order is fixed (R4615): address of the peer, `Host`, method and path, `Origin`, the limit of
+   a blocked source (§5.7), handshake, device, scope. Nothing of a later step is read before the
+   earlier one passed. The last four answer after the upgrade, with 4401 or a refusal of the API
+   (R4786). In every mode except `lan` a peer that is not loopback is cut without an answer.
 
 The relay applies the same headers and the same `Origin` check to the files and sockets it serves
 for a room (§5.8).
@@ -388,11 +390,20 @@ for a room (§5.8).
 - The device is the initiator and knows the Core's static key (from the QR). The Core learns the
   device's static key from message 1 and looks it up in `remote_devices.public_key` (`active` →
   device principal; matching an open or claimed pairing's key → `pairing` principal; unknown key →
-  `pairing` principal limited to `remote.pairing.claim`; `expired`/`revoked` → close 4401).
+  `pairing` principal limited to `remote.pairing.claim`, or 4401 while no pairing is open).
 - The key in message 1 proves nothing yet: a recorded message 1 can be sent again. The Core treats
   the peer as the device or as the claimed phone only after its first transport message arrived
   (R4614). Until then the connection has no device slot, no access to the API and a limit of 5 s, so
   a device sends something at once, for example the first call of the shell.
+- **What a refused device hears (R4788).** Before the first transport message every refusal is 4401
+  without a reason, so nobody who recorded a message 1 learns more than that its key is or was one of
+  a device: the key of an `expired` or `revoked` device gets the same message 2 as an active one, and
+  after 5 s the same close. When its first transport message proves the key, the Core sends one more
+  text in the channel, `{"refused":"expired"}` or `{"refused":"revoked"}`, and closes with 4401. A
+  device that is connected when it is revoked or expires gets the same text before the close. No
+  message of the API has the field `refused` without an `i`. A close carries no reason, because a
+  tunnel or a relay can read and write it. An app wipes its keys only after the text. A 4401 without
+  it says nothing, and the app tries again later.
 - The handshake's message 2 payload carries `{ coreBuildId, contractVersion }` so a PWA with an
   older shell updates itself before calling anything (§6).
 - Transport: Noise transport messages (≤ 65 535 bytes each, nonces implicit and strictly
@@ -434,7 +445,9 @@ has its own limit.
 | ------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | Pairing claims per source (or per relay stream)               | 5 / min                                  | `remote.rate_limited`                                                                             |
 | Failed pairing claims, global                                 | 20 / hour                                | all pairing disabled (`remote.pairing_locked`) until the user starts a new pairing on the desktop |
-| Handshakes with an unknown, expired or revoked key per source | 10 / 10 min                              | source blocked 15 min (`remote_blocks`)                                                           |
+| Handshakes with an unknown, expired or revoked key per source | 10 / 10 min                              | source blocked 15 min (`remote_blocks`) for everybody but active devices                          |
+| First messages per blocked source                             | 20 / s, burst 40                         | closed with 4401, unread                                                                          |
+| Channels of a pairing that claimed nothing                    | 8 total, 3 per source                    | the oldest of the busiest source closes with 4429                                                 |
 | Same, per relay room                                          | 30 / 10 min                              | the Core refuses new relay streams with unknown keys for 15 min; known device keys still connect  |
 | Concurrent connections                                        | 8 total, 3 per device                    | new connection refused (4429)                                                                     |
 | Inbound transport messages per connection                     | 50 / s sustained, burst 200              | connection closed                                                                                 |
@@ -442,23 +455,63 @@ has its own limit.
 | Unauthenticated connection lifetime                           | 5 s                                      | closed                                                                                            |
 | Relay device sockets per room (enforced by the relay, §5.8)   | 4 verified + 4 unverified                | unverified: closed after 5 s, the oldest evicted by a new one; a 5th verified stream is closed    |
 
-Before the handshake at most 64 connections wait, each for 5 s from the TCP connection on. A new one
-takes the place of the oldest one of the busiest source, so silent sockets never cost a paired device
-its place (R4616). An IPv6 source is its `/64`, and the counters hold at most 1,024 sources (R4617).
+A connection that nobody knows yet waits in the room of its step, for 5 s in all from the TCP
+connection on (R4785). No step can push out one of a later step.
+
+| Room       | Who                                                          | Places | Per source | Kept at least |
+| ---------- | ------------------------------------------------------------ | ------ | ---------- | ------------- |
+| `silent`   | TCP and TLS, before a valid upgrade                          | 64     | 32         | —             |
+| `upgraded` | a WebSocket before message 1, or a phone that did not claim  | 256    | 64         | 1 s           |
+| `named`    | message 1 named a device or the phone that claimed, unproven | 256    | 64         | 1 s           |
+
+A new connection without a place takes the one of the oldest: of its own source when that has its
+share, else of the source that holds the most. While the oldest did not have its time, the new one is
+cut instead. In the modes without a source everybody is one source and may use the whole room. So a
+phone that has its WebSocket is never cut in its first second, whatever others open.
+
+An IPv6 source is its `/64`. All link-local addresses (`fe80::/10` of one network card, and
+`169.254.0.0/16`) are one source each, because everybody on the link can take any of them (R4787). The
+counters hold at most 1,024 sources (R4617).
+
+**A block is for strangers (R4786).** A blocked source may still open a WebSocket. Its first messages
+are read at a bounded rate, and only the key of an `active` device goes on. Everybody else gets 4401
+without a word: also a phone that wants to pair, and an expired or revoked one. Nothing is counted
+or written while the block lasts. The limits of a pairing do not change.
+
+What this does not solve:
+
+- Somebody who shares the source of a phone can keep that phone out for as long as they go on, with
+  more than 20 first messages in a second while the source is blocked, or with more than 64
+  WebSockets in a second. On a LAN that is everybody with the same IPv6 prefix. They can also keep a
+  new phone from pairing over that prefix.
+- In `tailscale` mode, and in `tunnel` mode without a header, the same holds for anybody who opens
+  more than 256 WebSockets in a second.
+- Before its WebSocket a phone can be pushed out by 32 new sockets of its source, or 64 of all, within
+  the milliseconds of its TLS handshake.
+- Somebody on a LAN who takes many IPv4 addresses or announces many IPv6 prefixes has a budget with
+  each of them.
+- From a blocked source a recorded message 1 of an active device gets an answer and every other one
+  does not, so there it still tells whether the device is active.
+
+A device that is connected is never touched by any of this.
 
 | WebSocket code | Meaning                                                                                   |
 | -------------- | ----------------------------------------------------------------------------------------- |
-| 4401           | key refused. Reason `expired` or `revoked` only for the key of that device, else none     |
+| 4401           | refused, with no reason. An owner of a key hears `refused` in the channel before (§5.5)   |
 | 4403           | policy                                                                                    |
-| 4429           | too many connections, or more messages than the limit                                     |
+| 4429           | too many connections, or more messages than the limit, or pushed out of a pairing         |
 | 1012           | the server stops or moves, or a scope was removed. The device connects again              |
 | 1013           | the device does not read: more than 16 MiB wait for it                                    |
 | 1009           | a message above the limit that could not be answered with `rpc.payload_too_large` (R4618) |
 | 1000           | the pairing ended                                                                         |
 
-Lockout never applies per IP to a known device key: a paired device on a blocked network address
-is refused only while that address is blocked, and a device key is never suspended by failures of
-other parties.
+Lockout never applies to a known device key: a paired device on a blocked network address connects
+within the limit for first messages, and a device key is never suspended by failures of other parties.
+
+A phone that pairs is no client in the sense of L01 §3.5 until it is a device: `client.connected` and
+`client.disconnected` are not written for the principal `pairing`, because anybody who saw a code can
+open one channel after the other (R4790). `remote.pairing_claimed` and `remote.device_paired` say
+what a pairing did.
 
 ### 5.8 The relay (`packages/relay`) — the supported scenario
 
@@ -643,6 +696,8 @@ userVerification)`, which checks the signature against `webauthn_public_key`, th
   the agent name), encrypted per RFC 8291 and VAPID-signed by the Core: the push service sees only
   ciphertext, size and timing. The service worker shows a localized notification from the key and
   opens `href` on tap; content is fetched over the encrypted channel.
+- A message is one record and its body at most 4,096 bytes (R4794). A `href` that does not fit is
+  replaced by `/inbox`, where the item is.
 - 404/410 from the push service deletes the subscription. Another failure is not tried again.
 - Of the items of the two minutes the newest one that still waits is sent when they are over, and
   nothing when none does. `remote.push.test` does not wait and does not count. Nothing is sent while
@@ -696,8 +751,6 @@ the srcdoc policy.
 
 A revocation is a security action that a restore must not undo. L02 §4.4's restore sealing calls
 `RemoteDevices.sealRestore` on `koda.db.next`: every `remote_devices` row of the backup whose id is
-- A message is one record and its body at most 4,096 bytes (R4794). A `href` that does not fit is
-  replaced by `/inbox`, where the item is.
 absent from the current database, or `revoked` there, or has another `public_key` or `origin` there
 (R4792), is set `revoked` in `koda.db.next` (`revoked_at = now`, event `remote.device_revoked` with
 reason `restore` after the swap) and its
@@ -726,6 +779,7 @@ paired.
 | Port in use                                     | Settings error `remote.port_in_use`                                                                                                                                                               | pick another port                                               |
 | Tailscale missing, signed out or HTTPS disabled | `remote.tailscale_unavailable` with the CLI's reason                                                                                                                                              | retry on change                                                 |
 | `lan` certificate expired                       | server `error`; devices show "certificate expired"                                                                                                                                                | renewal is automatic 30 days before; manual "Renew" in Settings |
+| Certificate made while the clock was ahead      | devices refuse it until it is renewed                                                                                                                                                             | the next start or daily check makes another one (R4791)         |
 | Network changes (`lan`)                         | nothing (origin is `<hostname>.local`)                                                                                                                                                            | listener rebinds                                                |
 | Relay unreachable or room lost                  | server `error`, status bar remote item amber; PWA "Can't reach your computer"                                                                                                                     | reconnect with backoff 1 s → 60 s, ±20 % jitter                 |
 | Device expired                                  | PWA "Access to this computer expired. Renew it on your computer."; keys kept                                                                                                                      | `remote.devices.renew` on the desktop                           |
@@ -748,7 +802,7 @@ paired.
 | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | Any web page in the user's browser calls `localhost:7319`   | Origin allow-list, no CORS, Noise handshake with a paired static key                                                                                                                                                                                                                                                  | none known                                                                                                                                     |
 | DNS rebinding                                               | Host allow-list (`421`)                                                                                                                                                                                                                                                                                               | none known                                                                                                                                     |
-| Attacker on the LAN/Wi-Fi                                   | TLS required off loopback; encrypted channel; device key                                                                                                                                                                                                                                                              | `lan` mode relies on the user's fingerprint check                                                                                              |
+| Attacker on the LAN/Wi-Fi                                   | TLS required off loopback; encrypted channel; device key; failures of others never block a device (§5.7)                                                                                                                                                                                                              | `lan` mode relies on the user's fingerprint check; a flood above the rates of §5.7                                                             |
 | Attacker brute-forces pairing tokens                        | 256-bit token, 5-min lifetime, single use, rate limit, global lockout, SAS confirmation on the desktop                                                                                                                                                                                                                | none known                                                                                                                                     |
 | Stolen or unlocked phone                                    | `approve` not granted by default; `remote_call` approvals need the desktop unless biometric opt-in; desktop-confirm-only calls; 30-day expiry; revoke from desktop; 15-min idle lock per device (survives reconnects, §5.9); remote-input grant ≤ 8 h, ended by revoke, expiry, restart or "Stop remote input" (§3.4) | until revoked or expired, the holder can chat and answer tool approvals within the granted scopes                                              |
 | Malicious relay operator                                    | E2E encryption with keys from the QR; room key never in URLs; the shell is the relay release's own static bundle, never Core-supplied (R51)                                                                                                                                                                           | an operator who modifies the relay can ship modified JavaScript that defeats E2E — stated in Settings when `relay` is chosen; traffic analysis |
@@ -763,7 +817,7 @@ paired.
 | Replay of a captured WebAuthn assertion                     | single-use 2-min challenge checked in `clientDataJSON` with `type` and `origin` (§5.9)                                                                                                                                                                                                                                | —                                                                                                                                              |
 | Push service learns content                                 | RFC 8291 encryption; payload limited to item id, key, agent name, route                                                                                                                                                                                                                                               | push service sees timing and size                                                                                                              |
 | Replay of captured frames                                   | Noise implicit nonces, ephemeral keys, origin in the prologue                                                                                                                                                                                                                                                         | —                                                                                                                                              |
-| Unauthenticated flooding through a tunnel or relay          | per-source limits only where a real source exists; per-room limit; loopback never blocked; known device keys never locked out                                                                                                                                                                                         | a flood can slow pairing for 15 min                                                                                                            |
+| Unauthenticated flooding through a tunnel or relay          | per-source limits only where a real source exists; per-room limit; loopback never blocked; a room for each step before the handshake; a block is for strangers (§5.7)                                                                                                                                                 | a flood can stop pairing from that source for 15 min, and one above the rates of §5.7 can keep a phone out while it goes on                    |
 | Strangers holding a room's device slots (edge5#7)           | verified and unverified streams in separate pools; an unverified stream closes after 5 s and a new one evicts the oldest; only the Core's `stream-verified` admits a stream to the verified pool (§5.8)                                                                                                               | strangers can delay a new pairing by seconds, never cut off paired devices                                                                     |
 | Artifact or MCP App frame on a device leaking what it shows | opaque origin, no storage or keys reachable, CSP `connect-src` limited per L03/L15                                                                                                                                                                                                                                    | a frame can navigate itself and carry what it displays (its own content, or the tool result its server produced)                               |
 | Relay operator reading or replaying webhooks                | opt-in with the risk stated; signatures and replay windows checked on the desktop (L18); bodies never logged (§5.8.1)                                                                                                                                                                                                 | the operator can read, drop or delay webhook bodies while the opt-in is on; it cannot forge one                                                |
@@ -785,7 +839,6 @@ paired.
 | UI                                         | Feed / change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **New** Settings → Remote access           | `remote.status`, `remote.configure`, `remote.enable/disable`; rows: Allow remote access (switch), Reach this Koda via (This computer only / Tailscale / Tunnel / Local network / Relay), Port, Public address (tunnel), Client address header (tunnel, advanced), Relay URL (relay), Certificate fingerprint and expiry (local network), Keep this computer awake, Device lifetime; notes "works only while this computer is awake" and, for tunnel and relay, the shell-serving risk. The webhook public address row (L18) appears in this section but is L18's setting. |
-| Certificate made while the clock was ahead      | devices refuse it until it is renewed                                                                                                                                                             | the next start or daily check makes another one (R4791)         |
 | **New** Settings → Remote access → Devices | `remote.devices.list`; each row: name, platform icon, scopes, last seen, source, expiry, biometric badge, ⋯ menu (Rename, Change access, Renew, Confirm on device, Revoke); devices stranded by a reach change are marked                                                                                                                                                                                                                                                                                                                                                 |
 | **New** pairing dialog                     | QR (rendered by the renderer from `qr` string), expiry countdown, then SAS digits with Allow/Deny, scope checkboxes (`read`, `chat` checked) and lifetime                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Remote PWA                                 | `pwa` build (`build:pwa`, L30 §5.12), transport `ws` with the §5.5 handshake; reconnect backoff per L30 §4.1; close 4401/4403 → unpaired state; "Sign out" = revoke this device and clear every `koda.*` key (L30); expiry banner in the last 3 days; lock screen for opt-in devices; "Set up biometric confirmation" in the user menu                                                                                                                                                                                                                                    |
@@ -814,8 +867,8 @@ paired.
 9. The Noise implementation passes the published `Noise_IK_25519_ChaChaPoly_SHA256` test vectors;
    a replayed or reordered transport message closes the connection.
 10. Revoking a device closes its connections within 1 s and its key is rejected afterwards;
-    passing `expires_at` (fake clock) does the same with reason `expired`, and `renew` restores it
-    without re-pairing.
+    passing `expires_at` (fake clock) does the same with the word `expired` in the channel
+    (R4788), and `renew` restores it without re-pairing.
 11. A device paired without changing the defaults has scopes `read` and `chat` and a lifetime of
     30 days.
 12. A device that closes its socket after claiming and reconnects after the desktop approved
@@ -843,7 +896,8 @@ paired.
     `itemId`, `titleKey`, `titleParams` (agent name) and `href`; a device with
     `notifications = 0` receives nothing; a second item within 2 min is coalesced.
 20. Behind a tunnel, eleven failed handshakes from loopback without `remote.tunnelClientHeader`
-    block nothing; with the header set, the eleventh from one header value blocks only that value.
+    block nothing; with the header set, the tenth from one header value blocks only that value, and a
+    paired device still connects from it (R4786).
 21. `lan` mode: the certificate's only SAN is `<hostname>.local`; a simulated `network.changed`
     rebinds without changing the origin or the certificate.
 22. Relay scenario (R32): a real relay process with a test-CA certificate, a Core in `relay` mode

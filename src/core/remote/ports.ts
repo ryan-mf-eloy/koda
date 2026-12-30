@@ -31,14 +31,25 @@ export interface RemoteLink {
   send(message: Uint8Array): void;
   /** Bytes that `send` took and the network did not. */
   readonly bufferedAmount: number;
-  /** Ends the connection. A peer that does not answer the close is cut off soon after. */
-  close(code: number, reason?: string): void;
+  /**
+   * Ends the connection. A peer that does not answer the close is cut off soon after. It has no word
+   * for the peer: everybody on the way would read it (R4788).
+   */
+  close(code: number): void;
   onMessage(listener: (message: Uint8Array) => void): void;
   /** Once, whoever closed it. */
   onClose(listener: () => void): void;
+  /**
+   * The first message names a device that is or was the user's, or the phone that claimed the
+   * pairing, and nothing proves it yet. False when too many wait like this: the connection is over (R4785).
+   */
+  named?(): boolean;
   /** The peer is a device of the user, or the phone that claimed the pairing (`stream-verified`). */
   verified?(): void;
 }
+
+/** What a device that lost its access hears, as `{ "refused": word }` in the channel (R4788). */
+export type RefusedWord = 'expired' | 'revoked';
 
 /** A connection whose peer proved its key. All of it is encrypted, whatever the reach is. */
 export interface RemoteChannel {
@@ -49,7 +60,7 @@ export interface RemoteChannel {
   /** `device:<id>` only. */
   readonly deviceId: string | null;
   /** No further message goes in or out after this returns. */
-  close(code: number, reason?: string): void;
+  close(code: number, word?: RefusedWord): void;
 }
 
 export interface DeviceRecord {
