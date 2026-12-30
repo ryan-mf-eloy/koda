@@ -1,12 +1,12 @@
 import { Readable } from 'node:stream';
-import type { Download, ElementHandle } from 'playwright-core';
+import type { Download } from 'playwright-core';
 import * as z from 'zod';
 import type { ToolClass } from '@koda/contracts/entities/tool';
 import { KodaError } from '../../kernel';
 import { toolDigest, type AnyToolSpec, type ToolCtx } from '../../tools';
 import { riskOf } from '../facts/classify';
 import { RefSchema } from './view';
-import type { Dom } from './in-page';
+import { askElement } from './isolated';
 import { ACTION_MS, DOWNLOAD_MS, STEP_MS, within } from './limits';
 import { computerTool, type Env } from './operation';
 import { activePage, refPlan } from './pages';
@@ -92,14 +92,7 @@ function plainLink({ reading }: Target, page: string): string | null {
   return href.replace(/#.*$/, '') === page.replace(/#.*$/, '') ? null : href;
 }
 
-/** Outside the document, so no script of the page sees the click. */
-function follow(el: Dom, href: string): void {
-  const doc = el.ownerDocument as unknown as { createElement(tag: string): unknown };
-  const link = doc.createElement('a') as { href: string; download: string; click(): void };
-  link.href = href;
-  link.download = '';
-  link.click();
-}
+const Done = z.object({ done: z.literal(true) });
 
 const tooLarge = (limit: number) =>
   new KodaError('browser.download_too_large', {
@@ -137,14 +130,13 @@ async function receive(
     await cdp.send('Page.enable');
     const page = target.frame.page();
     const href = plainLink(target, page.url());
-    const element = target.handle as unknown as ElementHandle<Dom>;
     download = await env.pages.takeDownload(
       runId,
       pageId,
-      () =>
-        href === null
-          ? target.handle.click({ timeout: STEP_MS })
-          : element.evaluate(follow as never, href as never),
+      async () => {
+        if (href === null) await target.handle.click({ timeout: STEP_MS });
+        else await askElement(target.handle, 'follow', Done, { href });
+      },
       { timeoutMs: ACTION_MS, signal },
     );
     const from = download;

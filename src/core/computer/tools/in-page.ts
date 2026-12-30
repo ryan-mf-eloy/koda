@@ -1,37 +1,15 @@
+import type { Dom, PageDom, PageState } from './in-page-dom';
+
 /**
- * What runs inside the page. Each function stands alone, because the browser gets its text. The page
- * can lie here as it can in the name of a button, so the frame and its address never come from here.
+ * What the Core reads of a page to judge an action. Each function gets its helpers as arguments and
+ * stands alone, because the browser gets its text. It runs in the isolated world of the document
+ * (`isolated.ts`), so the page can put any word on a button and cannot change what is read of it. The
+ * frame and its address still never come from here.
  */
 
-/** The few parts of a document that are read. The Core has no types of a browser. */
-export interface Dom {
-  tagName: string;
-  type?: string;
-  value?: unknown;
-  id: string;
-  innerText?: string;
-  textContent: string | null;
-  labels?: ArrayLike<Dom> | null;
-  control?: Dom | null;
-  form?: Dom | null;
-  elements?: ArrayLike<Dom>;
-  shadowRoot?: { activeElement: Dom | null } | null;
-  ownerDocument: {
-    baseURI: string;
-    body: Dom | null;
-    activeElement: Dom | null;
-    getElementById(id: string): Dom | null;
-  };
-  getAttribute(name: string): string | null;
-  closest(selector: string): Dom | null;
-  matches(selector: string): boolean;
-  querySelectorAll(selector: string): ArrayLike<Dom>;
-  cloneNode(deep: boolean): Dom;
-  remove(): void;
-  outerHTML: string;
-}
-
 export interface ElementReading {
+  /** The document that the element is in. Empty when it is in no document or in another one. */
+  token: string;
   tag: string;
   type: string;
   texts: string[];
@@ -45,68 +23,81 @@ export interface ElementReading {
   body: boolean;
 }
 
-export function readElement(start: Dom): ElementReading {
+export function readElement(
+  dom: PageDom,
+  state: PageState,
+  start: Dom,
+  { chars }: { chars: number },
+): ElementReading {
   const ACTS =
     'button,a[href],input,select,textarea,summary,option,label,[role=button],[role=link],' +
     '[role=menuitem],[role=tab],[role=checkbox],[role=switch],[role=radio],[role=option],[onclick]';
+  const { get, attr, tag: tagOf, type: typeOf } = dom;
   const clean = (text: string | null | undefined) =>
-    (text ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
+    (text ?? '').replace(/\s+/g, ' ').trim().slice(0, chars);
+  const text = (el: Dom, name: 'innerText' | 'textContent' | 'value') => {
+    const found = get<unknown>(el, name);
+    return typeof found === 'string' ? found : null;
+  };
   const list = (from: ArrayLike<Dom> | null | undefined) => Array.from(from ?? []);
-  const doc = start.ownerDocument;
-  const near = start.closest(ACTS) ?? start;
-  const el = near.tagName === 'LABEL' && near.control ? near.control : near;
-  const tag = el.tagName.toLowerCase();
-  const type = String(tag === 'input' || tag === 'button' ? (el.type ?? '') : '').toLowerCase();
+  const near = dom.closest(start, ACTS) ?? start;
+  const el = dom.field(near);
+  const tag = tagOf(el);
+  const type = typeOf(el);
   const presses = /^(?:submit|image|button|reset)$/.test(type);
   const texts: string[] = [];
-  const say = (text: string | null | undefined) => {
-    const shown = clean(text);
+  const say = (raw: string | null | undefined) => {
+    const shown = clean(raw);
     if (shown !== '' && !texts.includes(shown)) texts.push(shown);
   };
   for (const one of start === el ? [el] : [el, near, start]) {
-    for (const id of (one.getAttribute('aria-labelledby') ?? '').split(/\s+/))
-      if (id !== '') say(doc.getElementById(id)?.textContent);
-    say(one.getAttribute('aria-label'));
-    for (const label of list(one.labels)) say(label.innerText ?? label.textContent);
-    if (one.tagName === 'INPUT' && presses) say(typeof one.value === 'string' ? one.value : '');
+    for (const id of (attr(one, 'aria-labelledby') ?? '').split(/\s+/)) {
+      const other = id === '' ? null : dom.call<Dom | null>(dom.doc, 'getElementById', id);
+      if (other) say(text(other, 'textContent'));
+    }
+    say(attr(one, 'aria-label'));
+    for (const label of list(get<ArrayLike<Dom> | null>(one, 'labels')))
+      say(text(label, 'innerText') ?? text(label, 'textContent'));
+    if (tagOf(one) === 'input' && presses) say(text(one, 'value'));
     // What somebody typed is no name.
-    const typed = one.closest('[contenteditable]:not([contenteditable=false])') !== null;
-    if (!typed && !/^(?:INPUT|TEXTAREA|SELECT|BODY|HTML)$/.test(one.tagName)) say(one.innerText);
-    say(one.getAttribute('alt'));
-    for (const picture of list(one.querySelectorAll('img[alt],svg[aria-label],svg title')))
-      say(picture.getAttribute('alt') ?? picture.getAttribute('aria-label') ?? picture.textContent);
-    say(one.getAttribute('title'));
-    say(one.getAttribute('placeholder'));
+    const typed = dom.closest(one, '[contenteditable]:not([contenteditable=false])') !== null;
+    if (!typed && !/^(?:input|textarea|select|body|html)$/.test(tagOf(one)))
+      say(text(one, 'innerText'));
+    say(attr(one, 'alt'));
+    for (const picture of dom.all(one, 'img[alt],svg[aria-label],svg title'))
+      say(attr(picture, 'alt') ?? attr(picture, 'aria-label') ?? text(picture, 'textContent'));
+    say(attr(one, 'title'));
+    say(attr(one, 'placeholder'));
   }
-  const form = el.form ?? null;
+  const form = get<Dom | null>(el, 'form') ?? null;
   const submits = form !== null && (type === 'submit' || type === 'image');
   const sender = submits
     ? el
-    : (list(form?.elements).find(
-        (one) =>
-          /^(?:BUTTON|INPUT)$/.test(one.tagName) && /^(?:submit|image)$/.test(String(one.type)),
+    : (list(form && get<ArrayLike<Dom>>(form, 'elements')).find((one) =>
+        /^(?:submit|image)$/.test(typeOf(one)),
       ) ?? null);
   const full = (address: string | null) => {
     try {
-      return new URL(address ?? '', doc.baseURI).href;
+      return new URL(address ?? '', get<string>(dom.doc, 'baseURI')).href;
     } catch {
       return '';
     }
   };
   const button = sender
     ? clean(
-        sender.getAttribute('aria-label') ??
-          (sender.tagName === 'INPUT' ? String(sender.value ?? '') : sender.innerText),
+        attr(sender, 'aria-label') ??
+          text(sender, tagOf(sender) === 'input' ? 'value' : 'innerText'),
       )
     : '';
   const attribute = (name: string) =>
-    sender?.getAttribute(`form${name}`) ?? form?.getAttribute(name) ?? null;
-  const link = el.closest('a[href]');
+    (sender && attr(sender, `form${name}`)) ?? (form && attr(form, name));
+  const link = dom.closest(el, 'a[href]');
   return {
+    token: dom.here(start) && dom.here(el) ? state.token : '',
     tag,
     type,
     texts: texts.slice(0, 12),
-    href: link ? full(link.getAttribute('href')) : null,
+    href: link ? full(attr(link, 'href')) : null,
     submits,
     form: form
       ? {
@@ -115,39 +106,67 @@ export function readElement(start: Dom): ElementReading {
           button,
         }
       : null,
-    secret:
-      type === 'password' ||
-      /(?:^|\s)(?:current-password|new-password|one-time-code|cc-number|cc-csc)(?:\s|$)/.test(
-        el.getAttribute('autocomplete') ?? '',
-      ),
-    body: el === doc.body || tag === 'html',
+    secret: dom.isSecret(el),
+    body: el === get(dom.doc, 'body') || tag === 'html',
   };
 }
 
-/** Whether nobody but the person should read the value. */
-export function isSecretField(el: Dom): boolean {
-  return (
-    String(el.type ?? '').toLowerCase() === 'password' ||
-    /(?:^|\s)(?:current-password|new-password|one-time-code|cc-number|cc-csc)(?:\s|$)/.test(
-      el.getAttribute('autocomplete') ?? '',
-    )
-  );
-}
+export const tokenOf = (_dom: PageDom, state: PageState) => ({ token: state.token });
 
-/** The element with the focus, also inside a component. An `iframe` stands for its document. */
-export function focusedElement(): Dom | null {
-  const doc = (globalThis as unknown as { document: Dom['ownerDocument'] }).document;
-  let el = doc.activeElement;
-  while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
-  return el ?? doc.body;
+/** The element that gets a key now. */
+export const focusedElement = (dom: PageDom) => ({ nodes: [dom.active()] });
+
+/** What the value of a field may show. */
+export const readField = (dom: PageDom, _state: PageState, el: Dom) => ({
+  secret: dom.isSecret(el),
+});
+
+export const isFrozen = (dom: PageDom, _state: PageState, el: Dom) => ({
+  frozen: dom.matches(dom.field(el), ':disabled,[readonly],[aria-disabled=true]'),
+});
+
+export const viewport = () => {
+  const { innerWidth: width, innerHeight: height } = globalThis as unknown as {
+    innerWidth: number;
+    innerHeight: number;
+  };
+  return { width, height };
+};
+
+/** The texts of the options with these values or names. A choice can start an action. */
+export function optionTexts(
+  dom: PageDom,
+  _state: PageState,
+  el: Dom,
+  { values }: { values: string[] },
+) {
+  const texts = dom
+    .all(el, 'option')
+    .map((option) => [
+      (dom.get<string | null>(option, 'textContent') ?? '').trim(),
+      dom.get<string>(option, 'value') ?? '',
+    ])
+    .filter((both) => both.some((text) => values.includes(text)))
+    .flat();
+  return { texts };
 }
 
 /** The markup of a part without what a person does not read and without what somebody typed. */
-export function readableHtml(el: Dom, max: number): { html: string; cut: boolean } {
-  const copy = el.cloneNode(true);
+export function readableHtml(
+  dom: PageDom,
+  _state: PageState,
+  root: Dom,
+  { max }: { max: number },
+): { html: string; cut: boolean } {
+  const el =
+    root.nodeType === 9
+      ? (dom.get<Dom | null>(root, 'body') ?? dom.get<Dom | null>(root, 'documentElement'))
+      : root;
+  if (!el) return { html: '', cut: false };
+  const copy = dom.call<Dom>(el, 'cloneNode', true);
   const drop =
     'script,style,noscript,template,iframe,object,embed,svg,canvas,input,textarea,select,[hidden],[aria-hidden=true]';
-  for (const part of Array.from(copy.querySelectorAll(drop))) part.remove();
-  const html = copy.outerHTML;
+  for (const part of dom.all(copy, drop)) dom.call(part, 'remove');
+  const html = dom.get<string>(copy, 'outerHTML') ?? '';
   return { html: html.slice(0, max), cut: html.length > max };
 }

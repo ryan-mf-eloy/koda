@@ -340,6 +340,14 @@ url, mirrorUrl, size, sha256 }` per platform in the build manifest (`browserBuil
   run — browser snapshots, screenshots and extracts, and desktop `screenshot` and `zoom` — with
   source `{ kind: 'computer', ref: <cus_id> }` (L09 §5.15, L08 §5.10 `taint` on these rows). A
   desktop screenshot can show a mail client or a web page, so it taints exactly as a page does.
+- **Reading a page (R5180).** What decides about an action is read in the isolated world of the
+  document: the focus, the texts of an element, its form, its link, its kind of field and whether it can
+  be changed. That world has the nodes of the page and none of its JavaScript, so a changed prototype
+  answers nothing. Names in the markup count for nothing either (`<img name="activeElement">`), because
+  each reading goes through the prototype of the node. The frame of an element comes from the browser,
+  and the document of the element confirms it. An element that moved to another document is stale. The
+  text itself stays a word of the page: this rule says that the Core reads the right word, not that the
+  word is true.
 
 ### 5.2 Profiles
 

@@ -1,8 +1,10 @@
 import type { ElementHandle, Frame, Page } from 'playwright-core';
+import * as z from 'zod';
 import { KodaError } from '../../kernel';
 import { grantDomain, originOf } from '../facts/domain';
 import type { TargetFacts } from '../facts/target';
-import { focusedElement, readElement, type Dom, type ElementReading } from './in-page';
+import type { ElementReading } from './in-page';
+import { askElement, askFrame, focusedIn } from './isolated';
 import type { PageMemory } from './page-memory';
 
 /** An element of the page that an action is about to touch. */
@@ -32,17 +34,33 @@ export const domainOf = (address: string) => grantDomain(address) ?? undefined;
 /** `intent` says whether the action sends the form of the element: a click on its button, or Enter. */
 export type Intent = 'click' | 'enter' | 'none';
 
+const Reading: z.ZodType<ElementReading> = z.object({
+  token: z.string(),
+  tag: z.string(),
+  type: z.string(),
+  texts: z.array(z.string()),
+  href: z.string().nullable(),
+  submits: z.boolean(),
+  form: z.object({ action: z.string(), method: z.string(), button: z.string() }).nullable(),
+  secret: z.boolean(),
+  body: z.boolean(),
+});
+const Token = z.object({ token: z.string() });
+/** As much of one text of an element as the facts take. */
+const TEXT_CHARS = 300;
+
 async function read(
   handle: ElementHandle<unknown>,
   memory: PageMemory,
   role: string,
   intent: Intent,
 ): Promise<Target> {
+  // The library asks the page for the document of the element. The document itself confirms it.
   const frame = await handle.ownerFrame();
   if (!frame) throw stale();
-  const reading = await (handle as unknown as ElementHandle<Dom>)
-    .evaluate(readElement as never)
-    .then((value) => value as ElementReading);
+  const reading = await askElement(handle, 'read', Reading, { chars: TEXT_CHARS });
+  const { token } = await askFrame(frame, 'token', Token, { timeout: FIND_MS });
+  if (reading.token !== token) throw stale();
   const [name = '', ...texts] = reading.texts.map((text) => memory.scrub(text));
   const sends = intent === 'enter' ? reading.tag !== 'textarea' : reading.submits;
   const { form } = reading;
@@ -84,8 +102,7 @@ export async function byRef(
 export async function focused(page: Page, memory: PageMemory, intent: Intent): Promise<Target> {
   let frame: Frame = page.mainFrame();
   for (let depth = 0; depth < 32; depth += 1) {
-    const found = await frame.evaluateHandle(focusedElement);
-    const handle = found.asElement();
+    const handle = await focusedIn(frame, FIND_MS);
     if (!handle) throw stale();
     const inner = await handle.contentFrame();
     if (!inner) return read(handle, memory, '', intent);

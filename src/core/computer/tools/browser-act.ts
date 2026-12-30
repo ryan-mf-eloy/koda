@@ -1,10 +1,9 @@
 import * as z from 'zod';
-import type { ElementHandle } from 'playwright-core';
 import { KodaError } from '../../kernel';
 import type { ToolClass } from '@koda/contracts/entities/tool';
 import type { AnyToolSpec } from '../../tools';
 import { RefSchema } from './view';
-import type { Dom } from './in-page';
+import { askElement } from './isolated';
 import { scrollTool } from './browser-scroll';
 import { copies, moves, pageChord } from './keys';
 import { STEP_MS } from './limits';
@@ -80,7 +79,7 @@ const hover = (env: Env) =>
       }),
   });
 
-const isFrozen = (el: Dom) => el.matches(':disabled,[readonly],[aria-disabled=true]');
+const Frozen = z.object({ frozen: z.boolean() });
 
 const type = (env: Env) =>
   computerTool(env, {
@@ -108,7 +107,7 @@ const type = (env: Env) =>
         refuse: noFile,
         async act(_target, again) {
           const { handle } = await again();
-          if (await (handle as unknown as ElementHandle<Dom>).evaluate(isFrozen as never))
+          if ((await askElement(handle, 'frozen', Frozen)).frozen)
             throw invalid('This field is disabled or cannot be changed.');
           await handle.fill(text, { timeout: STEP_MS });
           if (!submit) return `Typed ${String(text.length)} characters.`;
@@ -165,13 +164,7 @@ const press = (env: Env) =>
     },
   });
 
-/** The texts of the options with these values or names. A choice can start an action. */
-function optionTexts(el: Dom, values: string[]): string[] {
-  return Array.from(el.querySelectorAll('option'))
-    .map((option) => [(option.textContent ?? '').trim(), String(option.value ?? '')])
-    .filter((texts) => texts.some((text) => values.includes(text)))
-    .flat();
-}
+const Options = z.object({ texts: z.array(z.string()) });
 
 const select = (env: Env) =>
   computerTool(env, {
@@ -199,7 +192,7 @@ const select = (env: Env) =>
           return `Chose ${String(values.length)} option(s).`;
         },
         async prepare({ handle }) {
-          chosen = await handle.evaluate(optionTexts as never, values as never);
+          chosen = (await askElement(handle, 'options', Options, { values })).texts;
         },
       });
       return {
