@@ -74,8 +74,8 @@ export function createService(
         ...(closed ? { hint: 'audience' as const } : {}),
       });
     },
+    /** A person can always be taken off, also from an account that is a bridge no more. */
     unpair({ accountId, externalUserId }) {
-      bridge(accountId);
       db.write((tx) => {
         if (!pairing.remove(tx, accountId, externalUserId))
           throw new KodaError('bridge.not_paired');

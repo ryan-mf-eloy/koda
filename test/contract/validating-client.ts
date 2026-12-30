@@ -4,6 +4,7 @@ import { observe } from './observations';
 import type { Leg, Observation } from './matrix';
 import { KodaError, toKodaError } from '@koda/contracts/errors';
 import { contract, meta, type KodaClient } from '@koda/contracts/rpc';
+import { CONTRACT_VERSION } from '@koda/contracts/version';
 
 type Fn = (input: unknown, options?: { signal?: AbortSignal }) => Promise<unknown>;
 type Schema = z.ZodType;
@@ -87,6 +88,20 @@ async function* validatedFrames(
   }
 }
 
+/** Whether the backend offers a procedure, by its own `system.hello` (L30 AC 2), asked once. */
+function offeredBy(inner: KodaClient): (path: string) => Promise<boolean> {
+  let names: Promise<ReadonlySet<string>> | undefined;
+  return async (path) => {
+    names ??= inner.system
+      .hello({ contractVersion: CONTRACT_VERSION, client: { kind: 'dev', version: '1' } })
+      .then(
+        ({ capabilities }) => new Set(capabilities.map((name) => name.split('@')[0] ?? name)),
+        () => new Set<string>(),
+      );
+    return (await names).has(path);
+  };
+}
+
 /**
  * Wraps a client (the mock Core, or a real Core over dev attach) so that every input and output is
  * parsed with the contract's Zod schemas (L28 §5.4): the mock imports no Zod, so this is where
@@ -99,6 +114,7 @@ export function validatingClient(
 ): { client: KodaClient; calls: ObservedCall[] } {
   const calls: ObservedCall[] = [];
   const root: Record<string, unknown> = {};
+  const offers = offeredBy(inner);
   for (const path of Object.keys(meta)) {
     const segments = path.split('.');
     const name = segments.pop() ?? path;
@@ -127,6 +143,7 @@ export function validatingClient(
         call.error = toKodaError(error);
         observation.result = 'error';
         observation.code = call.error.code;
+        if (call.error.code === 'rpc.not_found' && (await offers(path))) observation.offered = true;
         throw call.error;
       }
       if (schemas.frame) {
