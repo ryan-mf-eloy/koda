@@ -9,7 +9,7 @@ import * as dispatcher from './m5-dispatch';
 
 /** What the bundles of this desktop offer of its MCP servers and accounts, until C2 fills them. */
 export function offerAtHome() {
-  const offer: { tools: BundleMcpTool[] } = { tools: [] };
+  const offer: { tools: BundleMcpTool[]; only?: string } = { tools: [] };
   const build = bundles.runBundles;
   const spy = vi.spyOn(bundles, 'runBundles').mockImplementation((...parts) => {
     const made = build(...parts);
@@ -17,6 +17,7 @@ export function offerAtHome() {
       ...made,
       async build(...asked) {
         const bundle = await made.build(...asked);
+        if (offer.only && offer.only !== bundle.agent.id) return bundle;
         const mcp = offer.tools.map(({ serverId, name }) => ({ serverId, tools: [name] }));
         return {
           ...bundle,

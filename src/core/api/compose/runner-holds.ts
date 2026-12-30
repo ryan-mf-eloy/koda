@@ -173,7 +173,8 @@ export function wireRunHolds(
       const reason = row?.hold_reason ?? '';
       if (row?.status === 'held' && reason === 'budget') return budgetHolds(run.id, row.held_since);
       if (row?.status === 'held' && reason === 'home')
-        return deps.waitsForHome?.(run.id, row.held_since ?? 0) ? 'home' : null;
+        // A host that started again has no key for the run until its desktop brings one.
+        return deps.waitsForHome?.(run.id, row.held_since ?? 0) ? 'home' : visibleCondition(run.id);
       const observed = visibleCondition(run.id);
       if (observed) {
         // A positive probe gives us a real recovery signal. Dwell is for unobservable failures.

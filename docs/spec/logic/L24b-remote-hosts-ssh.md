@@ -940,6 +940,11 @@ ended, or at replay for a caller that did not wait (`wait` false), so the caller
 not stop it (L19 §5.4 owns when that is allowed and how it is charged); its caller being terminal is
 not a reason to stop it. Triggers: `system`.
 
+A worker that the desktop placed on the host has a row too (R4988): the host uses the result it has
+itself, and the row is what ends the wait of a caller whose worker the host refused to start. A
+`channel_assign` is always `detached = 1`, because an assignment goes on after the run of the lead
+that made it.
+
 ## 5. Rules and limits
 
 ### 5.1 Library and transport
@@ -1436,9 +1441,9 @@ signed in comes from L05's `runtimes.list { hostId }` (§5.31). Koda never copie
   The bundle names refs (`credentialRefs`); values follow separately.
 - **When they are sent (edge3#2).** Only after `hostlink.runs.start` was answered `accepted`, only
   to a `host_runs` row in `accepted` with `pending_control` NULL, never to a `tombstoned` row (§4.6).
-  After a host Core restart the host holds the run `credentials` (L00 §5.1); on reconnect the desktop
-  re-sends credentials for exactly the runs the host reports held `credentials` that pass the same
-  test (§5.28).
+  After a host Core restart the host holds the run `credentials` (L00 §5.1). On each reconnect the
+  desktop sends them again for every run that passes the same test (§5.28), because a run that was
+  held for something else (`home`) or was working does not say that its host forgot them (R4990).
 - **The host never obtains a credential by asking.** The desktop decides what to send from the run
   bundle's grants, never from a list the host supplies. The host can hold a run with reason
   `credentials` and say which granted ref expired, and it can request the fill of a login entry the
@@ -1455,7 +1460,9 @@ signed in comes from L05's `runtimes.list { hostId }` (§5.31). Koda never copie
 
 ### 5.11 Concurrency and backoff
 
-- `concurrency` runs per host (default 2, range 1–16); the next is held `task-limit` (L00 §5.1).
+- `concurrency` runs per host (default 2, range 1–16); the next is held `task-limit` (L00 §5.1). A
+  worker that its caller waits for takes the place of the caller, so a host with one place does not
+  wait for itself (R4989).
 - A run whose host is not connected is held `offline`, and Koda asks for the host once for each such
   run. While a run, a terminal or a job of Koda is on a host, a lost link to it comes back on its own
   (R4690).
@@ -2640,7 +2647,13 @@ for a host caller):
 Stops propagate both ways: stopping the caller's tree on the desktop sends `runs.control(stop)` for
 host workers and `runs.stop` for desktop workers; a caller that ends on the host makes the desktop
 stop its desktop workers (§4.9). A repeated `home.workers.start` with the same `callId` returns the
-first answer and starts nothing.
+first answer and starts nothing. A person who stops a worker on the desktop cancels it on the host.
+
+The desktop takes a worker that a host started by itself only as a worker of the caller's own agent,
+below a run that the host has, at most 64 for one caller and 8 levels deep (R4991). Root, depth and
+the ids of its conversation come from the desktop's rows, also in the worker card that the host
+writes. In the other direction the host checks `run.worker` against its own runs: the caller has to
+be there, in that tree and with that agent, else `run.not_found`.
 
 **While the link is down** (R62, R70 (4); L19 §5.4 owns the table): the host Core decides on the
 host a `delegate` whose target is an agent the host holds a template for (an installed automation's

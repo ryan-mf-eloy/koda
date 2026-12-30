@@ -124,7 +124,8 @@ export function createHome(deps: HostWorkDeps) {
     if (call.tool === 'delegate') return delegate(tx, call, request, caller, by);
     if (call.tool.startsWith('channel_')) {
       const { output, worker } = home.channel(tx, request);
-      if (worker) place(tx, call, worker.workerRunId, 'host', false);
+      // An assignment goes on when the run of the lead ends (L19 §5.2).
+      if (worker) place(tx, call, worker.workerRunId, 'host', true);
       return { outcome: 'applied', answer: { status: 'done', output, untrusted: false } };
     }
     if (call.tool.startsWith('routine_'))

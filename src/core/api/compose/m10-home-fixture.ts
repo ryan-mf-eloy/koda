@@ -1,3 +1,4 @@
+import { tableForm } from '../../../../test/fixtures/agent-validation-table';
 import { createTestIdGenerator, FakeClock } from '../../kernel';
 import type { HomeClient } from '../../host-side/home';
 import { hostHomeOf } from '../compose';
@@ -87,4 +88,59 @@ export function homeOf(h: Pair) {
       return { conversationId, runId };
     },
   };
+}
+
+interface WorkerRow {
+  run_id: string;
+  parent_run_id: string;
+  root_run_id: string;
+  session_id: string;
+  worker_conversation_id: string;
+  name: string;
+  agent_id: string | null;
+  state: string;
+  summary: string | null;
+  detached: number;
+  depth: number;
+}
+const WORKERS = 'select * from workers order by rowid';
+/** Workers on both sides, and what the desktop owes about them (L24b §5.32). */
+export const workersOf = (h: Pair) => ({
+  here: () => homeOf(h).all<WorkerRow>(WORKERS),
+  there: () => homeOf(h).onHost<WorkerRow>(WORKERS),
+  cards: (conversationId: string) =>
+    homeOf(h)
+      .all<{ block: string }>(
+        `select b.value as block from messages m join sessions s on s.id = m.session_id,
+           json_each(m.blocks) b
+          where s.conversation_id = ? and b.value ->> 'type' = 'worker'`,
+        conversationId,
+      )
+      .map(({ block }) => JSON.parse(block) as Record<string, unknown>),
+  owed: () =>
+    homeOf(h).all<{ call_id: string; state: string; detached: number }>(
+      'select call_id, state, detached from host_delegations order by created_at, rowid',
+    ),
+});
+
+/** A second agent, and a session on the host that both are in. */
+export async function teamOf(h: Pair, writes = false) {
+  const form = tableForm(h.connectionId, {
+    ...{ modelId: h.modelId, name: 'Sol' },
+    permissions: {
+      ...{ mode: writes ? 'auto-edit' : 'ask', audience: 'only-me' },
+      ...{ canSendMessages: false, canSpendMoney: false },
+      ...{ canDeleteFiles: false, canPublish: false },
+    },
+  });
+  const target = (await h.t.client.agents.create({ form })).value.id;
+  const team = await h.talk('Team');
+  // Only an automation has more than one agent in a session of a host so far (E1).
+  h.t.db
+    .prepare(
+      `insert into conversation_members (conversation_id, agent_id, role, joined_at, joined_via,
+         joined_by, position) values (?, ?, 'member', 0, 'added', 'system', 1)`,
+    )
+    .run(team, target);
+  return { target, team };
 }

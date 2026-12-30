@@ -592,6 +592,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     onFinished(runId) {
       libraries.finishRun(runId);
       served?.onFinished(runId);
+      asks?.home.onFinished();
     },
     ...(served
       ? {

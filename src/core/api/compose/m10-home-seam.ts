@@ -82,9 +82,12 @@ export function homeSeam(
       },
       applied: calls.applied,
     },
-    /** The worker is queued already, where its conversation lives (§5.32). */
+    /**
+     * The worker is queued already, where its conversation lives (§5.32). Its caller waits on the
+     * host in both cases, also for a worker that the host never gets.
+     */
     place(tx, { wanted, ...placement }) {
-      if (wanted === 'desktop') delegations().add(tx, placement);
+      delegations().add(tx, placement);
       return wanted;
     },
   };
