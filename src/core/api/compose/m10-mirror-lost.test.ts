@@ -69,7 +69,12 @@ describe.skipIf(process.platform === 'win32')('answers that are lost', { timeout
     await h.until(() => h.hostRun(runId)).toMatchObject({ state: 'outbox' });
     expect(h.hostRunsOf(runId)).toEqual([]);
     expect(h.run(runId)).not.toMatchObject({ status: 'failed' });
+    const asked = starts(h);
     await h.t.client.guardrails.releaseKillSwitch({ confirm: true });
+    // Nothing goes on by itself: a person lets it (R90, R5167).
+    await h.until(() => h.run(runId)).toMatchObject({ status: 'paused' });
+    expect(starts(h)).toBe(asked);
+    await h.t.client.runs.resume({ runId });
     await h.until(() => h.run(runId)).toMatchObject({ status: 'completed' });
     expect(await texts(h, conversationId)).toEqual(['Only once', 'Once']);
   });
