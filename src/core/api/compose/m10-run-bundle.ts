@@ -179,7 +179,14 @@ export function runBundles(k: Kernel, deps: RunBundleDeps): RunBundles {
         ...models(agentId, row.model_id),
         ...{ skills, memory },
         // The accounts, the MCP servers and the variables of an agent stay here for now (C3, D1).
-        tools: { ...policy.tools(), grants: [], accounts: [], mcpServers: [], env: [] },
+        tools: {
+          ...policy.tools(),
+          grants: [],
+          accounts: [],
+          mcpServers: [],
+          mcpTools: [],
+          env: [],
+        },
         guardrails: policy.guardrails(place),
         home: {
           ...{ tools: [], knowledgeItemIds: [], skillIds: [], routineIds: [], workerAgentIds: [] },
