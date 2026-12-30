@@ -1520,7 +1520,8 @@ credential on the same proxy and only the hosts in its consented configuration
   an address of this host's own interfaces, and an IPv6 answer (compressed or expanded) that carries such an IPv4 address
   (mapped, compatible, NAT64; 6to4 and Teredo always) are refused as by L03's SSRF guard
   (adv-m3 guardrails #11). Destination names are checked against the DNS grammar before the
-  policy sees them, and plain-HTTP forwarding sends the allowed authority as `Host`, never the
+  policy sees them, a name that ends in a number is read as an address, as a browser reads it
+  (`127.1`; R4854), and plain-HTTP forwarding sends the allowed authority as `Host`, never the
   client's (#20). Entries and `host` rules match like every host matcher (`*.example.com`; #21). The token is
   visible in the command line of the confined process to other processes of the same OS user
   (residual: those can reach the network without the sandbox anyway).
