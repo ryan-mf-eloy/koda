@@ -90,8 +90,32 @@ At most three owners work at the same time as the coordinator.
   under load.
 - **Q1.** Compare each parser of L28 §5.10 with the property test list. Run the core flows with two workers and two Cores.
 
-Inherited items without a criterion: path resolution by handle on Windows (R127), the pre-release repeat of the integration network
-check (L16 AC 14), the digests of the MongoDB and Redis servers, and the 253 to 522 line files listed in the M6 exit record.
+### 4.1 Inherited items
+
+No criterion asks for these. Each was found in an earlier milestone and left with a reason. The owner that touches the area takes it,
+and S1 takes the rest. At the end each is done or in the delivery report.
+
+| Area      | Item                                                                                                                                                                                                            | Owner       |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| Settings  | `dateFormat`, `timeFormat` and `timezone` change nothing in about forty places that show a time (L26 §5.5).                                                                                                     | S1          |
+| Settings  | `/settings/shortcuts` and one row of `/settings/appearance` run out of 390 px.                                                                                                                                  | S1          |
+| Shell     | The side panel shows "Waiting for you: {{title}}" without its parameter, and the chat a raw `prv_…` model id.                                                                                                   | S1          |
+| Shell     | Two quick presses of an arrow on a state handle skip one state. `disk_low` never ends. The title of a DM does not follow a new agent name.                                                                      | S1          |
+| Terminals | "Restart" stays off, because `use-restart-terminal.ts` returns nothing.                                                                                                                                         | S1          |
+| Hosts     | One form for the error keys of a host. A Windows host is told to install bubblewrap. "Responder" twice in pt-BR. The title of a password request names the tool.                                                | S1          |
+| Processes | Only Linux lists the ports that Koda itself uses. On macOS and Windows a listener names itself only in `loopback-http.ts`.                                                                                      | S1          |
+| Processes | The socket name of the runtime bridge is cut without a word above 107 bytes, 103 on macOS.                                                                                                                      | S1          |
+| Storage   | `storage.migrated` is in the catalogue and nothing emits it. Three errors differ in "retryable" between code and text.                                                                                          | U1          |
+| Integrity | `guardrails.integrity_failed` has no consumer, and no procedure exports the log of decisions.                                                                                                                   | S1          |
+| Search    | `search.query` reads from the thread that writes: 60 to 65 ms against 50 ms.                                                                                                                                    | F1          |
+| Speed     | Not measured yet: import of 1,000 host runs, event to notification, routing in a channel, update of a worker block, sample of the status bar. Code status of 1,000 files on macOS is 587 ms p95 against 150 ms. | F1          |
+| Relay     | The image of the relay, Node 24 and a real reverse proxy. The package needs `resources/pwa`.                                                                                                                    | R1          |
+| Phone     | The icon exists as SVG only, and iOS wants PNG.                                                                                                                                                                 | S1          |
+| Windows   | Path resolution by handle (R127). `core.autocrlf` of Git for Windows. MCP servers over stdio on a Windows host (R5095).                                                                                         | S1          |
+| Desktop   | The Wayland driver of the packaged app has not started anywhere. The app has the icon of Electron.                                                                                                              | S1          |
+| Release   | `managed-runtimes.ssh.ts` with `KODA_RUNTIME_ARCHIVES`. The network check of the integrations before a release (L16 AC 14). Digests of the MongoDB and Redis servers.                                           | R1          |
+| Audit     | `node-forge` 1.5.0 is old enough for the lockfile rule on 3 January 2027. Then `pnpm audit:prod` joins the job `check`.                                                                                         | Coordinator |
+| Files     | Files over 250 lines, listed in the exit records of M6 to M10.                                                                                                                                                  | S1          |
 
 ## 5. Final verification
 
