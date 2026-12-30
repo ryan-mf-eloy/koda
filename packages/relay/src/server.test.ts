@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { request } from 'node:http';
+import { once } from 'node:events';
+import { request, type IncomingMessage } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -128,6 +129,38 @@ describe('the app of the phone', () => {
     writeFileSync(join(folder, 'shell.json'), JSON.stringify({ files: { '../x': sha('') } }));
     expect(() => loadShell(folder)).toThrow('list');
   });
+});
+
+it('L24 AC 3: no answer of any route lets another origin read it', async () => {
+  const other = 'b'.repeat(43);
+  const paths = [
+    ...['/', '/v1/core', '/nothing', '/r/', `/r/${ROOM}`, `/r/${ROOM}/rpc`, `/r/${ROOM}/none`],
+    ...[...Object.keys(FILES), '', 'pair'].map((name) => `/r/${ROOM}/${name}`),
+    ...[`/r/${other}/`, HOOK, `${HOOK}?a=1`, `/w/${other}/hooks/${TOKEN}`],
+  ];
+  const seen = new Set<number>();
+  const crawl = async () => {
+    for (const path of paths)
+      for (const method of ['GET', 'HEAD', 'POST', 'OPTIONS', 'PUT', 'DELETE'])
+        for (const from of [origin(), 'https://evil.test', 'null']) {
+          const { status, headers } = await http(method, path, undefined, {
+            Origin: from,
+            'Access-Control-Request-Method': 'POST',
+            'Access-Control-Request-Private-Network': 'true',
+          });
+          seen.add(status);
+          const names = Object.keys(headers).filter((name) => name.startsWith('access-control'));
+          expect(names, `${method} ${path}`).toEqual([]);
+          if (method === 'OPTIONS') expect(status, path).not.toBe(200);
+        }
+  };
+  await crawl();
+  await core();
+  await crawl();
+  expect([...seen].sort()).toEqual(expect.arrayContaining([200, 403, 404, 405, 503]));
+  const upgrade = phone();
+  const [answer] = (await once(upgrade.ws, 'upgrade')) as [IncomingMessage];
+  expect(Object.keys(answer.headers).filter((name) => name.startsWith('access-'))).toEqual([]);
 });
 
 describe('sockets', () => {
