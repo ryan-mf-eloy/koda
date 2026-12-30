@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto';
 import { appendFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { migratedTestDb } from '../../db/testing';
+import { KodaError } from '../../kernel';
 import type { Workspace } from '../../workspace';
 import type { GitInvocation } from '../ports';
 import { createProjectGit } from './index';
@@ -37,6 +39,9 @@ async function host(url = remote) {
     target: { kind: 'host', hostId } as const,
     exec,
     lstat,
+    realpath: async (path: string) => path,
+    readNames: async (): Promise<string[]> => [],
+    readFile: async (): Promise<Uint8Array> => new Uint8Array(),
   };
   const deps = { ...t.deps, authorize, workspace, hostId };
   const client = createProjectGit(deps);
@@ -86,7 +91,7 @@ it('L20 §5.1: only a transfer over SSH gets the agent, on a host that is set to
   });
   expect(t.calls.some(([, , { forwardAgent }]) => forwardAgent)).toBe(false);
 });
-it('L20 §5.1: host mismatch, local trust or private desktop state stop before exec', async () => {
+it('L20 §5.1: a wrong host or a key of this computer stops before anything runs there', async () => {
   const t = await host();
   const denied = { code: 'code.path_denied' };
   const status = { ...t.target, argv: ['status'] as const };
@@ -95,23 +100,77 @@ it('L20 §5.1: host mismatch, local trust or private desktop state stop before e
   await expect(
     createProjectGit({ ...desktop, hostId: expected + '2' }).run(status),
   ).rejects.toMatchObject(denied);
-  await expect(t.client.inspect(t.cwd, t.signal)).rejects.toMatchObject(denied);
-  await expect(
-    t.run(['commit', '-m', 'fixture'], { trustedHash: '0'.repeat(64) }),
-  ).rejects.toMatchObject(denied);
-  await expect(t.run(['status'], { indexFile: join(t.cwd, 'private') })).rejects.toMatchObject(
-    denied,
-  );
-  await expect(
-    t.run(push, { transfer: { ...transfer, accountId: 'acc_fixture' } }),
-  ).rejects.toMatchObject(denied);
+  await expect(t.run(['status'], { indexFile: 'private/index' })).rejects.toMatchObject({
+    code: 'git.invalid_ref',
+  });
+  const signed: NonNullable<GitInvocation['identity']> = {
+    id: 'gpr_01ARZ3NDEKTSV4RRFFQ69G5FAV',
+    provider: 'local',
+    label: 'Work',
+    authorName: 'Test',
+    authorEmail: 'test@local.invalid',
+    isDefault: false,
+    accountState: 'local',
+    signing: { kind: 'ssh', key: '/home/test/.ssh/id_ed25519.pub' },
+  };
+  await expect(t.run(['commit', '-m', 'fixture'], { identity: signed })).rejects.toMatchObject({
+    code: 'git.signing_failed',
+  });
   expect(t.calls).toEqual([]);
 });
-it('L20 §5.1: the desktop HTTPS helper cannot answer a host transfer', async () => {
+it('L20 §5.2: the review of a repository on a host reads the files of that host', async () => {
+  const t = await host();
+  const hooks = join(t.cwd, '.git/hooks');
+  const text = Buffer.from('#!/bin/sh\nexit 0\n');
+  const stat = { mtimeMs: 0, dev: 0, ino: 0, nlink: 1 };
+  t.lstat.mockImplementation(async (path) => {
+    if (path === hooks) return { ...stat, kind: 'dir', size: 0, mode: 0o755 };
+    if (path === join(hooks, 'pre-commit'))
+      return { ...stat, kind: 'file', size: text.length, mode: 0o755 };
+    return null;
+  });
+  const git = createProjectGit({
+    ...t.deps,
+    workspace: {
+      ...t.deps.workspace,
+      readNames: async () => ['pre-commit'],
+      readFile: async () => text,
+    },
+  });
+  const review = await git.inspect(t.cwd, t.signal);
+  // No such hook is on this computer.
+  expect(review.entries).toContainEqual({
+    kind: 'hook',
+    name: 'pre-commit',
+    display: createHash('sha256').update(text).digest('hex'),
+  });
+  expect(review.programs).toMatchObject({ commitHooks: true });
+  t.lstat.mockRejectedValue(new KodaError('host.offline'));
+  await expect(git.inspect(t.cwd, t.signal)).rejects.toMatchObject({ code: 'host.offline' });
+});
+it('L20 §5.6: a transfer over HTTPS on a host uses the helper that the grant put there', async () => {
   const t = await host('https://forge.invalid/org/repo.git');
-  await expect(t.run(push, { transfer })).rejects.toMatchObject({ code: 'git.url_refused' });
-  expect(t.authorize).not.toHaveBeenCalled();
-  expect(t.calls.some(([, , opts]) => !!opts.env.GIT_ALLOW_PROTOCOL)).toBe(false);
+  await t.commit('a.txt', 'text');
+  const dispose = vi.fn(async () => {});
+  t.authorize.mockResolvedValue({
+    host: 'forge.invalid',
+    port: 443,
+    address: '8.8.8.8',
+    credential: {
+      accountId: 'acc_01ARZ3NDEKTSV4RRFFQ69G5FAV',
+      helperPath: '/home/there/.koda/n/abc/run/x.cred.d/helper',
+      dispose,
+    },
+  });
+  const accountId = 'acc_01ARZ3NDEKTSV4RRFFQ69G5FAV';
+  await expect(
+    t.run(push, { transfer: { ...transfer, accountId, repoId: 'rep_x' } }),
+  ).rejects.toMatchObject({ code: 'git.network' });
+  expect(t.authorize).toHaveBeenCalledOnce();
+  const sent = t.calls.filter(([, , { env }]) => env.GIT_ALLOW_PROTOCOL);
+  expect(sent.map(([, , { env }]) => env.GIT_ALLOW_PROTOCOL)).toEqual(['https']);
+  expect(sent[0]?.[1]).toContain('credential.helper=/home/there/.koda/n/abc/run/x.cred.d/helper');
+  expect(dispose).toHaveBeenCalledOnce();
 });
 it('L20 §5.1: LFS checks the host working tree even when no local config exists', async () => {
   const t = await host();

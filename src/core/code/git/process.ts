@@ -10,7 +10,10 @@ type ProjectTarget =
   | { hostId?: undefined; workspace: KnowledgeGitDeps['workspace'] }
   | {
       hostId: string;
-      workspace: Pick<Workspace, 'target' | 'platform' | 'exec' | 'lstat'>;
+      workspace: Pick<
+        Workspace,
+        'target' | 'platform' | 'exec' | 'lstat' | 'realpath' | 'readNames' | 'readFile'
+      >;
       /** The setting of the host now. Only a transfer over SSH gets the agent (L20 §5.1). */
       forwardAgent?(): boolean;
     };
@@ -38,19 +41,11 @@ export function assertBinding(d: {
     throw new KodaError('code.path_denied', { params: { reason: 'host' } });
 }
 
-export function checkTarget(d: ProjectGitDeps, i: GitInvocation, trustFiles: boolean) {
+export function checkTarget(d: ProjectGitDeps, i: GitInvocation) {
   assertBinding(d);
   if (d.hostId === undefined) return;
-  // Desktop approvals, agent grants and signing paths cannot authorize a host operation.
-  if (
-    trustFiles ||
-    i.agent ||
-    i.trustedHash !== undefined ||
-    i.indexFile !== undefined ||
-    i.transfer?.accountId !== undefined ||
-    (i.identity && i.identity.signing.kind !== 'none')
-  )
-    throw new KodaError('code.path_denied', { params: { reason: 'host' } });
+  // The key is on this computer, and it never goes to a host.
+  if (i.identity && i.identity.signing.kind !== 'none') throw new KodaError('git.signing_failed');
 }
 
 interface Execution {

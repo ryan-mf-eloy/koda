@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
-import { lstat, readFile, readdir, realpath } from 'node:fs/promises';
-import { dirname, join, relative, resolve } from 'node:path';
+import type { posix } from 'node:path';
 import * as z from 'zod';
 import type { TrustPreview } from '@koda/contracts/entities/code';
 import { KodaError } from '../../kernel';
 import { isWithin } from '../../workspace';
-import type { Execute } from './process';
+import { workspacePaths, type Execute, type ProjectGitDeps } from './process';
+import { configFiles, type ConfigFiles } from './config-files';
 import { classification, commitHook, type Setting } from './registry';
 
 const denied = () => new KodaError('code.path_denied');
@@ -55,41 +55,46 @@ function label(key: string) {
     return key.split('.')[0] + '.[redacted].' + key.slice(key.lastIndexOf('.') + 1);
   return key;
 }
-async function hookFiles(folder: string, roots: string[]) {
-  const stat = await lstat(folder).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== 'ENOENT') throw denied();
-  });
+async function hookFiles(
+  { files: at, relative, join }: ConfigFiles & Pick<typeof posix, 'relative' | 'join'>,
+  folder: string,
+  roots: string[],
+) {
+  const stat = await at.lstat(folder);
   if (!stat) return [];
   if (
-    !stat.isDirectory() ||
+    stat.kind !== 'dir' ||
     !roots.some((root) => isWithin(folder, root)) ||
-    relative(folder, await realpath(folder)) !== ''
+    relative(folder, await at.realpath(folder)) !== ''
   )
     throw denied();
-  const files = (await readdir(folder)).sort();
+  const files = (await at.readNames(folder)).sort();
   if (files.length > maxEntries) throw denied();
+  const found = await Promise.all(files.map((name) => at.lstat(join(folder, name))));
+  if (found.some((stat) => !stat || stat.kind === 'symlink')) throw denied();
+  if (found.reduce((sum, stat) => sum + (stat?.kind === 'file' ? stat.size : 0), 0) > maxHookBytes)
+    throw denied();
   const hooks = [];
-  let bytes = 0;
-  for (const name of files) {
-    const file = join(folder, name);
-    const stat = await lstat(file);
-    if (stat.isSymbolicLink()) throw denied();
-    if (!stat.isFile()) continue;
-    bytes += stat.size;
-    if (bytes > maxHookBytes) throw denied();
-    const content = await readFile(file);
-    hooks.push({
-      name,
-      mode: stat.mode,
-      digest: createHash('sha256').update(content).digest('hex'),
-    });
-  }
-  return hooks;
+  // A host answers each question over the network, so eight are asked at once.
+  for (let i = 0; i < files.length; i += 8)
+    hooks.push(
+      ...(await Promise.all(
+        files.slice(i, i + 8).map(async (name, n) => {
+          const stat = found[i + n];
+          if (stat?.kind !== 'file') return [];
+          const digest = createHash('sha256').update(await at.readFile(join(folder, name)));
+          return [{ name, mode: stat.mode, digest: digest.digest('hex') }];
+        }),
+      )),
+    );
+  return hooks.flat();
 }
 /** Git LFS writes this key the first time it runs in a repository, which Koda's own calls can be. */
 const addedByLfs = ({ key, value }: Setting) =>
   key === 'lfs.repositoryformatversion' && value === '0';
-export async function review(cwd: string, settings: Setting[]) {
+export async function review(d: ProjectGitDeps, cwd: string, settings: Setting[]) {
+  const { dirname, join, relative, resolve } = workspacePaths(d.workspace);
+  const at = { files: configFiles(d), relative, join };
   const local = settings.filter((s) => s.local && !addedByLfs(s));
   const entries: Entries = [];
   const hash = createHash('sha256');
@@ -113,7 +118,7 @@ export async function review(cwd: string, settings: Setting[]) {
   const named = local.some((s) => /^hook\..+\.event$/.test(s.key) && commitHook.test(s.value));
   let hooksPath = named ? directory : undefined;
   for (const folder of new Set([directory, join(cwd, '.husky')])) {
-    const hooks = await hookFiles(folder, [cwd, common]);
+    const hooks = await hookFiles(at, folder, [cwd, common]);
     for (const hook of hooks) {
       record(
         hook.name,
@@ -122,7 +127,7 @@ export async function review(cwd: string, settings: Setting[]) {
       entries.push({ kind: 'hook', name: hook.name, display: hook.digest });
       if (
         commitHook.test(hook.name) &&
-        (process.platform === 'win32' || (hook.mode & 0o111) !== 0) &&
+        (d.workspace.platform === 'win32' || (hook.mode & 0o111) !== 0) &&
         (folder === directory || (!hooksPath && !configured))
       )
         hooksPath = folder;

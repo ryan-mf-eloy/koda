@@ -1,5 +1,5 @@
 import { lstat, realpath } from 'node:fs/promises';
-import { dirname, isAbsolute, join, relative } from 'node:path';
+import { dirname, isAbsolute, join, posix, relative } from 'node:path';
 import { fixed } from './git/fixed';
 import { isId } from '@koda/contracts/ids';
 import { bareHost, classifyAddress } from '@koda/contracts/security/ip';
@@ -61,22 +61,31 @@ export function httpsRepository(raw: string) {
   return url;
 }
 
-async function credential(accountId: string | undefined, grant: GitAuthorization) {
+async function credential(accountId: string | undefined, grant: GitAuthorization, onHost: boolean) {
   const helper = grant.credential;
   if (!helper && accountId === undefined) return [];
   if (!isId('acc', accountId) || !helper || accountId !== helper.accountId) throw invalidAccount();
   const path = helper.helperPath;
   // Git interprets helpers as command lines. Only a verified, absolute Core executable
   // can cross this boundary. Its account channel remains private to the grant.
-  if (!isAbsolute(path) || /^[\\/]{2}/.test(path) || !/^[A-Za-z0-9 _./:\\-]+$/.test(path))
+  const absolute = onHost ? posix.isAbsolute(path) : isAbsolute(path);
+  if (!absolute || /^[\\/]{2}/.test(path) || !/^[A-Za-z0-9 _./:\\-]+$/.test(path))
     throw invalidAccount();
-  const stat = await lstat(path).catch(() => undefined);
-  if (!stat?.isFile() || relative(path, await realpath(path)) !== '') throw invalidAccount();
+  // On a host the grant itself has just written the helper there, in a folder of its own.
+  if (!onHost) {
+    const stat = await lstat(path).catch(() => undefined);
+    if (!stat?.isFile() || relative(path, await realpath(path)) !== '') throw invalidAccount();
+  }
   const executable = path.replaceAll('\\', '/').replaceAll(' ', '\\ ');
   return ['credential.useHttpPath=true', 'credential.helper=' + executable];
 }
 
-export async function authorized(url: URL, accountId: string | undefined, grant: GitAuthorization) {
+export async function authorized(
+  url: URL,
+  accountId: string | undefined,
+  grant: GitAuthorization,
+  onHost = false,
+) {
   const host = bareHost(url.hostname);
   const { address, port } = grant;
   if (
@@ -90,7 +99,7 @@ export async function authorized(url: URL, accountId: string | undefined, grant:
   const ip = address.includes(':') ? '[' + address + ']' : address;
   return [
     ...(host === address ? [] : ['http.curloptResolve=' + host + ':' + port + ':' + ip]),
-    ...(await credential(accountId, grant)),
+    ...(await credential(accountId, grant, onHost)),
   ];
 }
 

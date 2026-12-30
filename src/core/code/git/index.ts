@@ -1,7 +1,7 @@
 import { KodaError } from '../../kernel';
 import type { GitInvocation, ProjectGit } from '../ports';
 import { checkInvocation, command, destination, oid, validate } from './arguments';
-import { checkTarget, executor, type ProjectGitDeps } from './process';
+import { checkTarget, executor, workspacePaths, type ProjectGitDeps } from './process';
 import { storedContent } from './lfs';
 import { mergeDriver, policy } from './registry';
 import { configuration, review } from './review';
@@ -11,8 +11,8 @@ export { assertBinding, literalPathspecs, type ProjectGitDeps } from './process'
 
 export function createProjectGit(d: ProjectGitDeps): ProjectGit {
   let ready = false;
-  async function prepare(i: GitInvocation, trustFiles = false) {
-    checkTarget(d, i, trustFiles);
+  async function prepare(i: GitInvocation) {
+    checkTarget(d, i);
     const exec = executor(d, i);
     if (!ready) {
       const { stdout } = await exec(['version']);
@@ -28,16 +28,16 @@ export function createProjectGit(d: ProjectGitDeps): ProjectGit {
     validate,
     async endpoint({ cwd, signal, transfer, trustedHash }) {
       validate(transfer.remote, 'remote');
-      const exec = await prepare({ cwd, signal, argv: ['version'] }, true);
+      const exec = await prepare({ cwd, signal, argv: ['version'] });
       const settings = await configuration(exec);
-      if ((await review(cwd, settings)).gitConfigHash !== trustedHash)
+      if ((await review(d, cwd, settings)).gitConfigHash !== trustedHash)
         throw new KodaError('code.git_config_changed');
       return endpoint(exec, transfer, settings);
     },
     async inspect(cwd, signal) {
-      const exec = await prepare({ cwd, signal, argv: ['version'] }, true);
+      const exec = await prepare({ cwd, signal, argv: ['version'] });
       const settings = await configuration(exec);
-      const { gitConfigHash, entries, observations, hooksPath } = await review(cwd, settings);
+      const { gitConfigHash, entries, observations, hooksPath } = await review(d, cwd, settings);
       const hosts = new Set<string>();
       for (const setting of settings) {
         if (!setting.local || !/^remote\..+\.(?:push)?url$/i.test(setting.key)) continue;
@@ -60,7 +60,7 @@ export function createProjectGit(d: ProjectGitDeps): ProjectGit {
       };
     },
     async run(i) {
-      checkInvocation(i);
+      checkInvocation(i, workspacePaths(d.workspace));
       const exec = await prepare(i);
       const settings = await configuration(exec);
       const cmd = i.argv[0];
@@ -69,7 +69,7 @@ export function createProjectGit(d: ProjectGitDeps): ProjectGit {
       let hooksPath;
       if (i.agent && !i.trustedHash) throw new KodaError('code.untrusted');
       if (i.trustedHash && (i.agent || i.transfer || cmd === 'commit' || cmd === 'stash')) {
-        const snapshot = await review(i.cwd, settings);
+        const snapshot = await review(d, i.cwd, settings);
         if (i.trustedHash !== snapshot.gitConfigHash)
           throw new KodaError('code.git_config_changed');
         hooksPath = snapshot.hooksPath;

@@ -98,7 +98,6 @@ export async function transfer(
   restrictions(settings);
   const { url, raw } = await effective(exec, t, args, !!i.agent);
   assertTarget(i, url);
-  if (d.hostId !== undefined && url.protocol !== 'ssh:') throw refused();
   if (url.protocol === 'https:') {
     const help = await exec(['help', '--config'], { overrides: args });
     if (!/^http\.curloptresolve\r?$/im.test(help.stdout.toString()))
@@ -113,7 +112,7 @@ export async function transfer(
     const current = await configuration(exec);
     if (
       JSON.stringify(current) !== JSON.stringify(settings) ||
-      (i.trustedHash && (await review(i.cwd, current)).gitConfigHash !== i.trustedHash)
+      (i.trustedHash && (await review(d, i.cwd, current)).gitConfigHash !== i.trustedHash)
     )
       throw new KodaError('code.git_config_changed');
     if ((await effective(exec, t, args, !!i.agent)).raw !== raw) throw mismatch();
@@ -139,7 +138,10 @@ export async function transfer(
   try {
     if (grant && (grant.host !== url.hostname || grant.port !== Number(url.port || 443)))
       throw mismatch();
-    const overrides = [...args, ...(grant ? await authorized(url, accountId, grant) : [])];
+    const overrides = [
+      ...args,
+      ...(grant ? await authorized(url, accountId, grant, d.hostId !== undefined) : []),
+    ];
     const protocol = grant ? 'https' : 'ssh';
     await recheck();
     if (t.direction === 'push' && i.argv[0] === 'ls-remote') {
