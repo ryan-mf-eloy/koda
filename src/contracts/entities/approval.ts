@@ -81,6 +81,8 @@ export const ApprovalSchema = z.object({
   answerableBy: z.enum(['any', 'local-desktop']),
   blocking: z.boolean(),
   runId: idSchema('run').nullable(),
+  /** The host whose approval this is a copy of (L24b §5.18). Absent for one of this computer. */
+  hostId: idSchema('hst').optional(),
   sessionId: idSchema('ses').nullable(),
   conversationId: idSchema('cnv').nullable(),
   messageId: idSchema('msg').nullable(),

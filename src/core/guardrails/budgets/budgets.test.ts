@@ -507,10 +507,11 @@ describe('the caps of a run that goes to a host (§5.13 "Host runs")', () => {
     await set('run', 5);
     await set('agent-day', 10);
     await set('workspace-month', 100);
-    spend.set({ scope: 'run', rootRunId: ROOT }, { billedMicro: 2 * USD });
+    spend.set({ scope: 'run', rootRunId: ROOT }, { billedMicro: 2 * USD, tokens: 500_000 });
     spend.set({ scope: 'agent-day', agentId: AGENT, day: today() }, { billedMicro: 4 * USD });
     expect(left()).toEqual({
       runMicroUsd: 3 * USD,
+      runTokens: 1_500_000,
       periodMicroUsd: 6 * USD,
       basis: 'billable',
     });
@@ -521,6 +522,6 @@ describe('the caps of a run that goes to a host (§5.13 "Host runs")', () => {
   it('R4900: has no cap for a budget that is off', async () => {
     await set('run', 5, false);
     await set('agent-day', 10, false);
-    expect(left()).toMatchObject({ runMicroUsd: null, periodMicroUsd: null });
+    expect(left()).toMatchObject({ runMicroUsd: null, runTokens: null, periodMicroUsd: null });
   });
 });

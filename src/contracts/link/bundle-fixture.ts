@@ -119,6 +119,7 @@ export function runBundle(patch: Partial<RunBundleV1> = {}): RunBundleV1 {
     },
     budget: {
       runCapMicroUsd: 1_000_000,
+      runCapTokens: 2_000_000,
       basis: 'billable',
       periodCapMicroUsd: null,
       maxWallMs: 3_600_000,

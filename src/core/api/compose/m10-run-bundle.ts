@@ -175,6 +175,7 @@ export function runBundles(k: Kernel, deps: RunBundleDeps): RunBundles {
         },
         budget: {
           ...{ runCapMicroUsd: left.runMicroUsd, periodCapMicroUsd: left.periodMicroUsd },
+          runCapTokens: left.runTokens,
           ...{ basis: left.basis, maxTurns: row.max_steps_per_run },
           maxWallMs: row.max_run_minutes * MINUTE,
         },

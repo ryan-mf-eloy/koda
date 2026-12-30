@@ -200,6 +200,8 @@ const shared = {
   budget: z.strictObject({
     /** Null when the person set no budget for a run. */
     runCapMicroUsd: Micro.nullable(),
+    /** What is left for models without a price (L09 §5.13). Null when nothing limits them. */
+    runCapTokens: z.int().min(0).nullable(),
     basis: z.enum(['billable', 'equivalent']),
     periodCapMicroUsd: Micro.nullable(),
     maxWallMs: z.int().min(1),

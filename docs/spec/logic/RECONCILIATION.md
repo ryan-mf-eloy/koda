@@ -3279,6 +3279,13 @@ separately in the M3 exit gate.
 | R4777 | Folders of a Windows host                     | `home`, `config` and `data` are `%USERPROFILE%`, `%APPDATA%` and `%LOCALAPPDATA%`. The denylist takes them as folders that the user moved. The temporary folder of a run is `<data>\Temp\koda-<run>`, and commands find it in `TEMP` and `TMP`. A folder on a server (`\\server\share`) is not taken, since the file transfer cannot reach it: without a home folder on a drive no run starts there. | L24b §5.8, L09 §5.9   |
 | R4778 | Modules of PowerShell on a Windows host       | The first CI run on Windows showed more than 5 s for the first command of a module. The host scripts take only the modules of Windows itself and import what they use, as the helpers of the desktop do (R4839). Their first answers may take 30 s.                                                                                                                                                  | L24b §5.30            |
 
+### M10: money, approvals and credentials of a host (C2)
+
+| #     | Topic                                           | Decision                                                                                                                                                                         | Applies to            |
+| ----- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| R4950 | A budget that is switched off while a run waits | `hostlink.runs.budget` takes null. A run held `budget` for a budget that the person removed would otherwise wait for a number that does not exist.                               | L24b §3.2, §5.17      |
+| R4951 | What `extend` adds on a host                    | The caps of the bundle once more, on both sides, and no amount travels with the answer. The bundle of a root run carries the whole limit, so this is what a local `extend` adds. | L24b §5.17, L09 §5.13 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

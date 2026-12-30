@@ -6,6 +6,8 @@ import type { BudgetRow } from './store';
 /** What is left for a run that goes to a host (L09 §5.13 "Host runs"). Null: nothing limits it. */
 export interface RemainingBudget {
   runMicroUsd: number | null;
+  /** The tokens of models without a price that are left for the run. */
+  runTokens: number | null;
   /** The smallest amount left of the budgets of the agent's day and of the month. */
   periodMicroUsd: number | null;
   /** What the host counts. The two may count differently: then it counts what costs more. */
@@ -26,10 +28,16 @@ export function remainingFor(
     ...enabled(ctx.store.effective('agent-day', agentId)),
     ...enabled(ctx.store.own('workspace-month', null)),
   ];
-  const { extraMicroUsd } = ctx.extension(rootRunId);
+  const { extraMicroUsd, extraTokens } = ctx.extension(rootRunId);
+  const tokens = run.flatMap((row) => {
+    if (row.limitTokens === null) return [];
+    const used = ctx.totals(row, { rootRunId, agentId })?.tokens ?? 0;
+    return [Math.max(0, row.limitTokens + extraTokens - used)];
+  });
   const smallest = (amounts: number[]) => (amounts.length ? Math.min(...amounts) : null);
   return {
     runMicroUsd: smallest(run.map((row) => left(row, extraMicroUsd))),
+    runTokens: smallest(tokens),
     periodMicroUsd: smallest(periods.map((row) => left(row))),
     basis: [...run, ...periods].some((row) => row.basis === 'equivalent')
       ? 'equivalent'
