@@ -45,9 +45,9 @@ const root = resolve(import.meta.dirname, '../../../..');
 /** `at` tells the test which folder has a Core now, and `here` is the port of that one. */
 const PROGRAM = `rm -f "$run/here"
 : > "$run/wants"
-until [ -s "$run/here" ]; do sleep 0.05; done
+until [ -s "$run/here" ]; do [ -d "$run" ] || exit 0; sleep 0.05; done
 printf '%s %s 0\\n' "$(cat "$run/here")" $$ > "$run/core.port"
-while [ ! -e "$run/core.stop" ] && [ ! -e "$run/dies" ]; do sleep 0.05; done
+while [ -d "$run" ] && [ ! -e "$run/core.stop" ] && [ ! -e "$run/dies" ]; do sleep 0.05; done
 rm -f "$run/core.port" "$run/here" "$run/dies"
 : > "$run/gone"
 exit 0`;
