@@ -10,6 +10,7 @@ import {
   createNativeConnectors,
   createPostgres,
   READY_CONNECTORS,
+  type IntegrationHostLink,
 } from '../../integrations';
 import {
   createMcpFrames,
@@ -60,6 +61,8 @@ interface Deps {
   secrets: Secrets;
   signing: CoveredSigning;
   m3: M3Area;
+  /** The vaults of the hosts that run on their own (L24b §5.33.3). */
+  hostLink?: IntegrationHostLink;
   /** The event intake (L18 §5.7), which is built later. */
   events: Omit<VendorCallDeps, 'catalogue'> & {
     /** The last step of removing an account, in its transaction. */
@@ -73,7 +76,18 @@ type Accounts = ReturnType<typeof createIntegrationAccounts>;
 
 export function buildConnections(
   k: Kernel,
-  { storage, content, secrets, signing, m3, projects, git, events, hostMcp: onHosts }: Deps,
+  {
+    storage,
+    content,
+    secrets,
+    signing,
+    m3,
+    projects,
+    git,
+    events,
+    hostMcp: onHosts,
+    hostLink,
+  }: Deps,
 ) {
   const launcher = late<LaunchManager>('mcp-launcher');
   const accounts = late<Accounts>('accounts');
@@ -120,7 +134,14 @@ export function buildConnections(
       createApiProbe({ db: k.db, catalogue, secrets, transport, native }),
     ),
   });
-  const hosts = createIntegrationHosts({ ...k, catalogue, view, secrets, random: randomBytes });
+  const hosts = createIntegrationHosts({
+    ...{ ...k, catalogue, view, secrets, random: randomBytes },
+    ...(hostLink ? { link: hostLink } : {}),
+    // No vendor has a reviewed way to end one grant yet, so only a test brings one (R1030).
+    ...(k.overrides.connections?.hostAuthorization
+      ? { authorization: k.overrides.connections.hostAuthorization }
+      : {}),
+  });
   const postgres = createPostgres({ clock: k.clock, kodaPorts });
   const inventory = nativeInventory({ db: k.db, catalogue, native, postgres });
   const checks = mcpChecks(k, () => ({ ...k, ...knowledge, secrets }), policy, tools.get);
@@ -194,6 +215,7 @@ export function buildConnections(
     onAccountRemoving(tx, accountId) {
       servers.removeAccount(tx, accountId);
       events.accountRemoving(tx, accountId);
+      hosts.accountRemoving(tx, accountId);
     },
     reindex: (id) => client.reindex({ origin: 'integration', ref: id }),
   });
@@ -282,6 +304,7 @@ export function buildConnections(
     cliToken: cli.cliToken,
     mcp,
     integrations,
+    hostGrants: hosts,
     policy,
     knowledge,
     nativeDeps,

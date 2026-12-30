@@ -28,6 +28,8 @@ export interface AloneArea {
   /** For `buildAutomations`: this host fires only what it may fire now. */
   elsewhere: NonNullable<AutomationsDeps['elsewhere']>;
   engine(base: AutomationEngine): AutomationEngine;
+  /** After every reconcile (package E1). */
+  reconciled(): void;
   connect(automations: ReturnType<typeof buildAutomations>): void;
   stop(): void;
 }
@@ -124,6 +126,7 @@ export function hostAlone(
         list: () => ({ entries: vault.list() as never }),
       },
     },
+    reconciled: () => autonomy.reconciled(),
     elsewhere: {
       fires: (id) => !autonomy.fires(id),
       changed: () => undefined,

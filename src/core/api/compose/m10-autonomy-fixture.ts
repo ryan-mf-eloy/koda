@@ -5,7 +5,8 @@ import { expect } from 'vitest';
 import type { PolicySnapshotV1 } from '@koda/contracts/link/policy';
 import type { RunBundleV1 } from '@koda/contracts/link/run-bundle';
 import { canonicalJson, createIdGenerator } from '../../kernel';
-import { createAutomationRow } from './m10-autonomy-rows-fixture';
+import { autonomyOf, reconciledOf } from '../compose';
+import { createAutomationRow, createInstallRow } from './m10-autonomy-rows-fixture';
 import { type mirrorPair, said } from './m10-mirror-fixture';
 
 /**
@@ -70,6 +71,7 @@ export async function install(
       )
       .run(installId, id, sha256, options.leaseUntil ?? null, now, now);
   });
+  reconciledOf(core);
   return { id, installId, template };
 }
 
@@ -112,7 +114,9 @@ export function findIn(folder: string, canary: string): string[] {
 /** Hours of the host alone, until this many runs of the automation are over. */
 export async function fire(h: Pair, automationId: string, runs: number, step = HOUR) {
   const over = () =>
-    firedBy(h, automationId).filter(({ status }) => status !== 'queued' && status !== 'running');
+    firedBy(h, automationId).filter(
+      ({ status }) => !['queued', 'running', 'skipped'].includes(String(status)),
+    );
   while (over().length < runs) {
     const before = over().length;
     await pass(h, step);
@@ -122,3 +126,59 @@ export async function fire(h: Pair, automationId: string, runs: number, step = H
   }
   return firedBy(h, automationId);
 }
+
+/** Both statements are agreed to, as the dialog sends it. */
+export const optIn = (h: Pair, more: object = {}) =>
+  h.t.client.hosts.setAutonomy({ id: h.p.id, enabled: true, ackVersion: 1, ...more });
+
+export const alone = (h: Pair) => autonomyOf(h.t.core)!;
+
+/**
+ * An automation that the desktop gave to the host: its row here and there, and the credentials
+ * that its template names.
+ */
+export async function give(
+  h: Pair,
+  options: Parameters<typeof install>[1] & { accountId?: string } = {},
+): Promise<Installed> {
+  const bundle = options.bundle ?? (await bundleOf(h));
+  const one = await install(h, { ...options, bundle });
+  const now = h.t.clock.now();
+  const { db } = h.t.core;
+  db.write((tx) => {
+    createAutomationRow(tx.conn, {
+      ...{ id: one.id, agentId: bundle.agent.id, now, cron: '0 * * * *', enabled: 0 },
+      ...(options.accountId ? { accountId: options.accountId } : {}),
+    });
+    createInstallRow(tx.conn, {
+      ...{ installId: one.installId, automationId: one.id, hostId: h.p.id, now },
+    });
+    // A grant is not asked for here: the module of integrations sends it by itself.
+    const refs = bundle.credentialRefs.filter(({ kind }) => kind !== 'integration');
+    const wants = refs.map(({ ref, kind }) => ({
+      ...{ ref, kind: kind as 'provider', scope: [one.id] },
+    }));
+    alone(h).vault.want(tx, h.p.id, wants);
+  });
+  if (!alone(h).module.isOn(h.p.id)) return one;
+  // A policy names the agents of the installs, so a new one is sent before its automation may run.
+  alone(h).module.changed();
+  const policy = h.host.prepare("select value from autonomy_state where key = 'policy'").pluck();
+  await h.until(() => policy.get()).toContain(bundle.agent.id);
+  return one;
+}
+
+export const indexOf = (h: Pair) =>
+  h.t.db
+    .prepare('select ref, kind, state, scope_json as scope from host_vault_index order by ref')
+    .all() as { ref: string; kind: string; state: string; scope: string }[];
+
+export const vaultOf = (h: Pair) =>
+  h.host.prepare('select ref, kind, scope_json as scope from host_vault order by ref').all() as {
+    ref: string;
+    kind: string;
+    scope: string;
+  }[];
+
+/** The value that no file of the host may hold: the key that a run of the desktop sent there. */
+export const keyOf = (h: Pair) => h.t.providerKey;

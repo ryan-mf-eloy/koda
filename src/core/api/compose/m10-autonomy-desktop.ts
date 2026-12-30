@@ -1,0 +1,191 @@
+import type { HostServices } from '@koda/contracts/rpc/connection-service';
+import { ProviderBrandSchema } from '@koda/contracts/entities/provider';
+import { BRANDS } from '@koda/contracts/providers/brands';
+import {
+  createAutonomy,
+  createDesktopVault,
+  plainInstalls,
+  type AutonomyDeps,
+  type HostGrant,
+  type HostInstalls,
+  type VaultKind,
+} from '../../hosts';
+import type { IntegrationHostLink, IntegrationHostManager } from '../../integrations';
+import { isKodaError } from '../../kernel';
+import { providerNetOf, type NetPeer } from '../../providers';
+import type { Secrets } from '../../secrets';
+import type { CoveredSigning } from './covered';
+import { policySnapshots } from './m10-autonomy-policy';
+import type { HostLinks } from './m10-hosts';
+import type { M3Area } from './m3';
+import type { Kernel } from './types';
+
+/** "Run on its own" over the rest of the desktop (L24b §5.33). A host has the other half. */
+
+const grantOf = (row: ReturnType<IntegrationHostManager['ofHost']>[number]): HostGrant => ({
+  ...{ grantId: row.id, hostId: row.hostId, vendor: row.integrationId, kind: row.kind },
+  ...{ accountLabel: row.accountLabel, manualUrl: row.revokeUrl },
+  status: row.status === 'revoked' ? 'revoke_owed' : row.status,
+  revocable: row.revocation === 'endpoint' ? 'endpoint' : 'manual',
+});
+
+export function desktopAutonomy(
+  k: Kernel,
+  deps: {
+    m3: M3Area;
+    signing: CoveredSigning;
+    secrets: Secrets;
+    links: HostLinks;
+    net: NetPeer;
+    grants: Pick<IntegrationHostManager, 'reconnect' | 'revokeHost' | 'ofHost'>;
+    room?: AutonomyDeps['room'];
+    installs?: HostInstalls;
+  },
+) {
+  const { m3, signing, secrets, links, grants } = deps;
+  const { rows, cores } = links;
+  const { store } = secrets;
+  const { budgets } = m3.safety;
+  const net = providerNetOf(deps.net);
+  const logger = k.logger.child({ module: 'host-autonomy' });
+  const provider = k.db.conn.prepare(
+    `select c.connection_id as connectionId, p.brand, p.base_url as baseUrl
+       from provider_credentials c join provider_connections p on p.id = c.connection_id
+      where c.secret_id = ?`,
+  );
+  const connectionOf = (ref: string) =>
+    provider.get(ref.replace('secret://', '')) as
+      { connectionId: string; brand: string; baseUrl: string | null } | undefined;
+
+  /** Where the key may be sent, so one that is bound to another place does not leave (L03 §5.4). */
+  function originOf(ref: string): string | undefined {
+    const row = connectionOf(ref);
+    if (!row) return undefined;
+    const brand = ProviderBrandSchema.parse(row.brand);
+    const baseUrl = row.baseUrl ?? BRANDS[brand].defaultBaseUrl;
+    if (baseUrl === null) return undefined;
+    return net.keyOrigin({
+      ...{ connectionId: row.connectionId, brand, baseUrl },
+      ...{ credentialId: null, secret: null, credentialKind: 'api-key' },
+    });
+  }
+
+  const vault = createDesktopVault({
+    ...{ db: k.db, clock: k.clock, logger, cores },
+    isOn: (hostId) => rows.find(hostId)?.autonomy === 'on',
+    valueOf({ ref, kind }: { ref: string; kind: VaultKind }) {
+      if (!ref.startsWith('secret://')) return undefined;
+      try {
+        const targetOrigin = kind === 'provider' ? originOf(ref) : undefined;
+        // A provider key without a known place goes nowhere.
+        if (kind === 'provider' && targetOrigin === undefined) return undefined;
+        return store.resolve(ref as `secret://${string}`, targetOrigin ? { targetOrigin } : {});
+      } catch (error) {
+        if (!isKodaError(error)) throw error;
+        return undefined;
+      }
+    },
+    integrations: () => grants,
+  });
+
+  const module = createAutonomy({
+    ...{ db: k.db, clock: k.clock, feed: k.feed, events: k.events, domainBus: k.domainBus },
+    ...{ logger, rows, cores, vault },
+    installs: deps.installs ?? plainInstalls(k.clock),
+    policy: policySnapshots(k, { m3, signing }),
+    budgets(agentIds) {
+      const list = budgets.list({}).filter(({ enabled }) => enabled);
+      const day = (agentId: string) => {
+        const own = list.filter(({ scope }) => scope === 'agent-day');
+        return own.find((one) => one.agentId === agentId) ?? own.find((one) => !one.agentId);
+      };
+      const month = list.find(({ scope }) => scope === 'workspace-month');
+      return {
+        agentDay: Object.fromEntries(
+          agentIds.flatMap((id) => {
+            const amount = day(id)?.limitMicroUsd;
+            return amount === undefined ? [] : [[id, amount]];
+          }),
+        ),
+        workspaceMonth: month?.limitMicroUsd ?? 0,
+      };
+    },
+    grants: { of: (hostId) => grants.ofHost(hostId).map(grantOf), revoke: grants.revokeHost },
+    vendorOf(ref) {
+      const brand = connectionOf(ref)?.brand;
+      return brand === undefined ? undefined : { vendor: brand };
+    },
+    ...(deps.room ? { room: deps.room } : {}),
+    giveUp(tx, { id }) {
+      store.deleteOwned(tx, 'host', id, 'local-desktop');
+      rows.update(tx, id, { core_state: 'none', core_version: null });
+      links.left(tx, id, 'host_removed');
+    },
+    dropLink: links.abandoned,
+    reachable: (hostId) =>
+      rows.find(hostId)?.archived_at === null && links.links.status(hostId).state === 'online',
+  });
+  links.autonomy.set(module);
+  for (const step of module.steps) cores.step(step);
+  cores.onNewDataDirectory(module.lost);
+  links.onLeft((tx, hostId, reason) => module.left(tx, hostId, reason));
+
+  /** What the host holds of the person's choices is about these. */
+  const TOPICS = new Set(['guardrails', 'agents', 'settings']);
+  let seen = k.feed.head();
+  const offs = [
+    k.bus.on('feed.appended', ({ head }) => {
+      const read = k.feed.read(seen);
+      seen = head;
+      if (read.type === 'resync' || read.items.some(({ topic }) => TOPICS.has(topic)))
+        module.changed();
+    }),
+    secrets.vault.onUnlocked(() => {
+      module.changed();
+      for (const { id } of rows.all()) vault.push(id);
+    }),
+  ];
+  k.bus.on('core.stopping', () => {
+    for (const off of offs.splice(0)) off();
+    module.stop();
+  });
+
+  return {
+    ...{ vault, module },
+    /** `hosts.*` with what is about autonomy. */
+    services(given: HostServices): HostServices {
+      const { hosts } = given;
+      if (!hosts) return given;
+      const { services } = module;
+      return {
+        ...given,
+        hosts: {
+          ...hosts,
+          async setAutonomy(input, caller) {
+            await services.set(input, caller);
+            const value = await links.detail(input.id, caller.clientId);
+            return { value, changeSeq: k.feed.head() };
+          },
+          autonomyStatus: ({ id }) => services.status(id),
+          owed: ({ id }) => services.owed(id),
+          async abandon({ id }, caller) {
+            const value = await services.abandon(id, caller);
+            return { value, changeSeq: k.feed.head() };
+          },
+        },
+      };
+    },
+  };
+}
+export type DesktopAutonomy = ReturnType<typeof desktopAutonomy>;
+
+/** The integrations are built before the links, so they ask through this. */
+export function lateHostLink(built: () => DesktopAutonomy | undefined): IntegrationHostLink {
+  return {
+    inspect: (hostId, accountId) => built()?.vault.link.inspect(hostId, accountId),
+    send: (hostId, payload, signal) =>
+      built()?.vault.link.send(hostId, payload, signal) ?? Promise.resolve({ ok: false }),
+    queueDelete: (tx, hostId, ref) => built()?.vault.link.queueDelete(tx, hostId, ref),
+    rescoped: (hostId, ref, scope) => built()?.vault.link.rescoped?.(hostId, ref, scope) ?? false,
+  };
+}

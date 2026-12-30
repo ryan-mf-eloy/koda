@@ -55,6 +55,7 @@ type Device = `device:${string}`;
 export interface DesktopOptions {
   resourcesDir?: string;
   egressDialer?: NonNullable<CoreOverrides['egressDialer']>;
+  connections?: NonNullable<CoreOverrides['connections']>;
   remote?: NonNullable<CoreOverrides['remote']>;
   /** More of the outside world, made again for each Core. */
   outside?: () => Partial<CorePorts>;
@@ -78,7 +79,7 @@ async function desktop(
   scopes: DeviceScope[],
   platform?: NodeJS.Platform,
   runtimeHost?: (home: string) => NonNullable<CorePorts['runtimeHost']>,
-  { resourcesDir, egressDialer, remote, outside: more }: DesktopOptions = {},
+  { resourcesDir, egressDialer, connections, remote, outside: more }: DesktopOptions = {},
 ) {
   onTestFinished(() => server.close());
   // What a crashed Core started may still be ending in here, and only a free event loop ends it.
@@ -109,6 +110,7 @@ async function desktop(
     const test = await open({ flavour: 'desktop' }, data.path, {
       ...(clockStart === undefined ? {} : { clockStart }),
       ...(egressDialer ? { egressDialer } : {}),
+      ...(connections ? { connections } : {}),
       ...(remote ? { remote } : {}),
       ...(paired
         ? {
@@ -266,6 +268,7 @@ async function desktop(
     hostBridge,
     model,
     server,
+    providerKey,
     providerForm: () => keyForm(current.client, providerKey),
     restart,
     unlock,

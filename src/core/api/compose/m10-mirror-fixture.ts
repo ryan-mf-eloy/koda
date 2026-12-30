@@ -1,6 +1,7 @@
 import { expect, vi } from 'vitest';
 import { tableForm } from '../../../../test/fixtures/agent-validation-table';
 import { createInProcessClient } from '../testing';
+import type { DesktopOptions } from './m4-fixture';
 import { twoCores, type HostCoreOptions } from './m10-two-cores-fixture';
 
 /**
@@ -14,6 +15,8 @@ export interface LogRow {
   payload: string;
 }
 interface Options {
+  /** What the world of the desktop has. */
+  desktop?: DesktopOptions;
   /** How the Core of the host is made. */
   host?: HostCoreOptions;
   /** Before anything of the host is there. */
@@ -39,8 +42,9 @@ export const said = (text: string, more: object = {}) => ({
 
 export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
   const pair = twoCores(start);
-  return async ({ host, offline, writes }: Options = {}) => {
+  return async ({ host, offline, writes, desktop }: Options = {}) => {
     const p: Awaited<ReturnType<typeof pair>> = await pair({
+      ...desktop,
       host: () => ({
         ...host,
         ports: { ...host?.ports, network: { testProviderBase: p.t.server.url } },

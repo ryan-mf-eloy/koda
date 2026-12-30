@@ -1,15 +1,18 @@
 import { randomBytes } from 'node:crypto';
 import { homedir, hostname } from 'node:os';
+import { late } from './late';
 import type { WriteTx } from '../../db';
 import {
   createAttempts,
   createConnections,
   createHostRegistry,
   createHostRows,
+  owedView,
   createLinkRecords,
   probeHost,
   removeOverLink,
   systemDialer,
+  type AutonomyModule,
 } from '../../hosts';
 import type { CoveredSigning } from './covered';
 import { buildCoreLinks } from './m10-core-links';
@@ -91,6 +94,12 @@ export function buildHostLinks(
   }
 
   const leaving: ((tx: WriteTx, hostId: string, reason: LeaveReason) => void)[] = [];
+  const left = (tx: WriteTx, hostId: string, reason: LeaveReason) => {
+    for (const listener of leaving) listener(tx, hostId, reason);
+  };
+  /** "Run on its own" (C4). A host has none of it, so it is never set there. */
+  const autonomy = late<AutonomyModule>('host autonomy');
+  const alone = () => (autonomy.isSet() ? autonomy.get() : undefined);
   const registry = createHostRegistry({
     ...k,
     logger,
@@ -124,10 +133,10 @@ export function buildHostLinks(
         },
       ),
     asked: (hostId) => cores.retry(hostId),
-    coreError: (hostId) => cores.status(hostId).error,
-    left: (tx, hostId, reason) => {
-      for (const listener of leaving) listener(tx, hostId, reason);
-    },
+    coreError: (hostId) => cores.status(hostId).error ?? alone()?.problem(hostId) ?? null,
+    installs: (hostId) => alone()?.installed(hostId) ?? 0,
+    owed: (row, reachable) => alone()?.owed(row) ?? owedView(row, reachable),
+    left,
     modes: ['agentless'],
   });
   const cores = buildCoreLinks(k, { use, links, rows, secrets });
@@ -170,6 +179,7 @@ export function buildHostLinks(
       const row = rows.find(id);
       if (!servesWork(row) || row?.hidden) throw new KodaError('host.not_found');
     },
+    ...{ autonomy, left, detail: registry.detail, abandoned: registry.abandoned },
     services: {
       hosts: {
         ...registry.service,

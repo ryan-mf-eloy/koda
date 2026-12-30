@@ -1,3 +1,4 @@
+import type { HostAuthorization } from '../../integrations';
 import type { PtyBridge } from '../../terminals';
 import type {
   ServiceCall,
@@ -168,6 +169,8 @@ export interface CoreOverrides {
     listen?: OAuthListener;
     openExternal?: McpAuthorizationDeps['openExternal'];
     testCimdUrl?: string;
+    /** Asks a vendor for a grant that is a host's own (L16 §5.11). */
+    hostAuthorization?: HostAuthorization;
   };
   facades?: Partial<ModuleFacades>;
   /** The owner of hosts (L24b). M10 composes the real one; until then a test brings its own. */
