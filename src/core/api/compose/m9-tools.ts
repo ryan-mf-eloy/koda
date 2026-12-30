@@ -114,9 +114,7 @@ export function buildComputerTools(k: Kernel, deps: ToolsAreaDeps): ComputerTool
     readBlob: content.readBlob,
     taint,
   };
-  const on = (
-    key: 'computer.browser.enabled' | 'computer.desktop.enabled' | 'computer.browser.headless',
-  ) => {
+  const on = (key: 'computer.browser.enabled' | 'computer.desktop.enabled') => {
     const entry = SETTINGS_REGISTRY[key];
     const stored = entry.schema.safeParse(k.settings.get(key));
     if (stored.success) return stored.data;
@@ -172,7 +170,7 @@ export function buildComputerTools(k: Kernel, deps: ToolsAreaDeps): ComputerTool
         on('computer.browser.enabled') && (engineInstalled || installable || channels.length > 0)
       );
     },
-    headless: () => on('computer.browser.headless'),
+    headless: (runId) => browser.engine.pages.headless(runId),
     settleMs: SETTLE_MS,
     maxFileBytes: MAX_FILE_BYTES,
   };
@@ -208,6 +206,7 @@ export function buildComputerTools(k: Kernel, deps: ToolsAreaDeps): ComputerTool
     logger: k.logger.child({ module: 'computer-takeover' }),
     machine: sessions.machine,
     pages: browser.engine.pages,
+    questions: memory.memories.questions,
   });
   return {
     services: {

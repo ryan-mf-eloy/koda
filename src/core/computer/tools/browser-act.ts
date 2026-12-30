@@ -102,10 +102,11 @@ const type = (env: Env) =>
         params: { ref, characters: text.length, submit },
         intent: submit ? 'enter' : 'none',
         refuse: noFile,
-        async act(target, again) {
+        async act(target, again, { did }) {
           const characters = await typeText(target, again, text);
           const done = `Typed ${String(characters)} characters`;
           if (!submit) return `${done}.`;
+          did(`${done}. Enter was not pressed.`);
           // The page may have changed the form while the text went in.
           await keysTo(target, again, { take: true }, () =>
             target.frame.page().keyboard.press('Enter'),

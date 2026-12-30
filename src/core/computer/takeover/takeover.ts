@@ -1,15 +1,20 @@
 import type * as z from 'zod';
 import type { TakeoverFrameSchema, TakeoverInput } from '@koda/contracts/entities/computer';
 import { KodaError, toIso, Waker, type Clock, type Logger } from '../../kernel';
+import { VIEWPORT } from '../browser/launch-args';
 import type { BrowserPages } from '../browser/ports';
 import type { LiveSession } from '../session/live-session';
 import type { Machine } from '../session/machine';
+import type { PageQuestions } from '../tools/page-questions';
 import { dispatch } from './dispatch';
 import { startScreencast, type Screencast } from './screencast';
 
 const HEARTBEAT_MS = 15_000;
 /** Inputs of one session that a repeat is known by. */
 const REMEMBERED = 1_000;
+
+/** The size of a page that has shown nothing yet. */
+const NO_PICTURE = { widthPx: VIEWPORT.width, heightPx: VIEWPORT.height };
 
 export type TakeoverItem = z.infer<typeof TakeoverFrameSchema>;
 export type TakeoverEvent =
@@ -35,8 +40,9 @@ export function createTakeoverView(deps: {
   logger: Logger;
   machine: Pick<Machine, 'need'>;
   pages: Pick<BrowserPages, 'active' | 'cdp'>;
+  questions: Pick<PageQuestions, 'of' | 'onChange' | 'answer'>;
 }) {
-  const { clock, machine, pages } = deps;
+  const { clock, machine, pages, questions } = deps;
   const shared = new Map<string, Shared>();
 
   function taken(id: string): LiveSession {
@@ -71,7 +77,11 @@ export function createTakeoverView(deps: {
     const viewer = { clientId, wake: () => waker.notify('change') };
     view.viewers.push(viewer);
     live.watchers.add(viewer.wake);
+    const { runId } = live.actor;
+    const off = questions.onChange((of) => of === runId && viewer.wake());
+    let told = '';
     let seen = 0;
+    let sent = 0;
     let first = false;
     try {
       while (!signal.aborted) {
@@ -81,19 +91,35 @@ export function createTakeoverView(deps: {
         }
         const frame = view.cast.frame();
         const mine = view.viewers[0]?.clientId === clientId;
-        // The first viewer left: this one gets the picture that is there.
-        if (frame && (frame.n > seen || (mine && !first))) {
-          seen = frame.n;
-          first = mine;
-          const { widthPx, heightPx } = frame;
-          const jpeg = mine ? frame.jpeg : null;
+        const asks = mine ? questions.of(runId) : { dialog: null, fileRefused: false };
+        const asked = `${asks.dialog?.id ?? ''} ${String(asks.fileRefused)}`;
+        // The first viewer left: this one gets the picture that is there. A dialog holds the page, so
+        // it can come before any picture.
+        const fresh = frame && (frame.n > seen || (mine && !first));
+        if (fresh || (asked !== told && (frame || asks.dialog))) {
+          told = asked;
+          if (frame) {
+            seen = frame.n;
+            first = mine;
+          }
+          sent += 1;
+          const { widthPx, heightPx } = frame ?? NO_PICTURE;
           yield {
             type: 'items',
-            items: [{ jpeg, at: toIso(frame.at), widthPx, heightPx }],
-            cursor: seen,
+            items: [
+              {
+                jpeg: mine && frame ? frame.jpeg : null,
+                at: toIso(frame?.at ?? clock.now()),
+                widthPx,
+                heightPx,
+                ...(asks.dialog ? { dialog: asks.dialog } : {}),
+                ...(asks.fileRefused ? { fileRefused: true } : {}),
+              },
+            ],
+            cursor: sent,
           };
           // It comes back for the next one, so the last one went out.
-          if (mine) view.cast.taken();
+          if (mine && fresh) view.cast.taken();
           continue;
         }
         const reason = await waker.wait(HEARTBEAT_MS, signal);
@@ -101,6 +127,7 @@ export function createTakeoverView(deps: {
         if (reason === 'timeout') yield { type: 'heartbeat', at: toIso(clock.now()) };
       }
     } finally {
+      off();
       live.watchers.delete(viewer.wake);
       view.viewers.splice(view.viewers.indexOf(viewer), 1);
       if (view.viewers.length === 0) {
@@ -128,17 +155,27 @@ export function createTakeoverView(deps: {
         const [oldest] = view.inputs;
         if (oldest !== undefined) view.inputs.delete(oldest);
       }
+      const { runId } = live.actor;
+      if (event.kind === 'dialog') return questions.answer(runId, event);
+      // A page that asks takes no other input, and one that waits for the answer holds the browser.
+      if (questions.of(runId).dialog) return;
       const turn = view.tail.then(async () => {
         const [frame, cdp] = [view.cast.frame(), view.cast.cdp()];
         // The person ended it while this one waited.
         if (live.row.state !== 'taken_over' || !frame || !cdp) return;
+        if (questions.of(runId).dialog) return;
         await dispatch(cdp, frame, event);
       });
       // The error of the browser can hold the input. The next picture shows what happened.
       view.tail = turn.catch(() =>
         deps.logger.debug('computer.takeover_input_lost', { computerSessionId: id }),
       );
-      await view.tail;
+      let off: () => void = () => undefined;
+      const asks = new Promise<void>((resolve) => {
+        off = questions.onChange((of) => of === runId && questions.of(runId).dialog && resolve());
+      });
+      await Promise.race([view.tail, asks]);
+      off();
     },
   };
 }

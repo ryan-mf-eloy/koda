@@ -1,10 +1,12 @@
-import type { BrowserContext, Dialog, Frame, Page } from 'playwright-core';
+import type { BrowserContext, Frame, Page } from 'playwright-core';
 import * as z from 'zod';
 import { KodaError } from '../../kernel';
 import { originOf } from '../facts/domain';
 import type { MaskOf } from '../session/browser';
 import { askFrame, coveredIn } from './isolated';
 import { STEP_MS } from './limits';
+import { watchDialogs, type Person } from './page-dialogs';
+import { createPageQuestions, type PageQuestions } from './page-questions';
 import { addressOf } from './target';
 import { hideValues, holdsValue, seekerOf, type HiddenValue } from './value-text';
 
@@ -12,6 +14,13 @@ import { hideValues, holdsValue, seekerOf, type HiddenValue } from './value-text
 export interface PageMemory {
   /** The number of its last snapshot. 0: no reference of this page is good. */
   snapshot: number;
+  /** The document of that snapshot (`in-page-dom.ts`). */
+  document: string;
+  /**
+   * Whether the page still shows that document. A page that writes its own address, as a search does
+   * at each letter, shows the same one. The references go with a new one.
+   */
+  current(): Promise<boolean>;
   refs: ReadonlyMap<string, { role: string; name: string }>;
   /** What the page asked in a window of the browser, until the model reads it. */
   dialogs: { type: string; message: string }[];
@@ -23,8 +32,11 @@ export interface PageMemory {
    */
   knows(): boolean;
   fill(entry: { field: string; value: string; frame: Frame; scopeId: string }): void;
-  /** The person has the page. A dialog and the choice of a file are theirs then. */
-  person(has: boolean): void;
+  /**
+   * The person has the page, and a dialog is theirs then. In a window the choice of a file is too.
+   * Null: the model has it again.
+   */
+  person(who: Person | null): void;
   /** Whether a file of the page holds a value of the vault. */
   holds(bytes: Uint8Array): boolean;
   /**
@@ -48,6 +60,12 @@ const MIN_REST = 4;
 /** A frame that never answers, such as one that loads for ever, holds nobody up for long. */
 const OTHERS_MS = 1_000;
 
+const Token = z.object({ token: z.string() });
+
+/** What only this document of the page answers. */
+export const documentOf = async (page: Page) =>
+  (await askFrame(page.mainFrame(), 'token', Token, { timeout: OTHERS_MS })).token;
+
 const Values = z.object({
   fields: z.array(z.object({ hide: z.string(), value: z.string() })),
   pieces: z.array(z.string()),
@@ -58,6 +76,8 @@ export interface PageMemories {
   /** The number of the next snapshot. No two of this Core have the same one. */
   next(): number;
   maskOf: MaskOf;
+  /** What pages ask the person during a take-over. */
+  questions: PageQuestions;
 }
 
 interface Fill extends HiddenValue {
@@ -73,6 +93,7 @@ interface Fill extends HiddenValue {
 export function createPageMemories(release: (scopeId: string) => void): PageMemories {
   const pages = new WeakMap<Page, PageMemory & { holders(): Frame[] }>();
   const browsers = new WeakMap<BrowserContext, Fill[]>();
+  const questions = createPageQuestions();
   let count = 0;
 
   /** The values that the tabs of one browser got. They go with the browser. */
@@ -92,25 +113,40 @@ export function createPageMemories(release: (scopeId: string) => void): PageMemo
     /** What is left of a value that was changed in its field. */
     let changed: HiddenValue[] = [];
     const hidden = () => [...fills, ...changed];
-    let person = false;
-    const waiting = new Set<Dialog>();
-    // With a listener the browser opens no window of the system, and no file is chosen.
-    const noChooser = () => undefined;
-    const close = (dialog: Dialog) => void dialog.dismiss().catch(() => undefined);
+    /** The address of the page changed since somebody looked at its document. */
+    let moved = false;
     const originIn = (frame: Frame) => originOf(addressOf(frame));
     const own = () => fills.filter((fill) => fill.page === page);
     /** Outside this page the redactor has to know the value no more. */
     const leave = (top: string | null) => {
-      now.clear();
-      changed = [];
+      // Within a site the next look at the fields says what they hold.
+      if (top === null || !own().some((fill) => fill.top === top)) {
+        now.clear();
+        changed = [];
+      }
       for (const fill of own()) {
         if (fill.released || (top !== null && fill.top === top)) continue;
         fill.released = true;
         release(fill.scopeId);
       }
     };
+    const dialogs = watchDialogs(page, questions, (dialog) => {
+      if (memory.dialogs.length < MAX_DIALOGS)
+        memory.dialogs.push({
+          type: dialog.type(),
+          message: memory.clip(dialog.message(), DIALOG_CHARS),
+        });
+    });
     const memory: PageMemory & { holders(): Frame[] } = {
       snapshot: 0,
+      document: '',
+      async current() {
+        if (!moved || memory.snapshot === 0) return memory.snapshot !== 0;
+        moved = false;
+        const token = await documentOf(page).catch(() => '');
+        if (token !== memory.document) memory.snapshot = 0;
+        return memory.snapshot !== 0;
+      },
       refs: new Map(),
       dialogs: [],
       filled: () => own().some(({ top }) => top === originOf(page.url())),
@@ -167,36 +203,14 @@ export function createPageMemories(release: (scopeId: string) => void): PageMemo
         const sure = whole ? shown.length : Math.max(0, shown.length - 8 * longest);
         return shown.slice(0, Math.min(sure, max));
       },
-      person(has) {
-        if (has === person) return;
-        person = has;
-        if (has) page.off('filechooser', noChooser);
-        else page.on('filechooser', noChooser);
-        if (has) return;
-        waiting.forEach(close);
-        waiting.clear();
-      },
+      person: dialogs.person,
     };
     page.on('framenavigated', (frame) => {
-      now.delete(frame);
       if (frame !== page.mainFrame()) return;
-      memory.snapshot = 0;
+      moved = true;
       leave(originOf(page.url()));
     });
     page.on('close', () => leave(null));
-    page.on('filechooser', noChooser);
-    page.on('dialog', (dialog) => {
-      if (person) return void waiting.add(dialog);
-      // The model leaves the page. That it loses what it typed is no question for anybody.
-      if (dialog.type() === 'beforeunload') return void dialog.accept().catch(() => undefined);
-      if (memory.dialogs.length < MAX_DIALOGS)
-        memory.dialogs.push({
-          type: dialog.type(),
-          message: memory.clip(dialog.message(), DIALOG_CHARS),
-        });
-      // Nobody but the person says yes in the name of the person.
-      close(dialog);
-    });
     pages.set(page, memory);
     return memory;
   }
@@ -204,6 +218,7 @@ export function createPageMemories(release: (scopeId: string) => void): PageMemo
   const of = (page: Page) => pages.get(page) ?? create(page);
   return {
     of,
+    questions,
     next: () => (count += 1),
     async maskOf(_runId, page) {
       const memory = pages.get(page);

@@ -63,15 +63,14 @@ export async function guarded<T>(
 export async function keysTo(
   { frame }: Target,
   again: () => Promise<Target>,
-  options: { take: boolean; select?: boolean },
+  options: { take: boolean },
   send: () => Promise<void>,
 ): Promise<void> {
   await guarded(frame, async (only) => {
     const now = await again();
     if (now.frame !== frame) throw stale();
     await only(now.handle);
-    const input = { take: options.take, select: options.select ?? false };
-    const { holds } = await askElement(now.handle, 'focus', Holds, input);
+    const { holds } = await askElement(now.handle, 'focus', Holds, options);
     if (!holds) throw stale();
     await send();
   });

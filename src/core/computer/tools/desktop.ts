@@ -7,6 +7,7 @@ import type { PictureRegion } from '../ports';
 import { MAX_TYPED } from '../session/input';
 import { GENERIC_ACTIONS } from '../session/declaration';
 import { computerTool, type Env } from './operation';
+import { explained } from './explain';
 import { within } from './limits';
 import { planOf, type Performing, type Plan } from './plan';
 
@@ -90,12 +91,18 @@ const sleep = (clock: Clock, ms: number, signals: readonly AbortSignal[]) =>
 const at = ([x, y]: readonly [number, number] = [NaN, NaN]) => ({ x, y });
 
 /** The part that moves the pointer or presses a key. `check` comes after the coordinates. */
-async function touch(env: Env, input: Input, { step, check, ctx }: Performing): Promise<void> {
+async function touch(
+  env: Env,
+  input: Input,
+  { step, check, ctx }: Performing,
+  begun: () => void,
+): Promise<void> {
   const { action, coordinate, to, text = '', keys = '', scroll } = input;
   const point = coordinate && step.point(at(coordinate));
   const end = to && step.point(at(to));
   await step.checkpoint();
   check();
+  begun();
   if (action === 'type') return step.type(text);
   if (action === 'key') return step.input.key(splitChord(keys));
   if (action === 'wait')
@@ -187,10 +194,20 @@ function plan(env: Env, input: Input, { runId }: ToolCtx): Plan {
         );
       }
       if (action === 'zoom') return answer(await show(env, run, region));
-      if (action !== 'screenshot') await touch(env, input, run);
-      if (actionClass !== 'observe' && env.settleMs > 0)
-        await sleep(env.clock, env.settleMs, [run.step.signal, run.ctx.signal]);
-      return answer(`Done: ${action}. ${await show(env, run)}`);
+      let done = '';
+      try {
+        if (action !== 'screenshot')
+          await touch(env, input, run, () => {
+            if (actionClass !== 'observe')
+              done = `It is not known how much of ${action} was done. Look before you do it again.`;
+          });
+        if (actionClass !== 'observe') done = `Done: ${action}.`;
+        if (actionClass !== 'observe' && env.settleMs > 0)
+          await sleep(env.clock, env.settleMs, [run.step.signal, run.ctx.signal]);
+        return answer(`Done: ${action}. ${await show(env, run)}`);
+      } catch (error) {
+        throw done === '' ? error : explained(error, done);
+      }
     },
   });
 }

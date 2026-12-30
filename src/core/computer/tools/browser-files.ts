@@ -8,6 +8,7 @@ import { riskOf } from '../facts/classify';
 import { RefSchema } from './view';
 import { askElement } from './isolated';
 import { ACTION_MS, DOWNLOAD_MS, STEP_MS, within } from './limits';
+import { followLink, type Following } from './link-file';
 import { computerTool, type Env } from './operation';
 import { activePage, refPlan } from './pages';
 import type { Performing } from './plan';
@@ -77,6 +78,7 @@ const upload = (env: Env) =>
             const opens = target.frame.page().waitForEvent('filechooser', { timeout: CHOOSER_MS });
             opens.catch(() => undefined);
             await clickElement(target, again);
+            run.did('Clicked it. No file was given to the page.');
             const chooser = await opens;
             await sameSite(target, chooser);
             await chooser.setFiles(payload, { timeout: STEP_MS });
@@ -185,13 +187,23 @@ const download = (env: Env) =>
         },
         async act(target, again, run) {
           const href = judged;
+          let following: Following | undefined;
           const { download: from, bytes } = await receive(env, run, id, async () => {
-            if (href === null) return clickElement(target, again);
+            if (href === null) {
+              await clickElement(target, again);
+              run.did('Clicked it. No file was saved.');
+              return;
+            }
             const now = await again();
             // There is no way from here to a click. The person was not asked about one.
             if (plainLink(now, page.url()) !== href) throw new KodaError('browser.stale_ref');
-            await askElement(now.handle, 'follow', Done, { href });
-          });
+            following = await followLink(now.frame, {
+              href,
+              judge: (url) => run.check([url]),
+              begin: () => askElement(now.handle, 'follow', Done, { href }),
+            });
+            await following.file;
+          }).finally(() => following?.end());
           const memory = env.memories.of(page);
           const [suggestedName, sourceUrl] = [from.suggestedFilename(), from.url()];
           const says = [suggestedName, sourceUrl].some((text) => memory.scrub(text) !== text);
@@ -210,6 +222,7 @@ const download = (env: Env) =>
       const click = judged === null || plan.escalation.length > 0;
       return {
         ...plan,
+        urls: judged === null ? [] : [judged],
         binding: [judged, plan.binding],
         unnamed: click && plan.unnamed,
         declared: click

@@ -1,6 +1,7 @@
 import * as z from 'zod';
 import type { AnyToolSpec, ToolCtx, ToolResult } from '../../tools';
 import { pageFailed } from '../browser/errors';
+import { explained } from './explain';
 import { STEP_MS } from './limits';
 import { whereabouts } from './observe';
 import { computerTool, type Env } from './operation';
@@ -50,7 +51,10 @@ export const tabsTool = (env: Env): AnyToolSpec =>
           navigation('tab_open', url ?? 'about:blank', async (run) => {
             const page = await env.pages.open(runId);
             env.memories.of(page.page);
-            if (url !== undefined) return go(env, run, page.id, url, 'browser_tabs');
+            if (url !== undefined)
+              return go(env, run, page.id, url, 'browser_tabs').catch((error: unknown) => {
+                throw explained(error, `Tab ${page.id} opened and is in front.`);
+              });
             return listTabs(env, run.ctx);
           }),
         );

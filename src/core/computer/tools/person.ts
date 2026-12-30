@@ -1,3 +1,4 @@
+import type { Page } from 'playwright-core';
 import * as z from 'zod';
 import type { AnyToolSpec } from '../../tools';
 import { originOf } from '../facts/domain';
@@ -36,12 +37,22 @@ export const personTool = (env: Env): AnyToolSpec =>
           async wait(ctx, id) {
             const safe = (text: string, max: number) =>
               env.redactor.redact(env.memories.of(page).scrub(text)).text.slice(0, max);
-            const theirs = (has: boolean) => {
-              if (env.headless()) return;
-              for (const { page: tab } of env.pages.list(runId)) env.memories.of(tab).person(has);
+            const person = { runId, window: !env.headless(runId) };
+            const give = (tab: Page) => env.memories.of(tab).person(person);
+            // A window that a page of the run opens meanwhile, such as one for a sign-in.
+            const comes = (tab: Page) => {
+              void tab
+                .opener()
+                .then(
+                  (from) =>
+                    from && has && env.pages.list(runId).some((p) => p.page === from) && give(tab),
+                )
+                .catch(() => undefined);
             };
-            theirs(true);
-            if (!env.headless()) await page.bringToFront().catch(() => undefined);
+            let has = true;
+            for (const { page: tab } of env.pages.list(runId)) give(tab);
+            page.context().on('page', comes);
+            if (person.window) await page.bringToFront().catch(() => undefined);
             try {
               const { takenOverMs } = await env.sessions.takeOver(id, {
                 reasonKey: `computer.takeover.${kind}`,
@@ -51,7 +62,10 @@ export const personTool = (env: Env): AnyToolSpec =>
               });
               return `The person is done after ${String(Math.round(takenOverMs / 1_000))} seconds.`;
             } finally {
-              theirs(false);
+              has = false;
+              page.context().off('page', comes);
+              for (const { page: tab } of env.pages.list(runId)) env.memories.of(tab).person(null);
+              env.memories.questions.end(runId);
             }
           },
           async perform(run) {

@@ -1,4 +1,5 @@
 import { originOf } from './domain';
+import { escalationsIn } from './words';
 
 /** What the Core read of the element that an action touches. The model names only the reference. */
 export interface TargetFacts {
@@ -20,7 +21,22 @@ export function sameTarget(before: TargetFacts, after: TargetFacts): boolean {
   return JSON.stringify(shown(before)) === JSON.stringify(shown(after));
 }
 
-function shown({ role, name, texts, type, form, frameUrl }: TargetFacts) {
+function shown({ role, name, texts, type, form: sent, frameUrl }: TargetFacts) {
+  // A form without an address goes to that of its document, which the page may write anew at each
+  // letter. What the path says about the action still counts.
+  const own = sent !== null && bare(sent.action) === bare(frameUrl);
+  const form = own ? { ...sent, action: escalationsIn([pathOf(sent.action)]) } : sent;
   // A document without an origin of its own counts with its whole address.
   return [role, name, texts, type, form, originOf(frameUrl) ?? frameUrl];
+}
+
+const bare = (address: string) => address.replace(/[?#].*$/, '');
+
+/** `/cart/placeOrder` without the host, whose name says nothing about the action. */
+export function pathOf(action: string): string {
+  try {
+    return decodeURIComponent(new URL(action).pathname);
+  } catch {
+    return '';
+  }
 }

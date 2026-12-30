@@ -13,10 +13,11 @@ import {
   tokenOf,
   viewport,
 } from './in-page';
-import { focus, follow, write } from './in-page-act';
+import { focus, follow, insert } from './in-page-act';
 import { pageDom, pageState, type Dom, type PageDom, type PageState } from './in-page-dom';
 import { guard, unguard } from './in-page-guard';
 import { covered, readField, readValues } from './in-page-secret';
+import { write } from './in-page-write';
 
 /**
  * How the Core asks a document something (L23 §5.1). `evaluate` of the library runs beside the code of
@@ -45,6 +46,7 @@ const ASKS = {
   follow,
   write,
   focus,
+  insert,
   guard,
   unguard,
 } satisfies Record<string, Ask>;

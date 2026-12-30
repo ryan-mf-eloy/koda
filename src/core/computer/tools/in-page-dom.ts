@@ -1,3 +1,5 @@
+import type { PageGuard } from './in-page-guard';
+
 /**
  * What the code inside a page shares. It runs in the isolated world of a document: the page has the
  * same nodes there and none of the same JavaScript, so a changed prototype of the page is not in it.
@@ -53,7 +55,7 @@ export interface PageState {
   token: string;
   /** What this document refuses for now (`in-page-guard.ts`). */
   guard: { until: number; only: Dom[]; caught: boolean } | null;
-  guards: boolean;
+  guards: PageGuard | null;
   /** The fields that got a value of the vault, each with the name of its part. */
   filled: Map<Dom, string>;
   /** The values themselves, to cover what shows them. */
@@ -67,7 +69,7 @@ export function pageState(): PageState {
   return {
     token: Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'),
     guard: null,
-    guards: false,
+    guards: null,
     filled: new Map(),
     known: [],
   };
