@@ -18,9 +18,12 @@ run=$(printf '%s' "$4" | sed 's/^Z://; s/\\\\/\\//g')/../run
 printf '%s\\n' "$@" > "$run/../../../../started"
 ${work}
 `;
-/** Like a Core: `core.port` names the port and this process, and a time that it does not know. */
+/**
+ * Like a Core: `core.port` names the port and this process, and a time that it does not know. It ends
+ * with the folder of its test too.
+ */
 export const SERVES = `printf '4567 %s 0\\n' $$ > "$run/core.port"
-while [ ! -e "$run/core.stop" ]; do sleep 0.1; done
+while [ -d "$run" ] && [ ! -e "$run/core.stop" ]; do sleep 0.1; done
 rm -f "$run/core.port"
 exit 0`;
 
