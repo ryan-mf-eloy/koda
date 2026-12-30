@@ -34,10 +34,12 @@ export function createHome(deps: HostWorkDeps) {
   const { db, clock, home, seam } = deps;
   const { calls } = seam;
 
-  function callerOf(call: HomeCall): HomeCaller {
+  /** `decided`: a person answers for it now, which is often when the run is over. */
+  function callerOf(call: HomeCall, decided = false): HomeCaller {
     const caller = home.caller(call.runId);
-    // Only what a run kept outlives the run.
-    if (!caller || caller.rootRunId !== call.rootRunId || (caller.ended && !call.replay))
+    // Else only what a run kept outlives the run.
+    const outlives = decided || call.replay !== undefined;
+    if (!caller || caller.rootRunId !== call.rootRunId || (caller.ended && !outlives))
       throw new KodaError('rpc.forbidden');
     return caller;
   }
@@ -115,7 +117,7 @@ export function createHome(deps: HostWorkDeps) {
 
   /** Everything but `ALONE`. `by`: the person who decides it now. */
   function apply(tx: WriteTx, call: HomeCall, by?: Principal): Done {
-    const caller = callerOf(call);
+    const caller = callerOf(call, by !== undefined);
     const request = requestOf(call);
     if (call.replay) home.raise(tx, caller.sessionId, call.replay);
     const { decision } = home.decide(tx, request);
@@ -134,8 +136,8 @@ export function createHome(deps: HostWorkDeps) {
     return { outcome: 'applied', answer: { status: 'done', ...result } };
   }
 
-  async function alone(call: HomeCall): Promise<Done> {
-    const caller = callerOf(call);
+  async function alone(call: HomeCall, decided = false): Promise<Done> {
+    const caller = callerOf(call, decided);
     const request = requestOf(call);
     const { decision, reasons } = db.write((tx) => {
       if (call.replay) home.raise(tx, caller.sessionId, call.replay);
@@ -209,7 +211,7 @@ export function createHome(deps: HostWorkDeps) {
         );
       // A refusal goes to the person, and the call keeps waiting.
       if (!ALONE.has(call.tool)) return db.write((tx) => store(tx, call, apply(tx, waiting(), by)));
-      const done = await alone(call);
+      const done = await alone(call, true);
       return db.write((tx) => store(tx, waiting(), done));
     },
 

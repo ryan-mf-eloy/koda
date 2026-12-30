@@ -3246,8 +3246,9 @@ Phase-2 criteria run against a real `koda-core` tarball installed in that contai
     starts nothing new; a `delegate` to a model that needs crossing is refused per R57.
 55. Home services (R70 (4)): on a host run `create_skill` creates a `skill.write` approval on the
     desktop and, once approved, the next bundle carries the new version; a routine tool call
-    through `home.routines.call` creates a paused agent-written routine on the desktop with the host
-    run's chain depth + 1; `home.mcp.call` runs a desktop HTTP MCP tool for the host run, and a call
+    through `home.routines.call` waits for the person's yes (a run on a host is always tainted) and
+    then creates an agent-written routine on the desktop with the host run's chain depth + 1, paused
+    when its trigger is an event or a webhook (L18 §5.15); `home.mcp.call` runs a desktop HTTP MCP tool for the host run, and a call
     naming a server not in `home_grants` gets `rpc.forbidden` and `host.home_denied`; a fake host
     sending `home.mcp.call` with `hostDecision: 'allow'` for an `ask` tool raises an approval on the
     desktop and executes nothing before it is answered.
