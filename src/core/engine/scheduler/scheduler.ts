@@ -30,6 +30,7 @@ const RECHECKED: ReadonlySet<string> = new Set<HoldReason>([
   'offline',
   'runtime-unavailable',
   'agent-paused',
+  'home',
 ]);
 
 /** Session heads that may move, plus all budget holds (row 29 restores their queue position). */

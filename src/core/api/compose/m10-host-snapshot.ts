@@ -9,6 +9,7 @@ import { outputFolder, writeAgent, writeConversation } from './m10-host-agent';
 import { writeLibrary } from './m10-host-library';
 import { reachableModels, writeModels } from './m10-host-models';
 import { writePolicy, writeSetting } from './m10-host-policy';
+import { writeHomeTools } from './m10-host-tools-home';
 import type { Kernel } from './types';
 
 /** Where a run works: a checkout of a project that the person trusts (L24b §5.15, R4907). */
@@ -47,6 +48,7 @@ export function hostSnapshot(
         writeModels(k, tx, bundle, chain);
         writeAgent(at, tx, bundle, primary);
         writeConversation(at, tx, bundle, primary, checkout?.worktreeId ?? null);
+        writeHomeTools(tx, bundle, k.clock.now());
         writePolicy(at, tx, bundle, checkout?.repoId ?? null);
         if (bundle.checkout)
           writeSetting(tx, k.clock.now(), 'git.coAuthor', bundle.checkout.coAuthor);

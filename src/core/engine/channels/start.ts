@@ -2,6 +2,7 @@ import { WORKER_LIMITS } from '@koda/contracts/entities/workers';
 import type { Principal } from '@koda/contracts/principal';
 import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
+import { readMirror } from '../mirror/rows';
 import type { RunProvenance, WorkRuns } from '../queue/ports';
 import type { EngineCtx } from '../runs/context';
 import { requireRun, type RunRow } from '../runs/rows';
@@ -10,6 +11,7 @@ import { lenderOf } from './lender';
 import type { ChannelsDeps, WorkerRow } from './ports';
 import { inherited } from './requests';
 import { cut, workerOfRun } from './worker-rows';
+import { openWorkerConversation } from './worker-conversation';
 import { workerBlock } from './worker-state';
 
 /**
@@ -34,6 +36,15 @@ export interface WorkerStart {
   /** The sessions the worker continues; the caller's is always one of them for its taint. */
   replaces?: WorkerRow;
   alone?: Alone;
+  host?: HostCaller;
+}
+
+/** The caller runs on a host (L24b §5.32). */
+export interface HostCaller {
+  /** What taints the worker, whatever the host says about its caller (R79). */
+  source: string;
+  /** The worker runs there too. Otherwise it runs on this computer. */
+  stays: boolean;
 }
 
 /** Nobody waits for the worker, so the end of its caller does not end it (§5.4). */
@@ -50,8 +61,6 @@ export function instructionText(text: string): string {
   const max = WORKER_LIMITS.instructionMax;
   return text.length <= max ? text : cut(text, max - TRUNCATED.length) + TRUNCATED;
 }
-
-const connectionOf = (modelId: string) => modelId.slice(0, modelId.indexOf(':'));
 
 /** L19 §5.4: at most the caller's authority, whatever the target agent may do by itself. */
 export function delegated(caller: RunRow, lenderRunId: string | null): RunProvenance {
@@ -76,6 +85,7 @@ export function startWorker(
   input: WorkerStart,
 ): WorkerRow {
   const { caller, replaces, alone } = input;
+  const mirror = readMirror(tx, caller.session_id);
   const before = tx.conn.prepare('select id from runs where start_key = ?').pluck().get(input.key);
   const first = typeof before === 'string' ? workerOfRun(tx, before) : undefined;
   if (first) return first;
@@ -86,30 +96,11 @@ export function startWorker(
     input.agentId ? agent.name : (input.label ?? instruction.replace(/\s+/g, ' ')),
     WORKER_LIMITS.nameMax,
   ).trim();
-  const conversationId = ctx.ids.next('cnv');
   const now = ctx.clock.now();
   const origin = replaces?.conversation_id ?? caller.conversation_id;
-  tx.conn
-    .prepare(
-      `insert into conversations (id, kind, title, title_source, lead_agent_id, origin,
-         parent_conversation_id, hidden, model_id, provider_connection_id, task_id, automation_id,
-         host_id, created_at, updated_at)
-       select ?, 'session', ?, 'auto', ?, 'worker', id, 1, ?, ?, task_id, automation_id, host_id, ?, ?
-         from conversations where id = ?`,
-    )
-    .run(
-      conversationId,
-      name,
-      agent.id,
-      input.model ?? null,
-      input.model ? connectionOf(input.model) : null,
-      now,
-      now,
-      origin,
-    );
-  ctx.record(tx, 'conversation.created', { conversationId, kind: 'session' }, 'system', {
-    kind: 'conversation',
-    id: conversationId,
+  const conversationId = openWorkerConversation(ctx, tx, {
+    ...{ origin, name, agentId: agent.id, model: input.model },
+    here: input.host?.stays === false,
   });
 
   const sources = [caller.session_id, ...(replaces ? [replaces.session_id] : [])];
@@ -130,7 +121,11 @@ export function startWorker(
     agentId: agent.id,
     conversationId,
     session: 'active',
-    taint: states.includes('tainted') ? ['worker'] : [],
+    taint: [
+      ...(states.includes('tainted') ? ['worker'] : []),
+      // Also when a person gives the work of a host's worker to another agent.
+      ...(mirror || input.host ? [input.host?.source ?? `host:${mirror?.host_id}`] : []),
+    ],
     message: {
       author: { kind: 'system' },
       blocks: [{ type: 'text', markdown: deps.redact?.(markdown) ?? markdown }],
@@ -168,7 +163,8 @@ export function startWorker(
     started_at: null,
     ended_at: null,
   };
-  if (input.card) {
+  // The log of a mirror is its host's, which shows the worker itself (L24b §5.32).
+  if (input.card && !mirror) {
     const block = workerBlock(row, 'started', now);
     row.block_index = ctx.appendIn(tx, input.card.messageId, block, input.card.stepId ?? undefined);
     row.block_message_id = input.card.messageId;

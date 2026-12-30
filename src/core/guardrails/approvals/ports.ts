@@ -43,6 +43,8 @@ export interface ApprovalRequest extends RaiseApprovalInput {
    * narrow: left out, the kind decides.
    */
   answerableBy?: 'local-desktop';
+  /** A run on a host asked (L24b §5.19). Its own Core waits, and the mirror here does not. */
+  hostCall?: true;
   /** Private subject of the approval (L09 §2.2), preserved on retry. */
   subjectRef?: string | null;
   /** `remote_call`: the device that made the call. */

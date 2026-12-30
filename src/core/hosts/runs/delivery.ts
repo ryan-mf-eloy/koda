@@ -138,9 +138,9 @@ export function createDelivery(
       }),
     /** Reconnect step 8, and after the vault was opened: every run that waits for its keys. */
     async allCredentials(session: CoreSession): Promise<void> {
-      for (const row of runsOfHost(db, session.hostId, ['accepted']))
-        if (!row.credentials_sent || row.hold_reason === 'credentials')
-          await this.credentials(session, row.run_id);
+      // The Core of the host may be another one than before, and those values are nowhere now.
+      for (const { run_id } of runsOfHost(db, session.hostId, ['accepted']))
+        await this.credentials(session, run_id);
     },
     stops: (session: CoreSession) => turns.run(session.hostId, () => stops(session)),
     deletions: (session: CoreSession) => turns.run(session.hostId, () => deletions(session)),

@@ -102,6 +102,10 @@ import { confirmsUinput } from './compose/m9-wayland';
 import { buildBrowser } from './compose/m9-browser';
 import { checkRooms } from './compose/m10-host-check';
 import type { CoreLinksArea } from './compose/m10-core-links';
+import { homeToolSource } from './compose/m10-host-tools-home';
+import { desktopHome } from './compose/m10-home';
+import { deferredWrites } from './compose/m10-home-inbox';
+import { hostHome, patienceOf, type HostHomeArea } from './compose/m10-host-home';
 import { hostMirror, withMirrors } from './compose/m10-host-mirror';
 import {
   desktopAutonomy,
@@ -166,6 +170,10 @@ export const autonomyOf = (core: Core): DesktopAutonomy | undefined => autonomie
 const reconciles = new WeakMap<Core, () => void>();
 /** What a host does after a reconcile, until package E1 calls it (composed tests only). */
 export const reconciledOf = (core: Core): void => reconciles.get(core)?.();
+const homes = new WeakMap<Core, HostHomeArea>();
+
+/** What the Core of a host asks its desktop with, for composed tests (not exported). */
+export const hostHomeOf = (core: Core): HostHomeArea | undefined => homes.get(core);
 
 /** The computer sessions of a Core, for composed tests (not exported from `index.ts`). */
 export const computerOf = (core: Core): SessionsArea | undefined => computers.get(core);
@@ -403,6 +411,10 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     crossingConsent: () => consentHolds(signing, 'model_defaults', '1', 'fallback_allow_crossing'),
   });
   // M10 (C1): a host works for its desktop alone, with what a run brings along (L24b §5.15).
+  // M10 (C3): its tools that work on what the desktop keeps (L24b §5.19).
+  const asks = served ? hostHome(k) : undefined;
+  const ofDesktop = (own: Parameters<typeof homeToolSource>[1]) =>
+    asks ? homeToolSource(k, own, asks.home) : own;
   const modelPolicy = served?.policy(localPolicy) ?? localPolicy;
   policyLate.set(modelPolicy);
   // --- end M2 ---
@@ -432,8 +444,9 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     sessionTarget,
     hosts: () => hostRunsLate.get().ground,
     hostSandboxes: hostSandboxes(() => hostLinksLate.get().rows),
-    dynamic: lateTools(() => connectionsLate.get().dynamic),
+    dynamic: ofDesktop(lateTools(() => connectionsLate.get().dynamic)),
     ...(served ? { offered: served.offered } : {}),
+    ...(asks ? { divert: asks.divert } : {}),
     onResolved: (tx, id) => librariesLate.get().resolveApproval(tx, id),
     clickedByPerson: (clickAt) => computerLate.get().clickedByPerson(clickAt),
     remoteCalls: deviceCalls.answers,
@@ -597,6 +610,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     onFinished(runId) {
       libraries.finishRun(runId);
       served?.onFinished(runId);
+      asks?.home.onFinished();
     },
     ...(served
       ? {
@@ -657,10 +671,15 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     m3,
     engineRuns: engineRuns.runs,
     hosts: hostRunsLate.get,
+    ...(asks ? { home: asks.home } : {}),
     vendorWrites: {
       wrote: (stepId) => eventsLate.get().writes.wrote(stepId),
       record: (tx, stepId) => eventsLate.get().writes.record(tx, stepId),
     },
+  });
+  asks?.connect({
+    ...{ engine: engineRuns.runs, policy: m3.guardrails.policy, sent: context.sentResults },
+    wait: () => patienceOf(m3.safety.limits.get()),
   });
   const tasksLate = late<Tasks>('tasks');
   // M10 (B1): the hosts of the user and their links (L24b).
@@ -691,6 +710,15 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       grants: connections.hostGrants,
       remote: () => remoteLate.get(),
     });
+  // M10 (C3): what those runs ask of this desktop (L24b §5.19).
+  const home =
+    mirrored && !overrides.hosts
+      ? desktopHome(k, {
+          ...{ links: hostLinks, mirrored, engine: engineRuns.runs, m3, storage },
+          dynamic: connections.dynamic,
+          redactor,
+        })
+      : undefined;
   const tabsOfHosts = hostTerminals(k, hostLinks, hostRuns);
   const code = buildCode(k, {
     ...{ hosts: hostLinks, hostRuns, signing },
@@ -843,6 +871,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     viewing: notifications.viewing,
     scopesOf: (principal) => remote.remote.devices.scopesOf(principal),
     heldPushes: heldPushes(k.db),
+    deferredWrites: deferredWrites(k, redactor),
     forgeLogin: (repoId) => code.forgeTarget(repoId)?.handle,
   });
   // M7 (L17): the board and its rules. They only move rows, so safe mode keeps them too.
@@ -887,7 +916,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     directory: providers.directory,
   });
   const outside = outsiders(signing, cliLate.get);
-  const hosts = buildHosts(k, overrides.hosts);
+  const hosts = buildHosts(k, overrides.hosts ?? home?.owner);
   const automations = buildAutomations(k, {
     outsiders: outside,
     elsewhere: alone?.elsewhere ?? hosts?.elsewhere,
@@ -907,7 +936,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   automationsLate.set(automations);
   remote.relay.take(automations.listener);
-  registerRoutineTools(k, { tools: m3.tools, automations, tasks });
+  const routines = registerRoutineTools(k, { tools: m3.tools, automations, tasks });
   // M7 (B3, L18 §5.14): WhatsApp reaches its bridge through the intake.
   const bridges = buildBridges(k, {
     signing,
@@ -924,8 +953,10 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const joined = { ...parts, links: taskSync, receivers: hosts?.receivers };
   const intake = buildEvents(k, joined, eventParts, automations, bridges.chats);
   eventsLate.set(intake);
-  const { memory } = libraries;
-  hosts?.connect({ automations, intake, tasks, m3, memory, runs: engineRuns.runs });
+  const { memory, skills } = libraries;
+  hosts?.connect({
+    ...{ automations, intake, tasks, routines, m3, memory, skills, runs: engineRuns.runs },
+  });
   const usageUpkeep = buildUsageUpkeep(k, { settings, providers });
   const reports = buildReports(k, {
     storage,
@@ -965,6 +996,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       usageUpkeep.start();
       reports.start();
     }
+    home?.start();
     hostLinks.start();
     hostRuns.start();
     mirrored?.start();
@@ -993,6 +1025,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
         ...withMirrors(
           autonomyLate.value?.services(hostLinks.services) ?? hostLinks.services,
           mirrored,
+          home,
         ),
         code: { cloneOnHost: code.projects.cloneOnHost },
       },
@@ -1098,7 +1131,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     system: { version: () => api.system.version(), metrics: () => api.system.metrics() },
     running: () => runActivity().runningRuns,
     ...(overrides.speaks ? { speaks: overrides.speaks } : {}),
-    ...(runsOfDesktop ? { services: runsOfDesktop.services } : {}),
+    ...(runsOfDesktop ? { services: { ...runsOfDesktop.services, ...asks?.home.services } } : {}),
+    ...(asks ? { home: asks.home } : {}),
     alone,
   });
   if (hostSide) served?.linkedBy(hostSide.linked);
@@ -1127,6 +1161,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       alone?.stop();
       hosts?.stop();
       await remote.stop();
+      home?.stop();
       mirrored?.stop();
       hostRuns.stop();
       tabsOfHosts.stop();
@@ -1196,6 +1231,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   coreLinks.set(core, hostLinks.cores);
   if (autonomyLate.value) autonomies.set(core, autonomyLate.value);
   if (alone) reconciles.set(core, alone.reconciled);
+  if (asks) homes.set(core, asks);
   return {
     start,
     async recover() {

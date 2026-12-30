@@ -72,7 +72,7 @@ export { migrateSidebarV1, type SidebarV1, type SidebarV2 } from './legacy/sideb
 export { readQuery } from './data/read';
 export { setWindowFocus } from './data/window-state';
 export { defaultSidebarLayout } from './sidebar-layout';
-export { errorCode, errorParams, isValidationError } from './errors';
+export { errorCode, errorMessage, errorParams, isValidationError } from './errors';
 export { allowRemoteImageOnce, blockedImageHost, hostAllows } from './media';
 // Contract shapes the agents screens pass to commands (type-only: nothing enters the bundle).
 export type {

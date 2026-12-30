@@ -28,6 +28,8 @@ interface Options {
   server?: PairOptions['server'];
   /** The agent may write files without a question. */
   writes?: boolean;
+  /** The agent may send messages, and asks first. */
+  sends?: boolean;
 }
 interface RunRow {
   status: string;
@@ -47,7 +49,7 @@ export const said = (text: string, more: object = {}) => ({
 
 export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
   const pair = twoCores(start);
-  return async ({ desktop, host, installed, offline, server, writes }: Options = {}) => {
+  return async ({ desktop, host, installed, offline, server, writes, sends }: Options = {}) => {
     const p: Awaited<ReturnType<typeof pair>> = await pair({
       ...desktop,
       ...(installed === undefined ? {} : { installed }),
@@ -81,7 +83,12 @@ export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
       .run();
     const permissions = {
       ...{ mode: writes ? 'auto-edit' : 'ask', audience: 'only-me' },
-      ...{ canSendMessages: false, canSpendMoney: false, canDeleteFiles: false, canPublish: false },
+      ...{
+        canSendMessages: sends === true,
+        canSpendMoney: false,
+        canDeleteFiles: false,
+        canPublish: false,
+      },
     };
     const form = tableForm(connectionId, { modelId, name: 'Rune', permissions });
     const agent = (await agents.create({ form })).value;
@@ -93,10 +100,16 @@ export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
         if (p.starts().length) p.host.clock.advance(10);
         return ask();
       }, PATIENCE);
+    const folders = t.db
+      .prepare("select capabilities ->> '$.folders.home' is not null from hosts where id = ?")
+      .pluck();
+    const probed = () => folders.get(p.id);
     const connected = async () => {
       await p.trust();
       await p.reaches('linked');
       await p.cores().current(p.id)!.ready;
+      // The rules for a run on the host name its folders, which the first probe finds.
+      await until(probed).toBe(1);
     };
     const talk = async (title = 'On the host', agentId = agent.id) =>
       (

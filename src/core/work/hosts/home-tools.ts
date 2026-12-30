@@ -3,7 +3,7 @@ import type { WriteTx } from '../../db';
 import type { HomeTool, Recorded } from './ports';
 
 /**
- * What the owners of tasks, memory and channels do for a run that is not here (L24b §5.19). Each
+ * What the owners of tasks, routines, memory, skills and channels do for a run that is not here (L24b §5.19). Each
  * keeps its own rules. `recorded` is absent for a run that is asking right now.
  */
 
@@ -15,6 +15,8 @@ export interface HomeCaller {
 }
 
 export interface HomeRequest {
+  /** What it says about itself is never enough: every call of a host is tainted by it (R79). */
+  hostId: string;
   runId: string;
   callId: string;
   tool: HomeTool;
@@ -49,14 +51,12 @@ export interface HomeTools {
   /** L09 over the stricter of the recorded and the current state, with its audit row. */
   decide(tx: WriteTx, request: HomeRequest): Verdict;
   tasks(tx: WriteTx, request: HomeRequest, created: number): HomeResult;
+  routines(tx: WriteTx, request: HomeRequest): HomeResult;
   /**
-   * Keeps its own receipt for the call, because it cannot join a transaction. `pending`: it became
-   * an approval.
+   * Memories and skills. Each keeps its own receipt for the call, because it cannot join a
+   * transaction. `pending`: it became an approval.
    */
-  memory(
-    request: HomeRequest,
-    askReasons: string[],
-  ): Promise<{ output: unknown; pending: boolean }>;
+  alone(request: HomeRequest, askReasons: string[]): Promise<{ output: unknown; pending: boolean }>;
   delegate(tx: WriteTx, request: HomeRequest, how: HowItRuns): HomeWorker;
   /** `worker`: the one it started, for whoever has to place it. */
   channel(tx: WriteTx, request: HomeRequest): { output: unknown; worker: HomeWorker | null };

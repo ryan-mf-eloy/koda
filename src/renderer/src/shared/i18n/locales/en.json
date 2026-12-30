@@ -418,6 +418,8 @@
       "budget": "{{agent}} is on hold: a budget was reached",
       "usage-limit": "{{agent}} is on hold: the provider's usage limit was reached"
     },
+    "deferred_needs_user": "A change from {{host}} waits for you",
+    "deferred_worker": "{{host}} asked for a worker while it was offline. Run it now?",
     "task_push_pending": "Changes to {{key}} wait for you before Koda sends them to {{source}}",
     "task_push_dropped": "Koda dropped changes to {{key}} that waited 30 days for {{source}}",
     "task_sync_conflict": "{{key}} changed in Koda and in {{source}}",

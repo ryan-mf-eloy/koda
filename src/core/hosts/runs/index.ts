@@ -1,5 +1,6 @@
 import type { WriteTx } from '../../db';
 import type { HostRuns } from '../../engine';
+import { KodaError } from '../../kernel';
 import type { CoreSession, ReconnectStep } from '../link/ports';
 import type { LeaveReason } from '../registry/deps';
 import { createBundles } from './bundles';
@@ -160,6 +161,12 @@ export function createHostRuns(deps: HostRunsDeps, readers: readonly ItemReader[
       const session = cores.current(hostId);
       if (session) await bytes.fetch(session, blobId);
       return session !== undefined;
+    },
+    /** Every run that the host has by now has its row here afterwards (L24b §5.16). */
+    async headers(hostId: string): Promise<void> {
+      const session = cores.current(hostId);
+      if (!session) throw new KodaError('host.offline', { params: { hostId } });
+      await feed.read(session);
     },
     /** Reads again what the host has, when it is there. */
     look(hostId: string): void {

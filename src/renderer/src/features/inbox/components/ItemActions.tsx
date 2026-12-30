@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { Button } from '@/design-system/primitives';
 import { translateMessage } from '@/shared/i18n/translate-message';
-import { commandOf, routeOf, setRead } from '../lib/commands';
+import { commandOf, routeOf, setRead, type Refusal } from '../lib/commands';
 import type { InboxAction, InboxEntry } from '../lib/inbox-view';
 import { openLabelKey } from '../lib/open-label';
 
@@ -13,7 +13,7 @@ export interface ItemActionsProps {
   onOpen: () => void;
 }
 
-const DANGER: readonly InboxAction['id'][] = ['discard-all'];
+const DANGER: readonly InboxAction['id'][] = ['discard-all', 'discard'];
 
 /**
  * The actions the Core offers for an item (L25 §5.2.1), its own command each. One the client
@@ -24,12 +24,17 @@ export function ItemActions({ item, onOpen }: ItemActionsProps) {
   const navigate = useNavigate();
   const [busy, setBusy] = useState<InboxAction['id']>();
   const [done, setDone] = useState<InboxAction>();
+  const [refused, setRefused] = useState<Refusal>();
 
-  const run = async (action: InboxAction, command: () => Promise<boolean>) => {
+  const run = async (action: InboxAction, command: () => Promise<boolean | Refusal>) => {
     setBusy(action.id);
-    const ok = await command();
+    setRefused(undefined);
+    const answer = await command();
     setBusy(undefined);
-    if (!ok) return;
+    if (answer !== true) {
+      if (answer) setRefused(answer);
+      return;
+    }
     setDone(action);
     if (item.kind !== 'decision') void setRead(item.id, true);
   };
@@ -47,6 +52,11 @@ export function ItemActions({ item, onOpen }: ItemActionsProps) {
         <p role="status" className="flex items-center gap-2 text-sm text-fg-secondary">
           <CircleCheck strokeWidth={1.75} className="size-4 text-success" />
           {t('actions.done', { action: translateMessage({ key: done.labelKey }) })}
+        </p>
+      ) : null}
+      {refused ? (
+        <p role="alert" className="text-sm text-danger">
+          {translateMessage(refused)}
         </p>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">

@@ -2,6 +2,7 @@ import type { NeedsYouItem } from '@koda/contracts/entities/inbox';
 import type { MockContext } from '../handlers/types';
 import { fail } from '../kernel';
 import { takenPages, takeoverItemId, takeoverTitle } from './computer-rows';
+import { deferredNeeds } from './deferred';
 import { heldPushes, heldSince, heldTasks } from './pushes';
 import {
   agentName,
@@ -72,11 +73,11 @@ function takeovers(ctx: MockContext): NeedsYouItem[] {
 
 /**
  * What waits for the person, as the Core projects it (L25 §5.13), oldest first: an approval that
- * blocks a run shares that run's row (`run:<id>`), any other has its own (`apr:<id>`), and held
- * changes have one per task (`push:<id>`).
+ * blocks a run shares that run's row (`run:<id>`), any other has its own (`apr:<id>`), held
+ * changes have one per task (`push:<id>`), and a call of a host has its own (`home:<id>`).
  */
 export function needsYou(ctx: MockContext): NeedsYouItem[] {
-  return [...approvals(ctx), ...takeovers(ctx), ...pushes(ctx)].sort(
+  return [...approvals(ctx), ...takeovers(ctx), ...pushes(ctx), ...deferredNeeds(ctx)].sort(
     (a, b) => Date.parse(a.pendingSince) - Date.parse(b.pendingSince) || (a.key < b.key ? -1 : 1),
   );
 }

@@ -221,12 +221,17 @@ export function buildConnections(
   });
   accounts.set(manager);
   const knowledge = { accounts: manager, native, policy, catalogue, mcp: client, transport };
+  const ofHost = k.db.conn
+    .prepare('select 1 from sessions where id = ? and mirror_of is not null')
+    .pluck();
   const definitions = {
     native: inventory,
     policy,
     approved: client.approved,
     scope: toolScope(k.db, m3.guardrails.runs),
-    tainted: (sessionId: string) => m3.guardrails.policy.taint.state(sessionId) === 'tainted',
+    // What a host asks for counts as tainted, whatever the host says it has read (L24b §5.19).
+    tainted: (sessionId: string) =>
+      m3.guardrails.policy.taint.state(sessionId) === 'tainted' || ofHost.get(sessionId) === 1,
     untrusted: content.untrusted,
     borrowed: borrowedGrant(k.db, policy),
     reply: replyFacts.bind(null, k),

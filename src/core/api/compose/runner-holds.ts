@@ -73,6 +73,8 @@ export function wireRunHolds(
     vaultLocked(): boolean;
     /** The SSH host that the run works on cannot be reached now. */
     hostAway(runId: string): boolean;
+    /** On a host: whether a run still waits for its desktop (L06 row 31b). */
+    waitsForHome?(runId: string, heldSince: number): boolean;
   },
 ): RunHolds {
   const held = k.db.conn.prepare('select status, hold_reason, held_since from runs where id = ?');
@@ -170,6 +172,9 @@ export function wireRunHolds(
         { status: string; hold_reason: string | null; held_since: number | null } | undefined;
       const reason = row?.hold_reason ?? '';
       if (row?.status === 'held' && reason === 'budget') return budgetHolds(run.id, row.held_since);
+      if (row?.status === 'held' && reason === 'home')
+        // A host that started again has no key for the run until its desktop brings one.
+        return deps.waitsForHome?.(run.id, row.held_since ?? 0) ? 'home' : visibleCondition(run.id);
       const observed = visibleCondition(run.id);
       if (observed) {
         // A positive probe gives us a real recovery signal. Dwell is for unobservable failures.

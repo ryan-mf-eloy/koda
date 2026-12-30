@@ -19,6 +19,9 @@ import { linkRun, openForDesktop, tombstoned } from './rows';
 const WORK: ReadonlySet<string> = new Set(['automation', 'routine']);
 const CHAIN: ReadonlySet<BundleModel['role']> = new Set(['primary', 'fallback']);
 
+const purposeOf = ({ worker, trigger }: RunBundleV1['run']) =>
+  worker ? 'sub-agent' : WORK.has(trigger) ? 'automation' : 'chat';
+
 export function createStart(deps: HostRunsDeps) {
   const { db, blobs, engine, snapshot } = deps;
   const turns = createKeyedMutex();
@@ -72,9 +75,10 @@ export function createStart(deps: HostRunsDeps) {
           : undefined;
       const { sessionId } = engine.given.start(tx, {
         ...{ runId: run.id, trigger: run.trigger, principal, unattended: run.unattended },
-        ...{ purpose: WORK.has(run.trigger) ? 'automation' : 'chat', modeCap: null },
+        ...{ purpose: purposeOf(run), modeCap: null },
         instructionSource: run.instructionSource,
         ...{ chainDepth: 0, depth: 0, parentRunId: null, rootRunId: null, retryOfRunId: null },
+        ...(run.worker && { ...run.worker, worker: run.worker }),
         ...{ taskId: null, automationRunId: null, lenderRunId: null },
         ...{ conversationId, agentId: agent.id, sessionId: hostSessionId, input: run.input },
         ...(continues ? { continues } : {}),

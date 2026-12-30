@@ -65,6 +65,8 @@ export interface NewHostRun {
   dispatched_at: number | null;
   ended_at: number | null;
   created_at: number;
+  /** The call that asked for this worker. */
+  caller_call_id?: string | null;
 }
 
 type Reader = Pick<Db, 'conn'>;
@@ -100,11 +102,12 @@ export function addHostRun(tx: WriteTx, row: NewHostRun): void {
   tx.conn
     .prepare(
       `insert into host_runs (run_id, host_id, session_id, kind, root_run_id, grants_run_id, state,
-         input_json, run_cap_micro_usd, cap_basis, dispatched_at, ended_at, created_at)
+         input_json, caller_call_id, run_cap_micro_usd, cap_basis, dispatched_at, ended_at,
+         created_at)
        values (@run_id, @host_id, @session_id, @kind, @root_run_id, @grants_run_id, @state,
-         @input_json, 0, 'billed', @dispatched_at, @ended_at, @created_at)`,
+         @input_json, @caller_call_id, 0, 'billed', @dispatched_at, @ended_at, @created_at)`,
     )
-    .run(row);
+    .run({ caller_call_id: null, ...row });
 }
 
 export function patchHostRun(tx: WriteTx, runId: string, patch: HostRunPatch): void {

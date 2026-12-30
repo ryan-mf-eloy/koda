@@ -43,6 +43,7 @@ import { runEnvironment } from './runner-environment';
 import { egressCollector } from './runner-egress';
 import { webTools } from './runner-web';
 import { agentFormRunsOf } from './runner-inputs';
+import type { HostHome } from '../../host-side/home';
 import { nativeRoutingOf, resumeOnTest } from './runner-routing';
 import type { HostRunsService } from './m10-host-runs';
 import { wireRunHolds } from './runner-holds';
@@ -112,6 +113,8 @@ export function buildRunner(
     vendorWrites?: Pick<VendorWrites, 'wrote' | 'record'>;
     /** Runs that work on an SSH host. */
     hosts?: () => HostRunsService;
+    /** On a host: what its runs wait for from the desktop. */
+    home?: Pick<HostHome, 'inputOf' | 'holds'>;
   },
 ): RunnerArea {
   const { m3, engineRuns } = deps;
@@ -250,6 +253,7 @@ export function buildRunner(
     activeCredential: routing.activeCredential,
     vaultLocked: () => deps.secrets.vault.state() !== 'unlocked',
     hostAway: (runId) => deps.hosts?.().away(runId) ?? false,
+    ...(deps.home ? { waitsForHome: deps.home.holds } : {}),
     m3,
     engineRuns,
     storage: deps.storage,
@@ -295,6 +299,7 @@ export function buildRunner(
     assembler,
     tools: {
       runStep: (calls, signal) => pipeline().runStep(calls, signal),
+      ...(deps.home ? { continueHeld: (run, signal) => pipeline().continueHeld(run, signal) } : {}),
     },
     limits: m3.safety.limits.loop,
     budgets: {
@@ -514,6 +519,7 @@ export function buildRunner(
     faults: __KODA_TEST_HOOKS__ ? (k.ports.faults ?? noFaults) : noFaults,
     random: cryptoRandom,
     sealer: argsSealerOf(deps.secrets),
+    ...(deps.home ? { heldArgs: deps.home.inputOf } : {}),
   });
   // The scope of each running UI-tool call, by step id (render_block's local sources, #19).
   const workspaces = new Map<string, ToolScope>();

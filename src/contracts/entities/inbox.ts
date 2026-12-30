@@ -103,6 +103,10 @@ export const InboxItemSchema = z.object({
   messageId: idSchema('msg').optional(),
   approvalId: idSchema('apr').optional(),
   taskId: idSchema('tsk').optional(),
+  /** The call of a host that waits for a decision (`hosts.resolveDeferred`). */
+  deferred: z
+    .strictObject({ hostId: idSchema('hst'), callId: z.string().min(1).max(64) })
+    .optional(),
   actions: z.array(InboxActionSchema).max(4).optional(),
 });
 

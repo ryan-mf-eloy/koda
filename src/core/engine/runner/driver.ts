@@ -223,6 +223,9 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
         finishMessage(st, 'complete');
         return;
       }
+      // Row 31b: the answer that the run was held for is the result of its call.
+      if (ports.tools.continueHeld && !(await ports.tools.continueHeld(run, st.ctl.signal)))
+        continue;
       // Row 17s: a pause asked for during the last step parks the run here.
       if (transitions.apply(run.runId, 'step_boundary', 'system').to === 'paused') {
         finishMessage(st, 'complete');

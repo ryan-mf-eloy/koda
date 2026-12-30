@@ -42,6 +42,11 @@ export interface RunnerAssembler {
 /** T: the tool pipeline (L08 §5.3) for one step's calls, in emission order. */
 export interface RunnerTools {
   runStep(calls: readonly ToolCallRequest[], signal: AbortSignal): Promise<ToolCallOutcome[]>;
+  /** On a host: finishes the call that held the run (row 31b). False while it has no answer. */
+  continueHeld?(
+    run: { runId: string; sessionId: string; agentId: string },
+    signal: AbortSignal,
+  ): Promise<boolean>;
 }
 
 /** A's loop limits (L09 §5.12), per run, in memory. */

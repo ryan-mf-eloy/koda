@@ -21,7 +21,8 @@ function setup(patch: Partial<HomeTools> = {}, ended = true) {
     raise: () => void log.push('raise'),
     decide: () => ({ decision: 'allow', reasons: [] }),
     tasks: () => ({ output: { ok: true }, untrusted: false }),
-    memory: () => Promise.resolve({ output: {}, pending: false }),
+    routines: () => ({ output: {}, untrusted: false }),
+    alone: () => Promise.resolve({ output: {}, pending: false }),
     delegate: (_tx, _request, how) => {
       log.push(`delegate ${JSON.stringify(how)}`);
       return { workerRunId: 'w', sessionId: 's' };

@@ -10,6 +10,7 @@ import { insertRun } from '../queue/enqueue';
 import type { RunProvenance } from '../queue/ports';
 import type { EngineCtx } from '../runs/context';
 import { activeSession, openSession } from '../sessions/sessions';
+import { callerHere, showWorker, type GivenWorker } from './worker';
 
 /**
  * A run that a desktop asks this host for (L24b §5.15). The desktop has named the run and its
@@ -28,6 +29,8 @@ export interface GivenRun extends RunProvenance {
   /** The first free place in the conversation, as the desktop counts. */
   nextOrd: number;
   taint: readonly { source: string; state: 'exposed' | 'tainted' }[];
+  /** It works for another run of this host. */
+  worker?: GivenWorker;
   /** Models of its chain that this host cannot reach. */
   unreachable?: readonly string[];
 }
@@ -93,6 +96,8 @@ export function startGivenRun(
   const { conversationId } = input;
   const agent = ctx.agents.get(input.agentId);
   if (!agent) throw new KodaError('agent.not_found', { params: { id: input.agentId } });
+  const { worker } = input;
+  const from = worker && callerHere(tx, worker, agent.id);
   const sessionId = sessionFor(ctx, tx, input);
   const paused = tx.conn
     .prepare("select 1 from conversations where id = ? and queue_state = 'paused_after_failure'")
@@ -105,13 +110,14 @@ export function startGivenRun(
     sessionId,
     conversationId,
     agent,
-    provenance: input,
+    provenance: from ? { ...input, lenderRunId: from.lenderRunId } : input,
     tainted: input.taint.some(({ state }) => state === 'tainted'),
     inputMessageId: input.input.messageId,
     inputOrigin: input.trigger === 'retry' ? 'rewind' : 'send',
     runId: input.runId,
   };
   insertRun(ctx, tx, run, checkRun(ctx, tx, run));
+  if (worker && from) showWorker(ctx, tx, input.runId, from, worker);
   for (const to of input.unreachable ?? [])
     fallbackBlocked(ctx, tx, { runId: input.runId, sessionId, conversationId }, to, 'unreachable');
   return { sessionId };

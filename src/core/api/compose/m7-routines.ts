@@ -1,5 +1,10 @@
 import { agentWriter, OWNER, provenanceAfter } from '../../work/board';
-import { routineTools, type CallingRun, type RoutineProvenance } from '../../work/routines';
+import {
+  routineTools,
+  type RoutineTools,
+  type CallingRun,
+  type RoutineProvenance,
+} from '../../work/routines';
 import type { ToolsModule } from '../../tools';
 import type { buildAutomations } from './m7-automations';
 import type { Tasks } from './m7-tasks';
@@ -37,18 +42,18 @@ export function registerRoutineTools(
     automations: ReturnType<typeof buildAutomations>;
     tasks: Pick<Tasks, 'facts' | 'maxChainDepth'>;
   },
-): void {
+): RoutineTools & { writes(rootRunId: string, stepId: string): number } {
   const writes = k.db.conn.prepare(WRITES).pluck();
-  deps.tools.registerWork(
-    routineTools({
-      db: k.db,
-      routines: deps.automations.agentRoutines,
-      runs: {
-        facts: deps.tasks.facts,
-        writes: (root, step) => writes.get({ root, step }) as number,
-      },
-      provenance,
-      maxChainDepth: deps.tasks.maxChainDepth,
-    }),
-  );
+  const made = routineTools({
+    db: k.db,
+    routines: deps.automations.agentRoutines,
+    runs: {
+      facts: deps.tasks.facts,
+      writes: (root, step) => writes.get({ root, step }) as number,
+    },
+    provenance,
+    maxChainDepth: deps.tasks.maxChainDepth,
+  });
+  deps.tools.registerWork(made.tools);
+  return { ...made, writes: (root, step) => writes.get({ root, step }) as number };
 }

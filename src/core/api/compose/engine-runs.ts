@@ -121,8 +121,9 @@ export function buildEngineRuns(
     },
     killSwitch: deps.killSwitch,
     citations: deps.citations,
-    onFinished: deps.onFinished,
     ...deps.link,
+    // The one of the link is called by it.
+    onFinished: deps.onFinished,
     onCancelled: deps.onCancelled,
     taint: deps.taint,
     messageFits: deps.messageFits,

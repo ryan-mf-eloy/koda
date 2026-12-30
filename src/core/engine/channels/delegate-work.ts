@@ -9,7 +9,7 @@ import { isMember } from './member-rows';
 import { parseMentions } from './mentions';
 import type { ChannelsDeps, WorkerRow } from './ports';
 import { homeOf } from './route';
-import { startWorker, type Alone } from './start';
+import { startWorker, type Alone, type HostCaller } from './start';
 import { messageOf } from './tool-context';
 import { finalMessage, requestOfRun } from './worker-rows';
 
@@ -48,7 +48,7 @@ export function startDelegate(
   tx: WriteTx,
   run: RunRow,
   input: InputOf<'delegate'>,
-  by: { stepId: string; alone?: Alone },
+  by: { stepId: string; alone?: Alone; host?: HostCaller },
 ): WorkerRow {
   const { ctx, deps } = d;
   const limits = deps.limits();
@@ -76,6 +76,7 @@ export function startDelegate(
     key: `delegate:${by.stepId}`,
     card: messageId ? { messageId, stepId: by.stepId } : null,
     ...(by.alone ? { alone: by.alone } : {}),
+    ...(by.host ? { host: by.host } : {}),
   });
 }
 

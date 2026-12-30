@@ -57,9 +57,12 @@ export function nativeRoutingOf(
     const run = read(runId);
     const chosen = run && credential(run.agent_id, run.model_id);
     if (!chosen) return null;
-    // On a host, what was lent to one run is not there for another (L24b §5.33.3).
-    const lacks = held && chosen.secret && !held.has(String(rootOf.get(runId)), chosen.secret);
-    return lacks ? null : chosen.id;
+    const { secret } = chosen;
+    // On a host, what was lent to one run is not there for another (L24b §5.33.3). A helper works
+    // with what its root has. A worker of the desktop has its own, and may outlive its root.
+    const has =
+      !held || !secret || [runId, String(rootOf.get(runId))].some((id) => held.has(id, secret));
+    return has ? chosen.id : null;
   };
   const history = k.db.conn.prepare(`
     select json_extract(payload, '$.from') as source, json_extract(payload, '$.to') as target

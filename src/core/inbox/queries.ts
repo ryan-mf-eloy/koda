@@ -13,8 +13,8 @@ import {
   URGENCY_SQL,
   filterSql,
   toInboxItem,
-  type ApprovalLookup,
   type InboxRow,
+  type Lookups,
 } from './rows';
 
 /**
@@ -49,7 +49,7 @@ export function listItems(
   db: Db,
   now: number,
   input: InboxListInput,
-  approvals: ApprovalLookup,
+  lookups: Lookups,
   projection = false,
   viewer?: Principal,
 ): { items: InboxItem[]; nextCursor: string | null } {
@@ -77,7 +77,7 @@ export function listItems(
           'base64url',
         )
       : null;
-  return { items: page.map((row) => toInboxItem(row, now, approvals, viewer)), nextCursor };
+  return { items: page.map((row) => toInboxItem(row, now, lookups, viewer)), nextCursor };
 }
 
 /** Unread, awake items per filter (L25 §5.7; needs-you at M1: see `FILTER_KINDS`). */
@@ -115,7 +115,7 @@ export function countItems(db: Db, now: number, projection = false): InboxCounts
 export function latestItems(
   db: Db,
   now: number,
-  approvals: ApprovalLookup,
+  lookups: Lookups,
   count = INBOX_LATEST_DEFAULT,
   viewer?: Principal,
 ): InboxItem[] {
@@ -125,5 +125,5 @@ export function latestItems(
        order by at desc, id desc limit @count`,
     )
     .all({ now, count }) as InboxRow[];
-  return rows.map((row) => toInboxItem(row, now, approvals, viewer));
+  return rows.map((row) => toInboxItem(row, now, lookups, viewer));
 }

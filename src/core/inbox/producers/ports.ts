@@ -70,6 +70,30 @@ export interface HeldPushSource {
   forTask(taskId: string): HeldPush | undefined;
 }
 
+/** A call that a host kept, which waits for a person (L24b §5.19). */
+export interface DeferredWrite {
+  hostId: string;
+  callId: string;
+  /** The tool that the run used. */
+  service: string;
+  /** A worker that only waits for "Run it now" (L19 §5.4). */
+  worker: boolean;
+  runId: string | null;
+  agentId: string | null;
+  conversationId: string | null;
+  /** When the run asked for it (UTC ms). */
+  recordedAt: number;
+  /** What it holds, redacted. */
+  detail: string;
+}
+
+/** What L24b keeps of those calls. The rows of `needs_you` come from here, as for held pushes. */
+export interface DeferredWriteSource {
+  list(): DeferredWrite[];
+  /** The oldest one with this name. */
+  forCall(callId: string): DeferredWrite | undefined;
+}
+
 /** Names behind the ids of the notices (R4664). Undefined: the row is gone, so there is no news. */
 export interface NoticeFacts {
   budget(
@@ -116,6 +140,8 @@ export interface InboxSources extends WorkFacts, NoticeFacts, UpkeepFacts {
   forgeLogin?: ((repoId: string) => string | undefined) | undefined;
   /** Absent until L17's two-way sync offers it: no push is held, so no row and no item exists. */
   heldPushes?: HeldPushSource | undefined;
+  /** Absent where no host is known. */
+  deferredWrites?: DeferredWriteSource | undefined;
   /** A focused window shows this route (L25 §5.10). */
   viewing?: ((href: string) => boolean) | undefined;
   run(runId: string): RunSnapshot | undefined;

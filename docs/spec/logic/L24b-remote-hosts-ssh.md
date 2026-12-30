@@ -536,7 +536,7 @@ each is pruned only when the other side has confirmed it will not repeat.
 | `home.skills.write`                | h→d  | command | `{ rootRunId, runId, callId, op: 'create' \| 'revise', input }` → the L12 tool result (approvals per L12 and L09 on the desktop; `pending_approval` returned as such)                                                                                                                                                                                                                                                                    | `callId`                                                                                                                                                                                      | deferred by the host (§5.19): recorded with `callId`, tool gets `{ status: 'deferred' }`, replayed at §5.28 step 6                                                                                                                                                                                                     |
 | `home.routines.call`               | h→d  | command | `{ rootRunId, runId, callId, tool, input }` → the L18 §5.15 routine tool result                                                                                                                                                                                                                                                                                                                                                          | `callId`                                                                                                                                                                                      | deferred by the host (§5.19): recorded with `callId`, tool gets `{ status: 'deferred' }`, replayed at §5.28 step 6                                                                                                                                                                                                     |
 | `home.workers.start`               | h→d  | command | `{ rootRunId, runId, callId, tool, input }` → `{ workerRunId, where: 'host', hostSessionId }` or `{ workerRunId, where: 'desktop' }` or the L19 tool result (§5.32)                                                                                                                                                                                                                                                                      | `callId`: a repeat returns the first answer and starts nothing                                                                                                                                | installed delegate targets decided on the host; otherwise deferred as above (§5.32, L19 §5.4)                                                                                                                                                                                                                          |
-| `home.mcp.call`                    | h→d  | command | `{ rootRunId, runId, callId, serverId, tool, input, hostDecision }` → the L15 tool result of a desktop-side MCP server or integration tool (§5.20); the desktop decides it with its own L09 (R79); an ask parks the call. Timeout: L09 approval expiry + the server's `call_timeout_ms` + 10 s while linked (§5.19 for a link drop)                                                                                                      | `callId`: a repeat returns the stored result or re-attaches to the parked approval (§5.19)                                                                                                    | first made while not linked: `host.home_unreachable` (retryable); in flight when the link dropped: kept open and repeated with the same `callId` after reconnect step 6 (§5.19)                                                                                                                                        |
+| `home.mcp.call`                    | h→d  | command | `{ rootRunId, runId, callId, serverId, tool, input, hostDecision }` (`serverId`: an MCP server or an account, R4985) → the L15 tool result of a desktop-side MCP server or integration tool (§5.20); the desktop decides it with its own L09 (R79); an ask parks the call. Timeout: L09 approval expiry + the server's `call_timeout_ms` + 10 s while linked (§5.19 for a link drop)                                                     | `callId`: a repeat returns the stored result or re-attaches to the parked approval (§5.19)                                                                                                    | first made while not linked: `host.home_unreachable` (retryable); in flight when the link dropped: kept open and repeated with the same `callId` after reconnect step 6 (§5.19)                                                                                                                                        |
 | `home.vault.requestFill`           | h→d  | command | `{ rootRunId, runId, callId, secretRef, origin, frameOrigin, fields: ('username' \| 'password' \| 'totp')[] }` → `{ status: 'filled_sent' }` or `{ status: 'denied', code }`; the desktop decides and, if allowed, sends the values with `hostlink.runs.credentials` (`kind: 'vault-fill'`) before answering (§5.20, R79). Timeout: L09 approval expiry + 30 s                                                                           | `callId`: a repeat returns the stored answer and sends nothing again (§5.19)                                                                                                                  | first made while not linked: `computer.secret_not_on_host` (L23) with the take-over offer; in flight: repeated after step 6 (§5.19); never deferred                                                                                                                                                                    |
 
 Every `home.*` call is checked on the desktop before its handler (§5.19): `rootRunId` is the tree
@@ -967,6 +967,11 @@ A **detached** worker is one a deferred `delegate` started at replay after its c
 ended, or at replay for a caller that did not wait (`wait` false), so the caller ending later does
 not stop it (L19 §5.4 owns when that is allowed and how it is charged); its caller being terminal is
 not a reason to stop it. Triggers: `system`.
+
+A worker that the desktop placed on the host has a row too (R4988): the host uses the result it has
+itself, and the row is what ends the wait of a caller whose worker the host refused to start. A
+`channel_assign` is always `detached = 1`, because an assignment goes on after the run of the lead
+that made it.
 
 ## 5. Rules and limits
 
@@ -1464,9 +1469,9 @@ signed in comes from L05's `runtimes.list { hostId }` (§5.31). Koda never copie
   The bundle names refs (`credentialRefs`); values follow separately.
 - **When they are sent (edge3#2).** Only after `hostlink.runs.start` was answered `accepted`, only
   to a `host_runs` row in `accepted` with `pending_control` NULL, never to a `tombstoned` row (§4.6).
-  After a host Core restart the host holds the run `credentials` (L00 §5.1); on reconnect the desktop
-  re-sends credentials for exactly the runs the host reports held `credentials` that pass the same
-  test (§5.28).
+  After a host Core restart the host holds the run `credentials` (L00 §5.1). On each reconnect the
+  desktop sends them again for every run that passes the same test (§5.28), because a run that was
+  held for something else (`home`) or was working does not say that its host forgot them (R4990).
 - **The host never obtains a credential by asking.** The desktop decides what to send from the run
   bundle's grants, never from a list the host supplies. The host can hold a run with reason
   `credentials` and say which granted ref expired, and it can request the fill of a login entry the
@@ -1483,7 +1488,9 @@ signed in comes from L05's `runtimes.list { hostId }` (§5.31). Koda never copie
 
 ### 5.11 Concurrency and backoff
 
-- `concurrency` runs per host (default 2, range 1–16); the next is held `task-limit` (L00 §5.1).
+- `concurrency` runs per host (default 2, range 1–16); the next is held `task-limit` (L00 §5.1). A
+  worker that its caller waits for takes the place of the caller, so a host with one place does not
+  wait for itself (R4989).
 - A run whose host is not connected is held `offline`, and Koda asks for the host once for each such
   run. While a run, a terminal or a job of Koda is on a host, a lost link to it comes back on its own
   (R4690).
@@ -1654,7 +1661,7 @@ travels in `hostlink.runs.credentials` (§5.10).
 | Field            | Contents                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `v`              | `1`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `run`            | `{ id, trigger, principal, instructionSource, unattended, input: { messageId, author, blocks, attachments, replyToId? } }` (L06, L09 fields); `id` and `messageId` generated by the desktop. An attachment is its digest, name, type and measures (R4879)                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `run`            | `{ id, trigger, principal, instructionSource, unattended, input: { messageId, author, blocks, attachments, replyToId? }, worker? }` (L06, L09 fields); `id` and `messageId` generated by the desktop. `worker` is `{ parentRunId, rootRunId, callId, depth, chainDepth }` of a worker that a run on the host asked for (§5.32, R4980). An attachment is its digest, name, type and measures (R4879)                                                                                                                                                                                                                                                          |
 | `session`        | `{ hostSessionId \| null, seed: 'none' \| { historyBlobId } }` — `null` + seed for a new or re-seeded host session                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `checkout`       | absent for a run without a folder. `{ folder, project, gitConfigHash, profile?, coAuthor }` (R4907): the checkout and the main one of its project, the configuration of Git that the person approved (L20 §4.1), the name and the address that commit, and whether a commit names the agent. The host makes its own rows of the project from it and looks at the configuration by itself, so a run is refused there with `code.git_config_changed` as it is here. A project that is not trusted is refused here with `code.untrusted`, and nothing is sent. A key that signs commits stays here: a profile that signs answers `git.signing_failed` on a host |
 | `agent`          | snapshot: id, name, role, instructions, runtime kind (native or a CLI kind, §5.31), effort, temperature and output limit when set, permission mode, how it compacts, and the language, time zone and name of the user for the prompt (R4885). `AGENTS.md` of the project is read by the host                                                                                                                                                                                                                                                                                                                                                                 |
@@ -1662,7 +1669,7 @@ travels in `hostlink.runs.credentials` (§5.10).
 | `models`         | the model chain: `{ role: 'primary' \| 'fallback' \| 'title' \| 'compaction' \| 'tool', modelId, profile, connection: { kind, brand, label, baseUrl? }, credentialRef? }[]` in L04 §5.9 order, already filtered by `allowCrossing` (§5.15 models). `profile` is the whole model profile as the desktop knows it, so a host needs no catalogue (R4578)                                                                                                                                                                                                                                                                                                        |
 | `skills`         | the skills that the agent may load, each with its version, texts, tools and files (`path`, `blobId`, size, executable) (L12, R4887); read-only on the host                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `memory`         | the pinned items of the agent and of the workspace, each with its kind, scope and date (L11, R4887)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `tools`          | granted tool names, the classes that the person added to a native tool (`classes`, R4901) and grants with the integration account each routes to (L08, L16 §5.11); host MCP servers with their launch config, arguments and environment, where each secret value is replaced by its ref (L15 §5.15)                                                                                                                                                                                                                                                                                                                                                          |
+| `tools`          | granted tool names, the classes that the person added to a native tool (`classes`, R4901) and the grants. `accounts`: each integration account with its label, address, place in the catalogue's sign-in methods and one ref per credential field (L16 §5.11). `mcpServers`: servers of the run's host with their launch config, arguments, environment and what the person approved (`pins`: files, integrity and lock), where each secret value is replaced by its ref (L15 §5.15). `mcpTools`: every approved MCP tool with its definition and `via`, `host` for a server that starts there and `home` for the rest (§5.20, R4961)                        |
 | `guardrails`     | rules applying to this agent, limits, egress allow-list, the paths that the person denied (`denylistExtra`, R4886), taint state (L09)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `home`           | the run's own agent's targets for `home.*`, every kind the §3.2 check names: agent memory scope, knowledge item ids, task id, skill ids, routine ids, worker agent ids (`delegate` targets and channel members), desktop MCP servers and their tools, vault login entries the agent may fill on that host (L23 §5.11), and the granted home tools (L11, L12, L13, L17, L18, L19, L15); copied to `host_runs.home_grants` of the row whose bundle it is (§2.4 `grants_run_id`)                                                                                                                                                                                |
 | `budget`         | `{ runCapMicroUsd \| null, basis, periodCapMicroUsd \| null, maxWallMs, maxTurns }` (§5.17)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -2008,7 +2015,8 @@ its own. The switch is local, off by default, needs `autonomy = 'on'` and shows
 - `home.memory.write` carries `pin?: boolean` in `input` (R67): a pin request becomes the
   desktop's `memory.write` approval with the pin flag shown, never an automatic pin.
 - Per run ≤ 10 concurrent home calls, enforced on the host: an eleventh waits on the host until
-  one returns (the desktop answers an eleventh that arrives anyway with retryable `host.busy`);
+  one returns (the desktop answers an eleventh that arrives anyway with retryable `host.busy`,
+  and so does a desktop that has not probed the host yet, R4986);
   each has a 30 s timeout, except `home.mcp.call` and `home.vault.requestFill`, whose timeouts
   include the L09 approval expiry (§3.2).
 
@@ -2018,6 +2026,9 @@ its own. The switch is local, off by default, needs `autonomy = 'on'` and shows
   the host Core from the bundle; every launch kind is allowed (L15 §5.15, R70 (2)), npm and PyPI
   servers through the managed or system runtime on the host (§5.34). Their launch config comes in
   the bundle and their secret env values as credential refs (§5.10).
+- **Definitions (R4961).** The host gets each approved definition as the desktop stored it, so the
+  model sees the same words and the host computes the same hash. It parses the text before it uses
+  it. A server that says something else there makes the tool unavailable (`mcp.tool_changed`).
 - **Servers on the desktop** (desktop stdio servers, user-added HTTP servers, remote-MCP
   integrations whose token does not travel): their tools are in the bundle's `tools` with
   `via: 'home'` and run through `home.mcp.call` while the link is up. The desktop checks the server
@@ -2031,7 +2042,9 @@ its own. The switch is local, off by default, needs `autonomy = 'on'` and shows
   A tool whose account's credential may travel (L16 §5.11) runs on the host: native connectors with
   their API client, remote-MCP integrations by the host Core connecting to the vendor's MCP URL with
   the access token (same resource, same audience). Any other integration tool runs through
-  `home.mcp.call`.
+  `home.mcp.call`. An integration without an MCP server is in `mcpTools` and in the call with the
+  id of its account in place of a server (R4985). Such an entry is always `via: 'home'` and names an
+  account that the run was given; a connector that works on the host has no entry.
 - **CLI runtimes** on hosts receive only the host-side `koda` bridge (§5.31); the bridge relays the
   tools above the same way.
 - **Vault fill for host browsers** (L23 §5.11 owns the rule, this section the protocol; R79,
@@ -2675,7 +2688,8 @@ rules. The worker starts **tainted with source `{ kind: 'host', ref: <hst_id> }`
 for a host caller):
 
 - **`on: 'host'` (default).** The desktop builds a worker bundle (§5.15) for the target agent with
-  `run.parentRunId` = the caller and `budget` inheriting the caller root's caps (the host's L09
+  `run.worker` = the caller, its root, the `callId` and the depths, all from the desktop's own rows
+  (R4980), and `budget` inheriting the caller root's caps (the host's L09
   counts the worker tree against the root's run cap; the period cap is the smaller of the root's
   and the worker agent's remaining agent-day budget), inserts a `host_runs` row (`kind = 'worker'`,
   `root_run_id` = the caller's root, `grants_run_id` = itself with `home_grants` from the target
@@ -2694,7 +2708,13 @@ for a host caller):
 Stops propagate both ways: stopping the caller's tree on the desktop sends `runs.control(stop)` for
 host workers and `runs.stop` for desktop workers; a caller that ends on the host makes the desktop
 stop its desktop workers (§4.9). A repeated `home.workers.start` with the same `callId` returns the
-first answer and starts nothing.
+first answer and starts nothing. A person who stops a worker on the desktop cancels it on the host.
+
+The desktop takes a worker that a host started by itself only as a worker of the caller's own agent,
+below a run that the host has, at most 64 for one caller and 8 levels deep (R4991). Root, depth and
+the ids of its conversation come from the desktop's rows, also in the worker card that the host
+writes. In the other direction the host checks `run.worker` against its own runs: the caller has to
+be there, in that tree and with that agent, else `run.not_found`.
 
 **While the link is down** (R62, R70 (4); L19 §5.4 owns the table): the host Core decides on the
 host a `delegate` whose target is an agent the host holds a template for (an installed automation's
@@ -3305,8 +3325,9 @@ Phase-2 criteria run against a real `koda-core` tarball installed in that contai
     starts nothing new; a `delegate` to a model that needs crossing is refused per R57.
 55. Home services (R70 (4)): on a host run `create_skill` creates a `skill.write` approval on the
     desktop and, once approved, the next bundle carries the new version; a routine tool call
-    through `home.routines.call` creates a paused agent-written routine on the desktop with the host
-    run's chain depth + 1; `home.mcp.call` runs a desktop HTTP MCP tool for the host run, and a call
+    through `home.routines.call` waits for the person's yes (a run on a host is always tainted) and
+    then creates an agent-written routine on the desktop with the host run's chain depth + 1, paused
+    when its trigger is an event or a webhook (L18 §5.15); `home.mcp.call` runs a desktop HTTP MCP tool for the host run, and a call
     naming a server not in `home_grants` gets `rpc.forbidden` and `host.home_denied`; a fake host
     sending `home.mcp.call` with `hostDecision: 'allow'` for an `ask` tool raises an approval on the
     desktop and executes nothing before it is answered.

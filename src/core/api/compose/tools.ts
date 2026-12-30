@@ -34,11 +34,13 @@ export function createTools(
     signing: CoveredSigning;
     dynamic?: DynamicToolSource;
     offered?: RegistryDeps['offered'];
+    divert?: RegistryDeps['divert'];
   },
 ): ToolsModule {
   const tools = createToolsModule({
     ...(deps.dynamic ? { dynamic: deps.dynamic } : {}),
     ...(deps.offered ? { offered: deps.offered } : {}),
+    ...(deps.divert ? { divert: deps.divert } : {}),
     db: k.db,
     feed: k.feed,
     events: k.events,
