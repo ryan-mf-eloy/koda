@@ -46,6 +46,9 @@ export function createHooks(ctx: AutomationsCtx, intake: Intake) {
     `select * from automations
       where webhook_token = ? and trigger_kind = 'webhook' and enabled = 1`,
   );
+  const live = conn.prepare<[], AutomationRow>(
+    "select * from automations where trigger_kind = 'webhook' and enabled = 1 order by id",
+  );
   const listens = ({ id, enabled }: AutomationRow) => enabled === 1 && !ctx.elsewhere?.fires(id);
   const byToken = (token: string) => {
     const row = stored.get(token);
@@ -213,6 +216,9 @@ export function createHooks(ctx: AutomationsCtx, intake: Intake) {
     needed: () =>
       conn.prepare("select 1 from automations where trigger_kind = 'webhook' limit 1").get() !==
       undefined,
+    /** What a relay may bring here (L24 §5.8.1). */
+    tokens: () =>
+      live.all().flatMap((row) => (row.webhook_token && listens(row) ? [row.webhook_token] : [])),
     /** Sends a signed sample to this computer's own address and says how it fared (R4112). */
     async sample(id: string, value: unknown) {
       const automation = requireAutomation(conn, id);

@@ -6,6 +6,7 @@ import type {
   ListenerRoutes,
   ListenerSettings,
   LoopbackServer,
+  RelayedRoutes,
 } from './ports';
 
 /** The one loopback server of incoming webhooks and where it is reached (L18 §5.5, §6). */
@@ -22,8 +23,16 @@ export interface ListenerDeps {
   failed(failure: { code: 'port_in_use' | 'port_moved'; port: number }): void;
 }
 
-export function createListener({ listen, settings, failed }: ListenerDeps): ListenerRoutes {
-  const routes = new Map<string, { route: HookRoute; needed: () => boolean; ask?: HookRoute }>();
+export function createListener({
+  listen,
+  settings,
+  failed,
+}: ListenerDeps): ListenerRoutes & RelayedRoutes {
+  const routes = new Map<
+    string,
+    { route: HookRoute; needed: () => boolean } & NonNullable<Parameters<ListenerRoutes['add']>[3]>
+  >();
+  const announced = new Set<() => void>();
   let server: LoopbackServer | null = null;
   /** The configured port the server was opened for. */
   let wanted: number | null = null;
@@ -89,10 +98,32 @@ export function createListener({ listen, settings, failed }: ListenerDeps): List
   }
 
   return {
-    add(prefix, route, needed, ask) {
-      routes.set(prefix, { route, needed, ...(ask ? { ask } : {}) });
+    add(prefix, route, needed, more) {
+      routes.set(prefix, { route, needed, ...more });
+    },
+    announce() {
+      for (const listener of announced) listener();
+    },
+    onAnnounced(listener) {
+      announced.add(listener);
+      return () => void announced.delete(listener);
+    },
+    paths: () =>
+      [...routes].flatMap(([prefix, { tokens }]) =>
+        (tokens?.() ?? []).map((token) => `${prefix.slice(1)}${token}`),
+      ),
+    async receive({ path, headers, body }) {
+      if (closed) return 503;
+      const answer = await handle({
+        method: 'POST',
+        path: `/${path}`,
+        headers,
+        read: (limit) => Promise.resolve(body.length > limit ? null : body),
+      });
+      return answer.status;
     },
     sync() {
+      for (const listener of announced) listener();
       // One failure is no reason to give up: the next change tries again.
       queue = queue.then(run, run);
       return queue;
@@ -103,6 +134,8 @@ export function createListener({ listen, settings, failed }: ListenerDeps): List
       // A tunnel still points at the configured port when another one is in use.
       if (base !== null && (server === null || server.port === port))
         return { base: base.replace(/\/+$/, ''), reachability: 'tunnel' };
+      const relayed = settings.relayBase?.() ?? null;
+      if (relayed !== null) return { base: relayed, reachability: 'relay' };
       return { base: `http://127.0.0.1:${server?.port ?? port}`, reachability: 'local' };
     },
     async post(path, headers, body) {

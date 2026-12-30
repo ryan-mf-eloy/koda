@@ -44,7 +44,7 @@ export function createAutomations(
   const queries = createQueries(ctx);
   const hooks = createHooks(ctx, createIntake(ctx.clock));
   const lifecycle = createLifecycle(ctx, { definitions, watcher });
-  ctx.listener.add('/hooks/', hooks.route, hooks.needed);
+  ctx.listener.add('/hooks/', hooks.route, hooks.needed, { tokens: hooks.tokens });
   lifecycle.watch(deps.workEvents);
 
   function syncListener(): void {

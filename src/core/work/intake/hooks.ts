@@ -3,6 +3,7 @@ import type { WipeStepResult } from '@koda/contracts';
 import { asKodaError, KodaError } from '../../kernel';
 import type { Interests } from './interest';
 import type { Notes } from './notes';
+import type { States } from './states';
 import type { EventIntakeDeps, EventResource } from './ports';
 import { resourceKey, resourceOf, type SubscriptionRow } from './rows';
 
@@ -18,6 +19,12 @@ export const hookOf = (row: SubscriptionRow): VendorHook | null =>
     ? { id: row.id, ...resourceOf(row), hookId: row.vendor_hook_id }
     : null;
 
+/**
+ * A relay brings a vendor the status and no body, and no GET (L24 §5.8.1). Slack and Meta test an
+ * address with a question that has to be answered, so they need a tunnel (R4895).
+ */
+const WANTS_AN_ANSWER: ReadonlySet<string> = new Set(['slack', 'whatsapp']);
+
 const CALL_MS = 30_000;
 /** Delete everything waits this long for each hook. */
 const WIPE_MS = 5_000;
@@ -26,19 +33,21 @@ export function createHooksAtVendor(
   deps: Pick<EventIntakeDeps, 'db' | 'clock' | 'secrets' | 'listener' | 'logger' | 'receivers'> & {
     interests: Interests;
     notes: Notes;
+    states: Pick<States, 'all'>;
   },
 ) {
-  const { db, clock, interests, notes } = deps;
+  const { db, clock, interests, notes, states } = deps;
   const adapterOf = (row: SubscriptionRow) => interests.sourceOf(row.source)?.adapter;
 
-  /** The public address, or null while nobody outside can reach this computer. */
-  function base(receiver = 'desktop'): string | null {
+  /** The public address for this scheme, or null while its vendor cannot reach this computer. */
+  function base({ receiver, scheme }: Pick<SubscriptionRow, 'receiver' | 'scheme'>): string | null {
     if (receiver !== 'desktop') return deps.receivers?.base(receiver) ?? null;
-    const address = deps.listener.address();
-    return address.reachability === 'tunnel' ? address.base : null;
+    const { base: address, reachability } = deps.listener.address();
+    if (reachability === 'local') return null;
+    return reachability === 'relay' && WANTS_AN_ANSWER.has(scheme) ? null : address;
   }
   const urlOf = (row: SubscriptionRow) => {
-    const address = base(row.receiver);
+    const address = base(row);
     return address === null ? null : `${address}/events/${row.token}`;
   };
 
@@ -86,10 +95,14 @@ export function createHooksAtVendor(
   }
 
   const remember = (row: SubscriptionRow, events: string[]) => {
-    const address = base(row.receiver);
-    db.write((tx) =>
-      notes.patch(tx, row.id, { events, base: address === null ? undefined : address }),
-    );
+    const address = base(row);
+    db.write((tx) => {
+      notes.patch(tx, row.id, { events, base: address === null ? undefined : address });
+      if (row.receiver === 'desktop' && address !== null)
+        tx.conn
+          .prepare('update event_subscriptions set reachability = ? where id = ?')
+          .run(deps.listener.address().reachability, row.id);
+    });
   };
 
   /** False when the vendor did not confirm it. */
@@ -112,6 +125,12 @@ export function createHooksAtVendor(
   return {
     base,
     urlOf,
+    /** The tokens of this computer that a relay may bring. */
+    relayed: () =>
+      states
+        .all()
+        .filter(({ receiver, scheme }) => receiver === 'desktop' && !WANTS_AN_ANSWER.has(scheme))
+        .map(({ token }) => token),
     eventsOf,
     remove,
     pasted: (row: SubscriptionRow) => remember(row, eventsOf(row)),
@@ -139,8 +158,7 @@ export function createHooksAtVendor(
     async update(row: SubscriptionRow): Promise<boolean> {
       const adapter = adapterOf(row);
       const { vendor_hook_id: vendorHookId } = row;
-      if (!adapter?.updateHook || vendorHookId === null || base(row.receiver) === null)
-        return false;
+      if (!adapter?.updateHook || vendorHookId === null || base(row) === null) return false;
       const hook = request(row);
       try {
         await limited(

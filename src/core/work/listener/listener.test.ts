@@ -313,3 +313,20 @@ it('L18 §5.5: one of several signatures is enough while a key rotates', () => {
   const sent = { headers: { ...headers, 'koda-signature': signature }, body: bytes('{}') };
   expect(verifyHook('koda', sent, SECRET, NOW).ok).toBe(true);
 });
+
+it('L24 §5.8.1: a request of a relay goes the same way without a server', async () => {
+  const t = setup();
+  const headers = { 'content-type': 'application/json' };
+  const ask = (path: string, body = Buffer.from('{}')) =>
+    t.listener.receive({ path, headers, body });
+  t.route.mockImplementation(async (_token: string, request: HookRequest) => {
+    const body = await request.read(4);
+    return { status: body ? 202 : 413 };
+  });
+  expect(await ask(`hooks/${'a'.repeat(43)}`)).toBe(202);
+  expect(await ask(`hooks/${'a'.repeat(43)}`, Buffer.alloc(5))).toBe(413);
+  expect(await ask(`other/${'a'.repeat(43)}`)).toBe(404);
+  expect(t.bound).toEqual([]);
+  await t.listener.close();
+  expect(await ask(`hooks/${'a'.repeat(43)}`)).toBe(503);
+});

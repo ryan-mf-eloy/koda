@@ -97,8 +97,9 @@ export function createSubscriptions(
       throw new KodaError('automation.unknown_event', {
         params: { source: resource.source, event: 'webhook' },
       });
-    // Without a tunnel no vendor can reach this computer.
-    if (hooks.base() === null) throw new KodaError('automation.no_reachable_address');
+    // Without a tunnel or a relay no vendor can reach this computer.
+    if (hooks.base({ receiver: 'desktop', scheme: webhook.scheme }) === null)
+      throw new KodaError('automation.no_reachable_address');
     return webhook;
   }
 
@@ -113,6 +114,11 @@ export function createSubscriptions(
       tx.afterCommit(deps.changed);
     });
   }
+
+  const reachabilityOf = (receiver: string) => {
+    if (receiver !== 'desktop') return 'host';
+    return deps.listener.address().reachability === 'relay' ? 'relay' : 'tunnel';
+  };
 
   /** Registers the resource, which was checked before, and leaves nothing behind when it fails. */
   async function open(
@@ -147,10 +153,12 @@ export function createSubscriptions(
           secretRef,
           webhook.scheme,
           registration,
-          receiver === 'desktop' ? 'tunnel' : 'host',
+          reachabilityOf(receiver),
           clock.now(),
         ),
     );
+    // A relay lets a path through once it heard of it.
+    deps.listener.announce();
     try {
       if (registration === 'koda') await hooks.register(row(id), principal);
       else hooks.pasted(row(id));
