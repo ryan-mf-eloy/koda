@@ -1,10 +1,12 @@
-import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { buffer, text } from 'node:stream/consumers';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { spawn as spawnPty } from 'node-pty';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import type { HostDriver } from '../ports';
 import { liveSuite } from '../../../../test/fixtures/posix-driver';
 import { gone } from '../../../../test/fixtures/processes';
+import { TERMINAL_SUPERVISOR } from './live-scripts';
 import { fakeDriver } from './testing';
 
 const onPosix = describe.skipIf(process.platform === 'win32');
@@ -132,4 +134,30 @@ onPosix('a login that prints', () => {
     const [out, err] = await Promise.all([text(job.stdout), text(job.stderr), job.ended]);
     expect([out, err]).toEqual(['out\n', 'err\n']);
   });
+});
+
+onPosix('a terminal of a system without `/proc`', () => {
+  it('R5243: ends a program that ignores every request, also when its terminal is gone', async () => {
+    await host();
+    const [stamp, identity] = [join(t.host.home, 'stamp'), join(t.host.home, 'identity')];
+    writeFileSync(stamp, '');
+    // As on macOS, which only knows by its terminal what belongs together.
+    const supervisor = TERMINAL_SUPERVISOR.replaceAll('/proc/', '/none/');
+    const deaf = "trap '' HUP TERM INT; echo $$; while :; do sleep 1; done";
+    const terminal = spawnPty(
+      '/bin/sh',
+      ['-c', supervisor, 'koda', stamp, identity, '/bin/sh', '-c', deaf],
+      { cwd: t.host.home, env: { PATH: '/usr/bin:/bin' } },
+    );
+    onTestFinished(() => terminal.kill('SIGKILL'));
+    let out = '';
+    terminal.onData((text) => (out += text));
+    await expect.poll(() => out).toMatch(/^\d+\r\n/);
+    const pid = Number.parseInt(out);
+    onTestFinished(() => void (gone(pid) || process.kill(pid, 'SIGKILL')));
+    // The connection ends, and with it the login that had the terminal.
+    terminal.kill('SIGKILL');
+    rmSync(stamp);
+    await expect.poll(() => gone(pid), { timeout: 10_000, interval: 200 }).toBe(true);
+  }, 20_000);
 });

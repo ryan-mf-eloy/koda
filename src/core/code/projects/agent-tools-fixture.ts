@@ -26,6 +26,8 @@ export function agentProjects<T extends Parameters<typeof fixture>[0] & { close(
       SystemRoot: process.env.SystemRoot,
       WINDIR: process.env.WINDIR,
       PATHEXT: process.env.PATHEXT,
+      // The settings of this computer are not the ones of a test: Git for Windows has `autocrlf` there.
+      GIT_CONFIG_SYSTEM: process.env['GIT_CONFIG_SYSTEM'],
     });
     const d: ProjectGitDeps = {
       ...original,

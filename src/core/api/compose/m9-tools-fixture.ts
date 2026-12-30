@@ -13,9 +13,11 @@ import { POLL, type SessionCore } from './m9-session-fixture';
 /** Puts a program where Koda installs its browser. The Core of a test says that it runs on Linux. */
 export function placeBrowser(t: Pick<SessionCore, 'dataDir'>, program = '') {
   const engine = join(t.dataDir, 'ms-playwright', `chromium-${pinnedRevision()}`);
-  mkdirSync(join(engine, 'chrome-linux64'), { recursive: true });
+  // The processor is the one of this machine, and a Mac of a runner has an ARM one.
+  const folder = join(engine, process.arch === 'arm64' ? 'chrome-linux-arm64' : 'chrome-linux64');
+  mkdirSync(folder, { recursive: true });
   writeFileSync(join(engine, 'INSTALLATION_COMPLETE'), pinnedRevision());
-  writeFileSync(join(engine, 'chrome-linux64/chrome'), program, { mode: 0o755 });
+  writeFileSync(join(folder, 'chrome'), program, { mode: 0o755 });
 }
 
 /** The browser of this machine in the place of the one that Koda installs. */

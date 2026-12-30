@@ -36,7 +36,7 @@ const FileSchema = z.object({
 
 /** One line of `sha256sum`. It writes a line break in a name as two signs, and says so. */
 function fileOf(line: string) {
-  const [, odd, sha256, name = ''] = /^(\\?)([0-9a-f]{64}) [ *](.*)$/.exec(line) ?? [];
+  const [, odd, sha256, name = ''] = /^(\\?)([0-9a-f]{64}) [ *](.*)$/s.exec(line) ?? [];
   const path = odd
     ? name.replace(/\\(.)/g, (_, sign) => (sign === 'n' ? '\n' : String(sign)))
     : name;

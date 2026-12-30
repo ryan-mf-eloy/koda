@@ -78,7 +78,7 @@ export function liveSuite(helper: PosixDriverDeps['helper']): void {
   });
 
   it('ends a terminal and its background jobs when nobody touches the file', async () => {
-    const shell = { argv: ['/bin/bash', '--norc', '-i'], cwd: t.host.home, env: { PS1: '> ' } };
+    const shell = { argv: ['/bin/bash', '--norc', '-i'], cwd: t.host.home, env: {} };
     // Another run of this test may be at work on the same computer.
     const jobs = (name: string) =>
       execFileSync('ps', ['-eo', 'pid=,args='])
@@ -87,7 +87,8 @@ export function liveSuite(helper: PosixDriverDeps['helper']): void {
         .filter((line) => line.endsWith(`sleep ${process.pid}${name}`)).length;
     const open = async (name: string) => {
       const terminal = await driver.terminal(id(), shell, pty);
-      await expect.poll(screen(terminal)).toContain('> ');
+      // The supervisor is a `sh`, and one that is a bash gives no `PS1` on.
+      await expect.poll(screen(terminal)).toMatch(/[$#] $/);
       terminal.stdin.write(`sleep ${process.pid}${name} & sleep ${process.pid}${name}\n`);
       await expect.poll(() => jobs(name)).toBe(2);
       return terminal;

@@ -10,7 +10,7 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { text } from 'node:stream/consumers';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { realClock } from '../../kernel';
 import type { HostCommand, HostDriver, HostFence } from '../ports';
 import { fakeDriver } from '../posix/testing';
@@ -110,6 +110,25 @@ lines'; echo 4 > cache[1]/deep/new; mkdir cache[1]/more; echo 5 > cache[1]/more/
         [join(work, 'cache[1]')],
       );
       expect(files).toEqual([' a b ', 'back\\slash', 'two\nlines']);
+    });
+
+    it('R5246: carries the same names with a `sha256sum` that writes them as they are', async () => {
+      const bin = join(home, 'bin');
+      mkdirSync(bin);
+      // As on macOS and with BusyBox: GNU marks such a line and writes two signs.
+      const plain = `#!/bin/sh
+if [ $# -eq 0 ]; then openssl sha256 -r; exit; fi
+for f; do printf '%s  %s\\n' "$(openssl sha256 -r < "$f" | cut -c1-64)" "$f"; done
+`;
+      writeFileSync(join(bin, 'sha256sum'), plain, { mode: 0o755 });
+      const plainHost = await fakeDriver({ home, env: { PATH: `${bin}:/usr/bin:/bin` } });
+      onTestFinished(() => plainHost.close());
+      ({ driver } = plainHost);
+      const { files } = await changes(
+        `echo 1 > 'back\\slash'; echo 2 > 'two
+lines'; echo 3 > "$(printf 'a\\rb')"; echo 4 > plain`,
+      );
+      expect(files).toEqual(['a\rb', 'back\\slash', 'plain', 'two\nlines']);
     });
 
     it('refuses to say what it cannot know', async () => {

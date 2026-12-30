@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, normalize } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { effectiveConfig, hasOpenSsh } from '../../../../test/fixtures/openssh-config';
 import { aliasNames, parseHop, readConfig, resolveAlias, type ConfigItem } from '.';
@@ -87,7 +87,7 @@ describe('the reader of the OpenSSH client file (L24b §5.2)', () => {
     expect(inner).toMatchObject({
       proxyJump: ['deploy@bastion:2201', 'second'],
       hostKeyAlias: 'inner-key',
-      knownHostsFiles: [join(home, '.ssh/known work'), '/etc/none'],
+      knownHostsFiles: [join(home, '.ssh/known work'), normalize('/etc/none')],
     });
     expect(inner.proxyCommand).toBeUndefined();
     expect(resolveAlias(items, 'cloud', ctx())).toMatchObject({
@@ -211,6 +211,14 @@ Host known
     expect((await resolve(text, 'b')).identityAgent).toBe('none');
     expect((await resolve(text, 'c')).identityAgent).toBeUndefined();
   });
+
+  it.each(['\\\\.\\pipe\\agent.1', '"\\\\\\\\.\\\\pipe\\\\agent.1"'])(
+    'R5244: a named pipe is meant with one backslash or with two: %s',
+    async (written) => {
+      const { identityAgent } = await resolve(`Host a\n  IdentityAgent ${written}\n`, 'a');
+      expect(identityAgent).toBe('\\\\.\\pipe\\agent.1');
+    },
+  );
 
   it('ends an Include that goes in circles, too deep, too wide or to another computer', async () => {
     await writeFile(file(), 'Include config\n');

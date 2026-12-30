@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, onTestFinished } from 'vitest';
+import { shortFolder } from '../../../../test/fixtures/short-folder';
 import { tableForm } from '../../../../test/fixtures/agent-validation-table';
 import type { Link } from '../../../../test/fake-ssh/link';
 import type { FakeSshOptions, TestKey } from '../../../../test/fake-ssh';
@@ -76,11 +77,13 @@ async function agentWithHost(
 ) {
   const t = await desktop();
   const hosts = hostsOf(t, there?.key);
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'koda-host-')));
+  const root = shortFolder('koda-host-');
   const temp = deepHome
     ? join(root, 'a-user-with-a-long-name-on-a-big-computer-of-a-company')
     : root;
   mkdirSync(temp, { recursive: true });
+  // On macOS the login shell puts the folders of the system before everything that it was given.
+  if (!there) writeFileSync(join(temp, '.profile'), 'PATH="$HOME/bin:$PATH"\n');
   const fake: Server = there?.server ?? {
     ...(await hosts.server({
       home: temp,

@@ -57,6 +57,21 @@ describe.skipIf(process.platform === 'win32')('the link with the Core of an SSH 
     expect(existsSync(p.socket)).toBe(false);
   });
 
+  it('L24b §5.13: a home folder that is too long for a socket has a port after one start', async () => {
+    const p = await pair({ homeName: 'long'.repeat(20) });
+    await p.trust();
+    await p.reaches('linked');
+    expect(p.starts()).toEqual([`serve --data-dir ${p.space}/data --socket ${p.socket} --detach`]);
+    expect(existsSync(p.socket)).toBe(false);
+
+    // The next link asks for the port too, and starts nothing.
+    p.server.link.cut();
+    await p.reaches('absent');
+    p.server.link.restore();
+    await p.reaches('linked', 1_000);
+    expect(p.starts()).toHaveLength(1);
+  });
+
   it('L24b AC 88: who only opens the socket neither quiesces the host nor takes the link', async () => {
     const p = await pair();
     await p.trust();

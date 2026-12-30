@@ -48,8 +48,15 @@ export function localClient(env: Record<string, string>, cwd: string) {
           );
           // As in Koda: the whole group.
           const kill = (signal: 'SIGTERM' | 'SIGKILL' = 'SIGTERM') => {
-            if (child.pid !== undefined && child.exitCode === null && child.signalCode === null)
+            if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null)
+              return;
+            try {
               process.kill(-child.pid, signal);
+            } catch (error) {
+              // It has just ended and Node does not know yet. macOS says EPERM for such a group.
+              const code = (error as NodeJS.ErrnoException).code;
+              if (code !== 'ESRCH' && code !== 'EPERM') throw error;
+            }
           };
           return Promise.resolve({
             processId: String(child.pid),

@@ -46,6 +46,9 @@ describe('Settings → Tasks → Sources (L17 §9)', () => {
     expect(off).toHaveTextContent('3 changes that were not sent are dropped.');
     await h.user.click(within(off).getByRole('button', { name: 'Stop' }));
     await waitFor(() => expect(both).not.toBeChecked());
+    // The new value comes with an event, which can be there before the answer of the command.
+    await waitFor(() => expect(both).toBeEnabled());
+    await waitFor(() => expect(off).not.toBeInTheDocument());
 
     await h.user.click(both);
     const risk = await screen.findByRole('dialog', { name: 'Let Koda change Acme web?' });

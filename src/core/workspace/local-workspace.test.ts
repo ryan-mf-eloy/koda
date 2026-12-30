@@ -12,7 +12,7 @@ import { parseGitignore } from './local/gitignore';
 import { fakeProc, localFixture } from './local/testing';
 import { WATCH_STARTUP_MS, watchLocal } from './local/watch';
 import { listeningSockets, parseProcNet } from './local/listening';
-import { parseRgLine, rgArgs } from './local/search';
+import { globMatch, parseRgLine, rgArgs } from './local/search';
 import { fakeSpawner } from './testing';
 
 workspaceContract('LocalWorkspace', localFixture);
@@ -181,6 +181,19 @@ describe('LocalWorkspace helpers', () => {
     const names = { ...opts, mode: 'names', pattern: '*.MD' } as const;
     expect(parseRgLine(names, '/w/b.md')).toEqual({ path: 'b.md' });
     expect(parseRgLine({ ...names, caseSensitive: true }, '/w/b.md')).toBeNull();
+  });
+
+  it.each([
+    ['src/App.ts', '*.ts', true],
+    ['src/App.ts', '[A-Z]pp.{ts,js}', true],
+    ['src/App.ts', '?pp.ts', true],
+    ['src/App.ts', 'SRC/**', false],
+    ['src/app.ts', '[A-Z]pp.ts', false],
+    ['src/App.ts', '[[:upper:]]pp.ts', true],
+    ['src/b.ts', '{a..c}.ts', true],
+    ['\u00c9t\u00e9.md', '\u00c9*.md', true],
+  ])('R5245: compares the case of a file name when it is asked to: %s, %s', (path, glob, is) => {
+    expect(globMatch(path, glob, true)).toBe(is);
   });
 
   it('R4680: never gives ripgrep a glob, which would bring back what .gitignore names', () => {

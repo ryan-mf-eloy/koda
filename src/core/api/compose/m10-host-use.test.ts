@@ -1,11 +1,11 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import { createServer, request } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { expect, it, onTestFinished } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
+import { shortFolder } from '../../../../test/fixtures/short-folder';
 import { desktopFixture, POLL } from './m4-fixture';
 import { hostsOf } from './m10-hosts-fixture';
 
@@ -15,7 +15,7 @@ const desktop = desktopFixture(() => startFakeProviderServer([...defaultRoutes])
 async function open() {
   const t = await desktop();
   const hosts = hostsOf(t);
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'koda-host-')));
+  const home = shortFolder('koda-host-');
   onTestFinished(() => {
     rmSync(home, { recursive: true, force: true });
   });
@@ -57,8 +57,11 @@ it.skipIf(process.platform === 'win32')(
   async () => {
     const { t, home, id } = await open();
     mkdirSync(join(home, 'code'));
+    // Koda asks the programs of the host for their versions, and some write in the home then.
     const names = async () =>
-      (await t.client.hosts.browse({ id, path: '~' })).entries.map(({ name }) => name);
+      (await t.client.hosts.browse({ id, path: '~' })).entries
+        .map(({ name }) => name)
+        .filter((name) => !['.local', '.cache', '.config'].includes(name));
     expect(await names()).toEqual(['.koda', 'code']);
     const stop = new AbortController();
     const frames = await t.client.hosts.metrics({ id }, { signal: stop.signal });

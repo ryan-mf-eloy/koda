@@ -147,12 +147,22 @@ export function ask(port: number, text: string): Promise<string> {
     socket.on('close', () => resolve(answer));
   });
 }
-export const silent = (port: number): Promise<{ socket: Socket; closed: Promise<void> }> =>
-  new Promise((resolve) => {
-    const socket: Socket = dial(port, '127.0.0.1', () => resolve({ socket, closed }));
-    socket.on('error', () => undefined);
+/**
+ * A connection that says nothing. A system whose queue is full turns one away before it is there
+ * (Windows does so with a crowd), and then it knocks again: nobody would hear of it otherwise.
+ */
+export async function silent(port: number): Promise<{ socket: Socket; closed: Promise<void> }> {
+  for (let tries = 1; ; tries += 1) {
+    const socket = dial(port, '127.0.0.1');
     const closed = new Promise<void>((done) => socket.once('close', () => done()));
-  });
+    const code = await new Promise<string | undefined>((said) => {
+      socket.once('connect', () => said(undefined));
+      socket.on('error', (error: NodeJS.ErrnoException) => said(error.code ?? 'unknown'));
+    });
+    if (code === undefined) return { socket, closed };
+    if (tries === 20) throw new Error(`turned away: ${code}`);
+  }
+}
 /** Lets the sockets of this machine move. */
 export const turns = async (count = 20): Promise<void> => {
   for (let i = 0; i < count; i += 1) await new Promise<void>((next) => setImmediate(next));
