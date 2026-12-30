@@ -90,5 +90,28 @@ describe.skipIf(process.platform === 'win32')('what a host gets with an automati
     expect(installRow(h, id)).toBeUndefined();
     await automations.setEnabled({ id, enabled: false });
     expect(await ask()).toMatchObject({ refusal: 'not_confirmed' });
+
+    // Everything of it is made again at each link, and it is the same as long as nothing changed.
+    await automations.setEnabled({ id, enabled: true });
+    await automations.installOnHost({ id, hostId: h.p.id, copyKnowledge: true });
+    await h.until(() => installRow(h, id)).toMatchObject({ state: 'installed' });
+    const made = () => {
+      const { generation, template_sha256: digest } = installRow(h, id)!;
+      return { generation, digest };
+    };
+    const first = made();
+    for (const _ of [1, 2]) {
+      await h.away();
+      await h.back();
+      const reached = h.t.clock.now();
+      await h
+        .until(() => String(installRow(h, id)?.observed_json).match(/"at":(\d+)/)?.[1])
+        .toSatisfy((at: string) => Number(at) >= reached);
+    }
+    expect(made()).toEqual(first);
+    await memory.create({ ...note, title: 'Door', scope: 'agent', agentId: h.agentId });
+    await h.until(() => made().digest).not.toBe(first.digest);
+    await h.until(() => installRow(h, id)).toMatchObject({ state: 'installed' });
+    expect(made().generation).toBeLessThan(Number(first.generation) + 3);
   });
 });

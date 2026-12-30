@@ -1,10 +1,11 @@
+import { createHash } from 'node:crypto';
 import type { BundleAccount, BundleMcpTool, RunBundleV1 } from '@koda/contracts/link/run-bundle';
 import type { HostLending } from '../../integrations';
 import { KodaError } from '../../kernel';
 import { carryServer, carryTools } from '../../mcp';
 import type { ToolDefinitionView } from '@koda/contracts/entities/tool';
 import type { SecretRedactor } from '../../secrets';
-import { canonicalJson, type Registry } from '../../tools';
+import { canonicalJson, wrapUntrusted, type Registry } from '../../tools';
 import { bundleAccounts } from './m10-bundle-accounts';
 import { operations, policyTool, type DefinitionDeps, type Operation } from './m5-operations';
 import type { Kernel } from './types';
@@ -70,9 +71,17 @@ export function bundleTools(
     )
     .pluck();
 
-  /** The words that a model on this desktop would read. */
-  const words = ({ name, description }: Operation, inputSchema: unknown) =>
-    canonicalJson({ name, description: d.untrusted(description, name), inputSchema });
+  /**
+   * The words that a model on this desktop would read. The name of the envelope is worked out from
+   * them: an install is made again at each link, and another name would be another install (R5138).
+   */
+  const words = ({ name, description }: Operation, inputSchema: unknown) => {
+    const id = createHash('sha256')
+      .update(canonicalJson([name, description]))
+      .digest('hex');
+    const mark = { id: id.slice(0, 16), source: name, origin: null };
+    return canonicalJson({ name, description: wrapUntrusted(description, mark), inputSchema });
+  };
 
   return async (
     run: ToolsOfRun,

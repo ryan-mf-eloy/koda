@@ -2965,6 +2965,9 @@ AutomationIntakeV1 }`. The host reports `unknown` exactly when, after applying t
   (§5.33.2), and the blobs its prompt references plus its last payload blob (L14 §5.6 "Host runs"),
   pushed first with `hostlink.blobs.have`/`put` and counted in the install's size. The host stores
   it in its own L18 tables and fires it with L18's engine. The host never edits a definition.
+  The desktop makes the content again at each link and after every change that may be in it, and
+  its digest (`template_sha256`) says whether the host has to hear of it. So the content is a
+  function of what it carries: no random name, no time of its own, a fixed order (R5138).
 - **Event intake (R82, work4#15).** A vendor hook is never re-pointed. An install gets **its own**
   intake on the host: its own subscription (L18 `event_subscriptions` with receiver `host:<hst_id>`,
   its own token and secret, the secret in the host vault; a manual hook shows a second URL to add)
