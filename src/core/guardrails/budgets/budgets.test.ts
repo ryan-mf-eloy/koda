@@ -491,3 +491,36 @@ it('L10 AC 6 reserves a single ticket for the copied budget and account grants',
   expect(covered.prepared.at(-1)).toContainEqual(grant);
   expect(() => t.db.write((tx) => copy(tid('agt', 2), tx))).toThrow('simulated grant conflict');
 });
+
+describe('the caps of a run that goes to a host (§5.13 "Host runs")', () => {
+  const left = () => budgets.remaining({ rootRunId: ROOT, agentId: AGENT });
+  const set = (scope: 'run' | 'agent-day' | 'workspace-month', limit: number, enabled = true) =>
+    budgets.set(
+      {
+        ...{ scope, limitMicroUsd: limit * USD, basis: 'billable', enabled },
+        ...(scope === 'workspace-month' ? {} : { agentId: AGENT }),
+      },
+      'local-desktop',
+    );
+
+  it('sends what is left of the run and the smallest of its periods', async () => {
+    await set('run', 5);
+    await set('agent-day', 10);
+    await set('workspace-month', 100);
+    spend.set({ scope: 'run', rootRunId: ROOT }, { billedMicro: 2 * USD });
+    spend.set({ scope: 'agent-day', agentId: AGENT, day: today() }, { billedMicro: 4 * USD });
+    expect(left()).toEqual({
+      runMicroUsd: 3 * USD,
+      periodMicroUsd: 6 * USD,
+      basis: 'billable',
+    });
+    spend.set({ scope: 'workspace-month', month: today().slice(0, 7) }, { billedMicro: 101 * USD });
+    expect(left().periodMicroUsd).toBe(0);
+  });
+
+  it('R4900: has no cap for a budget that is off', async () => {
+    await set('run', 5, false);
+    await set('agent-day', 10, false);
+    expect(left()).toMatchObject({ runMicroUsd: null, periodMicroUsd: null });
+  });
+});
