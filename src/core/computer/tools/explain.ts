@@ -24,7 +24,7 @@ const ADVICE: Partial<Record<KodaErrorCode, string>> = {
   'computer.install_failed': 'The browser could not be installed. Tell the person.',
   'computer.out_of_bounds': 'The coordinate is outside the last screenshot. Take a new one.',
   'computer.paused':
-    'The person used the computer. Nothing was done. Take a new screenshot before you go on.',
+    'The person used the computer, or its screens changed. Nothing was done. Take a new screenshot before you go on.',
   'computer.self_target': 'Koda never acts on its own windows. Nothing was done.',
   'computer.taken_over': 'The person has the page now. Wait for them.',
   'computer.target_elevated': 'The window belongs to a program with more rights. Ask the person.',
