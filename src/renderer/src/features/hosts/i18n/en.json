@@ -309,6 +309,24 @@
       "stop": "Stopping the old version",
       "start": "Starting"
     },
+    "reasons": {
+      "denied": "The host refuses access to the folder of Koda.",
+      "glibc": "The system of the host is too old for it.",
+      "home": "The user of the host has no home folder that Koda can write to.",
+      "incomplete": "The archive is not complete.",
+      "library": "The host lacks a system library that it needs. Install libstdc++ and libatomic there and try again.",
+      "link": "A folder of Koda on the host is a link. Koda does not follow it.",
+      "mismatch": "The files differ from the ones that this version of Koda names. Nothing was installed.",
+      "no_gzip": "The host has no gzip.",
+      "no_sha256": "The host has no program that checks files (sha256sum, shasum or openssl).",
+      "no_tar": "The host has no tar.",
+      "noexec": "The home folder of the host does not allow programs to run.",
+      "not_ours": "The folder of Koda on the host belongs to another user.",
+      "not_runnable": "The host cannot run it.",
+      "read_only": "The home folder of the host is read-only.",
+      "signature": "The signature is not the one of Koda. Nothing was installed.",
+      "no_answer": "The host stopped answering."
+    },
     "sharedPort": "This host does not forward sockets. While an agent works there with a model that runs on this computer, other users of the host can reach that model server."
   },
   "runtimes": {

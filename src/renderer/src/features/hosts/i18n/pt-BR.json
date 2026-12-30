@@ -309,6 +309,24 @@
       "stop": "Parando a versão antiga",
       "start": "Iniciando"
     },
+    "reasons": {
+      "denied": "O host recusa o acesso à pasta do Koda.",
+      "glibc": "O sistema do host é antigo demais para isso.",
+      "home": "O usuário do host não tem uma pasta pessoal em que o Koda possa gravar.",
+      "incomplete": "O arquivo compactado não está completo.",
+      "library": "Falta no host uma biblioteca do sistema. Instale libstdc++ e libatomic nele e tente de novo.",
+      "link": "Uma pasta do Koda no host é um link. O Koda não o segue.",
+      "mismatch": "Os arquivos são diferentes dos que esta versão do Koda indica. Nada foi instalado.",
+      "no_gzip": "O host não tem gzip.",
+      "no_sha256": "O host não tem um programa que confira arquivos (sha256sum, shasum ou openssl).",
+      "no_tar": "O host não tem tar.",
+      "noexec": "A pasta pessoal do host não permite executar programas.",
+      "not_ours": "A pasta do Koda no host pertence a outro usuário.",
+      "not_runnable": "O host não consegue executá-lo.",
+      "read_only": "A pasta pessoal do host é somente leitura.",
+      "signature": "A assinatura não é a do Koda. Nada foi instalado.",
+      "no_answer": "O host parou de responder."
+    },
     "sharedPort": "Este host não encaminha sockets. Enquanto um agente trabalha lá com um modelo que roda neste computador, outros usuários do host conseguem acessar esse servidor de modelos."
   },
   "runtimes": {

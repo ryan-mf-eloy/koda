@@ -21,12 +21,18 @@ export function HostJob({ jobId, said, hear, done }: HostJobProps) {
   if (!said) return null;
   const known = i18n.exists(`core.steps.${said.step}`, { ns: 'hosts' });
   const step = known ? t(`core.steps.${said.step}`) : said.step;
-  if (said.error)
+  if (said.error) {
+    // The reasons of an installation say more than its error, which is the same for all of them.
+    const reason = `core.reasons.${String(said.error.params?.['reason'])}`;
     return (
       <p role="alert" className="text-xs text-danger">
-        {t('core.failedAt', { step })} {translateMessage({ ...said.error, key: said.error.code })}
+        {t('core.failedAt', { step })}{' '}
+        {i18n.exists(reason, { ns: 'hosts' })
+          ? t(reason as never)
+          : translateMessage({ ...said.error, key: said.error.code })}
       </p>
     );
+  }
   if (said.done)
     return (
       <p role="status" className="text-xs text-fg-secondary">
