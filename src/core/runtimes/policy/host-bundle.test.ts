@@ -1,13 +1,14 @@
 import { expect, it } from 'vitest';
 import { migratedTestDb, seedToolRun } from '../../db/testing';
-import { KodaError } from '../../kernel';
 import { caller } from '../install/fixture';
-import { runtimePeer, link } from './host-bundle.testing';
+import { runtimePeer } from './host-bundle.testing';
+
+/** What the Core of a host learns about its own login (L05 §5.14.3). */
 
 const kind = 'codex';
-function peer(mediation: 'handler' | 'none' | 'helper' = 'handler', isolated = true, version = 1) {
+function peer(...how: [('handler' | 'none' | 'helper')?, boolean?]) {
   const t = migratedTestDb();
-  return runtimePeer(t, () => seedToolRun(t), mediation, isolated, version);
+  return runtimePeer(t, seedToolRun(t).agentId, ...how);
 }
 
 it('L05 §2.5 keeps the signed N when the desktop now expects A for the host', async () => {
@@ -26,162 +27,112 @@ it('L05 §2.5 keeps the signed N when the desktop now expects A for the host', a
   });
 });
 
-it('L05 AC 30 scopes the bundle to the host login and grants full access only with the host grant', async () => {
-  const desktop = await peer(),
-    host = await peer();
-  const { issue, deliver } = link(desktop, host);
-  const {
-    credentialId,
-    identity: { sessionId },
-  } = desktop;
-  await desktop.grant('local');
-  const local = desktop.policy.dispatch({ ...desktop.facts, targetKey: 'local' });
-  expect(local.mode).toBe('full-access');
-  expect(local).not.toHaveProperty('ackRows');
-  await host.grant();
-  const runtime = {
-    kind,
-    credentialId,
-    configDir: '/host/runtimes/codex/' + credentialId,
-    permissionMode: 'auto-edit',
-  };
-  expect(issue().runtime).toStrictEqual(runtime);
-  const ackId = await desktop.grant();
-  const bundle = issue();
-  const rows = desktop.policy
-    .view(desktop.facts)
-    .fullAccess.unenforced.map(({ guardrail: key, level: letter }) => ({ key, letter }));
-  expect(bundle).toStrictEqual({
-    ...desktop.identity,
-    installation: kind,
+it('L05 AC 30 names the login of the host, and full access only with the grant for that host', async () => {
+  const p = await peer();
+  await p.grant('local');
+  expect(p.policy.dispatch({ ...p.facts, targetKey: 'local' }).mode).toBe('full-access');
+  const login = {
+    ...{ credentialId: p.credentialId, kind, installation: kind },
+    ...{ configDir: `/host/runtimes/codex/${p.credentialId}`, disclosureVersion: 1 },
     ackVersion: 1,
-    runtime: {
-      ...runtime,
-      permissionMode: 'full-access',
-      fullAccessAckId: ackId,
-      ackRows: rows.sort((a, b) => a.key.localeCompare(b.key)),
-    },
-  });
-  expect(deliver(bundle)).toMatchObject({ mode: 'full-access', ackId });
-  expect(host.engine.log.lastSeq(sessionId)).toBe(0);
-});
-
-it('L05 AC 30 rejects an in-flight grant after revocation and starts a fresh dispatch at auto-edit', async () => {
-  const desktop = await peer(),
-    host = await peer();
-  const { issue, deliver } = link(desktop, host);
-  await desktop.grant();
-  const bundle = issue();
-  await desktop.policy.service.revokeFullAccess(
-    { runtime: kind, hostId: desktop.identity.hostId },
-    caller,
-  );
-  expect(() => deliver(bundle)).toThrow(/runtime.ack_stale/);
-  expect(deliver().mode).toBe('auto-edit');
-});
-
-it('L05 AC 30, L06 §3.4 caps A to plan when mediation is lost and replays the notice in the mirror', async () => {
-  const desktop = await peer(),
-    host = await peer('none');
-  const { issue, deliver, mirror, mirrorId, runState } = link(desktop, host);
-  await desktop.grant();
-  await host.grant();
-  const { sessionId, hostId, runId } = host.identity;
-  expect(issue().runtime.ackRows).toContainEqual({ key: 'taint', letter: 'A' });
-  host.t.db.setBeforeCommit(() => {
-    throw new KodaError('db.conflict');
-  });
-  try {
-    expect(() => deliver()).toThrow(/db.conflict/);
-  } finally {
-    host.t.db.setBeforeCommit(undefined);
-  }
-  expect(host.engine.log.lastSeq(sessionId)).toBe(0);
-  expect(runState()).toEqual({ status: 'queued', permission_mode: 'full-access' });
-  expect(deliver()).toMatchObject({
-    mode: 'plan',
-    ackId: null,
-    notEnforced: [],
-    view: { fullAccess: { uncovered: [{ key: 'taint', letter: 'N' }] } },
-  });
-  expect(() => deliver()).toThrow(/db.conflict/);
-  expect(runState()).toEqual({ status: 'running', permission_mode: 'plan' });
-  const expected = {
-    type: 'runtime.full_access_capped',
-    v: 1,
-    seq: 1,
-    runId,
-    payload: {
-      runId,
-      runtime: kind,
-      targetKey: hostId,
-      unenforced: ['approval', 'scope', 'denylist', 'koda_sandbox', 'taint'],
-    },
   };
-  expect(host.engine.log.read(sessionId, 0, 2)).toMatchObject([expected]);
-  expect(mirror()).toBe(1);
-  expect(mirror()).toBe(0);
-  const stream = desktop.engine.service.events({
-    conversationId: desktop.engine.log.conversationOf(mirrorId),
-    after: { sessionId: mirrorId, seq: 0 },
-    signal: new AbortController().signal,
+  expect(p.issue()).toStrictEqual({ ...login, permissionMode: 'auto-edit' });
+  const fullAccessAckId = await p.grant();
+  const ackRows = p.policy
+    .view(p.facts)
+    .fullAccess.unenforced.map(({ guardrail: key, level: letter }) => ({ key, letter }))
+    .sort((a, b) => a.key.localeCompare(b.key));
+  expect(p.issue()).toStrictEqual({
+    ...login,
+    ...{ permissionMode: 'full-access', fullAccessAckId, ackRows },
   });
-  try {
-    expect((await stream.next()).value).toMatchObject({ ...expected, sessionId: mirrorId });
-  } finally {
-    await stream.return(undefined);
+  await p.policy.service.revokeFullAccess({ runtime: kind, hostId: p.hostId }, caller);
+  expect(p.issue()).toStrictEqual({ ...login, permissionMode: 'auto-edit' });
+});
+
+it('L05 AC 30 carries the letters that the person signed, which say what the host may leave open', async () => {
+  const [mediated, bare] = [await peer(), await peer('none')];
+  await mediated.grant();
+  await bare.grant();
+  expect(mediated.issue().ackRows).toContainEqual({ key: 'taint', letter: 'A' });
+  expect(bare.issue().ackRows).toContainEqual({ key: 'taint', letter: 'N' });
+});
+
+it('L05 AC 30 carries no grant with a lower mode, and no lower mode than the caps of the run', async () => {
+  const p = await peer();
+  await p.grant();
+  for (const caps of [{ unattended: true }, { tainted: true }]) {
+    const login = p.issue({ caps });
+    expect(login.permissionMode).toBe('ask');
+    expect(login).not.toHaveProperty('fullAccessAckId');
+    expect(login).not.toHaveProperty('ackRows');
   }
+  expect(p.issue({ mode: 'plan' })).toMatchObject({ permissionMode: 'plan' });
 });
 
-it('L05 AC 30 honors stronger signed N after improved host mediation on a different machine', async () => {
-  const desktop = await peer('none'),
-    host = await peer();
-  await desktop.grant();
-  const { issue, deliver } = link(desktop, host);
-  expect(host.facts.mediation).toBe('handler');
-  expect(issue().runtime.ackRows).toContainEqual({ key: 'taint', letter: 'N' });
-  expect(deliver().mode).toBe('full-access');
-  expect(host.engine.log.lastSeq(host.identity.sessionId)).toBe(0);
+it('L05 AC 30 names no folder for the own login of the user of the host', async () => {
+  const p = await peer('handler', false);
+  expect(p.issue().configDir).toBeNull();
+  expect(p.directory).not.toHaveBeenCalled();
 });
 
-it('L05 AC 30 keeps host system login null and rejects an isolated login on the receiving side', async () => {
-  const desktop = await peer('handler', false);
-  const host = await peer('handler', false);
-  const { issue, deliver } = link(desktop, host);
-  expect(issue().runtime.configDir).toBeNull();
-  expect(deliver().mode).toBe('auto-edit');
-  expect(desktop.directory).not.toHaveBeenCalled();
-  expect(host.directory).not.toHaveBeenCalled();
-  const isolated = await peer(),
-    otherDesktop = await peer('handler', false);
-  const other = link(otherDesktop, isolated);
-  expect(() => other.deliver()).toThrow(/runtime.blocked_by_policy/);
+it('L05 AC 30 plans only, where the program has lost its way to ask', async () => {
+  const p = await peer('helper');
+  await p.grant();
+  expect(p.issue().permissionMode).toBe('full-access');
+  p.machine.run = async () => ({ stdout: '2.1.351', code: 0 });
+  await p.installs.service.detect({ kind: 'claude-cli', hostId: p.hostId }, caller);
+  expect(p.issue().permissionMode).toBe('plan');
 });
 
-it('L05 AC 30 caps for the host pin even if the rows still match', async () => {
-  const desktop = await peer(),
-    host = await peer('handler', true, 2);
-  const { issue, deliver } = link(desktop, host);
-  await desktop.grant();
-  expect(issue().runtime.permissionMode).toBe('full-access');
-  expect(deliver().mode).toBe('auto-edit');
-  expect(host.engine.log.read(host.identity.sessionId, 0, 2)).toMatchObject([
-    { type: 'runtime.full_access_capped' },
-  ]);
+it('L05 AC 30 refuses an instruction from elsewhere without the consent for that host', async () => {
+  const p = await peer();
+  expect(() => p.issue({ caps: { external: true } })).toThrow(/runtime.blocked_by_policy/);
+  const rows = (['approval', 'scope', 'denylist'] as const).map((key) => ({ key, letter: 'N' }));
+  const externalAcks = [{ runtime: kind, targetKey: 'local', rows }];
+  expect(() => p.issue({ caps: { external: true }, externalAcks })).toThrow(
+    /runtime.blocked_by_policy/,
+  );
+  expect(
+    p.issue({
+      caps: { external: true },
+      externalAcks: [{ ...externalAcks[0], targetKey: p.hostId }],
+    }).permissionMode,
+  ).toBe('ask');
 });
 
-it('L05 AC 30 reads the fresh helper probe after selection and narrows before the host starts', async () => {
-  const desktop = await peer('helper'),
-    host = await peer('helper');
-  const { issue, deliver } = link(desktop, host);
-  await desktop.grant();
-  const request = issue();
-  expect(request.runtime.permissionMode).toBe('full-access');
-  expect(host.facts.mediation).toBe('helper');
-  host.machine.run = async () => ({ stdout: '2.1.351', code: 0 });
-  await host.installs.service.detect({ kind: 'claude-cli', hostId: host.identity.hostId }, caller);
-  expect(deliver(request)).toMatchObject({ mode: 'plan', view: { guarantee: 'minimal' } });
-  expect(host.engine.log.read(host.identity.sessionId, 0, 2)).toMatchObject([
-    { type: 'runtime.full_access_capped', payload: { runtime: 'claude-cli' } },
-  ]);
+it('L05 AC 30 looks at the folder, the login and the account again for each run', async () => {
+  const p = await peer();
+  await p.grant();
+  p.directory.mockReturnValueOnce('/other/profile');
+  expect(() => p.issue()).toThrow(/runtime.blocked_by_policy/);
+  await p.installs.service.setFlag({ kind, enabled: false }, caller);
+  expect(() => p.issue()).toThrow(/runtime.disclosure_required/);
+  await p.installs.service.setFlag({ kind, enabled: true, disclosureVersion: 1 }, caller);
+  p.installs.expired(p.credentialId);
+  expect(() => p.issue()).toThrow(/provider.cli_signed_out/);
+});
+
+it('L05 AC 30 trusts neither a grant nor a login without its signature', async () => {
+  const p = await peer();
+  await p.grant();
+  p.t.db.conn.exec("update runtime_full_access_acks set mac='unsigned'");
+  expect(p.issue()).toMatchObject({ permissionMode: 'ask' });
+  expect(p.issue()).not.toHaveProperty('fullAccessAckId');
+  expect(p.rowMac.reader.capAtAsk()).toBe(true);
+  p.t.db.conn.exec("update runtime_authorizations set mac='unsigned'");
+  expect(() => p.issue()).toThrow(/runtime.blocked_by_policy/);
+});
+
+it('L05 AC 30 never takes a login of another host for the one that was chosen', async () => {
+  const p = await peer();
+  const hostId = p.t.ids.next('hst');
+  await p.installs.service.detect({ kind, hostId }, caller);
+  const {
+    value: { credentialId },
+  } = await p.installs.service.addLogin({ runtime: kind, hostId, isolated: true }, caller);
+  expect(p.installs.facts(credentialId, p.hostId).credentialId).toBe(p.credentialId);
+  expect(() => p.issue({ credentialId })).toThrow(/runtime.blocked_by_policy/);
+  expect(() => p.issue({ hostId })).toThrow(/runtime.blocked_by_policy/);
+  expect(p.issue({ hostId, credentialId }).credentialId).toBe(credentialId);
 });

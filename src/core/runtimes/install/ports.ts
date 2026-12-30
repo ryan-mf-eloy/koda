@@ -97,6 +97,13 @@ export interface InstallDeps {
   redactor: SecretRedactor;
   terminals: Pick<TerminalSessions, 'spawnForSignIn'>;
   dataDir: string;
+  /** Only in the Core of a host (L24b §2.7). */
+  served?: {
+    /** Where the isolated logins are. The desktop made them, as on a host without a Core. */
+    logins: string;
+    /** Where agents write. No program from there is a CLI. */
+    writable: readonly string[];
+  };
   workspaceFolder(): string;
   platform: string;
   env: Readonly<Record<string, string>>;
