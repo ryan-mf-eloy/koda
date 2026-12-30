@@ -1,6 +1,12 @@
-import localPath, { posix } from 'node:path';
+import localPath from 'node:path';
 import { KodaError } from '../../kernel';
-import { changedFileDigests, hostFileDigests, rootsGuard, type Workspace } from '../../workspace';
+import {
+  changedFileDigests,
+  hostFileDigests,
+  rootsGuard,
+  rulesOf,
+  type Workspace,
+} from '../../workspace';
 import type { buildGuardrails } from './guardrails';
 import type { Kernel } from './types';
 
@@ -65,7 +71,7 @@ export async function trackFileChanges(
   const host = workspace?.target.kind === 'host' ? workspace.target.hostId : null;
   const marks = marksFor(k, guardrails, runId, host);
   if (!marks) return;
-  const { join, relative } = host === null ? localPath : posix;
+  const { join, relative } = host === null || !move ? localPath : rulesOf(move.to);
   // The workspace of a host looks at the scope of the run itself.
   const digests =
     workspace && host !== null

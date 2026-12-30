@@ -234,8 +234,9 @@ export async function moveToTrash(env: HostFilesEnv, path: string, runId: string
     await files.create(rules.join(entry, META), Buffer.from(meta), 0o600);
     await recheck(files, at);
     await files.rename(at.path, trashPath).catch((error: unknown) => {
-      // The trash can be on another disk, and the protocol does not say so.
-      if ((error as { code?: unknown }).code !== 'EIO') throw error;
+      // The trash can be on another disk, and the protocol does not say so. A Windows host moves
+      // between disks by itself.
+      if (driver.native || (error as { code?: unknown }).code !== 'EIO') throw error;
       return command(driver, ['mv', '--', at.path, trashPath], path);
     });
   } catch (error) {
