@@ -75,7 +75,9 @@ it('names the modes that are left where the CLI cannot ask Koda', async () => {
   h!.core.state.providers.credential(id).status = 'ok';
   note(nova, SMALL);
   expect(await screen.findByText(/^Limited on koda-cloud-1/)).toBeVisible();
-  expect(await screen.findByText(/^Only these modes work there: Plan only, Full access/)).toBeVisible();
+  expect(
+    await screen.findByText(/^Only these modes work there: Plan only, Full access/),
+  ).toBeVisible();
 });
 
 it('is silent for an agent without a CLI and for this computer', async () => {
