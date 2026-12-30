@@ -35,6 +35,19 @@ export {
 } from './drivers';
 export { browseHost } from './browse';
 export { createHostForwards, type HostForwardService } from './forwards';
+export {
+  createDelegations,
+  createHomeCalls,
+  createHostHome,
+  pruneHostRuns,
+  type Delegations,
+  type HomeCallRow,
+  type HomeCalls,
+  type HomeOwners,
+  type HomeReply,
+  type HomeRun,
+  type McpCall,
+} from './home';
 export { createHostMetrics, type HostMetricsSampler } from './metrics';
 export { doorVariables } from './agentless/launch';
 export { openPosixDriver, type PosixDriverDeps } from './posix/driver';

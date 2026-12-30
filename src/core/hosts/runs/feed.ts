@@ -2,6 +2,7 @@ import type { RunHeader } from '@koda/contracts/link/hostlink-runs';
 import { LINK_LIMITS } from '@koda/contracts/link/shared';
 import { publishEvent, type WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
+import { createKeyedMutex } from '../../storage';
 import type { CoreSession } from '../link/ports';
 import { page as retried } from '../link/steps';
 import type { Dispatch } from './dispatch';
@@ -70,31 +71,31 @@ export function createFeed(
     patchHostRun(tx, row.run_id, { state: 'accepted', dispatched_at: deps.clock.now() });
   }
 
-  return {
-    /** Everything after the cursor. Each page is one transaction with the cursor that follows it. */
-    async read(session: CoreSession): Promise<void> {
-      const { hostId, call } = session;
-      for (;;) {
-        const after = sync.get(hostId).runs_cursor;
-        const { runs, more } = await retried(() =>
-          call.hostlink.runs.after({ after, limit: LINK_LIMITS.runsPage }),
-        );
-        if (session.signal.aborted) throw new KodaError('host.offline');
-        let last = after;
-        for (const { runSeq } of runs) {
-          if (runSeq <= last) throw new KodaError('rpc.invalid_input', { detail: 'run list' });
-          last = runSeq;
-        }
-        if (more && last === after)
-          throw new KodaError('rpc.invalid_input', { detail: 'run list' });
-        if (last > after)
-          db.write((tx) => {
-            for (const header of runs) place(tx, hostId, header);
-            sync.set(tx, hostId, { runs_cursor: last });
-          });
-        if (!more) return;
+  /** Everything after the cursor. Each page is one transaction with the cursor that follows it. */
+  async function all({ hostId, call, signal }: CoreSession): Promise<void> {
+    for (;;) {
+      const after = sync.get(hostId).runs_cursor;
+      const { runs, more } = await retried(() =>
+        call.hostlink.runs.after({ after, limit: LINK_LIMITS.runsPage }),
+      );
+      if (signal.aborted) throw new KodaError('host.offline');
+      let last = after;
+      for (const { runSeq } of runs) {
+        if (runSeq <= last) throw new KodaError('rpc.invalid_input', { detail: 'run list' });
+        last = runSeq;
       }
-    },
-  };
+      if (more && last === after) throw new KodaError('rpc.invalid_input', { detail: 'run list' });
+      if (last > after)
+        db.write((tx) => {
+          for (const header of runs) place(tx, hostId, header);
+          sync.set(tx, hostId, { runs_cursor: last });
+        });
+      if (!more) return;
+    }
+  }
+
+  // Two readers of one page would each move the cursor.
+  const turns = createKeyedMutex();
+  return { read: (session: CoreSession) => turns.run(session.hostId, () => all(session)) };
 }
 export type Feed = ReturnType<typeof createFeed>;

@@ -9,6 +9,7 @@ import type { SyncOwner } from '../../status';
 import type { Storage } from '../../storage';
 import type { MirroredFiles } from '../../uploads';
 import { late } from './late';
+import type { DesktopHome } from './m10-home';
 import type { HostRunsService } from './m10-host-runs';
 import type { HostLinks } from './m10-hosts';
 import { runBundles, type RunBundleDeps } from './m10-run-bundle';
@@ -131,6 +132,7 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
 
       return {
         ...{ start: module.start, stop, sync, poke: module.poke },
+        headers: module.headers,
         /** "Continue" on a conversation whose copy was cut from its host (L24b §5.16). */
         reattach(conversationId: string) {
           const row = conversation.get(conversationId) as { host_id: string | null } | undefined;
@@ -175,6 +177,7 @@ export type HostMirror = ReturnType<typeof hostMirror>;
 export function withMirrors(
   services: HostServices,
   mirrored: ReturnType<HostMirror['build']> | undefined,
+  home?: Pick<DesktopHome, 'resolveDeferred'>,
 ): HostServices {
   const update = services.hosts?.update;
   if (!mirrored || !update) return services;
@@ -188,6 +191,7 @@ export function withMirrors(
         mirrored.poke();
         return answer;
       },
+      ...(home ? { resolveDeferred: home.resolveDeferred } : {}),
       reattachMirror: ({ conversationId }) => Promise.resolve(mirrored.reattach(conversationId)),
     },
   };

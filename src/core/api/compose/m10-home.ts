@@ -1,0 +1,198 @@
+import { open } from 'node:fs/promises';
+import type { HostServices } from '@koda/contracts/rpc/connection-service';
+import type { EngineRuns } from '../../engine';
+import {
+  createDelegations,
+  createHomeCalls,
+  createHostHome,
+  pruneHostRuns,
+  type HomeOwners,
+  type HomeReply,
+} from '../../hosts';
+import { KodaError } from '../../kernel';
+import type { Storage } from '../../storage';
+import type { HomeAnswer, HostWork } from '../../work/hosts';
+import { late } from './late';
+import type { M3Area } from './m3';
+import { homeSeam } from './m10-home-seam';
+import type { HostMirror } from './m10-host-mirror';
+import type { HostLinks } from './m10-hosts';
+import type { HostsOwner } from './m7-hosts';
+import type { Kernel } from './types';
+
+/** The home services of this desktop for the runs on its hosts (L24b §5.19, §5.32). */
+
+const DAY = 24 * 3_600_000;
+const READ_MS = 30_000;
+
+export interface HomeParts {
+  links: HostLinks;
+  mirrored: ReturnType<HostMirror['build']>;
+  engine: EngineRuns;
+  m3: M3Area;
+  storage: Pick<Storage, 'blobs'>;
+}
+
+/** What the tool on the host makes of an answer is there. Here nothing of a refusal is lost. */
+function replyOf(answer: HomeAnswer): HomeReply {
+  switch (answer.status) {
+    case 'done':
+    case 'pending_approval':
+      return answer;
+    case 'worker':
+      return { status: 'worker', workerRunId: answer.workerRunId, where: answer.where };
+    case 'refused': {
+      const { code, params } = answer;
+      return { status: 'failed', code, ...(params ? { params } : {}) };
+    }
+    case 'needs_user':
+      // It only needs a yes, and a person sees that here (R4983).
+      if (answer.code === undefined) return { status: 'pending_approval', output: null };
+      return { status: 'failed', code: answer.code };
+    case 'discarded':
+      return { status: 'failed', code: 'guardrail.denied' };
+  }
+}
+
+async function piece(blobs: Storage['blobs'], id: string, offset: number, length: number) {
+  const info = blobs.info(id);
+  if (info?.status !== 'ok') throw new KodaError('blob.not_found', { params: { id } });
+  if (offset > info.sizeBytes) throw new KodaError('blob.range_invalid');
+  const file = await open(blobs.pathOf(id), 'r');
+  try {
+    const chunk = new Uint8Array(Math.min(length, info.sizeBytes - offset));
+    const { bytesRead } = await file.read(chunk, 0, chunk.length, offset);
+    return { chunk: chunk.subarray(0, bytesRead), final: offset + bytesRead >= info.sizeBytes };
+  } finally {
+    await file.close();
+  }
+}
+
+export function desktopHome(k: Kernel, parts: HomeParts) {
+  const { links, engine, m3, mirrored, storage } = parts;
+  const { conn } = k.db;
+  const work = late<HostWork>('work for hosts');
+  const logger = k.logger.child({ module: 'host-home' });
+  const calls = createHomeCalls({ db: k.db, clock: k.clock, publisher: k });
+  const known = conn.prepare('select 1 from runs where id = ?');
+  const delegations = createDelegations({
+    ...{ db: k.db, clock: k.clock, cores: links.cores, logger },
+    workers: {
+      result: (id) =>
+        known.get(id) ? work.get().home.workerResult(id) : { output: null, failed: true },
+      stop: (tx, id) => engine.stopIn(tx, id, 'system'),
+    },
+  });
+
+  const skill = conn.prepare(
+    `select s.id, r.root_run_id as rootRunId from skills s
+       left join skill_versions v on v.skill_id = s.id and v.version = 1 and v.author = 'agent'
+       left join runs r on r.id = v.run_id
+      where s.name = ? and s.state <> 'deleted' and (s.agent_id = ? or s.agent_id is null)
+      order by s.agent_id is null limit 1`,
+  );
+  const routine = conn.prepare(
+    `select r.root_run_id as rootRunId from automations a left join runs r on r.id = a.author_run_id
+      where a.id = ?`,
+  );
+  const given = conn.prepare(
+    `select 1 from host_runs h, json_each(h.input_json, '$.attachments') f
+       where h.session_id = @sessionId and f.value ->> 'blobId' = @blobId
+     union all
+     select 1 from messages m join message_attachments a on a.message_id = m.id
+       where m.session_id = @sessionId and a.blob_id = @blobId limit 1`,
+  );
+  type Made = { rootRunId: string | null };
+
+  const owners: HomeOwners = {
+    write: async (call) => replyOf(await work.get().home.call(call)),
+    async read(run, tool, input, signal) {
+      const spec = m3.tools.registry.spec(tool);
+      const parsed = spec?.input.safeParse(input);
+      if (!spec) throw new KodaError('tool.unavailable');
+      if (!parsed?.success) throw new KodaError('rpc.invalid_input');
+      const { runId, sessionId, agentId } = run;
+      const scope = { ...run, cwd: null };
+      const { output, untrusted, text } = await spec.execute(parsed.data, {
+        ...{ runId, sessionId, agentId, stepId: runId, clock: k.clock },
+        scope: scope as never,
+        signal: signal ?? AbortSignal.timeout(READ_MS),
+        emitOutput: () => undefined,
+      });
+      return { output: output ?? text, untrusted: !!untrusted };
+    },
+    mcp: () => Promise.reject(new KodaError('tool.unavailable')),
+    skill: (agentId, name) => skill.get(name, agentId) as ({ id: string } & Made) | undefined,
+    routine: (id) => routine.get(id) as Made | undefined,
+    given: (sessionId, blobId) => given.get({ sessionId, blobId }) !== undefined,
+    bytes: (blobId, offset, length) => piece(storage.blobs, blobId, offset, length),
+  };
+  const home = createHostHome({
+    ...{ db: k.db, clock: k.clock, logger, publisher: k, cores: links.cores },
+    ...{ sync: links.cores.sync, headers: mirrored.headers, owners, forget: calls.forget },
+  });
+  links.cores.serveHome(home.serve);
+
+  const approval = conn.prepare('select state, answer from approvals where id = ?');
+  const stateOf = (id: string) => {
+    const row = approval.get(id) as { state: string; answer: string | null } | undefined;
+    if (row?.state === 'pending') return 'pending' as const;
+    const yes = row?.state === 'answered' && row.answer !== 'deny';
+    return yes ? ('allowed' as const) : ('ended' as const);
+  };
+  const waiting = conn
+    .prepare("select 1 from host_home_calls where outcome = 'pending_approval' limit 1")
+    .pluck();
+  /** What ended since the last look: workers here, and approvals that calls wait for. */
+  function look(): void {
+    delegations.look();
+    if (waiting.get()) k.db.write((tx) => calls.settle(tx, stateOf));
+  }
+  let off = () => {};
+  let cancel = () => {};
+  function prune(): void {
+    k.db.write((tx) => pruneHostRuns(tx, k.clock.now(), calls.forgetRun));
+    cancel = k.clock.setTimer(DAY, prune);
+  }
+
+  const owner: HostsOwner = {
+    seam: () => homeSeam(k, links, { calls, delegations: () => delegations }),
+    bind: (made) => work.set(made),
+  };
+  return {
+    owner,
+    needsUser: calls.needsUser,
+    start(): void {
+      let looking = false;
+      off = k.bus.on('feed.appended', () => {
+        // Its own writes are in the feed as well.
+        if (looking) return;
+        looking = true;
+        try {
+          look();
+        } finally {
+          looking = false;
+        }
+      });
+      look();
+      prune();
+    },
+    stop(): void {
+      off();
+      cancel();
+    },
+    /** "Apply now", "Run it now" and "Discard" (L24b §3.1). */
+    async resolveDeferred(
+      ...[{ hostId, callId, action }, caller]: Parameters<
+        NonNullable<NonNullable<HostServices['hosts']>['resolveDeferred']>
+      >
+    ) {
+      await work.get().home.resolve(hostId, callId, action, caller.principal);
+      return {
+        value: { outcome: action === 'apply' ? ('applied' as const) : ('discarded' as const) },
+        changeSeq: k.feed.head(),
+      };
+    },
+  };
+}
+export type DesktopHome = ReturnType<typeof desktopHome>;

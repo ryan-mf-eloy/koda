@@ -30,6 +30,23 @@ const TERMINAL: ReadonlySet<string> = new Set(['completed', 'failed', 'cancelled
 /** Blobs that a bundle names and that nothing else here owns. */
 export const bundleOwner = (runId: string) => `bundle:${runId}`;
 
+/**
+ * A worker of a run on the same host counts for the tree of its caller there (L24b §5.32). Only the
+ * rows of this desktop say so, never the host.
+ */
+function placeInTree(tx: WriteTx, hostId: string, runId: string) {
+  const worker = tx.conn
+    .prepare(
+      `select h.root_run_id as root, r.start_key as key from runs r
+         join host_runs h on h.run_id = r.parent_run_id and h.root_run_id = r.root_run_id
+        where r.id = ? and h.host_id = ?`,
+    )
+    .get(runId, hostId) as { root: string; key: string | null } | undefined;
+  if (!worker) return { kind: 'root' as const, root_run_id: runId };
+  const callId = worker.key?.slice(worker.key.indexOf(':') + 1) ?? null;
+  return { kind: 'worker' as const, root_run_id: worker.root, caller_call_id: callId };
+}
+
 export function createOutbox(
   deps: Pick<
     HostRunsDeps,
@@ -81,7 +98,7 @@ export function createOutbox(
   > = {
     send(tx, { runId, hostId, sessionId, input }) {
       addHostRun(tx, {
-        ...{ run_id: runId, root_run_id: runId, grants_run_id: runId, kind: 'root' },
+        ...{ run_id: runId, grants_run_id: runId, ...placeInTree(tx, hostId, runId) },
         ...{ host_id: hostId, session_id: sessionId, state: 'outbox' },
         ...{ input_json: JSON.stringify(input), created_at: clock.now() },
         ...{ dispatched_at: null, ended_at: null },

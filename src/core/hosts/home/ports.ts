@@ -1,0 +1,96 @@
+import type { HomeGrants } from '@koda/contracts/link/run-bundle';
+import type { Db, EventPublisher, WriteTx } from '../../db';
+import type { Clock, Logger } from '../../kernel';
+import type { CoreLinks } from '../link/ports';
+import type { SyncRows } from '../link/sync-row';
+
+/**
+ * What a run on a host asks of this desktop (L24b §3.2, §5.19). This module checks who asks and for
+ * what, and keeps each answer. The owners decide and do the work, with the rules of this computer.
+ */
+
+/** A run of a host that passed the check. */
+export interface HomeRun {
+  hostId: string;
+  runId: string;
+  rootRunId: string;
+  agentId: string;
+  sessionId: string;
+  grants: HomeGrants;
+}
+
+/** How the run was when it asked and nobody could answer (R77). It is what the host says. */
+export interface HomeReplay {
+  seq: number;
+  recordedAt: number;
+  taint: 'clean' | 'exposed' | 'tainted';
+  sources: string[];
+  instructionSource: 'owner' | 'agent' | 'external';
+  unattended: boolean;
+  mode: string;
+  chainDepth: number;
+  waits: boolean;
+}
+
+export interface HomeWrite {
+  hostId: string;
+  callId: string;
+  rootRunId: string;
+  runId: string;
+  tool: string;
+  input: unknown;
+  replay?: HomeReplay;
+}
+
+/** What the host gets for a write. The tool there turns it into its result. */
+export type HomeReply =
+  | { status: 'done'; output: unknown; untrusted: boolean }
+  | { status: 'pending_approval'; output: unknown }
+  | { status: 'failed'; code: string; params?: Record<string, string | number> }
+  | { status: 'worker'; workerRunId: string; where: 'host' | 'desktop' };
+
+export interface HomeOwners {
+  /** Decides, applies and stores in one step. A repeat gets the stored answer. */
+  write(call: HomeWrite): Promise<HomeReply>;
+  /** Only the tools that change nothing. */
+  read(
+    run: HomeRun,
+    tool: string,
+    input: unknown,
+    signal: AbortSignal | undefined,
+  ): Promise<{ output: unknown; untrusted: boolean }>;
+  mcp(run: HomeRun, call: McpCall, signal: AbortSignal | undefined): Promise<HomeReply>;
+  /** The skill that this agent means with the name, and the tree of runs that made it. */
+  skill(agentId: string, name: string): { id: string; rootRunId: string | null } | undefined;
+  routine(id: string): { rootRunId: string | null } | undefined;
+  /** Whether a run of this session was given the file. */
+  given(sessionId: string, blobId: string): boolean;
+  bytes(
+    blobId: string,
+    offset: number,
+    length: number,
+  ): Promise<{ chunk: Uint8Array<ArrayBuffer>; final: boolean }>;
+}
+
+export interface McpCall {
+  callId: string;
+  serverId: string;
+  tool: string;
+  input: unknown;
+  /** Shown to the person. It never decides (R79). */
+  hostVerdict: 'allow' | 'ask';
+}
+
+export interface HostHomeDeps {
+  db: Db;
+  clock: Clock;
+  logger: Logger;
+  publisher: EventPublisher;
+  cores: Pick<CoreLinks, 'step' | 'current' | 'onStatus'>;
+  sync: SyncRows;
+  /** Reads the list of the runs of the host to its end (§5.16 "Run headers"). */
+  headers(hostId: string): Promise<void>;
+  owners: HomeOwners;
+  /** Forgets answers that nobody asks for again, in the transaction that learns it. */
+  forget(tx: WriteTx, hostId: string, through: number): void;
+}
