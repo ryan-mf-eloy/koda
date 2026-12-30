@@ -8,6 +8,8 @@ import type { SessionDeps } from './ports';
 /** L23 §5.3. */
 const MIN_INTERVAL_MS = 250;
 const SCREEN_LIMIT_MS = 1_000;
+/** The picture of a host comes over its link. */
+const FAR_SCREEN_LIMIT_MS = 15_000;
 /** A page draws before it answers, so a slow one gets more time than a screen (R4533). */
 const PAGE_LIMIT_MS = 5_000;
 
@@ -47,10 +49,12 @@ export function createPictures(
     }
   }
 
-  async function screen({ id, widthPx, heightPx }: Display): Promise<RawFrame> {
-    const host = deps.desktop?.host;
+  async function screen(live: LiveSession, display: Display): Promise<RawFrame> {
+    const { id, widthPx, heightPx } = display;
+    const host = live.platform?.host;
     if (!host) throw new KodaError('computer.unsupported');
-    const shot = await within(SCREEN_LIMIT_MS, () =>
+    const limitMs = live.row.input_backend === 'koda-desk' ? FAR_SCREEN_LIMIT_MS : SCREEN_LIMIT_MS;
+    const shot = await within(limitMs, () =>
       host.call('computer.capture', { displayId: id, size: { widthPx, heightPx } }),
     );
     // Another size would put every click in the wrong place.
@@ -67,7 +71,7 @@ export function createPictures(
       live.capturedAt = clock.now();
       const { desktop } = live;
       let frame = desktop
-        ? await orEnd(live, screen(desktop.display))
+        ? await orEnd(live, screen(live, desktop.display))
         : await orEnd(
             live,
             within(PAGE_LIMIT_MS, (signal) => deps.browser.capture(live.actor.runId, signal)),

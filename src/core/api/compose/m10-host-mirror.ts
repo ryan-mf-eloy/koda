@@ -19,6 +19,7 @@ import type { MirroredFiles } from '../../uploads';
 import type { UsageLedger } from '../../usage';
 import { late } from './late';
 import type { DesktopHome } from './m10-home';
+import type { HostComputers } from './m10-computer-there';
 import type { HostRunsService } from './m10-host-runs';
 import type { HostLinks } from './m10-hosts';
 import { localModels } from './m10-local-models';
@@ -43,7 +44,11 @@ const REFUSALS: Partial<Record<HostRow['core_state'], KodaErrorCode>> = {
   newer_on_host: 'host.core_newer',
 };
 
-export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
+export function hostMirror(
+  k: Kernel,
+  blobs: Pick<Storage['blobs'], 'pathOf'>,
+  computers: Pick<HostComputers, 'mirror' | 'hostsOf' | 'arrived'>,
+) {
   const built = late<HostRunsModule>('runs on the Core of a host');
   const port = (): HostRunsModule['port'] => built.get().port;
   const hosts: HostRunsModule['port'] = {
@@ -95,6 +100,7 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
     /** For the engine. */
     link: (files: MirrorFiles, artifacts: MirrorArtifacts) => ({
       ...{ hosts, mirrorFiles: files, mirrorArtifacts: artifacts },
+      mirrorComputer: computers.mirror,
     }),
 
     build(
@@ -114,6 +120,13 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
       const { m3, storage, engine, links } = deps;
       const { rows, cores } = links;
       const { killSwitch } = m3.safety;
+      const files: MirroredFiles = {
+        ...deps.files,
+        arrived(tx, blobId) {
+          computers.arrived(tx, blobId);
+          return deps.files.arrived(tx, blobId);
+        },
+      };
       const logger = k.logger.child({ module: 'host-runs' });
       const meet = (hostId: string) => {
         // In safe mode nothing connects by itself.
@@ -126,7 +139,7 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
       };
       const module = createHostRuns({
         ...{ db: k.db, clock: k.clock, ids: k.ids, logger, publisher: k },
-        ...{ cores, sync: cores.sync, mirrors: engine.mirrors, files: deps.files, meet },
+        ...{ cores, sync: cores.sync, mirrors: engine.mirrors, files, meet },
         blobs: storage.blobs,
         approvals: m3.safety.approvals.copies,
         mirrorUsage: (tx, hostId, rows, options) => deps.usage.mirror(hostId, rows, tx, options),
@@ -224,8 +237,8 @@ export function hostMirror(k: Kernel, blobs: Pick<Storage['blobs'], 'pathOf'>) {
     /** A file that only a host has comes when somebody looks at it (L24b §5.16). */
     async arrive(blobId: string): Promise<void> {
       if (!built.isSet()) return;
-      for (const hostId of hostsOfFile.all(blobId) as string[])
-        await built.get().fetch(hostId, blobId);
+      const hosts = [...(hostsOfFile.all(blobId) as string[]), ...computers.hostsOf(blobId)];
+      for (const hostId of new Set(hosts)) await built.get().fetch(hostId, blobId);
     },
   };
 }

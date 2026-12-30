@@ -105,23 +105,27 @@ export function createProfiles(deps: ProfilesDeps): Profiles {
     return write(id, 'deleted', by, (tx) => rows.remove(tx, id));
   }
 
+  function ensureShared() {
+    if (rows.shared()) return;
+    const id = deps.ids.next('bpr');
+    // At boot nobody listens yet, so the feed of changes starts without it.
+    deps.db.write((tx) => {
+      insert(tx, id, { kind: 'shared' });
+      record(tx, id, 'created', 'system');
+    });
+  }
+
   return {
-    ensureShared() {
-      if (rows.shared()) return;
-      const id = deps.ids.next('bpr');
-      // At boot nobody listens yet, so the feed of changes starts without it.
-      deps.db.write((tx) => {
-        insert(tx, id, { kind: 'shared' });
-        record(tx, id, 'created', 'system');
-      });
-    },
+    ensureShared,
     list: () => rows.list().map(view),
     exists: (id) => rows.get(id) !== undefined,
     agentOf: (id) => rows.get(id)?.agent_id ?? null,
     forAgent(agentId, hostId) {
-      // M10 adds the machines and their profiles.
+      // The profiles of a host are in the database of its Core, so none is found here (R5041).
       if (hostId !== null) return Promise.reject(new KodaError('computer.unsupported'));
       const choice = deps.choice(agentId);
+      // The Core of a host has no profile before the first use of its browser (L23 AC 38).
+      if (choice === 'shared') ensureShared();
       const shared = choice === 'shared' ? rows.shared() : undefined;
       // A named profile that is gone, or that belongs to another agent, is not used.
       const named = rows.get(choice);

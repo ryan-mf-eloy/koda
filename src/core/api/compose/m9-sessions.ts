@@ -32,6 +32,7 @@ import { sessionRuns } from './m9-session-runs';
 import { sessionServices } from './m9-session-services';
 import { createStartApproval } from './m9-session-start';
 import { watchRuns } from './m9-session-watch';
+import type { HostComputers } from './m10-computer-there';
 import type { RunnerArea } from './runner';
 import type { Kernel } from './types';
 
@@ -43,6 +44,7 @@ export interface SessionsArea {
   /** What L09 reads before a call of a computer tool. */
   facts: ActionFacts;
   queue: ComputerQueue;
+  show: SessionRecords['show'];
   services: { computer: NonNullable<ComputerServices['computer']> };
   /** `computer.stopped` of main: the driver is dead already (L23 §5.7). */
   stopped(params: unknown): Promise<{ stopped: number }>;
@@ -68,6 +70,8 @@ export interface SessionsAreaDeps {
   /** Fields with a secret of the vault, which no picture shows (L23 §5.9). */
   maskOf?: MaskOf;
   addressOf?: AddressOf;
+  /** The sessions of hosts, whose pictures come when somebody looks at them (L24b §5.16). */
+  there?: Pick<HostComputers, 'has'> | undefined;
   /** Tests only. */
   workerPath?: string;
 }
@@ -94,11 +98,12 @@ export function buildSessions(k: Kernel, deps: SessionsAreaDeps): SessionsArea {
   const modelOf = k.db.conn
     .prepare<[string], string | null>('SELECT model_id FROM runs WHERE id = ?')
     .pluck();
+  const records = sessionRecords(k, engine, runner.driver.messageOf);
   const common: Pick<SessionDeps, 'db' | 'feed' | 'clock' | 'records'> = {
     db: k.db,
     feed: k.feed,
     clock: k.clock,
-    records: sessionRecords(k, engine, runner.driver.messageOf),
+    records,
   };
   const sessions = createSessions({
     ...common,
@@ -147,7 +152,7 @@ export function buildSessions(k: Kernel, deps: SessionsAreaDeps): SessionsArea {
   };
 
   return {
-    sessions,
+    ...{ sessions, show: records.show },
     facts: sessions.facts,
     queue,
     services: {
@@ -155,7 +160,7 @@ export function buildSessions(k: Kernel, deps: SessionsAreaDeps): SessionsArea {
         ...browser.services.computer,
         ...sessionServices(k, {
           sessions,
-          frames,
+          frames: { kept: (id, picture) => deps.there?.has(id) || frames.kept(id, picture) },
           live,
           desktop,
           enabled: read('computer.desktop.enabled'),

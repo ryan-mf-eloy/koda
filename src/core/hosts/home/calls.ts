@@ -50,6 +50,8 @@ const RowSchema = z
 const SETTLED = "('applied', 'denied', 'failed', 'discarded')";
 /** A call that needs a yes and got none, because nobody was there. */
 const NEEDS_YES = 'guardrail.denied';
+/** Calls that are made after the answer, not with it. Their owner looks for the answer itself. */
+const MADE_LATER: ReadonlySet<string> = new Set(['mcp', 'browser_fill_secret']);
 /** What a call waits for. `asked`: a person applied it, and its item is open until the answer. */
 const Waiting = z.looseObject({ approvalId: z.string(), asked: z.literal(true).optional() });
 
@@ -131,8 +133,7 @@ export function createHomeCalls(deps: { db: Db; clock: Clock; publisher: EventPu
     /** The approvals that calls wait for may have been answered, or have run out. */
     settle(tx: WriteTx, stateOf: (approvalId: string) => 'pending' | 'allowed' | 'ended'): void {
       for (const row of z.array(RowSchema).parse(waiting.all('pending_approval'))) {
-        // It is made after the answer, not with it.
-        if (row.tool === 'mcp') continue;
+        if (MADE_LATER.has(row.tool)) continue;
         const known = Waiting.safeParse(row.payload);
         const state = known.success ? stateOf(known.data.approvalId) : 'ended';
         if (state === 'pending') continue;

@@ -8,6 +8,8 @@ import { OFFLINE, type HomeCall, type HomeClient, type HostHomeDeps, type Reply 
 import { createDeferred, MOST_PENDING, ReplySchema } from './store';
 import { createWorkerEnds } from './workers';
 
+type Fill = Parameters<HomeClient['vault']['requestFill']>[0];
+
 export type * from './ports';
 export { isRead } from './procedure';
 
@@ -55,6 +57,14 @@ export function createHostHome(deps: HostHomeDeps) {
         );
         return ReplySchema.parse(result);
       }),
+    /** One value for a field of a page here. It comes over the link before this answer (§5.20). */
+    fill: (
+      { runId, callId, signal }: Pick<HomeCall, 'runId' | 'callId' | 'signal'>,
+      asked: Pick<Fill, 'secretRef' | 'origin' | 'frameOrigin' | 'fields'>,
+    ) =>
+      calls.park({ runId, signal }, (desktop, rootRunId) =>
+        desktop.vault.requestFill({ rootRunId, runId, callId, ...asked } as Fill, { signal }),
+      ),
     workerEnd: workers.ended,
     onFinished: workers.wake,
     /** Runs with each new link, before its first call. */

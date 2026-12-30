@@ -215,8 +215,7 @@ async function tearDown(deps: SessionDeps, live: LiveSession): Promise<void> {
     calm,
     live.kind === 'browser' ? quiet(deps.browser.close(live.actor.runId)) : undefined,
   ]);
-  if (live.kind === 'desktop' && deps.desktop)
-    void quiet(screenWindows(deps.desktop.host).hide(live));
+  if (live.platform) void quiet(screenWindows(live.platform.host).hide(live));
   let cancel: () => void = () => undefined;
   const limit = new Promise<void>((resolve) => {
     cancel = deps.clock.setTimer(END_BUDGET_MS, resolve);

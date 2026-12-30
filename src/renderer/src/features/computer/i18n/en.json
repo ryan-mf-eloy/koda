@@ -91,5 +91,11 @@
     "elsewhere": "This page is open in another window, so it shows no picture here. Last picture: {{time}}."
   },
   "vault_on_host_title": "Let your hosts use the sign-in “{{label}}”?",
-  "vault_on_host_risk": "A host that is compromised can keep this password. Turn this on only for hosts you control."
+  "vault_on_host_risk": "A host that is compromised can keep this password. Turn this on only for hosts you control.",
+  "fill": {
+    "site": "Site",
+    "username": "Fills in the user name of",
+    "password": "Fills in the password of",
+    "totp": "Fills in a one-time code of"
+  }
 }

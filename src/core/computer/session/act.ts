@@ -86,7 +86,7 @@ export function createActions(
       if (!desktop) throw new KodaError('computer.unsupported');
       return desktop;
     };
-    const platform = deps.desktop?.platform ?? '';
+    const platform = live.platform?.platform ?? '';
     const input = desktop && guardedInput(live, running, desktop.driver);
     /** An action that ended keeps no way to the screen, whatever its code still does. */
     const own = () => {

@@ -70,10 +70,13 @@ export function createControl(deps: HostRunsDeps, replies: Replies) {
         .pluck()
         .get(runId);
       if (over === undefined) throw new KodaError('run.not_found', { params: { id: runId } });
-      // Package C4 fills a sign-in for one call.
-      if (sent.some(({ kind }) => kind === 'vault-fill'))
-        throw new KodaError('host.unsupported_operation');
-      if (over === 0) credentials.lend(runId, sent);
+      const lent = sent.filter(({ kind }) => kind !== 'vault-fill');
+      // A value for one field of one call never becomes a credential of the run (§5.20).
+      deps.fills.accept(
+        runId,
+        sent.filter(({ kind }) => kind === 'vault-fill'),
+      );
+      if (over === 0 && (lent.length > 0 || sent.length === 0)) credentials.lend(runId, lent);
       return { ok: true as const };
     },
   };

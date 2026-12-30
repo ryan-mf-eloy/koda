@@ -1,6 +1,6 @@
 import type { MirroredEvent } from '@koda/contracts/link/hostlink-runs';
 import type { WriteTx } from '../../db';
-import { cardsOf } from './cards';
+import { cardsOf, computersOf } from './cards';
 import type { MirrorPage } from './ports';
 import { Refused } from './refused';
 
@@ -104,6 +104,11 @@ export function createIdCheck(tx: WriteTx, page: MirrorPage) {
       if (typeof byMessageId === 'string') held(byMessageId);
       for (const { artifactId, agentId } of cardsOf(payload))
         card(artifactId, agentId, event.runId);
+      for (const { computerSessionId, agentId } of computersOf(payload)) {
+        if (event.runId === null || agentOf.get(event.runId) !== agentId)
+          throw new Refused('foreign_id', agentId);
+        row('computerSessionId', computerSessionId);
+      }
     },
   };
 }

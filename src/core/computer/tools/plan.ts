@@ -32,6 +32,8 @@ export interface Plan {
   perform(run: Performing): Promise<ToolResult>;
   /** Comes before the action, while the session is with the person. Its text goes first. */
   wait?(ctx: ToolCtx, computerSessionId: string): Promise<string>;
+  /** Asks another computer first and holds nothing meanwhile (L23 §5.11). */
+  around?<T>(ctx: ToolCtx, work: () => Promise<T>): Promise<T>;
   /** The element is not the one of the question. Gives the new view of the page (R4449). */
   changed?(run: Performing): Promise<ToolResult>;
 }

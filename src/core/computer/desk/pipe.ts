@@ -1,0 +1,137 @@
+import type { Duplex } from 'node:stream';
+import * as z from 'zod';
+import { KodaError, type Clock } from '../../kernel';
+import { driverCalls, type DriverCalls } from '../desktop/port';
+
+/** The way to a `koda-desk`: its socket on a host, or a command over SSH. */
+export type DeskPipe = Pick<Duplex, 'on' | 'write' | 'destroy'>;
+
+/** The version of the protocol between this file and `helpers/desk`. */
+const PROTOCOL = 1;
+/** One answer, and the way to the host and back. */
+export const DESK_ANSWER_MS = 10_000;
+/** It connects to the display before its first line. */
+const READY_MS = 15_000;
+const LINE_MAX = 64 * 1024;
+
+const News = z.discriminatedUnion('event', [
+  z.strictObject({ event: z.literal('ready'), protocol: z.literal(PROTOCOL) }),
+  z.strictObject({ event: z.literal('no-display'), protocol: z.literal(PROTOCOL) }),
+  z.strictObject({ event: z.literal('stopped') }),
+  z.strictObject({ event: z.literal('displays') }),
+]);
+type News = z.infer<typeof News>['event'];
+const Picture = z.object({ id: z.int(), ok: z.literal(true), value: z.object({ bytes: z.int() }) });
+
+export interface DeskLine extends Pick<DriverCalls, 'ask'> {
+  /** A picture of at most `limit` bytes. */
+  picture(request: { op: 'capture'; display: string }, limit: number): Promise<Uint8Array>;
+  close(): void;
+}
+
+/**
+ * Reads the lines of a `koda-desk`. After the answer to `capture` comes the picture as it is, so
+ * the bytes that follow are counted and never read as a line.
+ */
+export function connectDesk(deps: {
+  pipe: DeskPipe;
+  clock: Clock;
+  onNews(news: Exclude<News, 'ready' | 'no-display'>): void;
+  /** It ended, hangs or talks nonsense. Called once, never after `close`. */
+  onLost(): void;
+}): Promise<DeskLine> {
+  const { pipe, clock } = deps;
+  let line: Buffer = Buffer.alloc(0);
+  let picture: { id: number; left: number; parts: Buffer[] } | undefined;
+  /** The picture that somebody waits for. Only one is asked for at a time. */
+  let limit = 0;
+  const calls = driverCalls({
+    clock,
+    send: (request) => void pipe.write(JSON.stringify(request) + '\n'),
+    lose: () => lose(),
+    answerMs: DESK_ANSWER_MS,
+  });
+
+  function drop(): boolean {
+    if (!calls.end()) return false;
+    picture = undefined;
+    line = Buffer.alloc(0);
+    pipe.destroy();
+    return true;
+  }
+  let lose = () => void (drop() && deps.onLost());
+
+  return new Promise<DeskLine>((resolve, reject) => {
+    const cancel = clock.setTimer(READY_MS, () => lose());
+    const early = lose;
+    const refuse = (code: 'computer.driver_failed' | 'computer.unsupported') => {
+      cancel();
+      drop();
+      reject(new KodaError(code));
+    };
+    lose = () => refuse('computer.driver_failed');
+
+    function news(event: News) {
+      if (event === 'no-display') return refuse('computer.unsupported');
+      if (event !== 'ready') return deps.onNews(event);
+      cancel();
+      lose = early;
+      resolve({
+        ask: calls.ask,
+        async picture(request, most) {
+          limit = most;
+          return calls.ask(request, z.instanceof(Uint8Array));
+        },
+        close: () => void drop(),
+      });
+    }
+
+    function read(text: string) {
+      let said: unknown;
+      try {
+        said = JSON.parse(text);
+      } catch {
+        return lose();
+      }
+      const event = News.safeParse(said);
+      if (event.success) return news(event.data.event);
+      const shot = Picture.safeParse(said);
+      if (!shot.success) {
+        if (!calls.answer(said)) lose();
+        return;
+      }
+      const { id, value } = shot.data;
+      if (value.bytes < 1 || value.bytes > limit) return lose();
+      limit = 0;
+      picture = { id, left: value.bytes, parts: [] };
+    }
+
+    pipe.on('error', () => lose());
+    pipe.on('close', () => lose());
+    pipe.on('end', () => lose());
+    pipe.on('data', (data: Buffer) => {
+      let rest = data;
+      while (rest.length > 0) {
+        if (picture) {
+          const part = rest.subarray(0, picture.left);
+          picture.parts.push(part);
+          picture.left -= part.length;
+          rest = rest.subarray(part.length);
+          if (picture.left > 0) continue;
+          const { id, parts } = picture;
+          picture = undefined;
+          calls.answer({ id, ok: true, value: Buffer.concat(parts) });
+          continue;
+        }
+        const end = rest.indexOf(10);
+        line = Buffer.concat([line, end < 0 ? rest : rest.subarray(0, end)]);
+        if (line.length > LINE_MAX) return lose();
+        if (end < 0) return;
+        rest = rest.subarray(end + 1);
+        const text = line.toString();
+        line = Buffer.alloc(0);
+        read(text);
+      }
+    });
+  });
+}

@@ -49,7 +49,6 @@ export function createSessions(deps: SessionDeps): SessionService {
   const starter = createStarter(deps, machine, taints, actions);
   const takeOvers = createTakeOvers(deps, machine, pictures);
   const host = deps.desktop?.host;
-  const windows = host && screenWindows(host);
   let closed = false;
 
   const matching = (filter: { runId?: string; hostId?: string } = {}) =>
@@ -60,7 +59,8 @@ export function createSessions(deps: SessionDeps): SessionService {
     );
 
   const onDesktop = (work: (live: LiveSession) => void) => {
-    for (const live of machine.live.values()) if (live.kind === 'desktop') work(live);
+    for (const live of machine.live.values())
+      if (live.platform && live.platform === deps.desktop) work(live);
   };
   const offs = [
     host?.onDriverLost(() => {
@@ -68,12 +68,15 @@ export function createSessions(deps: SessionDeps): SessionService {
       onDesktop((live) => void machine.finish(live, 'error', 'failed'));
     }),
     host?.onDisplaysChanged(() => service.onDisplaysChanged()),
+    host?.onStopped?.(() =>
+      onDesktop((live) => void machine.finish(live, 'stop', 'stopped_by_user')),
+    ),
   ];
 
   function panel(live: LiveSession) {
-    if (live.kind !== 'desktop' || !windows) return;
+    if (!live.platform) return;
     // The same card is in the chat and in the inbox.
-    windows
+    screenWindows(live.platform.host)
       .questions(live)
       .catch(() => deps.logger.warn('computer.panel_failed', { computerSessionId: live.id }));
   }
@@ -96,8 +99,8 @@ export function createSessions(deps: SessionDeps): SessionService {
       const { state, pause_cause: cause } = machine.known(id);
       const live = machine.live.get(id);
       if (!live || state !== 'paused' || !cause) throw new KodaError('computer.not_paused');
-      if (live.desktop && host) {
-        const { displays } = await orEnd(live, host.call('computer.displays', {}));
+      if (live.desktop && live.platform) {
+        const { displays } = await orEnd(live, live.platform.host.call('computer.displays', {}));
         // The screen of the session can be gone. The main one takes its place (L23 §5.3).
         const display =
           displays.find((d) => d.id === live.desktop?.display.id) ??

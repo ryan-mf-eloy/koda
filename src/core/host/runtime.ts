@@ -22,6 +22,7 @@ import {
   buildChildEnv,
   inheritedEnvironment,
   createSecretRedactor,
+  environmentsOfUser,
   secretLogRedactor,
 } from '../api';
 import type { CoreNetwork, CorePorts, EventLoopMonitor, OsUser } from '../api';
@@ -150,6 +151,7 @@ export function productionPorts(
     redact: secretLogRedactor(redactor),
   });
   const electron = process.versions['electron'];
+  const uid = process.getuid?.();
   const steered = env['KODA_TEST_CLOCK'];
   const clock =
     __KODA_TEST_HOOKS__ && env['KODA_TEST_HOOKS'] === '1' && steered
@@ -170,6 +172,10 @@ export function productionPorts(
     redactor,
     network: networkFromEnv(env),
     ...(process.platform === 'linux' && env['XAUTHORITY'] ? { xAuthority: env['XAUTHORITY'] } : {}),
+    // The other systems have no driver of Koda for the screen of a host yet (R4476).
+    ...(process.platform === 'linux' && uid !== undefined
+      ? { environments: () => environmentsOfUser(uid) }
+      : {}),
     ...(__KODA_TEST_HOOKS__ && (env['KODA_TEST_HOOKS'] === '1' || env['KODA_TEST_PROVIDER_BASE'])
       ? {}
       : {

@@ -10,6 +10,7 @@ import type { CoveredSigning } from './covered';
 import { addedDenyEntries } from './guardrails';
 import type { M3Area } from './m3';
 import { isHomeTool } from './m10-host-home';
+import { settingOf } from './setting-of';
 import type { Kernel } from './types';
 
 /**
@@ -20,7 +21,7 @@ import type { Kernel } from './types';
 type Group = z.infer<typeof ToolGroupSchema>;
 /**
  * The tools that a host carries out by itself. The ones that work on what the desktop keeps are
- * those of `m10-host-home`. The ones of a page or a screen come with the computer of the host.
+ * those of `m10-host-home`. The browser and the screen of a host come on top (L23 §5.11).
  */
 const HOST_GROUPS: ReadonlySet<Group> = new Set([
   ...(['files', 'shell', 'git', 'web', 'meta', 'ui', 'artifacts'] as const),
@@ -39,6 +40,7 @@ export interface PolicyRun {
   automationId: string | null;
   repoId: string | null;
   browserProfile: string;
+  hostId: string;
 }
 
 export function bundlePolicy(
@@ -47,6 +49,18 @@ export function bundlePolicy(
 ) {
   const { policy, runs } = m3.guardrails;
   const denied = addedDenyEntries(k);
+
+  const displayOf = k.db.conn
+    .prepare("select capabilities ->> '$.display.kind' from hosts where id = ?")
+    .pluck();
+  /** What the settings of this desktop allow, and what the host has a driver for (R4476). */
+  function computerGroups(hostId: string): Group[] {
+    const screen = settingOf(k, 'computer.desktop.enabled') && displayOf.get(hostId) === 'x11';
+    return [
+      ...(settingOf(k, 'computer.browser.enabled') ? (['browser'] as const) : []),
+      ...(screen ? (['computer'] as const) : []),
+    ];
+  }
 
   function permissions({ runId, agentId, browserProfile }: PolicyRun): AgentPermissions {
     const row = signing.effective('agents', agentId);
@@ -93,6 +107,7 @@ export function bundlePolicy(
     /** `home`: those that ask this desktop. */
     tools(run: PolicyRun): Pick<RunBundleV1['tools'], 'names' | 'classes'> & { home: string[] } {
       const { runId, sessionId, agentId } = run;
+      const groups = new Set([...HOST_GROUPS, ...computerGroups(run.hostId)]);
       const at = {
         runId,
         sessionId,
@@ -109,7 +124,7 @@ export function bundlePolicy(
           ({ name, group, origin, enabled }) =>
             origin === 'native' &&
             enabled &&
-            (HOST_GROUPS.has(group) || HOST_TOOLS.has(name) || asks(name)) &&
+            (groups.has(group) || HOST_TOOLS.has(name) || asks(name)) &&
             !HELD_BACK.has(name),
         );
       return {

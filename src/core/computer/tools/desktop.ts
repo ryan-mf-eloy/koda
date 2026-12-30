@@ -168,7 +168,9 @@ function plan(env: Env, input: Input, { runId }: ToolCtx): Plan {
     });
   }
   const chord = keys === undefined ? [] : splitChord(keys);
-  const system = keys !== undefined && isSystemChord(env.platform, chord);
+  // The keys are the ones of the computer whose screen it is. Every host with a driver has Linux.
+  const platform = env.actorOf(runId).hostId === null ? env.platform : 'linux';
+  const system = keys !== undefined && isSystemChord(platform, chord);
   const params = shown(input);
   const actionClass = system ? 'system' : ARGUMENTS[action].actionClass;
   return planOf({

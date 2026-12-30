@@ -102,7 +102,7 @@ describe.skipIf(process.platform === 'win32')('a host that lies', TIME, () => {
     expect(home.denied()).toMatchObject([
       { service: 'vault.requestFill', reason: 'not_granted', callId: call.callId },
     ]);
-    // Also for one that its agent may fill here. Nothing travels until the vault of hosts is there.
+    // Also for one that the grants name and this desktop does not have.
     h.t.db
       .prepare(
         `update host_runs set home_grants = json_set(home_grants, '$.vaultEntries', json_array(?))`,
@@ -126,7 +126,7 @@ describe.skipIf(process.platform === 'win32')('a host that lies', TIME, () => {
           },
         ],
       } as never);
-    expect(await refused(lent)).toBe('host.unsupported_operation');
+    expect(await refused(lent)).toBe('rpc.forbidden');
   });
 
   it('L24b AC 33: says that nothing is tainted, and is asked all the same; a repeat 48 h later writes nothing new', async () => {

@@ -5,6 +5,7 @@ import type { Db, WriteTx } from '../../db';
 import type { EngineRuns } from '../../engine';
 import type { Clock, Logger } from '../../kernel';
 import type { HeldSecrets } from '../../secrets';
+import type { FillStore } from '../computer';
 import type { Blobs } from '../../storage';
 import type { AgentInputsService } from '../../tools';
 import type { OutgoingUsage } from '../../usage';
@@ -32,6 +33,8 @@ export interface HostRunsDeps {
   snapshot: RunSnapshot;
   blobs: Pick<Blobs, 'info' | 'put' | 'removeRef' | 'pathOf'>;
   credentials: Pick<HeldSecrets, 'lend' | 'drop'>;
+  /** Takes the value of one field for the call that waits for it (L23 §5.11). */
+  fills: Pick<FillStore, 'accept'>;
   changeSeq(): number;
   usage: OutgoingUsage;
   /** A run that waits for its budget looks again (L24b §5.17). */

@@ -47,6 +47,8 @@ import type { Kernel } from './types';
 export interface BrowserArea {
   engine: Browser;
   profiles: Profiles;
+  /** A browser that starts now has no window. */
+  headless(): boolean;
   /** `computer.status.browser`. */
   status(): ComputerStatus['browser'];
   services: {
@@ -57,6 +59,7 @@ export interface BrowserArea {
   close(): Promise<void>;
 }
 
+type Environment = Readonly<Record<string, string | undefined>>;
 const Manifest = z.object({ browserBuilds: BrowserBuildsSchema.optional() });
 
 export function buildBrowser(
@@ -66,6 +69,8 @@ export function buildBrowser(
     runs: Pick<EngineRuns, 'ctx'>;
     terminals: Pick<TerminalSessions, 'listeners' | 'hostListeners'>;
     forwards: Pick<HostForwards, 'lend' | 'all'>;
+    /** The Core of a host: the screen of its user, where a window can open (L23 §5.11). */
+    screen?: (() => Environment | null) | undefined;
   },
   /** Tests only. */
   test: Partial<Pick<EngineDeps, 'chromiumSandbox'>> & { ownPorts?: () => readonly number[] } = {},
@@ -86,9 +91,16 @@ export function buildBrowser(
       k.feed.append(tx, [{ topic: 'computer', entityId: null, op: 'invalidate' }]),
     );
   };
-  const { xAuthority } = k.ports;
-  const env = (headless: boolean) =>
-    browserEnv({ source: process.env, platform, enginesDir: engineRoot, headless, xAuthority });
+  const { screen } = deps;
+  const headless = () => read.headless() || (screen !== undefined && screen() === null);
+  const env = (windowless: boolean) => {
+    const at = screen?.() ?? {};
+    return browserEnv({
+      ...{ platform, enginesDir: engineRoot, headless: windowless },
+      source: { ...process.env, ...at },
+      xAuthority: screen ? at['XAUTHORITY'] : k.ports.xAuthority,
+    });
+  };
   const report: EngineDeps['report'] = async (child) => {
     // Whether a profile is in use changes with its browser.
     invalidate();
@@ -149,7 +161,7 @@ export function buildBrowser(
     chromium: loadChromium,
     settings: () => ({
       enabled: read.enabled(),
-      headless: read.headless(),
+      headless: headless(),
       idleMinutes: read.idleMinutes(),
     }),
     mayReach: localReach(k, {
@@ -184,8 +196,7 @@ export function buildBrowser(
   });
 
   return {
-    engine,
-    profiles,
+    ...{ engine, profiles, headless },
     status() {
       const { installFailed: _failed, installing, channels, ...state } = engine.status();
       const reason = installer.failure();
@@ -221,7 +232,8 @@ export function buildBrowser(
       },
     },
     start() {
-      profiles.ensureShared();
+      // The one of a host is made at its first use there (L23 AC 38).
+      if (!screen) profiles.ensureShared();
       void engine.sweep();
     },
     async close() {

@@ -10,10 +10,12 @@ import {
   type HomeReply,
 } from '../../hosts';
 import { KodaError } from '../../kernel';
+import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
 import type { HomeAnswer, HostWork } from '../../work/hosts';
 import { late } from './late';
 import type { M3Area } from './m3';
+import { homeFills } from './m10-computer-fill';
 import { homeMcp, type HomeMcpParts } from './m10-home-mcp';
 import { homeSeam } from './m10-home-seam';
 import type { HostMirror } from './m10-host-mirror';
@@ -34,6 +36,7 @@ export interface HomeParts {
   storage: Pick<Storage, 'blobs'>;
   dynamic: HomeMcpParts['dynamic'];
   redactor: HomeMcpParts['redactor'];
+  secrets: Pick<Secrets, 'store'>;
 }
 
 /** What the tool on the host makes of an answer is there. Here nothing of a refusal is lost. */
@@ -78,6 +81,14 @@ export function desktopHome(k: Kernel, parts: HomeParts) {
   const logger = k.logger.child({ module: 'host-home' });
   const calls = createHomeCalls({ db: k.db, clock: k.clock, publisher: k });
   const mcp = homeMcp(k, parts, calls);
+  const fills = homeFills(
+    k,
+    {
+      ...{ m3, redactor: parts.redactor, store: parts.secrets.store, cores: links.cores },
+      hostName: (hostId) => links.rows.find(hostId)?.name ?? hostId,
+    },
+    calls,
+  );
   const known = conn.prepare('select 1 from runs where id = ?');
   const delegations = createDelegations({
     ...{ db: k.db, clock: k.clock, cores: links.cores, logger },
@@ -127,6 +138,7 @@ export function desktopHome(k: Kernel, parts: HomeParts) {
       return { output: output ?? text, untrusted: !!untrusted };
     },
     mcp: mcp.call,
+    fill: fills.call,
     skill: (agentId, name) => skill.get(name, agentId) as ({ id: string } & Made) | undefined,
     routine: (id) => routine.get(id) as Made | undefined,
     given: (sessionId, blobId) => given.get({ sessionId, blobId }) !== undefined,
@@ -155,6 +167,7 @@ export function desktopHome(k: Kernel, parts: HomeParts) {
     if (!waiting.get()) return;
     k.db.write((tx) => calls.settle(tx, stateOf));
     mcp.look(stateOf);
+    fills.look(stateOf);
   }
   let off = () => {};
   let cancel = () => {};
@@ -171,6 +184,7 @@ export function desktopHome(k: Kernel, parts: HomeParts) {
     owner,
     start(): void {
       mcp.recover();
+      fills.recover();
       let looking = false;
       off = k.bus.on('feed.appended', () => {
         // Its own writes are in the feed as well.

@@ -8,6 +8,7 @@ import type * as z from 'zod';
 import type { ChangeFeed, Db, WriteTx } from '../../db';
 import type { Clock, IdGenerator, Logger } from '../../kernel';
 import type { Frames } from '../frames';
+import type { PersonWatch } from './person';
 import type {
   BrowserLease,
   ComputerActor,
@@ -77,6 +78,8 @@ export interface DesktopPlatform {
   /** The flags of the system. With `test`, a granted one passes the self-test or is `stale`. */
   permissions(options: { test: boolean }): Promise<DesktopPermissions>;
   host: DesktopHost;
+  /** The driver of a host sees itself what its person does. Absent: L23 §5.7 finds it here. */
+  person?(watch: { scale(): number; onPerson(): void }): PersonWatch;
 }
 
 /** The approval that starts a desktop session (L23 §5.5). Only `local-desktop` answers it. */
@@ -134,6 +137,8 @@ export interface SessionDeps {
   browser: SessionBrowser;
   /** Absent: this Core has no screen. */
   desktop?: DesktopPlatform;
+  /** The screen of a host without a Core of its own (L23 §5.11). */
+  desktopOn?(hostId: string): DesktopPlatform | undefined;
   approval: StartApproval;
   settings: SessionSettings;
   pictureFor(runId: string): PictureNeeds;
