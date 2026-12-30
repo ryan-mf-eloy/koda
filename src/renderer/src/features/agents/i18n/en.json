@@ -826,7 +826,7 @@
       }
     },
     "downloadFor": "Download {{name}}",
-    "onHost": "on the host",
+    "onHost": "on {{host}}",
     "age": {
       "now": "just now",
       "minutes_one": "{{count}} min ago",

@@ -1,5 +1,6 @@
 import { Button } from '@/design-system/primitives';
 import { ArtifactThumbnail, openArtifactById } from '@/features/agents';
+import { useHostName } from '@/features/hosts';
 import { coreEntityId, isId, useQuery } from '@/services';
 import { formatBytes, formatRelative } from '@/shared/lib/format';
 import { BlockCard } from '../BlockCard';
@@ -22,6 +23,7 @@ export function ArtifactCard({ artifactId, agentId }: ArtifactCardProps) {
 
 function LiveArtifact({ artifactId, agentId }: { artifactId: `art_${string}`; agentId: string }) {
   const { t, i18n } = useBlocksT();
+  const hostName = useHostName();
   const { data: artifact, status } = useQuery('artifacts.get', { id: artifactId });
   if (status === 'loading') return <EntitySkeleton label={t('entity.loading')} />;
   if (
@@ -42,7 +44,7 @@ function LiveArtifact({ artifactId, agentId }: { artifactId: `art_${string}`; ag
           {t(`artifact.kind.${artifact.kind}`)} ·{' '}
           {formatRelative(artifact.updatedAt, new Date(clockNow()), i18n.language)}
           {artifact.sizeBytes ? ` · ${formatBytes(artifact.sizeBytes)}` : ''}
-          {artifact.onHost ? ` · ${t('artifact.onHost')}` : ''}
+          {artifact.onHost ? ` · ${t('artifact.onHost', { host: hostName(artifact.hostId) })}` : ''}
         </p>
       </div>
       <Button size="sm" variant="secondary" onClick={() => openArtifactById(artifact.id)}>

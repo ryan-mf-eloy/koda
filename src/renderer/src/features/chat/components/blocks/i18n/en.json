@@ -183,7 +183,7 @@
     }
   },
   "artifact": {
-    "onHost": "on the host",
+    "onHost": "on {{host}}",
     "kind": {
       "document": "Document",
       "page": "Page",

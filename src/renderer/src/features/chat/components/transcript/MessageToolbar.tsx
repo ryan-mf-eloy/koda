@@ -10,7 +10,7 @@ import {
   Settings2,
   Trash2,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import {
@@ -34,6 +34,7 @@ import {
 } from '../model';
 import { useVoiceCapabilities } from '../composer/use-chat-uploads';
 import { useChat } from '../chat-context';
+import { NeedsHost } from '../NeedsHost';
 import { RewindDialog } from './RewindDialog';
 import { ReactionPicker } from './ReactionPicker';
 
@@ -90,15 +91,18 @@ export function MessageToolbar({ message }: MessageToolbarProps) {
     toast({ title: t('toolbar.linkCopied'), duration: 1800 });
   };
 
-  if (readOnly)
+  // A message that its host does not have can be answered, linked or forked by nobody yet.
+  if (readOnly || message.pending)
     return (
       <div className="absolute -top-4 right-2 z-10 flex items-center rounded-lg bg-overlay p-0.5 opacity-0 shadow-md group-focus-within/message:opacity-100 group-hover/message:opacity-100">
         <IconButton label={t('common:actions.copy')} size="xs" onClick={copy}>
           <Copy strokeWidth={1.75} />
         </IconButton>
-        <IconButton label={t('toolbar.copyLink')} size="xs" onClick={copyLink}>
-          <Link2 strokeWidth={1.75} />
-        </IconButton>
+        {message.pending ? null : (
+          <IconButton label={t('toolbar.copyLink')} size="xs" onClick={copyLink}>
+            <Link2 strokeWidth={1.75} />
+          </IconButton>
+        )}
       </div>
     );
 
@@ -118,25 +122,29 @@ export function MessageToolbar({ message }: MessageToolbarProps) {
       >
         <CornerUpLeft strokeWidth={1.75} />
       </IconButton>
-      <ReactionPicker
-        onPick={(emoji) => {
-          const mine = message.reactions?.find((reaction) => reaction.emoji === emoji)?.mine;
-          void reactTo(message.id, emoji, !mine);
-        }}
-        onOpenChange={track}
-      />
+      <NeedsHost>
+        <ReactionPicker
+          onPick={(emoji) => {
+            const mine = message.reactions?.find((reaction) => reaction.emoji === emoji)?.mine;
+            void reactTo(message.id, emoji, !mine);
+          }}
+          onOpenChange={track}
+        />
+      </NeedsHost>
       <IconButton label={t('common:actions.copy')} size="xs" onClick={copy}>
         <Copy strokeWidth={1.75} />
       </IconButton>
       {isAgent ? (
-        <IconButton
-          label={t('common:actions.retry')}
-          size="xs"
-          onClick={() => (isLast ? void retryMessage(message.id) : setConfirm('retry'))}
-          disabled={busy}
-        >
-          <RotateCcw strokeWidth={1.75} />
-        </IconButton>
+        <HostGate waits={isLast}>
+          <IconButton
+            label={t('common:actions.retry')}
+            size="xs"
+            onClick={() => (isLast ? void retryMessage(message.id) : setConfirm('retry'))}
+            disabled={busy}
+          >
+            <RotateCcw strokeWidth={1.75} />
+          </IconButton>
+        </HostGate>
       ) : null}
       <Menu
         align="end"
@@ -162,17 +170,21 @@ export function MessageToolbar({ message }: MessageToolbarProps) {
           </MenuItem>
         ) : null}
         {/* Fork and rewind are the Core's (L06 §5.6); the web demo's mock Core serves both. */}
-        <MenuItem
-          icon={<GitFork strokeWidth={1.75} />}
-          onSelect={() =>
-            void forkFrom(message.id).then((forked) => forked && navigate(`/chat/${forked}`))
-          }
-        >
-          {t('toolbar.fork')}
-        </MenuItem>
-        <MenuItem icon={<History strokeWidth={1.75} />} onSelect={() => setConfirm('rewind')}>
-          {t('toolbar.rewind')}
-        </MenuItem>
+        <HostGate waits={conversation.kind !== 'session'} className="flex flex-col">
+          <MenuItem
+            icon={<GitFork strokeWidth={1.75} />}
+            onSelect={() =>
+              void forkFrom(message.id).then((forked) => forked && navigate(`/chat/${forked}`))
+            }
+          >
+            {t('toolbar.fork')}
+          </MenuItem>
+        </HostGate>
+        <NeedsHost className="flex flex-col">
+          <MenuItem icon={<History strokeWidth={1.75} />} onSelect={() => setConfirm('rewind')}>
+            {t('toolbar.rewind')}
+          </MenuItem>
+        </NeedsHost>
         <MenuSeparator />
         <MenuItem
           icon={<Trash2 strokeWidth={1.75} />}
@@ -197,4 +209,9 @@ export function MessageToolbar({ message }: MessageToolbarProps) {
       ) : null}
     </div>
   );
+}
+
+/** A retry of the last answer and a fork of a chat wait here for the host. The others need it. */
+function HostGate({ waits, ...props }: { waits: boolean } & ComponentProps<typeof NeedsHost>) {
+  return waits ? props.children : <NeedsHost {...props} />;
 }

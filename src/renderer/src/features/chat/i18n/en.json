@@ -441,5 +441,17 @@
     "agent": "Agent",
     "title": "Title",
     "start": "Start chat"
+  },
+  "host": {
+    "sending": "Sending",
+    "waiting": "Waiting for {{host}}",
+    "refused": "{{host}} did not take this message.",
+    "behind": "Catching up with {{host}}",
+    "away": "{{host}} is not connected. You see the last copy of this conversation.",
+    "detached": "Disconnected from {{host}}'s copy. Continue to go on from here.",
+    "removed": "{{host}} is no longer in Koda. You see the last copy of this conversation.",
+    "connect": "Connect",
+    "continue": "Continue",
+    "needed": "{{host}} is not connected"
   }
 }

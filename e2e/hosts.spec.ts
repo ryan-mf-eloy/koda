@@ -65,6 +65,53 @@ test.describe('Settings → Hosts', () => {
   });
 });
 
+const CHAT = {
+  en: {
+    ...{ create: 'Create', item: 'New chat on a host', runOn: 'Run on', start: 'Start chat' },
+    ...{ agent: 'Agent', ask: /Ask anything/, off: 'Disconnect mac-mini' },
+    ...{ away: /^mac-mini is not connected\./, waits: 'Waiting for mac-mini', connect: 'Connect' },
+  },
+  'pt-BR': {
+    ...{ create: 'Criar', item: 'Nova conversa em um host', runOn: 'Executar em' },
+    ...{ start: 'Começar conversa', agent: 'Agente', ask: /Pergunte/ },
+    ...{ off: 'Desconectar mac-mini', away: /^mac-mini não está conectado\./ },
+    ...{ waits: 'Aguardando mac-mini', connect: 'Conectar' },
+  },
+};
+for (const theme of ['light', 'dark'])
+  for (const lang of ['en', 'pt-BR'] as const)
+    test(`axe: a chat whose host is away, in ${theme}, ${lang}`, async ({ page }) => {
+      const text = CHAT[lang];
+      await page.goto(`/?theme=${theme}&lang=${lang}#/home`);
+      await page.getByRole('button', { name: text.create, exact: true }).click();
+      await page.getByRole('menuitem', { name: text.item }).click();
+      const dialog = page.getByRole('dialog', { name: text.item });
+      await dialog.getByRole('combobox', { name: text.runOn }).click();
+      await page.getByRole('option', { name: /mac-mini/ }).click();
+      await dialog.getByRole('combobox', { name: text.agent }).click();
+      await page.getByRole('option', { name: /Juno/ }).click();
+      await dialog.getByRole('button', { name: text.start }).click();
+      const box = page.getByRole('textbox', { name: text.ask });
+      await box.fill('First');
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('article').nth(1)).toBeVisible();
+
+      const chat = page.url();
+      await page.evaluate(() => (location.hash = '#/settings/hosts'));
+      await page.getByRole('button', { name: text.off }).click();
+      await page.evaluate((url) => (location.hash = new URL(url).hash), chat);
+      await expect(page.getByText(text.away)).toBeVisible();
+      await box.fill('Second');
+      await page.keyboard.press('Enter');
+      await expect(page.getByText(text.waits)).toBeVisible();
+      expect(await blockingViolations(page)).toEqual([]);
+
+      await page.getByRole('button', { name: text.connect, exact: true }).click();
+      await expect(page.getByText(text.away)).toBeHidden();
+      await expect(page.getByText(text.waits)).toBeHidden();
+      await expect(page.getByText('Second')).toBeVisible();
+    });
+
 for (const theme of ['light', 'dark'])
   for (const lang of ['en', 'pt-BR'] as const)
     test(`axe: hosts, a changed key and a new host in ${theme}, ${lang}`, async ({ page }) => {

@@ -34,6 +34,7 @@ export function toConversationView(row: CoreConversation, untitled?: string): Co
     ...(row.worktreeId ? { worktreeId: legacyEntityId(row.worktreeId) } : {}),
     ...(row.notEnforced ? { notEnforced: row.notEnforced } : {}),
     ...(row.modelId ? { modelId: legacyEntityId(row.modelId) } : {}),
+    ...(row.mirror ? { mirror: row.mirror } : {}),
   };
 }
 

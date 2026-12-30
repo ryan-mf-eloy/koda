@@ -441,5 +441,17 @@
     "agent": "Agente",
     "title": "Título",
     "start": "Começar conversa"
+  },
+  "host": {
+    "sending": "Enviando",
+    "waiting": "Aguardando {{host}}",
+    "refused": "{{host}} não aceitou esta mensagem.",
+    "behind": "Atualizando a partir de {{host}}",
+    "away": "{{host}} não está conectado. Você vê a última cópia desta conversa.",
+    "detached": "Desconectado da cópia de {{host}}. Continue para seguir daqui.",
+    "removed": "{{host}} não está mais no Koda. Você vê a última cópia desta conversa.",
+    "connect": "Conectar",
+    "continue": "Continuar",
+    "needed": "{{host}} não está conectado"
   }
 }
