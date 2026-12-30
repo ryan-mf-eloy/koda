@@ -16,6 +16,7 @@ import { createHostFiles } from './files';
 import * as jobs from './job-scripts';
 import { startPipes, startTerminal, TERMINAL_SUPERVISOR } from './live-scripts';
 import { openHost } from './open-script';
+import { createHostPrograms, FileNameSchema } from './programs';
 import { begin, identityOf, listening, Refused } from './start';
 
 /** The driver of a POSIX host (L24b §5.5, §5.6): fixed commands, and everything else on their input. */
@@ -159,6 +160,8 @@ export async function openPosixDriver(
     });
   const withSignal = (signal: AbortSignal | undefined) => (signal ? { signal } : {});
 
+  const programs = createHostPrograms({ link, ask, run, idOf: (id) => ProcessIdSchema.parse(id) });
+
   return {
     hostId: link.hostId,
     namespace,
@@ -169,6 +172,8 @@ export async function openPosixDriver(
     scratch: run,
     files,
     boxes: createHostBoxes({ link, files, script, newMark, os, run, bridge }),
+    programs,
+    hook: supervisor,
     found,
     traits: async () => ({ posix: { supervisor: (await supervisor()) ? 'hook' : 'sh' } }),
     script,
@@ -234,7 +239,12 @@ export async function openPosixDriver(
       const under = helper
         ? [helper, 'supervise', '--']
         : ['/bin/sh', '-c', deps.streamSupervisor ?? '', 'koda', folder];
-      const text = startPipes(command, place, { mark, folder, under });
+      const { files } = command;
+      for (const { name } of files ?? []) FileNameSchema.parse(name);
+      const text = startPipes(command, place, {
+        ...{ mark, folder, under },
+        ...(files ? { files: programs.at(id) } : {}),
+      });
       const use = { class: 'long', ...withSignal(signal) } as const;
       const { channel } = await start({ ...use, script: text, mark, on: 'stderr' });
       return { ...channel, supervisor: helper ? 'hook' : 'sh' };

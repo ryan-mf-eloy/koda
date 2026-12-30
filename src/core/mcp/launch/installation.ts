@@ -24,8 +24,11 @@ export async function fingerprint(path: string) {
   return hash.digest('hex');
 }
 export async function discard(p?: Preview) {
+  if (p?.there) return p.there.remove();
   if (p) await rm(p.path, { recursive: true, force: true });
 }
+/** An installation on a host is looked at there. */
+const lookAt = (p: Preview) => (p.there ? p.there.fingerprint() : fingerprint(p.path));
 export function createInstallations() {
   const started = new WeakSet<Preview>();
   const items = new Map<string, { preview: Preview; hash: string }>();
@@ -36,7 +39,7 @@ export function createInstallations() {
   }
   async function remember(id: string, preview: Preview) {
     try {
-      const hash = await fingerprint(preview.path);
+      const hash = await lookAt(preview);
       await drop(id);
       items.set(id, { hash, preview });
     } catch (error) {
@@ -49,7 +52,7 @@ export function createInstallations() {
     if (!entry) return;
     if (
       entry.preview.lockHash === lockHash &&
-      (await fingerprint(entry.preview.path).catch(() => null)) === entry.hash
+      (await lookAt(entry.preview).catch(() => null)) === entry.hash
     )
       return entry.preview;
     await drop(id);

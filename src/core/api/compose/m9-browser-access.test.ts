@@ -34,8 +34,9 @@ beforeEach(() => {
 });
 afterEach(() => t.close());
 
-const reach = () =>
-  localReach(t, {
+const { signal } = new AbortController();
+const reach = () => {
+  const answer = localReach(t, {
     policy: {
       rules: { compiled: () => rules },
       egress: { hostClass: (query: { restricted: boolean }) => verdict(query) },
@@ -43,7 +44,10 @@ const reach = () =>
     checkout: () =>
       worktree ? { worktreeId: worktree, repoId: 'rep_1', remoteHosts: ['nas.lan'] } : undefined,
     terminals: { listeners: () => served as never },
+    hosts: { reach: () => Promise.resolve(false) },
   });
+  return (...input: [ComputerActor, Parameters<typeof answer>[1]]) => answer(...input, signal);
+};
 const rule = (effect: 'allow' | 'ask', host: string) =>
   ({ effect, matcher: { kind: 'host', host } }) as unknown as CompiledRule;
 const entry = (
@@ -104,8 +108,9 @@ describe('local addresses for a page (L23 §5.1, R4525)', () => {
     expect(reach()({ ...actor, unattended: true }, nas)).toBe(false);
   });
 
-  it('nothing is open for a browser on another machine', () => {
+  it('L23 AC 29: a rule for an address of this computer opens nothing to a run on a host', async () => {
     entry('nas.lan', 'user');
-    expect(reach()({ ...actor, hostId: 'hst_1' }, nas)).toBe(false);
+    expect(await reach()({ ...actor, hostId: 'hst_1' }, nas)).toBe(false);
+    expect(await reach()({ ...actor, hostId: 'hst_1' }, local(5_173))).toBe(false);
   });
 });

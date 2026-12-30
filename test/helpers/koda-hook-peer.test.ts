@@ -142,7 +142,7 @@ describe('koda-hook and its peer', () => {
     },
     { name: 'that answers too much', rules: { challenge: (r) => json(r + ' '.repeat(1024)) } },
     { name: 'that answers twice', rules: { challenge: (r) => json(r) + json(r) } },
-  ])('L24b §5.31 sends no call to a peer $name', async ({ rules }) => {
+  ])('L24b AC 89: sends no call to a peer $name', async ({ rules }) => {
     const { answer, seen } = await peer(rules);
     expect(answer).toEqual(DENY);
     expect(seen).not.toContain('/pre-tool-use');
@@ -221,7 +221,7 @@ describe('koda-hook and its peer', () => {
       name: 'with a head that never ends',
       answer: () => 'HTTP/1.1 200 OK\r\n' + 'X-A: b\r\n'.repeat(8192),
     },
-  ])('L05 §5.14.2 believes no answer $name', async ({ answer }) => {
+  ])('L24b AC 89, L05 AC 36: believes no answer $name', async ({ answer }) => {
     expect((await peer({ answer })).answer).toEqual(DENY);
   });
 

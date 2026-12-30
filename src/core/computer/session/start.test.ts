@@ -168,9 +168,13 @@ describe('the start of a browser session', () => {
     expect([b.log, b.sessions.live()]).toEqual([[], []]);
   });
 
-  it('is not available on another computer yet', async () => {
+  it('L23 AC 29: a run on a host has the browser of this computer and no screen', async () => {
     const b = bench();
-    expect(await codeOf(b.open('browser', b.actor({ hostId: 'hst_1' })))).toBe(
+    const session = await b.open('browser', b.actor({ hostId: 'hst_1' }));
+    expect(session.state).toBe('active');
+    // The row names the machine whose browser it is (L23 §2.2).
+    expect(session).not.toHaveProperty('hostId');
+    expect(await codeOf(b.open('desktop', b.actor({ hostId: 'hst_1' })))).toBe(
       'computer.unsupported',
     );
   });

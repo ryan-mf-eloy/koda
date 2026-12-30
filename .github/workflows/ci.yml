@@ -217,6 +217,10 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: pnpm helpers linux-x64 --sanitize --test
       - run: pnpm helpers linux-x64 win32-x64 --test
+      # The agent CLIs of a host answer through these programs, so these tests are skipped elsewhere.
+      - run: pnpm exec vitest run --project node src/core/api/compose/m10-host-cli
+        env:
+          KODA_REQUIRE_HELPERS: '1'
       - uses: actions/upload-artifact@v4
         with:
           name: helpers

@@ -6,6 +6,7 @@ import { PASS_INTERVAL_MS } from '../scheduler/scheduler';
 import { hasOrWillHaveUnknownStep, requireRun } from '../runs/rows';
 import { assertCurrent, checked, request, sameTarget } from './authority';
 import type { CliHost, Instance, Attempt } from './host';
+import { bridgeNotice } from './notice';
 import { interrupt } from './host';
 import type { CliTarget, CliRequest } from './ports';
 import type { Processes } from './process';
@@ -29,10 +30,25 @@ function crashed(
   if (autoResume) ctx.cli?.retryAfterDrain(runId);
   return { kind: 'gated' };
 }
+/**
+ * The host of the CLI is away, and its supervisor there ends the process (L05 §4.3). The run waits
+ * for the host and goes on in the same thread. A call whose outcome nobody knows needs a person.
+ */
+function linkLost(
+  host: CliHost,
+  s: Instance | undefined,
+  runId: string,
+  lose: (instance: Instance) => void,
+): StepOutcome {
+  if (s?.handle && hasOrWillHaveUnknownStep(host.ctx.db, runId))
+    return crashed(host, s, runId, lose);
+  if (s?.handle && !(s.caps.resume && s.handle.externalId)) lose(s);
+  return held(host, runId, 'offline');
+}
 function held(
   host: CliHost,
   runId: string,
-  reason: 'task-limit' | 'runtime-unavailable',
+  reason: 'task-limit' | 'runtime-unavailable' | 'offline',
   error?: KodaError,
 ): StepOutcome {
   const params = error?.messageRef.params;
@@ -98,6 +114,7 @@ export function createStep(host: CliHost, pool: Processes) {
         pool.capped.set(row.id, ctx.clock.now() + PASS_INTERVAL_MS);
         return held(host, runId, 'task-limit');
       }
+      if (error.code === 'host.offline') return linkLost(host, s, runId, lose);
       if (s?.start.resumeExternalId || (s?.handle && s.pid === null)) {
         lose(s);
         return cliFailure(error, ctx.clock.now());
@@ -108,6 +125,7 @@ export function createStep(host: CliHost, pool: Processes) {
         [
           'runtime.ack_stale',
           'runtime.blocked_by_policy',
+          'runtime.bridge_forward_refused',
           'runtime.host_login_missing',
           'runtime.not_installed',
           'runtime.not_executable',
@@ -168,6 +186,7 @@ export function createStep(host: CliHost, pool: Processes) {
       const systemTokens = o200kCount(prepared.instructions);
       validate();
       const handle = await pool.open(s);
+      bridgeNotice(ctx, run, target);
       validate();
       const blocked = subscriptionBudget(ports, run);
       if (blocked) {
@@ -195,6 +214,10 @@ export function createStep(host: CliHost, pool: Processes) {
       }
       if (result.kind === 'failed' && result.error.code === 'runtime.process_exited')
         return crashed(host, s, runId, lose);
+      if (result.kind === 'failed' && result.error.code === 'host.offline') {
+        dispose = true;
+        return linkLost(host, s, runId, lose);
+      }
       dispose = result.kind === 'failed' || !canContinue(host, runId, model, target);
       return result;
     } catch (cause) {

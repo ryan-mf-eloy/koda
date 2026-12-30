@@ -185,8 +185,8 @@ it('L05 AC 28 matches accounts before age and leaves callbacks to the host termi
   await installs.service.signIn({ credentialId: oldest }, caller);
   expect(terminal.mock.calls[0]?.[0]).toMatchObject({
     hostId,
-    argv: ['/bin/codex', 'login'],
-    env: { CODEX_HOME: '/n/test/cli/' + oldest },
+    argv: ['/usr/bin/env', 'CODEX_HOME=/n/test/cli/' + oldest, '/bin/codex', 'login'],
+    env: {},
   });
   expect(forward).not.toHaveBeenCalled();
   expect(terminal.mock.calls[0]?.[0].callbacks).toBeDefined();

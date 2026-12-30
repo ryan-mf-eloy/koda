@@ -23,6 +23,49 @@ interface PackageDeps extends CommandDeps {
   runtime: Pick<RuntimeManager, 'acquire'>;
 }
 type Runner = (args: string[]) => Promise<string>;
+/** What npm is told in the folder of one server, on this computer and on a host. */
+export function npmArguments(
+  folder: string,
+  below: (folder: string, name: string) => string,
+  selector: string,
+  { replay, scripts }: { replay: boolean; scripts: boolean },
+) {
+  const split = selector.lastIndexOf('@');
+  return {
+    manifest: JSON.stringify({
+      private: true,
+      dependencies: { [selector.slice(0, split)]: selector.slice(split + 1) },
+    }),
+    args: [
+      replay ? 'ci' : 'install',
+      '--prefix',
+      folder,
+      '--userconfig',
+      below(folder, 'user.npmrc'),
+      '--globalconfig',
+      below(folder, 'global.npmrc'),
+      '--cache',
+      below(folder, 'cache'),
+      '--no-audit',
+      '--no-fund',
+      '--fetch-retries=0',
+      '--save-exact',
+      '--registry=https://registry.npmjs.org/',
+      ...(!scripts || !replay ? ['--ignore-scripts'] : []),
+      ...(replay ? [] : [selector]),
+    ],
+  };
+}
+/** The steps of uv there: the lock, the environment and the wheels with their hashes. */
+export function wheelArguments({ replay, scripts }: { replay: boolean; scripts: boolean }) {
+  const binary = scripts && replay ? [] : ['--only-binary', ':all:'];
+  const files = ['requirements.in', '-o', 'requirements.txt', '--no-config'];
+  return {
+    compile: ['pip', 'compile', '--generate-hashes', ...binary, ...files],
+    venv: ['venv', '.venv', '--no-config'],
+    install: ['pip', 'install', '--require-hashes', ...binary, '-r', ...files.slice(2)],
+  };
+}
 async function npmInstall(
   path: string,
   node: string,
@@ -32,37 +75,10 @@ async function npmInstall(
   scripts = false,
 ) {
   const lock = join(path, 'package-lock.json');
-  const config = [
-    '--prefix',
-    path,
-    '--userconfig',
-    join(path, 'user.npmrc'),
-    '--globalconfig',
-    join(path, 'global.npmrc'),
-    '--cache',
-    join(path, 'cache'),
-    '--no-audit',
-    '--no-fund',
-    '--fetch-retries=0',
-    '--save-exact',
-    '--registry=https://registry.npmjs.org/',
-  ];
-  if (!scripts || !previous) config.push('--ignore-scripts');
-  const split = selector.lastIndexOf('@');
-  await writeFile(
-    join(path, 'package.json'),
-    JSON.stringify({
-      private: true,
-      dependencies: { [selector.slice(0, split)]: selector.slice(split + 1) },
-    }),
-  );
+  const { manifest, args } = npmArguments(path, join, selector, { replay: !!previous, scripts });
+  await writeFile(join(path, 'package.json'), manifest);
   if (previous) await writeFile(lock, previous.lock);
-  await run([
-    npmCli(node),
-    previous ? 'ci' : 'install',
-    ...config,
-    ...(previous ? [] : [selector]),
-  ]);
+  await run([npmCli(node), ...args]);
   return readFile(lock);
 }
 async function wheelInstall(
@@ -74,20 +90,11 @@ async function wheelInstall(
   expected?: string,
 ) {
   const file = join(path, 'requirements.txt');
-  const binary = scripts && previous ? [] : ['--only-binary', ':all:'];
+  const steps = wheelArguments({ replay: !!previous, scripts });
   if (previous) await writeFile(file, previous.lock);
   else {
     await writeFile(join(path, 'requirements.in'), pkg.name + '==' + pkg.version + '\n');
-    await run([
-      'pip',
-      'compile',
-      '--generate-hashes',
-      ...binary,
-      'requirements.in',
-      '-o',
-      'requirements.txt',
-      '--no-config',
-    ]);
+    await run(steps.compile);
   }
   let bytes = await readFile(file);
   if (expected) {
@@ -95,16 +102,8 @@ async function wheelInstall(
     await writeFile(file, bytes);
   }
   verifyLock(pkg, bytes, '');
-  await run(['venv', '.venv', '--no-config']);
-  await run([
-    'pip',
-    'install',
-    '--require-hashes',
-    ...binary,
-    '-r',
-    'requirements.txt',
-    '--no-config',
-  ]);
+  await run(steps.venv);
+  await run(steps.install);
   return bytes;
 }
 export async function installPackage(
@@ -176,20 +175,24 @@ export async function engine(d: CommandDeps) {
   return command;
 }
 export async function resolveImage(d: CommandDeps, image: Image, signal: AbortSignal) {
-  const { name, digest, version = 'latest' } = image;
+  const reference = imageReference(image);
+  const command = await engine(d);
+  await mkdir(d.root, { mode: 0o700, recursive: true });
+  return pullImage(image, reference, (args) => runHelper(d, command, args, d.root, signal));
+}
+export function imageReference({ name, digest, version = 'latest' }: Image) {
   if (
     !/^[a-z0-9][a-z0-9._:-]*(?:\/[a-z0-9][a-z0-9._-]*)*$/.test(name) ||
     !/^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/.test(version)
   )
     invalid();
-  const command = await engine(d);
-  await mkdir(d.root, { mode: 0o700, recursive: true });
-  const ref = name + (digest ? '@' + digest : ':' + version);
-  const run = (args: string[]) => runHelper(d, command, args, d.root, signal);
-  await run(['pull', ref]);
-  const text = await run(['image', 'inspect', '--format', '{{index .RepoDigests 0}}', ref]);
+  return name + (digest ? '@' + digest : ':' + version);
+}
+export async function pullImage(image: Image, reference: string, run: Runner) {
+  await run(['pull', reference]);
+  const text = await run(['image', 'inspect', '--format', '{{index .RepoDigests 0}}', reference]);
   const exact = /@(sha256:[0-9a-f]{64})$/.exec(text)?.[1];
-  if (!exact || (digest && digest !== exact)) failed();
+  if (!exact || (image.digest && image.digest !== exact)) failed();
   return { ...image, digest: exact, version: exact };
 }
 export function containerInvocation(

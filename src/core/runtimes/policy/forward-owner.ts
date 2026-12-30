@@ -37,24 +37,33 @@ function verifiedFor(start: ExternalStart, mediation: ForwardChannel['mediation'
   return mediation === (runtime === 'acp' ? 'acp' : 'handler');
 }
 
-function runDirectory(start: ExternalStart, root: string, processId: string) {
+type Path = typeof posix;
+const plain = (path: Path, value: string) =>
+  typeof value === 'string' &&
+  path.isAbsolute(value) &&
+  (path !== win32 || /^[a-z]:\\/i.test(value)) &&
+  path.normalize(value) === value &&
+  !['\0', '\r', '\n'].some((character) => value.includes(character)) &&
+  value.length <= 4000;
+
+function runDirectory(
+  start: ExternalStart,
+  { runRoot: root, socketPath }: ForwardChannel,
+  processId: string,
+) {
   const path = start.workspace.platform === 'win32' ? win32 : posix;
-  if (
-    typeof root !== 'string' ||
-    !path.isAbsolute(root) ||
-    (path === win32 && !/^[a-z]:\\/i.test(root)) ||
-    path.normalize(root) !== root ||
-    ['\0', '\r', '\n'].some((character) => root.includes(character)) ||
-    root.length > 4000
-  )
+  if (!plain(path, root) || (typeof socketPath === 'string' && !plain(path, socketPath)))
     throw blocked();
   const dir = path.join(root, 'rts', processId);
-  return { socketPath: path.join(dir, 'bridge.sock'), tokenFile: path.join(dir, 'bridge.token') };
+  return {
+    socketPath: socketPath === undefined ? path.join(dir, 'bridge.sock') : socketPath,
+    tokenFile: path.join(dir, 'bridge.token'),
+  };
 }
 
 export function claimForward(d: ForwardOwner) {
   const { start, channel, processId, namespace } = d;
-  const { hostId, runRoot, helper, mediation, signal } = channel;
+  const { hostId, runRoot, socketPath, helper, mediation, signal } = channel;
   const {
     sessionId,
     agentId,
@@ -81,6 +90,7 @@ export function claimForward(d: ForwardOwner) {
       channel.processId === processId &&
       channel.namespace === namespace &&
       channel.runRoot === runRoot &&
+      channel.socketPath === socketPath &&
       channel.helper === helper &&
       channel.mediation === mediation &&
       channel.signal === signal
@@ -109,7 +119,7 @@ export function claimForward(d: ForwardOwner) {
     !current()
   )
     throw blocked();
-  const paths = runDirectory(start, runRoot, processId);
+  const paths = runDirectory(start, channel, processId);
   claimed.add(channel);
   return { ...paths, current, lifetime, hostId, helper, mediation };
 }

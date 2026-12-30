@@ -1,10 +1,12 @@
 import type { ComputerActor } from '../../computer';
 import type { GuardrailsPolicy } from '../../guardrails';
+import type { PrivateReach } from '../../egress-proxy';
 import type { TerminalSessions } from '../../terminals';
+import type { HostPages } from './m10-host-pages';
 import type { Kernel } from './types';
 
 /** The checkout of a run whose owner works in it (L20). */
-interface Checkout {
+export interface Checkout {
   worktreeId: string;
   repoId: string | null;
   remoteHosts: readonly string[];
@@ -12,7 +14,8 @@ interface Checkout {
 
 const covers = (pattern: string, host: string) =>
   pattern === host || (pattern.startsWith('*.') && host.endsWith(pattern.slice(1)));
-const isLoopback = (address: string) => address === '::1' || /^127(?:\.\d{1,3}){3}$/.test(address);
+export const isLoopback = (address: string) =>
+  address === '::1' || /^127(?:\.\d{1,3}){3}$/.test(address);
 
 /**
  * Whether a run may open an address of this computer or of the local network (L23 §5.1): a port that
@@ -24,6 +27,7 @@ export function localReach(
     policy: Pick<GuardrailsPolicy, 'egress' | 'rules'>;
     checkout(runId: string): Checkout | undefined;
     terminals: Pick<TerminalSessions, 'listeners'>;
+    hosts: HostPages;
   },
 ) {
   const entries = k.db.conn
@@ -33,10 +37,15 @@ export function localReach(
     )
     .pluck();
 
-  return (actor: ComputerActor, target: { host: string; address: string; port: number }) => {
-    // M10 reads the rules of a machine there.
-    if (actor.hostId !== null) return false;
+  return (
+    actor: ComputerActor,
+    target: { host: string; address: string; port: number },
+    ended: AbortSignal,
+  ): PrivateReach | Promise<PrivateReach> => {
     const checkout = deps.checkout(actor.runId);
+    // `localhost` is the host of the run then, and never this computer (L23 §5.11).
+    if (actor.hostId !== null)
+      return deps.hosts.reach(actor.hostId, checkout?.worktreeId, target, ended);
     if (checkout && isLoopback(target.address)) {
       const served = deps.terminals
         .listeners()

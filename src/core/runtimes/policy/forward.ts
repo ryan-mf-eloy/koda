@@ -3,7 +3,13 @@ import * as z from 'zod';
 import { KodaError, isKodaError } from '../../kernel';
 import { openRuntimeBridgeOn } from './bridge';
 import { blocked, claimForward, type ForwardOwner } from './forward-owner';
-import type { BridgeDeps, ForwardReservation, ForwardTarget, PolicyFacts } from './ports';
+import type {
+  BridgeDeps,
+  BridgeReason,
+  ForwardReservation,
+  ForwardTarget,
+  PolicyFacts,
+} from './ports';
 import { kindOf } from './requests';
 
 type ForwardDeps = ForwardOwner &
@@ -12,7 +18,6 @@ type ForwardDeps = ForwardOwner &
     'clock' | 'random' | 'mediation' | 'active' | 'startup' | 'rejected' | 'crossSession'
   >;
 type Receiver = Parameters<ForwardOwner['channel']['reserve']>[1];
-type Reason = 'runtime.bridge_forward_refused' | 'runtime.helper_unavailable';
 const failed = () => new KodaError('runtime.hook_unreachable');
 const target = z.union([
   z.strictObject({ socketPath: z.string().min(1).max(4096) }),
@@ -119,14 +124,14 @@ export async function openForwardedRuntimeBridge(d: ForwardDeps) {
     requireCurrent();
     return true;
   }
-  function unavailable(reason: Reason) {
+  function unavailable(reason: BridgeReason) {
     requireCurrent();
     return { facts: facts(false), reason, args: [], spec: null, check, close };
   }
   try {
     if (!owner.helper) return unavailable('runtime.helper_unavailable');
     if (
-      !(await reserve({ socketPath: owner.socketPath })) &&
+      (owner.socketPath === null || !(await reserve({ socketPath: owner.socketPath }))) &&
       !(await reserve({ host: '127.0.0.1', port: 0 }))
     )
       return unavailable('runtime.bridge_forward_refused');

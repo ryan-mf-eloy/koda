@@ -94,7 +94,7 @@ export function watchSession(d: Deps, s: Session, signal: AbortSignal, onLoss: (
     if (!signal.aborted) onLoss();
   };
   s.onLoss = lost;
-  if (s.open.endpoint.transport === 'stdio') void s.open.endpoint.child.exited.then(lost);
+  if (s.open.endpoint.transport === 'stdio') void s.open.endpoint.child.exited.then(lost, lost);
   ping(interval);
 }
 

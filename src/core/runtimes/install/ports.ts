@@ -1,3 +1,4 @@
+import type { BridgeReason } from '../policy';
 import type { RuntimeCapabilities } from '@koda/contracts/entities/runtime';
 import type { InstallKind, RuntimeProbe } from '@koda/contracts/entities/runtime-access';
 import type { EffortLevel } from '@koda/contracts/entities/common';
@@ -19,6 +20,8 @@ export interface InstallFacts {
   mediation: Entry['mediation'];
   sandboxed: boolean;
   bridge: boolean;
+  /** Why there is no bridge. */
+  unbridged: BridgeReason | null;
   reportsUsage: boolean;
   ackVersion: number;
   oneShot: boolean;
@@ -51,14 +54,26 @@ export interface Executable {
   /** What to start when that file is an npm shim on Windows. */
   launch?: readonly [string, ...string[]];
 }
+export interface Scratch {
+  dir: string;
+  close(): void | Promise<void>;
+}
 export interface Machine {
   platform: string;
   env: Readonly<Record<string, string>>;
   shell: string;
+  /** On a host this is what `look` found there last. */
   executable(command: string): Executable;
+  /** Asks a host again where a program is. `host.offline` when it is away. */
+  look?(command: string): Promise<void>;
+  /** The path of the private folder of a login. A host makes the folder in `prepare`. */
   directory(id: string, runtime: ExternalKind, create: boolean): string;
-  remove(id: string, runtime: ExternalKind): void;
-  scratch(id: string): { dir: string; close(): void };
+  prepare?(id: string, runtime: ExternalKind): Promise<void>;
+  /** A host that is away owes the removal until its next connection. */
+  remove(id: string, runtime: ExternalKind): void | Promise<void>;
+  scratch(id: string): Scratch | Promise<Scratch>;
+  /** Why an agent CLI there cannot reach the bridge of this desktop, or null when it can. */
+  unbridged?(): BridgeReason | null;
   run(command: Command): Promise<{ stdout: string; code: number }>;
   probe(runtime: ExternalKind, command: Command): Promise<ProbeResult>;
   quota?(cmd: Command): Promise<{ key: string; used: number; resetsAt: string | null }[]>;

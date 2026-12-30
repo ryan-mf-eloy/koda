@@ -7,7 +7,7 @@ import { createBrowserDialer } from './browser-dialer';
 import { createBrowserEgress, type BrowserEgressDeps } from './browser';
 import { randomToken } from './index';
 import { trackOwnPorts } from './own-ports';
-import type { BrowserListener } from './ports';
+import type { BrowserEgress, BrowserListener } from './ports';
 import { basic, exchange } from './testing';
 
 const has = (text: string) => (received: Buffer) => received.toString('latin1').includes(text);
@@ -60,7 +60,7 @@ function deps(over: Partial<BrowserEgressDeps> = {}): BrowserEgressDeps {
 }
 
 async function listener(
-  allowPrivate: (target: { host: string; address: string; port: number }) => boolean = () => false,
+  allowPrivate: Parameters<BrowserEgress['openBrowser']>[0]['allowPrivate'] = () => false,
   over: Partial<BrowserEgressDeps> = {},
 ) {
   const made = await createBrowserEgress(deps(over)).openBrowser({
@@ -137,13 +137,9 @@ describe('the listener of a browser (L09 §5.11, L23 §5.1)', () => {
     expect(dialled).toEqual([]);
   });
 
-  it('L09 AC 54: a port of Koda is refused before the owner is asked', async () => {
+  it('L09 AC 54: a port of Koda is refused whatever the owner answers', async () => {
     koda = [portOf(site)];
-    const asked: string[] = [];
-    const l = await listener(({ address }) => {
-      asked.push(address);
-      return true;
-    });
+    const l = await listener(() => true);
     for (const host of [
       '127.0.0.1',
       'localhost',
@@ -154,7 +150,6 @@ describe('the listener of a browser (L09 §5.11, L23 §5.1)', () => {
     ])
       expect(await ask(l, `${host}:${koda[0]}`), host).toMatch(/^HTTP\/1\.1 403 /);
     expect(await get(l, `http://127.0.0.1:${koda[0]}/`)).toMatch(/^HTTP\/1\.1 403 /);
-    expect(asked).toEqual([]);
     expect(dialled).toEqual([]);
     expect(blocked.every((event) => event.reason === 'ssrf')).toBe(true);
   });
@@ -165,6 +160,33 @@ describe('the listener of a browser (L09 §5.11, L23 §5.1)', () => {
     expect(await get(l, `http://localhost:${port}/app`)).toContain('hello from the site');
     expect(await ask(l, `localhost:${port + 1}`)).toMatch(/^HTTP\/1\.1 403 /);
     expect(seen).toHaveLength(1);
+  });
+
+  it('L23 AC 29: a lent port is dialled in place of the port that the page named', async () => {
+    const port = portOf(site);
+    const lent = { port, live: () => true };
+    // The forward is a listener of this process, and only the owner knows that it is lent.
+    koda = [port];
+    const l = await listener(({ port: wanted }) => Promise.resolve(wanted === 3_000 && lent));
+    expect(await get(l, 'http://localhost:3000/a')).toContain('hello from the site');
+    expect(seen[0]?.headers.host).toBe('localhost:3000');
+    expect(await ask(l, '127.0.0.1:3000')).toMatch(/^HTTP\/1\.1 200 /);
+    expect(new Set(dialled)).toEqual(new Set([`127.0.0.1:${port}`]));
+    // Every other port of the page is judged for itself.
+    expect(await ask(l, '127.0.0.1:3001')).toMatch(/^HTTP\/1\.1 403 /);
+    expect(await ask(l, `127.0.0.1:${port}`)).toMatch(/^HTTP\/1\.1 403 /);
+  });
+
+  it('L23 AC 29: a loan that ended, or a name that also means another address, is refused', async () => {
+    let live = false;
+    const l = await listener(() => ({ port: portOf(site), live: () => live }));
+    expect(await ask(l, 'localhost:3000')).toMatch(/^HTTP\/1\.1 403 /);
+    live = true;
+    names['both.test'] = [['127.0.0.1', '93.184.1.1']];
+    expect(await ask(l, 'both.test:3000')).toMatch(/^HTTP\/1\.1 403 /);
+    names['meta.test'] = [['127.0.0.1', '169.254.169.254']];
+    expect(await ask(l, 'meta.test:3000')).toMatch(/^HTTP\/1\.1 403 /);
+    expect(dialled).toEqual([]);
   });
 
   it('L09 AC 54: a WebSocket upgrade to an allowed host passes', async () => {

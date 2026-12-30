@@ -33,6 +33,14 @@ interface ListenerDeps {
 const hello = z.strictObject({ v: z.literal(1), role: z.literal('client'), nonceC: bytes });
 const response = z.strictObject({ proofC: z.string().max(64) });
 const live = new Map<Identity, string>();
+/** Connections that proved nothing yet. */
+const UNPROVED = 4;
+/**
+ * The same on a port of a shared host, where other people can connect too. Each of them has one
+ * second, so this holds all that fifty bad connections a second leave open (R4846).
+ */
+const UNPROVED_SHARED = 60;
+const OPEN = 64;
 type Channel = {
   cancel: CancelTimer;
   controller?: AbortController;
@@ -178,10 +186,20 @@ export async function listenRuntimeBridge(d: ListenerDeps) {
     });
   });
   server.on('connection', (socket) => {
-    if (closed || pending.size >= 4 || channels.size >= 64) {
+    const most = d.forward ? UNPROVED_SHARED : UNPROVED;
+    if (closed || channels.size - pending.size >= OPEN || (!d.forward && pending.size >= most)) {
       socket.destroy();
       rejected();
       return;
+    }
+    if (pending.size >= most) {
+      // The oldest one gives way, so that nobody keeps the CLI out by staying silent.
+      const [oldest] = pending;
+      if (oldest) {
+        pending.delete(oldest);
+        oldest.destroy();
+      }
+      rejected();
     }
     const c: Channel = { cancel: () => undefined, proved: false, busy: false, used: false };
     channels.set(socket, c);

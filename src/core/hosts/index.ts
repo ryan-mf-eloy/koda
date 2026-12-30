@@ -19,6 +19,8 @@ export type {
   HostJob,
   HostLink,
   HostNative,
+  HostPrivateFile,
+  HostPrograms,
   HostStat,
   HostTraits,
   HostWay,

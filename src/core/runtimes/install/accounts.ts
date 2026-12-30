@@ -29,7 +29,7 @@ export function accounts(d: InstallDeps, s: Discovery, state: LoginState) {
     const before = facts(s, row, false);
     const m = s.machine(row.host_id),
       child = d.ids.ulid(),
-      scratch = m.scratch(child);
+      scratch = await m.scratch(child);
     try {
       const result = await m.probe(row.runtime, { ...launch(d, s, row, child), cwd: scratch.dir });
       if (
@@ -56,7 +56,7 @@ export function accounts(d: InstallDeps, s: Discovery, state: LoginState) {
       return result;
     } finally {
       d.redactor.release(`child:${child}`);
-      scratch.close();
+      await scratch.close();
     }
   }
   function probe(id: string, project = true) {
@@ -122,7 +122,7 @@ export function accounts(d: InstallDeps, s: Discovery, state: LoginState) {
     return { ...saved, changeSeq: d.feed.head() };
   }
   /** A process writes to its config directory until it exits. A stuck one cannot keep it (R4063). */
-  function cleanAfter(stopping: Promise<void>, clean: () => void) {
+  function cleanAfter(stopping: Promise<void>, clean: () => void | Promise<void>) {
     const bound = new Promise<void>((resolve) => {
       const cancel = d.clock.setTimer(STOP_BOUND_MS, resolve);
       void stopping.finally(() => {
@@ -150,13 +150,13 @@ export function accounts(d: InstallDeps, s: Discovery, state: LoginState) {
       const m = s.machine(row.host_id);
       if (!m.quota) return [];
       const child = d.ids.ulid(),
-        scratch = m.scratch(child);
+        scratch = await m.scratch(child);
       try {
         const result = await m.quota({ ...launch(d, s, fresh, child), cwd: scratch.dir });
         if (closed || facts(s, credential(d, id)).revision !== before.revision) return [];
         return result;
       } finally {
-        scratch.close();
+        await scratch.close();
       }
     },
     async addAgent(name, command, args) {
@@ -194,7 +194,7 @@ export function accounts(d: InstallDeps, s: Discovery, state: LoginState) {
         if (!row || !cleanup) return;
         const clean = () => cleanup.remove(id, row.runtime);
         if (stopping) cleanAfter(stopping, clean);
-        else clean();
+        else void Promise.resolve(clean()).catch(() => {});
       });
     },
   };
