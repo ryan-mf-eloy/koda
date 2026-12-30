@@ -384,7 +384,7 @@ local pages. Where a row names two levels, both must pass.
 Limits of C1:
 
 - Both Cores run in one process of the test, and the program of the host is a stand-in that asks for
-  the second one. The built host bundle has not yet carried a mirrored run. D1 installs it.
+  the second one. The built host bundle carries a mirrored run in the container test of D1.
 - A run of a CLI goes to a host with a Core as `host.unsupported_operation` until D1, and the
   handoff summary of a CLI is not in the history that a host is given.
 - `git push`, `git fetch`, forge tools, MCP servers and the variables of an agent need the
@@ -464,24 +464,24 @@ Limits of C1:
 
 **D1, life of a host Core and its tools**
 
-| Criterion   | Level                | Evidence                                                                                                                  |
-| ----------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| L24b AC 37  | two Cores            | Two namespaces with two versions and a second link to one                                                                 |
-| L24b AC 38  | two Cores, container | Each row of the version table, with two bundles in the container and a frozen link                                        |
-| L24b AC 39  | container            | A restart of the container during a run                                                                                   |
-| L24b AC 52  | Windows              | The real zip, the end of the session, the challenge and a stale port file                                                 |
-| L24b AC 53  | two Cores, container | A CLI signed in on the host, its approvals and the files that the Core opens                                              |
-| L24b AC 56  | container            | An npm and a PyPI server on a host without Node, in both modes, and one changed byte                                      |
-| L24b AC 84  | two Cores, Chromium  | The approval, a wrong frame, a code in place of the seed and the mirrored snapshot                                        |
-| L24b AC 108 | two Cores            | A copied desktop next to the first one                                                                                    |
-| L24b AC 109 | two Cores            | One case for each guarantee. The Seatbelt part is manual in M15                                                           |
-| L24b AC 110 | two Cores, Chromium  | Stores, logs and events of both sides after a take-over                                                                   |
-| L03 AC 33   | composed             | A device, an API key, a login and the confirmation. The fill with the switch on and off                                   |
-| L03 AC 41   | two Cores, Chromium  | The link messages of each case, with the error of R4483                                                                   |
-| L23 AC 28   | two Cores, Chromium  | A host without a display, a click in the live view and the kill switch                                                    |
-| L23 AC 31   | two Cores, Chromium  | The card, both origins, the wire and the files of the host                                                                |
-| L23 AC 32   | unit, process        | The attribute of each spawned child on the macOS runner, and a connection without the token. The grants are manual in M24 |
-| L23 AC 38   | two Cores, Chromium  | The profile rows of an agent on both machines                                                                             |
+| Criterion   | Level                | Evidence                                                                                                                                                                                                                                              |
+| ----------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| L24b AC 37  | two Cores            | Two namespaces with two versions and a second link to one                                                                                                                                                                                             |
+| L24b AC 38  | two Cores, container | Each row of the version table with two Cores and a frozen link (`compose/m10-core-versions.test.ts`, `m10-core-link.test.ts`). Two releases of the real bundle behind OpenSSH: the new one waits for a run of the old one (`compose/m10-core.ssh.ts`) |
+| L24b AC 39  | container            | A restart of the container during a run on the real bundle (`compose/m10-core.ssh.ts`), and the same with two Cores (`compose/m10-mirror-reboot.test.ts`)                                                                                             |
+| L24b AC 52  | Windows              | The real zip, the end of the session, the challenge and a stale port file                                                                                                                                                                             |
+| L24b AC 53  | two Cores, container | A CLI signed in on the host, its approvals and the files that the Core opens                                                                                                                                                                          |
+| L24b AC 56  | container            | An npm and a PyPI server on a host without Node, in both modes, and one changed byte                                                                                                                                                                  |
+| L24b AC 84  | two Cores, Chromium  | The approval, a wrong frame, a code in place of the seed and the mirrored snapshot                                                                                                                                                                    |
+| L24b AC 108 | two Cores            | A copied desktop next to the first one                                                                                                                                                                                                                |
+| L24b AC 109 | two Cores            | One case for each guarantee. The Seatbelt part is manual in M15                                                                                                                                                                                       |
+| L24b AC 110 | two Cores, Chromium  | Stores, logs and events of both sides after a take-over                                                                                                                                                                                               |
+| L03 AC 33   | composed             | A device, an API key, a login and the confirmation. The fill with the switch on and off                                                                                                                                                               |
+| L03 AC 41   | two Cores, Chromium  | The link messages of each case, with the error of R4483                                                                                                                                                                                               |
+| L23 AC 28   | two Cores, Chromium  | A host without a display, a click in the live view and the kill switch                                                                                                                                                                                |
+| L23 AC 31   | two Cores, Chromium  | The card, both origins, the wire and the files of the host                                                                                                                                                                                            |
+| L23 AC 32   | unit, process        | The attribute of each spawned child on the macOS runner, and a connection without the token. The grants are manual in M24                                                                                                                             |
+| L23 AC 38   | two Cores, Chromium  | The profile rows of an agent on both machines                                                                                                                                                                                                         |
 
 **E1, installed automations**
 

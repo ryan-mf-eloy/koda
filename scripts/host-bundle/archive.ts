@@ -44,14 +44,14 @@ function tarHeader(entry: Entry, seconds: number): Buffer {
   return header;
 }
 
-export function tarGz(entries: readonly Entry[], seconds: number): Buffer {
+export function tarGz(entries: readonly Entry[], seconds: number, level = 9): Buffer {
   const blocks: Buffer[] = [];
   for (const entry of sorted(entries)) {
     blocks.push(tarHeader(entry, seconds), entry.data);
     blocks.push(Buffer.alloc((512 - (entry.data.length % 512)) % 512));
   }
   blocks.push(Buffer.alloc(1024));
-  return gzipSync(Buffer.concat(blocks), { level: 9 });
+  return gzipSync(Buffer.concat(blocks), { level });
 }
 
 export interface Listed extends Entry {
