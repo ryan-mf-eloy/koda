@@ -33,6 +33,19 @@ describe.skipIf(process.platform === 'win32')('what a host gets with an automati
       ...{ knowledge: [], accounts: [], servers: [], models: [] },
     });
 
+    // The other model runs on this computer, where the host does not reach it.
+    const agent = async () => (await h.t.client.agents.get({ id: h.agentId })).rev;
+    const { modelId } = h.t.model;
+    const other = async (fallbackModelId: string | null) =>
+      h.t.client.agents.update({
+        ...{ id: h.agentId, rev: await agent() },
+        patch: { fallbackModelId: fallbackModelId as never, fallbackAllowCrossing: true },
+      });
+    await other(modelId);
+    expect((await ask()).models).toEqual([modelId]);
+    await other(null);
+    expect((await ask()).models).toEqual([]);
+
     const note = { kind: 'fact', pinned: false, title: 'Gate', content: 'É azul' } as const;
     await memory.create({ ...note, scope: 'agent', agentId: h.agentId });
     // It belongs to every agent and stays.

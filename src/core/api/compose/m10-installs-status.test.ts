@@ -47,8 +47,20 @@ describe.skipIf(process.platform === 'win32')('a host that works alone', TIME, (
     expect(await h.t.client.hosts.owed({ id: h.p.id })).toMatchObject([
       { pausesOwed: 1, controlsOwed: 0 },
     ]);
+    const shown = async () => (await automations.get({ id: id as never })).hostInstall;
+    const lastSyncAt = new Date(reconciledAt(h)).toISOString();
+    const now = new Date(h.t.clock.now()).toISOString();
+    const waiting = { controlOwed: true, owedSince: now, lastSyncAt };
+    expect(await shown()).toMatchObject(waiting);
+    h.t.db
+      .prepare('update host_installs set last_error = ? where automation_id = ?')
+      .run('host.disk_full', id);
+    expect(await shown()).toMatchObject({ ...waiting, error: 'host.disk_full' });
     await h.back();
     await h.until(() => installRow(h, id)).toMatchObject({ state: 'installed', desired: 'paused' });
+    expect(await shown()).toMatchObject({ controlOwed: false });
+    expect(await shown()).not.toHaveProperty('owedSince');
+    expect(await shown()).not.toHaveProperty('error');
     expect(await status(h)).toMatchObject({ guardrails: { owedOnHosts: [] } });
 
     // Longer than it may go on by itself, with something to do.

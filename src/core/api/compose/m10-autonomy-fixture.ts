@@ -68,7 +68,7 @@ export const give = async (h: Pair, more: Parameters<typeof automation>[1] = {})
 export const runsHere = (h: Pair, automationId: string) =>
   h.t.db
     .prepare(
-      `select a.occurrence_key, a.status, a.origin, a.host_id, a.run_id, a.dup_of_run_id,
+      `select a.id, a.occurrence_key, a.status, a.origin, a.host_id, a.run_id, a.dup_of_run_id,
          r.status as run, r.conversation_id, h.kind
          from automation_runs a left join runs r on r.id = a.run_id
          left join host_runs h on h.run_id = a.run_id
@@ -109,7 +109,7 @@ export async function together(h: Pair, ms: number, step = HOUR / 4): Promise<vo
 export const firedBy = (h: Pair, automationId: string) =>
   h.host
     .prepare(
-      `select a.occurrence_key, a.status, r.status as run, r.hold_reason, l.kind, l.install_id,
+      `select a.id, a.occurrence_key, a.status, r.status as run, r.hold_reason, l.kind, l.install_id,
          r.id as run_id
          from automation_runs a left join runs r on r.id = a.run_id
          left join link_runs l on l.run_id = r.id
