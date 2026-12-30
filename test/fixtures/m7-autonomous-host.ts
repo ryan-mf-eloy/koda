@@ -126,6 +126,7 @@ export function autonomousHost(core: HostCore, engine: () => EngineRuns) {
         runNow: (_host, id, cause) => core.runNow(id, cause),
         calls: records.calls,
         place,
+        detach: () => undefined,
       };
     },
     bind(work) {

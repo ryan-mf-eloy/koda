@@ -60,7 +60,7 @@ describe.skipIf(process.platform === 'win32')('a worker of a host', TIME, () => 
     const home = homeOf(h);
     const workers = workersOf(h);
     await h.load([
-      calls(['delegate', { instruction: 'Look here.', on: 'desktop' }]),
+      calls(['delegate', { instruction: 'Look here.', on: 'desktop', wait: true }]),
       said('Thanks'),
     ]);
     await createInProcessClient(h.t.core).test.fakeModel.load({
@@ -75,13 +75,69 @@ describe.skipIf(process.platform === 'win32')('a worker of a host', TIME, () => 
     expect(workers.owed()).toMatchObject([{ state: 'running', detached: 0 }]);
     await h.away();
     await h.until(() => workers.owed()[0]?.state).toBe('result_owed');
-    expect(home.hostStatus(runId)).toBe('running');
+    // Held when the link broke before the host heard who works on it.
+    expect(home.hostStatus(runId)).toMatch(/^(running|held)$/);
     await h.back();
     await h.until(() => home.hostStatus(runId)).toBe('completed');
     expect(home.results(runId)[0]!.text).toContain('Found here');
     expect(workers.owed()).toMatchObject([{ state: 'delivered' }]);
     expect(home.onHost('select 1 from runs')).toHaveLength(1);
   });
+
+  it.each([
+    ['desktop', 'goes on', 15_000],
+    ['desktop', 'has ended', 10],
+    ['host', 'goes on', 15_000],
+    ['host', 'has ended', 10],
+  ] as const)(
+    'L19 AC 27, R4982: on: %s, a caller that lost the answer ends without its worker, which %s and is announced',
+    async (on, _state, delayMs) => {
+      const h = await pair();
+      const home = homeOf(h);
+      const workers = workersOf(h);
+      const found = { ...said('Found it'), delayMs };
+      await h.load([
+        calls(['delegate', { instruction: 'Look here.', on }]),
+        said('Went on'),
+        found,
+      ]);
+      if (on === 'desktop')
+        await createInProcessClient(h.t.core).test.fakeModel.load({
+          connectionId: h.connectionId,
+          script: { turns: [found] },
+        });
+      // The link breaks in the transaction that starts the worker.
+      const { db } = h.t.core;
+      const write = db.write.bind(db);
+      db.write = ((fn: never) => {
+        const value: unknown = write(fn);
+        if (workers.owed().length) {
+          db.write = write;
+          h.p.server.link.cut({ refuse: true });
+        }
+        return value;
+      }) as typeof db.write;
+      const { runId } = await home.starts();
+      await h.until(() => home.hostStatus(runId)).toBe('completed');
+      expect(home.results(runId)[0]!.text).toContain('deferred');
+      await h.until(() => h.p.cores().current(h.p.id)).toBeUndefined();
+      expect(workers.owed()).toMatchObject([{ detached: 0 }]);
+      await h.back();
+      await h.until(() => h.run(runId)?.status).toBe('completed');
+      await h.until(() => workers.owed()[0]?.detached).toBe(1);
+      // One on the host starts there only now.
+      const later = () => {
+        h.p.host.clock.advance(500);
+        h.t.clock.advance(500);
+        return workers.here()[0]?.state;
+      };
+      await h.until(later).toBe('finished');
+      expect(workers.here()).toMatchObject([{ detached: 1, summary: 'Found it' }]);
+      const notices = () =>
+        home.all("select 1 from inbox_items where title_key = 'inbox.detached_worker_finished'");
+      await h.until(() => notices().length).toBe(1);
+    },
+  );
 
   it('L19 AC 27: begins there without a link, as its own agent, and the desktop finds it afterwards', async () => {
     const h = await pair();

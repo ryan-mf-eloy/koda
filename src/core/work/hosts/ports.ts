@@ -197,6 +197,8 @@ export interface HostSeam {
    * to the caller. Answers where the run goes.
    */
   place(tx: WriteTx, placement: Placement): 'host' | 'desktop';
+  /** Its caller does not wait for this worker after all, and its end stops nobody (L19 §5.4). */
+  detach(tx: WriteTx, hostId: string, callId: string): void;
 }
 
 /** The agent behind an automation, as far as an install depends on it. */

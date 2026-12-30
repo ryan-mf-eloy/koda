@@ -10,6 +10,7 @@ import type { ChannelToolName, ChannelWork, InputOf } from './channel-work';
 import { resultOf, startDelegate, type DelegateWorkDeps } from './delegate-work';
 import type { WorkerRow } from './ports';
 import { isFinal, requireWorker } from './worker-rows';
+import type { WorkerStates } from './worker-state';
 
 /**
  * Calls of `delegate` and `channel_*` that a run made in another place and that are decided here
@@ -44,7 +45,10 @@ export interface AskedWorker {
   sessionId: string;
 }
 
-export function createAskedCalls(d: DelegateWorkDeps & { ctx: EngineCtx }, channel: ChannelWork) {
+export function createAskedCalls(
+  d: DelegateWorkDeps & { ctx: EngineCtx; states: Pick<WorkerStates, 'detach'> },
+  channel: ChannelWork,
+) {
   const { ctx } = d;
 
   function caller(tx: WriteTx, { runId, recorded }: AskedCall): RunRow {
@@ -87,6 +91,9 @@ export function createAskedCalls(d: DelegateWorkDeps & { ctx: EngineCtx }, chann
       });
       return { workerRunId: worker.run_id, sessionId: worker.session_id };
     },
+    /** The caller did not hear of its worker and went on (§5.4). */
+    detach: (tx: WriteTx, workerRunId: string) =>
+      d.states.detach(tx, requireWorker(tx, workerRunId)),
     /** Also the worker of an assignment, for whoever has to place it. */
     channel<N extends ChannelToolName>(tx: WriteTx, call: AskedCall, name: N, input: InputOf<N>) {
       const run = caller(tx, call);
