@@ -1,6 +1,7 @@
 import type { WriteTx } from '../../db';
 import { appendMessage, nextOrd } from '../messages/append';
 import type { EngineCtx } from '../runs/context';
+import { modelNames } from './model-names';
 import type { RunFacts } from './model-step';
 
 /** L06 §3.4: a translated notice in the same transaction as its routing event. */
@@ -41,7 +42,8 @@ export function adjustedEffort(ctx: EngineCtx, tx: WriteTx, run: RunFacts, to: s
     runId: run.runId,
     payload: { from, to, modelId },
   });
-  modelNotice(ctx, tx, run, 'run.notice.model_effort_adjusted', { from, to, model: modelId });
+  const [model = modelId] = modelNames(tx, modelId);
+  modelNotice(ctx, tx, run, 'run.notice.model_effort_adjusted', { from, to, model });
 }
 
 /** A model of the chain that the run may not use, or that its host cannot reach (L24b §5.15). */
@@ -62,5 +64,6 @@ export function fallbackBlocked(
     reason === 'crossing'
       ? 'run.notice.model_fallback_blocked'
       : 'run.notice.model_fallback_unreachable';
-  modelNotice(ctx, tx, run, key, { to });
+  const [name = to] = modelNames(tx, to);
+  modelNotice(ctx, tx, run, key, { to: name });
 }

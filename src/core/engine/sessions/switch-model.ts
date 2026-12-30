@@ -7,6 +7,7 @@ import { KodaError } from '../../kernel';
 import { appendMessage, nextOrd } from '../messages/append';
 import type { EngineCtx } from '../runs/context';
 import type { RunTransitions } from '../runs/ports';
+import { modelNames } from '../runner/model-names';
 import { capForPrincipal } from '../queue/check-run';
 import { livesOnHost } from '../mirror/open';
 import { requireConversation } from './maintenance';
@@ -246,6 +247,7 @@ export function switchModel(
         handoff: !!change?.tx,
       },
     });
+    const [model = input.modelId] = modelNames(tx, input.modelId);
     appendMessage(
       ctx.log,
       tx,
@@ -255,7 +257,7 @@ export function switchModel(
         ord: nextOrd(tx, input.id),
         author: { kind: 'system' },
         blocks: [],
-        notice: { kind: 'run', key: 'run.notice.model_switched', params: { model: input.modelId } },
+        notice: { kind: 'run', key: 'run.notice.model_switched', params: { model } },
       },
       principal,
     );

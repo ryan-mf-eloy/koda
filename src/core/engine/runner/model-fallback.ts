@@ -4,6 +4,7 @@ import { KodaError, toIso } from '../../kernel';
 import type { RunTransitions } from '../runs/ports';
 import { countSlots, limitFull } from '../scheduler/slots';
 import type { RunFacts, StepDeps, StepOutcome } from './model-step';
+import { modelNames } from './model-names';
 import { fallbackBlocked, modelNotice } from './model-notice';
 import type { RoutedModel, RunnerRouting } from './ports';
 
@@ -79,9 +80,10 @@ function move(
       runId: run.runId,
       payload,
     });
+    const [left = run.modelId, taken = to.modelId] = modelNames(tx, run.modelId, to.modelId);
     modelNotice(ctx, tx, { ...run, sessionId }, 'run.notice.model_fallback', {
-      from: run.modelId,
-      to: to.modelId,
+      from: left,
+      to: taken,
     });
     // Moving a running chat must not oversubscribe the destination connection (L06 §5.4).
     const full = limitFull(ctx, countSlots(tx, run.runId), {

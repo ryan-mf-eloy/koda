@@ -499,6 +499,7 @@ and not part of `live.snapshot`; a client that missed some reads the final resul
 `messages` itself: the notice is its own `message.created` event (`author: system`, `notice` set,
 with the `messageId` and `ord` the command generated) appended in the same transaction as the event
 that causes it, so the projector stays pure (§5.9) and a rebuild yields the same rows (criterion 15).
+A notice names a model by its name and not by its id (R5294).
 
 Never persisted: `delta`, `live.snapshot`, `tool.output` (L08), `heartbeat`.
 

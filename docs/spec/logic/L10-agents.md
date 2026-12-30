@@ -635,7 +635,7 @@ removed from the desktop build and lives only in the mock Core.
 #### 5.6.2 Activity line
 
 `activity` becomes a message reference `{ key, params }` (L00 §4.5), taken from the run chosen by
-the same priority as mood: `agent.activity.waiting` `{ title }` (approval or form title),
+the same priority as mood: `agent.activity.waiting` `{ title }` (approval or form title, else that of the conversation),
 `agent.activity.replying` `{ conversation }`, `agent.activity.tool` `{ tool }` (tool display name,
 L08), `agent.activity.thinking` `{ conversation }`, `agent.activity.task` `{ key, title }` when the
 run belongs to a task (overrides `replying`/`thinking`). Null when idle.

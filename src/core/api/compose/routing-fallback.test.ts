@@ -36,6 +36,16 @@ function notices(h: Chat, runId: string) {
     .all(runId);
 }
 
+function told(h: Chat, runId: string) {
+  const rows = h.db
+    .prepare(
+      "select notice ->> '$.params' from messages where run_id = ? and notice ->> '$.key' = 'run.notice.model_fallback' order by ord",
+    )
+    .pluck()
+    .all(runId) as string[];
+  return rows.map((params): unknown => JSON.parse(params));
+}
+
 async function sendToDecision(h: Chat, unattended = false) {
   const controller = new AbortController();
   onTestFinished(() => controller.abort());
@@ -111,6 +121,18 @@ describe('L04 §5.9 native fallback chain', () => {
         { from: agent.modelId, to: workspace.modelId, reason: 'billing' },
       ]);
       expect(notices(h, run)).toContain('run.notice.model_fallback');
+      // A person reads names. The ids of the models are in the event of the log.
+      const name = h.db
+        .prepare(
+          "select m.profile_json ->> '$.name' || ' (' || c.name || ')' from models m join provider_connections c on c.id = m.connection_id where m.id = ?",
+        )
+        .pluck();
+      const [source, first, second] = [h.primary, agent, workspace].map((m) => name.get(m.modelId));
+      expect(new Set([source, first, second]).size).toBe(3);
+      expect(told(h, run)).toEqual([
+        { from: source, to: first },
+        { from: first, to: second },
+      ]);
       expect(h.row(run)).toMatchObject(
         lastOk ? { status: 'completed' } : { status: 'held', hold_reason: 'usage-limit' },
       );
