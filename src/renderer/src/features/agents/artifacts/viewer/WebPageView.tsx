@@ -6,6 +6,7 @@ import { IconButton, Skeleton } from '@/design-system/primitives';
 import { Retry } from '../../common/Retry';
 import { Lock, RefreshCw } from 'lucide-react';
 import type { ArtifactDocBlock } from '@/domain';
+import { cn } from '@/shared/lib/cn';
 import { DocBlocks } from './DocBlocks';
 
 export interface WebPageViewProps {
@@ -22,6 +23,7 @@ export function WebPageView({ id, version, url, blocks, blobId, omitted }: WebPa
   const { t } = useTranslation('agents');
   const layer = useDataLayer();
   const desktop = layer.target === 'desktop';
+  const phone = layer.target === 'pwa';
   const frame = useQuery('artifacts.frameUrl', { id, version }, { enabled: desktop });
   const read = useCallback<FrameReader>(
     (input) => layer.blobAccess.read(() => layer.blobChunk(input)),
@@ -36,7 +38,13 @@ export function WebPageView({ id, version, url, blocks, blobId, omitted }: WebPa
   const size = 'h-[62vh] w-full border-0';
   return (
     <div className="flex min-h-0 flex-1 items-start justify-center overflow-auto bg-inset p-6">
-      <div className="flex w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-line bg-raised shadow-md">
+      <div
+        className={cn(
+          'flex w-full max-w-4xl flex-col border border-line bg-raised shadow-md',
+          // Chromium with the profile of a phone hands no touch to a frame inside a round clip.
+          !phone && 'overflow-hidden rounded-lg',
+        )}
+      >
         <div className="flex h-9 items-center gap-2 border-b border-line bg-surface px-3">
           <span className="flex gap-1.5" aria-hidden>
             <span className="size-2.5 rounded-full bg-fg-faint" />
@@ -70,6 +78,7 @@ export function WebPageView({ id, version, url, blocks, blobId, omitted }: WebPa
           <SrcdocFrame
             title={title}
             read={read}
+            phone={phone}
             className={size}
             blobId={blobId}
             loading={<Skeleton lines={4} />}

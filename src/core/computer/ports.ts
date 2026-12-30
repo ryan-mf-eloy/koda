@@ -119,7 +119,10 @@ export interface ComputerSessions {
   /** Resolves after no action can touch the page or the screen any more. */
   end(computerSessionId: string, reason: ComputerEndReason): Promise<void>;
   /** Without a filter: every session of this Core (kill switch, hotkey). Returns how many ended. */
-  endAll(reason: ComputerEndReason, filter?: { runId?: string; hostId?: string }): Promise<number>;
+  endAll(
+    reason: ComputerEndReason,
+    filter?: { runId?: string; hostId?: string; kind?: ComputerKind },
+  ): Promise<number>;
   get(computerSessionId: string): ComputerSessionView | undefined;
   live(filter?: { runId?: string; conversationId?: string }): readonly ComputerSessionView[];
   /** The person denied a call of this session, for the replay. Nothing was done. */

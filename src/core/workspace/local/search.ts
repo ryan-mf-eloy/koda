@@ -1,5 +1,4 @@
-import { join, relative, sep } from 'node:path';
-import { matchesGlob } from 'node:path';
+import { join, posix, relative, sep } from 'node:path';
 import * as z from 'zod';
 import { KodaError } from '../../kernel';
 import type { SearchMatch, SearchOpts, StreamingSpawner } from '../ports';
@@ -140,7 +139,9 @@ export function compile(opts: SearchOpts): RegExp {
   }
 }
 
+/** Paths of a search have `/`. The rules of Windows would ignore the case when it was asked for. */
 export function globMatch(path: string, glob: string, caseSensitive: boolean): boolean {
+  const { matchesGlob } = posix;
   if (caseSensitive) return matchesGlob(path, glob) || matchesGlob(path, `**/${glob}`);
   const p = path.toLowerCase();
   const g = glob.toLowerCase();

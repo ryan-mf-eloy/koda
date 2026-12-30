@@ -29,38 +29,44 @@ async function heard(stream: Duplex, text: string): Promise<string> {
 }
 
 describe('the link to a host', () => {
-  it('L24b §5.5: a script gets its exit code and both outputs, also when it ends at once', async () => {
-    const { link } = await open();
-    const run = (script: string) =>
-      runScript(link.exec, POSIX_COMMAND, script, { timeoutMs: 5_000 }, realClock);
-    expect(await run('echo out; echo err >&2; exit 7')).toEqual({
-      code: 7,
-      stdout: 'out\n',
-      stderr: 'err\n',
-    });
-    // Together: the places on the connection are given back each time.
-    const all = await Promise.all(Array.from({ length: 24 }, (_, at) => run(`echo ${at}`)));
-    expect(all.map(({ stdout }) => Number(stdout))).toEqual([...all.keys()]);
-    // More than is kept still lets the command end.
-    const long = await run('head -c 300000 /dev/zero | tr "\\0" x');
-    expect([long.code, long.stdout.length]).toEqual([0, 64 * 1024]);
-  });
+  it.skipIf(process.platform === 'win32')(
+    'L24b §5.5: a script gets its exit code and both outputs, also when it ends at once',
+    async () => {
+      const { link } = await open();
+      const run = (script: string) =>
+        runScript(link.exec, POSIX_COMMAND, script, { timeoutMs: 5_000 }, realClock);
+      expect(await run('echo out; echo err >&2; exit 7')).toEqual({
+        code: 7,
+        stdout: 'out\n',
+        stderr: 'err\n',
+      });
+      // Together: the places on the connection are given back each time.
+      const all = await Promise.all(Array.from({ length: 24 }, (_, at) => run(`echo ${at}`)));
+      expect(all.map(({ stdout }) => Number(stdout))).toEqual([...all.keys()]);
+      // More than is kept still lets the command end.
+      const long = await run('head -c 300000 /dev/zero | tr "\\0" x');
+      expect([long.code, long.stdout.length]).toEqual([0, 64 * 1024]);
+    },
+  );
 
-  it('L24b §5.5: a script that takes too long, is given up or loses its link says which', async () => {
-    const { link, host } = await open();
-    const run = (timeoutMs: number, signal?: AbortSignal) =>
-      runScript(link.exec, POSIX_COMMAND, 'sleep 20', { timeoutMs, signal }, realClock);
-    await expect(run(100)).rejects.toMatchObject({ code: 'host.unreachable' });
-    await expect(run(5_000, AbortSignal.timeout(100))).rejects.toMatchObject({
-      code: 'rpc.cancelled',
-    });
-    const lost = run(20_000);
-    await expect.poll(() => host.log.commands.length).toBe(3);
-    host.link.cut();
-    await expect(lost).rejects.toMatchObject({ code: 'host.offline' });
-    await link.lost;
-    await expect(run(100)).rejects.toMatchObject({ code: 'host.offline' });
-  });
+  it.skipIf(process.platform === 'win32')(
+    'L24b §5.5: a script that takes too long, is given up or loses its link says which',
+    async () => {
+      const { link, host } = await open();
+      const run = (timeoutMs: number, signal?: AbortSignal) =>
+        runScript(link.exec, POSIX_COMMAND, 'sleep 20', { timeoutMs, signal }, realClock);
+      await expect(run(100)).rejects.toMatchObject({ code: 'host.unreachable' });
+      await expect(run(5_000, AbortSignal.timeout(100))).rejects.toMatchObject({
+        code: 'rpc.cancelled',
+      });
+      const lost = run(20_000);
+      await expect.poll(() => host.log.commands.length).toBe(3);
+      host.link.cut();
+      await expect(lost).rejects.toMatchObject({ code: 'host.offline' });
+      await link.lost;
+      await expect(run(100)).rejects.toMatchObject({ code: 'host.offline' });
+    },
+  );
 
   it('L24b §5.9: reaches a port of the host, and the host reaches this computer', async () => {
     const { link } = await open();

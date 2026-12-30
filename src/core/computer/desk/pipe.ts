@@ -1,10 +1,15 @@
-import type { Duplex } from 'node:stream';
+import type { Readable, Writable } from 'node:stream';
 import * as z from 'zod';
 import { KodaError, type Clock } from '../../kernel';
 import { driverCalls, type DriverCalls } from '../desktop/port';
 
-/** The way to a `koda-desk`: its socket on a host, or a command over SSH. */
-export type DeskPipe = Pick<Duplex, 'on' | 'write' | 'destroy'>;
+/** The way to a `koda-desk`: a child of this Core, or a command over SSH. */
+export interface DeskPipe {
+  readonly stdin: Writable;
+  readonly stdout: Readable;
+  /** It ends then, and lets go of every key. */
+  close(): void;
+}
 
 /** The version of the protocol between this file and `helpers/desk`. */
 const PROTOCOL = 1;
@@ -47,7 +52,7 @@ export function connectDesk(deps: {
   let limit = 0;
   const calls = driverCalls({
     clock,
-    send: (request) => void pipe.write(JSON.stringify(request) + '\n'),
+    send: (request) => void pipe.stdin.write(JSON.stringify(request) + '\n'),
     lose: () => lose(),
     answerMs: DESK_ANSWER_MS,
   });
@@ -56,10 +61,12 @@ export function connectDesk(deps: {
     if (!calls.end()) return false;
     picture = undefined;
     line = Buffer.alloc(0);
-    pipe.destroy();
+    pipe.close();
     return true;
   }
-  let lose = () => void (drop() && deps.onLost());
+  let lose = (): void => {
+    if (drop()) deps.onLost();
+  };
 
   return new Promise<DeskLine>((resolve, reject) => {
     const cancel = clock.setTimer(READY_MS, () => lose());
@@ -73,7 +80,10 @@ export function connectDesk(deps: {
 
     function news(event: News) {
       if (event === 'no-display') return refuse('computer.unsupported');
-      if (event !== 'ready') return deps.onNews(event);
+      if (event !== 'ready') {
+        deps.onNews(event);
+        return;
+      }
       cancel();
       lose = early;
       resolve({
@@ -106,10 +116,9 @@ export function connectDesk(deps: {
       picture = { id, left: value.bytes, parts: [] };
     }
 
-    pipe.on('error', () => lose());
-    pipe.on('close', () => lose());
-    pipe.on('end', () => lose());
-    pipe.on('data', (data: Buffer) => {
+    pipe.stdin.on('error', () => lose());
+    for (const over of ['error', 'close', 'end']) pipe.stdout.on(over, () => lose());
+    pipe.stdout.on('data', (data: Buffer) => {
       let rest = data;
       while (rest.length > 0) {
         if (picture) {

@@ -4,7 +4,8 @@ import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-pr
 import { atDesktop, browserWorld, onHost } from './m10-computer-fixture';
 import { calls, homeOf, type Pair } from './m10-home-fixture';
 import { mirrorPair, said } from './m10-mirror-fixture';
-import { hasChromium, installChromium } from './m9-tools-fixture';
+import { hasPlacedChromium } from '../../../../test/fixtures/chromium';
+import { installChromium } from './m9-tools-fixture';
 
 /** The browser of a host, and its page in the hands of the person at the desktop (L23 §5.11). */
 
@@ -71,7 +72,7 @@ const mouse = (id: string, type: 'down' | 'up', inputId: string) => ({
   },
 });
 
-describe.skipIf(!hasChromium)('the browser of a host', { timeout: 90_000 }, () => {
+describe.skipIf(!hasPlacedChromium)('the browser of a host', { timeout: 90_000 }, () => {
   it('L23 AC 28, L24b AC 110: the person sees and uses the page, and nothing of it stays on either side', async () => {
     const h = await pair();
     await h.t.client.settings.set({ key: 'computer.desktop.enabled', value: true });

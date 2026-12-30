@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { type FrameBridge, receiveMessage } from './messages';
 
 export interface FrameProps {
@@ -15,8 +15,10 @@ export function OpaqueFrame({
   document,
   className,
   bridge,
-}: FrameProps & DocumentSource) {
-  const ref = useRef<HTMLIFrameElement>(null);
+  frameRef,
+}: FrameProps & DocumentSource & { frameRef?: RefObject<HTMLIFrameElement | null> }) {
+  const own = useRef<HTMLIFrameElement>(null);
+  const ref = frameRef ?? own;
   useLayoutEffect(() => {
     if (!bridge?.enabled) return;
     const listener = (event: MessageEvent<unknown>) => {
@@ -26,7 +28,7 @@ export function OpaqueFrame({
     };
     window.addEventListener('message', listener);
     return () => window.removeEventListener('message', listener);
-  }, [bridge]);
+  }, [bridge, ref]);
   return (
     <iframe
       ref={ref}

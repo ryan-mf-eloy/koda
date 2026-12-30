@@ -132,16 +132,21 @@ export function createStarter(
     });
   }
 
+  /** Desktop use is on, and the keys that stop it are held. */
+  function allowed(platform: DesktopPlatform): void {
+    if (!settings.desktopEnabled()) throw new KodaError('computer.disabled');
+    if (!platform.hotkeyRegistered()) throw new KodaError('computer.hotkey_unavailable');
+  }
+
   /** Everything that is wrong before the person is asked. */
   async function check({
     actor,
   }: Opening): Promise<{ platform: DesktopPlatform; display: Display }> {
     const { hostId } = actor;
     const platform = hostId === null ? deps.desktop : deps.desktopOn?.(hostId);
-    if (!settings.desktopEnabled() || (hostId === null && needsRelaunch()))
-      throw new KodaError('computer.disabled');
+    if (hostId === null && needsRelaunch()) throw new KodaError('computer.disabled');
     if (!platform || !canUseScreen(platform)) throw new KodaError('computer.unsupported');
-    if (!platform.hotkeyRegistered()) throw new KodaError('computer.hotkey_unavailable');
+    allowed(platform);
     const permissions = await platform.permissions({ test: true });
     for (const permission of ['screen', 'accessibility'] as const) {
       const state = permissions[permission];
@@ -204,6 +209,8 @@ export function createStarter(
     try {
       ready = await check(input);
       if (signal.aborted) throw new KodaError('rpc.cancelled');
+      // The permissions take a moment, and desktop use can be off by now.
+      allowed(ready.platform);
       const columns = { display_id: ready.display.id, input_backend: ready.platform.backend() };
       live = insert(input, columns, ready.display);
     } finally {

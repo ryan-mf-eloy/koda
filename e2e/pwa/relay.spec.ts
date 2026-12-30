@@ -109,6 +109,25 @@ test('L24 AC 22: a phone pairs by its code, chats and gets a push over the relay
     ])
       // prettier-ignore
       expect(carried, word).not.toContain(word);
+    // The page around documents of agents is at the path of the room, with the policy of its own.
+    const policy = await page.evaluate(async () => {
+      const answer = await fetch('./frame.html', { cache: 'reload' });
+      return answer.headers.get('content-security-policy');
+    });
+    expect(policy).toMatch(/^sandbox allow-scripts; default-src 'none'/);
+    const said = await page.evaluate(async () => {
+      const frame = document.createElement('iframe');
+      frame.setAttribute('sandbox', 'allow-scripts');
+      frame.src = './frame.html';
+      const first = new Promise((done) =>
+        addEventListener('message', ({ source, data }) => {
+          if (source === frame.contentWindow) done(data);
+        }),
+      );
+      document.body.append(frame);
+      return first;
+    });
+    expect(said).toEqual({ kodaFrame: 'ready' });
     expect(relay.unchanged()).toBe(true);
   } finally {
     for (const end of cleanup) await end();

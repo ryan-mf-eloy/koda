@@ -1016,7 +1016,7 @@ string[]): string` in `src/contracts/security/frame-csp.ts` (pure, no imports; a
   Discard credentials, wildcards, IP literals, non-root paths, query strings, fragments and control
   characters. Deduplicate the result and deny connections if nothing survives. The handler still
   checks the effective destination at request time (§5.8). The paired-device renderer (L24 §5.12, L15 §5.13, L30) puts the
-  same string in the `<meta http-equiv="Content-Security-Policy">` that opens each `srcdoc` frame,
+  same string in the `<meta http-equiv="Content-Security-Policy">` that opens each document in a frame,
   so `frame-ancestors` (ignored in a meta element) is the only directive that differs in effect.
   HTML artifacts use L14 §5.9's policy, exported beside it as `ARTIFACT_CSP` from the same file.
   A test compares both renderers' output with these exports, so the texts cannot drift.
@@ -1032,7 +1032,7 @@ string[]): string` in `src/contracts/security/frame-csp.ts` (pure, no imports; a
   object before any other script runs and removes every `<link rel="dns-prefetch|preconnect|
 prefetch|prerender">` element (including ones added later, through a `MutationObserver`). It is
   prepended by the `koda-frame:` handler, by the `koda-artifact:` handler to every HTML entry, and
-  by both device renderers' `srcdoc` frames (L24 §5.12, L15 §5.13), which link to it rather than
+  by the frames of both device renderers (L24 §5.12, L15 §5.13), which link to it rather than
   restate it. The session rows of §5.8 (renderer proxy, WebRTC policy) cover every frame at once on
   the desktop; the bootstrap is the only control in the device browser.
 - **HTML artifacts**: rendered from `koda-artifact://` under the same sandbox rules, with L14 §5.9's
@@ -1724,7 +1724,7 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     throws; `top.location = …` is blocked. Electron e2e with a packet spy (storage-secrets #7): an
     artifact and an MCP App frame that create an `RTCPeerConnection` with a STUN URL, and one that
     carries a `<link rel="dns-prefetch">` and a `preconnect` hint, cause no DNS query and no packet;
-    in both frames `typeof RTCPeerConnection` is `'undefined'`; the device renderer's `srcdoc` frame
+    in both frames `typeof RTCPeerConnection` is `'undefined'`; the document in the device renderer's frame
     starts with `FRAME_BOOTSTRAP` (text comparison).
 16. `links.preview` rejects `http://127.0.0.1`, `http://169.254.169.254`, `http://[::1]`, a host
     resolving to `10.0.0.5`, and a public URL redirecting to a private address; each consumer of

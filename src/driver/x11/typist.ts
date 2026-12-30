@@ -26,7 +26,8 @@ const MAX_BORROWED = 16;
 export interface Typist {
   /** What comes next, so that the free keys change once and not for each character. */
   expect(text: string): void;
-  type(character: string): Promise<void>;
+  /** Presses nothing when `stopped` is true after the answers and the waits of this character. */
+  type(character: string, stopped?: () => boolean): Promise<void>;
   close(): void;
 }
 
@@ -96,7 +97,7 @@ export function createTypist(
     expect(text) {
       ahead = [...text].map(symbolOf);
     },
-    async type(character) {
+    async type(character, stopped = () => false) {
       ahead.shift();
       const map = await load();
       const state = (await connection.ask(queryPointer(root))).readUInt16LE(24);
@@ -107,7 +108,7 @@ export function createTypist(
       const locked = (state & LOCK_MASK) !== 0 && letter;
       const shift =
         own !== undefined && own.shift !== locked ? map.find(SHIFT_L)?.keycode : undefined;
-      if (extension === undefined) return;
+      if (extension === undefined || stopped()) return;
       const keys = [
         ...(shift === undefined ? [] : [fakeKey(extension, shift, true)]),
         fakeKey(extension, keycode, true),

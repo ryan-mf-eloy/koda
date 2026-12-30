@@ -12,7 +12,7 @@ import {
   wire,
 } from './m10-computer-fixture';
 import { mirrorPair, replaced } from './m10-mirror-fixture';
-import { hasChromium } from './m9-tools-fixture';
+import { hasPlacedChromium } from '../../../../test/fixtures/chromium';
 
 /** Sign-ins in the browser of a host (L23 §5.9, §5.11), in two composed Cores. */
 
@@ -32,7 +32,7 @@ const fill = (ref: string, field: string, secret: string): [string, object] => [
 const outcomes = (results: { code: string | null; status: string }[]) =>
   results.map(({ code, status }) => code ?? status);
 
-describe.skipIf(!hasChromium)('a sign-in in the browser of a host', { timeout: 90_000 }, () => {
+describe.skipIf(!hasPlacedChromium)('a sign-in in the browser of a host', { timeout: 90_000 }, () => {
   it('L24b AC 84, L23 AC 31, L03 AC 41: goes one value at a time, after a yes at the desktop', async () => {
     const w = await browserWorld(await pair(), { '/': FORM });
     const { h, shop, run, open, home, pending, answer } = w;

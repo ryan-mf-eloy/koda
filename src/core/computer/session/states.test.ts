@@ -26,7 +26,7 @@ function documented() {
           ? 'ignored'
           : cell === 'rejected'
             ? 'rejected'
-            : cell === 'same'
+            : cell.startsWith('same')
               ? state
               : (names(cell)[0] as Step);
       for (const event of names(head[index + 1] ?? ''))

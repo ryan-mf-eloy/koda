@@ -10,7 +10,7 @@ export const qoiLimit = (widthPx: number, heightPx: number) =>
 const broken = () => new KodaError('computer.driver_failed');
 
 /** A picture of `koda-desk` as raw BGRA. The size has to be the one that was asked for. */
-export function readQoi(file: Uint8Array, widthPx: number, heightPx: number): Uint8Array {
+export function readQoi(file: Uint8Array, widthPx: number, heightPx: number): Uint8Array<ArrayBuffer> {
   const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
   if (
     file.length < HEADER + TAIL ||

@@ -1,4 +1,4 @@
-import { isAbsolute, join } from 'node:path';
+import { isAbsolute, join, normalize } from 'node:path';
 import type { ConfigItem } from './files';
 import { matchesList, type ConfigLine } from './lines';
 
@@ -166,7 +166,8 @@ export function resolveAlias(
     );
     const full = expandTokens(filled, named);
     if (full === undefined || full === '') return undefined;
-    return isAbsolute(full) || full.startsWith('\\\\.\\pipe\\') ? full : join(ctx.home, full);
+    if (full.startsWith('\\\\.\\pipe\\')) return full;
+    return isAbsolute(full) ? normalize(full) : join(ctx.home, full);
   };
 
   for (const line of all.get('identityfile') ?? []) {

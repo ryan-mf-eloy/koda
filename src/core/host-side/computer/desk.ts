@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Duplex, type Readable, type Writable } from 'node:stream';
+import type { Readable, Writable } from 'node:stream';
 import { KodaError } from '../../kernel';
 import type { UserScreen } from './display';
 
@@ -13,8 +13,14 @@ export interface DeskChild {
   readonly stdin: Writable | null;
   readonly stdout: Readable | null;
   readonly stderr: Readable | null;
-  readonly exited: Promise<unknown>;
   stop(): Promise<unknown>;
+}
+
+/** The way to it, as `core/computer` uses it. */
+export interface DeskStreams {
+  readonly stdin: Writable;
+  readonly stdout: Readable;
+  close(): void;
 }
 
 /**
@@ -47,7 +53,7 @@ export function createHostDesk(deps: {
   uid: number;
   screen(): UserScreen | null;
   spawn(command: string, env: Record<string, string>): Promise<DeskChild>;
-}): () => Promise<Duplex> {
+}): () => Promise<DeskStreams> {
   return async () => {
     const screen = deps.screen();
     const display = screen?.kind === 'x11' ? screen.display : null;
@@ -63,10 +69,6 @@ export function createHostDesk(deps: {
       throw new KodaError('computer.driver_failed');
     }
     stderr?.on('error', () => undefined).resume();
-    const pipe = Duplex.from({ writable: stdin, readable: stdout });
-    pipe.once('close', () => void child.stop().catch(() => undefined));
-    const over = () => void pipe.destroy();
-    child.exited.then(over, over);
-    return pipe;
+    return { stdin, stdout, close: () => void child.stop().catch(() => undefined) };
   };
 }

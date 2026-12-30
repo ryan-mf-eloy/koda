@@ -1,9 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { build, type Plugin, type UserConfig } from 'vite';
 
 /**
  * What the phone's app has besides the renderer (L24 §5.8, §5.12; L30 §5.12): the web manifest, an
- * icon and the service worker, which keeps exactly the files of this build.
+ * icon, the page around documents of agents and the service worker, which keeps exactly the files of this build.
  *
  * Every address is relative. Over a relay the app lives under `https://relay/r/<room>/`.
  */
@@ -91,7 +92,10 @@ export function kodaPwa(options: PwaOptions): Plugin {
           this.emitFile({ type: 'asset', fileName, source });
         emit('icon.svg', ICON);
         emit('manifest.webmanifest', `${JSON.stringify(MANIFEST, null, 2)}\n`);
-        const files = [...new Set([...Object.keys(bundle), 'icon.svg', 'manifest.webmanifest'])];
+        // As it is written: the same bytes for every build and every room (R4920).
+        emit('frame.html', readFileSync(join(options.root, 'pwa/frame.html'), 'utf8'));
+        const own = ['icon.svg', 'manifest.webmanifest', 'frame.html'];
+        const files = [...new Set([...Object.keys(bundle), ...own])];
         const unserved = files.filter((name) => !SHELL_NAME.test(name));
         if (unserved.length > 0) this.error(`No server sends ${unserved.join(', ')}.`);
         emit('sw.js', await worker(options, files.sort()));

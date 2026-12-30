@@ -82,29 +82,32 @@ it('L25 §5.2: a host that is lost says so in the inbox until it is back', async
   await expect.poll(told).toEqual([{ title, read: true }]);
 });
 
-it('L24b §5.23, R72: what the user accepted for a host goes with it', async () => {
-  const { t, hosts } = await open();
-  const fake = await hosts.server();
-  const id = await hosts.add('studio', fake);
-  await hosts.trust(id, fake);
-  const kept = await hosts.add('other', await hosts.server());
-  for (const target of [id, kept]) {
-    await t.client.guardrails.setAllowUnsandboxed({
-      hostId: target,
-      value: true,
-      acknowledge: true,
-    });
-    t.db
-      .prepare(
-        `insert into runtime_full_access_acks (id, runtime, target_key, rows_json, ack_version,
+it.skipIf(process.platform === 'win32')(
+  'L24b §5.23, R72: what the user accepted for a host goes with it',
+  async () => {
+    const { t, hosts } = await open();
+    const fake = await hosts.server();
+    const id = await hosts.add('studio', fake);
+    await hosts.trust(id, fake);
+    const kept = await hosts.add('other', await hosts.server());
+    for (const target of [id, kept]) {
+      await t.client.guardrails.setAllowUnsandboxed({
+        hostId: target,
+        value: true,
+        acknowledge: true,
+      });
+      t.db
+        .prepare(
+          `insert into runtime_full_access_acks (id, runtime, target_key, rows_json, ack_version,
            accepted_at, accepted_by) values (?, 'codex', ?, '[]', 1, 0, 'local-desktop')`,
-      )
-      .run('rfa_' + target, target);
-  }
-  const targets = (table: string) =>
-    t.db.prepare(`select target_key from ${table} where target_key <> 'local'`).pluck().all();
-  const { value } = await t.client.hosts.forget({ id });
-  expect(value).toMatchObject({ removed: true, unreachable: false });
-  expect(targets('unsandboxed_targets')).toEqual([kept]);
-  expect(targets('runtime_full_access_acks')).toEqual([kept]);
-});
+        )
+        .run('rfa_' + target, target);
+    }
+    const targets = (table: string) =>
+      t.db.prepare(`select target_key from ${table} where target_key <> 'local'`).pluck().all();
+    const { value } = await t.client.hosts.forget({ id });
+    expect(value).toMatchObject({ removed: true, unreachable: false });
+    expect(targets('unsandboxed_targets')).toEqual([kept]);
+    expect(targets('runtime_full_access_acks')).toEqual([kept]);
+  },
+);

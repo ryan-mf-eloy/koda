@@ -55,8 +55,11 @@ jobs:
           sudo aa-status 2>/dev/null | grep -i bwrap || echo "no bwrap AppArmor profile loaded"
       - if: matrix.os == 'ubuntu-latest'
         run: pnpm format:check
+      # The tests of computer use drive a real browser (L23). Without it they would be skipped.
+      - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm check
         env:
+          KODA_REQUIRE_CHROMIUM: '1'
           # sandbox.posix.test.ts appends the probe outcome here (next step).
           KODA_SANDBOX_REPORT: ${{ runner.temp }}/koda-sandbox.jsonl
       # The real-sandbox suites skip where the probe is not `active` (L09 §5.10 fails closed
@@ -81,9 +84,10 @@ jobs:
           fi
           printf '### Real sandbox (%s)\n\n%s\n' "$OS" "$msg" >> "$GITHUB_STEP_SUMMARY"
       - run: pnpm build
-      # Browser e2e runs once; the other systems cover build and the Core's tests.
+      # The clipboard belongs to the person only where there is a window.
       - if: matrix.os == 'ubuntu-latest'
-        run: pnpm exec playwright install --with-deps chromium
+        run: xvfb-run -a pnpm exec vitest run --project node src/core/computer/browser/clipboard.chromium.test.ts
+      # Browser e2e runs once; the other systems cover build and the Core's tests.
       - if: matrix.os == 'ubuntu-latest'
         run: pnpm e2e
       # Electron smoke test (real Core in a utilityProcess). The Electron binary downloads on first

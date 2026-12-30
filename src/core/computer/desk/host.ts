@@ -175,6 +175,7 @@ export function createDeskHost(deps: {
     'computer.permissions': () =>
       Promise.resolve({ screen: 'unsupported', accessibility: 'unsupported' }),
     'computer.requestPermission': unsupported,
+    'computer.browserProcess': fine,
     async 'os.idleTime'() {
       const { lastInjectedAt, personAt } = await activity();
       const last = Math.max(lastInjectedAt ?? 0, personAt ?? 0);

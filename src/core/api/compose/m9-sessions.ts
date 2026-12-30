@@ -23,6 +23,7 @@ import type { EngineRuns } from '../../engine';
 import { KodaError } from '../../kernel';
 import type { ProviderDirectory } from '../../providers';
 import type { Storage } from '../../storage';
+import { releaseActionPictures } from '../../uploads';
 import type { M3Area } from './m3';
 import type { BrowserArea } from './m9-browser';
 import { sessionCard } from './m9-session-card';
@@ -82,6 +83,7 @@ export function buildSessions(k: Kernel, deps: SessionsAreaDeps): SessionsArea {
   const read = sessionSettings(k);
   const parts = sessionRuns(k, { m3, engine });
   const queue = createComputerQueue(k, { engine, runner, runs: parts });
+  const retentionDays = read('computer.frames.retentionDays');
   const frames = createFrameStore({
     db: k.db,
     clock: k.clock,
@@ -90,7 +92,7 @@ export function buildSessions(k: Kernel, deps: SessionsAreaDeps): SessionsArea {
       clock: k.clock,
       ...(deps.workerPath ? { workerPath: deps.workerPath } : {}),
     }),
-    retentionDays: read('computer.frames.retentionDays'),
+    retentionDays,
   });
   const nameOf = k.db.conn
     .prepare<[string], string>('SELECT name FROM agents WHERE id = ?')
@@ -145,6 +147,9 @@ export function buildSessions(k: Kernel, deps: SessionsAreaDeps): SessionsArea {
   const upkeep = () => {
     try {
       frames.releaseExpired();
+      // The model got a copy of the picture, and the chat shows that one. 0 keeps both.
+      const days = retentionDays();
+      if (days > 0) releaseActionPictures(k.db, k.clock.now() - days * DAY_MS);
     } catch (error) {
       logger.warn('computer.retention_failed', { error });
     }

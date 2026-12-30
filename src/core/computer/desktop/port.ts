@@ -40,9 +40,15 @@ const Cursor = DriverPointSchema.nullable();
 /** The device, and what a portal gives with it. */
 export type OpenedDriver = z.infer<typeof DriverOpenedSchema> & { driver: InputDriver };
 
+/** A request to a driver, or to `koda-desk`, which knows some more. */
+export interface DeskAsk {
+  readonly op: string;
+  readonly [name: string]: unknown;
+}
+
 export interface DriverCalls {
   /** `limitMs`: absent, the one of a driver on this computer. */
-  ask<T>(request: { op: string }, schema: z.ZodType<T>, limitMs?: number): Promise<T>;
+  ask<T>(request: DeskAsk, schema: z.ZodType<T>, limitMs?: number): Promise<T>;
   /** False: this is no answer of a driver. */
   answer(reply: unknown): boolean;
   /** Nothing is asked and nothing is answered from now on. False: it was so before. */

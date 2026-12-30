@@ -1,4 +1,4 @@
-import { Duplex } from 'node:stream';
+import type { Readable, Writable } from 'node:stream';
 import { q } from '../install/shell';
 import type { HostLink } from '../ports';
 import { POSIX_COMMAND } from '../script';
@@ -44,13 +44,11 @@ export async function openHostDesk(
   link: Pick<HostLink, 'exec'>,
   program: string,
   signal: AbortSignal,
-): Promise<Duplex> {
+): Promise<{ stdin: Writable; stdout: Readable; close(): void }> {
   const channel = await link.exec(POSIX_COMMAND, { class: 'long', signal });
-  const pipe = Duplex.from({ writable: channel.stdin, readable: channel.stdout });
   // What it says there can name a file of the host. Nobody reads it.
   channel.stderr.on('error', () => undefined).resume();
-  channel.exited.catch(() => pipe.destroy());
-  pipe.once('close', () => channel.close());
+  channel.exited.catch(() => channel.stdout.destroy());
   channel.stdin.write(deskScript(program));
-  return pipe;
+  return { stdin: channel.stdin, stdout: channel.stdout, close: () => channel.close() };
 }

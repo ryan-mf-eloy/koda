@@ -11,7 +11,7 @@ import { installedChromium } from './chromium-fixture';
  * R4520: between the start of the browser and its row in `processes` nothing knows it. A Core that
  * dies there leaves no browser, because the browser ends with the pipe of its parent.
  */
-const executable = await installedChromium();
+const executable = installedChromium();
 const library = createRequire(import.meta.url).resolve('playwright-core');
 
 const PARENT = `

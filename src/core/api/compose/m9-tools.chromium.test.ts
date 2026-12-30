@@ -2,10 +2,11 @@ import { readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'n
 import { join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import type { PermissionMode } from '@koda/contracts/entities/common';
+import { hasPlacedChromium } from '../../../../test/fixtures/chromium';
 import { siteProcess } from '../../../../test/fixtures/local-sites';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { POLL, sessionCores, type SessionCore } from './m9-session-fixture';
-import { agentOf, allowed, calls, ended, hasChromium, useChromium } from './m9-tools-fixture';
+import { agentOf, allowed, calls, ended, useChromium } from './m9-tools-fixture';
 
 /** The whole path in a composed Core: the model, L09, the person, Koda's browser and a local site. */
 const { sessionCore, close } = sessionCores(() => startFakeProviderServer([...defaultRoutes]));
@@ -58,7 +59,7 @@ async function world(
   return { t, shop, agent, answer };
 }
 
-describe.skipIf(!hasChromium)(
+describe.skipIf(!hasPlacedChromium)(
   'the tools of a page in the composed Core',
   { timeout: 60_000 },
   () => {

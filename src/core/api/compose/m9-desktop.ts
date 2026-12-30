@@ -21,6 +21,8 @@ export function buildDesktop(
   k: Kernel,
   { settings, holdShortcut }: Pick<SettingsService, 'settings' | 'holdShortcut'>,
   secrets: Parameters<typeof portalTokens>[1],
+  /** Ends every session that has the screen. */
+  endSessions: () => Promise<unknown>,
 ): DesktopArea {
   const { desktop, hostBridge: bridge, runtime } = k.ports;
   if (!desktop || !bridge) {
@@ -36,13 +38,25 @@ export function buildDesktop(
       k.feed.append(tx, [{ topic: 'computer', entityId: null, op: 'invalidate' }]),
     );
   }
+  const end = () =>
+    endSessions().catch((error: unknown) =>
+      k.logger.warn('computer.end_failed', { module: 'computer', error }),
+    );
+  /** The keys were taken away or changed. A session does not go on without them. */
+  function keysChanged(): void {
+    changed();
+    if (!closed && held && !held.registered()) void end();
+  }
   async function hold(): Promise<void> {
     const on = await settings.get('computer.desktop.enabled').catch(() => false);
     if (closed || on === (held !== undefined)) return;
     if (on) {
-      held = holdShortcut(STOP_SHORTCUT_ID, changed);
+      held = holdShortcut(STOP_SHORTCUT_ID, keysChanged);
       return;
     }
+    // The sessions first: none lives without the keys that stop it.
+    await end();
+    if (closed) return;
     const had = held?.registered();
     held?.release();
     held = undefined;

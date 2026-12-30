@@ -5,7 +5,8 @@ import { onTestFinished, vi } from 'vitest';
 import { siteProcess } from '../../../../test/fixtures/local-sites';
 import { calls, newId, homeOf, type Pair } from './m10-home-fixture';
 import { replaced, said } from './m10-mirror-fixture';
-import { CHROMIUM, placeBrowser } from './m9-tools-fixture';
+import { CHROMIUM } from '../../../../test/fixtures/chromium';
+import { placeBrowser } from './m9-tools-fixture';
 
 /** Sign-ins of the desktop for the browser of a host (L24b §5.20, L23 §5.11). */
 

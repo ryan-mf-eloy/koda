@@ -43,7 +43,7 @@ const html = (reply: ServerResponse, body: string) =>
   reply.setHeader('content-type', 'text/html').end(`<!doctype html><title>T</title>${body}`);
 
 /** L23 §5.1 with a real Chromium. The sites are local and no packet leaves this computer. */
-const executable = await installedChromium();
+const executable = installedChromium();
 const nav = { timeoutMs: 15_000, signal: new AbortController().signal };
 const { signal } = nav;
 const RUN = actor(1).runId;

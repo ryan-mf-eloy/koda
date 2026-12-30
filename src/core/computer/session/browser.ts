@@ -4,8 +4,8 @@ import type { BrowserEngine, BrowserProfiles } from '../ports';
 import type { BrowserPages } from '../browser/ports';
 import type { SessionBrowser } from './ports';
 
-/** The fields of a page that a picture has to cover. */
-export type MaskOf = (runId: string, page: Page) => readonly Locator[];
+/** What of a page a picture has to cover. Without an answer there is no picture. */
+export type MaskOf = (runId: string, page: Page) => Promise<readonly Locator[]>;
 
 /** The address of a page as anybody may read it, without what Koda typed and without a secret. */
 export type AddressOf = (page: Page) => string | undefined;
@@ -23,7 +23,7 @@ export interface SessionBrowserDeps {
 /** The pages of a run as a session uses them (L23 §5.1, §5.3). */
 export function sessionBrowser(
   { engine, profiles }: SessionBrowserDeps,
-  maskOf: MaskOf = () => [],
+  maskOf: MaskOf = () => Promise.resolve([]),
   addressOf: AddressOf = () => undefined,
 ): SessionBrowser {
   return {
@@ -36,15 +36,16 @@ export function sessionBrowser(
     async capture(runId, signal) {
       const active = engine.pages.active(runId);
       if (!active) return null;
-      const data = await engine.pages.during(runId, active.id, (page) =>
-        page
-          .screenshot({ type: 'png', timeout: SCREENSHOT_MS, mask: [...maskOf(runId, page)] })
-          .catch((error: unknown) => {
-            // The text of the library can hold the address of the page.
-            if (error instanceof KodaError || page.isClosed()) throw error;
-            throw new KodaError('computer.capture_timeout');
-          }),
-      );
+      const data = await engine.pages.during(runId, active.id, async (page) => {
+        try {
+          const mask = [...(await maskOf(runId, page))];
+          return await page.screenshot({ type: 'png', timeout: SCREENSHOT_MS, mask });
+        } catch (error) {
+          // The text of the library can hold the address of the page.
+          if (error instanceof KodaError || page.isClosed()) throw error;
+          throw new KodaError('computer.capture_timeout');
+        }
+      });
       if (signal.aborted) throw new KodaError('computer.capture_timeout');
       return { format: 'encoded', data };
     },

@@ -4,7 +4,7 @@ import { actor, chromiumWorld, installedChromium, profile } from '../browser/chr
 import type { RawFrame } from '../ports';
 import { sessionBrowser, type MaskOf } from './browser';
 
-const executable = await installedChromium();
+const executable = installedChromium();
 const { signal } = new AbortController();
 const RUN = actor(1).runId;
 
@@ -51,7 +51,7 @@ describe.skipIf(executable === null)(
       let on = false;
       const { browser } = await open((runId, p) => {
         masks.push(runId);
-        return on ? [p.locator('#secret')] : [];
+        return Promise.resolve(on ? [p.locator('#secret')] : []);
       });
       const plain = bytes(await browser.capture(RUN, signal));
       on = true;

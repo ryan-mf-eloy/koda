@@ -794,6 +794,12 @@
       "start_warning": "Controle total deste computador, sem sandbox: o agente pode abrir um terminal ou um navegador e fazer tudo o que sua conta pode, o que inclui ler ~/.ssh e os dados do Koda e usar todo site em que você está conectado",
       "start_asks_every_action": "Esta tarefa já leu conteúdo de fora, então cada clique e cada tecla pede permissão antes",
       "controlling": "{{agent}} controla este computador",
+      "action": {
+        "observe": "Olha",
+        "pointer": "Usa o ponteiro",
+        "keyboard": "Digita",
+        "system": "Usa o sistema"
+      },
       "stop": "Parar",
       "stop_hint": "ou pressione {{keys}}",
       "uinput_title": "Permitir que o Koda controle este computador sem a janela de permissão do ambiente gráfico?",
@@ -819,6 +825,7 @@
     "restore_revokes_other": "O Koda reinicia e substitui seus dados atuais pelo backup. Você perderá as alterações feitas desde o backup. Será preciso conceder as permissões novamente para pastas confiáveis, regras de permissão permanente e confirmações de segurança. {{count}} dispositivos precisarão ser pareados novamente."
   },
   "pwa": {
+    "app_network": "O acesso deste app à rede funciona só no seu computador.",
     "needs_you": "O Koda precisa de você",
     "pair": {
       "title": "Parear este celular",

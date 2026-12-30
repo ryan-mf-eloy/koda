@@ -201,6 +201,33 @@ describe('questions and pauses of the run', () => {
     expect(t.desk.inputs()).toHaveLength(1);
   });
 
+  it('L23 §4.1: the screens change while the question waits, so the allowed click does not start', async () => {
+    const t = await sessionCore();
+    const [actor] = await t.runs(1);
+    if (!actor) throw new Error('no run');
+    const { id } = await started(t, actor);
+    const approvalId = t.ask(actor.runId);
+    // A mode of the same shape: main still answers a capture in the old size.
+    const [old] = t.desk.facts.displays;
+    if (!old) throw new Error('no display');
+    t.desk.facts.displays = [{ ...old, widthPx: 1680, heightPx: 1050, scale: 1 }];
+    t.desk.changeDisplays();
+    expect(t.computer.sessions.get(id)?.state).toBe('awaiting_approval');
+
+    await t.client.approvals.answer({ approvalId, answer: 'allow-once', clickAt: t.clock.now() });
+    const allowed = click(t, id).catch((error: unknown) => error);
+    await vi.waitFor(
+      () => expect(t.computer.sessions.get(id)?.pausedBy).toBe('display_changed'),
+      POLL,
+    );
+    await t.drive(t.client.computer.resume({ computerSessionId: id }));
+    expect(await allowed).toMatchObject(code('computer.paused'));
+    expect(t.desk.inputs()).toEqual([]);
+    // The next one uses the screen that is there now.
+    await click(t, id);
+    expect(t.desk.inputs().map(({ args: [at] }) => at)).toEqual([{ x: 124, y: 124 }]);
+  });
+
   it('a paused run does not keep the screen', async () => {
     const t = await sessionCore();
     const [actor] = await t.runs(1);

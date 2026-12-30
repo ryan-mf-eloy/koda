@@ -18,6 +18,7 @@ const TYPES: Record<string, string> = {
 export async function tunnelFront() {
   let corePort = 0;
   let shell: string | undefined;
+  const asked: string[] = [];
   const sockets = new Set<Socket>();
   const fileOf = (path: string) => {
     if (shell === undefined) return undefined;
@@ -27,6 +28,7 @@ export async function tunnelFront() {
   };
   const server = createServer({ key: TEST_TLS.key, cert: TEST_TLS.cert }, (incoming, answer) => {
     const { method, url = '/', headers } = incoming;
+    asked.push(url);
     const own = fileOf(url.split('?')[0] ?? '/');
     const target = { host: '127.0.0.1', port: corePort, method, headers };
     const onward = request({ ...target, path: own ? '/' : url }, (from) => {
@@ -68,6 +70,8 @@ export async function tunnelFront() {
   const { port } = server.address() as AddressInfo;
   return {
     origin: `https://${TEST_TLS.host}:${port.toString()}`,
+    /** The addresses of all requests that arrived. */
+    asked,
     leadTo: (next: number) => void (corePort = next),
     /** The shell of another build from here on. */
     serve: (folder: string | undefined) => void (shell = folder),

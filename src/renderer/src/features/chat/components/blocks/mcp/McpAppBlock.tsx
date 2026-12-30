@@ -41,12 +41,15 @@ function Active({ block, frameToken }: FrameProps) {
   const { t } = useTranslation(['common', 'chat']);
   const layer = useDataLayer();
   const desktop = layer.target === 'desktop';
+  const phone = layer.target === 'pwa';
+  const domains = block.connectDomains ?? [];
   const [url, setUrl] = useState<string>();
   const [height, resize] = useState(320);
   const [review, setReview] = useState<Review>();
   const [bridge] = useState(() =>
     createAppBridge(
-      block.connectDomains ?? [],
+      // The policy of the phone's static page has no network and cannot have a list (R4921).
+      phone ? [] : domains,
       (tool, args, gestureToken) =>
         runCommand('mcp.appToolCall', { frameToken, tool, args, gestureToken }),
       (url, answer) => setReview({ url, answer }),
@@ -90,10 +93,14 @@ function Active({ block, frameToken }: FrameProps) {
             blobId={block.frameBlobId}
             read={read}
             mcp={bridge}
+            phone={phone}
             fallback={fallback}
           />
         )}
       </div>
+      {phone && domains.length > 0 && (
+        <p className="pt-2 text-xs text-fg-muted">{t('pwa.app_network')}</p>
+      )}
       {review && (
         <Dialog
           open

@@ -50,7 +50,7 @@ async function openRobot(): Promise<Device> {
   let ahead = '';
   return robotDevice(robot, process.platform, {
     expect: (text) => void (ahead = text),
-    async type(character) {
+    async type(character, stopped) {
       // An answer of the system: the events of the other connection are through.
       robot.getMousePos();
       typist ??= openTypist(process.env, wait);
@@ -58,7 +58,7 @@ async function openRobot(): Promise<Device> {
         const ready = await typist;
         if (ahead) ready.expect(ahead);
         ahead = '';
-        await ready.type(character);
+        await ready.type(character, stopped);
       } catch (error) {
         typist = undefined;
         throw error;
