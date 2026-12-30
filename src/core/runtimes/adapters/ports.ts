@@ -1,6 +1,7 @@
 import type { RuntimeCapabilities, RuntimeEvent } from '@koda/contracts/entities/runtime';
 import type { InstallKind } from '@koda/contracts/entities/runtime-access';
 import type { Clock } from '../../kernel';
+import type { Workspace } from '../../workspace';
 import type {
   BridgeSpec,
   ExternalKind,
@@ -29,8 +30,12 @@ export interface AdapterLaunch {
 }
 
 export interface PreparedBridge {
-  spec: BridgeSpec;
+  /** Null where the CLI works without the bridge. */
+  spec: BridgeSpec | null;
   launch: AdapterLaunch;
+  /** Its own private folder and its own way to start, on a host (L05 §5.14.2). */
+  scratch?: AdapterDeps['scratch'];
+  spawn?: Workspace['spawn'];
   check?(): Promise<void>;
   close(): Promise<void>;
 }

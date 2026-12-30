@@ -75,3 +75,4 @@ export { workerEntry } from './worker-entry';
 export { Waker, type WakeReason } from './waker';
 export { terminalScreen, type TerminalScreen } from './terminal-screen';
 export { quoted } from './shell';
+export { systemPowerShell } from './powershell';

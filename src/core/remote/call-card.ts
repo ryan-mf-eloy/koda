@@ -1,3 +1,5 @@
+import { withoutSecrets, type HiddenPart } from './card-text';
+
 /** What the person reads about a call of a device before they say yes (L24 §3.4, L09 §5.8). */
 
 export interface CardRow {
@@ -22,11 +24,20 @@ const SHOWN: Readonly<Record<string, readonly string[]>> = {
   'code.writeTerminal': ['id'],
 };
 
-/** An address can hold a name and a password, and a token in its query. */
-function bare(text: string): string {
-  const url = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? URL.parse(text) : null;
-  return url ? `${url.protocol}//${url.host}${url.pathname}` : text;
-}
+/** JSON of a value, with every text in it as the person may read it, names of fields too. */
+const jsonOf = (value: unknown, bare: (text: string) => string): string =>
+  JSON.stringify(value, (_key, one: unknown) => {
+    if (typeof one === 'string') return bare(one);
+    if (typeof one !== 'object' || one === null || Array.isArray(one)) return one;
+    const clean = new Map<string, unknown>();
+    for (const [name, own] of Object.entries(one)) {
+      let shown = bare(name);
+      // Two addresses can look the same without their secret parts. Neither may disappear.
+      while (clean.has(shown)) shown += '…';
+      clean.set(shown, own);
+    }
+    return Object.fromEntries(clean);
+  });
 
 export function cardOf(
   call: { path: string; input: unknown; sensitive: boolean; device: string },
@@ -35,14 +46,19 @@ export function cardOf(
   const allowed = call.sensitive ? (SHOWN[call.path] ?? []) : undefined;
   const hidden: string[] = [];
   let shortened = false;
-  const say = (value: unknown): string => {
-    if (typeof value === 'string') {
-      const name = deps.nameOf(value);
-      return name === undefined ? bare(value) : `${name} (${value})`;
-    }
-    return JSON.stringify(value, (_key, one: unknown) =>
-      typeof one === 'string' ? bare(one) : one,
-    );
+  /** `source (query, fragment)`: every part that is not as it came is named, never shown. */
+  function clean(name: string, text: (bare: (part: string) => string) => string): string {
+    const parts = new Set<HiddenPart>();
+    const bare = text((part) => withoutSecrets(part, (kind) => parts.add(kind)));
+    const shown = deps.redact(bare);
+    if (shown !== bare) parts.add('secret');
+    if (parts.size > 0) hidden.push(`${name} (${[...parts].join(', ')})`);
+    return cut(shown);
+  }
+  const say = (value: unknown, bare: (text: string) => string): string => {
+    if (typeof value !== 'string') return jsonOf(value, bare);
+    const name = deps.nameOf(value);
+    return name === undefined ? bare(value) : `${name} (${value})`;
   };
   const cut = (text: string): string => {
     if (text.length <= MAX_VALUE) return text;
@@ -55,10 +71,17 @@ export function cardOf(
     if (value === undefined || name === 'idempotencyKey') continue;
     if (allowed && !allowed.includes(name)) hidden.push(name);
     else if (inputs.length >= MAX_ROWS) hidden.push(name);
-    else inputs.push(row('input', cut(deps.redact(`${name}: ${say(value)}`))));
+    else
+      inputs.push(
+        row(
+          'input',
+          clean(name, (bare) => `${name}: ${say(value, bare)}`),
+        ),
+      );
   }
+  const device = clean('device', () => call.device);
   return [
-    row('device', deps.redact(call.device)),
+    row('device', device),
     row('action', call.path),
     ...inputs,
     ...(hidden.length > 0 ? [row('hidden', cut(hidden.join(', ')))] : []),

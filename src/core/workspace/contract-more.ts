@@ -1,8 +1,12 @@
-import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import type { WorkspaceFixture } from './contract';
 import { WATCH_STARTUP_MS } from './local/watch';
 import type { SearchMatch, WatchEvent } from './ports';
+import { rulesOf } from './ssh/paths';
+
+/** A path as the system of the workspace writes it: a Windows host is tested from another one. */
+export const join = (first: string, ...rest: string[]): string =>
+  rulesOf(first).join(first, ...rest);
 
 /** The rest of the `Workspace` contract suite: tree operations, search and watch. */
 

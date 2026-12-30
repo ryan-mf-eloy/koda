@@ -36,6 +36,7 @@ import { buildNativeAccess } from './m6-native-access';
 import type { AccessDeps } from './m6-native-access-authority';
 import { dynamicTools } from './m5-dispatch';
 import { nativeInventory } from './m5-native';
+import { hostMcp, type HostMcpDeps } from './m10-host-mcp';
 import { kodaPorts } from './runner-web';
 import { buildMcpPlatform } from './m5-platform';
 import { replyFacts } from './m5-reply';
@@ -52,6 +53,8 @@ import type { Kernel } from './types';
 interface Deps {
   git: AccessDeps['git'];
   projects?(): readonly { id: string; path: string }[];
+  /** The SSH hosts, which are built later. */
+  hostMcp?(): HostMcpDeps;
   storage: Storage;
   content: ReturnType<typeof buildContent>;
   secrets: Secrets;
@@ -70,7 +73,7 @@ type Accounts = ReturnType<typeof createIntegrationAccounts>;
 
 export function buildConnections(
   k: Kernel,
-  { storage, content, secrets, signing, m3, projects, git, events }: Deps,
+  { storage, content, secrets, signing, m3, projects, git, events, hostMcp: onHosts }: Deps,
 ) {
   const launcher = late<LaunchManager>('mcp-launcher');
   const accounts = late<Accounts>('accounts');
@@ -166,6 +169,7 @@ export function buildConnections(
     listDraftTools: client.listDraftTools,
     onReady: client.onReady,
     onInvalidate: client.onInvalidate,
+    ...(onHosts ? { host: hostMcp(k, onHosts, { transport, redactor: secrets.redactor }) } : {}),
     accountBinding: async (id, signal) =>
       accountBinding({ catalogue, policy }, await accounts.get().nativeContext(id, signal)),
   });

@@ -1,7 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { win32 } from 'node:path';
 import * as z from 'zod';
-import { KodaError, type Clock } from '../../kernel';
+import { KodaError, systemPowerShell, type Clock } from '../../kernel';
 import type { ProcessProbe } from '../tree-ports';
 import { selectTree, type TableRow } from './select';
 
@@ -10,24 +9,26 @@ import { selectTree, type TableRow } from './select';
  * Starting it takes longer than a pass may, so `open` waits for it and `tree` only asks.
  */
 
-export const SAMPLER = `
-$ErrorActionPreference='Stop'
-[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false)
+const SAMPLER = `
+function Read-Table {
+  $rows=@(Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,WorkingSetSize,KernelModeTime,UserModeTime,Name,CreationDate | ForEach-Object {
+    $born=if ($_.CreationDate) { $_.CreationDate.ToFileTimeUtc() } else { 0 }
+    ,@([long]$_.ProcessId,[long]$_.ParentProcessId,[long]$_.WorkingSetSize,[long]$_.KernelModeTime+[long]$_.UserModeTime,$born,[string]$_.Name)
+  })
+  ConvertTo-Json -InputObject $rows -Compress
+}
+$null=Read-Table
 [Console]::WriteLine('ready')
 while ($null -ne [Console]::ReadLine()) {
-  try {
-    $rows=@(Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,WorkingSetSize,KernelModeTime,UserModeTime,Name,CreationDate | ForEach-Object {
-      $born=if ($_.CreationDate) { $_.CreationDate.ToFileTimeUtc() } else { 0 }
-      ,@([long]$_.ProcessId,[long]$_.ParentProcessId,[long]$_.WorkingSetSize,[long]$_.KernelModeTime+[long]$_.UserModeTime,$born,[string]$_.Name)
-    })
-    [Console]::WriteLine((ConvertTo-Json -InputObject $rows -Compress))
-  } catch { [Console]::WriteLine('null') }
+  try { [Console]::WriteLine((Read-Table)) } catch { [Console]::WriteLine('null') }
 }`;
-const START_MS = 10_000;
+/** The first look at the table connects to the service behind it, which a pass has no time for. */
+const START_MS = 30_000;
 const PASS_MS = 5_000;
 /** 100 ns, the unit of the processor times and of the start. */
 const TICKS_PER_MS = 10_000;
 const MAX_LINE = 4 * 1_024 * 1_024;
+const MAX_REASON = 300;
 
 const count = z.number().min(0);
 const RowsSchema = z.array(z.tuple([count, count, count, count, count, z.string()])).max(20_000);
@@ -51,18 +52,16 @@ interface Sampler {
 export type StartSampler = () => ChildProcessWithoutNullStreams;
 
 function startPowerShell(systemRoot: string): ChildProcessWithoutNullStreams {
-  const home = win32.join(systemRoot, 'System32');
-  return spawn(
-    win32.join(home, 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
-    ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', SAMPLER],
-    { env: { SystemRoot: systemRoot, PATH: home }, windowsHide: true, stdio: 'pipe' },
-  );
+  const { command, args, env } = systemPowerShell(systemRoot, ['CimCmdlets'], SAMPLER);
+  return spawn(command, args, { env, windowsHide: true, stdio: 'pipe' });
 }
 
 function connect(child: ChildProcessWithoutNullStreams, clock: Clock, ended: () => void): Sampler {
   let text = '';
+  let said = '';
   let waiting: { resolve(line: string): void; reject(error: unknown): void } | undefined;
-  const failed = () => new KodaError('core.internal', { detail: 'the process table is not read' });
+  const failed = () =>
+    new KodaError('core.internal', { detail: `the process table is not read. ${said}`.trim() });
   function end() {
     child.kill();
     waiting?.reject(failed());
@@ -72,7 +71,9 @@ function connect(child: ChildProcessWithoutNullStreams, clock: Clock, ended: () 
   child.on('error', end);
   child.on('exit', end);
   child.stdin.on('error', end);
-  child.stderr.resume();
+  child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+    said = (said + chunk).slice(0, MAX_REASON);
+  });
   child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
     text += chunk;
     const lineEnd = text.indexOf('\n');

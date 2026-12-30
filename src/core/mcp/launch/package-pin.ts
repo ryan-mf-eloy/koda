@@ -145,9 +145,10 @@ export function verifyLock(pkg: Package, bytes: Buffer, integrity: string) {
   }
   return Object.keys(packages).filter(Boolean).length - 1;
 }
+export const binaryName = (pkg: Package) => pkg.bin ?? pkg.name.split('/').at(-1) ?? invalid();
 export async function packageBin(pkg: Package, path: string) {
   let entry: string;
-  const bin = pkg.bin ?? pkg.name.split('/').at(-1) ?? invalid();
+  const bin = binaryName(pkg);
   if (pkg.kind === 'npm') {
     const root = join(path, 'node_modules', pkg.name);
     const manifest = z

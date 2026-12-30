@@ -7,7 +7,8 @@
 /**
  * `detach run` and `detach pty`: starts this program again outside the job of the connection and
  * hands it the request over a pipe of this user. The answer is
- * `{"pid":…,"created":…,"supervisor":…,"via":"wmi"|"breakaway"}`.
+ * `{"pid":…,"created":…,"supervisor":…,"via":"wmi"|"breakaway"}`. With the flag `follow` it goes on
+ * as `follow` instead.
  */
 int detach(const char *what, const struct request *r);
 /** The other side: reads the request and the variables from `\\.\pipe\koda-<name>`. */

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { expect, it, onTestFinished } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
-import { desktopFixture } from './m4-fixture';
+import { desktopFixture, POLL } from './m4-fixture';
 import { hostsOf } from './m10-hosts-fixture';
 
 /** What goes over the link of a host in the composed Core: ports, numbers and folders. */
@@ -76,5 +76,18 @@ it.skipIf(process.platform === 'win32')(
     });
     await t.client.hosts.forget({ id });
     expect(await names()).toEqual(['.koda', 'code']);
+  },
+);
+
+it.skipIf(process.platform === 'win32')(
+  'L08 AC 40: the card of a host without a helper build names the shell supervisor',
+  async () => {
+    const { t, id } = await open();
+    await expect
+      .poll(async () => {
+        t.clock.advance(0);
+        return (await t.client.hosts.get({ id })).capabilities?.posix;
+      }, POLL)
+      .toEqual({ supervisor: 'sh' });
   },
 );

@@ -14,7 +14,7 @@ import { draftRecord, recordOf } from './rows';
 export type HostTestResult = z.infer<typeof HostTestResultSchema>;
 type Target = { id: string } | { draft: HostInput };
 
-const SHELL_MS = 10_000;
+const SHELL_MS = { posix: 10_000, windows: 30_000 };
 
 /** `hosts.test`: every step on the way to a host, with its time. A failure is a step (L24b §5.4). */
 export function createHostTest(deps: RegistryDeps) {
@@ -108,7 +108,7 @@ export function createHostTest(deps: RegistryDeps) {
             link.exec,
             command,
             script,
-            { timeoutMs: SHELL_MS, signal },
+            { timeoutMs: SHELL_MS[link.platform], signal },
             clock,
           );
           if (!answer.stdout.includes('koda-ok')) throw new KodaError('host.unsupported_platform');

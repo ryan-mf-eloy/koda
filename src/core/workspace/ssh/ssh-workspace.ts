@@ -26,7 +26,7 @@ export interface SshWorkspaceDeps {
   /** Runs something that only reads. It may run it again, since that changes nothing. */
   reading?<T>(read: () => Promise<T>): Promise<T>;
   /** What the last look at the host said. */
-  facts(): { watch: 'native' | 'polling'; darwin: boolean };
+  facts(): { watch: 'native' | 'polling'; darwin: boolean; windows?: boolean };
   sandbox: SandboxStatus;
   pollMs(): number;
   /** Opens a port of the host here (L24b §5.9). */
@@ -49,7 +49,8 @@ export function createSshWorkspace(deps: SshWorkspaceDeps): Workspace {
   return {
     target: { kind: 'host', hostId },
     get platform() {
-      return facts().darwin ? 'darwin' : 'linux';
+      const { darwin, windows } = facts();
+      return windows ? 'win32' : darwin ? 'darwin' : 'linux';
     },
     get capabilities() {
       return {

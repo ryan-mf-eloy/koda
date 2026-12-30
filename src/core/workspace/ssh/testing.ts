@@ -52,7 +52,11 @@ export function hostWorkspace(
     guard,
     token: () => (names += 1).toString(16).padStart(8, '0'),
     processes,
-    facts: () => ({ watch: options.watch ?? 'polling', darwin: first.os === 'darwin' }),
+    facts: () => ({
+      watch: options.watch ?? 'polling',
+      darwin: first.os === 'darwin',
+      windows: first.os === 'windows',
+    }),
     sandbox: options.sandbox ?? 'unsandboxed',
     pollMs: () => options.pollMs ?? 200,
     forward: () => Promise.reject(new KodaError('host.forward_limit')),

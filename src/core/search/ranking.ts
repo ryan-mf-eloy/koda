@@ -128,12 +128,14 @@ export function runQuery(
       )
       .all(ofKind(kind, match), kind) as DocRow[];
 
+  const holds = db.conn.prepare('select 1 from search_docs where kind = ? limit 1').pluck();
   const groups: SearchGroup[] = [];
   const onlyMessages = read.scope === 'messages';
   for (const group of wantedGroups(read.scope)) {
     const own = group.kinds.flatMap((kind) => {
       const scored = new Map<string, Scored>();
-      if (!onlyMessages) score(kind, scored);
+      // Every query of a kind walks all documents of its words, so a kind without any is left out.
+      if (!onlyMessages && holds.get(kind)) score(kind, scored);
       return [...scored.values()].flatMap(
         ({ row, tier, ranges }) => toHit(kind, row, ranges, tier, now) ?? [],
       );

@@ -1,0 +1,113 @@
+import { KodaError } from '../../kernel';
+import { HELPER_FILES } from '../install/builds';
+import { pinnedStream } from '../install/core-install';
+import type { HostBuilds, InstallHost } from '../install';
+import { placeOf } from './places';
+import { COMMON, FOLDERS, psq } from './shell';
+
+/**
+ * Brings `koda-winsup.exe` to a Windows host (L24b §5.30, tier 1). Its hash is checked there with
+ * each connection before it is used, and it has to pass its own test: a policy of the host that
+ * refuses it shows here, and the host then works without any program of Koda.
+ */
+
+const MINUTE = 60_000;
+
+export interface WindowsInstallHost extends Pick<InstallHost, 'namespace' | 'upload'> {
+  /** Runs a script in PowerShell. */
+  script: InstallHost['script'];
+  /** `%USERPROFILE%\\.koda`. */
+  root: string;
+  newMark(): string;
+}
+
+const script = (
+  mark: string,
+  use: { folder: string; to: string; temporary: string; size: number; sha256: string },
+) => `${COMMON}${FOLDERS}
+function Say([string]$words){ Put $Out (${psq(mark + ' ')}+$words+"\`n") }
+function Right([string]$path){
+  if(-not (Test-Path -LiteralPath $path -PathType Leaf)){ return $false }
+  $item=Get-Item -LiteralPath $path -Force
+  if((Is-Link $item) -or $item.Length -ne ${use.size}){ return $false }
+  $file=[IO.File]::OpenRead($path)
+  try{ $hash=[BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($file)) }finally{ $file.Dispose() }
+  $hash.Replace('-','') -eq ${psq(use.sha256)}
+}
+function Test-Self([string]$path){
+  $start=New-Object Diagnostics.ProcessStartInfo
+  $start.FileName=$path
+  $start.Arguments='selftest'
+  $start.UseShellExecute=$false
+  $start.RedirectStandardInput=$true
+  $start.RedirectStandardOutput=$true
+  $start.RedirectStandardError=$true
+  try{ $test=[Diagnostics.Process]::Start($start) }catch{ return $false }
+  $test.StandardInput.Close()
+  $words=$test.StandardOutput.ReadToEndAsync()
+  $null=$test.StandardError.ReadToEndAsync()
+  if(-not $test.WaitForExit(20000)){ try{ $test.Kill() }catch{}; return $false }
+  $test.ExitCode -eq 0 -and $words.Wait(2000) -and $words.Result -match '"helper":"koda-winsup"'
+}
+try{
+  $folder=Native ${psq(use.folder)}
+  $to=Native ${psq(use.to)}
+  $new=Native ${psq(use.temporary)}
+  $bin=Split-Path -Parent $folder
+  Folder $bin; Secure $bin; Folder $folder
+  if(-not (Right $to)){
+    if(-not (Test-Path -LiteralPath $new)){ Say 'absent'; exit 0 }
+    if(-not (Right $new)){ Remove-Tree $new; Say 'fail mismatch'; exit 0 }
+    if(Test-Path -LiteralPath $to){ Remove-Tree $to }
+    [IO.File]::Move($new,$to)
+  }
+  if(Test-Path -LiteralPath $new){ Remove-Tree $new }
+  if(Test-Self $to){ Say 'ready' }else{ Say 'unusable' }
+}catch{ Say ('fail '+(Why $_)) }
+`;
+
+/** The full path of the helper. Undefined where it cannot run, or where this Koda has none. */
+export async function ensureWinsup(
+  host: WindowsInstallHost,
+  builds: Pick<HostBuilds, 'manifest' | 'helper'>,
+  signal: AbortSignal,
+): Promise<string | undefined> {
+  // Windows on ARM runs the programs of the other one.
+  const target = 'win32-x64' as const;
+  const pin = builds.manifest.hostHelpers[target]?.kodaWinsup;
+  if (!pin) return undefined;
+  const folder = placeOf(`${host.root}\\bin\\${pin.sha256}`);
+  const to = `${folder}\\${HELPER_FILES.kodaWinsup}`;
+  const temporary = `${to}.tmp-${host.namespace}`;
+  async function say(): Promise<string> {
+    const mark = host.newMark();
+    const text = script(mark, {
+      folder,
+      to,
+      temporary,
+      size: pin?.size ?? 0,
+      sha256: pin?.sha256 ?? '',
+    });
+    const { stdout } = await host.script(text, { timeoutMs: MINUTE, signal });
+    const line = stdout.split('\n').findLast((one) => one.startsWith(mark + ' '));
+    return line?.slice(mark.length + 1).trim() ?? 'fail no_answer';
+  }
+  const failed = (reason: string) =>
+    new KodaError('host.install_failed', { params: { step: 'place', reason } });
+
+  let state = await say();
+  // An upload that was cut leaves half a file, which is taken away.
+  if (state === 'fail mismatch') state = await say();
+  if (state === 'absent') {
+    const body = await builds.helper(target, 'kodaWinsup');
+    const pinned = pinnedStream(pin, () => undefined);
+    body.once('error', (error) => pinned.destroy(error));
+    pinned.once('close', () => body.destroy());
+    await host.upload(temporary, body.pipe(pinned), { mode: 0o700, signal });
+    state = await say();
+  }
+  if (state === 'ready') return to;
+  if (state === 'unusable') return undefined;
+  if (state === 'fail disk_full') throw new KodaError('host.disk_full');
+  throw failed(state.replace(/^fail /, ''));
+}

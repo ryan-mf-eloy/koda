@@ -114,6 +114,7 @@ export async function addLogin(
     family(installation) === 'acp'
       ? agent(d, installation.slice(4)).view.connectionId
       : (connection ?? d.db.write((tx) => seed(d, tx, brand)));
+  if (isolated) await m.prepare?.(id, rt);
   const row: Login = {
     id,
     connection_id: connectionId,
@@ -156,7 +157,7 @@ export async function addLogin(
       return { value: { credentialId: id }, changeSeq: changed(d, tx, connectionId) };
     });
   } catch (error) {
-    if (isolated) m.remove(id, rt);
+    if (isolated) await m.remove(id, rt);
     throw error;
   }
 }

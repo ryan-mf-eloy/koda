@@ -6,6 +6,16 @@ import { openPosixDriver, type OpenOptions, type PosixDriverDeps } from './drive
 export { linkTo };
 export { hostRig } from '../registry/testing';
 export { systemRig } from '../ssh/system/testing';
+/** Tests of other modules reach the helpers of this one through this file alone. */
+export {
+  fakeWindows,
+  hasPowerShell,
+  hasWine,
+  ownName,
+  windowsName,
+  windowsSystem,
+} from '../windows/testing';
+export { realWindows, type RealWindows } from '../windows/testing-real';
 
 /** The work on a host over a link, without the manager of the links. */
 export function driverOn(
@@ -27,10 +37,10 @@ export async function fakeDriver(
   options: Parameters<typeof fakeLink>[0] & {
     clock?: Clock;
     helper?: PosixDriverDeps['helper'];
-    streamSupervisor?: string;
+    streamSupervisor?: string | undefined;
   } = {},
 ) {
-  const { clock = realClock, helper, streamSupervisor = '', ...ssh } = options;
+  const { clock = realClock, helper, streamSupervisor, ...ssh } = options;
   const fake = await fakeLink(ssh);
   const ids = createIdGenerator(clock);
   const deps = { clock, ids, streamSupervisor, ...(helper ? { helper } : {}) };

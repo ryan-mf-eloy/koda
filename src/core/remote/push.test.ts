@@ -167,6 +167,22 @@ describe('web push', () => {
     expect(rows()).toEqual([]);
   });
 
+  it('R4794: a message with a long link fits one record and opens the list', async () => {
+    const { push, phone, read } = await scene();
+    const { browser } = await phone(1);
+    expect(await push.push({ ...item(), href: `/integrations?mcp=${'a'.repeat(5_000)}` })).toEqual({
+      delivered: 1,
+    });
+    expect(read(browser)).toMatchObject({ itemId: 'ibx_1', href: '/inbox' });
+    expect(server.pushed[0]?.body.length).toBeLessThanOrEqual(4_096);
+    // One that just fits goes as it is, also where a whole step of padding would not.
+    t.clock.advance(EVERY_MS);
+    const href = `/${'b'.repeat(3_850)}`;
+    await push.push({ ...item(2), href });
+    expect(read(browser)).toMatchObject({ itemId: 'ibx_2', href });
+    expect(server.pushed[1]?.body.length).toBeLessThanOrEqual(4_096);
+  });
+
   it('L24 AC 39: refuses each address and key that is not one, and stores nothing', async () => {
     const { push, pair } = await scene();
     const { id } = pair(peerOf(1));

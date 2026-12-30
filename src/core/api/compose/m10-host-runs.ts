@@ -1,10 +1,9 @@
-import { dirname, posix } from 'node:path';
 import { workspaceRewindFiles, type EngineRuns, type RewindFiles } from '../../engine';
 import type { HostDriver } from '../../hosts';
 import { KodaError } from '../../kernel';
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
-import { rootsGuard } from '../../workspace';
+import { rootsGuard, rulesOf } from '../../workspace';
 import { blobReader } from './engine-runs';
 import { addedDenyEntries } from './guardrails';
 import type { M3Area } from './m3';
@@ -191,9 +190,10 @@ export function buildHostRuns(k: Kernel, deps: HostRunsDeps) {
     return workspaceRewindFiles({
       readBlob: blobReader(deps.storage),
       workspaceFor(path) {
-        if (!posix.isAbsolute(path))
+        const rules = rulesOf(path);
+        if (!rules.isAbsolute(path))
           throw new KodaError('guardrail.outside_scope', { detail: 'rewind path is not absolute' });
-        const roots = [dirname(path)];
+        const roots = [rules.dirname(path)];
         return workspaceOf(hostId, {
           // The driver of the call has looked at the folders before the path is compared.
           guard: (real, access) => {

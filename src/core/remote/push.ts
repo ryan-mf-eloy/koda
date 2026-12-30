@@ -2,7 +2,7 @@ import type { RandomBytes } from '@koda/noise';
 import { DeviceIdSchema } from '@koda/contracts/entities/remote';
 import { publishEvent, type Db, type EventPublisher } from '../db';
 import { KodaError, isKodaError, type CancelTimer, type Clock, type Logger } from '../kernel';
-import { isPublicKey, sealPush } from './push-cipher';
+import { TEXT_MAX, isPublicKey, sealPush } from './push-cipher';
 import { createPushRows, type PushRow } from './push-rows';
 import type {
   DeviceParticipant,
@@ -47,11 +47,17 @@ interface Waiting {
   readonly cancel: CancelTimer;
 }
 
-/** Only these four, and of the parameters only the name (L24 §5.10). */
+/**
+ * Only these four, and of the parameters only the name (L24 §5.10). A push service takes one record,
+ * so a link that is too long becomes the list, where the item is.
+ */
 function payloadOf({ itemId, titleKey, titleParams, href }: PushMessage): Buffer {
   const { agent } = titleParams;
   const name = typeof agent === 'string' ? { agent: agent.slice(0, NAME_MAX) } : {};
-  return Buffer.from(JSON.stringify({ itemId, titleKey, titleParams: name, href }));
+  const bytes = (to: string) =>
+    Buffer.from(JSON.stringify({ itemId, titleKey, titleParams: name, href: to }));
+  const whole = bytes(href);
+  return whole.length <= TEXT_MAX ? whole : bytes(TEST.href);
 }
 
 export function createPush(deps: PushDeps) {

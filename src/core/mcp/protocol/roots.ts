@@ -1,4 +1,4 @@
-import { isAbsolute } from 'node:path';
+import { isAbsolute, posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Client, Root } from '@modelcontextprotocol/client';
 import { KodaError } from '../../kernel';
@@ -10,9 +10,10 @@ export function createSessionRoots() {
     const dirs = clients.get(client);
     return dirs ? [...dirs.keys()].sort().map((uri) => ({ uri })) : [];
   }
-  function hold(client: Client, directory: string) {
-    if (!isAbsolute(directory)) throw new KodaError('mcp.invalid_config');
-    const uri = pathToFileURL(directory).href;
+  function hold(client: Client, directory: string, onHost = false) {
+    if (!(onHost ? posix : { isAbsolute }).isAbsolute(directory))
+      throw new KodaError('mcp.invalid_config');
+    const uri = pathToFileURL(directory, onHost ? { windows: false } : {}).href;
     const dirs = clients.get(client) ?? new Map<string, number>();
     clients.set(client, dirs);
     const count = dirs.get(uri) ?? 0;

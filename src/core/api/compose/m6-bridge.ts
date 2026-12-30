@@ -16,6 +16,7 @@ import {
 import type { SecretRedactor } from '../../secrets';
 import { blocked, runtimeAccess, type RuntimeAccess } from './m6-bridge-access';
 import { enterBridgeTurn } from './m6-bridge-turn';
+import type { HostBridgeOwner, HostBridges } from './m10-host-bridge';
 import { roleAdapterPorts, type RoleCalls } from './m6-role-call';
 import type { M3Area } from './m3';
 import type { RunnerArea } from './runner';
@@ -41,6 +42,8 @@ export interface M6BridgeDeps {
   tokenVia(start: ExternalStart): 'env' | 'file';
   active(start: ExternalStart, turn: ExternalTurn, pid: number): boolean;
   crossSession(start: ExternalStart, pid: number): void;
+  /** The CLIs of SSH hosts. Without it none starts there. */
+  hosts?: HostBridges;
   random?(n: number): Buffer;
 }
 export interface M6Bridge extends ExternalRuntimes {
@@ -89,7 +92,7 @@ export function createM6Bridge(k: Kernel, d: M6BridgeDeps): M6Bridge {
     return createRuntimeScratch(k.opened.layout.root);
   }
   const prepareBridge: NonNullable<AdapterDeps['prepareBridge']> = async (start, base) => {
-    const { helper, via } = transport(d, start, base);
+    const local = start.hostId === null ? transport(d, start, base) : undefined;
     if (owners.has(start)) throw blocked();
     const state: Owner = {
       pid: null,
@@ -105,13 +108,57 @@ export function createM6Bridge(k: Kernel, d: M6BridgeDeps): M6Bridge {
       state.live?.revoke();
       if (owners.get(start) === state) owners.delete(start);
     };
+    const authority: HostBridgeOwner = {
+      attached,
+      random: d.random ?? randomBytes,
+      get mediation() {
+        if (!attached() || !state.live) throw blocked();
+        return state.live.callbacks;
+      },
+      startup: () => (attached() && !!state.pid && !state.started ? state.access.startup() : null),
+      active() {
+        if (!attached() || !state.pid || !state.live?.active()) return null;
+        return { start, turn: state.live.turn, pid: state.pid };
+      },
+      rejected(count) {
+        if (!attached()) return;
+        k.db.write((tx) =>
+          k.events.append(tx, {
+            name: 'runtime.bridge_rejected',
+            audit: true,
+            principal: 'system',
+            payload: { sessionId: start.sessionId, hostId: start.hostId, count },
+          }),
+        );
+      },
+      crossSession() {
+        if (!attached() || !state.pid) return;
+        state.revoked = true;
+        state.live?.revoke();
+        d.crossSession(start, state.pid);
+      },
+    };
     let scratch: Awaited<ReturnType<typeof privateScratch>> | undefined;
     try {
+      if (!local) {
+        if (!d.hosts) throw blocked();
+        const there = await d.hosts(start, base, authority);
+        return {
+          ...there,
+          async close() {
+            revoke();
+            await there.close();
+          },
+        };
+      }
+      const { helper, via } = local;
       if (via === 'file') scratch = await privateScratch(start);
+      const { active, startup, rejected, crossSession, random } = authority;
       const endpoint = await openRuntimeBridge({
+        ...{ active, rejected, crossSession, random },
+        ...(startup ? { startup } : {}),
         clock: k.clock,
         namespace,
-        random: d.random ?? randomBytes,
         sessionId: start.sessionId,
         processId: k.ids.ulid(),
         helper: !!helper,
@@ -119,31 +166,7 @@ export function createM6Bridge(k: Kernel, d: M6BridgeDeps): M6Bridge {
           ? { tokenFile: join(scratch.dir, 'bridge.token'), verifyTokenDir: scratch.check }
           : {}),
         get mediation() {
-          if (!attached() || !state.live) throw blocked();
-          return state.live.callbacks;
-        },
-        startup: () =>
-          attached() && !!state.pid && !state.started ? state.access.startup() : null,
-        active() {
-          if (!attached() || !state.pid || !state.live?.active()) return null;
-          return { start, turn: state.live.turn, pid: state.pid };
-        },
-        rejected(count) {
-          if (!attached()) return;
-          k.db.write((tx) =>
-            k.events.append(tx, {
-              name: 'runtime.bridge_rejected',
-              audit: true,
-              principal: 'system',
-              payload: { sessionId: start.sessionId, hostId: start.hostId, count },
-            }),
-          );
-        },
-        crossSession() {
-          if (!attached() || !state.pid) return;
-          state.revoked = true;
-          state.live?.revoke();
-          d.crossSession(start, state.pid);
+          return authority.mediation;
         },
       });
       return {

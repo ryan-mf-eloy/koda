@@ -28,7 +28,8 @@ export function sessionBrowser(
 ): SessionBrowser {
   return {
     async acquire(actor, signal) {
-      const { id: profileId } = await profiles.forAgent(actor.agentId, actor.hostId);
+      // A run of this Core has the browser of this computer, wherever it works (L23 §5.11).
+      const { id: profileId } = await profiles.forAgent(actor.agentId, null);
       return engine.acquire({ actor, profileId, signal });
     },
     setInUse: (contextId, id, inUse) => engine.setInUse(contextId, id, inUse),

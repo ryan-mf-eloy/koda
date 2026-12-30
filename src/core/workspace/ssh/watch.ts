@@ -146,6 +146,13 @@ export function watchOnHost(
     while (!signal.aborted) {
       const driver = await env.processes.whenUp(signal);
       try {
+        if (driver.native) {
+          await driver.native.watch(path, { everyMs: interval(), signal }, (kind, name) => {
+            if (opts.recursive || !name?.includes('/')) emit(kind, name);
+          });
+          await nap(interval());
+          continue;
+        }
         if (native) native = await listen(driver);
         if (!native) await poll(driver);
       } catch {

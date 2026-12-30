@@ -73,7 +73,9 @@ export class Session {
       if (this.process && this.process.launch.revision !== base.revision)
         throw new KodaError('runtime.ack_stale');
       if (boot && !this.shot) bridge = await this.deps.prepareBridge?.(this.start, base);
-      const launch = bridge?.launch ?? base;
+      // A process that runs already has its helper. It stays until the process ends.
+      const helper = this.process?.launch.helper;
+      const launch = bridge?.launch ?? { ...base, ...(helper ? { helper } : {}) };
       const start = this.launchStart(bridge);
       if (this.disposed) throw new KodaError('runtime.killed');
       check(start, launch, this.kind, this.shot);

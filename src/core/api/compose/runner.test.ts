@@ -208,6 +208,20 @@ describe('chat end to end (composed Core, fake provider)', () => {
     }
   });
 
+  it('L07 §5.2: the agent knows the name of the person it works for', async () => {
+    const { client, dm, core } = await open();
+    await client.profile.update({ name: 'Grace Hopper' });
+    const before = chatBodies().length;
+    const sent = await client.sessions.send({
+      ...{ conversationId: dm.id, text: 'Hello', uploadIds: [], delivery: 'queue' },
+    });
+    const status = () =>
+      core.db.conn.prepare('select status from runs where id = ?').pluck().get(sent.value.runId);
+    await expect.poll(status, { timeout: 10_000 }).toBe('completed');
+    const messages = chatBodies()[before]?.['messages'] as { content: unknown }[];
+    expect(JSON.stringify(messages[0]?.content)).toContain('a local workspace of Grace Hopper.');
+  });
+
   it('L10 AC 21: sending to an agent whose model is not reachable fails `agent.no_model`', async () => {
     const { client, dm, core } = await open();
     core.db.write((tx) => tx.conn.prepare('update models set available = 0').run());

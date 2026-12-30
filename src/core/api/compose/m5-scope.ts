@@ -3,6 +3,10 @@ import type { Db } from '../../db';
 import type { RunFactsSource, RunPolicyFacts } from '../../guardrails';
 import type { DefinitionDeps } from './m5-operations';
 
+/**
+ * The tools of MCP servers for a run. One that works on an SSH host has them too: this Core runs its
+ * loop, and calls the server on the computer that the settings of the server name (R4849).
+ */
 export function toolScope(db: Db, runs: RunFactsSource): DefinitionDeps['scope'] {
   const delivery = db.conn
     .prepare(
@@ -26,12 +30,7 @@ export function toolScope(db: Db, runs: RunFactsSource): DefinitionDeps['scope']
     agentId: string,
     sessionId?: string,
   ): facts is RunPolicyFacts {
-    return (
-      !!facts &&
-      !facts.hostId &&
-      facts.agentId === agentId &&
-      (!sessionId || sessionId === facts.sessionId)
-    );
+    return !!facts && facts.agentId === agentId && (!sessionId || sessionId === facts.sessionId);
   }
 
   return ({ agentId, runId, sessionId }) => {

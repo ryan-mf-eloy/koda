@@ -8,6 +8,7 @@ import { desktopFixture, POLL, type Desktop } from './m4-fixture';
 import { done } from './m4-proposal-fixture';
 import { kodaPorts } from './runner-web';
 import { device } from './m5-grants-fixture';
+import { freePort } from './m7-events-fixture';
 
 const desktop = desktopFixture(() => startFakeProviderServer([...defaultRoutes]), device);
 const HOUR = 3_600_000;
@@ -158,6 +159,8 @@ it('L25 §5.6: an automation that was deleted leaves nothing unread that opens i
 
 it('L18 AC 11: a sender with the revealed secret starts one run over HTTP, also after a restart', async () => {
   const t = await desktop();
+  // Another test process may hold the default port.
+  await t.client.settings.set({ key: 'automations.webhookPort', value: await freePort() });
   const { agent } = await t.chat();
   await t.load([done]);
   const { value } = await t.client.automations.create(
@@ -240,7 +243,8 @@ it('L18 AC 52: suspending the machine sets its wake timer through the main proce
 });
 
 it('L18 AC 16: a precheck runs in the workspace of the agent and can end a run before the model', async () => {
-  const t = await desktop();
+  // A real process, so the sandbox has to be the one of this system.
+  const t = await desktop(undefined, process.platform);
   const { agent } = await t.chat();
   await t.load([done]);
   const { value } = await t.client.automations.create(draft(agent.id));

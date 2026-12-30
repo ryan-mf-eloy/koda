@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { lfsUpload } from './lfs';
 import * as z from 'zod';
-import { KodaError } from '../../kernel';
+import { isKodaError, KodaError } from '../../kernel';
 import type { GitEndpoint, GitInvocation } from '../ports';
 import { authorized } from '../policy';
 import { command, destination, refused } from './arguments';
@@ -11,6 +11,13 @@ import { configuration, review } from './review';
 
 type Transfer = NonNullable<GitInvocation['transfer']>;
 const mismatch = () => new KodaError('git.credential_host_mismatch');
+
+/** The address of the host is looked up here and not by Git, which would say `git.network` (R4834). */
+function unanswered(error: unknown): never {
+  if (isKodaError(error) && ['net.unreachable', 'net.timeout'].includes(error.code))
+    throw new KodaError('git.network');
+  throw error;
+}
 
 function restrictions(settings: Setting[]) {
   for (const { key, local, value } of settings) {
@@ -126,14 +133,16 @@ export async function transfer(
   assertTarget(i, url);
   const grant =
     url.protocol === 'https:'
-      ? await d.authorize({
-          url: url.href,
-          recheck,
-          direction: t.direction,
-          signal: i.signal,
-          ...(accountId ? { accountId } : {}),
-          ...(t.repoId ? { repoId: t.repoId } : {}),
-        })
+      ? await d
+          .authorize({
+            url: url.href,
+            recheck,
+            direction: t.direction,
+            signal: i.signal,
+            ...(accountId ? { accountId } : {}),
+            ...(t.repoId ? { repoId: t.repoId } : {}),
+          })
+          .catch(unanswered)
       : undefined;
   try {
     if (grant && (grant.host !== url.hostname || grant.port !== Number(url.port || 443)))

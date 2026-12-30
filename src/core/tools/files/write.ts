@@ -1,8 +1,7 @@
-import { dirname } from 'node:path';
 import * as z from 'zod';
 import { KodaError } from '../../kernel';
 import { changeOutput } from './output';
-import { sha256Hex, type WorkspaceStat } from '../../workspace';
+import { rulesOf, sha256Hex, type WorkspaceStat } from '../../workspace';
 import { defineTool, type ToolCtx } from '../registry/spec';
 import {
   FILE_BASE,
@@ -35,7 +34,7 @@ async function mkdirs(ctx: ToolCtx, dir: string) {
   let cur = dir;
   while ((await ws.lstat(cur)) === null) {
     missing.unshift(cur);
-    const up = dirname(cur);
+    const up = rulesOf(cur).dirname(cur);
     if (up === cur) break;
     cur = up;
   }
@@ -61,7 +60,7 @@ async function persist(
     { to: { path: real, stat }, bytes: bytes.length },
     {
       async before() {
-        if (!stat && options.createDirs) await mkdirs(ctx, dirname(real));
+        if (!stat && options.createDirs) await mkdirs(ctx, rulesOf(real).dirname(real));
         await ctx.scope.checkpoints?.before(ctx.runId, real);
       },
       mutate: () => ctx.scope.workspace.writeFileAtomic(real, bytes, expect),

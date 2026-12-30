@@ -37,6 +37,8 @@ import { openZipEntry, readZipDirectory } from '../../storage';
 import type { TerminalSessions } from '../../terminals';
 import type { M3Area } from './m3';
 import { localReach } from './m9-browser-access';
+import { hostPages } from './m10-host-pages';
+import type { HostForwards } from '../../hosts';
 import { browserEnv } from './m9-browser-env';
 import { kodaPorts } from './runner-web';
 import type { Kernel } from './types';
@@ -62,7 +64,8 @@ export function buildBrowser(
   deps: {
     m3: Pick<M3Area, 'procs' | 'guardrails'>;
     runs: Pick<EngineRuns, 'ctx'>;
-    terminals: Pick<TerminalSessions, 'listeners'>;
+    terminals: Pick<TerminalSessions, 'listeners' | 'hostListeners'>;
+    forwards: Pick<HostForwards, 'lend' | 'all'>;
   },
   /** Tests only. */
   test: Partial<Pick<EngineDeps, 'chromiumSandbox'>> & { ownPorts?: () => readonly number[] } = {},
@@ -123,6 +126,7 @@ export function buildBrowser(
     .prepare<[string], string>('select browser_profile from agents where id = ?')
     .pluck();
   const folders = createProfileFolders(join(root, 'browser-profiles'));
+  const ownPorts = test.ownPorts ?? (async () => [...ports.list(), ...(await kodaPorts.list())]);
   const engine = createBrowserEngine({
     clock: k.clock,
     ids: k.ids,
@@ -134,7 +138,7 @@ export function buildBrowser(
       dialer: createBrowserDialer(),
       events: blockedEvents(k),
       killEngaged,
-      ownPorts: test.ownPorts ?? (async () => [...ports.list(), ...(await kodaPorts.list())]),
+      ownPorts,
       ownAddresses,
       token: randomToken,
       logger,
@@ -152,6 +156,11 @@ export function buildBrowser(
       policy: deps.m3.guardrails.policy,
       checkout: (runId) => deps.runs.ctx.git?.network(runId),
       terminals: deps.terminals,
+      hosts: hostPages({
+        ownPorts,
+        forwards: deps.forwards,
+        listeners: () => deps.terminals.hostListeners(),
+      }),
     }),
     windowAgent(profileId) {
       const agentId = profiles.agentOf(profileId);

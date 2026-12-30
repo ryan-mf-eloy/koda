@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { expect, onTestFinished } from 'vitest';
 import { tableForm } from '../../../../test/fixtures/agent-validation-table';
 import type { Link } from '../../../../test/fake-ssh/link';
-import type { TestKey } from '../../../../test/fake-ssh';
+import type { FakeSshOptions, TestKey } from '../../../../test/fake-ssh';
 import { desktopFixture, POLL, turn, type DesktopOptions } from './m4-fixture';
 import { hostsOf } from './m10-hosts-fixture';
 
@@ -22,6 +22,8 @@ interface Server {
   hostKey: { fingerprint: string };
   link: Link;
   home: string;
+  /** What this computer calls that folder, when the host has another name for it. */
+  here?: string;
 }
 
 interface Options extends DesktopOptions {
@@ -32,16 +34,23 @@ interface Options extends DesktopOptions {
   sandbox?: 'none' | 'real';
   /** Whether a person already said yes to commands without a sandbox. They did by default. */
   accepted?: boolean;
+  /** Puts something into the home folder of the fake host before anybody connects. */
+  before?: (home: string) => void;
+  /** What else the fake server is told. */
+  ssh?: Partial<FakeSshOptions>;
+  /** A home folder whose name leaves no room for a socket. */
+  deepHome?: boolean;
 }
 
 export const withHostAgent = (
   start: Parameters<typeof desktopFixture>[0],
   there?: () => { server: Server; key: TestKey },
+  runtimeHost?: Parameters<typeof desktopFixture>[3],
 ) => {
-  return ({ sandbox = 'none', accepted = true, ...options }: Options = {}) =>
+  return ({ sandbox = 'none', accepted = true, before, ssh, deepHome, ...options }: Options = {}) =>
     agentWithHost(
-      desktopFixture(start, undefined, undefined, undefined, () => options),
-      { sandbox, accepted },
+      desktopFixture(start, undefined, undefined, runtimeHost, () => options),
+      { sandbox, accepted, before, ssh, deepHome },
       there?.(),
     );
 };
@@ -54,27 +63,41 @@ export function programOf(home: string, name: string, script: string): void {
 
 async function agentWithHost(
   desktop: ReturnType<typeof desktopFixture>,
-  { sandbox, accepted }: Required<Pick<Options, 'sandbox' | 'accepted'>>,
+  {
+    sandbox,
+    accepted,
+    before,
+    ssh,
+    deepHome,
+  }: Required<Pick<Options, 'sandbox' | 'accepted'>> & {
+    [K in 'before' | 'ssh' | 'deepHome']: Options[K] | undefined;
+  },
   there?: { server: Server; key: TestKey },
 ) {
   const t = await desktop();
   const hosts = hostsOf(t, there?.key);
-  const temp = realpathSync(mkdtempSync(join(tmpdir(), 'koda-host-')));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'koda-host-')));
+  const temp = deepHome
+    ? join(root, 'a-user-with-a-long-name-on-a-big-computer-of-a-company')
+    : root;
+  mkdirSync(temp, { recursive: true });
   const fake: Server = there?.server ?? {
     ...(await hosts.server({
       home: temp,
       env: { PATH: `${temp}/bin:${process.env['PATH'] ?? '/usr/bin:/bin'}` },
+      ...ssh,
     })),
     home: temp,
   };
   if (sandbox === 'none')
     for (const name of ['bwrap', 'sandbox-exec']) programOf(temp, name, 'exit 1');
+  before?.(temp);
   const { home } = fake;
   const id = await hosts.add('studio', fake);
   onTestFinished(() => {
     for (const run of t.db.prepare('select id from runs').pluck().all() as string[])
       rmSync(join(tmpdir(), `koda-${run}`), { recursive: true, force: true });
-    rmSync(temp, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true });
   });
   await hosts.trust(id, fake);
   // The first look at the host begins when it is online.
@@ -99,7 +122,8 @@ async function agentWithHost(
     },
   });
   const { value: agent } = await t.client.agents.create({ form });
-  const folder = join(home, 'koda', 'agents', `rune-${agent.id.slice(-6).toLowerCase()}`);
+  const { here = home } = fake;
+  const folder = join(here, 'koda', 'agents', `rune-${agent.id.slice(-6).toLowerCase()}`);
   const session = async () =>
     (
       await t.client.conversations.create({

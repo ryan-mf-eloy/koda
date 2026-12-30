@@ -3,10 +3,9 @@ import type { Address } from './addresses';
 import { isLoopback, sourceOf } from './source';
 
 /**
- * The checks before a WebSocket exists (L24 §5.3, §5.7), in this order: the address of the peer,
- * `Host`, method and path, `Origin`, and the block of the source. Each one answers with its number
- * and no word more. The handshake, the device and its scopes come after it, in `greeting.ts` and the
- * API.
+ * The checks before a WebSocket exists (L24 §5.3), in this order: the address of the peer, `Host`,
+ * method and path, `Origin`. Each one answers with its number and no word more. The block of a
+ * source, the handshake, the device and its scopes come after it, in `greeting.ts` and the API.
  */
 
 export interface GateRules {
@@ -15,10 +14,9 @@ export interface GateRules {
   outside: boolean;
   /** `tunnel` only. */
   clientHeader: string | null;
-  blocked(source: string | null): boolean;
 }
 export type Verdict =
-  { refuse: 400 | 403 | 404 | 405 | 421 | 429 } | { file: string } | { upgrade: string | null };
+  { refuse: 400 | 403 | 404 | 405 | 421 } | { file: string } | { upgrade: string | null };
 
 type Asked = Pick<IncomingMessage, 'method' | 'url' | 'headers' | 'rawHeaders'> & {
   socket: { remoteAddress?: string | undefined };
@@ -52,9 +50,10 @@ export function judge(request: Asked, upgrade: boolean, rules: GateRules): Verdi
 
   const header = rules.clientHeader?.toLowerCase();
   const said = header === undefined ? undefined : request.headers[header];
-  const source = sourceOf(peer, {
-    configured: header !== undefined,
-    value: Array.isArray(said) ? said.join(',') : said,
-  });
-  return rules.blocked(source) ? { refuse: 429 } : { upgrade: source };
+  return {
+    upgrade: sourceOf(peer, {
+      configured: header !== undefined,
+      value: Array.isArray(said) ? said.join(',') : said,
+    }),
+  };
 }

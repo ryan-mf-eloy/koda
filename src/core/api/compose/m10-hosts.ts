@@ -101,7 +101,10 @@ export function buildHostLinks(
     questions: secrets.questions,
     work: hostWorkOf(k.db.conn),
     metrics: use.metrics.of,
-    probe: (link, signal) => probeHost(link, k.clock, { bridged: use.bridged, signal }),
+    probe: async (link, signal) => ({
+      ...(await probeHost(link, k.clock, { bridged: use.bridged, signal })),
+      ...(await use.traits(link)),
+    }),
     remove: removeOverLink(k),
     forgetting: (hostId, commit) =>
       signing.remove(

@@ -105,7 +105,9 @@ export function createDownloadSink(k: Kernel, deps: ToolFileDeps): DownloadSink 
         const file = outputHash.get(artifact.id);
         if (!file) throw new KodaError('browser.download_failed');
         const sha256 = sha256Hex(bytes);
-        const { runId, sessionId, hostId } = actor;
+        const { runId, sessionId } = actor;
+        // The browser is here, and so is the file, wherever the run works (L23 §5.11).
+        const hostId = null;
         k.db.write((tx) =>
           deps.taint.markFile({ path: file.path, sha256, runId, sessionId, hostId }, tx),
         );

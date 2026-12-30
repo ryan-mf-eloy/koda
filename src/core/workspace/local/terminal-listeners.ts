@@ -1,6 +1,5 @@
 import * as z from 'zod';
-import { win32 } from 'node:path';
-import { KodaError, type Clock } from '../../kernel';
+import { KodaError, systemPowerShell, type Clock } from '../../kernel';
 import type { StreamingProcess, StreamingSpawner, OwnedListener } from '../ports';
 
 const pid = z.int().positive();
@@ -9,8 +8,6 @@ const records = z.array(z.strictObject({ pid, port, label: z.string().min(1).max
 const unavailable = () => new KodaError('tool.unavailable');
 const limit = 4 * 1024 * 1024;
 const sampler = `
-$ErrorActionPreference='Stop'
-[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 while ($null -ne ($line = [Console]::ReadLine())) {
   try {
     $own=@{}
@@ -99,13 +96,13 @@ export function desktopListeners(
     });
     return closing;
   }
-  async function start(command: string, args: string[]) {
+  async function start(command: string, args: string[], own = env) {
     const launch = spawner.spawn({
       owner: 'terminal',
       command,
       args,
       cwd,
-      env,
+      env: own,
       stdin: 'pipe',
       runId: null,
       stepId: null,
@@ -144,14 +141,12 @@ export function desktopListeners(
   }
   async function windows(roots: readonly number[]) {
     if (!child) {
-      const command = win32.join(
+      const shell = systemPowerShell(
         env['SystemRoot'] ?? 'C:\\Windows',
-        'System32',
-        'WindowsPowerShell',
-        'v1.0',
-        'powershell.exe',
+        ['CimCmdlets', 'NetTCPIP'],
+        sampler,
       );
-      const proc = await start(command, ['-NoProfile', '-NonInteractive', '-Command', sampler]);
+      const proc = await start(shell.command, shell.args, shell.env);
       reader = proc.output[Symbol.asyncIterator]();
     }
     if (!reader || !child) throw unavailable();
@@ -172,7 +167,9 @@ export function desktopListeners(
       if (!pids.length) return [];
       const roots = z.array(pid).parse(pids);
       const version = revision;
-      const cancel = clock.setTimer(8000, () => void close().catch(() => {}));
+      // The first question on Windows waits for PowerShell to start.
+      const limitMs = platform === 'win32' && !child ? 20_000 : 8_000;
+      const cancel = clock.setTimer(limitMs, () => void close().catch(() => {}));
       try {
         const result = await (platform === 'win32' ? windows(roots) : mac(roots));
         if (version !== revision) throw unavailable();
