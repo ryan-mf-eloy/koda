@@ -24,6 +24,7 @@ export function hostWorkspace(
   let driver = first;
   const rows = new Map<string, HostProcessRow & { state: 'open' | 'left' | number | null }>();
   const audited: Parameters<NonNullable<HostProcessEnv['audit']>>[0][] = [];
+  const remains: string[] = [];
   const set = (id: string, state: 'left' | number | null) => {
     const row = rows.get(id);
     if (row) row.state = state;
@@ -44,6 +45,7 @@ export function hostWorkspace(
       ended: set,
       left: (id) => set(id, 'left'),
     },
+    remains: (path) => remains.push(path),
     audit: (entry) => audited.push(entry),
   };
   let names = 0;
@@ -61,5 +63,5 @@ export function hostWorkspace(
     pollMs: () => options.pollMs ?? 200,
     forward: () => Promise.reject(new KodaError('host.forward_limit')),
   });
-  return { ws, rows, audited, processes };
+  return { ws, rows, audited, remains, processes };
 }

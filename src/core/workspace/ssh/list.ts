@@ -1,5 +1,5 @@
 import type { HostEntry, HostFiles } from '../../hosts';
-import { NO_IGNORE, parseGitignore, type IgnoreMatcher } from '../local/gitignore';
+import { NO_IGNORE, parseGitignore, type IgnoreMatcher, type IgnoreTree } from '../local/gitignore';
 import { pageOf, WALK_CAP, type ListOpts } from '../local/list';
 import type { DirEntry, DirPage } from '../ports';
 import { readFile } from './file-ops';
@@ -15,6 +15,7 @@ export async function ignoreRules(env: HostFilesEnv, folder: string): Promise<Ig
   return file ? parseGitignore(Buffer.from(file.bytes).toString('utf8')) : NO_IGNORE;
 }
 
+type Visited = string[] | undefined;
 /** Gives `visit` each folder below `base` with what is in it, level by level and in order. */
 export async function eachFolder(
   files: HostFiles,
@@ -23,7 +24,7 @@ export async function eachFolder(
     depth: number;
     signal?: AbortSignal;
     /** Gives the folders to look into next, and nothing to stop. */
-    visit(folder: string, entries: HostEntry[]): string[] | undefined;
+    visit(folder: string, entries: HostEntry[]): Visited | Promise<Visited>;
     /** What to do with a folder that cannot be read. Without it, the walk fails. */
     unreadable?(folder: string): void;
   },
@@ -47,7 +48,7 @@ export async function eachFolder(
       );
       for (const [index, folder] of group.entries()) {
         const entries = (lists[index] ?? []).sort((a, b) => (a.name < b.name ? -1 : 1));
-        const more = visit(folder, entries);
+        const more = await visit(folder, entries);
         if (!more) return;
         for (const name of more) next.push(folder === '' ? name : `${folder}/${name}`);
       }
@@ -63,7 +64,7 @@ export async function walk(
   opts: {
     depth: number;
     hidden: boolean;
-    ignore: IgnoreMatcher;
+    ignore: IgnoreMatcher | IgnoreTree;
     cap: number;
     signal?: AbortSignal | undefined;
   },
@@ -74,12 +75,15 @@ export async function walk(
     depth: opts.depth,
     ...(opts.signal ? { signal: opts.signal } : {}),
     unreadable: () => undefined,
-    visit(folder, entries) {
+    async visit(folder, entries) {
+      const { ignore } = opts;
+      if ('without' in ignore && !entries.some(({ name }) => name === '.gitignore'))
+        ignore.without(folder);
       const next: string[] = [];
       for (const { name, kind, size, mtimeMs } of entries) {
         if (!opts.hidden && name.startsWith('.')) continue;
         const path = folder === '' ? name : `${folder}/${name}`;
-        if (opts.ignore.ignored(path, kind === 'dir')) continue;
+        if (await ignore.ignored(path, kind === 'dir')) continue;
         found.push({ name: path, kind, size, mtimeMs });
         if (found.length >= opts.cap) {
           capped = true;

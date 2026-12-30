@@ -18,6 +18,8 @@ export interface HostFilesEnv {
   /** A name that no other file has. */
   token(): string;
   now(): number;
+  /** Takes a file away later, when the link is gone (R5316). */
+  remains(path: string): void;
 }
 
 /** The host names no device and no inode. */

@@ -46,6 +46,8 @@ export interface HostWorkSource {
   next(lost: HostDriver, signal: AbortSignal): Promise<HostDriver>;
   /** The driver of the connection that is up, now or later. This alone connects nobody. */
   whenUp(signal: AbortSignal): Promise<HostDriver>;
+  /** A file of Koda that the lost link left beside the user's own. The next link takes it away. */
+  remains(path: string): void;
   rows: {
     newId(): string;
     started(row: HostProcess): void;
@@ -62,6 +64,8 @@ export function createHostDrivers(deps: HostDriversDeps) {
   const linkOf = new WeakMap<HostDriver, HostLink>();
   /** Processes that something in this Core looks after, also while their host is away. */
   const owned = new Set<string>();
+  /** Files that did not get their names, by host. */
+  const remains = new Map<string, Set<string>>();
   const over = new AbortController();
 
   /** One attempt for all who ask. A failure is forgotten, so that the next one tries again. */
@@ -83,7 +87,19 @@ export function createHostDrivers(deps: HostDriversDeps) {
     });
     linkOf.set(driver, link);
     await endLeft(driver, rows);
+    await removeRemains(driver);
     return driver;
+  }
+
+  async function removeRemains({ hostId, files }: HostDriver) {
+    const paths = remains.get(hostId);
+    for (const path of paths ?? []) {
+      // One that got its name before the link went is not there any more.
+      await files.remove(path).catch((error: unknown) => {
+        if (isLost(error)) throw error;
+      });
+      paths?.delete(path);
+    }
   }
 
   async function endLeft(driver: HostDriver, rows: ({ id: string } & HostIdentity)[]) {
@@ -188,6 +204,10 @@ export function createHostDrivers(deps: HostDriversDeps) {
         }
       },
       whenUp: (signal) => after(hostId, undefined, signal),
+      remains(path) {
+        const paths = remains.get(hostId) ?? new Set();
+        remains.set(hostId, paths.add(path));
+      },
       rows: {
         ...rows,
         started(row) {

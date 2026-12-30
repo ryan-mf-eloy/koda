@@ -1,4 +1,4 @@
-import { KodaError } from '../../kernel';
+import { isKodaError, KodaError } from '../../kernel';
 import type { HostFiles } from '../../hosts';
 import { MAX_WHOLE_READ_BYTES, sha256Hex } from '../local/fs-ops';
 import { scopeRace } from '../local/verified';
@@ -61,6 +61,28 @@ export async function readOrNull(env: HostFilesEnv, path: string): Promise<Works
 const stale = (path: string) =>
   new KodaError('tool.stale_file', { detail: rulesOf(path).basename(path) });
 
+const isOffline = (error: unknown) => isKodaError(error) && error.code === 'host.offline';
+
+/**
+ * Does the work of a file that has no name yet, and removes it when that fails. A link that is gone
+ * cannot: the project of the user would keep the file, so the next link removes it (R5316).
+ */
+export async function passing(
+  env: HostFilesEnv,
+  files: HostFiles,
+  temporary: string,
+  work: () => Promise<void>,
+): Promise<void> {
+  try {
+    await work();
+  } catch (error) {
+    await files.remove(temporary).catch((failure: unknown) => {
+      if (isOffline(failure)) env.remains(temporary);
+    });
+    throw error;
+  }
+}
+
 /** A new file beside the old one, which then takes its place in one step. */
 export async function writeFile(
   env: HostFilesEnv,
@@ -83,8 +105,8 @@ export async function writeFile(
   const mode = opts.mode ?? (at.stat ? at.stat.mode & 0o777 : 0o644);
   const temporary = `${at.path}.koda-tmp-${env.token()}`;
   try {
-    await files.create(temporary, data, mode);
-    try {
+    await passing(env, files, temporary, async () => {
+      await files.create(temporary, data, mode);
       // The mask of the server took away what the mode gives to others.
       if (mode & 0o022) await files.chmod(temporary, mode);
       await recheck(files, at);
@@ -92,10 +114,7 @@ export async function writeFile(
       if (now?.kind === 'symlink') throw scopeRace(path);
       if (now?.kind === 'dir') throw wrongKind('EISDIR', path);
       await files.replace(temporary, at.path);
-    } catch (error) {
-      await files.remove(temporary).catch(() => undefined);
-      throw error;
-    }
+    });
     const written = await files.lstat(at.path);
     if (!written) throw missing(path);
     return toStat(written);
