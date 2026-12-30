@@ -28,12 +28,13 @@ export const onlyFakes = (home: string) =>
   fakeClis(home, (name, script) => programOf(home, name, script));
 export function cliLog(home: string): CliEntry[] {
   const file = join(home, 'cli-log');
-  if (!existsSync(file)) return [];
-  return readFileSync(file, 'utf8')
+  return existsSync(file) ? entriesOf(readFileSync(file, 'utf8')) : [];
+}
+export const entriesOf = (text: string) =>
+  text
     .split('\n')
     .filter(Boolean)
     .map((line) => JSON.parse(line) as CliEntry);
-}
 /** Something that a host does while the clock of the desktop goes on in small steps. */
 export async function during<T>(s: Pick<There, 't'>, work: Promise<T>): Promise<T> {
   let over = false;
@@ -51,14 +52,23 @@ export async function during<T>(s: Pick<There, 't'>, work: Promise<T>): Promise<
 const CLIS = {
   'claude-cli': { brand: 'anthropic', slug: 'sonnet', config: '.claude' },
   codex: { brand: 'openai', slug: 'codex-fixture', config: '.codex' },
+  copilot: { brand: 'copilot', slug: 'copilot-fixture', config: '.copilot' },
 } as const;
 
-/** An agent of one of the two CLIs, whose sessions on the host use the login of its user there. */
-export async function cliAgent(s: There, kind: keyof typeof CLIS, mode: 'ask' | 'plan' = 'ask') {
+/** An agent of one of the CLIs, whose sessions on the host use the login of its user there. */
+export async function cliAgent(
+  s: There,
+  kind: keyof typeof CLIS,
+  mode: 'ask' | 'plan' = 'ask',
+  /** Writes the login of the user there. A folder of this computer is the host by default. */
+  signedIn: (folder: string) => void | Promise<void> = (folder) => {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'signed-in'), '');
+  },
+) {
   const { client } = s.t;
   const { brand, slug, config } = CLIS[kind];
-  mkdirSync(join(s.home, config), { recursive: true });
-  writeFileSync(join(s.home, config, 'signed-in'), '');
+  await signedIn(join(s.home, config));
   await during(s, client.runtimes.detect({ kind, hostId: s.id }));
   await client.runtimes.setFlag({ kind, enabled: true, disclosureVersion: 1 });
   const { value } = await during(

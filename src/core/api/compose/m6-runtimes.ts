@@ -173,6 +173,11 @@ export function buildRuntimes(k: Kernel, d: Deps) {
       }
     },
     oneShotStart: roles.oneShotStart,
+    // The SDK of Copilot needs TCP, and its CLI listens on the host (L05 §5.14.2 step 5).
+    forwardCopilot({ hostId }, port) {
+      if (!hostId) throw new KodaError('runtime.bridge_forward_refused');
+      return d.machines.lend(hostId, port);
+    },
     lifecycle: (start, event) => engine.get().lifecycle(start, event),
     established: (...args) => engine.get().established(...args),
   };

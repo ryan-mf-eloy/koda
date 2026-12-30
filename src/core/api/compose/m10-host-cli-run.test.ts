@@ -1,10 +1,12 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, it } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
+import { copilotPeer } from '../../../../test/fixtures/m6-copilot-peer';
 import { resourcesWithHelpers } from '../../../../test/fixtures/host-helpers';
 import { sha256Hex } from '../../workspace';
-import { withHostAgent } from './m10-host-agent-fixture';
+import { programOf, withHostAgent } from './m10-host-agent-fixture';
+import { POLL } from './m4-fixture';
 import {
   answer,
   answers,
@@ -187,3 +189,32 @@ it('L05 AC 22: without any forward Claude Code may only plan, and Codex still as
     (await runtimes.capabilities({ credentialId: codex.credentialId })).permissionModes,
   ).toEqual(expect.arrayContaining(['ask', 'auto-edit']));
 }, 60_000);
+
+it('L05 §5.14.2: Copilot on a host is reached through a forward, which closes with its process', async () => {
+  const token = 'COPILOT_CONNECTION_TOKEN';
+  const s = await there({
+    before(home) {
+      onlyFakes(home);
+      writeFileSync(join(home, 'peer.cjs'), copilotPeer('client'));
+      programOf(home, 'copilot', `exec '${process.execPath}' '${home}/peer.cjs' "$@"`);
+    },
+  });
+  const { session } = await cliAgent(s, 'copilot');
+  const conversation = await session();
+  for (const [n, text] of ['Check the café', 'Continue with résumé'].entries()) {
+    const runId = await turn(s, conversation, text);
+    await runs(s, runId, { status: 'completed' });
+    expect(said(s, runId)).toBe(`Reply ${n + 1} — received`);
+  }
+  const [pid] = readFileSync(join(s.home, 'children'), 'utf8').trim().split('\n');
+  // The program of the CLI has its connection token in its environment and not in its arguments.
+  const command = readFileSync(`/proc/${pid}/cmdline`, 'utf8');
+  const secret = readFileSync(`/proc/${pid}/environ`, 'utf8')
+    .split('\0')
+    .find((entry) => entry.startsWith(`${token}=`))
+    ?.slice(token.length + 1);
+  expect(secret?.length).toBeGreaterThan(20);
+  expect(command).not.toContain(secret);
+  await s.t.client.hosts.disconnect({ id: s.id });
+  await expect.poll(() => existsSync(`/proc/${pid}`), POLL).toBe(false);
+});

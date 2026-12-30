@@ -104,15 +104,7 @@ export function hostMachines(k: Kernel, deps: HostMachineDeps) {
         return said;
       },
       spawner,
-      async lend(remotePort) {
-        const loan = await forwards.lend({ hostId, remotePort, owner: 'work' });
-        return {
-          port: loan.localPort,
-          close: async () => {
-            await loan.close();
-          },
-        };
-      },
+      lend: (port) => lend(hostId, port),
       forward: deps.terminals.signInForward,
     };
     const machine = remoteMachine(host, { clock: k.clock, uuid: () => crypto.randomUUID() });
@@ -129,6 +121,12 @@ export function hostMachines(k: Kernel, deps: HostMachineDeps) {
     return known;
   }
 
+  /** A port that a CLI of the host opened for its SDK. It closes with the link too. */
+  async function lend(hostId: string, remotePort: number) {
+    const { localPort: port, close } = await forwards.lend({ hostId, remotePort, owner: 'work' });
+    return { port, close: () => Promise.resolve(close()) };
+  }
+
   const logins = k.db.conn
     .prepare("select id from provider_credentials where kind='cli' and host_id = ?")
     .pluck();
@@ -138,6 +136,7 @@ export function hostMachines(k: Kernel, deps: HostMachineDeps) {
   return {
     /** Never fails: what is asked of a host that is not there fails instead. */
     of: (hostId: string) => of(hostId).machine,
+    lend,
     /** The host has a way back according to its probe, and its server refused both. */
     refuse: (hostId: string) => of(hostId).refuse(),
     unbridged: (hostId: string) => of(hostId).machine.unbridged?.() ?? null,
