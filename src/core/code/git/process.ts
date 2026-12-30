@@ -10,7 +10,10 @@ type ProjectTarget =
   | { hostId?: undefined; workspace: KnowledgeGitDeps['workspace'] }
   | {
       hostId: string;
-      workspace: Pick<Workspace, 'target' | 'platform' | 'exec' | 'lstat'>;
+      workspace: Pick<
+        Workspace,
+        'target' | 'platform' | 'exec' | 'lstat' | 'realpath' | 'readNames' | 'readFile'
+      >;
       /** The setting of the host now. Only a transfer over SSH gets the agent (L20 §5.1). */
       forwardAgent?(): boolean;
     };
@@ -25,7 +28,7 @@ export type ProjectGitDeps = ProjectTarget &
       signal: AbortSignal;
     }): Promise<GitAuthorization>;
   };
-export function workspacePaths(workspace: ProjectGitDeps['workspace']) {
+export function workspacePaths(workspace: Pick<Workspace, 'platform'>) {
   return workspace.platform === 'win32' ? win32 : posix;
 }
 
@@ -38,33 +41,27 @@ export function assertBinding(d: {
     throw new KodaError('code.path_denied', { params: { reason: 'host' } });
 }
 
-export function checkTarget(d: ProjectGitDeps, i: GitInvocation, trustFiles: boolean) {
+export function checkTarget(d: ProjectGitDeps, i: GitInvocation) {
   assertBinding(d);
   if (d.hostId === undefined) return;
-  // Desktop approvals, agent grants and signing paths cannot authorize a host operation.
-  if (
-    trustFiles ||
-    i.agent ||
-    i.trustedHash !== undefined ||
-    i.indexFile !== undefined ||
-    i.transfer?.accountId !== undefined ||
-    (i.identity && i.identity.signing.kind !== 'none')
-  )
-    throw new KodaError('code.path_denied', { params: { reason: 'host' } });
+  // The key is on this computer, and it never goes to a host.
+  if (i.identity && i.identity.signing.kind !== 'none') throw new KodaError('git.signing_failed');
 }
 
-interface Execution {
+export interface Execution {
   overrides?: readonly string[];
   protocol?: 'https' | 'ssh';
   sandboxed?: boolean;
   primary?: boolean;
   lfsContent?: boolean;
+  /** The secret of an inline helper (R4774). It never goes to a command that runs a hook. */
+  credentialEnv?: Readonly<Record<string, string>> | undefined;
   exit?: readonly number[];
 }
 function environment(
   d: ProjectGitDeps,
   i: GitInvocation,
-  { protocol, primary, lfsContent }: Execution,
+  { protocol, primary, lfsContent, sandboxed, credentialEnv }: Execution,
 ) {
   const { workspace } = d;
   const env: ProjectGitDeps['env'] = d.hostId === undefined ? d.env : {};
@@ -93,7 +90,14 @@ function environment(
   for (const name of Object.keys(source))
     if (/^(?:https?|no)_proxy$/i.test(name)) delete source[name];
   source.LC_ALL = 'C';
-  return buildChildEnv({ consumer: 'git', platform: workspace.platform, source, set });
+  const own = buildChildEnv({ consumer: 'git', platform: workspace.platform, source, set });
+  if (!credentialEnv || protocol !== 'https') return own;
+  // A program of the repository would read it.
+  if (sandboxed) throw new KodaError('guardrail.denied');
+  // These names are of one call, so no list has them.
+  if (Object.keys(credentialEnv).some((name) => !/^KODA_[0-9A-F]{24}_[UP]$/.test(name)))
+    throw new KodaError('core.internal');
+  return { ...own, ...credentialEnv };
 }
 const TIMEOUTS: Readonly<Record<string, number>> = {
   status: 15000,

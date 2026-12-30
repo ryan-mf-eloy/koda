@@ -8,6 +8,7 @@ import type { WorkingCopy } from '../ports';
 import type { ProjectsDeps } from './ports';
 import { commands, contained, readPair } from './shared';
 import { executableHeader } from './reveal';
+import { linesOnHost } from './host-lines';
 import { listNotes } from './notes';
 import type { Catalog } from './catalog';
 
@@ -179,6 +180,21 @@ export async function status(
   for (const change of changes) {
     if (change.status !== 'untracked')
       Object.assign(change, (change.staged ? staged : unstaged).get(change.path));
+  }
+  if (d.hostId !== undefined) {
+    const lines = await linesOnHost(
+      d,
+      w.root,
+      untracked.map(({ path }) => path),
+      signal,
+    );
+    for (const change of untracked) {
+      const count = lines.get(change.path);
+      if (count === undefined) continue;
+      change.added = count;
+      added += count;
+    }
+    untracked.length = 0;
   }
   // Bound open handles and buffers even for repositories full of generated files.
   for (let i = 0; i < untracked.length; i += 8) {

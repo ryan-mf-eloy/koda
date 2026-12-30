@@ -1,7 +1,13 @@
 import { lstat } from 'node:fs/promises';
 import * as z from 'zod';
 import { refused, validate } from './arguments';
-import { assertBinding, workspacePaths, type Execute, type ProjectGitDeps } from './process';
+import {
+  assertBinding,
+  workspacePaths,
+  type Execute,
+  type Execution,
+  type ProjectGitDeps,
+} from './process';
 import type { Setting } from './registry';
 
 const files = z.array(z.string().min(1)).max(500000);
@@ -137,6 +143,7 @@ export async function lfsUpload(
   remote: string,
   refspec: string,
   overrides: string[],
+  credentialEnv?: Execution['credentialEnv'],
 ) {
   const probe = overrides.filter((v) => !v.startsWith('credential.helper='));
   const ref = await sourceRef(exec, refspec, probe);
@@ -146,5 +153,6 @@ export async function lfsUpload(
   await exec(['lfs', 'push', '--', remote, ref], {
     overrides,
     protocol: url.protocol === 'https:' ? 'https' : 'ssh',
+    credentialEnv,
   });
 }

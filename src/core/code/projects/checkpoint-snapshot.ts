@@ -1,14 +1,23 @@
 import { utimes, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
 import { KodaError } from '../../kernel';
 import type { GitCheckpoint, WorkingCopy } from '../ports';
 import type { ProjectsDeps } from './ports';
 import { parseStatus } from './parse-status';
-import { commands, located, paths } from './shared';
+import { commands, inGroups, located, paths, pathsOf } from './shared';
+
+/** Copies the index on its own computer, with its time. */
+export type IndexCopy = (from: string, to: string) => Promise<void>;
 
 const maxFile = 10 * 1024 * 1024;
 
-async function copyIndex(d: ProjectsDeps, w: WorkingCopy, signal: AbortSignal, index: string) {
+async function copyIndex(
+  d: ProjectsDeps,
+  w: WorkingCopy,
+  signal: AbortSignal,
+  index: string,
+  copy?: IndexCopy,
+) {
+  const { join, resolve } = pathsOf(d);
   const real = await commands(d, w.root, signal)(['rev-parse', '--git-path', 'index']);
   const file = resolve(w.root, real.text);
   const main = join(w.mainRoot, '.git');
@@ -23,6 +32,7 @@ async function copyIndex(d: ProjectsDeps, w: WorkingCopy, signal: AbortSignal, i
   if ((await d.workspace.realpath(file)) !== file) throw new KodaError('code.path_denied');
   const stat = await d.workspace.lstat(file);
   if (!stat) return;
+  if (copy) return copy(file, index);
   await writeFile(index, await d.workspace.readFile(file), { mode: 0o600, flag: 'wx', signal });
   // Git reads a file again when its entry is not older than the index (R4139). A copy with the
   // time of now would let an edit of the same length pass as unchanged.
@@ -58,7 +68,9 @@ async function add(
       exitCode ||= result.exitCode;
       break;
     }
-    const found = await Promise.all(untracked.map((path) => d.workspace.lstat(join(w.root, path))));
+    const found = await Promise.all(
+      untracked.map((path) => d.workspace.lstat(pathsOf(d).join(w.root, path))),
+    );
     untracked = untracked.filter((_, i) => found[i]);
   }
   return exitCode === 0;
@@ -69,8 +81,9 @@ export async function snapshot(
   w: WorkingCopy,
   signal: AbortSignal,
   index: string,
+  copy?: IndexCopy,
 ) {
-  await copyIndex(d, w, signal, index);
+  await copyIndex(d, w, signal, index, copy);
   const run = commands(d, w.root, signal, index);
   const list = async () => {
     const { data } = await run(status, { maxBytes: 32 * 1024 * 1024 });
@@ -79,11 +92,14 @@ export async function snapshot(
   const { changes, ignored } = await list();
   const skipped: GitCheckpoint['skipped'] = [];
   const include: string[] = [];
-  for (const { path, status } of changes) {
-    if (status !== 'untracked') continue;
+  const untracked = changes.filter(({ status }) => status === 'untracked');
+  // Together, since a host answers each question over the network.
+  const looked = await inGroups(untracked, async ({ path }) => {
     signal.throwIfAborted();
     const file = located(d, w.root, path);
-    const stat = file && (await d.workspace.lstat(file));
+    return { path, file, stat: file && (await d.workspace.lstat(file)) };
+  });
+  for (const { path, file, stat } of looked) {
     if (file && !stat) continue;
     if (!stat || stat.kind === 'dir') {
       skipped.push({ path, size: null });

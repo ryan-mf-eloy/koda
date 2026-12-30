@@ -4,6 +4,8 @@ import { fakeLink, linkTo } from '../ssh/testing';
 import { openPosixDriver, type OpenOptions, type PosixDriverDeps } from './driver';
 
 export { linkTo };
+export { hostRig } from '../registry/testing';
+export { systemRig } from '../ssh/system/testing';
 /** Tests of other modules reach the helpers of this one through this file alone. */
 export {
   fakeWindows,

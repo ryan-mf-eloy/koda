@@ -15,6 +15,8 @@ import type { CoveredSigning } from './covered';
 import { buildCoreLinks } from './m10-core-links';
 import { buildHostUse, servesWork, type HostUseDeps } from './m10-host-use';
 import { hostWorkOf } from './m10-host-work';
+import { systemSsh } from './m10-system-ssh';
+import { foldersOf } from './m10-project-trust';
 import { KodaError } from '../../kernel';
 import { inheritedEnvironment, type Secrets } from '../../secrets';
 import type { Kernel } from './types';
@@ -48,6 +50,7 @@ export function buildHostLinks(
     ...inheritedEnvironment({ source: process.env, platform, redactor: secrets.redactor }),
     ...(agent ? { SSH_AUTH_SOCK: agent } : {}),
   });
+  const { system, close: closeSystem } = systemSsh(k, platform, childEnv);
   const attempts = createAttempts({
     clock: k.clock,
     home,
@@ -58,6 +61,7 @@ export function buildHostLinks(
     dialer: systemDialer,
     proxy: { spawner: deps.procs.processes.spawner, env: childEnv, cwd: home, platform },
     secret: secrets.store.resolve,
+    ...(system ? { system } : {}),
   });
   const links = createConnections({
     clock: k.clock,
@@ -74,7 +78,8 @@ export function buildHostLinks(
 
   /** The acknowledgements that count for this host only (R72). */
   function kept(conn: WriteTx['conn'], hostId: string) {
-    return LOST_WITH_HOST.flatMap(({ table, key }) =>
+    const trusts = foldersOf(conn, hostId).map((key) => ({ table: 'trusted_folders', key }));
+    const others = LOST_WITH_HOST.flatMap(({ table, key }) =>
       (
         conn
           .prepare(`select ${key} from ${table} where target_key = ? order by ${key}`)
@@ -82,6 +87,7 @@ export function buildHostLinks(
           .all(hostId) as string[]
       ).map((row) => ({ table, key: row })),
     );
+    return [...others, ...trusts];
   }
 
   const leaving: ((tx: WriteTx, hostId: string, reason: LeaveReason) => void)[] = [];
@@ -111,6 +117,8 @@ export function buildHostLinks(
         (tx) => {
           for (const { table } of LOST_WITH_HOST)
             tx.conn.prepare(`delete from ${table} where target_key = ?`).run(hostId);
+          for (const key of foldersOf(tx.conn, hostId))
+            tx.conn.prepare('delete from trusted_folders where path = ?').run(key);
           k.feed.append(tx, [{ topic: 'guardrails', entityId: null, op: 'invalidate' }]);
           commit(tx);
         },
@@ -137,6 +145,7 @@ export function buildHostLinks(
     cores.stop();
     use.stop();
     registry.stop();
+    closeSystem?.();
   }
   const { archive, forget } = registry.service;
 

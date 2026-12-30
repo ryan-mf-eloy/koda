@@ -700,7 +700,8 @@ run) and the hold clears only once the provider answers. A failed or rejected pr
 the next, longer dwell. The runner discards replies received after it closes. A drive that ends before its first model step writes no agent message: the run's message
 opens with its first model step (or a card of the run's own, a `limit` approval), so a retry
 that holds again adds no empty message. Mid-run (row 31) a failure `vault.locked` holds `credentials`, `provider.unreachable` and
-`provider.local_unreachable` hold `offline`, `storage.disk_full` holds `storage`. Row 27 stores as
+`provider.local_unreachable` hold `offline`, `host.offline` and `host.unreachable` hold `offline` too
+(the run goes on when its host is back), `storage.disk_full` holds `storage`. Row 27 stores as
 `hold_until` the provider's own reset hint (`retry-after` of the last attempt), else L04
 `limitResetAt` of the latest billed chat credential (the current selection before billing),
 else null. A pass at or after a known

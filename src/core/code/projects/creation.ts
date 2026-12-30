@@ -1,12 +1,11 @@
 import { idSchema } from '@koda/contracts/schemas/ids';
-import { join } from 'node:path';
 import { KodaError } from '../../kernel';
 import { publishEvent } from '../../db';
 import { WorktreeNameSchema } from '@koda/contracts/entities/code';
 import type { ProjectService } from '../ports';
 import type { ProjectsDeps } from './ports';
 import type { Catalog } from './catalog';
-import { commands } from './shared';
+import { commands, pathsOf } from './shared';
 import { reserveCheckout } from './reservation';
 import { script, share, transition } from './scripts';
 import { base, resolveRef } from './start';
@@ -19,6 +18,7 @@ export function creation(
   return {
     createWorktree(input, { principal, signal = new AbortController().signal }) {
       const { repoId, from, agentId } = input;
+      const { join } = pathsOf(d);
       return c.projects.run(repoId, async () => {
         const r = c.row(repoId),
           main = c.primary(repoId);
@@ -29,7 +29,10 @@ export function creation(
         if (!WorktreeNameSchema.safeParse(name).success) throw new KodaError('git.invalid_ref');
         const parentOf = () =>
           join(
-            String(d.settings.get('git.worktreePath') ?? d.worktreePath),
+            // The setting names a folder of this computer.
+            d.hostId === undefined
+              ? String(d.settings.get('git.worktreePath') ?? d.worktreePath)
+              : d.worktreePath,
             slug(r.name) || repoId,
           );
         const parent = parentOf();

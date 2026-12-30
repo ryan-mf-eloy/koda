@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import * as z from 'zod';
@@ -100,7 +100,7 @@ describe.each(['sha1', 'sha256'] as const)('%s', (format) => {
       ['status', '--', '../outside'],
     ] as const)
       expect(() =>
-        checkInvocation({ cwd: '/tmp', argv, signal: new AbortController().signal }),
+        checkInvocation({ cwd: '/tmp', argv, signal: new AbortController().signal }, posix),
       ).toThrow();
   });
 });

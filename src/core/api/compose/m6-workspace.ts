@@ -14,7 +14,7 @@ import {
   type ScopeGuard,
 } from '../../workspace';
 import type { buildConnections } from './m5-connections';
-import { projectHelper } from './m5-knowledge-helper';
+import { projectHelper, type Channel } from './m5-knowledge-helper';
 import { machineDenylist } from './guardrails';
 import type { M3Area } from './m3';
 import type { Kernel } from './types';
@@ -116,15 +116,17 @@ function diskScope(k: Kernel, projects: () => Projects): ScopeGuard {
     return 'outside_scope';
   };
 }
-type AccountDeps = Pick<ReturnType<typeof buildConnections>['knowledge'], 'accounts'>;
-type Projects = ProjectAccess & {
+export type AccountDeps = Pick<ReturnType<typeof buildConnections>['knowledge'], 'accounts'>;
+export type Projects = ProjectAccess & {
   copyTarget(id: string): WorkingCopy;
   assertAccount(repoId: string, accountId: string): void;
 };
 export function projectTransfers(
   k: Kernel,
   d: AccountDeps,
-  projects: () => Projects,
+  projects: () => Pick<Projects, 'assertAccount'>,
+  /** On a host the helper is there, and a new clone has no project yet. */
+  host?: { channel: Channel },
 ): ProjectGitDeps['authorize'] {
   return async ({ url, accountId, direction, signal, repoId, recheck }) => {
     signal.throwIfAborted();
@@ -132,7 +134,7 @@ export function projectTransfers(
     const target = await pinRepository(endpoint, k.ports.network?.resolver);
     signal.throwIfAborted();
     if (accountId === undefined) return target;
-    if (!repoId) throw denied();
+    if (!repoId && !(host && direction === 'clone')) throw denied();
     const credential = await projectHelper(
       { db: k.db, clock: k.clock, accounts: d.accounts },
       accountId,
@@ -141,8 +143,9 @@ export function projectTransfers(
       signal,
       async () => {
         await recheck();
-        projects().assertAccount(repoId, accountId);
+        if (repoId) projects().assertAccount(repoId, accountId);
       },
+      host?.channel,
     );
     return { ...target, credential };
   };

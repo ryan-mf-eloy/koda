@@ -10,7 +10,38 @@ import type { TerminalSessions } from '../../terminals';
 import type { Workspace } from '../../workspace';
 import type { ProjectGit } from '../ports';
 
+/** A folder of its own for the index of one snapshot, on the computer of the project. */
+export type PrivateFolder = <T>(
+  task: (dir: string, copy: (from: string, to: string) => Promise<void>) => Promise<T>,
+) => Promise<T>;
+
+/** What differs for the projects of a host without a Core of its own (L20 §5.1, L24b §5.7). */
+export interface ProjectPlace extends Pick<
+  ProjectsDeps,
+  'git' | 'workspace' | 'trust' | 'allowed' | 'worktreePath' | 'createParent'
+> {
+  hostId: string;
+  privateFolder: PrivateFolder;
+  /** Connects the host, and learns where its folders are when nobody looked yet. */
+  ready(signal?: AbortSignal): Promise<void>;
+  /** Waits a while for a link that was lost. `host.offline` when it stays away. */
+  back(signal?: AbortSignal): Promise<void>;
+  /** Whether it is connected now. Work that nobody asked for connects no host. */
+  up(): boolean;
+  /** `~` is the home folder there. */
+  expand(path: string): string;
+  /** Where a clone goes when nobody named a folder. */
+  projectsPath: string;
+}
+
 export interface ProjectsDeps extends EventPublisher {
+  /** On a host: the folder of a checkout with its head, after a look that it still is one. */
+  gitDirOf?(main: string, root: string): Promise<string>;
+  /** The computer of these projects. Absent on this one. */
+  hostId?: string;
+  /** The same work on another computer. */
+  place?(hostId: string): ProjectPlace;
+  privateFolder?: PrivateFolder;
   db: Db;
   clock: Clock;
   ids: IdGenerator;
