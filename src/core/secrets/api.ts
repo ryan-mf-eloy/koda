@@ -1,4 +1,5 @@
 import type { ChangeFeed } from '../db';
+import type { SetAllowOnHosts } from './allow-on-hosts';
 import type { AuditLog, SecretsApi } from './ports';
 import type { FolderTrustImpl } from './folder-trust';
 import type { SecretReveal } from './secret-reveal';
@@ -20,6 +21,7 @@ export function createSecretsApi(m: {
   folders: FolderTrustImpl;
   audit: AuditLog;
   feed: ChangeFeed;
+  setAllowOnHosts: SetAllowOnHosts;
 }): SecretsApi {
   const { vault } = m;
   const ok = () => ({ value: { ok: true as const }, changeSeq: m.feed.head() });
@@ -59,6 +61,10 @@ export function createSecretsApi(m: {
     async deleteSecret(input, principal) {
       await ready();
       return m.store.deleteSecret(input.id, principal);
+    },
+    async setAllowOnHosts(input, principal) {
+      await ready();
+      return m.setAllowOnHosts(input, principal);
     },
     async revealSecret(input, principal) {
       await ready();

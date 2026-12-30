@@ -89,5 +89,7 @@
     "chord": "Shift and Escape",
     "surface": "Page. Your keys and clicks go to it.",
     "elsewhere": "This page is open in another window, so it shows no picture here. Last picture: {{time}}."
-  }
+  },
+  "vault_on_host_title": "Let your hosts use the sign-in “{{label}}”?",
+  "vault_on_host_risk": "A host that is compromised can keep this password. Turn this on only for hosts you control."
 }

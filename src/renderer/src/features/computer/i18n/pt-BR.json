@@ -89,5 +89,7 @@
     "chord": "Shift e Escape",
     "surface": "Página. Suas teclas e cliques vão para ela.",
     "elsewhere": "Esta página está aberta em outra janela, então não mostra imagem aqui. Última imagem: {{time}}."
-  }
+  },
+  "vault_on_host_title": "Permitir que seus hosts usem o acesso “{{label}}”?",
+  "vault_on_host_risk": "Um host comprometido pode ficar com esta senha. Ative apenas para hosts que você controla."
 }

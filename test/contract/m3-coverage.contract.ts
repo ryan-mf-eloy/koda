@@ -15,15 +15,18 @@ const LINKS =
 const WAY_IN = /^remote\./;
 /** C4 of M10 serves "Run on its own" and what is left on a host. */
 const ALONE = /^hosts\.(abandon|autonomyStatus|owed|setAutonomy)$/;
+/** D1b of M10 serves the switch that lets a sign-in leave for the browser of a host. */
+const SIGN_INS = /^secrets\.setAllowOnHosts$/;
 /** What only a phone calls. The mock is the window of the computer, so it does not serve these. */
 const PHONE_ONLY =
   /^remote\.(verify|pairing\.(claim|registerWebauthn)|devices\.registerWebauthn|push\.(subscribe|unsubscribe))$/;
-const served = (path: string) => LINKS.test(path) || WAY_IN.test(path) || ALONE.test(path);
+const SERVES = [LINKS, WAY_IN, ALONE, SIGN_INS];
+const served = (path: string) => SERVES.some((area) => area.test(path));
 const MISSING: Record<string, (path: string, since: string) => boolean> = {
   mock: (path, since) => since === '0.11' && (!served(path) || PHONE_ONLY.test(path)),
   real: (path, since) => since === '0.11' && !served(path) && path !== 'code.cloneOnHost',
 };
-const SERVED: Record<string, number> = { mock: 617, real: 624 };
+const SERVED: Record<string, number> = { mock: 618, real: 625 };
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const missing = MISSING[leg.name];
