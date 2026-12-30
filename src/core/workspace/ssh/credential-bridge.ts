@@ -62,8 +62,10 @@ exec 5<> "$d/answer" 6<> "$d/ask"
 echo ready
 (
   trap - EXIT HUP INT TERM PIPE
-  while IFS= read -r line; do printf ' %s\\n' "$line" || exit 0; done <&6
-) &
+  # The one above keeps this pipe open. When it was killed, nobody does, and this ends too.
+  exec 5>&- 6>&-
+  while IFS= read -r line; do printf ' %s\\n' "$line" || exit 0; done
+) < "$d/ask" &
 k=$!
 wait "$k"
 `;

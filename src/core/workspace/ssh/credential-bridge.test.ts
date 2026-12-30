@@ -75,6 +75,15 @@ it('the folder goes away with the link, and a helper that waits ends', async () 
   expect(await waiting).toBe('none');
 });
 
+it.skipIf(process.platform === 'win32')('nothing of it stays when the host kills it', async () => {
+  const t = await bridged(() => Promise.resolve(''));
+  const running = async () =>
+    (await run('pgrep', ['-f', t.folder]).catch(() => ({ stdout: '' }))).stdout.split('\n');
+  const [first] = await running();
+  process.kill(Number(first), 'SIGKILL');
+  await expect.poll(async () => (await running()).filter(Boolean), POLL).toEqual([]);
+});
+
 it('an answer that comes after the end of the call goes nowhere', async () => {
   let answer: (words: string) => void = () => undefined;
   const t = await bridged(() => new Promise((resolve) => (answer = resolve)));
