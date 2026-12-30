@@ -18,6 +18,10 @@ export const DOWNLOAD_MS = 300_000;
  */
 export const CALL_TIMEOUT = { defaultMs: 25 * 3_600_000, maxMs: 25 * 3_600_000 } as const;
 
+/** A short wait between two looks at a page. */
+export const pause = (clock: Clock, ms: number): Promise<void> =>
+  new Promise((resolve) => void clock.setTimer(ms, resolve));
+
 /** Ends the wait for `work` after `ms`, or at once with one of the signals. */
 export async function within<T>(
   clock: Clock,

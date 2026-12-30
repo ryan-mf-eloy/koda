@@ -1,5 +1,6 @@
 import type { CDPSession, Download, Page, Request } from 'playwright-core';
 import { allowedDocument, endpointOf, firstOf, watchFrames } from './document-guard';
+import { watchDocuments, type PageDocuments } from './document-start';
 import type { BlockedDocument, RunPage } from './ports';
 import type { Refusals } from './refusals';
 
@@ -20,6 +21,8 @@ export interface PageState extends RunPage {
   crashed(): boolean;
   onCrash(listener: () => void): () => void;
   cdp(): Promise<CDPSession>;
+  /** What Koda has in each document of the page. */
+  documents: PageDocuments;
   waitForDownload(take: (download: Download) => void): () => void;
   /** Hands over a download when a caller waits for one. */
   offer(download: Download): boolean;
@@ -72,6 +75,7 @@ export function createPageState(id: string, page: Page, refusals: Refusals): Pag
     scheme = true;
   };
   watchFrames(page, refuseScheme);
+  const cdp = () => (session ??= page.context().newCDPSession(page));
 
   return {
     id,
@@ -98,7 +102,8 @@ export function createPageState(id: string, page: Page, refusals: Refusals): Pag
       crashes.add(listener);
       return () => crashes.delete(listener);
     },
-    cdp: () => (session ??= page.context().newCDPSession(page)),
+    cdp,
+    documents: watchDocuments(page, cdp),
     waitForDownload(take) {
       taker = take;
       return () => {

@@ -77,7 +77,7 @@ const upload = (env: Env) =>
           } else {
             const opens = target.frame.page().waitForEvent('filechooser', { timeout: CHOOSER_MS });
             opens.catch(() => undefined);
-            await clickElement(target, again);
+            await clickElement(env.clock, target, again);
             run.did('Clicked it. No file was given to the page.');
             const chooser = await opens;
             await sameSite(target, chooser);
@@ -190,7 +190,7 @@ const download = (env: Env) =>
           let following: Following | undefined;
           const { download: from, bytes } = await receive(env, run, id, async () => {
             if (href === null) {
-              await clickElement(target, again);
+              await clickElement(env.clock, target, again);
               run.did('Clicked it. No file was saved.');
               return;
             }

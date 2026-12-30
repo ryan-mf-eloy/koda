@@ -7,7 +7,7 @@ import { RefSchema } from './view';
 import { keysTo } from './guard';
 import { askElement } from './isolated';
 import { scrollTool } from './browser-scroll';
-import { copies, moves, pageChord, usesClipboard } from './keys';
+import { copies, moves, pageChord, usesClipboard, writes } from './keys';
 import { STEP_MS } from './limits';
 import { computerTool, type Env } from './operation';
 import { activePage, elementPlan, refPlan } from './pages';
@@ -48,7 +48,7 @@ const click = (env: Env) =>
           let opened = false;
           const seen = () => (opened = true);
           page.once('popup', seen);
-          await clickElement(target, again).finally(() => page.off('popup', seen));
+          await clickElement(env.clock, target, again).finally(() => page.off('popup', seen));
           if (!opened)
             await page.waitForEvent('popup', { timeout: POPUP_MS }).catch(() => undefined);
           return `Clicked ${words(target)}.`;
@@ -108,9 +108,9 @@ const type = (env: Env) =>
           if (!submit) return `${done}.`;
           did(`${done}. Enter was not pressed.`);
           // The page may have changed the form while the text went in.
-          await keysTo(target, again, { take: true }, () =>
-            target.frame.page().keyboard.press('Enter'),
-          );
+          const unsure = () => did(`${done}.`);
+          const enter = { clock: env.clock, name: 'Enter', writes: true, take: true, unsure };
+          await keysTo(target, again, enter, () => target.frame.page().keyboard.press('Enter'));
           return `${done} and pressed Enter.`;
         },
       });
@@ -157,9 +157,9 @@ const press = (env: Env) =>
           if (!moves(chord)) noFrame(target);
         },
         async act(target, again) {
-          await keysTo(target, again, { take: false }, () =>
-            target.frame.page().keyboard.press(chord.press),
-          );
+          const { press: name } = chord;
+          const key = { clock: env.clock, name, writes: writes(chord), take: false };
+          await keysTo(target, again, key, () => target.frame.page().keyboard.press(name));
           return `Pressed ${chord.press}.`;
         },
       });

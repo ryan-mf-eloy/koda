@@ -68,6 +68,11 @@ export function usesClipboard(chord: PageChord): boolean {
   return key === 'Insert' && modifiers.includes('Shift');
 }
 
+/** The browser sends the character of the key as an event of its own. */
+export const writes = ({ key, modifiers }: PageChord): boolean =>
+  (/^(?:Enter|Space)$/.test(key) || [...key].length === 1) &&
+  modifiers.every((part) => part === 'Shift');
+
 /** Moves in the page and changes nothing. */
 export const moves = ({ key, modifiers }: PageChord): boolean =>
   modifiers.every((part) => part === 'Shift') &&

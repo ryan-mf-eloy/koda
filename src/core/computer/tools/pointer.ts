@@ -1,8 +1,8 @@
 import type { FileChooser } from 'playwright-core';
 import * as z from 'zod';
-import { KodaError } from '../../kernel';
+import { KodaError, type Clock } from '../../kernel';
 import { originOf } from '../facts/domain';
-import { guarded } from './guard';
+import { aimed } from './guard';
 import { askElement } from './isolated';
 import { STEP_MS } from './limits';
 import { addressOf, type Target } from './target';
@@ -10,7 +10,7 @@ import { addressOf, type Target } from './target';
 /**
  * The pointer acts at a point of the screen, and what lies at the point can belong to another site
  * (R5187). So a frame is no target, the point is looked at when the element is free, and the other
- * documents of the page refuse the press (R5182).
+ * documents of the page refuse the press (R5182). The element has to say that the press came (R5229).
  */
 
 /** The element was free a moment before. */
@@ -38,12 +38,17 @@ async function free(target: Target, again: () => Promise<Target>): Promise<Targe
 }
 
 /** Clicks the element that was judged, or nothing. */
-export async function clickElement(target: Target, again: () => Promise<Target>): Promise<void> {
-  await guarded(target.frame, async () => {
+export async function clickElement(
+  clock: Clock,
+  target: Target,
+  again: () => Promise<Target>,
+): Promise<void> {
+  await aimed(target.frame, { clock, by: 'pointer', did: 'Koda clicked' }, async (only) => {
     // Scrolls to it and waits until it is free. The pointer is there already, and with it whatever
     // the page shows for that. Only then the last look.
     await target.handle.click({ trial: true, timeout: STEP_MS });
     const { handle } = await free(target, again);
+    await only(handle);
     await handle.click({ timeout: NOW_MS });
   });
 }
