@@ -27,7 +27,10 @@ it('L18 AC 43: a memory that a host run kept is written once, whoever sends it t
   expect((await memories()).items).toEqual([]);
   const [kept] = host.state.kept;
   await host.link();
-  expect(host.state.answers).toMatchObject([{ status: 'done' }]);
+  // Whatever the host says about its run, the memory comes from a host (R79).
+  expect(host.state.answers).toMatchObject([{ status: 'pending_approval' }]);
+  const [question] = (await t.client.approvals.list({ kind: 'memory.write' })).items;
+  await t.client.approvals.answer({ approvalId: question?.id ?? '', answer: 'allow-once' });
   expect((await memories()).items).toMatchObject([{ title: 'Ferry', status: 'active' }]);
   // The answer was lost, so the host sends it again, and once more after a crash here.
   const again = () => host.work().home.call({ hostId: host.id, ...kept });
@@ -73,7 +76,7 @@ it('L18 AC 43: a write that is refused here waits for the person, who throws it 
   await host.call({ runId }, 'task_update', { task_id: task.id, assignee_agent_id: bob });
   const [kept] = host.state.kept;
   await host.link();
-  expect(host.state.answers).toEqual([{ status: 'needs_user' }]);
+  expect(host.state.answers).toEqual([{ status: 'needs_user', code: 'guardrail.denied' }]);
   await host.work().home.call({ hostId: host.id, ...kept });
   expect(there.events()).toEqual([{ name: 'host.deferred_needs_user', outcome: 'needs_user' }]);
   const stored = host.records().calls.find(host.id, kept?.callId ?? '');
@@ -95,7 +98,7 @@ it('L18 AC 43: a write that is refused here waits for the person, who throws it 
   await expect(
     home.resolve(host.id, kept?.callId ?? '', 'discard', 'local-desktop'),
   ).rejects.toMatchObject({
-    code: 'rpc.not_found',
+    code: 'host.deferred_not_found',
   });
 });
 

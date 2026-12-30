@@ -112,6 +112,7 @@ export const HostRunSchema = z.strictObject({
 });
 
 export const RecordedSchema = z.strictObject({
+  seq: z.int().min(1).optional(),
   recordedAt: Ms,
   taint: z.enum(['clean', 'exposed', 'tainted']),
   /** What tainted it. The link of M10 does not name them, and then the host stands for them. */
@@ -132,6 +133,25 @@ export const HomeCallSchema = z.strictObject({
   input: z.unknown(),
   replay: RecordedSchema.optional(),
 });
+
+/** What was answered to a call, as it is read again from the database. */
+export const HomeAnswerSchema = z.discriminatedUnion('status', [
+  z.strictObject({ status: z.literal('done'), output: z.unknown(), untrusted: z.boolean() }),
+  z.strictObject({ status: z.literal('pending_approval'), output: z.unknown() }),
+  z.strictObject({
+    status: z.literal('worker'),
+    workerRunId: z.string(),
+    sessionId: z.string(),
+    where: z.enum(['host', 'desktop']),
+  }),
+  z.strictObject({
+    status: z.literal('refused'),
+    code: z.string(),
+    params: z.record(z.string(), z.string().or(z.number())).optional(),
+  }),
+  z.strictObject({ status: z.literal('needs_user'), code: z.string().optional() }),
+  z.strictObject({ status: z.literal('discarded') }),
+]);
 
 export type HandledEntry = z.infer<typeof HandledEntrySchema>;
 export type AutomationIntakeV1 = z.infer<typeof AutomationIntakeV1Schema>;

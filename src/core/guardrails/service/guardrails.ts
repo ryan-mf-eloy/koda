@@ -78,13 +78,14 @@ function frameDecision(e: ReturnType<typeof displayEvaluation>) {
 
 function asRecorded(
   facts: RunPolicyFacts,
-  { mode, unattended, external }: NonNullable<DecisionInput['recorded']>,
+  { mode, unattended, external, tainted }: NonNullable<DecisionInput['recorded']>,
 ): RunPolicyFacts {
   return {
     ...facts,
     originModeCap: facts.originModeCap === null ? mode : minMode(facts.originModeCap, mode),
     unattended: facts.unattended || unattended,
     instructionSource: external ? 'external' : facts.instructionSource,
+    ...(tainted ? { tainted } : {}),
   };
 }
 

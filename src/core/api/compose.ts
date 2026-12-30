@@ -871,7 +871,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   automationsLate.set(automations);
   remote.relay.take(automations.listener);
-  registerRoutineTools(k, { tools: m3.tools, automations, tasks });
+  const routines = registerRoutineTools(k, { tools: m3.tools, automations, tasks });
   // M7 (B3, L18 §5.14): WhatsApp reaches its bridge through the intake.
   const bridges = buildBridges(k, {
     signing,
@@ -888,8 +888,10 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const joined = { ...parts, links: taskSync, receivers: hosts?.receivers };
   const intake = buildEvents(k, joined, eventParts, automations, bridges.chats);
   eventsLate.set(intake);
-  const { memory } = libraries;
-  hosts?.connect({ automations, intake, tasks, m3, memory, runs: engineRuns.runs });
+  const { memory, skills } = libraries;
+  hosts?.connect({
+    ...{ automations, intake, tasks, routines, m3, memory, skills, runs: engineRuns.runs },
+  });
   const usageUpkeep = buildUsageUpkeep(k, { settings, providers });
   const reports = buildReports(k, {
     storage,

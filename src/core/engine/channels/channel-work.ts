@@ -10,7 +10,7 @@ import type { Controls } from './controls';
 import { isMember } from './member-rows';
 import type { ChannelsDeps, RequestRow } from './ports';
 import type { Requests } from './requests';
-import { directWorker, inheritedDirect, startWorker } from './start';
+import { directWorker, inheritedDirect, startWorker, type HostCaller } from './start';
 import { assignedWorker, leadCall, messageOf } from './tool-context';
 import { isFinal, requireWorker } from './worker-rows';
 import type { WorkerStates } from './worker-state';
@@ -37,6 +37,7 @@ export interface AskedBy {
   stepId: string;
   /** The call was made before and is only applied now, so its run may be over (§5.4). */
   late?: true;
+  host?: HostCaller;
 }
 
 export type ChannelToolName = Extract<WorkToolName, `channel_${string}`>;
@@ -117,6 +118,7 @@ export function createChannelWork(d: ChannelWorkDeps): ChannelWork {
         synthesize: input.synthesize ?? others,
         key: `assign:${by.stepId}`,
         card: messageId ? { messageId, stepId: by.stepId } : null,
+        ...(by.host ? { host: by.host } : {}),
       });
       return { workerId: worker.worker_id, state: worker.state };
     },

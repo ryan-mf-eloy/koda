@@ -190,7 +190,10 @@ export function policyContextFor(
     killEngaged: deps.env.killEngaged(),
     mode,
     unattended: facts.unattended,
-    taint: facts.instructionSource === 'external' ? 'tainted' : deps.taint.state(facts.sessionId),
+    taint:
+      facts.instructionSource === 'external' || facts.tainted
+        ? 'tainted'
+        : deps.taint.state(facts.sessionId),
     flags: facts.flags,
     restrictToOutputDir: facts.instructionSource === 'external' || facts.restrictToOutputDir,
     scope,

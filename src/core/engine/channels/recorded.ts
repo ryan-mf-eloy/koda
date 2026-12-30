@@ -20,6 +20,8 @@ import { isFinal, requireWorker } from './worker-rows';
 export interface AskedCall {
   runId: string;
   callId: string;
+  /** The run is on a host: its name as a source of taint, and whether the worker goes there too. */
+  host?: { source: string; stays: boolean };
   /** Absent for a run that is asking right now. */
   recorded?: {
     mode: PermissionMode;
@@ -81,6 +83,7 @@ export function createAskedCalls(d: DelegateWorkDeps & { ctx: EngineCtx }, chann
       const worker = startDelegate(d, tx, run, input, {
         stepId: callId,
         ...(alone ? { alone } : {}),
+        ...(call.host ? { host: call.host } : {}),
       });
       return { workerRunId: worker.run_id, sessionId: worker.session_id };
     },
@@ -91,6 +94,7 @@ export function createAskedCalls(d: DelegateWorkDeps & { ctx: EngineCtx }, chann
       const output = channel[name](tx, run, input, {
         stepId: call.callId,
         ...(call.recorded ? { late: true as const } : {}),
+        ...(call.host ? { host: call.host } : {}),
       });
       return output;
     },

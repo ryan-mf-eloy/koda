@@ -1,13 +1,31 @@
+import type * as z from 'zod';
 import type { Routine } from '@koda/contracts/entities/automations';
 import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
-import { WORK_TOOL_LIMITS, type WorkTools } from '../../tools';
+import { WORK_TOOL_LIMITS, type WorkToolInputs, type WorkTools } from '../../tools';
 import type { CallingRun, RoutinesDeps, StoredRoutine } from './ports';
 
 /** The five routine tools (L18 §5.15, L08 §5.10). A refusal is `guardrail.denied`. */
 
-type RoutineToolName =
-  'routine_list' | 'routine_create' | 'routine_update' | 'routine_delete' | 'routine_run_now';
+export type RoutineWriteName =
+  'routine_create' | 'routine_update' | 'routine_delete' | 'routine_run_now';
+
+/** A write in the transaction of its caller. `made`: the writes of its tree before this one. */
+export type RoutineWrites = {
+  [N in RoutineWriteName]: (
+    tx: WriteTx,
+    input: z.output<WorkToolInputs[N]>,
+    run: CallingRun,
+    made: number,
+  ) => { output: object };
+};
+
+export interface RoutineTools {
+  tools: Pick<WorkTools, 'routine_list' | RoutineWriteName>;
+  /** For a run that is not here (L24b §5.19). */
+  asAgent: RoutineWrites;
+  list(agentId: string): { routines: object[] };
+}
 
 const denied = (reason: string): KodaError =>
   new KodaError('guardrail.denied', { params: { reason } });
@@ -31,7 +49,7 @@ const written = (routine: StoredRoutine) => ({
   },
 });
 
-export function routineTools(deps: RoutinesDeps): Pick<WorkTools, RoutineToolName> {
+export function routineTools(deps: RoutinesDeps): RoutineTools {
   const { db, routines, runs } = deps;
 
   function runOf(runId: string): CallingRun {
@@ -45,19 +63,6 @@ export function routineTools(deps: RoutinesDeps): Pick<WorkTools, RoutineToolNam
     if (run.chainDepth + 1 > deps.maxChainDepth()) throw denied('chain_depth');
   }
 
-  /** Counts and writes in one transaction, so two calls of one step cannot share the last write. */
-  function write<T>(
-    call: { runId: string; stepId: string },
-    apply: (tx: WriteTx, run: CallingRun) => T,
-  ): T {
-    const run = runOf(call.runId);
-    return db.write((tx) => {
-      if (runs.writes(run.rootRunId, call.stepId) >= WORK_TOOL_LIMITS.routineWritesPerRun)
-        throw denied('routine_limit');
-      return apply(tx, run);
-    });
-  }
-
   const author = (run: CallingRun) => ({
     runId: run.runId,
     agentId: run.agentId,
@@ -67,42 +72,59 @@ export function routineTools(deps: RoutinesDeps): Pick<WorkTools, RoutineToolNam
     },
   });
 
-  return {
-    routine_list: {
-      execute: (_input, call) => {
-        const rows = routines.list(runOf(call.runId).agentId).map(listed);
-        return Promise.resolve({ output: { routines: rows } });
-      },
+  function assertRoom(made: number): void {
+    if (made >= WORK_TOOL_LIMITS.routineWritesPerRun) throw denied('routine_limit');
+  }
+
+  const asAgent: RoutineWrites = {
+    routine_create(tx, { name, instruction, trigger }, run, made) {
+      assertRoom(made);
+      return written(routines.create(tx, { name, prompt: instruction, trigger }, author(run)));
     },
-    routine_create: {
-      execute: async ({ name, instruction, trigger }, call) =>
-        written(
-          write(call, (tx, run) =>
-            routines.create(tx, { name, prompt: instruction, trigger }, author(run)),
-          ),
-        ),
+    routine_update(tx, { routine_id: id, name, instruction, trigger }, run, made) {
+      assertRoom(made);
+      const patch = { name, prompt: instruction, trigger };
+      return written(routines.update(tx, id, patch, author(run)));
     },
-    routine_update: {
-      execute: async ({ routine_id: id, name, instruction, trigger }, call) =>
-        written(
-          write(call, (tx, run) =>
-            routines.update(tx, id, { name, prompt: instruction, trigger }, author(run)),
-          ),
-        ),
+    routine_delete(tx, { routine_id: id }, run, made) {
+      assertRoom(made);
+      routines.remove(tx, id, run.agentId);
+      return { output: { ok: true } };
     },
-    routine_delete: {
-      execute: async ({ routine_id: id }, call) => {
-        write(call, (tx, run) => routines.remove(tx, id, run.agentId));
-        return { output: { ok: true } };
-      },
-    },
-    routine_run_now: {
-      execute: async ({ routine_id: id }, call) => {
-        const run = runOf(call.runId);
-        assertDepth(run);
-        const automationRunId = db.write((tx) => routines.runNow(tx, id, run));
-        return { output: { routine_id: id, automation_run_id: automationRunId } };
-      },
+    routine_run_now(tx, { routine_id: id }, run) {
+      assertDepth(run);
+      const automationRunId = routines.runNow(tx, id, run);
+      return { output: { routine_id: id, automation_run_id: automationRunId } };
     },
   };
+  /** Counts and writes in one transaction, so two calls of one step cannot share the last write. */
+  const local = <N extends RoutineWriteName>(name: N) => ({
+    execute: async (
+      input: Parameters<RoutineWrites[N]>[1],
+      call: { runId: string; stepId: string },
+    ) => {
+      const run = runOf(call.runId);
+      return db.write((tx) =>
+        asAgent[name](tx, input as never, run, runs.writes(run.rootRunId, call.stepId)),
+      );
+    },
+  });
+
+  return {
+    asAgent,
+    tools: {
+      routine_list: {
+        execute: (_input, call) => Promise.resolve({ output: listOf(runOf(call.runId).agentId) }),
+      },
+      routine_create: local('routine_create'),
+      routine_update: local('routine_update'),
+      routine_delete: local('routine_delete'),
+      routine_run_now: local('routine_run_now'),
+    },
+    list: listOf,
+  };
+
+  function listOf(agentId: string) {
+    return { routines: routines.list(agentId).map(listed) };
+  }
 }

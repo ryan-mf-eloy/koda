@@ -74,7 +74,7 @@ export interface Installs {
   takeOver(tx: WriteTx, automationId: string): void;
 }
 
-/** The home calls of L24b §5.19 that M7 decides. The other services come with their owners. */
+/** The writes of L24b §5.19 that are decided here. The reads and MCP go to their owners. */
 export const HOME_TOOLS = [
   'task_create',
   'task_update',
@@ -87,11 +87,19 @@ export const HOME_TOOLS = [
   'channel_reply',
   'channel_result',
   'channel_cancel',
+  'routine_create',
+  'routine_update',
+  'routine_delete',
+  'routine_run_now',
+  'create_skill',
+  'revise_skill',
 ] as const;
 export type HomeTool = (typeof HOME_TOOLS)[number];
 
 /** How the run was when it asked and could not be answered (L24b §2.7, R77). */
 export interface Recorded {
+  /** Its place in the backlog of the host. */
+  seq?: number | undefined;
   /** On the clock of the host. */
   recordedAt: number;
   taint: 'clean' | 'exposed' | 'tainted';
@@ -124,14 +132,18 @@ export type HomeAnswer =
   /** An approval of its owner is open here. The output names what waits. */
   | { status: 'pending_approval'; output: unknown }
   | { status: 'worker'; workerRunId: string; sessionId: string; where: 'host' | 'desktop' }
-  | { status: 'refused'; code: string; params?: Record<string, string | number> }
-  | { status: 'needs_user' }
+  | { status: 'refused'; code: string; params?: Record<string, string | number> | undefined }
+  /** `code`: why it failed. Without one the call needs a yes. */
+  | { status: 'needs_user'; code?: string | undefined }
   | { status: 'discarded' };
 
 export interface StoredCall {
   hostId: string;
   callId: string;
+  rootRunId: string;
   runId: string;
+  /** Null for a call that was not kept there first. */
+  seq: number | null;
   tool: HomeTool;
   outcome: HomeOutcome;
   answer: HomeAnswer;
@@ -141,7 +153,7 @@ export interface StoredCall {
 
 /** `host_home_calls` (L24b §2.8, §5.19). */
 export interface HomeCalls {
-  find(hostId: string, callId: string): StoredCall | undefined;
+  find(hostId: string, callId: string): Omit<StoredCall, 'rootRunId' | 'seq'> | undefined;
   /**
    * Inserts the call or moves the one that waited for a person. `needs_user` emits
    * `host.deferred_needs_user` and leaving it `host.deferred_resolved`, both in `tx` (§5.19).

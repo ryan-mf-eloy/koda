@@ -1,33 +1,63 @@
 import type { AskedCall, EngineRuns } from '../../engine';
 import { minMode, type DecisionInput } from '../../guardrails';
 import { KodaError } from '../../kernel';
+import type { SkillsModule } from '../../skills';
 import { canonicalJson, toolDigest, workToolInputs } from '../../tools';
-import type { HomeRequest, HomeTools } from '../../work/hosts';
+import type { HomeRequest, HomeTools, Recorded } from '../../work/hosts';
+import type { RoutineWriteName } from '../../work/routines';
 import type { buildLibraries } from './libraries';
 import type { M3Area } from './m3';
+import type { registerRoutineTools } from './m7-routines';
 import type { Tasks } from './m7-tasks';
 import type { Kernel } from './types';
 
-/** What the owners of tasks, memory and channels do for a run on a host (L24b §5.19). */
+/**
+ * What the owners of tasks, routines, memory, skills and channels do for a run on a host (L24b
+ * §5.19). Whatever the host says about the run, the call counts as tainted by that host (R79).
+ */
 
 export interface HomeParts {
   runs: EngineRuns;
   tasks: Tasks;
   m3: M3Area;
   memory: ReturnType<typeof buildLibraries>['memory'];
+  skills: Pick<SkillsModule, 'inputs' | 'write'>;
+  routines: ReturnType<typeof registerRoutineTools>;
 }
 
 const ENDED = new Set(['completed', 'failed', 'cancelled']);
 const MEMORY = { remember: 'remember', forget_memory: 'forget_memory' } as const;
+const SKILL = { create_skill: 'create_skill', revise_skill: 'revise_skill' } as const;
+const hostSource = (hostId: string) => `host:${hostId}`;
+/** As many as the owners keep, with the host itself always among them. */
+const SOURCES = 50;
 
-export function homeTools(k: Kernel, { runs, tasks, m3, memory }: HomeParts): HomeTools {
+export function homeTools(k: Kernel, parts: HomeParts): HomeTools {
+  const { runs, tasks, m3, memory, skills, routines } = parts;
   const { conn } = k.db;
   const { asked } = runs.channels;
   const { policy } = m3.guardrails;
   const run = conn.prepare<
     [string],
-    { agent_id: string; session_id: string; root_run_id: string; status: string }
-  >('select agent_id, session_id, root_run_id, status from runs where id = ?');
+    {
+      agent_id: string;
+      session_id: string;
+      root_run_id: string;
+      status: string;
+      instruction_source: Recorded['instructionSource'];
+      unattended: number;
+      chain_depth: number;
+    }
+  >(
+    `select agent_id, session_id, root_run_id, status, instruction_source, unattended, chain_depth
+       from runs where id = ?`,
+  );
+  const routineWrites = conn
+    .prepare<[string]>(
+      `select count(*) from host_home_calls where root_run_id = ? and outcome = 'applied'
+        and service in ('routine_create', 'routine_update', 'routine_delete')`,
+    )
+    .pluck();
   const lastMessage = conn
     .prepare<[string]>(
       `select id from messages where run_id = ? and author_kind = 'agent'
@@ -46,9 +76,28 @@ export function homeTools(k: Kernel, { runs, tasks, m3, memory }: HomeParts): Ho
       }
     );
   };
-  const callOf = ({ runId, callId, recorded }: HomeRequest): AskedCall => ({
+  /** How the run is, or was when it asked. The owners take the stricter of this and their own. */
+  function provenance({ hostId, runId, recorded }: HomeRequest): Omit<Recorded, 'recordedAt'> {
+    const row = run.get(runId);
+    if (!row) throw new KodaError('run.not_found');
+    const sources = [hostSource(hostId), ...(recorded?.sources ?? [])];
+    return {
+      taint: 'tainted',
+      sources: [...new Set(sources)].slice(0, SOURCES),
+      instructionSource: recorded?.instructionSource ?? row.instruction_source,
+      unattended: recorded?.unattended ?? row.unattended === 1,
+      mode: recorded?.mode ?? policy.guardrails.effectiveMode(runId),
+      chainDepth: recorded?.chainDepth ?? row.chain_depth,
+      waits: recorded?.waits ?? false,
+    };
+  }
+  const callOf = ({ hostId, runId, callId, recorded, input: args }: HomeRequest): AskedCall => ({
     runId,
     callId,
+    host: {
+      source: hostSource(hostId),
+      stays: (args as { on?: string }).on !== 'desktop',
+    },
     ...(recorded
       ? {
           recorded: {
@@ -63,7 +112,23 @@ export function homeTools(k: Kernel, { runs, tasks, m3, memory }: HomeParts): Ho
   const schemaOf = (tool: HomeRequest['tool']) =>
     tool in MEMORY
       ? memory.inputs[tool as keyof typeof MEMORY]
-      : workToolInputs[tool as 'delegate'];
+      : tool in SKILL
+        ? skills.inputs[tool as keyof typeof SKILL]
+        : workToolInputs[tool as 'delegate'];
+
+  async function skill(request: HomeRequest, askReasons: string[]) {
+    const { runId, callId, tool, input: args } = request;
+    const row = run.get(runId);
+    if (!row) throw new KodaError('run.not_found');
+    const { sources, mode, chainDepth, instructionSource } = provenance(request);
+    const output = await skills.write({
+      ...{ agentId: row.agent_id, rootRunId: row.root_run_id, runId, callId },
+      ...{ external: instructionSource === 'external', tainted: true, exposed: false },
+      ...{ mode, sources, depth: chainDepth, op: tool as keyof typeof SKILL, input: args },
+      ...(askReasons.length > 0 ? { askReasons: askReasons as never } : {}),
+    });
+    return { output, pending: output.status === 'pending_approval' };
+  }
 
   return {
     caller,
@@ -77,9 +142,11 @@ export function homeTools(k: Kernel, { runs, tasks, m3, memory }: HomeParts): Ho
       for (const source of sources.length > 0 ? sources : ['host'])
         policy.taint.raise(sessionId, taint, source, tx);
     },
-    decide(tx, { runId, callId, tool, input: args, recorded }) {
+    decide(tx, request) {
+      const { runId, callId, tool, input: args } = request;
       const from = caller(runId);
       if (!from) return { decision: 'deny', reasons: ['not_exposed'] };
+      const { mode, unattended, instructionSource } = provenance(request);
       const declared = m3.tools.registry.spec(tool)?.classes;
       const question: DecisionInput = {
         runId,
@@ -90,21 +157,16 @@ export function homeTools(k: Kernel, { runs, tasks, m3, memory }: HomeParts): Ho
         classes: Array.isArray(declared) ? declared : ['write'],
         argsDigest: toolDigest(canonicalJson(args)),
         args: args as Record<string, unknown>,
-        ...(recorded
-          ? {
-              recorded: {
-                mode: recorded.mode,
-                unattended: recorded.unattended,
-                external: recorded.instructionSource === 'external',
-              },
-            }
-          : {}),
+        recorded: {
+          ...{ mode, unattended, tainted: true },
+          external: instructionSource === 'external',
+        },
       };
       const verdict = policy.guardrails.decide(question);
       policy.guardrails.recordDecision(tx, question, verdict, null);
       return { decision: verdict.decision, reasons: [...verdict.reasonCodes] };
     },
-    tasks(tx, { runId, tool, input: args, recorded }, created) {
+    tasks(tx, { hostId, runId, tool, input: args, recorded }, created) {
       const facts = tasks.facts(runId);
       if (!facts) throw new KodaError('tool.unavailable');
       const write = tasks.board.asAgent[tool as 'task_comment'];
@@ -112,29 +174,37 @@ export function homeTools(k: Kernel, { runs, tasks, m3, memory }: HomeParts): Ho
         ...facts,
         mode: recorded ? minMode(facts.mode, recorded.mode) : facts.mode,
         chainDepth: Math.max(facts.chainDepth, recorded?.chainDepth ?? 0),
+        tainted: true,
+        taintSources: [...new Set([...(facts.taintSources ?? []), hostSource(hostId)])],
         tasksCreated: Math.max(created, tasks.created(runId)),
       });
       return { output, untrusted: !!untrusted };
     },
-    async memory({ runId, callId, tool, input: args, recorded }, askReasons) {
+    routines(tx, { runId, tool, input: args, recorded }) {
+      const facts = tasks.facts(runId);
+      if (!facts) throw new KodaError('tool.unavailable');
+      const { rootRunId, agentId } = facts;
+      const write = routines.asAgent[tool as RoutineWriteName];
+      const { output } = write(
+        tx,
+        args as never,
+        {
+          ...{ runId, rootRunId, agentId, tainted: true },
+          mode: recorded ? minMode(facts.mode, recorded.mode) : facts.mode,
+          chainDepth: Math.max(facts.chainDepth, recorded?.chainDepth ?? 0),
+        },
+        Math.max(routines.writes(rootRunId, ''), routineWrites.get(rootRunId) as number),
+      );
+      return { output, untrusted: false };
+    },
+    async alone(request, askReasons) {
+      const { runId, callId, tool, input: args } = request;
+      if (tool in SKILL) return skill(request, askReasons);
       const messageId = lastMessage.get(runId) ?? input.get(runId);
       if (typeof messageId !== 'string') throw new KodaError('run.invalid_transition');
+      const { waits: _waits, ...recorded } = provenance(request);
       const call = {
-        runId,
-        messageId,
-        callId,
-        ...(recorded
-          ? {
-              recorded: {
-                taint: recorded.taint,
-                sources: recorded.sources,
-                instructionSource: recorded.instructionSource,
-                mode: recorded.mode,
-                chainDepth: recorded.chainDepth,
-                unattended: recorded.unattended,
-              },
-            }
-          : {}),
+        ...{ runId, messageId, callId, recorded },
         ...(askReasons.length > 0 ? { askReasons } : {}),
       };
       const { memory_id, status } =

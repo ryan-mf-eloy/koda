@@ -13,6 +13,7 @@ export type {
 export {
   AutomationIntakeV1Schema,
   AutomationSpecV1Schema,
+  HomeAnswerSchema,
   HomeCallSchema,
   HostRunSchema,
   ObservedSchema,

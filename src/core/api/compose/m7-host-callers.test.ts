@@ -127,8 +127,9 @@ it('L19 AC 27: with `on: desktop` the worker runs here, and the host reads its r
   expect(there.onHost(runId)).toBe(false);
   await d.until(() => d.worker().state === 'finished');
   expect(host.work().home.workerResult(runId)).toMatchObject({
-    output: expect.stringMatching(/untrusted_content[^]*High at noon\./),
-    failed: false,
+    output: { result: 'High at noon.' },
+    // Its caller is on a host, so what it says is untrusted there (R79).
+    ...{ untrusted: true, failed: false },
   });
 });
 
@@ -221,7 +222,7 @@ it('L19 AC 28: three days later it waits, and "Run it now" starts the agent that
   const { call_id: callId = '' } = d.there.stored()[0] ?? {};
   const now = () => host.work().home.resolve(host.id, callId, 'apply', 'local-desktop');
   expect(await now()).toMatchObject({ status: 'worker' });
-  await expect(now()).rejects.toMatchObject({ code: 'rpc.not_found' });
+  await expect(now()).rejects.toMatchObject({ code: 'host.deferred_not_found' });
   const row = d.worker();
   // AC 31: it pays for itself.
   expect(row).toMatchObject({ agent_id: bob, detached: 1, root_run_id: row.run_id });
