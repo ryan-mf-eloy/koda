@@ -1,10 +1,9 @@
 import { createHash } from 'node:crypto';
-import { join } from 'node:path';
 import { KodaError } from '../../kernel';
 import type { WorkspaceStat } from '../../workspace';
 import type { WorkingCopy } from '../ports';
 import type { ProjectsDeps } from './ports';
-import { obstacles, type commands } from './shared';
+import { obstacles, pathsOf, type commands } from './shared';
 import { absent, type Change } from './checkpoint-delta';
 import { eligiblePaths } from './checkpoint-exclusions';
 
@@ -29,7 +28,7 @@ async function content(
   run: Run,
 ): Promise<Content> {
   const link = stat.kind === 'symlink';
-  const file = join(w.root, path);
+  const file = pathsOf(d).join(w.root, path);
   const bytes = link ? await linkBytes(d, file) : await d.workspace.readFile(file);
   let oid = createHash(w.format)
     .update('blob ' + bytes.byteLength + '\0')
@@ -60,6 +59,7 @@ export async function observe(
   delta: ReadonlyMap<string, Change>,
   candidates: string[],
 ) {
+  const { join } = pathsOf(d);
   const obstacle = obstacles(d, w.root);
   const eligible = await eligiblePaths(d, w, candidates, obstacle);
   const chosen = new Set(eligible);

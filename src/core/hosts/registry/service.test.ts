@@ -256,6 +256,10 @@ describe('the registry of hosts', () => {
     await expect(patch(one.id, { mode: 'remote-core' })).rejects.toMatchObject({
       code: 'host.mode_unavailable',
     });
+    // This computer has no ssh that can share a connection.
+    await expect(patch(one.id, { transport: 'system-ssh' })).rejects.toMatchObject({
+      code: 'host.mode_unavailable',
+    });
     await expect(patch(one.id, { keyPath: 'relative/key' })).rejects.toMatchObject({
       code: 'host.invalid',
     });

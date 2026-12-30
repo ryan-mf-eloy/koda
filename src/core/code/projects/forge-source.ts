@@ -12,7 +12,7 @@ import { remoteTip } from './agent-remote';
 export function forgeSource(d: ProjectsDeps, c: Catalog) {
   function resolve(repoId: string, tree?: string) {
     const r = c.row(repoId);
-    if (r.forge === 'local' || r.host_id || !r.forge_base_url || !c.trusted(r)) return null;
+    if (r.forge === 'local' || !r.forge_base_url || !c.trusted(r)) return null;
     if (tree && c.resolve(tree).repoId !== repoId) throw new KodaError('code.worktree_not_found');
     const base = URL.parse(r.forge_base_url);
     if (base?.protocol !== 'https:' || base.origin !== r.forge_base_url) return null;

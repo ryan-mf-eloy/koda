@@ -7,6 +7,7 @@ import type { Catalog } from './catalog';
 import { status } from './status';
 import { exclusive } from './shared';
 import { gitDir } from './membership';
+const POLL_MS = 5000;
 const SKIPPED = ['node_modules', 'dist', 'build', 'target', '.venv', 'venv'];
 /** What Git writes in the directory of a worktree when its head moves. */
 const HEAD_FILES = /^(HEAD|ORIG_HEAD|COMMIT_EDITMSG|index)$/;
@@ -24,18 +25,25 @@ type Watch = {
   cancel?: () => void;
   idle?: () => void;
   polling: boolean;
+  /** Between two looks when nothing tells of a change. */
+  every: number;
   head: string;
   dirty: boolean;
   refreshing?: boolean;
   trailing?: boolean;
 };
-export function monitor(d: ProjectsDeps, c: Catalog, stop: AbortSignal) {
+export function monitor(
+  d: ProjectsDeps,
+  c: Catalog,
+  stop: AbortSignal,
+  /** Who hears of a new head. One set for all computers. */
+  listeners = new Set<() => void>(),
+) {
   const watches = new Map<string, Watch>();
   const lock = exclusive();
   const running = new Set<Promise<unknown>>();
   /** Windows that show the head of a worktree. Its watch stays as long as they do. */
   const held = new Map<string, number>();
-  const listeners = new Set<() => void>();
   function forget(id: string) {
     const watch = watches.get(id);
     watch?.cancel?.();
@@ -68,12 +76,12 @@ export function monitor(d: ProjectsDeps, c: Catalog, stop: AbortSignal) {
     if (stop.aborted || watches.get(id) !== watch) return;
     watch.cancel?.();
     watch.trailing = false;
-    watch.cancel = d.clock.setTimer(watch.polling ? 5000 : 300, () => schedule(id, watch));
+    watch.cancel = d.clock.setTimer(watch.polling ? watch.every : 300, () => schedule(id, watch));
   }
   function attach(w: WorkingCopy, ignored: string[], head: string, git: string | null) {
     const id = w.worktreeId;
     forget(id);
-    const watch: Watch = { head, polling: false, dirty: false };
+    const watch: Watch = { head, polling: false, every: POLL_MS, dirty: false };
     watches.set(id, watch);
     const ignore = SKIPPED.map((dir) => '**/' + dir + '/**');
     for (const entry of ignored) ignore.push(entry.endsWith('/') ? entry + '**' : entry);
@@ -92,6 +100,7 @@ export function monitor(d: ProjectsDeps, c: Catalog, stop: AbortSignal) {
         });
       watch.polling = [watch.handle, watch.git].some((handle) => handle?.mode === 'polling');
       if (watch.polling) {
+        watch.every = Math.max(POLL_MS, watch.handle.pollIntervalMs ?? 0);
         watch.handle[Symbol.dispose]();
         watch.git?.[Symbol.dispose]();
       }
@@ -114,15 +123,18 @@ export function monitor(d: ProjectsDeps, c: Catalog, stop: AbortSignal) {
       const existing = watches.get(id);
       const replace =
         !existing || existing.dirty || (!existing.polling && existing.handle?.mode === 'polling');
-      const git = d.workspace.target.kind === 'local' ? gitDir(w.mainRoot, w.root) : null;
-      const before = git && modifiedAt(git);
+      const local = d.hostId === undefined;
+      const git = local
+        ? gitDir(w.mainRoot, w.root)
+        : ((await d.gitDirOf?.(w.mainRoot, w.root)) ?? null);
+      const before = local && git && modifiedAt(git);
       const { state, head, ignored, added, removed } = await status(d, c, w, signal, replace);
       stop.throwIfAborted();
       signal.throwIfAborted();
       const t = c.tree(id);
       const watched = replace ? attach(w, ignored, head, git) : existing;
       // The head can move after Git read it and before anybody watched.
-      if (replace && git && modifiedAt(git) !== before) poll(id, watched);
+      if (replace && local && git && modifiedAt(git) !== before) poll(id, watched);
       if (!notify || replace) renew(id, watched);
       state.polling = watched.polling;
       const changed = t.branch !== state.branch || t.added !== added || t.removed !== removed;

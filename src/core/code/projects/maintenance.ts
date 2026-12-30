@@ -72,8 +72,8 @@ export async function maintenance(
 ) {
   const interval = Number.parseInt(String(d.settings.get('git.autoFetch') ?? '15m'), 10);
   const ids = d.db.conn
-    .prepare("select id,last_fetch_at from repos where host_id is null and trust='trusted'")
-    .all() as { id: string; last_fetch_at: number | null }[];
+    .prepare("select id,last_fetch_at from repos where host_id is ? and trust='trusted'")
+    .all(d.hostId ?? null) as { id: string; last_fetch_at: number | null }[];
   for (const { id, last_fetch_at } of ids) {
     if (signal.aborted) return;
     try {
@@ -98,7 +98,14 @@ export async function maintenance(
     }
   }
 }
-export function schedule(d: ProjectsDeps, c: Catalog, api: ProjectService, signal: AbortSignal) {
+export function schedule(
+  d: ProjectsDeps,
+  c: Catalog,
+  api: ProjectService,
+  signal: AbortSignal,
+  /** The hosts that are connected now, each with what works there. */
+  others: () => readonly { d: ProjectsDeps; c: Catalog }[] = () => [],
+) {
   recover(d, c);
   let lastPrune: number | undefined;
   let pending: Promise<void> | undefined;
@@ -107,7 +114,11 @@ export function schedule(d: ProjectsDeps, c: Catalog, api: ProjectService, signa
     if (signal.aborted) return;
     const due = lastPrune === undefined || d.clock.now() - lastPrune >= day;
     if (due) lastPrune = d.clock.now();
-    pending = maintenance(d, c, api, signal, due)
+    const all = async () => {
+      await maintenance(d, c, api, signal, due);
+      for (const at of others()) await maintenance(at.d, at.c, api, signal, due);
+    };
+    pending = all()
       .catch(() => undefined)
       .finally(() => {
         if (!signal.aborted) cancel = d.clock.setTimer(minute, start);

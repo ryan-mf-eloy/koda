@@ -6,6 +6,7 @@ import type { ProjectService, WorkingCopy } from '../ports';
 import { commands, contained, checked, paths } from './shared';
 import { fetchRemote, resolveRef, transfer } from './start';
 import { identity } from './profiles';
+import { commitOnce, lookedUp } from './lost-reply';
 import { checkPush } from './push-result';
 import { history } from './status';
 import { parseStatus } from './parse-status';
@@ -67,20 +68,35 @@ async function send(
   const trustedHash = await c.authority(w, caller.signal);
   const options = { trustedHash, transfer: transfer(d, r, 'push'), timeoutMs: 120000 };
   d.db.writeDurable(() => {});
-  const result = await run(
-    [
-      'push',
-      '--porcelain',
-      '--no-recurse-submodules',
-      ...lease,
-      '--set-upstream',
-      '--end-of-options',
-      r.remote_name,
-      'HEAD:refs/heads/' + branch,
-    ],
-    { ...options, acceptExit: [0, 1] },
+  const ref = 'refs/heads/' + branch;
+  const push = async () =>
+    checkPush(
+      await run(
+        [
+          'push',
+          '--porcelain',
+          '--no-recurse-submodules',
+          ...lease,
+          '--set-upstream',
+          '--end-of-options',
+          r.remote_name,
+          'HEAD:' + ref,
+        ],
+        { ...options, acceptExit: [0, 1] },
+      ),
+    );
+  await lookedUp(
+    d,
+    caller.signal,
+    async () => (await push(), true),
+    async () => {
+      const { text } = await run(
+        ['ls-remote', '--refs', '--end-of-options', r.remote_name, ref],
+        options,
+      );
+      return text === headSha + '\t' + ref || undefined;
+    },
   );
-  checkPush(result);
   const changeSeq = d.db.write((tx) => {
     publishEvent(d, tx, 'branch.pushed', caller.principal, {
       repoId: r.id,
@@ -191,7 +207,9 @@ export function panel(d: ProjectsDeps, c: Catalog, watch: Monitor): Pick<Project
           stdin: Buffer.from(message),
         };
         d.db.writeDurable(() => {});
-        await run(['commit', ...(amend ? ['--amend'] : []), '-F', '-'], options);
+        await commitOnce(d, w, { message, amend: !!amend, signal: caller.signal }, () =>
+          run(['commit', ...(amend ? ['--amend'] : []), '-F', '-'], options),
+        );
         const sha = await resolveRef(d, w, 'HEAD', caller.signal);
         d.db.write((tx) => {
           publishEvent(d, tx, 'commit.created', caller.principal, {

@@ -59,6 +59,9 @@ const CONDITIONS: Readonly<Record<string, HoldReason>> = {
   'provider.auth_failed': 'credentials',
   'provider.unreachable': 'offline',
   'provider.local_unreachable': 'offline',
+  // L06 §4.2: the run goes on when its host is back.
+  'host.offline': 'offline',
+  'host.unreachable': 'offline',
   'storage.disk_full': 'storage',
 };
 

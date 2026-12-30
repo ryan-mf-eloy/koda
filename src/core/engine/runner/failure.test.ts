@@ -57,6 +57,14 @@ describe('run failures (failure.ts)', () => {
     ]);
   });
 
+  it('row 31, L24b §4.2: a run whose host is away is held offline, and one that nobody reaches too', () => {
+    const h = harness();
+    h.f.record('run_1', new KodaError('host.offline'), null, finish);
+    h.f.record('run_1', new KodaError('host.unreachable'), null, finish);
+    const offline = { event: 'condition', facts: { holdReason: 'offline' } };
+    expect(h.applied).toEqual([offline, offline]);
+  });
+
   it('#12: a disk-full write becomes held(storage); one that cannot be written waits for the next commit', () => {
     const once = harness(1);
     once.f.record('run_1', new KodaError('provider.auth_failed'), null, finish);

@@ -50,6 +50,7 @@ export const CONSUMER_ENV = {
     'GIT_EDITOR',
     'GIT_ASKPASS',
     'SSH_ASKPASS',
+    'SSH_ASKPASS_REQUIRE',
     'GIT_PROXY_COMMAND',
     'GIT_SSH_COMMAND',
     'GIT_AUTHOR_NAME',

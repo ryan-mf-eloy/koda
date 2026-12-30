@@ -989,37 +989,53 @@ not a reason to stop it. Triggers: `system`.
   whose only route needs one of those directives, and it names the system transport as the fix.
 - **System OpenSSH transport** (`hosts.transport = 'system-ssh'`, opt-in per host, `local-desktop`).
   The dialog states that Koda will run the user's own `ssh` with the user's config, including any
-  `Match exec`, `LocalCommand` and `ProxyCommand` it contains. Koda then starts one master
-  connection `ssh -M -N -o ControlPath=<data dir>/ssh/cm-<hst_id> -o ControlPersist=no -o
-BatchMode=<yes for background, no for hosts.connect> -o StrictHostKeyChecking=yes -o
-UserKnownHostsFile="<koda_known_hosts> <the user's files>" <fixed> <alias>` through
-  `kernel/process.spawn` (allow-listed environment plus the agent socket), where
-  `koda_known_hosts` is a file Koda writes from its own trust flow (§5.3; the user's files are
-  never written). Every channel is a client of that master: exec as `ssh -S <ctl> <alias> --
-<fixed exec string>` (POSIX `/bin/sh -s`, Windows §5.30) with the script on stdin, SFTP as
-  `ssh -S <ctl> -s <alias> sftp` with ssh2's SFTP client over the process's pipes, forwards with
-  `ssh -S <ctl> -O forward`. Link states (§4.1) map from the master's exit status and stderr
-  (host-key failure → `blocked`, authentication failure → `failed`, prompts during a background
-  connect → `needs_user`). **Fixed options (hosts-a #6).** The opt-in covers the user's local
-  commands, not directives that change what reaches the host, so `<fixed>` — given to the master
-  and to every client command — is `-T -o ForwardAgent=no -o ForwardX11=no -o
-ClearAllForwardings=yes -o RemoteCommand=none -o RequestTTY=no` (a PTY spawn's client passes
-  `-tt -o RequestTTY=force` instead of `-T`/`RequestTTY=no`, §5.5; the `ssh -S <ctl> -O forward`
-  control command, which adds one of Koda's own forwards, omits `ClearAllForwardings=yes` so the
-  forward it asks for is not cleared — m10-verify checks this on the mux client). The git call of the
-  agent-forwarding consumer (below) is the only command that passes `-o ForwardAgent=yes`, and only
-  with `agent_forwarding = 1`. Before the first connect and at each connect the Core reads `ssh -G
-<alias>` with the same options and refuses with `host.ssh_config_unsupported` (naming the
-  directive) when the effective configuration still has a `sendenv` or `setenv` entry or a
-  `remotecommand`, so no SSH `env` request is ever sent (§7). Prompts (passphrase, password, OTP)
-  are served through `SSH_ASKPASS` with `SSH_ASKPASS_REQUIRE=force`, pointing at Koda's askpass
-  helper, which answers from the vault (passphrase, password) or, during `hosts.connect`, from the
-  form shown to the user; in a background connect any other prompt ends the attempt in
-  `needs_user`. Exact option spellings and mux-client behaviour of each option: `m10-verify`.
-  Everything above the transport — drivers, durable commands, secrets policy, audit — is
-  identical. On Windows desktops it uses the OS's `ssh.exe` (OpenSSH client,
-  `m10-verify` for `ControlMaster` support; where the client lacks it, each channel opens its own
-  connection and the dialog says connections are slower).
+  `Match exec`, `LocalCommand` and `ProxyCommand` it contains. A jump host is one of the user's
+  file: a row of Koda in `jump_host_id` is refused for such a host (R4866).
+  - **Folder (R4865).** Each connection has a private folder `koda-ssh-*` (mode 0700) under the
+    folder for temporary files, because a control socket has a short path at most. It holds the
+    socket, a small script and named pipes, no secret, and goes with the connection.
+  - **Master.** `ssh -M -N -v -E <pipe> -S <folder>/ctl -F <the user's file> <fixed> <alias>` with
+    `ControlPersist=no`, `StrictHostKeyChecking=yes`, `UserKnownHostsFile=/dev/null`,
+    `GlobalKnownHostsFile=/dev/null`, `UpdateHostKeys=no` and `KnownHostsCommand=<script>`, through
+    `kernel/process.spawn` (allow-listed environment plus the agent socket). The script hands the key
+    that the server showed to Koda during the key exchange, and Koda decides with the same rules as
+    for its own client (§5.3): a known key is answered, an unknown or a changed one ends the process
+    before anything of a login is sent. So the files of the user are read by Koda and written by
+    nobody (R4862). `KnownHostsCommand` needs OpenSSH 8.5 or newer; an older client ends with
+    `host.ssh_config_unsupported` naming it. `/etc/ssh/ssh_config` is not read, as with Koda's own
+    client: distributions put `SendEnv LANG` there.
+  - **Channels.** Every channel is a client of that master, with `-F none` and
+    `ProxyCommand=/bin/false`, so it never opens a connection of its own: exec as
+    `ssh -S <ctl> <fixed> koda -- <fixed exec string>` (§5.5) with the script on stdin, SFTP as
+    `ssh -S <ctl> -s koda sftp` with ssh2's SFTP client over the process's pipes, a way to an address
+    with `-W`, a way to a socket or from the host with `ssh -S <ctl> -O forward`, taken away with
+    `-O cancel`. When the server refuses another session, another master takes it, as with Koda's own
+    client. What `ssh` says goes to a pipe apart from the output of the command.
+  - **Fixed options (hosts-a #6).** The opt-in covers the user's local commands, not directives that
+    change what reaches the host, so `<fixed>` — given to the master and to every client command —
+    is `-T -o ForwardAgent=no -o ForwardX11=no -o ClearAllForwardings=yes -o RemoteCommand=none -o
+RequestTTY=no` (a PTY spawn's client runs in a local terminal of Koda and passes
+    `-tt -o RequestTTY=force` instead, §5.5; the `-O forward` control command omits
+    `ClearAllForwardings=yes`, so the forward it asks for is not cleared). The git call of the
+    agent-forwarding consumer (below) has a master of its own with `ForwardAgent=yes`, only with
+    `agent_forwarding = 1`, and it ends with the call: a server could otherwise use the agent of a
+    shared connection at any time (R4864).
+  - Before each connect the Core reads `ssh -G <alias>` with the same options and refuses with
+    `host.ssh_config_unsupported` (naming the directive) when the effective configuration still has a
+    `sendenv` or `setenv` entry or a `remotecommand`, so no SSH `env` request is ever sent (§7).
+  - **Questions (R4863).** `SSH_ASKPASS` names the same script and `SSH_ASKPASS_REQUIRE=force` makes
+    `ssh` use it. OpenSSH before 8.4 does not know that name, so the process also has no terminal and
+    a display is named, which was the older way. Values of the user's environment for both names never
+    reach `ssh`. A passphrase from the vault is given once and only for the key file of the row, a
+    password once and only to the question that names this user and host. During `hosts.connect` any
+    other question is a form for the person (below). In the background a question ends the attempt in
+    `needs_user`, except the passphrase of a key that Koda does not have: `ssh` tries the next key.
+    Answers go through a pipe of that one question. `BatchMode` stays off for that reason.
+  - Link states (§4.1) map from the key question, the questions of the login and the last words of the
+    master: refused login → `failed`, everything else → offline.
+  - Everything above the transport — drivers, durable commands, secrets policy, audit — is identical.
+    On a Windows desktop the client has no shared connection, so a host cannot be set to it there:
+    `host.mode_unavailable` (R4867).
 - Jump hosts named in `ProxyJump` get an automatic `hidden = 1` host row each, so their host keys
   are stored and verified like any host's (§5.3). A jump host has its own row, its own link and its
   own block: what stops there stops every host behind it, and it is answered there (R4633).

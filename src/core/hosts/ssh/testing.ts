@@ -5,6 +5,7 @@ import { KodaError, realClock, type Clock } from '../../kernel';
 import { makeSshKey, startFakeSsh, type FakeSshOptions } from '../../../../test/fake-ssh';
 import type { HostLink } from '../ports';
 import { UserAgent } from './agents';
+import { carrierOf } from './built-in';
 import { openConnection } from './connection';
 import { createHostLink } from './link';
 import { createChannelPool } from './pool';
@@ -29,7 +30,7 @@ export async function linkTo(
   const open = async () => {
     const socket = connect(to.port, to.host);
     await once(socket, 'connect');
-    return openConnection(
+    const connection = await openConnection(
       {
         transport: socket,
         username,
@@ -41,6 +42,7 @@ export async function linkTo(
       },
       clock,
     );
+    return carrierOf(connection);
   };
   const first = await open();
   const more = alone ? () => Promise.reject(new KodaError('host.unreachable')) : open;

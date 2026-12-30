@@ -55,9 +55,11 @@ export function createEdits(deps: RegistryDeps) {
   const { db, rows, records, links, secrets, home } = deps;
 
   function check(settings: Omit<HostSettings, 'env'>, id?: string): void {
-    // The OpenSSH client of the system is a package of its own (R4639).
-    if (!deps.modes.includes(settings.mode) || settings.transport !== 'ssh2')
+    const system = settings.transport === 'system-ssh';
+    if (!deps.modes.includes(settings.mode) || (system && !deps.attempts.system))
       throw new KodaError('host.mode_unavailable');
+    // The user's own `ssh` knows no link of Koda. Its file names the jump hosts (R4866).
+    if (system && settings.jump_host_id !== null) throw invalid('jumpHostId');
     if (!settings.address && !settings.ssh_config_alias) throw invalid('address');
     if (rows.nameTaken(settings.name, id)) throw new KodaError('host.name_taken');
     const jump = settings.jump_host_id;

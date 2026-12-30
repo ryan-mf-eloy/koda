@@ -11,13 +11,24 @@ export interface GitAuthorization {
   host: string;
   port: number;
   address: string;
-  /** Only a trusted Core-owned executable connected to the account's per-call channel. */
-  credential?: {
-    accountId: string;
-    helperPath: string;
-    dispose(): void | Promise<void>;
-  };
+  credential?: GitCredential;
 }
+
+/** Only a program of the Core that is connected to the account's channel, or an inline helper. */
+export type GitCredential = {
+  accountId: string;
+  dispose(): void | Promise<void>;
+} & (
+  | { helperPath: string; inline?: undefined }
+  | {
+      helperPath?: undefined;
+      /**
+       * A host without a program for this (R4774). The secret is in `env`, which goes to the Git
+       * commands that reach the forge and to no other one.
+       */
+      inline: { helper: string; env: Readonly<Record<string, string>> };
+    }
+);
 
 export interface KnowledgeGitDeps {
   workspace: Pick<Workspace, 'exec' | 'platform' | 'target'>;

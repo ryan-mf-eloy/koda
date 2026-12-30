@@ -1,10 +1,10 @@
-import { basename, join, resolve } from 'node:path';
+import { basename } from 'node:path';
 import * as z from 'zod';
 import type { RepoView } from '@koda/contracts/entities/code';
 import type { ProjectService } from '../ports';
 import { KodaError } from '../../kernel';
 import type { ProjectsDeps } from './ports';
-import { commands } from './shared';
+import { commands, pathsOf } from './shared';
 
 export function slug(name: string) {
   return name
@@ -52,9 +52,19 @@ export async function location(
   clientId: string,
   signal?: AbortSignal,
 ) {
-  if (input.hostId && input.hostId !== 'hst_local')
-    throw new KodaError('code.path_denied', { params: { reason: 'host' } });
-  const grant = d.grants.redeem('path' in input ? input.path : input.into, clientId);
+  if (d.hostId !== undefined) {
+    // A folder dialog shows this computer, so its answer names nothing on a host.
+    if (!('path' in input)) throw new KodaError('code.path_denied', { params: { reason: 'host' } });
+    const path = d.place?.(d.hostId).expand(input.path) ?? '';
+    const root = await d.workspace.realpath(path);
+    if (!d.allowed(root) || (await d.workspace.lstat(root))?.kind !== 'dir')
+      throw new KodaError('code.path_denied');
+    return root;
+  }
+  const token = 'path' in input ? input.path : input.into;
+  // A path that somebody typed is only for a host. Here a person chooses in a dialog.
+  if (/^(?:[/~]|[A-Za-z]:)/.test(token)) throw new KodaError('code.path_denied');
+  const grant = d.grants.redeem(token, clientId);
   const root = await d.workspace.realpath(grant.path);
   if (
     grant.kind !== 'directory' ||
@@ -64,23 +74,36 @@ export async function location(
   )
     throw new KodaError('code.path_denied');
   if ('path' in input) return root;
-  d.git.validate(input.cloneUrl, 'url');
-  const name = basename(input.cloneUrl).replace(/\.git$/, '');
+  const name = cloneName(d, input.cloneUrl);
+  return clone(d, { url: input.cloneUrl, root, name }, signal);
+}
+/** Refuses an address before anything starts, on this computer or on a host (L20 §5.1). */
+export function cloneName(d: ProjectsDeps, url: string) {
+  d.git.validate(url, 'url');
+  const name = basename(url).replace(/\.git$/, '');
   if (!/^[\w-][\w.-]{0,254}$/.test(name)) throw new KodaError('git.url_refused');
-  const target = join(root, name);
+  return name;
+}
+export async function clone(
+  d: ProjectsDeps,
+  { url, root, name, accountId }: { url: string; root: string; name: string; accountId?: string },
+  signal?: AbortSignal,
+) {
+  const target = pathsOf(d).join(root, name);
   if (!d.allowed(target) || (await d.workspace.lstat(target)))
     throw new KodaError('code.path_denied');
   await commands(
     d,
     root,
     signal,
-  )(
-    ['clone', '--template=', '--no-recurse-submodules', '--end-of-options', input.cloneUrl, target],
-    { timeoutMs: 1800000, transfer: { remote: input.cloneUrl, direction: 'clone' } },
-  );
+  )(['clone', '--template=', '--no-recurse-submodules', '--end-of-options', url, target], {
+    timeoutMs: 1800000,
+    transfer: { remote: url, direction: 'clone', ...(accountId ? { accountId } : {}) },
+  });
   return target;
 }
 export async function discovery(d: ProjectsDeps, root: string, signal?: AbortSignal) {
+  const { join, resolve } = pathsOf(d);
   const run = commands(d, root, signal);
   const repo = await run(['rev-parse', '--show-toplevel', '--show-object-format']);
   const [path, fmt] = repo.text.split(/\r?\n/);
@@ -106,6 +129,7 @@ export async function discovery(d: ProjectsDeps, root: string, signal?: AbortSig
   };
 }
 export async function listed(d: ProjectsDeps, root: string, signal?: AbortSignal) {
+  const { resolve } = pathsOf(d);
   const out = await commands(d, root, signal)(['worktree', 'list', '--porcelain', '-z']);
   const trees = [];
   for (const chunk of out.data.split('\0\0').filter(Boolean)) {

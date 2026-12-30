@@ -105,7 +105,6 @@ export async function transfer(
   restrictions(settings);
   const { url, raw } = await effective(exec, t, args, !!i.agent);
   assertTarget(i, url);
-  if (d.hostId !== undefined && url.protocol !== 'ssh:') throw refused();
   if (url.protocol === 'https:') {
     const help = await exec(['help', '--config'], { overrides: args });
     if (!/^http\.curloptresolve\r?$/im.test(help.stdout.toString()))
@@ -120,7 +119,7 @@ export async function transfer(
     const current = await configuration(exec);
     if (
       JSON.stringify(current) !== JSON.stringify(settings) ||
-      (i.trustedHash && (await review(i.cwd, current)).gitConfigHash !== i.trustedHash)
+      (i.trustedHash && (await review(d, i.cwd, current)).gitConfigHash !== i.trustedHash)
     )
       throw new KodaError('code.git_config_changed');
     if ((await effective(exec, t, args, !!i.agent)).raw !== raw) throw mismatch();
@@ -148,21 +147,28 @@ export async function transfer(
   try {
     if (grant && (grant.host !== url.hostname || grant.port !== Number(url.port || 443)))
       throw mismatch();
-    const overrides = [...args, ...(grant ? await authorized(url, accountId, grant) : [])];
+    const overrides = [
+      ...args,
+      ...(grant ? await authorized(url, accountId, grant, d.hostId !== undefined) : []),
+    ];
     const protocol = grant ? 'https' : 'ssh';
+    const credentialEnv = grant?.credential?.inline?.env;
     await recheck();
     if (t.direction === 'push' && i.argv[0] === 'ls-remote') {
       // A push URL can differ from the fetch URL. Never reconcile against the wrong repository.
       const probe = command(i.argv);
       probe[probe.indexOf('--end-of-options') + 1] = raw;
-      return await exec(probe, { overrides, protocol, primary: true });
+      return await exec(probe, { overrides, protocol, primary: true, credentialEnv });
     }
     if (t.direction === 'push') {
       if (i.agent) overrides.push('push.followTags=false', 'push.pushOption=');
-      await lfsUpload(d, exec, settings, i.cwd, url, t.remote, i.argv.at(-1)!, overrides);
+      const ref = i.argv.at(-1)!;
+      await lfsUpload(d, exec, settings, i.cwd, url, t.remote, ref, overrides, credentialEnv);
       await recheck();
     }
-    return await exec(command(i.argv), { overrides, sandboxed, protocol, primary: true });
+    return await exec(command(i.argv), {
+      ...{ overrides, sandboxed, protocol, primary: true, credentialEnv },
+    });
   } finally {
     await grant?.credential?.dispose();
   }

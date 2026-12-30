@@ -1,7 +1,6 @@
 import type { Clock } from '../../kernel';
 import { KodaError } from '../../kernel';
 import type { ChannelClass } from '../ports';
-import type { SshConnection } from './connection';
 
 /**
  * Who gets a channel on which connection (L24b §5.1). OpenSSH allows ten sessions on one, so long
@@ -18,8 +17,15 @@ export const CHANNEL_LIMITS = {
   queue: 256,
 } as const;
 
-interface Member {
-  connection: SshConnection;
+/** What the pool has to know of a connection. */
+export interface Pooled {
+  readonly closed: Promise<void>;
+  isOpen(): boolean;
+  end(): void;
+}
+
+interface Member<C extends Pooled> {
+  connection: C;
   limit: number;
   open: number;
   long: number;
@@ -27,25 +33,25 @@ interface Member {
   passing: number;
 }
 /** One session that is counted on a connection until it is given back. */
-interface Place {
-  member: Member;
+interface Place<C extends Pooled> {
+  member: Member<C>;
   release(): void;
 }
-interface Waiter {
+interface Waiter<C extends Pooled> {
   kind: ChannelClass;
   passing: boolean;
-  grant(place: Place): void;
+  grant(place: Place<C>): void;
   fail(error: KodaError): void;
 }
 
-export interface ChannelPool {
+export interface ChannelPool<C extends Pooled> {
   /**
    * Runs `start` where there is room. It calls `ended` when its channel is closed. A `passing`
    * session takes its place like any other and does not count as use.
    */
   open<T>(
     kind: ChannelClass,
-    start: (connection: SshConnection, ended: () => void) => Promise<T>,
+    start: (connection: C, ended: () => void) => Promise<T>,
     signal?: AbortSignal,
     passing?: boolean,
   ): Promise<T>;
@@ -59,25 +65,25 @@ export interface ChannelPool {
 const isRefusal = (error: unknown) =>
   error instanceof Error && error.message.startsWith('(SSH) Channel open failure');
 
-export function createChannelPool(deps: {
-  first: SshConnection;
+export function createChannelPool<C extends Pooled>(deps: {
+  first: C;
   clock: Clock;
   /** One more connection to the same host, without a question to anybody. */
-  more(): Promise<SshConnection>;
+  more(): Promise<C>;
   /** After each change of `used`. */
   onUse(): void;
-}): ChannelPool {
+}): ChannelPool<C> {
   const { clock, onUse } = deps;
-  const members: Member[] = [];
-  const waiting: Waiter[] = [];
+  const members: Member<C>[] = [];
+  const waiting: Waiter<C>[] = [];
   let growing = false;
   /** The host turned another connection down, so it is not asked again on this link. */
   let refused = false;
   let ended = false;
 
-  function join(connection: SshConnection): Member {
+  function join(connection: C): Member<C> {
     const limit = CHANNEL_LIMITS.perConnection;
-    const member: Member = { connection, limit, open: 0, long: 0, passing: 0 };
+    const member: Member<C> = { connection, limit, open: 0, long: 0, passing: 0 };
     members.push(member);
     void connection.closed.then(() => {
       members.splice(members.indexOf(member), 1);
@@ -89,7 +95,7 @@ export function createChannelPool(deps: {
   }
   const first = join(deps.first);
 
-  function take(kind: ChannelClass, passing: boolean): Place | undefined {
+  function take(kind: ChannelClass, passing: boolean): Place<C> | undefined {
     const member = members.find((one) => {
       // With `MaxSessions 1` nothing can be kept free.
       const kept =
@@ -143,7 +149,7 @@ export function createChannelPool(deps: {
     );
   }
 
-  function acquire(kind: ChannelClass, passing: boolean, signal?: AbortSignal): Promise<Place> {
+  function acquire(kind: ChannelClass, passing: boolean, signal?: AbortSignal): Promise<Place<C>> {
     if (signal?.aborted) return Promise.reject(new KodaError('rpc.cancelled'));
     if (ended || members.length === 0) return Promise.reject(new KodaError('host.offline'));
     const place = take(kind, passing);
@@ -155,7 +161,7 @@ export function createChannelPool(deps: {
         signal?.removeEventListener('abort', stop);
         waiting.splice(waiting.indexOf(waiter), 1);
       };
-      const waiter: Waiter = {
+      const waiter: Waiter<C> = {
         kind,
         passing,
         grant(given) {

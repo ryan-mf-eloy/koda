@@ -66,12 +66,21 @@ export function grant(r: Repo) {
     ...(r.git_review === null ? [] : [r.git_review]),
   ]);
 }
-export function catalog(d: ProjectsDeps) {
+/** One set for all computers, since the rows are here. */
+export const projectLocks = () => ({
+  writers: exclusive(),
+  index: exclusive(),
+  panelStatus: exclusive(),
+  projects: exclusive(),
+});
+export function catalog(
+  d: ProjectsDeps,
+  locks = projectLocks(),
+  /** A list has the projects of all computers. */
+  trustOf: (hostId: string | null) => Pick<ProjectsDeps['trust'], 'current'> = () => d.trust,
+) {
   const { conn } = d.db;
-  const writers = exclusive(),
-    index = exclusive(),
-    panelStatus = exclusive(),
-    projects = exclusive();
+  const { writers, index, panelStatus, projects } = locks;
   function row(id: string) {
     const row = conn.prepare('select * from repos where id=?').get(id) as Repo | undefined;
     if (!row) throw new KodaError('code.repo_not_found');
@@ -83,7 +92,11 @@ export function catalog(d: ProjectsDeps) {
     return t;
   }
   function trusted(r: Repo) {
-    return r.trust === 'trusted' && !!r.git_config_hash && grant(r) === d.trust.current(r.path);
+    return (
+      r.trust === 'trusted' &&
+      !!r.git_config_hash &&
+      grant(r) === trustOf(r.host_id).current(r.path)
+    );
   }
   function busy(id: string) {
     return (

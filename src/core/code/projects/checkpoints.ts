@@ -4,17 +4,22 @@ import { idSchema } from '@koda/contracts/schemas/ids';
 import { KodaError } from '../../kernel';
 import type { WorkingCopy, GitCheckpoints } from '../ports';
 import type { ProjectsDeps } from './ports';
-import { commands, exclusive } from './shared';
+import { commands, exclusive, pathsOf } from './shared';
 import { restore } from './restore';
 import { changes } from './checkpoint-delta';
 import { checkpointMessage } from './checkpoint-exclusions';
-import { snapshot } from './checkpoint-snapshot';
+import { snapshot, type IndexCopy } from './checkpoint-snapshot';
 
 const day = 86400000;
 export const checkpointRef =
   /^refs\/koda\/checkpoints\/ses_[0-9A-HJKMNP-TV-Z]{26}\/([0-9]+)-[0-9A-HJKMNP-TV-Z]{26}-(start|end)$/;
 
-async function privateIndex<T>(d: ProjectsDeps, task: (index: string) => Promise<T>) {
+async function privateIndex<T>(
+  d: ProjectsDeps,
+  task: (index: string, copy?: IndexCopy) => Promise<T>,
+) {
+  if (d.privateFolder)
+    return d.privateFolder((dir, copy) => task(pathsOf(d).join(dir, 'index'), copy));
   const parent = join(d.runTempRoot, 'checkpoints');
   await mkdir(parent, { recursive: true, mode: 0o700 });
   if ((await d.workspace.realpath(parent)) !== parent) throw new KodaError('code.path_denied');
@@ -98,9 +103,9 @@ export function checkpoints(
       const cancel = d.clock.setTimer(deadlineMs, () => timer.abort(timeout()));
       try {
         return await lock.run(id, () =>
-          privateIndex(d, async (index) => {
+          privateIndex(d, async (index, copy) => {
             const w = resolveTree(id);
-            const { treeSha, skipped, excluded } = await snapshot(d, w, combined, index);
+            const { treeSha, skipped, excluded } = await snapshot(d, w, combined, index, copy);
             const run = commands(d, w.root, combined, index);
             const parent = await run(['rev-parse', '--verify', '--quiet', 'HEAD'], {
               acceptExit: [0, 1],

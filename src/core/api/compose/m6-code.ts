@@ -16,7 +16,10 @@ import type { VisibleProject } from '../../status';
 import type { Storage } from '../../storage';
 import type { buildContent } from './content';
 import { late } from './late';
+import type { CoveredSigning } from './covered';
+import type { HostRunsService } from './m10-host-runs';
 import type { HostLinks } from './m10-hosts';
+import { hostProjects } from './m10-projects';
 import type { HostTerminals } from './m10-terminals';
 import type { M3Area } from './m3';
 import type { buildConnections } from './m5-connections';
@@ -33,7 +36,9 @@ import { composeTerminals } from './terminals';
 import type { Kernel } from './types';
 
 interface Deps {
-  hosts: Pick<HostLinks, 'codeHosts' | 'rows' | 'forwards'>;
+  hosts: Pick<HostLinks, 'codeHosts' | 'rows' | 'forwards' | 'links' | 'drivers'>;
+  hostRuns: HostRunsService;
+  signing: CoveredSigning;
   hostTerminals: HostTerminals;
   m3: M3Area;
   connections: ReturnType<typeof buildConnections>;
@@ -142,6 +147,13 @@ export function buildCode(k: Kernel, d: Deps) {
       return user.worktreePath;
     },
     hosts: d.hosts.codeHosts,
+    place: hostProjects(k, {
+      hosts: d.hosts,
+      work: d.hostRuns,
+      signing: d.signing,
+      accounts: connections.knowledge,
+      projects: project,
+    }),
     userName: user.userName,
     open: user.open,
     sendNotes: feedback.sendNotes,

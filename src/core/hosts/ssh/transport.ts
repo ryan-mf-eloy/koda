@@ -69,7 +69,7 @@ export function within<T>(
 }
 
 /** Both pipes of a command as one stream. */
-class Pipes extends Duplex {
+export class Pipes extends Duplex {
   constructor(
     private readonly input: Writable,
     private readonly output: Readable,

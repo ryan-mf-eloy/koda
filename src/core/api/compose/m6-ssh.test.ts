@@ -12,6 +12,11 @@ const hostId = 'hst_01ARZ3NDEKTSV4RRFFQ69G5FAV';
 const owner = { principal: 'local-desktop', clientId: 'local' } as const;
 const exec: Workspace['exec'] = async (...args) => channel(...args);
 const target = { kind: 'host', hostId } as const;
+const never = async () => {
+  throw new Error('unexpected file read');
+};
+/** Without LFS and without a review, nothing but Git reads the repository. */
+const unread = { lstat: never, realpath: never, readNames: never, readFile: never };
 
 it.runIf(enabled)(
   'L20 AC 20: status, commit and push reach the SSH workspace and its bare repository',
@@ -21,9 +26,7 @@ it.runIf(enabled)(
         target,
         platform: 'linux',
         exec,
-        lstat: async () => {
-          throw new Error('unexpected LFS');
-        },
+        ...unread,
       },
       hostId,
       env: { HOME: '/desktop', SSH_AUTH_SOCK: '/desktop/agent' },
@@ -76,9 +79,7 @@ it.runIf(enabled)(
         target,
         platform: 'linux',
         exec: fetch,
-        lstat: async () => {
-          throw new Error('unexpected LFS');
-        },
+        ...unread,
       },
       hostId,
       env: {},
