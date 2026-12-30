@@ -203,10 +203,18 @@ export interface DeviceCallGuard {
   }): Promise<void>;
 }
 
+/** Undefined: nobody of the room may call it. */
+export interface RoomAccess {
+  device(path: string): DeviceScope | undefined;
+  pairing(path: string): boolean;
+}
+
 export interface RpcGuards {
   /** Absent: no device can ask, and every `remote-with-approval` call is refused. */
   devices?: DeviceCallGuard;
   scopes: PrincipalScopes;
+  /** On a host: the only procedures that its room has (L24b §5.18.1). */
+  room?: RoomAccess;
   accessLoader: AccessLoader;
   idempotency: IdempotencyStore;
   streams: StreamRegistry;

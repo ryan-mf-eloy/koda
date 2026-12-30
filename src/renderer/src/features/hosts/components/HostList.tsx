@@ -1,8 +1,8 @@
 import { Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Skeleton } from '@/design-system/primitives';
-import type { HostView } from '@/services';
+import type { HostDetailView, HostView } from '@/services';
 import { HostDialog } from '../dialogs/HostDialog';
 import { HostKeyDialog } from '../dialogs/HostKeyDialog';
 import { ProxyCommandDialog } from '../dialogs/ProxyCommandDialog';
@@ -14,8 +14,16 @@ import { HostDot } from './HostDot';
 import { HostNotice } from './HostNotice';
 import { HostRow, type HostAction } from './HostRow';
 
+/**
+ * "Run on its own" (L24b §5.33) uses the devices of remote access, so the page brings it with it.
+ */
+export interface HostAutonomySlots {
+  details: (host: HostDetailView) => ReactNode;
+  reenable: (id: string, onClose: () => void) => ReactNode;
+}
+
 /** The hosts of Settings → Hosts with every dialog that they open (L24b §9). */
-export function HostList() {
+export function HostList({ autonomy }: { autonomy: HostAutonomySlots }) {
   const { t } = useTranslation('hosts');
   const { query, all, hosts } = useHosts();
   const [asked, setAsked] = useState<{ action: HostAction; id: string }>();
@@ -51,7 +59,7 @@ export function HostList() {
           {t('thisComputer')}
         </li>
         {remote.map((host) => (
-          <HostRow key={host.id} host={host} onAction={act} />
+          <HostRow key={host.id} host={host} onAction={act} autonomy={autonomy.details} />
         ))}
         {owed.map((host) => (
           <li key={host.id} className="flex flex-col gap-1 py-3">
@@ -73,6 +81,9 @@ export function HostList() {
       {dialog && (asked.action === 'archive' || asked.action === 'forget') ? (
         <RemoveHostDialog {...dialog} what={asked.action} />
       ) : null}
+      {dialog && asked.action === 'reenable' && open
+        ? autonomy.reenable(target.id, () => setOpen(false))
+        : null}
       {dialog && asked.action === 'edit' && open ? (
         <HostDialog key={target.id} host={target} onClose={() => setOpen(false)} />
       ) : null}

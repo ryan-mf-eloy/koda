@@ -1,5 +1,5 @@
 import { ChevronRight, MoreHorizontal } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Button,
@@ -10,7 +10,7 @@ import {
   MenuSeparator,
   Timestamp,
 } from '@/design-system/primitives';
-import type { HostView } from '@/services';
+import type { HostDetailView, HostView } from '@/services';
 import { cn } from '@/shared/lib/cn';
 import { hostErrorText, hostState, isMoving, type HostQuestion } from '../lib/state';
 import { useHostLink } from '../hooks/use-host-actions';
@@ -23,10 +23,11 @@ export type HostAction = HostQuestion | 'edit' | 'archive' | 'forget';
 export interface HostRowProps {
   host: HostView;
   onAction: (action: HostAction, host: HostView) => void;
+  autonomy: (host: HostDetailView) => ReactNode;
 }
 
 /** One host over SSH: what it is, how it is doing, and what can be done with it. */
-export function HostRow({ host, onAction }: HostRowProps) {
+export function HostRow({ host, onAction, autonomy }: HostRowProps) {
   const { t } = useTranslation('hosts');
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -122,7 +123,7 @@ export function HostRow({ host, onAction }: HostRowProps) {
           </button>
         }
       >
-        {open ? <HostDetails host={host} /> : null}
+        {open ? <HostDetails host={host} autonomy={autonomy} /> : null}
       </Collapsible>
     </li>
   );

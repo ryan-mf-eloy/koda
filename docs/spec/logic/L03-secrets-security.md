@@ -446,7 +446,8 @@ pushed, scopes, deletion); this section owns the cryptography and the threat sta
   `hostVault.currentKeyId` names the key every entry is expected under. Values are primed into the
   host Core's redactor at load like any secret (§5.6).
 - **Scope.** A credential is handed to a run only if the run's installed automation id is in the
-  entry's scope (L24b §5.33.3); every use is an audit row on the host, synced back.
+  entry's scope (L24b §5.33.3). Each run writes one audit row `host.vault_used` on the host for a
+  set of entries that it opens, with the references and never a value; the row is synced back.
 - **What it protects and what it does not.** Protected: the credentials against other non-admin
   users of the host, against a copy of the database or a backup without the key file, and against
   being moved to another ref. Not protected: anyone who runs code as the host user or as an

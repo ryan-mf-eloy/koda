@@ -44,7 +44,9 @@
     "manage": "Gerenciar",
     "manageHint": "Mudar tarefas, agentes e automações.",
     "observe": "Ver a tela",
-    "observeHint": "Ver o navegador e a tela que os agentes usam."
+    "observeHint": "Ver o navegador e a tela que os agentes usam.",
+    "readHostHint": "Ver as execuções deste host e o que elas pedem. Sempre ligado.",
+    "approveHostHint": "Responder ao que elas pedem e parar tudo neste host."
   },
   "pair": {
     "button": "Parear dispositivo",
@@ -68,7 +70,9 @@
       "approved": "O dispositivo foi pareado.",
       "rejected": "O dispositivo foi negado.",
       "expired": "O código expirou."
-    }
+    },
+    "hostTitle": "Parear um dispositivo com {{name}}",
+    "hostButton": "Parear dispositivo com {{name}}"
   },
   "devices": {
     "failed": "Não foi possível ler os dispositivos.",
@@ -90,7 +94,8 @@
     "confirmOnDevice": "Confirmar no dispositivo",
     "register": "Permitir configurar biometria",
     "clear": "Limpar biometria",
-    "revoke": "Revogar acesso"
+    "revoke": "Revogar acesso",
+    "ofHost": "Responde a {{name}}"
   },
   "push": {
     "test": "Enviar notificação de teste",

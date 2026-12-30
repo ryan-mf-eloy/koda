@@ -86,6 +86,8 @@ function write(ctx: MockContext, host: MockHost, draft: HostPatch, formTarget?: 
     keepConnected = host.keepConnected,
     ...open
   } = draft;
+  if (host.mode === 'remote-core' && mode === 'agentless' && host.autonomyOn)
+    fail('host.autonomy_on');
   const movedKey = draft.keyPath !== undefined && draft.keyPath !== (host.keyPath ?? null);
   const stored = auth === host.auth && !(auth === 'key' && movedKey) && host.secretStored;
   const settings = {

@@ -428,6 +428,7 @@
     "auth_interactive_required": "The host asks for something only you can answer. Connect it yourself.",
     "autonomy_ack_required": "Read and accept the risk before you let this host work on its own.",
     "autonomy_not_installed": "Set up autonomous operation on this host first.",
+    "autonomy_on": "This host works on its own, or still has something of this computer. Turn off \"Run on its own\" and connect to the host once.",
     "autonomy_requires_core": "This needs Koda installed on the host.",
     "boot_service_failed": "Koda could not be set to start with the host. The rest works until the host restarts.",
     "bundle_mismatch": "The host accepted other work than what was sent. The run was stopped.",

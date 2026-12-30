@@ -14,6 +14,8 @@ export function linkServices(deps: {
   changeSeqHead(): number;
   offlinePaused(): string[];
   vault(): HostVaultState;
+  /** This answer carries what the vault had to say. */
+  vaultTold?(): void;
   /** Ends this Core, after its runs were interrupted or at once. */
   exit(drain: boolean): void;
 }): Required<Pick<HostlinkServices, 'hello' | 'killSwitch' | 'shutdown'>> {
@@ -21,13 +23,15 @@ export function linkServices(deps: {
   return {
     hello({ contractVersion: _theirs, desktopVersion: _desktop, ...settings }) {
       state.settings(settings);
+      const vault = deps.vault();
+      deps.vaultTold?.();
       return {
         changeSeqHead: deps.changeSeqHead(),
         schemaVersion: deps.schemaVersion,
         dataDirId: deps.dataDirId,
         killSwitch: killSwitch.engaged(),
         offlinePausedRunIds: deps.offlinePaused().slice(0, 1_000),
-        vault: deps.vault(),
+        vault,
         quiesced: state.quiesced(),
       };
     },

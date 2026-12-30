@@ -1,6 +1,11 @@
 import type { EngineRuns } from '../../engine';
 import type { ApprovalsService, BudgetsService, CapsOf } from '../../guardrails';
-import { createGivenCaps, createHostRunServices, type HostRunServices } from '../../host-side/runs';
+import {
+  createGivenCaps,
+  createHostRunServices,
+  type HostRunServices,
+  type RunSnapshot,
+} from '../../host-side/runs';
 import { KodaError } from '../../kernel';
 import type { LaunchManager } from '../../mcp';
 import type { ModelPolicyModule } from '../../model-policy';
@@ -55,7 +60,7 @@ export interface ServedByHost {
       approvals: Pick<ApprovalsService, 'get' | 'answerForwarded' | 'retry' | 'continueWithout'>;
     };
     questions: Pick<AgentInputsService, 'answer' | 'isAnswer'>;
-  }): HostRunServices;
+  }): HostRunServices & { snapshot: RunSnapshot };
 }
 
 export function servedByHost(k: Kernel): ServedByHost | undefined {

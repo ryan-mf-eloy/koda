@@ -1,0 +1,84 @@
+import type { PolicySnapshotV1 } from '@koda/contracts/link/policy';
+import type { ChangeFeed, Db, EventStore, WriteTx } from '../../db';
+import type { Clock, DomainBus, Logger } from '../../kernel';
+import type { CoreLinks, CoreSession, HostHello } from '../link/ports';
+import type { HostRow, HostRows } from '../registry';
+import type { DesktopVault } from '../vault';
+
+/** "Run on its own" as the person sees it on this computer (L24b §5.33). */
+
+export interface Amounts {
+  /** Agents without a budget of the day are not here. */
+  agentDay: Record<string, number>;
+  /** 0: the workspace has no budget of the month. */
+  workspaceMonth: number;
+}
+
+/** One grant that was made for a host, without its secrets (L16 §5.11). */
+export interface HostGrant {
+  grantId: `ihg_${string}`;
+  hostId: string;
+  vendor: string;
+  accountLabel: string;
+  kind: 'copy' | 'oauth-grant';
+  status: 'push_owed' | 'active' | 'needs_reauthorize' | 'revoke_owed';
+  revocable: 'endpoint' | 'manual';
+  manualUrl?: string | undefined;
+}
+
+export interface Install {
+  installId: string;
+  automationId: `aut_${string}` | `rtn_${string}`;
+  name: string;
+  state: 'installing' | 'installed' | 'uninstall_owed' | 'desktop';
+  desired: 'installed' | 'paused' | 'removed';
+  desiredReason: string | null;
+  revWanted: number;
+  revInstalled: number | null;
+  observed: unknown;
+  uninstallOwed: boolean;
+}
+
+/** The owner of the installs (`core/work/hosts`). Everything here has a plain stand-in. */
+export interface HostInstalls {
+  /** Every install of the host is to be removed, for this reason. */
+  removeAll(tx: WriteTx, hostId: string): void;
+  /** The host will never answer again (§4.8 rule 5). */
+  settle(tx: WriteTx, hostId: string): void;
+  /** `hostlink.automations.reconcile`, after the credentials and before the end (§5.28 step 3). */
+  reconcile?(session: CoreSession, hello: HostHello): Promise<void>;
+}
+
+export interface AutonomyDeps {
+  db: Db;
+  clock: Clock;
+  feed: ChangeFeed;
+  events: EventStore;
+  domainBus: DomainBus;
+  logger: Logger;
+  rows: HostRows;
+  cores: Pick<CoreLinks, 'current'>;
+  vault: DesktopVault;
+  installs: HostInstalls;
+  /** What the person's rules say now, for the agents that may run there. */
+  policy(agentIds: readonly string[], at: number): PolicySnapshotV1;
+  /** The budgets that apply, whole. The share of the host is taken here. */
+  budgets(agentIds: readonly string[]): Amounts;
+  grants: {
+    of(hostId: string): HostGrant[];
+    /** At the vendor, and it is owed there while that fails. */
+    revoke(grantId: string, signal: AbortSignal): Promise<boolean>;
+  };
+  /** Where the person changes a credential at its vendor. */
+  vendorOf?(ref: string): { vendor: string; rotateUrl?: string } | undefined;
+  /** The devices that may answer this host, before the policy (§5.18.1). */
+  room?: {
+    send(session: CoreSession): Promise<void>;
+    off(tx: WriteTx, hostId: string): void;
+    view(hostId: string): { id: string; attached: boolean } | null;
+  };
+  /** Ends the link and everything that this computer keeps to open one. */
+  giveUp(tx: WriteTx, row: HostRow): void;
+  dropLink(hostId: string): void;
+  reachable(hostId: string): boolean;
+}

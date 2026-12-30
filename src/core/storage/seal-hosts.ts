@@ -38,7 +38,7 @@ export function sealHosts(
        namespace = ?, host_key_confirmed_at = null, proxy_command_sha256 = null,
        transport = 'ssh2', agent_forwarding = 0, link_block = 'needs_user',
        autonomy = 'off', autonomy_ack_version = null, autonomy_acked_at = null,
-       autonomy_device_path = 0, boot_service = 'none', managed_runtimes = '{}',
+       autonomy_device_path = 0, autonomy_envelope_pct = 20, boot_service = 'none', managed_runtimes = '{}',
        core_state = 'none', core_version = null, core_link_token_secret = null,
        key_passphrase_secret = null, password_secret = null,
        env = (select json_group_array(json(value)) from json_each(hosts.env)

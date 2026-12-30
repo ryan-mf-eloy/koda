@@ -109,7 +109,7 @@ const samples: Record<Name, object> = {
 describe('the M7 events (L17 §3.5, L18 §2.6, L19 §3.4)', () => {
   it('adds 36 names, one of them for the bus only', () => {
     expect(names).toHaveLength(36);
-    expect(Object.keys(EVENT_CATALOGUE)).toHaveLength(287);
+    expect(Object.keys(EVENT_CATALOGUE)).toHaveLength(288);
     expect(names.filter((name) => !M7_EVENT_CATALOGUE[name].stored)).toEqual([
       'integration.events_recovered',
     ]);
@@ -141,7 +141,7 @@ describe('the M7 events (L17 §3.5, L18 §2.6, L19 §3.4)', () => {
 describe('the M7 errors (L17 §3, L18 §3, L19 §3)', () => {
   it('adds 73 codes and repeats none', () => {
     expect(Object.keys(M7_ERROR_CATALOGUE)).toHaveLength(73);
-    expect(Object.keys(ERROR_CATALOGUE)).toHaveLength(614);
+    expect(Object.keys(ERROR_CATALOGUE)).toHaveLength(615);
   });
 
   it('calls only a limit that passes with time retryable', () => {

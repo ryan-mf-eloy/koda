@@ -56,7 +56,8 @@ export function authorizeCall(
       if (!SYSTEM_PROCEDURES.has(path)) throw forbidden('principal');
       return false;
     case 'pairing':
-      if (!meta.principals.includes('pairing')) throw forbidden('principal');
+      if (!meta.principals.includes('pairing') || guards.room?.pairing(path) === false)
+        throw forbidden('principal');
       return false;
     case 'webhook':
     case 'agent':
@@ -64,7 +65,9 @@ export function authorizeCall(
     case 'device':
     case 'host': {
       const asks = applyTag(meta.access, principal, guards);
-      requireScope(guards, principal, meta.scope);
+      const scope = guards.room ? (guards.room.device(path) ?? null) : meta.scope;
+      if (guards.room && scope === null) throw forbidden('principal');
+      requireScope(guards, principal, scope);
       return asks || meta.accessFor !== null || meta.scopeFor !== null;
     }
   }
@@ -83,7 +86,7 @@ export async function authorizeInput(
   input: unknown,
   guards: RpcGuards,
 ): Promise<boolean> {
-  if (meta.scopeFor && meta.scope && principalKind(principal) === 'device') {
+  if (!guards.room && meta.scopeFor && meta.scope && principalKind(principal) === 'device') {
     const scope = meta.scopeFor(input, principal);
     if (!isScopeAtLeast(scope, meta.scope)) throw forbidden('contract');
     requireScope(guards, principal, scope);

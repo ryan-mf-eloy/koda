@@ -72,6 +72,8 @@ CREATE TABLE hosts (
                                       autonomy_max_offline_days BETWEEN 1 AND 365),
   autonomy_orphan_days      INTEGER DEFAULT 30 CHECK (autonomy_orphan_days IS NULL OR
                                       autonomy_orphan_days BETWEEN 1 AND 3650),
+  autonomy_envelope_pct     INTEGER NOT NULL DEFAULT 20
+                                    CHECK (autonomy_envelope_pct BETWEEN 1 AND 100),
   managed_runtimes          TEXT    NOT NULL DEFAULT '{}'
                                     CHECK (json_type(managed_runtimes) = 'object'),
   archived_at               INTEGER,

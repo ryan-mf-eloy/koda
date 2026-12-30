@@ -104,6 +104,13 @@ import { checkRooms } from './compose/m10-host-check';
 import type { CoreLinksArea } from './compose/m10-core-links';
 import { committedSpend, hostMirror, withMirrors } from './compose/m10-host-mirror';
 import { offlineRuns } from './compose/m10-host-offline';
+import {
+  desktopAutonomy,
+  lateHostLink,
+  type DesktopAutonomy,
+} from './compose/m10-autonomy-desktop';
+import { hostAlone } from './compose/m10-autonomy';
+import { roomAccess } from '../host-side/room';
 import { buildHostSide } from './compose/m10-host-side';
 import { hostMachines } from './compose/m10-host-machines';
 import { buildHostRuns, type HostRunsService } from './compose/m10-host-runs';
@@ -152,6 +159,14 @@ export function coreLinksOf(core: Core): CoreLinksArea {
   if (!links) throw new KodaError('core.internal', { detail: 'the links are not composed' });
   return links;
 }
+
+const autonomies = new WeakMap<Core, DesktopAutonomy>();
+/** "Run on its own" of a Core, for composed tests (not exported from `index.ts`). */
+export const autonomyOf = (core: Core): DesktopAutonomy | undefined => autonomies.get(core);
+
+const reconciles = new WeakMap<Core, () => void>();
+/** What a host does after a reconcile, until package E1 calls it (composed tests only). */
+export const reconciledOf = (core: Core): void => reconciles.get(core)?.();
 
 /** The computer sessions of a Core, for composed tests (not exported from `index.ts`). */
 export const computerOf = (core: Core): SessionsArea | undefined => computers.get(core);
@@ -413,6 +428,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const hostRunsLate = late<HostRunsService>('host runs');
   const hostLinksLate = late<HostLinks>('hosts');
   const dynamic = lateTools(() => connectionsLate.get().dynamic);
+  const autonomyLate: { value?: DesktopAutonomy } = {};
   const m3 = buildM3(k, {
     runtimeEnforcement: (...args) => cliLate.get().enforcement(...args),
     sessionTarget,
@@ -485,6 +501,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   contentLate.set(content);
   const connections = buildConnections(k, {
+    ...(served ? {} : { hostLink: lateHostLink(() => autonomyLate.value) }),
     hostMcp: () => ({ hosts: hostLinksLate.get(), runs: hostRunsLate.get(), procs: m3.procs }),
     storage,
     content,
@@ -624,6 +641,14 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     ...{ net: providerNetOf(providerNet), connections },
     checkouts: { register: (checkout) => codeLate.get().projects.given.register(checkout) },
   });
+  // M10 (C4): what a host does while its desktop is away (L24b §5.33).
+  const alone =
+    runsOfDesktop &&
+    hostAlone(k, {
+      ...{ engine: engineRuns.runs, snapshot: runsOfDesktop.snapshot, storage, secrets },
+      killSwitch: m3.safety.killSwitch,
+      remote: () => remoteLate.get(),
+    });
   // M7 (C1): channels and workers (L19) over the engine's module.
   const channels = buildChannels(k, { runs: engineRuns.runs, tools: m3.tools });
   recoverAgents(k, agents);
@@ -672,6 +697,13 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     ...{ engine: engineRuns.runs, links: hostLinks, runs: hostRuns, titles: runner.titles },
     ...{ net: providerNetOf(providerNet), usage, connections },
   });
+  // M10 (C4): "Run on its own" (L24b §5.33). A host has the other half of it.
+  if (!served)
+    autonomyLate.value = desktopAutonomy(k, {
+      ...{ m3, signing, secrets, links: hostLinks, net: providerNet },
+      grants: connections.hostGrants,
+      remote: () => remoteLate.get(),
+    });
   const tabsOfHosts = hostTerminals(k, hostLinks, hostRuns);
   const code = buildCode(k, {
     ...{ hosts: hostLinks, hostRuns, signing },
@@ -767,6 +799,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     card: callCard(k, redactor),
     pushTransport: runner.guarded.push,
     killSwitch: m3.safety.killSwitch,
+    // M10 (C4): the room of a host, or the rooms of the hosts of this desktop (L24b §5.18.1).
+    ...{ room: alone?.room, rooms: autonomyLate.value?.rooms.bridge },
   });
   remoteLate.set(remote);
   deviceCalls.connect();
@@ -869,7 +903,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const hosts = buildHosts(k, overrides.hosts);
   const automations = buildAutomations(k, {
     outsiders: outside,
-    elsewhere: hosts?.elsewhere,
+    elsewhere: alone?.elsewhere ?? hosts?.elsewhere,
+    engine: alone?.engine,
     events: eventParts.names,
     secrets,
     signing,
@@ -934,6 +969,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       engineRuns.runs.scheduler.start();
       hosts?.start();
       automations.start();
+      alone?.connect(automations);
       intake.start();
       bridges.start();
       taskSync.start();
@@ -967,7 +1003,10 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
         computer: { ...computer.services.computer, ...computerTools.services },
       },
       hosts: f.hosts ?? {
-        ...withMirrors(hostLinks.services, mirrored),
+        ...withMirrors(
+          autonomyLate.value?.services(hostLinks.services) ?? hostLinks.services,
+          mirrored,
+        ),
         code: { cloneOnHost: code.projects.cloneOnHost },
       },
       remote: f.remote ?? remote.service,
@@ -1032,6 +1071,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     settings,
     guards: {
       scopes: remote.remote.devices,
+      ...(alone ? { room: roomAccess } : {}),
       devices: remote.remote.trust.calls.api,
       accessLoader: accessLoaders({
         ...accessRows(connections.policy),
@@ -1075,6 +1115,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     }),
     ...(overrides.speaks ? { speaks: overrides.speaks } : {}),
     ...(runsOfDesktop ? { services: runsOfDesktop.services } : {}),
+    alone,
   });
   if (hostSide) served?.linkedBy(hostSide.linked);
   const { core, abandon } = buildCoreObject(k, {
@@ -1099,6 +1140,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     async drainWork(budgetMs) {
       hostSide?.stop();
       runsOfDesktop?.stop();
+      alone?.stop();
       hosts?.stop();
       await remote.stop();
       mirrored?.stop();
@@ -1127,6 +1169,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     closeModules: (mode) => {
       hostSide?.stop();
       runsOfDesktop?.stop();
+      alone?.stop();
       hosts?.stop();
       mirrored?.stop();
       hostRuns.stop();
@@ -1167,6 +1210,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   vaults.set(core, secrets.vault);
   computers.set(core, computer);
   coreLinks.set(core, hostLinks.cores);
+  if (autonomyLate.value) autonomies.set(core, autonomyLate.value);
+  if (alone) reconciles.set(core, alone.reconciled);
   return {
     start,
     async recover() {

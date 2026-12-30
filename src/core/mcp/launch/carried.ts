@@ -1,4 +1,4 @@
-import * as z from 'zod';
+import type * as z from 'zod';
 import type { BundleMcpServerSchema } from '@koda/contracts/link/run-bundle';
 import type { Db, WriteTx } from '../../db';
 import { KodaError } from '../../kernel';

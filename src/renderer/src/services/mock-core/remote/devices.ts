@@ -2,7 +2,7 @@ import type { DeviceView } from '@koda/contracts/views/remote';
 import type { MockContext, MockHandler, MockHandlers } from '../handlers/types';
 import { fail, optionalKey, result, str } from '../kernel';
 import type { InputOf } from '../../procedures';
-import type { MockDevice } from './state';
+import { checkScopes, type MockDevice } from './state';
 
 const DAY = 86_400_000;
 
@@ -18,7 +18,7 @@ export function deviceView(ctx: MockContext, id: string): DeviceView {
     ...row,
     state,
     current: false,
-    ...(here !== null && here !== origin ? { stranded: true } : {}),
+    ...(row.hostId === undefined && here !== null && here !== origin ? { stranded: true } : {}),
   };
 }
 
@@ -42,6 +42,7 @@ export const deviceHandlers: MockHandlers = {
       const { name, scopes, notifications, confirmOnDevice } = input;
       if (confirmOnDevice && !device.webauthnRegistered) fail('remote.webauthn_missing');
       if (name !== undefined) device.name = name.trim();
+      if (scopes && device.hostId) checkScopes(scopes);
       if (scopes) device.scopes = [...scopes];
       if (notifications !== undefined) device.notifications = notifications;
       if (confirmOnDevice !== undefined) device.confirmOnDevice = confirmOnDevice;

@@ -4,14 +4,19 @@ import { useTranslation } from 'react-i18next';
 import { Button, Dialog, Skeleton, toast } from '@/design-system/primitives';
 import { runCommand, useCommand, useStream, type PairingProgress } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
-import { FIRST_SCOPES, type DeviceScope } from '../lib/text';
+import { FIRST_SCOPES, HOST_SCOPES, type DeviceScope } from '../lib/text';
 import { ClaimedStep } from './ClaimedStep';
 import { CodeStep } from './CodeStep';
 
 type Started = Awaited<ReturnType<ReturnType<typeof useCommand<'remote.pairing.start'>>['run']>>;
 
+export interface PairProps {
+  days: number;
+  /** A device of this host, and not of this computer (L24b §5.18.1). */
+  host?: { id: `hst_${string}`; name: string } | undefined;
+}
 /** Opens the pairing dialog. A code exists only while the dialog is open. */
-export function PairButton({ days, disabled }: { days: number; disabled: boolean }) {
+export function PairButton({ days, host, disabled }: PairProps & { disabled: boolean }) {
   const { t } = useTranslation('remote');
   const [open, setOpen] = useState(false);
   return (
@@ -23,20 +28,21 @@ export function PairButton({ days, disabled }: { days: number; disabled: boolean
         disabled={disabled}
         onClick={() => setOpen(true)}
       >
-        {t('pair.button')}
+        {host ? t('pair.hostButton', { name: host.name }) : t('pair.button')}
       </Button>
-      {open ? <PairingDialog days={days} onClose={() => setOpen(false)} /> : null}
+      {open ? <PairingDialog days={days} host={host} onClose={() => setOpen(false)} /> : null}
     </>
   );
 }
 
 /** Code, then the six digits with Allow and Deny, then the end (L24 §4.2, §5.4). */
-export function PairingDialog({ days, onClose }: { days: number; onClose: () => void }) {
+export function PairingDialog({ days, host, onClose }: PairProps & { onClose: () => void }) {
   const { t } = useTranslation('remote');
+  const first = host ? HOST_SCOPES : FIRST_SCOPES;
   const { run, error, state } = useCommand('remote.pairing.start');
   const [started, setStarted] = useState<Started>();
   const [progress, setProgress] = useState<PairingProgress>();
-  const [scopes, setScopes] = useState<DeviceScope[]>([...FIRST_SCOPES]);
+  const [scopes, setScopes] = useState<DeviceScope[]>([...first]);
   const [lifetime, setLifetime] = useState(days);
   const approve = useCommand('remote.pairing.approve');
   const reject = useCommand('remote.pairing.reject');
@@ -44,7 +50,12 @@ export function PairingDialog({ days, onClose }: { days: number; onClose: () => 
 
   const start = async () => {
     setProgress(undefined);
-    setStarted(await run({ scopes: [...FIRST_SCOPES], expiresInDays: days }));
+    setStarted(
+      await run({
+        ...{ scopes: [...first], expiresInDays: days },
+        ...(host ? { hostId: host.id } : {}),
+      }),
+    );
   };
   useEffect(() => {
     if (asked.current) return;
@@ -80,7 +91,9 @@ export function PairingDialog({ days, onClose }: { days: number; onClose: () => 
     <Dialog
       open
       onOpenChange={close}
-      title={t(claimed ? 'pair.compareTitle' : 'pair.title')}
+      title={t(claimed ? 'pair.compareTitle' : host ? 'pair.hostTitle' : 'pair.title', {
+        name: host?.name ?? '',
+      })}
       description={t(claimed ? 'pair.compareText' : 'pair.text')}
       busy={approve.state === 'pending'}
       closeLabel={t('common:actions.close')}
@@ -136,6 +149,7 @@ export function PairingDialog({ days, onClose }: { days: number; onClose: () => 
           <ClaimedStep
             progress={now}
             scopes={scopes}
+            {...(host ? { offered: HOST_SCOPES } : {})}
             onScopes={setScopes}
             lifetime={lifetime}
             onLifetime={setLifetime}

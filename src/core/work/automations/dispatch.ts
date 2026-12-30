@@ -178,7 +178,9 @@ export function createDispatcher(ctx: AutomationsCtx, follow: (runId: string) =>
       const output =
         before?.runId === run.id ? before.output : await prechecks.run(automation, run);
       if (output === null || !current(run)) return true;
-      if (begin(run, { payload, precheck: output })) return true;
+      const prepared = (await ctx.engine.prepare?.(automationId)) ?? true;
+      if (!current(run)) return true;
+      if (prepared && begin(run, { payload, precheck: output })) return true;
       passed.set(automationId, { runId: run.id, output });
       retryLater(automationId);
       return false;

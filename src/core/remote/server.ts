@@ -159,6 +159,8 @@ export function createServer(deps: ServerDeps) {
         step('closed');
         config = undefined;
         relay = undefined;
+        // The keys of a host are other ones when its room is opened again.
+        keys = undefined;
       }),
     /** The computer came back to a network. Only a listener that others reach has to move. */
     network: () =>

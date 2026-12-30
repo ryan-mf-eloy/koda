@@ -88,7 +88,9 @@ export function createRemote(deps: RemoteDeps) {
   });
 
   function admit(key: Uint8Array, source: string | null): Admission {
-    const device = devices.byKey(key);
+    const found = devices.byKey(key);
+    // One that joined the room of a host is a stranger here (L24b §5.18.1).
+    const device = found?.hostId === null ? found : undefined;
     if (device?.state !== 'active' && limits.blocked(source)) return { refused: 'unknown' };
     if (device)
       return device.state === 'active'
@@ -180,6 +182,11 @@ export function createRemote(deps: RemoteDeps) {
     connections,
     trust,
     status,
+    /** Where a code of this Core leads. Undefined until the keys were read. */
+    place(): { origin: string; coreKey: Uint8Array } | undefined {
+      const { front, coreKey } = server;
+      return front && coreKey && { origin: front.address.origin, coreKey };
+    },
     /** The room at the relay, once the vault was open. */
     room: () => roomId,
     view,

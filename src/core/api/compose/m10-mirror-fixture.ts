@@ -1,6 +1,7 @@
 import { expect, vi } from 'vitest';
 import { tableForm } from '../../../../test/fixtures/agent-validation-table';
 import { createInProcessClient } from '../testing';
+import type { DesktopOptions } from './m4-fixture';
 import { twoCores, type HostCoreOptions } from './m10-two-cores-fixture';
 
 /**
@@ -15,6 +16,8 @@ export interface LogRow {
 }
 type PairOptions = NonNullable<Parameters<ReturnType<typeof twoCores>>[0]>;
 interface Options {
+  /** What the world of the desktop has. */
+  desktop?: DesktopOptions;
   /** How the Core of the host is made, for each version that runs there. */
   host?: HostCoreOptions | ((version: string) => HostCoreOptions);
   /** The version that is there already. Null: Koda never was on this host. */
@@ -46,8 +49,10 @@ export const said = (text: string, more: object = {}) => ({
 
 export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
   const pair = twoCores(start);
-  return async ({ host, installed, offline, server, writes, full }: Options = {}) => {
+  return async (options: Options = {}) => {
+    const { desktop, host, installed, offline, server, writes, full } = options;
     const p: Awaited<ReturnType<typeof pair>> = await pair({
+      ...desktop,
       ...(installed === undefined ? {} : { installed }),
       ...(server ? { server } : {}),
       host: (_home, version) => {

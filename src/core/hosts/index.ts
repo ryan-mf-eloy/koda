@@ -63,6 +63,16 @@ export {
 } from './link';
 export { createCommittedSpend } from './ledger';
 export {
+  createAutonomy,
+  plainInstalls,
+  type AutonomyDeps,
+  type AutonomyModule,
+  type HostGrant,
+  type HostInstalls,
+} from './autonomy';
+export { createHostRooms, type HostRooms } from './rooms';
+export { createDesktopVault, type DesktopVault, type VaultKind, type VaultWant } from './vault';
+export {
   createHostRuns,
   logJob,
   type CutReason,
@@ -83,6 +93,7 @@ export {
   createHostRegistry,
   createHostRows,
   createLinkRecords,
+  owedView,
   removeOverLink,
   type Caller,
   type HostRegistry,

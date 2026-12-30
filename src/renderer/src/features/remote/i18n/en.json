@@ -44,7 +44,9 @@
     "manage": "Manage",
     "manageHint": "Change tasks, agents and automations.",
     "observe": "Watch the screen",
-    "observeHint": "See the browser and the screen that agents use."
+    "observeHint": "See the browser and the screen that agents use.",
+    "readHostHint": "See the runs of this host and what they ask. Always on.",
+    "approveHostHint": "Answer what they ask, and stop everything on this host."
   },
   "pair": {
     "button": "Pair a device",
@@ -68,7 +70,9 @@
       "approved": "The device is paired.",
       "rejected": "The device was denied.",
       "expired": "The code expired."
-    }
+    },
+    "hostTitle": "Pair a device with {{name}}",
+    "hostButton": "Pair a device with {{name}}"
   },
   "devices": {
     "failed": "The devices could not be read.",
@@ -90,7 +94,8 @@
     "confirmOnDevice": "Confirm on device",
     "register": "Allow biometric setup",
     "clear": "Clear biometrics",
-    "revoke": "Revoke access"
+    "revoke": "Revoke access",
+    "ofHost": "Answers {{name}}"
   },
   "push": {
     "test": "Send test notification",

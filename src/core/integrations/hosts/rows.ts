@@ -60,6 +60,10 @@ export function repository(deps: IntegrationHostDeps) {
         : {}),
     };
   }
+  const named = (row: Row) => ({
+    ...projection(row),
+    ...{ accountLabel: row.accountLabel, integrationId: row.integrationId },
+  });
   function invalidate(tx: WriteTx, id: string) {
     feed.append(tx, [
       { topic: 'integrations', entityId: id, op: 'invalidate' },
@@ -130,11 +134,12 @@ export function repository(deps: IntegrationHostDeps) {
     owed: () =>
       list()
         .filter((r) => r.status === 'revoke_owed')
-        .map((r) => ({
-          ...projection(r),
-          accountLabel: r.accountLabel,
-          integrationId: r.integrationId,
-        })),
+        .map(named),
+    /** With the label that was stored, so it can be read when the account is gone. */
+    ofHost: (hostId: string) =>
+      list()
+        .filter((r) => r.hostId === hostId)
+        .map(named),
   };
 }
 export type Rows = ReturnType<typeof repository>;

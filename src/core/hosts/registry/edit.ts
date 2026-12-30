@@ -137,6 +137,7 @@ export function createEdits(deps: RegistryDeps) {
         const { runs, own } = deps.work.of(id);
         // What the Core of the other copy does goes on there. Its runs only end in this copy.
         if ((reach && runs > 0) || (resetNamespace && own > 0)) throw new KodaError('host.busy');
+        if (withoutCore(row) && deps.holds?.(row)) throw new KodaError('host.autonomy_on');
         return reach || resetNamespace === true;
       };
       const before = rows.get(id);
