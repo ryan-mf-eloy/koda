@@ -39,8 +39,10 @@ it('L30 §5.12: the packaged Core has the app in its resources, a developer besi
   expect(shellFolder(root)).toBeUndefined();
   expect(shellFolder(build(join(root, 'pwa')).slice(0, -'/pwa'.length))).toBe(join(root, 'pwa'));
   const beside = build(join(temp(), 'out/pwa'));
-  const bundle = pathToFileURL(join(beside, '../main/index.js')).href;
-  expect(shellFolder(undefined, bundle)).toBe(beside);
+  for (const file of ['index.js', 'chunks/runtime.js']) {
+    const bundle = pathToFileURL(join(beside, '../main', file)).href;
+    expect(shellFolder(undefined, bundle)).toBe(beside);
+  }
 });
 
 it('L24 §5.3: the listener serves the app of this build', async () => {

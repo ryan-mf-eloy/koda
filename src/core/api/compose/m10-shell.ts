@@ -27,13 +27,12 @@ const TYPES: Readonly<Record<string, string>> = {
 const START = 'index.html';
 
 export function shellFolder(resourcesDir: string | undefined, from = import.meta.url) {
-  const beside = join(dirname(fileURLToPath(from)), '../pwa');
+  // The bundler puts this module in `out/main` or in `out/main/chunks`.
+  const beside = ['../pwa', '../../pwa'].map((at) => join(dirname(fileURLToPath(from)), at));
   const folders = (resourcesDir ? [resourcesDir] : resourceDirs(from)).map((dir) =>
     join(dir, 'pwa'),
   );
-  return [...folders, ...(resourcesDir ? [] : [beside])].find((dir) =>
-    existsSync(join(dir, START)),
-  );
+  return [...folders, ...(resourcesDir ? [] : beside)].find((dir) => existsSync(join(dir, START)));
 }
 
 /** Without a folder every address is 404: a build of a developer has no app of the phone. */
