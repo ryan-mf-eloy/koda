@@ -23,7 +23,7 @@ export function writeSetting(tx: WriteTx, now: number, key: string, value: unkno
 export function writePolicy(
   { clock }: { clock: Clock },
   tx: WriteTx,
-  { agent, run, guardrails }: RunBundleV1,
+  { agent, run, guardrails, tools }: RunBundleV1,
   repoId: string | null,
 ): void {
   const now = clock.now();
@@ -73,6 +73,18 @@ export function writePolicy(
       SNAPSHOT_MARK,
     );
   }
+
+  tx.conn
+    .prepare(
+      `update tool_definitions set classes_override = null, mac = 'unsigned'
+        where classes_override is not null`,
+    )
+    .run();
+  const added = tx.conn.prepare(
+    'update tool_definitions set classes_override = ?, mac = ? where name = ?',
+  );
+  for (const { tool, classes } of tools.classes)
+    added.run(JSON.stringify(classes), SNAPSHOT_MARK, tool);
 
   for (const [field, key] of Object.entries(LIMIT_KEYS))
     writeSetting(tx, now, key, guardrails.limits[field as keyof typeof LIMIT_KEYS]);

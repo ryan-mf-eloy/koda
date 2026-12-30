@@ -41,7 +41,7 @@ export interface HostRunPatch {
   bundle_sha256?: string;
   model_ids?: string;
   home_grants?: string;
-  run_cap_micro_usd?: number;
+  run_cap_micro_usd?: number | null;
   period_cap_micro_usd?: number | null;
   cap_basis?: 'billed' | 'equivalent';
   credentials_expire_at?: number | null;

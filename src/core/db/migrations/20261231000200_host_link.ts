@@ -42,7 +42,7 @@ CREATE TABLE host_runs (
   bundle_sha256         TEXT    CHECK (bundle_sha256 IS NULL OR length(bundle_sha256) = 64),
   model_ids             TEXT    NOT NULL DEFAULT '[]' CHECK (json_type(model_ids) = 'array'),
   home_grants           TEXT    NOT NULL DEFAULT '{}' CHECK (json_type(home_grants) = 'object'),
-  run_cap_micro_usd     INTEGER NOT NULL CHECK (run_cap_micro_usd >= 0),
+  run_cap_micro_usd     INTEGER CHECK (run_cap_micro_usd IS NULL OR run_cap_micro_usd >= 0),
   period_cap_micro_usd  INTEGER CHECK (period_cap_micro_usd IS NULL OR period_cap_micro_usd >= 0),
   cap_basis             TEXT    NOT NULL CHECK (cap_basis IN ('billed', 'equivalent')),
   credentials_expire_at INTEGER,

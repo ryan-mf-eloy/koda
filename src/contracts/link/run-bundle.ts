@@ -18,6 +18,7 @@ import { InstructionSourceSchema, MessageIdSchema, RunTriggerSchema } from '../e
 import { LocaleSchema } from '../entities/settings';
 import { SkillFormSchema, SkillIdSchema } from '../entities/skills';
 import { TaskIdSchema } from '../entities/tasks';
+import { ToolClassSchema } from '../entities/tool';
 import { AutoCompactSchema, ConversationIdSchema } from '../entities/conversation';
 import { PrincipalSchema } from '../schemas/principal';
 import { RunGuardrailsSchema } from './policy';
@@ -183,6 +184,10 @@ const shared = {
   memory: z.array(BundleMemorySchema).max(1_000),
   tools: z.strictObject({
     names: z.array(Label).max(1_000),
+    /** What the person added to the classes of a tool. The host never decides with less (R4901). */
+    classes: z
+      .array(z.strictObject({ tool: Label, classes: z.array(ToolClassSchema).min(1).max(9) }))
+      .max(1_000),
     grants: AgentToolGrantsSchema,
     accounts: z
       .array(z.strictObject({ integrationId: Label, accountId: AccountIdSchema }))
@@ -193,7 +198,8 @@ const shared = {
   guardrails: RunGuardrailsSchema,
   home: HomeGrantsSchema,
   budget: z.strictObject({
-    runCapMicroUsd: Micro,
+    /** Null when the person set no budget for a run. */
+    runCapMicroUsd: Micro.nullable(),
     basis: z.enum(['billable', 'equivalent']),
     periodCapMicroUsd: Micro.nullable(),
     maxWallMs: z.int().min(1),
