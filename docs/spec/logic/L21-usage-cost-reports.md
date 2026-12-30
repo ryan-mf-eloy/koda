@@ -701,8 +701,8 @@ and calls `mirror(hostId, rows)`:
    `host_installs` row until a run sync and ledger pull started after the removal have completed,
    so the runs and spend of a removed install are never rejected, edge5#1). The run-header feed
    (`hostlink.runs.after`, L24b §5.16) is read before any ledger page (L24b §5.28 steps 4–5), so a
-   host run's mirror normally exists when its rows arrive. A row whose mirror does not exist yet is held in memory for the rest of that sync
-   and retried once after the mirrors step; still unknown, it is rejected. A host cannot add spend
+   host run's mirror normally exists when its rows arrive. A row whose mirror does not exist yet keeps its page: the list of runs is read
+   once more and the page is given again; still unknown, the row is rejected. A host cannot add spend
    to local runs or other hosts' runs.
    2a. **Model check.** The row's `model_id` must be in the model chain of that host run (L24b
    `host_runs` bundle `models`, built by L04 §5.9 "Host runs"). A row outside it is stored (the
@@ -726,6 +726,10 @@ and calls `mirror(hostId, rows)`:
    - `none`: `C` when a rule exists, else `null`.
      So a call that ran on a host shows the same billed amount as the same call run locally.
      `local_bucket`/`local_weekday` are computed by the desktop.
+     Everything that says who, when and who pays is the desktop's own (R4953): session, conversation,
+     agent, task, automation and project come from its copy of the run, source, connection and labels
+     from its model, and `at`/`started_at` lie between the dispatch of the run and now. A rule that
+     the row names counts only when it is a price of that model.
 4. `INSERT … ON CONFLICT DO NOTHING` on both unique columns (`id` and `idempotency_key`) makes
    delivery at-least-once safe: a row pulled twice is stored once, and a key collision under a
    different id is ignored rather than raised.

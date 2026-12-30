@@ -1,10 +1,10 @@
 import type { PriceRule, PriceRuleRef } from '@koda/contracts/entities/price';
-import type { UsageCounts, UsageEventInput } from '@koda/contracts/entities/usage';
+import type { UsageCounts, UsageEventInput, UsageSource } from '@koda/contracts/entities/usage';
 import type { WriteTx } from '../db';
 
 /**
- * Ports of the usage ledger's write path (L21 §3 internal ports, §5.1–§5.3, §5.6, §5.8). M2 has
- * no RPC here: reports, `spend`, `dailySpend` and `mirror` arrive at M3, M8 and M10.
+ * Ports of the usage ledger's write path (L21 §3 internal ports, §5.1–§5.3, §5.6, §5.8), §5.12). It has no
+ * RPC of its own: reports and `spend` read what it writes.
  */
 
 // ---------------------------------------------------------------------------------------------
@@ -18,6 +18,15 @@ export interface RecordResult {
   recorded: boolean;
 }
 
+/** What `mirror` did with a page of a host (L21 §5.12). */
+export interface MirrorOutcome {
+  recorded: number;
+  /** `usage.mirror_invalid`: they are logged and never stored. */
+  refused: number;
+  /** Their run has no copy here yet. Read the list of runs again, then give the page once more. */
+  unknown: number;
+}
+
 /** The ledger port other modules call (L21 §3). */
 export interface UsageLedger {
   /**
@@ -27,6 +36,16 @@ export interface UsageLedger {
    * `purpose` is required by the type (L21 §5.1, AC 2).
    */
   record(event: UsageEventInput, tx?: WriteTx): RecordResult;
+  /**
+   * Takes rows of the ledger of a host (L21 §5.12). A page may come twice. `last` says that the
+   * runs were read again, so a run without a copy is refused now.
+   */
+  mirror(
+    hostId: string,
+    rows: readonly unknown[],
+    tx: WriteTx,
+    options?: { last?: boolean },
+  ): MirrorOutcome;
   /**
    * L21 §5.3 applied to `inputTokens` and `maxOutputTokens` (no cache) at the current price rule
    * (§5.4): `null` when the model has no price, 0 for a local model.
@@ -52,6 +71,45 @@ export interface PricedRule extends PriceRuleRef {
 export interface PriceRules {
   /** The newest rule for the model with `effective_from ≤ at`, `null` when it has no price. */
   priceRuleAt(modelId: string, at: number): PricedRule | null;
+}
+
+/** What this desktop knows of a run that a host reports about. Nothing of it comes from the host. */
+export interface MirroredRun {
+  sessionId: string;
+  conversationId: string;
+  agentId: string | null;
+  parentRunId: string | null;
+  rootRunId: string;
+  taskId: string | null;
+  automationId: string | null;
+  automationRunId: string | null;
+  projectId: string | null;
+  /** A command-line agent did the work, not a call of Koda. */
+  external: boolean;
+  /** Every model of the bundle (`host_runs.model_ids`). */
+  modelIds: ReadonlySet<string>;
+  /** Nothing of the run can have happened before. */
+  since: number;
+}
+
+/** Who pays for a model of a bundle, and the names of this desktop for it. */
+export interface MirroredModel {
+  source: UsageSource;
+  providerId: string;
+  providerBrand: string;
+  providerLabel: string;
+  modelSlug: string;
+  modelLabel: string;
+  credentialId: string | null;
+}
+
+export interface MirrorSources {
+  /** Only a run that this host has, or had. */
+  run(hostId: string, runId: string): MirroredRun | undefined;
+  /** `credentialId` is the name that the host gave the account. */
+  model(modelId: string, credentialId: string | null): MirroredModel | undefined;
+  /** The rule by its name, when it is a price of this model. */
+  rule(modelId: string, id: string, version: number): PricedRule | null;
 }
 
 /** Whether a model runs on this machine or the LAN (`maxNextCallCost` is 0 for those). */

@@ -15,6 +15,7 @@ export type * from './ports';
 export type * from './report-ports';
 /** M3 (package L): `spend` for L09's budgets and `usage.today` (L21 §5.4, §5.9.9). */
 export { createSpend, type Spend, type SpendQuery, type SpendTotals } from './spend';
+export { createOutgoingUsage, type OutgoingUsage } from './outgoing';
 export { createUsageReader, type UsageReader, type UsageTotals } from './reader';
 export { resolveZone } from './buckets';
 export { createToday, type TodaySource } from './today';
