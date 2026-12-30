@@ -98,25 +98,19 @@ it('L16 AC 31: an absent host link refuses a real enrollment before browser or v
   expect(f.delivered).toEqual([]);
 });
 
-it('L16 AC 31: host grant changes publish once per transition on the typed bus, without private fields', async () => {
-  const seen: unknown[] = [];
-  f.deps.domainBus.on('integration.host_grant_changed', (payload) => {
-    seen.push(payload);
-  });
+it('L16 AC 31: host grant changes are stored once per transition, without private fields', async () => {
   const input = await f.oauth();
   await f.hosts.authorizeHost(input, local);
+  const seen = f.conn
+    .prepare("SELECT payload FROM events WHERE name='integration.host_grant_changed' ORDER BY seq")
+    .pluck()
+    .all() as string[];
   const grantId = f.hosts.grants(f.accountId)[0]!.id;
   const base = { grantId, accountId: f.accountId, hostId: f.hostId };
-  expect(seen).toEqual([
+  expect(seen.map((payload) => JSON.parse(payload) as unknown)).toEqual([
     { ...base, actor: 'local-desktop', status: 'push_owed' },
     { ...base, actor: 'system', status: 'active' },
   ]);
-  expect(
-    f.conn
-      .prepare("SELECT count(*) FROM events WHERE name='integration.host_grant_changed'")
-      .pluck()
-      .get(),
-  ).toBe(0);
 });
 it('L16 AC 31: a fresh OAuth grant from a different issuer cannot be published for this account', async () => {
   const input = await f.oauth();

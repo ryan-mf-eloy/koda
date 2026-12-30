@@ -328,13 +328,14 @@ carries `actor` = the principal that caused it (L00 §4.2; `system` for refresh 
 can set `instruction_source` (L09).
 
 Persisted (catalogued in L18 §2.6): `integration.account_expired` (inbox "needs you", side panel,
-triggers) and `integration.account_error`, both `{ integrationId, accountId, reason }`.
+triggers) and `integration.account_error`, both `{ integrationId, accountId, reason }`;
+`integration.host_grant_changed` (`{ accountId, hostId, grantId, status, actor }`, §5.11; consumed
+by L24b's owed list and L25's inbox for `needs_reauthorize`, which has to survive a restart).
 
 Bus-only: `integration.account_connected`, `integration.account_reconnected`,
 `integration.account_removed`, `integration.default_changed`, `integration.grant_changed`
 (`{ integrationId, agentId, access, askFirst, replyInPlace, actor }`; consumed by L09 and L12),
-`integration.scopes_changed`, `integration.host_grant_changed` (`{ accountId, hostId, grantId,
-status }`, §5.11; consumed by L24b's owed list and L25's inbox for `needs_reauthorize`).
+`integration.scopes_changed`.
 
 Consumed: `mcp.auth_required` (→ account `expired`), `mcp.tools_changed` (integration servers;
 batched review, §5.5), `agent.deleted` (cascade), and the session event `tool.finished` with an
@@ -1563,8 +1564,9 @@ Each criterion carries where it runs (L28): `linux-ci`, `macos-ci`, `windows-ci`
     by it. `linux-ci`
 20. A CI test fails when `site/oauth/client.json` contains a non-loopback redirect URI or a
     `client_id` different from `KODA_CIMD_URL`. `linux-ci`
-21. Every `integration.*` event carries `actor`; `integration.account_expired` and
-    `integration.account_error` are persisted, the others are not. `linux-ci`
+21. Every `integration.*` event carries `actor`; `integration.account_expired`,
+    `integration.account_error` and `integration.host_grant_changed` are persisted, the others are
+    not. `linux-ci`
 22. `integration_grants` rows are written with a valid `mac`; a row edited in the database to
     `access = 'write'`, `ask_first = 0` with `mac = 'unsigned'` boots as `off`/`ask_first = 1`,
     signed, with a `row_mac.invalid` audit row (never signed as found); an older valid row copied back

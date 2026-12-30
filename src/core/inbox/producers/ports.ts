@@ -120,9 +120,13 @@ export interface WorkFacts {
   pendingRule(ruleId: string): { agentId: string | null } | undefined;
   /** The first line of what the agent said last in a run. */
   lastWords(runId: string): string | undefined;
-  /** `cleanupPending`: something of Koda is still there (L24b §5.23). */
   /** The model that a row of the ledger names. */
   usedModel(usageEventId: string): string | undefined;
+  /** An automation that a host has or had. */
+  installedName(automationId: string): string | undefined;
+  /** Where the copy of a conversation on a host is. */
+  mirrorOf(sessionId: string): { hostId: string; conversationId: string } | undefined;
+  /** `cleanupPending`: something of Koda is still there (L24b §5.23). */
   host(hostId: string): { name: string; archived: boolean; cleanupPending: boolean } | undefined;
 }
 
@@ -144,6 +148,8 @@ export interface InboxSources extends WorkFacts, NoticeFacts, UpkeepFacts {
   heldPushes?: HeldPushSource | undefined;
   /** Absent where no host is known. */
   deferredWrites?: DeferredWriteSource | undefined;
+  /** At that moment the automations of the host had stopped, because nobody came (L22 §5.8). */
+  hadStopped?: ((hostId: string, at: number) => boolean) | undefined;
   /** A focused window shows this route (L25 §5.10). */
   viewing?: ((href: string) => boolean) | undefined;
   run(runId: string): RunSnapshot | undefined;

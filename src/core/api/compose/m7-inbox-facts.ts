@@ -52,7 +52,15 @@ export function workFactsOf(db: Db): WorkFacts & NoticeFacts & UpkeepFacts {
     [string],
     { name: string; archived_at: number | null; cleanup_pending: number }
   >('select name, archived_at, cleanup_pending from hosts where id = ?');
+  const mirror = conn.prepare<[string], { hostId: string; conversationId: string }>(
+    `select host_id as hostId, conversation_id as conversationId from sessions
+      where id = ? and mirror_of is not null and host_id is not null`,
+  );
   return {
+    installedName: text(
+      'select name from host_installs where automation_id = ? order by rowid desc limit 1',
+    ),
+    mirrorOf: (sessionId) => mirror.get(sessionId),
     usedModel: text('select model_label from usage_events where id = ?'),
     host(id) {
       const row = host.get(id);

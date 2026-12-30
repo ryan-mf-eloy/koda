@@ -479,7 +479,9 @@ when it reconnects"; while uninstalls are owed (L24b §4.8 `uninstall_owed`, §5
 the user, an agent pause or archive, a needs-confirmation pause or an auto-pause the host has not
 reconciled, R78, L18 §5.13.4) it shows "<host> may still run N paused automations until it
 reconnects", and owed control changes such as Start fresh (`control`) "N changes will reach <host>
-when it reconnects". The counts are L24b's `HostOwedView` (`uninstalls`, `pausesOwed`,
+when it reconnects". `control` also counts runs that the host has to stop and a release of the kill
+switch that it has not heard. A host that never had a Core of this desktop is not listed: nothing of
+Koda runs there (R5124). The counts are L24b's `HostOwedView` (`uninstalls`, `pausesOwed`,
 `controlsOwed`, L24b §3.1), kept current by `host.automation_install_changed` and the reconcile. All are sent within 250 ms like the rest of `guardrails` (§5.7).
 
 ## 6. Failure and recovery

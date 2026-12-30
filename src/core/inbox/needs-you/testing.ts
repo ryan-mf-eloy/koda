@@ -58,6 +58,8 @@ export function fakeSources(): FakeSources {
     skillName: () => 'release-notes',
     lastWords: () => 'Done.',
     usedModel: () => 'Model A',
+    installedName: () => 'Watch the build',
+    mirrorOf: () => ({ hostId: nid('hst', 1), conversationId: nid('cnv', 1) }),
     host: () => ({ name: 'mac-mini', archived: false, cleanupPending: false }),
     run: (id) => runs.get(id),
     approval: (id) => approvals.get(id),

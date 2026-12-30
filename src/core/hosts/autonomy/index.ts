@@ -8,6 +8,7 @@ import { readInstalls } from './installs';
 import { createOptIn, type AutonomyInput } from './opt-in';
 import type { AutonomyDeps } from './ports';
 import { createSent } from './sent';
+import { createStanding } from './standing';
 import { createTelling } from './tell';
 import { createAutonomyViews, type HostAutonomyStatus } from './views';
 
@@ -25,8 +26,10 @@ export function createAutonomy(deps: AutonomyDeps) {
   const parts = { installs, sent };
   const telling = createTelling(deps, parts);
   const views = createAutonomyViews(deps, { db, ...parts });
+  const standing = createStanding(deps, { installs, views });
   const optIn = createOptIn(deps);
   const giving = createAbandon(deps, { views, sent });
+  const hasInstall = db.conn.prepare('select 1 from host_installs where host_id = ? limit 1');
   const quiesced = new Map<string, boolean>();
   let waiting: (() => void) | undefined;
 
@@ -61,6 +64,20 @@ export function createAutonomy(deps: AutonomyDeps) {
       return during(hostId, telling.news);
     });
   }
+
+  /** The person wants something else of an install. For that Koda asks for the host once. */
+  function order(hostId: string): void {
+    if (cores.current(hostId)) deliver(hostId);
+    else deps.meet(hostId);
+  }
+
+  /** Something of Koda goes on there, or the host has not heard yet that it is over. */
+  const isAwaited = (row: HostRow): boolean =>
+    row.kind !== 'local' &&
+    row.archived_at === null &&
+    (hasInstall.get(row.id) !== undefined ||
+      (row.autonomy === 'off' && sent.get(row.id) !== undefined) ||
+      views.isOwed(views.owed(row)));
 
   const steps: ReconnectStep[] = [
     {
@@ -105,7 +122,14 @@ export function createAutonomy(deps: AutonomyDeps) {
       });
     },
     /** An install is to be another one, or gone. */
-    deliver,
+    deliver: order,
+    /** The hosts to which a lost connection comes back by itself. */
+    awaited: (): string[] =>
+      rows
+        .all()
+        .filter(isAwaited)
+        .map(({ id }) => id),
+    standing,
     stop: () => waiting?.(),
     services: {
       async set(input: AutonomyInput, caller: Caller): Promise<void> {

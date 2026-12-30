@@ -37,6 +37,8 @@ export interface Install {
   revInstalled: number | null;
   observed: unknown;
   uninstallOwed: boolean;
+  /** It did an older order. The newest one has not reached it. */
+  behind: boolean;
 }
 
 /** The installs of the hosts (`hosts/installs`). */
@@ -89,4 +91,7 @@ export interface AutonomyDeps {
   giveUp(tx: WriteTx, row: HostRow): void;
   dropLink(hostId: string): void;
   reachable(hostId: string): boolean;
+  /** Opens a connection when there is none, once. */
+  meet(hostId: string): void;
+  killEngaged(): boolean;
 }

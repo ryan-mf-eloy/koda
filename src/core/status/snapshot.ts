@@ -39,6 +39,13 @@ export interface SnapshotSources {
   metrics?: Pick<Sampler, 'current' | 'sampledAt'> | undefined;
   /** This computer and the hosts of the user (L22 §5.7). */
   hosts?: { counts(): { online: number; total: number } } | undefined;
+  /** The hosts that work alone, and those that have not heard the newest yet (L22 §5.8). */
+  standing?:
+    | {
+        autonomous(): StatusSnapshotEntity['autonomousHosts'];
+        owed(): StatusSnapshotEntity['guardrails']['owedOnHosts'];
+      }
+    | undefined;
   /** L24. Every change of it is in the change feed. */
   remote?: { snapshot(): StatusSnapshotEntity['remote'] } | undefined;
   version: string;
@@ -103,9 +110,9 @@ export function assembleSnapshot(sources: SnapshotSources): StatusSnapshotEntity
     guardrails: {
       killSwitch: sources.killSwitch.isEngaged() ? 'engaged' : 'off',
       sandbox: sources.sandbox.local(),
-      owedOnHosts: [],
+      owedOnHosts: sources.standing?.owed() ?? [],
     },
-    autonomousHosts: [],
+    autonomousHosts: sources.standing?.autonomous() ?? [],
     ...(remote ? { remote } : {}),
     version: sources.version,
     sampledAt: sampledAt === null ? null : toIso(sampledAt),

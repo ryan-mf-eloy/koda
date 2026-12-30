@@ -504,6 +504,18 @@
     "host_offline": "{{host}} is offline",
     "host_key_mismatch": "The key of {{host}} changed. Check it before you connect",
     "host_cleanup_owed": "Koda still has files on {{host}}. It removes them when the host answers",
+    "host_install_waiting": {
+      "install": "{{host}} has not started {{automation}} yet. Koda tries again when it connects",
+      "update": "{{host}} still runs an older version of {{automation}}",
+      "pause": "{{host}} has not paused {{automation}} yet",
+      "resume": "{{host}} has not resumed {{automation}} yet",
+      "uninstall": "{{host}} has not removed {{automation}} yet and may still run it"
+    },
+    "host_grant_reauthorize": "{{host}} needs a new sign-in for one of its accounts",
+    "host_runs_synced": "{{host}} sent older runs of your automations: {{count}}. You find them in the history",
+    "host_autonomy_resumed": "{{host}} is back. It had stopped its automations because it was away for too long",
+    "host_vault_orphan_deleted": "{{host}} deleted its stored credentials after a long time without this computer. Koda sends them again",
+    "mirror_detached": "A conversation on {{host}} can no longer be followed. Open it to go on here",
     "push_test": "Notifications from Koda work on this device"
   },
   "notify": {

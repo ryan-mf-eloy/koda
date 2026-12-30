@@ -1,79 +1,166 @@
 import type { WriteTx } from '../../db';
+import type { NewInboxItem } from '../item-input';
 import type { ConsumedEvent, HOST_EVENTS } from './events';
+import { chatHref } from './keys';
 import type { InboxConsumerDeps } from './ports';
 
 type HostEvent = Extract<ConsumedEvent, { name: (typeof HOST_EVENTS)[number] }>;
+type Deps = Pick<InboxConsumerDeps, 'sources' | 'inbox'>;
 
 const owedKey = (hostId: string) => `host-owed:${hostId}`;
 const stateKey = (hostId: string) => `host:${hostId}`;
+const installKey = (automationId: string) => `host-install:${automationId}`;
+const grantKey = (grantId: string) => `host-grant:${grantId}`;
 
-/** What a host asks of the user: its connection, its key, its bill and what Koda left there (L25 §5.2). */
-export function hostItem(
-  { sources, inbox }: Pick<InboxConsumerDeps, 'sources' | 'inbox'>,
+/** The host is not to be believed any more. The other reasons follow from what the user did. */
+const CUT_BY_HOST = new Set(['invalid_page', 'foreign_id', 'session_unknown', 'data_dir_changed']);
+
+/** The host that an event is about. A conversation says it with its copy. */
+function hostOf({ sources }: Deps, event: HostEvent): string | undefined {
+  return event.name === 'host.mirror_state_changed'
+    ? sources.mirrorOf(event.payload.sessionId)?.hostId
+    : event.payload.hostId;
+}
+
+/** A routine is a part of its agent. */
+function automationHref({ sources }: Deps, id: string): string {
+  const agentId = id.startsWith('rtn_') ? sources.automationAgent(id) : undefined;
+  return agentId === undefined ? `/automations/${id}` : `/agents/${agentId}`;
+}
+
+type HostItem = Pick<NewInboxItem, 'kind' | 'titleKey' | 'coalesceKey' | 'href'> &
+  Pick<Partial<NewInboxItem>, 'titleParams' | 'conversationId'>;
+
+/** The item that an event makes, if it makes one. What it ends is in `ends`. */
+function itemOf(
+  deps: Deps,
   event: HostEvent,
-  tx: WriteTx,
-): void {
-  const { hostId } = event.payload;
-  const host = sources.host(hostId);
-  if (!host) return;
-  const common = { titleParams: { host: host.name }, eventSeq: event.seq, at: event.at };
+  host: NonNullable<ReturnType<Deps['sources']['host']>>,
+): HostItem | undefined {
+  const { sources } = deps;
+  const settings = '/settings/hosts';
   switch (event.name) {
     case 'host.connected':
-      inbox.resolve({ coalesceKey: stateKey(hostId) }, 'closed', tx);
-      if (!host.cleanupPending) inbox.resolve({ coalesceKey: owedKey(hostId) }, 'closed', tx);
-      return;
+      // Its automations go on now, and they did nothing for a while (L22 §5.8).
+      return sources.hadStopped?.(event.payload.hostId, event.at)
+        ? {
+            ...{ kind: 'notice', titleKey: 'inbox.host_autonomy_resumed', href: settings },
+            coalesceKey: `host-autonomy:${event.payload.hostId}`,
+          }
+        : undefined;
     case 'host.disconnected':
       // The other reasons follow from what the user or Koda did.
-      if (event.payload.reason !== 'lost' || host.archived) return;
-      return void inbox.add(
-        {
-          ...common,
-          kind: 'failed',
-          titleKey: 'inbox.host_offline',
-          coalesceKey: stateKey(hostId),
-          href: '/code',
-        },
-        tx,
-      );
+      return event.payload.reason === 'lost' && !host.archived
+        ? {
+            ...{ kind: 'failed', titleKey: 'inbox.host_offline', href: '/code' },
+            coalesceKey: stateKey(event.payload.hostId),
+          }
+        : undefined;
     case 'host.key_mismatch':
-      return void inbox.add(
-        {
-          ...common,
-          kind: 'failed',
-          titleKey: 'inbox.host_key_mismatch',
-          coalesceKey: stateKey(hostId),
-          href: '/code',
-        },
-        tx,
-      );
+      return {
+        ...{ kind: 'failed', titleKey: 'inbox.host_key_mismatch', href: '/code' },
+        coalesceKey: stateKey(event.payload.hostId),
+      };
+    case 'host.archived':
+      return event.payload.cleanup === 'pending' && host.cleanupPending
+        ? {
+            ...{ kind: 'notice', titleKey: 'inbox.host_cleanup_owed', href: settings },
+            coalesceKey: owedKey(event.payload.hostId),
+          }
+        : undefined;
+    case 'host.vault_orphan_deleted':
+      return {
+        ...{ kind: 'notice', titleKey: 'inbox.host_vault_orphan_deleted', href: settings },
+        coalesceKey: `host-vault:${event.payload.hostId}`,
+      };
+    case 'host.automation_install_changed': {
+      const { automationId, waiting } = event.payload;
+      const automation = sources.installedName(automationId);
+      return waiting === undefined || automation === undefined
+        ? undefined
+        : {
+            ...{ kind: 'failed', titleKey: `inbox.host_install_waiting.${waiting}` },
+            titleParams: { automation },
+            coalesceKey: installKey(automationId),
+            href: automationHref(deps, automationId),
+          };
+    }
+    case 'host.mirror_state_changed': {
+      const { sessionId, to, reason } = event.payload;
+      const mirror = sources.mirrorOf(sessionId);
+      if (!mirror || to !== 'detached' || !CUT_BY_HOST.has(reason ?? '')) return undefined;
+      const { conversationId } = mirror;
+      return {
+        ...{ kind: 'failed', titleKey: 'inbox.mirror_detached', conversationId },
+        ...{ coalesceKey: `mirror:${sessionId}`, href: chatHref(conversationId) },
+      };
+    }
+    case 'automation.host_runs_synced': {
+      const { oldCount: count, hostId } = event.payload;
+      return count === 0
+        ? undefined
+        : {
+            ...{ kind: 'notice', titleKey: 'inbox.host_runs_synced', titleParams: { count } },
+            ...{ coalesceKey: `host-runs:${hostId}`, href: '/automations' },
+          };
+    }
+    case 'integration.host_grant_changed':
+      return event.payload.status === 'needs_reauthorize'
+        ? {
+            ...{ kind: 'failed', titleKey: 'inbox.host_grant_reauthorize', href: settings },
+            coalesceKey: grantKey(event.payload.grantId),
+          }
+        : undefined;
     case 'usage.mirror_flagged': {
-      const { reason, usageEventId } = event.payload;
+      const { reason, usageEventId, hostId } = event.payload;
       const model = sources.usedModel(usageEventId);
-      if (model === undefined) return;
-      return void inbox.add(
-        {
-          ...common,
-          titleParams: { host: host.name, model },
-          kind: 'failed',
-          titleKey: `inbox.usage_mirror_flagged.${reason}`,
-          coalesceKey: `usage-flag:${hostId}`,
-          href: '/reports',
-        },
-        tx,
-      );
+      return model === undefined
+        ? undefined
+        : {
+            ...{ kind: 'failed', titleKey: `inbox.usage_mirror_flagged.${reason}` },
+            ...{ titleParams: { model }, coalesceKey: `usage-flag:${hostId}`, href: '/reports' },
+          };
+    }
+  }
+}
+
+/** The items that an event makes untrue. */
+function ends(event: HostEvent, cleanupPending: boolean): string[] {
+  switch (event.name) {
+    case 'host.connected': {
+      const { hostId } = event.payload;
+      return [stateKey(hostId), ...(cleanupPending ? [] : [owedKey(hostId)])];
     }
     case 'host.archived':
-      inbox.resolve({ coalesceKey: stateKey(hostId) }, 'closed', tx);
-      if (event.payload.cleanup !== 'pending' || !host.cleanupPending) return;
-      inbox.add(
-        {
-          ...common,
-          kind: 'notice',
-          titleKey: 'inbox.host_cleanup_owed',
-          coalesceKey: owedKey(hostId),
-          href: '/settings/hosts',
-        },
-        tx,
-      );
+      return [stateKey(event.payload.hostId)];
+    case 'host.automation_install_changed':
+      return event.payload.waiting === undefined ? [installKey(event.payload.automationId)] : [];
+    case 'integration.host_grant_changed':
+      return event.payload.status === 'needs_reauthorize' ? [] : [grantKey(event.payload.grantId)];
+    default:
+      return [];
   }
+}
+
+/**
+ * What a host asks of the user, and what it did while nobody looked: its connection, its key, its
+ * bill, its automations and what Koda left there (L25 §5.2).
+ */
+export function hostItem(deps: Deps, event: HostEvent, tx: WriteTx): void {
+  const { sources, inbox } = deps;
+  const hostId = hostOf(deps, event);
+  const host = hostId === undefined ? undefined : sources.host(hostId);
+  if (!host) return;
+  for (const coalesceKey of ends(event, host.cleanupPending))
+    inbox.resolve({ coalesceKey }, 'closed', tx);
+  const item = itemOf(deps, event, host);
+  if (!item) return;
+  inbox.add(
+    {
+      ...item,
+      titleParams: { host: host.name, ...item.titleParams },
+      ...{ eventSeq: event.seq, at: event.at },
+    },
+    tx,
+  );
 }

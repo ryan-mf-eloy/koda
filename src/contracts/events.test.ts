@@ -139,7 +139,7 @@ describe('M5 connections', () => {
   const accountId = AGT.replace('agt_', 'acc_');
   const integrationId = 'github';
   const link = { integrationId, accountId };
-  it('L16 AC 21 requires the actor of each account event and stores only expiration and errors', () => {
+  it('L16 AC 21 requires the actor of each account event and stores expiration, errors and the grants of hosts', () => {
     const payloads = {
       'integration.account_expired': { ...link, reason: 'mcp.auth_required' },
       'integration.account_error': { ...link, reason: 'mcp.invalid_config' },
@@ -176,7 +176,11 @@ describe('M5 connections', () => {
         event,
       ).toBe(false);
       expect(EVENT_CATALOGUE[event].stored, event).toBe(
-        ['integration.account_expired', 'integration.account_error'].includes(event),
+        [
+          'integration.account_expired',
+          'integration.account_error',
+          'integration.host_grant_changed',
+        ].includes(event),
       );
     }
   });

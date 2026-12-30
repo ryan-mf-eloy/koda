@@ -53,7 +53,7 @@ export const M5_EVENT_CATALOGUE = {
   ),
   'integration.scopes_changed': account(false, link),
   'integration.host_grant_changed': account(
-    false,
+    true,
     z.strictObject({
       accountId,
       hostId: host.hostId,

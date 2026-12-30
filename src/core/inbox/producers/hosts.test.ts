@@ -35,10 +35,12 @@ afterEach(() => {
   t.close();
 });
 
-function record(name: string, payload: Record<string, JsonValue> = {}): void {
+function record(name: string, more: Record<string, JsonValue> = {}): void {
   const events = createEventStore(t);
+  // Only an event about a conversation does not name the host.
+  const payload = name === 'host.mirror_state_changed' ? more : { hostId: HOST, ...more };
   t.db.write((tx) => {
-    events.append(tx, { name, principal: 'system', payload: { hostId: HOST, ...payload } });
+    events.append(tx, { name, principal: 'system', payload });
     t.feed.append(tx, [{ topic: 'hosts', entityId: HOST, op: 'upsert' }]);
   });
 }
@@ -116,4 +118,89 @@ it('L25 §5.2: what a host used against its run is one item for each host', () =
   sources.usedModel = () => undefined;
   flagged('model_not_in_bundle');
   expect(items()).toMatchObject([{ count: 2 }]);
+});
+
+it('L25 §5.2: an order that a host did not take for a day is an item until it did', () => {
+  const automationId = nid('aut', 1);
+  const install = (from: string, to: string, waiting?: string) =>
+    record('host.automation_install_changed', {
+      ...{ automationId, from, to },
+      ...(waiting === undefined ? {} : { waiting }),
+    });
+  install('installed', 'installing');
+  expect(items()).toEqual([]);
+  install('installing', 'installing', 'pause');
+  const params = { host: 'mac-mini', automation: 'Watch the build' };
+  expect(items()).toMatchObject([
+    {
+      ...{ kind: 'failed', href: `/automations/${automationId}`, read: false },
+      title: { key: 'inbox.host_install_waiting.pause', params },
+    },
+  ]);
+  install('installing', 'installed');
+  expect(items()).toMatchObject([{ read: true }]);
+
+  // A routine has no page of its own.
+  record('host.automation_install_changed', {
+    ...{ automationId: nid('rtn', 1), from: 'uninstall_owed', to: 'uninstall_owed' },
+    waiting: 'uninstall',
+  });
+  expect(items()[0]).toMatchObject({ href: `/agents/${nid('agt', 1)}` });
+});
+
+it('L25 §5.2: what a host did alone is told when it is back', () => {
+  sources.hadStopped = () => false;
+  record('host.connected');
+  expect(items()).toEqual([]);
+  sources.hadStopped = () => true;
+  record('host.connected');
+  record('host.vault_orphan_deleted', { at: '2026-01-02T00:00:00.000Z' });
+  const synced = (oldCount: number) =>
+    record('automation.host_runs_synced', { automationIds: [], runCount: 9, oldCount });
+  synced(0);
+  synced(4);
+  const host = 'mac-mini';
+  const settings = { kind: 'notice', href: '/settings/hosts' };
+  expect(items()).toMatchObject([
+    { ...settings, title: { key: 'inbox.host_autonomy_resumed', params: { host } } },
+    { ...settings, title: { key: 'inbox.host_vault_orphan_deleted', params: { host } } },
+    {
+      ...{ kind: 'notice', href: '/automations' },
+      title: { key: 'inbox.host_runs_synced', params: { host, count: 4 } },
+    },
+  ]);
+});
+
+it('L25 §5.2: an account that the host can no longer use is one item until it can', () => {
+  const grant = (status: string) =>
+    record('integration.host_grant_changed', {
+      ...{ accountId: nid('acc', 1), grantId: nid('ihg', 1), status, actor: 'system' },
+    });
+  grant('active');
+  expect(items()).toEqual([]);
+  grant('needs_reauthorize');
+  expect(items()).toMatchObject([
+    {
+      ...{ kind: 'failed', href: '/settings/hosts', read: false },
+      title: { key: 'inbox.host_grant_reauthorize', params: { host: 'mac-mini' } },
+    },
+  ]);
+  grant('revoked');
+  expect(items()).toMatchObject([{ read: true }]);
+});
+
+it('L25 §5.2: a conversation that a host cut is an item, and one that the user cut is not', () => {
+  const cut = (reason: string) =>
+    record('host.mirror_state_changed', {
+      ...{ sessionId: nid('ses', 1), from: 'live', to: 'detached', reason },
+    });
+  for (const reason of ['namespace_reset', 'host_removed', 'mode_changed']) cut(reason);
+  expect(items()).toEqual([]);
+  cut('foreign_id');
+  expect(items()).toMatchObject([
+    {
+      ...{ kind: 'failed', href: `/chat/${nid('cnv', 1)}` },
+      title: { key: 'inbox.mirror_detached', params: { host: 'mac-mini' } },
+    },
+  ]);
 });

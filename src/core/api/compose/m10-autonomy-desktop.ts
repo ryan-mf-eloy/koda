@@ -15,6 +15,7 @@ import { providerNetOf, type NetPeer } from '../../providers';
 import type { Secrets } from '../../secrets';
 import type { CoveredSigning } from './covered';
 import { policySnapshots } from './m10-autonomy-policy';
+import { keepHosts } from './m10-host-keep';
 import type { HostLinks } from './m10-hosts';
 import type { RemoteAccess } from './m10-remote';
 import { desktopRooms } from './m10-room';
@@ -92,6 +93,10 @@ export function desktopAutonomy(
     integrations: () => grants,
   });
 
+  /** What cannot be reached now is tried again while it is awaited. */
+  const meet = (hostId: string) => {
+    if (!k.config.safeMode) links.links.need(hostId).catch(() => undefined);
+  };
   const rooms = desktopRooms(k, { links, remote: deps.remote });
   const module = createAutonomy({
     ...{ db: k.db, clock: k.clock, feed: k.feed, events: k.events, domainBus: k.domainBus },
@@ -130,7 +135,10 @@ export function desktopAutonomy(
     dropLink: links.abandoned,
     reachable: (hostId) =>
       rows.find(hostId)?.archived_at === null && links.links.status(hostId).state === 'online',
+    meet,
+    killEngaged: m3.procs.killEngaged,
   });
+  const keep = keepHosts(k, links, module.awaited);
   links.autonomy.set(module);
   for (const step of module.steps) cores.step(step);
   cores.onNewDataDirectory(module.lost);
@@ -173,6 +181,11 @@ export function desktopAutonomy(
 
   return {
     ...{ vault, module, rooms },
+    /** A host that worked alone since the last start is asked what it did. */
+    start(): void {
+      keep.look();
+      for (const id of keep.held()) meet(id);
+    },
     /** `hosts.*` with what is about autonomy. */
     services(given: HostServices): HostServices {
       const { hosts } = given;

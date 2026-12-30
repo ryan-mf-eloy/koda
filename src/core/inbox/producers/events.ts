@@ -98,6 +98,11 @@ export const HOST_EVENTS = [
   'host.disconnected',
   'host.key_mismatch',
   'host.archived',
+  'host.vault_orphan_deleted',
+  'host.automation_install_changed',
+  'host.mirror_state_changed',
+  'automation.host_runs_synced',
+  'integration.host_grant_changed',
   'usage.mirror_flagged',
 ] as const;
 

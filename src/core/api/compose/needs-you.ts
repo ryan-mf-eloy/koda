@@ -23,7 +23,7 @@ import type { Kernel } from './types';
 /** What other modules offer the producers. */
 export type InboxPorts = Pick<
   InboxSources,
-  'heldPushes' | 'deferredWrites' | 'viewing' | 'forgeLogin'
+  'heldPushes' | 'deferredWrites' | 'hadStopped' | 'viewing' | 'forgeLogin'
 >;
 
 interface RunRow {
@@ -181,6 +181,7 @@ export function buildNeedsYou(
     sources: inboxSourcesOf(k.db, {
       heldPushes: deps.heldPushes,
       deferredWrites: deps.deferredWrites,
+      hadStopped: deps.hadStopped,
       viewing: deps.viewing,
       forgeLogin: deps.forgeLogin,
     }),

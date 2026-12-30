@@ -7,6 +7,7 @@ import {
   COMPUTER_EVENTS,
   DEFERRED_EVENTS,
   ENDED_EVENTS,
+  HOST_EVENTS,
   NOTICE_EVENTS,
   PULL_EVENTS,
   UPKEEP_EVENTS,
@@ -71,6 +72,7 @@ export function createProducers(deps: Deps) {
       if (among(DEFERRED_EVENTS, event)) return deferredItem(deps, event, tx);
       if (among(PULL_EVENTS, event)) return applyPull(deps, event, tx);
       if (among(ENDED_EVENTS, event)) return closePage(inbox, event, tx);
+      if (among(HOST_EVENTS, event)) return hostItem(deps, event, tx);
       if (among(NOTICE_EVENTS, event)) {
         const notice = noticeOf(sources, event);
         if (notice) inbox.add({ ...notice, eventSeq: event.seq, at: event.at }, tx);
@@ -83,12 +85,6 @@ export function createProducers(deps: Deps) {
         case 'mcp.server_failed':
         case 'mcp.runtime_failed':
           return connectionFailure(inbox, tx, event);
-        case 'host.connected':
-        case 'host.disconnected':
-        case 'host.key_mismatch':
-        case 'host.archived':
-        case 'usage.mirror_flagged':
-          return hostItem(deps, event, tx);
         case 'approval.requested': {
           const approval = sources.approval(event.payload.approvalId);
           if (approval?.state !== 'pending') return;

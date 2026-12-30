@@ -92,6 +92,19 @@ export async function pass(h: Pair, ms: number, step = 60_000): Promise<void> {
   }
 }
 
+const AT_WORK = "select count(*) from automation_runs where status in ('queued', 'running')";
+
+/** Hours go by on both computers. What fires ends before more time goes by. */
+export async function together(h: Pair, ms: number, step = HOUR / 4): Promise<void> {
+  for (let left = ms; left > 0; left -= step) {
+    h.t.clock.advance(Math.min(step, left));
+    await pass(h, Math.min(step, left), step);
+    await h
+      .until(() => [h.host, h.t.db].map((db) => db.prepare(AT_WORK).pluck().get()))
+      .toEqual([0, 0]);
+  }
+}
+
 export const firedBy = (h: Pair, automationId: string) =>
   h.host
     .prepare(

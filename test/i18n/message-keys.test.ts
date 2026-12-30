@@ -60,6 +60,9 @@ const TEMPLATES: Record<string, string[]> = {
   'inbox.embedding_paused.${reason}': ['confirm', 'budget'].map(
     (reason) => `inbox.embedding_paused.${reason}`,
   ),
+  'inbox.host_install_waiting.${waiting}': [
+    ...['install', 'update', 'pause', 'resume', 'uninstall'],
+  ].map((waiting) => `inbox.host_install_waiting.${waiting}`),
   'inbox.usage_mirror_flagged.${reason}': ['model_not_in_bundle', 'cost_mismatch'].map(
     (reason) => `inbox.usage_mirror_flagged.${reason}`,
   ),

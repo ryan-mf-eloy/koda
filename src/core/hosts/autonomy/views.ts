@@ -55,6 +55,8 @@ export function createAutonomyViews(
           ...(manualUrl ? { manualUrl } : {}),
         })),
       stopsOwed: owedRuns.pluck().get(row.id) as number,
+      pausesOwed: installed.filter((one) => one.behind && one.desired === 'paused').length,
+      controlsOwed: installed.filter((one) => one.behind && one.desired === 'installed').length,
     };
   }
   const isOwed = (view: HostOwedView) =>

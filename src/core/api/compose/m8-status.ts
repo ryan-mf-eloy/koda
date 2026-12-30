@@ -22,7 +22,10 @@ import type { Kernel } from './types';
 const LISTED = 50;
 
 export interface StatusParts {
-  sources: Pick<StatusDeps, 'code' | 'sync' | 'metrics' | 'chips' | 'hosts' | 'remote'>;
+  sources: Pick<
+    StatusDeps,
+    'code' | 'sync' | 'metrics' | 'chips' | 'hosts' | 'standing' | 'remote'
+  >;
   services: NonNullable<ReportServices['status']>;
   /** Called when a part without an event of its own has another value. */
   onChanged(listener: () => void): void;
@@ -40,6 +43,7 @@ export function buildStatusParts(
     hosts: Pick<HostLinks, 'counts' | 'onStatus'> & {
       forwards: Pick<HostLinks['forwards'], 'open' | 'onChange'>;
     };
+    standing: SnapshotSources['standing'];
     remote: Pick<RemoteAccess, 'snapshot'>;
   },
 ): StatusParts {
@@ -83,6 +87,7 @@ export function buildStatusParts(
       metrics: sampler,
       chips: deps.providers.chips,
       hosts: deps.hosts,
+      standing: deps.standing,
       remote: deps.remote,
     },
     services: {
