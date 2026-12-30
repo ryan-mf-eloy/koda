@@ -161,6 +161,8 @@ export interface AgentConversations {
   openDm(agentId: string, principal: Principal): MaybePromise<{ conversationId: string } | null>;
   /** Delete cascade step 6 (§5.4): deletes the DMs whose only member is the agent. */
   deleteDms(agentId: string): MaybePromise<void>;
+  /** Runs in the transaction that writes the new name. */
+  renamed(tx: WriteTx, agent: { id: string; from: string; to: string }): void;
 }
 
 /** L06 runs (M3). M1: no runs. */

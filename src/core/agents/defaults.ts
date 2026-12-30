@@ -22,6 +22,7 @@ import type {
 export const noConversations: AgentConversations = {
   openDm: () => null,
   deleteDms: () => undefined,
+  renamed: () => undefined,
 };
 
 /** L06 runs are M3: no agent has an active run. */
