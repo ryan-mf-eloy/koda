@@ -104,6 +104,23 @@ it('L30 AC 30: a command that needs the person locks the phone, and `remote.veri
   h.core.dispose();
 });
 
+it('R4918: a locked phone stays locked while it has no network, and opens only for the person', async () => {
+  const { h, session, lock } = await setup();
+  lock();
+  const id = fixtureId('agt', 'nova');
+  await h.layer.runCommand('agents.pause', { id }).catch(() => undefined);
+  h.transport.close();
+  expect(h.layer.connection.current).toMatchObject({ state: 'reconnecting', question: {} });
+  h.transport.open(h.client, 2);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(h.layer.connection.current).toMatchObject({ state: 'locked', question: {} });
+  await session.unlock();
+  expect(h.layer.connection.current.question).toBeUndefined();
+  expect(h.layer.connection.current.state).toBe('ready');
+  h.layer.dispose();
+  h.core.dispose();
+});
+
 it('L24 §9: reads its own row at each connection and forgets the data when its access is gone', async () => {
   const { h, store, keep } = await setup();
   expect(store.get().own).toMatchObject({ id: 'dev_1', canApprove: true, confirmOnDevice: true });

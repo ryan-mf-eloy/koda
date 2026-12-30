@@ -9,7 +9,7 @@ import { PairScreen } from './PairScreen';
 /** The phone's own screens in front of the app (L24 §9, L30 §4.1). */
 export function PhoneGate({ children }: { children: ReactNode }) {
   const { view } = usePhone();
-  const { state } = useConnection();
+  const { state, question } = useConnection();
   const locale = usePreferences((preferences) => preferences.locale);
   const paired = view.at === 'app';
   // The service worker writes the notifications, and it cannot read `localStorage`.
@@ -30,7 +30,8 @@ export function PhoneGate({ children }: { children: ReactNode }) {
       return <IncompatibleScreen update={view.update} />;
     case 'app': {
       if (state === 'incompatible') return <IncompatibleScreen update="device" />;
-      const locked = state === 'locked';
+      // Not the state: without a network the phone is still locked.
+      const locked = question !== undefined;
       return (
         <>
           <div inert={locked} aria-hidden={locked || undefined} className="h-full">

@@ -1,6 +1,5 @@
 import { motion } from 'motion/react';
 import { useEffect } from 'react';
-import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
 import { duration, ease } from '@/design-system/tokens';
 import { Sidebar } from '@/features/sidebar';
@@ -15,7 +14,6 @@ const WIDTH = 320;
 
 /** The sidebar of a narrow window: over the page, and gone with the choice that the person makes. */
 export function SidebarSheet() {
-  const { t } = useTranslation('sidebar');
   const reduced = useReducedMotion();
   const open = useLayout((state) => state.sidebarSheet);
   const setOpen = useLayout((state) => state.setSidebarSheet);
@@ -37,7 +35,8 @@ export function SidebarSheet() {
       <motion.button
         type="button"
         tabIndex={-1}
-        aria-label={t('shell.toggleSidebar')}
+        // The button in the title bar does the same and has the name.
+        aria-hidden
         initial={false}
         animate={{ opacity: open ? 1 : 0 }}
         transition={transition}

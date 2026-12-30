@@ -19,7 +19,10 @@ export interface ConnectionView {
   lastSeenAt: number | null;
   /** Since when the state holds (ms), for the 1 s banner delay. */
   since: number;
-  /** While `locked`: what the person has to sign (L24 §5.9). */
+  /**
+   * What the person has to sign (L24 §5.9). It stays while the connection is away: a phone without a
+   * network is still locked (R4918).
+   */
   question?: LockQuestion;
 }
 
@@ -90,9 +93,10 @@ export class Connection {
   }
 
   unlock(): void {
-    if (this.view.state !== 'locked') return;
-    const { question: _asked, ...view } = this.view;
-    this.view = { ...view, state: 'ready', since: this.timers.now() };
+    const { question, ...view } = this.view;
+    if (!question) return;
+    const opens = view.state === 'locked';
+    this.view = opens ? { ...view, state: 'ready', since: this.timers.now() } : view;
     this.changes.emit(this.view);
   }
 

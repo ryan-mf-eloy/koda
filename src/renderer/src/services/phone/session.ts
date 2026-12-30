@@ -42,7 +42,9 @@ export function startPhoneSession(layer: DataLayer, runtime: PhoneRuntime): Phon
    */
   async function look(): Promise<LockQuestion | undefined> {
     try {
-      return void (await refresh());
+      await refresh();
+      // The Core took a command, so it does not ask for the person any more.
+      return void layer.connection.unlock();
     } catch (error) {
       const question = lockQuestion(toKodaError(error));
       if (!question) throw error;
@@ -66,7 +68,8 @@ export function startPhoneSession(layer: DataLayer, runtime: PhoneRuntime): Phon
     refresh,
     async unlock() {
       const question = await look();
-      if (question) await client().remote.verify(await confirm(question));
+      if (!question) return;
+      await client().remote.verify(await confirm(question));
       layer.connection.unlock();
     },
     async confirmApproval({ id, deviceChallenge }, answer) {
