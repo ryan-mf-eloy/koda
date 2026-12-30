@@ -25,6 +25,8 @@ export interface RunGitSessions {
   ): Pick<SessionCheckout, 'repoId' | 'worktreeId' | 'remoteHosts'> | undefined;
   finish(runId: string): void;
   busy(worktreeId: string): boolean;
+  /** The files of the run that ended last are put aside. */
+  settled(worktreeId: string): Promise<void>;
   drain(): Promise<void>;
   restore<T>(
     worktreeId: string,
@@ -188,8 +190,13 @@ export function createGitSessions(ctx: EngineCtx, projects: () => Checkout): Run
       )
         throw invalid();
     }
-    let ref = point.ref;
-    if (!ref) {
+    let { ref } = point;
+    if (point.syncState !== null) {
+      // The host keeps the places of its own runs. The files as they are now are no answer.
+      ref = (await ctx.hosts?.checkpoint(point.sessionId, messageId)) ?? null;
+      if (!ref) throw invalid();
+      recheck();
+    } else if (!ref) {
       ref = (await p.createCheckpoint(tree, { sessionId: point.sessionId, label: 'run-end' })).ref;
       recheck();
     }
@@ -205,6 +212,7 @@ export function createGitSessions(ctx: EngineCtx, projects: () => Checkout): Run
     leave,
     finish,
     busy,
+    settled: async (tree) => finishing.get(tree),
     network(id) {
       const grant = grants.get(id);
       if (!grant?.valid()) return;

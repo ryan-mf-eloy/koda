@@ -36,7 +36,10 @@ export const ArtifactSchema = z.strictObject({
     })
     .optional(),
   path: z.string().max(32768),
+  /** Only the host has the bytes. They come when somebody reads the file (L14 §5.6). */
   onHost: z.boolean().optional(),
+  /** The host that keeps the file. Nothing here changes, shows or removes the file itself. */
+  hostId: idSchema('hst').optional(),
   transparent: z.boolean().optional(),
   currentVersion: z.int().positive(),
   state: z.enum(['present', 'missing', 'deleted']),

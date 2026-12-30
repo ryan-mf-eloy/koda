@@ -2,13 +2,8 @@ import { freePort, random } from '../../../test/fixtures/m10-remote-phone';
 import type { Principal } from '@koda/contracts/principal';
 import { createEventStore, type ChangeFeed, type Db } from '../db';
 import { createDomainBus, type FakeClock, type IdGenerator, type Logger } from '../kernel';
-import type {
-  DeviceParticipant,
-  RelayFront,
-  RemoteSecrets,
-  RpcSocket,
-  TailnetFront,
-} from './ports';
+import type { RpcSocket } from '../kernel';
+import type { DeviceParticipant, RelayFront, RemoteSecrets, TailnetFront } from './ports';
 import { createRemote } from './service';
 import type { RemoteValues } from './settings';
 

@@ -1646,7 +1646,7 @@ them through `root_run_id`).
 
 **Host runs (remote-Core mode, L24b §5.17; edge3#8).** At dispatch L09 computes the bundle's
 `{ runCapMicroUsd, basis, periodCapMicroUsd }`: `runCapMicroUsd` = what remains of the run budget in
-its basis; `periodCapMicroUsd` = the smallest remaining amount among the agent-day and
+its basis (null when no run budget is on, R4900); `periodCapMicroUsd` = the smallest remaining amount among the agent-day and
 workspace-month budgets that apply (null when none does). The host enforces both: crossing the run
 cap raises a `budget` approval (`extend` as for local runs); crossing the period cap holds the host
 run `budget`, which no card lifts — only a new period cap the desktop sends after its own budget
@@ -2022,7 +2022,9 @@ guardrail policy they implement.
   L09 decides every call of a host run with the snapshot of the desktop's rules, grants, limits,
   egress list and verified agent permissions carried in the run bundle (L24b §5.15), creates its
   approvals, and applies first answer wins and expiry by its own clock under §5.8. A host never
-  decides with rules it holds itself; the snapshot is the only source.
+  decides with rules it holds itself; the snapshot is the only source. A host has no vault of its
+  own, so the rows that L03 §5.14 signs are signed there with a key that lives in memory and is made
+  again from the bundle at each start of the host Core (R4888).
 - **A host never decides for the desktop** (R79, edge4#4, edge4#12). Every `home.*` call with an
   effect on the desktop side — `home.mcp.call`, memory, skills, tasks, routines, workers, vault
   fill — is decided by the desktop's own `decide`, as a call of a local run of that agent, with the

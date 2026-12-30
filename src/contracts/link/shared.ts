@@ -1,5 +1,6 @@
 import * as z from 'zod';
 import { idSchema } from '../schemas/ids';
+import { WaveformSchema } from '../schemas/waveform';
 
 /**
  * Shapes shared by the link of a host (L24b §3.2). Both ends are Cores: nothing here is part of
@@ -36,6 +37,30 @@ export const BlobIdSchema = z.string().regex(/^blb_[0-9a-f]{64}$/);
 export const ChunkSchema = z
   .instanceof(Uint8Array)
   .refine((bytes) => bytes.byteLength <= LINK_LIMITS.chunkBytes);
+/** A file of a message. The log does not hold it, so it travels beside the text (R4879). */
+export const LinkFileSchema = z.strictObject({
+  blobId: BlobIdSchema,
+  name: Text(512),
+  mime: Text(128),
+  sizeBytes: Count,
+  width: Count.optional(),
+  height: Count.optional(),
+  durationMs: Count.optional(),
+  pageCount: Count.optional(),
+  /** Of a recording: the peaks that its player draws. */
+  waveform: WaveformSchema.optional(),
+});
+export const MESSAGE_FILES = 10;
+/** A file that an agent made, as it is when the event that shows it is read (R4909). */
+export const LinkArtifactSchema = z.strictObject({
+  id: idSchema('art'),
+  /** The name of the file, which is also what people see. Its ending says what it is. */
+  name: Text(255),
+  summary: z.string().max(4_096),
+  version: z.int().min(1),
+  blobId: BlobIdSchema,
+  sizeBytes: Count,
+});
 /** Names one command, so a repeat after a lost answer changes nothing (R77). */
 export const CallIdSchema = z
   .string()
@@ -69,3 +94,6 @@ export const CodeSchema = z
   .string()
   .max(128)
   .regex(/^[a-z_]+(\.[a-z_]+)+$/);
+
+export type LinkFile = z.infer<typeof LinkFileSchema>;
+export type LinkArtifact = z.infer<typeof LinkArtifactSchema>;

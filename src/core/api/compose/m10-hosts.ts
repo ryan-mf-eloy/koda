@@ -12,6 +12,7 @@ import {
   systemDialer,
 } from '../../hosts';
 import type { CoveredSigning } from './covered';
+import { buildCoreLinks } from './m10-core-links';
 import { buildHostUse, servesWork, type HostUseDeps } from './m10-host-use';
 import { hostWorkOf } from './m10-host-work';
 import { systemSsh } from './m10-system-ssh';
@@ -26,6 +27,8 @@ const LOST_WITH_HOST = [
   { table: 'unsandboxed_targets', key: 'target_key' },
   { table: 'runtime_full_access_acks', key: 'id' },
 ] as const;
+
+type LeaveReason = 'namespace_reset' | 'host_removed';
 
 export function buildHostLinks(
   k: Kernel,
@@ -87,6 +90,7 @@ export function buildHostLinks(
     return [...others, ...trusts];
   }
 
+  const leaving: ((tx: WriteTx, hostId: string, reason: LeaveReason) => void)[] = [];
   const registry = createHostRegistry({
     ...k,
     logger,
@@ -119,17 +123,31 @@ export function buildHostLinks(
           commit(tx);
         },
       ),
+    asked: (hostId) => cores.retry(hostId),
+    coreError: (hostId) => cores.status(hostId).error,
+    left: (tx, hostId, reason) => {
+      for (const listener of leaving) listener(tx, hostId, reason);
+    },
     modes: ['agentless'],
   });
+  const cores = buildCoreLinks(k, { use, links, rows, secrets });
   const offs = [
+    cores.onStatus((hostId, now, before) => {
+      if (now.error === before.error) return;
+      k.db.write((tx) => k.feed.append(tx, [{ topic: 'hosts', entityId: hostId, op: 'upsert' }]));
+    }),
+    k.bus.on('power.resumed', cores.nudge),
     k.bus.on('power.resumed', links.nudge),
     k.bus.on('network.changed', ({ online }) => {
-      if (online) links.nudge();
+      if (!online) return;
+      links.nudge();
+      cores.nudge();
     }),
   ];
   k.bus.on('core.stopping', stop);
   function stop(): void {
     for (const off of offs.splice(0)) off();
+    cores.stop();
     use.stop();
     registry.stop();
     closeSystem?.();
@@ -139,6 +157,8 @@ export function buildHostLinks(
   return {
     links,
     rows,
+    /** The Cores that run on hosts (L24b §5.12). */
+    cores,
     drivers: use.drivers,
     forwards: use.forwards,
     forwardAccess: use.forwardAccess,
@@ -179,7 +199,10 @@ export function buildHostLinks(
     counts: registry.counts,
     sandboxFound: registry.sandboxFound,
     onStatus: links.onStatus,
+    /** Called in the transaction in which what Koda has on a host stops being its own. */
+    onLeft: (listener: (typeof leaving)[number]) => void leaving.push(listener),
     start: () => {
+      cores.start();
       registry.start({ dial: !k.config.safeMode });
     },
     stop,

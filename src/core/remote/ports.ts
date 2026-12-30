@@ -10,7 +10,7 @@ import type {
 } from '@koda/contracts/entities/remote';
 import type { MessageParams } from '@koda/contracts/errors';
 import type { WriteTx } from '../db';
-import type { KodaError } from '../kernel';
+import type { KodaError, RpcSocket } from '../kernel';
 
 /**
  * Remote access (L24): what this module offers to the others and what it needs from them.
@@ -244,14 +244,6 @@ export interface PushTransport {
     url: string,
     request: { headers: Record<string, string>; body: Uint8Array },
   ): Promise<{ status: number }>;
-}
-
-/** The part of a `ws` socket that the RPC server uses. */
-export interface RpcSocket {
-  send(data: string | Uint8Array): void;
-  addEventListener(type: 'message', listener: (event: { data: unknown }) => void): void;
-  addEventListener(type: 'close', listener: () => void): void;
-  once(type: 'close', listener: () => void): void;
 }
 /** Hands a channel to the API: calls come out of it, answers go into it. */
 export interface RemoteRpc {

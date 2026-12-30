@@ -171,7 +171,7 @@ describe('M3 entities (m3-work-breakdown §2.1)', () => {
     }
   });
 
-  it('gives every session event type a payload schema and streams the eight item kinds', () => {
+  it('gives every session event type a payload schema and streams the nine item kinds', () => {
     expect(SESSION_EVENT_TYPES.length).toBe(Object.keys(SESSION_EVENT_PAYLOADS).length);
     const kinds = SessionStreamItemSchema.options.map((o) => o.shape.kind.value);
     expect(kinds.sort()).toEqual(
@@ -182,6 +182,7 @@ describe('M3 entities (m3-work-breakdown §2.1)', () => {
         'lagged',
         'live.snapshot',
         'resync',
+        'session.pending',
         'session.switched',
         'tool.output',
       ].sort(),

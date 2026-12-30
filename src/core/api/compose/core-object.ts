@@ -16,6 +16,7 @@ export interface CoreParts {
   activity(): Activity;
   /** Main → Core messages owned by a module (kill switch shortcut and tray, L09 §5.16). */
   clientChanged?: Core['recordClient'];
+  hostSide: Core['hostSide'];
   hostMessage(message: MainToCoreMessage): boolean;
   /** Main → Core calls a module answers (`media.fetchImage`). */
   hostCall(method: ServiceCall, params: unknown): Promise<unknown>;
@@ -69,6 +70,7 @@ export function buildCoreObject(k: Kernel, parts: CoreParts): { core: Core; aban
     lifecycle,
     streams: guards.streams,
     boot: k.facts,
+    hostSide: parts.hostSide,
     info: parts.info,
     hello: parts.hello,
     activity: parts.activity,

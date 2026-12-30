@@ -18,11 +18,19 @@ function byRun(path: string, run: (runId: string, ctx: MockContext) => unknown) 
     });
 }
 
+/** What only the Core that runs it can do, so a run of a host needs the host (L24b §5.24). */
+const onHost = (path: string, run: (runId: string, ctx: MockContext) => unknown) =>
+  byRun(path, (runId, ctx) => {
+    ctx.sim.mirrors.requireLink(ctx.sim.sessions.run(runId).log.conversationId);
+    return run(runId, ctx);
+  });
+
 /** `runs.stop` by run, or the conversation's head run (L06 §3.2). */
 function stop(input: Record<string, unknown>, ctx: MockContext) {
   if (typeof input.runId === 'string') {
     // An idle worker of the web demo (no transcript) rests; a real run is cancelled.
-    if (!ctx.sim.ambient.stop(input.runId)) ctx.sim.runs.stop(input.runId);
+    if (!ctx.sim.mirrors.remove({ runId: input.runId }) && !ctx.sim.ambient.stop(input.runId))
+      ctx.sim.runs.stop(input.runId);
     return result(ok, ctx.kernel.head);
   }
   const log = ctx.sim.sessions.log(str(input, 'conversationId'));
@@ -60,6 +68,10 @@ function retry(input: Record<string, unknown>, ctx: MockContext) {
   // The Undo of stopping an idle worker: it goes back to work.
   if (typeof input.runId === 'string' && ctx.sim.ambient.resume(input.runId))
     return result({ runId: input.runId as RunView['id'], rewound: false }, ctx.kernel.head);
+  if (typeof input.runId === 'string') {
+    const runId = ctx.sim.mirrors.retry(input.runId);
+    if (runId) return result({ runId, rewound: false }, ctx.kernel.head);
+  }
   const { log, run, stored } = retryTarget(input, ctx);
   const { message } = stored;
   if (
@@ -127,11 +139,11 @@ export const runHandlers: MockHandlers = {
   },
   'runs.stop': (input, ctx) =>
     ctx.kernel.once(optionalKey(input), 'runs.stop', () => stop(input, ctx)),
-  'runs.pause': byRun('runs.pause', (runId, ctx) => ctx.sim.runs.pause(runId)),
-  'runs.resume': byRun('runs.resume', (runId, ctx) => ctx.sim.runs.resume(runId)),
-  'runs.promote': byRun('runs.promote', (runId, ctx) => ctx.sim.runs.promote(runId)),
+  'runs.pause': onHost('runs.pause', (runId, ctx) => ctx.sim.runs.pause(runId)),
+  'runs.resume': onHost('runs.resume', (runId, ctx) => ctx.sim.runs.resume(runId)),
+  'runs.promote': onHost('runs.promote', (runId, ctx) => ctx.sim.runs.promote(runId)),
   'runs.removeQueued': byRun('runs.removeQueued', (runId, ctx) => {
-    ctx.sim.runs.removeQueued(runId);
+    if (!ctx.sim.mirrors.remove({ runId })) ctx.sim.runs.removeQueued(runId);
     return ok;
   }),
   'runs.retry': (input, ctx) =>
@@ -139,6 +151,7 @@ export const runHandlers: MockHandlers = {
   'queue.continue': (input, ctx) =>
     ctx.kernel.once(optionalKey(input), 'queue.continue', () => {
       const log = ctx.sim.sessions.log(str(input, 'conversationId'));
+      ctx.sim.mirrors.requireLink(log.conversationId);
       resumeQueue(ctx, log);
       return result(ok, ctx.sim.sessions.touch(log));
     }),

@@ -40,6 +40,8 @@ export interface HarnessOptions {
   faults?: FaultPoints;
   /** Leave the row MAC unstarted (no entries registered beyond `trusted_folders`). */
   noRowMac?: boolean;
+  /** The Core of an SSH host. */
+  onHost?: boolean;
 }
 
 const noBridge: SecretsHostBridge = {
@@ -66,6 +68,7 @@ export function secretsHarness(base: HarnessBase, options: HarnessOptions = {}):
     platform: options.platform ?? process.platform,
     redactor,
     scryptCost: options.scryptCost ?? TEST_SCRYPT_COST,
+    ...(options.onHost ? { onHost: true } : {}),
     ...(options.fault ? { fault: options.fault } : {}),
     ...(options.faults ? { faults: options.faults } : {}),
   });

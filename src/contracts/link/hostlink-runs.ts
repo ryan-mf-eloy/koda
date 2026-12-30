@@ -1,20 +1,23 @@
 import { eventIterator, oc } from '@orpc/contract';
 import * as z from 'zod';
 import { ApprovalSchema } from '../entities/approval';
+import { TaintStateSchema } from '../entities/guardrails';
 import { InstallIdSchema } from '../entities/hosts';
 import { MessageIdSchema, RunStateSchema } from '../entities/session';
 import { SessionEventItemSchema } from '../entities/session-events';
 import { streamFrame } from '../rpc/feed';
 import { PrincipalSchema } from '../schemas/principal';
-import { RunBundleV1Schema } from './run-bundle';
+import { LinkInputSchema, RunBundleV1Schema } from './run-bundle';
 import {
   AgentRef,
-  BlobIdSchema,
   CallIdSchema,
   Count,
   CredentialKindSchema,
   CredentialRefSchema,
   LINK_LIMITS,
+  LinkArtifactSchema,
+  LinkFileSchema,
+  MESSAGE_FILES,
   Micro,
   Ms,
   OkSchema,
@@ -45,6 +48,13 @@ export const RunHeaderSchema = z.strictObject({
   createdAt: Ms,
   endedAt: Ms.optional(),
 });
+
+/** An event of the log there. The files of a new message and what an agent made come with it (R4879, R4909). */
+export const MirroredEventSchema = SessionEventItemSchema.extend({
+  principal: PrincipalSchema,
+  files: z.array(LinkFileSchema).max(MESSAGE_FILES).optional(),
+  artifacts: z.array(LinkArtifactSchema).max(200).optional(),
+}).strict();
 
 const credential = z.strictObject({
   ref: CredentialRefSchema,
@@ -98,10 +108,7 @@ export const hostRuns = {
             action: z.literal('steer'),
             runId,
             controlId,
-            payload: z.strictObject({
-              text: Text(1_048_576),
-              attachmentBlobIds: z.array(BlobIdSchema).max(64),
-            }),
+            payload: LinkInputSchema,
           }),
         ]),
       )
@@ -115,7 +122,9 @@ export const hostRuns = {
           z.strictObject({
             changeSeq: Count,
             runsHead: Count,
-            sessions: z.array(z.strictObject({ hostSessionId, lastSeq: Count })).max(1_000),
+            sessions: z
+              .array(z.strictObject({ hostSessionId, lastSeq: Count, taint: TaintStateSchema }))
+              .max(1_000),
             usageHead: Count,
             /** Copies of what waits for an answer there (L24b §4.7). */
             approvals: z.array(ApprovalSchema).max(1_000),
@@ -124,20 +133,29 @@ export const hostRuns = {
         ),
       ),
     ),
-    /** A gap, a repeated number or an id that is not of this host refuses the page (L24b §5.27). */
+    /**
+     * A gap, a repeated number or an id that is not of this host refuses the page (L24b §5.27).
+     * The host names the numbers whose event it removed itself, so they are no gap (R4880).
+     */
     events: oc
       .input(z.strictObject({ hostSessionId, after: Count, limit: pageOf(LINK_LIMITS.eventsPage) }))
       .output(
         z.strictObject({
-          events: z
-            .array(SessionEventItemSchema.extend({ principal: PrincipalSchema }).strict())
-            .max(LINK_LIMITS.eventsPage),
+          events: z.array(MirroredEventSchema).max(LINK_LIMITS.eventsPage),
+          skipped: z.array(z.tuple([Count, Count])).max(LINK_LIMITS.eventsPage + 1),
           lastSeq: Count,
           more: z.boolean(),
         }),
       ),
     ack: oc.input(z.strictObject({ hostSessionId, seq: Count })).output(OkSchema),
     close: oc.input(z.strictObject({ hostSessionId, delete: z.boolean() })).output(OkSchema),
+    /**
+     * Where the files stood at a message. The desktop makes a worktree from it when a person
+     * forks there. Null when nothing was kept (R4884).
+     */
+    checkpoint: oc
+      .input(z.strictObject({ hostSessionId, messageId: MessageIdSchema }))
+      .output(z.strictObject({ ref: Text(1_024).nullable() })),
     rewind: oc
       .input(
         z.strictObject({
@@ -145,13 +163,34 @@ export const hostRuns = {
           controlId,
           toMessageId: MessageIdSchema,
           files: z.enum(['restore', 'keep']),
+          /** The answers to a `rewind.conflict`, as in `sessions.rewind`. */
+          force: z.boolean().optional(),
+          expectedConflictDigest: Text(128).optional(),
         }),
       )
-      .output(z.strictObject({ newHostSessionId: SessionRef, composerText: Text(1_048_576) })),
+      .output(
+        z.strictObject({
+          newHostSessionId: SessionRef,
+          composerText: Text(1_048_576),
+          restoredPaths: z.array(Text(4_096)).max(10_000),
+          skippedPaths: z.array(Text(4_096)).max(10_000),
+        }),
+      ),
   },
   messages: {
     delete: oc
       .input(z.strictObject({ hostSessionId, controlId, messageId: MessageIdSchema }))
+      .output(OkSchema),
+    /** The reaction of the person. Sent again it changes nothing, so it needs no name (R4882). */
+    react: oc
+      .input(
+        z.strictObject({
+          hostSessionId,
+          messageId: MessageIdSchema,
+          emoji: z.string().min(1).max(32),
+          on: z.boolean(),
+        }),
+      )
       .output(OkSchema),
   },
   queue: {
@@ -159,4 +198,5 @@ export const hostRuns = {
   },
 };
 
+export type MirroredEvent = z.infer<typeof MirroredEventSchema>;
 export type RunHeader = z.infer<typeof RunHeaderSchema>;

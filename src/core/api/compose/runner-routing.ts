@@ -69,7 +69,7 @@ export function nativeRoutingOf(
     const source = { modelId: last.source, credentialId: policy.pin(agentId, last.source) };
     return (
       !policy.policy.isCrossingHop(source, model) ||
-      policy.fallbacks(agentId).some((f) => f.modelId === model.modelId && f.allowCrossing)
+      policy.fallbacks(agentId, runId).some((f) => f.modelId === model.modelId && f.allowCrossing)
     );
   }
   return {

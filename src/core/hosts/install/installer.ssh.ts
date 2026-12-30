@@ -117,7 +117,7 @@ describeSsh('Koda on a host with OpenSSH (L24b §5.13)', () => {
     await as('bash', 'rm -rf .koda');
     const first = await host('bash');
     await work.ensureCore(first, VERSION, { signal });
-    await work.startCore(first, VERSION, signal);
+    await work.startCore(first, VERSION, { signal, loopback: false });
     first.end();
     const running = async () =>
       (await container.exec(['pgrep', '-u', 'bash', '-x', 'sleep'])).out.trim() !== '';
@@ -131,7 +131,7 @@ describeSsh('Koda on a host with OpenSSH (L24b §5.13)', () => {
     expect(await work.stopCore(again, signal)).toEqual({ running: false });
 
     // Its number belongs to somebody else after a restart of the computer.
-    await work.startCore(again, VERSION, signal);
+    await work.startCore(again, VERSION, { signal, loopback: false });
     await container.restart();
     await as('bash', `sleep 1000 > /dev/null 2>&1 & echo $! 1 > .koda/n/${NS}/run/core.pid`);
     expect(await work.stopCore(await host('bash'), signal)).toEqual({ running: false });

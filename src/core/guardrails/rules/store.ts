@@ -7,7 +7,7 @@ import type { CompiledRule } from '../decide/types';
 import { emit, guardrailsChange, type StoreContext } from '../store/context';
 import { assertAutomation } from './automation-scope';
 import { canonicalBytes, RULE_COLUMNS } from './covered';
-import { compiledRules, listRules } from './queries';
+import { compiledRules, listRules, snapshotRules } from './queries';
 import { validateRule, type MatchEnv, type ToolNameCheck } from './matchers';
 import { view, type RuleRow, type RuleSource } from './view';
 
@@ -272,6 +272,10 @@ export function createRuleStore(deps: RuleStoreDeps) {
 
     compiled: (agentId: string, automationId?: string): CompiledRule[] =>
       compiledRules(db, covered, agentId, automationId),
+
+    /** The rules that hold for a run, for the host that decides with them (§5.20). */
+    snapshot: (agentId: string, automationId?: string): GuardrailRule[] =>
+      snapshotRules(db, covered, agentId, automationId),
 
     /** Step 25 and 11 bookkeeping in the deciding transaction. */
     recordMatch(tx: WriteTx, ruleId: string, at: number): void {

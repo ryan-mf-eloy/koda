@@ -30,7 +30,11 @@ const NEEDS_SLOT: ReadonlySet<RunEventName> = new Set<RunEventName>([
  * fails pauses its conversation's queue (`queue.paused`, §5.3 rule 4).
  */
 
-function domainEventOf(from: RunState, target: Target): EngineDomainEvent | undefined {
+/** The event of a move. A mirrored run uses it too (L06 §5.17). */
+export function domainEventOf(
+  from: RunState,
+  target: Pick<Target, 'state'>,
+): EngineDomainEvent | undefined {
   if (target.state === from) return undefined;
   switch (target.state) {
     case 'running':
@@ -98,10 +102,10 @@ function waitsOf(tx: WriteTx, runId: string): number {
     .get(runId) as number;
 }
 
-function runPayload(
+export function runPayload(
   tx: WriteTx,
   row: RunRow,
-  target: Target,
+  target: { state: RunState; holdReason?: string | null; errorCode?: string },
   facts: TransitionFacts,
   autoResume: boolean,
 ) {

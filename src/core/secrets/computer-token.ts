@@ -4,7 +4,7 @@ import type { Db } from '../db';
 import { refOf } from './secret-rows';
 import type { SetInput } from './secret-store';
 
-/** The one `token` that Koda keeps for each OS service of this computer (L03 §5.3). */
+/** Tokens that Koda makes itself: for each OS service of this computer and for each host (L03 §5.3). */
 export function computerTokens(
   db: Db,
   set: (input: SetInput, principal: Principal) => { value: { ref: SecretRef } },
@@ -34,5 +34,17 @@ export function computerTokens(
     return set(input, 'system').value.ref;
   }
 
-  return { computerToken, setComputerToken };
+  /** The one that a host Core and this desktop share (L24b §5.13). The row of the host names it. */
+  function setLinkToken(
+    host: { id: string; name: string; token: string | null },
+    value: string,
+  ): SecretRef {
+    const input: SetInput = {
+      ...(host.token === null ? {} : { id: host.token }),
+      ...{ kind: 'token', label: host.name, value, ownerKind: 'host', ownerId: host.id },
+    };
+    return set(input, 'system').value.ref;
+  }
+
+  return { computerToken, setComputerToken, setLinkToken };
 }

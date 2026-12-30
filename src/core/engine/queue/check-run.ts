@@ -1,4 +1,5 @@
 import type { PermissionMode } from '@koda/contracts/entities/common';
+import type { Id } from '@koda/contracts/ids';
 import type { Principal } from '@koda/contracts/principal';
 import { KodaError } from '../../kernel';
 import type { WriteTx } from '../../db';
@@ -6,7 +7,7 @@ import type { EngineCtx } from '../runs/context';
 import type { RunAgent } from '../runs/ports';
 import { NON_TERMINAL_SQL } from '../runs/rows';
 import type { RunProvenance } from './ports';
-import { inputDirective, resolveDirective } from './directive';
+import { directive, inputDirective, resolveDirective } from './directive';
 import { decide } from '../runs/table';
 
 /**
@@ -36,8 +37,15 @@ export interface EnqueueInput {
   /** `sessionId` is new: its row is written with the run. */
   opensSession?: boolean;
   startKey?: string;
+  /** The desktop that asks for the run named it already (L24b §5.15). */
+  runId?: Id<'run'>;
   inputMessageId?: string;
   inputOrigin?: 'send' | 'rewind';
+  /**
+   * The session is the mirror of a host (§5.17): no event is written here, and no message to read
+   * a command from. The words of a person come with it.
+   */
+  mirror?: { text?: string };
   delivery?: {
     key: string;
     deny?(): never;
@@ -78,9 +86,12 @@ interface ConversationModel {
 }
 
 function commandFor(ctx: EngineCtx, tx: WriteTx, input: EnqueueInput) {
-  const command = input.inputMessageId
-    ? inputDirective(tx, input.sessionId, input.inputMessageId)
-    : undefined;
+  const { mirror, inputMessageId } = input;
+  const command = mirror
+    ? directive(mirror.text ?? '', input.provenance.principal)
+    : inputMessageId
+      ? inputDirective(tx, input.sessionId, inputMessageId)
+      : undefined;
   // A retry inherits the plan ceiling but must never repeat a memory write.
   if (!command || command.kind === 'plan' || input.inputOrigin !== 'send')
     return { plan: command?.kind === 'plan', requiresSkill: false, payload: {} };

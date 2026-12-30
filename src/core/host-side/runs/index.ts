@@ -1,0 +1,58 @@
+import type { WriteTx } from '../../db';
+import type { HostlinkServices } from '../link';
+import { createLinkBlobs } from './blobs';
+import { createControl } from './control';
+import { createHeaders } from './headers';
+import type { HostRunsDeps } from './ports';
+import { createReplies } from './rows';
+import { createSessions } from './sessions';
+import { createStart } from './start';
+import { createWatch } from './watch';
+
+export type { HostRunsDeps, RunSnapshot } from './ports';
+
+/**
+ * The runs of a desktop on this host (L24b §5.15, §5.16, §5.24). The desktop decides and names
+ * things; this Core runs them with its own engine and keeps the log that the desktop copies.
+ */
+export function createHostRunServices(deps: HostRunsDeps) {
+  const now = () => deps.clock.now();
+  const replies = createReplies(deps.db, now);
+  const headers = createHeaders(deps.db, now);
+  const watch = createWatch(deps, headers.head);
+  const blobs = createLinkBlobs(deps);
+  const sessions = createSessions(deps, replies);
+  const control = createControl(deps, replies);
+
+  const services: HostlinkServices = {
+    runs: {
+      after: headers.after,
+      start: createStart(deps),
+      credentials: control.credentials,
+      control: control.control,
+    },
+    sessions: {
+      watch: (_input, { signal }) => watch.watch(signal ?? new AbortController().signal),
+      events: sessions.events,
+      ack: sessions.ack,
+      close: sessions.close,
+      checkpoint: sessions.checkpoint,
+      rewind: sessions.rewind,
+    },
+    messages: { delete: sessions.deleteMessage, react: sessions.react },
+    queue: { continue: sessions.continueQueue },
+    blobs: { have: blobs.have, put: blobs.put, read: blobs.read },
+  };
+  return {
+    services,
+    /** In the transaction that writes a run of this Core. */
+    onQueued: (tx: WriteTx, runId: string) => headers.write(tx, runId),
+    /** After the commit of an event. */
+    onLogged: (sessionId: string) => watch.moved(sessionId),
+    onFinished(runId: string) {
+      deps.credentials.drop(runId);
+    },
+    stop: () => blobs.stop(),
+  };
+}
+export type HostRunServices = ReturnType<typeof createHostRunServices>;

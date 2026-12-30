@@ -46,6 +46,7 @@ export function createLeaving(deps: RegistryDeps) {
     }
     const commit = (tx: WriteTx) => {
       rows.update(tx, hostId, { cleanup_pending: false, core_state: 'none', core_version: null });
+      deps.left?.(tx, hostId, 'host_removed');
       if (rows.get(hostId).archived_at !== null)
         deps.secrets.deleteOwned(tx, 'host', hostId, 'system');
       hostChanged(deps, tx, hostId);
@@ -122,6 +123,7 @@ export function createLeaving(deps: RegistryDeps) {
       const cleanup = done ? ('done' as const) : ('pending' as const);
       db.write((tx) => {
         rows.update(tx, id, { archived_at: before.archived_at ?? clock.now() });
+        deps.left?.(tx, id, 'host_removed');
         if (done) deps.secrets.deleteOwned(tx, 'host', id, principal);
         if (before.archived_at === null)
           publishEvent(

@@ -12,8 +12,9 @@ export function createEventStore({
   ids: IdGenerator;
 }): EventStore {
   const insert = db.conn.prepare(
-    `insert into events (id, name, at, principal, entity_kind, entity_id, run_id, audit, payload)
-     values (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `insert into events (id, name, at, principal, entity_kind, entity_id, run_id, audit, payload,
+       origin)
+     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   return {
     append(_tx, event) {
@@ -28,6 +29,7 @@ export function createEventStore({
         event.runId ?? null,
         event.audit ? 1 : 0,
         JSON.stringify(event.payload ?? {}),
+        event.origin ?? null,
       );
       return { id, seq: Number(result.lastInsertRowid) };
     },

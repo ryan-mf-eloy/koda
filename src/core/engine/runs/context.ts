@@ -16,6 +16,7 @@ import type { WorkRows } from '../messages/work';
 import type { Attachments } from '../../uploads';
 import type { EngineEvents, ModelCheck } from '../ports';
 import type { EngineLog } from '../log/log';
+import type { HostRuns, MirrorArtifacts, MirrorFiles } from '../mirror/ports';
 import type { LiveHub } from '../streams/hub';
 import type {
   ConnectionLimits,
@@ -52,6 +53,10 @@ export interface EngineRunsDeps {
     runId: string,
     answer: string,
   ) => Extract<MessageBlockEntity, { type: 'sources' }> | null;
+  /** In the transaction that writes the run. A host lists every run for its desktop (L24b §4.6). */
+  onQueued?: (tx: WriteTx, runId: string) => void;
+  /** After the commit of an event of this session. */
+  onLogged?: (sessionId: string) => void;
   onFinished?: (runId: string) => void;
   /** L09 §4.1 requires cancellation of pending requests to commit with the run. */
   onCancelled?: (runId: string, tx: WriteTx) => void;
@@ -74,6 +79,10 @@ export interface EngineRunsDeps {
         'release' | 'renderImages' | 'discardImages' | 'attach' | 'list' | 'audio' | 'endTurn'
       >
     >;
+  /** Hosts with a Core of their own (L06 §5.17). Absent: every session is this Core's. */
+  hosts?: HostRuns;
+  mirrorFiles?: MirrorFiles;
+  mirrorArtifacts?: MirrorArtifacts;
   /**
    * X (L07 §6, AC 26): `sessions.send` refuses a text estimated above half the window of an
    * addressed agent's model (`context.message_too_large`). Absent in unit tests.
@@ -163,6 +172,8 @@ export interface EngineCtx extends Omit<EngineRunsDeps, 'channels'> {
     payload: Record<string, JsonValue>,
     principal: Principal,
     entity: { kind: string; id: string },
+    /** The host whose log it comes from. */
+    origin?: `host:${string}`,
   ): void;
 }
 
@@ -209,7 +220,7 @@ export function createEngineCtx(
       if (agentId) entries.push({ topic: 'agents', entityId: agentId, op: 'upsert' });
       return deps.feed.append(tx, entries);
     },
-    record(tx, name, payload, principal, entity) {
+    record(tx, name, payload, principal, entity, origin) {
       const parsed = parseEventPayload(name, payload);
       if (!parsed.success) {
         throw new KodaError('core.internal', { detail: `invalid ${name} payload` });
@@ -220,6 +231,7 @@ export function createEngineCtx(
         payload,
         entityKind: entity.kind,
         entityId: entity.id,
+        ...(origin ? { origin } : {}),
       });
     },
   };

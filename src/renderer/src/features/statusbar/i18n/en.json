@@ -132,16 +132,6 @@
     "label": "{{online}} hosts online, {{total}} total",
     "short": "{{count}} hosts",
     "title": "Hosts",
-    "kind": {
-      "local": "Local",
-      "ssh": "SSH",
-      "cloud": "Cloud"
-    },
-    "status": {
-      "online": "Online",
-      "offline": "Offline",
-      "connecting": "Connecting"
-    },
     "own": {
       "linked_one": "{{count}} automation installed",
       "linked_other": "{{count}} automations installed",
@@ -149,7 +139,11 @@
       "running-on-its-own_other": "Runs {{count}} automations on its own · last synced {{time}}",
       "likely-stopped-offline-limit": "Has likely stopped (offline limit reached {{time}})",
       "paused-envelope": "Paused: autonomy budget used up"
-    }
+    },
+    "manage": "Manage hosts",
+    "lastSeen": "Last seen {{time}}",
+    "runs_one": "{{count}} run",
+    "runs_other": "{{count}} runs"
   },
   "sync": {
     "label": "Sync: {{state}}",
@@ -218,5 +212,19 @@
   "list": {
     "failed": "The list could not be loaded."
   },
-  "today_excludes_host": "Does not include work on {{host}} since the last sync ({{time}})."
+  "today_excludes_host": "Does not include work on {{host}} since the last sync ({{time}}).",
+  "remote": {
+    "title": "Remote access",
+    "label": "Remote access is on",
+    "broken": "Remote access does not work now.",
+    "devices_one": "{{count}} device",
+    "devices_other": "{{count}} devices",
+    "none": "No device is paired.",
+    "manage": "Manage devices",
+    "paired": "Paired devices",
+    "seen": "Last seen {{time}}",
+    "never": "Never connected",
+    "connected_one": "{{count}} connected",
+    "connected_other": "{{count}} connected"
+  }
 }

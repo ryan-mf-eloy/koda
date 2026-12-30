@@ -7,6 +7,8 @@ import { requireMessage, type MessageRow } from '../messages/rows';
 import { attendedRun } from '../queue/check-run';
 import { enqueueRun } from '../queue/enqueue';
 import { moveAhead } from '../queue/order';
+import { retryOnHost, retryRefused } from '../mirror/commands';
+import { activeMirror } from '../mirror/open';
 import type { RunProvenance } from '../queue/ports';
 import type { SendResult } from '../queue/send';
 import type { WriteTx } from '../../db';
@@ -87,7 +89,10 @@ function retryNow(
   input: { messageId: string } | { runId: string },
   principal: Principal,
   send: RetrySend,
-): RetryResult {
+): RetryResult | Promise<RetryResult> {
+  const refused =
+    'runId' in input && retryRefused(ctx, input.runId, principal, { provenance: retryProvenance });
+  if (refused) return refused;
   const message = agentMessageOf(ctx, input);
   if (message.author_kind !== 'agent' || !RETRYABLE.has(message.status) || !message.run_id) {
     throw new KodaError('message.not_retryable', { params: { messageId: message.id } });
@@ -104,7 +109,10 @@ function retryNow(
          and branch = 'current' and status <> 'superseded' limit 1`,
     )
     .get(message.conversation_id, message.ord);
-  if (!later && active?.id === message.session_id) {
+  const last = !later && active?.id === message.session_id;
+  if (activeMirror(ctx, message.conversation_id))
+    return retryOnHost(ctx, message, run, last, principal, { provenance: retryProvenance });
+  if (last) {
     return ctx.db.write((tx) => {
       const agent = ctx.agents.get(run.agent_id);
       if (!agent) throw new KodaError('agent.not_found', { params: { id: run.agent_id } });

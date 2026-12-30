@@ -11,12 +11,14 @@ import type {
 import { coreEntityId, toSlashCommandView, useQuery } from '@/services';
 import { agentHref } from '../lib/agent-links';
 import { linkMentions, mentionId } from '../lib/mentions';
+import { useHostLink } from '../lib/use-host-link';
 import { MentionsContext, type MentionsValue } from './blocks';
 import { useChatStore } from '../store/chat-store';
 import { ChatContext, type ChatContextValue } from './chat-context';
 import { ChatSession } from './ChatSession';
 import { ComposerDock } from './composer/ComposerDock';
 import { ChatHeader } from './header/ChatHeader';
+import { HostMirrorBanner } from './header/HostMirrorBanner';
 import { ChatRightPanel } from './panel/ChatRightPanel';
 import { Mention } from './transcript/Mention';
 import { LinkedHistory } from './transcript/LinkedHistory';
@@ -54,6 +56,7 @@ export function ChatView({
     { conversationId: coreEntityId('cnv', conversation.id) as `cnv_${string}` },
     { select: (rows) => rows.map(toSlashCommandView) },
   );
+  const { hostId, name: hostName, phase, error: hostError } = useHostLink(conversation) ?? {};
   const value = useMemo<ChatContextValue>(() => {
     const byId = new Map(agents.map((agent) => [agent.id, agent]));
     const memberIds = [...new Set([...conversation.agentIds, ...joined])];
@@ -65,6 +68,11 @@ export function ChatView({
     const files = [...new Set(sourceControl?.changes.map((change) => change.path) ?? [])];
     return {
       conversation,
+      ...(hostId && hostName && phase
+        ? {
+            hostLink: { hostId, name: hostName, phase, ...(hostError ? { error: hostError } : {}) },
+          }
+        : {}),
       agents,
       members,
       lead: byId.get(conversation.leadAgentId ?? conversation.agentIds[0] ?? ''),
@@ -88,6 +96,10 @@ export function ChatView({
     sourceQuery,
     conversations,
     joined,
+    hostId,
+    hostName,
+    phase,
+    hostError,
   ]);
 
   const mentions = useMemo<MentionsValue>(
@@ -113,6 +125,7 @@ export function ChatView({
           <ChatSession conversationId={conversation.id} />
           <LinkedHistory>
             <ChatHeader />
+            <HostMirrorBanner />
             <WorkerConversation composer={<ComposerDock />}>
               <div className="relative flex min-h-0 flex-1 flex-col">
                 <ConversationTaint conversationId={conversation.id}>

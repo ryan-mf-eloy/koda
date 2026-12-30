@@ -130,6 +130,8 @@ export interface DomainEventInput {
   entityId?: string;
   /** The run whose call made the change. It names the cause of what the event starts (L18 §5.12). */
   runId?: string;
+  /** `host:<hst id>` when the facts come from the log of a host (L24b §5.16). */
+  origin?: `host:${string}`;
 }
 
 /** Persisted domain events (L02 §2.2 `events`). */

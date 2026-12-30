@@ -18,7 +18,6 @@ export type {
   RemoteSecrets,
   RemoteShell,
   RestoreSeal,
-  RpcSocket,
   TailnetFront,
 } from './ports';
 export { registrationChallenge } from './credentials';

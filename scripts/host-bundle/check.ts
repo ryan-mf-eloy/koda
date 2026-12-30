@@ -32,8 +32,11 @@ export function tooNew(data: Buffer): string[] {
     .sort();
 }
 
-/** A function of `contracts/rpc` that a release build drops. The name of the flag stays in comments. */
-const TEST_HOOKS = 'function contractWithTestHooks(';
+/**
+ * A function of `contracts/rpc` and the clock that tests move (R4472), which a release build drops.
+ * The name of the flag stays in comments.
+ */
+const TEST_HOOKS = ['function contractWithTestHooks(', 'function steeredClock('] as const;
 
 function belongs(path: string, target: Target): boolean {
   if (['LICENSE', 'app/package.json', 'app/resources/catalogue.json.gz'].includes(path))
@@ -76,7 +79,10 @@ export function problems(entries: readonly Listed[], target: Target, machine: st
     if (path.startsWith('/') || path.split('/').some((part) => ['', '.', '..'].includes(part)))
       found.push('leads out of the folder: ' + path);
     else if (!belongs(path, target)) found.push('does not belong here: ' + path);
-    if (/^app\/(?:chunks\/)?[\w-]+\.js$/.test(path) && data.includes(TEST_HOOKS))
+    if (
+      /^app\/(?:chunks\/)?[\w-]+\.js$/.test(path) &&
+      TEST_HOOKS.some((hook) => data.includes(hook))
+    )
       found.push('has hooks of the test build: ' + path);
     if (data.includes(machine)) found.push('names a folder of the build machine: ' + path);
     if (target === 'linux-x64')

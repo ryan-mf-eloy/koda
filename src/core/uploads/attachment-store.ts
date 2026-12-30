@@ -3,6 +3,7 @@ import { MessageAttachmentSchema } from '@koda/contracts/entities/message';
 import { AudioBlockSchema } from '@koda/contracts/entities/message-blocks';
 import { ModelIdSchema } from '@koda/contracts/entities/model';
 import { UploadRefSchema } from '@koda/contracts/entities/uploads';
+import { LinkFileSchema } from '@koda/contracts/link/shared';
 import type { WriteTx } from '../db';
 import { KodaError } from '../kernel';
 import { blobUrl } from './blobs';
@@ -221,6 +222,7 @@ export function attachmentStore(
       )
       .run(id);
     tx.conn.prepare('DELETE FROM message_attachments WHERE message_id=?').run(id);
+    tx.conn.prepare('DELETE FROM mirror_blobs WHERE message_id=?').run(id);
   }
   function copy(tx: WriteTx, sourceId: string, id: string) {
     const all = files(sourceId);
@@ -239,24 +241,43 @@ export function attachmentStore(
       });
       blobs.addRef(tx, file.blobId, owner(id, file.ord));
     }
+    tx.conn
+      .prepare(
+        `INSERT INTO mirror_blobs(message_id,blob_id,ord,file_json)
+          SELECT ?,blob_id,ord,file_json FROM mirror_blobs WHERE message_id=?`,
+      )
+      .run(id, sourceId);
     for (const ref of audioRefs(sourceId))
       blobs.addRef(tx, ref.blob_id, {
         kind: 'audio_block',
         id: id + ref.owner_id.slice(sourceId.length),
       });
   }
-  const list: Attachments['list'] = (id) =>
-    files(id).map((file) =>
+  const elsewhere = db.conn
+    .prepare(
+      'select file_json from mirror_blobs where message_id = ? and ord is not null order by ord',
+    )
+    .pluck();
+  const show = (file: { blobId: string; mime: string }) =>
+    blobUrl(file.blobId, file.mime.startsWith('image/') ? 'display-image' : undefined);
+  const list: Attachments['list'] = (id) => [
+    ...files(id).map((file) =>
       MessageAttachmentSchema.parse({
         ...file,
-        url: blobUrl(file.blobId, file.mime.startsWith('image/') ? 'display-image' : undefined),
+        url: show(file),
         width: file.width ?? undefined,
         height: file.height ?? undefined,
         pageCount: file.pageCount ?? undefined,
         durationMs: file.durationMs ?? undefined,
         flags: decodeFlags(file.flags).flags,
       }),
-    );
+    ),
+    // Files that are still on the host of the conversation (L24b §4.5).
+    ...(elsewhere.all(id) as string[]).map((json) => {
+      const { waveform: _peaks, ...file } = LinkFileSchema.parse(JSON.parse(json));
+      return MessageAttachmentSchema.parse({ ...file, url: show(file) });
+    }),
+  ];
   const audio: Attachments['audio'] = (id) =>
     files(id).flatMap((file) => {
       const { waveform } = decodeFlags(file.flags);

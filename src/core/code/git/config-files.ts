@@ -1,3 +1,4 @@
+import { constants } from 'node:fs';
 import { lstat, readFile, readdir, realpath } from 'node:fs/promises';
 import { KodaError, isKodaError } from '../../kernel';
 import type { ProjectGitDeps } from './process';
@@ -50,7 +51,11 @@ export function configFiles(d: ProjectGitDeps): ConfigFiles['files'] {
     }
   };
   return {
-    lstat: (path) => asked(workspace.lstat(path)),
+    async lstat(path) {
+      const stat = await asked(workspace.lstat(path));
+      // The number that the Core of the host reads there, so that both agree on what was approved.
+      return stat?.kind === 'file' ? { ...stat, mode: stat.mode | constants.S_IFREG } : stat;
+    },
     realpath: (path) => asked(workspace.realpath(path)),
     readNames: (path) => asked(workspace.readNames(path)),
     readFile: (path) => asked(workspace.readFile(path)),

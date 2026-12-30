@@ -167,15 +167,34 @@ describe('what a host is told (L24b §5.10, §5.15)', () => {
     const skill = (path: string) => ({
       id: id('skl'),
       name: 'notes',
-      version: '1',
-      files: [{ path, blobId: `blb_${HASH}` as const }],
+      title: 'Notes',
+      description: 'Keeps notes of a talk',
+      tools: [],
+      version: 1,
+      scope: 'library' as const,
+      trusted: false,
+      instructions: `blb_${HASH}` as const,
+      files: [
+        {
+          path,
+          blobId: `blb_${HASH}` as const,
+          sizeBytes: 1,
+          executable: false,
+          script: true,
+        },
+      ],
     });
     const fits = (path: string) =>
       RunBundleV1Schema.safeParse(runBundle({ skills: [skill(path)] })).success;
     expect(fits('scripts/run.py')).toBe(true);
     for (const path of ['../run.py', 'a/../../b', '/etc/passwd', 'C:\\x', 'a\\..\\b', 'a\0b'])
       expect(fits(path), path).toBe(false);
-    expect(RunBundleV1Schema.safeParse(runBundle({ cwd: 'a\0b' })).success).toBe(false);
+    const checkout = { folder: '/w/a', project: '/w', gitConfigHash: HASH, coAuthor: true };
+    const works = (patch: object) =>
+      RunBundleV1Schema.safeParse(runBundle({ checkout: { ...checkout, ...patch } })).success;
+    expect(works({})).toBe(true);
+    expect(works({ folder: 'a\0b' })).toBe(false);
+    expect(works({ gitConfigHash: 'none' })).toBe(false);
   });
 
   it('gives only a filled sign-in a life and a call', () => {
@@ -265,6 +284,16 @@ describe('what a host may ask and answer', () => {
     expect(accepts(homeContract.tasks.call, call)).toBe(true);
     expect(accepts(homeContract.tasks.call, { ...call, callId: 'short' })).toBe(false);
     expect(accepts(homeContract.tasks.call, { ...call, principal: 'local-desktop' })).toBe(false);
+    const replay = {
+      ...{ seq: 1, recordedAt: 1, taint: 'tainted', sources: [{ kind: 'url', ref: 'x.example' }] },
+      ...{ instructionSource: 'owner', unattended: true, mode: 'ask', chainDepth: 0 },
+    };
+    expect(accepts(homeContract.tasks.call, { ...call, replay })).toBe(true);
+    for (const lost of ['seq', 'sources', 'unattended'])
+      expect(
+        accepts(homeContract.tasks.call, { ...call, replay: { ...replay, [lost]: undefined } }),
+        lost,
+      ).toBe(false);
     // Its own decision goes along to be shown and stays beside the input.
     expect(
       accepts(homeContract.mcp.call, { ...call, serverId: id('mcp'), hostDecision: undefined }),

@@ -104,7 +104,7 @@ Relay frames are the types of `packages/relay/src/protocol.ts`: attach, stream, 
 
 ### 3.2 Storage
 
-The search of the migrations found none of the tables below. All five migrations only add. Their
+The search of the migrations found none of the tables below. All six migrations only add. Their
 prefixes follow the last one of M9.
 
 | Migration                           | Content                                                                                                                                                                             |
@@ -114,6 +114,7 @@ prefixes follow the last one of M9.
 | `host_link` (L24b §2.3, §2.4, §2.8) | `host_sync`, `host_runs`, `host_approvals` (R4478), `host_delegations`, `host_home_calls`                                                                                           |
 | `host_autonomy` (L24b §2.8)         | `host_installs`, `host_vault_index`                                                                                                                                                 |
 | `host_side` (L24b §2.7)             | `link_state`, `link_tombstones`, `link_dedupe`, `deferred_home_calls`, `worker_results`, `host_vault`, `autonomy_state`, `host_oauth_grants`, `link_installs`, `install_tombstones` |
+| `link_runs` (L24b §2.7, §5.16)      | `link_runs`, `link_sessions`, `mirror_blobs`                                                                                                                                        |
 
 Already present: `host_id` in 20 tables, among them sessions, runs, processes, approvals, usage,
 tasks, automations, repositories, terminals and MCP servers. `mirror_of`, `sync_state` and
@@ -145,43 +146,43 @@ property tests of M11. The settings of L24 AC 1 form a finite table, and its tes
 
 ### 3.4 Ports
 
-| Port                                        | Owner                                      | Consumer                             | Contract                                                                                                 |
-| ------------------------------------------- | ------------------------------------------ | ------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| `RemoteChannel`                             | `core/remote` (A1)                         | api, relay client                    | One encrypted connection with a principal, a source and a close. It has the same frames for every reach. |
-| `DeviceRegistry`                            | `core/remote` (A1)                         | access check, storage, host path     | Active key to device and scopes. `revokeAll` and `sealRestore`.                                          |
-| `RemotePush`, `RemoteVerify`, `RemoteInput` | `core/remote` (A2)                         | notifications, guardrails, terminals | The three ports of L24 §3.1.                                                                             |
-| `HostConnections`                           | `core/hosts` (B1)                          | workspace, link, install             | `need`, channels by class, forwards and the state of L24b §4.1. Two channels stay free for control.      |
-| `HostDriver`                                | `core/hosts` (B2, H)                       | workspace, probe, install            | One command, one file call and one durable job. POSIX and both Windows tiers implement it.               |
-| `Workspaces`                                | `core/workspace` (B2)                      | tools, engine, code, terminals       | `for(target)` returns the local or the SSH workspace.                                                    |
-| `HostForwards`                              | `core/hosts` (B2)                          | computer, runtimes, status           | Open, close and list, with the owner of each forward.                                                    |
-| `HostInstaller`                             | `core/hosts` (H)                           | link, D1                             | Upload, verify, unpack, start and stop one pinned bundle.                                                |
-| `CoreLink`                                  | `core/hosts/link` (C1)                     | C2 to E2                             | Typed calls to one host Core, its state and the list of reconnect steps (R4481).                         |
-| `HostRuns`                                  | `core/hosts/runs` (C1)                     | engine                               | The port of L06 §5.17.                                                                                   |
-| `HomeServices`                              | `core/hosts/home` (C3)                     | link                                 | One handler for each `home.*` row, with the caller already checked.                                      |
-| `DeferredWriteSource`                       | `core/hosts/home` (C3)                     | inbox                                | Writes that wait for a person.                                                                           |
-| `HostVault`                                 | `core/hosts/vault`, `core/host/vault` (C4) | integrations, autonomy               | Put, delete and rotate on one side, scoped read on the other.                                            |
-| `HostSeam`                                  | `core/work/hosts` (M7)                     | automations, tasks, channels         | Frozen in M7. E1 gives it the real producer.                                                             |
+| Port                                        | Owner                                           | Consumer                             | Contract                                                                                                 |
+| ------------------------------------------- | ----------------------------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| `RemoteChannel`                             | `core/remote` (A1)                              | api, relay client                    | One encrypted connection with a principal, a source and a close. It has the same frames for every reach. |
+| `DeviceRegistry`                            | `core/remote` (A1)                              | access check, storage, host path     | Active key to device and scopes. `revokeAll` and `sealRestore`.                                          |
+| `RemotePush`, `RemoteVerify`, `RemoteInput` | `core/remote` (A2)                              | notifications, guardrails, terminals | The three ports of L24 §3.1.                                                                             |
+| `HostConnections`                           | `core/hosts` (B1)                               | workspace, link, install             | `need`, channels by class, forwards and the state of L24b §4.1. Two channels stay free for control.      |
+| `HostDriver`                                | `core/hosts` (B2, H)                            | workspace, probe, install            | One command, one file call and one durable job. POSIX and both Windows tiers implement it.               |
+| `Workspaces`                                | `core/workspace` (B2)                           | tools, engine, code, terminals       | `for(target)` returns the local or the SSH workspace.                                                    |
+| `HostForwards`                              | `core/hosts` (B2)                               | computer, runtimes, status           | Open, close and list, with the owner of each forward.                                                    |
+| `HostInstaller`                             | `core/hosts` (H)                                | link, D1                             | Upload, verify, unpack, start and stop one pinned bundle.                                                |
+| `CoreLink`                                  | `core/hosts/link` (C1)                          | C2 to E2                             | Typed calls to one host Core, its state and the list of reconnect steps (R4481).                         |
+| `HostRuns`                                  | `core/hosts/runs` (C1)                          | engine                               | The port of L06 §5.17.                                                                                   |
+| `HomeServices`                              | `core/hosts/home` (C3)                          | link                                 | One handler for each `home.*` row, with the caller already checked.                                      |
+| `DeferredWriteSource`                       | `core/hosts/home` (C3)                          | inbox                                | Writes that wait for a person.                                                                           |
+| `HostVault`                                 | `core/hosts/vault`, `core/host-side/vault` (C4) | integrations, autonomy               | Put, delete and rotate on one side, scoped read on the other.                                            |
+| `HostSeam`                                  | `core/work/hosts` (M7)                          | automations, tasks, channels         | Frozen in M7. E1 gives it the real producer.                                                             |
 
 ## 4. Work packages
 
 ### 4.1 Owners
 
-| Owner | Wave | Folder                                                                         | Criteria                                                                                                               | Count |
-| ----- | ---: | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- | ----: |
-| A1    |    1 | `core/remote`: server, channel, pairing, devices. `packages/noise`             | L24 AC 1, 2, 4 to 12, 16, 20, 21, 27, 40. L02 AC 38. L22 AC 30.                                                        |    18 |
-| A2    |    2 | `core/remote`: push, on-device check, input grants                             | L24 AC 13 to 15, 17 to 19, 30, 31, 36, 37, 39. L01 AC 25. L03 AC 56. L06 AC 66. L09 AC 19. L25 AC 24, 25, 32.          |    18 |
-| A3    |    3 | `packages/relay`, `core/remote/relay`, the PWA in the renderer                 | L24 AC 3, 22 to 26, 28, 29, 32 to 35, 38. L28 AC 16. L30 AC 28 to 30, 33.                                              |    18 |
-| B1    |    1 | `core/hosts`: registry, `ssh`, probe                                           | L24b AC 1 to 6, 13, 14, 18, 19, 25, 49, 96, 97. L02 AC 31. L22 AC 28.                                                  |    16 |
-| B2    |    2 | `core/hosts/posix`, `core/workspace/ssh`, forwards, terminals                  | L24b AC 7 to 12, 15 to 17, 20, 26, 48, 95. L08 AC 32, 37. L20 AC 34. L22 AC 27.                                        |    17 |
-| B3    |    3 | `core/hosts/agentless`, host half of `core/runtimes` and `core/code`           | L24b AC 21 to 24, 61, 67, 80, 89. L09 AC 48, 81. L20 AC 35. L23 AC 29. L28 AC 20.                                      |    13 |
-| H     | 1, 2 | `helpers/`, bundle scripts, `core/hosts/install`, `core/hosts/windows`         | L24b AC 27, 47, 50, 51, 66, 79, 81, 100. L08 AC 33, 40. L20 AC 41.                                                     |    11 |
-| C1    |    3 | `core/hosts/link`, `core/hosts/runs`, `core/host/link`                         | L24b AC 28, 36, 41 to 44, 72, 78, 88, 94, 98. L06 AC 45. L25 AC 26.                                                    |    13 |
-| C2    |    4 | `core/hosts/ledger`, `core/hosts/approvals`, `core/host/credentials`           | L24b AC 29 to 31, 34, 35, 45, 46, 83, 93, 104, 107. L04 AC 35, 36. L09 AC 41. L15 AC 32. L21 AC 24, 28 to 30, 32.      |    20 |
-| C3    |    4 | `core/hosts/home`, `core/host/home`, delegation                                | L24b AC 32, 33, 55, 70, 71, 87, 90, 92, 105, 106, 111. L06 AC 60, 62. L08 AC 31, 36, 38, 39. L09 AC 64, 75. L25 AC 31. |    20 |
-| C4    |    4 | `core/hosts/vault`, `core/host/vault`, `core/host/autonomy`: opt-in and firing | L24b AC 40, 62, 64, 65, 68, 82, 112. L03 AC 31, 40. L09 AC 55.                                                         |    10 |
-| D1    |    5 | `core/hosts/update`, `core/host/computer`, `helpers/desk`, managed runtimes    | L24b AC 37 to 39, 52, 53, 56, 84, 108 to 110. L03 AC 33, 41. L23 AC 28, 31, 32, 38.                                    |    16 |
-| E1    |    5 | `core/hosts/installs`, `core/work/hosts`                                       | L24b AC 54, 58, 63, 69, 73 to 75, 85, 86, 91, 102. L10 AC 29. L22 AC 26.                                               |    13 |
-| E2    |    5 | `core/host/autonomy`: limits and boot service. `core/hosts/cleanup`            | L24b AC 57, 59, 60, 76, 77, 99, 101, 103. L02 AC 35. L21 AC 27. L22 AC 25, 32.                                         |    12 |
+| Owner | Wave | Folder                                                                                   | Criteria                                                                                                               | Count |
+| ----- | ---: | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----: |
+| A1    |    1 | `core/remote`: server, channel, pairing, devices. `packages/noise`                       | L24 AC 1, 2, 4 to 12, 16, 20, 21, 27, 40. L02 AC 38. L22 AC 30.                                                        |    18 |
+| A2    |    2 | `core/remote`: push, on-device check, input grants                                       | L24 AC 13 to 15, 17 to 19, 30, 31, 36, 37, 39. L01 AC 25. L03 AC 56. L06 AC 66. L09 AC 19. L25 AC 24, 25, 32.          |    18 |
+| A3    |    3 | `packages/relay`, `core/remote/relay`, the PWA in the renderer                           | L24 AC 3, 22 to 26, 28, 29, 32 to 35, 38. L28 AC 16. L30 AC 28 to 30, 33.                                              |    18 |
+| B1    |    1 | `core/hosts`: registry, `ssh`, probe                                                     | L24b AC 1 to 6, 13, 14, 18, 19, 25, 49, 96, 97. L02 AC 31. L22 AC 28.                                                  |    16 |
+| B2    |    2 | `core/hosts/posix`, `core/workspace/ssh`, forwards, terminals                            | L24b AC 7 to 12, 15 to 17, 20, 26, 48, 95. L08 AC 32, 37. L20 AC 34. L22 AC 27.                                        |    17 |
+| B3    |    3 | `core/hosts/agentless`, host half of `core/runtimes` and `core/code`                     | L24b AC 21 to 24, 61, 67, 80, 89. L09 AC 48, 81. L20 AC 35. L23 AC 29. L28 AC 20.                                      |    13 |
+| H     | 1, 2 | `helpers/`, bundle scripts, `core/hosts/install`, `core/hosts/windows`                   | L24b AC 27, 47, 50, 51, 66, 79, 81, 100. L08 AC 33, 40. L20 AC 41.                                                     |    11 |
+| C1    |    3 | `core/hosts/link`, `core/hosts/runs`, `core/host-side/link`                              | L24b AC 28, 36, 41 to 44, 72, 78, 88, 94, 98. L06 AC 45. L25 AC 26.                                                    |    13 |
+| C2    |    4 | `core/hosts/ledger`, `core/hosts/approvals`, `core/host-side/credentials`                | L24b AC 29 to 31, 34, 35, 45, 46, 83, 93, 104, 107. L04 AC 35, 36. L09 AC 41. L15 AC 32. L21 AC 24, 28 to 30, 32.      |    20 |
+| C3    |    4 | `core/hosts/home`, `core/host-side/home`, delegation                                     | L24b AC 32, 33, 55, 70, 71, 87, 90, 92, 105, 106, 111. L06 AC 60, 62. L08 AC 31, 36, 38, 39. L09 AC 64, 75. L25 AC 31. |    20 |
+| C4    |    4 | `core/hosts/vault`, `core/host-side/vault`, `core/host-side/autonomy`: opt-in and firing | L24b AC 40, 62, 64, 65, 68, 82, 112. L03 AC 31, 40. L09 AC 55.                                                         |    10 |
+| D1    |    5 | `core/hosts/update`, `core/host-side/computer`, `helpers/desk`, managed runtimes         | L24b AC 37 to 39, 52, 53, 56, 84, 108 to 110. L03 AC 33, 41. L23 AC 28, 31, 32, 38.                                    |    16 |
+| E1    |    5 | `core/hosts/installs`, `core/work/hosts`                                                 | L24b AC 54, 58, 63, 69, 73 to 75, 85, 86, 91, 102. L10 AC 29. L22 AC 26.                                               |    13 |
+| E2    |    5 | `core/host-side/autonomy`: limits and boot service. `core/hosts/cleanup`                 | L24b AC 57, 59, 60, 76, 77, 99, 101, 103. L02 AC 35. L21 AC 27. L22 AC 25, 32.                                         |    12 |
 
 The sum is 215. The coordinator owns contracts, migrations, dependencies, both build entries, the CI
 jobs, composition, the router and the test means of R4468 to R4472. The test means merge before the
@@ -362,21 +363,39 @@ local pages. Where a row names two levels, both must pass.
 
 **C1, link and mirror**
 
-| Criterion  | Level                | Evidence                                                                                        |
-| ---------- | -------------------- | ----------------------------------------------------------------------------------------------- |
-| L24b AC 28 | two Cores, container | Sixty seconds without a link, then the two event logs compared field by field                   |
-| L24b AC 36 | two Cores            | A bad event, a page with the id of a local run and a second mirror                              |
-| L24b AC 41 | two Cores            | A cut after the host accepted, a stop, and the order of the calls at the reconnect              |
-| L24b AC 42 | two Cores            | A lost reply and one run on the host                                                            |
-| L24b AC 43 | two Cores            | A message sent without a link, and the outbox row after its event arrives                       |
-| L24b AC 44 | two Cores            | One case for each command of L24b §5.24, and a contract test over the commands of L06           |
-| L24b AC 72 | two Cores            | An attachment that the host echoes, and bytes with another hash                                 |
-| L24b AC 78 | two Cores            | A recorder on the socket and on the port, with a listener that has no key                       |
-| L24b AC 88 | two Cores            | A client that sends the first message and stops                                                 |
-| L24b AC 94 | two Cores            | Packets that are dropped, a second desktop and a host Core that was killed                      |
-| L24b AC 98 | two Cores            | Altered metadata on the TCP path, equal bundle bytes after a restart and two bundles with a hop |
-| L06 AC 45  | module               | The fake `HostRuns` of the criterion, with a transaction that rolls back                        |
-| L25 AC 26  | two Cores            | Search for a mirrored message before and after the deletion                                     |
+| Criterion  | Level               | Evidence                                                                                                                                                                                                                        |
+| ---------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| L24b AC 28 | two Cores           | A run that goes on for sixty seconds without a link, then both event logs compared field by field (`compose/m10-mirror.test.ts`)                                                                                                |
+| L24b AC 36 | two Cores, module   | A bad event, "Continue" in a new session, and an event about a run or a message of this desktop (`compose/m10-mirror-protocol.test.ts`). A page with a hole or a number twice (`engine/mirror/mirror.test.ts`)                  |
+| L24b AC 41 | two Cores           | A cut after the host accepted, a stop, and the order of the calls at the reconnect (`compose/m10-mirror.test.ts`). The refusal on the host (`compose/m10-host-served.test.ts`)                                                  |
+| L24b AC 42 | two Cores           | A lost reply and one run on the host (the same two files)                                                                                                                                                                       |
+| L24b AC 43 | two Cores, web, e2e | A message sent without a link, shown once before and after, and its outbox row (`compose/m10-mirror.test.ts`). The words on the screen (`HostConversation.test.tsx`, `e2e/hosts.spec.ts` with axe in both themes and languages) |
+| L24b AC 44 | two Cores, contract | One case for each command of L24b §5.24 (`compose/m10-mirror-commands.test.ts`), and a test that every command of L06 that writes a session has its row (`hosts/runs/command-table.test.ts`)                                    |
+| L24b AC 72 | two Cores           | An attachment that the host echoes, and bytes with another hash (`compose/m10-mirror-protocol.test.ts`)                                                                                                                         |
+| L24b AC 78 | module, two Cores   | A listener without the key and the answers of an earlier challenge (`link/challenge.test.ts`), a recorder on the socket and on the port (`compose/m10-core-link.test.ts`)                                                       |
+| L24b AC 88 | module, two Cores   | A client that sends the first message and stops (`host-side/link/service.test.ts`, `compose/m10-core-link.test.ts`)                                                                                                             |
+| L24b AC 94 | module, two Cores   | Packets that are dropped, a second desktop, a rival that died and a host Core that was killed (the same files, `hosts/link/core-link.test.ts`)                                                                                  |
+| L24b AC 98 | module, two Cores   | Altered metadata in both directions (`link/challenge.test.ts`), equal bundle bytes after a restart, another bundle hash, and two bundles with a hop that the host cannot reach (`compose/m10-mirror-protocol.test.ts`)          |
+| L06 AC 45  | module              | The fake `HostRuns` of the criterion, with a transaction that rolls back (`engine/mirror/mirror.test.ts`)                                                                                                                       |
+| L25 AC 26  | two Cores           | Search for a mirrored message before and after the deletion (`compose/m10-mirror-commands.test.ts`)                                                                                                                             |
+| L14 AC 25  | two Cores           | The mirrored half: a file that a host keeps, its bytes when somebody opens it, and a host that names a file of this computer (`compose/m10-mirror-artifacts.test.ts`)                                                           |
+| L20 AC 39  | two Cores, real Git | A fork of a mirrored message in a worktree of the host (`compose/m10-mirror-checkout.test.ts`)                                                                                                                                  |
+
+Limits of C1:
+
+- Both Cores run in one process of the test, and the program of the host is a stand-in that asks for
+  the second one. The built host bundle has not yet carried a mirrored run. D1 installs it.
+- A run of a CLI goes to a host with a Core as `host.unsupported_operation` until D1, and the
+  handoff summary of a CLI is not in the history that a host is given.
+- `git push`, `git fetch`, forge tools, MCP servers and the variables of an agent need the
+  credentials of C2. A commit there with a profile that signs fails with `git.signing_failed`.
+- The choices of a transcription are not sent with a recording.
+- A steer whose answer is lost can appear although the composer kept the text.
+- A bundle that was accepted, but whose answer came only through the feed of the headers, is not
+  compared by its hash.
+- The path rules of the desktop apply on a host as they are written.
+- A file that a host keeps cannot be renamed, shown in its folder, deleted or restored from here. A
+  reply in a chat of a bridge carries only the files that are here already (E1).
 
 **C2, money, approvals and credentials**
 

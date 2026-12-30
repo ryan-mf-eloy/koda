@@ -276,19 +276,19 @@ describe('projection (L06 §5.9)', () => {
     expect(conversationRow()['preview']).toBe('x');
   });
 
-  it('L06 AC 27: reactions toggle idempotently with count and mine for user and agent actors', () => {
+  it('L06 AC 27: reactions toggle idempotently with count and mine for user and agent actors', async () => {
     const { messageId } = reply('react to me');
     const on = { messageId, emoji: '🎉', on: true };
-    service.messagesReact(on, 'local-desktop');
-    expect(service.messagesReact(on, 'local-desktop').value).toEqual([
+    await service.messagesReact(on, 'local-desktop');
+    expect((await service.messagesReact(on, 'local-desktop')).value).toEqual([
       { emoji: '🎉', count: 1, mine: true },
     ]);
-    expect(service.messagesReact(on, `agent:${agentId}`).value).toEqual([
+    expect((await service.messagesReact(on, `agent:${agentId}`)).value).toEqual([
       { emoji: '🎉', count: 2, mine: true },
     ]);
-    const off = service.messagesReact({ ...on, on: false }, 'local-desktop').value;
+    const { value: off } = await service.messagesReact({ ...on, on: false }, 'local-desktop');
     expect(off).toEqual([{ emoji: '🎉', count: 1, mine: false }]);
-    expect(service.messagesReact({ ...on, on: false }, 'local-desktop').value).toEqual(off);
+    expect((await service.messagesReact({ ...on, on: false }, 'local-desktop')).value).toEqual(off);
   });
 
   it('L06 AC 28: search finds a message in a previous session and around returns it centred', () => {

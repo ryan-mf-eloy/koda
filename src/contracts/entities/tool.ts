@@ -182,3 +182,24 @@ export type ShellJobView = z.infer<typeof ShellJobViewSchema>;
 export type ShellJobOutputItem = z.infer<typeof ShellJobOutputItemSchema>;
 export type AgentInputState = z.infer<typeof AgentInputStateSchema>;
 export type AgentInputView = z.infer<typeof AgentInputViewSchema>;
+
+/** A question of an agent: `ask_user` or `request_decision` (L08 §2.5). */
+export const AgentInputIdSchema = z.union([idSchema('frm'), idSchema('dec')]);
+
+/** The option of a decision, or the values of a form. */
+export const agentInputAnswer = {
+  optionId: z.string().min(1).max(64).optional(),
+  values: z
+    .record(
+      z.string().min(1).max(64),
+      z.union([
+        z.string().max(10_000),
+        z.number(),
+        z.boolean(),
+        z.array(z.string().max(500)).max(50),
+      ]),
+    )
+    .optional(),
+};
+export const isOneAnswer = (input: { optionId?: unknown; values?: unknown }): boolean =>
+  (input.optionId === undefined) !== (input.values === undefined);

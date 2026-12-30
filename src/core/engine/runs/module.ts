@@ -11,6 +11,7 @@ import { projectEvent } from '../messages/projector';
 import { createMessageWriter } from '../messages/writer';
 import { send } from '../queue/send';
 import { createScheduler } from '../scheduler/scheduler';
+import { createMirrors } from '../mirror';
 import { createLiveHub } from '../streams/hub';
 import { createRunCommands } from './commands';
 import { createEngineCtx, type EngineCtx, type EngineRunsDeps } from './context';
@@ -34,7 +35,11 @@ import { createRunTransitions } from './transitions';
  */
 export function createEngineCore(deps: EngineRunsDeps) {
   const hub = createLiveHub(deps.clock);
-  const log = createSessionLog({ db: deps.db, clock: deps.clock, hub, project: projectEvent });
+  const log = createSessionLog({
+    ...{ db: deps.db, clock: deps.clock, hub },
+    project: projectEvent,
+    logged: deps.onLogged,
+  });
   let driver: RunDriverPort | undefined;
   const late: { scheduler?: Scheduler; channels?: ChannelHooks } = {};
   const ctx: EngineCtx = createEngineCtx(deps, {
@@ -128,6 +133,7 @@ export function createEngineCore(deps: EngineRunsDeps) {
     hub,
     log,
     transitions,
+    mirrors: createMirrors(ctx),
     scheduler: {
       ...sched,
       start() {

@@ -10,6 +10,7 @@ import { invalidateProject } from '../project-activity';
 import { KodaError, toIso } from '../../kernel';
 import type { Db, WriteTx } from '../../db';
 import type { EngineCtx } from '../runs/context';
+import { readMirror } from '../mirror/rows';
 import { markerColumn, uncoveredKeys } from './enforcement';
 
 /**
@@ -60,20 +61,22 @@ export interface OpenSessionInput {
   copiedFrom?: { conversationId: string; sessionId: string; upToSeq: number };
   /** The session whose taint the new one inherits (R56); defaults to the parent or predecessor. */
   taintFrom?: string;
+  /** The log stays this Core's, though the host has its own (the copy of a fork, L24b §5.24). */
+  local?: boolean;
+  /** The session of the host that this one mirrors, when it is there already. */
+  mirrorOf?: string;
 }
 
-/** Closes the active session (if any) and opens the next one; returns the new session's id. */
-export function openSession(ctx: EngineCtx, tx: WriteTx, input: OpenSessionInput): Id<'ses'> {
-  if (input.reason !== 'rewind' && ctx.maintenance.has(input.conversationId))
-    throw new KodaError('conversation.busy');
+/** Closes the active session. The log of a mirror gets its last event from the host (§5.17). */
+function closePrevious(ctx: EngineCtx, tx: WriteTx, input: OpenSessionInput, nextId: string) {
   const previous = activeSession(tx, input.conversationId);
-  const now = ctx.clock.now();
-  const id = input.id ?? ctx.ids.next('ses');
-  if (previous) {
+  if (!previous) return;
+  const mirror = readMirror(tx, previous.id);
+  if (!mirror || mirror.sync_state === 'detached') {
     if (input.reason === 'clear') {
       ctx.log.append(tx, previous.id, {
         type: 'context.cleared',
-        payload: { newSessionId: id },
+        payload: { newSessionId: nextId },
         principal: input.principal,
       });
     }
@@ -82,18 +85,49 @@ export function openSession(ctx: EngineCtx, tx: WriteTx, input: OpenSessionInput
       payload: { reason: input.reason },
       principal: input.principal,
     });
-    tx.conn
-      .prepare("update sessions set status = 'closed', closed_at = ? where id = ?")
-      .run(now, previous.id);
   }
+  tx.conn
+    .prepare("update sessions set status = 'closed', closed_at = ? where id = ?")
+    .run(ctx.clock.now(), previous.id);
+  return previous;
+}
+
+/** Closes the active session of a conversation and opens no other: a host is done with it. */
+export function closeSession(ctx: EngineCtx, tx: WriteTx, id: string, principal: Principal): void {
+  const row = readSession(tx, id);
+  if (row?.status !== 'active') return;
+  ctx.log.append(tx, id, { type: 'session.closed', payload: { reason: 'clear' }, principal });
+  tx.conn
+    .prepare("update sessions set status = 'closed', closed_at = ? where id = ?")
+    .run(ctx.clock.now(), id);
+  tx.conn
+    .prepare('update conversations set active_session_id = null where active_session_id = ?')
+    .run(id);
+  tx.afterCommit(() => ctx.cli?.endSession(id));
+}
+
+/** Closes the active session (if any) and opens the next one; returns the new session's id. */
+export function openSession(ctx: EngineCtx, tx: WriteTx, input: OpenSessionInput): Id<'ses'> {
+  if (input.reason !== 'rewind' && ctx.maintenance.has(input.conversationId))
+    throw new KodaError('conversation.busy');
+  const now = ctx.clock.now();
+  const id = input.id ?? ctx.ids.next('ses');
+  const previous = closePrevious(ctx, tx, input, id);
+  const hostId = tx.conn
+    .prepare('select host_id from conversations where id = ?')
+    .pluck()
+    .get(input.conversationId) as string | null | undefined;
+  const mirror = !input.local && !!hostId && ctx.hosts?.mirrors(hostId) === true;
   tx.conn
     .prepare(
       `insert into sessions (id, conversation_id, opened_reason, seed, parent_session_id,
-         parent_seq, predecessor_session_id, copy_state, status, last_seq, created_at, host_id)
-       select ?, id, ?, ?, ?, ?, ?, ?, 'active', 0, ?, host_id from conversations where id = ?`,
+         parent_seq, predecessor_session_id, copy_state, status, last_seq, created_at, host_id,
+         sync_state, mirror_of)
+       values (?, ?, ?, ?, ?, ?, ?, ?, 'active', 0, ?, ?, ?, ?)`,
     )
     .run(
       id,
+      input.conversationId,
       input.reason,
       input.seed,
       input.parentSessionId ?? null,
@@ -101,24 +135,27 @@ export function openSession(ctx: EngineCtx, tx: WriteTx, input: OpenSessionInput
       previous?.id ?? null,
       input.seed === 'copy' ? 'copying' : null,
       now,
-      input.conversationId,
+      hostId ?? null,
+      mirror ? 'behind' : null,
+      mirror ? (input.mirrorOf ?? null) : null,
     );
   tx.conn
     .prepare('update conversations set active_session_id = ? where id = ?')
     .run(id, input.conversationId);
   invalidateProject(ctx.feed, tx, input.conversationId);
-  ctx.log.append(tx, id, {
-    type: 'session.opened',
-    principal: input.principal,
-    payload: {
-      reason: input.reason,
-      seed: input.seed,
-      ...(input.parentSessionId ? { parentSessionId: input.parentSessionId } : {}),
-      ...(input.parentSeq === undefined ? {} : { parentSeq: input.parentSeq }),
-      ...(previous ? { predecessorSessionId: previous.id } : {}),
-      ...(input.copiedFrom ? { copiedFrom: input.copiedFrom } : {}),
-    },
-  });
+  if (!mirror)
+    ctx.log.append(tx, id, {
+      type: 'session.opened',
+      principal: input.principal,
+      payload: {
+        reason: input.reason,
+        seed: input.seed,
+        ...(input.parentSessionId ? { parentSessionId: input.parentSessionId } : {}),
+        ...(input.parentSeq === undefined ? {} : { parentSeq: input.parentSeq }),
+        ...(previous ? { predecessorSessionId: previous.id } : {}),
+        ...(input.copiedFrom ? { copiedFrom: input.copiedFrom } : {}),
+      },
+    });
   const taintFrom = input.taintFrom ?? input.parentSessionId ?? previous?.id;
   if (input.seed !== 'empty' && taintFrom) ctx.taint.seed(taintFrom, id, tx);
   if (previous) {

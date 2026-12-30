@@ -129,6 +129,8 @@ export const BLOB_OWNER_KINDS = [
   'automation_payload',
   'computer_frame',
   'export',
+  // What a run on a host carries (L24b §5.25): the files of its message, its bundle, its history.
+  'host_run',
 ] as const;
 export type BlobOwnerKind = (typeof BLOB_OWNER_KINDS)[number];
 

@@ -1,9 +1,8 @@
 import type { ResolvedProcedureMeta } from '@koda/contracts/procedure-meta';
 import type { Principal } from '@koda/contracts/principal';
 import type { ProcedurePath } from '@koda/contracts/rpc';
-import { KodaError } from '../kernel';
+import { canonicalJson, KodaError } from '../kernel';
 import { authorizeCall, authorizeInput } from './access';
-import { canonicalJson } from './idempotency';
 import { assertAccepting, type Lifecycle } from './lifecycle';
 import type { DeviceCallGuard, RpcGuards } from './ports';
 

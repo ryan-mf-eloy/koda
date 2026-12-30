@@ -7,6 +7,7 @@ import { MockAmbient } from './ambient';
 import { MockApprovals } from './approvals';
 import { MockLive } from './live';
 import { MockMachine } from './machine';
+import { MockMirrors } from './mirrors';
 import { MockRuns } from './runs';
 import { MockSessions } from './sessions';
 import { MockStatus } from './status';
@@ -42,6 +43,7 @@ export class MockSimulator {
   readonly approvals: MockApprovals;
   readonly usage: MockUsage;
   readonly runs: MockRuns;
+  readonly mirrors: MockMirrors;
   readonly ambient: MockAmbient;
   readonly machine: MockMachine;
   readonly status: MockStatus;
@@ -68,6 +70,7 @@ export class MockSimulator {
       live: this.live,
       usage: this.usage,
     });
+    this.mirrors = new MockMirrors({ kernel, state, sessions: this.sessions, runs: this.runs });
     this.ambient = new MockAmbient({ kernel, state, live: this.live, runs: this.runs });
     this.status = new MockStatus({
       kernel,

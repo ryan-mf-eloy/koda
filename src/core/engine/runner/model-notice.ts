@@ -7,7 +7,7 @@ import type { RunFacts } from './model-step';
 export function modelNotice(
   ctx: EngineCtx,
   tx: WriteTx,
-  run: RunFacts,
+  run: Pick<RunFacts, 'runId' | 'sessionId' | 'conversationId'>,
   key: string,
   params?: Record<string, string>,
 ): void {
@@ -44,14 +44,23 @@ export function adjustedEffort(ctx: EngineCtx, tx: WriteTx, run: RunFacts, to: s
   modelNotice(ctx, tx, run, 'run.notice.model_effort_adjusted', { from, to, model: modelId });
 }
 
-export function crossingBlocked(ctx: EngineCtx, run: RunFacts, to: string) {
-  ctx.db.write((tx) => {
-    ctx.log.append(tx, run.sessionId, {
-      type: 'model.fallback_blocked',
-      principal: 'system',
-      runId: run.runId,
-      payload: { to, reason: 'crossing' },
-    });
-    modelNotice(ctx, tx, run, 'run.notice.model_fallback_blocked', { to });
+/** A model of the chain that the run may not use, or that its host cannot reach (L24b §5.15). */
+export function fallbackBlocked(
+  ctx: EngineCtx,
+  tx: WriteTx,
+  run: Pick<RunFacts, 'runId' | 'sessionId' | 'conversationId'>,
+  to: string,
+  reason: 'crossing' | 'unreachable',
+) {
+  ctx.log.append(tx, run.sessionId, {
+    type: 'model.fallback_blocked',
+    principal: 'system',
+    runId: run.runId,
+    payload: { to, reason },
   });
+  const key =
+    reason === 'crossing'
+      ? 'run.notice.model_fallback_blocked'
+      : 'run.notice.model_fallback_unreachable';
+  modelNotice(ctx, tx, run, key, { to });
 }

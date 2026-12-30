@@ -1,7 +1,13 @@
-import { KodaError } from '../kernel';
-import type { RpcSocket } from './ports';
+import { Buffer } from 'node:buffer';
+import { KodaError } from './errors';
 
-/** Text messages of the API over an encrypted channel. The API sees the part of `ws` that it uses. */
+/** Text messages of the API over another channel. The API sees the part of `ws` that it uses. */
+export interface RpcSocket {
+  send(data: string | Uint8Array): void;
+  addEventListener(type: 'message', listener: (event: { data: unknown }) => void): void;
+  addEventListener(type: 'close', listener: () => void): void;
+  once(type: 'close', listener: () => void): void;
+}
 
 /** `{ i, p: { s, b } }` is how oRPC writes an answer. Only the id is taken from the one it replaces. */
 function tooLarge(message: string | Uint8Array): Uint8Array | undefined {
@@ -16,6 +22,8 @@ function tooLarge(message: string | Uint8Array): Uint8Array | undefined {
   return Buffer.from(JSON.stringify({ i: id, p: { s: 413, b: { json, meta: [] } } }));
 }
 
+const EARLY = 32;
+
 export interface RpcPipe {
   socket: RpcSocket;
   deliver(text: Uint8Array): void;
@@ -26,12 +34,16 @@ export interface RpcPipe {
 export function rpcPipe(send: (text: Uint8Array) => boolean, broken: () => void): RpcPipe {
   const messages = new Set<(event: { data: unknown }) => void>();
   const closes = new Set<() => void>();
+  /** What came before the API listened. The other side sends as soon as it has proved itself. */
+  const early: Uint8Array[] = [];
   let open = true;
   function listen(type: 'message', listener: (event: { data: unknown }) => void): void;
   function listen(type: 'close', listener: () => void): void;
   function listen(type: 'message' | 'close', listener: (event: { data: unknown }) => void): void {
-    if (type === 'message') messages.add(listener);
-    else closes.add(() => listener({ data: undefined }));
+    if (type === 'message') {
+      messages.add(listener);
+      for (const text of early.splice(0)) listener({ data: text });
+    } else closes.add(() => listener({ data: undefined }));
   }
   return {
     socket: {
@@ -46,11 +58,14 @@ export function rpcPipe(send: (text: Uint8Array) => boolean, broken: () => void)
       once: (_type, listener) => void closes.add(listener),
     },
     deliver(text) {
+      if (messages.size === 0 && open)
+        return early.length < EARLY ? void early.push(text) : broken();
       for (const listener of messages) listener({ data: text });
     },
     closed() {
       if (!open) return;
       open = false;
+      early.length = 0;
       for (const listener of closes) listener();
       messages.clear();
       closes.clear();

@@ -84,6 +84,34 @@ describe('paths', () => {
     }
   });
 
+  describe('the Core of a host (L24b §2.6, §5.13)', () => {
+    const space = '/home/ada/.koda/n/01J00000000000000000000H0T';
+    const there = ['serve', '--data-dir', `${space}/data`];
+    const socket = ['--socket', `${space}/run/core.sock`];
+
+    it('knows its namespace from its data folder', () => {
+      const { config, serve } = loadHostArgs([...there, ...socket, '--detach'], linux);
+      expect(config.hostNamespace).toBe('01J00000000000000000000H0T');
+      expect(serve.link).toEqual({ socket: socket[1], loopback: false, detach: true });
+      expect(loadHostArgs([...there, ...socket, '--loopback'], linux).serve.link).toMatchObject({
+        loopback: true,
+        detach: false,
+      });
+      expect(loadHostArgs(there, linux).config.hostNamespace).toBeUndefined();
+      expect(loadHostArgs(there, linux).serve.link).toBeUndefined();
+    });
+
+    it.each([
+      ['a socket of another folder', [...there, '--socket', '/tmp/core.sock']],
+      ['a socket without a data folder of a host', ['serve', '--data-dir', '/d/data', ...socket]],
+      ['a relative data folder', ['serve', '--data-dir', 'n/data', ...socket]],
+      ['--detach alone', [...there, '--detach']],
+      ['--loopback alone', [...there, '--loopback']],
+    ])('refuses %s', (_, argv) => {
+      expect(() => loadHostArgs(argv, linux)).toThrow('core.invalid_config');
+    });
+  });
+
   it('parses the host command and the serve options', () => {
     expect(loadHostArgs([], linux)).toMatchObject({
       command: 'info',

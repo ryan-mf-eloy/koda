@@ -9,25 +9,33 @@ import { PermissionModeSchema } from '../entities/common';
 import { AccountIdSchema } from '../entities/integrations';
 import { KnowledgeIdSchema } from '../entities/knowledge';
 import { McpLaunchSchema, McpServerIdSchema } from '../entities/mcp';
-import { MemoryIdSchema } from '../entities/memory';
+import { MemoryIdSchema, MemoryScopeSchema, MemoryTextSchema } from '../entities/memory';
+import { MessageBlockSchema } from '../entities/message-blocks';
 import { ModelIdSchema, ModelProfileSchema } from '../entities/model';
 import { PriceRuleIdSchema, PriceRuleSchema } from '../entities/price';
 import { CliRuntimeSchema, ConnectionKindSchema, CredentialIdSchema } from '../entities/provider';
-import { InstructionSourceSchema, RunTriggerSchema } from '../entities/session';
-import { SkillIdSchema } from '../entities/skills';
+import { InstructionSourceSchema, MessageIdSchema, RunTriggerSchema } from '../entities/session';
+import { LocaleSchema } from '../entities/settings';
+import { SkillFormSchema, SkillIdSchema } from '../entities/skills';
 import { TaskIdSchema } from '../entities/tasks';
-import { ConversationIdSchema } from '../entities/conversation';
+import { ToolClassSchema } from '../entities/tool';
+import { AutoCompactSchema, ConversationIdSchema } from '../entities/conversation';
+import { idSchema } from '../schemas/id-schema';
 import { PrincipalSchema } from '../schemas/principal';
 import { RunGuardrailsSchema } from './policy';
 import {
   AgentRef,
   BlobIdSchema,
+  Count,
   CredentialKindSchema,
   CredentialRefSchema,
   Label,
+  LinkFileSchema,
+  MESSAGE_FILES,
   Micro,
   RunRef,
   SessionRef,
+  Sha256Schema,
   Text,
 } from './shared';
 
@@ -52,6 +60,41 @@ const RelativePath = z
   .max(1_024)
   .refine((value) => !/^[/\\]|^[A-Za-z]:|\0/.test(value))
   .refine((value) => !value.split(/[/\\]/).includes('..'));
+
+/**
+ * Where a run works: a checkout of a project that the person trusts (L20 §5.1, R4907). The host
+ * looks at the configuration of Git by itself, and refuses the run when it is not the approved one.
+ */
+export const BundleCheckoutSchema = z.strictObject({
+  folder: RemotePath,
+  /** The main checkout. It is `folder` itself when the run works there. */
+  project: RemotePath,
+  gitConfigHash: Sha256Schema,
+  /** Who commits. Without it, the user that Git on the host knows. A key never goes there. */
+  profile: z
+    .strictObject({
+      id: idSchema('gpr'),
+      name: Text(256),
+      email: Text(320),
+      signing: z.enum(['none', 'ssh', 'gpg']),
+    })
+    .optional(),
+  /** Whether a commit names the agent. */
+  coAuthor: z.boolean(),
+});
+
+/**
+ * What a person or a run says to the host. The desktop names the message, and the host keeps the
+ * name, so the message that waits and the one that comes back are the same one (R4879).
+ */
+export const LinkInputSchema = z.strictObject({
+  messageId: MessageIdSchema,
+  /** `system` for the words of an automation or a task. */
+  author: z.enum(['user', 'system']),
+  blocks: z.array(MessageBlockSchema).max(200),
+  attachments: z.array(LinkFileSchema).max(MESSAGE_FILES),
+  replyToId: MessageIdSchema.optional(),
+});
 
 export const BundleModelSchema = z.strictObject({
   role: z.enum(['primary', 'fallback', 'title', 'compaction', 'tool']),
@@ -79,6 +122,41 @@ export const BundleMcpServerSchema = z.strictObject({
   callTimeoutMs: z.int().min(5_000).max(1_800_000),
 });
 
+/** A skill the agent may load, with what the index of a prompt says about it (R4887). */
+export const BundleSkillSchema = SkillFormSchema.pick({
+  name: true,
+  title: true,
+  description: true,
+  tools: true,
+})
+  .extend({
+    id: SkillIdSchema,
+    version: z.int().min(1),
+    /** A skill of the agent hides one of the library that has the same name. */
+    scope: z.enum(['agent', 'library']),
+    trusted: z.boolean(),
+    instructions: BlobIdSchema,
+    files: z
+      .array(
+        z.strictObject({
+          path: RelativePath,
+          blobId: BlobIdSchema,
+          sizeBytes: Count,
+          executable: z.boolean(),
+          script: z.boolean(),
+        }),
+      )
+      .max(50),
+  })
+  .strict();
+
+/** A pinned memory. The text is as long as a memory may be (L11). */
+export const BundleMemorySchema = MemoryTextSchema.extend({
+  id: MemoryIdSchema,
+  scope: MemoryScopeSchema,
+  tainted: z.boolean(),
+}).strict();
+
 /** What the run may ask of the desktop, and for which targets (L24b §3.2, §5.19). */
 export const HomeGrantsSchema = z.strictObject({
   tools: z.array(Label).max(1_000),
@@ -100,8 +178,15 @@ const shared = {
   agent: z.strictObject({
     id: AgentRef,
     name: Label,
+    role: Text(200),
     instructions: Text(200_000),
-    workspaceInstructions: Text(200_000),
+    /** What the settings of this desktop say about every answer (R4885). */
+    locale: LocaleSchema,
+    timeZone: Text(64),
+    userName: Text(200),
+    temperature: z.number().min(0).max(2).optional(),
+    maxOutputTokens: z.int().min(256).optional(),
+    compactPolicy: z.enum(['auto', 'off']),
     runtime: z.union([z.literal('native'), CliRuntimeSchema]),
     effort: ReasoningEffortSchema.optional(),
     permissionMode: PermissionModeSchema,
@@ -119,19 +204,14 @@ const shared = {
     })
     .optional(),
   models: z.array(BundleModelSchema).min(1).max(32),
-  skills: z
-    .array(
-      z.strictObject({
-        id: SkillIdSchema,
-        name: Label,
-        version: Label,
-        files: z.array(z.strictObject({ path: RelativePath, blobId: BlobIdSchema })).max(1_000),
-      }),
-    )
-    .max(200),
-  memory: z.array(z.strictObject({ id: MemoryIdSchema, text: Text(20_000) })).max(1_000),
+  skills: z.array(BundleSkillSchema).max(200),
+  memory: z.array(BundleMemorySchema).max(1_000),
   tools: z.strictObject({
     names: z.array(Label).max(1_000),
+    /** What the person added to the classes of a tool. The host never decides with less (R4901). */
+    classes: z
+      .array(z.strictObject({ tool: Label, classes: z.array(ToolClassSchema).min(1).max(9) }))
+      .max(1_000),
     grants: AgentToolGrantsSchema,
     accounts: z
       .array(z.strictObject({ integrationId: Label, accountId: AccountIdSchema }))
@@ -142,7 +222,8 @@ const shared = {
   guardrails: RunGuardrailsSchema,
   home: HomeGrantsSchema,
   budget: z.strictObject({
-    runCapMicroUsd: Micro,
+    /** Null when the person set no budget for a run. */
+    runCapMicroUsd: Micro.nullable(),
     basis: z.enum(['billable', 'equivalent']),
     periodCapMicroUsd: Micro.nullable(),
     maxWallMs: z.int().min(1),
@@ -196,27 +277,46 @@ export const RunBundleV1Schema = z
       principal: PrincipalSchema,
       instructionSource: InstructionSourceSchema,
       unattended: z.boolean(),
-      input: z.strictObject({
-        text: Text(1_048_576),
-        attachmentBlobIds: z.array(BlobIdSchema).max(64),
-      }),
+      input: LinkInputSchema,
     }),
     session: z.strictObject({
       conversationId: ConversationIdSchema,
       /** Null for the first run of a session there. */
       hostSessionId: SessionRef.nullable(),
       seed: z.union([z.literal('none'), z.strictObject({ historyBlobId: BlobIdSchema })]),
+      /** The place of the next message, so that a new session there goes on behind the old ones. */
+      nextOrd: z.int().min(1),
+      /** When the conversation compacts by itself, as the person chose it. */
+      autoCompact: AutoCompactSchema,
     }),
-    /** The folder the run works in. */
-    cwd: RemotePath.optional(),
+    checkout: BundleCheckoutSchema.optional(),
   })
   .refine((bundle) => undeclaredRefs(bundle).length === 0, declared);
 
 /** The bundle of an installed automation: each run of it gets its own `run` and `session`. */
 export const RunTemplateV1Schema = z
-  .strictObject({ ...shared, cwd: RemotePath.optional() })
+  .strictObject({ ...shared, checkout: BundleCheckoutSchema.optional() })
   .refine((bundle) => undeclaredRefs(bundle).length === 0, declared);
 
+/** The bytes that a bundle names. They are on the host before its run starts. */
+export function blobsOfBundle(bundle: RunBundleV1): string[] {
+  const { seed } = bundle.session;
+  const ids = [
+    ...bundle.run.input.attachments.map(({ blobId }) => blobId),
+    ...bundle.skills.flatMap(({ instructions, files }) => [
+      instructions,
+      ...files.map(({ blobId }) => blobId),
+    ]),
+    ...(seed === 'none' ? [] : [seed.historyBlobId]),
+  ];
+  return [...new Set(ids)];
+}
+
 export type RunBundleV1 = z.infer<typeof RunBundleV1Schema>;
+export type BundleCheckout = z.infer<typeof BundleCheckoutSchema>;
+export type BundleModel = z.infer<typeof BundleModelSchema>;
+export type BundleSkill = z.infer<typeof BundleSkillSchema>;
+export type BundleMemory = z.infer<typeof BundleMemorySchema>;
+export type LinkInput = z.infer<typeof LinkInputSchema>;
 export type RunTemplateV1 = z.infer<typeof RunTemplateV1Schema>;
 export type HomeGrants = z.infer<typeof HomeGrantsSchema>;

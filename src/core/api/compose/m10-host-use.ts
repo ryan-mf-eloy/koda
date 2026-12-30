@@ -115,6 +115,7 @@ export function buildHostUse(
   return {
     /** Whether this version has the program for the way out of a sandbox there (L24b §5.7). */
     bridged: (target: HostTarget) => !!builds.manifest.hostHelpers[target]?.kodaNetbridge,
+    installer,
     /** What the driver of a link that works found out. The test of a host leaves nothing there. */
     traits: async (link: HostLink): Promise<HostTraits> =>
       (await drivers.opened(link)?.catch(() => undefined))?.traits() ?? {},

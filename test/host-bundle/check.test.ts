@@ -85,6 +85,10 @@ describe('the check of a finished bundle (L29 §5.6)', () => {
       file('app/chunks/a.js', 'function contractWithTestHooks() {}'),
     ],
     [
+      'has hooks of the test build: app/core-cli.js',
+      file('app/core-cli.js', 'function steeredClock(base) {}'),
+    ],
+    [
       'names a folder of the build machine: app/chunks/a.js',
       file('app/chunks/a.js', MACHINE + '/src'),
     ],

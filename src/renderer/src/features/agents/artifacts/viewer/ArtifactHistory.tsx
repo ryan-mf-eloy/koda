@@ -9,9 +9,10 @@ export function ArtifactHistory({ artifact }: { artifact: OutputOf<'artifacts.ge
   const layer = useDataLayer();
   const [open, set] = useState(false);
   const { id, versions, currentVersion } = artifact;
+  const here = artifact.hostId === undefined;
   return (
     <>
-      {layer.target !== 'pwa' && artifact.state === 'present' && (
+      {layer.target !== 'pwa' && here && artifact.state === 'present' && (
         <IconButton
           size="sm"
           label={t('files.open')}
@@ -39,12 +40,12 @@ export function ArtifactHistory({ artifact }: { artifact: OutputOf<'artifacts.ge
             </span>
             <Button
               size="sm"
-              disabled={!row.blobId}
+              disabled={here && !row.blobId}
               onClick={() => void downloadFile(layer, id, row.version).catch(() => undefined)}
             >
               {t('common:actions.download')}
             </Button>
-            {(row.version !== currentVersion || artifact.state === 'missing') && (
+            {here && (row.version !== currentVersion || artifact.state === 'missing') && (
               <Button
                 size="sm"
                 disabled={!row.blobId}

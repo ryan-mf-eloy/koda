@@ -94,6 +94,8 @@ export function createCompactions(d: CompactionDeps) {
     const runId = owner(d, id),
       s = session(d, id, runId);
     if (s.origin === 'import') throw new KodaError('conversation.read_only');
+    // The host folds its own history (L24b §5.24 has no command for it).
+    if (s.sync_state !== null) throw new KodaError('host.unsupported_operation');
     if (s.runtime !== 'native' && !d.runtime?.supports(s.runtime, s.id))
       throw new KodaError('context.unsupported_by_runtime');
     if (s.runtime === 'native' && (s.setting === 'off' || !hasRange(s)))
@@ -179,6 +181,7 @@ export function createCompactions(d: CompactionDeps) {
     if (!id) return;
     const s = session(d, id);
     if (s.origin === 'import') throw new KodaError('conversation.read_only');
+    if (s.sync_state !== null) return;
     if (jobs.has(id)) throw new KodaError('context.compaction_running');
     if (!s.model_id || nextId === s.model_id || s.runtime !== 'native') return;
     const next = windowOf(d, s, nextId),

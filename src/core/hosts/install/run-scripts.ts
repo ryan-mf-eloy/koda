@@ -23,14 +23,27 @@ folder "$ns/data"
 `;
 
 /** \`--detach\` returns when the Core listens, so the exit code is the result. */
-export const start = (namespace: string, version: string, sha256: string) => `
+export const start = (namespace: string, version: string, sha256: string, loopback: boolean) => `
 ${space(namespace)}
 complete ${q(`core/${version}`)} ${q(sha256)} || die incomplete
 here=$(pwd -P)
 ulimit -c 0
 "core/${version}/bin/koda-core" serve --data-dir "$here/$ns/data" \\
-  --socket "$here/$ns/run/core.sock" --detach < /dev/null > /dev/null 2>&1 || die failed
+  --socket "$here/$ns/run/core.sock" ${loopback ? '--loopback ' : ''}--detach < /dev/null > /dev/null 2>&1 || die failed
 say ok
+`;
+
+/** `<port> <pid> <start time>`. A port whose process is gone may be anybody's by now. */
+export const port = (namespace: string) => `
+root
+ns=n/${namespace}
+${STARTED}
+file=$ns/run/core.port
+[ -f "$file" ] && [ ! -h "$file" ] || { say ok; exit 0; }
+read -r port pid began rest < "$file" || { say ok; exit 0; }
+case $port$pid$began in '' | *[!0-9]*) say ok; exit 0 ;; esac
+[ "$pid" -gt 1 ] && [ -n "$began" ] && [ "$(started "$pid")" = "$began" ] || { say ok; exit 0; }
+say "ok $port"
 `;
 
 export const stop = (namespace: string) => `

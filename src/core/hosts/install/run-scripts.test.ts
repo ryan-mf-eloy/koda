@@ -144,6 +144,32 @@ onPosix('the Core of a namespace', () => {
     },
   );
 
+  describe('and its port on the loopback', () => {
+    const note = (text: string) => writeFileSync(at('n', NS, 'run/core.port'), text);
+
+    it('is read while the Core lives', async () => {
+      const { pid, start } = running('sleep 60');
+      await expect(installer().corePort(host(), signal)).resolves.toBeUndefined();
+      note(`47815 ${pid} ${start}\n`);
+      await expect(installer().corePort(host(), signal)).resolves.toBe(47_815);
+    });
+
+    it('is nobody`s when the process is gone, for it may be anybody`s by now', async () => {
+      const { pid, start } = running('sleep 60');
+      note(`47815 ${pid} ${Number(start) - 1}\n`);
+      await expect(installer().corePort(host(), signal)).resolves.toBeUndefined();
+    });
+
+    it.each(['', '47815\n', '70000 5 5\n', '$(touch x) 5 5\n', '47815 1 5\n'])(
+      'is not read from the note %j',
+      async (text) => {
+        running('sleep 60');
+        note(text);
+        await expect(installer().corePort(host(), signal)).resolves.toBeUndefined();
+      },
+    );
+  });
+
   it('makes no folder for a namespace that is only stopped', async () => {
     await installer().stopCore(host(), signal);
     expect(existsSync(at('n'))).toBe(false);
@@ -214,7 +240,7 @@ onPosix('the removal of a namespace (L24b §5.23)', () => {
     const builds = fakeBuilds(smallBundle());
     const [first, second] = [host(), host(OTHER)];
     await installer(builds).ensureCore(first, VERSION, { signal });
-    await installer(builds).startCore(first, VERSION, signal);
+    await installer(builds).startCore(first, VERSION, { signal, loopback: false });
     await installer(builds).ensureHelper(second, 'kodaHook', signal);
     writeFileSync(at('n', NS, 'data', 'koda.db'), 'x');
     await expect(installer(builds).removeNamespace(first, signal)).resolves.toEqual({

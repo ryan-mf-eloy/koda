@@ -195,6 +195,11 @@ export interface SecretStore extends FormAccess {
   computerToken(ownerId: string): SecretRef | undefined;
   /** Stores it. The one before is replaced in the same step. Throws while the vault is locked. */
   setComputerToken(ownerId: string, value: string): SecretRef;
+  /**
+   * Stores the token that the Core of a host shares with this desktop (L24b §5.13). `token` is the
+   * id that the row of the host has now, and its value is replaced.
+   */
+  setLinkToken(host: { id: string; name: string; token: string | null }, value: string): SecretRef;
   /** Deletes every secret of an owner in the owner's transaction (L03 §5.3). Returns the count. */
   deleteOwned(
     tx: WriteTx,
@@ -240,6 +245,16 @@ export interface SecretInfo {
   health(secretId: string): 'ok' | 'missing' | 'locked';
   /** Runs `fn` after every transition to `unlocked` (L03 AC 58); returns the unsubscribe. */
   onUnlocked(fn: () => void): () => void;
+}
+
+/** What a desktop lent to the runs of this host Core (L24b §5.10). Only in memory. */
+export interface HeldSecrets {
+  /** Adds the values to the share of a run. A value of the same reference is replaced. */
+  lend(runId: string, values: readonly { ref: string; value: string }[]): void;
+  has(runId: string, ref: string): boolean;
+  /** The run needs them no more. */
+  drop(runId: string): void;
+  onLent(listener: (runId: string) => void): () => void;
 }
 
 export interface RedactResult {

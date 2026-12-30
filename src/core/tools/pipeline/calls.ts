@@ -5,6 +5,9 @@ import type { ToolCallState } from '@koda/contracts/entities/tool';
 import type { Db, WriteTx } from '../../db';
 import type { ToolCallRequest, ToolSessionLog } from '../ports';
 
+/** The canonical form that `args_digest` is computed over (L08 §5.3 step 3). */
+export { canonicalJson } from '../../kernel';
+
 /** `tool_calls` rows (L08 §2.2) and the session events written with them (L08 §3.4). */
 
 export interface NewCall {
@@ -170,16 +173,4 @@ export function endCall(
     exit_code: end.exitCode,
     ...(end.viewKind ? { view_kind: end.viewKind } : {}),
   });
-}
-
-/** Sorted-key JSON: the canonical form `args_digest` is computed over (L08 §5.3 step 3). */
-export function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-  if (value && typeof value === 'object') {
-    const entries = Object.entries(value as Record<string, unknown>)
-      .filter(([, v]) => v !== undefined)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(',')}}`;
-  }
-  return JSON.stringify(value ?? null);
 }

@@ -44,6 +44,8 @@ function coreConfig() {
           { type: 'core-host', pattern: `${core}/host/**` },
           // Each area of `core/work` (L17 to L19, L25) is a module of its own. The first match wins.
           { type: 'core-module', pattern: `${core}/work/*`, capture: ['module'] },
+          // The same for what only the Core of a host does (L24b §5.12 to §5.33, R4871).
+          { type: 'core-module', pattern: `${core}/host-side/*`, capture: ['module'] },
           { type: 'core-module', pattern: `${core}/*`, capture: ['module'] },
           { type: 'main', pattern: 'src/main/**' },
           { type: 'preload', pattern: 'src/preload/**' },
@@ -164,7 +166,7 @@ function coreConfig() {
       },
     },
     {
-      files: [`${core}/{provider-net,remote}/**/*.test.ts`],
+      files: [`${core}/{host,provider-net,remote}/**/*.test.ts`],
       rules: {
         'no-restricted-imports': ['error', coreImportRules({ network: true, testHelpers: true })],
       },
@@ -236,12 +238,17 @@ const FETCH_GLOBAL = { name: 'fetch', message: NETWORK_MESSAGE };
 /**
  * The Core files that may open sockets: provider-net, the dev-attach loopback listener, the
  * egress proxy (L09 §5.11: the loopback listener of sandboxed commands and its upstream dialer)
- * and the server of remote access (L24 §5.2).
+ * and the servers of remote access (L24 §5.2) and of the link of a host Core (L24b §5.14).
  */
 const NETWORK_FILES = [
   'src/core/provider-net/**/*.ts',
   'src/core/host/dev-attach.ts',
   'src/core/egress-proxy/**/*.ts',
+  'src/core/host-side/link/listener.ts',
+  // The clock of a test build (R4472).
+  'src/core/host/test-clock.ts',
+  // The stream through SSH of its tests is one of this computer.
+  'src/core/hosts/link/testing.ts',
   'src/core/remote/**/*.ts',
 ];
 
@@ -251,12 +258,14 @@ const PROCESS_MESSAGE =
  * The Core files that may import `child_process`: core/processes, and the M1 first-boot profile
  * reader (`git config`, `id`; allow-listed env, L26 §5.3), which predates ProcessSpawner and moves
  * onto it when package P lands. The PTY host runs in a process of its own, without a spawner, and
- * asks `ps` for the members of a terminal's session (R4081).
+ * asks `ps` for the members of a terminal's session (R4081). `detach.ts` starts this same program
+ * again before there is a Core (L24b §5.13).
  */
 const PROCESS_FILES = [
   'src/core/processes/**/*.ts',
   'src/core/settings/host-sources.ts',
   'src/core/host/terminal-session.ts',
+  'src/core/host/detach.ts',
 ];
 
 /**

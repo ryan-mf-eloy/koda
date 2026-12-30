@@ -16,6 +16,7 @@ interface SessionRow {
   setting: string;
   runtime: string | null;
   used_tokens: number | null;
+  sync_state: string | null;
   seed: string;
   origin: string;
   last_seq: number;
@@ -30,7 +31,7 @@ export function active(d: CompactionDeps, id: string) {
 export function session(d: CompactionDeps, id: string, runId?: string) {
   const row = d.db.conn
     .prepare(
-      `select s.id,s.last_seq,s.seed,c.origin,s.conversation_id,coalesce(r.agent_id,c.lead_agent_id) agent_id,
+      `select s.id,s.last_seq,s.seed,s.sync_state,c.origin,s.conversation_id,coalesce(r.agent_id,c.lead_agent_id) agent_id,
  coalesce(r.model_id,c.model_id,a.model_id,x.model_id,(select model_id from runs where session_id=s.id order by queue_ord desc limit 1)) model_id,
  a.max_output_tokens,case when c.auto_compact='inherit' then coalesce(a.compact_policy,'auto') else c.auto_compact end setting,
  coalesce(r.runtime,(select runtime from runs where session_id=s.id order by queue_ord desc limit 1)) runtime,x.used_tokens

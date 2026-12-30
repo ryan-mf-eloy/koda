@@ -1,0 +1,71 @@
+import { useTranslation } from 'react-i18next';
+import { KeyValue, Skeleton, Timestamp } from '@/design-system/primitives';
+import { useQuery, type HostDetailView, type HostView } from '@/services';
+import { addressLine } from '../lib/state';
+import { ForwardsPanel } from './ForwardsPanel';
+import { LiveMetrics } from './HostMetricsLine';
+import { SandboxNotes, useSandboxText } from './SandboxLabel';
+import { WindowsDifferences } from './WindowsDifferences';
+
+/** All that Koda knows of one host. What it never read is said to be unknown. */
+export function HostDetails({ host }: { host: HostView }) {
+  const { t } = useTranslation('hosts');
+  const { data, status } = useQuery('hosts.get', { id: host.id as `hst_${string}` });
+  if (data) return <Facts host={data} />;
+  if (status === 'loading') return <Skeleton lines={4} className="pt-3" />;
+  return (
+    <p role="alert" className="pt-3 text-xs text-danger">
+      {t('detailsFailed')}
+    </p>
+  );
+}
+
+function Facts({ host }: { host: HostDetailView }) {
+  const { t } = useTranslation('hosts');
+  const sandbox = useSandboxText(host.sandbox);
+  const caps = host.capabilities;
+  const key = host.hostKey;
+  const items = [
+    { label: t('facts.address'), value: addressLine(host), mono: true },
+    { label: t('facts.signIn'), value: t(`auth.${host.auth}`) },
+    { label: t('facts.system'), value: caps ? `${caps.os} · ${caps.arch}` : t('facts.unknown') },
+    { label: t('facts.shell'), value: caps?.shell ?? t('facts.unknown'), mono: true },
+    { label: t('facts.git'), value: caps ? (caps.git ?? t('facts.missing')) : t('facts.unknown') },
+    { label: t('facts.sandbox'), value: sandbox },
+    ...(caps?.posix?.supervisor === 'sh'
+      ? [{ label: t('facts.supervisor'), value: t('facts.supervisorShell') }]
+      : []),
+    ...(host.status === 'online'
+      ? [{ label: t('facts.now'), value: <LiveMetrics host={host} /> }]
+      : [
+          {
+            label: t('facts.lastSeen'),
+            value: host.lastSeenAt ? <Timestamp date={host.lastSeenAt} /> : t('facts.never'),
+          },
+        ]),
+    { label: t('facts.concurrency'), value: String(host.concurrency) },
+    {
+      label: t('facts.key'),
+      value: key ? (
+        <span className="break-all whitespace-normal">{`${key.alg} ${key.sha256}`}</span>
+      ) : (
+        t('facts.noKey')
+      ),
+      mono: true,
+    },
+  ];
+  return (
+    <div className="flex flex-col gap-4 pt-3">
+      <KeyValue items={items} />
+      {host.sandbox ? (
+        <SandboxNotes sandbox={host.sandbox} windows={Boolean(caps?.windows)} />
+      ) : null}
+      {caps?.windows ? <WindowsDifferences caps={caps.windows} /> : null}
+      {host.agentForwarding ? (
+        <p className="text-xs text-warning">{t('agentForwardingOn')}</p>
+      ) : null}
+      <ForwardsPanel host={host} />
+      <p className="text-xs text-fg-muted">{t('stopsWithHost')}</p>
+    </div>
+  );
+}

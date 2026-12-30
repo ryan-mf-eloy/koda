@@ -1,7 +1,8 @@
 import { Buffer } from 'node:buffer';
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import * as z from 'zod';
-import { KodaError } from '../../kernel';
+import { CHALLENGE_LABELS } from '@koda/contracts/link/challenge';
+import { challengeProof, KodaError, sameProof } from '../../kernel';
 
 export const reject = () => new KodaError('runtime.hook_unreachable');
 export type Random = (size: number) => Buffer;
@@ -33,21 +34,11 @@ export function decode(text: string): Identity {
   return { processId, key };
 }
 export function same(a: string, b: unknown) {
-  if (typeof b !== 'string' || a.length !== b.length) return false;
-  const actual = Buffer.from(b),
-    expected = Buffer.from(a);
-  return actual.length === expected.length && timingSafeEqual(actual, expected);
+  return typeof b === 'string' && sameProof(a, b);
 }
 export function proof({ key, processId }: Identity, c: Challenge, role: 'client' | 'server') {
-  // L24b §5.14 uses two zero-length metadata fields for this protocol.
-  return createHmac('sha256', key)
-    .update('koda-bridge-v1')
-    .update(processId)
-    .update(c.nonceC)
-    .update(c.nonceS)
-    .update(Buffer.alloc(8))
-    .update(role)
-    .digest('base64url');
+  // The bridge says nothing about itself, so both of its metadata have the length zero.
+  return challengeProof({ label: CHALLENGE_LABELS.bridge, key, context: processId, ...c }, role);
 }
 export function mac(
   { key }: Identity,

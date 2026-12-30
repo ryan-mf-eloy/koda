@@ -58,6 +58,20 @@ describe('L18 §2.6 transaction delivery', () => {
       null,
     ]);
   });
+  it('L24b §5.15: a stored event names the host whose log it comes from', () => {
+    const entity = { entityKind: 'skill', entityId: t.authored.skillId } as const;
+    t.db.write((tx) => {
+      publishEvent(t.deps, tx, 'skill.created', 'system', t.authored, {
+        ...entity,
+        origin: 'host:hst_1',
+      });
+      publishEvent(t.deps, tx, 'skill.revised', 'system', t.authored, entity);
+    });
+    expect(t.db.conn.prepare('select origin from events order by id').pluck().all()).toEqual([
+      'host:hst_1',
+      null,
+    ]);
+  });
   it('rolls back both paths on an unexpected payload without disclosing the field value', () => {
     const subscriber = vi.fn();
     t.deps.domainBus.on('skill.created', subscriber);

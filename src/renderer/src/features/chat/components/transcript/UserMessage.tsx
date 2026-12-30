@@ -6,6 +6,7 @@ import { BlockRenderer } from '../blocks';
 import { useChat } from '../chat-context';
 import { MessageAttachments } from './MessageAttachments';
 import { MessageToolbar } from './MessageToolbar';
+import { PendingLine } from './PendingLine';
 import { ReactionBar } from './ReactionBar';
 import { ReplyReference } from './ReplyReference';
 
@@ -44,12 +45,16 @@ export const UserMessage = memo(function UserMessage({ message }: UserMessagePro
       {message.replyToId ? <ReplyReference messageId={message.replyToId} /> : null}
       {message.attachments?.length ? <MessageAttachments message={message} /> : null}
       <div className="flex max-w-[80%] items-end gap-2">
-        <time
-          dateTime={message.createdAt}
-          className="mb-2.5 shrink-0 text-2xs text-fg-muted tabular opacity-0 transition-opacity duration-(--duration-fast) group-hover/message:opacity-100"
-        >
-          {time}
-        </time>
+        {message.pending?.state === 'sending' ? (
+          <span className="mb-2.5 shrink-0 text-2xs text-fg-muted">{t('host.sending')}</span>
+        ) : (
+          <time
+            dateTime={message.createdAt}
+            className="mb-2.5 shrink-0 text-2xs text-fg-muted tabular opacity-0 transition-opacity duration-(--duration-fast) group-hover/message:opacity-100"
+          >
+            {time}
+          </time>
+        )}
         {message.blocks.length ? (
           <div className="flex min-w-0 flex-col items-end gap-1.5">
             {segments(message.blocks).map((segment, index) =>
@@ -70,6 +75,7 @@ export const UserMessage = memo(function UserMessage({ message }: UserMessagePro
           </div>
         ) : null}
       </div>
+      <PendingLine message={message} />
       <ReactionBar message={message} align="end" />
       <MessageToolbar message={message} />
     </article>

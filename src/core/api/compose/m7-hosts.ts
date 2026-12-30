@@ -73,7 +73,8 @@ export function buildHosts(k: Kernel, owner: HostsOwner | undefined) {
       .prepare<[string], { sessionId: string; ord: number }>(
         `select s.id as sessionId, (select coalesce(max(ord), 0) + 1 from messages
                                      where conversation_id = s.conversation_id) as ord
-           from sessions s where s.conversation_id = ? and s.status = 'active'`,
+           from sessions s where s.conversation_id = ? and s.status = 'active'
+            and s.sync_state is null`,
       )
       .get(conversationId);
     if (!place) return;

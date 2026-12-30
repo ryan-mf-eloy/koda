@@ -646,7 +646,8 @@
       "runtime_full_access_capped": "O acesso total foi limitado em {{target}}",
       "forked_from": "Ramificado de {{title}}",
       "context_truncated": "As mensagens mais antigas ficaram fora do contexto do modelo. Você ainda pode lê-las aqui.",
-      "context_pruned": "Os resultados anteriores das ferramentas foram reduzidos para liberar espaço no contexto do modelo."
+      "context_pruned": "Os resultados anteriores das ferramentas foram reduzidos para liberar espaço no contexto do modelo.",
+      "model_fallback_unreachable": "Este host não alcança {{to}}, que não será usado"
     }
   },
   "chat": {

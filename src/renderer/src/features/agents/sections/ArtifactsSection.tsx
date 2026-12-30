@@ -49,7 +49,9 @@ export function ArtifactsSection() {
     () => queryArtifacts(rows, { search, type, sort }),
     [rows, search, type, sort],
   );
-  const chosen = visible.filter((item) => selected.includes(item.id));
+  // Only deletion works on several files, and a host keeps its own.
+  const choice = visible.filter((item) => item.hostId === undefined);
+  const chosen = choice.filter((item) => selected.includes(item.id));
 
   const setOpenId = (id: string | null) =>
     setParams(
@@ -129,8 +131,8 @@ export function ArtifactsSection() {
             onViewChange={setView}
             selectedCount={chosen.length}
             selectedBytes={totalSize(chosen)}
-            visibleCount={visible.length}
-            onSelectAll={(all) => setSelected(all ? visible.map((item) => item.id) : [])}
+            visibleCount={choice.length}
+            onSelectAll={(all) => setSelected(all ? choice.map((item) => item.id) : [])}
             onDeleteSelected={() => remove.request(chosen)}
           />
           {visible.length === 0 ? (

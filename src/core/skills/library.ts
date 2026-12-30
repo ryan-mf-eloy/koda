@@ -19,6 +19,7 @@ export function createLibrary(deps: SkillsDeps) {
     agents: agentPort(ctx),
     service: { ...queries, ...changes(ctx) },
     ...tools,
+    refresh: clear,
     purge: () => purgeDue(ctx),
     enabled,
     onChange(listener: (id: string) => void) {

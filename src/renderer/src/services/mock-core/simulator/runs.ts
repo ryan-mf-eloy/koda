@@ -76,13 +76,17 @@ export class MockRuns {
   enqueue(
     log: ConversationLog,
     reply: SimReply,
-    options: { inputMessageId: RunView['inputMessageId']; retryOf?: RunView['id'] },
+    options: {
+      inputMessageId: RunView['inputMessageId'];
+      retryOf?: RunView['id'];
+      id?: RunView['id'];
+    },
   ): RunView {
     const queued = log.runs.filter((run) => run.state === 'queued').length;
     if (queued >= QUEUE_MAX) fail('queue.full');
     const agent = this.deps.state.agent(reply.agentId);
     const conversation = this.deps.state.conversation(log.conversationId);
-    const id = this.deps.kernel.newId('run');
+    const id = options.id ?? this.deps.kernel.newId('run');
     const at = this.deps.kernel.iso();
     const policy = dispatch(
       this.deps.state,
@@ -256,6 +260,16 @@ export class MockRuns {
     if (player) player.stop();
     else this.transition(log, run, 'cancelled', { endedAt: this.deps.kernel.iso() });
     this.deps.approvals.cancelFor(run.id);
+  }
+
+  /** Nothing that a run does arrives while its host is away (L24b §5.24). */
+  rest(log: ConversationLog, away: boolean): void {
+    for (const run of log.runs) {
+      if (run.state !== 'running' && run.state !== 'waiting_approval') continue;
+      const player = this.players.get(run.id);
+      if (away) player?.halt();
+      else player?.proceed();
+    }
   }
 
   pause(runId: string): RunView {

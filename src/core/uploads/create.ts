@@ -3,6 +3,7 @@ import { createAvatar, type AvatarProfile } from './avatar';
 import { createBlobAccess } from './blobs';
 import { createBridge, type Untrusted } from './bridge';
 import { createIntake } from './intake';
+import { createMirroredFiles } from './mirrored';
 import type { UploadsModule } from './ports';
 import type { UploadResources } from './resources';
 import { createVoice } from './voice';
@@ -33,6 +34,7 @@ export function createUploads(deps: UploadsDeps): UploadsModule {
     profile: avatar.profile,
     clearAvatar: avatar.clearAvatar,
     attachments,
+    mirrored: createMirroredFiles(deps, intake.claims),
     voice: createVoice(deps, intake.claims, deps),
     bridge: createBridge(deps, intake, attachments, access.streams, deps.provider, deps.untrusted),
     expire,

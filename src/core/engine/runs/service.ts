@@ -12,6 +12,8 @@ import { fork } from '../sessions/fork';
 import { rewind, type RewindInput } from '../sessions/rewind';
 import { listSessions } from '../sessions/sessions';
 import { prepareSwitch, switchModel, type SwitchModelInput } from '../sessions/switch-model';
+import { continueOnHost, controlOnHost, reactOnHost } from '../mirror/commands';
+import { steerOnHost } from '../mirror/send';
 import { sessionEvents, type EventsCredit } from '../streams/events-stream';
 import type { EngineCore } from './module';
 import { afterSend, sendIn } from '../queue/send';
@@ -51,14 +53,15 @@ export function createSessionsService(core: EngineCore, readConversation: (id: s
     messagesReact: (
       input: { messageId: string; emoji: string; on: boolean },
       principal: Principal,
-    ) => react(ctx, input, actorOf(principal)),
+    ) => reactOnHost(ctx, input, actorOf(principal)) ?? react(ctx, input, actorOf(principal)),
     messagesDelete: (messageId: string, principal: Principal) =>
       deleteMessage(ctx, messageId, principal, (runId, tx) =>
         core.transitions.apply(runId, 'stop', principal, {}, tx),
       ),
     sessionsList: (conversationId: string) => listSessions(ctx, conversationId),
-    send(input: SendInput, principal: Principal) {
-      const { changeSeq, ...value } = core.send(input, principal);
+    async send(input: SendInput, principal: Principal) {
+      const { changeSeq, ...value } =
+        (await steerOnHost(ctx, input, principal)) ?? core.send(input, principal);
       return { value, changeSeq };
     },
     clear: (conversationId: string, principal: Principal) =>
@@ -89,9 +92,12 @@ export function createSessionsService(core: EngineCore, readConversation: (id: s
     liveFacts: (agentId: string) => core.liveFacts.forAgent(agentId),
     stop: (input: { runId: string } | { conversationId: string }, principal: Principal) =>
       core.commands.stop(input, principal),
-    pause: (runId: string, principal: Principal) => core.commands.pause(runId, principal),
-    resume: (runId: string, principal: Principal) => core.commands.resume(runId, principal),
-    promote: (runId: string, principal: Principal) => core.commands.promote(runId, principal),
+    pause: (runId: string, principal: Principal) =>
+      controlOnHost(ctx, runId, 'pause') ?? core.commands.pause(runId, principal),
+    resume: (runId: string, principal: Principal) =>
+      controlOnHost(ctx, runId, 'resume') ?? core.commands.resume(runId, principal),
+    promote: (runId: string, principal: Principal) =>
+      controlOnHost(ctx, runId, 'promote') ?? core.commands.promote(runId, principal),
     removeQueued: (runId: string, principal: Principal) =>
       core.commands.removeQueued(runId, principal),
     retry: (input: { messageId: string } | { runId: string }, principal: Principal) =>
@@ -113,7 +119,7 @@ export function createSessionsService(core: EngineCore, readConversation: (id: s
         after: (result) => afterSend(ctx, () => core.scheduler.pass(), result),
       }),
     continueQueue: (conversationId: string, principal: Principal) =>
-      core.commands.continueQueue(conversationId, principal),
+      continueOnHost(ctx, conversationId) ?? core.commands.continueQueue(conversationId, principal),
     async fork(input: { fromMessageId: string; title?: string | undefined }, principal: Principal) {
       const done = await fork(ctx, input, principal);
       return { value: conversation(done.conversationId), changeSeq: done.changeSeq };

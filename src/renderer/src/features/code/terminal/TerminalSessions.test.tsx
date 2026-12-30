@@ -193,15 +193,17 @@ it('L20 AC 20,29: a lost host accepts no keystrokes and only an exited user term
   };
   const refresh = vi.fn(async () => undefined);
   const hostId = fixtureId('hst', 'remote');
-  peer = codePeer({
-    listHosts: async () => [{ id: hostId, name: 'Demo host', status: 'offline', kind: 'ssh' }],
-    attachTerminal: async () => streams(),
-    writeTerminal: async (input) => {
-      writes(input);
-      return ok();
+  peer = codePeer(
+    {
+      attachTerminal: async () => streams(),
+      writeTerminal: async (input) => {
+        writes(input);
+        return ok();
+      },
+      resizeTerminal: async () => ok(),
     },
-    resizeTerminal: async () => ok(),
-  });
+    { list: async () => [{ id: hostId, name: 'Demo host', status: 'offline', kind: 'ssh' }] },
+  );
   const pane = (state: TerminalView['state'], kind: TerminalView['kind'] = 'user') => (
     <TerminalPane
       session={{ ...session, hostId, kind, state, remoteInput: [device] }}

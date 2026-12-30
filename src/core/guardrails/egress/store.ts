@@ -94,6 +94,16 @@ export function createEgressStore(ctx: StoreContext) {
     tx.conn.prepare('UPDATE egress_hosts SET mac = ? WHERE id = ?').run(mac, id);
   }
 
+  const holding = (agentId: string, repoId: string | null) =>
+    (
+      db.conn
+        .prepare(
+          `SELECT * FROM egress_hosts WHERE scope = 'global'
+             OR (scope = 'agent' AND scope_id = ?) OR (scope = 'repo' AND scope_id = ?)`,
+        )
+        .all(agentId, repoId ?? '') as HostRow[]
+    ).filter(valid);
+
   const idOf = (host: string, scope: Scope, scopeId: string | null) =>
     db.conn
       .prepare(
@@ -205,17 +215,14 @@ export function createEgressStore(ctx: StoreContext) {
       });
     },
 
+    /** The entries that hold for a run: what a host decides with (§5.20). */
+    snapshot: (agentId: string, repoId: string | null): EgressHost[] =>
+      holding(agentId, repoId).map(view),
+
     /** The hosts the sandbox proxy allows a run, with their class (§5.11). */
     allowedHosts(q: AllowedHostsQuery): Map<string, Class> {
-      const rows = db.conn
-        .prepare(
-          `SELECT * FROM egress_hosts WHERE scope = 'global'
-             OR (scope = 'agent' AND scope_id = ?) OR (scope = 'repo' AND scope_id = ?)`,
-        )
-        .all(q.agentId, q.repoId ?? '') as HostRow[];
       const out = new Map<string, Class>();
-      for (const row of rows) {
-        if (!valid(row)) continue;
+      for (const row of holding(q.agentId, q.repoId)) {
         if (q.restricted && row.class !== 'fetch-only') continue;
         out.set(row.host, out.get(row.host) === 'write-capable' ? 'write-capable' : row.class);
       }

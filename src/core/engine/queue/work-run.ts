@@ -3,6 +3,8 @@ import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks
 import { isKodaError, KodaError } from '../../kernel';
 import type { WriteTx } from '../../db';
 import { appendMessage, nextOrd } from '../messages/append';
+import { livesOnHost } from '../mirror/open';
+import { prepareHostRun } from '../mirror/work';
 import type { EngineCtx } from '../runs/context';
 import { NON_TERMINAL_SQL } from '../runs/rows';
 import { activeSession, openSession } from '../sessions/sessions';
@@ -70,6 +72,8 @@ export function prepareWorkRun(
   ctx.messageFits?.(textOf(input.message.blocks), agent);
   if (input.taint.length > 0 && !ctx.taint.raise)
     throw new KodaError('guardrail.denied', { params: { reason: 'taint_unavailable' } });
+  if (!place.create && livesOnHost(ctx, input.conversationId))
+    return prepareHostRun(ctx, tx, input, agent);
   const { sessionId, open } = placeSession(ctx, tx, input);
   const messageId = ctx.ids.next('msg');
   const run: EnqueueInput = {

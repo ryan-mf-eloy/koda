@@ -4,6 +4,7 @@ import { ApprovalAnswerSchema } from '../entities/approval';
 import { TakeoverInputSchema } from '../entities/computer';
 import { RuntimeEntrySchema } from '../entities/runtime-access';
 import { ApprovalIdSchema } from '../entities/session';
+import { AgentInputIdSchema, agentInputAnswer, isOneAnswer } from '../entities/tool';
 import { ComputerSessionIdSchema } from '../entities/computer';
 import { PrincipalSchema } from '../schemas/principal';
 import { streamFrame } from '../rpc/feed';
@@ -98,6 +99,20 @@ export const hostlinkContract = {
         }),
       )
       .output(z.strictObject({ outcome: z.enum(['applied', 'expired', 'already_resolved']) })),
+  },
+  /** What a person answers to a question of an agent (`ask_user`, `request_decision`). */
+  inputs: {
+    answer: oc
+      .input(
+        z
+          .strictObject({
+            requestId: AgentInputIdSchema,
+            ...agentInputAnswer,
+            answeredBy: PrincipalSchema,
+          })
+          .refine(isOneAnswer, { message: 'exactly one of optionId or values' }),
+      )
+      .output(z.strictObject({ outcome: z.enum(['applied', 'expired', 'already_answered']) })),
   },
   runtimes: {
     list: oc.input(none).output(z.strictObject({ entries: z.array(RuntimeEntrySchema).max(256) })),

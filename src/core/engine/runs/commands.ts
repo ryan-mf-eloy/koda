@@ -8,6 +8,8 @@ import { inputDirective } from '../queue/directive';
 import { capForPrincipal } from '../queue/check-run';
 import { headRun } from '../queue/enqueue';
 import { moveAhead } from '../queue/order';
+import { stopOnHost } from '../mirror/commands';
+import { readMirror } from '../mirror/rows';
 import { activeSession } from '../sessions/sessions';
 import type { EngineCtx } from './context';
 import type { RunTransitions } from './ports';
@@ -68,12 +70,17 @@ export function createRunCommands({ ctx, transitions, completeRun }: RunCommands
     const person = PERSON.has(principalKind(principal));
     ctx.channels()?.stopping(tx, runId);
     for (const id of ids) {
+      const by = {
+        principal: id === runId ? principal : ('system' as const),
+        ...(id === runId && person ? { errorCode: 'run.user_stopped' } : {}),
+      };
+      if (stopOnHost(ctx, tx, id, by)) continue;
       completeRun(id, 'stopped', tx);
       transitions.apply(
         id,
         'stop',
-        id === runId ? principal : 'system',
-        id === runId && person ? { errorCode: 'run.user_stopped' } : {},
+        by.principal,
+        by.errorCode ? { errorCode: by.errorCode } : {},
         tx,
       );
       tx.afterCommit(() => ctx.driver()?.abort(id, 'stop'));
@@ -201,11 +208,15 @@ export function createRunCommands({ ctx, transitions, completeRun }: RunCommands
     removeQueued(runId: string, principal: Principal): Committed<{ ok: true }> {
       return ctx.db.write((tx) => {
         const row = requireRun(tx, runId);
-        if (row.status !== 'queued') {
+        const mirrored = readMirror(tx, row.session_id) !== undefined;
+        const waits = mirrored && row.status === 'held' && row.hold_reason === 'offline';
+        if (row.status !== 'queued' && !waits) {
           throw new KodaError('run.invalid_transition', {
             params: { state: row.status, event: 'remove' },
           });
         }
+        if (stopOnHost(ctx, tx, runId, { principal }))
+          return { value: { ok: true }, changeSeq: ctx.feed.head() };
         transitions.apply(runId, 'stop', principal, {}, tx);
         return { value: { ok: true }, changeSeq: ctx.feed.head() };
       });

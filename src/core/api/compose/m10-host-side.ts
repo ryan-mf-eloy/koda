@@ -1,0 +1,118 @@
+import { lstatSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { CONTRACT_VERSION } from '@koda/contracts/version';
+import type { Principal } from '@koda/contracts/principal';
+import type { KillSwitchService } from '../../guardrails';
+import {
+  createHostLinkServer,
+  createLinkState,
+  linkServices,
+  type HostlinkServices,
+  type SystemV1Services,
+} from '../../host-side/link';
+import { compatibilityOf } from '../../link';
+import type { RecoveryFacade } from '../routes/recovery';
+import type { HostSide, Kernel } from './types';
+
+/** The half of Koda that only runs on a host (L24b §2.7, §5.14). A desktop has none of it. */
+
+export interface HostSideArea extends HostSide {
+  stop(): void;
+}
+
+const KEY_BYTES = 32;
+
+/** `data/link.key`. A file that others may read or that is a link is not a key. */
+function keyFile(path: string, posix: boolean): Uint8Array | undefined {
+  try {
+    const stat = lstatSync(path);
+    if (!stat.isFile() || (posix && (stat.mode & 0o077) !== 0)) return undefined;
+    const key = readFileSync(path);
+    return key.length === KEY_BYTES ? key : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function buildHostSide(
+  k: Kernel & { instanceId: string },
+  deps: {
+    killSwitch: Pick<KillSwitchService, 'isEngaged' | 'engage' | 'release'>;
+    recovery: RecoveryFacade;
+    system: Required<Pick<SystemV1Services, 'version' | 'metrics'>>;
+    running(): number;
+    /** The rest of `hostlink.*`, from the areas that own it. */
+    services?: HostlinkServices;
+  },
+): HostSideArea | undefined {
+  const namespace = k.config.hostNamespace;
+  if (namespace === undefined) return undefined;
+  const { killSwitch, recovery } = deps;
+  const logger = k.logger.child({ module: 'host-link' });
+  const desktop: Principal = `host:${namespace}`;
+  const schemaVersion = k.opened.schemaHead ?? '';
+  const state = createLinkState(k.db);
+  const listeners = new Set<(drain: boolean) => void>();
+  // After the answer to the one who asked is on its way.
+  const exit = (drain: boolean) =>
+    void k.clock.setTimer(0, () => {
+      for (const listener of listeners) listener(drain);
+    });
+  const active = () =>
+    k.db.conn
+      .prepare(
+        `select id from runs where status in
+           ('queued', 'held', 'running', 'waiting_approval', 'waiting_input') order by queue_ord`,
+      )
+      .pluck()
+      .all() as string[];
+  const server = createHostLinkServer({
+    ...{ clock: k.clock, logger, namespace, state },
+    key: () =>
+      keyFile(join(k.opened.layout.root, 'link.key'), k.ports.runtime.platform !== 'win32'),
+    meta: { contractMajor: compatibilityOf(CONTRACT_VERSION), schemaVersion },
+    runs: { running: deps.running },
+    staysUp: () => false,
+    services: {
+      v1: {
+        ...deps.system,
+        listRuns: ({ states }) => recovery.listRuns(states),
+        stopRuns: ({ runIds }) => recovery.stopRuns(runIds, desktop),
+      },
+      hostlink: {
+        ...deps.services,
+        ...linkServices({
+          ...{ state, desktop, schemaVersion, exit },
+          killSwitch: {
+            engaged: () => killSwitch.isEngaged(),
+            async set(engaged, by) {
+              await (engaged ? killSwitch.engage(by) : killSwitch.release(by));
+            },
+          },
+          runs: { active },
+          dataDirId: k.instanceId,
+          changeSeqHead: () => k.feed.head(),
+          offlinePaused: () => [],
+          vault: () => 'none',
+        }),
+      },
+    },
+    refused: () =>
+      void k.db.write((tx) =>
+        k.events.append(tx, {
+          name: 'host.link_auth_failed',
+          principal: 'system',
+          audit: true,
+          payload: { hostId: 'hst_local', side: 'desktop' },
+          entityKind: 'host',
+          entityId: 'hst_local',
+        }),
+      ),
+    exit: () => exit(true),
+  });
+  return {
+    accept: (ws) => server.accept(ws),
+    onExit: (listener) => void listeners.add(listener),
+    stop: () => server.stop(),
+  };
+}

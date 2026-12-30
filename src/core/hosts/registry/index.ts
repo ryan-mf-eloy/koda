@@ -2,5 +2,5 @@
 export type { Caller, HostWork, RegistryDeps } from './deps';
 export { createLinkRecords } from './records';
 export { removeOverLink } from './remove';
-export { createHostRows } from './rows';
+export { createHostRows, type HostRow, type HostRows } from './rows';
 export { createHostRegistry, type HostRegistry } from './service';

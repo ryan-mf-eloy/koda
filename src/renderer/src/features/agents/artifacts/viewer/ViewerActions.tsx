@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router';
 import type { Artifact } from '@/domain';
 import { Button, IconButton, Input, Tooltip } from '@/design-system/primitives';
 import { originPath } from '../../lib/artifacts';
-import type { ArtifactActions } from '../artifact-actions';
+import { actionsFor, type ArtifactActions } from '../artifact-actions';
 
 export interface ViewerActionsProps extends Omit<ArtifactActions, 'onOpen'> {
   artifact: Artifact;
@@ -14,15 +14,9 @@ export interface ViewerActionsProps extends Omit<ArtifactActions, 'onOpen'> {
 }
 
 /** Right side of the viewer toolbar. Rename swaps the buttons for a name field. */
-export function ViewerActions({
-  artifact,
-  onDownload,
-  onReveal,
-  onRename,
-  onDelete,
-  onLeave,
-}: ViewerActionsProps) {
+export function ViewerActions({ artifact, onLeave, ...given }: ViewerActionsProps) {
   const { t } = useTranslation('agents');
+  const { onDownload, onReveal, onRename, onDelete } = actionsFor(artifact, given);
   const navigate = useNavigate();
   const [renaming, setRenaming] = useState<string | null>(null);
   const origin = originPath(artifact);

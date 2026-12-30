@@ -136,6 +136,8 @@ export const ArtifactThumbnail = memo(function ArtifactThumbnail({
     [measure],
   );
   const visible = useInView(node);
+  // The bytes are on the host until the person opens the file, so a glance does not fetch them.
+  const near = visible && box.width > 0;
   return (
     <div
       ref={ref}
@@ -144,7 +146,8 @@ export const ArtifactThumbnail = memo(function ArtifactThumbnail({
       className={cn('pointer-events-none relative isolate overflow-hidden select-none', className)}
       style={{ background: artifactTint(artifact.type) }}
     >
-      {visible && box.width > 0 ? (
+      {near && artifact.onHost ? <Glyph artifact={artifact} small={size === 'row'} /> : null}
+      {near && !artifact.onHost ? (
         <Loaded artifact={artifact} width={box.width} size={size} />
       ) : null}
       {size === 'tile' ? (

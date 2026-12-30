@@ -30,7 +30,7 @@ import {
 } from '../agents';
 import type { ModelPolicyModule } from '../model-policy';
 import type { ProviderNet } from '../provider-net';
-import type { Providers } from '../providers';
+import { providerNetOf, type Providers } from '../providers';
 import { triggerSession, type ConversationsModule, type EngineRuns } from '../engine';
 import type { InboxService } from '../inbox';
 import type { SearchService } from '../search';
@@ -101,11 +101,15 @@ import { buildDesktop } from './compose/m9-desktop';
 import { confirmsUinput } from './compose/m9-wayland';
 import { buildBrowser } from './compose/m9-browser';
 import { checkRooms } from './compose/m10-host-check';
+import type { CoreLinksArea } from './compose/m10-core-links';
+import { hostMirror, withMirrors } from './compose/m10-host-mirror';
+import { buildHostSide } from './compose/m10-host-side';
 import { hostMachines } from './compose/m10-host-machines';
 import { buildHostRuns, type HostRunsService } from './compose/m10-host-runs';
 import { hostSandboxes } from './compose/m10-host-sandbox';
 import { hostTerminals } from './compose/m10-terminals';
 import { buildHostLinks, type HostLinks } from './compose/m10-hosts';
+import { servedByHost } from './compose/m10-host-served';
 import { onThisComputer } from './compose/m10-project-trust';
 import { callApprovals, callCard, lateDeviceCalls } from './compose/m10-device-calls';
 import { buildRemote, type RemoteAccess } from './compose/m10-remote';
@@ -138,6 +142,15 @@ const vaults = new WeakMap<Core, Vault>();
 /** How long a quit waits for background jobs, inside the margin of the drain (L08 §5.6). */
 const JOBS_DRAIN_MS = 2_000;
 const computers = new WeakMap<Core, SessionsArea>();
+
+const coreLinks = new WeakMap<Core, CoreLinksArea>();
+
+/** The links with the Cores of hosts, for composed tests (not exported from `index.ts`). */
+export function coreLinksOf(core: Core): CoreLinksArea {
+  const links = coreLinks.get(core);
+  if (!links) throw new KodaError('core.internal', { detail: 'the links are not composed' });
+  return links;
+}
 
 /** The computer sessions of a Core, for composed tests (not exported from `index.ts`). */
 export const computerOf = (core: Core): SessionsArea | undefined => computers.get(core);
@@ -366,12 +379,15 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   providersLate.set(providers);
   // 6. model-policy over providers' directory; agents and the engine consume its checks.
-  const modelPolicy = buildModelPolicy(k, {
+  const localPolicy = buildModelPolicy(k, {
     installs: () => cliLate.get().installs,
     directory: providers.directory,
     agentRefs,
     crossingConsent: () => consentHolds(signing, 'model_defaults', '1', 'fallback_allow_crossing'),
   });
+  // M10 (C1): a host works for its desktop alone, with what a run brings along (L24b §5.15).
+  const served = servedByHost(k);
+  const modelPolicy = served?.policy(localPolicy) ?? localPolicy;
   policyLate.set(modelPolicy);
   // --- end M2 ---
   // --- M3 (breakdown §2.5). Steps 4–6 (P, T, U, G, A) in `compose/m3.ts`, 7 (X) above, 8 (S)
@@ -400,6 +416,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     hosts: () => hostRunsLate.get().ground,
     hostSandboxes: hostSandboxes(() => hostLinksLate.get().rows),
     dynamic: lateTools(() => connectionsLate.get().dynamic),
+    ...(served ? { offered: served.offered } : {}),
     onResolved: (tx, id) => librariesLate.get().resolveApproval(tx, id),
     clickedByPerson: (clickAt) => computerLate.get().clickedByPerson(clickAt),
     remoteCalls: deviceCalls.answers,
@@ -431,7 +448,9 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     net: providerNet,
     estimateTokens: o200kCount,
   });
+  const mirror = served ? undefined : hostMirror(k, storage.blobs);
   const content = buildContent(k, {
+    ...(mirror ? { arrive: mirror.arrive, readHost: mirror.read } : {}),
     mcpResource: (...a) =>
       connectionsLate
         .get()
@@ -557,7 +576,20 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     modelCheck: modelPolicy.modelCheck,
     killSwitch: m3.safety.killSwitch,
     citations: libraries.knowledge.citations,
-    onFinished: libraries.finishRun,
+    onFinished(runId) {
+      libraries.finishRun(runId);
+      served?.onFinished(runId);
+    },
+    ...(served
+      ? {
+          link: {
+            ...served,
+            mirrorFiles: content.uploads.mirrored,
+            mirrorArtifacts: content.artifacts.mirrored,
+          },
+        }
+      : {}),
+    ...(mirror ? { link: mirror.link(content.uploads.mirrored, content.artifacts.mirrored) } : {}),
     onCancelled(runId, tx) {
       m3.safety.approvals.cancel({ runId }, 'run_stopped', tx);
       m3.toolInputs.inputs.cancelForRun(runId, tx);
@@ -573,6 +605,11 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     channels: channelDeps(k, { policy: modelPolicy.policy, redactor }),
   });
   engineRunsLate.set(engineRuns.runs);
+  const runsOfDesktop = served?.serve({
+    ...{ engine: engineRuns.runs, storage, secrets, skills: libraries.skills },
+    net: providerNetOf(providerNet),
+    checkouts: { register: (checkout) => codeLate.get().projects.given.register(checkout) },
+  });
   // M7 (C1): channels and workers (L19) over the engine's module.
   const channels = buildChannels(k, { runs: engineRuns.runs, tools: m3.tools });
   recoverAgents(k, agents);
@@ -613,6 +650,14 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     engine: engineRuns.runs,
   });
   hostRunsLate.set(hostRuns);
+  // M10 (C1): the runs on hosts that have a Core of their own (L24b §4.5).
+  const mirrored = mirror?.build({
+    ...{ m3, signing, secrets, storage, providers, catalogue, policy: modelPolicy },
+    ...{ skills: libraries.skills, memory: libraries.memory, files: content.uploads.mirrored },
+    checkout: (id: string) => codeLate.get().projects.trustedCheckout(id),
+    ...{ engine: engineRuns.runs, links: hostLinks, runs: hostRuns, titles: runner.titles },
+    net: providerNetOf(providerNet),
+  });
   const tabsOfHosts = hostTerminals(k, hostLinks, hostRuns);
   const code = buildCode(k, {
     ...{ hosts: hostLinks, hostRuns, signing },
@@ -726,6 +771,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       libraries.resources.knowledge.sync,
       { kind: 'task-sync', runNow: (ids) => taskSyncLate.get().runNow(ids) },
       { kind: 'integration-events', runNow: (ids) => eventsLate.get().sync.runNow(ids) },
+      ...(mirrored ? [mirrored.sync] : []),
     ],
   });
   // M3 step 10 (L): live facts, the status stream, `usage.today`; the activity consumer catches up.
@@ -866,7 +912,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       computer.start();
       desktop.start();
       cli.start();
-      code.start();
+      // The desktop fetches, cleans up and asks the forge for the projects of its hosts.
+      if (!served) code.start();
       connections.start();
       transfer.start();
       libraries.start();
@@ -877,16 +924,18 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       bridges.start();
       taskSync.start();
       m3.safety.approvals.start();
-      catalogue.start();
+      if (!served) catalogue.start();
       usageUpkeep.start();
       reports.start();
     }
     hostLinks.start();
     hostRuns.start();
+    mirrored?.start();
     tabsOfHosts.start();
     remote.start();
     storage.start({ safeMode: k.config.safeMode });
-    providers.start({ safeMode: k.config.safeMode });
+    // A host asks no provider for its models: they come with each run.
+    providers.start({ safeMode: k.config.safeMode || served !== undefined });
     notifications.start();
     return core;
   }
@@ -903,7 +952,10 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
         ...browser.services,
         computer: { ...computer.services.computer, ...computerTools.services },
       },
-      hosts: f.hosts ?? { ...hostLinks.services, code: { cloneOnHost: code.projects.cloneOnHost } },
+      hosts: f.hosts ?? {
+        ...withMirrors(hostLinks.services, mirrored),
+        code: { cloneOnHost: code.projects.cloneOnHost },
+      },
       remote: f.remote ?? remote.service,
       reports: f.reports ?? { ...reports.services, status: statusParts.services },
       code: f.code ?? code.service,
@@ -998,8 +1050,17 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   capabilities = api.capabilities;
 
+  // M10 (C1): what only the Core of a host has (L24b §5.14).
+  const hostSide = buildHostSide(k, {
+    killSwitch: m3.safety.killSwitch,
+    recovery: recovery.facade,
+    system: { version: () => api.system.version(), metrics: () => api.system.metrics() },
+    running: () => runActivity().runningRuns,
+    ...(runsOfDesktop ? { services: runsOfDesktop.services } : {}),
+  });
   const { core, abandon } = buildCoreObject(k, {
     ...api,
+    hostSide,
     lifecycle,
     info: identity.info,
     hello: identity.hello,
@@ -1017,8 +1078,11 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
           : content.host.call(method, params),
     // L01 §5.5 drain (V): runs in flight are interrupted (row 32) and checkpointed in the budget.
     async drainWork(budgetMs) {
+      hostSide?.stop();
+      runsOfDesktop?.stop();
       hosts?.stop();
       await remote.stop();
+      mirrored?.stop();
       hostRuns.stop();
       tabsOfHosts.stop();
       await Promise.all([intake.stop(), taskSync.stop(), automations.close(), bridges.close()]);
@@ -1042,7 +1106,10 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     // the data key from memory and the Secure Form sweep (L03 §4.1). A Core abandoned like a
     // killed process writes nothing more (crash tests).
     closeModules: (mode) => {
+      hostSide?.stop();
+      runsOfDesktop?.stop();
       hosts?.stop();
+      mirrored?.stop();
       hostRuns.stop();
       tabsOfHosts.stop();
       hostLinks.stop();
@@ -1080,6 +1147,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   abandonHooks.set(core, abandon);
   vaults.set(core, secrets.vault);
   computers.set(core, computer);
+  coreLinks.set(core, hostLinks.cores);
   return {
     start,
     async recover() {
@@ -1087,7 +1155,9 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       await libraries.recover();
     },
     async abort() {
+      hostSide?.stop();
       hosts?.stop();
+      mirrored?.stop();
       hostRuns.stop();
       tabsOfHosts.stop();
       hostLinks.stop();

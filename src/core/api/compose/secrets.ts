@@ -25,5 +25,6 @@ export function buildSecrets(k: Kernel, redactor: SecretRedactor): Secrets {
     platform: ports.runtime.platform,
     redactor,
     safeMode: k.config.safeMode,
+    onHost: k.config.hostNamespace !== undefined,
   });
 }

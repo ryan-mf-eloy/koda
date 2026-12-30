@@ -12,6 +12,7 @@ import {
   type EvaluationInputs,
 } from './evaluate';
 import { localDay, periodKey } from './periods';
+import { remainingFor, type RemainingBudget } from './remaining';
 import { createRolloverTimer } from './rollover';
 import {
   evaluateReported,
@@ -49,6 +50,8 @@ export interface BudgetsService {
     modelId: string;
     projectedMicro?: number | null;
   }): boolean;
+  /** The caps of a run that goes to a host (§5.13 "Host runs"). */
+  remaining(run: { rootRunId: string; agentId: string }): RemainingBudget;
   /** The local day (`YYYY-MM-DD`, workspace zone) of `at`: the period a day budget counts in. */
   dayOf(at: number): string;
   onUsageRecorded(event: UsageRecorded): void;
@@ -190,6 +193,7 @@ export function createBudgets(deps: BudgetsDeps): BudgetsService {
         return remaining <= 0 || (run.projectedMicro ?? 0) > remaining;
       });
     },
+    remaining: (run) => remainingFor(ctx, run),
     dayOf: (at) => localDay(at, deps.zone.zone()),
     onUsageRecorded: (event) => onUsageRecorded(ctx, event),
     copyAgentDay: (from, companion) => copyAgentDay(ctx, from, companion),

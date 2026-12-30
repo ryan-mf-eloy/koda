@@ -157,6 +157,7 @@ export function createEdits(deps: RegistryDeps) {
             : {}),
         });
         store(tx, id, patch, row, by);
+        if (resetNamespace) deps.left?.(tx, id, 'namespace_reset');
         if (patch.env) changed.push('env');
         if (patch.secretFormId) changed.push('secret');
         if (resetNamespace) changed.push('namespace');

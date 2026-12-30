@@ -60,18 +60,24 @@ function matches(type: ArtifactType, ext: string, mime: string) {
   return textMime(mime) && mime !== 'text/html';
 }
 
-export function classify(title: string, mime: string): FileType | null {
-  const extension = title.toLowerCase().endsWith('.chart.json')
+/** What the ending of a name says. Nobody has looked at the bytes. */
+export function byName(name: string): FileType | null {
+  const extension = name.toLowerCase().endsWith('.chart.json')
     ? 'chart.json'
-    : extname(title).slice(1).toLowerCase();
+    : extname(name).slice(1).toLowerCase();
   const type = types.get(extension);
-  if (!type || !matches(type, extension, mime)) return null;
+  if (!type) return null;
   const source = microsoft.has(extension)
     ? 'microsoft'
     : google.has(extension)
       ? 'google'
       : 'plain';
   return { type, extension, kind: kinds[type], source };
+}
+
+export function classify(title: string, mime: string): FileType | null {
+  const file = byName(title);
+  return file && matches(file.type, file.extension, mime) ? file : null;
 }
 
 const openCode = new Set(['txt', 'csv', 'tsv', 'json', 'yaml', 'yml', 'toml', 'xml']);

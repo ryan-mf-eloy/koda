@@ -4,6 +4,7 @@ import type { MessageEntity } from '@koda/contracts/entities/message';
 import type { BridgeAttachments } from './bridge-ports';
 import type { AudioBlock } from './voice-ports';
 import type { UploadRef } from '@koda/contracts/entities/uploads';
+import type { LinkFile } from '@koda/contracts/link/shared';
 import type { ModelProfile } from '@koda/contracts/entities/model';
 import type { MainCallParams, MainCallResult } from '@koda/contracts/host-bridge';
 import type { Principal } from '@koda/contracts/principal';
@@ -67,6 +68,28 @@ export interface Attachments {
   read(input: AttachmentRead): Promise<string>;
 }
 
+export type HeldUpload = Pick<UploadRef, 'uploadId'> & { waveform?: number[] | undefined };
+
+/** Files of messages that live on a host (L24b §4.5). */
+export interface MirroredFiles {
+  /** What the host is told about uploads. They stay with their sender. */
+  describe(principal: Principal, uploads: readonly HeldUpload[]): LinkFile[];
+  /** Takes the uploads for the runs that carry them. */
+  hold(
+    tx: WriteTx,
+    principal: Principal,
+    runIds: readonly string[],
+    uploads: readonly HeldUpload[],
+  ): LinkFile[];
+  /** The same for files of a message that is here already. */
+  keep(tx: WriteTx, runIds: readonly string[], files: readonly LinkFile[]): void;
+  drop(tx: WriteTx, runId: string): void;
+  of(messageId: string): LinkFile[];
+  bind(tx: WriteTx, messageId: string, files: readonly LinkFile[]): void;
+  /** The bytes are here now. Returns the messages that show them. */
+  arrived(tx: WriteTx, blobId: string): string[];
+}
+
 export interface BlobStreams {
   putStream(
     stream: Readable,
@@ -97,6 +120,7 @@ export interface UploadsModule {
   inlinePage(input: InlinePage): Promise<{ blobId: string; omitted: string[] }>;
   download(input: TemporaryDownload): Promise<string>;
   bridge: BridgeAttachments;
+  mirrored: MirroredFiles;
   uploads: ContextService<'uploads'>;
   blobs: ContextService<'blobs'>;
   voice: ContextService<'voice'>;

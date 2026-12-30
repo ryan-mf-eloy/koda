@@ -590,17 +590,25 @@ pending version deadline across scans. A list page may report `liveUpdates` to d
 an active watcher from fallback scans. Mirror rows record their host and mirror session,
 reserve a synthetic display path and keep the remote blob identifier separate from the
 local blob. They never authorize local file access. The DTO may set `onHost` for content
-that still needs fetching.
+that still needs fetching, and it names the host of a mirror row (`hostId`). A host keeps its own
+files, so here a person reads such a file or saves a copy: rename, reveal, delete, restore and
+"open in another app" are not offered, and no thumbnail is made before the file is opened.
 
-**Mirrored host sessions** (R29, L24b §5.16): an artifact a host run creates is registered on the
-desktop from the mirrored session event that announces it (an `artifact` block), with origin the
-mirror session and `author = 'agent'`; its version blob is fetched lazily with `hostlink.blobs.read`
-the first time its content is read, and the row shows "on host" until then. While the host is
-offline the content query fails with `host.offline` (L24b, reconnect before retrying, R302). The artifact id in the event is accepted
-only when it is new or already belongs to that mirror session (same `host_id`); a host that names a
-local artifact, or another host's, has the whole page rejected and the mirror detached by L24b
-§5.16's id rule (edge3#5), and no artifact row changes.
-
+**Mirrored host sessions** (R29, R4909, L24b §5.16): an artifact a host run creates is registered on
+the desktop from the mirrored session event that announces it (an `artifact` block), with origin the
+conversation of the mirror and `author = 'agent'`. The block has only the id, so the event carries
+`artifacts` beside it: the name, summary, version, size and digest of each file that it shows, as
+they are when the host sends the page. The type comes from the ending of the name, because nobody
+here has seen the bytes. The version blob is fetched lazily with `hostlink.blobs.read` the first
+time its content is read, and the row shows "on host" until then. While the host is offline the
+content query fails with `host.offline` (L24b, reconnect before retrying, R302), and a file that has
+no copy there (above 50 MB, or pruned) fails with `artifact.no_version_copy`. The artifact id in the
+event is accepted only when it is new or already belongs to that host and that agent: an agent keeps
+one folder over all of its sessions, so a later session may show a newer version of the same file. A
+host that names a local artifact, or another host's, or a name that is no file name, has the whole
+page rejected and the mirror detached by L24b §5.16's id rule (edge3#5), and no artifact row
+changes. An older page never puts an older version over a newer one. A file that the host has no row
+for any more leaves its card without a file, which the card says.
 **Host runs: uploads and artifacts (R62, R70 4).** Attachments of a message that starts a host run
 travel as blob ids in the run bundle and are read by the host with `home.blobs.read` (L24b §5.19)
 while linked; for automations installed on a host, the payload blob and any attachment the

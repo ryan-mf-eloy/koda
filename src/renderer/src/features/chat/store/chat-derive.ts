@@ -84,7 +84,7 @@ export function deriveChat(
   const queue = queuedRuns(transcript).flatMap((id): QueuedMessage[] => {
     const input = transcript.runs[id]?.inputMessageId;
     const entity = input ? transcript.messages.find((row) => row.id === input) : undefined;
-    if (!entity) return [];
+    if (!entity || entity.pending) return [];
     return [{ id, text: textOf(entity), attachmentCount: entity.attachments?.length ?? 0 }];
   });
   const phase = chatPhase(transcript);

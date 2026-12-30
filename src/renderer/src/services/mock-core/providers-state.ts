@@ -85,6 +85,8 @@ export interface MockSecureForm {
   outcome: ScriptedOutcome | null;
   postgres?: Destination;
   claimed: boolean;
+  /** A question of a host waits for this one. */
+  onSubmit?: () => void;
 }
 
 export interface MockProvidersSeed {

@@ -100,7 +100,7 @@ and mirror.
 | ----- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | A3    | `packages/relay`, `core/remote/relay`, the PWA in the renderer       | L24 AC 3, 22 to 26, 28, 29, 32 to 35, 38. L28 AC 16. L30 AC 28 to 30, 33.         |
 | B3    | `core/hosts/agentless`, host half of `core/runtimes` and `core/code` | L24b AC 21 to 24, 61, 67, 80, 89. L09 AC 48, 81. L20 AC 35. L23 AC 29. L28 AC 20. |
-| C1    | `core/hosts/link`, `core/hosts/runs`, `core/host/link`               | L24b AC 28, 36, 41 to 44, 72, 78, 88, 94, 98. L06 AC 45. L25 AC 26.               |
+| C1    | `core/hosts/link`, `core/hosts/runs`, `core/host-side/link`          | L24b AC 28, 36, 41 to 44, 72, 78, 88, 94, 98. L06 AC 45. L25 AC 26.               |
 
 - **A3.** The relay sees sizes and times and nothing else. Prove that with canaries in the messages
   and a search in its frames, logs and errors. The one exception is a webhook body, which the
@@ -119,11 +119,11 @@ and mirror.
 
 Start after wave 3 merges. Merge C2, C3, then C4.
 
-| Owner | Folder                                                                         | Cases                                                                                                                  |
-| ----- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| C2    | `core/hosts/ledger`, `core/hosts/approvals`, `core/host/credentials`           | L24b AC 29 to 31, 34, 35, 45, 46, 83, 93, 104, 107. L04 AC 35, 36. L09 AC 41. L15 AC 32. L21 AC 24, 28 to 30, 32.      |
-| C3    | `core/hosts/home`, `core/host/home`, delegation                                | L24b AC 32, 33, 55, 70, 71, 87, 90, 92, 105, 106, 111. L06 AC 60, 62. L08 AC 31, 36, 38, 39. L09 AC 64, 75. L25 AC 31. |
-| C4    | `core/hosts/vault`, `core/host/vault`, `core/host/autonomy`: opt-in and firing | L24b AC 40, 62, 64, 65, 68, 82, 112. L03 AC 31, 40. L09 AC 55.                                                         |
+| Owner | Folder                                                                                   | Cases                                                                                                                  |
+| ----- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| C2    | `core/hosts/ledger`, `core/hosts/approvals`, `core/host-side/credentials`                | L24b AC 29 to 31, 34, 35, 45, 46, 83, 93, 104, 107. L04 AC 35, 36. L09 AC 41. L15 AC 32. L21 AC 24, 28 to 30, 32.      |
+| C3    | `core/hosts/home`, `core/host-side/home`, delegation                                     | L24b AC 32, 33, 55, 70, 71, 87, 90, 92, 105, 106, 111. L06 AC 60, 62. L08 AC 31, 36, 38, 39. L09 AC 64, 75. L25 AC 31. |
+| C4    | `core/hosts/vault`, `core/host-side/vault`, `core/host-side/autonomy`: opt-in and firing | L24b AC 40, 62, 64, 65, 68, 82, 112. L03 AC 31, 40. L09 AC 55.                                                         |
 
 - **C2.** A host cannot raise its own caps, and it spends no more than the desktop reserved for the
   root run. A copied approval needs a run of that host and an unused id, and the desktop computes
@@ -144,11 +144,11 @@ Start after wave 3 merges. Merge C2, C3, then C4.
 Start after wave 4 merges. Merge D1, E1, then E2. D1 opens the mode `remote-core`, and E2 opens "Run
 on its own" (R4460).
 
-| Owner | Folder                                                                      | Cases                                                                               |
-| ----- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| D1    | `core/hosts/update`, `core/host/computer`, `helpers/desk`, managed runtimes | L24b AC 37 to 39, 52, 53, 56, 84, 108 to 110. L03 AC 33, 41. L23 AC 28, 31, 32, 38. |
-| E1    | `core/hosts/installs`, `core/work/hosts`                                    | L24b AC 54, 58, 63, 69, 73 to 75, 85, 86, 91, 102. L10 AC 29. L22 AC 26.            |
-| E2    | `core/host/autonomy`: limits and boot service. `core/hosts/cleanup`         | L24b AC 57, 59, 60, 76, 77, 99, 101, 103. L02 AC 35. L21 AC 27. L22 AC 25, 32.      |
+| Owner | Folder                                                                           | Cases                                                                               |
+| ----- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| D1    | `core/hosts/update`, `core/host-side/computer`, `helpers/desk`, managed runtimes | L24b AC 37 to 39, 52, 53, 56, 84, 108 to 110. L03 AC 33, 41. L23 AC 28, 31, 32, 38. |
+| E1    | `core/hosts/installs`, `core/work/hosts`                                         | L24b AC 54, 58, 63, 69, 73 to 75, 85, 86, 91, 102. L10 AC 29. L22 AC 26.            |
+| E2    | `core/host-side/autonomy`: limits and boot service. `core/hosts/cleanup`         | L24b AC 57, 59, 60, 76, 77, 99, 101, 103. L02 AC 35. L21 AC 27. L22 AC 25, 32.      |
 
 - **D1.** Follow the table of L24b §5.22 row by row. An update waits until no run is left or the
   person stops them. A different contract major leaves only `system.v1.*`, and a host with a newer

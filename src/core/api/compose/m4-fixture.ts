@@ -252,6 +252,9 @@ async function desktop(
     get other() {
       return createInProcessClient(current.core, 'local-desktop', 'another-window');
     },
+    get core() {
+      return current.core;
+    },
     get db() {
       return current.core.db.conn;
     },

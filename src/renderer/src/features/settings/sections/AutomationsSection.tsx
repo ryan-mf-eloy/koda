@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { SubscriptionList } from '@/features/automations';
-import { ON_THIS_COMPUTER } from '@/services';
+import { ON_THIS_COMPUTER, useQuery } from '@/services';
 import { NumberSetting } from '../components/NumberSetting';
 import { QueryNotice } from '../components/QueryNotice';
 import { SettingGroup } from '../components/SettingGroup';
@@ -17,10 +17,15 @@ import { WebhookAddress } from './WebhookAddress';
 export function AutomationsSection() {
   const { t } = useTranslation('settings');
   const { query, values, number, write } = useSettingValues();
+  const { data: remote } = useQuery('remote.status', {});
   if (query.status !== 'ready' || !values) return <QueryNotice query={query} />;
   const base = values['automations.webhookBaseUrl'];
   const wake = values['automations.wakeToRun'];
   const away = !ON_THIS_COMPUTER;
+  const relayWebhooks = values['automations.relayWebhooks'] === true;
+  // The room makes the address. Whether the relay answers now is only a hint (L18 §5.5).
+  const relayed =
+    remote?.enabled === true && remote.reach === 'relay' && Boolean(remote.relay?.roomId);
   return (
     <>
       <SettingGroup id="automationLimits">
@@ -90,20 +95,24 @@ export function AutomationsSection() {
           disabled={away}
           onSave={(next) => write('webhookPort', 'automations.webhookPort', next)}
         />
-        {/* The relay ships in M10 (R4101): until then the switch is off and says why. */}
         <SettingRow
           id="relayWebhooks"
           below={
-            <p className="text-xs text-fg-muted">
-              {t('automations.relayLater')} {t('automations.relay_webhooks_risk')}
-            </p>
+            <div className="flex flex-col gap-1 text-xs text-fg-muted">
+              {relayed ? null : <p>{t('automations.relayOff')}</p>}
+              <p>{t('automations.relay_webhooks_risk')}</p>
+              <p>{t('automations.relayNotForAll')}</p>
+            </div>
           }
         >
           <SettingSwitch
             rowId="relayWebhooks"
-            checked={values['automations.relayWebhooks'] === true}
-            disabled
-            onCheckedChange={() => undefined}
+            checked={relayWebhooks}
+            // Off stays possible without a relay: a setting that is on must not be stuck.
+            disabled={away || (!relayed && !relayWebhooks)}
+            onCheckedChange={(next) =>
+              void write('relayWebhooks', 'automations.relayWebhooks', next)
+            }
           />
         </SettingRow>
         <SettingRow id="subscriptions" below={<SubscriptionList />} />

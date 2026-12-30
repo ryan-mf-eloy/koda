@@ -3,6 +3,9 @@ import * as z from 'zod';
 import { DeferredContextSchema } from '../entities/context';
 import { SessionIdSchema, StepIdSchema } from '../entities/session';
 import {
+  AgentInputIdSchema,
+  agentInputAnswer,
+  isOneAnswer,
   ShellJobOutputItemSchema,
   ShellJobViewSchema,
   ToolCallOutputSchema,
@@ -109,8 +112,7 @@ export const jobOutput = oc
   )
   .output(eventIterator(ShellJobOutputItemSchema));
 
-/** `ask_user` (`frm_`) or `request_decision` (`dec_`) request id. */
-export const AgentInputIdSchema = z.union([idSchema('frm'), idSchema('dec')]);
+export { AgentInputIdSchema };
 
 /**
  * `toolInputs.answer`: exactly one of `optionId` (decision) or `values` (form) — errors:
@@ -120,21 +122,8 @@ export const answer = oc
   .input(
     commandInput({
       requestId: AgentInputIdSchema,
-      optionId: z.string().min(1).max(64).optional(),
-      values: z
-        .record(
-          z.string().min(1).max(64),
-          z.union([
-            z.string().max(10_000),
-            z.number(),
-            z.boolean(),
-            z.array(z.string().max(500)).max(50),
-          ]),
-        )
-        .optional(),
-    }).refine((input) => (input.optionId === undefined) !== (input.values === undefined), {
-      message: 'exactly one of optionId or values',
-    }),
+      ...agentInputAnswer,
+    }).refine(isOneAnswer, { message: 'exactly one of optionId or values' }),
   )
   .output(commandResult(OkSchema));
 

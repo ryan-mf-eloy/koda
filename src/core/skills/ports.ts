@@ -147,6 +147,18 @@ export interface SkillImport {
   release(): void;
 }
 
+/** A skill as it goes to another computer: with the digests of its files (L24b §5.15). */
+export interface CarriedSkill {
+  skill: Skill;
+  files: {
+    path: string;
+    sizeBytes: number;
+    script: boolean;
+    executable: boolean;
+    blobId: string;
+  }[];
+}
+
 export interface SkillsModule {
   inputs: typeof skillInputs;
   service: ContextService<'skills'>;
@@ -156,6 +168,8 @@ export interface SkillsModule {
     audience?: SkillAudience,
   ): Pick<Skill, 'id' | 'name' | 'description' | 'version'>[];
   index(agentId: string, audience?: SkillAudience): Skill[];
+  /** What `index` lists, for a run that a host carries out. */
+  carried(agentId: string, audience?: SkillAudience): CarriedSkill[];
   discover(
     agentId: string,
     windowTokens: number,
@@ -189,6 +203,8 @@ export interface SkillsModule {
   prepareImport(folder: string, files: readonly ArchiveFile[]): Promise<SkillImport>;
   exportFiles(id: string): Promise<ArchiveFile[]>;
   boot(): Promise<void>;
+  /** Somebody else wrote the rows: a host gets its skills from the desktop (L24b §5.15). */
+  refresh(): void;
   maintain(): Promise<void>;
   settle(): Promise<void>;
   close(): Promise<void>;

@@ -9,10 +9,13 @@ import type {
   SourceControlState,
   Worktree,
 } from '@/domain';
+import type { HostLinkInfo } from '../lib/use-host-link';
 
 export interface ChatContextValue {
   conversation: Conversation;
   readOnly?: boolean;
+  /** Set for a conversation that is the copy of one on a host (L24b §9). */
+  hostLink?: HostLinkInfo;
   /** Every agent in the workspace. */
   agents: Agent[];
   /** Agents taking part in this conversation. */

@@ -1,6 +1,6 @@
 import type { ProcessRow } from '@koda/contracts/entities/reports';
 import type { StatusSnapshotEntity } from '@koda/contracts/entities/status';
-import { fail, type MockKernel } from '../kernel';
+import { fail, fixtureId, type MockKernel } from '../kernel';
 
 /** The computer of the demo: what a real Core samples (L22 §4.1) and what synchronizes (§5.6). */
 
@@ -117,6 +117,7 @@ export class MockMachine {
     return [
       { port: 3_000, label: 'web', pid: 5_316, hostId: null },
       { port: 5_432, label: 'postgres', pid: null, hostId: null },
+      { port: 3_000, label: 'web', pid: null, hostId: fixtureId('hst', 'mac-mini') },
     ];
   }
 

@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useHostName } from '@/features/hosts';
 import type { GuardrailsState } from './types';
 import { Badge, ConfirmDialog, Switch } from '@/design-system/primitives';
 import { useCommand } from '@/services';
@@ -20,7 +21,8 @@ export function SandboxTarget({ sandbox }: { sandbox: Sandbox }) {
   const allow = useCommand('guardrails.setAllowUnsandboxed');
   const [asking, setAsking] = useState(false);
   const local = sandbox.target === 'local';
-  const name = local ? t('safety.sandbox.local') : sandbox.target;
+  const nameOf = useHostName();
+  const name = local ? t('safety.sandbox.local') : nameOf(sandbox.target);
   const host = local ? {} : { hostId: sandbox.target as `hst_${string}` };
 
   const change = (value: boolean) => {

@@ -39,6 +39,9 @@ import type { Kernel } from './types';
 interface Deps {
   mcpApp?: ReturnType<typeof contentVisibility>['mcpApp'];
   mcpResource?: FrameDeps['mcpResource'];
+  arrive?: ReturnType<typeof contentVisibility>['arrive'];
+  /** Bytes of a file that an agent made on a host (L14 §5.6). */
+  readHost?: NonNullable<ArtifactDeps['hosts']>['read'];
   storage: Storage;
   agents: Late<Agents>;
   secrets: Secrets;
@@ -143,6 +146,7 @@ export function buildContent(k: Kernel, deps: Deps) {
   };
   const visibility = contentVisibility(db);
   if (deps.mcpApp) visibility.mcpApp = deps.mcpApp;
+  if (deps.arrive) visibility.arrive = deps.arrive;
   const untrusted = (text: string, source: string) =>
     wrapUntrusted(text, { id: randomBytes(8).toString('hex'), source, origin: null });
   const uploads = createUploads({
@@ -192,6 +196,7 @@ export function buildContent(k: Kernel, deps: Deps) {
     download: uploads.download,
     imageUrl: (id) => blobUrl(id, 'display-image'),
     taint: artifactTaint(k, m3),
+    ...(deps.readHost ? { hosts: { read: deps.readHost } } : {}),
   });
   const host = fileHost({
     testCodeHome: __KODA_TEST_HOOKS__ ? k.ports.testCodeHome : undefined,

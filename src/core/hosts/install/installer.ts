@@ -2,7 +2,14 @@ import { KodaError, type IdGenerator } from '../../kernel';
 import { createCoreInstall } from './core-install';
 import { createHelperInstall } from './helper-install';
 import type { HostBuilds, HostInstaller, InstallHost, InstallStep } from './ports';
-import { answerOf, NamespaceSchema, prelude, VersionSchema, type Reason } from './shell';
+import {
+  answerOf,
+  NamespaceSchema,
+  PortSchema,
+  prelude,
+  VersionSchema,
+  type Reason,
+} from './shell';
 import * as scripts from './run-scripts';
 
 const MINUTE = 60_000;
@@ -77,10 +84,16 @@ export function createHostInstaller(deps: InstallerDeps): HostInstaller {
     async ensureHelper(host, name, signal) {
       return helpers(checked(host), name, signal);
     },
-    async startCore(host, version, signal) {
+    async startCore(host, version, { signal, loopback }) {
       const { sha256 } = bundleOf(deps.builds, checked(host));
-      const script = scripts.start(host.namespace, VersionSchema.parse(version), sha256);
+      const known = VersionSchema.parse(version);
+      const script = scripts.start(host.namespace, known, sha256, loopback);
       await run(host, 'start', script, signal);
+    },
+    async corePort(host, signal) {
+      const answer = await run(host, 'inspect', scripts.port(checked(host).namespace), signal);
+      const port = PortSchema.safeParse('words' in answer ? answer.words : undefined);
+      return port.success ? port.data : undefined;
     },
     async stopCore(host, signal) {
       const script = scripts.stop(checked(host).namespace);

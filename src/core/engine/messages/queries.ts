@@ -3,6 +3,7 @@ import { SessionCursorSchema } from '@koda/contracts/entities/message';
 import { KodaError } from '../../kernel';
 import type { Db } from '../../db';
 import type { EngineCtx } from '../runs/context';
+import { hiddenMessages, pendingMessages } from '../mirror/view';
 import { transcriptHead, ensureActive, readSession } from '../sessions/sessions';
 import { requireMessage, toMessages, type MessageRow } from './rows';
 
@@ -64,6 +65,15 @@ function scopeOf(db: Pick<Db, 'conn'>, conversationId: string, sessionId?: strin
   return [sessionId];
 }
 
+/** A message whose deletion is only owed to its host is already a deleted one here (L24b §5.24). */
+function shown(ctx: EngineCtx, rows: readonly MessageRow[]): MessageEntity[] {
+  const gone = new Set(hiddenMessages(ctx, [...new Set(rows.map((row) => row.session_id))]));
+  return toMessages(
+    ctx,
+    rows.map((row) => (gone.has(row.id) ? { ...row, status: 'deleted', blocks: '[]' } : row)),
+  );
+}
+
 const IN_SCOPE = "session_id in (select value from json_each(?)) and status <> 'superseded'";
 
 export function listMessages(ctx: EngineCtx, input: ListInput): MessagesPage {
@@ -75,8 +85,13 @@ export function listMessages(ctx: EngineCtx, input: ListInput): MessagesPage {
     .all(scope, input.before ?? Number.MAX_SAFE_INTEGER, input.limit + 1) as MessageRow[];
   const more = rows.length > input.limit;
   const page = rows.slice(0, input.limit).reverse();
+  // The newest page of a session on a host ends with what the host has not shown (L06 §5.17).
+  const waiting =
+    input.before === undefined && (!input.sessionId || input.sessionId === cursor.sessionId)
+      ? pendingMessages(ctx, cursor.sessionId)
+      : [];
   return {
-    items: toMessages(ctx, page),
+    items: [...shown(ctx, page), ...waiting],
     nextCursor: more && page[0] ? page[0].ord : null,
     asOf: cursor,
   };
@@ -103,8 +118,12 @@ export function aroundMessage(
     .all(scope, target.ord, input.after) as MessageRow[];
   const more = earlier.length > input.before;
   const head = earlier.slice(0, input.before).reverse();
+  const waiting =
+    target.session_id === cursor.sessionId || chain.includes(target.session_id)
+      ? pendingMessages(ctx, cursor.sessionId).slice(0, input.after - later.length)
+      : [];
   return {
-    items: toMessages(ctx, [...head, target, ...later]),
+    items: [...shown(ctx, [...head, target, ...later]), ...waiting],
     nextCursor: more && head[0] ? head[0].ord : null,
     asOf: cursor,
   };

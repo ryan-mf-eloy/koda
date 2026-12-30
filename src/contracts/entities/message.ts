@@ -3,7 +3,7 @@ import { BlobIdSchema } from './storage';
 import * as z from 'zod';
 import { idSchema } from '../schemas/ids';
 import { MessageBlockSchema } from './message-blocks';
-import { MessageIdSchema, SessionIdSchema } from './session';
+import { MessageIdSchema, RunIdSchema, SessionIdSchema } from './session';
 
 /**
  * Stored messages (L06 §2.5, §3.1 `messages.*`) as they cross the contract. The view type is
@@ -64,6 +64,17 @@ export const MessageAttachmentSchema = z.object({
   flags: UploadFlagsSchema.optional(),
 });
 
+/**
+ * A message that the host of its conversation has not shown so far (L24b §5.25): on its way,
+ * waiting for the host, or refused by it with a code. The run is the one it starts.
+ */
+export const MessagePendingSchema = z.object({
+  state: z.enum(['sending', 'waiting', 'failed']),
+  hostId: idSchema('hst'),
+  runId: RunIdSchema,
+  code: z.string().max(128).optional(),
+});
+
 export const MessageSchema = z.object({
   id: MessageIdSchema,
   conversationId: idSchema('cnv'),
@@ -79,6 +90,7 @@ export const MessageSchema = z.object({
   status: MessageStatusSchema.optional(),
   versionOf: MessageIdSchema.optional(),
   branch: MessageBranchSchema.optional(),
+  pending: MessagePendingSchema.optional(),
 });
 
 /** The read point of a page (L06 §5.2): `sessions.events` resumes with `after: asOf`. */
@@ -101,6 +113,7 @@ export const MessageSearchHitSchema = z.object({
 });
 
 export type MessageAuthor = z.infer<typeof MessageAuthorSchema>;
+export type MessagePending = z.infer<typeof MessagePendingSchema>;
 export type MessageStatus = z.infer<typeof MessageStatusSchema>;
 export type MessageEntity = z.infer<typeof MessageSchema>;
 export type MessagesPage = z.infer<typeof MessagesPageSchema>;

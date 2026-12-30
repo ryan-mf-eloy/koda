@@ -31,9 +31,7 @@ interface ForkSource {
 }
 function validForkSource(point: ForkSource) {
   if (point.runId && point.hostId !== point.runHost) return false;
-  if (point.mirrorOf === null && point.syncState === null) return true;
-  // A mirror cannot substitute the desktop's current files for a missing host checkpoint.
-  return !!(point.hostId && point.mirrorOf && point.ref);
+  return point.syncState === null ? point.mirrorOf === null : !!(point.hostId && point.mirrorOf);
 }
 
 interface Row {

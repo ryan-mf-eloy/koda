@@ -11,6 +11,7 @@ import { createRateLimiter } from '../rate-limit';
 import { createRouter, type KodaRouter, type ModuleFacades } from '../router';
 import { capabilitiesOf, servedProcedures } from '../routes/shared';
 import { IDLE_ACTIVITY, createSystemFacade, realProcessStats } from '../system-facade';
+import type { SystemFacade } from '../routes/system';
 import type { SettingsService } from '../../settings';
 import type { Kernel } from './types';
 
@@ -35,7 +36,13 @@ export interface ApiParts {
 export function buildApi(
   k: Kernel,
   parts: ApiParts,
-): { router: KodaRouter; guards: RpcGuards; activity(): Activity; capabilities: string[] } {
+): {
+  router: KodaRouter;
+  guards: RpcGuards;
+  activity(): Activity;
+  capabilities: string[];
+  system: SystemFacade;
+} {
   const { config, ports, opened, clock } = k;
   const guards: RpcGuards = {
     ...passThroughGuards(),
@@ -79,5 +86,11 @@ export function buildApi(
     freeDiskBytes: ports.freeDiskBytes,
   });
   const router = createRouter({ system, ...facades });
-  return { router, guards, activity, capabilities: capabilitiesOf(servedProcedures(router)) };
+  return {
+    router,
+    guards,
+    activity,
+    system,
+    capabilities: capabilitiesOf(servedProcedures(router)),
+  };
 }

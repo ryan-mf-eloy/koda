@@ -8,6 +8,7 @@ import { appendMessage, nextOrd } from '../messages/append';
 import type { EngineCtx } from '../runs/context';
 import type { RunTransitions } from '../runs/ports';
 import { capForPrincipal } from '../queue/check-run';
+import { livesOnHost } from '../mirror/open';
 import { requireConversation } from './maintenance';
 import { activeSession, ensureActive } from './sessions';
 
@@ -161,6 +162,7 @@ export function prepareSwitch<T>(
   const cli = ctx.cli;
   if (ctx.models && !ctx.models.isAvailable(input.modelId, input.providerConnectionId))
     return commit();
+  if (livesOnHost(ctx, input.id)) return commit();
   if (!cli)
     return ctx.compactions
       ? ctx.compactions.prepareSwitch(input.id, input.modelId).then(() => commit())
@@ -189,6 +191,18 @@ export function prepareSwitch<T>(
     (tx) => commit({ from, to, tx }),
   );
 }
+
+function announce(ctx: EngineCtx, tx: WriteTx, conversationId: string, kind: string) {
+  const payload = parseEventPayload('conversation.updated', {
+    conversationId,
+    kind,
+    changed: ['model'],
+  });
+  if (!payload.success)
+    throw new KodaError('core.internal', { detail: 'invalid conversation.updated payload' });
+  tx.afterCommit(() => ctx.bus.emit('conversation.updated', payload.data));
+}
+
 export function switchModel(
   ctx: EngineCtx,
   transitions: RunTransitions,
@@ -215,6 +229,11 @@ export function switchModel(
         ctx.clock.now(),
         input.id,
       );
+    // Its log and its runs are the host's: the next bundle says the model (L24b §5.24).
+    if (livesOnHost(ctx, input.id)) {
+      announce(ctx, tx, input.id, row.kind);
+      return { handoff: false, changeSeq: ctx.touch(tx, input.id) };
+    }
     const session = ensureActive(ctx, tx, input.id, principal);
     verifySwitch(ctx, tx, owner, input, principal, session.id, change);
     ctx.compactions?.switched?.(tx, session.id);
@@ -241,15 +260,7 @@ export function switchModel(
       principal,
     );
     requeueHeld(tx, transitions, input, session.id, principal, change?.to ?? 'native');
-    const payload = parseEventPayload('conversation.updated', {
-      conversationId: input.id,
-      kind: row.kind,
-      changed: ['model'],
-    });
-    if (!payload.success) {
-      throw new KodaError('core.internal', { detail: 'invalid conversation.updated payload' });
-    }
-    tx.afterCommit(() => ctx.bus.emit('conversation.updated', payload.data));
+    announce(ctx, tx, input.id, row.kind);
     return { handoff: !!change?.tx, changeSeq: ctx.touch(tx, input.id) };
   });
 }

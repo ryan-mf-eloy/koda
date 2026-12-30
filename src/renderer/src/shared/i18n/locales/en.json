@@ -646,7 +646,8 @@
       "runtime_full_access_capped": "Full access was capped on {{target}}",
       "forked_from": "Forked from {{title}}",
       "context_truncated": "The oldest messages were left out of the model’s context. You can still read them here.",
-      "context_pruned": "Earlier tool results were shortened to make room in the model’s context."
+      "context_pruned": "Earlier tool results were shortened to make room in the model’s context.",
+      "model_fallback_unreachable": "{{to}} cannot be reached from this host, so it will not be used"
     }
   },
   "chat": {

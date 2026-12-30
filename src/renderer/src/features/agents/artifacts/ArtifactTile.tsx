@@ -50,6 +50,7 @@ export function ArtifactTile({
       </button>
       <Checkbox
         checked={selected}
+        disabled={artifact.hostId !== undefined}
         onCheckedChange={(value) => onSelectedChange(value === true)}
         aria-label={t('artifacts.select', { name: artifact.title })}
         className={cn(

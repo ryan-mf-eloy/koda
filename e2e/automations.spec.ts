@@ -34,12 +34,16 @@ test.describe('automations on the Core', () => {
     await expect(page.getByRole('switch', { name })).not.toBeChecked();
   });
 
-  test('R4103: running on a host is not offered yet and says so', async ({ page }) => {
+  test('L24b §9: an automation runs on a picked host, and only while Koda is open here', async ({
+    page,
+  }) => {
     await page.goto('/#/automations/auto-1');
     const main = page.getByRole('main');
     await main.getByRole('button', { name: 'Advanced' }).click();
     await expect(main).toContainText('Runs on this computer, while Koda is open.');
-    await expect(main.locator('a[href*="settings/hosts"]')).toHaveCount(0);
+    await main.getByRole('combobox', { name: 'Run on' }).click();
+    await page.getByRole('option', { name: /mac-mini/ }).click();
+    await expect(main).toContainText('Runs on mac-mini, while this computer is on');
   });
 
   test('L16 §5.11: Webhooks in Integrations opens a new automation with that trigger', async ({

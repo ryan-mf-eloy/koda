@@ -25,4 +25,7 @@ export const M10_ROWS: Record<string, string> = {
   host_oauth_grants: `insert into host_oauth_grants (ref, grant_id, token_url, client_json) values ('secret://sec_1', 'ihg_1', 'https://as.test/token', '{}')`,
   link_installs: `insert into link_installs (install_id, automation_id, generation, desired, rev, resume_after, applied_at) values ('01J', 'aut_1', 1, 'installed', 1, 0, 0)`,
   install_tombstones: `insert into install_tombstones (install_id, automation_id, generation, intake_json, at) values ('01J', 'aut_1', 1, '{}', 0)`,
+  link_runs: `insert into link_runs (run_id, session_id, kind, created_at) values ('run_1', 'ses_1', 'root', 0)`,
+  link_sessions: `insert into link_sessions (session_id) values ('ses_1')`,
+  mirror_blobs: `insert into mirror_blobs (message_id, blob_id) values ('msg_1', 'blb_${'0'.repeat(64)}')`,
 };

@@ -61,6 +61,8 @@ import { noFaults } from '../../kernel/faults';
  * are set on the late hooks of `buildM3`.
  */
 export interface RunnerArea {
+  /** Also for a run of a host, which makes no title there (R4889). */
+  titles: ReturnType<typeof titlesOf>;
   guarded: ReturnType<typeof webTools>['guarded'];
   /** L03 §3: click-to-load remote images (`media.*`, `koda-img`). */
   compactions: ReturnType<typeof createCompactions>;
@@ -268,6 +270,12 @@ export function buildRunner(
     routing.activeCredential,
     holds.credentialTested,
   );
+  const titles = titlesOf(k, {
+    ...(deps.roleCalls ? { roleCalls: deps.roleCalls } : {}),
+    runtime,
+    policy: deps.modelPolicy.policy,
+    killSwitch: m3.safety.killSwitch,
+  });
   const ports: RunnerPorts = {
     routing,
     usageReset: holds.usageReset,
@@ -419,12 +427,7 @@ export function buildRunner(
     },
     killSwitch: m3.safety.killSwitch,
     commits: { onCommit: (listener) => k.bus.on('feed.appended', listener) },
-    titles: titlesOf(k, {
-      ...(deps.roleCalls ? { roleCalls: deps.roleCalls } : {}),
-      runtime,
-      policy: deps.modelPolicy.policy,
-      killSwitch: m3.safety.killSwitch,
-    }),
+    titles,
     retries: {
       takeGrants: (runId) => callApprovals.takeGrants(runId),
       settled: (runId) => callApprovals.settled(runId),
@@ -576,6 +579,7 @@ export function buildRunner(
     cacheDir: join(k.opened.layout.root, 'cache', 'img'),
   });
   return {
+    titles,
     guarded: web.guarded,
     compactions,
     askEgress: egressAsks.add,
