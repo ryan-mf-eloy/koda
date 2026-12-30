@@ -3076,11 +3076,10 @@ budgets) and before their deferred home writes are replayed; approvals still pen
 (§5.18). The host's own intake (§5.33.4) keeps its cursors in the host's
 `event_polls`; the desktop's intake on the same resource is separate and keeps running for the
 desktop's other triggers and task links.
-The status bar row `host-autonomy:<hst_id>` (L22 §2.1 `sync_jobs`, kind `host-autonomy`) is
-registered at opt-in and updated by each sync (running, done, error with the link error code), and
-each sync reports the envelope state from the host's `autonomy_state`: an exhausted envelope sets
-the L22 host state `paused-envelope` (L22 §5.8) until the user raises it; L24b emits
-`sync_job.changed`. Turning autonomy off (§5.33.10) deletes the row once nothing is owed.
+The runs come with the same copy as every other event of the host, so its row in the status bar is
+`host-log:<hst_id>` and there is no second one (R5170). Each sync reports the envelope state from the
+host's `autonomy_state`: an exhausted envelope sets the L22 host state `paused-envelope` (L22 §5.8)
+until the user raises it.
 
 **5.33.10 Turning it off.** `hosts.setAutonomy({ enabled: false })`: Koda revokes the OAuth grants
 of the host at the vendor at once, because a host that is away keeps them until it links (R5010).

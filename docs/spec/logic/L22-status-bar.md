@@ -413,15 +413,15 @@ L20's trees and therefore never listed.
 Koda has no cloud, so `sync` no longer means "synced to a server". It summarises **background
 synchronisation with outside sources** that Koda performs:
 
-| Job kind             | Row id                        | Owner | What it syncs                                                          |
-| -------------------- | ----------------------------- | ----- | ---------------------------------------------------------------------- |
-| `forge`              | `forge:<rep_id>`              | L20   | pull requests, checks, issues of connected repos                       |
-| `knowledge`          | `knowledge:<kno_id>`          | L13   | connected knowledge sources (daily); an upload only while it is read   |
-| `integration-events` | `integration-events:<acc_id>` | L18   | polled integration events for triggers                                 |
-| `task-sync`          | `task-sync:<tsl_id>`          | L17   | two-way pushes and MCP-transport refresh of a Linear or Jira link      |
-| `host-log`           | `host-log:<hst_id>`           | L24b  | session event logs from remote Cores                                   |
-| `host-autonomy`      | `host-autonomy:<hst_id>`      | L24b  | sync back of runs an autonomous host fired (L24b §5.33.9, L18 §5.13.4) |
-| `catalogue`          | `catalogue:models.dev`        | L04   | model catalogue refresh (L04 §5.3)                                     |
+| Job kind             | Row id                        | Owner | What it syncs                                                        |
+| -------------------- | ----------------------------- | ----- | -------------------------------------------------------------------- |
+| `forge`              | `forge:<rep_id>`              | L20   | pull requests, checks, issues of connected repos                     |
+| `knowledge`          | `knowledge:<kno_id>`          | L13   | connected knowledge sources (daily); an upload only while it is read |
+| `integration-events` | `integration-events:<acc_id>` | L18   | polled integration events for triggers                               |
+| `task-sync`          | `task-sync:<tsl_id>`          | L17   | two-way pushes and MCP-transport refresh of a Linear or Jira link    |
+| `host-log`           | `host-log:<hst_id>`           | L24b  | session event logs from remote Cores                                 |
+| `host-autonomy`      | `host-autonomy:<hst_id>`      | L24b  | not written: those runs come with `host-log` (R5170)                 |
+| `catalogue`          | `catalogue:models.dev`        | L04   | model catalogue refresh (L04 §5.3)                                   |
 
 "Sync now" (`status.syncNow`) starts every job, or the jobs of the given kinds, through the `SyncOwner`
 port of each owner (R4413). A job that started less than 30 s ago does not start again. A due time
@@ -637,8 +637,8 @@ runtime`) and a PTY grandchild (`owner = terminal`), `memoryBytes` = Σ RSS of E
 
 Every request made of this document is applied (L01, L09, L13, L17, L18, L20, L24, L24b, L25, the
 pid roles of L06 `processes.owner`; L24b's kill-switch and owed-uninstall texts, §5.8; L02's sealing
-question, §2.1). Its own requests are answered: L24b keeps `host-autonomy:<hst_id>` rows and reports
-the envelope state (L24b §5.33.9), and L17 owns `task-sync:<tsl_id>` rows (L17 §5.10.5, §5.10.8).
+question, §2.1). Its own requests are answered: L24b reports
+the envelope state (L24b §5.33.9) and has one row for each host (R5170), and L17 owns `task-sync:<tsl_id>` rows (L17 §5.10.5, §5.10.8).
 
 Round 6: L24b's `HostOwedView` carries the owed-pause and owed-control counts read by §5.8.
 
