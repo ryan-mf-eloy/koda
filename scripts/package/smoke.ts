@@ -41,6 +41,22 @@ function homeIn(folder: string): NodeJS.ProcessEnv {
   return env;
 }
 
+/**
+ * What the app forgot in the home folder that it had. Libraries of the system may keep a cache of
+ * fonts there. macOS makes a `Library` for each app. Windows keeps the files of a running program
+ * locked, so the app cannot delete all of them.
+ */
+export function leftBehind(home: string, platform: string = process.platform): string[] {
+  if (platform === 'win32') return [];
+  const under = (name: string) => {
+    const folder = join(home, name);
+    return existsSync(folder) ? readdirSync(folder).map((entry) => `${name}/${entry}`) : [];
+  };
+  const own = platform === 'darwin' ? [] : readdirSync(home).filter((n) => !KNOWN.has(n));
+  return [...own, ...under('tmp'), ...under('.cache').filter((n) => n !== '.cache/fontconfig')];
+}
+const KNOWN = new Set(['tmp', '.cache', 'report.json']);
+
 function runApp(program: string, extra: readonly string[]) {
   const folder = mkdtempSync(join(tmpdir(), 'koda-run-'));
   const file = join(folder, 'report.json');
@@ -56,10 +72,8 @@ function runApp(program: string, extra: readonly string[]) {
     const report = readReport(readFileSync(file, 'utf8'));
     const problems = failedSteps(report);
     if (done.status !== 0) problems.push(`The app ended with code ${done.status}\n${said}`);
-    const left = readdirSync(join(folder, 'tmp'));
-    // Windows keeps the files of a running program locked, so the app cannot delete all of them.
-    if (left.length > 0 && process.platform !== 'win32')
-      problems.push(`The app left ${left.join(', ')} behind`);
+    const left = leftBehind(folder);
+    if (left.length > 0) problems.push(`The app left ${left.join(', ')} behind`);
     return { problems, report };
   } finally {
     rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });

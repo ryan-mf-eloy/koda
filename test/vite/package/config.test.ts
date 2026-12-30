@@ -1,10 +1,11 @@
-import { readFileSync, readdirSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
 import configuration from '../../../electron-builder.config';
 import { folderOf } from '../../../scripts/package/layout';
 import { LEFT_OUT, RENDERER_ONLY } from '../../../scripts/package/left-out';
+import { leftBehind } from '../../../scripts/package/smoke';
 import { failedSteps, EXPECTED } from '../../../scripts/package/verdict';
 import { FUSE_NAMES, FUSES, fuseProblems, readFuses } from '../../../src/main/smoke/fuses';
 import type { SmokeReport } from '../../../src/main/smoke/report';
@@ -134,4 +135,23 @@ it('L29 AC 2: finds the folder of each of the six packages', () => {
     'linux-unpacked',
     'linux-arm64-unpacked',
   ]);
+});
+
+it('L29 AC 2: names what the app left in the home folder', ({ onTestFinished }) => {
+  const home = mkdtempSync(join(tmpdir(), 'koda-left-'));
+  onTestFinished(() => rmSync(home, { recursive: true }));
+  for (const name of ['tmp', '.cache/fontconfig']) mkdirSync(join(home, name), { recursive: true });
+  writeFileSync(join(home, 'report.json'), '{}');
+  expect(leftBehind(home, 'linux')).toEqual([]);
+  for (const name of ['.config/koda', 'tmp/koda-1', '.cache/koda'])
+    mkdirSync(join(home, name), { recursive: true });
+  expect(leftBehind(home, 'linux')).toEqual(['.config', 'tmp/koda-1', '.cache/koda']);
+  expect(leftBehind(home, 'darwin')).toEqual(['tmp/koda-1', '.cache/koda']);
+});
+
+/** electron-builder takes gzip without a word when the tool cannot do what the line says. */
+it('L29 AC 21: the tool of the AppImage knows the compression that is asked for', () => {
+  const { appImage, toolsets } = configuration();
+  expect(appImage?.compression).toBe('zstd');
+  expect(toolsets?.appimage ?? '0.0.0').not.toBe('0.0.0');
 });

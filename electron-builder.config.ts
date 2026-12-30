@@ -72,7 +72,9 @@ const configuration = (): Configuration => ({
     artifactName: '${productName}-${version}-${arch}.${ext}',
     syncDesktopName: true,
   },
-  // The default is gzip, which is above the size budget.
+  // gzip is above the size budget. The tool that electron-builder takes without this line knows no
+  // zstd and says nothing, and its AppImage needs a library that Ubuntu 24.04 does not have.
+  toolsets: { appimage: '1.0.3' },
   appImage: { compression: 'zstd' },
   deb: {
     afterInstall: `${linux}/after-install.tpl`,
