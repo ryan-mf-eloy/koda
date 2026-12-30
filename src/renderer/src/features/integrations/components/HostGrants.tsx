@@ -19,7 +19,7 @@ function hasHostSetting(account?: AccountView) {
   return (
     KODA_TARGET !== 'pwa' &&
     account &&
-    !account.expiresAt &&
+    (!account.expiresAt || account.apiCredentialSet) &&
     !['cli', 'none'].includes(account.method)
   );
 }
@@ -54,6 +54,9 @@ export function HostGrants({ id, account, owed }: Props) {
             {localOnly ? (
               <span className="text-xs text-fg-muted">{t('database.local')}</span>
             ) : null}
+            {account.expiresAt ? (
+              <span className="text-xs text-fg-muted">{t('core.onlyEvents')}</span>
+            ) : null}
           </span>
           <Switch
             size="sm"
@@ -69,7 +72,9 @@ export function HostGrants({ id, account, owed }: Props) {
         return (
           <div key={grant.id} className="flex flex-wrap items-center gap-2">
             <span className="break-all">
-              {label} <HostName id={grant.hostId} /> · {t(`core.status.${grant.status}`)}
+              {label} <HostName id={grant.hostId} />
+              {grant.credential === 'api' ? ` · ${t('core.events')}` : null} ·{' '}
+              {t(`core.status.${grant.status}`)}
             </span>
             {canAuthorize && account && grant.status === 'needs_reauthorize' ? (
               <Button

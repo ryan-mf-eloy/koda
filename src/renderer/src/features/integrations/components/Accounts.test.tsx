@@ -214,3 +214,36 @@ it('L16 AC 25, 31: keeps PostgreSQL local and allows removal of any previous hos
     grantId: 'ihg_old',
   });
 });
+
+it('L16 §5.13: an account whose sign-in ends offers hosts only its API key for events', async () => {
+  initI18n({ integrations: { en, 'pt-BR': ptBR } }, 'en');
+  const signedIn: AccountView = {
+    ...account,
+    method: 'oauth-mcp',
+    expiresAt: '2026-01-01T00:00:00Z',
+  };
+  const { rerender } = render(<HostGrants id="linear" account={signedIn} />);
+  expect(screen.queryByRole('switch')).toBeNull();
+  const withKey: AccountView = {
+    ...signedIn,
+    apiCredentialSet: true,
+    grantsOnHosts: [
+      {
+        id: 'ihg_key',
+        hostId: 'hst_one',
+        status: 'revoke_owed',
+        kind: 'copy',
+        credential: 'api',
+        revocation: 'none',
+      },
+    ],
+  };
+  rerender(<HostGrants id="linear" account={withKey} />);
+  expect(screen.getByRole('switch', { name: /Allow on hosts/ })).toBeEnabled();
+  expect(
+    screen.getByText(
+      'Only the API key for events goes to a host. The sign-in stays on this computer.',
+    ),
+  ).toBeVisible();
+  expect(screen.getByText(/API key for events · Revocation pending/)).toBeVisible();
+});

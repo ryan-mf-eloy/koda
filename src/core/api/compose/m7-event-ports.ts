@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { SecretRef } from '@koda/contracts/entities/vault';
 import * as z from 'zod';
+import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
@@ -17,6 +18,18 @@ import type { Kernel } from './types';
 /** What the event intake reads of the rest of the Core (L18 §5.7). The one place with its SQL. */
 
 const ACTORS = 'intake.actors';
+/** A host has no row for the secret, so the places that it may go to are here (R5132). */
+const ORIGINS = 'intake.api_origins';
+
+export function setApiOrigins(
+  meta: Kernel['meta'],
+  tx: WriteTx,
+  accountId: string,
+  origins: readonly string[],
+): void {
+  const all = (meta.get(ORIGINS) ?? {}) as Record<string, string[]>;
+  meta.set(tx, ORIGINS, { ...all, [accountId]: [...origins] });
+}
 
 export type EventAccounts = EventIntakeDeps['accounts'] & {
   hasApi(id: string): boolean;
@@ -77,7 +90,11 @@ export function eventAccounts(k: Pick<Kernel, 'db' | 'meta'>): EventAccounts {
     hasApi: (id) => (get(id)?.api_secret_ref ?? null) !== null,
     credential: (id) => get(id)?.api_secret_ref ?? null,
     apiRef: (id) => get(id)?.api_secret_ref ?? null,
-    apiOrigins: (id) => z.array(z.string()).parse(JSON.parse(origins.get(id) ?? '[]')),
+    apiOrigins(id) {
+      const known = origins.get(id);
+      const sent = (k.meta.get(ORIGINS) ?? {}) as Record<string, unknown>;
+      return z.array(z.string()).parse(known ? JSON.parse(known) : (sent[id] ?? []));
+    },
     externalId: (id) => get(id)?.external_id ?? '',
     setActor(id, actorId) {
       if (actors()[id] !== actorId)

@@ -85,8 +85,11 @@ export interface IntegrationHostLink {
   queueDelete(tx: WriteTx, hostId: string, grantId: string): void;
   /** What the host has belongs to other automations than those that use the account now. */
   rescoped?(hostId: string, grantId: string, scope: readonly string[]): boolean;
-  /** Whether an automation that is on this host has the account, or an agent that may use it. */
-  uses?(hostId: string, accountId: string): boolean;
+  /**
+   * Whether an automation that is on this host has the account in its trigger, or an agent that may
+   * use it. The API credential of an account is for triggers only.
+   */
+  uses?(hostId: string, accountId: string, credential: 'sign-in' | 'api'): boolean;
 }
 export interface IntegrationHostDeps {
   db: Db;
@@ -123,6 +126,8 @@ export interface HostAccount {
   region?: string;
   /** One reference for each value. Empty when nothing of it may leave this computer. */
   credentials: { field: string; ref: string }[];
+  /** The separate API credential, only for a host that runs on its own and may have it (§5.13). */
+  api?: { ref: string; scopes: string[]; origins: string[] };
 }
 export interface HostLending {
   /**
@@ -135,6 +140,8 @@ export interface HostLending {
     accountId: string,
     signal: AbortSignal,
   ): Promise<{ ref: string; value: string; expiresAt?: number }[]>;
+  /** The separate API credential. No run gets it, so it is not one of those above. */
+  apiValue(integrationId: string, accountId: string): { ref: string; value: string }[];
 }
 export interface IntegrationHostManager extends IntegrationHostService {
   lending: HostLending;

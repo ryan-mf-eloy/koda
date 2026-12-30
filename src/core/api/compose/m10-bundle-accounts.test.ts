@@ -15,7 +15,6 @@ const accounts = (found: Partial<HostAccount>) =>
   bundleAccounts(t, {
     lending: {
       describe: () => ({ method: 0, label: 'Ada', externalId: '7', credentials: [], ...found }),
-      values: () => Promise.resolve([]),
     },
     redactor: { redact: (text) => ({ text: text.replaceAll('s3cret', '…'), count: 0 }) as never },
   });

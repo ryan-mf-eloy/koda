@@ -41,6 +41,10 @@ const schema = z.strictObject({
   hasRefresh: z.int().nullable(),
   base_url: z.string().nullable(),
   region: z.string().nullable(),
+  api_secret_ref: SecretRefSchema.nullable(),
+  apiRev: z.int().nullable(),
+  api_scopes: z.string(),
+  apiOrigins: z.string().nullable(),
 });
 export function account(deps: IntegrationHostDeps, key: AccountKey) {
   const entry = deps.catalogue.get(key.id);
@@ -51,9 +55,11 @@ export function account(deps: IntegrationHostDeps, key: AccountKey) {
  a.external_id,a.name,a.handle,a.auth_method,a.secret_ref,s.rev,a.grant_id,
  a.allow_on_hosts,a.status,a.expires_at,c.client_id AS client,g.resource,
  g.status AS oauthStatus,g.expires_at AS oauthExpiry,g.issuer,
- g.refresh_token_ref IS NOT NULL AS hasRefresh,a.base_url,a.region
+ g.refresh_token_ref IS NOT NULL AS hasRefresh,a.base_url,a.region,
+ a.api_secret_ref,p.rev AS apiRev,a.api_scopes,p.allowed_origins AS apiOrigins
  FROM integration_accounts a
  LEFT JOIN secrets s ON 'secret://'||s.id=a.secret_ref AND s.owner_kind='account' AND s.owner_id=a.id AND s.status='ok'
+ LEFT JOIN secrets p ON 'secret://'||p.id=a.api_secret_ref AND p.owner_kind='account' AND p.owner_id=a.id||':api' AND p.status='ok'
  LEFT JOIN mcp_oauth_grants g ON a.grant_id=g.id AND a.id=g.integration_account_id
  LEFT JOIN mcp_oauth_clients c ON c.id=g.client_id AND c.id=a.client_id
  WHERE a.id=? AND a.integration_id=?`,
@@ -104,6 +110,13 @@ export function canCopy(row: Account) {
         ].includes(row.auth_method))
   );
 }
+/** The separate API credential of the account, when it can be read. It has no end that Koda knows. */
+export function apiCredential(row: Account) {
+  const { api_secret_ref: ref, apiRev: rev } = row;
+  if (!row.eligible || ref === null || rev === null) return undefined;
+  const origins = z.array(z.string()).parse(JSON.parse(row.apiOrigins ?? '[]'));
+  return { ref, rev, scopes: row.api_scopes.split(' ').filter(Boolean), origins };
+}
 export function reviews(deps: IntegrationHostDeps) {
   const pending = new Map<
     string,
@@ -112,16 +125,21 @@ export function reviews(deps: IntegrationHostDeps) {
   const forget = (accountId: string) => {
     for (const [k, v] of pending) if (v.accountId === accountId) pending.delete(k);
   };
+  /** The person says yes to what the account has now, and that may be more than its sign-in. */
+  const subject = (row: Account) => {
+    const api = apiCredential(row);
+    return api ? JSON.stringify([row.generation, api.ref, api.rev]) : row.generation;
+  };
   function review(row: Account, clientId: string, challenge?: string) {
     connected(row);
-    if (!canCopy(row)) unsupported();
+    if (!canCopy(row) && !apiCredential(row)) unsupported();
     const key = JSON.stringify([clientId, row.accountId]);
     const now = deps.clock.now();
     for (const [k, v] of pending) if (v.expires <= now) pending.delete(k);
     if (challenge !== undefined) {
       const item = pending.get(key);
       pending.delete(key);
-      if (!item || item.challenge !== challenge || item.generation !== row.generation) forbidden();
+      if (!item || item.challenge !== challenge || item.generation !== subject(row)) forbidden();
       forget(row.accountId);
       return;
     }
@@ -129,7 +147,7 @@ export function reviews(deps: IntegrationHostDeps) {
     pending.set(key, {
       clientId,
       accountId: row.accountId,
-      generation: row.generation,
+      generation: subject(row),
       expires: now + 300000,
       challenge: nonce,
     });

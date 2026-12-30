@@ -37,8 +37,12 @@ const LISTED = [
   'discord',
   'postgres',
 ] as const;
-/** The API of these takes a credential of its own (L16 §5.13). */
-const OWN_CREDENTIAL = new Set<string>([
+/** The API of these takes a credential of its own (L16 §5.13), so events are read with nothing else. */
+export const API_SOURCES: ReadonlySet<string> = new Set([
+  'linear',
+  'jira',
+  'sentry',
+  'stripe',
   'notion',
   'asana',
   'clickup',
@@ -73,7 +77,7 @@ export function accountSources(deps: AccountEventDeps): SourceDefinition[] {
       source,
       events: [],
       paths: { poll: false, webhook: false },
-      ...(OWN_CREDENTIAL.has(source)
+      ...(API_SOURCES.has(source)
         ? {
             needs: (accountId: string) =>
               deps.credentials.hasApi(accountId) ? undefined : ('api-credential' as const),

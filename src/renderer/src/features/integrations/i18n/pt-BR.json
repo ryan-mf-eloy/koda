@@ -19,6 +19,7 @@
     "uncovered": "Ferramentas fora destas permissões",
     "check": "Verificar conexão",
     "allow": "Permitir em hosts",
+    "onlyEvents": "Só a chave de API para eventos vai para um host. O login fica neste computador.",
     "revoke": "Revogar",
     "revoked": "Já revoguei",
     "hosts": "Hosts",

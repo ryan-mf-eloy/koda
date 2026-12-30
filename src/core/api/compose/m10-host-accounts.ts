@@ -1,3 +1,4 @@
+import type { InstallTriggerV1 } from '@koda/contracts/link/automations';
 import type { RunBundleV1 } from '@koda/contracts/link/run-bundle';
 import type { WriteTx } from '../../db';
 import type { IntegrationCataloguePort } from '../../integrations';
@@ -6,6 +7,8 @@ import { placeIndex } from '../../mcp';
 import { SNAPSHOT_MARK } from '../../secrets';
 import { normaliseToolName } from '../../tools';
 import type { nativeInventory } from './m5-native';
+import { setApiOrigins } from './m7-event-ports';
+import type { Kernel } from './types';
 
 /**
  * The accounts that a run brings to a host (L16 §5.11). They are rows like those of a desktop, so
@@ -82,15 +85,21 @@ export function writeAccounts(
 
 /**
  * The account that the trigger of an installed automation reads (L24b §5.33.4). The listener and
- * the poller use it, and no agent gets it by this.
+ * the poller use it, and no agent gets it by this. `api`: its separate API credential, for a source
+ * that is read with nothing else.
  */
 export function writeTriggerAccount(
-  { catalogue, clock }: { catalogue: IntegrationCataloguePort; clock: Clock },
+  {
+    catalogue,
+    clock,
+    meta,
+  }: { catalogue: IntegrationCataloguePort; clock: Clock; meta: Kernel['meta'] },
   tx: WriteTx,
   account: Account,
+  api: InstallTriggerV1['api'],
 ): void {
   const entry = catalogue.entries().find(({ id }) => id === account.integrationId);
-  if (!entry || !account.credentials.length) throw refused();
+  if (!entry || !(api ?? account.credentials.length)) throw refused();
   const before = tx.conn
     .prepare('select is_default from integration_accounts where id = ?')
     .pluck()
@@ -98,6 +107,11 @@ export function writeTriggerAccount(
   placeAccount(entry, tx, account, {
     ...{ named: entry.scopes, usual: before === 1, at: clock.now() },
   });
+  if (!api) return;
+  tx.conn
+    .prepare('update integration_accounts set api_secret_ref = ?, api_scopes = ? where id = ?')
+    .run(api.ref, api.scopes.join(' '), account.accountId);
+  setApiOrigins(meta, tx, account.accountId, api.origins);
 }
 
 /** The row of an account and where its values are. */
@@ -128,17 +142,20 @@ function placeAccount(
          @method, @secret, @scopes, 'connected', @usual, @at)
        on conflict (id) do update set external_id = excluded.external_id, name = excluded.name,
          handle = excluded.handle, base_url = excluded.base_url, region = excluded.region,
-         auth_method = excluded.auth_method, secret_ref = excluded.secret_ref,
+         auth_method = excluded.auth_method,
+         secret_ref = coalesce(excluded.secret_ref, secret_ref),
          granted_scopes = excluded.granted_scopes, status = 'connected', status_reason = null,
          is_default = excluded.is_default, connected_at = excluded.connected_at`,
     )
     .run({
       ...{ accountId, integrationId, externalId: account.externalId, label: account.label },
       ...{ baseUrl: account.baseUrl ?? null, region: account.region ?? null },
-      ...{ method: method.type, secret: fields['token'] ?? credentials[0]?.ref },
+      ...{ method: method.type, secret: fields['token'] ?? credentials[0]?.ref ?? null },
       scopes: [...new Set(named.flatMap(({ oauthScopes }) => oauthScopes ?? []))].join(' '),
       ...{ usual: Number(usual), at },
     });
+  // What an agent has of the account stays when only its API credential came.
+  if (credentials.length === 0) return;
   conn
     .prepare(
       `insert into integration_connection_details (account_id, method_index, fields_json)

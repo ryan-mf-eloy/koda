@@ -1,3 +1,4 @@
+import type { InstallTriggerV1 } from '@koda/contracts/link/automations';
 import type { BundleAccount, RunTemplateV1 } from '@koda/contracts/link/run-bundle';
 import type { Db, WriteTx } from '../../db';
 import type { Clock, Logger } from '../../kernel';
@@ -39,7 +40,7 @@ export interface HostInstallsDeps {
   /** Late: the automations start after the link. */
   targets(): InstallTargets;
   /** The account of a trigger, without giving it to the agent. */
-  account(tx: WriteTx, account: BundleAccount): void;
+  account(tx: WriteTx, account: BundleAccount, api: InstallTriggerV1['api']): void;
   /** The agent of a template, when no run brought it yet. */
   agent(tx: WriteTx, template: RunTemplateV1): void;
   autonomy: {

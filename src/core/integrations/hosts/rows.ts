@@ -5,7 +5,7 @@ import { SecretRefSchema } from '@koda/contracts/entities/vault';
 import type { Principal } from '@koda/contracts/principal';
 import { publishEvent, type WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
-import type { Account } from './account';
+import { apiCredential, type Account } from './account';
 import type { IntegrationHostDeps } from './ports';
 
 const schema = IntegrationHostGrantSchema.omit({ revokeUrl: true }).extend({
@@ -14,7 +14,10 @@ const schema = IntegrationHostGrantSchema.omit({ revokeUrl: true }).extend({
   integrationId: z.string(),
   ref: z.string(),
   secret: SecretRefSchema.nullable(),
+  /** Each has its own record, since they end at different places of the vendor (R5132). */
+  credential: z.enum(['sign-in', 'api']),
 });
+export type HostCredential = Row['credential'];
 export type Row = z.infer<typeof schema>;
 const ULID = /^ihg_([0-9A-HJKMNP-TV-Z]{26})$/;
 /** Where the token of a grant is in the vault of its host. An account there has it as its own. */
@@ -24,13 +27,19 @@ export function grantRef(id: string): string {
   return `secret://sec_${ulid}`;
 }
 /** A copy is for this host and this credential, and its entries are those of the account. */
-export function reference(id: string, row: Account, hostId: string) {
+export function reference(
+  id: string,
+  row: Account,
+  hostId: string,
+  credential: HostCredential = 'sign-in',
+) {
+  const { ref, rev } = (credential === 'api' ? apiCredential(row) : undefined) ?? {};
   return (
     'integration:' +
     id +
     ':' +
     createHash('sha256')
-      .update(JSON.stringify([hostId, row.generation]))
+      .update(JSON.stringify([hostId, ...(ref ? [row.accountId, ref, rev] : [row.generation])]))
       .digest('hex')
   );
 }
@@ -42,7 +51,7 @@ export function repository(deps: IntegrationHostDeps) {
         .prepare(
           `SELECT id,host_id AS hostId,kind,status,revocation,
  account_id AS accountId,account_label AS accountLabel,integration_id AS integrationId,vault_ref AS ref,
- revoke_secret_ref AS secret FROM integration_host_grants WHERE status<>'revoked' ORDER BY created_at,id`,
+ revoke_secret_ref AS secret,credential FROM integration_host_grants WHERE status<>'revoked' ORDER BY created_at,id`,
         )
         .all(),
     );
@@ -63,6 +72,7 @@ export function repository(deps: IntegrationHostDeps) {
       kind,
       status,
       revocation,
+      ...(row.credential === 'api' ? { credential: row.credential } : {}),
       ...(revokeUrl && z.url({ protocol: /^https$/ }).safeParse(revokeUrl).success
         ? { revokeUrl }
         : {}),
@@ -94,7 +104,8 @@ export function repository(deps: IntegrationHostDeps) {
     tx.conn
       .prepare(
         `INSERT INTO integration_host_grants(id,account_id,integration_id,account_label,host_id,kind,vault_ref,
- revoke_secret_ref,revocation,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+ revoke_secret_ref,revocation,status,credential,created_at,updated_at)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       )
       .run(
         row.id,
@@ -107,6 +118,7 @@ export function repository(deps: IntegrationHostDeps) {
         row.secret,
         row.revocation,
         row.status,
+        row.credential,
         now,
         now,
       );

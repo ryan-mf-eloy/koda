@@ -90,6 +90,12 @@ export async function buildFixture(
     });
     return { id, accountId, hostId };
   }
+  /** The separate API credential, as the person enters it or replaces it. */
+  async function apiKey(value: string) {
+    const at = await secret(accountId + ':api', value, 'api-key');
+    conn.prepare("update integration_accounts set api_secret_ref = ?, api_scopes = 'read'").run(at);
+    return at;
+  }
   const state = {
     online: true,
     lost: false,
@@ -101,6 +107,9 @@ export async function buildFixture(
   };
   const delivered: HostDelivery[] = [];
   const removed = vi.fn();
+  const uses = vi.fn<NonNullable<NonNullable<IntegrationHostDeps['link']>['uses']>>(
+    () => scope.length > 0,
+  );
   let i = 0;
   const deps: IntegrationHostDeps = {
     ...t,
@@ -130,7 +139,7 @@ export async function buildFixture(
               vault: state.lost ? 'host_key_mismatch' : 'ready',
             }
           : undefined,
-      uses: () => scope.length > 0,
+      uses,
       async send(_host, payload) {
         delivered.push(payload);
         return { ok: state.ack };
@@ -197,9 +206,11 @@ export async function buildFixture(
     delivered,
     state,
     oauth,
+    apiKey,
     issuer,
     refresh,
     removed,
+    uses,
     close() {
       secrets.close();
       t.close();

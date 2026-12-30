@@ -33,7 +33,9 @@ export async function assertInstallable(
     throw notInstallable('provider_unreachable');
   const watched = row.trigger_kind === 'event' ? deps.intake.watchedBy(row.id) : [];
   if (
-    watched.some(({ accountId }) => !deps.accountOnHosts(accountId, host.id)) ||
+    watched.some(
+      ({ source, accountId }) => !deps.accountOnHosts({ source, accountId, hostId: host.id }),
+    ) ||
     deps.agents.keptAccounts(agentId, host.id).length > 0
   )
     throw notInstallable('integration_not_allowed_on_host');

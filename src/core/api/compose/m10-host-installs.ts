@@ -44,8 +44,11 @@ export function hostInstalls(
         byHand: (id, cause, bind) => automations.runHere(id, cause, 'local-desktop', bind),
       };
     },
-    account: (tx, account) =>
-      writeTriggerAccount({ clock: k.clock, catalogue: deps.catalogue() }, tx, account),
+    account: (tx, account, api) =>
+      writeTriggerAccount(
+        { clock: k.clock, meta: k.meta, catalogue: deps.catalogue() },
+        ...([tx, account, api] as const),
+      ),
     agent(tx, template) {
       // Every run writes it as the policy says then. Until the first one it is only a name.
       const primary = template.models.find(({ role }) => role === 'primary');

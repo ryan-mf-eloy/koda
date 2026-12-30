@@ -90,6 +90,8 @@ export const IntegrationHostGrantSchema = z.strictObject({
   id: idSchema('ihg'),
   hostId: idSchema('hst'),
   kind: z.enum(['oauth-grant', 'copy']),
+  /** Of the separate API credential of the account (§5.13). Absent: of its sign-in. */
+  credential: z.literal('api').optional(),
   status: z.enum(['push_owed', 'active', 'needs_reauthorize', 'revoke_owed', 'revoked']),
   revocation: z.enum(['endpoint', 'manual', 'none']),
   revokeUrl: z.string().optional(),

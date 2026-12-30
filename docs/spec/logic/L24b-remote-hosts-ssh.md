@@ -2857,7 +2857,8 @@ host and expire per L09 (automation runs are unattended, R47, under L09's unatte
 are L03 §5.1.1's; this section owns the protocol. On enable, the host Core creates the key file
 `~/.koda/n/<ns>/vault.key` as L03 §5.1.1 specifies and answers `vaultKey: 'created'`. The desktop
 pushes, with `hostlink.vault.put`, exactly the credential refs the installed templates name
-(provider keys of their model chains, integration tokens L16 §5.11 allows for autonomous hosts, MCP
+(provider keys of their model chains, integration tokens L16 §5.11 allows for autonomous hosts, the
+API credential of an account that a trigger reads with it (L16 §5.13, R5132), MCP
 env secrets of their host servers, `secret://` env, webhook signing secrets), each with `scope` =
 the automation ids that may use it, and records each in `host_vault_index`. The host stores each
 value per L03 §5.1.1 (AES-256-GCM, random nonce, AAD `koda-host-vault-v1|<ns>|<ref>|<kind>|<key_id>`). A run

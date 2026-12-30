@@ -12,6 +12,9 @@ import type { Migration } from './types';
  * On the host, `link_templates` is what the desktop sent and the next reconcile puts to work, and
  * `link_automation_runs` numbers the runs in the order in which they are told, because a clock can
  * go back.
+ *
+ * The separate API credential of an account goes to a host with a record of its own, beside the one
+ * of the sign-in (L16 §5.11, R5132): the two end at different places.
  */
 export const installsOnHosts: Migration = {
   id: '20261231000600_installs_on_hosts',
@@ -87,5 +90,11 @@ CREATE TABLE link_automation_runs (
   install_id TEXT    NOT NULL,
   generation INTEGER NOT NULL CHECK (generation >= 1)
 ) STRICT;
+
+ALTER TABLE integration_host_grants ADD COLUMN credential TEXT NOT NULL DEFAULT 'sign-in'
+  CHECK (credential IN ('sign-in', 'api'));
+DROP INDEX integration_live_host;
+CREATE UNIQUE INDEX integration_live_host ON integration_host_grants (account_id, host_id, credential)
+  WHERE status <> 'revoked' AND account_id IS NOT NULL;
 `,
 };

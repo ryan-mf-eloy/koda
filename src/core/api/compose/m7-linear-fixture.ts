@@ -8,7 +8,7 @@ import { linearVendor } from './m7-linear-vendor-fixture';
 /** Linear with its API and its MCP server, and the webhook it would send. */
 
 /** A form of the UI with one secret in it, for an app to connect or an account that exists. */
-async function tokenForm(t: Desktop, purposeKey: string, id: string, value: string) {
+export async function tokenForm(t: Desktop, purposeKey: string, id: string, value: string) {
   const { secrets } = t.client;
   const {
     value: { requestId },

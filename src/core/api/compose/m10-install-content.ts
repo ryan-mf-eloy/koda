@@ -1,6 +1,7 @@
 import type { InstallTriggerV1 } from '@koda/contracts/link/automations';
 import type { RunTemplateV1 } from '@koda/contracts/link/run-bundle';
 import type { Built, InstallsDeps } from '../../hosts';
+import { API_SOURCES } from '../../integrations';
 import { isKodaError, KodaError } from '../../kernel';
 import type { HostWork } from '../../work/hosts';
 import { bundleAccounts } from './m10-bundle-accounts';
@@ -115,13 +116,16 @@ export function installContents(
     if (!trigger) return { trigger: { receivers: [] }, accountId: null };
     const { source } = trigger;
     const watches = work().watches(automationId);
-    const accountId = trigger.accountId ?? watches[0]?.accountId ?? null;
-    const account =
-      accountId === null ? undefined : accounts.entry(source, accountId, 'host', hostId);
-    if (accountId === null || !account || !accounts.travel(source, [accountId], hostId))
-      throw new KodaError('automation.not_installable', {
-        params: { reason: 'integration_not_allowed_on_host' },
-      });
+    const accountId = trigger.accountId ?? watches[0]?.accountId;
+    const stays = new KodaError('automation.not_installable', {
+      params: { reason: 'integration_not_allowed_on_host' },
+    });
+    if (accountId === undefined) throw stays;
+    // Events of these are read with the API credential, so nobody there needs the sign-in.
+    const usesApi = API_SOURCES.has(source);
+    const account = accounts.entry(source, accountId, usesApi ? 'home' : 'host', hostId);
+    const api = usesApi ? accounts.api(source, accountId, hostId) : undefined;
+    if (!account || !(usesApi ? api : accounts.travel(source, [accountId], hostId))) throw stays;
     const receivers = watches.flatMap((at): InstallTriggerV1['receivers'] => {
       const found = hook.get(at.source, at.accountId, at.resource, `host:${hostId}`) as
         { token: string; scheme: string; secretRef: string | null } | undefined;
@@ -135,7 +139,10 @@ export function installContents(
         },
       ];
     });
-    return { trigger: { account, receivers }, accountId };
+    return {
+      trigger: { account, ...(api ? { api: { ...api, ref: api.ref as never } } : {}), receivers },
+      accountId,
+    };
   }
 
   /** The file of each item in the version that it was made of, since every link asks for it. */
@@ -193,7 +200,11 @@ export function installContents(
     const want = (ref: string, kind: Wants[number]['kind']) => wants.set(ref, { ref, kind });
     for (const one of [main, ...delegateTemplates.map(({ template: made }) => made)])
       for (const { ref, kind } of one.credentialRefs) want(ref, kind as Wants[number]['kind']);
-    for (const { ref } of trigger.account?.credentials ?? []) want(ref, 'integration');
+    for (const { ref } of [
+      ...(trigger.account?.credentials ?? []),
+      ...(trigger.api ? [trigger.api] : []),
+    ])
+      want(ref, 'integration');
     for (const { secretRef } of [...trigger.receivers, spec.webhook ?? {}])
       if (secretRef) want(secretRef, 'webhook-secret');
 

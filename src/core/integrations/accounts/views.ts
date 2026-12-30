@@ -53,7 +53,8 @@ const snapshot = `
     FROM integration_account_agents GROUP BY account_id
   ), hosts AS (
     SELECT account_id, json_group_array(json_object(
-      'id',id,'hostId',host_id,'kind',kind,'status',status,'revocation',revocation
+      'id',id,'hostId',host_id,'kind',kind,'status',status,'revocation',revocation,
+      'credential',credential
     ) ORDER BY id) AS grants
     FROM integration_host_grants WHERE account_id IS NOT NULL GROUP BY account_id
   ), policy AS (
@@ -88,6 +89,13 @@ const listed = schema
   })
   .strict();
 const overrides = z.array(z.tuple([z.string(), z.union([z.literal(0), z.literal(1)])]));
+/** The view names only a record that is not of the sign-in. */
+const Grants = z.array(
+  z.looseObject({ credential: z.string() }).transform(({ credential, ...grant }) => ({
+    ...grant,
+    ...(credential === 'api' ? { credential } : {}),
+  })),
+);
 function project(d: IntegrationAccountDeps, row: z.infer<typeof listed>) {
   return IntegrationAccountViewSchema.parse({
     postgres: row.integration_id === 'postgres' ? transportView(d, row.id) : undefined,
@@ -106,7 +114,7 @@ function project(d: IntegrationAccountDeps, row: z.infer<typeof listed>) {
     allowOnHosts: !!row.allow_on_hosts,
     apiCredentialSet: !!row.api_credential_set,
     apiScopes: row.api_scopes.split(' ').filter(Boolean),
-    grantsOnHosts: JSON.parse(row.grants ?? '[]'),
+    grantsOnHosts: Grants.parse(JSON.parse(row.grants ?? '[]')),
     site: row.base_url ?? undefined,
     region: row.region ?? undefined,
   });

@@ -234,8 +234,9 @@ reported owed, and revoked at the vendor even when the host is gone.
 | `account_id`               | TEXT    | yes  | FK ON DELETE SET NULL; null only on a `revoke_owed` row that outlived its account's disconnect (§5.7)                                                                                                                    |
 | `integration_id`           | TEXT    | no   | catalogue id, denormalised at insert (the row may outlive the account)                                                                                                                                                   |
 | `account_label`            | TEXT    | no   | `name · handle` of the account, denormalised at insert, shown in `HostOwedView` after the account is gone                                                                                                                |
-| `host_id`                  | TEXT    | no   | A host, without a foreign key (R4477): the owner checks it; `UNIQUE(account_id, host_id) WHERE status <> 'revoked' AND account_id IS NOT NULL`                                                                           |
+| `host_id`                  | TEXT    | no   | A host, without a foreign key (R4477): the owner checks it; `UNIQUE(account_id, host_id, credential) WHERE status <> 'revoked' AND account_id IS NOT NULL`                                                               |
 | `kind`                     | TEXT    | no   | `oauth-grant` \| `copy`                                                                                                                                                                                                  |
+| `credential`               | TEXT    | no   | `sign-in` \| `api`: what of the account it is about. The separate API credential (§5.13) has a `copy` of its own (R5132)                                                                                                 |
 | `vault_ref`                | TEXT    | no   | the host-vault ref (L24b `host_vault_index.ref`)                                                                                                                                                                         |
 | `revoke_secret_ref`        | TEXT    | yes  | `oauth-grant` only: `secret://…` holding the grant's **initial** refresh token (and the client registration it was issued to); used only for the owed first push and for revocation                                      |
 | `revocation`               | TEXT    | no   | `endpoint` (revoking the initial refresh token revokes the grant's whole token family, per the vendor's m5-verify record) \| `manual` (it does not: the vendor's revoke link is shown) \| `none` (`copy`: rotation link) |
@@ -1071,6 +1072,8 @@ automation needs, the automation's install dialog shows one of these, per accoun
 | `gh`/`glab` CLI login                                                     | not copied (it belongs to the CLI); the dialog offers a separate device-flow grant for the host (`oauth-grant`) or a PAT copy                                                                                                                                                                                                                                                                                               | either                           |
 | Local MCP integration (L)                                                 | unavailable to the host while the desktop is off: the automation's runs that call it fail that tool with `host.home_unreachable` and the install dialog says so; the user can add the server on the host instead (L15 §5.15)                                                                                                                                                                                                | —                                |
 
+The separate API credential of an account is a further `copy` with a record of its own (§5.13).
+
 A vendor whose OAuth does not allow a second grant for the same client and user (recorded by the
 m5-verify record) gets `integrations.host_grant_unsupported` and the copy option with its risk
 text.
@@ -1302,6 +1305,13 @@ m5-verify record must hold.
   reported permissions go to `api_scopes`. It is used only by L13 page reads (R1191), L18 intake and L17 sync
   (`api-credential` in L18's credential order), never exposed as tools, never sent to hosts except
   as an autonomous-host `copy` (§5.11). Disconnect deletes it with the account.
+- **On a host that runs on its own (R5132).** The trigger of an installed automation whose source
+  reads its events with this credential takes it along, and nothing else of the account: no sign-in,
+  and no agent there gets it. It needs the "Allow on hosts" of the account, which is therefore also
+  offered for an account whose sign-in can never be copied (a browser sign-in with a refresh token).
+  The switch then says that only the API key goes. It has a `copy` record of its own, since it ends
+  at another place of the vendor: replacing the key, or the last trigger that reads the account
+  leaving the host, makes that record `revoke_owed` and leaves the one of the sign-in alone.
 - **Guides.** Each source's guide names the **read-only** permissions events need and, separately,
   the write permissions that L17 two-way sync and Koda-registered webhooks need; enabling either
   feature when `api_scopes` lacks one fails with `integrations.scope_missing` naming it (L17 §11).

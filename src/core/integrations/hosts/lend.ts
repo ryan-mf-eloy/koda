@@ -1,6 +1,14 @@
 import * as z from 'zod';
 import { SecretRefSchema } from '@koda/contracts/entities/vault';
-import { account, canCopy, check, connected, unsupported, type Account } from './account';
+import {
+  account,
+  apiCredential,
+  canCopy,
+  check,
+  connected,
+  unsupported,
+  type Account,
+} from './account';
 import type { HostAccount, IntegrationHostDeps } from './ports';
 import type { Rows } from './rows';
 import { destination, transferable } from './transfer';
@@ -81,7 +89,9 @@ export function lending(deps: IntegrationHostDeps, rows: Pick<Rows, 'list'>) {
       const { row, method, fields } = read(integrationId, accountId);
       if (row.status !== 'connected') return undefined;
       const own = alone === undefined ? undefined : grantOf(alone, accountId);
-      const goes = alone === undefined ? leaves(row) : canCopy(row) && row.allow_on_hosts === 1;
+      const allowed = alone !== undefined && row.allow_on_hosts === 1;
+      const goes = alone === undefined ? leaves(row) : canCopy(row) && allowed;
+      const { ref, scopes, origins } = (allowed ? apiCredential(row) : undefined) ?? {};
       return {
         ...{ method, label: row.name, externalId: row.external_id },
         ...(row.base_url === null ? {} : { baseUrl: row.base_url }),
@@ -91,7 +101,17 @@ export function lending(deps: IntegrationHostDeps, rows: Pick<Rows, 'list'>) {
           : goes
             ? credentialsOf(row, fields)
             : [],
+        ...(ref ? { api: { ref, scopes: [...(scopes ?? [])], origins: origins ?? [] } } : {}),
       };
+    },
+    apiValue(integrationId: string, accountId: string) {
+      const { row } = read(integrationId, accountId);
+      connected(row);
+      const { ref, origins } = apiCredential(row) ?? unsupported();
+      // It goes to a host as it is. The place that it is for travels beside it.
+      const [targetOrigin] = origins;
+      const value = deps.secrets.store.resolve(ref, targetOrigin ? { targetOrigin } : {});
+      return [{ ref, value }];
     },
     async values(
       integrationId: string,

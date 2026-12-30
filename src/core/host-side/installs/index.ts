@@ -193,10 +193,11 @@ export type HostInstalls = ReturnType<typeof createHostInstalls>;
 const isText = (value: string | null | undefined): value is string => typeof value === 'string';
 
 function standing({ spec, trigger }: InstallContentV1): string[] {
-  const { account, receivers } = trigger;
+  const { account, api, receivers } = trigger;
   return [
     ...new Set([
       ...(account?.credentials ?? []).map(({ ref }) => ref),
+      ...(api ? [api.ref] : []),
       ...receivers.flatMap(({ secretRef }) => secretRef ?? []),
       ...(spec.webhook?.secretRef ? [spec.webhook.secretRef] : []),
     ]),

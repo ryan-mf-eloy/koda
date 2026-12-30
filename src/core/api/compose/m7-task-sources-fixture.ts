@@ -1,6 +1,6 @@
 import type { Id } from '@koda/contracts/ids';
 import { desktopFixture, type Desktop } from './m4-fixture';
-import { channelDesktop } from './m7-channels-fixture';
+import { channelDesktop, type ChannelDesktop } from './m7-channels-fixture';
 import { linearDesktop } from './m7-linear-fixture';
 import { taskBoard, type TaskDesktop } from './m7-task-fixture';
 
@@ -182,9 +182,12 @@ export function linearApi(token: string, now: () => number) {
 
 type Provider = Parameters<typeof desktopFixture>[0];
 
-export const sourcesDesktop = (start: Provider) => {
-  const team = () => channelDesktop(desktopFixture(start));
-  return async ({ credential = true } = {}) => {
+export const sourcesDesktop = (start: Provider) =>
+  sourcesOn(() => channelDesktop(desktopFixture(start)));
+
+export const sourcesOn =
+  (team: () => Promise<ChannelDesktop>) =>
+  async ({ credential = true } = {}) => {
     let board: TaskDesktop | undefined;
     const x = await linearDesktop(
       async (): Promise<Desktop> => {
@@ -258,4 +261,3 @@ export const sourcesDesktop = (start: Provider) => {
           .all(),
     };
   };
-};

@@ -7,7 +7,7 @@ import { policy, stage } from './custody';
 import type { HostTarget, IntegrationHostDeps } from './ports';
 import type { deliveries } from './push';
 import type { revocations } from './revocation';
-import { grantRef, reference, type Rows, type Row } from './rows';
+import { grantRef, reference, type HostCredential, type Rows, type Row } from './rows';
 import { inspect } from './transfer';
 
 /** What the host has under it does not work, or is taken back. */
@@ -17,6 +17,7 @@ export function draft(
   deps: IntegrationHostDeps,
   row: Account,
   target: Pick<HostTarget, 'hostId'>,
+  credential: HostCredential = 'sign-in',
 ): Row {
   const id = deps.ids.next('ihg');
   return {
@@ -27,7 +28,8 @@ export function draft(
     accountLabel: row.name + ' · ' + row.handle,
     kind: 'copy',
     status: 'push_owed',
-    ref: reference(id, row, target.hostId),
+    ref: reference(id, row, target.hostId, credential),
+    credential,
     secret: null,
     revocation: 'none',
   };
@@ -41,7 +43,14 @@ export function authorizations(
 ) {
   const pending = new Map<string, { accountId: string; clientId: string; expires: number }>();
   function existing(target: HostTarget) {
-    return rows.list().find((r) => r.hostId === target.hostId && r.accountId === target.accountId);
+    return rows
+      .list()
+      .find(
+        (r) =>
+          r.hostId === target.hostId &&
+          r.accountId === target.accountId &&
+          r.credential === 'sign-in',
+      );
   }
   async function authorizeHost(target: HostTarget, caller: ConnectionCaller) {
     local(caller);

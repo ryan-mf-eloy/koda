@@ -25,11 +25,12 @@ const SCOPE = `select distinct i.automation_id from host_installs i,
   order by i.automation_id`;
 /**
  * An automation there with this account in its trigger, or with an agent that may use it. What the
- * content names is less at times: an account that has to be connected again is not in it.
+ * content names is less at times: an account that has to be connected again is not in it. No agent
+ * gets the API credential of an account.
  */
 const USES = `select 1 from host_installs i left join automations a on a.id = i.automation_id
     join integration_accounts c on c.id = @accountId
-  where i.host_id = @hostId and i.removed_at is null and (a.event_account_id = c.id or exists (
+  where i.host_id = @hostId and i.removed_at is null and (a.event_account_id = c.id or @credential = 'sign-in' and exists (
     select 1 from integration_account_agents l
       join integration_grants g on g.agent_id = l.agent_id and g.integration_id = c.integration_id
      where l.account_id = c.id and g.access <> 'off' and (l.agent_id = a.agent_id
@@ -86,6 +87,6 @@ export function integrationLink(
             row.grantId === grantId && row.state === 'present' && row.scope.join() !== wanted,
         );
     },
-    uses: (hostId, accountId) => uses.get({ hostId, accountId }) === 1,
+    uses: (hostId, accountId, credential) => uses.get({ hostId, accountId, credential }) === 1,
   };
 }

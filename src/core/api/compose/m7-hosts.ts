@@ -1,6 +1,7 @@
 import type { AutomationServices } from '@koda/contracts/rpc/connection-service';
 import type { WriteTx } from '../../db';
 import type { EngineRuns } from '../../engine';
+import { API_SOURCES } from '../../integrations';
 import type { createKnowledge } from '../../knowledge';
 import type { AutomationsDeps } from '../../work/automations';
 import {
@@ -35,8 +36,13 @@ interface AgentRow {
   rev: number;
 }
 
-/** A copy of it may go to hosts, or this host has a grant of its own for it (L16 §5.11). */
-const GOES = `(a.allow_on_hosts = 1 or exists (select 1 from integration_host_grants h
+/**
+ * A copy of the sign-in may go to hosts, or this host has a grant of its own for it (L16 §5.11). A
+ * token that is renewed is never copied. Its account can still allow it for the API credential.
+ */
+const GOES = `(a.allow_on_hosts = 1 and a.expires_at is null and not exists (
+    select 1 from mcp_oauth_grants o where o.id = a.grant_id
+      and (o.refresh_token_ref is not null or o.expires_at is not null)) or exists (select 1 from integration_host_grants h
   where h.account_id = a.id and h.host_id = @hostId and h.kind = 'oauth-grant'
     and h.status in ('push_owed', 'active', 'needs_reauthorize')))`;
 
@@ -57,8 +63,9 @@ export function buildHosts(k: Kernel, owner: HostsOwner | undefined) {
     )
     .pluck();
   const account = conn
-    .prepare<{ id: string; hostId: string }>(
-      `select 1 from integration_accounts a where a.id = @id and a.status = 'connected' and ${GOES}`,
+    .prepare<{ accountId: string; hostId: string; api: 0 | 1 }>(
+      `select 1 from integration_accounts a where a.id = @accountId and a.status = 'connected'
+        and iif(@api = 1, a.allow_on_hosts = 1 and a.api_secret_ref is not null, ${GOES})`,
     )
     .pluck();
 
@@ -143,7 +150,8 @@ export function buildHosts(k: Kernel, owner: HostsOwner | undefined) {
           knowledge: knowledge.onHosts,
           keptAccounts: (agentId, hostId) => kept.all({ agentId, hostId }) as string[],
         },
-        accountOnHosts: (id, hostId) => account.get({ id, hostId }) !== undefined,
+        accountOnHosts: ({ source, accountId, hostId }) =>
+          account.get({ accountId, hostId, api: API_SOURCES.has(source) ? 1 : 0 }) !== undefined,
         receivers: { sync: intake.refresh },
         home: homeTools(k, parts),
         note: (tx, input) => {

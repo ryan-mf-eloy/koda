@@ -165,9 +165,9 @@ export function createApply(
   }
 
   function place(tx: WriteTx, installId: string, content: InstallContentV1, ahead: number): void {
-    const { account } = content.trigger;
+    const { account, api } = content.trigger;
     deps.agent(tx, content.template);
-    if (account) deps.account(tx, account);
+    if (account) deps.account(tx, account, api);
     const after = rows.put(installId)?.handoff?.after ?? null;
     const here = after === null ? null : after - ahead;
     deps.targets().automations.place(tx, automationOf(content, here));

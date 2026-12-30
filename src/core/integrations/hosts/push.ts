@@ -1,5 +1,13 @@
 import { isKodaError, type KodaError } from '../../kernel';
-import { type Account, account, canCopy, check, connected, forbidden } from './account';
+import {
+  type Account,
+  account,
+  apiCredential,
+  canCopy,
+  check,
+  connected,
+  forbidden,
+} from './account';
 import { open } from './custody';
 import { credentialsOf, fieldsOf } from './lend';
 import type { HostDelivery, HostLending, HostTarget, IntegrationHostDeps } from './ports';
@@ -9,7 +17,7 @@ import { deliver, inspect } from './transfer';
 export function deliveries(
   deps: IntegrationHostDeps,
   rows: Rows,
-  lend: Pick<HostLending, 'values'>,
+  lend: Pick<HostLending, 'values' | 'apiValue'>,
 ) {
   const sending = new Map<string, Promise<void>>();
   async function dispatch(row: Row, signal: AbortSignal) {
@@ -38,10 +46,12 @@ export function deliveries(
     });
   }
   /** What is in the vault of the host under this record. */
-  function entries({ kind, ref, integrationId: id, accountId }: Row): string[] {
+  function entries({ kind, ref, integrationId: id, accountId, credential }: Row): string[] {
     if (kind === 'oauth-grant') return [ref];
     if (accountId === null) return [];
     const row = account(deps, { id, accountId });
+    const api = credential === 'api' ? apiCredential(row) : undefined;
+    if (credential === 'api') return api ? [api.ref] : [];
     return credentialsOf(row, fieldsOf(deps, accountId).fields).map((entry) => entry.ref);
   }
   /** A person may take the consent back, or connect the account again, while its values are read. */
@@ -51,14 +61,13 @@ export function deliveries(
     target: HostTarget,
     signal: AbortSignal,
   ): Promise<HostDelivery[] | undefined> {
-    const { id: grantId, hostId } = row;
-    if (
-      !canCopy(current) ||
-      !current.allow_on_hosts ||
-      row.ref !== reference(grantId, current, hostId)
-    )
-      forbidden();
-    const values = await lend.values(target.id, target.accountId, signal);
+    const { id: grantId, hostId, credential } = row;
+    const isApi = credential === 'api';
+    const isCurrent = (now: Account) => row.ref === reference(grantId, now, hostId, credential);
+    if (!(isApi || canCopy(current)) || !current.allow_on_hosts || !isCurrent(current)) forbidden();
+    const values = isApi
+      ? lend.apiValue(target.id, target.accountId)
+      : await lend.values(target.id, target.accountId, signal);
     const latest = account(deps, target);
     const fresh = inspect(deps, target, entries(row));
     connected(latest);
@@ -67,7 +76,7 @@ export function deliveries(
       fresh.vault !== 'ready' ||
       !fresh.scope.length ||
       !latest.allow_on_hosts ||
-      latest.generation !== current.generation
+      !isCurrent(latest)
     )
       return undefined;
     const { scope } = fresh;

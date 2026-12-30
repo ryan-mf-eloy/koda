@@ -16,7 +16,10 @@ export type AccountKind = 'integration' | 'git';
 
 export function bundleAccounts(
   { db }: Pick<Kernel, 'db'>,
-  { lending, redactor }: { lending: HostLending; redactor: Pick<SecretRedactor, 'redact'> },
+  {
+    lending,
+    redactor,
+  }: { lending: Pick<HostLending, 'describe'>; redactor: Pick<SecretRedactor, 'redact'> },
 ) {
   const forgeOf = db.conn.prepare(
     `select r.forge, coalesce(r.forge_base_url, '') as base, p.integration_account_id as account
@@ -62,6 +65,9 @@ export function bundleAccounts(
       const made = entry(integrationId, accountId, via, alone);
       return made && via === 'home' ? { ...made, credentials: [] } : made;
     },
+    /** The separate API credential, for the listener and the poller of a host (L16 §5.13). */
+    api: (integrationId: string, accountId: string, alone: string) =>
+      lending.describe(integrationId, accountId, alone)?.api,
     /**
      * The one that Git uses for the project of the run, on its own forge and nowhere else (L20
      * §5.6). `home`: no other tool on the host works with it.

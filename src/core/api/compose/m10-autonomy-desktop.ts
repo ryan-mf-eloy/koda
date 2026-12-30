@@ -231,6 +231,6 @@ export function lateHostLink(built: () => DesktopAutonomy | undefined): Integrat
     queueDelete: (tx, hostId, grantId) => built()?.vault.link.queueDelete(tx, hostId, grantId),
     rescoped: (hostId, grantId, scope) =>
       built()?.vault.link.rescoped?.(hostId, grantId, scope) ?? false,
-    uses: (hostId, accountId) => built()?.vault.link.uses?.(hostId, accountId) ?? false,
+    uses: (...asked) => built()?.vault.link.uses?.(...asked) ?? false,
   };
 }

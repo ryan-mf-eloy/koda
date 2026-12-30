@@ -152,6 +152,17 @@ export const InstallObservedV1Schema = z.strictObject({
  */
 export const InstallTriggerV1Schema = z.strictObject({
   account: BundleAccountSchema.optional(),
+  /**
+   * The separate API credential of that account, for a source whose API takes no other (L16 §5.13).
+   * The account has no credentials then. `origins`: the only places it may go to.
+   */
+  api: z
+    .strictObject({
+      ref: CredentialRefSchema,
+      scopes: z.array(Text(200)).max(64),
+      origins: z.array(Text(2_048)).max(16),
+    })
+    .optional(),
   receivers: z
     .array(
       z.strictObject({

@@ -19,6 +19,7 @@
     "uncovered": "Tools outside these permissions",
     "check": "Check connection",
     "allow": "Allow on hosts",
+    "onlyEvents": "Only the API key for events goes to a host. The sign-in stays on this computer.",
     "revoke": "Revoke",
     "revoked": "I revoked it",
     "hosts": "Hosts",
