@@ -33,9 +33,12 @@ export function AutonomyFields({ name, draft, errors, onChange, orphanAsk }: Aut
         value={draft[field]}
         containerClassName="w-28"
         trailing={
-          <span className="text-xs text-fg-muted">
-            {field === 'envelope' ? '%' : t('autonomy.days')}
-          </span>
+          // The unit of a field that is off would be too faint to read.
+          off ? undefined : (
+            <span className="text-xs text-fg-muted">
+              {field === 'envelope' ? '%' : t('autonomy.days')}
+            </span>
+          )
         }
         onChange={(event) => onChange({ [field]: event.target.value.trim() })}
       />
