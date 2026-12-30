@@ -1,4 +1,4 @@
-import { isKodaError } from '../../kernel';
+import { isKodaError, type KodaError } from '../../kernel';
 import { type Account, account, canCopy, check, connected, forbidden } from './account';
 import { open } from './custody';
 import type { HostTarget, HostDelivery, IntegrationHostDeps } from './ports';
@@ -107,6 +107,7 @@ export function deliveries(deps: IntegrationHostDeps, rows: Rows) {
     await push(rows.get(row.id), signal);
   }
   async function reconnect(hostId: string, signal: AbortSignal) {
+    let failed: KodaError | undefined;
     for (const row of rows.list().filter((r) => r.hostId === hostId)) {
       check(signal);
       if (!row.accountId || !['active', 'push_owed'].includes(row.status)) continue;
@@ -116,8 +117,10 @@ export function deliveries(deps: IntegrationHostDeps, rows: Rows) {
         // One account that cannot travel is its own trouble. The others still get theirs.
         check(signal);
         if (!isKodaError(error)) throw error;
+        failed ??= error;
       }
     }
+    if (failed) throw failed;
   }
   return { push, reconnect };
 }
