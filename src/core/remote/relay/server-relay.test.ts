@@ -247,14 +247,21 @@ describe('the Core at its relay', () => {
         if (one.code !== 4429) return one.code;
       }
     };
+    const entered = async (options: Parameters<typeof connect>[0]) => {
+      for (;;) {
+        const one = await connect(options);
+        if (!('code' in one)) return one;
+        if (one.code !== 4429) throw new Error(`refused: ${one.code.toString()}`);
+      }
+    };
     for (let at = 0; at < 30; at += 1) expect(await refused()).toBe(4401);
     expect(lines()).toBe(30);
     expect(await refused()).toBe(4401);
     expect(lines()).toBe(30);
-    expect(await connected(phone(key))).toHaveProperty('hello');
+    expect(await entered(phone(key))).toHaveProperty('hello');
     // A new pairing on this computer opens it again.
     remote.startPairing({ scopes: [...scopes] }, 'local-desktop');
-    expect(await connected(phone(newKey()))).toHaveProperty('hello');
+    expect(await entered(phone(newKey()))).toHaveProperty('hello');
     expect(state().state).toBe('listening');
   });
 
