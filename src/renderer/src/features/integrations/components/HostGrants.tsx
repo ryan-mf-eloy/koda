@@ -4,6 +4,7 @@ import type { AccountView, IntegrationHostGrant, MessageRef } from '@/services/i
 import { KODA_TARGET } from '@/services/target';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { Button, Switch, ConfirmDialog } from '@/design-system/primitives';
+import { HostName } from '@/features/hosts';
 import { changeIntegration } from '../lib/commands';
 import { httpsLink } from '../lib/connection';
 import { useIntegrations } from '../store';
@@ -68,7 +69,7 @@ export function HostGrants({ id, account, owed }: Props) {
         return (
           <div key={grant.id} className="flex flex-wrap items-center gap-2">
             <span className="break-all">
-              {label} {grant.hostId} · {t(`core.status.${grant.status}`)}
+              {label} <HostName id={grant.hostId} /> · {t(`core.status.${grant.status}`)}
             </span>
             {canAuthorize && account && grant.status === 'needs_reauthorize' ? (
               <Button
