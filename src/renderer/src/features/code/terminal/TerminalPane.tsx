@@ -7,7 +7,6 @@ import { useCommand } from '@/services';
 import { useNow } from '@/shared/live';
 import type { TerminalView } from '@/services/code';
 import { useEndInputGrant } from '../hooks/use-end-input-grant';
-import { useRestartTerminal } from '../hooks/use-restart-terminal';
 import { CommandError } from '../shared/CommandError';
 import { TerminalViewport } from './TerminalViewport';
 
@@ -93,8 +92,8 @@ function TerminalActions({
   const [title, edit] = useState<string>();
   const rename = useCommand('code.renameTerminal');
   const kill = useCommand('code.killTerminal');
-  const restart = useRestartTerminal();
-  const busy = [rename, kill, restart].some((command) => command?.state === 'pending');
+  const restart = useCommand('code.restartTerminal');
+  const busy = [rename, kill, restart].some((command) => command.state === 'pending');
   const { id } = session;
   async function save() {
     if (!title?.trim() || busy) return;
@@ -103,7 +102,7 @@ function TerminalActions({
   }
   async function restartShell() {
     if (session.kind !== 'user' || session.state !== 'exited' || busy) return;
-    const next = await restart?.run({ id });
+    const next = await restart.run({ id });
     if (!next) return;
     if (next.generation === undefined) reattach();
     void refresh();
@@ -147,14 +146,14 @@ function TerminalActions({
           <IconButton
             size="sm"
             label={t('terminal.restart')}
-            disabled={busy || !restart}
+            disabled={busy}
             onClick={() => void restartShell()}
           >
             <RotateCcw strokeWidth={1.75} />
           </IconButton>
         )}
       </div>
-      <CommandError error={kill.error ?? restart?.error} />
+      <CommandError error={kill.error ?? restart.error} />
       <Dialog
         open={title !== undefined}
         onOpenChange={(open) => {

@@ -9,7 +9,6 @@ import { fixtureId, type Harness } from '@/services/data/test-harness';
 import { TerminalSessions } from './TerminalPage';
 import { RuntimeTerminal } from './RuntimeTerminal';
 import { TerminalPane } from './TerminalPane';
-import * as restartHook from '../hooks/use-restart-terminal';
 import * as grants from '../hooks/use-end-input-grant';
 
 import { display, ok, retire, session, streams, worktree } from './terminal-test-fixture';
@@ -174,13 +173,8 @@ it('L20 AC 38: opens only the specified sign-in PTY and never submits the instal
 
 it('L20 AC 20,29: a lost host accepts no keystrokes and only an exited user terminal can restart', async () => {
   const writes = vi.fn();
-  const restart = vi.fn(async () => session);
+  const restarts = vi.fn();
   const stop = vi.fn(async () => ({ ended: 1 }));
-  vi.spyOn(restartHook, 'useRestartTerminal').mockReturnValue({
-    run: restart,
-    state: 'idle',
-    error: undefined,
-  });
   vi.spyOn(grants, 'useEndInputGrant').mockReturnValue({
     run: stop,
     state: 'idle',
@@ -201,6 +195,10 @@ it('L20 AC 20,29: a lost host accepts no keystrokes and only an exited user term
         return ok();
       },
       resizeTerminal: async () => ok(),
+      restartTerminal: async (input) => {
+        restarts(input);
+        return { value: { ...session, hostId }, changeSeq: 1 };
+      },
     },
     { list: async () => [{ id: hostId, name: 'Demo host', status: 'offline', kind: 'ssh' }] },
   );
@@ -223,7 +221,10 @@ it('L20 AC 20,29: a lost host accepts no keystrokes and only an exited user term
   expect(screen.queryByRole('button', { name: 'terminal.restart' })).toBeNull();
   page.rerender(pane('exited'));
   fireEvent.click(screen.getByRole('button', { name: 'terminal.restart' }));
-  await waitFor(() => expect(restart).toHaveBeenCalledWith({ id: session.id }));
+  await waitFor(() =>
+    expect(restarts).toHaveBeenCalledWith(expect.objectContaining({ id: session.id })),
+  );
+  await waitFor(() => expect(refresh).toHaveBeenCalled());
 });
 
 it('L20 §9.7: opens a requested script session only in its worktree and keeps the second pane independent', async () => {
