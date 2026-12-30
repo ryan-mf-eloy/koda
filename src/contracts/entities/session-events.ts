@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { PermissionModeSchema } from './common';
 import { idSchema } from '../schemas/ids';
 import { SkillIdSchema } from './skills';
 import { BlobIdSchema } from './storage';
@@ -30,9 +31,7 @@ import {
 
 /**
  * `session_events` (L06 §3.4) and the `sessions.events` stream items (L06 §3.3, §5.2). Every
- * persisted type is at `v = 1`. `home.deferred_result` (L24b, M10) and
- * `runtime.full_access_capped` (L05, M6) are declared so the upcaster table knows them; nothing
- * emits them at M3. Payloads owned by L08 (`tool.*`, `input.*`) and L07 (`context.*`,
+ * persisted type is at `v = 1`. Payloads owned by L08 (`tool.*`, `input.*`) and L07 (`context.*`,
  * `turn.context`) carry ids and enums; the full rows are read through their queries.
  */
 
@@ -227,6 +226,8 @@ export const SESSION_EVENT_PAYLOADS = {
     runtime: z.string().max(32),
     targetKey: z.string().max(64),
     unenforced: z.array(z.string().max(32)).max(16),
+    /** The mode of the run instead. */
+    mode: PermissionModeSchema,
   }),
   'checkpoint.created': z.object({
     checkpointId: CheckpointIdSchema,
@@ -244,14 +245,6 @@ export const SESSION_EVENT_PAYLOADS = {
 
 export type SessionEventType = keyof typeof SESSION_EVENT_PAYLOADS;
 export const SESSION_EVENT_TYPES = Object.keys(SESSION_EVENT_PAYLOADS) as SessionEventType[];
-
-/** Types declared for the upcaster but never emitted at M3 (m3-work-breakdown §2.3). */
-export const SESSION_EVENT_TYPES_NOT_EMITTED_AT_M3: readonly SessionEventType[] = [
-  'home.deferred_result',
-  'runtime.full_access_capped',
-  'context.compacted',
-  'context.compaction_failed',
-];
 
 /** A persisted event as `sessions.events` delivers it (`kind: 'event'`). */
 export const SessionEventItemSchema = z.object({

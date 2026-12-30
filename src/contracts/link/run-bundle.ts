@@ -22,6 +22,7 @@ import { ToolClassSchema } from '../entities/tool';
 import { AutoCompactSchema, ConversationIdSchema } from '../entities/conversation';
 import { idSchema } from '../schemas/id-schema';
 import { PrincipalSchema } from '../schemas/principal';
+import { BundleLoginSchema, hasLogins } from './logins';
 import { RunGuardrailsSchema } from './policy';
 import {
   AgentRef,
@@ -112,6 +113,8 @@ export const BundleModelSchema = z.strictObject({
   }),
   /** Absent for a connection without a credential. */
   credentialRef: CredentialRefSchema.optional(),
+  /** A model of an agent program: the login there that it runs with, one of `logins`. */
+  loginId: CredentialIdSchema.optional(),
 });
 
 export const BundleMcpServerSchema = z.strictObject({
@@ -241,17 +244,8 @@ const shared = {
     permissionMode: PermissionModeSchema,
     limits: AgentLimitsSchema,
   }),
-  /** Agents of a command-line runtime only. Never a token (ADR 0003). */
-  runtime: z
-    .strictObject({
-      kind: CliRuntimeSchema,
-      credentialId: CredentialIdSchema.optional(),
-      configDir: RemotePath.nullable(),
-      permissionMode: PermissionModeSchema,
-      fullAccessAckId: Label.optional(),
-      ackRows: z.array(Label).max(3).optional(),
-    })
-    .optional(),
+  /** The logins that the models of an agent program use there (L05 §5.14.3). */
+  logins: z.array(BundleLoginSchema).max(8),
   models: z.array(BundleModelSchema).min(1).max(32),
   /** Models of the chain that this host cannot use. It names them and never asks them (R4967). */
   blockedModels: z.array(ModelIdSchema).max(8).optional(),
@@ -396,6 +390,7 @@ export const RunBundleV1Schema = z
   .refine((bundle) => undeclaredRefs(bundle).length === 0, declared)
   .refine(hasServers, served)
   .refine(keepsApart, blocked)
+  .refine(hasLogins, { path: ['logins'] })
   .refine(hasAccounts, served);
 
 /** The bundle of an installed automation: each run of it gets its own `run` and `session`. */
@@ -404,6 +399,7 @@ export const RunTemplateV1Schema = z
   .refine((bundle) => undeclaredRefs(bundle).length === 0, declared)
   .refine(hasServers, served)
   .refine(keepsApart, blocked)
+  .refine(hasLogins, { path: ['logins'] })
   .refine(hasAccounts, served);
 
 /** The bytes that a bundle names. They are on the host before its run starts. */
