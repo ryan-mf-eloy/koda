@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -32,6 +40,14 @@ describe('the files that a host needs (L29 §5.6)', () => {
     expect(files).not.toContain('chunks/desk.js');
     expect(files).not.toContain('index.js');
     expect(packages).toEqual(['@scope/zod', 'ws']);
+  });
+
+  it('knows each entry that the build of the app names', () => {
+    const config = readFileSync(join(import.meta.dirname, '../../electron.vite.config.ts'), 'utf8');
+    const main = config.slice(config.indexOf('main: {'), config.indexOf('preload: {'));
+    const named = [...main.matchAll(/^ {10}'?([\w-]+)'?: resolve\(/gm)].map(([, name]) => name);
+    expect(named.length).toBeGreaterThan(10);
+    expect([...ENTRIES, ...DESKTOP_ENTRIES].sort()).toEqual(named.sort());
   });
 
   it('stops when the build has an entry that nobody placed', () => {
