@@ -35,6 +35,11 @@ export interface ProjectPlace extends Pick<
 }
 
 export interface ProjectsDeps extends EventPublisher {
+  /**
+   * On a host with a Core: its desktop says which projects there are, and who commits in them
+   * (R4907). A profile of another project is never the default of this one.
+   */
+  given?: boolean;
   /** On a host: the folder of a checkout with its head, after a look that it still is one. */
   gitDirOf?(main: string, root: string): Promise<string>;
   /** The computer of these projects. Absent on this one. */

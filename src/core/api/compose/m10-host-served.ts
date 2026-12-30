@@ -32,7 +32,7 @@ export interface ServedByHost {
     files: Pick<MirroredFiles, 'of'>;
     secrets: Secrets;
     skills: Pick<SkillsModule, 'refresh'>;
-    checkouts?: HostCheckouts;
+    checkouts: HostCheckouts;
   }): HostRunServices;
 }
 
@@ -79,7 +79,7 @@ export function servedByHost(k: Kernel): ServedByHost | undefined {
         ...{ engine, blobs, credentials: held },
         snapshot: hostSnapshot(k, {
           ...{ net, blobs, written: () => skills.refresh() },
-          ...(checkouts ? { checkouts } : {}),
+          checkouts,
         }),
         filesOf: (messageId) => files.of(messageId),
         changeSeq: () => k.feed.head(),

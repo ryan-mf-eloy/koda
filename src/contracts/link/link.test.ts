@@ -189,7 +189,12 @@ describe('what a host is told (L24b §5.10, §5.15)', () => {
     expect(fits('scripts/run.py')).toBe(true);
     for (const path of ['../run.py', 'a/../../b', '/etc/passwd', 'C:\\x', 'a\\..\\b', 'a\0b'])
       expect(fits(path), path).toBe(false);
-    expect(RunBundleV1Schema.safeParse(runBundle({ cwd: 'a\0b' })).success).toBe(false);
+    const checkout = { folder: '/w/a', project: '/w', gitConfigHash: HASH, coAuthor: true };
+    const works = (patch: object) =>
+      RunBundleV1Schema.safeParse(runBundle({ checkout: { ...checkout, ...patch } })).success;
+    expect(works({})).toBe(true);
+    expect(works({ folder: 'a\0b' })).toBe(false);
+    expect(works({ gitConfigHash: 'none' })).toBe(false);
   });
 
   it('gives only a filled sign-in a life and a call', () => {

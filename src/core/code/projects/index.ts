@@ -7,7 +7,9 @@ import { projectAreas } from './areas';
 import { grant } from './catalog';
 import { cloneOnHost } from './clone-on-host';
 import { createBranch } from './creation';
+import { givenProjects, trustedCheckout } from './given';
 import { transfer } from './start';
+export type { TrustedCheckout } from './given';
 export type { PrivateFolder, ProjectPlace, ProjectsDeps } from './ports';
 
 export function createProjects(d: ProjectsDeps) {
@@ -84,6 +86,10 @@ export function createProjects(d: ProjectsDeps) {
   };
   return {
     access,
+    /** For the bundle of a run on a host with a Core (L24b §5.15). */
+    trustedCheckout: (id: string) => trustedCheckout(byTree(id).d, byTree(id).c, id),
+    /** On such a host: the checkout of a bundle. */
+    given: givenProjects(local.d, local.c),
     /** The tools of an agent. A session has its project on the computer where it works. */
     gitTools: {
       ...local.gitTools,

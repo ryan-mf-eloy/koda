@@ -13,7 +13,12 @@ export type * from './ports';
 export { httpsRepository, validateRef };
 export { createProjectGit, type ProjectGitDeps } from './git';
 export { projectSearch } from './projects/search';
-export { createProjects, type ProjectPlace, type ProjectsDeps } from './projects';
+export {
+  createProjects,
+  type ProjectPlace,
+  type ProjectsDeps,
+  type TrustedCheckout,
+} from './projects';
 export { matchesGitCredential } from './git/credential';
 
 function failure(input: GitRead, error: unknown) {

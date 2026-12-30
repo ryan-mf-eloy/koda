@@ -20,6 +20,7 @@ import { SkillFormSchema, SkillIdSchema } from '../entities/skills';
 import { TaskIdSchema } from '../entities/tasks';
 import { ToolClassSchema } from '../entities/tool';
 import { AutoCompactSchema, ConversationIdSchema } from '../entities/conversation';
+import { idSchema } from '../schemas/id-schema';
 import { PrincipalSchema } from '../schemas/principal';
 import { RunGuardrailsSchema } from './policy';
 import {
@@ -34,6 +35,7 @@ import {
   Micro,
   RunRef,
   SessionRef,
+  Sha256Schema,
   Text,
 } from './shared';
 
@@ -58,6 +60,28 @@ const RelativePath = z
   .max(1_024)
   .refine((value) => !/^[/\\]|^[A-Za-z]:|\0/.test(value))
   .refine((value) => !value.split(/[/\\]/).includes('..'));
+
+/**
+ * Where a run works: a checkout of a project that the person trusts (L20 §5.1, R4907). The host
+ * looks at the configuration of Git by itself, and refuses the run when it is not the approved one.
+ */
+export const BundleCheckoutSchema = z.strictObject({
+  folder: RemotePath,
+  /** The main checkout. It is `folder` itself when the run works there. */
+  project: RemotePath,
+  gitConfigHash: Sha256Schema,
+  /** Who commits. Without it, the user that Git on the host knows. A key never goes there. */
+  profile: z
+    .strictObject({
+      id: idSchema('gpr'),
+      name: Text(256),
+      email: Text(320),
+      signing: z.enum(['none', 'ssh', 'gpg']),
+    })
+    .optional(),
+  /** Whether a commit names the agent. */
+  coAuthor: z.boolean(),
+});
 
 /**
  * What a person or a run says to the host. The desktop names the message, and the host keeps the
@@ -265,14 +289,13 @@ export const RunBundleV1Schema = z
       /** When the conversation compacts by itself, as the person chose it. */
       autoCompact: AutoCompactSchema,
     }),
-    /** The folder the run works in. */
-    cwd: RemotePath.optional(),
+    checkout: BundleCheckoutSchema.optional(),
   })
   .refine((bundle) => undeclaredRefs(bundle).length === 0, declared);
 
 /** The bundle of an installed automation: each run of it gets its own `run` and `session`. */
 export const RunTemplateV1Schema = z
-  .strictObject({ ...shared, cwd: RemotePath.optional() })
+  .strictObject({ ...shared, checkout: BundleCheckoutSchema.optional() })
   .refine((bundle) => undeclaredRefs(bundle).length === 0, declared);
 
 /** The bytes that a bundle names. They are on the host before its run starts. */
@@ -290,6 +313,7 @@ export function blobsOfBundle(bundle: RunBundleV1): string[] {
 }
 
 export type RunBundleV1 = z.infer<typeof RunBundleV1Schema>;
+export type BundleCheckout = z.infer<typeof BundleCheckoutSchema>;
 export type BundleModel = z.infer<typeof BundleModelSchema>;
 export type BundleSkill = z.infer<typeof BundleSkillSchema>;
 export type BundleMemory = z.infer<typeof BundleMemorySchema>;

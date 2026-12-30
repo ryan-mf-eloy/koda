@@ -601,6 +601,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     ...{ engine: engineRuns.runs, storage, secrets, skills: libraries.skills },
     net: providerNetOf(providerNet),
     files: content.uploads.mirrored,
+    checkouts: { register: (checkout) => codeLate.get().projects.given.register(checkout) },
   });
   // M7 (C1): channels and workers (L19) over the engine's module.
   const channels = buildChannels(k, { runs: engineRuns.runs, tools: m3.tools });
@@ -646,6 +647,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const mirrored = mirror?.build({
     ...{ m3, signing, secrets, storage, providers, catalogue, policy: modelPolicy },
     ...{ skills: libraries.skills, memory: libraries.memory, files: content.uploads.mirrored },
+    checkout: (id: string) => codeLate.get().projects.trustedCheckout(id),
     ...{ engine: engineRuns.runs, links: hostLinks, runs: hostRuns, titles: runner.titles },
     net: providerNetOf(providerNet),
   });
@@ -903,7 +905,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       computer.start();
       desktop.start();
       cli.start();
-      code.start();
+      // The desktop fetches, cleans up and asks the forge for the projects of its hosts.
+      if (!served) code.start();
       connections.start();
       transfer.start();
       libraries.start();

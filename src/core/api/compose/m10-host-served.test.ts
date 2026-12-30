@@ -113,7 +113,9 @@ describe.skipIf(process.platform === 'win32')('a run of the desktop on its host'
     const first = await h.hostlink.runs.start({ bundle: bundle() });
     expect(await h.hostlink.runs.start({ bundle: bundle() })).toEqual(first);
     // Another bundle under the same name does not run. The desktop sees it by the digest.
-    const other = { ...bundle(), cwd: '/elsewhere' };
+    const place = { folder: '/elsewhere', project: '/elsewhere' };
+    const checkout = { ...place, gitConfigHash: 'a'.repeat(64), coAuthor: false };
+    const other = { ...bundle(), checkout };
     expect(await h.hostlink.runs.start({ bundle: other })).toEqual(first);
     await h.lend();
     await h.until(() => h.run()).toMatchObject({ status: 'completed' });

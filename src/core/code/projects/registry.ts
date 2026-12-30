@@ -17,7 +17,8 @@ export function limits(tx: WriteTx, id: string) {
   if (rows.length >= 200 || rows.filter((v) => v === id).length >= 50)
     throw new KodaError('worktree.limit');
 }
-function reconcile(
+/** The rows of the checkouts follow what Git lists. */
+export function reconcile(
   d: ProjectsDeps,
   c: Catalog,
   tx: WriteTx,
