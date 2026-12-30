@@ -166,6 +166,8 @@ export function runBundles(k: Kernel, deps: RunBundleDeps): RunBundles {
       };
       const tools = policy.tools(place);
       const worker = home.worker(runId);
+      // C2 fills it: the approved tools of the servers and accounts of this agent (R4961).
+      const mcpTools: RunBundleV1['tools']['mcpTools'] = [];
       return {
         v: 1,
         run: {
@@ -190,13 +192,14 @@ export function runBundles(k: Kernel, deps: RunBundleDeps): RunBundles {
           grants: [],
           accounts: [],
           mcpServers: [],
-          mcpTools: [],
+          mcpTools,
           env: [],
         },
         guardrails: policy.guardrails(place),
         home: home.grants({
           ...{ agentId, conversationId, tools: tools.home },
           carried: skills.map(({ id }) => id),
+          mcpTools,
         }),
         budget: {
           ...{ runCapMicroUsd: left.runMicroUsd, periodCapMicroUsd: left.periodMicroUsd },

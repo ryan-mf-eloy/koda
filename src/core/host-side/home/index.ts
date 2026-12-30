@@ -4,8 +4,8 @@ import type { HostlinkServices } from '../link';
 import { createCalls } from './calls';
 import { createFlush } from './flush';
 import { createGate } from './gate';
-import { OFFLINE, type HomeClient, type HostHomeDeps } from './ports';
-import { createDeferred, MOST_PENDING } from './store';
+import { OFFLINE, type HomeCall, type HomeClient, type HostHomeDeps, type Reply } from './ports';
+import { createDeferred, MOST_PENDING, ReplySchema } from './store';
 import { createWorkerEnds } from './workers';
 
 export type * from './ports';
@@ -41,6 +41,20 @@ export function createHostHome(deps: HostHomeDeps) {
     read: calls.read,
     write: calls.write,
     park: calls.park,
+    /** A tool of an MCP server or an integration that runs at the desktop (§5.20). */
+    mcp: ({ runId, callId, tool, input, signal }: HomeCall, serverId: string): Promise<Reply> =>
+      calls.park({ runId, signal }, async (desktop, rootRunId) => {
+        const { taint, sources } = deps.provenance(runId);
+        const { result } = await desktop.mcp.call(
+          {
+            ...{ rootRunId, runId, callId, serverId, tool, input },
+            hostDecision: { verdict: 'allow', taint: taint === 'clean' ? [] : [...sources] },
+          } as never,
+          // It ends with the call here, whose time is the one of a question to a person.
+          { signal },
+        );
+        return ReplySchema.parse(result);
+      }),
     workerEnd: workers.ended,
     onFinished: workers.wake,
     /** Runs with each new link, before its first call. */

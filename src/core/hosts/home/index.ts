@@ -5,6 +5,7 @@ import { createHomeServices } from './services';
 
 export type * from './ports';
 export { createDelegations, type Delegations } from './delegations';
+export { createMcpCalls, type McpCalls, type McpOwner, type PreparedMcp } from './mcp';
 export { pruneHostRuns } from './prune';
 export { createHomeCalls, type HomeCallRow, type HomeCalls, type HomeOutcome } from './calls';
 

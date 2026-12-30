@@ -38,12 +38,9 @@ const Names = z.array(z.string());
 /** Runs whose tools are kept in memory. More than that never work at the same time. */
 const KEPT = 64;
 
-export function servedByHost(k: Kernel): ServedByHost | undefined {
-  if (k.config.hostNamespace === undefined) return undefined;
-  const services = late<HostRunServices>('runs of the desktop');
-  const names = new Map<string, ReadonlySet<string>>();
-  // A run that began inside another one works with what that one was given.
-  const givenTo = k.db.conn
+/** A run that began inside another one works with what that one was given. */
+export function bundleOwner(conn: Kernel['db']['conn']) {
+  const find = conn
     .prepare(
       `with recursive up(id, n) as (values (?, 0) union all
          select r.parent_run_id, n + 1 from up join runs r on r.id = up.id
@@ -52,12 +49,20 @@ export function servedByHost(k: Kernel): ServedByHost | undefined {
         where l.bundle_json is not null order by up.n limit 1`,
     )
     .pluck();
+  return (runId: string) => find.get(runId) as string | undefined;
+}
+
+export function servedByHost(k: Kernel): ServedByHost | undefined {
+  if (k.config.hostNamespace === undefined) return undefined;
+  const services = late<HostRunServices>('runs of the desktop');
+  const names = new Map<string, ReadonlySet<string>>();
+  const givenTo = bundleOwner(k.db.conn);
   const bundled = k.db.conn
     .prepare("select json_extract(bundle_json, '$.tools.names') from link_runs where run_id = ?")
     .pluck();
 
   function toolsOf(runId: string): ReadonlySet<string> {
-    const id = givenTo.get(runId) as string | undefined;
+    const id = givenTo(runId);
     if (id === undefined) return new Set();
     const known = names.get(id);
     if (known) return known;

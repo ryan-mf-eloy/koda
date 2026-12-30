@@ -1,5 +1,5 @@
 import * as z from 'zod';
-import type { HomeGrants, RunBundleV1 } from '@koda/contracts/link/run-bundle';
+import type { BundleMcpTool, HomeGrants, RunBundleV1 } from '@koda/contracts/link/run-bundle';
 import type { Db } from '../../db';
 
 /**
@@ -44,14 +44,20 @@ export function bundleHome(db: Db) {
       conversationId,
       tools,
       carried,
+      mcpTools,
     }: {
       agentId: string;
       conversationId: string;
       tools: readonly string[];
       /** The skills that travel with the run. */
       carried: readonly string[];
+      /** What the bundle offers of MCP servers and integrations. */
+      mcpTools: readonly BundleMcpTool[];
     }): HomeGrants {
       const taskId = task.get(conversationId);
+      const servers = new Map<string, string[]>();
+      for (const { via, serverId, name } of mcpTools)
+        if (via === 'home') servers.set(serverId, [...(servers.get(serverId) ?? []), name]);
       return {
         tools: [...tools],
         memoryAgentId: agentId,
@@ -60,8 +66,9 @@ export function bundleHome(db: Db) {
         skillIds: [...new Set([...carried, ...skills(agentId)])].slice(0, MOST),
         routineIds: routines(agentId),
         workerAgentIds: members(conversationId).filter((id) => id !== agentId),
-        // The servers and accounts that stay here (C2) and the sign-ins (C4) come with their owners.
-        ...{ mcp: [], vaultEntries: [] },
+        mcp: [...servers].map(([serverId, names]) => ({ serverId, tools: names })),
+        // The sign-ins come with their owner (C4).
+        vaultEntries: [],
       } as HomeGrants;
     },
     /** Set for a worker that a run of the same host waits for (R4980). */

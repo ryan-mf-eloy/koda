@@ -122,9 +122,13 @@ export function createHomeCalls(deps: { db: Db; clock: Clock; publisher: EventPu
     applied: (runId: string, tool: string) => count.get(runId, tool) as number,
     /** What a person still has to decide, for the list of L25 §5.13. */
     needsUser: () => z.array(RowSchema).parse(waiting.all('needs_user')),
+    /** Calls that wait for a person, or are under way, in their order. */
+    pending: () => z.array(RowSchema).parse(waiting.all('pending_approval')),
     /** The approvals that calls wait for may have been answered, or have run out. */
     settle(tx: WriteTx, stateOf: (approvalId: string) => 'pending' | 'allowed' | 'ended'): void {
       for (const row of z.array(RowSchema).parse(waiting.all('pending_approval'))) {
+        // It is made after the answer, not with it.
+        if (row.tool === 'mcp') continue;
         const known = Waiting.safeParse(row.payload);
         const state = known.success ? stateOf(known.data.approvalId) : 'ended';
         if (state === 'pending') continue;

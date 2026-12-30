@@ -32,6 +32,18 @@ const hostSource = (hostId: string) => `host:${hostId}`;
 /** As many as the owners keep, with the host itself always among them. */
 const SOURCES = 50;
 
+/** Who began the tree of a run, whatever its host says. */
+export function originOf(conn: Kernel['db']['conn']) {
+  const find = conn.prepare<[string], { source: string; unattended: number }>(
+    'select instruction_source as source, unattended from runs where id = ?',
+  );
+  return (runId: string) => {
+    const row = find.get(runId);
+    if (!row) throw new KodaError('run.not_found');
+    return { external: row.source === 'external', unattended: row.unattended === 1 };
+  };
+}
+
 export function homeTools(k: Kernel, parts: HomeParts): HomeTools {
   const { runs, tasks, m3, memory, skills, routines } = parts;
   const { conn } = k.db;

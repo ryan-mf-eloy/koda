@@ -51,6 +51,7 @@ export {
   event as toolCallEvent,
   setStatus as setCallStatus,
 } from './pipeline/calls';
+export { prepareHostCall } from './pipeline/from-host';
 export { markUnknown } from './pipeline/conclude';
 export { UpdatePlanInputSchema } from './ui/plan-react';
 export { wrapUntrusted, envelopeId } from './envelope/envelope';

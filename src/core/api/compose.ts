@@ -102,6 +102,7 @@ import { confirmsUinput } from './compose/m9-wayland';
 import { buildBrowser } from './compose/m9-browser';
 import { checkRooms } from './compose/m10-host-check';
 import type { CoreLinksArea } from './compose/m10-core-links';
+import { homeToolSource } from './compose/m10-host-tools-home';
 import { desktopHome } from './compose/m10-home';
 import { hostHome, patienceOf, type HostHomeArea } from './compose/m10-host-home';
 import { hostMirror, withMirrors } from './compose/m10-host-mirror';
@@ -396,6 +397,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const served = servedByHost(k);
   // M10 (C3): its tools that work on what the desktop keeps (L24b §5.19).
   const asks = served ? hostHome(k) : undefined;
+  const ofDesktop = (own: Parameters<typeof homeToolSource>[1]) =>
+    asks ? homeToolSource(k, own, asks.home) : own;
   const modelPolicy = served?.policy(localPolicy) ?? localPolicy;
   policyLate.set(modelPolicy);
   // --- end M2 ---
@@ -424,7 +427,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     sessionTarget,
     hosts: () => hostRunsLate.get().ground,
     hostSandboxes: hostSandboxes(() => hostLinksLate.get().rows),
-    dynamic: lateTools(() => connectionsLate.get().dynamic),
+    dynamic: ofDesktop(lateTools(() => connectionsLate.get().dynamic)),
     ...(served ? { offered: served.offered } : {}),
     ...(asks ? { divert: asks.divert } : {}),
     onResolved: (tx, id) => librariesLate.get().resolveApproval(tx, id),
@@ -676,7 +679,11 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   // M10 (C3): what those runs ask of this desktop (L24b §5.19).
   const home =
     mirrored && !overrides.hosts
-      ? desktopHome(k, { ...{ links: hostLinks, mirrored, engine: engineRuns.runs, m3, storage } })
+      ? desktopHome(k, {
+          ...{ links: hostLinks, mirrored, engine: engineRuns.runs, m3, storage },
+          dynamic: connections.dynamic,
+          redactor,
+        })
       : undefined;
   const tabsOfHosts = hostTerminals(k, hostLinks, hostRuns);
   const code = buildCode(k, {

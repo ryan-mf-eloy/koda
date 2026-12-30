@@ -44,7 +44,7 @@ export interface HomeWrite {
 
 /** What the host gets for a write. The tool there turns it into its result. */
 export type HomeReply =
-  | { status: 'done'; output: unknown; untrusted: boolean }
+  | { status: 'done'; output: unknown; untrusted: boolean; isError?: true }
   | { status: 'pending_approval'; output: unknown }
   | { status: 'failed'; code: string; params?: Record<string, string | number> }
   | { status: 'worker'; workerRunId: string; where: 'host' | 'desktop' };

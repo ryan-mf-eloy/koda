@@ -8,6 +8,8 @@ import { MOST_PENDING, type DeferredCalls } from './store';
 
 /** A call of a tool here that the desktop answers (L24b §5.19). */
 
+const BUSY_MS = 1_000;
+
 interface InFlight {
   call: HomeCall;
   by: Provenance;
@@ -40,6 +42,8 @@ export function createCalls(
 ) {
   const { db, clock } = deps;
   const slot = createSlots();
+  const later = (signal: AbortSignal) =>
+    orStopped(signal, new Promise<void>((resolve) => void clock.setTimer(BUSY_MS, resolve)));
   /** In the order in which they were sent. */
   const flying = new Set<InFlight>();
   function write(tx: WriteTx, { call, by, waits }: InFlight, always: boolean): Written {
@@ -132,7 +136,9 @@ export function createCalls(
             return await orStopped(signal, send(link.home, rootRunId));
           } catch (error) {
             if (signal.aborted || !unanswered(error)) throw error;
-            gate.closed(link);
+            // Ten calls of this run are open there, so this one comes again.
+            if (codeOf(error) === 'host.busy') await later(signal);
+            else gate.closed(link);
           }
         }
       });

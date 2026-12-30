@@ -20,6 +20,8 @@ interface Options {
   offline?: boolean;
   /** The agent may write files without a question. */
   writes?: boolean;
+  /** The agent may send messages, and asks first. */
+  sends?: boolean;
 }
 interface RunRow {
   status: string;
@@ -39,7 +41,7 @@ export const said = (text: string, more: object = {}) => ({
 
 export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
   const pair = twoCores(start);
-  return async ({ host, offline, writes }: Options = {}) => {
+  return async ({ host, offline, writes, sends }: Options = {}) => {
     const p: Awaited<ReturnType<typeof pair>> = await pair({
       host: () => ({
         ...host,
@@ -67,7 +69,12 @@ export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
       .run();
     const permissions = {
       ...{ mode: writes ? 'auto-edit' : 'ask', audience: 'only-me' },
-      ...{ canSendMessages: false, canSpendMoney: false, canDeleteFiles: false, canPublish: false },
+      ...{
+        canSendMessages: sends === true,
+        canSpendMoney: false,
+        canDeleteFiles: false,
+        canPublish: false,
+      },
     };
     const form = tableForm(connectionId, { modelId, name: 'Rune', permissions });
     const agent = (await agents.create({ form })).value;

@@ -123,7 +123,7 @@ export async function prepareDynamic(
     spec: executable(source, deps.registry, call, def, binding),
     input: parsed.data,
     classes,
-    unknownSet: unknownSetOf(classes, { processSet: false }),
+    unknownSet: unknownSetOf(classes, { processSet: false, homeCall: def.homeCall === true }),
     canonicalArgs: parsed.data,
     // Integration fields such as a message's "to" identify remote recipients, not file targets.
     facts: def.origin === 'integration' ? { paths: [] } : {},

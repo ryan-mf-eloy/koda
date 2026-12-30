@@ -30,7 +30,7 @@ export interface HomeCall {
 
 /** What the desktop answers to a write. */
 export type Reply =
-  | { status: 'done'; output?: unknown; untrusted: boolean }
+  | { status: 'done'; output?: unknown; untrusted: boolean; isError?: true }
   | { status: 'pending_approval'; output?: unknown }
   | {
       status: 'failed';

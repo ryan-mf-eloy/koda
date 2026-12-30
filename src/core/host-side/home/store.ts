@@ -10,7 +10,12 @@ export const MOST_PENDING = 500;
 const json = z.string().transform((text) => JSON.parse(text) as unknown);
 const params = z.record(z.string(), z.union([z.string(), z.number()])).optional();
 export const ReplySchema: z.ZodType<Reply> = z.discriminatedUnion('status', [
-  z.object({ status: z.literal('done'), output: z.unknown(), untrusted: z.boolean() }),
+  z.object({
+    status: z.literal('done'),
+    output: z.unknown(),
+    untrusted: z.boolean(),
+    isError: z.literal(true).exactOptional(),
+  }),
   z.object({ status: z.literal('pending_approval'), output: z.unknown() }),
   z.object({ status: z.literal('failed'), code: z.string().max(200), params }),
   z.object({

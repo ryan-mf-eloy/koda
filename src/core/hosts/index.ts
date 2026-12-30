@@ -39,6 +39,7 @@ export {
   createDelegations,
   createHomeCalls,
   createHostHome,
+  createMcpCalls,
   pruneHostRuns,
   type Delegations,
   type HomeCallRow,
@@ -47,6 +48,7 @@ export {
   type HomeReply,
   type HomeRun,
   type McpCall,
+  type McpOwner,
 } from './home';
 export { createHostMetrics, type HostMetricsSampler } from './metrics';
 export { doorVariables } from './agentless/launch';
