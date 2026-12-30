@@ -4,6 +4,7 @@ import type { ContextRun, HistoryEntry } from '../ports';
 import { decodeFrozen, type FrozenDoc } from './frozen';
 import type { TurnOf } from './history';
 import { historyOf, project } from './project';
+import { refreshTools } from './sections';
 import { familyOfBrand } from '../tokens/calibration';
 import { sumOf } from '../tokens/categories';
 import { pruneRows } from '../compaction/project';
@@ -73,8 +74,19 @@ export function compactionInput(deps: AssemblerDeps, turnOf: TurnOf) {
     const run = { ...previous, modelId, ...deps.profiles.identity?.(modelId) };
     const ref = deps.turnContexts.forRun(run.runId);
     const bytes = ref && deps.turnContexts.read(ref.blobId);
-    const doc = bytes && decodeFrozen(bytes);
-    if (!doc) throw new KodaError('context.cancelled');
+    const sent = bytes && decodeFrozen(bytes);
+    if (!sent) throw new KodaError('context.cancelled');
+    const profile = deps.profiles.profileOf(modelId);
+    if (!profile) throw new KodaError('model.unavailable');
+    // The window of the next model decides which tools wait behind the search (R4853).
+    const doc = refreshTools(
+      sent,
+      deps.tools.definitionsFor(
+        run.runId,
+        deps.guardrails.visibleClasses(run.runId),
+        profile.contextWindow,
+      ),
+    );
     const ratio = deps.calibration.ratio(run.modelSlug, familyOfBrand(run.providerBrand));
     return inputFor(run, doc, ratio, signal);
   }

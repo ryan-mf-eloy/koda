@@ -393,7 +393,7 @@ attempt separately. An overflow with automatic compacting disabled or a second o
 ends the turn with `context.window_exceeded`. Recover interrupted compactions before
 dispatch. Kill aborts active jobs and settles scheduled jobs. Normal drain waits for them.
 
-Size manual, scheduled and pre-switch jobs with the same visible attachment parts, tool images and calibrated history as assembly. Between calls reuse the last frozen prefix and turn. Check the destination projection as well as the last reported usage before skipping a smaller window (R448).
+Size manual, scheduled and pre-switch jobs with the same visible attachment parts, tool images and calibrated history as assembly. Between calls reuse the last frozen prefix and turn, with the tools laid out for the window of the model that comes next: a tool that waits behind `tool_search` there costs nothing (R4853). Check the destination projection as well as the last reported usage before skipping a smaller window (R448).
 
 The manual contract case grows reported input with each turn. Its three turns exceed the
 retained tail even at the lower calibration bound, while fitting below automatic compaction
