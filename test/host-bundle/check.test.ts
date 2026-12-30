@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Listed } from '../../scripts/host-bundle/archive';
-import { problems, tooNew } from '../../scripts/host-bundle/check';
-import { foreign, isProgram, wanted, type Target } from '../../scripts/host-bundle/files';
+import { needed, problems, tooNew } from '../../scripts/host-bundle/check';
+import { foreign, isProgram, wanted } from '../../scripts/host-bundle/files';
+import { TARGETS } from '../../scripts/host-bundle/targets';
+import { elfOf, machOf, peOf } from '../fixtures/binaries';
 
 const MACHINE = '/home/builder/koda';
 const file = (path: string, data = ''): Listed => ({
@@ -10,29 +12,18 @@ const file = (path: string, data = ''): Listed => ({
   executable: false,
   kind: 'file',
 });
-const GOOD: Record<Target, Listed[]> = {
-  'linux-x64': [
-    file('LICENSE'),
-    file('bin/node'),
-    file('bin/koda-core'),
-    file('app/package.json'),
-    file('app/core-cli.js'),
-    file('app/chunks/kernel-B2x.js'),
-    file('app/resources/skills/koda/SKILL.md'),
-    file('app/node_modules/better-sqlite3/build/Release/better_sqlite3.node'),
-    file('app/node_modules/node-pty/build/Release/pty.node'),
-    file('app/node_modules/sqlite-vec-linux-x64/vec0.so'),
-    file('app/node_modules/@scope/one/node_modules/two/LICENSE.md'),
-  ],
-  'win32-x64': [
-    file('LICENSE'),
-    file('bin/node.exe'),
-    file('app/core-cli.js'),
-    file('app/node_modules/better-sqlite3/prebuilds/win32-x64.node'),
-    file('app/node_modules/node-pty/prebuilds/win32-x64/conpty.node'),
-    file('app/node_modules/sqlite-vec-windows-x64/vec0.dll'),
-  ],
-};
+/** One of each kind that a bundle may have, after what the target needs. */
+const REST = [
+  file('LICENSE'),
+  file('app/package.json'),
+  file('app/chunks/kernel-B2x.js'),
+  file('app/resources/skills/koda/SKILL.md'),
+  file('app/node_modules/@scope/one/node_modules/two/LICENSE.md'),
+];
+const good = (target: (typeof TARGETS)[number]) => [
+  ...REST,
+  ...needed(target).map((path) => file(path)),
+];
 const elf = (...versions: string[]) => '\x7fELF\0' + versions.join('\0') + '\0';
 
 describe('what a host gets of a package (L29 §5.6)', () => {
@@ -65,9 +56,40 @@ describe('what a host gets of a package (L29 §5.6)', () => {
 });
 
 describe('the check of a finished bundle (L29 §5.6)', () => {
-  it.each(['linux-x64', 'win32-x64'] as const)('accepts a whole bundle for %s', (target) => {
-    expect(problems(GOOD[target], target, MACHINE)).toEqual([]);
-    expect(problems(GOOD[target].slice(0, -2), target, MACHINE)[0]).toMatch(/^missing: /);
+  it.each(TARGETS)(
+    'L29 AC 13: accepts a whole bundle for %s and names what is missing',
+    (target) => {
+      expect(problems(good(target), target, MACHINE)).toEqual([]);
+      for (const path of needed(target))
+        expect(
+          problems(
+            good(target).filter((entry) => entry.path !== path),
+            target,
+            MACHINE,
+          ),
+        ).toEqual(['missing: ' + path]);
+    },
+  );
+
+  it.each(TARGETS)('L29 AC 13: a bundle for %s has no program of another system', (target) => {
+    const [os = '', ...rest] = target.split('-');
+    const arch = rest.at(-1) === 'arm64' ? 'arm64' : 'x64';
+    const other = arch === 'x64' ? 'arm64' : 'x64';
+    const made = { linux: elfOf, darwin: machOf, win32: peOf };
+    const own = made[os as keyof typeof made];
+    const wrong = (data: Buffer) =>
+      problems(
+        [...good(target), { ...file('app/node_modules/a/LICENSE'), data }],
+        target,
+        MACHINE,
+      ).filter((problem) => problem.endsWith(': app/node_modules/a/LICENSE'));
+    for (const [name, build] of Object.entries(made))
+      for (const built of ['x64', 'arm64'] as const)
+        expect([name, built, wrong(build(built)).length]).toEqual([
+          name,
+          built,
+          build === own && built !== other ? 0 : 1,
+        ]);
   });
 
   it.each<[string, Listed]>([
@@ -97,7 +119,7 @@ describe('the check of a finished bundle (L29 §5.6)', () => {
       file('app/node_modules/a/build/Release/a.node', elf('GLIBC_2.2.5', 'GLIBC_2.34')),
     ],
   ])('names what must not be there: %s', (problem, entry) => {
-    expect(problems([...GOOD['linux-x64'], entry], 'linux-x64', MACHINE)).toContain(problem);
+    expect(problems([...good('linux-x64'), entry], 'linux-x64', MACHINE)).toContain(problem);
   });
 
   it('reads the versions that a library asks for, with the limits of Debian 11', () => {

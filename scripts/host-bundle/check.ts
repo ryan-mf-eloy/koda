@@ -2,8 +2,10 @@
  * Reads a finished bundle and names everything that must not be in it (L29 §5.6). It looks at the
  * archive and not at the folders it came from, so it also judges one that something else built.
  */
+import { binaryOf, describe } from '../package/binaries.ts';
 import { readTarGz, readZip, type Listed } from './archive.ts';
-import { wanted, type Target } from './files.ts';
+import { wanted } from './files.ts';
+import { isWindows, systemOf, type Target } from './targets.ts';
 
 /** Debian 11 (L24b §5.29): what the oldest host has. */
 const LIMITS = { GLIBC: [2, 31], GLIBCXX: [3, 4, 28], CXXABI: [1, 3, 12] } as const;
@@ -41,8 +43,8 @@ const TEST_HOOKS = ['function contractWithTestHooks(', 'function steeredClock(']
 function belongs(path: string, target: Target): boolean {
   if (['LICENSE', 'app/package.json', 'app/resources/catalogue.json.gz'].includes(path))
     return true;
-  if (path === (target === 'win32-x64' ? 'bin/node.exe' : 'bin/node')) return true;
-  if (path === 'bin/koda-core') return target !== 'win32-x64';
+  if (needed(target).includes(path)) return true;
+  if (/^lib\/[\w.-]+\.txt$/.test(path)) return systemOf(target)?.musl === true;
   if (/^app\/(?:chunks\/)?[\w-]+\.js$/.test(path)) return true;
   if (/^app\/resources\/(?:[\w-]+\/)*[\w.-]+\.(?:json|md)$/.test(path)) return true;
   const inside = /^app\/((?:node_modules\/(?:@[\w.-]+\/)?[\w.-]+\/)+)(.+)$/.exec(path);
@@ -51,40 +53,73 @@ function belongs(path: string, target: Target): boolean {
   return wanted(inside[2], name.slice(0, -1), target);
 }
 
-const NEEDED: Record<Target, readonly string[]> = {
-  'linux-x64': [
-    'bin/node',
-    'bin/koda-core',
-    'app/core-cli.js',
-    'app/node_modules/better-sqlite3/build/Release/better_sqlite3.node',
-    'app/node_modules/node-pty/build/Release/pty.node',
-    'app/node_modules/sqlite-vec-linux-x64/vec0.so',
-  ],
-  'win32-x64': [
+/** What no bundle for this target can do without. */
+export function needed(target: Target): string[] {
+  const system = systemOf(target);
+  const packages = 'app/node_modules/';
+  if (!system)
+    return [
+      'bin/koda-core',
+      'app/core-cli.js',
+      packages + 'better-sqlite3/lib/binding.js',
+      packages + 'better-sqlite3/lib/portable/database.mjs',
+      packages + 'node-pty/lib/portable/pty.mjs',
+    ];
+  const { platform, arch, musl } = system;
+  if (platform === 'linux')
+    return [
+      'bin/node',
+      'bin/koda-core',
+      'app/core-cli.js',
+      packages + 'better-sqlite3/build/Release/better_sqlite3.node',
+      packages + 'node-pty/build/Release/pty.node',
+      `${packages}sqlite-vec-linux-${arch}/vec0.so`,
+      ...(musl ? ['lib/libgcc_s.so.1', 'lib/libstdc++.so.6', 'lib/NOTICE.txt'] : []),
+    ];
+  const sqlite = `${packages}better-sqlite3/prebuilds/${target}.node`;
+  const pty = `${packages}node-pty/prebuilds/${target}/`;
+  if (platform === 'darwin')
+    return [
+      'bin/node',
+      'bin/koda-core',
+      'bin/koda-disclaim',
+      'app/core-cli.js',
+      sqlite,
+      pty + 'pty.node',
+      pty + 'spawn-helper',
+      `${packages}sqlite-vec-${target}/vec0.dylib`,
+    ];
+  return [
     'bin/node.exe',
+    'bin/koda-winsup.exe',
     'app/core-cli.js',
-    'app/node_modules/better-sqlite3/prebuilds/win32-x64.node',
-    'app/node_modules/node-pty/prebuilds/win32-x64/conpty.node',
-    'app/node_modules/sqlite-vec-windows-x64/vec0.dll',
-  ],
-};
+    sqlite,
+    pty + 'conpty.node',
+    // Nobody publishes this one for Windows on ARM. A Core without it searches by words only.
+    ...(arch === 'x64' ? [packages + 'sqlite-vec-windows-x64/vec0.dll'] : []),
+  ];
+}
 
-/**
- * Without this program beside Node, macOS counts every child of the Core as the Core itself, and a
- * grant for the screen would go to all of them (R5061, R5062). It is asked by the name of the target,
- * so a bundle for a Mac cannot come without the rule.
- */
-export const disclaimProblems = (paths: ReadonlySet<string>, target: string): string[] =>
-  target.startsWith('darwin-') && !paths.has('bin/koda-disclaim')
-    ? ['missing: bin/koda-disclaim']
-    : [];
+/** A program or library that the host cannot load, by what its header says. */
+export function wrongBinary(data: Buffer, target: Target): string | undefined {
+  const binary = binaryOf(data);
+  if (!binary) return undefined;
+  const system = systemOf(target);
+  if (!system) return 'is for ' + describe(binary);
+  // Every Windows runs 32-bit programs, and `ssh2` asks Pageant for a key through one.
+  const old = system.platform === 'win32' && binary.archs[0] === 'x86' && !binary.library;
+  const fits =
+    binary.platform === system.platform &&
+    (old || binary.archs.includes(system.arch)) &&
+    (binary.libc === undefined || (binary.libc === 'musl') === system.musl);
+  return fits ? undefined : 'is for ' + describe(binary);
+}
 
 export function problems(entries: readonly Listed[], target: Target, machine: string): string[] {
   const found: string[] = [];
   const paths = new Set(entries.map((entry) => entry.path));
   if (paths.size !== entries.length) found.push('a path is there twice');
-  for (const path of NEEDED[target]) if (!paths.has(path)) found.push('missing: ' + path);
-  found.push(...disclaimProblems(paths, target));
+  for (const path of needed(target)) if (!paths.has(path)) found.push('missing: ' + path);
   for (const { path, data, kind } of entries) {
     if (kind !== 'file') found.push('not a plain file: ' + path);
     if (path.startsWith('/') || path.split('/').some((part) => ['', '.', '..'].includes(part)))
@@ -96,11 +131,12 @@ export function problems(entries: readonly Listed[], target: Target, machine: st
     )
       found.push('has hooks of the test build: ' + path);
     if (data.includes(machine)) found.push('names a folder of the build machine: ' + path);
-    if (target === 'linux-x64')
-      for (const version of tooNew(data)) found.push('asks for ' + version + ': ' + path);
+    const wrong = wrongBinary(data, target);
+    if (wrong) found.push(`${wrong}: ${path}`);
+    for (const version of tooNew(data)) found.push('asks for ' + version + ': ' + path);
   }
   return found.sort();
 }
 
 export const read = (archive: Buffer, target: Target) =>
-  target === 'win32-x64' ? readZip(archive) : readTarGz(archive);
+  isWindows(target) ? readZip(archive) : readTarGz(archive);

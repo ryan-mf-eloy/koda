@@ -1,30 +1,23 @@
 /**
- * The native modules of the Core for Linux hosts, compiled on Debian 11 (Dockerfile) with the
- * headers of the Node that the bundle carries. The container has no network while it compiles.
+ * The native modules of the Core for Linux on x64 with glibc, compiled on Debian 11 (Dockerfile) with
+ * the headers of the Node that the bundle carries. `cross.ts` makes those for the other Linux hosts.
  */
-import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Entry } from './archive.ts';
+import { inBuildImage } from './image.ts';
 import { locate } from './trace.ts';
 
-const IMAGE = 'koda-host-build';
 export const MODULES = [
   { name: 'better-sqlite3', file: 'better_sqlite3.node', args: '--force_build=1' },
   { name: 'node-pty', file: 'pty.node', args: '' },
 ];
 
-function docker(...args: string[]) {
-  const { status, error } = spawnSync('docker', args, { stdio: ['ignore', 'inherit', 'inherit'] });
-  if (error) throw error;
-  if (status !== 0) throw new Error('docker ' + String(args[0]) + ' failed');
-}
-
 /** Everything that decides the result. The same key means the same bytes. */
 function keyOf(root: string, node: string): string {
   const hash = createHash('sha256').update(node.replace(root, ''));
-  for (const file of ['Dockerfile', 'natives.ts', 'node.json'])
+  for (const file of ['Dockerfile', 'natives.ts', 'image.ts'])
     hash.update(readFileSync(join(root, 'scripts/host-bundle', file)));
   for (const { name } of MODULES)
     hash.update(readFileSync(join(locate(name, root) ?? '', 'package.json')));
@@ -69,19 +62,7 @@ export function compile(root: string, node: string, work: string): Entry[] {
       `strip --strip-unneeded build/Release/${file}`,
     ]),
   ].join('\n');
-  docker('build', '--network', 'host', '-t', IMAGE, join(root, 'scripts/host-bundle'));
-  docker(
-    ...[
-      'run',
-      '--rm',
-      '--network',
-      'none',
-      '--user',
-      `${process.getuid?.()}:${process.getgid?.()}`,
-    ],
-    ...['-v', `${work}:/work`, '-v', `${node}:/node:ro`, '-v', `${root}:/repo:ro`],
-    ...[IMAGE, 'sh', '-c', script],
-  );
+  inBuildImage(script, [`${work}:/work`, `${node}:/node:ro`, `${root}:/repo:ro`]);
   writeFileSync(kept, key);
   return answer();
 }

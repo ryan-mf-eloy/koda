@@ -4,8 +4,7 @@
  */
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-
-export type Target = 'linux-x64' | 'win32-x64';
+import { systemOf, type Target } from './targets.ts';
 
 const LICENCE = /^(?:licen[cs]e|copying|notice|thirdparty[-_a-z]*|copyright|ofl)(?:[-._][^/]*)?$/i;
 const RUNS = /(?:\.(?:js|cjs|mjs|json|node|wasm|dll|pfb|ttf|bcmap|icc|gz)|\.so(?:\.\d+)*|\.data)$/i;
@@ -17,12 +16,30 @@ const SOURCES =
   /\.d\.[cm]?ts(?:\.map)?$|\.map$|(?:^|\/)(?:tsconfig[^/]*|\.package-lock|package-lock)\.json$/i;
 
 /** Names of systems and processors in the paths of prebuilt binaries. */
-const FOREIGN: Record<Target, RegExp> = {
-  'linux-x64':
-    /(?:^|[/._-])(?:darwin|macos|win32|windows|win|freebsd|android|musl|linuxmusl|arm64|aarch64|arm|armv7l?|ia32|x86|s390x|ppc64(?:le)?|riscv64|loong64)(?=[/._-]|$)/i,
-  'win32-x64':
-    /(?:^|[/._-])(?:darwin|macos|linux|freebsd|android|musl|linuxmusl|arm64|aarch64|arm|armv7l?|ia32|x86|s390x|ppc64(?:le)?|riscv64|loong64)(?=[/._-]|$)/i,
-};
+const SYSTEMS = {
+  darwin: ['darwin', 'macos'],
+  win32: ['win32', 'windows', 'win'],
+  linux: ['linux'],
+} as const;
+const PROCESSORS = { x64: ['x64', 'amd64'], arm64: ['arm64', 'aarch64'] } as const;
+const NOWHERE = /^(?:freebsd|android|arm|armv7l?|ia32|x86|s390x|ppc64(?:le)?|riscv64|loong64)$/;
+
+/** One word of a path that names another system. Zig, npm and prebuildify all part them this way. */
+function names(word: string, target: Target): boolean {
+  const system = systemOf(target);
+  if (!system) return false;
+  if (NOWHERE.test(word)) return true;
+  if (/^(?:linux)?musl$/.test(word)) return !system.musl;
+  if (word === 'gnu' || word === 'glibc') return system.musl;
+  const other = (known: Record<string, readonly string[]>, own: string) =>
+    Object.entries(known).some(([name, words]) => name !== own && words.includes(word));
+  return other(SYSTEMS, system.platform) || other(PROCESSORS, system.arch);
+}
+const isForeign = (path: string, target: Target) =>
+  path
+    .toLowerCase()
+    .split(/[/._-]/)
+    .some((word) => names(word, target));
 const NATIVE = /(?:\.(?:node|dll|exe|dylib)|\.so(?:\.\d+)*)$/i;
 
 /** A program without an ending in its name, which must keep the right to run. */
@@ -35,12 +52,15 @@ export function wanted(path: string, name: string, target: Target): boolean {
   if (TESTS.test(path) || SOURCES.test(path)) return false;
   const native = NATIVE.test(path) || isProgram(path);
   if (!native) return RUNS.test(path);
-  return !FOREIGN[target].test(name + '/' + path);
+  return target !== 'portable' && !isForeign(name + '/' + path, target);
 }
 
-/** A package for another system, for example `sqlite-vec-darwin-arm64`. */
+/** A package of one system, for example `sqlite-vec-darwin-arm64`. */
+const OF_ONE_SYSTEM = /(?:^@img\/sharp|^sqlite-vec|canvas|ripgrep)-(?!wasm32$)/;
+
+/** A package for another system. No package of one system runs in `portable`. */
 export const foreign = (name: string, target: Target) =>
-  /(?:^@img\/sharp|^sqlite-vec|canvas|ripgrep)-/.test(name) && FOREIGN[target].test(name);
+  OF_ONE_SYSTEM.test(name) && (target === 'portable' || isForeign(name, target));
 
 export function filesOf(folder: string, name: string, target: Target): string[] {
   return readdirSync(folder, { recursive: true, withFileTypes: true })

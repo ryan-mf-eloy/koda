@@ -8,10 +8,10 @@ import { basename, join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
 
-/** The bytes of a pinned file, or an error that names it. */
+/** The bytes of a pinned file, or an error that names it. Its hash decides, not where it came from. */
 export async function fetchPinned(pin, get = fetch) {
   const name = basename(new URL(pin.url).pathname);
-  const answer = await get(pin.url, { redirect: 'error' });
+  const answer = await get(pin.url);
   if (!answer.ok) throw new Error(`${pin.url} answered ${answer.status}`);
   const data = Buffer.from(await answer.arrayBuffer());
   const sha256 = createHash('sha256').update(data).digest('hex');

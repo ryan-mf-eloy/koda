@@ -5,7 +5,7 @@ interface Pin {
 }
 export declare function fetchPinned(
   pin: Pin,
-  get?: (url: string, init: RequestInit) => Promise<Response>,
+  get?: (url: string) => Promise<Response>,
 ): Promise<Buffer>;
 export declare function zigFolder(): Promise<string>;
 export declare function zigEnv(): NodeJS.ProcessEnv;

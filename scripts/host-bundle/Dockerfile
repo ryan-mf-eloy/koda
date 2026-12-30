@@ -8,5 +8,5 @@ RUN set -eu; \
       echo "deb [check-valid-until=no] http://snapshot.debian.org/archive/debian-security/$day bullseye-security main"; \
     } > /etc/apt/sources.list; \
     apt-get -o Acquire::Retries=5 update; \
-    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential python3; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential patchelf python3; \
     rm -rf /var/lib/apt/lists/*
