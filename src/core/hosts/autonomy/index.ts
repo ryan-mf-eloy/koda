@@ -101,8 +101,8 @@ export function createAutonomy(deps: AutonomyDeps) {
     },
     {
       ...{ number: 3, name: 'installs' },
-      async run(session, hello) {
-        await telling.installs(session, hello);
+      async run(session) {
+        await telling.installs(session);
         // It heard what is wanted of each, and fires again (§5.22).
         quiesced.set(session.hostId, false);
       },
