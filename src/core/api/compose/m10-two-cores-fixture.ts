@@ -99,18 +99,21 @@ type Options = DesktopOptions & {
   server?: Partial<FakeSshOptions>;
   /** What its user has in the home folder. */
   before?: (home: string) => void;
+  /** The agent programs that the desktop finds. Without it, Koda looks for none. */
+  runtimeHost?: Parameters<typeof desktopFixture>[3];
 };
 
 export const twoCores =
   (start: Parameters<typeof desktopFixture>[0]) =>
-  async ({ host: hostOptions, installed = VERSION, server, before, ...options }: Options = {}) => {
+  async ({ host: hostOptions, installed = VERSION, server, before, ...more }: Options = {}) => {
+    const { runtimeHost, ...options } = more;
     const temp = realpathSync(mkdtempSync(join(tmpdir(), 'koda-pair-')));
     const home = join(temp, 'home');
     mkdirSync(home);
     before?.(home);
     onTestFinished(() => rmSync(temp, { recursive: true, force: true }));
     const { resourcesDir, bin, sha256 } = resources(temp);
-    const t = await desktopFixture(start, undefined, undefined, undefined, () => ({
+    const t = await desktopFixture(start, undefined, undefined, runtimeHost, () => ({
       resourcesDir,
       ...options,
     }))();

@@ -23,12 +23,8 @@ import type { M3Area } from './m3';
 import { bundleHistory } from './m10-bundle-history';
 import { bundleHome } from './m10-bundle-home';
 import { bundleLibrary } from './m10-bundle-library';
-import {
-  bundleModels,
-  noneSignedIn,
-  originOfModel,
-  type BundleModelsDeps,
-} from './m10-bundle-models';
+import { bundleLogins, keepMode, type HostLogins } from './m10-bundle-logins';
+import { bundleModels, originOfModel, type BundleModelsDeps } from './m10-bundle-models';
 import { bundlePolicy } from './m10-bundle-policy';
 import { bundleTools, type CarriedParts, type HostEnv } from './m10-bundle-tools';
 import { bundleValues } from './m10-bundle-values';
@@ -49,7 +45,6 @@ const RunRow = z.object({
   initiating_principal: PrincipalSchema,
   instruction_source: InstructionSourceSchema,
   unattended: flag,
-  runtime: z.string(),
   model_id: z.string(),
   effort: ReasoningEffortSchema.nullable(),
   auto_compact: z.string(),
@@ -69,7 +64,7 @@ const RunRow = z.object({
   instructions: z.string().nullable(),
 });
 const RUN = `select r.agent_id, r.root_run_id, r.conversation_id, r.trigger, r.initiating_principal,
-    r.instruction_source, r.unattended, r.runtime, r.model_id, r.effort, c.auto_compact,
+    r.instruction_source, r.unattended, r.model_id, r.effort, c.auto_compact,
     o.automation_id, w.repo_id, w.id as worktree_id, p.host_id as folder_host,
     a.name, a.role, a.temperature, a.max_output_tokens, a.compact_policy, a.task_limit,
     a.max_steps_per_run, a.max_run_minutes, a.browser_profile, v.text as instructions
@@ -81,7 +76,7 @@ const RUN = `select r.agent_id, r.root_run_id, r.conversation_id, r.trigger, r.i
   where r.id = ?`;
 const MINUTE = 60_000;
 
-export interface RunBundleDeps extends Omit<BundleModelsDeps, 'clock' | 'signedIn'> {
+export interface RunBundleDeps extends Omit<BundleModelsDeps, 'clock' | 'login'> {
   m3: M3Area;
   signing: Pick<CoveredSigning, 'effective'>;
   secrets: Pick<Secrets, 'store' | 'redactor'>;
@@ -94,6 +89,7 @@ export interface RunBundleDeps extends Omit<BundleModelsDeps, 'clock' | 'signedI
   hostEnv(hostId: string): HostEnv;
   hostRuntime(hostId: string, kind: 'node' | 'uv'): Promise<void>;
   blobs: Pick<Blobs, 'pathOf'>;
+  runtimes(): HostLogins;
 }
 
 export function runBundles(k: Kernel, deps: RunBundleDeps): RunBundles {
@@ -103,7 +99,8 @@ export function runBundles(k: Kernel, deps: RunBundleDeps): RunBundles {
   const lastOrd = db.conn
     .prepare('select max(ord) from messages where conversation_id = ?')
     .pluck();
-  const models = bundleModels({ ...deps, clock: k.clock, signedIn: noneSignedIn });
+  const models = bundleModels({ ...deps, clock: k.clock, login: bundleLogins(deps) });
+  const lowered = keepMode(db);
   const policy = bundlePolicy(k, deps);
   const carried = bundleTools(k, {
     ...{ carried: connections.carried, registry: m3.tools.registry, env: deps.hostEnv },
@@ -135,10 +132,13 @@ export function runBundles(k: Kernel, deps: RunBundleDeps): RunBundles {
     };
   }
 
-  function agentOf(row: z.infer<typeof RunRow>, runId: string): RunBundleV1['agent'] {
+  function agentOf(
+    row: z.infer<typeof RunRow>,
+    runId: string,
+  ): Omit<RunBundleV1['agent'], 'runtime'> {
     const { agent_id: id, name, role, temperature, max_output_tokens: longest, effort } = row;
     return {
-      ...{ id, name, role, instructions: row.instructions ?? '', runtime: 'native' },
+      ...{ id, name, role, instructions: row.instructions ?? '' },
       locale: LocaleSchema.catch('en').parse(setting('agentLocale')),
       timeZone: resolveZone(setting('timezone') ?? 'auto', k.clock.zone()),
       userName: profile.get()?.name ?? '',
@@ -158,8 +158,6 @@ export function runBundles(k: Kernel, deps: RunBundleDeps): RunBundles {
     async build({ runId, hostId, sessionId, hostSessionId, input }, keep) {
       const row = RunRow.optional().parse(runRow.get(runId));
       if (!row) throw new KodaError('run.not_found', { params: { id: runId } });
-      // Package D1 brings the command-line agents to a host with a Core.
-      if (row.runtime !== 'native') throw new KodaError('host.unsupported_operation');
       if (row.worktree_id !== null && row.folder_host !== hostId)
         throw new KodaError('code.worktree_not_found');
       const checkout = row.worktree_id === null ? undefined : placeOf(row.worktree_id);
@@ -174,7 +172,14 @@ export function runBundles(k: Kernel, deps: RunBundleDeps): RunBundles {
         : ('none' as const);
       const left = m3.safety.budgets.remaining({ rootRunId, agentId });
       const place = {
-        ...{ runId, sessionId, agentId, automationId: row.automation_id, repoId: row.repo_id },
+        ...{
+          runId,
+          sessionId,
+          hostId,
+          agentId,
+          automationId: row.automation_id,
+          repoId: row.repo_id,
+        },
         browserProfile: row.browser_profile,
       };
       const native = policy.tools(place);
@@ -190,7 +195,10 @@ export function runBundles(k: Kernel, deps: RunBundleDeps): RunBundles {
         (id) => readFile(deps.blobs.pathOf(id)),
       );
       const { credentialRefs, ...given } = tools;
-      const chain = models(agentId, row.model_id, hostId);
+      const at = { runId, sessionId, agentId, hostId };
+      const chain = await models({ ...at, modelId: row.model_id });
+      const runtime = chain.models[0]?.profile.runtime ?? 'native';
+      lowered(runId, chain);
       return {
         v: 1,
         run: {
@@ -205,7 +213,7 @@ export function runBundles(k: Kernel, deps: RunBundleDeps): RunBundles {
           autoCompact: autoCompactFromColumn(row.auto_compact),
         },
         ...(checkout ? { checkout } : {}),
-        agent: agentOf(row, runId),
+        agent: { ...agentOf(row, runId), runtime },
         ...chain,
         credentialRefs: [...chain.credentialRefs, ...credentialRefs],
         ...{ skills, memory },

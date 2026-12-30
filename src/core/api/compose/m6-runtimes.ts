@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { buildRoleCalls } from './m6-role-call';
 import { o200kCount } from '../../context';
 import { createLocalWorkspace, rootsGuard } from '../../workspace';
@@ -11,14 +11,20 @@ import type { InboxService } from '../../inbox';
 import { KodaError } from '../../kernel';
 import type { ModelPolicyModule } from '../../model-policy';
 import type { Providers } from '../../providers';
-import { createRuntimeInstalls, createRuntimePolicy } from '../../runtimes';
+import {
+  createHostRuntimeDispatch,
+  createRuntimeInstalls,
+  createRuntimePolicy,
+} from '../../runtimes';
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
 import type { UsageLedger } from '../../usage';
 import type { CoveredSigning } from './covered';
 import { late } from './late';
 import type { buildLibraries } from './libraries';
+import { endFullAccess } from './m10-bundle-logins';
 import { hostBridges, type HostBridgeDeps } from './m10-host-bridge';
+import { loginModes } from './m10-host-chain';
 import { hostCliFiles } from './m10-host-cli-files';
 import type { HostMachines } from './m10-host-machines';
 import type { M3Area } from './m3';
@@ -69,6 +75,14 @@ function workspaceFolder(k: Kernel) {
   return join(home, 'Koda');
 }
 
+/** The desktop makes the logins of a host beside the data of its Core, over SSH. */
+function foldersOfHost(k: Kernel) {
+  const space = dirname(k.config.dataDir);
+  const home = k.ports.osUser.homeDir;
+  if (!home) throw new KodaError('storage.dir_unavailable');
+  return { logins: join(space, 'cli'), writable: [dirname(dirname(space)), join(home, 'koda')] };
+}
+
 function accounts(k: Kernel, d: Deps, engine: () => Pick<CliEngine, 'revoked' | 'loginEnded'>) {
   const { secrets, providers, modelPolicy, libraries, m3, signing } = d;
   const installed = late<ReturnType<typeof createRuntimeInstalls>>('runtime installations');
@@ -80,6 +94,7 @@ function accounts(k: Kernel, d: Deps, engine: () => Pick<CliEngine, 'revoked' | 
     signing,
     installations: installed.get,
     enforcement: consent.get,
+    ...(k.config.hostNamespace === undefined ? {} : { capOf: loginModes(k.db) }),
     skillsSynced: libraries.runtimeFiles.skillsSynced,
   });
   const host = k.ports.runtimeHost,
@@ -97,6 +112,7 @@ function accounts(k: Kernel, d: Deps, engine: () => Pick<CliEngine, 'revoked' | 
     spawner: m3.procs.processes.spawner,
     rowMac: secrets.rowMac,
     dataDir: k.config.dataDir,
+    ...(k.config.hostNamespace === undefined ? {} : { served: foldersOfHost(k) }),
     workspaceFolder: () => workspaceFolder(k),
     discovery: host?.discovery ?? 'disabled',
     env,
@@ -115,7 +131,10 @@ function accounts(k: Kernel, d: Deps, engine: () => Pick<CliEngine, 'revoked' | 
     platform: process.platform,
     rowMac: secrets.rowMac,
     resolve: access.target,
-    revoked: (...args) => engine().revoked(...args),
+    revoked(runtime, targetKey) {
+      engine().revoked(runtime, targetKey);
+      endFullAccess(k.db, d.runs.service)(runtime, targetKey);
+    },
   });
   consent.set(policy);
   return { access, installs, policy };
@@ -228,6 +247,8 @@ export function buildRuntimes(k: Kernel, d: Deps) {
   return {
     roles,
     installs,
+    /** What the Core of a host needs for a login of its own (L05 §5.14.3). */
+    hostLogin: createHostRuntimeDispatch({ installs, policy }),
     service: { ...installs.service, ...policy.service },
     subscription: installs.subscriptions,
     providers: providerFacade,

@@ -654,6 +654,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     ...{ safety: m3.safety, questions: m3.toolInputs.inputs },
     ...{ net: providerNetOf(providerNet), connections },
     checkouts: { register: (checkout) => codeLate.get().projects.given.register(checkout) },
+    programs: () => cliLate.get().installs,
   });
   // M10 (C4): what a host does while its desktop is away (L24b §5.33).
   const alone =
@@ -714,7 +715,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     ...{ skills: libraries.skills, memory: libraries.memory, files: content.uploads.mirrored },
     checkout: (id: string) => codeLate.get().projects.trustedCheckout(id),
     ...{ engine: engineRuns.runs, links: hostLinks, runs: hostRuns, titles: runner.titles },
-    ...{ net: providerNetOf(providerNet), usage, connections },
+    ...{ net: providerNetOf(providerNet), usage, connections, runtimes: () => cliLate.get() },
   });
   // M10 (C4): "Run on its own" (L24b §5.33). A host has the other half of it.
   if (!served)

@@ -1,5 +1,6 @@
 import type { Approval, ApprovalAnswer } from '@koda/contracts/entities/approval';
 import type { Principal } from '@koda/contracts/principal';
+import type { BundleLogin } from '@koda/contracts/link/logins';
 import type { BundleModel, RunBundleV1 } from '@koda/contracts/link/run-bundle';
 import type { Db, WriteTx } from '../../db';
 import type { EngineRuns } from '../../engine';
@@ -16,7 +17,10 @@ export type HostEngine = Pick<EngineRuns, 'given' | 'service' | 'log'>;
 /** Turns what the desktop decided into rows that the modules of a Core read. */
 export interface RunSnapshot {
   /** Which of these models answer from this computer. */
-  reach(models: readonly BundleModel[]): Promise<ReadonlySet<string>>;
+  reach(
+    models: readonly BundleModel[],
+    logins: readonly BundleLogin[],
+  ): Promise<ReadonlySet<string>>;
   /**
    * Makes the folders ready and reads the texts. What it returns writes agent, conversation,
    * models, prices, rules, skills and memories in the transaction of the start.

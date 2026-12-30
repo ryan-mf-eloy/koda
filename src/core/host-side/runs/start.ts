@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { canonicalJson, KodaError } from '../../kernel';
 import { createKeyedMutex } from '../../storage';
 import type { HostRunsDeps } from './ports';
-import { linkRun, openForDesktop, tombstoned } from './rows';
+import { chainRows, linkRun, openForDesktop, tombstoned } from './rows';
 
 /**
  * `hostlink.runs.start` (L24b §5.15, §5.24). The desktop asks again until it has an answer, so the
@@ -37,11 +37,13 @@ export function createStart(deps: HostRunsDeps) {
   }
 
   /** The models that this host can use, in the order of the desktop. */
-  async function chainOf({ models, blockedModels = [] }: RunBundleV1) {
+  async function chainOf({ models, logins, blockedModels = [] }: RunBundleV1) {
     const asked = models.filter(({ role }) => CHAIN.has(role));
-    const reached = await snapshot.reach(asked);
+    const reached = await snapshot.reach(asked, logins);
     const chain = asked.filter(({ modelId }) => reached.has(modelId));
-    if (!chain.length) throw new KodaError('host.provider_unreachable');
+    const native = asked.some(({ profile }) => profile.runtime === 'native');
+    if (!chain.length)
+      throw new KodaError(native ? 'host.provider_unreachable' : 'runtime.not_installed');
     const lost = asked.filter(({ modelId }) => !reached.has(modelId));
     return {
       chain,
@@ -51,8 +53,6 @@ export function createStart(deps: HostRunsDeps) {
 
   function refuse(bundle: RunBundleV1, bytes: number): void {
     if (bytes > LINK_LIMITS.bundleBytes) throw new KodaError('host.bundle_too_large');
-    // Package D1 brings the command-line agents to a host with a Core.
-    if (bundle.agent.runtime !== 'native') throw new KodaError('host.unsupported_operation');
     for (const id of blobsOfBundle(bundle))
       if (blobs.info(id)?.status !== 'ok')
         throw new KodaError('blob.not_found', { params: { id } });
@@ -92,14 +92,7 @@ export function createStart(deps: HostRunsDeps) {
         .prepare(
           'update link_runs set bundle_json = ?, bundle_sha256 = ?, models_json = ? where run_id = ?',
         )
-        .run(
-          text,
-          sha256,
-          JSON.stringify(
-            chain.map(({ role, modelId, credentialRef }) => ({ role, modelId, credentialRef })),
-          ),
-          run.id,
-        );
+        .run(text, sha256, JSON.stringify(chainRows(chain, bundle.logins)), run.id);
       return sessionId;
     });
   }

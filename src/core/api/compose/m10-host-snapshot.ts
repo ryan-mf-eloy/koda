@@ -10,6 +10,7 @@ import type { Blobs } from '../../storage';
 import { writeAccounts } from './m10-host-accounts';
 import { outputFolder, writeAgent, writeConversation } from './m10-host-agent';
 import { writeLibrary } from './m10-host-library';
+import { loginsOf, writeConsents, type HostPrograms } from './m10-host-logins';
 import { reachableModels, writeModels } from './m10-host-models';
 import { writePolicy, writeSetting } from './m10-host-policy';
 import { writeServers } from './m10-host-tools';
@@ -39,6 +40,7 @@ export function hostSnapshot(
     net: Pick<ProviderNet, 'probe'>;
     blobs: Pick<Blobs, 'addRef' | 'pathOf'>;
     checkouts: HostCheckouts;
+    programs(): HostPrograms;
     /** After the commit: these servers were started from another review. */
     replaced(serverIds: readonly string[]): void;
     /** After the commit: what the modules keep in memory is old. */
@@ -48,10 +50,13 @@ export function hostSnapshot(
   const home = k.ports.osUser.homeDir ?? homedir();
   const at = { clock: k.clock, home, blobs: deps.blobs };
   return {
-    reach: reachableModels(deps.net),
+    reach: reachableModels(deps.net, deps.programs),
     async prepare(bundle, chain) {
       const [primary] = chain;
       if (!primary) throw new KodaError('host.provider_unreachable');
+      const logins = loginsOf(bundle, chain);
+      for (const { credentialId: id, kind, configDir } of logins)
+        if (configDir !== null) deps.programs().folderOf(id, kind, configDir);
       await mkdir(outputFolder(home, bundle.agent), { recursive: true });
       const texts = new Map<string, string>();
       for (const { instructions: id } of bundle.skills)
@@ -59,6 +64,7 @@ export function hostSnapshot(
       const checkout = bundle.checkout && (await deps.checkouts.register(bundle.checkout));
       return (tx) => {
         writeModels(k, tx, bundle, chain);
+        writeConsents(tx, k.clock.now(), logins);
         writeAgent(at, tx, bundle, primary);
         writeConversation(at, tx, bundle, primary, checkout?.worktreeId ?? null);
         const old = writeServers(k, deps.locks, tx, bundle.tools);
