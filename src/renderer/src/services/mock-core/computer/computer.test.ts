@@ -144,11 +144,11 @@ describe('computer use of the mock Core (L23 §4.1)', () => {
     });
     const other = (await theirs.next()).value;
     expect(JSON.stringify(other)).not.toContain('Delete the draft?');
-    const dialog = value?.type === 'items' ? value.items[0]?.dialog : undefined;
+    const { items } = value as { items: { dialog?: { id: string } }[] };
     await client.computer.takeover.input({
       computerSessionId: id,
       inputId: 'input-0001',
-      event: { kind: 'dialog', id: dialog?.id ?? '', accept: true },
+      event: { kind: 'dialog', id: items[0]?.dialog?.id ?? '', accept: true },
     });
     const next = (await mine.next()).value;
     expect(next).toMatchObject({ items: [{ jpeg: expect.any(String) }] });
