@@ -63,6 +63,7 @@ const configuration = (): Configuration => ({
     packElevateHelper: false,
     allowToChangeInstallationDirectory: true,
     differentialPackage: true,
+    include: 'scripts/package/windows/installer.nsh',
     artifactName: `\${productName}-Setup-\${version}-\${arch}${mark('win32')}.\${ext}`,
   },
   linux: {
@@ -83,6 +84,7 @@ const configuration = (): Configuration => ({
     afterInstall: `${linux}/after-install.tpl`,
     afterRemove: `${linux}/after-remove.tpl`,
     appArmorProfile: `${linux}/apparmor-profile.tpl`,
+    fpm: [`--before-remove=${linux}/before-remove.sh`],
   },
 });
 export default configuration;
