@@ -569,6 +569,9 @@ Every write from every feature goes through `runCommand` (state machine §4.2). 
    buttons of its rows as well (R4744). An answer closes only the form that asked, and a search hides no
    row that is being edited (R4747).
    A form that edits a row sends the fields that the person changed (R4729).
+   What another window changed meanwhile stays, and a right that was taken away does not come back. A
+   list that the contract takes as a whole is the newest one with what the person added and removed
+   (R5448). Two windows that change the same field of a row without a `rev`: the later save counts.
 
 ### 5.5 Reconnect and resync
 

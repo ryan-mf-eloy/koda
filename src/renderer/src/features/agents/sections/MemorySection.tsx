@@ -223,13 +223,13 @@ export function MemorySection() {
             }
           }
         }}
-        onSave={({ scope: target, ...patch }) =>
+        onSave={({ scope: target, ...entry }, patch) =>
           editing && editing !== 'new'
             ? runCommand('memory.update', { id: editing.id, patch })
             : runCommand('memory.create', {
                 scope: target,
                 ...(target === 'agent' ? { agentId } : {}),
-                ...patch,
+                ...entry,
               })
         }
       />

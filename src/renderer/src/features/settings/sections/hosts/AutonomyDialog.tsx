@@ -20,7 +20,8 @@ export function AutonomyDialog({ host, again = false, onClose }: AutonomyDialogP
   const { t } = useTranslation('hosts');
   const form = useId();
   const command = useCommand('hosts.setAutonomy');
-  const [draft, setDraft] = useState(() => draftOf(host));
+  const [opened] = useState(() => ({ draft: draftOf(host), on: host.autonomy?.enabled === true }));
+  const [draft, setDraft] = useState(opened.draft);
   const [asked, setAsked] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [orphanAgreed, setOrphanAgreed] = useState(false);
@@ -29,7 +30,7 @@ export function AutonomyDialog({ host, again = false, onClose }: AutonomyDialogP
   const on = host.autonomy?.enabled === true;
   // A newer statement counts as a new question, and only the Core knows which one was answered.
   const asks = !on || again || asked;
-  const asksOrphan = draft.orphanNever && (asks || host.orphanDays !== null);
+  const asksOrphan = draft.orphanNever && (asks || !opened.draft.orphanNever);
   const status = useQuery('hosts.autonomyStatus', { id: host.id as `hst_${string}` });
   const share = shareMax(host, status.data?.shareLeftPct);
   const errors = draftErrors(draft, share);
@@ -41,7 +42,7 @@ export function AutonomyDialog({ host, again = false, onClose }: AutonomyDialogP
     setChecked(true);
     if (errors.length > 0 || missing) return;
     const done = await command.run({
-      ...toCommand(draft),
+      ...toCommand(draft, opened.on && !again ? opened.draft : undefined),
       id: host.id as `hst_${string}`,
       ...(asks ? { ackVersion: AUTONOMY_ACK_VERSION } : {}),
       ...(asksOrphan ? { orphanAckVersion: ORPHAN_ACK_VERSION } : {}),

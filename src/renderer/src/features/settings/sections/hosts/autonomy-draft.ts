@@ -1,5 +1,6 @@
 import type { HostDetailView, InputOf } from '@/services';
 import { HOST_DAYS } from '@/services/limits';
+import { changedFields } from '@/shared/lib/edits';
 
 /** What a person writes in the dialog of "Run on its own", before it is a command (L24b §5.33.1). */
 
@@ -56,9 +57,16 @@ export function draftErrors(
   return errors;
 }
 
-export function toCommand(draft: AutonomyDraft): Omit<InputOf<'hosts.setAutonomy'>, 'id'> {
+type Command = Omit<InputOf<'hosts.setAutonomy'>, 'id'>;
+
+/** `opened` for a host that runs on its own already: then only what changed is sent (R5448). */
+export function toCommand(draft: AutonomyDraft, opened?: AutonomyDraft): Command {
+  const now = fieldsOf(draft);
+  return { enabled: true, ...(opened ? changedFields(fieldsOf(opened), now) : now) };
+}
+
+function fieldsOf(draft: AutonomyDraft): Omit<Command, 'enabled'> {
   return {
-    enabled: true,
     maxOfflineDays: draft.leaseOpen ? null : Number(draft.lease),
     orphanDays: draft.orphanNever ? null : Number(draft.orphan),
     envelopePct: Number(draft.envelope),

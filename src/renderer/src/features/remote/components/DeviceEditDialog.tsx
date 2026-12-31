@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Dialog, Field, Input } from '@/design-system/primitives';
 import { useCommand, useQuery, type DeviceView } from '@/services';
+import { changedList } from '@/shared/lib/edits';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { HOST_SCOPES, type DeviceScope } from '../lib/text';
 import { LifetimeSelect } from './LifetimeSelect';
@@ -21,7 +22,8 @@ export function DeviceEditDialog({ what, device, onClose }: DeviceEditDialogProp
   const update = useCommand('remote.devices.update');
   const renew = useCommand('remote.devices.renew');
   const [name, setName] = useState(device.name);
-  const [scopes, setScopes] = useState<DeviceScope[]>(device.scopes);
+  const [opened] = useState<DeviceScope[]>(device.scopes);
+  const [scopes, setScopes] = useState(opened);
   const [days, setDays] = useState<number>();
   const lifetime = days ?? status.data?.deviceLifetimeDays ?? 30;
   const command = what === 'renew' ? renew : update;
@@ -31,7 +33,11 @@ export function DeviceEditDialog({ what, device, onClose }: DeviceEditDialogProp
     const done =
       what === 'renew'
         ? await renew.run({ id, days: lifetime })
-        : await update.run(what === 'rename' ? { id, name: name.trim() } : { id, scopes });
+        : await update.run(
+            what === 'rename'
+              ? { id, name: name.trim() } // A right that another window took away meanwhile does not come back (R5448).
+              : { id, scopes: changedList(opened, scopes, device.scopes) },
+          );
     if (done) onClose();
   };
   return (

@@ -124,6 +124,33 @@ describe('Settings → Permissions & safety: rules (L09 §5.7)', () => {
   });
 });
 
+it('R5448: a rule that another window made stricter stays so after a save here', async () => {
+  const h = await open();
+  await h.user.click(await screen.findByRole('button', { name: 'Actions of rule: Run npm test' }));
+  await h.user.click(await screen.findByRole('menuitem', { name: 'Edit' }));
+  const dialog = within(await screen.findByRole('dialog'));
+  const command = dialog.getByRole('textbox');
+  await h.user.clear(command);
+  await h.user.type(command, 'npm run lint');
+  const rule = (await h.core.client.guardrails.rules({})).items.find(
+    ({ matcher }) => matcher.kind === 'command' && matcher.args[0] === 'test',
+  );
+  if (!rule) throw new Error('Missing fixture');
+  await h.core.client.guardrails.updateRule({
+    ruleId: rule.id,
+    rule: { effect: 'ask', appliesUnattended: false },
+    idempotencyKey: crypto.randomUUID(),
+  });
+  await h.user.click(dialog.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  const saved = (await h.core.client.guardrails.rules({})).items.find(({ id }) => id === rule.id);
+  expect(saved).toMatchObject({
+    effect: 'ask',
+    appliesUnattended: false,
+    matcher: { args: ['run', 'lint'] },
+  });
+}, 60_000);
+
 describe('Settings → Permissions & safety: hosts and budgets', () => {
   it('L09 §5.11: shows each host with its class, adds one and removes it', async () => {
     const h = await open();
@@ -161,8 +188,14 @@ describe('Settings → Permissions & safety: hosts and budgets', () => {
     await h.user.click(within(dialog).getByRole('button', { name: 'Save' }));
     expect(await screen.findByText(/up to \$7\.50/)).toBeInTheDocument();
     expect(inputs(h, 'guardrails.setBudget')).toMatchObject([
-      { scope: 'run', limitMicroUsd: 7_500_000, limitTokens: 2_000_000, basis: 'equivalent' },
+      { scope: 'run', limitMicroUsd: 7_500_000 },
     ]);
+    // R5448: what the person left alone is not sent, so another window keeps its change.
+    expect(inputs(h, 'guardrails.setBudget')[0]).not.toHaveProperty('basis');
+    expect(inputs(h, 'guardrails.setBudget')[0]).not.toHaveProperty('limitTokens');
+    expect(h.core.state.policy.budgets).toContainEqual(
+      expect.objectContaining({ limitTokens: 2_000_000, basis: 'equivalent' }),
+    );
     expect(h.core.state.policy.budgets).toHaveLength(2);
 
     await h.user.click(await screen.findByRole('button', { name: 'Add a budget for one agent' }));

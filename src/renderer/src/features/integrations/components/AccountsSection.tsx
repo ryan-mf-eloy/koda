@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Agent, ID } from '@/domain';
 import { Button, ConfirmDialog, toast } from '@/design-system/primitives';
+import { changedList } from '@/shared/lib/edits';
 import { useIntegrations } from '../store';
 import { AccountAgentsDialog } from './AccountAgentsDialog';
 import { AccountRow } from './AccountRow';
@@ -96,8 +97,12 @@ export function AccountsSection({ integration, agents, highlightedId }: Accounts
         agents={agents}
         onClose={() => setAgentsFor(null)}
         onSave={async (agentIds: ID[]) => {
-          if (agentsFor && (await setMembers(integration.id, agentsFor.id, agentIds)))
-            setAgentsFor(null);
+          if (!agentsFor) return;
+          // An agent that lost the account in another window does not get it back (R5448).
+          const { agentIds: opened, id } = agentsFor;
+          const newest = integration.accounts.find((account) => account.id === id)?.agentIds;
+          const picked = changedList(opened, agentIds, newest ?? opened);
+          if (await setMembers(integration.id, id, picked)) setAgentsFor(null);
         }}
       />
       <ConfirmDialog
