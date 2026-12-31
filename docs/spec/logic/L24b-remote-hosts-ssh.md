@@ -1199,6 +1199,12 @@ RequestTTY=no` (a PTY spawn's client runs in a local terminal of Koda and passes
 
    After a restart a blocked host has shown no key yet. The dialog says so and offers "Check again".
 
+   The dialog keeps the fingerprint that the person compares (R5429). When the host shows another
+   one meanwhile, because another window tests it, both are shown, the dialog says that the
+   comparison does not count for the new one, and no button trusts it until the person chose
+   "Compare the other key". "Check again" is a look that the person asked for, so it starts a new
+   comparison itself. The Core needs no other rule: the yes names the fingerprint (item 6).
+
 4. A changed key is trusted again only through `hosts.trustKey` from a dialog showing old and new
    fingerprints side by side. Koda never writes to the user's `known_hosts`. Another key is another
    machine, so what the user accepted for the one before ("without a sandbox", full access of a
@@ -1241,6 +1247,16 @@ script printing `koda-ok` (10 s), the capability probe (§5.8), and, in `remote-
 core handshake. It never stores a key or a password beyond the draft's Secure Form handle: `HostInput` carries
 secrets only as a `secretFormId`, which `hosts.create`/`hosts.update` claim with `secrets.claimForm`
 (L03).
+
+**A save of the dialog (R5447).** `hosts.update` takes a patch, and the dialog sends only the fields
+that the person changed. `env` is one field of the contract, so the rows that the person changed,
+added or removed are laid over the list that the Core has at that moment: a variable or a secret that
+another window added stays, also in the vault. While the dialog is open, what changes elsewhere is
+shown in the fields that the person did not touch, and named under the form. A field, or a variable,
+that both changed is named before the save, and then the save of this window wins. When the read right
+before the save brings something that the form has not shown yet, nothing is sent until the next save.
+Two saves in the time of one command are not told apart, because the command names no version. A new
+value of the same secret in both windows is not seen: the list has only its name.
 
 ### 5.5 Execution target and `SshWorkspace`
 
@@ -1554,6 +1570,9 @@ signed in comes from L05's `runtimes.list { hostId }` (§5.31). Koda never copie
   only on `hosts.forwards.open` ("Open" in the Ports popover): a local listener on `127.0.0.1`,
   preferring the same port number, else a free one. ≤ 32 forwards per host. Forwards close with the
   link and reopen on reconnect if they were open. Closing one deletes its row.
+  A phone shows the open ports of a host and can close one. It has no link and no form for them:
+  `127.0.0.1` there is the phone and not the computer. The screens of hosts say "your computer" on a
+  phone where they say "this computer" on the desktop (R5428).
 - **Forward targets (edge3#26).** `remoteHost` must be `127.0.0.1`, `::1` or `localhost`, and
   `remotePort` a port currently in L20's detected list for that host; that is `remote-allowed`.
   Any other address or port is accepted only from `local-desktop` directly, and from a device it is
@@ -1978,6 +1997,9 @@ the root's whole tree so far)` (in that budget's basis) as committed spend in it
   sub), and its `apr_` id is unused locally or already that host's copy (§5.27). It takes
   `kind`, `details` and `expires_at` from the host but **recomputes `answerableBy` on the desktop**
   from the kind (L09 §5.8). A copy failing these checks is not created (§5.27).
+- **Whose question it is (R5449).** The rows of the details are the host's own words. The card says
+  "On <host>." from `hostId` for every copy, and names the target, whatever the rows say. No line of
+  this computer is left out because a value of a row looks like it.
 - An answer is applied locally (first answer wins locally) and forwarded with
   `hostlink.approvals.answer`; the host applies first-answer-wins again and reports the outcome,
   which the desktop copy adopts (§4.7).

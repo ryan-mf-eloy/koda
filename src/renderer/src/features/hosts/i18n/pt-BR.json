@@ -1,5 +1,6 @@
 {
   "thisComputer": "Este computador",
+  "thisComputer_phone": "Seu computador",
   "unknown": "Host desconhecido",
   "unavailable": "Esta versão do Koda não gerencia hosts.",
   "listFailed": "Não foi possível ler os hosts.",
@@ -45,6 +46,7 @@
   },
   "question": {
     "trust": "A chave deste host ainda não é de confiança neste computador. Compare antes de conectar.",
+    "trust_phone": "A chave deste host ainda não é de confiança no seu computador.",
     "changed-key": "A chave deste host mudou. Pode haver alguém no meio do caminho. Nada foi enviado.",
     "proxy": "A sua configuração de SSH executa um programa para chegar a este host. Leia antes.",
     "reenable": "Outra conta neste host conseguia ler o arquivo de chave, então as automações dele estão sem credenciais. Corrija antes o dono e as permissões lá.",
@@ -53,6 +55,7 @@
   },
   "questionOnWay": {
     "trust": "{{name}} fica no caminho, e a chave dele ainda não é de confiança neste computador. Compare antes de conectar.",
+    "trust_phone": "{{name}} fica no caminho, e a chave dele ainda não é de confiança no seu computador.",
     "changed-key": "A chave de {{name}}, um host no caminho, mudou. Pode haver alguém no meio do caminho. Nada foi enviado.",
     "revoked": "A chave de {{name}}, um host no caminho, está revogada nos seus arquivos de SSH. Nada foi enviado.",
     "proxy": "A sua configuração de SSH executa um programa para chegar a {{name}}, um host no caminho. Leia antes."
@@ -141,12 +144,14 @@
   "forwards": {
     "title": "Portas abertas",
     "empty": "Nenhuma porta deste host está aberta neste computador.",
+    "empty_phone": "Nenhuma porta deste host está aberta no seu computador.",
     "open": "Abrir",
     "close": "Fechar {{name}}",
     "port": "Porta no host",
     "add": "Abrir porta",
     "state": {
       "open": "na porta {{port}} deste computador",
+      "open_phone": "na porta {{port}} do seu computador, e só acessível nele",
       "closed": "fechada",
       "error": "não abriu"
     }
@@ -180,11 +185,14 @@
     "revokedWay": "Se ela estiver desatualizada, remova-a e verifique de novo.",
     "again": "Verificar de novo",
     "now": "Mostrada agora",
+    "before": "Mostrada antes",
     "shown": "Mostrada pelo host",
     "compare": "No próprio host, este comando mostra a impressão digital:",
+    "swapped": "O host mostra outra chave agora. O que você comparou antes não vale para esta. Compare de novo ou não conecte.",
     "stayOut": "Não conectar",
     "trustChanged": "Confiar na nova chave",
-    "trustNew": "Confiar e conectar"
+    "trustNew": "Confiar e conectar",
+    "compareAgain": "Comparar a outra chave"
   },
   "proxy": {
     "title": "Executar este comando para chegar a {{name}}?",
@@ -202,6 +210,7 @@
   "sync": {
     "last": "Última sincronização:",
     "never": "Este computador nunca leu o que o host fez.",
+    "never_phone": "Seu computador nunca leu o que o host fez.",
     "lost": "As execuções desde a última sincronização não vão aparecer aqui, e eventos que o host já tratou podem disparar de novo."
   },
   "remove": {
@@ -280,6 +289,12 @@
     "mode": "Como o Koda trabalha nesse host",
     "secretFailed": "Não foi possível guardar os segredos. Tente de novo."
   },
+  "elsewhere": {
+    "both": "Também mudou em outro lugar desde que você abriu isto: {{fields}}. Se você salvar, a sua versão substitui a outra.",
+    "theirs": "Mudou em outro lugar desde que você abriu isto: {{fields}}. Essa mudança continua quando você salvar.",
+    "variable": "variável {{name}}",
+    "moved": "O host mudou agora há pouco, então nada foi salvo ainda. Leia o formulário de novo e depois salve."
+  },
   "invalid": {
     "any": "Corrija os campos marcados.",
     "name": "Dê um nome ao host.",
@@ -328,6 +343,7 @@
     "heading": "Funcionar sozinho",
     "section": "{{name}} funcionando sozinho",
     "off": "As automações param quando este computador está desligado. Você pode deixar este host executar sem ele as que escolher.",
+    "off_phone": "As automações param quando seu computador está desligado. Você pode deixar este host executar sem ele as que escolher.",
     "start": "Deixar funcionar sozinho",
     "edit": "Alterar",
     "turnOff": "Desligar",

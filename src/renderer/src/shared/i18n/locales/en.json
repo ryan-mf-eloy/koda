@@ -856,6 +856,7 @@
       "again": "Start again",
       "why": {
         "revoked": "This phone's access was removed on your computer. Everything it kept is gone.",
+        "listed": "Your computer did not hear that you signed out, so it still lists this phone. On your computer, open Settings, then Remote access, and revoke its access. This phone has no key any more.",
         "unreadable": "This address has no code that this app can read. Show a new code on your computer.",
         "storage": "This browser keeps nothing here, so it cannot hold a key. Leave the private window and try again."
       },

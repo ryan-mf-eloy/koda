@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, KeyValue, Skeleton, Timestamp } from '@/design-system/primitives';
-import { isAstray } from '@/features/hosts';
+import { isAstray, useHere } from '@/features/hosts';
 import { useQuery, type HostAutonomyStatus, type HostDetailView } from '@/services';
 import { formatCost } from '@/shared/lib/format';
 import { AutonomyDialog } from './AutonomyDialog';
@@ -16,6 +16,7 @@ import { TurnOffDialog } from './TurnOffDialog';
  */
 export function AutonomyPanel({ host }: { host: HostDetailView }) {
   const { t } = useTranslation('hosts');
+  const here = useHere();
   const [open, setOpen] = useState(false);
   if (host.mode !== 'remote-core') return null;
   const on = host.autonomy?.enabled === true;
@@ -29,7 +30,7 @@ export function AutonomyPanel({ host }: { host: HostDetailView }) {
         <Running host={host} onEdit={() => setOpen(true)} />
       ) : (
         <>
-          <p className="text-xs text-fg-muted">{t('autonomy.off')}</p>
+          <p className="text-xs text-fg-muted">{t('autonomy.off', here)}</p>
           <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
             {t('autonomy.start')}
           </Button>

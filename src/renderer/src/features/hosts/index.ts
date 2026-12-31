@@ -18,6 +18,6 @@ export { useMetricsText } from './components/HostMetricsLine';
 export { HostFolderField } from './components/HostFolderField';
 export { HostQuestions } from './components/HostQuestions';
 export { HostSelect, type HostSelectProps } from './components/HostSelect';
-export { LOCAL_HOST, useHostName, useHosts, useRemoteHost } from './hooks/use-hosts';
+export { LOCAL_HOST, useHere, useHostName, useHosts, useRemoteHost } from './hooks/use-hosts';
 export { connectHost } from './lib/questions';
 export { hostErrorText, hostState, isAstray } from './lib/state';

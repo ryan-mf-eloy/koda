@@ -73,6 +73,9 @@ it('asks a second time for credentials that nobody deletes, also on a later chan
   await waitFor(() => expect(calls(h)).toHaveLength(2));
   expect(calls(h)[1]).toMatchObject({ orphanDays: null, orphanAckVersion: 1 });
   expect(calls(h)[1]).not.toHaveProperty('ackVersion');
+  // R5448: another window may have closed the way for devices meanwhile, so nothing else is sent.
+  expect(calls(h)[1]).not.toHaveProperty('devicePath');
+  expect(calls(h)[1]).not.toHaveProperty('envelopePct');
 });
 
 it('gives the room of the host for the relay and pairs a device that only reads and answers', async () => {

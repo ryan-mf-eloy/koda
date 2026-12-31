@@ -1,4 +1,5 @@
 import { TriangleAlert } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Dialog, Skeleton } from '@/design-system/primitives';
 import { useCommand, useQuery, type HostDetailView } from '@/services';
@@ -37,6 +38,7 @@ export interface HostQuestionProps {
  * The key of a host, before anything is sent to it (L24b §5.3). The Core says what is wrong with it.
  * A new key is compared with what the host says of itself. For a key that changed both are shown,
  * and trust is never the first button. A key that the user's own file forbids gets no such button.
+ * A key that comes while the dialog is open asks for a comparison of its own first (R5429).
  */
 export function HostKeyDialog({ id: at, target, open, onClose, onYes }: HostQuestionProps) {
   const { t } = useTranslation('hosts');
@@ -52,11 +54,18 @@ export function HostKeyDialog({ id: at, target, open, onClose, onYes }: HostQues
   const shown = data?.shownKey;
   const against = data?.keyCheck?.against;
   const busy = trust.state === 'pending' || look.state === 'pending';
+  // The key that the person compares. The host can show another one at any time.
+  const [compared, setCompared] = useState<Key>();
+  if (shown && !compared) setCompared(shown);
+  const swapped = !busy && compared && shown && compared.sha256 !== shown.sha256;
   const accept = async () => {
-    if (shown && (await trust.run({ id, sha256: shown.sha256 }))) onYes();
+    if (shown && !swapped && (await trust.run({ id, sha256: shown.sha256 }))) onYes();
   };
   const again = async () => {
-    if (await look.run({ target: { id } })) await refetch();
+    if (!(await look.run({ target: { id } }))) return;
+    await refetch();
+    // The person asked for this look, so what it brings is the first one they compare.
+    setCompared(undefined);
   };
   const place = (key: Against | undefined) =>
     key?.file && key.line !== undefined
@@ -97,6 +106,10 @@ export function HostKeyDialog({ id: at, target, open, onClose, onYes }: HostQues
             >
               {t('key.again')}
             </Button>
+          ) : swapped ? (
+            <Button variant="secondary" onClick={() => setCompared(shown)}>
+              {t('key.compareAgain')}
+            </Button>
           ) : mode ? (
             <Button
               variant={warns ? 'danger' : 'primary'}
@@ -122,8 +135,14 @@ export function HostKeyDialog({ id: at, target, open, onClose, onYes }: HostQues
             {t('detailsFailed')}
           </p>
         )}
+        {swapped ? (
+          <p role="alert" className="text-xs text-danger">
+            {t('key.swapped')}
+          </p>
+        ) : null}
         {shown ? (
           <div className="flex flex-col gap-3 sm:flex-row">
+            {swapped ? <Fingerprint title={t('key.before')} value={compared} /> : null}
             {warns && against ? (
               <Fingerprint
                 title={t(`key.from.${against.from}`)}
@@ -131,7 +150,7 @@ export function HostKeyDialog({ id: at, target, open, onClose, onYes }: HostQues
                 {...(line ? { place: line } : {})}
               />
             ) : null}
-            <Fingerprint title={t(warns ? 'key.now' : 'key.shown')} value={shown} />
+            <Fingerprint title={t(warns || swapped ? 'key.now' : 'key.shown')} value={shown} />
           </div>
         ) : null}
         {mode === 'revoked' ? (

@@ -148,3 +148,31 @@ it.each([
     expect((await client.memory.get({ id: accept ? proposal.id : id })).status).toBe('active');
   },
 );
+
+it('R5448: a save of an entry keeps the text that another window wrote', async () => {
+  const h = createHarness({ target: 'web' });
+  setDataLayerForTests(h.layer);
+  const agent = await loadAgentView('nova');
+  if (!agent) throw new Error('Missing fixture');
+  const { id } = await runCommand('memory.create', {
+    scope: 'agent',
+    agentId: agent.coreId,
+    kind: 'fact',
+    title: 'Travel rule',
+    content: 'Prefer rail',
+  });
+  showMemory(createDraftStore({ ...agent, memoryEnabled: true }));
+  const row = (await screen.findByText('Travel rule')).closest('li')!;
+  fireEvent.click(within(row).getByRole('button', { name: 'Edit' }));
+  const dialog = within(await screen.findByRole('dialog'));
+  await runCommand('memory.update', { id, patch: { content: 'Prefer night trains' } });
+  const [title] = dialog.getAllByRole('textbox');
+  fireEvent.change(title!, { target: { value: 'Trips' } });
+  fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+  await waitFor(async () =>
+    expect(await h.core.client.memory.get({ id })).toMatchObject({
+      title: 'Trips',
+      content: 'Prefer night trains',
+    }),
+  );
+});
