@@ -4,7 +4,8 @@ import { ScrollArea } from '@/design-system/primitives';
 import { ListEnd } from '@/features/tasks';
 import type { Agent } from '@/domain';
 import type { PagedQueryResult } from '@/services';
-import type { InboxEntry } from '../lib/inbox-view';
+import { cn } from '@/shared/lib/cn';
+import { groupRows, type InboxEntry } from '../lib/inbox-view';
 import { InboxRow } from './InboxRow';
 
 export interface InboxListProps {
@@ -18,7 +19,7 @@ export interface InboxListProps {
   onOpen: (item: InboxEntry) => void;
 }
 
-/** Scrolling list of rows, with an "Earlier" divider before the read ones. */
+/** Scrolling list of rows under short headings: what needs you, what failed, news, earlier. */
 export function InboxList({
   items,
   list,
@@ -30,10 +31,8 @@ export function InboxList({
   onOpen,
 }: InboxListProps) {
   const { t } = useTranslation('inbox');
-  const earlierId = useId();
-  const split = items.findIndex((item) => item.read);
-  // Unread rows first, then an "Earlier" group for the read ones.
-  const groups = split > 0 ? [items.slice(0, split), items.slice(split)] : [items];
+  const headingId = useId();
+  const groups = groupRows(items);
   const row = (item: InboxEntry) => (
     <InboxRow
       key={item.id}
@@ -49,19 +48,22 @@ export function InboxList({
   return (
     <ScrollArea className="min-h-0 flex-1">
       <div className="flex flex-col p-2">
-        <ul aria-label={t('title')} className="flex flex-col">
-          {groups[0]?.map(row)}
-        </ul>
-        {groups[1] ? (
-          <>
-            <h2 id={earlierId} className="px-4 pt-4 pb-1.5 text-2xs font-medium text-fg-muted">
-              {t('earlier')}
+        {groups.map((group, index) => (
+          <section key={`${group.id}-${index}`} aria-labelledby={`${headingId}-${index}`}>
+            <h2
+              id={`${headingId}-${index}`}
+              className={cn(
+                'px-2.5 pb-1 text-2xs font-medium text-fg-muted',
+                index === 0 ? 'pt-1' : 'pt-4',
+              )}
+            >
+              {t(`groups.${group.id}`)}
             </h2>
-            <ul aria-labelledby={earlierId} className="flex flex-col">
-              {groups[1].map(row)}
+            <ul aria-labelledby={`${headingId}-${index}`} className="flex flex-col">
+              {group.rows.map(row)}
             </ul>
-          </>
-        ) : null}
+          </section>
+        ))}
         <ListEnd lists={[list]} />
       </div>
     </ScrollArea>

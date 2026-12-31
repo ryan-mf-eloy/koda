@@ -43,6 +43,33 @@ export function toEntry(item: CoreInboxItem): InboxEntry {
   };
 }
 
+export type InboxGroup = 'needs-you' | 'failed' | 'news' | 'earlier';
+
+const groupOf = (row: InboxEntry): InboxGroup =>
+  row.read
+    ? 'earlier'
+    : row.kind === 'decision'
+      ? 'needs-you'
+      : row.kind === 'failed'
+        ? 'failed'
+        : 'news';
+
+/**
+ * The rows under a heading each, in the order that the Core sends them (L25 §5.4: decisions, then
+ * failures, then the rest, and the read ones last). A heading stands once per stretch of rows, so
+ * the keyboard walks the list exactly as it is drawn.
+ */
+export function groupRows(rows: readonly InboxEntry[]): { id: InboxGroup; rows: InboxEntry[] }[] {
+  const groups: { id: InboxGroup; rows: InboxEntry[] }[] = [];
+  for (const row of rows) {
+    const id = groupOf(row);
+    const last = groups.at(-1);
+    if (last?.id === id) last.rows.push(row);
+    else groups.push({ id, rows: [row] });
+  }
+  return groups;
+}
+
 /**
  * Whether "Mark all read" would change something. Unread items come first and decisions before the
  * rest, so a list with more pages that starts with nothing but decisions can still hold one.

@@ -19,7 +19,8 @@ export interface InboxRowProps {
 
 /**
  * 60px row: the agent's avatar (or the kind glyph when no agent is involved), title (bold when
- * unread), the kind icon and one line of body, time; actions on hover.
+ * unread, two lines when there is no body), the kind icon and one line of body, time; actions on
+ * hover.
  */
 export function InboxRow({
   item,
@@ -66,7 +67,9 @@ export function InboxRow({
           <span className="flex min-w-0 items-center gap-1.5">
             <span
               className={cn(
-                'truncate text-sm',
+                'text-sm',
+                // Nothing under it: the title takes both lines instead of being cut.
+                item.body ? 'truncate' : 'line-clamp-2 leading-snug',
                 item.read ? 'text-fg-secondary' : 'font-semibold text-fg',
               )}
             >
@@ -74,10 +77,14 @@ export function InboxRow({
             </span>
             <ItemCount count={item.count} />
           </span>
-          <span className="flex min-w-0 items-center gap-1.5 text-xs text-fg-muted">
-            <KindGlyph kind={item.kind} size="sm" {...(item.body ? { label: kind } : {})} />
-            <span className="truncate">{item.body || kind}</span>
-          </span>
+          {item.body ? (
+            <span className="flex min-w-0 items-center gap-1.5 text-xs text-fg-muted">
+              <KindGlyph kind={item.kind} size="sm" label={kind} />
+              <span className="truncate">{item.body}</span>
+            </span>
+          ) : (
+            <span className="sr-only">{kind}</span>
+          )}
         </span>
         <Timestamp
           date={item.at}

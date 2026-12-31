@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { CoreInboxItem } from '@/services';
 import { initI18n } from '@/shared/i18n';
-import { canMarkAllRead, stepSelection, toEntry } from './inbox-view';
+import { canMarkAllRead, groupRows, stepSelection, toEntry } from './inbox-view';
 import { entry } from './test-entry';
 
 beforeAll(() => initI18n({}, 'en'));
@@ -66,5 +66,21 @@ describe('stepSelection', () => {
     expect(stepSelection(['a', 'b'], 'a', 1)).toBe('b');
     expect(stepSelection(['a', 'b'], 'b', 1)).toBe('b');
     expect(stepSelection([], 'a', 1)).toBeUndefined();
+  });
+});
+
+describe('groupRows (R5784)', () => {
+  it('puts a heading over each stretch and keeps the order of the Core', () => {
+    const rows = [
+      entry({ id: 'inb_1', kind: 'decision' }),
+      entry({ id: 'inb_2', kind: 'failed' }),
+      entry({ id: 'inb_3', kind: 'mention' }),
+      entry({ id: 'inb_4', kind: 'finished' }),
+      entry({ id: 'inb_5', kind: 'decision', read: true }),
+    ];
+    const groups = groupRows(rows);
+    expect(groups.map((group) => group.id)).toEqual(['needs-you', 'failed', 'news', 'earlier']);
+    expect(groups.flatMap((group) => group.rows)).toEqual(rows);
+    expect(groupRows([])).toEqual([]);
   });
 });

@@ -117,7 +117,7 @@ export function InboxPage() {
             disabled={!canMarkAllRead(rows, list.hasMore)}
             onClick={() => void markAllRead()}
           >
-            {t('markAllRead')}
+            <span className="max-sm:sr-only">{t('markAllRead')}</span>
           </Button>
         }
         tabs={
