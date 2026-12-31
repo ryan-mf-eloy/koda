@@ -41,7 +41,12 @@ it('L18 §8: 1,000 runs of a host come back within 5 s', async () => {
     (await give(h, { cron: '0 * * * *' })).id,
     (await give(h, { cron: '30 * * * *' })).id,
   ];
-  await h.load(Array.from({ length: HOST_RUNS + 5 }, (_, n) => said(`Quiet hour ${String(n)}`)));
+  // The script of the fake model takes this many answers.
+  await h.load(
+    Array.from({ length: Math.min(1_000, HOST_RUNS + 5) }, (_, n) =>
+      said(`Quiet hour ${String(n)}`),
+    ),
+  );
   await h.away();
   const over = () =>
     work.flatMap((id) => firedBy(h, id)).filter((r) => r.run === 'completed').length;

@@ -656,7 +656,7 @@ and `WITHOUT ROWID` tables.
 | `temp_store`         | `MEMORY`          | `MEMORY`               |
 | `cache_size`         | `-65536` (64 MiB) | `-16384` (16 MiB) each |
 | `mmap_size`          | 268 435 456       | 268 435 456            |
-| `wal_autocheckpoint` | 1 000 pages       | —                      |
+| `wal_autocheckpoint` | 16 000 (R5518)    | —                      |
 | `journal_size_limit` | 67 108 864        | —                      |
 | `trusted_schema`     | `OFF`             | `OFF`                  |
 | `query_only`         | —                 | `ON`                   |
@@ -714,7 +714,8 @@ budgetMs: 5 })`, which commits each batch and yields with `setImmediate` between
     of its own.
 - **Statement timer.** The `SqliteDriver` times every statement; one over 25 ms is logged with its
   prepared-statement id and duration (never parameters) and fed to L27's `perf.slow` ring.
-- WAL checkpoints: automatic at 1 000 pages; a `wal_checkpoint(PASSIVE)` every 5 min when idle;
+- WAL checkpoints: a reader thread runs `wal_checkpoint(PASSIVE)` at most every 5 s while something is
+  written and the log has 4 MB; a commit does it itself only at 16 000 pages (R5518);
   `TRUNCATE` at shutdown, before a database replacement (§4.4) and when the WAL exceeds 256 MiB.
 
 ### 5.4 Migrations

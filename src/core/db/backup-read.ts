@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import * as z from 'zod';
 import { backupCopy, vacuumInto } from './backup-copy.ts';
+import { checkpointRead } from './checkpoint-read.ts';
 import type { ReadDefinition } from './reads.ts';
 
 /** A whole copy of the database at one moment, without what may not leave it (L02 §5.8). */
@@ -34,4 +35,4 @@ export const compactRead: ReadDefinition<{ path: string }, void> = {
   },
 };
 
-export const DB_READS = [backupRead, copyRead, compactRead];
+export const DB_READS = [backupRead, checkpointRead, copyRead, compactRead];

@@ -44,6 +44,8 @@ export interface Db {
    * A throw from `fn` is logged, never propagated.
    */
   whenIdle(fn: () => void): void;
+  /** `fn` runs after each write that committed, after its hooks. It must not throw. */
+  onCommit(fn: () => void): void;
   /** From now on `observer` sees every statement; before, nothing is measured. */
   observe(observer: DbObserver | undefined): void;
   /**

@@ -14,6 +14,7 @@ import {
   createKernelMeta,
   createReaderPool,
   createSettingsRepository,
+  keepCheckpoints,
 } from '../../db';
 import { recordBoot } from '../boot-record';
 import type { CoreOverrides, CorePorts, Kernel, Opened } from './types';
@@ -44,6 +45,7 @@ export function buildKernel(
     clock,
     logger,
   });
+  keepCheckpoints({ db, readers, clock });
   const record = recordBoot({
     db,
     meta,
