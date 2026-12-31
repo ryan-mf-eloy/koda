@@ -1,3 +1,4 @@
+import { record } from '../../test/fixtures/perf-record';
 import { expect, test } from './fixtures';
 import { toolCall } from './model';
 import { goTo, pair, say } from './phone';
@@ -38,9 +39,8 @@ test('L27 B20: a warm phone paints its shell within 1 s and the inbox with live 
       .filter(({ name }) => name.includes('/assets/index-'))
       .map((entry) => (entry as PerformanceResourceTiming).workerStart > 0),
   }));
-  test.info().annotations.push({ type: 'B20', description: JSON.stringify({ shell, inbox }) });
-  // eslint-disable-next-line no-console -- the measured value belongs in the log of the job
-  console.log('B20', JSON.stringify({ shell, inbox }));
+  record('B20.shell', shell ?? Number.NaN, 1);
+  record('B20.inbox', inbox ?? Number.NaN, 1);
   // The shell came out of the cache of the worker.
   expect(workers.length).toBeGreaterThan(0);
   expect(workers).not.toContain(false);

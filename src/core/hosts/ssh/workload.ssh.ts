@@ -7,6 +7,7 @@ import {
   startSshContainer,
   type SshContainer,
 } from '../../../../test/ssh-container';
+import { record } from '../../../../test/fixtures/perf-record';
 import { sample } from '../../../../test/fixtures/timing';
 import { migratedTestDb } from '../../db/testing';
 import { realClock } from '../../kernel';
@@ -19,7 +20,6 @@ import { hostRig } from '../registry/testing';
  */
 
 const ONE = 1024 * 1024;
-const BUDGET_MS = { connect: 1_500, command: 100, read: 300 };
 
 describeSsh('The speed of a host (L27 B26)', () => {
   let container: SshContainer;
@@ -66,8 +66,12 @@ describeSsh('The speed of a host (L27 B26)', () => {
         expect(await files.read('/tmp/one-mib', { offset: 0, length: ONE })).toHaveLength(ONE);
       });
 
-      const facts = { server: link.server, budget: BUDGET_MS, connect, command, read };
-      console.warn('[ssh] B26', JSON.stringify(facts));
+      for (const [id, { p95, median }, n] of [
+        ['B26.connect', connect, 20],
+        ['B26.exec', command, 50],
+        ['B26.read', read, 30],
+      ] as const)
+        record(id, p95 ?? Number.NaN, n, { median: median ?? Number.NaN, server: link.server });
     },
   );
 });
