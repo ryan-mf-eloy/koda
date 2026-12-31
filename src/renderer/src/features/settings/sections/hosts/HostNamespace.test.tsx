@@ -28,7 +28,7 @@ it('L24b §5.22: a host in use by another copy gets a new namespace, after what 
   expect(await row.findByText(/Another computer is using this host/)).toBeVisible();
   fireEvent.click(row.getByRole('button', { name: 'Use a new namespace' }));
   const dialog = within(screen.getByRole('dialog', { name: /new namespace on mac-mini/ }));
-  expect(dialog.getByText(/stay with the other copy of Koda/)).toBeVisible();
+  expect(dialog.getByText(/stay there for the other copy of Koda/)).toBeVisible();
   expect(h.callsTo('hosts.update')).toHaveLength(0);
   fireEvent.click(dialog.getByRole('button', { name: 'Use a new namespace' }));
   await waitFor(() => expect(row.queryByText(/Another computer is using/)).toBeNull());
