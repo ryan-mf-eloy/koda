@@ -40,6 +40,15 @@ export const hostAutonomy = {
           envelope: z.strictObject({
             agentDay: z.record(AgentRef, Micro),
             workspaceMonth: Micro,
+            /**
+             * When the day and the month of these amounts began, by the clock of the desktop
+             * (`policy.at` is its time now). Absent from an older desktop: they hold in every period.
+             */
+            since: z.strictObject({ agentDay: Ms, workspaceMonth: Ms }).optional(),
+            /** What every day and month after those gives. */
+            next: z
+              .strictObject({ agentDay: z.record(AgentRef, Micro), workspaceMonth: Micro })
+              .optional(),
           }),
           webhookBind: z
             .strictObject({ port: z.int().min(1).max(65_535), baseUrl: Text(2_048) })

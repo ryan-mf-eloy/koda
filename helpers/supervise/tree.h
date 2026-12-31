@@ -13,7 +13,10 @@ bool tree_started(pid_t pid, int64_t *at);
 /**
  * Kills the group of `leader` and every adopted process, then waits for them. The leader must not
  * have been waited for: its number, which is the number of the group, stays taken until then.
+ *
+ * macOS gives what a parent left behind to launchd. There `session` tells what belongs to the
+ * command: every process of it ends, but for this one and its parent. 0 names none.
  */
-void tree_end(pid_t leader);
+void tree_end(pid_t leader, pid_t session);
 
 #endif

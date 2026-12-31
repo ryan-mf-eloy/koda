@@ -130,6 +130,12 @@ export const guardrailHandlers: MockHandlers = {
     ctx.kernel.once(optionalKey(input), 'guardrails.releaseKillSwitch', () => {
       if (ctx.state.vault.state !== 'unlocked') fail('vault.locked');
       ctx.sim.runs.releaseKillSwitch();
+      // A person who releases it here releases the hosts that have their own on (L24b §5.26).
+      for (const host of ctx.state.hosts.rows.values()) {
+        if (!host.killSwitchOn) continue;
+        delete host.killSwitchOn;
+        ctx.state.hosts.changed(host.id);
+      }
       return result(state(ctx), changed(ctx));
     }),
 };

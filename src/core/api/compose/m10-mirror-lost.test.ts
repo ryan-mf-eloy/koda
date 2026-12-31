@@ -47,9 +47,11 @@ const owed = (h: Pair, column: string): unknown =>
 const starts = (h: Pair) => h.linkCalls().filter((path) => path === 'hostlink.runs.start').length;
 const statusThere = (h: Pair, runId: string) =>
   h.host.prepare('select status from runs where id = ?').pluck().get(runId);
-/** Its own switch, whatever this desktop says. */
-const engagedThere = (h: Pair) =>
-  createInProcessClient(h.p.host.core).guardrails.engageKillSwitch({});
+/** The switch that this desktop engaged there before. It is off here now. */
+async function engagedThere(h: Pair): Promise<void> {
+  h.t.db.prepare("update host_sync set kill_switch_sent = 'engaged'").run();
+  await createInProcessClient(h.p.host.core).guardrails.engageKillSwitch({});
+}
 const refusal = (asked: Promise<unknown>) =>
   asked.then(
     () => 'done',

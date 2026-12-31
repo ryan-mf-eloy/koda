@@ -84,6 +84,8 @@ export interface HostView extends Host {
   activeRuns?: number;
   sandbox?: HostSandbox;
   cleanupPending?: boolean;
+  /** The kill switch of the host itself is on (L24b §5.26). Absent while it is not known to be. */
+  killSwitchOn?: boolean;
   platform?: 'posix' | 'windows';
   autonomy?: { enabled: boolean; bootService: BootServiceState; installs: number };
   /** A jump host made from `~/.ssh/config`. It is shown under its parent. */
@@ -226,6 +228,10 @@ export interface ForwardView {
 }
 
 /** What still runs or stays on a host that Koda could not clean (L24b §5.23). No value is in it. */
+/** Where the removal of Koda from a host can stop (L24b §5.23). */
+export const HOST_CLEANUP_STEPS = ['inspect', 'boot', 'stop', 'remove'] as const;
+export type HostCleanupStep = (typeof HOST_CLEANUP_STEPS)[number];
+
 export interface HostOwedView {
   hostId: ID;
   name: string;
@@ -245,6 +251,10 @@ export interface HostOwedView {
     manualUrl?: string;
   }[];
   cleanupPending: boolean;
+  /** Why the last try to remove Koda there stopped. Absent while nobody tried on a link. */
+  cleanupError?: { code: string; step?: HostCleanupStep; reason?: string };
+  /** The host may start Koda by a command of an administrator. This one takes it back. */
+  adminUndo?: string;
   stopsOwed: number;
   pausesOwed: number;
   controlsOwed: number;
@@ -297,6 +307,8 @@ export interface HostAutonomyStatus {
     agentDay: { agentId: ID; microUsd: number }[];
     exhausted: boolean;
   } | null;
+  /** The most that this host can get: the shares of all hosts are 100 % together. */
+  shareLeftPct?: number | undefined;
   lastSyncAt: ISODate | null;
   /** The host waits for an update and starts nothing. */
   quiesced: boolean;

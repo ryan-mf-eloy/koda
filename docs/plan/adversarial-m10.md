@@ -58,6 +58,26 @@ second reader (10F) looks at what this one did not reach: values that a person f
 challenge of the link, workers across it, agent programs and MCP servers of a host, the update of its
 Core with runs at work, and the secrets in a bundle.
 
+## Round 1, 10D: hosts that work alone
+
+Two blockers, two majors and three minors.
+
+| ID              | Failure before correction                                                                                                      | Correction and case                                                                                                           |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| 10D-1 · blocker | The kill switch that a paired device had engaged on a host was released by the desktop, which had never engaged it.            | `dc71c154`, `3bedbf60` · R5430, R5431 · [`m10-kill-own.test.ts`](../../src/core/api/compose/m10-kill-own.test.ts)             |
+| 10D-2 · blocker | After another computer had taken the address of a host, Koda started, sent and removed things there as if it were the old one. | `30ce59e3` · R5432 · [`m10-host-moved.test.ts`](../../src/core/api/compose/m10-host-moved.test.ts)                            |
+| 10D-3 · major   | A host heard its share of the whole limit, whatever this desktop had already spent, so both together passed it.                | `d34d38b8` · R5436, R5437 · [`m10-limits-shared.test.ts`](../../src/core/api/compose/m10-limits-shared.test.ts)               |
+| 10D-4 · major   | A host that refused an install each time was asked up to 200 times in one pass.                                                | `5a811151` · R5435 · [`m10-installs-refused.test.ts`](../../src/core/api/compose/m10-installs-refused.test.ts)                |
+| 10D-5 · minor   | A removal that stopped on a host did not say where or why.                                                                     | `30ce59e3` · R5433 · [`HostAutonomy.test.tsx`](../../src/renderer/src/features/settings/sections/hosts/HostAutonomy.test.tsx) |
+| 10D-6 · minor   | A wrong clock of a host for a moment could end its lease and its credentials for good.                                         | `034370c7` · R5438 · [`time.test.ts`](../../src/core/host-side/autonomy/time.test.ts)                                         |
+| 10D-7 · minor   | What an administrator had set up for Koda on a host stayed there without a word.                                               | `30ce59e3` · R5434 · [`m10-boot.test.ts`](../../src/core/api/compose/m10-boot.test.ts)                                        |
+
+What stays as it is: the switch of a host itself is only known in memory, so after a restart of the
+desktop it is unknown until the next connection; a host without a Core is not checked for its place;
+a limit that is lowered while a host is away can still be passed by what that host already holds; a
+wrong clock that stays for ten minutes counts as right; a host with an older contract than this
+desktop was not tried.
+
 ## Round 1, 10F: what a host asks of this desktop
 
 The second reader of the link. Two majors and two minors.
@@ -91,7 +111,9 @@ computer are not put back; the rules for macOS were read and never ran.
 
 ## The jobs of other systems
 
-The first hosted runs with macOS and Windows found four more, corrected with the same rule.
+The first hosted runs with macOS and Windows found twelve more, corrected with the same rule.
+The job `ssh-windows` signs in as a user who is no administrator, and most of the later ones come from
+that.
 
 | ID    | Failure before correction                                                                                               | Correction and case                                                                                 |
 | ----- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -99,3 +121,11 @@ The first hosted runs with macOS and Windows found four more, corrected with the
 | R5355 | The errors of a sandboxed command ended with a line about a killed job where `sh` is bash.                              | `5be06515` · [`launch.test.ts`](../../src/core/hosts/agentless/launch.test.ts), on macOS            |
 | R5356 | On a disk without letter case, a worktree on a host was refused once an agent had a folder there.                       | `5be06515` · [`worktrees.test.ts`](../../src/core/code/projects/worktrees.test.ts)                  |
 | R5357 | A browser whose process never looked ended kept its slot, and the stop of a person, waiting for ever.                   | `5be06515` · [`process.chromium.test.ts`](../../src/core/computer/browser/process.chromium.test.ts) |
+| R5358 | One file transfer in 256 over the ssh program of the user failed: the library could not read back its own key.          | `d8c1afa6` · [`system.test.ts`](../../src/core/hosts/ssh/system/system.test.ts)                     |
+| R5558 | A terminal of the portable program on Ubuntu 26.04 said that the host had no `script`.                                  | `ab334740` · [`portable-pty.test.ts`](../../test/host-bundle/portable-pty.test.ts)                  |
+| R5560 | A question about files that a Windows host never answered made the work wait for ever.                                  | `767fbe31` · [`ask.test.ts`](../../src/core/hosts/windows/ask.test.ts)                              |
+| R5575 | A script on a real Windows host heard only its first question.                                                          | `551a6dd4` · [`driver.ssh-win.ts`](../../src/core/hosts/windows/driver.ssh-win.ts)                  |
+| R5576 | Nothing ended a process tree on Windows for a user without rights.                                                      | `d89c2956` · [`driver.ssh-win.ts`](../../src/core/hosts/windows/driver.ssh-win.ts)                  |
+| R5577 | The background jobs of a shell on macOS lived on after the link.                                                        | `6e436462` · [`koda-hook-supervise.test.ts`](../../test/helpers/koda-hook-supervise.test.ts)        |
+| R5578 | For the same user the numbers and ports of the host were unknown, and Koda could not be taken off it.                   | `9f22c158` · [`plain-user.ssh-win.ts`](../../src/core/hosts/windows/plain-user.ssh-win.ts)          |
+| R5579 | Every code of a program but 0 came back as 1, so a project without a remote could not be added.                         | `9f22c158` · [`driver.test.ts`](../../src/core/hosts/windows/driver.test.ts)                        |

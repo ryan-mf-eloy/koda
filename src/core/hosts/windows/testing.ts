@@ -14,7 +14,6 @@ import {
   startProgram,
 } from '../../../../test/fake-windows';
 import type { HostBuilds } from '../install';
-import { SCHEDULER } from '../install/boot/windows';
 import type { HostDriver, HostLink } from '../ports';
 import { WINDOWS_COMMAND, windowsLine } from '../script';
 import { fakeLink } from '../ssh/testing';
@@ -33,9 +32,55 @@ export const ownName = (path: string) => path.replace(/^[Zz]:/, '').replaceAll('
 
 const STAT = `function Started([int]$id){ try{ $line=[IO.File]::ReadAllText("/proc/$id/stat"); ($line.Substring($line.LastIndexOf(')')+2).Split(' '))[19]+'0000' }catch{ '' } }`;
 const ASK = `function Started([int]$id){ $said=('{"pid":'+$id+'}') | & '${runner}' '${HELPER}' proc | ConvertFrom-Json; if($said.created){ [string]$said.created }else{ '' } }`;
-/** Two questions that only Windows answers, in the form that it answers them. */
-const PORTS = `function Get-NetTCPConnection { param([string]$State,$ErrorAction) [pscustomobject]@{LocalAddress='127.0.0.1';LocalPort=[uint16]4321;OwningProcess=[uint32]77} }
-function Get-CimInstance { param($ClassName,$Property) [pscustomobject]@{ProcessId=[uint32]77;ParentProcessId=[uint32]70;Name='node.exe'}; [pscustomobject]@{ProcessId=[uint32]70;ParentProcessId=[uint32]4;Name='cmd.exe'} }
+const PARENTS = `function Parents {
+  $of=@{}
+  foreach($one in [IO.Directory]::GetDirectories('/proc')){
+    if($one -notmatch '^/proc/(\\d+)$'){ continue }
+    $number=[int]$Matches[1]
+    try{ $line=[IO.File]::ReadAllText("$one/stat"); $of[$number]=[int]$line.Substring($line.LastIndexOf(')')+2).Split(' ')[1] }catch{}
+  }
+  $of
+}
+`;
+/** What the functions of Windows answer here, in the bytes of a 64-bit Windows. */
+const CALLS = `class KodaWindows {
+  static [object[]] $programs=@(@(77,70,'node.exe'),@(70,4,'cmd.exe'))
+  static [int] $next=0
+  static [void] Put([byte[]]$to,[int]$at,[byte[]]$what){ $what.CopyTo($to,$at) }
+  static [uint32] GetExtendedTcpTable([byte[]]$to,[ref]$room,[bool]$sorted,[int]$family,[int]$kind,[int]$zero){
+    if($room.Value -lt 40000){ $room.Value=40000; return 122 }
+    [KodaWindows]::Put($to,0,[BitConverter]::GetBytes(1))
+    if($family -eq 2){ $row=[byte[]](2,0,0,0, 127,0,0,1, 0x10,0xe1,0,0, 0,0,0,0, 0,0,0,0, 77,0,0,0) }
+    else{ $row=[byte[]](,0*15+1 + ,0*4 + 0x10,0xe2,0,0 + ,0*24 + 2,0,0,0 + 77,0,0,0) }
+    [KodaWindows]::Put($to,4,$row)
+    return 0
+  }
+  static [IntPtr] CreateToolhelp32Snapshot([uint32]$what,[uint32]$of){ return [IntPtr]1 }
+  static [bool] Process32FirstW([IntPtr]$all,[byte[]]$to){ [KodaWindows]::next=0; return [KodaWindows]::Process32NextW($all,$to) }
+  static [bool] Process32NextW([IntPtr]$all,[byte[]]$to){
+    if([KodaWindows]::next -ge [KodaWindows]::programs.Count){ return $false }
+    $one=[KodaWindows]::programs[[KodaWindows]::next++]
+    [KodaWindows]::Put($to,8,[BitConverter]::GetBytes([int]$one[0]))
+    [KodaWindows]::Put($to,32,[BitConverter]::GetBytes([int]$one[1]))
+    [KodaWindows]::Put($to,44,[Text.Encoding]::Unicode.GetBytes($one[2]+[char]0))
+    return $true
+  }
+  static [bool] GlobalMemoryStatusEx([byte[]]$to){
+    if($to[0] -ne 64){ return $false }
+    [KodaWindows]::Put($to,8,[BitConverter]::GetBytes([long]17174360064))
+    [KodaWindows]::Put($to,16,[BitConverter]::GetBytes([long]13309259776))
+    return $true
+  }
+  # From one look to the next three quarters of the time were idle.
+  static [bool] GetSystemTimes([byte[]]$idle,[byte[]]$kernel,[byte[]]$user){
+    $now=[Environment]::TickCount64
+    [KodaWindows]::Put($idle,0,[BitConverter]::GetBytes([long]($now*3)))
+    [KodaWindows]::Put($kernel,0,[BitConverter]::GetBytes([long]($now*3)))
+    [KodaWindows]::Put($user,0,[BitConverter]::GetBytes([long]$now))
+    return $true
+  }
+}
+function Native-Call([string]$dll,[string]$name,[type]$gives,[type[]]$takes){ [KodaWindows] }
 `;
 const DOOR = `function Open-Door([string]$name){ New-Object IO.Pipes.NamedPipeServerStream $name,'InOut',1,'Byte','Asynchronous' }
 function By-Leaving([string]$name,[string]$line){ throw 'koda-denied' }
@@ -46,23 +91,48 @@ function By-Wmi([string]$name,[string]$line){ throw 'koda-not_detachable' }
 $r=ConvertFrom-Json (Read-Text $kodaIn)
 $own=@{}`;
 
-/** The scheduler is one of Windows, so here it is the folder `tasks` of the profile. */
-const FAKE_SCHEDULER = `$tasks=Join-Path (Native $env:USERPROFILE) 'tasks'
-function Add-Task([string]$name,[string]$line,[string]$who,[bool]$atStart){
-  if($atStart -and (Test-Path (Join-Path (Native $env:USERPROFILE) 'no-s4u'))){ throw 'Access is denied.' }
-  $null=New-Item -ItemType Directory -Force $tasks
-  [IO.File]::WriteAllText((Join-Path $tasks $name),"$atStart|$who|$line")
+/** The scheduler is one of Windows. Here its folder `\\Koda` is the folder `tasks` of the profile. */
+const FAKE_SCHEDULER = `function With($to,[string]$name,[scriptblock]$work){ $to | Add-Member -MemberType ScriptMethod -Name $name -Value $work }
+function Scheduler {
+  $at=Join-Path (Native $env:USERPROFILE) 'tasks'
+  $denied=Test-Path (Join-Path (Native $env:USERPROFILE) 'no-s4u')
+  $koda=[pscustomobject]@{At=$at;Denied=$denied}
+  With $koda 'RegisterTaskDefinition' { param($name,$task,$flags,$who,$password,$logon)
+    if($this.Denied -and $logon -eq 2){ throw (New-Object UnauthorizedAccessException 'Access is denied.') }
+    if($flags -ne 6 -or $task.Actions.Path -ne 'powershell.exe'){ throw 'a task' }
+    [IO.File]::WriteAllText((Join-Path $this.At $name),"$($task.Triggers.Type)|$logon|$who|$($task.Settings.ExecutionTimeLimit)|$($task.Actions.Arguments)")
+  }
+  With $koda 'GetTask' { param($name)
+    $file=Join-Path $this.At $name
+    if(-not (Test-Path $file)){ throw (New-Object IO.FileNotFoundException) }
+    [pscustomobject]@{Definition=[pscustomobject]@{Triggers=@([pscustomobject]@{Type=[int][IO.File]::ReadAllText($file).Split('|')[0]})}}
+  }
+  With $koda 'DeleteTask' { param($name,$flags) [IO.File]::Delete((Join-Path $this.At $name)) }
+  With $koda 'GetTasks' { param($flags) ,@([IO.Directory]::GetFiles($this.At)) }
+  $top=[pscustomobject]@{At=$at;Koda=$koda}
+  With $top 'CreateFolder' { param($name) $null=[IO.Directory]::CreateDirectory($this.At); $this.Koda }
+  With $top 'DeleteFolder' { param($name,$flags) [IO.Directory]::Delete($this.At) }
+  $service=[pscustomobject]@{Top=$top}
+  With $service 'GetFolder' { param($path)
+    if($path -eq '\\'){ return $this.Top }
+    if($path -ne '\\Koda' -or -not (Test-Path $this.Top.At)){ throw (New-Object IO.FileNotFoundException) }
+    $this.Top.Koda
+  }
+  With $service 'NewTask' { param($flags)
+    $settings=[pscustomobject]@{DisallowStartIfOnBatteries=$true;StopIfGoingOnBatteries=$true;ExecutionTimeLimit='P3D';MultipleInstances=0;RestartCount=0;RestartInterval=''}
+    $actions=[pscustomobject]@{Path='';Arguments=''}
+    With $actions 'Create' { param($kind) $this }
+    $triggers=[pscustomobject]@{Type=0;UserId=''}
+    With $triggers 'Create' { param($kind) $this.Type=$kind; $this }
+    [pscustomobject]@{Settings=$settings;Actions=$actions;Triggers=$triggers}
+  }
+  $service
 }
-function Find-Task([string]$name){ Get-Item -LiteralPath (Join-Path $tasks $name) -ErrorAction SilentlyContinue }
-function Starts-At-Boot([string]$name){ [IO.File]::ReadAllText((Join-Path $tasks $name)).StartsWith('True|') }
-function Drop-Task([string]$name){ [IO.File]::Delete((Join-Path $tasks $name)) }
-function Who-Am-I { 'PC\\ana' }
 `;
 
 /** The same script for this computer. A script in a script is changed as well. */
 function here(script: string, first: boolean): string {
-  return (script.includes('Get-NetTCPConnection') ? PORTS : '')
-    .concat(script)
+  return script
     .replace(
       'function Native([string]$path){ $path }',
       `function Native([string]$path){ ($path -replace '^[Zz]:','').Replace('\\','/') }`,
@@ -71,9 +141,12 @@ function here(script: string, first: boolean): string {
       'function Wire([string]$path){ $path }',
       `function Wire([string]$path){ if($path.StartsWith('/')){ $path='Z:'+$path }; $path.Replace('/','\\') }`,
     )
-    .replace(SCHEDULER, () => FAKE_SCHEDULER)
+    .replace(/function Scheduler .*\n/, () => FAKE_SCHEDULER)
+    .replace(/function Who-Am-I .*/, "function Who-Am-I { 'PC\\ana' }")
+    .replace(/function Native-Call\([^]*?\n\}\n/, () => CALLS)
     .replace(/function Own-Sid .*/, "function Own-Sid { 'S-1-5-21-1-1-1-1000' }")
     .replace(/function Started.*/, () => (first ? ASK : STAT))
+    .replace(/function Parents \{[^]*?\n\}\n/, () => PARENTS)
     .replaceAll('Micros $child.StartTime', 'Started $child.Id')
     .replace(/\$owner=\$kodaIn[^\n]*\n[^\n]*exit 96\}\n/, '')
     .replace(
@@ -132,6 +205,12 @@ export function buildsOf(helper: string): Pick<HostBuilds, 'manifest' | 'helper'
       Promise.resolve(createReadStream(name === 'kodaHook' ? files.kodaHook : files.kodaWinsup)),
   };
 }
+
+/**
+ * The SSH server gives a request to the shell of the user. Where that is PowerShell, every code of
+ * a program but 0 comes back as 1 (R5579).
+ */
+const asPowerShellSays = (code: number | null) => (code ? 1 : code);
 
 /** The commands of a Windows computer for a fake SSH server, with a profile folder of its own. */
 export async function windowsSystem(
@@ -195,7 +274,7 @@ export async function windowsSystem(
     let over = false;
     terminal.onExit(({ exitCode }) => {
       over = true;
-      request.exit(exitCode);
+      request.exit(asPowerShellSays(exitCode));
     });
     void request.closed.then(() => {
       if (!over) terminal.kill('SIGHUP');
@@ -231,7 +310,7 @@ export async function windowsSystem(
       child.stdout.on('data', (chunk: Buffer) => void stream.write(chunk));
       child.stderr.on('data', (chunk: Buffer) => request.stderr.write(chunk));
       child.on('error', () => request.exit(127));
-      child.on('close', (code) => request.exit(code));
+      child.on('close', (code) => request.exit(asPowerShellSays(code)));
       void request.closed.then(() => child.stdin.end());
     }
     return true;

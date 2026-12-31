@@ -7,7 +7,7 @@ import type { MockHandler, MockHandlers } from '../handlers/types';
 import { fail, optionalKey, result, str } from '../kernel';
 import { PORTABLE_ACK_VERSION } from '../../limits';
 import type { InputOf } from '../../procedures';
-import { wait } from './link';
+import { peerOf, wait } from './link';
 import type { MockHost, MockHosts } from './state';
 
 /** The Koda on a host: installed, updated and watched (L24b §4.3, §5.13, §5.22). */
@@ -45,6 +45,7 @@ async function put(
 ): Promise<void> {
   const enter = (state: HostCoreState, version?: string) => {
     host.core = { ...(version ? { version } : {}), state };
+    if (state === 'installed') host.corePlace = peerOf(host).key.sha256;
     hosts.changed(host.id);
   };
   const before = host.core.version;

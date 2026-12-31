@@ -216,3 +216,19 @@ export function adminCommand(
     `sudo launchctl bootstrap system ${to}`,
   ].join(' && ');
 }
+
+/**
+ * Takes back what `adminCommand` did. Koda cannot: these things belong to the administrator. On
+ * Linux it also ends what else of the user starts without a login, which the screen says.
+ */
+export function adminUndo(
+  { os, namespace }: Pick<BootPlace, 'os' | 'namespace'>,
+  user: string,
+): string | null {
+  if (os === 'linux') return `sudo loginctl disable-linger ${q(user)}`;
+  if (os === 'windows')
+    return `Unregister-ScheduledTask -TaskPath \\Koda\\ -TaskName ${taskOf(namespace)} -Confirm:$false`;
+  if (os !== 'darwin') return null;
+  const label = labelOf(namespace);
+  return `sudo launchctl bootout system/${label}; sudo rm -f /Library/LaunchDaemons/${label}.plist`;
+}

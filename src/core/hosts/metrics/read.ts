@@ -1,5 +1,6 @@
 import type { HostMetrics } from '@koda/contracts/entities/host-capabilities';
 import { POSIX_COMMAND, WINDOWS_COMMAND, windowsLine } from '../script';
+import { MEMORY, NATIVE_CALL } from '../windows/shell';
 
 /**
  * How busy a host is (L24b §5.9). The host only prints what it has. The numbers are made here, and
@@ -26,14 +27,22 @@ df -Pk "$HOME" 2> /dev/null | tail -n 1 | koda_say disk
 exit 0
 `;
 
-/** In the words of the other one. Windows has no load average. */
+/**
+ * In the words of the other one. WMI answers no user of an SSH session who is not an administrator
+ * (R5578), so the functions of Windows are asked. The time of the kernel has the idle time in it.
+ * Windows has no load average.
+ */
 const WINDOWS_SCRIPT = `$ErrorActionPreference='SilentlyContinue'
 function Say($name,$value){ if("$value" -ne ''){ [Console]::Out.WriteLine('${MARK} ' + $name + ' ' + $value) } }
-Say 'busy' (Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average.ToString([Globalization.CultureInfo]::InvariantCulture)
-$system=Get-CimInstance Win32_OperatingSystem
-if($system){ Say 'memory' ('MemTotal: ' + $system.TotalVisibleMemorySize + ' kB'); Say 'memory' ('MemAvailable: ' + $system.FreePhysicalMemory + ' kB') }
-$drive=Get-PSDrive -PSProvider FileSystem -Name $env:USERPROFILE.Substring(0,1)
-if($drive){ Say 'drive' ('' + $drive.Free + ' ' + ($drive.Free + $drive.Used)) }
+${NATIVE_CALL}$times=Native-Call 'kernel32.dll' 'GetSystemTimes' ([bool]) ([type[]]@([byte[]],[byte[]],[byte[]]))
+$idle=New-Object byte[] 8; $kernel=New-Object byte[] 8; $user=New-Object byte[] 8
+if($times::GetSystemTimes($idle,$kernel,$user)){
+  $rests=[BitConverter]::ToInt64($idle,0)
+  Say 'cpu' "$([BitConverter]::ToInt64($user,0)) 0 $([BitConverter]::ToInt64($kernel,0)-$rests) $rests"
+}
+${MEMORY}if($room){ Say 'memory' ('MemTotal: ' + [Math]::Floor($room[0]/1024) + ' kB'); Say 'memory' ('MemAvailable: ' + [Math]::Floor($room[1]/1024) + ' kB') }
+$drive=New-Object IO.DriveInfo $env:USERPROFILE.Substring(0,1)
+if($drive.IsReady){ Say 'drive' ('' + $drive.AvailableFreeSpace + ' ' + $drive.TotalSize) }
 exit 0
 `;
 
@@ -100,10 +109,9 @@ export function readMetrics(
   const cpu = cpuTimes(said.get('cpu')?.[0]);
   const passed = cpu && before ? cpu.total - before.total : 0;
   const idle = numberIn(said.get('top'), /([\d.]+)% idle/);
-  const busy = numberIn(said.get('busy'), /^([\d.]+)$/);
   // A counter that went back belongs to a host that started again.
   const cpuPct = passed > 0 ? (100 * ((cpu?.busy ?? 0) - (before?.busy ?? 0))) / passed : null;
-  const shown = cpuPct ?? (idle === null ? busy : 100 - idle);
+  const shown = cpuPct ?? (idle === null ? null : 100 - idle);
 
   const total = times(numberIn(said.get('memory'), /^MemTotal:\s+(\d+) kB/), 1_024);
   const free = times(numberIn(said.get('memory'), /^MemAvailable:\s+(\d+) kB/), 1_024);

@@ -9,6 +9,8 @@ import { createContents } from './contents';
 import type { InstallsDeps } from './ports';
 import { createReconcile } from './reconcile';
 import { createRecords } from './records';
+import { createRenewals } from './renewals';
+import { createRest } from './rest';
 import { createInstallRows, type InstallRow } from './rows';
 import { createRunSync } from './runs';
 import { tellWaiting } from './waiting';
@@ -25,7 +27,9 @@ export function createInstalls(deps: InstallsDeps) {
   const rows = createInstallRows(deps);
   const contents = createContents(deps, rows);
   const answers = createAnswers(deps, { rows, contents });
-  const reconcile = createReconcile(deps, { rows, contents, answers, prepare });
+  const renewals = createRenewals();
+  const reconcile = createReconcile(deps, { rows, contents, answers, renewals, prepare });
+  const rest = createRest(clock, (hostId) => deps.deliver(hostId));
   const runs = createRunSync(deps, rows);
   /** The place of the last run that each link told of. */
   const heads = new WeakMap<CoreSession, number>();
@@ -64,26 +68,47 @@ export function createInstalls(deps: InstallsDeps) {
     return any;
   }
 
+  /** What the host still has to answer for. One that it refuses for this link is not in it. */
+  const owedOn = (session: CoreSession): InstallRow[] =>
+    rows
+      .ofHost(session.hostId)
+      .filter(
+        (row) =>
+          row.removed_at !== null ||
+          row.uninstall_owed === 1 ||
+          (row.desired !== 'removed' &&
+            row.template_sha256 !== null &&
+            row.owed_at !== null &&
+            !renewals.isHeld(session, row)),
+      );
+
+  const nameOf = (owed: readonly InstallRow[]): string =>
+    owed
+      .map(({ install_id: id, generation, template_sha256: sha256 }) =>
+        [id, generation, sha256, contents.problem(id)].join(':'),
+      )
+      .join(' ');
+
   /** Something here is not there, or the lease is to be given again. */
   function isDue(session: CoreSession): boolean {
     const { hostId } = session;
     const last = sync.get(hostId).reconciled_at;
-    const all = rows.ofHost(hostId);
-    if (all.length === 0) return false;
+    if (rows.ofHost(hostId).length === 0) return false;
+    const owed = owedOn(session);
+    if (rest.holds(session, nameOf(owed))) return false;
     if (last === null || clock.now() - last >= REPEAT_MS) return true;
     // The person chose another time, and the host may be alone again soon (R5165).
     if (leases.has(session) && leases.get(session) !== leaseOf(hostId)) return true;
-    const isOwed = (row: InstallRow) =>
-      row.removed_at !== null ||
-      row.uninstall_owed === 1 ||
-      (row.desired !== 'removed' && row.template_sha256 !== null && row.owed_at !== null);
-    return all.some(isOwed);
+    return owed.length > 0;
   }
 
   async function run(session: CoreSession, first: () => Promise<void>): Promise<void> {
     const lease = leaseOf(session.hostId);
-    const over = await reconcile.run(session, first);
+    const { over, atLimit, asked } = await reconcile.run(session, first);
     leases.set(session, lease);
+    // An answer can bring another wish, such as a pause. That one was not asked yet.
+    const left = owedOn(session).filter((row) => asked.get(row.install_id) === row.generation);
+    rest.after(session, atLimit ? null : nameOf(left));
     if (over.length === 0) return;
     want(session.hostId);
     await runs.pull(session, over);
@@ -129,7 +154,9 @@ export function createInstalls(deps: InstallsDeps) {
       const { hostId } = session;
       runs.pull(session).then(
         () => {
-          if (rows.ofHost(hostId).some((row) => row.removed_at !== null)) deps.deliver(hostId);
+          if (!rows.ofHost(hostId).some((row) => row.removed_at !== null)) return;
+          rest.wake(session);
+          deps.deliver(hostId);
         },
         (error: unknown) => {
           if (!isKodaError(error)) throw error;
@@ -169,7 +196,10 @@ export function createInstalls(deps: InstallsDeps) {
       };
       look();
     },
-    stop: () => tick?.(),
+    stop(): void {
+      tick?.();
+      rest.stop();
+    },
   };
 }
 export type HostInstallsModule = ReturnType<typeof createInstalls>;

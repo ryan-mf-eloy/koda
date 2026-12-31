@@ -363,6 +363,7 @@
   },
   "run": {
     "paused": "This run is paused",
+    "pausedByHost": "Paused: the kill switch of {{host}} is on. Release it in Settings, Permissions & safety.",
     "interrupted": "This run was interrupted",
     "resume": "Resume",
     "continueWithout": "Continue without it",

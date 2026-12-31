@@ -3,6 +3,8 @@ import { publishEvent } from '../../db';
 import { KodaError } from '../../kernel';
 import type { Caller, HostRow } from '../registry';
 import type { AutonomyDeps } from './ports';
+import type { SentRows } from './sent';
+import { shareLeft } from './shares';
 
 /** The statements that a person agrees to, and what they choose with them (L24b §5.33.1). */
 
@@ -21,7 +23,7 @@ export interface AutonomyInput {
 
 const given = <T>(value: T | undefined, before: T): T => (value === undefined ? before : value);
 
-export function createOptIn(deps: AutonomyDeps) {
+export function createOptIn(deps: AutonomyDeps, { sent }: { sent: SentRows }) {
   const { db, clock, rows } = deps;
 
   function check(row: HostRow, input: AutonomyInput): void {
@@ -38,6 +40,12 @@ export function createOptIn(deps: AutonomyDeps) {
     const already = agreed && row.autonomy_orphan_days === null;
     if (never && !already && input.orphanAckVersion !== ORPHAN_ACK_VERSION)
       throw new KodaError('host.autonomy_ack_required');
+    // One that holds already is not refused for another change.
+    const pct = given(input.envelopePct, row.autonomy_envelope_pct);
+    if (row.autonomy === 'on' && pct <= row.autonomy_envelope_pct) return;
+    const left = shareLeft(rows.all(), row.id, (id) => sent.get(id) !== undefined);
+    if (pct > left)
+      throw new KodaError('rpc.invalid_input', { params: { field: 'envelopePct', max: left } });
   }
 
   return {

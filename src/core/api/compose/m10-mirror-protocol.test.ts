@@ -44,8 +44,11 @@ function rewrite(h: Pair, runId: string, type: string, change: (payload: never) 
 }
 /** A run that the host ended while the link was away. */
 async function endedAway(h: Pair, conversationId: string): Promise<string> {
+  const asked = (await h.calls()).length;
   const { runId } = await h.send(conversationId, 'Go on');
   await h.until(() => h.run(runId!)).toMatchObject({ status: 'running' });
+  // The answer takes its time from the moment that the model was asked.
+  await h.until(async () => (await h.calls()).length).toBe(asked + 1);
   await h.away();
   h.p.host.clock.advance(SLOW_MS);
   await h.until(() => h.hostRunsOf(runId!)).toMatchObject([{ status: 'completed' }]);

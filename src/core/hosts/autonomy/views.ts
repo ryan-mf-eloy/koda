@@ -2,11 +2,13 @@ import * as z from 'zod';
 import type { HostAutonomyStatusSchema } from '@koda/contracts/entities/hosts';
 import type { Db } from '../../db';
 import type { HostOwedView, HostRow } from '../registry';
+import { shareLeft } from './shares';
 import { owedView } from '../registry';
+import type { Boot } from './boot';
+import { envelopeOf } from './envelope';
 import type { Installs } from './installs';
 import type { AutonomyDeps } from './ports';
 import type { SentRows } from './sent';
-import { envelopeOf } from './tell';
 
 /** What the card and the dialogs of a host show (L24b §3.1). References only, never a value. */
 
@@ -24,7 +26,12 @@ const OTHER_VERSION = new Set<string>(['incompatible', 'newer_on_host']);
 
 export function createAutonomyViews(
   deps: AutonomyDeps,
-  { db, installs, sent }: { db: Db; installs: Installs; sent: SentRows },
+  {
+    db,
+    installs,
+    sent,
+    boot,
+  }: { db: Db; installs: Installs; sent: SentRows; boot: Pick<Boot, 'undo'> },
 ) {
   const { rows, vault } = deps;
   const lastSync = db.conn.prepare('select last_sync_at from host_sync where host_id = ?').pluck();
@@ -54,8 +61,12 @@ export function createAutonomyViews(
   function owed(row: HostRow, all = leaving(row)): HostOwedView {
     const grants = deps.grants.of(row.id);
     const installed = installs.of(row.id);
+    const cleanupError = deps.cleanupError?.(row.id);
+    const adminUndo = boot.undo(row);
     return {
       ...owedView(row, deps.reachable(row.id)),
+      ...(cleanupError ? { cleanupError } : {}),
+      ...(adminUndo ? { adminUndo } : {}),
       lastSyncAt: syncedAt(row.id),
       uninstalls: installed
         .filter(({ uninstallOwed }) => uninstallOwed || all)
@@ -88,6 +99,12 @@ export function createAutonomyViews(
     owed,
     exhausted,
     isOwed,
+    /** It may fire there by itself, or it has something that this computer gave it (§5.23.1). */
+    keeps: (row: HostRow) =>
+      row.autonomy === 'on' ||
+      sent.get(row.id) !== undefined ||
+      installs.of(row.id).length > 0 ||
+      vault.of(row.id).some(({ pushedAt }) => pushedAt !== null),
     /** Only the Koda there can end it: it works alone, or it does not know yet that it no longer may. */
     holds: (row: HostRow) =>
       row.autonomy === 'on' || sent.get(row.id) !== undefined || isOwed(owed(row)),
@@ -105,7 +122,7 @@ export function createAutonomyViews(
       const at = lastSync.get(id) as number | null | undefined;
       const known = row.autonomy_ack_version !== null;
       const agents = installs.agents(id);
-      const amounts = envelopeOf(deps.budgets(agents), row.autonomy_envelope_pct);
+      const amounts = envelopeOf(deps, { id, pct: row.autonomy_envelope_pct }, agents);
       return {
         enabled: row.autonomy === 'on',
         bootService: row.boot_service,
@@ -141,6 +158,7 @@ export function createAutonomyViews(
               exhausted: exhausted(id),
             }
           : null,
+        shareLeftPct: shareLeft(rows.all(), id, (hostId) => sent.get(hostId) !== undefined),
         lastSyncAt: syncedAt(id),
         // With another version there the two do not speak, so the host cannot say it (§5.22).
         quiesced: quiesced || (row.autonomy === 'on' && OTHER_VERSION.has(row.core_state)),

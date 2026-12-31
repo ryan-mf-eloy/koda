@@ -1,3 +1,5 @@
+import { END_TREE } from '../shell';
+
 /** What the scripts of tier 2 share (L24b §5.30): requests, refusals and how a program starts. */
 
 /** Reads the request and answers in the words of `koda-winsup.exe`. */
@@ -30,8 +32,7 @@ function Refuse([string]$word){
   if($r.mark){ Put $Err "$($r.mark) fail $word\`n" }else{ Answer @{error=$word;code=0} }
   exit 1
 }
-function End-Tree([int]$id){ $ErrorActionPreference='Continue'; try{ & taskkill.exe /T /F /PID $id 2>&1 | Out-Null }catch{} }
-$r=$null
+${END_TREE}$r=$null
 `;
 
 /**

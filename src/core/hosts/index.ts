@@ -94,7 +94,7 @@ export {
   type SyncRows,
   openLocalWay,
 } from './link';
-export { createCommittedSpend, createEnvelopeSpend } from './ledger';
+export { createCommittedSpend, createEnvelopeBook, createEnvelopeSpend } from './ledger';
 export {
   createAutonomy,
   type AutonomyDeps,
@@ -125,8 +125,9 @@ export {
   createHostRegistry,
   createHostRows,
   createLinkRecords,
+  createPlaceCheck,
   owedView,
-  removeOverLink,
+  placeOverLink,
   type Caller,
   type HostRegistry,
   type HostRow,

@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startFakeSsh, type FakeSsh } from '../../../../test/fake-ssh';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
-import { isKodaError } from '../../kernel';
+import { isKodaError, realClock } from '../../kernel';
 import { hostRig, type HostRig } from '../registry/testing';
+import { runScript } from '../script';
 import { UNUSED_MS } from '../ssh';
-import { readMetrics } from './read';
+import { fakeWindows, hasPowerShell } from '../windows/testing';
+import { metricsRequest, readMetrics } from './read';
 import { createHostMetrics, METRICS_MS, type HostMetricsSampler } from '.';
 
 const AT = '2026-01-01T00:00:00.000Z';
@@ -71,11 +73,11 @@ describe('the numbers that a host gives', () => {
 
   it('reads those of Windows, and says null for all that a host leaves out', () => {
     const windows = said({
-      busy: '12.5',
+      cpu: '100 0 100 800',
       memory: ['MemTotal: 8000000 kB', 'MemAvailable: 2000000 kB'],
       drive: '100000000 400000000',
     }).replaceAll('\n', '\r\n');
-    expect(readMetrics(windows, undefined, AT).metrics).toEqual({
+    expect(readMetrics(windows, { busy: 100, total: 200 }, AT).metrics).toEqual({
       cpuPct: 12.5,
       memUsedBytes: 6_000_000 * 1_024,
       memTotalBytes: 8_000_000 * 1_024,
@@ -96,6 +98,30 @@ describe('the numbers that a host gives', () => {
     });
   });
 });
+
+it.runIf(hasPowerShell)(
+  'L24b §5.30: a Windows host says its numbers without the service that only administrators reach',
+  { timeout: 60_000 },
+  async () => {
+    const there = await fakeWindows('powershell');
+    try {
+      const { command, input } = metricsRequest('windows');
+      const use = { timeoutMs: 30_000 };
+      const look = () => runScript(there.link.exec, command, input, use, realClock);
+      const first = readMetrics((await look()).stdout, undefined, AT);
+      const { metrics } = readMetrics((await look()).stdout, first.cpu, AT);
+      expect(metrics).toMatchObject({
+        cpuPct: 25,
+        memTotalBytes: 17_174_360_064,
+        memUsedBytes: 17_174_360_064 - 13_309_259_776,
+        load1: null,
+      });
+      expect(there.ran.at(-1)).not.toMatch(/Cim|Wmi/);
+    } finally {
+      await there.close();
+    }
+  },
+);
 
 describe.skipIf(process.platform !== 'linux')('hosts.metrics', () => {
   let t: MigratedTestDb;

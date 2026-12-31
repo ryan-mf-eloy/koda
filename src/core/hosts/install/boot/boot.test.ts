@@ -20,8 +20,15 @@ import { createIdGenerator, FakeClock } from '../../../kernel';
 import { fakeWindows, hasPowerShell } from '../../windows/testing';
 import { createHostInstaller } from '../installer';
 import type { InstallHost } from '../ports';
-import { adminCommand, bootPlan, SIGN, taskArguments, unitOf, type BootPlace } from './plan';
-import { SCHEDULER } from './windows';
+import {
+  adminCommand,
+  adminUndo,
+  bootPlan,
+  SIGN,
+  taskArguments,
+  unitOf,
+  type BootPlace,
+} from './plan';
 
 /** What starts the Core of a host with the host (L24b §5.33.5). */
 
@@ -233,6 +240,19 @@ describe('the texts of the boot service', () => {
     expect(admin).toContain(`-insert UserName -string 'an'\\''a'`);
   });
 
+  it('R5434: gives the line that takes back what an administrator did, on every system', () => {
+    const undo = (os: string) => adminUndo({ os, namespace: NS }, "an'a");
+    expect(undo('linux')).toBe(`sudo loginctl disable-linger 'an'\\''a'`);
+    expect(undo('darwin')).toBe(
+      `sudo launchctl bootout system/dev.koda.core.${NS}; ` +
+        `sudo rm -f /Library/LaunchDaemons/dev.koda.core.${NS}.plist`,
+    );
+    expect(undo('windows')).toBe(
+      `Unregister-ScheduledTask -TaskPath \\Koda\\ -TaskName core-${NS} -Confirm:$false`,
+    );
+    expect(undo('freebsd')).toBeNull();
+  });
+
   it('names the task of a Windows host, and gives an administrator the command for its start', () => {
     const windows = place('C:\\Users\\Ana B', { os: 'windows', path: null, loopback: true });
     const plan = bootPlan(windows);
@@ -243,9 +263,6 @@ describe('the texts of the boot service', () => {
       `Set-ScheduledTask -TaskPath \\Koda\\ -TaskName core-${NS} -Trigger (New-ScheduledTaskTrigger -AtStartup) ` +
         "-Principal (New-ScheduledTaskPrincipal -UserId 'PC\\an''a' -LogonType S4U)",
     );
-    // At the start when Windows lets this user, else at the login.
-    expect(SCHEDULER).toContain('-LogonType S4U');
-    expect(SCHEDULER).toContain('-AtLogOn -User $who');
     expect(bootPlan(place(home, { os: 'freebsd' }))).toBeUndefined();
   });
 });
@@ -274,14 +291,21 @@ describe.runIf(hasPowerShell)('the scheduled task of a Windows host', { timeout:
       const text = plan?.files[0]?.text.replace('Micros $child.StartTime', 'Started $child.Id');
       expect(readFileSync(script, 'utf8')).toBe(text);
       expect(readFileSync(task, 'utf8')).toBe(
-        `False|PC\\ana|${taskArguments(plan?.files[0]?.path ?? '')}`,
+        `9|3|PC\\ana|PT0S|${taskArguments(plan?.files[0]?.path ?? '')}`,
       );
       rmSync(join(there.home, 'no-s4u'));
       await expect(installer.installBoot(host, windows, signal)).resolves.toMatchObject({
         startsAt: 'boot',
       });
+      expect(readFileSync(task, 'utf8')).toMatch(/^8\|2\|PC\\ana\|/);
+      // One of an administrator stays, also for a user who could not make it.
+      writeFileSync(join(there.home, 'no-s4u'), '');
+      await expect(installer.installBoot(host, windows, signal)).resolves.toMatchObject({
+        startsAt: 'boot',
+      });
+      expect(readFileSync(task, 'utf8')).toMatch(/^8\|/);
       await installer.removeBoot(host, signal);
-      expect(existsSync(task)).toBe(false);
+      expect(existsSync(dirname(task))).toBe(false);
       expect(existsSync(script)).toBe(false);
       await installer.removeBoot(host, signal);
       writeFileSync(script, '# mine');

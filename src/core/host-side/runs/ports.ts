@@ -40,6 +40,8 @@ export interface HostRunsDeps {
   /** Takes the value of one field for the call that waits for it (L23 §5.11). */
   fills: Pick<FillStore, 'accept'>;
   changeSeq(): number;
+  /** Whether the kill switch of this host is engaged, whoever did it. */
+  killSwitch(): boolean;
   usage: OutgoingUsage;
   /** A run that waits for its budget looks again (L24b §5.17). */
   budgetRaised(rootRunId: string): void;

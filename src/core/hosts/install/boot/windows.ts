@@ -1,3 +1,4 @@
+import { LOGON, SCHEDULE } from '../../windows/scheduler';
 import { psq } from '../../windows/shell';
 import { SIGN, taskArguments, taskOf, type BootPlan } from './plan';
 
@@ -12,22 +13,32 @@ function Ours([string]$path){
 }
 `;
 
-/** The functions that need the scheduler of Windows. A test replaces them elsewhere. */
-export const SCHEDULER = `function Add-Task([string]$name,[string]$line,[string]$who,[bool]$atStart){
-  $what=New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $line
-  $how=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -RestartCount 5 -RestartInterval ([TimeSpan]::FromMinutes(1))
-  if($atStart){
-    $when=New-ScheduledTaskTrigger -AtStartup
-    $as=New-ScheduledTaskPrincipal -UserId $who -LogonType S4U
-  }else{
-    $when=New-ScheduledTaskTrigger -AtLogOn -User $who
-    $as=New-ScheduledTaskPrincipal -UserId $who -LogonType Interactive
-  }
-  $null=Register-ScheduledTask -TaskPath '\\Koda\\' -TaskName $name -Action $what -Trigger $when -Principal $as -Settings $how -Force
+/** Koda has a folder of its own there. It goes with the last task. */
+const SCHEDULER = `${SCHEDULE}function Tasks-Of-Koda($service){ try{ $service.GetFolder('\\Koda') }catch{ if(-not (Is-Missing $_)){ throw } } }
+function Add-Task([string]$name,[string]$line,[string]$who,[bool]$atStart){
+  $service=Scheduler
+  $task=New-Task $service $line
+  # One that still runs is not started a second time.
+  $task.Settings.MultipleInstances=2
+  $task.Settings.RestartCount=5
+  $task.Settings.RestartInterval='PT1M'
+  if($atStart){ $null=$task.Triggers.Create(8); $logon=${LOGON.withoutSession} }
+  else{ $when=$task.Triggers.Create(9); $when.UserId=$who; $logon=${LOGON.inSession} }
+  $folder=Tasks-Of-Koda $service
+  if(-not $folder){ $folder=$service.GetFolder('\\').CreateFolder('Koda') }
+  $null=$folder.RegisterTaskDefinition($name,$task,6,$who,$null,$logon)
 }
-function Find-Task([string]$name){ Get-ScheduledTask -TaskPath '\\Koda\\' -TaskName $name -ErrorAction SilentlyContinue }
-function Starts-At-Boot([string]$name){ [bool]((Find-Task $name).Triggers | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskBootTrigger' }) }
-function Drop-Task([string]$name){ Unregister-ScheduledTask -TaskPath '\\Koda\\' -TaskName $name -Confirm:$false }
+function Find-Task([string]$name){
+  $folder=Tasks-Of-Koda (Scheduler)
+  if($folder){ try{ $folder.GetTask($name) }catch{ if(-not (Is-Missing $_)){ throw } } }
+}
+function Starts-At-Boot($task){ foreach($when in $task.Definition.Triggers){ if($when.Type -eq 8){ return $true } }; $false }
+function Drop-Task([string]$name){
+  $service=Scheduler
+  $folder=Tasks-Of-Koda $service
+  $folder.DeleteTask($name,0)
+  if($folder.GetTasks(1).Count -eq 0){ try{ $service.GetFolder('\\').DeleteFolder('Koda',0) }catch{} }
+}
 function Who-Am-I { [Security.Principal.WindowsIdentity]::GetCurrent().Name }
 `;
 
@@ -42,7 +53,8 @@ if(-not (Ours $script)){ Die 'not_ours' }
 Put-In "$script.tmp" $script
 $me=Who-Am-I
 $name=${psq(taskOf(namespace))}
-if((Find-Task $name) -and (Starts-At-Boot $name)){ Say "ok boot $me"; exit 0 }
+$known=Find-Task $name
+if($known -and (Starts-At-Boot $known)){ Say "ok boot $me"; exit 0 }
 foreach($early in $true,$false){
   try{ Add-Task $name ${psq(taskArguments(script.path))} $me $early }catch{ continue }
   Say ('ok '+$(if($early){'boot'}else{'login'})+" $me")

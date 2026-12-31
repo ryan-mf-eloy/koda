@@ -35,6 +35,12 @@ const MOVING: readonly HostState[] = ['connecting', 'verifying', 'authenticating
 export const isMoving = (state: HostState) => MOVING.includes(state);
 
 export type HostQuestion = 'trust' | 'changed-key' | 'proxy' | 'reenable';
+/** Every step that can stand under a host. */
+export type HostAnswer = HostQuestion | 'edit' | 'give-up' | 'later';
+
+/** Another computer answers, and the one with its automations is out of reach (L24b §5.23.1). */
+export const isAstray = (host: Pick<HostView, 'error'>) =>
+  host.error?.key.replace(/^errors\./, '') === 'host.place_changed';
 
 /** What only the person can answer before the connection goes on. */
 export function hostQuestion(host: HostView): HostQuestion | undefined {

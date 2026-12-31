@@ -2,17 +2,26 @@ import type { PolicySnapshotV1 } from '@koda/contracts/link/policy';
 import type { ChangeFeed, Db, EventStore, WriteTx } from '../../db';
 import type { Clock, DomainBus, Logger } from '../../kernel';
 import type { CoreLinks, CoreSession } from '../link/ports';
-import type { HostRow, HostRows } from '../registry';
+import type { HostOwedView, HostRow, HostRows } from '../registry';
 import type { DesktopVault } from '../vault';
 import type { BootAccess } from './boot';
 
 /** "Run on its own" as the person sees it on this computer (L24b §5.33). */
 
-export interface Amounts {
+/** One budget of a day or a month, as it stands for one host. */
+export interface HostBudget {
+  limitMicroUsd: number;
+  /** What the runs that the host began by itself have cost in this period. */
+  usedByHost: number;
+  /** After everything that was spent, and what the other hosts may still spend. */
+  left: number;
+}
+export interface HostBudgets {
   /** Agents without a budget of the day are not here. */
-  agentDay: Record<string, number>;
-  /** 0: the workspace has no budget of the month. */
-  workspaceMonth: number;
+  agentDay: Record<string, HostBudget>;
+  /** Null: the workspace has no budget of the month. */
+  workspaceMonth: HostBudget | null;
+  since: { agentDay: number; workspaceMonth: number };
 }
 
 /** One grant that was made for a host, without its secrets (L16 §5.11). */
@@ -79,7 +88,7 @@ export interface AutonomyDeps {
   /** The port that a listener for webhooks takes, here and on every host. */
   webhookPort(): number;
   /** The budgets that apply, whole. The share of the host is taken here. */
-  budgets(agentIds: readonly string[]): Amounts;
+  budgets(hostId: string, agentIds: readonly string[]): HostBudgets;
   grants: {
     of(hostId: string): HostGrant[];
     /** At the vendor, and it is owed there while that fails. */
@@ -99,7 +108,13 @@ export interface AutonomyDeps {
   giveUp(tx: WriteTx, row: HostRow): void;
   dropLink(hostId: string): void;
   reachable(hostId: string): boolean;
+  /** Why the removal of Koda there stopped, while it is owed (§5.23). */
+  cleanupError?(hostId: string): HostOwedView['cleanupError'];
+  /** Another machine than the one with its Koda answers (§5.23.1). */
+  astray?(hostId: string): boolean;
   /** Opens a connection when there is none, once. */
   meet(hostId: string): void;
   killEngaged(): boolean;
+  /** The kill switch of the host itself is on (§5.26). */
+  ownSwitch(hostId: string): boolean;
 }

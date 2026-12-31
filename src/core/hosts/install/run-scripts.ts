@@ -59,6 +59,19 @@ e=$(mv -f "$ns/data/"${q(temporary)} "$ns/data/link.key" 2>&1) || why "$e" faile
 say ok
 `;
 
+/**
+ * Whether Koda put a Core of this desktop here (L24b §5.23.1). It makes and changes nothing. A home
+ * folder that cannot be read now is no answer: it is not taken for an empty one.
+ */
+export const isThere = (namespace: string) => `
+case $HOME in /*) ;; *) die home ;; esac
+[ -d "$HOME" ] && [ -x "$HOME" ] || die home
+[ ! -d "$HOME/.koda" ] || [ -x "$HOME/.koda" ] || die denied
+ns=$HOME/.koda/n/${namespace}
+[ ! -d "$ns" ] || [ -x "$ns" ] || die denied
+if [ -f "$ns/core-version" ] || [ -f "$ns/data/link.key" ]; then say 'ok there'; else say 'ok absent'; fi
+`;
+
 /** The versions of \`core-version\`: the one that runs, and the one before it. */
 export const recorded = (namespace: string) => `
 root

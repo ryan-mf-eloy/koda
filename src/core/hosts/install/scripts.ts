@@ -11,7 +11,7 @@ import { temporaryOf, WindowsPathSchema, wrap } from './windows/shell';
 /** The scripts of a step for one kind of host. Each of them answers in the words of `answerOf`. */
 export interface HostScripts {
   /** The whole input of a script whose answer begins with this mark. */
-  wrap(mark: string, script: string): string;
+  wrap(mark: string, script: string, look?: boolean): string;
   /** What the host says about its own folders. */
   path: z.ZodType<string>;
   separator: '/' | '\\';
@@ -24,6 +24,7 @@ export interface HostScripts {
   place(files: PlacedFiles): string;
   keyFolder(namespace: string): string;
   key(namespace: string, temporary: string): string;
+  isThere(namespace: string): string;
   recorded(namespace: string): string;
   port(namespace: string): string;
   stop(namespace: string): string;

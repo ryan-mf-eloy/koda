@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { HostAutonomyStatus } from '@koda/contracts/views/hosts';
 import { publishEvent } from '../../db';
 import { canonicalJson, isKodaError } from '../../kernel';
-import { adminCommand, bootPlan, type BootPlace, type BootState } from '../install/boot';
+import { adminCommand, adminUndo, bootPlan, type BootPlace, type BootState } from '../install/boot';
 import type { CoreSession } from '../link/ports';
 import type { HostRow } from '../registry';
 import type { AutonomyDeps } from './ports';
@@ -66,7 +66,12 @@ export function createBoot(deps: AutonomyDeps, { sent }: { sent: SentRows }) {
     remember(hostId, { ...known, digest });
     try {
       const { startsAt, user } = await boot.install(hostId, place, signal);
-      remember(hostId, { digest, startsAt, user });
+      // On a Mac only an administrator can put it where it starts without a login.
+      const admin =
+        known?.admin === true ||
+        startsAt === 'login' ||
+        (place.os === 'darwin' && startsAt === 'boot');
+      remember(hostId, { digest, startsAt, user, os: place.os, ...(admin ? { admin } : {}) });
       looked.add(hostId);
       // The person may have changed it while the host worked. The next turn is about that.
       if (wants(rows.get(hostId))) became(hostId, 'installed');
@@ -74,12 +79,20 @@ export function createBoot(deps: AutonomyDeps, { sent }: { sent: SentRows }) {
       if (!isKodaError(error) || error.code !== 'host.boot_service_failed') throw error;
       const step = String(error.messageRef.params?.['step'] ?? 'failed');
       logger.warn('a host does not start Koda by itself', { hostId, step });
-      remember(hostId, { digest, failedStep: step });
+      // What an administrator did there is still done.
+      const { admin, os, user } = known ?? {};
+      remember(hostId, { digest, failedStep: step, ...(admin ? { admin, os, user } : {}) });
       became(hostId, 'failed');
     }
   }
 
   return {
+    /** What takes back the command of an administrator, when one may have been used. */
+    undo({ id, namespace }: HostRow): string | undefined {
+      const { admin, os, user } = sent.get(id)?.boot ?? {};
+      if (!admin || !os || !user) return undefined;
+      return adminUndo({ os, namespace }, user) ?? undefined;
+    },
     /** Puts the service there, or takes it back. True when nothing of it is owed any more. */
     async settle({ hostId, signal }: Pick<CoreSession, 'hostId' | 'signal'>): Promise<boolean> {
       const { boot } = deps;

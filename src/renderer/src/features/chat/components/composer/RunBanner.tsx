@@ -52,6 +52,21 @@ export function RunBanner() {
     ? approvals.data?.items.find((row) => row.runId === run.id && row.blocking)
     : undefined;
 
+  if (run?.state === 'paused' && hostLink?.killSwitchOn) {
+    return (
+      <Banner
+        wrap
+        icon={<CirclePause strokeWidth={1.75} className="size-3.5" />}
+        text={t('run.pausedByHost', { host: hostLink.name })}
+        actions={
+          <Button size="sm" variant="ghost" onClick={() => void stopRun(id)}>
+            {t('common:actions.stop')}
+          </Button>
+        }
+      />
+    );
+  }
+
   if (run?.state === 'paused' || run?.state === 'interrupted') {
     return (
       <Banner
@@ -143,9 +158,11 @@ interface BannerProps {
   icon: React.ReactNode;
   text: string;
   actions: React.ReactNode;
+  /** The text says what to do, so all of it shows. */
+  wrap?: boolean;
 }
 
-function Banner({ icon, text, actions }: BannerProps) {
+function Banner({ icon, text, actions, wrap }: BannerProps) {
   return (
     <div
       role="status"
@@ -156,7 +173,7 @@ function Banner({ icon, text, actions }: BannerProps) {
       <span aria-hidden className="shrink-0 text-warning">
         {icon}
       </span>
-      <span className="min-w-0 flex-1 truncate text-fg-secondary">{text}</span>
+      <span className={cn('min-w-0 flex-1 text-fg-secondary', !wrap && 'truncate')}>{text}</span>
       {actions}
     </div>
   );

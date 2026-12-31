@@ -363,6 +363,7 @@
   },
   "run": {
     "paused": "Esta execução está pausada",
+    "pausedByHost": "Pausada: o interruptor de emergência de {{host}} está ligado. Solte-o em Configurações, Permissões e segurança.",
     "interrupted": "Esta execução foi interrompida",
     "resume": "Retomar",
     "continueWithout": "Continuar sem ela",

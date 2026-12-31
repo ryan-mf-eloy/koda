@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
 import { bootManager } from '../../../../test/fixtures/boot-manager';
@@ -125,5 +125,48 @@ describe.skipIf(process.platform !== 'linux')('the boot service of a host', TIME
     await h.until(() => existsSync(h.p.space)).toBe(false);
     expect(existsSync(unit)).toBe(false);
     expect(state()).toBe('none');
+  });
+
+  it('R5433: a removal that stops says where and why, and that the host was reached', async () => {
+    const { h, unit } = await host();
+    await optIn(h);
+    mkdirSync(dirname(unit), { recursive: true });
+    writeFileSync(unit, '[Unit]\nDescription=mine\n');
+    const { value } = await h.t.client.hosts.forget({ id: h.p.id });
+    const cleanupError = { code: 'host.install_failed', step: 'boot', reason: 'not_ours' };
+    expect(value).toMatchObject({
+      ...{ removed: false, unreachable: false },
+      owed: { cleanupPending: true, cleanupError },
+    });
+    expect(await h.t.client.hosts.owed({})).toMatchObject([{ hostId: h.p.id, cleanupError }]);
+    expect(readFileSync(unit, 'utf8')).toContain('mine');
+    // The person took the file away. The next try is the last one.
+    rmSync(unit);
+    const again = await h.t.client.hosts.forget({ id: h.p.id });
+    expect(again.value).toMatchObject({ removed: true, unreachable: false });
+    expect(again.value.owed).not.toHaveProperty('cleanupError');
+  });
+
+  it('R5434: what an administrator did there is named with the line that takes it back', async () => {
+    const { h, status } = await host();
+    const { hosts } = h.t.client;
+    writeFileSync(join(h.p.home, 'no-linger'), '');
+    await optIn(h, { bootService: true });
+    const command = (await status()).boot?.adminCommand ?? '';
+    expect(command).toMatch(/^sudo loginctl enable-linger /);
+    const undo = command.replace('enable-linger', 'disable-linger');
+    expect(await hosts.owed({ id: h.p.id })).toMatchObject([{ adminUndo: undo }]);
+    // The administrator ran it. Koda did not, so Koda does not take it back.
+    writeFileSync(join(h.p.home, 'lingers'), '');
+    const { value } = await hosts.forget({ id: h.p.id });
+    expect(value).toMatchObject({ removed: true, owed: { adminUndo: undo } });
+    expect(existsSync(join(h.p.home, 'lingers'))).toBe(true);
+  });
+
+  it('R5434: a host where Koda needed nobody has no such line', async () => {
+    const { h } = await host();
+    await optIn(h, { bootService: true });
+    const [owed] = await h.t.client.hosts.owed({ id: h.p.id });
+    expect(owed).not.toHaveProperty('adminUndo');
   });
 });

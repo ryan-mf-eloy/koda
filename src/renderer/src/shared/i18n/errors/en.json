@@ -464,6 +464,7 @@
     "offline": "This host is offline. Connect to it and try again.",
     "path_denied": "The host does not allow access to this folder.",
     "portable_ack_required": "Read and accept what Koda needs on this host before you install it.",
+    "place_changed": "Another computer answers at the address of this host, or it lost what Koda put there. Go back to the old address, or give the old computer up.",
     "provider_unreachable": "The host cannot reach the provider of this model.",
     "proxy_command_unconfirmed": "Read and confirm the connection command of this host first.",
     "run_tombstoned": "This run was already cancelled.",

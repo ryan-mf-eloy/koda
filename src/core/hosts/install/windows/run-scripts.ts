@@ -1,4 +1,4 @@
-import { psq } from '../../windows/shell';
+import { END_TREE, psq } from '../../windows/shell';
 
 /**
  * Start, stop and bookkeeping of one namespace on a Windows host (L24b §2.6, §5.13, §5.30). The
@@ -38,8 +38,7 @@ function Port-Of([long]$id){
   if((Words $file) -match '^(\\d{1,5}) (\\d{1,10}) \\d+$' -and [long]$Matches[2] -eq $id){ return [int]$Matches[1] }
   0
 }
-function End-Tree([long]$id){ $ErrorActionPreference='Continue'; try{ & taskkill.exe /T /F /PID $id 2>&1 | Out-Null }catch{} }
-`;
+${END_TREE}`;
 
 /** The folder for the key, made before the first start. */
 export const keyFolder = (namespace: string) => `${space(namespace)}${folders}
@@ -113,6 +112,11 @@ while($waited.ElapsedMilliseconds -lt 120000){
 $left=Serving
 if($left -ne 0){ End-Tree $left }
 Die 'failed'
+`;
+
+/** Whether Koda put a Core of this desktop here. It makes and changes nothing (L24b §5.23.1). */
+export const isThere = (namespace: string) => `${space(namespace)}
+if((Test-Path -LiteralPath (Join-Path $own 'core-version')) -or (Test-Path -LiteralPath (Join-Path $data 'link.key'))){ Say 'ok there' }else{ Say 'ok absent' }
 `;
 
 export const recorded = (namespace: string) => `${space(namespace)}

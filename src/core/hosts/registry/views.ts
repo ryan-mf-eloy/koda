@@ -23,6 +23,8 @@ export interface LiveHost {
   activeRuns: number;
   /** Automations that it fires by itself. */
   installs?: number | undefined;
+  /** The kill switch of the host itself is on. */
+  killSwitchOn?: boolean | undefined;
   /** Only while it is online. */
   metrics?: HostMetrics | undefined;
 }
@@ -54,6 +56,7 @@ export function hostView(row: HostRow, live: LiveHost): HostView {
             installs: live.installs ?? 0,
           },
         }),
+    ...(live.killSwitchOn ? { killSwitchOn: true } : {}),
     ...(row.cleanup_pending ? { cleanupPending: true } : {}),
     ...(row.platform ? { platform: row.platform } : {}),
     ...(row.hidden ? { hidden: true } : {}),

@@ -93,6 +93,11 @@ describe.each([
           expect((await text(stdout)).trim()).toBe('begun');
           expect(await ended).toMatchObject({ code: 0 });
         }
+        const failing = { ...ends(5), cwd: windowsName(bound.home) };
+        const { stdout, stderr, ended } = await bound.driver.start(id(3), failing, {});
+        stdout.resume();
+        expect(await text(stderr)).toBe('why\n');
+        expect((await ended).code).toBe(5);
         expect(asked()).toBe(1);
         expect((await bound.driver.traits()).windows?.detach).toBe('none');
       } finally {
@@ -166,6 +171,38 @@ describe.each([
       await expect(
         host.driver.run({ ...says(), cwd: name('nowhere') }, { class: 'short' }),
       ).rejects.toMatchObject({ code: 'tool.unavailable' });
+    },
+  );
+
+  const ends = (code: number): HostCommand => ({
+    argv:
+      tier === 'winsup'
+        ? ['C:\\windows\\system32\\cmd.exe', '/d', '/c', 'exit', code.toString()]
+        : // The host of this test looks in /proc for the start time, so the program lives a moment.
+          [windowsName('/bin/sh'), '-c', `sleep 0.5; echo why >&2; exit ${code.toString()}`],
+    cwd: windowsName(at),
+    env: {},
+  });
+
+  it.runIf(there)(
+    'says the code of a program, whatever the shell of the user makes of it',
+    { timeout: 60_000 },
+    async () => {
+      const said = tier === 'winsup' ? '' : 'why\n';
+      const { exited, stdout, stderr } = await host.driver.run(ends(2), { class: 'short' });
+      stdout.resume();
+      expect(await text(stderr)).toBe(said);
+      expect(await exited).toEqual({ code: 2, signal: null });
+      const pipes = await host.driver.pipes(id(7), ends(3));
+      pipes.stdout.resume();
+      expect(await text(pipes.stderr)).toMatch(new RegExp(`^\\d+ \\d+\n${said}$`));
+      expect((await pipes.exited).code).toBe(3);
+      if (tier === 'winsup') return;
+      const pty = { cols: 80, rows: 24, term: 'xterm-256color' };
+      const terminal = await host.driver.terminal(id(8), ends(4), pty);
+      terminal.stdout.resume();
+      expect((await terminal.exited).code).toBe(4);
+      await host.driver.discard([id(8)]);
     },
   );
 
@@ -358,7 +395,10 @@ describe.each([
     const found = await host.driver.native?.listeners();
     if (tier === 'powershell')
       expect(found).toEqual({
-        sockets: [{ address: '127.0.0.1', port: 4321, pid: 77 }],
+        sockets: [
+          { address: '127.0.0.1', port: 4321, pid: 77 },
+          { address: '::1', port: 4322, pid: 77 },
+        ],
         processes: [
           { pid: 77, parent: 70, name: 'node.exe' },
           { pid: 70, parent: 4, name: 'cmd.exe' },

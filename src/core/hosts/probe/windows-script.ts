@@ -1,3 +1,4 @@
+import { END_TREE, MEMORY, STARTED } from '../windows/shell';
 import { AGENT_CLIS, FORGE_CLIS, PROBE_MARK } from './posix-script';
 
 /**
@@ -19,7 +20,7 @@ Say 'home' $env:USERPROFILE
 Say 'config' $env:APPDATA
 Say 'data' $env:LOCALAPPDATA
 Say 'shell' ('powershell ' + $PSVersionTable.PSVersion)
-function Where-Program($name){ (Get-Command $name -CommandType Application | Select-Object -First 1).Source }
+${STARTED}${END_TREE}function Where-Program($name){ (Get-Command $name -CommandType Application | Select-Object -First 1).Source }
 function Get-Version($file){
   $start=New-Object Diagnostics.ProcessStartInfo
   $start.FileName=$env:ComSpec
@@ -34,7 +35,7 @@ function Get-Version($file){
   $process.StandardInput.Close()
   $text=$process.StandardOutput.ReadToEndAsync()
   $null=$process.StandardError.ReadToEndAsync()
-  if(-not $process.WaitForExit(5000)){ & taskkill.exe /T /F /PID $process.Id > $null 2>&1; return '' }
+  if(-not $process.WaitForExit(5000)){ End-Tree $process.Id; return '' }
   if(-not $text.Wait(1000)){return ''}
   if($text.Result -match '[0-9][0-9A-Za-z.+-]*'){return $Matches[0]}
   return ''
@@ -44,8 +45,7 @@ foreach($name in 'rg','docker'){ if(Where-Program $name){ Say 'tool' $name } }
 foreach($name in ${list(AGENT_CLIS)}){ $file=Where-Program $name; if($file){ Say 'agent' ($name + ' ' + (Get-Version $file) + ' ' + $file) } }
 foreach($name in ${list(FORGE_CLIS)}){ $file=Where-Program $name; if($file){ Say 'forge' ($name + ' ' + (Get-Version $file)) } }
 Say 'cpus' ([Environment]::ProcessorCount)
-$system=Get-CimInstance Win32_ComputerSystem
-if($system){ Say 'memBytes' $system.TotalPhysicalMemory }
+${MEMORY}if($room){ Say 'memBytes' $room[0] }
 if(Get-Command Register-ScheduledTask){ Say 'detach' 'scheduled-task' } else { Say 'detach' 'none' }
 $me=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 foreach($shell in Get-CimInstance Win32_Process -Filter "Name='explorer.exe'"){

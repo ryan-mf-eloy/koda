@@ -24,11 +24,15 @@ export function periodStart(): (period: string, zone: string) => number {
 /** The amounts of a run on a host: what came with it, or the share of the runs it starts itself. */
 export function hostLimits(k: Pick<Kernel, 'db' | 'clock' | 'settings'>, given: CapsOf) {
   const begins = periodStart();
-  const since = (length: 7 | 10) => (): number => {
-    const zone = resolveZone(settingOf(k, 'timezone'), k.clock.zone());
-    return begins(localBucket(k.clock.now(), zone).bucket.slice(0, length), zone);
-  };
-  const envelope = createEnvelope(k.db, { day: since(10), month: since(7) });
+  const since =
+    (length: 7 | 10) =>
+    (at: number): number => {
+      const zone = resolveZone(settingOf(k, 'timezone'), k.clock.zone());
+      return begins(localBucket(at, zone).bucket.slice(0, length), zone);
+    };
+  const envelope = createEnvelope(k.db, {
+    ...{ now: () => k.clock.now(), day: since(10), month: since(7) },
+  });
   return {
     capsOf(rootRunId: string, agentId?: string): ReturnType<CapsOf> {
       const caps = given(rootRunId);

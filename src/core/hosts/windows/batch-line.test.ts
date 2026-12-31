@@ -22,11 +22,11 @@ try{ [Console]::Out.Write((Prepare $r).Arguments) }catch{ [Console]::Out.Write("
 `;
     writeFileSync(join(dir, 'line.ps1'), script);
     const request = { argv: [`Z:${batch}`, ...args], cwd: dir, env: [], keep: [] };
-    const { stdout } = spawnSync('pwsh', ['-NoProfile', '-File', join(dir, 'line.ps1')], {
+    const { stdout, stderr } = spawnSync('pwsh', ['-NoProfile', '-File', join(dir, 'line.ps1')], {
       input: JSON.stringify(request),
       encoding: 'utf8',
     });
-    return stdout.replace(batch, '<file>');
+    return (stdout || stderr).replace(batch, '<file>');
   }
 
   it('R5351: has each argument in quotes, and no delayed expansion', { timeout: 60_000 }, () => {

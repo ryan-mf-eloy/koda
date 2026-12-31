@@ -62,16 +62,22 @@ static int with_request(int count, char **args) {
   char name[32] = "";
   struct request r;
   int code = 2;
+  bool known = true;
   if (count > 2 || strlen(args[0]) + (count == 2 ? strlen(args[1]) : 0) > 30) return 2;
   (void)snprintf(name, sizeof name, count == 2 ? "%s %s" : "%s", args[0], count == 2 ? args[1] : "");
   if (!request_take(&r) || !mark_read(&r)) return refuse("request", 0);
   if (strcmp(name, "run") == 0) code = run_durable(&r, never_told);
   else if (count == 2 && strcmp(args[0], "detach") == 0) code = detach(args[1], &r);
   else {
-    for (size_t i = 0; i < sizeof asked / sizeof *asked; i++)
-      if (strcmp(name, asked[i].name) == 0) code = asked[i].act(&r);
-    if (code == 2) (void)fprintf(stderr, "koda-winsup: unknown command\n");
+    /* A program may end with 2 as well, so the code does not say whether the word is one of ours. */
+    known = false;
+    for (size_t i = 0; !known && i < sizeof asked / sizeof *asked; i++)
+      if (strcmp(name, asked[i].name) == 0) {
+        known = true;
+        code = asked[i].act(&r);
+      }
   }
+  if (!known) (void)fprintf(stderr, "koda-winsup: unknown command\n");
   request_free(&r);
   return code;
 }

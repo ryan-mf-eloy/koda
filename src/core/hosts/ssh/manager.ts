@@ -201,7 +201,10 @@ export function createConnections(deps: {
     clearTimers(entry);
     if (entry.up) return ended(entry, reason);
     const clean = { via: null, attempts: 0, error: null };
-    if (event === 'edited' && entry.via !== null) book.change(entry, { ...clean, state: 'idle' });
+    // "Another machine" is no question that a new attempt would lose: it looks again (R5432).
+    const elsewhere = event === 'disconnect' && entry.error === 'host.place_changed';
+    if ((event === 'edited' && entry.via !== null) || elsewhere)
+      book.change(entry, { ...clean, state: 'idle' });
     else if (event === 'edited' || !WAITS.has(entry.state)) book.step(entry, event, clean);
   }
 

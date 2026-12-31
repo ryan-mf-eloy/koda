@@ -1633,8 +1633,10 @@
     },
     "kill": {
       "on": "All agents are paused",
+      "onHosts": "Nothing runs on {{names}}: its own kill switch is on.",
       "engage": "Stop all",
       "release": "Release",
+      "releaseHosts": "Release hosts",
       "askTitle": "Release the kill switch?",
       "askPaused": "Nothing resumes by itself. These agents stay paused until you resume them: {{names}}.",
       "askNone": "Nothing resumes by itself. No run is paused."

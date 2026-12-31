@@ -1,5 +1,6 @@
 import type { TaintState } from '@koda/contracts/entities/guardrails';
 import { KodaError } from '../../kernel';
+import type { HostKillSwitch } from './kill-switch';
 import type { LedgerPull } from '../ledger';
 import type { CoreSession } from '../link/ports';
 import type { Feed } from './feed';
@@ -30,12 +31,14 @@ export function createFollow(
     pull,
     ledger,
     rewinds,
+    kill,
     readers,
   }: {
     feed: Feed;
     pull: Pull;
     ledger: LedgerPull;
     rewinds: Pick<Rewinds, 'settle'>;
+    kill: Pick<HostKillSwitch, 'heard'>;
     readers: readonly ItemReader[];
   },
 ) {
@@ -48,6 +51,8 @@ export function createFollow(
 
   async function take(session: CoreSession, item: WatchItem, first: boolean): Promise<void> {
     const { hostId } = session;
+    // It stops what is sent there, so nothing is read before it.
+    kill.heard(hostId, item.killSwitch);
     if (item.runsHead > sync.get(hostId).runs_cursor) await feed.read(session);
     // The amounts before the logs: what a run used is here when its end arrives.
     await ledger.follow(session, item.usageHead);

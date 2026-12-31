@@ -38,11 +38,18 @@ export const draftOf = (host: HostDetailView): AutonomyDraft => ({
 const within = (text: string, max: number) =>
   /^\d+$/.test(text) && Number(text) >= 1 && Number(text) <= max;
 
-export function draftErrors(draft: AutonomyDraft): AutonomyField[] {
+/** The most that the host can get. What it has already is never too much (L24b §5.33.7). */
+export const shareMax = (host: HostDetailView, leftPct: number | undefined): number =>
+  Math.max(leftPct ?? LIMITS.envelope, host.autonomy?.enabled ? host.envelopePct : 0);
+
+export function draftErrors(
+  draft: AutonomyDraft,
+  share: number = LIMITS.envelope,
+): AutonomyField[] {
   const errors: AutonomyField[] = [];
   if (!draft.leaseOpen && !within(draft.lease, LIMITS.lease)) errors.push('lease');
   if (!draft.orphanNever && !within(draft.orphan, LIMITS.orphan)) errors.push('orphan');
-  if (!within(draft.envelope, LIMITS.envelope)) errors.push('envelope');
+  if (!within(draft.envelope, share)) errors.push('envelope');
   const base = draft.webhookBase.trim();
   if (base !== '' && !(base.startsWith('https://') && URL.canParse(base)))
     errors.push('webhookBase');

@@ -272,3 +272,76 @@ it('L24b §5.33.5: offers the command of an administrator when only a sign-in st
   const { boot: _boot, ...away } = status;
   expect(bootText({ ...away, bootService: 'none' })).toBe('none');
 });
+
+it('R5432: another computer at the address asks for the way back or the end, and says what goes on', async () => {
+  const h = await show();
+  await turnOn();
+  const { hosts } = h.core.client;
+  const id = ((await row()).dataset['host'] ?? '') as `hst_${string}`;
+  h.core.state.hosts.get(id).keepConnected = false;
+  await hosts.update({ id, patch: { address: 'mac-other.local' } });
+  await hosts.connect({ id }).catch(() => undefined);
+  const { sha256 } = (await hosts.get({ id })).shownKey ?? { sha256: '' };
+  await hosts.trustKey({ id, sha256 });
+  const card = within(await row());
+  expect(await card.findByText(/^Another computer answers at this address/)).toBeVisible();
+  fireEvent.click(card.getByRole('button', { name: 'Change the address' }));
+  const edit = within(await screen.findByRole('dialog'));
+  fireEvent.click(edit.getByRole('button', { name: 'Cancel' }));
+  fireEvent.click(card.getByRole('button', { name: 'Not now' }));
+  await waitFor(() => expect(h.callsTo('hosts.disconnect')).toHaveLength(1));
+  await waitFor(() => expect(card.queryByText(/^Another computer answers/)).toBeNull());
+  fireEvent.click(card.getByRole('button', { name: 'Connect mac-mini' }));
+  fireEvent.click(await card.findByRole('button', { name: 'Give up mac-mini' }));
+  const dialog = within(await screen.findByRole('dialog', { name: 'Give up mac-mini?' }));
+  expect(await dialog.findByText(/may fire again/)).toBeVisible();
+  fireEvent.click(dialog.getByRole('button', { name: 'Give it up' }));
+  await waitFor(() => expect(h.callsTo('hosts.abandon')).toHaveLength(1));
+});
+
+it('R5433, R5434: says why the data is still there, and gives the line of an administrator', async () => {
+  const h = await show();
+  const host = h.core.state.hosts.get((await row()).dataset['host'] ?? '');
+  host.cleanupError = { code: 'host.install_failed', step: 'boot', reason: 'not_ours' };
+  host.adminUndo = "sudo loginctl disable-linger 'dev'";
+  fireEvent.keyDown(await screen.findByRole('button', { name: 'More actions for mac-mini' }), {
+    key: 'Enter',
+  });
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete Koda data there' }));
+  const dialog = within(await screen.findByRole('dialog', { name: /^Delete Koda data on/ }));
+  fireEvent.click(dialog.getByRole('button', { name: 'Delete the data' }));
+  expect(await dialog.findByText(/could not take back the service/)).toHaveTextContent(
+    'A file with the name of the service is not from Koda.',
+  );
+  expect(dialog.getByText("sudo loginctl disable-linger 'dev'")).toBeVisible();
+  expect(dialog.getByRole('button', { name: 'Copy' })).toBeVisible();
+  // It answered, so nothing here says that it did not.
+  expect(screen.queryByText(/did not answer/)).toBeNull();
+  for (const close of dialog.getAllByRole('button', { name: 'Close' }).slice(-1))
+    fireEvent.click(close);
+  expect(await screen.findByRole('button', { name: 'Give up mac-mini' })).toBeVisible();
+});
+
+it('R5437: says what the other hosts leave of the budgets, and takes no more', async () => {
+  const h = await show();
+  const { value } = await h.core.client.hosts.create({
+    host: { name: 'other', address: 'other.local' },
+  });
+  Object.assign(h.core.state.hosts.get(value.id), { autonomyOn: true, envelopePct: 70 });
+  const id = (await row()).dataset['host'] as `hst_${string}`;
+  fireEvent.click(await screen.findByRole('button', { name: 'Let it run on its own' }));
+  const dialog = within(await screen.findByRole('dialog'));
+  expect(await dialog.findByText(/The other hosts leave 30% to give/)).toBeVisible();
+  const share = dialog.getByLabelText('Share of your budgets');
+  fireEvent.change(share, { target: { value: '31' } });
+  click('I understand and want to turn it on', 'checkbox');
+  click('Turn on');
+  expect(await dialog.findByText('Enter a number from 1 to 30.')).toBeVisible();
+  expect(calls(h)).toHaveLength(0);
+  await expect(
+    h.core.client.hosts.setAutonomy({ id, enabled: true, ackVersion: 1, envelopePct: 31 }),
+  ).rejects.toMatchObject({ code: 'rpc.invalid_input' });
+  fireEvent.change(share, { target: { value: '30' } });
+  click('Turn on');
+  await waitFor(() => expect(calls(h).at(-1)).toMatchObject({ envelopePct: 30 }));
+});

@@ -7,6 +7,7 @@ import { realClock } from '../../kernel';
 import type { ExecHandler } from '../../../../test/fake-ssh';
 import { fakeLink } from '../ssh/testing';
 import { WINDOWS_COMMAND } from '../script';
+import { fakeWindows, hasPowerShell, windowsName } from '../windows/testing';
 import { readFacts } from './facts';
 import { detectPlatform, probeHost } from '.';
 
@@ -241,6 +242,24 @@ describe.skipIf(process.platform === 'win32')('a system that no bundle is built 
     });
   });
 });
+
+it.runIf(hasPowerShell)(
+  'L24b §5.30: a Windows host says its memory to a user who is no administrator',
+  { timeout: 60_000 },
+  async () => {
+    const there = await fakeWindows('powershell');
+    try {
+      expect(await probeHost(there.link, realClock)).toMatchObject({
+        platform: 'windows',
+        folders: { home: windowsName(there.home) },
+        memTotalBytes: 17_174_360_064,
+      });
+      expect(there.ran.at(-1)).not.toMatch(/Cim|Wmi/);
+    } finally {
+      await there.close();
+    }
+  },
+);
 
 const read = (platform: 'posix' | 'windows', lines: string[]) =>
   readFacts(platform, [...lines, 'done 1'].map((line) => `koda-probe ${line}`).join('\n'), {

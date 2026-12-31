@@ -63,6 +63,13 @@ export interface KillSwitchService {
   onVaultUnlocked(): Promise<void>;
   /** Called after every engage and release (status stream, tray); returns the unsubscribe. */
   subscribe(listener: (engaged: boolean) => void): () => void;
+  /** A release here also ends the switches that hosts have of their own (L24b §5.26). */
+  reach(hosts: SwitchesElsewhere): void;
+}
+export interface SwitchesElsewhere {
+  /** One of them says that its own is on. */
+  engaged(): boolean;
+  release(): void;
 }
 
 interface StateRow {
@@ -94,6 +101,7 @@ export function createKillSwitch(deps: KillSwitchDeps): KillSwitchService {
   /** The engagement is in the database (signed row or overlay); retried until it is. */
   let persisted = engaged;
   const listeners = new Set<(engaged: boolean) => void>();
+  let elsewhere: SwitchesElsewhere | undefined;
 
   const notify = () => {
     for (const listener of [...listeners]) {
@@ -232,10 +240,11 @@ export function createKillSwitch(deps: KillSwitchDeps): KillSwitchService {
       return { value: state(), changeSeq };
     },
     async release(p) {
-      if (!engaged) return { value: state(), changeSeq: deps.feed.head() };
+      if (!engaged && !elsewhere?.engaged()) return { value: state(), changeSeq: deps.feed.head() };
       const changeSeq = await releaseSigned(p);
       engaged = false;
       persisted = false;
+      elsewhere?.release();
       notify();
       return { value: state(), changeSeq };
     },
@@ -250,5 +259,6 @@ export function createKillSwitch(deps: KillSwitchDeps): KillSwitchService {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    reach: (hosts) => void (elsewhere = hosts),
   };
 }

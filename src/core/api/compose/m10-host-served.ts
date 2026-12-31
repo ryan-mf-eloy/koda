@@ -1,5 +1,5 @@
 import type { EngineRuns } from '../../engine';
-import type { ApprovalsService, BudgetsService, CapsOf } from '../../guardrails';
+import type { ApprovalsService, BudgetsService, KillSwitchService, CapsOf } from '../../guardrails';
 import { createFillStore, type FillStore } from '../../host-side/computer';
 import {
   createGivenCaps,
@@ -64,6 +64,7 @@ export interface ServedByHost {
     safety: {
       budgets: Pick<BudgetsService, 'raised'>;
       approvals: Pick<ApprovalsService, 'get' | 'answerForwarded' | 'retry' | 'continueWithout'>;
+      killSwitch: Pick<KillSwitchService, 'isEngaged' | 'subscribe'>;
     };
     questions: Pick<AgentInputsService, 'answer' | 'isAnswer'>;
     /** The desktop changed what this host may spend by itself. */
@@ -121,12 +122,14 @@ export function servedByHost(k: Kernel): ServedByHost | undefined {
         ...{ engine, blobs, credentials: held, questions, fills },
         snapshot,
         changeSeq: () => k.feed.head(),
+        killSwitch: safety.killSwitch.isEngaged,
         usage: createOutgoingUsage(k.db),
         budgetRaised: (runId) => safety.budgets.raised(runId),
         approvals: { ...safety.approvals, answer: safety.approvals.answerForwarded },
       });
       services.set(served);
       k.domainBus.on('usage.recorded', () => served.onSpent());
+      safety.killSwitch.subscribe(served.onKillSwitch);
       return { ...served, snapshot, moreToSpend: () => limits.raised(safety.budgets) };
     },
   };

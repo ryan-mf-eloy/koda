@@ -56,6 +56,7 @@ export function hostView(row: MockHost, kernel: MockKernel): HostView {
     ...(row.capabilities
       ? { sandbox: row.capabilities.sandbox, platform: row.capabilities.platform }
       : {}),
+    ...(row.killSwitchOn ? { killSwitchOn: true } : {}),
     ...(row.cleanupPending ? { cleanupPending: true } : {}),
     ...(row.archivedAt ? { archivedAt: row.archivedAt } : {}),
   };
@@ -79,6 +80,10 @@ export function detailView(row: MockHost, kernel: MockKernel, clientId: string):
     link,
     archivedAt: _at,
     cleanupPending: _pending,
+    cleanupError: _stop,
+    adminUndo: _undo,
+    corePlace: _place,
+    killSwitchOn: _switch,
     ...settings
   } = row;
   const { shownKey, prompt } = link;

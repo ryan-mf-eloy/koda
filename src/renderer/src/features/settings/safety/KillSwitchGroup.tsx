@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge, Button, ConfirmDialog, Timestamp } from '@/design-system/primitives';
+import { useHosts } from '@/features/hosts';
 import { useCommand, useDataLayer, useQuery } from '@/services';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
@@ -9,7 +10,8 @@ import { GroupNotice } from './GroupNotice';
 
 /**
  * Stops every agent at once, from any device. Only this computer releases, and that starts nothing
- * again (L09 §5.16).
+ * again (L09 §5.16). A host can have its own switch on while this one is off: the same release ends
+ * it there too (L24b §5.26).
  */
 export function KillSwitchGroup() {
   const { t } = useTranslation('settings');
@@ -20,7 +22,10 @@ export function KillSwitchGroup() {
   const local = useDataLayer().target !== 'pwa';
   const [asking, setAsking] = useState(false);
   const on = state.data?.killSwitch.engaged === true;
-  const runs = useQuery('runs.listActive', {}, { enabled: on });
+  const { hosts } = useHosts();
+  const stopped = (hosts ?? []).filter(({ killSwitchOn }) => killSwitchOn);
+  const hostNames = stopped.map(({ name }) => name).join(', ');
+  const runs = useQuery('runs.listActive', {}, { enabled: on || stopped.length > 0 });
   const names = [
     ...new Set(
       (runs.data?.items ?? [])
@@ -32,26 +37,32 @@ export function KillSwitchGroup() {
   const since = state.data?.killSwitch.engagedAt;
 
   return (
-    <SettingGroup id="killSwitch" tone={on ? 'danger' : 'default'}>
+    <SettingGroup id="killSwitch" tone={on || stopped.length ? 'danger' : 'default'}>
       <GroupNotice query={state}>
         <SettingRow
           id="killSwitch"
           below={
-            on ? (
-              <p className="flex items-center gap-2 text-xs text-fg-muted">
-                <Badge size="sm" dot tone="danger">
-                  {t('safety.kill.on')}
-                </Badge>
-                {since ? <Timestamp date={since} /> : null}
-              </p>
+            on || stopped.length ? (
+              <div className="flex flex-col gap-1 text-xs text-fg-muted">
+                {on ? (
+                  <p className="flex items-center gap-2">
+                    <Badge size="sm" dot tone="danger">
+                      {t('safety.kill.on')}
+                    </Badge>
+                    {since ? <Timestamp date={since} /> : null}
+                  </p>
+                ) : null}
+                {stopped.length ? <p>{t('safety.kill.onHosts', { names: hostNames })}</p> : null}
+              </div>
             ) : null
           }
         >
-          {on ? (
+          {on || stopped.length ? (
             <Button size="sm" variant="secondary" disabled={!local} onClick={() => setAsking(true)}>
-              {t('safety.kill.release')}
+              {t(on ? 'safety.kill.release' : 'safety.kill.releaseHosts')}
             </Button>
-          ) : (
+          ) : null}
+          {on ? null : (
             <Button
               size="sm"
               variant="danger"

@@ -255,6 +255,13 @@ static void remove_folder(const char *path) {
   (void)rmdir(path);
 }
 
+/* The session of the terminal, when it was opened for this one command: this process leads it, or
+ * the shell that has started it. A terminal that has hung up tells nobody its session. */
+static pid_t terminal_session(void) {
+  pid_t session = getsid(0);
+  return tcgetsid(STDIN_FILENO) == session && (session == getpid() || session == getppid()) ? session : 0;
+}
+
 int supervise(int count, char **args) {
   struct job j;
   int code = FAILED;
@@ -265,9 +272,10 @@ int supervise(int count, char **args) {
   j.heard = now_ms();
   if (j.stamp != NULL) look_at_stamp(&j);
   if (listen_for_signals()) {
+    pid_t terminal = j.stamp == NULL ? 0 : terminal_session();
     bool started = launch(&j);
     if (started) code = watch(&j);
-    if (j.leader > 0) tree_end(j.leader);
+    if (j.leader > 0) tree_end(j.leader, j.stamp == NULL ? j.leader : terminal);
   }
   close_input(&j);
   if (j.folder != NULL) remove_folder(j.folder);

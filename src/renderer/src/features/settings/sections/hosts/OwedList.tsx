@@ -5,7 +5,7 @@ import { OwedFacts } from './OwedFacts';
 
 export interface OwedListProps {
   hosts: HostOwedView[];
-  /** Only for a host that nobody reaches (L24b §5.23). */
+  /** Only for a host that nobody reaches, or whose cleanup stopped (L24b §5.23). */
   onAbandon: (host: HostOwedView) => void;
 }
 
@@ -22,7 +22,7 @@ export function OwedList({ hosts, onAbandon }: OwedListProps) {
         >
           <p className="text-sm text-fg">{owed.name}</p>
           <OwedFacts owed={owed} />
-          {owed.reachable ? null : (
+          {owed.reachable && !owed.cleanupError ? null : (
             <Button size="sm" variant="ghost" onClick={() => onAbandon(owed)}>
               {t('owed.abandon', { name: owed.name })}
             </Button>

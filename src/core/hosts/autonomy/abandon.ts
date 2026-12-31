@@ -45,7 +45,7 @@ export function createAbandon(
       if (
         row.kind === 'local' ||
         deps.cores.current(id) ||
-        !(views.leaving(row) || views.isOwed(view))
+        !(views.leaving(row) || views.isOwed(view) || deps.astray?.(id))
       )
         throw new KodaError('host.abandon_unneeded');
       const revoked = await revoke(id, signal);

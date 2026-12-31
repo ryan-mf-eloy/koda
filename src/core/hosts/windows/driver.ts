@@ -16,7 +16,7 @@ import { placeOf } from './places';
 import { createWindowsPrograms } from './programs';
 import { openWindowsTerminal } from './terminal';
 import { detachOf, traitsOf } from './traits';
-import { ask, attached, followed, requestOf, type WorkDeps } from './work';
+import { ask, attached, followed, requestOf, streaming, type WorkDeps } from './work';
 
 /**
  * The driver of a Windows host (L24b §5.30). Both tiers are this driver: only the supervisor that
@@ -179,13 +179,9 @@ export async function openWindowsDriver(
     script,
     upload,
     async run(command, { input, ...use }) {
-      const { channel } = await ask(
-        await work(),
-        ['run', '--stream'],
-        requestOf(command),
-        use,
-      ).catch(refused);
-      return plainChannel(channel, clock, input);
+      const words = ['run', '--stream'] as const;
+      const begun = await ask(await work(), words, requestOf(command), use).catch(refused);
+      return plainChannel(streaming(begun), clock, input);
     },
     async start(id, command, { input, signal: stop }) {
       const now = await work();
@@ -254,7 +250,7 @@ export async function openWindowsDriver(
       await boxes.before(id, stop);
       const use = { class: 'long', ...withSignal(stop) } as const;
       const request = requestOf(command, place(id));
-      const { channel } = await ask(now, ['run', '--stream'], request, use).catch(refused);
+      const channel = streaming(await ask(now, ['run', '--stream'], request, use).catch(refused));
       // When the link is lost first, the next connection takes the folder away.
       const over = () => void programs.close(id).catch(() => undefined);
       if (command.files) channel.exited.then(over, () => undefined);

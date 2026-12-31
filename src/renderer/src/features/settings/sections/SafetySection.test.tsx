@@ -278,6 +278,21 @@ describe('Settings → Permissions & safety: limits, sandbox and the rest', () =
     expect(await screen.findByRole('button', { name: 'Stop all' })).toBeInTheDocument();
   });
 
+  it('R5430: releases a host that has its own switch on, while the one here is off', async () => {
+    const h = await open();
+    const { hosts } = h.core.state;
+    const mini = hosts.get(fixtureId('hst', 'mac-mini'));
+    mini.killSwitchOn = true;
+    hosts.changed(mini.id);
+    expect(await screen.findByText(/^Nothing runs on mac-mini/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Stop all' })).toBeInTheDocument();
+    await h.user.click(screen.getByRole('button', { name: 'Release hosts' }));
+    const ask = await screen.findByRole('dialog', { name: 'Release the kill switch?' });
+    await h.user.click(within(ask).getByRole('button', { name: 'Release' }));
+    await waitFor(() => expect(screen.queryByText(/^Nothing runs on mac-mini/)).toBeNull());
+    expect(mini.killSwitchOn).toBeUndefined();
+  });
+
   it('L09 §5.17: shows the decision log and keeps it as long as asked', async () => {
     const h = await open();
     await h.user.click(await screen.findByRole('button', { name: 'Open' }));

@@ -1633,8 +1633,10 @@
     },
     "kill": {
       "on": "Todos os agentes estão pausados",
+      "onHosts": "Nada roda em {{names}}: o interruptor de emergência de lá está ligado.",
       "engage": "Parar tudo",
       "release": "Soltar",
+      "releaseHosts": "Soltar nos hosts",
       "askTitle": "Soltar o interruptor de emergência?",
       "askPaused": "Nada retoma sozinho. Estes agentes continuam pausados até você retomá-los: {{names}}.",
       "askNone": "Nada retoma sozinho. Nenhuma execução está pausada."

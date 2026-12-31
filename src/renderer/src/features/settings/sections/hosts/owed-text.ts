@@ -21,6 +21,7 @@ export function owedText(name: string, owed: HostOwedView | null, t: TFunction<'
       t('owed.grants'),
       owed.oauthGrants.map((one) => and(`${one.vendor} · ${one.accountLabel}`, one.manualUrl)),
     );
+    if (owed.adminUndo) lines.push('', t('cleanup.undo', { name }), owed.adminUndo);
   }
   return `${lines.join('\n')}\n`;
 }

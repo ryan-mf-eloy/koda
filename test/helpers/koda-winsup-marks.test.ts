@@ -51,6 +51,26 @@ describe.skipIf(!windows)('koda-winsup with a mark', { timeout: 60_000 }, () => 
     }
   });
 
+  it('says the code of a program last, for the shell of the user may change its own', async () => {
+    const dir = folder();
+    for (const code of [0, 2, 300]) {
+      const argv = ['cmd.exe', '/d', '/c', 'exit', code.toString()];
+      const child = connect(['run', '--stream'], command(dir, 'e', argv, { mark: MARK }));
+      child.send('H0000\n');
+      expect((await child.end).code).toBe(code & 0xff);
+      expect(lines(child.err()).slice(2)).toEqual([`${MARK} end ${code.toString()}`, '']);
+    }
+  });
+
+  it('writes the code of a terminal into a file', async () => {
+    const dir = folder();
+    writeFileSync(dir.inside('t.hb'), '');
+    const argv = ['cmd.exe', '/d', '/c', 'exit', '3'];
+    const child = connect(['run', '--stream'], command(dir, 't', argv, { console: true }));
+    await child.end;
+    expect(said(dir.inside('t.status'))).toBe('3\n');
+  });
+
   it('follows with the identity first and the code last', async () => {
     const dir = folder();
     await ask(

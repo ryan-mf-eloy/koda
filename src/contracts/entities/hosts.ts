@@ -103,6 +103,8 @@ export const HostViewSchema = z.strictObject({
   activeRuns: Count.optional(),
   sandbox: HostSandboxSchema.optional(),
   cleanupPending: z.boolean().optional(),
+  /** The kill switch of the host itself is on. Absent while it is not known to be. */
+  killSwitchOn: z.boolean().optional(),
   platform: z.enum(['posix', 'windows']).optional(),
   autonomy: z
     .strictObject({
@@ -291,6 +293,17 @@ export const HostOwedViewSchema = z.strictObject({
     )
     .max(1_000),
   cleanupPending: z.boolean(),
+  cleanupError: z
+    .strictObject({
+      code: ErrorCodeSchema,
+      step: z.enum(views.HOST_CLEANUP_STEPS).optional(),
+      reason: z
+        .string()
+        .regex(/^[a-z_\d]{1,40}$/)
+        .optional(),
+    })
+    .optional(),
+  adminUndo: z.string().max(2_048).optional(),
   stopsOwed: Count,
   pausesOwed: Count,
   controlsOwed: Count,
@@ -350,6 +363,8 @@ export const HostAutonomyStatusSchema = z.strictObject({
       exhausted: z.boolean(),
     })
     .nullable(),
+  /** What the other hosts leave of the budgets, in percent (L24b §5.33.7). */
+  shareLeftPct: z.int().min(0).max(100).optional(),
   lastSyncAt: IsoTime.nullable(),
   quiesced: z.boolean(),
   room: z.strictObject({ id: base64Url(32), attached: z.boolean() }).nullable(),

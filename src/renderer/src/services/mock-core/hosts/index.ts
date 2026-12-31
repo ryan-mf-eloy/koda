@@ -9,7 +9,7 @@ import { runtimeHandlers } from './host-runtimes';
 import { autonomyHandlers, owedView } from './autonomy';
 import { create, update } from './edit';
 import { forwardHandlers } from './forwards';
-import { connect, drop } from './link';
+import { connect, drop, peerOf } from './link';
 import { ALIASES } from './peer';
 import { testHost } from './test-run';
 import type { MockHost } from './state';
@@ -45,8 +45,13 @@ const owed = (host: MockHost, reachable: boolean, ctx: MockContext) => ({
 /** True when nothing of Koda is left there. */
 async function clean(host: MockHost, ctx: MockContext): Promise<boolean> {
   if (!host.capabilities) return true;
+  host.cleanupPending = true;
   if (host.link.state !== 'online') await connect(ctx, host).catch(() => undefined);
-  host.cleanupPending = host.link.state !== 'online';
+  const online = host.link.state === 'online';
+  if (online && host.corePlace !== undefined && host.corePlace !== peerOf(host).key.sha256)
+    host.cleanupError = { code: 'host.place_changed' };
+  host.cleanupPending = !online || host.cleanupError !== undefined;
+  if (!host.cleanupPending) delete host.corePlace;
   return !host.cleanupPending;
 }
 
@@ -76,8 +81,10 @@ const forget: MockHandler = async (input, ctx) => {
     host.core = { state: 'none' };
     ctx.state.installs.forget(host.id);
   }
+  const left = owed(host, removed, ctx);
+  if (removed) delete host.adminUndo;
   return result(
-    { removed, unreachable: !removed, owed: owed(host, removed, ctx) },
+    { removed, unreachable: !removed && !left.cleanupError, owed: left },
     ctx.state.hosts.changed(host.id),
   );
 };

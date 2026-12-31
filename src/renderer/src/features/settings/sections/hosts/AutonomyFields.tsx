@@ -9,24 +9,40 @@ export interface AutonomyFieldsProps {
   host: HostDetailView;
   draft: AutonomyDraft;
   errors: readonly AutonomyField[];
+  /** The most that this host can get, in percent. */
+  share: number;
   onChange: (patch: Partial<AutonomyDraft>) => void;
   /** The second statement, which only "never" needs. */
   orphanAsk: ReactNode;
 }
 
 /** How long, how much and who else: everything that is chosen with "Run on its own". */
-export function AutonomyFields({ host, draft, errors, onChange, orphanAsk }: AutonomyFieldsProps) {
+export function AutonomyFields({
+  host,
+  draft,
+  errors,
+  share,
+  onChange,
+  orphanAsk,
+}: AutonomyFieldsProps) {
   const { t } = useTranslation('hosts');
   const { name } = host;
   const remote = useQuery('remote.status', {});
   const relayless = remote.data !== undefined && !remote.data.relay;
+  const tooMuch = share < autonomyLimits.envelope;
+  const hint = (field: 'lease' | 'orphan' | 'envelope') =>
+    field === 'envelope' && tooMuch
+      ? `${t('autonomy.envelopeHint')} ${t('autonomy.envelopeLeft', { max: share })}`
+      : t(`autonomy.${field}Hint`);
+  const problem = (field: 'lease' | 'orphan' | 'envelope') =>
+    field === 'envelope' && share === 0
+      ? t('autonomy.envelopeNone')
+      : t('autonomy.range', { max: field === 'envelope' ? share : autonomyLimits[field] });
   const number = (field: 'lease' | 'orphan' | 'envelope', off = false) => (
     <Field
       label={t(`autonomy.${field}`)}
-      hint={t(`autonomy.${field}Hint`)}
-      error={
-        errors.includes(field) ? t('autonomy.range', { max: autonomyLimits[field] }) : undefined
-      }
+      hint={hint(field)}
+      error={errors.includes(field) ? problem(field) : undefined}
     >
       <Input
         inputMode="numeric"

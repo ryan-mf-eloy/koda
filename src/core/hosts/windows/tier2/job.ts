@@ -1,4 +1,5 @@
 import { POWERSHELL_START, windowsLine } from '../../script';
+import { LOGON, SCHEDULE } from '../scheduler';
 import { COMMON, psq } from '../shell';
 import { PREPARE, REQUEST } from './common';
 
@@ -93,7 +94,7 @@ if($hash -ne $parts[2]){exit 97}
  * `Is-Gone` says when a way has failed for good, so that nobody waits for a process that never
  * comes: a user without the right to log on as a batch job gets a task, and the task does not run.
  */
-export const LEAVE = `function Open-Door([string]$name){
+export const LEAVE = `${SCHEDULE}function Open-Door([string]$name){
   $rules=New-Object IO.Pipes.PipeSecurity
   $me=New-Object Security.Principal.SecurityIdentifier (Own-Sid)
   $rules.SetAccessRuleProtection($true,$false)
@@ -104,19 +105,11 @@ export const LEAVE = `function Open-Door([string]$name){
 function Is-Gone([int]$id,[string]$name){
   if($id){ return -not (Started $id) }
   # Not yet run, running or in the queue: every other result is the end of the task.
-  (Get-ScheduledTaskInfo -TaskName $name).LastTaskResult -notin 267011,267009,267045
+  (Scheduler).GetFolder('\\').GetTask($name).LastTaskResult -notin 267011,267009,267045
 }
 function By-Leaving([string]$name,[string]$line){
-  $import=[Runtime.InteropServices.DllImportAttribute]
-  $module=[Reflection.Emit.AssemblyBuilder]::DefineDynamicAssembly((New-Object Reflection.AssemblyName 'Koda'),'Run').DefineDynamicModule('Koda')
-  $type=$module.DefineType('Koda.Start','Public,Class')
   $takes=[type[]]@([IntPtr],[Text.StringBuilder],[IntPtr],[IntPtr],[bool],[uint32],[IntPtr],[IntPtr],[byte[]],[byte[]])
-  $call=$type.DefineMethod('CreateProcessW','Public,Static',[bool],$takes)
-  $fields=[Reflection.FieldInfo[]]@($import.GetField('CharSet'),$import.GetField('SetLastError'))
-  $given=[object[]]@([Runtime.InteropServices.CharSet]::Unicode,$true)
-  $from=$import.GetConstructor([type[]]@([string]))
-  $call.SetCustomAttribute([Reflection.Emit.CustomAttributeBuilder]::new($from,[object[]]@('kernel32.dll'),$fields,$given))
-  $start=$type.CreateType()
+  $start=Native-Call 'kernel32.dll' 'CreateProcessW' ([bool]) $takes
   $info=New-Object byte[] 104
   $info[0]=104
   $made=New-Object byte[] 24
@@ -129,14 +122,13 @@ function By-Leaving([string]$name,[string]$line){
   [BitConverter]::ToInt32($made,16)
 }
 function By-Task([string]$name,[string]$line){
-  $what=New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $line
-  $who=New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType S4U
-  $how=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)
-  $null=Register-ScheduledTask -TaskName $name -Action $what -Principal $who -Settings $how
-  Start-ScheduledTask -TaskName $name
+  $service=Scheduler
+  $me=[Security.Principal.WindowsIdentity]::GetCurrent().Name
+  $made=$service.GetFolder('\\').RegisterTaskDefinition($name,(New-Task $service $line),2,$me,$null,${LOGON.withoutSession})
+  $null=$made.Run($null)
   0
 }
-function End-Task([string]$name){ try{ Unregister-ScheduledTask -TaskName $name -Confirm:$false }catch{} }
+function End-Task([string]$name){ try{ (Scheduler).GetFolder('\\').DeleteTask($name,0) }catch{} }
 function By-Wmi([string]$name,[string]$line){
   $made=Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine="powershell.exe $line"}
   if($made.ReturnValue -ne 0){ throw "koda-wmi_$($made.ReturnValue)" }
