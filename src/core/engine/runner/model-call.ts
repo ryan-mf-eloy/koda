@@ -44,6 +44,7 @@ export async function stream(
     assembled: AssembledTurn;
     attempt: number;
     model: RoutedModel | undefined;
+    settle(left?: number): void;
   },
   signal: AbortSignal,
   progress: Progress,
@@ -79,6 +80,7 @@ export async function stream(
     idempotencyKey: `${run.runId}:${input.stepId}:${input.attempt}:${slug}:0`,
     fallbackHop: fallbackHopOf(d.ctx.db, run.runId),
     purpose: run.purpose,
+    settle: input.settle,
   })) {
     switch (event.type) {
       case 'text.delta':

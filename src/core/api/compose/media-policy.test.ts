@@ -49,7 +49,7 @@ function fixture(t: MigratedTestDb) {
       maxNextCallCost: (_id, input, output) => ({ micro: input + output }),
     },
     rules: { priceRuleAt: () => null },
-    budgets: { overLimit },
+    budgets: { overLimit, admitPaid: () => Promise.resolve({ kind: 'ok', settle: () => {} }) },
     kill: {
       isEngaged,
       subscribe(fn) {
@@ -140,11 +140,15 @@ it('checks the kill switch and interrupts an in-flight request without leaking l
   await expect(h.voice.speak(request)).rejects.toMatchObject({ code: 'guardrail.killed' });
   expect(h.speak).not.toHaveBeenCalled();
   h.isEngaged.mockReturnValue(false);
-  h.d.net.media.speak = ({ signal }) =>
-    new Promise((_resolve, reject) =>
-      signal?.addEventListener('abort', () => reject(new Error('cut')), { once: true }),
-    );
+  const speak = vi.fn<typeof h.d.net.media.speak>(
+    ({ signal }) =>
+      new Promise((_resolve, reject) =>
+        signal?.addEventListener('abort', () => reject(new Error('cut')), { once: true }),
+      ),
+  );
+  h.d.net.media.speak = speak;
   const pending = h.voice.speak(request);
+  await vi.waitFor(() => expect(speak).toHaveBeenCalledOnce());
   expect(h.listeners.size).toBe(1);
   for (const listener of h.listeners) listener(true);
   await expect(pending).rejects.toThrow('cut');
@@ -235,4 +239,48 @@ it('L13 AC 20: only an exceeded limit returns a resumable embedding denial', asy
   h.isConnected.mockReturnValue(false);
   await expect(allowed()).rejects.toMatchObject({ code: 'embedding.unavailable' });
   expect(h.embed).not.toHaveBeenCalled();
+});
+
+it('L09 §5.13: media waits for the calls before it, and the kill switch ends the wait (R5755)', async ({
+  onTestFinished,
+}) => {
+  const t = migratedTestDb();
+  onTestFinished(() => t.close());
+  const h = fixture(t);
+  const settle = vi.fn();
+  type Answer = Awaited<ReturnType<MediaPolicyDeps['budgets']['admitPaid']>>;
+  const answers: ((answer: Answer) => void)[] = [];
+  h.d.budgets.admitPaid = (_call, signal) =>
+    new Promise((resolve) => {
+      signal?.addEventListener('abort', () => resolve({ kind: 'cut' }));
+      answers.push(resolve);
+    });
+  const { signal } = new AbortController();
+  const clip = {
+    ...{ agentId, modelId: h.chat.id, mime: 'audio/webm', audio: new Uint8Array(1), signal },
+  };
+  const first = h.knowledge.transcribeSegment(clip);
+  await vi.waitFor(() => expect(answers).toHaveLength(1));
+  expect(h.transcribe).not.toHaveBeenCalled();
+  answers[0]?.({ kind: 'ok', settle });
+  await expect(first).resolves.toBe('audio');
+  expect(h.transcribe).toHaveBeenCalledWith(expect.objectContaining({ settle }));
+  expect(settle).toHaveBeenCalled();
+
+  const second = h.knowledge.transcribeSegment(clip);
+  await vi.waitFor(() => expect(answers).toHaveLength(2));
+  for (const listener of h.listeners) listener(true);
+  await expect(second).rejects.toBeDefined();
+  expect(h.transcribe).toHaveBeenCalledOnce();
+  expect(h.listeners.size).toBe(0);
+
+  // What allowed it can be over when its turn comes.
+  const third = h.knowledge.transcribeSegment(clip);
+  await vi.waitFor(() => expect(answers).toHaveLength(3));
+  h.isConnected.mockReturnValue(false);
+  settle.mockClear();
+  answers[2]?.({ kind: 'ok', settle });
+  await expect(third).rejects.toBeDefined();
+  expect(h.transcribe).toHaveBeenCalledOnce();
+  expect(settle).toHaveBeenCalled();
 });

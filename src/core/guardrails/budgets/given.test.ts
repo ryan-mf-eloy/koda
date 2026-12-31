@@ -111,6 +111,54 @@ describe('the budget of a run that a desktop sent', () => {
     expect(heard).toEqual([[true, false]]);
   });
 
+  it('L09 §5.13: calls at the same time share what the desktop gave, and one below waits (R5755)', async () => {
+    given.set(ROOT, { ...CAPS, runCapTokens: null });
+    const wanted = { rootRunId: ROOT, agentId: AGENT, modelId: PRICED, inputTokens: 0 };
+    const lead = await budgets.admit({ ...wanted, maxOutputTokens: 280_000 }, undefined);
+    const worker = { ...wanted, agentId: tid('agt', 2) };
+    // $3 less $2.80.
+    expect(await budgets.admit({ ...worker, maxOutputTokens: 100_000 }, undefined)).toMatchObject({
+      ...{ kind: 'ok', maxOutputTokens: 20_000, clamped: true },
+    });
+    let third: unknown;
+    void budgets
+      .admit({ ...worker, maxOutputTokens: 100_000 }, undefined)
+      .then((verdict) => (third = verdict));
+    await new Promise(setImmediate);
+    expect(third).toBeUndefined();
+    if (lead.kind !== 'ok') throw new Error('not allowed');
+    spent(0.1 * USD);
+    lead.settle();
+    await new Promise(setImmediate);
+    expect(third).toMatchObject({ kind: 'ok', maxOutputTokens: 100_000, clamped: false });
+  });
+
+  it('L09 §5.13: the share of the host itself is one for all of its runs at the same time (R5755)', async () => {
+    const shared: GivenCaps = {
+      ...{ runCapMicroUsd: null, runCapTokens: null, periodCapMicroUsd: null, basis: 'billable' },
+      periods: [
+        {
+          ...{ scope: 'workspace-month', limitMicroUsd: USD },
+          spent: { billedMicro: 0, equivalentMicro: 0 },
+        },
+      ],
+    };
+    given.set(ROOT, shared).set(OTHER, shared);
+    const wanted = { agentId: AGENT, modelId: PRICED, inputTokens: 0, maxOutputTokens: 60_000 };
+    const first = await budgets.admit({ ...wanted, rootRunId: ROOT }, undefined);
+    expect(first).toMatchObject({ kind: 'ok', clamped: false });
+    let second: unknown;
+    void budgets
+      .admit({ ...wanted, rootRunId: OTHER }, undefined)
+      .then((verdict) => (second = verdict));
+    await new Promise(setImmediate);
+    expect(second).toBeUndefined();
+    if (first.kind !== 'ok') throw new Error('not allowed');
+    first.settle();
+    await new Promise(setImmediate);
+    expect(second).toMatchObject({ kind: 'ok', clamped: false });
+  });
+
   it('holds a run that a host started when the share of all of them is used up', () => {
     const share = (spentMicro: number, scope: 'agent-day' | 'workspace-month') =>
       given.set(ROOT, {

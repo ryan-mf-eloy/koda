@@ -1,6 +1,6 @@
 import { idSchema } from '@koda/contracts/schemas/ids';
 import type { Db } from '../../db';
-import type { BudgetsService, CallCost, KillSwitchService } from '../../guardrails';
+import type { BudgetsService, CallCost, KillSwitchService, Settle } from '../../guardrails';
 import { KodaError, type Clock } from '../../kernel';
 import type { KnowledgeSources } from '../../knowledge';
 import type { ModelPolicy } from '../../model-policy';
@@ -18,7 +18,7 @@ export interface MediaPolicyDeps {
   policy: Pick<ModelPolicy, 'isReachable'>;
   cost: CallCost;
   rules: PriceRules;
-  budgets: Pick<BudgetsService, 'overLimit'>;
+  budgets: Pick<BudgetsService, 'overLimit' | 'admitPaid'>;
   kill: Pick<KillSwitchService, 'isEngaged' | 'subscribe'>;
   net: Pick<ProviderNet, 'oneShot' | 'media'>;
   estimateTokens(text: string): number;
@@ -76,11 +76,14 @@ export function mediaPolicy(d: MediaPolicyDeps) {
   async function send<T>(
     call: Call,
     signal: AbortSignal | undefined,
-    run: (signal: AbortSignal) => Promise<T>,
+    run: (signal: AbortSignal, settle: Settle) => Promise<T>,
     budgetCode?: 'knowledge.budget_paused',
   ) {
-    const denied = denial(call, budgetCode);
-    if (denied) throw new KodaError(denied);
+    const check = () => {
+      const denied = denial(call, budgetCode);
+      if (denied) throw new KodaError(denied);
+    };
+    check();
     const abort = new AbortController();
     const off = kill.subscribe((engaged) => {
       if (engaged) abort.abort();
@@ -88,7 +91,17 @@ export function mediaPolicy(d: MediaPolicyDeps) {
     try {
       const combined = signal ? AbortSignal.any([signal, abort.signal]) : abort.signal;
       combined.throwIfAborted();
-      return await run(combined);
+      const admitted = await budgets.admitPaid(call, combined);
+      combined.throwIfAborted();
+      if (admitted.kind !== 'ok') throw new KodaError(budgetCode ?? 'guardrail.denied');
+      const { settle } = admitted;
+      try {
+        // It may have waited for other calls (R5755).
+        check();
+        return await run(combined, settle);
+      } finally {
+        settle();
+      }
     } finally {
       off();
     }
@@ -113,8 +126,16 @@ export function mediaPolicy(d: MediaPolicyDeps) {
   ) {
     const { modelId, agentId, signal, mime, language, audio: bytes } = input;
     const target = audio(input, 'transcription');
-    return send({ modelId, agentId, projectedMicro: null }, signal, (s) =>
-      net.media.transcribe({ ...target, mime, audio: bytes, language, signal: s, delivery }),
+    return send({ modelId, agentId, projectedMicro: null }, signal, (s, settle) =>
+      net.media.transcribe({
+        ...target,
+        mime,
+        audio: bytes,
+        language,
+        signal: s,
+        delivery,
+        settle,
+      }),
     );
   }
 
@@ -125,8 +146,8 @@ export function mediaPolicy(d: MediaPolicyDeps) {
     async speak(input) {
       const { modelId, agentId, text, voice, signal } = input;
       const target = audio(input, 'speech');
-      return send({ modelId, agentId, projectedMicro: null }, signal, (s) =>
-        net.media.speak({ ...target, text, voice, signal: s }),
+      return send({ modelId, agentId, projectedMicro: null }, signal, (s, settle) =>
+        net.media.speak({ ...target, text, voice, signal: s, settle }),
       );
     },
   };
@@ -158,8 +179,9 @@ export function mediaPolicy(d: MediaPolicyDeps) {
       const model = directory.model(modelId);
       if (!model || !vision(modelId)) throw new KodaError('knowledge.ocr_model_invalid');
       const projectedMicro = estimateCost({ agentId, modelId, purpose: 'ocr', amount: 1 });
-      const result = await send({ agentId, modelId, projectedMicro }, signal, (s) =>
+      const result = await send({ agentId, modelId, projectedMicro }, signal, (s, settle) =>
         net.oneShot({
+          settle,
           purpose: 'ocr',
           delivery,
           modelId,

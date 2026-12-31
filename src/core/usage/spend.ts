@@ -7,8 +7,9 @@ import { createPeriodGuard } from './local-period';
  * `Spend` port of `guardrails/budgets`). Money is exact: `usage_hourly` is maintained in the same
  * transaction as each ledger insert, and a run's tree is read from the raw rows.
  *
- * No in-flight estimate is added here: a call that has not reported has no row, and L09 prices the
- * next call itself (`maxNextCallCost`, §5.13). A call cut short is a ledger row marked `estimated`
+ * No in-flight estimate is added here: a call that has not reported has no row. L09 prices the next
+ * call itself (`maxNextCallCost`) and keeps the estimates of the calls on their way in memory
+ * (`guardrails/budgets/reservations.ts`, L09 §5.13, R5755). A call cut short is a ledger row marked `estimated`
  * (§5.8) and is counted as soon as it is written. `tokens` is the input + output tokens of rows
  * with no price (cost NULL, or 0 on a non-local source), the ones L09 bounds by tokens. `usage_hourly`
  * keeps no per-row cost, so for the two hourly scopes a group with any unpriced row counts all of

@@ -370,8 +370,9 @@ persisted evaluation state, the pre-call estimate formula and the hold, approval
 - External runtimes report after each turn; L09 calls `spend` on `usage.recorded` (L05 §5.9 hard
   kill).
 - As built (`core/usage/spend.ts`): no in-flight estimate is added to `spend`. A call that has not
-  reported has no row, and L09 prices the next call itself (`maxNextCallCost`); a call cut short is
-  an `estimated` row (§5.8) counted as soon as it is written. For `run`, `tokens` is exact from the
+  reported has no row. L09 prices the next call itself (`maxNextCallCost`) and keeps the estimates
+  of the calls that are on their way until `record` has written their rows (§5.13 there, R5755); a
+  call cut short is an `estimated` row (§5.8) counted as soon as it is written. For `run`, `tokens` is exact from the
   raw rows; `usage_hourly` keeps no per-row cost, so for `agent-day` and `workspace-month` a group
   with any unpriced row counts all of its input and output tokens (an upper bound: a token limit
   can trip earlier, never later). `unpricedRequests` counts ledger rows.

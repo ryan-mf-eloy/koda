@@ -1,19 +1,22 @@
-import type { CompanionWrite } from './ports';
+import {
+  createAdmission,
+  overPeriods,
+  type Admission,
+  type AdmitOptions,
+  type InputsOf,
+  type PaidCall,
+} from './admission';
+import type { CompanionWrite, SpendTotals } from './ports';
 import { BudgetSchema, type Budget, type BudgetState } from '@koda/contracts/entities/guardrails';
 import type { Principal } from '@koda/contracts/principal';
 import type { WriteTx } from '../../db';
 import { copyAgentDay, extendRun, removeBudget, setBudget, type SetBudgetInput } from './commands';
 import { createBudgetsContext, type BudgetsDeps } from './context';
-import {
-  evaluateCall,
-  spentIn,
-  type BudgetVerdict,
-  type CallEstimate,
-  type EvaluationInputs,
-} from './evaluate';
+import { evaluateCall, NOTHING, spentIn, type BudgetVerdict, type CallEstimate } from './evaluate';
 import { withGivenCaps } from './given';
 import { localDay, periodKey } from './periods';
 import { remainingFor, type RemainingBudget } from './remaining';
+import { createReservations } from './reservations';
 import { createRolloverTimer } from './rollover';
 import {
   evaluateReported,
@@ -45,12 +48,15 @@ export interface BudgetsService {
    * L06 row 29 (adv-m3 r2 N5): the spend of the run's agent-day or the workspace-month budget has
    * reached its limit in the current period (a local model's run never is: it spends nothing).
    */
-  overLimit(run: {
-    agentId?: string | undefined;
-    rootRunId?: string;
-    modelId: string;
-    projectedMicro?: number | null;
-  }): boolean;
+  overLimit(run: PaidCall): boolean;
+  /** `evaluate` for a call that is made now, with the calls that are on their way (R5755). */
+  admit(
+    call: CallEstimate,
+    signal: AbortSignal | undefined,
+    options?: AdmitOptions,
+  ): Promise<Admission>;
+  /** `overLimit` in the same way. */
+  admitPaid: ReturnType<typeof createAdmission>['admitPaid'];
   /** The caps of a run that goes to a host (§5.13 "Host runs"). */
   remaining(run: { rootRunId: string; agentId: string }): RemainingBudget;
   /**
@@ -80,8 +86,10 @@ export interface BudgetsService {
 
 export function createBudgets(deps: BudgetsDeps): BudgetsService {
   const ctx = createBudgetsContext(deps);
+  const book = createReservations();
   const listeners = new Set<(change: BudgetChange) => void>();
   const tell = (change: BudgetChange) => {
+    book.wake();
     for (const listener of [...listeners]) {
       try {
         listener(change);
@@ -150,6 +158,28 @@ export function createBudgets(deps: BudgetsDeps): BudgetsService {
     });
   };
 
+  const inputsOf: InputsOf = ({ rootRunId, agentId }) => {
+    const subject = { ...(rootRunId ? { rootRunId } : {}), ...(agentId ? { agentId } : {}) };
+    const spent = new Map<BudgetRow, SpendTotals>();
+    return {
+      runBudget: rootRunId && agentId ? ctx.store.effective('run', agentId) : undefined,
+      periodBudgets: [
+        agentId ? ctx.store.effective('agent-day', agentId) : undefined,
+        ctx.store.own('workspace-month', null),
+      ].filter((row): row is BudgetRow => row !== undefined),
+      extension: rootRunId ? ctx.extension(rootRunId) : { extraMicroUsd: 0, extraTokens: 0 },
+      spendOf(row) {
+        const known = spent.get(row) ?? ctx.promised(row, subject) ?? NOTHING;
+        spent.set(row, known);
+        return known;
+      },
+      reservedOf(row) {
+        if (row.scope === 'run') return book.ofTree(rootRunId);
+        return row.scope === 'agent-day' ? book.ofAgent(row.agentId ?? agentId) : book.all();
+      },
+    };
+  };
+
   const service: BudgetsService = {
     list({ agentId }) {
       return ctx.store
@@ -169,47 +199,14 @@ export function createBudgets(deps: BudgetsDeps): BudgetsService {
       return { value: { ok: true }, changeSeq };
     },
     evaluate(call) {
-      const { rootRunId, agentId } = call;
-      const runBudget = rootRunId ? ctx.store.effective('run', agentId) : undefined;
-      const periodBudgets = [
-        ctx.store.effective('agent-day', call.agentId),
-        ctx.store.own('workspace-month', null),
-      ].filter((r): r is BudgetRow => r !== undefined);
-      const zero = {
-        billedMicro: 0,
-        equivalentMicro: 0,
-        unpricedRequests: 0,
-        tokens: 0,
-        estimatedRequests: 0,
-      };
-      const inputs: EvaluationInputs = {
-        runBudget,
-        periodBudgets,
-        extension: rootRunId ? ctx.extension(rootRunId) : { extraMicroUsd: 0, extraTokens: 0 },
-        spendOf: (row) =>
-          ctx.promised(row, rootRunId ? { rootRunId, agentId } : { agentId }) ?? zero,
-      };
+      const inputs = inputsOf(call);
       return call.externalRuntime
         ? evaluateReported(inputs)
         : evaluateCall(deps.cost, call, inputs);
     },
-    overLimit(run) {
-      if (deps.cost.isLocal(run.modelId)) return false;
-      const rows = [
-        run.agentId ? ctx.store.effective('agent-day', run.agentId) : undefined,
-        ctx.store.own('workspace-month', null),
-      ];
-      return rows.some((row) => {
-        if (!row?.enabled) return false;
-        const totals = ctx.promised(row, {
-          ...(run.agentId ? { agentId: run.agentId } : {}),
-          ...(run.rootRunId ? { rootRunId: run.rootRunId } : {}),
-        });
-        if (!totals) return false;
-        const remaining = row.limitMicroUsd - spentIn(row.basis, totals);
-        return remaining <= 0 || (run.projectedMicro ?? 0) > remaining;
-      });
-    },
+    ...createAdmission(deps.cost, book, inputsOf),
+    overLimit: ({ agentId, rootRunId = null, modelId, projectedMicro }) =>
+      !deps.cost.isLocal(modelId) && overPeriods(inputsOf({ rootRunId, agentId }), projectedMicro),
     remaining: (run) => remainingFor(ctx, run),
     periodLeft(scope, agentId) {
       const row =
@@ -225,7 +222,10 @@ export function createBudgets(deps: BudgetsDeps): BudgetsService {
     dayOf: (at) => localDay(at, deps.zone.zone()),
     onUsageRecorded: (event) => onUsageRecorded(ctx, event),
     copyAgentDay: (from, companion) => copyAgentDay(ctx, from, companion),
-    extendRun: (run, tx) => extendRun(ctx, run, tx),
+    extendRun(run, tx) {
+      extendRun(ctx, run, tx);
+      tx.afterCommit(book.wake);
+    },
     raised: (raised) =>
       tell({
         ...{ budgetId: DEFAULT_BUDGETS.agentDay.id, scope: 'agent-day' },
@@ -239,5 +239,7 @@ export function createBudgets(deps: BudgetsDeps): BudgetsService {
     resume: rollover.resume,
     stop: rollover.stop,
   };
-  return deps.capsOf ? withGivenCaps(service, ctx, deps.capsOf) : service;
+  return deps.capsOf
+    ? withGivenCaps(service, ctx, { capsOf: deps.capsOf, inputsOf, book })
+    : service;
 }

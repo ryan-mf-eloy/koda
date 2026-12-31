@@ -64,14 +64,25 @@ export type StepOutcome =
 /** L07 §5.4 default output reserve when the agent sets none. */
 const DEFAULT_MAX_OUTPUT = 16_000;
 
+interface Allowed {
+  maxOutputTokens?: number;
+  settle(left?: number): void;
+}
+
+/** A step control whose call is on its way, or none. A retry gives back the last one first. */
+interface Held extends StepControl {
+  settle(left?: number): void;
+}
+
 export interface StepControl {
   model?: RoutedModel;
   signal: AbortSignal;
   /**
-   * A's budgets for the call about to be made (L09 §5.13): `false` = do not call now; `true` = go;
-   * a number = go with the output cap lowered to it (the output clamp, AC 44).
+   * A's budgets for the call about to be made (L09 §5.13): `false` = do not call now, else go,
+   * with the output cap lowered to `maxOutputTokens` (the output clamp, AC 44). The call counts in
+   * the budgets until `settle` (R5755).
    */
-  gate(estimate: { inputTokens: number; maxOutputTokens: number }): Promise<boolean | number>;
+  gate(estimate: { inputTokens: number; maxOutputTokens: number }): Promise<Allowed | false>;
 }
 
 export interface StepDeps {
@@ -102,9 +113,8 @@ async function gateCall(
   const maxOutputTokens = run.maxOutputTokens ?? DEFAULT_MAX_OUTPUT;
   const decision = await control.gate({ inputTokens, maxOutputTokens });
   if (decision === false || control.signal.aborted) return null;
-  return typeof decision === 'number' && decision < maxOutputTokens
-    ? { ...run, maxOutputTokens: decision }
-    : run;
+  const cap = decision.maxOutputTokens ?? maxOutputTokens;
+  return cap < maxOutputTokens ? { ...run, maxOutputTokens: cap } : run;
 }
 
 async function retryAfterFailure(
@@ -128,6 +138,32 @@ export async function modelStep(
   run: RunFacts,
   messageId: string,
   control: StepControl,
+): Promise<StepOutcome> {
+  let own: Allowed | false = false;
+  const settle = (left?: number) => {
+    if (own) own.settle(left);
+  };
+  const held: Held = {
+    ...control,
+    settle,
+    async gate(estimate) {
+      settle();
+      return (own = await control.gate(estimate));
+    },
+  };
+  try {
+    return await attempts(d, run, messageId, held);
+  } finally {
+    // Whatever happened, no call of this step is on its way now.
+    settle();
+  }
+}
+
+async function attempts(
+  d: StepDeps,
+  run: RunFacts,
+  messageId: string,
+  control: Held,
 ): Promise<StepOutcome> {
   const { ctx } = d;
   const { signal } = control;
@@ -195,10 +231,10 @@ export async function modelStep(
       result = await stream(
         d,
         run,
-        { stepId, messageId, assembled, attempt, model: control.model },
+        { stepId, messageId, assembled, attempt, model: control.model, settle: control.settle },
         signal,
         progress,
-      );
+      ).finally(() => control.settle());
     } catch (error) {
       const failure = isKodaError(error)
         ? error

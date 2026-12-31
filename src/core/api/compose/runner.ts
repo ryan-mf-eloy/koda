@@ -23,6 +23,7 @@ import { createNativeRuntime, createRuntimeRegistry, type RuntimeRegistry } from
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
 import type { UsageLedger } from '../../usage';
+import { runnerBudgets } from './runner-budgets';
 import { summaryNetwork } from './runner-summary';
 import type { M3Area } from './m3';
 import type { Late } from './late';
@@ -157,6 +158,7 @@ export function buildRunner(
           maxOutputTokens: input.maxOutputTokens,
           signal: input.signal,
           ...(input.attribution ? { attribution: input.attribution } : {}),
+          settle: input.settle,
         });
         return { text: out.text, usage: out.usage };
       },
@@ -314,24 +316,7 @@ export function buildRunner(
       ...(deps.home ? { continueHeld: (run, signal) => pipeline().continueHeld(run, signal) } : {}),
     },
     limits: m3.safety.limits.loop,
-    budgets: {
-      check(input) {
-        const verdict = m3.safety.budgets.evaluate({
-          ...(input.externalRuntime ? { externalRuntime: true } : {}),
-          rootRunId: input.rootRunId,
-          agentId: input.agentId,
-          modelId: input.modelId,
-          inputTokens: input.inputTokens,
-          maxOutputTokens: input.maxOutputTokens,
-        });
-        if (verdict.kind === 'approval')
-          return { kind: 'ask', details: { rows: [], external: false, global: false } };
-        if (verdict.kind === 'hold') return { kind: 'hold' };
-        return verdict.clamped
-          ? { kind: 'ok', maxOutputTokens: verdict.maxOutputTokens }
-          : { kind: 'ok' };
-      },
-    },
+    budgets: runnerBudgets(() => m3.safety.budgets),
     approvals: {
       raise: (input, tx) =>
         m3.safety.approvals.raise(

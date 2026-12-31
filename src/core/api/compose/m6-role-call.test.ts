@@ -218,3 +218,33 @@ it('L09 §5.13: native jobs retain their budget check and only provider-net reco
   expect(h.peer).not.toHaveBeenCalled();
   expect(h.rows()).toEqual([]);
 });
+
+it('L09 §5.13: a native job waits for its whole answer, and is checked again when its turn comes (R5755)', async () => {
+  const h = setup();
+  h.conn.prepare('UPDATE agents SET credential_id=?').run(h.key);
+  h.net.mockResolvedValue({ text: 'Native', usage: null });
+  const settle = vi.fn();
+  type Answer = Awaited<ReturnType<typeof h.deps.budgets.admit>>;
+  const go: ((answer: Answer) => void)[] = [];
+  const admit = vi
+    .spyOn(h.deps.budgets, 'admit')
+    .mockImplementation(() => new Promise((resolve) => go.push(resolve)));
+  const ok = { kind: 'ok', maxOutputTokens: 1, clamped: false, settle } as const;
+  const first = h.call();
+  await vi.waitFor(() => expect(go).toHaveLength(1));
+  expect(admit.mock.calls[0]?.[2]).toEqual({ whole: true });
+  expect(h.net).not.toHaveBeenCalled();
+  go[0]?.(ok);
+  expect(await first).toMatchObject({ text: 'Native' });
+  expect(h.net).toHaveBeenCalledWith(expect.objectContaining({ settle }));
+  expect(settle).toHaveBeenCalled();
+
+  const second = h.call();
+  await vi.waitFor(() => expect(go).toHaveLength(2));
+  settle.mockClear();
+  h.state.killed = true;
+  go[1]?.(ok);
+  await expect(second).rejects.toMatchObject({ code: 'guardrail.denied' });
+  expect(h.net).toHaveBeenCalledOnce();
+  expect(settle).toHaveBeenCalled();
+});

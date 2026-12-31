@@ -82,21 +82,37 @@ export interface RunnerLimits {
   end(runId: string): void;
 }
 
+interface BudgetedCall {
+  runId: string;
+  rootRunId: string;
+  agentId: string;
+  modelId: string;
+  inputTokens: number;
+  maxOutputTokens: number;
+}
+type BudgetAnswer =
+  /** `maxOutputTokens`: the output clamp (L09 AC 44), lower than asked when the budget is near. */
+  | { kind: 'ok'; maxOutputTokens?: number }
+  | { kind: 'ask'; details: ApprovalDetails }
+  | { kind: 'hold' };
+
 /** A's budgets (L09 §5.13) for the next call: go on, ask (run budget), or hold (agent/workspace). */
 export interface RunnerBudgets {
-  check(input: {
-    externalRuntime?: true;
-    runId: string;
-    rootRunId: string;
-    agentId: string;
-    modelId: string;
-    inputTokens: number;
-    maxOutputTokens: number;
-  }):
-    /** `maxOutputTokens`: the output clamp (L09 AC 44), lower than asked when the budget is near. */
-    | { kind: 'ok'; maxOutputTokens?: number }
-    | { kind: 'ask'; details: ApprovalDetails }
-    | { kind: 'hold' };
+  /** Of the ledger alone: a CLI turn has no estimate. */
+  check(input: BudgetedCall & { externalRuntime?: true }): BudgetAnswer;
+  /**
+   * `check` for a native call that is made now (R5755). It counts as spent until `settle`. A call
+   * that only does not fit because of others waits here, and `cut` means that the signal ended it.
+   * `granted`: the person allowed this call.
+   */
+  admit(
+    input: BudgetedCall & { granted?: boolean },
+    signal: AbortSignal,
+  ): Promise<
+    | { kind: 'ok'; maxOutputTokens?: number; settle(left?: number): void }
+    | Exclude<BudgetAnswer, { kind: 'ok' }>
+    | { kind: 'cut' }
+  >;
 }
 
 /** A host P's egress proxy refused for a sandboxed command of the run (L09 §5.11). */

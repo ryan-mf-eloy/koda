@@ -8,7 +8,7 @@ type SummaryNetwork = Pick<ProviderNet, 'oneShot'>;
 
 export function summaryNetwork(
   db: Db,
-  budgets: Pick<BudgetsService, 'evaluate'>,
+  budgets: Pick<BudgetsService, 'admit'>,
   net: SummaryNetwork,
 ): SummaryNetwork {
   const root = db.conn
@@ -23,25 +23,35 @@ export function summaryNetwork(
         throw new KodaError('context.cancelled');
       const rootRunId = runId ? root.get(runId, sessionId, agentId) : null;
       if (runId && typeof rootRunId !== 'string') throw new KodaError('context.cancelled');
-      const decision = budgets.evaluate({
-        rootRunId: typeof rootRunId === 'string' ? rootRunId : null,
-        agentId,
-        modelId: input.modelId,
-        inputTokens: summaryInputTokens(input.system ?? '', input.prompt),
-        maxOutputTokens: input.maxOutputTokens,
-      });
+      const decision = await budgets.admit(
+        {
+          rootRunId: typeof rootRunId === 'string' ? rootRunId : null,
+          agentId,
+          modelId: input.modelId,
+          inputTokens: summaryInputTokens(input.system ?? '', input.prompt),
+          maxOutputTokens: input.maxOutputTokens,
+        },
+        input.signal,
+      );
+      if (decision.kind === 'cut') throw new KodaError('context.cancelled');
       if (decision.kind !== 'ok')
         throw new KodaError('context.budget_paused', {
           params: { scope: decision.kind === 'approval' ? 'run' : decision.scope },
         });
-      return net.oneShot({
-        ...input,
-        maxOutputTokens: decision.maxOutputTokens,
-        attribution: {
-          ...input.attribution,
-          ...(typeof rootRunId === 'string' ? { rootRunId } : {}),
-        },
-      });
+      const { maxOutputTokens, settle } = decision;
+      try {
+        return await net.oneShot({
+          ...input,
+          maxOutputTokens,
+          settle,
+          attribution: {
+            ...input.attribution,
+            ...(typeof rootRunId === 'string' ? { rootRunId } : {}),
+          },
+        });
+      } finally {
+        settle();
+      }
     },
   };
 }

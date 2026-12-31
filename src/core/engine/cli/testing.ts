@@ -194,7 +194,10 @@ export function fixture(
       step: () => ({ kind: 'ok' }),
       afterToolCall: () => ({ kind: 'ok' }),
     },
-    budgets: { check: () => ({ kind: 'ok' }) },
+    budgets: {
+      check: () => ({ kind: 'ok' }),
+      admit: () => Promise.resolve({ kind: 'ok', settle: () => undefined }),
+    },
     approvals: {
       raise: () => ({ approvalId: t.ids.next('apr') }),
       raiseEgress: () => ({ approvalId: t.ids.next('apr') }),

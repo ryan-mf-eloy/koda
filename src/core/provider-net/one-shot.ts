@@ -57,7 +57,10 @@ export function providerOptionsFor(
   return parsed.data as ProviderOptions;
 }
 
-type MeteredInput = Pick<OneShotInput, 'purpose' | 'idempotencyKey' | 'signal' | 'attribution'>;
+type MeteredInput = Pick<
+  OneShotInput,
+  'purpose' | 'idempotencyKey' | 'signal' | 'attribution' | 'settle'
+>;
 interface Response<T> {
   value: T;
   usage: UsageCounts | null;
@@ -106,6 +109,7 @@ export async function metered<T>(
   const base = baseEvent(input, target, key, startedAt);
   const finish = (row: Pick<UsageEventInput, 'usage' | 'status'> & Partial<UsageEventInput>) => {
     const at = deps.clock.now();
+    input.settle?.();
     deps.usage.record({ ...base, ...row, at, latencyMs: Math.max(0, at - startedAt) });
     return Math.max(1, at - startedAt);
   };

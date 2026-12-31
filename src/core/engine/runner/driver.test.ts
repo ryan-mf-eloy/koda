@@ -166,6 +166,8 @@ function setup(
     budget?: () => 'ok' | 'ask' | 'hold';
     /** The output clamp A's budgets apply to an `ok` verdict (L09 AC 44). */
     clamp?: number;
+    /** What a call does before A answers: it may wait for others (R5755). */
+    admit?: (call: unknown, signal: AbortSignal) => Promise<void> | void;
     holdTools?: boolean;
     egress?: RunnerPorts['egress'];
     /** A's supersede answers `steerWaits` (an `outcome_unknown` approval is pending, row 16a). */
@@ -190,6 +192,8 @@ function setup(
   const continued: string[] = [];
   const gate: ToolGate = { calls: [], hold: options.holdTools ?? false, signals: [] };
   let budgetAsked = false;
+  /** Every call that A let through, and whether it still counts in the budgets. */
+  const reservations: ('held' | 'given back')[] = [];
   const ports: RunnerPorts = {
     egress: options.egress,
     ...(options.routing ? { routing: options.routing } : {}),
@@ -223,16 +227,23 @@ function setup(
       end: () => undefined,
     },
     budgets: {
-      check() {
+      check: () => ({ kind: 'ok' }),
+      async admit(call, signal) {
+        await options.admit?.(call, signal);
+        if (signal.aborted) return { kind: 'cut' };
         const verdict = options.budget?.() ?? 'ok';
         if (verdict === 'ask' && !budgetAsked) {
           budgetAsked = true;
           return { kind: 'ask', details: { rows: [], external: false, global: false } };
         }
         if (verdict === 'hold') return { kind: 'hold' };
-        return options.clamp === undefined
-          ? { kind: 'ok' }
-          : { kind: 'ok', maxOutputTokens: options.clamp };
+        reservations.push('held');
+        const at = reservations.length - 1;
+        return {
+          kind: 'ok',
+          ...(options.clamp === undefined ? {} : { maxOutputTokens: options.clamp }),
+          settle: () => void (reservations[at] = 'given back'),
+        };
       },
     },
     approvals: {
@@ -293,6 +304,7 @@ function setup(
     ).map((p) => (JSON.parse(p) as { status: string }).status);
   return {
     completions,
+    reservations,
     ports,
     h: harness,
     driver,
@@ -674,6 +686,57 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
       error_code: 'context.window_exceeded',
     });
   });
+  describe('calls at the same time (L09 §5.13, R5755)', () => {
+    /** A budget that has nothing left as long as the other calls are on their way. */
+    const others = (_call: unknown, signal: AbortSignal) =>
+      new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve()));
+
+    it('L09 §5.13: a call counts until it ended, and a retry gives the last one back before its pause', async () => {
+      const held: number[] = [];
+      const count = () => s.reservations.filter((state) => state === 'held').length;
+      const s = setup(
+        [{ error: new KodaError('provider.overloaded') }, { calls: [{ name: 'x', args: {} }] }, {}],
+        { admit: () => void held.push(count()) },
+      );
+      const sent = s.h.send(s.conversationId, 'go');
+      await until(() => s.reservations.length === 1 && count() === 0, 'given back');
+      expect(s.script.count()).toBe(1);
+      s.h.clock.advance(60_000);
+      await until(() => s.h.status(sent.runId) === 'completed', 'the end');
+      expect(s.reservations).toEqual(['given back', 'given back', 'given back']);
+      // Nothing of this run was on its way when it asked again.
+      expect(held).toEqual([0, 0, 0]);
+    });
+
+    it('L09 §5.13: a stop ends the wait of a call for the others, and no vendor is asked', async () => {
+      const s = setup([{ text: ['never'] }], { admit: others });
+      const sent = s.h.send(s.conversationId, 'go');
+      await until(() => s.h.status(sent.runId) === 'running', 'running');
+      s.driver.abort(sent.runId, 'stop');
+      s.h.core.transitions.apply(sent.runId, 'stop', 'local-desktop');
+      await until(() => s.h.status(sent.runId) === 'cancelled', 'cancelled');
+      expect(s.script.count()).toBe(0);
+      expect(s.raised).toEqual([]);
+    });
+
+    it('L09 §5.13: a steer ends the wait too, and the run asks again with it', async () => {
+      let first = true;
+      const s = setup([{ text: ['with the steer'] }], {
+        admit: (call, signal) => {
+          if (!first) return;
+          first = false;
+          return others(call, signal);
+        },
+      });
+      const sent = s.h.send(s.conversationId, 'go');
+      await until(() => !first, 'waiting');
+      s.h.send(s.conversationId, 'and quickly', 'local-desktop', { delivery: 'steer' });
+      await until(() => s.h.status(sent.runId) === 'completed', 'the end');
+      expect(s.script.count()).toBe(1);
+      expect(s.raised).toEqual([]);
+    });
+  });
+
   it('a non-retryable provider failure fails the run with its code (row 26)', async () => {
     const s = setup([{ error: new KodaError('provider.context_overflow') }]);
     const sent = s.h.send(s.conversationId, 'hello');
