@@ -152,7 +152,13 @@ export async function fire(h: Pair, automationId: string, runs: number, step = H
   const all = () => firedBy(h, automationId).map(({ status }) => String(status));
   const over = () =>
     all().filter((status) => !['queued', 'running', 'skipped'].includes(status)).length;
-  const atWork = () => all().some((status) => status === 'queued' || status === 'running');
+  // The hour has come, and its row is not there yet: on a slow computer that takes a while.
+  const due = h.host.prepare(
+    'select count(*) from automations where id = ? and enabled = 1 and next_run_at <= ?',
+  );
+  const atWork = () =>
+    due.pluck().get(automationId, h.p.host.clock.now()) !== 0 ||
+    all().some((status) => status === 'queued' || status === 'running');
   const soon = { timeout: 8_000 };
   while (over() < runs) {
     const before = over();

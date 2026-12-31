@@ -36,7 +36,12 @@ const message = fc
     params: fc.dictionary(fc.string(), fc.jsonValue({ maxDepth: 2 }), { maxKeys: 3 }),
   })
   .map((one): JSONRPCMessage => JSON.parse(JSON.stringify({ jsonrpc: '2.0', ...one })) as never)
-  .filter((one) => !('params' in one) || !Object.hasOwn(one.params ?? {}, '_meta'));
+  // The schema of the SDK checks `_meta`, and leaves out a key that would change the object.
+  .filter((one) =>
+    ['_meta', '__proto__'].every(
+      (key) => !('params' in one && Object.hasOwn(one.params ?? {}, key)),
+    ),
+  );
 
 it('MCP: each message arrives once and in order, wherever the pipe cuts the bytes', async () => {
   const lines = fc

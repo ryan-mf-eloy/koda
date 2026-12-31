@@ -17,7 +17,8 @@ const held = (t: Desktop) =>
 
 describe('L02 §2.4: every projection is built again by its owner', () => {
   it('storage.rebuildProjections brings back what the screens read', async () => {
-    const t = await desktop();
+    // The probe of the sandbox is the one of this system: without a sandbox nothing would ask.
+    const t = await desktop(undefined, process.platform);
     const { conversationId } = await t.chat();
     await t.load([
       turn([{ text: 'Done.' }]),

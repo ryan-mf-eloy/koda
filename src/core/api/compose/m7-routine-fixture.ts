@@ -10,8 +10,12 @@ import { taskBoard } from './m7-task-fixture';
 /** A desktop whose agents write and start their own routines. The person says yes to every ask. */
 
 type Provider = Parameters<typeof desktopFixture>[0];
-export const routineDesktop = (start: Provider) => () =>
-  routineDesk(() => channelDesktop(desktopFixture(start, device, ['read', 'chat', 'manage'])));
+export const routineDesktop = (start: Provider) => (platform?: NodeJS.Platform) =>
+  routineDesk(() =>
+    channelDesktop(() =>
+      desktopFixture(start, device, ['read', 'chat', 'manage'])(undefined, platform),
+    ),
+  );
 
 export interface RoutineRow {
   id: string;

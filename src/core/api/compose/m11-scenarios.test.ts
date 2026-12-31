@@ -199,7 +199,8 @@ it('L28 AC 8, 14, S10: a phone behind the relay answers a tool, the desktop is t
 });
 
 it('L28 AC 8, 14, S15: a webhook that gives orders starts a run that has to ask for everything it does', async () => {
-  const d = await routineDesktop(start)();
+  // The sandbox is the one of this system: without one a command is refused and never asked about.
+  const d = await routineDesktop(start)(process.platform);
   const { client } = d.t;
   // An agent that runs commands without a question when nothing foreign is in its run.
   const rune = await d.agent('Rune', 'full-access');
