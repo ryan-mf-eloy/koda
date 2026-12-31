@@ -15,13 +15,13 @@ export interface WindowsRuntime {
   kind: 'node' | 'uv';
   version: string;
   /** Files besides those of the runtime, or in place of them. Null leaves one out. */
-  files?: Record<string, string | null>;
+  files?: Record<string, string | Buffer | null>;
   /** The folder on top. Empty for none. */
   top?: string;
 }
 
 export function windowsRuntime({ kind, version, files, top }: WindowsRuntime, home = ''): Buffer {
-  const own: Record<string, string | null> =
+  const own: Record<string, string | Buffer | null> =
     kind === 'node'
       ? {
           'node.exe': windowsNode(version),
@@ -33,7 +33,13 @@ export function windowsRuntime({ kind, version, files, top }: WindowsRuntime, ho
   const all = Object.entries({ ...own, ...files }).flatMap(([path, text]) =>
     text === null
       ? []
-      : [{ path: folder + path, data: Buffer.from(text), executable: path.endsWith('.exe') }],
+      : [
+          {
+            path: folder + path,
+            data: Buffer.from(text as string),
+            executable: path.endsWith('.exe'),
+          },
+        ],
   );
   // The vendor also lists its folders.
   const listed = folder && [{ path: folder, data: Buffer.alloc(0), executable: false }];

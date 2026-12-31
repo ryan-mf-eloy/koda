@@ -3860,7 +3860,7 @@ Phase-2 criteria run against a real `koda-core` tarball installed in that contai
     host installs the managed runtime after `hosts.installRuntime` consent (checksum verified; a
     flipped byte refuses it), performs the L15 review install on the host with `--ignore-scripts`,
     and answers a tool call in agentless and remote-core mode; a PyPI server does the same with the
-    managed `uv`.
+    managed `uv`. The same holds for a Windows host with the archives and programs of Windows.
 57. Run on its own (R62), fake clock on both Cores: enabling requires the current `ackVersion`;
     an hourly automation installed on the host fires 3 times while the desktop Core is stopped;
     after reconnect the 3 runs appear once each with `origin = 'host'` and their ledger rows count
