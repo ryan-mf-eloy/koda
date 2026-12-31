@@ -186,7 +186,7 @@ What stays as it is:
 
 ## The jobs of other systems
 
-The hosted runs with macOS, Ubuntu 26.04 and Windows found seventeen more, corrected with the same
+The hosted runs with macOS, Ubuntu 26.04 and Windows found twenty-one more, corrected with the same
 rule.
 The job `ssh-windows` signs in as a user who is no administrator, and most of the later ones come from
 that.
@@ -208,5 +208,9 @@ that.
 | R5579 | Every code of a program but 0 came back as 1, so a project without a remote could not be added.                                 | `9f22c158` · [`driver.test.ts`](../../src/core/hosts/windows/driver.test.ts)                                 |
 | R5413 | A command on a host with macOS or Ubuntu 26.04 said nothing while it went on, only at its end.                                  | `d51dc365`, `6026fc0f`, `0a5d0fb9` · [`job-scripts.test.ts`](../../src/core/hosts/posix/job-scripts.test.ts) |
 | R5414 | When the last run of a removed automation ended between two answers of the host, the install stayed listed until the next link. | `e07c0f00` · [`m10-autonomy-told.test.ts`](../../src/core/api/compose/m10-autonomy-told.test.ts)             |
-| R5415 | The portable program had no terminal on macOS: the `script` there refuses the socket that Node gives it.                        | `31e2319e` · [`portable-pty.test.ts`](../../test/host-bundle/portable-pty.test.ts)                           |
+| R5415 | The portable program had no terminal on macOS: the `script` there refuses the socket that Node gives it.                        | `31e2319e`, `0c958ea6` · [`portable-pty.test.ts`](../../test/host-bundle/portable-pty.test.ts)               |
 | R5416 | An ordinary file of Windows could have the identity of an instruction file that was made just before it, and stayed closed.     | `8b425bd7` · [`file-numbers.test.ts`](../../src/core/sandbox/file-numbers.test.ts)                           |
+| R5559 | The package for a Mac did not start its helpers: the signature of the app had changed programs whose hash was already pinned.   | `476a58c7` · [`config.test.ts`](../../test/vite/package/config.test.ts) and the job `package-smoke`          |
+| R5619 | The package for Linux x64 had no terminal on Ubuntu 24.04, because it took a module that a job on 26.04 had compiled.           | `32d330c2` · the job `package-smoke`                                                                         |
+| R5620 | The first project on a new Windows host was refused, because the host counted as Linux until its first connection.              | `f9700482` · [`host-membership.test.ts`](../../src/core/code/projects/host-membership.test.ts)               |
+| R5629 | Two helpers of Git on a host with Ubuntu 26.04 could both have the turn, and Git then waited for ever.                          | `f175d747` · [`credential-bridge.test.ts`](../../src/core/workspace/ssh/credential-bridge.test.ts)           |
