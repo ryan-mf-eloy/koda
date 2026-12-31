@@ -156,6 +156,23 @@ export interface HostPrompt {
   expiresAt: ISODate;
 }
 
+/** `changed`: another key was trusted here. `revoked`: the user's file forbids this one. */
+export const HOST_KEY_VERDICTS = ['match', 'unknown', 'changed', 'revoked'] as const;
+/** `import`: it came with an archive, and nobody confirmed it on this computer (L24b §5.3 rule 7). */
+export const HOST_KEY_SOURCES = ['koda', 'import', 'known_hosts'] as const;
+export interface HostKeyCheck {
+  verdict: (typeof HOST_KEY_VERDICTS)[number];
+  /** The key that the shown one was compared with. Absent when nobody knows one. */
+  against?: {
+    alg: string;
+    sha256: string;
+    from: (typeof HOST_KEY_SOURCES)[number];
+    /** Where the line is. Only for `known_hosts`. */
+    file?: string;
+    line?: number;
+  };
+}
+
 export interface HostDetailView extends HostView {
   port: number;
   username?: string;
@@ -164,6 +181,8 @@ export interface HostDetailView extends HostView {
   /** A passphrase or a password is stored. */
   secretStored: boolean;
   jumpHostId?: ID;
+  /** The hosts on the way, from this computer on, hidden ones too. Absent for a direct host. */
+  jumpHostIds?: ID[];
   transport: HostTransport;
   sshConfigAlias?: string;
   /** The command that needs a yes before Koda runs it, expanded for this host. */
@@ -171,6 +190,8 @@ export interface HostDetailView extends HostView {
   hostKey?: { alg: string; sha256: string; confirmedAt?: ISODate };
   /** The key that the server showed last. Only this one can be trusted (L24b §5.3 rule 6). */
   shownKey?: { alg: string; sha256: string };
+  /** What the rules of L24b §5.3 say of `shownKey`. Absent while the host showed none. */
+  keyCheck?: HostKeyCheck;
   /** What the server asks the person who connects. Only the window that connects sees it. */
   prompt?: HostPrompt;
   defaultDir?: string;

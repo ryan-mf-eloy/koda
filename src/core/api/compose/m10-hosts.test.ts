@@ -64,7 +64,7 @@ it('L25 §5.2: a host that is lost says so in the inbox until it is back', async
   await hosts.reaches(id, 'online');
   const told = async () =>
     (await t.client.inbox.list({ filter: 'all', showRead: true })).items
-      .filter(({ href }) => href === '/code')
+      .filter(({ href }) => href === '/settings/hosts')
       .map(({ title, read }) => ({ title, read }));
   fake.link.cut();
   await hosts.reaches(id, 'backoff');

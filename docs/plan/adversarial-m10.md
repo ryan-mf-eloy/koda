@@ -78,6 +78,27 @@ a limit that is lowered while a host is away can still be passed by what that ho
 wrong clock that stays for ten minutes counts as right; a host with an older contract than this
 desktop was not tried.
 
+## Round 1, 10E: the screens
+
+Five majors and two minors.
+
+| ID            | Failure before correction                                                                                                                                        | Correction and case                                                                                                                                                                                                        |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 10E-1 · major | A changed or a revoked key of a host was shown as a first connection, with "Trust and connect" as the main button.                                               | `7b1d8006`, `af6a8d7f` · R5561, R5562 · [`HostQuestions.test.tsx`](../../src/renderer/src/features/settings/sections/HostQuestions.test.tsx), [`known-hosts.test.ts`](../../src/core/hosts/ssh-config/known-hosts.test.ts) |
+| 10E-2 · major | A question of a host on the way had the name of the host behind it, so a person could give it the password of the other one.                                     | `af6a8d7f` · R5564 · [`HostQuestions.test.tsx`](../../src/renderer/src/features/settings/sections/HostQuestions.test.tsx)                                                                                                  |
+| 10E-3 · major | The key of a host on the way was asked about at the host behind it, where no answer helped, and one from the SSH file had no place at all. Read, not reproduced. | `7b1d8006`, `af6a8d7f` · R5563, R5564 · [`HostQuestions.test.tsx`](../../src/renderer/src/features/settings/sections/HostQuestions.test.tsx)                                                                               |
+| 10E-4 · major | "Connect" in a conversation showed no question of the host and span until the form ended.                                                                        | `af6a8d7f`, `aba58896` · R5565 · [`HostConversation.test.tsx`](../../src/renderer/src/features/chat/components/HostConversation.test.tsx), [`hosts.spec.ts`](../../e2e/hosts.spec.ts)                                      |
+| 10E-5 · major | A phone whose command was refused read "Saved on this device only.", although nothing was saved.                                                                 | `4a34fe8d` · R5566, R5567 · [`refused-on-phone.test.ts`](../../src/renderer/src/app/refused-on-phone.test.ts)                                                                                                              |
+| 10E-6 · minor | The lock of a phone was hidden from a screen reader and got no focus while a dialog was open.                                                                    | `cb013ab9` · R5571 · [`LockScreen.test.tsx`](../../src/renderer/src/features/phone/components/LockScreen.test.tsx)                                                                                                         |
+| 10E-7 · minor | The dialog that installs an automation on a host promised "until you change it" before the Core had answered.                                                    | `464e45da` · R5572 · [`Hosts.test.tsx`](../../src/renderer/src/features/automations/Hosts.test.tsx)                                                                                                                        |
+
+While correcting, the choice "Connect with" on Windows was found to vanish under the keyboard (R5573),
+and the inbox led to a page without the question (R5568).
+
+What stays as it is: until a phone has read what it may do once, it shows the composer and the Core
+refuses the message; the words for a refusal do not say which access is missing; the lock was tested
+without a real phone and without a screen reader.
+
 ## Round 1, 10F: what a host asks of this desktop
 
 The second reader of the link. Two majors and two minors.
@@ -111,7 +132,7 @@ computer are not put back; the rules for macOS were read and never ran.
 
 ## The jobs of other systems
 
-The first hosted runs with macOS and Windows found twelve more, corrected with the same rule.
+The first hosted runs with macOS and Windows found thirteen more, corrected with the same rule.
 The job `ssh-windows` signs in as a user who is no administrator, and most of the later ones come from
 that.
 
@@ -122,6 +143,7 @@ that.
 | R5356 | On a disk without letter case, a worktree on a host was refused once an agent had a folder there.                       | `5be06515` · [`worktrees.test.ts`](../../src/core/code/projects/worktrees.test.ts)                  |
 | R5357 | A browser whose process never looked ended kept its slot, and the stop of a person, waiting for ever.                   | `5be06515` · [`process.chromium.test.ts`](../../src/core/computer/browser/process.chromium.test.ts) |
 | R5358 | One file transfer in 256 over the ssh program of the user failed: the library could not read back its own key.          | `d8c1afa6` · [`system.test.ts`](../../src/core/hosts/ssh/system/system.test.ts)                     |
+| R5439 | A command on a macOS host whose output was long took more than a minute for 8 MiB.                                      | `a28bf66d` · [`job-scripts.test.ts`](../../src/core/hosts/posix/job-scripts.test.ts)                |
 | R5558 | A terminal of the portable program on Ubuntu 26.04 said that the host had no `script`.                                  | `ab334740` · [`portable-pty.test.ts`](../../test/host-bundle/portable-pty.test.ts)                  |
 | R5560 | A question about files that a Windows host never answered made the work wait for ever.                                  | `767fbe31` · [`ask.test.ts`](../../src/core/hosts/windows/ask.test.ts)                              |
 | R5575 | A script on a real Windows host heard only its first question.                                                          | `551a6dd4` · [`driver.ssh-win.ts`](../../src/core/hosts/windows/driver.ssh-win.ts)                  |

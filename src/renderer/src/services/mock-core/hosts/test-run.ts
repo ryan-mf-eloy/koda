@@ -2,8 +2,9 @@ import type { HostTestStep } from '@koda/contracts/views/hosts';
 import type { KodaErrorCode } from '@koda/contracts/errors';
 import type { MockContext } from '../handlers/types';
 import type { InputOf, OutputOf } from '../../procedures';
-import { peerOf, wait } from './link';
+import { wait } from './link';
 import type { MockHost } from './state';
+import { checkKey, peerOf } from './way';
 
 type Target = InputOf<'hosts.test'>['target'];
 type Result = OutputOf<'hosts.test'>['value'];
@@ -36,11 +37,8 @@ export async function testHost(ctx: MockContext, target: Target): Promise<Result
     return { steps };
   const { key } = peer;
   if (own) own.link.shownKey = key;
-  const known = !own?.hostKey
-    ? 'unknown'
-    : own.hostKey.sha256 === key.sha256
-      ? 'match'
-      : 'mismatch';
+  const { verdict: said } = checkKey(own ?? place);
+  const known = said === 'match' || said === 'unknown' ? said : 'mismatch';
   const hostKey = { ...key, known } as const;
   const verdict = {
     match: undefined,

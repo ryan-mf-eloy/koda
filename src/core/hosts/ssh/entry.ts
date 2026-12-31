@@ -2,10 +2,10 @@ import type { HostLinkState } from '@koda/contracts/views/hosts';
 import type { KodaErrorCode } from '../../kernel';
 import type { HostLink, LinkStatus } from '../ports';
 import type { HostRecord, LinkBlock } from '../record';
-import type { ShownKey } from './connection';
 import { LinkFailure, type NeedReason } from './failure';
 import { STATE_OF, hostStatusOf } from './link-state';
 import type { Hop } from './target';
+import type { CheckedKey } from './trust';
 
 /** What the manager keeps about one host while the Core runs (L24b §4.1). */
 
@@ -21,7 +21,7 @@ export interface Entry {
   running: { promise: Promise<HostLink>; abort: AbortController } | undefined;
   holds: number;
   /** The key of the last attempt or test, so that a yes is for the key that was on the screen. */
-  shown: ShownKey | undefined;
+  shown: CheckedKey | undefined;
   cancelRetry: (() => void) | undefined;
   cancelClose: (() => void) | undefined;
 }

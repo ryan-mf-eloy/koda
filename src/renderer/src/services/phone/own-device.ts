@@ -8,8 +8,8 @@ export const EXPIRY_NOTICE_MS = 3 * 24 * 60 * 60_000;
 
 export function ownDevice(row: DeviceView): OwnDevice {
   const { id, name, expiresAt, confirmOnDevice, webauthnRegistered, scopes } = row;
-  const canApprove = scopes.includes('approve');
-  return { id, name, expiresAt, confirmOnDevice, webauthnRegistered, canApprove };
+  const [canApprove, canChat] = [scopes.includes('approve'), scopes.includes('chat')];
+  return { id, name, expiresAt, confirmOnDevice, webauthnRegistered, canApprove, canChat };
 }
 
 /**

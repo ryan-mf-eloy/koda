@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { HostDetailViewSchema, HostViewSchema } from '@koda/contracts/entities/hosts';
 import type { SecureFormField } from '@koda/contracts/entities/vault';
@@ -116,6 +117,59 @@ describe('hosts.test', () => {
     // Nobody asked for the link, so a yes opens none.
     expect(trusted.linkState).toBe('idle');
     await rig.links.need(id);
+  });
+
+  it('R5561: says what is wrong with the key, and shows a file only at this computer', async () => {
+    const fake = await server();
+    const name = `[${fake.host}]:${fake.port}`;
+    const [old, imported] = [makeSshKey(), makeSshKey()];
+    const [alg, sha256] = ['ssh-ed25519', fake.hostKey.fingerprint];
+    await open();
+    const { id } = await create(withKey(fake));
+    const look = async () => {
+      await hosts.service.test({ target: { id } }, ME);
+      return (await get(id)).keyCheck;
+    };
+    expect(await look()).toEqual({ verdict: 'unknown' });
+
+    rig.file('known_hosts', `# mine\n${name} ${old.publicKey}\n`);
+    const known = { alg, sha256: old.fingerprint, from: 'known_hosts' };
+    const file = join('~', '.ssh', 'known_hosts');
+    expect(await look()).toEqual({ verdict: 'changed', against: { ...known, file, line: 2 } });
+    const phone = { principal: 'device:dev_1', clientId: 'phone' } as const;
+    const far = await hosts.service.get({ id }, phone);
+    expect(far.keyCheck).toEqual({ verdict: 'changed', against: known });
+
+    // A key that a file forbids is not for a yes, until its line is gone.
+    rig.file('known_hosts', `@revoked ${name} ${fake.hostKey.publicKey}\n`);
+    const revoked = { alg, sha256, from: 'known_hosts', file, line: 1 };
+    expect(await look()).toEqual({ verdict: 'revoked', against: revoked });
+    const yes = () => hosts.service.trustKey({ id, sha256 }, ME);
+    await expect(yes()).rejects.toMatchObject({ code: 'host.key_mismatch' });
+    expect(rig.rows.get(id).host_key_sha256).toBeNull();
+    rig.file('known_hosts', '');
+    expect(await look()).toEqual({ verdict: 'unknown' });
+    expect((await yes()).value.keyCheck).toEqual({
+      verdict: 'match',
+      against: { alg, sha256, from: 'koda' },
+    });
+
+    rig.trust(id, { hostKey: imported });
+    t.db.write((tx) => rig.rows.update(tx, id, { host_key_confirmed_at: null }));
+    expect(await look()).toEqual({
+      verdict: 'unknown',
+      against: { alg, sha256: imported.fingerprint, from: 'import' },
+    });
+  });
+
+  it('R5563: names the hosts on the way, from this computer on', async () => {
+    const [first, second, last] = [await server(), await server(), await server()];
+    await open();
+    const a = await create(withKey(first, 'a'));
+    const b = await create({ ...withKey(second, 'b'), jumpHostId: a.id });
+    const c = await create({ ...withKey(last, 'c'), jumpHostId: b.id });
+    expect((await get(a.id)).jumpHostIds).toBeUndefined();
+    expect((await get(c.id)).jumpHostIds).toEqual([a.id, b.id]);
   });
 
   it.skipIf(process.platform === 'win32')(

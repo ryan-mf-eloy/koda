@@ -123,7 +123,7 @@ export const autonomyHandlers: MockHandlers = {
       check(host, input as Input, ctx);
       save(host, input as Input, ctx);
       const { hosts } = ctx.state;
-      return result(detailView(host, ctx.kernel, ctx.clientId), hosts.changed(host.id));
+      return result(detailView(host, hosts, ctx.clientId), hosts.changed(host.id));
     }),
   'hosts.autonomyStatus': (input, ctx) => statusView(find(input, ctx), ctx),
   'hosts.owed': (input, ctx) =>

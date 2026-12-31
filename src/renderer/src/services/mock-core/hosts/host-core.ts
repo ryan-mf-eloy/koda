@@ -7,7 +7,8 @@ import type { MockHandler, MockHandlers } from '../handlers/types';
 import { fail, optionalKey, result, str } from '../kernel';
 import { PORTABLE_ACK_VERSION } from '../../limits';
 import type { InputOf } from '../../procedures';
-import { peerOf, wait } from './link';
+import { wait } from './link';
+import { peerOf } from './way';
 import type { MockHost, MockHosts } from './state';
 
 /** The Koda on a host: installed, updated and watched (L24b §4.3, §5.13, §5.22). */

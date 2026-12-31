@@ -23,8 +23,9 @@
   "activeRuns_one": "{{count}} execução",
   "activeRuns_other": "{{count}} execuções",
   "through": "O caminho passa por {{name}}.",
+  "way": "No caminho",
+  "onTheWay": "{{name}} fica no caminho até {{target}}.",
   "cleanupPending": "Ainda há dados do Koda neste host. Eles serão apagados na próxima vez que o host responder.",
-  "killSwitchOn": "O interruptor de emergência deste host está ligado, então nada roda nele. Solte-o em Configurações, Permissões e segurança.",
   "removed": "{{name}} (removido)",
   "stopsWithHost": "O trabalho neste host para se o host reiniciar.",
   "agentForwardingOn": "Qualquer programa neste host pode usar o seu agente SSH enquanto você estiver conectado.",
@@ -43,17 +44,25 @@
     "failed": "não conectou"
   },
   "question": {
-    "trust": "O Koda nunca viu a chave deste host. Compare antes de conectar.",
+    "trust": "A chave deste host ainda não é de confiança neste computador. Compare antes de conectar.",
     "changed-key": "A chave deste host mudou. Pode haver alguém no meio do caminho. Nada foi enviado.",
     "proxy": "A sua configuração de SSH executa um programa para chegar a este host. Leia antes.",
     "reenable": "Outra conta neste host conseguia ler o arquivo de chave, então as automações dele estão sem credenciais. Corrija antes o dono e as permissões lá.",
+    "revoked": "A chave deste host está revogada nos seus arquivos de SSH. Nada foi enviado.",
     "moved": "Outro computador responde neste endereço, ou este perdeu o que o Koda colocou nele. Nada foi enviado para lá. Volte ao endereço antigo ou desista do computador antigo. Até lá, as automações dele podem continuar rodando sozinhas."
+  },
+  "questionOnWay": {
+    "trust": "{{name}} fica no caminho, e a chave dele ainda não é de confiança neste computador. Compare antes de conectar.",
+    "changed-key": "A chave de {{name}}, um host no caminho, mudou. Pode haver alguém no meio do caminho. Nada foi enviado.",
+    "revoked": "A chave de {{name}}, um host no caminho, está revogada nos seus arquivos de SSH. Nada foi enviado.",
+    "proxy": "A sua configuração de SSH executa um programa para chegar a {{name}}, um host no caminho. Leia antes."
   },
   "answer": {
     "trust": "Comparar chave",
     "changed-key": "Comparar chaves",
     "proxy": "Ler comando",
-    "reenable": "Ligar de novo"
+    "reenable": "Ligar de novo",
+    "revoked": "Ver o motivo"
   },
   "platform": {
     "windows": "Windows"
@@ -145,11 +154,33 @@
     }
   },
   "key": {
-    "newTitle": "Este é {{name}}?",
-    "newText": "O Koda se conecta a este host pela primeira vez. Compare a impressão digital antes de confiar.",
-    "changedTitle": "A chave de {{name}} mudou",
-    "changedText": "Isso acontece quando um host é reinstalado. Também acontece quando alguém finge ser o host. Confie na nova chave só se você souber por que ela mudou.",
-    "before": "De confiança até agora",
+    "title": {
+      "new": "Este é {{name}}?",
+      "known": "Este é {{name}}?",
+      "other": "{{name}} mostra outra chave",
+      "changed": "A chave de {{name}} mudou",
+      "revoked": "A chave de {{name}} está revogada",
+      "match": "Conectar a {{name}} de novo?",
+      "unseen": "A chave de {{name}}"
+    },
+    "text": {
+      "new": "O Koda se conecta a este host pela primeira vez. Compare a impressão digital antes de confiar.",
+      "known": "Você já confiou nesta chave antes, em outro computador. Compare mais uma vez antes de confiar nela aqui.",
+      "other": "Em outro computador você confiou em uma chave diferente para este host. Isso acontece quando um host é reinstalado. Também acontece quando alguém finge ser o host. Confie na nova chave só se você souber por que ela mudou.",
+      "changed": "Isso acontece quando um host é reinstalado. Também acontece quando alguém finge ser o host. Confie na nova chave só se você souber por que ela mudou.",
+      "revoked": "Uma linha nos seus arquivos de SSH diz que esta chave não deve mais ser aceita. O Koda não se conecta a um host que a mostra.",
+      "match": "O host mostra a chave em que você confia, e nada mais fala contra ela.",
+      "unseen": "O Koda não viu esta chave desde que iniciou. Deixe que ele olhe o host de novo."
+    },
+    "from": {
+      "koda": "De confiança até agora",
+      "import": "De confiança em outro computador",
+      "known_hosts": "Nos seus arquivos de SSH"
+    },
+    "place": "{{file}}, linha {{line}}",
+    "revokedLine": "A linha está em {{place}}.",
+    "revokedWay": "Se ela estiver desatualizada, remova-a e verifique de novo.",
+    "again": "Verificar de novo",
     "now": "Mostrada agora",
     "shown": "Mostrada pelo host",
     "compare": "No próprio host, este comando mostra a impressão digital:",
@@ -525,6 +556,14 @@
     "confirm": "Instalar",
     "done": "O {{name}} está pronto neste host."
   },
+  "transport": {
+    "label": "Conectar com",
+    "ssh2": "Koda",
+    "ssh2Hint": "O Koda faz a conexão e lê a sua configuração de SSH.",
+    "system-ssh": "O programa ssh deste computador",
+    "system-sshHint": "Para opções que o Koda não aceita. Ele roda com toda a sua configuração de SSH e com cada programa que ela inicia. Os hosts intermediários também vêm de lá."
+  },
+  "killSwitchOn": "O interruptor de emergência deste host está ligado, então nada roda nele. Solte-o em Configurações, Permissões e segurança.",
   "moved": {
     "edit": "Mudar o endereço",
     "later": "Agora não",
@@ -543,12 +582,5 @@
       "read_only": "O disco de lá é somente leitura."
     },
     "undo": "Um administrador pode ter feito {{name}} iniciar o Koda sem ninguém entrar. O Koda não consegue desfazer isso. Este comando desfaz. No Linux ele também encerra o que mais da sua conta inicia lá sozinho:"
-  },
-  "transport": {
-    "label": "Conectar com",
-    "ssh2": "Koda",
-    "ssh2Hint": "O Koda faz a conexão e lê a sua configuração de SSH.",
-    "system-ssh": "O programa ssh deste computador",
-    "system-sshHint": "Para opções que o Koda não aceita. Ele roda com toda a sua configuração de SSH e com cada programa que ela inicia. Os hosts intermediários também vêm de lá."
   }
 }

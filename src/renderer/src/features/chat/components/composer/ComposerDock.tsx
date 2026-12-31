@@ -1,16 +1,19 @@
 import { useRef } from 'react';
 import { Presence } from '@/design-system/motion';
+import { usePhone } from '@/services';
 import { cn } from '@/shared/lib/cn';
 import { useChatColumn } from '../../lib/use-chat-column';
 import { PendingRequestCard } from '../pending/PendingRequestCard';
 import { Composer } from './Composer';
 import { QueuedMessages } from './QueuedMessages';
+import { ReadOnlyNote } from './ReadOnlyNote';
 import { RunBanner } from './RunBanner';
 
 /** Bottom of the chat column: pending request card, queued messages and the composer, over a fade. */
 export function ComposerDock() {
   const pending = useRef<HTMLDivElement>(null);
   const column = useChatColumn();
+  const { own } = usePhone();
   return (
     <div className="relative z-10 shrink-0">
       <div
@@ -23,13 +26,17 @@ export function ComposerDock() {
         </Presence>
         <RunBanner />
         <QueuedMessages />
-        <Composer
-          onFocusPending={() => {
-            if (!pending.current) return false;
-            pending.current.focus();
-            return true;
-          }}
-        />
+        {own?.canChat === false ? (
+          <ReadOnlyNote />
+        ) : (
+          <Composer
+            onFocusPending={() => {
+              if (!pending.current) return false;
+              pending.current.focus();
+              return true;
+            }}
+          />
+        )}
       </div>
     </div>
   );

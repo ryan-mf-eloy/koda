@@ -2,13 +2,14 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createHarness,
+  fingerprint,
   fixtureId,
   installCrypto,
   type Harness,
 } from '@/services/data/test-harness';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { initI18n } from '@/shared/i18n';
-import { hostsFeature } from '@/features/hosts';
+import { HostQuestions, hostsFeature } from '@/features/hosts';
 import en from '../i18n/en.json';
 import ptBR from '../i18n/pt-BR.json';
 import { resetChatStore } from '../store/chat-store';
@@ -25,15 +26,21 @@ const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 let h: Harness;
 
 /** Juno runs in Koda itself, the only runtime a host takes from here so far; Nova runs in a CLI. */
-async function open(agent = 'juno') {
-  h = createHarness({ target: 'web', params: 'live=off' });
+async function open(agent = 'juno', target: 'web' | 'pwa' = 'web') {
+  h = createHarness({ target, params: 'live=off' });
   setDataLayerForTests(h.layer);
   const { value } = await h.core.client.conversations.create({
     ...{ kind: 'session', title: 'On the mini', hostId: host },
     agentIds: [fixtureId('agt', agent) as `agt_${string}`],
     idempotencyKey: key(),
   });
-  renderChatPage(h.layer, `/chat/${value.id}`);
+  // The shell has it once for every page.
+  renderChatPage(
+    h.layer,
+    `/chat/${value.id}`,
+    undefined,
+    target === 'pwa' ? null : <HostQuestions />,
+  );
   await advance(200);
   await screen.findByRole('textbox', { name: /Ask anything/ });
   return value.id;
@@ -161,5 +168,72 @@ describe('a conversation on a host', () => {
     await advance(1_000);
     expect(state.conversation(id).mirror?.syncState).toBe('live');
     expect(screen.queryByText(/^Disconnected/)).not.toBeInTheDocument();
+  });
+});
+
+describe('Connect in a conversation', () => {
+  const away = async (address?: string, key?: { sha256: string }) => {
+    await say('First');
+    await advance(60_000);
+    await link('disconnect');
+    const row = h.core.state.hosts.get(host);
+    if (address) {
+      row.address = address;
+      row.hostKey = {
+        ...{ alg: 'ssh-ed25519', confirmedAt: '2026-01-01T00:00:00.000Z' },
+        sha256: fingerprint(address),
+        ...key,
+      };
+    }
+    await screen.findByText(/mac-mini is not connected/);
+    const connect = screen.getByRole('button', { name: 'Connect' });
+    connect.focus();
+    fireEvent.click(connect);
+    await advance(3_000);
+    return row;
+  };
+
+  it('R5565: asks here what the server asks, once, and goes on with the answer', async () => {
+    await open();
+    const row = await away('code.mac-mini.local');
+    const dialog = await screen.findByRole('dialog', { name: 'mac-mini asks you' });
+    expect(within(dialog).getByText('This host asks for a second factor.')).toBeVisible();
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    fireEvent.change(within(dialog).getByLabelText('Verification code:'), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send' }));
+    await advance(3_000);
+    expect(row.link.state).toBe('online');
+    expect(screen.queryByText(/mac-mini is not connected/)).not.toBeInTheDocument();
+  });
+
+  it('R5565: opens the keys when one changed, and stays away without a yes', async () => {
+    await open();
+    const row = await away('mac-mini.local', { sha256: fingerprint('before') });
+    const dialog = await screen.findByRole('dialog', { name: /The key of mac-mini changed/ });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Do not connect' }));
+    await advance(100);
+    // The fade needs frames of a real browser: e2e/hosts.spec.ts sees where the focus goes.
+    expect(dialog).toHaveAttribute('data-state', 'closed');
+    expect(row.link.state).toBe('blocked');
+  });
+
+  it('R5565: says in its own words what ended a Connect that asks nothing', async () => {
+    await open();
+    await away('refuses.example.com');
+    expect(screen.getByText(/mac-mini is not connected/)).toHaveTextContent(
+      /mac-mini is not connected.*The host refused the sign-in/,
+    );
+    expect(screen.getByRole('button', { name: 'Connect' })).toHaveFocus();
+  });
+
+  it('R5566: a phone is told that the computer connects', async () => {
+    await open('juno', 'pwa');
+    await say('First');
+    await advance(60_000);
+    await link('disconnect');
+    expect(await screen.findByText(/not connected.*Do this on your computer\./)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Connect' })).not.toBeInTheDocument();
   });
 });

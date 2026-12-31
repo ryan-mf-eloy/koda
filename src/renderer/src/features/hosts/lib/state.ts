@@ -34,9 +34,11 @@ const MOVING: readonly HostState[] = ['connecting', 'verifying', 'authenticating
 /** Koda is working on the connection, so the dot moves. */
 export const isMoving = (state: HostState) => MOVING.includes(state);
 
-export type HostQuestion = 'trust' | 'changed-key' | 'proxy' | 'reenable';
-/** Every step that can stand under a host. */
-export type HostAnswer = HostQuestion | 'edit' | 'give-up' | 'later';
+/** What stops a connection until the person answers. */
+export type LinkQuestion = 'trust' | 'changed-key' | 'proxy';
+export type HostQuestion = LinkQuestion | 'reenable';
+/** The steps that the page of the hosts takes for what stands under a host. */
+export type HostStep = 'reenable' | 'edit' | 'give-up' | 'later';
 
 /** Another computer answers, and the one with its automations is out of reach (L24b §5.23.1). */
 export const isAstray = (host: Pick<HostView, 'error'>) =>
@@ -53,7 +55,7 @@ export function hostQuestion(host: HostView): HostQuestion | undefined {
   return state === 'needs_user' && error === 'host.proxy_command_unconfirmed' ? 'proxy' : undefined;
 }
 
-export function questionOfError(code: string | undefined): HostQuestion | undefined {
+export function questionOfError(code: string | undefined): LinkQuestion | undefined {
   switch (code) {
     case 'host.untrusted_key':
       return 'trust';

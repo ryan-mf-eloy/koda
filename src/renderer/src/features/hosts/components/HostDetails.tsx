@@ -7,6 +7,7 @@ import { addressLine } from '../lib/state';
 import { ForwardsPanel } from './ForwardsPanel';
 import { HostCore } from './HostCore';
 import { LiveMetrics } from './HostMetricsLine';
+import { HostWay } from './HostWay';
 import { HostRuntimes } from './HostRuntimes';
 import { SandboxNotes, useSandboxText } from './SandboxLabel';
 import { WindowsDifferences } from './WindowsDifferences';
@@ -74,6 +75,7 @@ function Facts({ host, autonomy }: HostDetailsProps & { host: HostDetailView }) 
   return (
     <div className="flex flex-col gap-4 pt-3">
       <KeyValue items={items} />
+      {host.jumpHostIds ? <HostWay ids={host.jumpHostIds} /> : null}
       {host.sandbox ? (
         <SandboxNotes sandbox={host.sandbox} windows={Boolean(caps?.windows)} />
       ) : null}

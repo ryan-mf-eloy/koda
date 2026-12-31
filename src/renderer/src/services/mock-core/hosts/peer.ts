@@ -1,15 +1,19 @@
 import type { HostCapabilities } from '@koda/contracts/views/hosts';
 import type { KodaErrorCode } from '@koda/contracts/errors';
+import type { OutputOf } from '../../procedures';
 
 /**
  * What answers at an address of the demo. A word in the address picks the machine, so every state of
- * a host can be reached from the "Add host" dialog: `nowhere`, `refuses`, `code`, `windows`.
+ * a host can be reached from the "Add host" dialog: `nowhere`, `refuses`, `code`, `windows`, and for its line in `known_hosts`
+ * `moved` (another key) and `revoked`.
  */
 export interface Peer {
   failure?: { at: 'tcp' | 'auth'; code: KodaErrorCode };
   /** It asks for a one-time code after the key. */
   asksCode: boolean;
   key: { alg: string; sha256: string };
+  /** What `~/.ssh/known_hosts` of the demo has for it. */
+  inFile?: { sha256: string; revoked: boolean; line: number };
   capabilities: Omit<HostCapabilities, 'probedAt'>;
 }
 
@@ -147,10 +151,17 @@ export function peerAt(address: string): Peer {
       ? { at: 'auth', code: 'host.auth_failed' }
       : undefined;
   const linux = has('small') ? SMALL_LINUX : LINUX;
+  const key = { alg: 'ssh-ed25519', sha256: fingerprint(address) };
+  const inFile = has('revoked')
+    ? { sha256: key.sha256, revoked: true, line: 12 }
+    : has('moved')
+      ? { sha256: fingerprint(`${address}, before`), revoked: false, line: 7 }
+      : undefined;
   return {
+    ...(inFile ? { inFile } : {}),
     ...(failure ? { failure } : {}),
     asksCode: has('code'),
-    key: { alg: 'ssh-ed25519', sha256: fingerprint(address) },
+    key,
     capabilities: has('bsd')
       ? has('old')
         ? OLD_BSD
@@ -164,7 +175,7 @@ export function peerAt(address: string): Peer {
 }
 
 /** `~/.ssh/config` of the demo. */
-export const ALIASES = [
+export const ALIASES: readonly OutputOf<'hosts.sshConfigAliases'>[number][] = [
   {
     alias: 'staging',
     hostName: 'staging.example.com',
@@ -179,6 +190,14 @@ export const ALIASES = [
     proxyCommand: 'cloudflared access ssh --hostname %h',
     unsupported: [],
   },
+  {
+    alias: 'behind-bastion',
+    hostName: 'inner.example.com',
+    user: 'dev',
+    proxyJump: 'bastion',
+    unsupported: [],
+  },
+  { alias: 'bastion', hostName: 'code.bastion.example.com', user: 'dev', unsupported: [] },
   {
     alias: 'old-server',
     hostName: 'old.example.com',

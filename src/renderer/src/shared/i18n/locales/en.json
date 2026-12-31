@@ -208,7 +208,7 @@
   },
   "offline_action_failed": "Couldn't reach Koda. Your change wasn't saved.",
   "changed_elsewhere": "This changed elsewhere. Showing the latest version.",
-  "local_only": "Saved on this device only.",
+  "local_only": "Do this on your computer.",
   "core_reconnecting": "Reconnecting to Koda…",
   "coming_soon": "Coming soon",
   "core_last_seen": "Last connected {{time}}",

@@ -5,7 +5,8 @@ import type {
   ManagedRuntime,
 } from '@koda/contracts/views/hosts';
 import type { MockKernel } from '../kernel';
-import { statusOf, type MockHost } from './state';
+import { statusOf, type MockHost, type MockHosts } from './state';
+import { checkKey, wayTo } from './way';
 
 /** A machine that does little, with numbers that move with the time. */
 export function metricsOf(row: MockHost, kernel: MockKernel): HostMetrics | undefined {
@@ -52,6 +53,8 @@ export function hostView(row: MockHost, kernel: MockKernel): HostView {
     activeRuns: runs,
     ...(row.lastSeenAt ? { lastSeenAt: row.lastSeenAt } : {}),
     ...(error ? { error: { key: error } } : {}),
+    ...(row.link.via ? { via: row.link.via } : {}),
+    ...(row.hidden ? { hidden: true } : {}),
     ...(metrics ? { metrics } : {}),
     ...(row.capabilities
       ? { sandbox: row.capabilities.sandbox, platform: row.capabilities.platform }
@@ -72,7 +75,7 @@ export function offered({ capabilities }: MockHost): HostDetailView['offeredRunt
   return [of('node', '26.15.0', 61_480_000), of('uv', '0.13.16', 17_250_000)];
 }
 
-export function detailView(row: MockHost, kernel: MockKernel, clientId: string): HostDetailView {
+export function detailView(row: MockHost, hosts: MockHosts, clientId: string): HostDetailView {
   const {
     runs: _runs,
     autonomyOn: _on,
@@ -84,9 +87,11 @@ export function detailView(row: MockHost, kernel: MockKernel, clientId: string):
     adminUndo: _undo,
     corePlace: _place,
     killSwitchOn: _switch,
+    knownHosts: _known,
     ...settings
   } = row;
   const { shownKey, prompt } = link;
+  const way = wayTo(hosts, row);
   let mine: HostDetailView['prompt'];
   // Another window is not asked.
   if (prompt?.clientId === clientId) {
@@ -95,9 +100,10 @@ export function detailView(row: MockHost, kernel: MockKernel, clientId: string):
   }
   return structuredClone({
     ...settings,
-    ...hostView(row, kernel),
+    ...hostView(row, hosts.kernel),
     offeredRuntimes: offered(row),
-    ...(shownKey ? { shownKey } : {}),
+    ...(way.length > 0 ? { jumpHostIds: way } : {}),
+    ...(shownKey ? { shownKey, keyCheck: checkKey(row) } : {}),
     ...(mine ? { prompt: mine } : {}),
   });
 }

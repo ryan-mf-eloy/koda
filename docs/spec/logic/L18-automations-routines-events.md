@@ -1772,7 +1772,9 @@ unattended, mode, chainDepth }` (L24b §5.19), the model receives `{ status: 'de
 The editor's host picker shows, for a host with autonomy on, the switch "Run on <host> even when
 this computer is off" (`installOnHost`, desktop only) with the host's lease stated ("runs on <host>
 for up to <n> days without this computer", or "until you change it"; set on the host's autonomy
-panel, L24b). Turning it on first shows what goes there (`hostCopies`, R5135): the memory with its
+panel, L24b). Before the Core has said the lease nothing is promised: the dialog shows that it loads
+and takes no yes, and an answer that fails is shown with its reason (R5572). Turning it on first
+shows what goes there (`hostCopies`, R5135): the memory with its
 count and size; every item of the agent's knowledge, to tick the ones that may be on hosts (L13
 §5.10); every account with what it does there (L16 §5.11), with "Allow on hosts" and a sign-in for
 the host where that is missing; the MCP servers whose tools wait for this computer; the models that

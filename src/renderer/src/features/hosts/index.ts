@@ -16,6 +16,8 @@ export { LastSync } from './components/LastSync';
 export { HostDot } from './components/HostDot';
 export { useMetricsText } from './components/HostMetricsLine';
 export { HostFolderField } from './components/HostFolderField';
+export { HostQuestions } from './components/HostQuestions';
 export { HostSelect, type HostSelectProps } from './components/HostSelect';
 export { LOCAL_HOST, useHostName, useHosts, useRemoteHost } from './hooks/use-hosts';
+export { connectHost } from './lib/questions';
 export { hostState, isAstray } from './lib/state';
