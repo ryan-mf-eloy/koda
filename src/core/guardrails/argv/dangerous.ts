@@ -3,6 +3,7 @@ import { deletesOutside } from './deletes';
 import { hasGitComponent, type PathJudge } from './judge';
 import { parseCommandLine } from './parse';
 import { mentionsPublish, publishes } from './publish';
+import { SIGNAL_PROGRAMS, signalsEverything } from './signals';
 import {
   expandedCommands,
   type CommandLine,
@@ -29,7 +30,7 @@ const DANGEROUS_NAMES = new Set([
   'format',
   'curl',
   'wget',
-  'kill',
+  ...SIGNAL_PROGRAMS,
   'shutdown',
   'reboot',
   'npm',
@@ -157,12 +158,7 @@ function commandDangerous(command: SimpleCommand, line: CommandLine, judge: Path
   )
     return true;
   if (name === 'reg' && args[0]?.text.toLowerCase() === 'delete') return true;
-  if (
-    name === 'kill' &&
-    hasArg(args, (t) => t === '-1') &&
-    hasArg(args, (t) => /^-(9|KILL|SIGKILL)$/.test(t))
-  )
-    return true;
+  if (signalsEverything(command)) return true;
   if (name === 'invoke-expression') return true;
   if (name === 'curl' || name === 'wget') return pipedIntoRunner(command, line);
   return publishes(command, line.target);
