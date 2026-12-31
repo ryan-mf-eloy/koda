@@ -230,7 +230,8 @@
       "restart": "Reiniciar",
       "restore": "Restaurar backup",
       "openLogs": "Abrir registros",
-      "quit": "Sair"
+      "quit": "Sair",
+      "goBack": "Voltar ao Koda {{version}}"
     },
     "blocked": {
       "title": "Esta pasta de dados está em uso",
@@ -239,6 +240,20 @@
       "stop": "Parar koda-core",
       "quit": "Sair",
       "stopConfirm": "Parar o koda-core (pid {{pid}})? Os clientes dele serão desconectados."
+    },
+    "goBack": {
+      "title": "Voltar ao Koda {{version}}?",
+      "detail": "Você perde tudo o que foi escrito desde {{date}}: mensagens, execuções, tarefas e configurações. O Koda usa a cópia que fez antes da atualização ({{size}}) e guarda os dados atuais como backup. Depois disso, você instala o Koda {{version}} de novo.",
+      "confirm": "Voltar",
+      "failed": "O Koda não conseguiu voltar",
+      "failedDetail": "Seus dados estão como antes. Os registros têm os detalhes.",
+      "stepsTitle": "Instale a versão anterior para continuar",
+      "stepsDarwin": "Seus dados estão como antes da atualização. Baixe o Koda {{version}}, arraste-o para Aplicativos no lugar desta versão e abra-o.",
+      "stepsWin32": "Seus dados estão como antes da atualização. Baixe o instalador do Koda {{version}} e execute-o. Ele substitui esta versão.",
+      "stepsAppImage": "Seus dados estão como antes da atualização. Baixe o AppImage do Koda {{version}}, torne-o executável e inicie-o no lugar deste.",
+      "stepsDeb": "Seus dados estão como antes da atualização. Baixe o pacote do Koda {{version}} e instale-o com “sudo apt install --allow-downgrades ./<arquivo>”.",
+      "open": "Abrir página de download",
+      "stay": "Manter esta versão"
     }
   },
   "artifact": {

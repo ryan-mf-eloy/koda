@@ -67,8 +67,9 @@ export async function openMemory(options: {
       if (kept) memory.rolledBackFrom = kept;
     }
   }
-  // Somebody installed that version again, or a newer one.
-  if (memory.rolledBackFrom && compareVersions(options.appVersion, memory.rolledBackFrom) >= 0)
+  // Somebody installed a newer one. While the version that is left still runs, the marker stays: the
+  // person has the steps in front of them, and the earlier version reads it next.
+  if (memory.rolledBackFrom && compareVersions(options.appVersion, memory.rolledBackFrom) > 0)
     delete memory.rolledBackFrom;
   const floor = Math.floor(Date.parse(build.buildDate) / 1_000);
 

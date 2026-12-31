@@ -27,6 +27,24 @@ export const MAIN_STRINGS_EN = {
   'shell.coreFailed.restore': 'Restore backup',
   'shell.coreFailed.openLogs': 'Open logs',
   'shell.coreFailed.quit': 'Quit',
+  'shell.coreFailed.goBack': 'Go back to Koda {version}',
+  'shell.goBack.title': 'Go back to Koda {version}?',
+  'shell.goBack.detail':
+    'You lose everything that was written since {date}: messages, runs, tasks and settings. Koda takes the copy that it made before the update ({size}) and keeps the current data as a backup. After that you install Koda {version} again.',
+  'shell.goBack.confirm': 'Go back',
+  'shell.goBack.failed': 'Koda could not go back',
+  'shell.goBack.failedDetail': 'Your data is as it was. The logs have the details.',
+  'shell.goBack.stepsTitle': 'Install the earlier version to continue',
+  'shell.goBack.stepsDarwin':
+    'Your data is as it was before the update. Download Koda {version}, drag it to Applications in place of this version, and open it.',
+  'shell.goBack.stepsWin32':
+    'Your data is as it was before the update. Download the installer of Koda {version} and run it. It replaces this version.',
+  'shell.goBack.stepsAppImage':
+    'Your data is as it was before the update. Download the AppImage of Koda {version}, make it executable and start it in place of this one.',
+  'shell.goBack.stepsDeb':
+    'Your data is as it was before the update. Download the package of Koda {version} and install it with “sudo apt install --allow-downgrades ./<file>”.',
+  'shell.goBack.open': 'Open download page',
+  'shell.goBack.stay': 'Keep this version',
   'shell.blocked.title': 'This data folder is in use',
   'shell.blocked.detail': 'This data folder is in use by koda-core (pid {pid}).',
   'shell.blocked.retry': 'Retry',
@@ -136,6 +154,24 @@ export const MAIN_STRINGS_PT_BR: Record<MainStringKey, string> = {
   'shell.coreFailed.restore': 'Restaurar backup',
   'shell.coreFailed.openLogs': 'Abrir registros',
   'shell.coreFailed.quit': 'Sair',
+  'shell.coreFailed.goBack': 'Voltar ao Koda {version}',
+  'shell.goBack.title': 'Voltar ao Koda {version}?',
+  'shell.goBack.detail':
+    'Você perde tudo o que foi escrito desde {date}: mensagens, execuções, tarefas e configurações. O Koda usa a cópia que fez antes da atualização ({size}) e guarda os dados atuais como backup. Depois disso, você instala o Koda {version} de novo.',
+  'shell.goBack.confirm': 'Voltar',
+  'shell.goBack.failed': 'O Koda não conseguiu voltar',
+  'shell.goBack.failedDetail': 'Seus dados estão como antes. Os registros têm os detalhes.',
+  'shell.goBack.stepsTitle': 'Instale a versão anterior para continuar',
+  'shell.goBack.stepsDarwin':
+    'Seus dados estão como antes da atualização. Baixe o Koda {version}, arraste-o para Aplicativos no lugar desta versão e abra-o.',
+  'shell.goBack.stepsWin32':
+    'Seus dados estão como antes da atualização. Baixe o instalador do Koda {version} e execute-o. Ele substitui esta versão.',
+  'shell.goBack.stepsAppImage':
+    'Seus dados estão como antes da atualização. Baixe o AppImage do Koda {version}, torne-o executável e inicie-o no lugar deste.',
+  'shell.goBack.stepsDeb':
+    'Seus dados estão como antes da atualização. Baixe o pacote do Koda {version} e instale-o com “sudo apt install --allow-downgrades ./<arquivo>”.',
+  'shell.goBack.open': 'Abrir página de download',
+  'shell.goBack.stay': 'Manter esta versão',
   'shell.blocked.title': 'Esta pasta de dados está em uso',
   'shell.blocked.detail': 'Esta pasta de dados está em uso pelo koda-core (pid {pid}).',
   'shell.blocked.retry': 'Tentar de novo',

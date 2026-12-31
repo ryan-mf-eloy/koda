@@ -40,6 +40,7 @@ export class Supervisor<P> {
   private cancelStop: (() => void) | undefined;
   private updatingShown = false;
   private pinger: Pinger | undefined;
+  private relaunching = false;
   private stopping: { promise: Promise<void>; resolve: () => void } | undefined;
   private readonly broker: PortBroker<P>;
   /** Main → Core calls other than `ping`, by id (ids from `CALL_ID_BASE`, apart from pings). */
@@ -150,7 +151,8 @@ export class Supervisor<P> {
           | 'notify.clicked'
           | 'shortcut.fired'
           | 'computer.displaysChanged'
-          | 'computerDriver.port';
+          | 'computerDriver.port'
+          | 'update.state';
       }
     >,
     transfer?: P[],
@@ -158,11 +160,29 @@ export class Supervisor<P> {
     if (this.serving) this.child?.post(message, transfer);
   }
 
+  /**
+   * Ends the Core and starts it once more, in normal mode (L29 §5.5). A quit that comes in between
+   * wins.
+   */
+  async relaunch(): Promise<void> {
+    if (this.stopping) return;
+    this.relaunching = true;
+    await this.stop('restart');
+    if (!this.relaunching) return;
+    this.relaunching = false;
+    this.stopping = undefined;
+    this.history.clear();
+    this.safe = false;
+    this.state = 'idle';
+    this.start();
+  }
+
   /** Quit, update or OS shutdown, from any state. Never restarts afterwards. */
   stop(
     reason: 'quit' | 'update' | 'restart' | 'os-shutdown' = 'quit',
     deadlineMs = 15_000,
   ): Promise<void> {
+    if (reason !== 'restart') this.relaunching = false;
     if (this.stopping) return this.stopping.promise;
     let resolve = (): void => undefined;
     const promise = new Promise<void>((r) => (resolve = r));
@@ -297,6 +317,10 @@ export class Supervisor<P> {
       this.history.clear();
       this.safe = false;
       return again();
+    }
+    if (code === CORE_EXIT.wentBack && this.deps.onWentBack) {
+      this.enter('failed');
+      return this.deps.onWentBack();
     }
     this.deps.onCrash?.({ code, state });
     if (code === CORE_EXIT.usage && (state === 'starting' || state === 'safe-starting')) {

@@ -50,6 +50,8 @@ export interface SupervisorOptions {
   onCore?: (core: { pid: number; safeMode: boolean }) => void;
   /** Main's own client, for each Core, until the signal. */
   onSystem?: (client: KodaClient, signal: AbortSignal) => void;
+  /** The Core ended with the data of the earlier version in place (L29 §5.5). */
+  onWentBack?: () => void;
   /** For `--prepare-removal`: one Core, in safe mode so that no work begins (L01 §3.6). */
   once?: true;
   ui: SupervisorUi;
@@ -89,6 +91,7 @@ export class CoreSupervisor {
       onGone: () => options.computer?.()?.coreGone(),
       onSystemPort: (port) => this.system.setPort(port),
       onCrash: (info) => this.writeCrash(info),
+      ...(options.onWentBack ? { onWentBack: options.onWentBack } : {}),
       once: options.once,
     });
   }
@@ -118,6 +121,11 @@ export class CoreSupervisor {
     this.machine.restart();
   }
 
+  /** "Go back": the Core ends and starts once more. */
+  relaunch(): Promise<void> {
+    return this.machine.relaunch();
+  }
+
   /** A bounded call on the private control channel. */
   callCore(
     method: Exclude<MainToCoreMethod, 'ping'>,
@@ -135,8 +143,10 @@ export class CoreSupervisor {
     this.machine.notify({ type });
   }
 
-  /** Presence and clicks (L25 §5.9, §5.10); dropped while no Core is serving. */
-  report(message: Extract<MainToCoreMessage, { type: 'presence' | 'notify.clicked' }>): void {
+  /** Presence and clicks (L25 §5.9, §5.10), and the updater (L29 §3); dropped while no Core is serving. */
+  report(
+    message: Extract<MainToCoreMessage, { type: 'presence' | 'notify.clicked' | 'update.state' }>,
+  ): void {
     this.machine.notify(message);
   }
 

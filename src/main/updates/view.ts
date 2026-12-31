@@ -11,16 +11,18 @@ export function viewOf(
   context: {
     build: UpdatableBuild | undefined;
     page: string;
+    appVersion: string;
     memory: UpdateMemory;
     stale: boolean;
   },
 ): UpdateState {
   const { build, page, memory } = context;
   if (!build || phase.at === 'off') return { state: 'off', reason: 'dev-build' };
+  const left = memory.rolledBackFrom;
   const notes = {
     mode: build.mode,
     ...(context.stale ? { stale: true } : {}),
-    ...(memory.rolledBackFrom ? { rolledBack: memory.rolledBackFrom } : {}),
+    ...(left && left !== context.appVersion ? { rolledBack: left } : {}),
   };
   switch (phase.at) {
     case 'idle':

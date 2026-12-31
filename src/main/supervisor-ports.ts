@@ -30,7 +30,7 @@ export const FAILED_CODES = new Set([
 ]);
 
 /** A choice of the native "Koda could not start" dialog (L01 §6). */
-export type FailedChoice = 'restart' | 'restore' | 'open-logs' | 'quit';
+export type FailedChoice = 'restart' | 'restore' | 'go-back' | 'open-logs' | 'quit';
 
 /** `fatal` codes a restored backup can fix: the data, not the binary or the config, is at fault. */
 const RESTORABLE_CODES = new Set(['db.migration_failed', 'db.corrupt']);
@@ -39,13 +39,16 @@ const RESTORABLE_CODES = new Set(['db.migration_failed', 'db.corrupt']);
  * The buttons of the `failed` dialog, in order (L01 §6): Restart, Restore backup, Open logs, Quit.
  * Restart is left out for a `fatal` code in `FAILED_CODES`: it cannot succeed on a retry. Restore
  * backup is left out where a backup cannot help (`db.newer_than_app`, `core.invalid_config`,
- * `db.sqlite_too_old`). `undefined` = the Core exited with no `fatal`.
+ * `db.sqlite_too_old`). `undefined` = the Core exited with no `fatal`. "Go back" is there when a copy
+ * from before the last update is (L29 §5.5).
  */
-export function failedChoices(code: string | undefined): FailedChoice[] {
+export function failedChoices(code: string | undefined, canGoBack = false): FailedChoice[] {
+  const back: FailedChoice[] = canGoBack && code !== 'core.invalid_config' ? ['go-back'] : [];
   if (code === undefined || !FAILED_CODES.has(code)) {
-    return ['restart', 'restore', 'open-logs', 'quit'];
+    return ['restart', ...back, 'restore', 'open-logs', 'quit'];
   }
-  return RESTORABLE_CODES.has(code) ? ['restore', 'open-logs', 'quit'] : ['open-logs', 'quit'];
+  const restore: FailedChoice[] = RESTORABLE_CODES.has(code) ? ['restore'] : [];
+  return [...back, ...restore, 'open-logs', 'quit'];
 }
 
 export interface CoreChild<P> {
@@ -94,6 +97,8 @@ export interface SupervisorDeps<P> {
   onGone?(): Promise<void> | undefined;
   /** The Core exited without being asked to (L01 §2 `crash/core-<ts>.json`). */
   onCrash?(info: { code: number | null; state: SupervisorState }): void;
+  /** The Core put the data of the earlier version in place and ended (exit code 76, L29 §5.5). */
+  onWentBack?(): void;
   /** The one Core of `--prepare-removal` (L01 §3.6): when it ends, none follows it. */
   once?: true | undefined;
 }
