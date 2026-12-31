@@ -23,6 +23,8 @@ export interface PhoneSession {
 }
 
 const OWN = 'own';
+/** How long the last word of the Core can take after the line broke. */
+const LAST_WORD_MS = 3_000;
 
 export function startPhoneSession(layer: DataLayer, runtime: PhoneRuntime): PhoneSession {
   const { store, keep, devices } = runtime;
@@ -54,6 +56,32 @@ export function startPhoneSession(layer: DataLayer, runtime: PhoneRuntime): Phon
       layer.connection.lock(question);
       return question;
     }
+  }
+
+  /** One try. A question when the Core wants to see the person first. */
+  async function revoke(id: string): Promise<boolean | LockQuestion> {
+    try {
+      await client().remote.devices.revoke({ id: id as `dev_${string}` });
+      return true;
+    } catch (error) {
+      // The Core closes the line of a device that it forgot, mostly before the answer is out. Its
+      // last word there says the same.
+      return lockQuestion(toKodaError(error)) ?? layer.connection.waitFor('unpaired', LAST_WORD_MS);
+    }
+  }
+  /** Whether the computer forgot this phone. The person can say no to the question. */
+  async function leave(): Promise<boolean> {
+    const id = ownId();
+    const { state } = layer.connection.current;
+    if (!id || (state !== 'ready' && state !== 'locked')) return false;
+    const answer = await revoke(id);
+    if (typeof answer === 'boolean') return answer;
+    try {
+      await client().remote.verify(await sign(answer));
+    } catch {
+      return false;
+    }
+    return (await revoke(id)) === true;
   }
 
   let seen = layer.connection.current.state;
@@ -89,14 +117,12 @@ export function startPhoneSession(layer: DataLayer, runtime: PhoneRuntime): Phon
       if (device) await devices.write({ ...device, credentialId: credential.credentialId });
       await refresh();
     },
-    /** The device leaves first. Without a connection it still forgets everything it has. */
+    /**
+     * The device leaves first. In every case the phone forgets its key and everything it has, and
+     * it says so when the computer did not hear of it (R5427).
+     */
     async signOut() {
-      const id = ownId();
-      if (id && layer.connection.isReady())
-        await client()
-          .remote.devices.revoke({ id: id as `dev_${string}` })
-          .catch(() => undefined);
-      await runtime.forget();
+      await runtime.forget((await leave()) ? undefined : 'listed');
       // What the screens hold in memory goes with the page.
       location.reload();
     },

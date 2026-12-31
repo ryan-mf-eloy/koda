@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
+import { blockingViolations } from '../axe';
 import { expect, test } from './fixtures';
 import { textReply, toolCall } from './model';
 import { authenticator, goTo, keptBy, pair, ready, say, sidebarButton } from './phone';
@@ -97,6 +98,46 @@ test('L30 AC 30: a phone that rested asks for the person, and goes on without a 
     })
     .toContain('Hello again');
   expect(await page.evaluate(() => 'samePage' in window)).toBe(true);
+});
+
+test('R5427: a phone that signs out is gone from the computer, and says it when the computer did not hear', async ({
+  page,
+  direct: { first, front },
+}) => {
+  const { devices } = first.client.remote;
+  const signOut = async () => {
+    await sidebarButton(page).click();
+    await page.getByRole('button', { name: /^Account/ }).click();
+    await page.getByRole('menuitem', { name: 'Sign out' }).click();
+    await page
+      .getByRole('dialog', { name: 'Sign out of this phone?' })
+      .getByRole('button', { name: 'Sign out' })
+      .click();
+    await expect(page.getByRole('heading', { name: 'Pair this phone' })).toBeVisible();
+  };
+  const stateOf = async (id: string) =>
+    (await devices.list({})).find((one) => one.id === id)?.state;
+  const left = page.getByText('Your computer did not hear that you signed out');
+
+  const { id } = await pair(page, first.client);
+  await signOut();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Pair this phone' })).toBeVisible();
+  await expect(left).toHaveCount(0);
+  expect(await stateOf(id)).not.toBe('active');
+
+  const second = await pair(page, first.client);
+  // The computer is not there: nothing answers behind the tunnel, and the line is cut.
+  front.leadTo(1);
+  front.cut();
+  await expect(page.getByText('Reconnecting to Koda').first()).toBeVisible({ timeout: 20_000 });
+  await signOut();
+  await expect(left).toBeVisible();
+  expect(await blockingViolations(page)).toEqual([]);
+  await page.reload();
+  await expect(left).toBeVisible();
+  expect(await keptBy(page)).toEqual({ [`koda:${front.origin}:phone`]: { listed: true } });
+  expect(await stateOf(second.id)).toBe('active');
 });
 
 test('L24 AC 25: a picture comes in pieces and shows from an object URL, a page only in the opaque frame', async ({
