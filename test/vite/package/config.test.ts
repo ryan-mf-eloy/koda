@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { matchesGlob, dirname, join, resolve } from 'node:path';
@@ -162,7 +170,8 @@ it('R5501: keeps the files of the packages that the Core loads late', () => {
 });
 
 it('L29 AC 21: takes the ONNX library of macOS once, under the name that its module asks for', () => {
-  const embeddings = createRequire(resolve(root, 'node_modules/@huggingface/transformers/x.js'));
+  const owner = realpathSync(resolve(root, 'node_modules/@huggingface/transformers'));
+  const embeddings = createRequire(join(owner, 'x.js'));
   const folder = join(dirname(embeddings.resolve('onnxruntime-node/package.json')), 'bin/napi-v6');
   const mac = join(folder, 'darwin/arm64');
   const [out] = LEFT_OUT.filter((pattern) => pattern.includes('/libonnxruntime.'));
