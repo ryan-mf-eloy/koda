@@ -65,8 +65,9 @@ const LegacyValue = z.string().max(1_048_576);
 export const CoreStateSchema = z.enum(['booting', 'ready', 'suspended', 'draining', 'closing']);
 export type CoreState = z.infer<typeof CoreStateSchema>;
 
-/** L01 §5.5 `Activity`; also the output of `system.activity`. Run counts are 0 until M3. */
+/** L01 §5.5 `Activity`; also the output of `system.activity`. */
 export const ActivitySchema = z.object({
+  /** Runs that work here: a quit ends them. */
   runningRuns: z.number().int().min(0),
   /** Runs waiting on approval or input. */
   waitingRuns: z.number().int().min(0),
@@ -77,6 +78,10 @@ export const ActivitySchema = z.object({
   keepAwake: z.boolean(),
   /** The remote server is `listening` (L01 §5.5, L24 §4.1). Absent: it is not. */
   remoteListening: z.boolean().optional(),
+  /** Runs that work on hosts with a link now (L24b). They go on without this computer. Absent: none. */
+  hostRuns: z.number().int().min(1).optional(),
+  /** An automation or a routine is on (L18). Absent: none is. */
+  automationsEnabled: z.boolean().optional(),
 });
 export type Activity = z.infer<typeof ActivitySchema>;
 
@@ -693,7 +698,8 @@ export const MainToCoreMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('shortcut.fired'), id: z.string().min(1).max(64) }),
   z.object({
     type: z.literal('tray.action'),
-    action: z.enum(['engage-kill-switch', 'open', 'quit']),
+    /** Main opens the window and quits by itself. */
+    action: z.literal('engage-kill-switch'),
   }),
   /** M7 (L25 §5.10): what a window shows. `PresenceSchema` is also `notifications.setPresence`. */
   PresenceSchema.extend({ type: z.literal('presence') }),

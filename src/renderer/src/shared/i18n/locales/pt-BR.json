@@ -254,6 +254,22 @@
       "stepsDeb": "Seus dados estão como antes da atualização. Baixe o pacote do Koda {{version}} e instale-o com “sudo apt install --allow-downgrades ./<arquivo>”.",
       "open": "Abrir página de download",
       "stay": "Manter esta versão"
+    },
+    "tray": {
+      "idle": "Nenhum agente está trabalhando",
+      "running_one": "{{count}} execução em andamento",
+      "running_other": "{{count}} execuções em andamento",
+      "waiting_one": "{{count}} execução espera por você",
+      "waiting_other": "{{count}} execuções esperam por você",
+      "paused": "Interruptor ligado: todos os agentes estão pausados",
+      "controlling": "Um agente controla este computador",
+      "open": "Abrir o Koda",
+      "pause": "Pausar todos os agentes",
+      "quit": "Sair do Koda"
+    },
+    "stillRunning": {
+      "title": "O Koda continua aberto",
+      "detail": "Seus agentes e automações continuam em segundo plano. Abra o Koda ou saia dele pelo ícone ao lado do relógio."
     }
   },
   "artifact": {

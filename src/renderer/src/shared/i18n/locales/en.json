@@ -254,6 +254,22 @@
       "stepsDeb": "Your data is as it was before the update. Download the package of Koda {{version}} and install it with “sudo apt install --allow-downgrades ./<file>”.",
       "open": "Open download page",
       "stay": "Keep this version"
+    },
+    "tray": {
+      "idle": "No agent is working",
+      "running_one": "{{count}} run in progress",
+      "running_other": "{{count}} runs in progress",
+      "waiting_one": "{{count}} run waits for you",
+      "waiting_other": "{{count}} runs wait for you",
+      "paused": "Kill switch on: every agent is paused",
+      "controlling": "An agent controls this computer",
+      "open": "Open Koda",
+      "pause": "Pause every agent",
+      "quit": "Quit Koda"
+    },
+    "stillRunning": {
+      "title": "Koda is still running",
+      "detail": "Your agents and automations go on in the background. Open Koda or quit it from its icon next to the clock."
     }
   },
   "artifact": {

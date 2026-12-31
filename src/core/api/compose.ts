@@ -449,6 +449,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     db: k.db,
     activeTerminals: () => (codeLate.isSet() ? codeLate.get().terminals.activeCount() : 0),
     activeComputerUse: () => computerLate.isSet() && computerLate.get().sessions.live().length > 0,
+    linked: (hostId) =>
+      hostLinksLate.isSet() && hostLinksLate.get().cores.current(hostId) !== undefined,
   });
   const runActivity = () => {
     const activity = workActivity();

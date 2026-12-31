@@ -128,6 +128,10 @@ The Windows row, item by item:
 - `core.autocrlf` of Git for Windows is read from the Git of the computer (R5111), so a diff in Koda is the one that Git shows.
 - R127 stays. Node reaches neither `F_GETPATH` nor `GetFinalPathNameByHandleW`, so on macOS and Windows the check after an open compares the
   device and the number of the file with a fresh look at the path. A native addon for this one call is not worth its place in the package.
+- The tray, the notification that Koda goes on, the hidden start and the login item of Linux and of an
+  unsigned Mac had a text in L01, L09, L18, L23 and L26 and no code: main answered `tray.setState` with
+  an error. Found by the search for things that no package had, and built by the coordinator (R5622 to
+  R5626).
 - MCP servers over stdio on a Windows host (R5095) are for package W2.
 
 ## 5. Final verification

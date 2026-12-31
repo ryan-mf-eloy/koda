@@ -498,8 +498,15 @@ the value; an answer `ok: false` fails the write with `settings.precondition`
 (`params.reason = 'login_item'`) and the value stays as it was (§6); a headless Core fails with
 `core.no_host`. A local-desktop `theme` change is sent to main as `os.setThemeSource` after commit
 (a failure is only logged). The track comes from the build manifest (L29 §2). When a macOS install moves from the unsigned to
-the signed track, main removes the LaunchAgent and registers the app service if the setting is
-`true`. At boot the Core asks main for the OS state (`os.getLoginItem` →
+the signed track, main registers the app service and then removes the LaunchAgent, at the first
+start of the signed build that finds one. A LaunchAgent that macOS cannot replace stays. At a start
+main also gives an entry of Linux or of a LaunchAgent the path that Koda has now, because an AppImage
+can be moved. It makes no entry that was not there and leaves alone one that a desktop turned off with
+`Hidden` or `X-GNOME-Autostart-enabled`, which counts as removed. After each change main reads the
+entry again and answers `ok: false` when the system kept it as it was, as macOS does for an app that
+the person forbade. Windows compares the whole command, so it is asked with `args: ['--hidden']` too,
+and an entry that is off in the settings of Windows is off here. A build of a developer registers
+nothing and answers `null` (R5625). At boot the Core asks main for the OS state (`os.getLoginItem` →
 `{ openAtLogin: boolean | null }`, `null` where the track cannot tell); if the user removed the
 login item in the OS, the setting is updated to `false` (by `system`, without a new
 `os.setLoginItem`); an unknown answer or a headless Core keeps the setting. When the user enables the first schedule-triggered automation or

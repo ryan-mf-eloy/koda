@@ -42,7 +42,12 @@ export function createDesk(deps: {
   strings: MainStrings;
   open(route: string): void;
   post(message: Extract<MainToCoreMessage, { type: 'presence' | 'notify.clicked' }>): void;
-}): { handlers: DeskHandlers; watch(window: BrowserWindow): void } {
+}): {
+  handlers: DeskHandlers;
+  watch(window: BrowserWindow): void;
+  /** A notification of main itself. */
+  show: ReturnType<typeof createNotifier>['show'];
+} {
   // Windows shows notifications only of an app it can name: the `appId` of the installer.
   if (process.platform === 'win32') app.setAppUserModelId('dev.koda.app');
   const windows = new Set<BrowserWindow>();
@@ -76,6 +81,7 @@ export function createDesk(deps: {
       wakes: createWakeTimers(realWakeSystem()),
       idleSeconds,
     }),
+    show: (notice) => notifier.show(notice),
     watch(window) {
       const id = String(window.id);
       windows.add(window);

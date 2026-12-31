@@ -114,6 +114,40 @@ describe('L01 §5.1 and L03 §5.8: desktop deep links', () => {
     expect(open).toHaveBeenLastCalledWith(route);
   });
 
+  it('L01 §5.6: a hidden start opens no window until somebody asks for one', () => {
+    const { start, open } = desktop(['koda', '--hidden']);
+    start?.({ hidden: true });
+    // The login item of an app that already runs.
+    host.emit('second-instance', {}, ['koda', '--hidden']);
+    expect(open).not.toHaveBeenCalled();
+    host.emit('second-instance', {}, ['koda']);
+    expect(open).toHaveBeenCalledExactlyOnceWith(undefined);
+  });
+
+  it('L01 §5.6: a hidden start opens for a click on the tray, on the dock and for a link', () => {
+    const tray = desktop();
+    tray.start?.({ hidden: true });
+    tray.start?.show();
+    expect(tray.open).toHaveBeenCalledOnce();
+    host.removeAllListeners();
+    const dock = desktop();
+    dock.start?.({ hidden: true });
+    host.emit('activate');
+    expect(dock.open).toHaveBeenCalledOnce();
+    host.removeAllListeners();
+    const link = desktop();
+    host.emit('open-url', { preventDefault: vi.fn() }, uri);
+    link.start?.({ hidden: true });
+    expect(link.open).toHaveBeenCalledExactlyOnceWith(route);
+  });
+
+  it('L01 §5.6: a person who starts Koda while it gets ready in the tray sees a window', () => {
+    const { start, open } = desktop(['koda', '--hidden']);
+    host.emit('second-instance', {}, ['koda']);
+    start?.({ hidden: true });
+    expect(open).toHaveBeenCalledExactlyOnceWith(undefined);
+  });
+
   it('does not install event handlers in the losing process', () => {
     host.requestSingleInstanceLock.mockReturnValueOnce(false);
     expect(desktop().start).toBeUndefined();

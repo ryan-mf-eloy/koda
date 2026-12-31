@@ -29,6 +29,7 @@ import {
   type SupervisorUi,
 } from './supervisor';
 import { createSystemClient } from './system-client';
+import type { Tray } from './tray/tray';
 
 export { BACKOFF_MS } from './crash-history';
 export type { SupervisorState };
@@ -42,6 +43,7 @@ export interface SupervisorOptions {
   strings: MainStrings;
   /** Notifications, the badge, idle time and wake timers. */
   desk?: DeskHandlers | undefined;
+  tray?: () => Tray | undefined;
   /** Desktop use (L23). Read at each call: it needs the app to be ready, and this object. */
   computer?: () => Computer | undefined;
   /** The updater and the crash reports (L29). */
@@ -81,6 +83,7 @@ export class CoreSupervisor {
         clock: realMainClock,
         strings: options.strings,
         desk: options.desk,
+        tray: options.tray,
         computer: lateComputer(() => options.computer?.()),
         release: options.release,
       }),
@@ -88,7 +91,10 @@ export class CoreSupervisor {
       log: options.log,
       newClientId: () => randomUUID(),
       onActivity: createPowerBlocker(realMainClock, powerSaveBlocker, options.log),
-      onGone: () => options.computer?.()?.coreGone(),
+      onGone() {
+        options.tray?.()?.coreGone();
+        return options.computer?.()?.coreGone();
+      },
       onSystemPort: (port) => this.system.setPort(port),
       onCrash: (info) => this.writeCrash(info),
       ...(options.onWentBack ? { onWentBack: options.onWentBack } : {}),
@@ -145,7 +151,10 @@ export class CoreSupervisor {
 
   /** Presence and clicks (L25 §5.9, §5.10), and the updater (L29 §3); dropped while no Core is serving. */
   report(
-    message: Extract<MainToCoreMessage, { type: 'presence' | 'notify.clicked' | 'update.state' }>,
+    message: Extract<
+      MainToCoreMessage,
+      { type: 'presence' | 'notify.clicked' | 'update.state' | 'tray.action' }
+    >,
   ): void {
     this.machine.notify(message);
   }
