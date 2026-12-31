@@ -602,5 +602,10 @@
       "read_only": "O disco de lá é somente leitura."
     },
     "undo": "Um administrador pode ter feito {{name}} iniciar o Koda sem ninguém entrar. O Koda não consegue desfazer isso. Este comando desfaz. No Linux ele também encerra o que mais da sua conta inicia lá sozinho:"
+  },
+  "namespace": {
+    "use": "Usar um novo espaço",
+    "title": "Usar um novo espaço em {{name}}?",
+    "text": "As automações instaladas em {{name}} ficam com a outra cópia do Koda; as daqui rodam neste computador. As conversas que trabalham lá deixam de acompanhar esse host. Instale o Koda lá de novo e ligue \"Funcionar sozinho\" se quiser."
   }
 }

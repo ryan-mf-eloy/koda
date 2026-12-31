@@ -45,6 +45,8 @@ Theme, language, density, reduce motion and mascot animation are wired to `usePr
   both fingerprints next to each other, and nothing was sent to that host.
 - The password, the passphrase and secret variables go through the secure form of the Core. The
   window never gets them back. "Test connection" lists its steps and stops at the one that failed.
+- A host that another copy of Koda uses with the same data says so and offers "Use a new namespace". The
+  dialog says that the automations installed there stay with the other copy.
 - A row says "No sandbox" with its reason, "Limited Windows mode" with each difference, and that
   forwarding is off, when the Core found it so.
 - The details have "Screen" and, when agents cannot use it, the reason in one sentence: no signed-in
