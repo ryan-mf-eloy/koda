@@ -185,7 +185,16 @@ export const settingsIndex: SettingEntry[] = [
     'importReport',
   ]),
   ...rows('privacy', 'danger', ['clearMemory', 'deleteAll', 'removeKoda']),
-  ...rows('about', 'updates', ['checkUpdates', 'changelog', 'licenses', 'github']),
+  ...rows('about', 'updates', [
+    'checkUpdates',
+    'autoUpdates',
+    'updateChannel',
+    'buildDetails',
+    'logsFolder',
+    'changelog',
+    'licenses',
+    'github',
+  ]),
 ];
 
 /** Lowercase without accents, so "notificacoes" finds "Notificações". */

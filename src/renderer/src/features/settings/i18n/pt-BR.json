@@ -547,8 +547,7 @@
       "description": "Faça isto antes de excluir o app: encerra o que o Koda configurou no seu sistema."
     },
     "checkUpdates": {
-      "label": "Procurar atualizações",
-      "description": "O Koda se atualiza em segundo plano."
+      "label": "Procurar atualizações"
     },
     "changelog": {
       "label": "Novidades",
@@ -924,6 +923,22 @@
     "importReport": {
       "label": "Última importação ou restauração",
       "description": "O que ela desligou, para conferir de novo."
+    },
+    "autoUpdates": {
+      "label": "Atualizar sozinho",
+      "description": "O Koda baixa uma nova versão e a instala quando você sai."
+    },
+    "updateChannel": {
+      "label": "Versões",
+      "description": "As versões beta chegam antes e podem ter mais falhas."
+    },
+    "buildDetails": {
+      "label": "Esta compilação",
+      "description": "Para o relato de um problema."
+    },
+    "logsFolder": {
+      "label": "Pasta de registros",
+      "description": "O que o Koda anotou sobre o próprio trabalho."
     }
   },
   "options": {
@@ -1006,7 +1021,6 @@
     "preview": "Testar",
     "clearMemory": "Limpar memória",
     "deleteAll": "Apagar tudo",
-    "checkUpdates": "Verificar agora",
     "open": "Abrir",
     "view": "Ver",
     "removeHost": "Remover {{host}}",
@@ -1105,10 +1119,25 @@
   "about": {
     "version": "Versão {{version}}",
     "openSource": "Feito em código aberto, com carinho.",
-    "upToDate": "Tudo em dia — o Koda {{version}} é a versão mais recente.",
-    "checking": "Procurando atualizações…",
     "coreVersion": "Versão {{version}} · contrato {{contract}}",
-    "coreUnavailable": "O Koda Core não está respondendo."
+    "coreUnavailable": "O Koda Core não está respondendo.",
+    "channel": {
+      "stable": "Estável",
+      "beta": "Beta"
+    },
+    "copy": "Copiar detalhes",
+    "copied": "Copiado",
+    "unknown": "desconhecido",
+    "track": {
+      "signed": "Assinado",
+      "unsigned": "Não assinado"
+    },
+    "mode": {
+      "install": "Instala atualizações",
+      "notify": "Avisa sobre atualizações",
+      "off": "Sem atualizações"
+    },
+    "build": "Commit {{commit}} · {{date}}"
   },
   "search": {
     "placeholder": "Buscar ajustes",

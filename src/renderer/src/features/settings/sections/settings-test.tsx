@@ -6,6 +6,7 @@ import { computerFeature } from '@/features/computer';
 import { hostsFeature } from '@/features/hosts';
 import { providersFeature } from '@/features/providers';
 import { remoteFeature } from '@/features/remote';
+import { updatesFeature } from '@/features/updates';
 import { DataLayerProvider } from '@/services';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { createHarness, type Harness, type HarnessOptions } from '@/services/data/test-harness';
@@ -34,6 +35,7 @@ export async function setupSection(options: HarnessOptions = {}, locale: 'en' | 
       hosts: hostsFeature.locales,
       providers: providersFeature.locales,
       remote: remoteFeature.locales,
+      updates: updatesFeature.locales,
     },
     locale,
   );
