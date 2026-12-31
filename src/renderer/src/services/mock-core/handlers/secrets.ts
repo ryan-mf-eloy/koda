@@ -107,7 +107,7 @@ export const secretHandlers: MockHandlers = {
     }
     target.hint = target.kind === 'provider-credential' ? maskKey(first) : null;
     target.outcome = isJira(ctx, target) ? classifyJira(first) : classifyKey(first);
-    target.state = 'submitted';
+    if (!ctx.state.skips?.has('secure-form.submitted')) target.state = 'submitted';
     target.onSubmit?.();
     const refs = Object.fromEntries(
       names.map((name) => [name, `secret://${ctx.kernel.newId('sec')}`]),
@@ -121,7 +121,7 @@ export const secretHandlers: MockHandlers = {
       ctx.kernel.now(),
       ctx.clientId,
     );
-    target.state = 'cancelled';
+    if (!ctx.state.skips?.has('secure-form.cancelled')) target.state = 'cancelled';
     return result({ ok: true }, ctx.kernel.change('vault', null));
   },
 };

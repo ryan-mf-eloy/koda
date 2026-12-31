@@ -85,6 +85,8 @@ export class MockState {
   readonly memoryProposals = new Map<string, (next?: MemoryEntry) => void>();
   readonly memoryHistory = new Map<string, MemoryRevision[]>();
   readonly scripts = __KODA_TEST_HOOKS__ ? new MockScripts() : null;
+  /** States that a test leaves out, to see that the behaviour cases miss them (R5526). */
+  skips: ReadonlySet<string> | null = null;
   crashed = false;
   readonly policy = new MockPolicy();
   readonly storageJobs = new Map<string, JobSnapshot>();

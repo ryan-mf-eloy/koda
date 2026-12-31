@@ -7,8 +7,8 @@ import { CONTRACT_VERSION } from '@koda/contracts/version';
 import { head, feedSince } from './behaviour-feed';
 import { contextScenarios } from './context-behaviour';
 import { registerProject, changeProjectRoles } from './m6-local';
-import { drivenAgent, type ContractModel } from './seed';
-import { LEGS, type ContractBackend } from './transport';
+import { drivenAgent, MOCK_MODEL, type ContractModel } from './seed';
+import { LEGS, mockWithout, type ContractBackend } from './transport';
 
 const list = JSON.parse(
   readFileSync(resolve(import.meta.dirname, 'behaviour.list.json'), 'utf8'),
@@ -343,6 +343,31 @@ describe('behaviour list (L28 §5.4)', () => {
     expect(list.commands).toHaveLength(10);
     for (const command of list.commands) expect(SCENARIOS[command], command).toBeDefined();
   });
+});
+
+describe('a mock that leaves a state out (R4574)', () => {
+  it.each([
+    ['secrets.cancelRequested', 'secure-form.cancelled'],
+    ['secrets.submitRequested', 'secure-form.submitted'],
+    ['vault.setup', 'vault.unlocked'],
+  ])(
+    'L28 AC 3: %s fails without the state %s, although every shape is right',
+    async (command, skip) => {
+      expect(list.commands).toContain(command);
+      const scenario = SCENARIOS[command];
+      for (const left of ['', skip]) {
+        const backend = await mockWithout(left, 'team');
+        try {
+          const work = scenario?.(backend.client, MOCK_MODEL, 'mock');
+          if (left === '') await work;
+          // A wrong shape would be a `ContractViolation`, and this is an expectation of the case.
+          else await expect(work).rejects.toMatchObject({ name: 'AssertionError' });
+        } finally {
+          await backend.close();
+        }
+      }
+    },
+  );
 });
 
 for (const leg of LEGS) {

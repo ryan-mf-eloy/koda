@@ -127,7 +127,7 @@ export const vaultHandlers: MockHandlers = {
       return result({ ok: true }, kernel.head);
     state.passphraseCheck = method === 'passphrase' ? verifier(str(input, 'passphrase')) : null;
     state.keyCreatedAt ??= kernel.iso();
-    state.vault = { state: 'unlocked', method };
+    if (!state.skips?.has('vault.unlocked')) state.vault = { state: 'unlocked', method };
     state.audit('vault.setup', null, null, { method });
     return result({ ok: true }, kernel.change('vault', null));
   },
