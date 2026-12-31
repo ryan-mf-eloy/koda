@@ -8,6 +8,9 @@ const GIB = 1024 * MIB;
 /** L02 §5.12 thresholds on free bytes of the data-dir volume. */
 export const DISK_THRESHOLDS = { low: 2 * GIB, full: 500 * MIB, critical: 100 * MIB } as const;
 
+/** Free bytes that end the notice of a disk that is almost full: some way above its limit. */
+export const DISK_RECOVERED = 2.5 * GIB;
+
 export function diskStateOf(freeBytes: number | undefined): DiskState {
   if (freeBytes === undefined) return 'ok';
   if (freeBytes < DISK_THRESHOLDS.critical) return 'critical';

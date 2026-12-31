@@ -45,6 +45,8 @@ export interface ApprovalSnapshot {
   messageId: string | null;
   /** The tool name or redacted target the card shows (`{{title}}`). */
   title: string;
+  /** What the question is about when the name of its tool does not say it (L23 §5.5, §5.9). */
+  about?: 'fill' | 'screen';
   /** The run waits on it (L09 §5.8.1 "Blocks the run"). */
   blocking: boolean;
   requestedAt: number;

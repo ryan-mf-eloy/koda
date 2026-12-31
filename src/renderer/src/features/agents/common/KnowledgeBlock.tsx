@@ -93,7 +93,7 @@ export function KnowledgeBlock({
           add={add}
         />
         {!agentId && <p className="text-xs text-fg-muted">{t('indexing.stagedHint')}</p>}
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Input
             containerClassName="flex-1"
             leading={<Link2 strokeWidth={1.75} />}

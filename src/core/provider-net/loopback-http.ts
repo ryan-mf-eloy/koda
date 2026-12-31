@@ -5,6 +5,7 @@ import {
   type ServerResponse,
 } from 'node:http';
 import type { Duplex } from 'node:stream';
+import { ownListener } from '../kernel';
 
 /**
  * An HTTP server for callers of this machine or of a tunnel that ends on it (L18 §5.5). It binds
@@ -41,10 +42,6 @@ export type ListenLoopback = (
   handle: (request: LoopbackRequest) => Promise<LoopbackResponse>,
   limits: { headerBytes: number; requestMs: number; connections: number },
 ) => Promise<LoopbackServer | null>;
-
-const open = new Set<number>();
-/** The ports open now. Agents may not reach them (L09 §5.11). */
-export const loopbackPorts = (): number[] => [...open];
 
 function reader(req: IncomingMessage) {
   let result: Promise<Uint8Array | null> | undefined;
@@ -129,6 +126,7 @@ export const listenLoopback: ListenLoopback = async (port, handle, limits) => {
     },
   );
   server.maxConnections = limits.connections;
+  ownListener(server);
   server.on('checkContinue', (_req, res: ServerResponse) => answer(res, { status: 417 }));
   server.on('connect', (_req, socket) => refuse(socket, '404 Not Found'));
   server.on('clientError', (error: NodeJS.ErrnoException, socket) => {
@@ -152,7 +150,6 @@ export const listenLoopback: ListenLoopback = async (port, handle, limits) => {
   });
   if (bound === null) return null;
   server.on('error', () => undefined);
-  open.add(bound);
   let closing: Promise<void> | undefined;
 
   return {
@@ -181,7 +178,6 @@ export const listenLoopback: ListenLoopback = async (port, handle, limits) => {
     close: () =>
       (closing ??= new Promise((resolve) => {
         server.close(() => {
-          open.delete(bound);
           resolve();
         });
         server.closeAllConnections();

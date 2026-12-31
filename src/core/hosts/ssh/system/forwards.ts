@@ -1,6 +1,6 @@
 import { connect, createServer } from 'node:net';
 import type { Duplex } from 'node:stream';
-import { KodaError } from '../../../kernel';
+import { KodaError, ownListener } from '../../../kernel';
 import type { HostLink } from '../../ports';
 import { Pipes } from '../transport';
 import { joining, offline, openSession } from './commands';
@@ -77,6 +77,7 @@ export function forwardsOf(
         socket.on('error', () => undefined);
         accept(socket);
       });
+      ownListener(server);
       await new Promise<void>((resolve, reject) => {
         server.once('error', reject);
         server.listen(here, resolve);

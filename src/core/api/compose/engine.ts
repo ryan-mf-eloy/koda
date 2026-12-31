@@ -124,6 +124,7 @@ export function buildSearch(
     feed: k.feed,
     clock: k.clock,
     ids: k.ids,
+    logger: k.logger,
     bus: k.bus,
     safeMode: k.config.safeMode,
   });

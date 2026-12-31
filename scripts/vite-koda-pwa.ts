@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { build, type Plugin, type UserConfig } from 'vite';
+import { ICON, picture } from './icon';
 
 /**
  * What the phone's app has besides the renderer (L24 §5.8, §5.12; L30 §5.12): the web manifest, an
@@ -9,7 +10,8 @@ import { build, type Plugin, type UserConfig } from 'vite';
  * Every address is relative. Over a relay the app lives under `https://relay/r/<room>/`.
  */
 
-const ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="#171717"/><circle cx="12" cy="15" r="2.5" fill="#fafafa"/><circle cx="20" cy="15" r="2.5" fill="#fafafa"/></svg>\n`;
+/** Pictures of it: iOS takes no SVG for the home screen, and Android wants these two sizes. */
+const PICTURES = { 'apple-touch-icon.png': 180, 'icon-192.png': 192, 'icon-512.png': 512 };
 
 /** Without an `id` a browser takes `start_url`, so each room of a relay is an app of its own. */
 const MANIFEST = {
@@ -20,7 +22,15 @@ const MANIFEST = {
   display: 'standalone',
   background_color: '#171717',
   theme_color: '#171717',
-  icons: [{ src: './icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }],
+  icons: [
+    { src: './icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' },
+    ...[192, 512].map((size) => ({
+      src: `./icon-${size}.png`,
+      sizes: `${size}x${size}`,
+      type: 'image/png',
+      purpose: 'any maskable',
+    })),
+  ],
 };
 
 /** What the server sends without a file name of its own (`packages/relay/src/shell.ts`). */
@@ -79,7 +89,7 @@ export function kodaPwa(options: PwaOptions): Plugin {
           .replace(
             /<link\s+rel="icon"[^>]*>/,
             '<link rel="icon" href="./icon.svg" type="image/svg+xml" />\n' +
-              '    <link rel="apple-touch-icon" href="./icon.svg" />\n' +
+              '    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />\n' +
               '    <link rel="manifest" href="./manifest.webmanifest" />\n' +
               '    <meta name="theme-color" content="#171717" />',
           )
@@ -88,13 +98,15 @@ export function kodaPwa(options: PwaOptions): Plugin {
     generateBundle: {
       order: 'post',
       async handler(_, bundle) {
-        const emit = (fileName: string, source: string) =>
+        const emit = (fileName: string, source: string | Uint8Array) =>
           this.emitFile({ type: 'asset', fileName, source });
         emit('icon.svg', ICON);
         emit('manifest.webmanifest', `${JSON.stringify(MANIFEST, null, 2)}\n`);
         // As it is written: the same bytes for every build and every room (R4920).
         emit('frame.html', readFileSync(join(options.root, 'pwa/frame.html'), 'utf8'));
-        const own = ['icon.svg', 'manifest.webmanifest', 'frame.html'];
+        for (const [name, size] of Object.entries(PICTURES))
+          emit(name, await picture(ICON, size).removeAlpha().toBuffer());
+        const own = ['icon.svg', ...Object.keys(PICTURES), 'manifest.webmanifest', 'frame.html'];
         const files = [...new Set([...Object.keys(bundle), ...own])];
         const unserved = files.filter((name) => !SHELL_NAME.test(name));
         if (unserved.length > 0) this.error(`No server sends ${unserved.join(', ')}.`);

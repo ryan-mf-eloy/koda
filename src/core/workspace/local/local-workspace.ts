@@ -83,17 +83,17 @@ export function createLocalWorkspace(deps: LocalWorkspaceDeps): Workspace {
   async function* search(opts: SearchOpts): AsyncIterable<SearchMatch> {
     const root = await openVerified(env, opts.root, 'read');
     try {
-      if (spawner && deps.rgPath) {
-        yield* rgSearch(
-          spawner,
-          deps.rgPath,
-          deps.helperEnv ?? {},
-          { ...opts, root: root.real },
-          env.review ? reviewedSearchFilter(env, root.real) : undefined,
-        );
-      } else {
-        yield* fallbackSearch(env, root.ref, opts);
-      }
+      const answered =
+        spawner && deps.rgPath
+          ? yield* rgSearch(
+              spawner,
+              deps.rgPath,
+              deps.helperEnv ?? {},
+              { ...opts, root: root.real },
+              env.review ? reviewedSearchFilter(env, root.real) : undefined,
+            )
+          : false;
+      if (!answered) yield* fallbackSearch(env, root.ref, opts);
     } finally {
       await root.fh.close();
     }

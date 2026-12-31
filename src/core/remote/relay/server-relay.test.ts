@@ -164,7 +164,7 @@ describe('the Core at its relay', () => {
     await remote.start();
     await until(() => state().state === 'error');
     expect(state()).toMatchObject({
-      error: { key: 'errors.remote.room_not_allowed' },
+      error: { key: 'remote.room_not_allowed' },
       relay: { roomId: roomAt(relay.url), state: 'error' },
     });
   });
@@ -191,7 +191,7 @@ describe('the Core at its relay', () => {
     await relay.close();
     expect(await one.ended).toMatchObject({ code: 1012 });
     await until(() => state().state === 'error');
-    expect(state().error?.key).toBe('errors.remote.relay_unreachable');
+    expect(state().error?.key).toBe('remote.relay_unreachable');
     expect(remote.connections.count()).toBe(0);
     relays = [];
     const again = await relayOf(undefined, relay.port);

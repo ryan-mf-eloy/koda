@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer, request, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
-import type { Logger } from '../kernel';
+import { ownListener, type Logger } from '../kernel';
 import { judgeAddress } from './browser-address';
 import { httpResponse, keptHeaders, parseAuthority } from './http-head';
 import type {
@@ -171,7 +171,7 @@ async function openBrowser(
     client.pipe(out.to).pipe(client);
   }
 
-  const server = createServer({ maxHeaderSize: 256 * 1024, requestTimeout: 0 });
+  const server = ownListener(createServer({ maxHeaderSize: 256 * 1024, requestTimeout: 0 }));
   server.on('connection', (socket: Socket) => keep(socket));
   server.on('request', (message, answer) => {
     forward(message, answer).catch(() => answer.destroy());

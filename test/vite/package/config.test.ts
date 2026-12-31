@@ -2,8 +2,10 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
+import sharp from 'sharp';
 import { expect, it } from 'vitest';
 import configuration from '../../../electron-builder.config';
+import { PICTURES, picture } from '../../../scripts/icon';
 import { folderOf } from '../../../scripts/package/layout';
 import { LEFT_OUT, RENDERER_ONLY } from '../../../scripts/package/left-out';
 import { leftBehind } from '../../../scripts/package/smoke';
@@ -30,6 +32,27 @@ it('L29 AC 2: has every format of the three systems, with the ids and names of L
   // Without a signature the name says so, and nobody needs the rights of an administrator.
   expect(mac?.artifactName).toContain('-unsigned');
   expect(nsis).toMatchObject({ perMachine: false, allowElevation: false });
+});
+
+it('L29 §5.1: has the icon of Koda, and the committed pictures are of the drawing', async () => {
+  const { mac, win, linux } = configuration();
+  expect([mac, win, linux].map((system) => system?.icon?.toString())).toEqual([
+    'scripts/package/icon/icon-mac.png',
+    'scripts/package/icon/icon.png',
+    'scripts/package/icon/icon.png',
+  ]);
+  for (const [name, svg] of Object.entries(PICTURES)) {
+    const committed = sharp(join(root, 'scripts/package/icon', name));
+    expect(await committed.metadata()).toMatchObject({ format: 'png', width: 1024, height: 1024 });
+    const [is, should] = await Promise.all(
+      [committed, picture(svg, 1024)].map((image) => image.ensureAlpha().raw().toBuffer()),
+    );
+    // Another system can round the edge of a shape by a little.
+    let far = 0;
+    for (let i = 0; i < (is?.length ?? 0); i += 1)
+      if (Math.abs((is?.[i] ?? 0) - (should?.[i] ?? 255)) > 24) far += 1;
+    expect([is?.length, far], `${name}: run pnpm icon`).toEqual([1024 * 1024 * 4, 0]);
+  }
 });
 
 it('L29 AC 2: leaves no package out that a process of the app loads', () => {

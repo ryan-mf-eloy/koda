@@ -378,6 +378,8 @@
   "inbox": {
     "decision": {
       "tool": "{{agent}} pede para usar uma ferramenta: {{title}}",
+      "fill": "{{agent}} pede para preencher um login salvo: {{title}}",
+      "screen": "{{agent}} pede para assumir o controle da tela",
       "instructions": {
         "write": "{{agent}} pede para mudar as próprias instruções: {{title}}"
       },

@@ -3,7 +3,6 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { OutputOf } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
-import { hostErrorText } from '../lib/state';
 
 export type TestResult = OutputOf<'hosts.test'>['value'];
 
@@ -39,7 +38,7 @@ export function TestSteps({ result }: { result: TestResult }) {
             <span className="min-w-0 flex-1 text-fg-secondary">
               {t(`test.steps.${step.id}`)}
               {step.errorCode ? (
-                <span className="block text-fg">{hostErrorText({ key: step.errorCode })}</span>
+                <span className="block text-fg">{translateMessage({ key: step.errorCode })}</span>
               ) : null}
               {step.detail ? (
                 <span className="block text-fg-muted">{translateMessage(step.detail)}</span>

@@ -161,7 +161,7 @@ export function InboxPage() {
               className={
                 wide
                   ? 'flex w-[420px] shrink-0 flex-col border-r border-line'
-                  : 'flex flex-1 flex-col'
+                  : 'flex min-w-0 flex-1 flex-col'
               }
             >
               <InboxList

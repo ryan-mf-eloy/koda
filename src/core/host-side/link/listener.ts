@@ -2,7 +2,13 @@ import { chmodSync, lstatSync, mkdirSync, renameSync, rmSync, writeFileSync } fr
 import { createServer, type Server } from 'node:http';
 import { dirname, join } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { KodaError, type LinkOptions, type Logger } from '../../kernel';
+import {
+  KodaError,
+  LONGEST_SOCKET,
+  ownListener,
+  type LinkOptions,
+  type Logger,
+} from '../../kernel';
 import { WIRE_BYTES } from '../../link';
 import { createProcInfo } from '../../processes';
 
@@ -17,12 +23,6 @@ const MOST_OPEN = 32;
 export interface LinkListener {
   close(): void;
 }
-
-/**
- * The longest name of a socket in bytes. Node cuts a longer one without a word, and two namespaces
- * would then share what is left of it.
- */
-const LONGEST = process.platform === 'darwin' ? 103 : 107;
 
 function runFolder(path: string): void {
   mkdirSync(path, { recursive: true, mode: 0o700 });
@@ -69,7 +69,7 @@ export async function listenForDesktop(
   };
   clear();
 
-  const server = createServer((_request, response) => response.writeHead(404).end());
+  const server = ownListener(createServer((_request, response) => response.writeHead(404).end()));
   const wss = new WebSocketServer({ server, maxPayload: WIRE_BYTES, perMessageDeflate: false });
   // Without a listener an error of the server, which it also tells here, ends the process.
   wss.on('error', (error) => deps.logger.warn('the link listener reported an error', { error }));
@@ -86,7 +86,11 @@ export async function listenForDesktop(
     port = typeof address === 'object' && address ? address.port : undefined;
   };
   // On Windows Node knows named pipes and no sockets with a path (R5070).
-  if (options.loopback || process.platform === 'win32' || Buffer.byteLength(socket) > LONGEST)
+  if (
+    options.loopback ||
+    process.platform === 'win32' ||
+    Buffer.byteLength(socket) > LONGEST_SOCKET
+  )
     await onPort();
   else await listen(server, { path: socket });
   const began = createProcInfo().startTime(process.pid) ?? 0;

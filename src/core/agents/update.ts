@@ -306,6 +306,8 @@ function saveChanges(
     if (isUniqueViolation(error)) throw new KodaError('agent.name_taken');
     throw error;
   }
+  if (columns.name !== undefined && columns.name !== row.name)
+    ctx.conversations.renamed(tx, { id, from: row.name, to: columns.name });
   if (covered.kind === 'signed') covered.port.sign(tx, id, covered.ticket);
   refreshStorage(ctx, tx, row, columns);
 }

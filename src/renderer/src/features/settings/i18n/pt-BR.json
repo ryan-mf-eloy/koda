@@ -1487,7 +1487,14 @@
         "allow": "Permitida",
         "ask": "Perguntada",
         "deny": "Bloqueada"
-      }
+      },
+      "export": "Exportar como CSV",
+      "exported": "{{file}} exportado",
+      "exportFailed": "Não foi possível salvar o arquivo. Tente de novo.",
+      "rows_one": "{{count}} decisão",
+      "rows_other": "{{count}} decisões",
+      "newest_one": "Só a decisão mais recente está no arquivo.",
+      "newest_other": "Só as {{count}} decisões mais recentes estão no arquivo."
     }
   },
   "agentSettings": {

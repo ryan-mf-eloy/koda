@@ -194,6 +194,12 @@ export const EVENT_CATALOGUE = {
     audit: false,
     payload: z.strictObject({ freeBytes: Bytes }),
   },
+  'storage.disk_recovered': {
+    producer: 'L02 §3',
+    stored: true,
+    audit: false,
+    payload: z.strictObject({ freeBytes: Bytes }),
+  },
   'storage.exported': {
     producer: 'L02 §3',
     stored: true,

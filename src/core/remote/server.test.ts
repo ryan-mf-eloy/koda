@@ -573,7 +573,7 @@ describe('the server', () => {
     expect(rig.remote.status()).toMatchObject({
       enabled: true,
       state: 'error',
-      error: { key: 'errors.vault.locked' },
+      error: { key: 'vault.locked' },
     });
     expect(rig.asked).toEqual([]);
     rig.secrets.lock(false);
@@ -662,7 +662,7 @@ describe('the server', () => {
     t.clock.advance(DAY);
     await expect.poll(() => remote.status().state).toBe('error');
     expect(remote.status().error).toMatchObject({
-      key: 'errors.remote.tailscale_unavailable',
+      key: 'remote.tailscale_unavailable',
       ...why,
     });
     expect(await get()).toBe('');

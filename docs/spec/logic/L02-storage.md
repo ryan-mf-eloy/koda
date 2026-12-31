@@ -361,6 +361,7 @@ Internal ports offered to other modules: `db.write(fn)`, `db.writeDurable(fn)`,
 
 Domain events: `storage.migrated { from, to, ms }`, `storage.backup_created { kind, bytes }`,
 `storage.integrity_failed { check, detailKey }` (inbox), `storage.disk_low { freeBytes }` (inbox),
+`storage.disk_recovered { freeBytes }`,
 `storage.backup_failed` (inbox), `storage.exported { bytes, includeWorkspaceFiles }` (audit), `storage.imported { disabledCount }`
 (audit, inbox), `storage.restored { resetCount, devicesRevoked }` (audit), `storage.backup_deleted
 { id, kind }` (audit), `storage.wiped { results }` (audit, written into the new
@@ -1308,7 +1309,9 @@ row and byte limits apply (R2187, ADR 0120).
 | < 100 MiB                        | critical | DB read-only: commands fail with `db.readonly` except the commands that stop or narrow (below)  |
 
 Checked every 60 s while runs are active, every 10 min otherwise (the recurring job `storage.disk`,
-which also writes `storage.disk_low`), and before any write > 10 MiB.
+which also writes `storage.disk_low`), and before any write > 10 MiB. After such a notice, 2.5 GiB of
+free space end it: the job writes `storage.disk_recovered`, which closes the item of the inbox, and
+the next time that the space gets low is news at once (R5401).
 Leaving `critical` emits the event L06 uses to release runs held for `storage` (L00 §5.1).
 
 At `critical` the exempt set is "commands that stop or narrow" (storage-secrets #17): run stop and
@@ -1333,6 +1336,9 @@ M7 adds `tasks.stop`, `taskSources.remove`, `workers.stop`, `workers.cancel`,
 `automations.cancelRun`, `automations.setEnabled`, `automations.delete`, `routines.delete` and
 `eventSubscriptions.remove`. M9 adds `computer.stop`. M10 adds `remote.disable`,
 `remote.endInputGrant`, `remote.devices.revoke`, `hosts.disconnect` and `hosts.forwards.close`.
+M11 adds `updates.check`, `updates.install`, `updates.goBack` and `updates.openDownloadPage`, which
+work outside of the database and may be the way out of a full disk, `app.prepareRemoval`, and
+`diagnostics.mark`, which only counts in memory.
 Later milestones add theirs with their procedures. A deny answer to an approval is exempt by its
 handler (L09 package A), since the flag is per procedure and an allow answer is not a narrowing.
 

@@ -1899,7 +1899,8 @@ ID. Answering it or recovering the same step does not create a second initial de
 failed audit write rolls back admission, so the executor cannot run. Subsequent approvals, rule changes, egress changes, budget changes, mode/flag/grant changes (from
 L10 and L16 events), integrity failures and kill-switch changes are domain events in `events`.
 The audit stores only `args_digest` for arguments. Redacted targets belong to approval details. Retention
-`guardrails.auditRetentionDays` (90, 7–3,650); pruned daily.
+`guardrails.auditRetentionDays` (90, 7–3,650); pruned daily. The decision log in Settings saves all of it as a
+CSV file, the newest first and 100,000 rows at most, with the same column names in every language (R5411).
 
 ### 5.18 CLI runtimes
 

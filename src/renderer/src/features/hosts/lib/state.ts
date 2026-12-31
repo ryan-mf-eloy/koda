@@ -1,6 +1,5 @@
 import type { StatusTone } from '@/design-system/primitives';
 import type { HostDetailView, HostLinkState, HostView } from '@/services';
-import { translateMessage } from '@/shared/i18n/translate-message';
 
 /** What the row of a host says about its connection (L24b §4.1). */
 export type HostState = HostLinkState | 'local' | 'offline';
@@ -35,10 +34,6 @@ const MOVING: readonly HostState[] = ['connecting', 'verifying', 'authenticating
 /** Koda is working on the connection, so the dot moves. */
 export const isMoving = (state: HostState) => MOVING.includes(state);
 
-/** A code of the catalogue, with or without the `errors.` that a message key carries. */
-export const hostErrorText = (error: { key: string; params?: Record<string, string | number> }) =>
-  translateMessage({ ...error, key: error.key.replace(/^errors\./, '') });
-
 export type HostQuestion = 'trust' | 'changed-key' | 'proxy' | 'reenable';
 
 /** What only the person can answer before the connection goes on. */
@@ -46,7 +41,7 @@ export function hostQuestion(host: HostView): HostQuestion | undefined {
   const state = hostState(host);
   if (state === 'awaiting_trust') return 'trust';
   if (state === 'blocked') return 'changed-key';
-  const error = host.error?.key.replace(/^errors\./, '');
+  const error = host.error?.key;
   // Its key file was open to others, so only a person may let it have the credentials again.
   if (error === 'vault.key_file_insecure') return 'reenable';
   return state === 'needs_user' && error === 'host.proxy_command_unconfirmed' ? 'proxy' : undefined;

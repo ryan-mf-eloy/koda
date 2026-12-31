@@ -1,6 +1,6 @@
 import { createServer, type Server, type Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
-import type { Logger } from '../kernel';
+import { ownListener, type Logger } from '../kernel';
 import { normaliseHost } from './http-head';
 import { createHttpSide } from './http-side';
 import type {
@@ -59,9 +59,11 @@ export function createEgressProxy(deps: EgressProxyDeps): EgressProxy {
     }
     starting ??= new Promise<number>((resolve, reject) => {
       // A client may end its side first, with the answer still to come.
-      const next = createServer({ allowHalfOpen: true }, (socket) => {
-        handle(socket).catch(() => socket.destroy());
-      });
+      const next = ownListener(
+        createServer({ allowHalfOpen: true }, (socket) => {
+          handle(socket).catch(() => socket.destroy());
+        }),
+      );
       next.once('error', reject);
       next.listen(0, '127.0.0.1', () => {
         server = next;

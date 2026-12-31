@@ -3,7 +3,7 @@ import type { TaskLabel, WorkflowState } from '@/domain';
 import { palette } from '../../lib/workflow';
 import { hueName } from './colors';
 import { triggersByState } from './flow';
-import { dropIndex, dropTarget, stepTarget } from './reorder';
+import { dropIndex, dropTarget, moved, stepTarget } from './reorder';
 import { checkLabelName, checkStateName } from './validate';
 
 describe('reorder', () => {
@@ -34,6 +34,12 @@ describe('reorder', () => {
     expect(stepTarget(ids, 'a', -1)).toBeUndefined();
     expect(stepTarget(ids, 'c', 1)).toBeUndefined();
   });
+});
+
+it('knows the order after a move', () => {
+  expect(moved(['a', 'b', 'c'], 'a', 'c')).toEqual(['b', 'a', 'c']);
+  expect(moved(['a', 'b', 'c'], 'a', null)).toEqual(['b', 'c', 'a']);
+  expect(moved(['a', 'b', 'c'], 'c', 'a')).toEqual(['c', 'a', 'b']);
 });
 
 describe('names', () => {

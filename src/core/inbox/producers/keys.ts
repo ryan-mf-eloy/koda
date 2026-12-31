@@ -7,6 +7,10 @@ export function isStandalone(approval: ApprovalSnapshot): boolean {
 }
 
 /** The `needs_you.key` an approval's decision item carries (L25 §2.2, §5.13). */
+/** The title of a question for the person (§5.2). */
+export const decisionKey = ({ about, kind }: Pick<ApprovalSnapshot, 'about' | 'kind'>): string =>
+  `inbox.decision.${about ?? kind}`;
+
 export function approvalKey(approval: ApprovalSnapshot): string {
   return isStandalone(approval) ? `apr:${approval.id}` : `run:${approval.runId}`;
 }

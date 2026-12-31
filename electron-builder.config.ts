@@ -13,6 +13,7 @@ import { trackOf } from './scripts/package/track.ts';
 const mark = (platform: 'darwin' | 'win32') =>
   trackOf(platform, process.env) === 'signed' ? '' : '-unsigned';
 const linux = 'scripts/package/linux';
+const icon = 'scripts/package/icon';
 
 const configuration = (): Configuration => ({
   appId: 'dev.koda.app',
@@ -42,6 +43,7 @@ const configuration = (): Configuration => ({
     { from: 'out/package/${platform}-${arch}', to: 'resources' },
   ],
   mac: {
+    icon: `${icon}/icon-mac.png`,
     target: ['dmg', 'zip'],
     category: 'public.app-category.developer-tools',
     minimumSystemVersion: '13.0',
@@ -53,7 +55,7 @@ const configuration = (): Configuration => ({
     },
     ...macSigning(process.env),
   },
-  win: { target: ['nsis'], ...windowsSigning(process.env) },
+  win: { icon: `${icon}/icon.png`, target: ['nsis'], ...windowsSigning(process.env) },
   nsis: {
     oneClick: false,
     perMachine: false,
@@ -64,6 +66,7 @@ const configuration = (): Configuration => ({
     artifactName: `\${productName}-Setup-\${version}-\${arch}${mark('win32')}.\${ext}`,
   },
   linux: {
+    icon: `${icon}/icon.png`,
     target: ['AppImage', 'deb'],
     executableName: NAMES.executable,
     category: 'Development',

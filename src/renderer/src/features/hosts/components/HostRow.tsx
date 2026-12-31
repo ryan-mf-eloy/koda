@@ -12,7 +12,8 @@ import {
 } from '@/design-system/primitives';
 import type { HostDetailView, HostView } from '@/services';
 import { cn } from '@/shared/lib/cn';
-import { hostErrorText, hostState, isMoving, type HostQuestion } from '../lib/state';
+import { translateMessage } from '@/shared/i18n/translate-message';
+import { hostState, isMoving, type HostQuestion } from '../lib/state';
 import { useHostLink } from '../hooks/use-host-actions';
 import { HostDetails } from './HostDetails';
 import { HostDot } from './HostDot';
@@ -100,7 +101,7 @@ export function HostRow({ host, onAction, autonomy }: HostRowProps) {
       <HostNotice host={host} onAnswer={(question) => onAction(question, host)} />
       {link.error && !host.error ? (
         <p role="alert" className="text-xs text-danger">
-          {hostErrorText({ key: link.error })}
+          {translateMessage({ key: link.error })}
         </p>
       ) : null}
       <Collapsible

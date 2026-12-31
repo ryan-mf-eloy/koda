@@ -1,4 +1,4 @@
-import type { Clock, IdGenerator } from '../kernel';
+import type { Clock, IdGenerator, Logger } from '../kernel';
 import type { ChangeFeed, Db, WriteTx } from '../db';
 import type { InboxEvents, InboxNotices, NoticeSource } from './ports';
 import { countItems } from './queries';
@@ -8,6 +8,7 @@ export interface InboxDeps {
   feed: ChangeFeed;
   clock: Clock;
   ids: IdGenerator;
+  logger: Logger;
   bus: InboxEvents;
   /** L01 §5.3 safe mode: the wake timer is not armed (lists filter by time alone). */
   safeMode?: boolean;

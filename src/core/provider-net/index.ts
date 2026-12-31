@@ -19,7 +19,6 @@ import type { ScriptedModels } from './scripted/registry';
 import { createModelMedia } from './model-media';
 export {
   listenLoopback,
-  loopbackPorts,
   type ListenLoopback,
   type LoopbackRequest,
   type LoopbackResponse,

@@ -69,6 +69,8 @@ export interface Conversations {
   ): { conversation: Conversation; created: boolean };
   /** L10 §5.4 step 6: tombstones every live DM of the agent; returns how many. */
   deleteDms(agentId: string, principal?: Principal): number;
+  /** The DM that has the old name of the agent as its title gets the new one. */
+  agentRenamed(agent: { id: string; from: string; to: string }, tx: WriteTx): void;
   /** Creates a conversation; a `dm` without a `taskId` is `openDm` (one DM per agent). */
   create(input: CreateConversationInput, tx?: WriteTx): Conversation;
   /** The conversation, or `undefined` when it does not exist or is deleted. */

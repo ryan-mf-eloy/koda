@@ -1,6 +1,7 @@
 import { chmod } from 'node:fs/promises';
 import type { Server } from 'node:http';
 import type { Duplex } from 'node:stream';
+import { LONGEST_SOCKET, ownListener } from '../../kernel';
 import type { BridgeEndpoint } from './client';
 import { reject } from './proof';
 
@@ -30,6 +31,8 @@ export async function bindRuntimeEndpoint(
     });
     return forward.endpoint;
   }
+  if (socket && Buffer.byteLength(socket) > LONGEST_SOCKET) throw reject();
+  ownListener(server);
   await new Promise<void>((resolve, fail) => {
     server.once('error', fail);
     const ready = () => {

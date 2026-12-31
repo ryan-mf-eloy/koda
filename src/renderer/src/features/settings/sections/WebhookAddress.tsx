@@ -52,7 +52,7 @@ export function WebhookAddress({ value, disabled }: { value: string | null; disa
             void save();
           }}
         >
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Input
               id="webhook-base-url"
               type="url"
@@ -64,7 +64,7 @@ export function WebhookAddress({ value, disabled }: { value: string | null; disa
               placeholder={t('automations.addressPlaceholder')}
               invalid={state === 'invalid'}
               aria-describedby="webhook-base-url-note"
-              containerClassName="flex-1"
+              containerClassName="min-w-48 flex-1"
               onChange={(event) => {
                 setDraft(event.target.value);
                 setState('idle');

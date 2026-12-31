@@ -59,7 +59,7 @@ export function SettingRow({
             ) : null)}
         </div>
         {children ? (
-          <div className="flex max-w-full shrink-0 items-center gap-2">{children}</div>
+          <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{children}</div>
         ) : null}
       </div>
       {below}

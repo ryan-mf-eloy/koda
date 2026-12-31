@@ -16,7 +16,7 @@ import {
 } from './events';
 import { deferredItem } from './deferred';
 import { hostItem } from './hosts';
-import { approvalKey, chatHref } from './keys';
+import { approvalKey, chatHref, decisionKey } from './keys';
 import { noticeOf } from './notices';
 import type { InboxConsumerDeps, RunSnapshot } from './ports';
 import { applyPull } from './pulls';
@@ -91,7 +91,7 @@ export function createProducers(deps: Deps) {
           inbox.add(
             {
               kind: 'decision',
-              titleKey: `inbox.decision.${approval.kind}`,
+              titleKey: decisionKey(approval),
               titleParams: { agent: agentOf(approval.agentId), title: approval.title },
               href: chatHref(approval.conversationId, approval.messageId),
               ...(approval.agentId ? { agentId: approval.agentId } : {}),

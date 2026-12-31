@@ -77,6 +77,7 @@ export function fakeConversations() {
       dms.delete(agentId);
       deleted.push(agentId);
     },
+    renamed: () => undefined,
   };
   return { port, dms, deleted };
 }

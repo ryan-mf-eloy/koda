@@ -2,7 +2,8 @@ import { Clock3, TriangleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/design-system/primitives';
 import type { Message } from '@/domain';
-import { hostErrorText, useHostName } from '@/features/hosts';
+import { useHostName } from '@/features/hosts';
+import { translateMessage } from '@/shared/i18n/translate-message';
 import { deleteMessage, retryRefused } from '../model';
 
 /**
@@ -27,7 +28,7 @@ export function PendingLine({ message }: { message: Message }) {
       />
       <p className="min-w-0">
         {t(failed ? 'host.refused' : 'host.waiting', { host })}
-        {failed && pending.code ? ` ${hostErrorText({ key: pending.code })}` : ''}
+        {failed && pending.code ? ` ${translateMessage({ key: pending.code })}` : ''}
       </p>
       {failed ? (
         <Button size="xs" variant="ghost" onClick={() => void retryRefused(pending.runId)}>

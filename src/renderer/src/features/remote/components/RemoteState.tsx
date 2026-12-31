@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { StatusDot, type StatusTone } from '@/design-system/primitives';
 import type { RemoteStatus } from '@/services';
-import { remoteErrorText } from '../lib/text';
+import { translateMessage } from '@/shared/i18n/translate-message';
 
 const TONES: Record<RemoteStatus['state'], StatusTone> = {
   off: 'neutral',
@@ -42,7 +42,7 @@ export function RemoteState({ status }: { status: RemoteStatus }) {
       ) : null}
       {status.error ? (
         <p role="alert" className="text-xs text-danger">
-          {remoteErrorText(status.error)}
+          {translateMessage(status.error)}
         </p>
       ) : null}
       <p className="text-xs text-fg-muted">{t('awake')}</p>

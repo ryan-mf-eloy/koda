@@ -80,6 +80,7 @@ export function buildAgents(
       deleteDms: (agentId) => {
         engine.get().service.deleteDms(agentId);
       },
+      renamed: (tx, agent) => engine.get().service.agentRenamed(agent, tx),
     },
     runs: deps.runs ?? noRuns,
     budgets: deps.budgets,

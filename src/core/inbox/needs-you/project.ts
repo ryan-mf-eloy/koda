@@ -1,6 +1,14 @@
 import type { WriteTx } from '../../db';
 import { deferredFacts } from '../producers/deferred';
-import { approvalKey, chatHref, homeKey, isStandalone, pushKey, taskHref } from '../producers/keys';
+import {
+  approvalKey,
+  chatHref,
+  decisionKey,
+  homeKey,
+  isStandalone,
+  pushKey,
+  taskHref,
+} from '../producers/keys';
 import type { ConsumedEvent } from '../producers/events';
 import type { ApprovalSnapshot, InboxConsumerDeps } from '../producers/ports';
 import { failureOf, runReason, runTitle, waitsForApproval } from './reason';
@@ -86,7 +94,7 @@ export function createProjection(deps: Deps) {
       conversationId: approval.conversationId,
       taskId: null,
       inboxItemId: itemOfKey(tx, key),
-      titleKey: `inbox.decision.${approval.kind}`,
+      titleKey: decisionKey(approval),
       titleParams: { agent, title: approval.title },
       href: chatHref(approval.conversationId, approval.messageId),
       pendingSince: getRow(tx, key)?.pendingSince ?? at,

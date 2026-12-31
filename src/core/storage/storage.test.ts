@@ -58,6 +58,19 @@ describe('directories (L02 §5.1)', () => {
 });
 
 describe('disk guard (L02 §5.12)', () => {
+  /** Lets the time go on and waits until the free space was looked at. */
+  async function passOf(t: ReturnType<typeof boot>['t'], ms: number) {
+    kernel.clock.advance(ms);
+    await expect
+      .poll(() =>
+        t.core.db.conn
+          .prepare("select count(*) from jobs where kind = 'storage.disk' and run_at > ?")
+          .pluck()
+          .get(kernel.clock.now()),
+      )
+      .toBe(1);
+  }
+
   it('a disk that is almost full is told once per day', async () => {
     const { t } = boot(join(tmp.path, 'data'));
     const told = () =>
@@ -65,17 +78,7 @@ describe('disk guard (L02 §5.12)', () => {
         .prepare("select payload from events where name = 'storage.disk_low'")
         .pluck()
         .all();
-    const pass = async (ms: number) => {
-      kernel.clock.advance(ms);
-      await expect
-        .poll(() =>
-          t.core.db.conn
-            .prepare("select count(*) from jobs where kind = 'storage.disk' and run_at > ?")
-            .pluck()
-            .get(kernel.clock.now()),
-        )
-        .toBe(1);
-    };
+    const pass = (ms: number) => passOf(t, ms);
     free = 5_000 * MIB;
     await pass(60_000);
     expect(told()).toEqual([]);
@@ -85,6 +88,30 @@ describe('disk guard (L02 §5.12)', () => {
     expect(told()).toEqual([JSON.stringify({ freeBytes: 900 * MIB })]);
     await pass(86_400_000);
     expect(told()).toHaveLength(2);
+    t.close();
+  });
+
+  it('R5401: tells that there is space again, and then a full disk is news at once', async () => {
+    const { t } = boot(join(tmp.path, 'data'));
+    const told = () =>
+      t.core.db.conn
+        .prepare("select name from events where name like 'storage.disk%' order by seq")
+        .pluck()
+        .all();
+    const pass = (freeBytes: number, ms = 600_000) => {
+      free = freeBytes;
+      return passOf(t, ms);
+    };
+    await pass(5_000 * MIB, 60_000);
+    await pass(900 * MIB);
+    // Just over the limit is not yet the end of it.
+    await pass(2_100 * MIB);
+    expect(told()).toEqual(['storage.disk_low']);
+    await pass(3_000 * MIB);
+    await pass(3_000 * MIB);
+    expect(told()).toEqual(['storage.disk_low', 'storage.disk_recovered']);
+    await pass(900 * MIB);
+    expect(told()).toHaveLength(3);
     t.close();
   });
 

@@ -49,7 +49,9 @@ const HELD_ITEM_REASONS = [
   'usage-limit',
 ];
 const TEMPLATES: Record<string, string[]> = {
-  'inbox.decision.${approval.kind}': APPROVAL_KINDS.map((kind) => `inbox.decision.${kind}`),
+  'inbox.decision.${about ?? kind}': [...APPROVAL_KINDS, 'fill', 'screen'].map(
+    (kind) => `inbox.decision.${kind}`,
+  ),
   'inbox.run_held.${reason}': HELD_ITEM_REASONS.map((reason) => `inbox.run_held.${reason}`),
   'inbox.budget_warned.${scope}': ['run', 'agent-day', 'workspace-month'].map(
     (scope) => `inbox.budget_warned.${scope}`,

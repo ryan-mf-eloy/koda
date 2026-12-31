@@ -70,13 +70,13 @@ it('L24 AC 1: no combination of settings listens beyond this computer without TL
   expect(opened.some(({ address }) => address === '0.0.0.0')).toBe(true);
   expect([...outcomes].sort()).toEqual(
     expect.arrayContaining([
-      'lan error errors.remote.invalid_origin',
+      'lan error remote.invalid_origin',
       'lan listening ',
-      'local error errors.remote.tls_required',
+      'local error remote.tls_required',
       'local listening ',
-      'relay error errors.remote.relay_unreachable',
-      'tailscale error errors.remote.tailscale_unavailable',
-      'tunnel error errors.remote.tls_required',
+      'relay error remote.relay_unreachable',
+      'tailscale error remote.tailscale_unavailable',
+      'tunnel error remote.tls_required',
       'tunnel listening ',
     ]),
   );

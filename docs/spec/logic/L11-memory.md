@@ -432,7 +432,8 @@ the top 5 are taken. The query embedding is cached per run.
 
 ### 5.7 Consolidation
 
-A daily job at 03:40 local time (or at next boot when missed by > 24 h), and `consolidateNow`, per
+A daily job at 03:40 local time (or at next boot when missed by > 24 h; a clock that was set back a
+little brings no second pass, R5407), and `consolidateNow`, per
 agent that has ≥ 50 active unpinned agent-authored entries changed since its last consolidation:
 
 1. Candidates: active, unpinned, `source = 'agent'`, `tainted = 0` entries of that agent. User,

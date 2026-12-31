@@ -190,6 +190,9 @@ guided restore (§5.5).
   need no packaging entry. The build declares only the `koda` URL scheme. Only a packaged
   production app may request default registration, and only if the OS reports no handler.
   An existing association or a failed lookup prevents the request (R213, ADR 0022).
+- The icon is two PNG pictures of 1,024 px in `scripts/package/icon`, which electron-builder turns into
+  the form of each system. They are not drawn by hand: `pnpm icon` writes them from `scripts/icon.ts`,
+  and a test compares them with the drawing (R5410).
 - `extraResources`: `build-manifest.json`, `THIRD_PARTY_NOTICES.txt`, tray icons, the helper
   executables (§5.2).
 - macOS `Info.plist` usage strings: `NSMicrophoneUsageDescription` (voice input) and
@@ -542,7 +545,8 @@ module that ends its process is named. The run has 60 s and exits 0 or 1.
    sandbox (L09 §5.10). `unavailable: userns_restricted` is an answer of the system and passes. A
    sandbox whose own files do not start fails.
 4. A terminal of the PTY host echoes, and its end takes a background job along (R4085).
-5. The driver process answers and moves nothing. The bundled `rg` starts.
+5. The driver process answers and moves nothing. On Linux it also starts as on Wayland, with a socket
+   of the smoke run as the session bus, and speaks to it (R5408). The bundled `rg` starts.
 6. The parts of the package are compared with `missingParts`. Each helper for this system has the size
    and hash of the manifest and runs its `selftest`.
 

@@ -1,6 +1,6 @@
 import { connect, createServer, isIP, type Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
-import { KodaError, type Clock } from '../../kernel';
+import { KodaError, ownListener, type Clock } from '../../kernel';
 
 /** A port of this computer whose connections go somewhere else. Only this computer reaches it. */
 export interface LocalPort {
@@ -72,6 +72,7 @@ export async function openLocalPort(
       () => socket.destroy(),
     );
   });
+  ownListener(server);
   await new Promise<void>((resolve, reject) => {
     server.once('error', () => reject(new KodaError('host.local_port_unavailable')));
     server.listen({ host: LOOPBACK, port: wanted, exclusive: true }, resolve);

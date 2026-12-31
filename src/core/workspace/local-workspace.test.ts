@@ -245,6 +245,35 @@ describe('LocalWorkspace helpers', () => {
     f.cleanup();
   });
 
+  it('L08 §5.7: a pattern that ripgrep cannot read is still searched', async () => {
+    const f = localFixture();
+    writeFileSync(join(f.root, 'a.txt'), 'ab\ncb\n');
+    // What it says of `(?<=a)b`: nothing on its output, and 2 as its code.
+    const { spawner, children } = fakeSpawner((child) => child.exit(2));
+    const ws = createLocalWorkspace({
+      guard: rootsGuard({ readRoots: [], writeRoots: [f.root], denylist: [] }),
+      clock: f.clock,
+      token: () => 'abc',
+      trashDir: f.trashDir,
+      sandbox: 'active',
+      spawner,
+      rgPath: '/opt/rg',
+    });
+    const found = async (pattern: string) => {
+      const out = [];
+      for await (const match of ws.search({
+        ...{ root: f.root, pattern, mode: 'content' as const },
+        ...{ caseSensitive: true, contextLines: 0, maxResults: 10 },
+      }))
+        out.push(match);
+      return out;
+    };
+    expect(await found('(?<=a)b')).toEqual([{ path: 'a.txt', line: 1, text: 'ab' }]);
+    await expect(found('(')).rejects.toMatchObject({ code: 'tool.invalid_input' });
+    expect(children).toHaveLength(2);
+    f.cleanup();
+  });
+
   it('L09 AC 45: filters pending names and snippets before the ripgrep result limit', async () => {
     const f = localFixture();
     const names = ['AGENTS.md', 'ignored.txt', 'visible.txt'];

@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
+import sharp from 'sharp';
 import { beforeAll, expect, it } from 'vitest';
 import { SHELL_NAME, buildIdOf } from '../../scripts/vite-koda-pwa';
 import { tempDir } from '../../src/core/kernel/testing';
@@ -42,6 +43,29 @@ it('L30 §5.12: has every file of the shell under a name that the Core and the r
   // The worker keeps all of them. The bundler writes the list as one text or as many.
   const names = new Set((files.get('sw.js') ?? '').split(/["'`,]/));
   for (const name of files.keys()) if (name !== 'sw.js') expect(names, name).toContain(name);
+});
+
+it('L24 §5.12: has its icon as pictures, for the home screens that take no SVG', async () => {
+  const html = files.get('index.html') ?? '';
+  const { icons } = JSON.parse(files.get('manifest.webmanifest') ?? '{}') as {
+    icons: { src: string; sizes: string; type: string }[];
+  };
+  const touch = /rel="apple-touch-icon" href="\.\/([^"]+)"/.exec(html)?.[1] ?? '';
+  const pictures = icons.filter(({ type }) => type === 'image/png');
+  expect(pictures.map(({ sizes }) => sizes)).toEqual(['192x192', '512x512']);
+  for (const [name, sizes] of [
+    [touch, '180x180'],
+    ...pictures.map((icon) => [icon.src.slice(2), icon.sizes] as const),
+  ] as const) {
+    const image = sharp(Buffer.from(files.get(name) ?? '', 'latin1'));
+    const { format, width, height, hasAlpha } = await image.metadata();
+    expect([format, `${width}x${height}`, hasAlpha]).toEqual(['png', sizes, false]);
+    // The two eyes are light on the dark ground, so it is the drawing and not an empty picture.
+    const { data, info } = await image.raw().toBuffer({ resolveWithObject: true });
+    const at = (x: number, y: number) =>
+      data[(Math.round(y * height) * width + Math.round(x * width)) * info.channels] ?? 0;
+    expect([at(12 / 32, 15 / 32), at(20 / 32, 15 / 32), at(0.5, 0.8)]).toEqual([250, 250, 23]);
+  }
 });
 
 it('L24 §5.12: has the frame page as it is written, with no address and nothing of the build', () => {

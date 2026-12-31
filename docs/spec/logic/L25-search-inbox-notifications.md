@@ -470,8 +470,9 @@ Details of the notices (R4664):
 
 Details of what Koda keeps in order (R4721–R4724):
 
-- `storage.disk_low` says what was true at its time. No event tells that there is space again, so the
-  notice stays until it is read (R4748).
+- A question about a saved sign-in or about the screen says so (`inbox.decision.fill`,
+  `inbox.decision.screen`), because the name of its tool says nothing to a person (R5404).
+- `storage.disk_recovered` closes the notice of `storage.disk_low`, read or not (R5401).
 - A budget of one agent, or of one run, has its own item, so two agents near the same limit do not
   share one. `budget.exceeded` of a run creates no item: that run is on hold and has its own.
 - `agent.storage_status_changed` warns on the way up only. A lower state marks the item read, and
@@ -555,6 +556,8 @@ wakes (or is unsnoozed) keeps its past `snoozed_until`; awake means `snoozed_unt
 after now. When the earliest snooze ends, a Core timer appends an `inbox` invalidation to the
 change feed and emits `inbox.changed`. In safe mode (L01 §5.3) the timer is not armed: lists and
 counts still filter by time, so a woken item appears at the next read; search indexing runs.
+
+A stored question that cannot be read costs its own item the buttons and nothing else (R5407).
 
 ### 5.5 Coalescing
 

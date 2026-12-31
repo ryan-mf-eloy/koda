@@ -6,7 +6,7 @@ import type { BuildManifest } from '@koda/contracts/build-manifest';
 import { realMainClock } from '../crash-history';
 import { smokeCore } from './core';
 import { helperSteps, partsStep, ripgrepStep } from './helpers';
-import { driverStep, modulesStep, terminalStep } from './processes';
+import { driverStep, modulesStep, terminalStep, waylandStep } from './processes';
 import { SmokeReportSchema, type SmokeReport } from './report';
 import { runSteps, type Step } from './runner';
 import { devToolsStep, fusesStep, manifestStep, readManifest } from './shell';
@@ -58,6 +58,7 @@ export async function runSmoke({ reportFile }: { reportFile?: string | undefined
     modulesStep(folder),
     terminalStep(folder),
     driverStep,
+    ...(process.platform === 'linux' ? [waylandStep(folder)] : []),
     ripgrepStep(join(process.resourcesPath, 'app.asar.unpacked')),
     ...(manifest ? [partsStep(resources, manifest), ...helperSteps(resources, manifest)] : []),
   ];

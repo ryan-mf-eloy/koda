@@ -7,6 +7,7 @@ import { createConversation, openDm } from './create';
 import { listConversations } from './list';
 import { conversationSearchSource } from './search-source';
 import { PURGE_JOB_KIND, archive, deleteDms, finish, purgeExpired, remove, reopen } from './status';
+import { agentRenamed } from './renamed';
 import { toConversation } from './rows';
 import { markRead, markUnread, updateAccessRow, updateConversation } from './update';
 
@@ -35,6 +36,7 @@ export function createConversations(deps: ConversationsDeps): ConversationsModul
     openDm: (agentId, tx, principal) =>
       openDm(ctx, agentId, tx, principal === undefined ? {} : { principal }),
     deleteDms: (agentId, principal) => deleteDms(ctx, agentId, principal ?? 'system'),
+    agentRenamed: (agent, tx) => agentRenamed(ctx, tx, agent),
     create: (input, tx) => createConversation(ctx, input, tx),
     get(id) {
       const row = ctx.find(id);

@@ -11,12 +11,12 @@ import { useStates } from '../../store/use-team-workflow';
 import { changeWorkflow } from '../../store/workflow-commands';
 import { RowCard } from '../components/RowCard';
 import { SectionHeading } from '../components/SectionHeading';
-import { stepTarget } from '../lib/reorder';
 import { useLatest } from '../lib/use-latest';
 import { checkStateName } from '../lib/validate';
 import { StateEditor, type StateDraft } from './StateEditor';
 import { StateRow } from './StateRow';
 import { useStateDrag } from './use-state-drag';
+import { useSteps } from './use-steps';
 
 type WorkflowStateId = TaskView['stateId'];
 
@@ -70,10 +70,7 @@ export function KindSection({
       }),
     );
   };
-  const step = (id: string, direction: -1 | 1) => {
-    const beforeId = stepTarget(ids, id, direction);
-    if (beforeId !== undefined) void move(id, beforeId);
-  };
+  const step = useSteps(ids, move);
   const drag = useStateDrag(listRef, ids, (id, beforeId) => void move(id, beforeId), step);
 
   // Focus goes back to where editing started once the editor closes.
