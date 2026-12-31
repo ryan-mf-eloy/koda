@@ -1,5 +1,5 @@
 import type { MatchRange } from '@koda/contracts/entities/search';
-import { fuzzyMatch, toRanges, type FuzzyMatch } from '@koda/contracts/lib/fuzzy';
+import { fuzzyMatch, toRanges, type FuzzyMatch } from '../../contracts/lib/fuzzy.ts';
 
 /** Words in another order count less than the same words in the order that was typed. */
 const OUT_OF_ORDER = 0.75;

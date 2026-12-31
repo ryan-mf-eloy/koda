@@ -61,32 +61,32 @@ function fixture() {
   function publish(topic: string, entityId: string | null) {
     t.db.write((tx) => t.feed.append(tx, [{ topic, entityId, op: 'invalidate' }]));
   }
-  const query = (q: string, limit = 5) =>
-    SearchResultSchema.parse(search.query({ q, limit }, 'local-desktop')).groups;
+  const query = async (q: string, limit = 5) =>
+    SearchResultSchema.parse(await search.query({ q, limit }, 'local-desktop')).groups;
   return { t, query, search, publish, key, repo, other, second, repos, pulls, pullDoc };
 }
-it('L20 AC 36: one projects group ranks pulls with repos, checks exact numbers before channel syntax and paginates after merging', () => {
+it('L20 AC 36: one projects group ranks pulls with repos, checks exact numbers before channel syntax and paginates after merging', async () => {
   const { query, search, repo, key, second } = fixture();
-  const result = query('Café', 1);
+  const result = await query('Café', 1);
   expect(result).toHaveLength(1);
   expect(result[0]).toMatchObject({ id: 'projects', total: 2 });
   expect(result[0]?.items).toHaveLength(1);
-  expect(query('saffron')[0]?.items).toMatchObject([
+  expect((await query('saffron'))[0]?.items).toMatchObject([
     { kind: 'repo', entityId: repo, href: '/code/' + repo },
   ]);
-  expect(query('indigo')[0]?.items).toMatchObject([
+  expect((await query('indigo'))[0]?.items).toMatchObject([
     { kind: 'repo', entityId: second.split('#')[0] },
   ]);
-  expect(query('#42')[0]?.items.slice(0, 2)).toMatchObject([
+  expect((await query('#42'))[0]?.items.slice(0, 2)).toMatchObject([
     { kind: 'pull', entityId: key, score: 1000, href: '/code/' + repo + '/pulls/42' },
     { kind: 'pull', entityId: second, score: 1000 },
   ]);
-  expect(query('blueberries')[0]?.items[0]?.snippet).toContain('blueberries');
-  expect(query('#Café')).toEqual([]);
-  expect(search.query({ q: '#42', scope: 'channels' }, 'local-desktop').groups).toEqual([]);
-  expect(search.query({ q: '#42' }, 'device:remote').groups).toEqual([]);
+  expect((await query('blueberries'))[0]?.items[0]?.snippet).toContain('blueberries');
+  expect(await query('#Café')).toEqual([]);
+  expect((await search.query({ q: '#42', scope: 'channels' }, 'local-desktop')).groups).toEqual([]);
+  expect((await search.query({ q: '#42' }, 'device:remote')).groups).toEqual([]);
 });
-it('L20 AC 36: invalid or hidden pull records never produce a route, including after a rebuild', () => {
+it('L20 AC 36: invalid or hidden pull records never produce a route, including after a rebuild', async () => {
   const { pullDoc, repo, other, query, search, pulls } = fixture();
   pulls.clear();
   for (const n of ['0', '01', '-1', '1#2', '9007199254740992', '4/x'])
@@ -94,34 +94,34 @@ it('L20 AC 36: invalid or hidden pull records never produce a route, including a
   pulls.set(repo + '#3', { ...pullDoc, parentId: other });
   pulls.set(repo + '#5', { ...pullDoc, hidden: true });
   search.rebuild();
-  expect(query('blueberries')).toEqual([]);
+  expect(await query('blueberries')).toEqual([]);
 });
-it('L20 AC 36: a pull update moves the hit, revocation removes it and project deletion cascades only to its own pulls', () => {
+it('L20 AC 36: a pull update moves the hit, revocation removes it and project deletion cascades only to its own pulls', async () => {
   const { repo, other, key, second, repos, pulls, pullDoc, publish, query } = fixture();
   pulls.set(key, { ...pullDoc, title: 'Update toolkit' });
   publish('pulls', key);
-  expect(query('toolkit')[0]?.items).toMatchObject([{ entityId: key }]);
+  expect((await query('toolkit'))[0]?.items).toMatchObject([{ entityId: key }]);
   repos.delete(repo);
   publish('repos', repo);
-  expect(query('toolkit')).toEqual([]);
-  expect(query('#42')[0]?.items).toMatchObject([
+  expect(await query('toolkit')).toEqual([]);
+  expect((await query('#42'))[0]?.items).toMatchObject([
     { entityId: second, href: '/code/' + other + '/pulls/42' },
   ]);
   pulls.delete(second);
   publish('pulls', second);
-  expect(query('#42')).toEqual([]);
+  expect(await query('#42')).toEqual([]);
 });
-it('L20 AC 36: changing the selected forge account hides stale text even with reused numbers and dates', () => {
+it('L20 AC 36: changing the selected forge account hides stale text even with reused numbers and dates', async () => {
   const { pullDoc, key, query, pulls, publish } = fixture();
-  expect(query('blueberries')[0]?.total).toBe(2);
+  expect((await query('blueberries'))[0]?.total).toBe(2);
   pulls.set(key, { ...pullDoc, body: 'Revised on a second account' });
-  expect(query('blueberries')[0]?.total).toBe(1);
-  expect(query('revised')).toEqual([]);
+  expect((await query('blueberries'))[0]?.total).toBe(1);
+  expect(await query('revised')).toEqual([]);
   publish('pulls', null);
-  expect(query('revised')[0]?.items).toMatchObject([{ entityId: key }]);
+  expect((await query('revised'))[0]?.items).toMatchObject([{ entityId: key }]);
   pulls.clear();
   publish('pulls', null);
-  expect(query('#42')).toEqual([]);
+  expect(await query('#42')).toEqual([]);
 });
 it('L20 AC 36 / L25 §2.1: repository projections contain display names and current branches only', () => {
   const { t } = fixture(),
@@ -151,13 +151,13 @@ it('L20 AC 36 / L25 §2.1: repository projections contain display names and curr
   });
 });
 
-it('L25 AC 1: #412 finds its pull request first', () => {
+it('L25 AC 1: #412 finds its pull request first', async () => {
   const { query, publish, pulls, pullDoc, repo } = fixture();
   pulls.set(`${repo}#41`, { ...pullDoc, title: '#412 follow-up', keywords: '#41' });
   pulls.set(`${repo}#412`, { ...pullDoc, title: 'Fix the login', keywords: '#412' });
   publish('pulls', `${repo}#41`);
   publish('pulls', `${repo}#412`);
-  expect(query('#412').flatMap((group) => group.items)[0]).toMatchObject({
+  expect((await query('#412')).flatMap((group) => group.items)[0]).toMatchObject({
     entityId: `${repo}#412`,
   });
 });

@@ -82,7 +82,8 @@ version, or a feed position older than the pruned feed triggers a rebuild from `
 Tasks and automations use the same way: their sources follow the topics `tasks` and `automations`,
 so a comment, a label and a rename reach the index with the row they changed. There is no `search`
 event consumer (R4264). Two new kinds change `search.kinds`, so the index is rebuilt once.
-Queries run on the writer connection until read workers exist. Sources register before startup.
+Queries run in a reader thread (L02 §5.3, R5495). The index follows the feed in the call that wrote,
+so a search finds every write that came before it. Sources register before startup.
 
 A source that changes how it produces indexed text without a change to its entities marks the
 new projection version in that list. For example, `agent,artifact` becomes `agent,artifact@2`

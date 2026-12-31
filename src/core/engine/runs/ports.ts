@@ -284,7 +284,7 @@ export interface MessageIndex {
     conversationId: string,
     q: string,
     limit: number,
-  ): readonly { messageId: string; snippet: string; ranges: [number, number][] }[];
+  ): Promise<readonly { messageId: string; snippet: string; ranges: [number, number][] }[]>;
 }
 
 /** T/S2 (L06 §5.13): the workspace side of a preimage restore. */

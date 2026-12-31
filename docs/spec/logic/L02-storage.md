@@ -706,9 +706,8 @@ budgetMs: 5 })`, which commits each batch and yields with `setImmediate` between
     read, also when the page that was on its way still arrives. It is not a crash (R4670).
   - A thread that crashes fails its read with `core.internal` (retryable). The next read starts
     another. Three crashes in 1 min leave a single thread (L27 §6).
-  - Reports (L21) read here from M8. Search (L25), KNN and hybrid retrieval (L13, L11), exports,
-    integrity checks and backups move in M11, where L27 measures them. Until then they run as jobs
-    on the Core thread or in their own workers. AC 2 stays open until then.
+  - Reports (L21) read here from M8, and quick search with the search inside a chat (L25) from M11
+    (R5495).
 - **Statement timer.** The `SqliteDriver` times every statement; one over 25 ms is logged with its
   prepared-statement id and duration (never parameters) and fed to L27's `perf.slow` ring.
 - WAL checkpoints: automatic at 1 000 pages; a `wal_checkpoint(PASSIVE)` every 5 min when idle;

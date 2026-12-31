@@ -44,18 +44,18 @@ beforeEach(() => {
 });
 afterEach(() => t.close());
 
-const query = (q: string, scope?: 'tasks' | 'automations' | 'messages') =>
-  SearchResultSchema.parse(search.query({ q, ...(scope ? { scope } : {}) }, 'local-desktop'));
-const hits = (q: string) => query(q).groups.flatMap((group) => group.items);
+const query = async (q: string, scope?: 'tasks' | 'automations' | 'messages') =>
+  SearchResultSchema.parse(await search.query({ q, ...(scope ? { scope } : {}) }, 'local-desktop'));
+const hits = async (q: string) => (await query(q)).groups.flatMap((group) => group.items);
 
-describe('tasks and automations', () => {
-  it('L25 AC 1: a task key finds its task first', () => {
+describe('tasks and automations', async () => {
+  it('L25 AC 1: a task key finds its task first', async () => {
     doc('task', id('tsk', 410), { title: 'KODA-41 follow-up', keywords: 'KODA-410 bug' });
     doc('task', id('tsk', 42), { title: 'Other', keywords: 'KODA-42 KODA-41' });
     doc('task', id('tsk', 41), { title: 'Fix the login', keywords: 'KODA-41 bug Ada' });
     doc('agent', id('agt', 1), { title: 'KODA-41', keywords: 'KODA-41' });
     for (const q of ['KODA-41', 'koda-41', ' KODA-41 ']) {
-      const [first, ...rest] = hits(q);
+      const [first, ...rest] = await hits(q);
       expect(first).toMatchObject({
         kind: 'task',
         entityId: id('tsk', 41),
@@ -66,28 +66,28 @@ describe('tasks and automations', () => {
     }
   });
 
-  it('L25 AC 1: a key nobody has yet finds what only mentions it', () => {
+  it('L25 AC 1: a key nobody has yet finds what only mentions it', async () => {
     doc('task', id('tsk', 1), { title: 'Blocked', body: 'Waits for KODA-7', keywords: 'KODA-1' });
-    expect(hits('KODA-7')).toMatchObject([{ entityId: id('tsk', 1) }]);
-    expect(hits('KODA-0')).toEqual([]);
+    expect(await hits('KODA-7')).toMatchObject([{ entityId: id('tsk', 1) }]);
+    expect(await hits('KODA-0')).toEqual([]);
   });
 
-  it('L25 §5.1: tasks and automations are groups of their own, between chats and artifacts', () => {
+  it('L25 §5.1: tasks and automations are groups of their own, between chats and artifacts', async () => {
     doc('automation', id('aut', 1), { title: 'Release notes' });
     doc('task', id('tsk', 1), { title: 'Release the app', keywords: 'KODA-1' });
     doc('agent', id('agt', 1), { title: 'Release manager' });
-    expect(query('release').groups.map((group) => group.id)).toEqual([
+    expect((await query('release')).groups.map((group) => group.id)).toEqual([
       'agents',
       'tasks',
       'automations',
     ]);
-    expect(query('release', 'automations').groups).toMatchObject([
+    expect((await query('release', 'automations')).groups).toMatchObject([
       { id: 'automations', items: [{ href: `/automations/${id('aut', 1)}` }] },
     ]);
   });
 });
 
-describe('search.inConversation', () => {
+describe('search.inConversation', async () => {
   beforeEach(() => {
     for (let n = 1; n <= 5; n += 1) {
       doc('message', id('msg', n), { parentId: CNV, body: `Release plan, part ${n.toString()}` });
@@ -96,12 +96,12 @@ describe('search.inConversation', () => {
     doc('message', id('msg', 8), { parentId: id('cnv', 2), body: 'Release plan' });
   });
 
-  it('L25 §3.1: gives the matches newest first, page by page', () => {
+  it('L25 §3.1: gives the matches newest first, page by page', async () => {
     const ids: string[] = [];
     let cursor: string | undefined;
     let pages = 0;
     do {
-      const page = search.inConversation(
+      const page = await search.inConversation(
         { conversationId: CNV, q: 'release', cursor, limit: 2 },
         'local-desktop',
       );
@@ -113,18 +113,18 @@ describe('search.inConversation', () => {
     expect(pages).toBe(3);
   });
 
-  it('L25 §3.1: refuses a conversation the caller cannot read and a cursor it did not give', () => {
-    const at = (conversationId: string, cursor?: string) => () =>
+  it('L25 §3.1: refuses a conversation the caller cannot read and a cursor it did not give', async () => {
+    const at = (conversationId: string, cursor?: string) =>
       search.inConversation({ conversationId, q: 'release', cursor }, 'local-desktop');
-    expect(at(id('cnv', 9))).toThrow(
+    await expect(at(id('cnv', 9))).rejects.toThrow(
       expect.objectContaining({ code: 'conversation.not_found' }) as Error,
     );
-    expect(at(CNV, 'nope')).toThrow(
+    await expect(at(CNV, 'nope')).rejects.toThrow(
       expect.objectContaining({ code: 'rpc.invalid_input' }) as Error,
     );
-    expect(search.inConversation({ conversationId: CNV, q: '?!' }, 'local-desktop').items).toEqual(
-      [],
-    );
+    expect(
+      (await search.inConversation({ conversationId: CNV, q: '?!' }, 'local-desktop')).items,
+    ).toEqual([]);
   });
 });
 

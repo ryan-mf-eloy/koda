@@ -1,6 +1,7 @@
 import { MessageSearchHitSchema, type MessageSearchHit } from '@koda/contracts/entities/message';
 import { KodaError } from '../../kernel';
 import type { EngineCtx } from '../runs/context';
+import type { MessageIndex } from '../runs/ports';
 import { authorOf, type MessageRow } from './rows';
 
 /**
@@ -27,7 +28,7 @@ interface Page {
   nextCursor: string | null;
 }
 
-export function searchMessages(ctx: EngineCtx, input: Input): Page {
+export async function searchMessages(ctx: EngineCtx, input: Input): Promise<Page> {
   const exists = ctx.db.conn
     .prepare('select 1 from conversations where id = ? and deleted_at is null')
     .get(input.conversationId);
@@ -37,7 +38,9 @@ export function searchMessages(ctx: EngineCtx, input: Input): Page {
   if (!Number.isInteger(before) || before < 0) {
     throw new KodaError('rpc.invalid_input', { params: { field: 'cursor' } });
   }
-  return ctx.messageIndex ? fromIndex(ctx, input, before) : fromScan(ctx, input, before);
+  return ctx.messageIndex
+    ? fromIndex(ctx, ctx.messageIndex, input, before)
+    : fromScan(ctx, input, before);
 }
 
 function pageOf(
@@ -59,8 +62,13 @@ function pageOf(
   };
 }
 
-function fromIndex(ctx: EngineCtx, input: Input, before: number): Page {
-  const matches = ctx.messageIndex?.matches(input.conversationId, input.q, INDEX_CANDIDATES) ?? [];
+async function fromIndex(
+  ctx: EngineCtx,
+  index: MessageIndex,
+  input: Input,
+  before: number,
+): Promise<Page> {
+  const matches = await index.matches(input.conversationId, input.q, INDEX_CANDIDATES);
   const byId = new Map(matches.map((m) => [m.messageId, m]));
   const rows = ctx.db.conn
     .prepare(

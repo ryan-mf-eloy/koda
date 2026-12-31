@@ -13,7 +13,11 @@ type Out = KodaOutputs;
  */
 export interface SearchFacade {
   search: {
-    query(input: SearchQueryInput, principal: Principal): MaybePromise<SearchResult>;
+    query(
+      input: SearchQueryInput,
+      principal: Principal,
+      signal?: AbortSignal,
+    ): MaybePromise<SearchResult>;
     rebuild(): MaybePromise<Out['search']['rebuild']>;
   };
   inbox: {
@@ -41,7 +45,7 @@ export function searchRoutes(os: Implementer, search: SearchFacade | undefined) 
     search: {
       query: os.search.query.handler(
         s
-          ? ({ input, context }) => s.query(input, context.principal)
+          ? ({ input, context, signal }) => s.query(input, context.principal, signal)
           : notImplemented('search.query'),
       ),
       rebuild: os.search.rebuild.handler(s ? () => s.rebuild() : notImplemented('search.rebuild')),

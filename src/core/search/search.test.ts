@@ -69,20 +69,20 @@ afterEach(() => {
   t.close();
 });
 
-const q = (text: string, extra: { scope?: 'agents' | 'channels'; limit?: number } = {}) => {
-  const result = search.query({ q: text, ...extra }, 'local-desktop');
+const q = async (text: string, extra: { scope?: 'agents' | 'channels'; limit?: number } = {}) => {
+  const result = await search.query({ q: text, ...extra }, 'local-desktop');
   expect(SearchResultSchema.safeParse(result).success).toBe(true);
   return result;
 };
-const titles = (text: string, extra?: Parameters<typeof q>[1]) =>
-  q(text, extra).groups.flatMap((group) => group.items.map((item) => item.title));
+const titles = async (text: string, extra?: Parameters<typeof q>[1]) =>
+  (await q(text, extra)).groups.flatMap((group) => group.items.map((item) => item.title));
 
-describe('search.query ranking (L25 §5.1)', () => {
-  it('L25 AC 2: accents fold and "pay saf" highlights both words', () => {
+describe('search.query ranking (L25 §5.1)', async () => {
+  it('L25 AC 2: accents fold and "pay saf" highlights both words', async () => {
     conversations.put(cnv(1), { title: 'Configurações da conta' });
     conversations.put(cnv(2), { title: 'Pay button ignores first tap on Safari' });
-    expect(titles('configuracoes')).toEqual(['Configurações da conta']);
-    const hit = q('pay saf').groups[0]?.items[0];
+    expect(await titles('configuracoes')).toEqual(['Configurações da conta']);
+    const hit = (await q('pay saf')).groups[0]?.items[0];
     expect(hit).toMatchObject({
       kind: 'conversation',
       title: 'Pay button ignores first tap on Safari',
@@ -92,51 +92,54 @@ describe('search.query ranking (L25 §5.1)', () => {
     expect(highlighted).toEqual(['Pay', 'Saf']);
   });
 
-  it('L25 AC 6: FTS syntax in the query never throws and matches literally', () => {
+  it('L25 AC 6: FTS syntax in the query never throws and matches literally', async () => {
     conversations.put(cnv(1), { title: 'Parser fails on NEAR( and "quoted" * text' });
     conversations.put(cnv(2), { title: 'Near the end' });
     for (const text of ['"', '*', 'NEAR(', '"quoted"', 'AND OR NOT', 'title:x', '^x', '-', '(']) {
-      expect(() => q(text)).not.toThrow();
+      await expect(q(text)).resolves.toBeDefined();
     }
-    expect(titles('NEAR(')).toContain('Parser fails on NEAR( and "quoted" * text');
-    expect(titles('"quoted"')).toEqual(['Parser fails on NEAR( and "quoted" * text']);
-    expect(titles('" *')).toEqual(['Parser fails on NEAR( and "quoted" * text']);
+    expect(await titles('NEAR(')).toContain('Parser fails on NEAR( and "quoted" * text');
+    expect(await titles('"quoted"')).toEqual(['Parser fails on NEAR( and "quoted" * text']);
+    expect(await titles('" *')).toEqual(['Parser fails on NEAR( and "quoted" * text']);
   });
 
-  it('groups agents before conversations, weights agents, caps each group and counts the total', () => {
+  it('groups agents before conversations, weights agents, caps each group and counts the total', async () => {
     for (let i = 1; i <= 7; i++) conversations.put(cnv(i), { title: `Launch plan ${i}` });
     agents.put(agt(1), { title: 'Launcher', keywords: 'Writer' });
-    const result = q('launch');
+    const result = await q('launch');
     expect(result.groups.map((g) => [g.id, g.total, g.items.length])).toEqual([
       ['agents', 1, 1],
       ['conversations', 7, 5],
     ]);
     expect(result.groups[0]?.items[0]).toMatchObject({ kind: 'agent', href: `/agents/${agt(1)}` });
-    expect(q('launch', { scope: 'agents' }).groups.map((g) => g.id)).toEqual(['agents']);
-    expect(q('launch', { limit: 2 }).groups[1]?.items).toHaveLength(2);
-    expect(q('@launch').groups.map((g) => g.id)).toEqual(['agents']);
-    expect(q('>launch').groups).toEqual([]);
+    expect((await q('launch', { scope: 'agents' })).groups.map((g) => g.id)).toEqual(['agents']);
+    expect((await q('launch', { limit: 2 })).groups[1]?.items).toHaveLength(2);
+    expect((await q('@launch')).groups.map((g) => g.id)).toEqual(['agents']);
+    expect((await q('>launch')).groups).toEqual([]);
   });
 
-  it('finds infixes through the trigram table and bodies and keywords below titles', () => {
+  it('finds infixes through the trigram table and bodies and keywords below titles', async () => {
     conversations.put(cnv(1), { title: 'Weekly sync', keywords: 'Ada roadmap' });
     conversations.put(cnv(2), { title: 'Roadmap review' });
-    expect(titles('admap')).toEqual(['Roadmap review']);
-    expect(titles('roadmap')).toEqual(['Roadmap review', 'Weekly sync']);
-    const body = q('roadmap').groups[0]?.items[1];
+    expect(await titles('admap')).toEqual(['Roadmap review']);
+    expect(await titles('roadmap')).toEqual(['Roadmap review', 'Weekly sync']);
+    const body = (await q('roadmap')).groups[0]?.items[1];
     expect(body?.ranges).toEqual([]);
   });
 
-  it('folds accents in trigram infix matches, both ways', () => {
+  it('folds accents in trigram infix matches, both ways', async () => {
     conversations.put(cnv(1), { title: 'Relatório trimestral' });
     conversations.put(cnv(2), { title: 'Relatorio anual' });
-    expect(titles('latorio').sort()).toEqual(['Relatorio anual', 'Relatório trimestral']);
-    expect(titles('latório').sort()).toEqual(['Relatorio anual', 'Relatório trimestral']);
+    expect((await titles('latorio')).sort()).toEqual(['Relatorio anual', 'Relatório trimestral']);
+    expect((await titles('latório')).sort()).toEqual(['Relatorio anual', 'Relatório trimestral']);
     // A decomposed accent (NFD input) folds the same way.
-    expect(titles('lato\u0301rio').sort()).toEqual(['Relatorio anual', 'Relatório trimestral']);
+    expect((await titles('lato\u0301rio')).sort()).toEqual([
+      'Relatorio anual',
+      'Relatório trimestral',
+    ]);
   });
 
-  it('R4508: a word in more titles than a search reads still finds the newest ones', () => {
+  it('R4508: a word in more titles than a search reads still finds the newest ones', async () => {
     t.db.write(() => {
       const insert = t.db.conn.prepare(
         `insert into search_docs (kind, entity_id, title, body, keywords, updated_at)
@@ -145,43 +148,43 @@ describe('search.query ranking (L25 §5.1)', () => {
       for (let i = 1; i <= 700; i++)
         insert.run(cnv(i), `Harbour ${String(i)}`, t.clock.now() - (700 - i) * DAY);
     });
-    expect(titles('harbour', { limit: 1 })).toEqual(['Harbour 700']);
-    expect(titles('release', { limit: 1 })).toEqual(['Harbour 700']);
+    expect(await titles('harbour', { limit: 1 })).toEqual(['Harbour 700']);
+    expect(await titles('release', { limit: 1 })).toEqual(['Harbour 700']);
     // The kind is a word of the index, not of the document.
-    expect(titles('conversation')).toEqual([]);
+    expect(await titles('conversation')).toEqual([]);
   });
 
-  it('ranks recent above old with the recency decay', () => {
+  it('ranks recent above old with the recency decay', async () => {
     conversations.put(cnv(1), { title: 'Budget', updatedAt: t.clock.now() - 400 * DAY });
     conversations.put(cnv(2), { title: 'Budget', updatedAt: t.clock.now() - DAY });
-    const items = q('budget').groups[0]?.items ?? [];
+    const items = (await q('budget')).groups[0]?.items ?? [];
     expect(items.map((i) => i.entityId)).toEqual([cnv(2), cnv(1)]);
     expect((items[1]?.score ?? 0) / (items[0]?.score ?? 1)).toBeCloseTo(0.6, 5);
   });
 
-  it('L25 AC 4: hidden documents never appear', () => {
+  it('L25 AC 4: hidden documents never appear', async () => {
     conversations.put(cnv(1), { title: 'Nightly report run', hidden: true });
     conversations.put(cnv(2), { title: 'Nightly report' });
-    expect(titles('nightly')).toEqual(['Nightly report']);
-    expect(titles('nightly', { scope: 'channels' })).toEqual([]);
+    expect(await titles('nightly')).toEqual(['Nightly report']);
+    expect(await titles('nightly', { scope: 'channels' })).toEqual([]);
   });
 });
 
-describe('indexing from the change feed (L25 §2.1)', () => {
-  it('follows upserts and deletes, and survives a restart from its cursor', () => {
+describe('indexing from the change feed (L25 §2.1)', async () => {
+  it('follows upserts and deletes, and survives a restart from its cursor', async () => {
     conversations.put(cnv(1), { title: 'Alpha' });
-    expect(titles('alpha')).toEqual(['Alpha']);
+    expect(await titles('alpha')).toEqual(['Alpha']);
     conversations.put(cnv(1), { title: 'Beta' });
-    expect(titles('alpha')).toEqual([]);
+    expect(await titles('alpha')).toEqual([]);
     search.stop();
     conversations.put(cnv(2), { title: 'Gamma' });
     conversations.drop(cnv(1));
     search = open();
-    expect(titles('gamma')).toEqual(['Gamma']);
-    expect(titles('beta')).toEqual([]);
+    expect(await titles('gamma')).toEqual(['Gamma']);
+    expect(await titles('beta')).toEqual([]);
   });
 
-  it('L25 AC 18: rebuilding from scratch gives the same results as incremental indexing', () => {
+  it('L25 AC 18: rebuilding from scratch gives the same results as incremental indexing', async () => {
     agents.put(agt(1), { title: 'Nova', body: 'Plans launches', keywords: 'Lead' });
     agents.put(agt(2), { title: 'Rune', body: 'Reviews code', keywords: 'Reviewer', hidden: true });
     conversations.put(cnv(1), { title: 'Launch checklist', keywords: 'Nova' });
@@ -189,25 +192,26 @@ describe('indexing from the change feed (L25 §2.1)', () => {
     conversations.put(cnv(3), { title: 'Old launch', updatedAt: t.clock.now() - 90 * DAY });
     conversations.drop(cnv(3));
     const queries = ['launch', 'nova', 'code', 'rev', 'q3', 'la', 'review rota'];
-    const before = queries.map((text) => q(text));
+    const all = () => Promise.all(queries.map((text) => q(text)));
+    const before = await all();
     const docs = () =>
       t.db.conn.prepare('select kind, entity_id, title from search_docs order by 1, 2').all();
     const docsBefore = docs();
     search.rebuild();
-    expect(queries.map((text) => q(text))).toEqual(before);
+    expect(await all()).toEqual(before);
     expect(docs()).toEqual(docsBefore);
     expect(
       t.db.conn.prepare("insert into search_fts (search_fts) values ('integrity-check')").run(),
     ).toBeTruthy();
   });
 
-  it('rebuilds when the feed no longer holds its cursor', () => {
+  it('rebuilds when the feed no longer holds its cursor', async () => {
     conversations.put(cnv(1), { title: 'Alpha' });
     search.stop();
     conversations.put(cnv(2), { title: 'Beta' });
     t.clock.advance(2 * DAY);
     t.feed.prune({ maxAgeMs: DAY, keepNewest: 0 });
     search = open();
-    expect(titles('beta')).toEqual(['Beta']);
+    expect(await titles('beta')).toEqual(['Beta']);
   });
 });

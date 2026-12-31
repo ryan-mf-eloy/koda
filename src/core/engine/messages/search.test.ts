@@ -55,36 +55,36 @@ function reply(text: string) {
 const find = (q: string, cursor?: string) =>
   service.messagesSearch({ conversationId, q, ...(cursor ? { cursor } : {}) });
 
-describe('messages.search over the index (L06 §3.1, L25 §5.1)', () => {
-  it('L25 AC 3: a term in a message body finds that message with its snippet; tool output never does', () => {
+describe('messages.search over the index (L06 §3.1, L25 §5.1)', async () => {
+  it('L25 AC 3: a term in a message body finds that message with its snippet; tool output never does', async () => {
     const { messageId } = reply('We moved the capybara deployment to Friday.');
     reply('Unrelated words');
-    const page = find('capybara deploy');
+    const page = await find('capybara deploy');
     expect(page.items.map((i) => i.messageId)).toEqual([messageId]);
     const [hit] = page.items;
     expect(hit?.author).toEqual({ kind: 'agent', agentId });
     expect(hit?.ranges.map(([s, e]) => hit.snippet.slice(s, e))).toEqual(['capybara', 'deploy']);
-    expect(find('unrelated').items).toHaveLength(1);
-    expect(find('nothing-like-it').items).toEqual([]);
+    expect((await find('unrelated')).items).toHaveLength(1);
+    expect((await find('nothing-like-it')).items).toEqual([]);
   });
 
-  it('pages newest first by ord with the cursor', () => {
+  it('pages newest first by ord with the cursor', async () => {
     const ids = Array.from({ length: 23 }, (_, i) => reply(`gecko number ${i}`).messageId);
-    const first = find('gecko');
+    const first = await find('gecko');
     expect(first.items).toHaveLength(20);
     expect(first.items[0]?.messageId).toBe(ids.at(-1));
     expect(first.nextCursor).not.toBeNull();
-    const second = find('gecko', first.nextCursor ?? undefined);
+    const second = await find('gecko', first.nextCursor ?? undefined);
     expect(second.items.map((i) => i.messageId)).toEqual(ids.slice(0, 3).reverse());
     expect(second.nextCursor).toBeNull();
   });
 
-  it('L25 AC 19: a deleted message is no longer found; a deleted conversation is not found at all', () => {
+  it('L25 AC 19: a deleted message is no longer found; a deleted conversation is not found at all', async () => {
     const { messageId } = reply('the lonely axolotl');
-    expect(find('axolotl').items).toHaveLength(1);
+    expect((await find('axolotl')).items).toHaveLength(1);
     service.messagesDelete(messageId, 'local-desktop');
     sync();
-    expect(find('axolotl').items).toEqual([]);
+    expect((await find('axolotl')).items).toEqual([]);
     expect(
       h.db.conn
         .prepare("select count(*) from search_docs where kind = 'message' and entity_id = ?")

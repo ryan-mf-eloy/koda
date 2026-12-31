@@ -115,10 +115,10 @@ it('L06 AC 61: remaps two archived sessions and their replies through the log an
     author: { kind: 'agent', agentId },
     status: 'complete',
   });
-  expect(service.messagesSearch({ conversationId, q: 'lighthouse' }).items).toMatchObject([
+  expect((await service.messagesSearch({ conversationId, q: 'lighthouse' })).items).toMatchObject([
     { messageId: old.id, ord: 2 },
   ]);
-  expect(service.messagesSearch({ conversationId, q: 'pier' }).items).toMatchObject([
+  expect((await service.messagesSearch({ conversationId, q: 'pier' })).items).toMatchObject([
     { messageId: newer.id, ord: 7 },
   ]);
   service.rebuildProjection(undefined);
