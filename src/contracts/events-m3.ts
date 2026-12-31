@@ -15,11 +15,9 @@ import { IntegrityAction, M3_GUARDRAIL_EVENTS } from './events-m3-guardrails';
  */
 
 const Count = z.number().int().min(0);
-const AgentId = idSchema('agt');
 const ConversationId = idSchema('cnv');
 const RunId = idSchema('run');
 const SessionId = idSchema('ses');
-const StepId = idSchema('stp');
 const MessageId = idSchema('msg');
 const ToolName = z.string().min(1).max(128);
 const Table = z.string().min(1).max(64);

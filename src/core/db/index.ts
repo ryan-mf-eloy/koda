@@ -19,7 +19,7 @@ export {
   type ReaderPoolDeps,
   type ReadOptions,
 } from './reader-pool';
-export { keepCheckpoints } from './checkpoints';
+export { CHECKPOINT_EVERY_MS, keepCheckpoints } from './checkpoints';
 export { acquireDataDirLock, type DataDirLock, type LockInfo } from './lock';
 export {
   defaultFreeDiskBytes,

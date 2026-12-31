@@ -21,7 +21,8 @@ export function mentionsUser(text: string, { name, agents }: Named): boolean {
     .filter((one) => one.length > 1 && !taken.has(one.toLowerCase()));
   const names = [...own, ...YOU].map(escape).join('|');
   // `@you/package` and `me@you.example` are addresses of something else.
-  return new RegExp(`(^|[^\\p{L}\\p{N}_@./-])@(?:${names})(?![\\p{L}\\p{N}_/@-]|\\.[\\p{L}\\p{N}])`, 'iu').test(
-    text.replace(CODE, ' '),
-  );
+  return new RegExp(
+    `(^|[^\\p{L}\\p{N}_@./-])@(?:${names})(?![\\p{L}\\p{N}_/@-]|\\.[\\p{L}\\p{N}])`,
+    'iu',
+  ).test(text.replace(CODE, ' '));
 }

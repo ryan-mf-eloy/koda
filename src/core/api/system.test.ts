@@ -7,7 +7,7 @@ import { EVENT_CATALOGUE } from '@koda/contracts/events';
 import { resolveMeta } from '@koda/contracts/procedure-meta';
 import { meta, procedureMeta, type FeedFrame, type ProcedurePath } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
-import { CHECKPOINT_EVERY_MS } from '../db/checkpoints';
+import { CHECKPOINT_EVERY_MS } from '../db';
 import { EXIT_CODES, exitCodeFor } from '../kernel';
 import { tempDir } from '../kernel/testing';
 import { createInProcessClient } from './client';
