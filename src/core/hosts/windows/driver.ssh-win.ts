@@ -331,5 +331,5 @@ foreach($file in Get-ChildItem -LiteralPath (Join-Path $env:USERPROFILE '.koda')
 
 /** Every task and the arguments of every process, as an administrator sees them. */
 const SEEN = `$ErrorActionPreference='SilentlyContinue'
-Get-ScheduledTask | Where-Object { $_.TaskName -like 'koda*' } | ForEach-Object { Export-ScheduledTask -TaskName $_.TaskName }
+Get-ScheduledTask | Where-Object { $_.TaskName -like 'koda*' } | ForEach-Object { Export-ScheduledTask -TaskName $_.TaskName -TaskPath $_.TaskPath }
 Get-CimInstance Win32_Process | ForEach-Object { $_.CommandLine }`;

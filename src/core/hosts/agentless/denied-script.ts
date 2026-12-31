@@ -64,33 +64,4 @@ others() {
     within "$k_list" "$k_t" || printf '%s\\n' "$k_t"
   done < "$k_box/pairs" | LC_ALL=C sort -u
 }
-# How each path on the input is reached, in the folders of the command: F a folder, L and T a link and
-# where it leads. A path that is not there yet has the folders that are.
-ways() {
-  while IFS= read -r k_p; do
-    k_d=
-    k_n=0
-    while [ -n "$k_p" ]; do
-      k_c=\${k_p%%/*}
-      case $k_p in */*) k_p=\${k_p#*/} ;; *) k_p= ;; esac
-      case $k_c in
-        '' | .) continue ;;
-        ..) k_d=\${k_d%/*}; continue ;;
-      esac
-      k_d=$k_d/$k_c
-      if [ -h "$k_d" ]; then
-        k_n=$((k_n + 1))
-        k_t=$(readlink "$k_d") && [ "$k_n" -le 40 ] || break
-        case $k_t in *"$k_nl"*) return 1 ;; esac
-        ! below "$k_d" || printf 'L %s\\nT %s\\n' "$k_d" "$k_t"
-        case $k_t in /*) k_d= ;; *) k_d=\${k_d%/*} ;; esac
-        k_p=$k_t/$k_p
-      elif [ -d "$k_d" ]; then
-        # The denied path has its own place.
-        [ -z "$k_p" ] || ! below "$k_d" || printf 'F %s\\n' "$k_d"
-      else break
-      fi
-    done
-  done
-}
 `;

@@ -8,6 +8,7 @@ import { useCommand, useQuery } from '@/services';
 import { useGitProfiles } from '@/services/code';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { useGitIntegrations } from '@/services/integrations';
+import { changedFields } from '@/shared/lib/edits';
 import { profileFields, type GitProfileInput } from '@/shared/git-profiles';
 import { SettingGroup } from '../components/SettingGroup';
 import { isRowVisible, useSettingsSearch } from '../lib/search-context';
@@ -94,8 +95,13 @@ export function ProfilesGroup() {
     });
 
   const submit = async (input: GitProfileInput) => {
-    const patch = profileFields(input);
-    const saved = editing?.id ? await edit.run({ id: editing.id, patch }) : await create.run(patch);
+    const fields = profileFields(input);
+    const patch = editing?.id ? changedFields(profileFields(editing.input), fields) : fields;
+    // The editor closes the same way when there is nothing to send (R5448).
+    if (editing?.id && Object.keys(patch).length === 0) return true;
+    const saved = editing?.id
+      ? await edit.run({ id: editing.id, patch })
+      : await create.run(fields);
     if (!saved) return false;
     focusAfter.current = saved.id;
     return true;

@@ -46,6 +46,8 @@ export function createWindowsBoxes(deps: {
     relay: () => Promise.resolve(false),
     door: unavailable,
     said: () => Promise.resolve({ refused: false, failed: false, blocked: false }),
+    // Without a sandbox nothing puts a link back, so no command left a note.
+    leads: (paths) => Promise.resolve(paths.map(() => [])),
     changed: async (id, signal) =>
       filesOf(await deps.words((mark) => changedFiles(mark, deps.run, id), use(signal))),
   };

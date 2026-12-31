@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Field, Select } from '@/design-system/primitives';
 import { hostState } from '../lib/state';
-import { LOCAL_HOST, useHosts } from '../hooks/use-hosts';
+import { LOCAL_HOST, useHere, useHosts } from '../hooks/use-hosts';
 import { HostDot } from './HostDot';
 
 export interface HostSelectProps {
@@ -18,6 +18,7 @@ export interface HostSelectProps {
 /** "Run on": this computer and the hosts. Nothing is shown while there is only this computer. */
 export function HostSelect({ value, onValueChange, label, hint, disabled }: HostSelectProps) {
   const { t } = useTranslation('hosts');
+  const here = useHere();
   const { hosts } = useHosts();
   const remote = hosts?.filter(({ id }) => id !== LOCAL_HOST) ?? [];
   if (remote.length === 0 && value === LOCAL_HOST) return null;
@@ -32,7 +33,7 @@ export function HostSelect({ value, onValueChange, label, hint, disabled }: Host
         onValueChange={onValueChange}
         disabled={disabled}
         options={[
-          { value: LOCAL_HOST, label: t('thisComputer') },
+          { value: LOCAL_HOST, label: t('thisComputer', here) },
           ...remote.map((host) => ({
             value: host.id as string,
             label: host.name,

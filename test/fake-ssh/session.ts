@@ -95,7 +95,8 @@ export function serveSession(session: Session, ctx: SessionContext): void {
     channel.pipe(child.stdin);
     child.stdin.on('error', () => undefined);
     // One piece at a time. When both outputs wait for room, `ssh2` forgets the errors, and at the end
-    // it closes the channel without them. OpenSSH sends both.
+    // it closes the channel without them. It also keeps the last piece of the output that waited, and
+    // sends it again in the place of errors that wait later. OpenSSH does neither.
     let sent = Promise.resolve();
     const give = (from: Readable, to: Writable) =>
       from.on('data', (chunk: Buffer) => {
@@ -104,6 +105,7 @@ export function serveSession(session: Session, ctx: SessionContext): void {
           () =>
             new Promise((resolve) => {
               to.write(chunk, () => {
+                Object.assign(channel, { _chunk: undefined, _chunkcb: undefined });
                 from.resume();
                 resolve();
               });

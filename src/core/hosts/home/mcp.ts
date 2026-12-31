@@ -1,7 +1,7 @@
 import * as z from 'zod';
 import type { Db, WriteTx } from '../../db';
 import { asKodaError, KodaError, type Logger } from '../../kernel';
-import type { HomeCalls } from './calls';
+import type { HomeCalls, IsOver } from './calls';
 import type { HomeReply, HomeRun, McpCall } from './ports';
 
 /**
@@ -210,18 +210,12 @@ export function createMcpCalls(deps: {
       }
     },
     /**
-     * A run is over, and so are its questions that nobody answered. `stopped`: those of its workers
-     * as well. A call that was begun goes on: it may have happened.
+     * A run is over, and so are its questions that nobody answered. A call that was begun goes on:
+     * it may have happened.
      */
-    over(
-      tx: WriteTx,
-      { runId, stopped }: { runId: string; stopped: boolean },
-      cancel: (approvalId: string) => void,
-    ): void {
+    over(tx: WriteTx, ended: IsOver, cancel: (approvalId: string) => void): void {
       for (const { job, parked } of open()) {
-        const { run } = job;
-        if (parked.started || !(run.runId === runId || (stopped && run.rootRunId === runId)))
-          continue;
+        if (parked.started || !ended(job.run)) continue;
         if (parked.approvalId) cancel(parked.approvalId);
         const reply = failed('guardrail.denied');
         save(tx, job, 'denied', reply);

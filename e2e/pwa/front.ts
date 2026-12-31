@@ -75,6 +75,10 @@ export async function tunnelFront() {
     leadTo: (next: number) => void (corePort = next),
     /** The shell of another build from here on. */
     serve: (folder: string | undefined) => void (shell = folder),
+    /** Every line that is open now breaks. */
+    cut() {
+      for (const socket of sockets) socket.destroy();
+    },
     async close() {
       for (const socket of sockets) socket.destroy();
       server.close();

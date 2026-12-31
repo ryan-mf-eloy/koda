@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MemoryEntry } from '@/domain';
+import { changedFields } from '@/shared/lib/edits';
 import { MemoryHistory } from './MemoryHistory';
 import {
   Checkbox,
@@ -13,13 +14,15 @@ import {
 } from '@/design-system/primitives';
 import { memoryKinds } from '../lib/memory';
 
-type Input = Pick<MemoryEntry, 'title' | 'content' | 'kind'> & { scope: 'workspace' | 'agent' };
+type Fields = Pick<MemoryEntry, 'title' | 'content' | 'kind'>;
+type Input = Fields & { scope: 'workspace' | 'agent' };
 export interface MemoryDialogProps {
   /** Entry to edit, or null to add a new one. */
   entry: MemoryEntry | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSave: (entry: Input) => Promise<unknown>;
+  /** `patch` is what changed since the form was opened (R5448). */
+  onSave: (entry: Input, patch: Partial<Fields>) => Promise<unknown>;
 }
 
 export function MemoryDialog({ entry, open, onOpenChange, onSave }: MemoryDialogProps) {
@@ -52,12 +55,18 @@ function MemoryForm({
 }: {
   entry: MemoryEntry | null;
   onCancel: () => void;
-  onSave: (entry: Input) => Promise<unknown>;
+  /** `patch` is what changed since the form was opened (R5448). */
+  onSave: (entry: Input, patch: Partial<Fields>) => Promise<unknown>;
 }) {
   const { t } = useTranslation('agents');
-  const [title, setTitle] = useState(entry?.title ?? '');
-  const [content, setContent] = useState(entry?.content ?? '');
-  const [kind, setKind] = useState<MemoryEntry['kind']>(entry?.kind ?? 'fact');
+  const [opened] = useState<Fields>({
+    title: entry?.title ?? '',
+    content: entry?.content ?? '',
+    kind: entry?.kind ?? 'fact',
+  });
+  const [title, setTitle] = useState(opened.title);
+  const [content, setContent] = useState(opened.content);
+  const [kind, setKind] = useState(opened.kind);
   const [shared, share] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState(false);
@@ -70,13 +79,11 @@ function MemoryForm({
       onSubmit={(event) => {
         event.preventDefault();
         if (!valid) return;
+        const fields = { title: title.trim(), content: content.trim(), kind };
+        const patch = changedFields(opened, fields);
+        if (entry && Object.keys(patch).length === 0) return onCancel();
         setBusy(true);
-        void onSave({
-          title: title.trim(),
-          content: content.trim(),
-          kind,
-          scope: shared && canShare ? 'workspace' : 'agent',
-        })
+        void onSave({ ...fields, scope: shared && canShare ? 'workspace' : 'agent' }, patch)
           .then(() => onCancel())
           .catch(() => {
             fail(true);

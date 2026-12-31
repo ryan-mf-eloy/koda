@@ -16,6 +16,7 @@ import type { CatalogueItem } from '@/services/integrations';
 vi.mock('../lib/commands', () => ({ changeIntegration: vi.fn() }));
 vi.mock('@/services/data/hooks', () => ({
   useCommand: () => ({ run: vi.fn() }),
+  useDataLayer: () => ({ target: 'web' }),
   useQuery: (path: string) => ({
     status: 'ready',
     data:

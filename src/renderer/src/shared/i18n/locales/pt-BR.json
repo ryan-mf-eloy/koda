@@ -873,6 +873,7 @@
       "again": "Começar de novo",
       "why": {
         "revoked": "O acesso deste celular foi removido no computador. Tudo o que ele guardava foi apagado.",
+        "listed": "O computador não soube que você saiu, então ainda mostra este celular. No computador, abra Configurações, depois Acesso remoto, e revogue o acesso dele. Este celular não tem mais a chave.",
         "unreadable": "Este endereço não tem um código que este app consiga ler. Mostre um código novo no computador.",
         "storage": "Este navegador não guarda nada aqui, então não pode manter uma chave. Saia da janela anônima e tente de novo."
       },

@@ -3,6 +3,7 @@ import { NAP } from '../posix/job-scripts';
 import { DENIED_SCRIPT } from './denied-script';
 import { GIT_SCRIPT } from './git-script';
 import { NOTES } from './note-script';
+import { WAYS_SCRIPT } from './ways-script';
 
 /**
  * Runs one command of an agent on a host in the sandbox of its system (L24b §5.7, L09 §5.10). What
@@ -45,10 +46,13 @@ survey() {
       [ -e "$k_p/$k_n" ] || [ -h "$k_p/$k_n" ] || printf '%s\\n' "$k_p/$k_n"
     done
   done < "$k_box/gits" >> "$k_box/absent"
+  # An entry is closed where it leads, and where it led before a command that is still there.
+  ways || return 1
+  # Others read this file, so it is there as a whole or not at all.
+  sed -n '/^[LT] /p' "$k_box/way" > "$k_box/ways.new" && mv "$k_box/ways.new" "$k_box/ways" || return 1
+  sed -n 's/^E //p' "$k_box/way" >> "$k_box/d"
   # Another name of a protected file is a way around it.
   others before > "$k_box/aliases" && others d > "$k_box/shut" || return 1
-  sorted d | ways > "$k_box/way" || return 1
-  sed -n '/^[LT] /p' "$k_box/way" > "$k_box/ways"
   # What is held as it is: the entries, their other names, and where their links lead.
   {
     cat "$k_box/before" "$k_box/aliases"
@@ -99,10 +103,10 @@ k_stop=
 trap 'k_stop=1' HUP INT TERM
 refuse() {
   : > "$k_box/refused"
-  rm -f "$k_box/before"
+  rm -f "$k_box/before" "$k_box/ways"
   exit 125
 }
-${NAP}${STARTED}${GIT_SCRIPT}${NOTES}${DENIED_SCRIPT}${SURVEY}${functions}
+${NAP}${STARTED}${GIT_SCRIPT}${NOTES}${DENIED_SCRIPT}${WAYS_SCRIPT}${SURVEY}${functions}
 [ -d "$k_box" ] || mkdir "$k_box" || exit 125
 for k_n in r w d k q; do : > "$k_box/$k_n" || refuse; done
 while [ "$1" != -- ]; do

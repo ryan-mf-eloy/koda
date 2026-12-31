@@ -73,8 +73,9 @@ const noted = (name: string) =>
 const fail = (): never => {
   throw new Error('not yet');
 };
+/** The stamp is looked at once a second, and a program that was asked to end has two more. */
 const gone = (pid: number) =>
-  vi.waitFor(() => expect(info.pidAlive(pid)).toBe(false), { timeout: 3000 });
+  vi.waitFor(() => expect(info.pidAlive(pid)).toBe(false), { timeout: 10_000 });
 /**
  * A child in a session of its own. Only Linux hands it over to the helper when its parent has ended,
  * so on a Mac the child stays in the group (L24b §5.13).

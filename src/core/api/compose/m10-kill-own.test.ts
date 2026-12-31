@@ -3,6 +3,9 @@ import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-pr
 import { createInProcessClient } from '../testing';
 import { quiet, startedBy } from './m10-alone-fixture';
 import { give, HOUR, onTheHour, optIn, pass, type Pair } from './m10-autonomy-fixture';
+import { asking, questionsOf, signIn, taking } from './m10-computer-fixture';
+import { calls as turnWith, homeOf, newId } from './m10-home-fixture';
+import { notesServer } from './m10-home-mcp-fixture';
 import { mirrorPair, said } from './m10-mirror-fixture';
 
 /**
@@ -109,5 +112,51 @@ describe.skipIf(process.platform === 'win32')('the kill switch of a host itself'
     expect(h.run(runId)).toMatchObject({ status: 'paused' });
     await h.t.client.runs.resume({ runId });
     await h.until(() => h.run(runId)).toMatchObject({ status: 'completed' });
+  });
+
+  const reasons = (h: Pair) =>
+    homeOf(h).all('select state, resolution_reason as why from approvals');
+
+  it('R5445: it takes the question for a call back, and a later yes calls nothing', async () => {
+    const server = notesServer();
+    const h = await pair({ writes: true, sends: true });
+    await server.install();
+    const { pending } = questionsOf(h);
+    await h.load([turnWith(['notes__send', { text: 'Hi' }]), said('Done')]);
+    await homeOf(h).starts();
+    await h.until(() => pending()).toHaveLength(1);
+    const approvalId = pending()[0]!.id as `apr_${string}`;
+    await byDevice(h);
+    await h.until(() => card(h)).toBe(true);
+    await h.until(() => pending()).toEqual([]);
+    expect(reasons(h)).toEqual([{ state: 'cancelled', why: 'kill_switch' }]);
+    const yes = { approvalId, answer: 'allow-once' as const, clickAt: h.t.clock.now() };
+    await expect(h.t.client.approvals.answer(yes)).rejects.toMatchObject({
+      code: 'approval.already_resolved',
+    });
+    await pass(h, 5_000, 1_000);
+    expect(homeOf(h).kept()).toMatchObject([{ outcome: 'denied' }]);
+    expect(server.run).not.toHaveBeenCalled();
+    // The desktop knew that nothing was called, so nobody is asked whether it happened.
+    expect(reasons(h)).toHaveLength(1);
+  });
+
+  it('R5445: it takes the question for a value back, and nothing is sent', async () => {
+    const h = await pair();
+    const { ref } = await signIn(h);
+    const { pending } = questionsOf(h);
+    const sent = taking(h);
+    const asked = await asking(h, ref);
+    const reply = homeOf(h).raw.vault.requestFill(asked);
+    await h.until(() => pending()).toHaveLength(1);
+    await byDevice(h);
+    await h.until(() => pending()).toEqual([]);
+    expect(await reply).toEqual({ status: 'denied', code: 'guardrail.denied' });
+    expect(reasons(h)).toEqual([{ state: 'cancelled', why: 'kill_switch' }]);
+    // A host that goes on in spite of its switch gets no new question, and reads nothing.
+    const again = homeOf(h).raw.vault.requestFill({ ...asked, callId: newId('stp') as never });
+    await expect(again).rejects.toMatchObject({ code: 'guardrail.killed' });
+    expect(pending()).toEqual([]);
+    expect(sent).toEqual([]);
   });
 });

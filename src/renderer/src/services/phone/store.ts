@@ -1,9 +1,12 @@
 import type { PairingState } from '@koda/contracts/views/remote';
 
+/** `listed`: the person signed out, and the computer did not hear of it (R5427). */
+export type UnpairedWhy = 'revoked' | 'listed' | 'unreadable' | 'storage';
+
 /** What the phone's own screens show (L24 §9). The state of the connection is the data layer's. */
 export type PhoneView =
   | { at: 'starting' }
-  | { at: 'unpaired'; why?: 'revoked' | 'unreadable' | 'storage' }
+  | { at: 'unpaired'; why?: UnpairedWhy }
   /** The key is kept: the computer can renew the access. */
   | { at: 'expired' }
   | { at: 'pairing'; pairing: PairingView }

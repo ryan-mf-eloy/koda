@@ -605,7 +605,8 @@ that this desktop has a row for gets that row's answer again. And a replayed cal
 is answered `host.busy`, so it stays on the host and is decided once the log has said how the run
 ended: it was made before the stop, and is not lost. The end of the run itself comes with the log
 and the feed of the host, and the result of a worker goes from here to there; neither is a `home.*`
-call. **While the kill switch of this desktop is engaged** (L09 §5.16) reads, `home.blobs.read`,
+call. **While the kill switch of this desktop or of the host itself is engaged** (L09 §5.16, §5.26)
+reads, `home.blobs.read`,
 `home.mcp.call` and `home.vault.requestFill` are answered `guardrail.killed`, except for a `callId`
 that has its answer here (R5333). The host may not have obeyed the switch, so the desktop does not
 rely on it.
@@ -1214,6 +1215,12 @@ RequestTTY=no` (a PTY spawn's client runs in a local terminal of Koda and passes
 
    After a restart a blocked host has shown no key yet. The dialog says so and offers "Check again".
 
+   The dialog keeps the fingerprint that the person compares (R5429). When the host shows another
+   one meanwhile, because another window tests it, both are shown, the dialog says that the
+   comparison does not count for the new one, and no button trusts it until the person chose
+   "Compare the other key". "Check again" is a look that the person asked for, so it starts a new
+   comparison itself. The Core needs no other rule: the yes names the fingerprint (item 6).
+
 4. A changed key is trusted again only through `hosts.trustKey` from a dialog showing old and new
    fingerprints side by side. Koda never writes to the user's `known_hosts`. Another key is another
    machine, so what the user accepted for the one before ("without a sandbox", full access of a
@@ -1256,6 +1263,16 @@ script printing `koda-ok` (10 s), the capability probe (§5.8), and, in `remote-
 core handshake. It never stores a key or a password beyond the draft's Secure Form handle: `HostInput` carries
 secrets only as a `secretFormId`, which `hosts.create`/`hosts.update` claim with `secrets.claimForm`
 (L03).
+
+**A save of the dialog (R5447).** `hosts.update` takes a patch, and the dialog sends only the fields
+that the person changed. `env` is one field of the contract, so the rows that the person changed,
+added or removed are laid over the list that the Core has at that moment: a variable or a secret that
+another window added stays, also in the vault. While the dialog is open, what changes elsewhere is
+shown in the fields that the person did not touch, and named under the form. A field, or a variable,
+that both changed is named before the save, and then the save of this window wins. When the read right
+before the save brings something that the form has not shown yet, nothing is sent until the next save.
+Two saves in the time of one command are not told apart, because the command names no version. A new
+value of the same secret in both windows is not seen: the list has only its name.
 
 ### 5.5 Execution target and `SshWorkspace`
 
@@ -1326,7 +1343,9 @@ process and Job Objects (§5.30).
 1. The wrapper starts the command in its own process group (`setsid` on Linux, job control on
    macOS), with stdin from `<id>.in` (written first, when the call has input) and stdout/stderr to
    `<id>.out`/`<id>.err` (each capped at 8 MiB; the L08 truncation rule applies to what the model
-   sees). It writes each piece as it comes, and does not start a program for each one (R5439).
+   sees). It writes each piece as it comes, and does not start a program for each one (R5439). One
+   `cat` writes the whole output, and the size limit of the shell (`ulimit -f`) ends the file: a
+   program that counts itself waits for a full block (R5413).
 2. It writes `<id>.pid` = `pgid` and the process start time (Linux `/proc/<pid>/stat` field 22,
    macOS `ps -o lstart=`); the Core stores both in `processes` (`pgid`, `proc_start_time`), which
    guards against pid reuse.
@@ -1393,6 +1412,10 @@ below are the same for both tiers. Nothing a streaming spawn starts outlives the
    The last line on stderr is `<mark> end <code>`. The code of the request itself passes through the
    shell of the user, and PowerShell as that shell turns every code but 0 into 1 (R5579).
 
+**The mark (R5442).** What a script of Koda says between the output of a command starts with
+`koda-` and 16 random bytes in hex, new for each script. A command that could guess it could say how it
+ended, so it is never made from an id, and it is in no argument, variable or file name.
+
 **Private pipe format (R3670–R3672).** The controlled POSIX launcher supplies a
 fresh process group, a private run directory and an approved argument vector. The
 shell verifies that it leads the group before spawning the CLI. The first stderr line
@@ -1456,7 +1479,8 @@ terminal becomes `exited` with a null exit code (L20 §4.3).
 
   **What the launcher does.** One script of the host makes the sandbox, because only the host knows
   what is there (R4797). It notes the folders of the run, holds what Git reads its commands from and
-  the ways to denied paths (L09 §5.9, R5345), closes the other names of denied files, tries the sandbox with an empty command and only then runs the real one. Exit 125 with the
+  the ways to denied paths (L09 §5.9, R5345), closes where they lead also by the notes of the commands
+  that are still there (R5440), closes the other names of denied files, tries the sandbox with an empty command and only then runs the real one. Exit 125 with the
   file `refused` means that nothing ran. The file `failed` beside it means that the host makes no
   sandbox at all. The call is then `guardrail.denied {reason: 'sandbox_unavailable'}`, and the target
   is `unavailable` until the next probe or an accepted "Allow without a sandbox" (L09 §5.10, R4798).
@@ -1566,6 +1590,9 @@ signed in comes from L05's `runtimes.list { hostId }` (§5.31). Koda never copie
   only on `hosts.forwards.open` ("Open" in the Ports popover): a local listener on `127.0.0.1`,
   preferring the same port number, else a free one. ≤ 32 forwards per host. Forwards close with the
   link and reopen on reconnect if they were open. Closing one deletes its row.
+  A phone shows the open ports of a host and can close one. It has no link and no form for them:
+  `127.0.0.1` there is the phone and not the computer. The screens of hosts say "your computer" on a
+  phone where they say "this computer" on the desktop (R5428).
 - **Forward targets (edge3#26).** `remoteHost` must be `127.0.0.1`, `::1` or `localhost`, and
   `remotePort` a port currently in L20's detected list for that host; that is `remote-allowed`.
   Any other address or port is accepted only from `local-desktop` directly, and from a device it is
@@ -1990,6 +2017,9 @@ the root's whole tree so far)` (in that budget's basis) as committed spend in it
   sub), and its `apr_` id is unused locally or already that host's copy (§5.27). It takes
   `kind`, `details` and `expires_at` from the host but **recomputes `answerableBy` on the desktop**
   from the kind (L09 §5.8). A copy failing these checks is not created (§5.27).
+- **Whose question it is (R5449).** The rows of the details are the host's own words. The card says
+  "On <host>." from `hostId` for every copy, and names the target, whatever the rows say. No line of
+  this computer is left out because a value of a row looks like it.
 - An answer is applied locally (first answer wins locally) and forwarded with
   `hostlink.approvals.answer`; the host applies first-answer-wins again and reports the outcome,
   which the desktop copy adopts (§4.7).
@@ -2244,11 +2274,14 @@ its own. The switch is local, off by default, needs `autonomy = 'on'` and shows
   of the tree and for its proposals of memories and skills too; a normal end of a caller leaves the
   calls of its workers alone. A call that was begun already goes on, because it may have happened. A
   yes reads the run again before anything is called or sent.
+  The kill switch of the host itself does the same to every question of that host (R5445, §5.26).
 - **No doubt about a call that was not made (R5331).** A host that is told to stop a run ends its
   waiting calls, and would ask "Did this happen?" about each (L08 §4.1). It asks the desktop once
   more first, for at most 2 s, under the same `callId`: an answer `guardrail.denied` says that the
   call was not made, and it ends `cancelled`. It asks only after a stop of its desktop, which takes
-  no new call of such a run; after a timeout or a stop of its own the question could begin the call.
+  no new call of such a run, and after its own kill switch on the link that carried the call, where
+  the desktop has that call already (R5445). After a timeout or a stop of its own the question could
+  begin the call.
 - **CLI runtimes** on hosts receive only the host-side `koda` bridge (§5.31); the bridge relays the
   tools above the same way.
 - **Vault fill for host browsers** (L23 §5.11 owns the rule, this section the protocol; R79,
@@ -2435,7 +2468,9 @@ or `data/link.key` in it.
   again, and a restart keeps the state (`link_block`). A link that breaks or a host that does not
   answer in time is no answer: it is a lost link with its backoff. A host that answers and cannot say
   (its home folder is not mounted, or closed to the account) goes on, and the next step names the
-  trouble.
+  trouble. It is the same on Windows, where the script lists the profile, `.koda` and the folder of
+  the namespace (R5446). One case is left there: a profile that Windows could not load and replaced
+  by a temporary one is an empty folder, and looks like another machine.
 - **What the person chooses.** Go back to the old address: this edit is allowed while mirrored runs
   are open, because none of them is reached from here. Or give the old machine up: "Run it here
   instead" for each automation (`hosts.takeOverAutomation`) and `hosts.abandon`, both with their
@@ -2556,6 +2591,12 @@ can be read before the first run there.
   `guardrails.releaseKillSwitch`, which works with the vault unlocked also when the switch of this
   desktop is off. `kill_switch_sent` becomes `engaged` for these hosts in that moment, so a host
   that is away is owed the release like any other one.
+- **What that host asked for here (R5445).** When the desktop learns of the switch of a host, the
+  open questions of the calls of that host become `cancelled` (`kill_switch`) and the calls
+  `denied`, as the switch of this desktop does with all of them (L09 §5.16). A yes that comes before
+  is checked again in the transaction that begins the call. A call that was begun goes on, as after a
+  stop, and so does a worker that this desktop runs for a run there: it does not work on that host.
+  What a run had kept for later is still taken: it was asked for before the switch.
 - **A run that such a host refuses (R5431)** goes back to the outbox and is `paused`, as one is that
   the switch of the desktop keeps. It is not sent again, and `runs.resume` answers
   `guardrail.killed`, until the switch of the host is released. The banner of the conversation names
@@ -2876,7 +2917,10 @@ administrator reach WMI from there. Any other user waits 5 to 10 seconds and hea
 from `Get-CimInstance` and from every command of PowerShell that asks WMI itself: those for tasks,
 for ports and for the drives. `taskkill` is refused too. So no script of Koda depends on them
 (R5576, R5578). A process tree is found with `NtQueryInformationProcess`, a child being one that
-started after its parent. The other facts come from the functions of Windows named above, called
+started after its parent. A stop looks at the start time of the command again after the time that
+the command had to end. When it is not the recorded one any more, the number can be another
+program's, so nothing ends, no `.killed` file is written, and the answer is `killed: false` (R5441).
+The other facts come from the functions of Windows named above, called
 through a type that is built in memory, and tasks go through the object of the scheduler
 (`Schedule.Service`). WMI stays as the last of the three ways out of a connection, for a user who may.
 
@@ -2908,6 +2952,13 @@ refused over the network. A way that fails says so at once and the next one is t
 together have 22 s, less than the time of a question to the host. The command line of the new process
 holds only the name of the pipe. A connection asks once: after a first `none`, its later commands run
 with the connection right away (R5295, R5296).
+
+The task is `koda-<ns>-<prc_id>` in the folder `\Koda` of the scheduler, or beside that folder where
+the user may not write in it. The script deletes the task as soon as its process answers. A connection
+that is lost in that moment leaves the task, so the first script of the next connection deletes every
+task of this namespace that starts with `koda-<ns>-`, and so does the script that takes the start with
+the host away, which runs when Koda leaves a host. Such a task has no trigger, so it never runs again,
+and it holds nothing but the name of a pipe (R5443).
 
 **Tier 2: how a detached command gets its script and environment (hosts-b #12).** A scheduled task
 inherits neither the bootstrap's stdin nor its environment, and its definition (stored by the Task

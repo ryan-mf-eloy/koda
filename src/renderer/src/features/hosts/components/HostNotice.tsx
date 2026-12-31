@@ -4,7 +4,7 @@ import { useDataLayer, useQuery, type HostView } from '@/services';
 import { cn } from '@/shared/lib/cn';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { hostQuestion, hostState, isAstray, type HostStep } from '../lib/state';
-import { useHostName } from '../hooks/use-hosts';
+import { useHere, useHostName } from '../hooks/use-hosts';
 import { answerHost } from '../lib/questions';
 
 export interface HostNoticeProps {
@@ -17,6 +17,7 @@ export interface HostNoticeProps {
 export function HostNotice({ host, onStep }: HostNoticeProps) {
   const { t } = useTranslation('hosts');
   const nameOf = useHostName();
+  const here = useHere();
   const { target } = useDataLayer();
   const asked = hostQuestion(host);
   // The way back is a step of the person too. Behind a jump host it is that one's.
@@ -33,8 +34,8 @@ export function HostNotice({ host, onStep }: HostNoticeProps) {
   const way = host.via ? nameOf(host.via) : undefined;
   const text = question
     ? way && question !== 'reenable'
-      ? t(`questionOnWay.${question}`, { name: way })
-      : t(`question.${question}`)
+      ? t(`questionOnWay.${question}`, { name: way, ...here })
+      : t(`question.${question}`, here)
     : astray
       ? t('question.moved')
       : host.error

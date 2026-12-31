@@ -54,6 +54,7 @@ export interface HostHomeParts {
   installed(runId: string, agentId: string): Promise<boolean>;
   reads: Pick<HostReads, 'search'>;
   wait(): number;
+  killed(): boolean;
 }
 
 export function hostHome(k: Kernel) {
@@ -108,6 +109,7 @@ export function hostHome(k: Kernel) {
       };
     },
     toldToStop: (runId) => stops.get(runId, rowOf(runId).rootRunId) !== undefined,
+    killed: () => parts.get().killed(),
     hold(tx, runId) {
       if (rowOf(runId).status !== 'running') return false;
       parts.get().engine.transitions.apply(runId, 'home_deferred', 'system', {}, tx);

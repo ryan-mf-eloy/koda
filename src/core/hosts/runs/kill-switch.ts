@@ -12,7 +12,7 @@ import type { HostRunsDeps } from './ports';
  * release it.
  */
 export function createHostKillSwitch(
-  { db, cores, sync, logger, killEngaged, hostChanged }: HostRunsDeps,
+  { db, cores, sync, logger, killEngaged, hostChanged, halted }: HostRunsDeps,
   background: ReturnType<typeof createBackground>,
   /** The switch of the host itself is another one now. */
   moved: (hostId: string) => void,
@@ -30,6 +30,7 @@ export function createHostKillSwitch(
     if (own.has(hostId) === on) return;
     if (on) own.add(hostId);
     else own.delete(hostId);
+    if (on) db.write((tx) => halted?.(tx, hostId));
     hostChanged(hostId);
     moved(hostId);
   }

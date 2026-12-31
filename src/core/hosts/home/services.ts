@@ -75,7 +75,7 @@ export function createHomeServices(
 
   /** While the switch is engaged only an answer that is here already is said again (L09 §5.16). */
   function alive(hostId: string, callId?: string): void {
-    if (deps.killed() && !(callId && deps.answered(hostId, callId)))
+    if (deps.killed(hostId) && !(callId && deps.answered(hostId, callId)))
       throw new KodaError('guardrail.killed');
   }
 

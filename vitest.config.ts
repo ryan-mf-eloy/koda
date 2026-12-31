@@ -63,6 +63,8 @@ export default defineConfig({
             'src/driver/**/*.test.ts',
             'src/preload/**/*.test.ts',
             'test/{lint,vite,i18n,setup,property,fake-model,fake-provider-http,fake-ssh,fixtures,host-bundle}/**/*.test.ts',
+            // The rules of the measurements. The measurements themselves are `*.perf.ts`.
+            'perf/**/*.test.ts',
           ],
           setupFiles: [egressGuard, gitConfig],
           pool: 'forks',

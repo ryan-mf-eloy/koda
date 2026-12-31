@@ -9,6 +9,7 @@ export function isTestPath(path: string): boolean {
     /^test\/(?:lint|vite|i18n|setup|property|fake-model|fake-provider-http|fixtures|helpers)\/.+\.test\.ts$/.test(
       path,
     ) ||
+    /^perf\/(?:.+\/)?[^/]+\.(?:test|perf)\.ts$/.test(path) ||
     /^src\/core\/.+\.ssh(?:-win)?\.ts$/.test(path) ||
     /^test\/ssh-container\/.+\.ssh\.ts$/.test(path) ||
     /^test\/ssh-windows\/.+\.ssh-win\.ts$/.test(path) ||

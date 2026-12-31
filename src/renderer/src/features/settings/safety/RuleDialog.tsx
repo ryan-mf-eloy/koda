@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { GuardrailRule } from './types';
 import { Checkbox, Dialog, Field, SegmentedControl, Select } from '@/design-system/primitives';
 import { useCommand } from '@/services';
+import { changedFields } from '@/shared/lib/edits';
 import { AgentSelect } from '../components/AgentSelect';
 import type { AgentRow } from '../lib/use-agent-rows';
 import { CommandError } from './CommandError';
@@ -22,7 +23,8 @@ export interface RuleDialogProps {
 export function RuleDialog({ rule, agents, open, onOpenChange }: RuleDialogProps) {
   const { t } = useTranslation('settings');
   const form = useId();
-  const [draft, setDraft] = useState(() => (rule ? ruleDraft(rule) : newRuleDraft()));
+  const [opened] = useState(() => (rule ? ruleDraft(rule) : newRuleDraft()));
+  const [draft, setDraft] = useState(opened);
   const create = useCommand('guardrails.createRule');
   const update = useCommand('guardrails.updateRule');
   const command = rule ? update : create;
@@ -32,10 +34,14 @@ export function RuleDialog({ rule, agents, open, onOpenChange }: RuleDialogProps
 
   const submit = async () => {
     if (!fields || command.state === 'pending') return;
-    const saved = rule
-      ? await update.run({ ruleId: rule.id, rule: fields })
-      : await create.run({ rule: fields });
-    if (saved) onOpenChange(false);
+    if (!rule) {
+      if (await create.run({ rule: fields })) onOpenChange(false);
+      return;
+    }
+    // Another window may have made it stricter meanwhile (R5448).
+    const changed = changedFields(ruleFields(opened, rule) ?? {}, fields);
+    if (Object.keys(changed).length === 0 || (await update.run({ ruleId: rule.id, rule: changed })))
+      onOpenChange(false);
   };
 
   return (

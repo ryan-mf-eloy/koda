@@ -46,6 +46,7 @@ export {
   type Delegations,
   type HomeCallRow,
   type HomeCalls,
+  type IsOver,
   type HomeOwners,
   type HomeReply,
   type HomeRun,

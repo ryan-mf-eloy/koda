@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { RemoteSection } from './RemoteSection';
 import { setupSection } from './settings-test';
@@ -153,4 +153,35 @@ it('manages a device: confirm on it, test its notifications, clear its biometric
 it('speaks Portuguese', async () => {
   await show('pt-BR');
   expect(screen.getByText('Desligado. Nenhum dispositivo pode conectar.')).toBeVisible();
+});
+
+it('R5448: a right that another window took from a device does not come back', async () => {
+  const h = await show();
+  await screen.findByRole('listitem', { name: 'iPhone 17' });
+  const { devices } = h.core.client.remote;
+  const phone = async () => (await devices.list({})).find(({ name }) => name === 'iPhone 17');
+  const before = await phone();
+  if (!before?.scopes.includes('approve')) throw new Error('Missing fixture');
+  fireEvent.keyDown(screen.getByRole('button', { name: 'More actions for iPhone 17' }), {
+    key: 'Enter',
+  });
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Change access' }));
+  const dialog = within(await screen.findByRole('dialog', { name: 'Access of iPhone 17' }));
+  const boxes = dialog.getAllByRole('checkbox');
+  const free = boxes.find((box) => box.getAttribute('aria-checked') === 'false');
+  if (!free) throw new Error('Missing fixture');
+  fireEvent.click(free);
+  await act(async () => {
+    const scopes = before.scopes.filter((scope) => scope !== 'approve');
+    await devices.update({ id: before.id, scopes, idempotencyKey: crypto.randomUUID() });
+  });
+  await waitFor(() => {
+    const list = h.layer.cache.entry('remote.devices.list', {}).data as { id: string }[];
+    expect(list.find(({ id }) => id === before.id)).toMatchObject({ scopes: ['read', 'chat'] });
+  });
+  fireEvent.click(dialog.getByRole('button', { name: 'Save access' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  const after = (await phone())?.scopes;
+  expect(after).not.toContain('approve');
+  expect(after).toHaveLength(before.scopes.length);
 });

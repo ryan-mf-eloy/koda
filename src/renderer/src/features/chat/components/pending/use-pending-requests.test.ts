@@ -21,6 +21,7 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 vi.mock('../chat-context', () => ({ useChat: () => ({ conversation: { id: 'chat' } }) }));
 vi.mock('@/services', () => ({
   readQuery: api.read,
+  useDataLayer: () => ({ target: 'web' }),
   useQuery: (path: string) => {
     if (path === 'approvals.list') return { data: api.listing, refetching: false };
     if (path === 'guardrails.state')

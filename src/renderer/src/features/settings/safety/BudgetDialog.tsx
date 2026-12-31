@@ -38,14 +38,13 @@ export function BudgetDialog(props: BudgetDialogProps) {
   const form = useId();
   const save = useCommand('guardrails.setBudget');
   const start = budget ?? defaults.find((row) => row.scope === 'agent-day') ?? defaults[0];
-  const [draft, setDraft] = useState(
-    () => start && budgetDraft(start, locale, budget ? '' : agents[0]?.id),
-  );
+  const [opened] = useState(() => start && budgetDraft(start, locale, budget ? '' : agents[0]?.id));
+  const [draft, setDraft] = useState(opened);
   if (!draft) return null;
 
   const change = (patch: Partial<typeof draft>) => setDraft({ ...draft, ...patch });
   const { amountOk, tokensOk } = readDraft(draft, locale);
-  const input = budgetInput(draft, locale);
+  const input = budgetInput(draft, locale, budget && opened);
   const range = BUDGET_RANGE[draft.scope];
   const number = new Intl.NumberFormat(locale).format;
   const pick = (scope: BudgetKind) => {

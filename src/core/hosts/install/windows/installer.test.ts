@@ -1,8 +1,10 @@
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   utimesSync,
@@ -36,6 +38,7 @@ describe.runIf(hasPowerShell)('Koda on a Windows host', { timeout: 120_000 }, ()
     code: 'host.install_failed',
     messageRef: { params: { step, reason } },
   });
+  const noAnswer = { code: expect.stringMatching(/^host\./) as string };
   /** A host whose connection ends before or after the first script with these words. */
   function cut(when: 'before' | 'after', words: string): InstallHost {
     let done = false;
@@ -72,6 +75,30 @@ describe.runIf(hasPowerShell)('Koda on a Windows host', { timeout: 120_000 }, ()
     writeFileSync(own('core-version'), VERSION);
     expect(await isThere()).toBe(true);
   });
+
+  it('R5446: a profile that is not there is no answer about the place', async () => {
+    const isThere = () => createHostRemoval({ ids }).isThere(host, signal);
+    const away = `${there.home}-away`;
+    renameSync(there.home, away);
+    await expect(isThere()).rejects.toMatchObject(noAnswer);
+    renameSync(away, there.home);
+    expect(await isThere()).toBe(false);
+  });
+
+  // An administrator reads every folder.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'R5446: a folder of Koda that is closed to the account is no answer either',
+    async () => {
+      const isThere = () => createHostRemoval({ ids }).isThere(host, signal);
+      writeFileSync(own('core-version'), VERSION);
+      for (const folder of [own(), at(), there.home]) {
+        chmodSync(folder, 0o000);
+        await expect(isThere()).rejects.toMatchObject(noAnswer);
+        chmodSync(folder, 0o700);
+      }
+      expect(await isThere()).toBe(true);
+    },
+  );
 
   it('is unpacked under its own name with its mark, and used again by the next one', async () => {
     const bundle = smallWindowsBundle();

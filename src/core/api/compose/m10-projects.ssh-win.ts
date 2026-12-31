@@ -107,7 +107,22 @@ exit $LASTEXITCODE`);
       expect(await driver.files.lstat(path)).toBeNull();
     } catch (error) {
       // The log of the job is all that a reader has.
-      const facts = [git('status --porcelain'), git('worktree list'), git('config --list')];
+      const names = root.toUpperCase().split('\\').slice(1);
+      const facts = [
+        git('status --porcelain'),
+        git('worktree list'),
+        git('config --list'),
+        // What the disk calls each folder of the path, in the way that tier 2 asks for it.
+        own(`$at='C:\\'
+foreach($name in ${names.map((name) => `'${name}'`).join(',')}){
+  try{ $all=[IO.Directory]::GetFileSystemEntries($at,$name) }catch{ $all=@("$_") }
+  "$at $name -> $($all -join '|')"
+  $at=[IO.Path]::Combine($at,$name)
+}
+[IO.Directory]::GetFileSystemEntries('${root}','.git')
+exit 0`),
+        ...[root, root.toUpperCase(), `${root}\\.git`].map((path) => driver.files.realpath(path)),
+      ];
       const rows = t.db.prepare('select path, state, branch from worktrees').all();
       const said = await Promise.all(facts.map((fact) => fact.catch(String)));
       console.error([...said, JSON.stringify(rows)].join('\n'));

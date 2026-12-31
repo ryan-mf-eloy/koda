@@ -91,31 +91,43 @@ function By-Wmi([string]$name,[string]$line){ throw 'koda-not_detachable' }
 $r=ConvertFrom-Json (Read-Text $kodaIn)
 $own=@{}`;
 
-/** The scheduler is one of Windows. Here its folder `\\Koda` is the folder `tasks` of the profile. */
-const FAKE_SCHEDULER = `function With($to,[string]$name,[scriptblock]$work){ $to | Add-Member -MemberType ScriptMethod -Name $name -Value $work }
-function Scheduler {
-  $at=Join-Path (Native $env:USERPROFILE) 'tasks'
-  $denied=Test-Path (Join-Path (Native $env:USERPROFILE) 'no-s4u')
-  $koda=[pscustomobject]@{At=$at;Denied=$denied}
-  With $koda 'RegisterTaskDefinition' { param($name,$task,$flags,$who,$password,$logon)
-    if($this.Denied -and $logon -eq 2){ throw (New-Object UnauthorizedAccessException 'Access is denied.') }
-    if($flags -ne 6 -or $task.Actions.Path -ne 'powershell.exe'){ throw 'a task' }
+/**
+ * The scheduler is one of Windows. Here its folder `\Koda` is the folder `tasks` of the profile, and
+ * the folder above it is `top-tasks`. The files `no-s4u` and `no-koda` say what a user may not do.
+ */
+export const FAKE_SCHEDULER = `function With($to,[string]$name,[scriptblock]$work){ $to | Add-Member -MemberType ScriptMethod -Name $name -Value $work }
+function New-Folder([string]$at){
+  $folder=[pscustomobject]@{At=$at}
+  With $folder 'RegisterTaskDefinition' { param($name,$task,$flags,$who,$password,$logon)
+    $profile=Split-Path $this.At
+    if($logon -eq 2 -and (Test-Path (Join-Path $profile 'no-s4u'))){ throw (New-Object UnauthorizedAccessException 'Access is denied.') }
+    if($this.At.EndsWith('/tasks') -and (Test-Path (Join-Path $profile 'no-koda'))){ throw (New-Object UnauthorizedAccessException 'Access is denied.') }
+    if($flags -notin 2,6 -or $task.Actions.Path -ne 'powershell.exe'){ throw 'a task' }
     [IO.File]::WriteAllText((Join-Path $this.At $name),"$($task.Triggers.Type)|$logon|$who|$($task.Settings.ExecutionTimeLimit)|$($task.Actions.Arguments)")
+    $made=[pscustomobject]@{Name=$name}
+    With $made 'Run' { param($with) }
+    $made
   }
-  With $koda 'GetTask' { param($name)
+  With $folder 'GetTask' { param($name)
     $file=Join-Path $this.At $name
     if(-not (Test-Path $file)){ throw (New-Object IO.FileNotFoundException) }
-    [pscustomobject]@{Definition=[pscustomobject]@{Triggers=@([pscustomobject]@{Type=[int][IO.File]::ReadAllText($file).Split('|')[0]})}}
+    [pscustomobject]@{LastTaskResult=267011;Definition=[pscustomobject]@{Triggers=@([pscustomobject]@{Type=[int][IO.File]::ReadAllText($file).Split('|')[0]})}}
   }
-  With $koda 'DeleteTask' { param($name,$flags) [IO.File]::Delete((Join-Path $this.At $name)) }
-  With $koda 'GetTasks' { param($flags) ,@([IO.Directory]::GetFiles($this.At)) }
-  $top=[pscustomobject]@{At=$at;Koda=$koda}
-  With $top 'CreateFolder' { param($name) $null=[IO.Directory]::CreateDirectory($this.At); $this.Koda }
-  With $top 'DeleteFolder' { param($name,$flags) [IO.Directory]::Delete($this.At) }
+  With $folder 'DeleteTask' { param($name,$flags) [IO.File]::Delete((Join-Path $this.At $name)) }
+  With $folder 'GetTasks' { param($flags) ,@([IO.Directory]::GetFiles($this.At) | ForEach-Object { [pscustomobject]@{Name=[IO.Path]::GetFileName($_)} }) }
+  $folder
+}
+function Scheduler {
+  $user=Native $env:USERPROFILE
+  $top=New-Folder (Join-Path $user 'top-tasks')
+  $null=[IO.Directory]::CreateDirectory($top.At)
+  $top | Add-Member Koda (New-Folder (Join-Path $user 'tasks'))
+  With $top 'CreateFolder' { param($name) $null=[IO.Directory]::CreateDirectory($this.Koda.At); $this.Koda }
+  With $top 'DeleteFolder' { param($name,$flags) [IO.Directory]::Delete($this.Koda.At) }
   $service=[pscustomobject]@{Top=$top}
   With $service 'GetFolder' { param($path)
     if($path -eq '\\'){ return $this.Top }
-    if($path -ne '\\Koda' -or -not (Test-Path $this.Top.At)){ throw (New-Object IO.FileNotFoundException) }
+    if($path -ne '\\Koda' -or -not (Test-Path $this.Top.Koda.At)){ throw (New-Object IO.FileNotFoundException) }
     $this.Top.Koda
   }
   With $service 'NewTask' { param($flags)

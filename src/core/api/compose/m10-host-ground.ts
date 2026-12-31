@@ -9,6 +9,7 @@ import {
 import type { HostDriver, HostWorkSource } from '../../hosts';
 import { KodaError, type Clock } from '../../kernel';
 import { realpathOnHost, rulesOf } from '../../workspace';
+import { createDeniedPlaces } from './m10-host-denied';
 import { makeRoom, movedFolders, osOf, tempOf, type HostPlace } from './m10-host-platform';
 import type { HostLinks } from './m10-hosts';
 
@@ -30,7 +31,6 @@ interface Seen {
   driver: HostDriver;
   at: number;
   entries: string;
-  denylist: string[];
 }
 
 /**
@@ -42,6 +42,7 @@ const nameOf = (agent: { id: string; outputDir: string }) =>
 
 export function createHostGround(deps: HostGroundDeps) {
   const seen = new Map<string, Seen>();
+  const places = createDeniedPlaces();
   const links = new Map<string, Map<string, string>>();
   /** Folders of runs that were made over a connection. */
   const made = new WeakMap<HostDriver, Set<string>>();
@@ -56,6 +57,15 @@ export function createHostGround(deps: HostGroundDeps) {
     const caps = rowOf(hostId).capabilities;
     if (!caps?.folders) throw new KodaError('host.offline');
     return { ...caps.folders, os: osOf(caps) };
+  }
+
+  /**
+   * What tells this machine from another one that the host may lead to later. A new address of a
+   * machine with the same key is the same machine. The user's own `ssh` keeps the key for itself.
+   */
+  function machineOf(hostId: string): string {
+    const row = rowOf(hostId);
+    return row.host_key_sha256 ?? JSON.stringify([row.address, row.port, row.ssh_config_alias]);
   }
 
   function entriesOf(hostId: string): string[] {
@@ -76,7 +86,7 @@ export function createHostGround(deps: HostGroundDeps) {
       home,
       os,
       links: [...(links.get(hostId) ?? [])],
-      denylist: [...new Set([...entries, ...(seen.get(hostId)?.denylist ?? [])])],
+      denylist: [...new Set([...entries, ...places.of(hostId, machineOf(hostId), entries)])],
     };
   }
 
@@ -99,8 +109,16 @@ export function createHostGround(deps: HostGroundDeps) {
     const last = seen.get(hostId);
     const at = deps.clock.now();
     if (last?.driver === driver && last.entries === key && at - last.at < LOOK_AGAIN_MS) return;
-    const denylist = await Promise.all(entries.map((path) => realpathOnHost(driver.files, path)));
-    seen.set(hostId, { driver, at, entries: key, denylist });
+    const machine = machineOf(hostId);
+    const [now, noted] = await Promise.all([
+      Promise.all(entries.map((path) => realpathOnHost(driver.files, path))),
+      driver.boxes.leads(entries),
+    ]);
+    entries.forEach((entry, i) =>
+      places.add(hostId, machine, entry, [now[i] ?? entry, ...(noted[i] ?? [])]),
+    );
+    places.check(hostId, machine, entries);
+    seen.set(hostId, { driver, at, entries: key });
   }
 
   return {
@@ -127,9 +145,9 @@ export function createHostGround(deps: HostGroundDeps) {
       await makeRoom(driver, run, signal);
       const leads = links.get(hostId) ?? new Map<string, string>();
       links.set(hostId, leads);
-      const places = [tempOf(homeOf(hostId)), ...(outputDir === null ? [] : [outputDir])];
-      const real = await Promise.all(places.map((path) => realpathOnHost(driver.files, path)));
-      places.forEach((path, i) => {
+      const own = [tempOf(homeOf(hostId)), ...(outputDir === null ? [] : [outputDir])];
+      const real = await Promise.all(own.map((path) => realpathOnHost(driver.files, path)));
+      own.forEach((path, i) => {
         if (real[i] === undefined || real[i] === path) leads.delete(path);
         else leads.set(path, real[i]);
       });
