@@ -92,9 +92,6 @@ export const retryRefused = (runId: string) =>
 export const reattachMirror = (id: string) =>
   attempt(() => runCommand('hosts.reattachMirror', { conversationId: conversation(id) }));
 
-export const connectHost = (hostId: string) =>
-  attempt(() => runCommand('hosts.connect', { id: hostId as `hst_${string}` }));
-
 /** An expired approval: ask again (the run queues), or go on without the call (L09 §5.8 item 6). */
 export const retryApproval = (approvalId: string) =>
   attempt(() => runCommand('approvals.retry', { approvalId: approvalId as `apr_${string}` }));

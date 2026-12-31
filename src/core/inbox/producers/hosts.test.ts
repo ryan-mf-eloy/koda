@@ -52,7 +52,7 @@ const items = () =>
 const offline = {
   kind: 'failed',
   title: { key: 'inbox.host_offline', params: { host: 'mac-mini' } },
-  href: '/code',
+  href: '/settings/hosts',
 };
 
 it('L25 §5.2: a lost host is one item until it is back', () => {
@@ -76,7 +76,12 @@ it('L25 §5.2: a host that Koda or the user let go asks for nothing', () => {
 it('L25 §5.2: another key takes the place of the item about the same host', () => {
   record('host.key_mismatch');
   expect(items()).toMatchObject([
-    { kind: 'failed', title: { key: 'inbox.host_key_mismatch' }, href: '/code', read: false },
+    {
+      kind: 'failed',
+      title: { key: 'inbox.host_key_mismatch' },
+      href: '/settings/hosts',
+      read: false,
+    },
   ]);
 });
 
@@ -197,7 +202,8 @@ it('L25 §5.2: an account that the host can no longer use is one item until it c
   grant('needs_reauthorize');
   expect(items()).toMatchObject([
     {
-      ...{ kind: 'failed', href: '/settings/hosts', read: false },
+      ...{ kind: 'failed', read: false },
+      href: `/integrations?integration=github&account=${nid('acc', 1)}`,
       title: { key: 'inbox.host_grant_reauthorize', params: { host: 'mac-mini' } },
     },
   ]);

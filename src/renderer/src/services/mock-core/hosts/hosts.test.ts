@@ -210,3 +210,56 @@ it('L24b §5.22: refuses an update that would cut work, and one of a host that i
     t.client.hosts.installCore({ id: plain, idempotencyKey: t.key() }),
   ).rejects.toMatchObject({ code: 'host.mode_unavailable' });
 });
+
+it('L24b §5.2: a jump host of the SSH file has a hidden row, and its question is its own', async () => {
+  const t = open();
+  const { client } = t;
+  const { value: inner } = await client.hosts.create({
+    host: { name: 'inner', sshConfigAlias: 'behind-bastion' },
+    idempotencyKey: t.key(),
+  });
+  const connect = () => t.settle(client.hosts.connect({ id: inner.id, idempotencyKey: t.key() }));
+  expect(await connect()).toEqual({ code: 'host.untrusted_key' });
+  const [hop] = (await client.hosts.list({ includeHidden: true })).filter(({ hidden }) => hidden);
+  if (!hop) throw new Error('no hidden host');
+  expect((await client.hosts.list({})).some(({ id }) => id === hop.id)).toBe(false);
+  const waiting = await client.hosts.get({ id: inner.id });
+  expect(waiting).toMatchObject({ via: hop.id, linkState: 'awaiting_trust' });
+  expect(waiting.jumpHostIds).toEqual([hop.id]);
+  expect(waiting.shownKey).toBeUndefined();
+
+  const { shownKey } = await client.hosts.get({ id: hop.id });
+  const sha256 = shownKey?.sha256 ?? '';
+  // Nobody is asked by a yes to a key, and this server wants a code.
+  await t.settle(client.hosts.trustKey({ id: hop.id, sha256, idempotencyKey: t.key() }));
+  expect(await stateOf(t, hop.id)).toBe('needs_user');
+  const done = client.hosts.connect({ id: inner.id, idempotencyKey: t.key() }).catch(() => {});
+  await vi.advanceTimersByTimeAsync(2_000);
+  const { prompt } = await client.hosts.get({ id: inner.id });
+  expect(prompt).toMatchObject({ hostId: hop.id });
+  // Without an answer the form expires.
+  await vi.advanceTimersByTimeAsync(31 * 60_000);
+  await done;
+});
+
+it('L24b §5.3: known_hosts is asked too, and a key that it revokes is never trusted', async () => {
+  const t = open();
+  const check = async (address: string) => {
+    const { id } = await t.add(address);
+    await t.settle(t.client.hosts.connect({ id, idempotencyKey: t.key() }));
+    const { keyCheck, shownKey, linkState } = await t.client.hosts.get({ id });
+    const sha256 = shownKey?.sha256 ?? '';
+    const answer = await t.settle(t.client.hosts.trustKey({ id, sha256, idempotencyKey: t.key() }));
+    return { keyCheck, linkState, answer };
+  };
+  const moved = await check('moved.example.com');
+  expect(moved).toMatchObject({
+    linkState: 'blocked',
+    keyCheck: { verdict: 'changed', against: { from: 'known_hosts', line: 7 } },
+  });
+  expect(moved.answer).toHaveProperty('value');
+  expect(await check('revoked.example.com')).toMatchObject({
+    keyCheck: { verdict: 'revoked', against: { line: 12 } },
+    answer: { code: 'host.key_mismatch' },
+  });
+});

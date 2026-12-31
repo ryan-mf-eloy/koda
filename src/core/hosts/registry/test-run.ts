@@ -92,10 +92,10 @@ export function createHostTest(deps: RegistryDeps) {
           signal,
           through,
           onStage: next,
-          onKey(key, verdict) {
+          onKey(key) {
             if (own) links.showed(host.id, key);
-            const known =
-              verdict === 'mismatch' || verdict === 'unknown' ? verdict : ('match' as const);
+            const { verdict } = key.check;
+            const known = verdict === 'match' || verdict === 'unknown' ? verdict : 'mismatch';
             hostKey = { alg: key.alg, sha256: key.sha256, known };
           },
         },

@@ -31,13 +31,10 @@ export function PhoneGate({ children }: { children: ReactNode }) {
     case 'app': {
       if (state === 'incompatible') return <IncompatibleScreen update="device" />;
       // Not the state: without a network the phone is still locked.
-      const locked = question !== undefined;
       return (
         <>
-          <div inert={locked} aria-hidden={locked || undefined} className="h-full">
-            {children}
-          </div>
-          {locked ? <LockScreen /> : null}
+          {children}
+          {question === undefined ? null : <LockScreen />}
         </>
       );
     }

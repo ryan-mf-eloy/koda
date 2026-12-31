@@ -23,8 +23,9 @@
   "activeRuns_one": "{{count}} run",
   "activeRuns_other": "{{count}} runs",
   "through": "The way goes through {{name}}.",
+  "way": "On the way",
+  "onTheWay": "{{name}} is on the way to {{target}}.",
   "cleanupPending": "Data of Koda is still on this host. It is deleted the next time the host answers.",
-  "killSwitchOn": "The kill switch of this host is on, so nothing runs there. Release it in Settings, Permissions & safety.",
   "removed": "{{name}} (removed)",
   "stopsWithHost": "Work on this host stops if the host restarts.",
   "agentForwardingOn": "Any program on this host can use your SSH agent while you are connected.",
@@ -43,17 +44,25 @@
     "failed": "could not connect"
   },
   "question": {
-    "trust": "Koda never saw the key of this host. Compare it before you connect.",
+    "trust": "The key of this host is not trusted on this computer yet. Compare it before you connect.",
     "changed-key": "The key of this host changed. Somebody may be in the middle. Nothing was sent.",
     "proxy": "Your SSH configuration runs a program to reach this host. Read it first.",
     "reenable": "Another account on this host could read its key file, so its automations have no credentials. Fix the owner and the permissions there first.",
+    "revoked": "The key of this host is revoked in your SSH files. Nothing was sent.",
     "moved": "Another computer answers at this address, or this one lost what Koda put on it. Nothing was sent there. Go back to the old address, or give the old computer up. Until then its automations may go on there by themselves."
+  },
+  "questionOnWay": {
+    "trust": "{{name}} is on the way there, and its key is not trusted on this computer yet. Compare it before you connect.",
+    "changed-key": "The key of {{name}}, a host on the way, changed. Somebody may be in the middle. Nothing was sent.",
+    "revoked": "The key of {{name}}, a host on the way, is revoked in your SSH files. Nothing was sent.",
+    "proxy": "Your SSH configuration runs a program to reach {{name}}, a host on the way. Read it first."
   },
   "answer": {
     "trust": "Compare key",
     "changed-key": "Compare keys",
     "proxy": "Read command",
-    "reenable": "Turn on again"
+    "reenable": "Turn on again",
+    "revoked": "See why"
   },
   "platform": {
     "windows": "Windows"
@@ -143,11 +152,33 @@
     }
   },
   "key": {
-    "newTitle": "Is this {{name}}?",
-    "newText": "Koda connects to this host for the first time. Compare its fingerprint before you trust it.",
-    "changedTitle": "The key of {{name}} changed",
-    "changedText": "This happens when a host is set up again. It also happens when somebody pretends to be the host. Trust the new key only if you know why it changed.",
-    "before": "Trusted until now",
+    "title": {
+      "new": "Is this {{name}}?",
+      "known": "Is this {{name}}?",
+      "other": "{{name}} shows another key",
+      "changed": "The key of {{name}} changed",
+      "revoked": "The key of {{name}} is revoked",
+      "match": "Connect to {{name}} again?",
+      "unseen": "The key of {{name}}"
+    },
+    "text": {
+      "new": "Koda connects to this host for the first time. Compare its fingerprint before you trust it.",
+      "known": "You trusted this key before, on another computer. Compare it once more before you trust it here.",
+      "other": "On another computer you trusted a different key for this host. This happens when a host is set up again. It also happens when somebody pretends to be the host. Trust the new key only if you know why it changed.",
+      "changed": "This happens when a host is set up again. It also happens when somebody pretends to be the host. Trust the new key only if you know why it changed.",
+      "revoked": "A line in your SSH files says that this key must not be trusted any more. Koda does not connect to a host that shows it.",
+      "match": "The host shows the key that you trust, and nothing speaks against it any more.",
+      "unseen": "Koda has not seen this key since it started. Let it look at the host again."
+    },
+    "from": {
+      "koda": "Trusted until now",
+      "import": "Trusted on another computer",
+      "known_hosts": "In your SSH files"
+    },
+    "place": "{{file}}, line {{line}}",
+    "revokedLine": "The line is in {{place}}.",
+    "revokedWay": "If it is out of date, remove it and check again.",
+    "again": "Check again",
     "now": "Shown now",
     "shown": "Shown by the host",
     "compare": "On the host itself, this command prints the fingerprint:",
@@ -512,6 +543,14 @@
     "confirm": "Install",
     "done": "{{name}} is ready on this host."
   },
+  "transport": {
+    "label": "Connect with",
+    "ssh2": "Koda",
+    "ssh2Hint": "Koda makes the connection itself and reads your SSH configuration.",
+    "system-ssh": "The ssh program of this computer",
+    "system-sshHint": "For options that Koda does not support. It runs with your whole SSH configuration, and with every program that it starts. Jump hosts come from there too."
+  },
+  "killSwitchOn": "The kill switch of this host is on, so nothing runs there. Release it in Settings, Permissions & safety.",
   "moved": {
     "edit": "Change the address",
     "later": "Not now",
@@ -530,12 +569,5 @@
       "read_only": "The disk there is read only."
     },
     "undo": "An administrator may have set {{name}} to start Koda without a sign-in. Koda cannot take that back. This command does. On Linux it also ends what else of your account starts there by itself:"
-  },
-  "transport": {
-    "label": "Connect with",
-    "ssh2": "Koda",
-    "ssh2Hint": "Koda makes the connection itself and reads your SSH configuration.",
-    "system-ssh": "The ssh program of this computer",
-    "system-sshHint": "For options that Koda does not support. It runs with your whole SSH configuration, and with every program that it starts. Jump hosts come from there too."
   }
 }

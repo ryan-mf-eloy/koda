@@ -6,7 +6,7 @@ import { localClient } from '../../../../../test/fixtures/local-client';
 import { realClock } from '../../../kernel';
 import type { HostRecord } from '../../record';
 import { createAttempts, type AttemptRequest } from '../attempt';
-import type { ShownKey } from '../connection';
+import type { CheckedKey } from '../trust';
 import { createHostLink } from '../link';
 import { createChannelPool } from '../pool';
 import { systemDialer } from '../transport';
@@ -68,9 +68,9 @@ export function systemRig(dir: string, env: Record<string, string> = {}) {
     const link = createHostLink({ hostId, namespace, platform: 'posix', first, pool });
     return { link, first, end: pool.end };
   }
-  const shown: { key: ShownKey; verdict: string }[] = [];
+  const shown: { key: CheckedKey; verdict: string }[] = [];
   return {
     ...{ home, file, pair, keyPath, secrets, attempts, record, trusted, open, local, shown },
-    onKey: (key: ShownKey, verdict: string) => void shown.push({ key, verdict }),
+    onKey: (key: CheckedKey) => void shown.push({ key, verdict: key.check.verdict }),
   };
 }

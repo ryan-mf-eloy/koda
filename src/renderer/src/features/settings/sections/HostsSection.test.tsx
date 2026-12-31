@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { expect, it, vi } from 'vitest';
+import { HostQuestions } from '@/features/hosts';
 import { HostsSection } from './HostsSection';
 import { fixtureId } from '@/services/data/test-harness';
 import { setupSection } from './settings-test';
@@ -16,6 +17,7 @@ async function show(locale: 'en' | 'pt-BR' = 'en') {
   h.show(
     <MemoryRouter>
       <HostsSection />
+      <HostQuestions />
     </MemoryRouter>,
   );
   await row('mac-mini');

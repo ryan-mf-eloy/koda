@@ -44,6 +44,8 @@ export interface DialogProps {
   initialFocus?: InitialFocus;
   /** Escape hatch: call `event.preventDefault()` and focus something yourself. */
   onOpenAutoFocus?: (event: Event) => void;
+  /** The same for the end. A dialog without a `trigger` gives the focus to nobody by itself. */
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 /** Modal window for focused tasks. Fades in with an 8px rise; exits with a quick fade. */
@@ -64,6 +66,7 @@ export function Dialog({
   bodyClassName,
   initialFocus = 'auto',
   onOpenAutoFocus,
+  onCloseAutoFocus,
 }: DialogProps) {
   const [innerOpen, setInnerOpen] = useState(defaultOpen);
   const isOpen = open ?? innerOpen;
@@ -93,6 +96,7 @@ export function Dialog({
               asChild
               forceMount
               onOpenAutoFocus={(event) => handleOpenAutoFocus(event, initialFocus, onOpenAutoFocus)}
+              {...(onCloseAutoFocus ? { onCloseAutoFocus } : {})}
               {...(description ? {} : { 'aria-describedby': undefined })}
             >
               <motion.div

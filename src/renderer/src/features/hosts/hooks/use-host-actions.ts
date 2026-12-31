@@ -1,29 +1,27 @@
 import { useState } from 'react';
 import { errorCode, runCommand, type HostView } from '@/services';
-import { questionOfError, type HostQuestion } from '../lib/state';
+import { connectHost } from '../lib/questions';
 
-/** Connects and disconnects one host, and says what the person has to answer first. */
-export function useHostLink(host: HostView, onQuestion: (question: HostQuestion) => void) {
+/** Connects and disconnects one host. What it asks first is on the screen by itself. */
+export function useHostLink({ id }: Pick<HostView, 'id'>) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
-  const run = async (path: 'hosts.connect' | 'hosts.disconnect') => {
+  // The row says what the connection reports. This is for what never became a state of it.
+  const run = async (work: () => Promise<string | undefined>) => {
     setPending(true);
     setError(undefined);
-    try {
-      await runCommand(path, { id: host.id as `hst_${string}` });
-    } catch (cause) {
-      const question = questionOfError(errorCode(cause));
-      if (question) onQuestion(question);
-      // The row says what the connection reports. This is for what never became a state of it.
-      else setError(errorCode(cause) ?? 'core.internal');
-    } finally {
-      setPending(false);
-    }
+    setError(await work());
+    setPending(false);
   };
+  const disconnect = () =>
+    runCommand('hosts.disconnect', { id: id as `hst_${string}` }).then(
+      () => undefined,
+      (cause: unknown) => errorCode(cause) ?? 'core.internal',
+    );
   return {
     pending,
     error,
-    connect: () => void run('hosts.connect'),
-    disconnect: () => void run('hosts.disconnect'),
+    connect: () => void run(() => connectHost(id)),
+    disconnect: () => void run(disconnect),
   };
 }

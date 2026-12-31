@@ -554,8 +554,8 @@ Every write from every feature goes through `runCommand` (state machine §4.2). 
    filters and counts are authoritative).
 5. Error UI: toasts come from `toast-store` with the translated `error.message`; validation errors
    (`rpc.invalid_input`, `<module>.invalid`) are returned to the caller instead so forms can show
-   field errors; `rpc.forbidden` on a device shows "Do this on your computer" (key
-   `common.local_only`).
+   field errors; `rpc.forbidden` on a device shows "Do this on your computer." (key
+   `common.local_only`). It says nothing about a change that was kept, because none was (R5566).
 6. Per-entity serialisation: commands touching the same `topicEntity` run one at a time in call
    order; max 32 queued per entity, beyond which `runCommand` rejects `rpc.rate_limited` locally.
 7. Setting writes are `useCommand('settings.set')`: `pending` shows the new value, `saved` shows a

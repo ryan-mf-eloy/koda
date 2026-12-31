@@ -4,11 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Button, Skeleton } from '@/design-system/primitives';
 import type { HostDetailView, HostView } from '@/services';
 import { HostDialog } from '../dialogs/HostDialog';
-import { HostKeyDialog } from '../dialogs/HostKeyDialog';
-import { ProxyCommandDialog } from '../dialogs/ProxyCommandDialog';
 import { RemoveHostDialog } from '../dialogs/RemoveHostDialog';
-import { SignInPrompt } from '../dialogs/SignInPrompt';
-import { hostState, isMoving } from '../lib/state';
 import { LOCAL_HOST, useHosts } from '../hooks/use-hosts';
 import { HostDot } from './HostDot';
 import { HostNotice } from './HostNotice';
@@ -23,7 +19,7 @@ export interface HostAutonomySlots {
   giveUp: (host: HostView, onClose: () => void) => ReactNode;
 }
 
-/** The hosts of Settings → Hosts with every dialog that they open (L24b §9). */
+/** The hosts of Settings → Hosts (L24b §9). `HostQuestions` of the shell asks what they need. */
 export function HostList({ autonomy }: { autonomy: HostAutonomySlots }) {
   const { t } = useTranslation('hosts');
   const { query, all, hosts } = useHosts();
@@ -65,20 +61,11 @@ export function HostList({ autonomy }: { autonomy: HostAutonomySlots }) {
         {owed.map((host) => (
           <li key={host.id} className="flex flex-col gap-1 py-3">
             <span className="text-sm text-fg-muted">{t('removed', { name: host.name })}</span>
-            <HostNotice host={host} onAnswer={(answer) => act(answer, host)} />
+            <HostNotice host={host} onStep={(step) => act(step, host)} />
           </li>
         ))}
       </ul>
       {remote.length === 0 ? <p className="py-3 text-xs text-fg-muted">{t('empty')}</p> : null}
-      {remote
-        .filter((host) => isMoving(hostState(host)) || hostState(host) === 'needs_user')
-        .map((host) => (
-          <SignInPrompt key={host.id} host={host} />
-        ))}
-      {dialog && (asked.action === 'trust' || asked.action === 'changed-key') ? (
-        <HostKeyDialog {...dialog} />
-      ) : null}
-      {dialog && asked.action === 'proxy' ? <ProxyCommandDialog {...dialog} /> : null}
       {dialog && (asked.action === 'archive' || asked.action === 'forget') ? (
         <RemoveHostDialog {...dialog} what={asked.action} />
       ) : null}

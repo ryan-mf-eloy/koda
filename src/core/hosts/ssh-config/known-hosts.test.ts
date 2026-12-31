@@ -41,6 +41,15 @@ describe('the keys in known_hosts (L24b §5.3 rule 3)', () => {
     expect(blobs(text, { name: 'a.lab.test', port: 22 })[0]).toEqual(parts(one.publicKey));
   });
 
+  it('R5561: counts the lines as an editor does, comments and empty ones too', () => {
+    const lines = ['# mine', '', `mini.test ${one.publicKey}`, `@revoked * ${two.publicKey}`];
+    const found = lookupKnownHosts(lines.join('\r\n'), { name: 'mini.test', port: 22 });
+    expect(found.map(({ line, revoked }) => [line, revoked])).toEqual([
+      [3, false],
+      [4, true],
+    ]);
+  });
+
   it('knows nobody through a certificate authority, a left-out name or the bare name of a port', () => {
     const revoked = [[...parts(two.publicKey), 'revoked']];
     expect(blobs(text, { name: 'old.lab.test', port: 22 })).toEqual(revoked);

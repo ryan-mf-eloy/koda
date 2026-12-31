@@ -27,6 +27,8 @@ export interface OwnDevice {
   confirmOnDevice: boolean;
   webauthnRegistered: boolean;
   canApprove: boolean;
+  /** Absent in what an older version kept. The next connection reads the row again. */
+  canChat?: boolean;
 }
 
 export interface PhoneState {

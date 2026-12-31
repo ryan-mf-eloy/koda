@@ -9,12 +9,13 @@ import { runtimeHandlers } from './host-runtimes';
 import { autonomyHandlers, owedView } from './autonomy';
 import { create, update } from './edit';
 import { forwardHandlers } from './forwards';
-import { connect, drop, peerOf } from './link';
+import { connect, drop } from './link';
 import { ALIASES } from './peer';
 import { testHost } from './test-run';
 import type { MockHost } from './state';
 import { metrics } from './streams';
 import { detailView, hostView } from './view';
+import { peerOf, release, trust } from './way';
 
 /** `hosts.*` (L24b §3.1), as far as the Core serves it. */
 
@@ -22,7 +23,7 @@ const target = (input: Record<string, unknown>, { state }: MockContext) =>
   state.hosts.get(str(input, 'id'));
 
 const answer = (host: MockHost, ctx: MockContext) =>
-  result(detailView(host, ctx.kernel, ctx.clientId), ctx.state.hosts.changed(host.id));
+  result(detailView(host, ctx.state.hosts, ctx.clientId), ctx.state.hosts.changed(host.id));
 
 /** One command for one key, and the host as it is afterwards. */
 const command =
@@ -114,10 +115,11 @@ const browse: MockHandler = (input, ctx) => {
 
 export const hostHandlers: MockHandlers = {
   'hosts.list': (input, { state, kernel }) =>
-    (input.includeArchived === true ? [...state.hosts.rows.values()] : state.hosts.used()).map(
-      (host) => hostView(host, kernel),
-    ),
-  'hosts.get': (input, ctx) => detailView(target(input, ctx), ctx.kernel, ctx.clientId),
+    [...state.hosts.rows.values()]
+      .filter(({ archivedAt }) => input.includeArchived === true || !archivedAt)
+      .filter(({ hidden }) => input.includeHidden === true || !hidden)
+      .map((host) => hostView(host, kernel)),
+  'hosts.get': (input, ctx) => detailView(target(input, ctx), ctx.state.hosts, ctx.clientId),
   'hosts.sshConfigAliases': () => ALIASES,
   'hosts.create': (input, ctx) =>
     ctx.kernel.once(optionalKey(input), 'hosts.create', () =>
@@ -131,9 +133,11 @@ export const hostHandlers: MockHandlers = {
   'hosts.test': async (input, ctx) =>
     result(await testHost(ctx, (input as InputOf<'hosts.test'>).target), ctx.kernel.head),
   'hosts.trustKey': command('hosts.trustKey', (host, input, ctx) => {
-    const { shownKey, state } = host.link;
-    if (!shownKey || shownKey.sha256 !== input.sha256) fail('host.key_mismatch_unconfirmed');
-    host.hostKey = { ...shownKey, confirmedAt: ctx.kernel.iso() };
+    const { state, via } = host.link;
+    trust(host, input.sha256, ctx.kernel.iso());
+    // The state of a host behind another one is not its own.
+    if (via) return;
+    release(ctx.state.hosts, host);
     if (state !== 'awaiting_trust' && state !== 'blocked') return;
     host.link.state = 'idle';
     void connect(ctx, host).catch(() => undefined);
@@ -143,10 +147,11 @@ export const hostHandlers: MockHandlers = {
       fail('host.proxy_command_unconfirmed');
     host.proxyCommand.confirmed = true;
     drop(ctx, host, 'edited');
+    release(ctx.state.hosts, host);
   }),
   'hosts.connect': async (input, ctx) => {
     const host = target(input, ctx);
-    if (host.kind === 'ssh') await connect(ctx, host);
+    if (host.kind === 'ssh') await connect(ctx, host, host);
     return answer(host, ctx);
   },
   'hosts.disconnect': command('hosts.disconnect', (host, _input, ctx) =>

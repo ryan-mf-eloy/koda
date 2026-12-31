@@ -12,9 +12,12 @@ import type { HostJobProgress } from '@koda/contracts/entities/hosts';
 import type { KodaErrorCode } from '@koda/contracts/errors';
 import type { Journal } from '../connections/stream';
 import { fail, fixtureId, type MockKernel } from '../kernel';
-import { fingerprint, MAC, SMALL_LINUX, WINDOWS } from './peer';
+import { fingerprint, MAC, SMALL_LINUX, WINDOWS, type Peer } from './peer';
 
-type Settings = Omit<HostDetailView, keyof HostView | 'prompt' | 'shownKey' | 'offeredRuntimes'>;
+type Settings = Omit<
+  HostDetailView,
+  keyof HostView | 'prompt' | 'shownKey' | 'keyCheck' | 'jumpHostIds' | 'offeredRuntimes'
+>;
 /** One host of the mock. What its link does is kept apart from what the user set. */
 export interface MockHost extends Settings {
   id: `hst_${string}`;
@@ -32,6 +35,10 @@ export interface MockHost extends Settings {
   corePlace?: string;
   /** Its own kill switch is on. */
   killSwitchOn?: boolean;
+  /** Made from the user's file, because it is on the way to another host. */
+  hidden?: boolean;
+  /** What `known_hosts` has now, when it is not what the address says. */
+  knownHosts?: Peer['inFile'] | null;
   /** Runs that work there now. */
   runs: number;
   /** "Run on its own" is on. */
@@ -45,6 +52,10 @@ export interface MockHost extends Settings {
   link: {
     state: HostLinkState;
     error?: KodaErrorCode;
+    /** The host on the way whose state this is. */
+    via?: `hst_${string}`;
+    /** The attempt that is on its way. */
+    running?: Promise<void>;
     shownKey?: { alg: string; sha256: string };
     prompt?: HostPrompt & { clientId: string; withdraw: () => void };
     /** Rises with each connection, disconnection and edit, so that an old attempt stops. */
@@ -197,7 +208,7 @@ export class MockHosts {
   }
 
   used(): MockHost[] {
-    return [...this.rows.values()].filter((row) => !row.archivedAt);
+    return [...this.rows.values()].filter((row) => !row.archivedAt && !row.hidden);
   }
 
   /** The same hosts as the screens of Code know them. */

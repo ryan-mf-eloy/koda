@@ -446,7 +446,9 @@ for a room (§5.8).
 
 Defaults at pairing: `read`, `chat`. A device without `approve` sees approvals read-only with
 "Answer on your computer". A device can never create, edit or confirm guardrail rules or release the
-kill switch (L09), whatever its scopes.
+kill switch (L09), whatever its scopes. A device without `chat` has a note in the place of the
+composer, "This phone may only read", before anybody types (R5567). The app reads its scopes from its
+own row (R4911). Until it has read them once it shows the composer, and the Core refuses the message.
 
 ### 5.7 Rate limits and lockout
 
@@ -744,6 +746,9 @@ userVerification)`, which checks the signature against `webauthn_public_key`, th
   `approvals.answer` sets `verifiedUntil = now + 15 min`, and each accepted command extends it to
   `now + 15 min`. A read, `streams.ack` and `streams.cancel` neither need it nor extend it. A command that waited for the person is not asked for it again. Every connection of the device reads the same value: a new connection inherits it
   and never resets it, and a Core restart starts the device locked. The PWA shows a lock screen.
+  It lies over everything of the page, open dialogs and toasts too. What is beneath stays mounted with
+  its state and is `inert`: no finger, key, shortcut or screen reader gets to it, also not to what
+  comes up later. Unlocking gives it back as it was, with the focus (R5571).
   Devices without the opt-in cannot confirm anything themselves, so they carry no lock.
 - The answering principal is recorded on the approval and in the event log; a device answer that
   loses the race gets `approval.already_resolved` and shows who answered.

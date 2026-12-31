@@ -208,7 +208,7 @@
   },
   "offline_action_failed": "Não foi possível falar com o Koda. Sua alteração não foi salva.",
   "changed_elsewhere": "Isto mudou em outro lugar. Mostrando a versão mais recente.",
-  "local_only": "Salvo apenas neste dispositivo.",
+  "local_only": "Faça isso no seu computador.",
   "core_reconnecting": "Reconectando ao Koda…",
   "coming_soon": "Em breve",
   "core_last_seen": "Última conexão {{time}}",

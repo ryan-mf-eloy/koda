@@ -1,5 +1,7 @@
 import type { HostServices } from '@koda/contracts/rpc/connection-service';
+import type { Principal } from '@koda/contracts/principal';
 import { isKodaError } from '../../kernel';
+import { wayTo } from '../ssh';
 import { configAliases } from './aliases';
 import { command, type Caller, type RegistryDeps } from './deps';
 import { createEdits } from './edit';
@@ -57,23 +59,34 @@ export function createHostRegistry(deps: RegistryDeps) {
     killSwitchOn: deps.killSwitchOn?.(row.id),
   });
 
-  async function detail(id: string, clientId: string) {
+  /** Without `principal` it is an answer for somebody who is not at this computer. */
+  async function detail(id: string, clientId: string, principal?: Principal) {
     const row = rows.get(id);
     // A file that cannot be read shows in the test. The host is still there.
     const target = await attempts.target(recordOf(row)).catch((error: unknown) => {
       if (isKodaError(error)) return undefined;
       throw error;
     });
+    const way = target
+      ? await wayTo(recordOf(row), target, {
+          get: deps.records.get,
+          hop: deps.records.findHop,
+          target: attempts.target,
+        })
+      : [];
     return detailView(rows.get(id), live(rows.get(id)), {
       proxy: target?.proxy,
       shown: links.shown(id),
+      way,
+      // Files of this computer are for the person in front of it.
+      ...(principal === 'local-desktop' ? { filesUnder: deps.home } : {}),
       prompt: prompts.of(id, clientId),
       offered: deps.runtimes?.(rows.get(id)),
     });
   }
   /** Commands answer with the host as it is after them. */
-  const answer = async (id: string, { clientId }: Caller) => {
-    const value = await detail(id, clientId);
+  const answer = async (id: string, { clientId, principal }: Caller) => {
+    const value = await detail(id, clientId, principal);
     return { value, changeSeq: deps.feed.head() };
   };
 
@@ -89,7 +102,7 @@ export function createHostRegistry(deps: RegistryDeps) {
 
   const service: Required<Pick<Hosts, Served>> = {
     list: listed,
-    get: ({ id }, { clientId }) => detail(id, clientId),
+    get: ({ id }, { clientId, principal }) => detail(id, clientId, principal),
     sshConfigAliases: () => configAliases(deps.home, attempts.context()),
     async create({ host }, caller) {
       return answer(await edits.create(host, caller), caller);

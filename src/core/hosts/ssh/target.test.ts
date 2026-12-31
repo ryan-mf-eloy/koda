@@ -66,7 +66,7 @@ describe('where a host is', () => {
 const key = (byte: number, type = 'ssh-ed25519') => {
   const name = Buffer.from(type);
   const blob = Buffer.concat([Buffer.from([0, 0, 0, name.length]), name, Buffer.alloc(32, byte)]);
-  return { type, blob, revoked: false };
+  return { type, blob, revoked: false, line: byte, file: '/home/ada/.ssh/known_hosts' };
 };
 const stored = (one: ReturnType<typeof key>, confirmedAt: number | null = 1) => ({
   alg: one.type,
@@ -81,23 +81,38 @@ describe('the key that a server shows', () => {
     known: ReturnType<typeof key>[],
     shown = a,
   ) => judgeKey(row, known, shownKey(shown.blob));
+  const koda = (one: ReturnType<typeof key>) => ({
+    ...{ alg: one.type, sha256: shownKey(one.blob).sha256, from: 'koda' },
+  });
+  const inFile = (one: ReturnType<typeof key>) => ({
+    ...{ ...koda(one), from: 'known_hosts', file: one.file, line: one.line },
+  });
 
   it('L24b AC 2: a confirmed key is the only one that passes', () => {
-    expect(judge(stored(a), [])).toBe('match');
-    expect(judge(stored(b), [])).toBe('mismatch');
+    expect(judge(stored(a), [])).toEqual({ verdict: 'match', against: koda(a) });
+    expect(judge(stored(b), [])).toEqual({ verdict: 'changed', against: koda(b) });
     // Also when the user's file has the new one: Koda's own record decides.
-    expect(judge(stored(b), [a])).toBe('mismatch');
+    expect(judge(stored(b), [a])).toEqual({ verdict: 'changed', against: koda(b) });
   });
 
   it('L24b §5.3: the file of the user confirms, contradicts or says nothing', () => {
-    expect(judge(null, [])).toBe('unknown');
-    expect(judge(null, [a])).toBe('record');
-    expect(judge(null, [b])).toBe('mismatch');
-    expect(judge(null, [rsa])).toBe('unknown');
-    expect(judge(null, [{ ...a, revoked: true }])).toBe('mismatch');
-    expect(judge(stored(a), [{ ...a, revoked: true }])).toBe('mismatch');
+    expect(judge(null, [])).toEqual({ verdict: 'unknown' });
+    expect(judge(null, [a])).toEqual({ verdict: 'match', against: inFile(a), record: true });
+    expect(judge(null, [rsa])).toEqual({ verdict: 'unknown' });
     // Imported: known, and trusted by nobody on this computer.
-    expect(judge(stored(a, null), [])).toBe('unknown');
+    const imported = { ...koda(a), from: 'import' };
+    expect(judge(stored(a, null), [])).toEqual({ verdict: 'unknown', against: imported });
+  });
+
+  it('R5561: says which key speaks against this one, and where its line is', () => {
+    expect(judge(null, [b])).toEqual({ verdict: 'changed', against: inFile(b) });
+    // Trusted on another machine, and another key now.
+    const imported = { ...koda(b), from: 'import' };
+    expect(judge(stored(b, null), [])).toEqual({ verdict: 'unknown', against: imported });
+    const revoked = { verdict: 'revoked', against: inFile(a) };
+    expect(judge(null, [{ ...a, revoked: true }])).toEqual(revoked);
+    // Also a key that a person confirmed, and also when another line trusts it.
+    expect(judge(stored(a), [a, { ...a, revoked: true }])).toEqual(revoked);
   });
 
   it('L24b §5.3: the server is asked first for a key that is known', () => {
