@@ -99,6 +99,8 @@ export default defineConfig({
         define,
         test: {
           name: 'contract-real',
+          // Every case starts a Core as a program of its own, some of them two, and that takes seconds.
+          testTimeout: 30_000,
           ...ciLimits,
           // Recovery boots two Cores under the same deadline, including on single-CPU hosts.
           maxWorkers: 1,
