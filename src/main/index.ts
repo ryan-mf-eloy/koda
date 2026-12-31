@@ -9,6 +9,7 @@ import {
 } from '@koda/contracts/desktop-ipc';
 import { AnswerBarrier } from './answer-flush';
 import { createBackground, type Background } from './background';
+import { ownKeychain } from './bridge/own-keychain';
 import { CoreSupervisor } from './core-supervisor';
 import { createDesktopComputer, isSurface, type Computer } from './computer';
 import { createDesk } from './desk';
@@ -144,6 +145,7 @@ if (smoke) {
     host: electronHost(),
     strings: live,
     desk: desk.handlers,
+    anchorKeychain: ownKeychain(),
     tray: () => tray,
     computer: () => computer,
     release: { 'crash.uploadStatus': reports.status, ...updates.handlers },

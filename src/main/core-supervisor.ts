@@ -12,6 +12,7 @@ import type { KodaClient } from '@koda/contracts/rpc';
 import type { Activity, MainToCoreMessage, MainToCoreMethod } from '@koda/contracts/host-bridge';
 import type { CorePortMessage } from '@koda/contracts/desktop-ipc';
 import { createBridgeHandlers, type HostApi } from './bridge-handlers';
+import type { AnchorKeychain } from './bridge/vault-anchor';
 import type { Computer } from './computer';
 import { lateComputer } from './computer/handlers';
 import { desktopCoreEnvironment } from './child-env';
@@ -54,6 +55,8 @@ export interface SupervisorOptions {
   onSystem?: (client: KodaClient, signal: AbortSignal) => void;
   /** The Core ended with the data of the earlier version in place (L29 §5.5). */
   onWentBack?: () => void;
+  /** Of a packaged app on macOS (L03 §5.14). The smoke run gives none, so it leaves no item. */
+  anchorKeychain?: AnchorKeychain | undefined;
   /** For `--prepare-removal`: one Core, in safe mode so that no work begins (L01 §3.6). */
   once?: true;
   ui: SupervisorUi;
@@ -86,6 +89,7 @@ export class CoreSupervisor {
         tray: options.tray,
         computer: lateComputer(() => options.computer?.()),
         release: options.release,
+        anchorKeychain: options.anchorKeychain,
       }),
       ui: options.ui,
       log: options.log,

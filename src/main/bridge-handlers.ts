@@ -68,7 +68,7 @@ export function createBridgeHandlers(deps: {
   /** The updater and the crash reports (L29). */
   release?: Partial<ReleaseHandlers> | undefined;
   /** macOS only, with the `koda-keychain` addon loaded (L03 §5.14). */
-  anchorKeychain?: AnchorKeychain;
+  anchorKeychain?: AnchorKeychain | undefined;
 }): (method: CoreToMainMethod, params: unknown) => Promise<unknown> {
   const { host, strings } = deps;
   const title = (key: string | undefined) => (key ? strings.t(key) : undefined);
@@ -159,8 +159,7 @@ export function createBridgeHandlers(deps: {
       return Promise.resolve(OK);
     },
     'loginItem.remove': () => Promise.resolve(host.removeLoginItem()),
-    // L03 §5.14: the Keychain anchor on macOS when the `koda-keychain` addon is given (it does
-    // not exist yet, m3-verify); otherwise `unsupported` and the Core keeps it in kernel_meta.
+    // Without a Keychain the answer is `unsupported`, and the Core keeps the anchor (L03 §5.14).
     ...createVaultAnchorHandlers(deps.anchorKeychain),
     'os.appMetrics': () => Promise.resolve(host.appMetrics()),
     'tray.setState': (state) =>

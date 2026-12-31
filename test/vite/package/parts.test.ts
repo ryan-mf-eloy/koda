@@ -63,6 +63,22 @@ describe('the parts of a package', () => {
     expect(built([]).find(({ part }) => part === DESK)?.to).toEqual([DESK]);
   });
 
+  it('L03 AC 50: a package for a Mac has the Keychain addon of its own processor, where the signature of the app covers it', () => {
+    const addon = partsOf({ platform: 'darwin', arch: 'arm64' }, '/out').find(({ part }) =>
+      part.startsWith('addons/'),
+    );
+    expect(addon).toEqual({
+      part: 'addons/koda-keychain.node',
+      from: join('/out', 'helpers/darwin-arm64/koda-keychain.node'),
+      to: ['addons/koda-keychain.node'],
+    });
+    const [ignored = ''] = [macSigning({}).signIgnore].flat();
+    const inside = '/Koda.app/Contents/Resources/resources/';
+    expect(`${inside}helpers/koda-hook`).toMatch(new RegExp(String(ignored)));
+    expect(`${inside}addons/koda-keychain.node`).not.toMatch(new RegExp(String(ignored)));
+    expect(built([]).some(({ part }) => part.startsWith('addons/'))).toBe(false);
+  });
+
   it('gives a host no helper at all without `koda-hook`', () => {
     expect(Object.keys(pinsOf(built(['host-helpers/linux-arm64/koda-hook'])))).not.toContain(
       'linux-arm64',

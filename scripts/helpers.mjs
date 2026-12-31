@@ -11,11 +11,12 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { zigEnv, zigFolder } from './zig.mjs';
 
 const root = resolve(import.meta.dirname, '..');
@@ -33,6 +34,9 @@ const SANE = ['-O1', '-g', '-fno-omit-frame-pointer', '-fsanitize=address,undefi
 const POSIX = ['common', 'posix'];
 const WIN32 = ['common', 'win32'];
 
+/** Node brings the header of its addons. An addon needs no version of Node or Electron of its own. */
+const nodeHeaders = () => join(dirname(dirname(realpathSync(process.execPath))), 'include/node');
+
 /** The compiler of Apple, on a Mac. The linker leaves the names of the source files out. */
 const darwin = (arch) => ({
   compiler: () => ['clang'],
@@ -44,6 +48,12 @@ const darwin = (arch) => ({
       // macOS has it from 12.3 on, and the program asks for it from 14 on.
       ...['-weak_framework', 'ScreenCaptureKit'],
     ],
+    'koda-keychain': [
+      ...['CoreFoundation', 'Security'].flatMap((name) => ['-framework', name]),
+      ...['-isystem', nodeHeaders(), '-bundle', '-undefined', 'dynamic_lookup'],
+      // The newer calls keep their items only for an app with a profile of Apple.
+      '-Wno-deprecated-declarations',
+    ],
   },
   suffix: '',
   // Before the hash is taken: a manifest pins these bytes, and nobody signs them again (R5559).
@@ -53,6 +63,8 @@ const darwin = (arch) => ({
     'koda-disclaim': ['disclaim'],
     'koda-desk': [...POSIX, 'desk', 'desk/posix', 'desk/mac'],
   },
+  // Main loads it. No host gets it, so it is not in the manifest, and the signature of the app covers it.
+  addons: { 'koda-keychain': 'keychain' },
   // A person gives the permissions of macOS to an app, so this one is no file of its own.
   apps: { 'koda-desk': { name: 'Koda Desk.app', id: 'dev.koda.desk', from: 'desk/mac' } },
 });
@@ -191,6 +203,11 @@ async function build(name) {
     console.warn(`${name} ${program} ${bytes.length} ${sha256}`);
   }
   writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+  for (const [addon, source] of Object.entries(target.addons ?? {})) {
+    const file = join(out, `${addon}.node`);
+    make(addon, sources(source), file);
+    target.sign?.(addon, file);
+  }
   for (const [program, source] of Object.entries(target.tests ?? {})) {
     mkdirSync(join(out, 'test'), { recursive: true });
     make(program, sources(source), join(out, 'test', program + target.suffix));

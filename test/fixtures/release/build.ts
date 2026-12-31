@@ -71,6 +71,8 @@ export function helpers(root: string, targets: readonly string[], env: Env) {
     const by = target.startsWith('darwin') ? (env['KODA_SIGN_IDENTITY'] ?? 'ad hoc') : 'nobody';
     put(root, 'out/' + part.replace(/^host-/, ''), `${part} signed by ${by}`);
   }
+  for (const target of targets)
+    if (target.startsWith('darwin')) put(root, `out/helpers/${target}/koda-keychain.node`, 'addon');
 }
 /** `windows-helpers.ps1`. */
 export function signWindowsHelpers(root: string) {
@@ -102,7 +104,7 @@ export function packaged(root: string, target: PackageTarget, version: string, e
   const system = systemOf(target);
   // What the real command makes before it packs.
   for (const part of PackagePartSchema.options)
-    if (!part.startsWith('host-helpers/')) put(root, `out/${part}`, part);
+    if (!/^(?:host-helpers|addons)\//.test(part)) put(root, `out/${part}`, part);
   const parts = partsOf(system, join(root, 'out'));
   const absent = parts.filter(({ from }) => !existsSync(from)).map(({ part }) => part);
   if (absent.length > 0) throw new Error(`Not built: ${absent.join(', ')}`);

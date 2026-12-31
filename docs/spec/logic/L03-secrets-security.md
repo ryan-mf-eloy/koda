@@ -1539,10 +1539,24 @@ above:
 - _Native tool classes._ An empty native class override resets to `NULL` when sealing. Native
   tools always include their code-declared classes. Nonempty valid additions and disabled
   tools survive the reset (L02 AC 33).
-- _Not yet built._ The same-machine restore branch (a restore takes the foreign branch), the
-  native `koda-keychain` addon and the Keychain anchor at vault reset (M11, `m3-verify` 10). The import and
+- _Not yet built._ The same-machine restore branch (a restore takes the foreign branch). The import and
   foreign restore paths exercise the Keychain bridge with a fake host. Their pending reset
   survives step 1 of the first signature after a verified reset (ADR 0014).
+- _The Keychain addon_ (`helpers/keychain/main.c`, `src/main/bridge/keychain.ts`, R5627). Main loads
+  `koda-keychain` from the package on macOS only. It knows items with the name
+  `dev.koda.guardrail-anchor.<instance>` and nothing else. macOS lets one program read an item, the one
+  that made it, but any program can delete the item and make another. So the addon looks at the list of
+  programs first. An item that more than one program may read is never read. A write replaces it, and
+  also one that macOS keeps from Koda, as after an update with another signature. In a closed Keychain
+  the item stays. The addon switches the questions of macOS off while it works, so a refusal comes at
+  once and the Core has 2 s to spare. A build of a developer and a smoke run have no Keychain.
+  The CI job `helpers-macos` runs it against a real Keychain, and a signed app on a Mac is still to be
+  tried (`m3-verify` 10, checklist M1).
+- _The anchor at a vault reset_ (`row-mac/vault-reset.ts`, R5627). With a Keychain the pending slot is
+  written before the transaction, beside the slot that the rows still have. A Core that ends in between
+  starts with the old rows, and they verify. A stricter value that comes while main writes ends the
+  reset with `db.conflict`. A Keychain that refuses does not stop a reset: the first load then waits for
+  the confirmation, with every mode at `ask`.
 
 ### 5.15 M1 implementation choices
 

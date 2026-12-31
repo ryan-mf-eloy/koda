@@ -3,9 +3,11 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as z from 'zod';
-import { PackagePartSchema, type BuildManifest } from '@koda/contracts/build-manifest';
+import { packageParts, type BuildManifest } from '@koda/contracts/build-manifest';
+import { isKodaError } from '@koda/contracts/errors';
 import type { HostTarget, PinnedFile } from '@koda/contracts/host-builds';
 import { selectBaseEnvironment } from '@koda/contracts/security/child-env';
+import { anchorKeychain } from '../bridge/keychain';
 import { withApp } from './desk-app';
 import type { Step } from './runner';
 
@@ -77,20 +79,39 @@ export function helperSteps(resources: string, manifest: BuildManifest): Step[] 
 }
 
 /** A part is there or on the list, and never both, so the list of the build cannot go stale. */
-export const partsStep = (resources: string, { missingParts }: BuildManifest): Step => ({
+export const partsStep = (resources: string, { missingParts, platform }: BuildManifest): Step => ({
   name: 'parts',
   run() {
     const listed = new Set(missingParts.map(({ part }) => part));
-    const problems = PackagePartSchema.options.flatMap((part) => {
+    const parts = packageParts(platform);
+    const problems = parts.flatMap((part) => {
       const there = existsSync(join(resources, part));
       if (there === listed.has(part))
         return [`${part} is ${there ? 'there and' : 'not there and not'} listed as missing`];
       return [];
     });
     if (problems.length > 0) throw new Error(problems.join('; '));
-    return Promise.resolve(
-      `${PackagePartSchema.options.length - listed.size} there, ${listed.size} listed as missing`,
-    );
+    return Promise.resolve(`${parts.length - listed.size} there, ${listed.size} listed as missing`);
+  },
+});
+
+/**
+ * Main loads the addon and asks for an item that nobody has. The answer can also be a number of
+ * macOS: the smoke run has a home folder of its own, without a keychain. It makes no item.
+ */
+export const keychainStep = (resources: string): Step => ({
+  name: 'koda-keychain',
+  async run() {
+    const keychain = anchorKeychain(resources, process.platform);
+    if (!keychain) return 'not in this build';
+    try {
+      if ((await keychain.read('smoke')) !== null) throw new Error('it read an item of nobody');
+      return 'loaded, no item';
+    } catch (error) {
+      const said = isKodaError(error) ? error.detail : undefined;
+      if (!said || !/^keychain: -\d+$/.test(said)) throw error;
+      return `loaded, macOS says ${said.slice('keychain: '.length)}`;
+    }
   },
 });
 
