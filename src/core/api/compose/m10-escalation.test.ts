@@ -113,6 +113,8 @@ async function open(
   const before = sent - Number(told.get());
   /** Time goes on, and what it starts reaches the push server. */
   async function pass(ms: number) {
+    // The push server has a push before Koda has its answer.
+    await expect.poll(() => told.get(), { ...POLL, interval: 5 }).toBe(sent - before);
     for (let left = ms; left > 0; left -= 20_000) {
       t.clock.advance(Math.min(left, 20_000));
       await sleep(5);
