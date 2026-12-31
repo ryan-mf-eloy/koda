@@ -332,12 +332,22 @@ for every public release on both tracks.
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | macOS    | ad-hoc signature over the whole bundle (`codesign --force --deep --sign -`), no hardened runtime, no notarisation; artifacts `Koda-<v>-mac-<arch>-unsigned.zip` and `.dmg` | Developer ID Application certificate; hardened runtime; entitlements `com.apple.security.cs.allow-jit`, `com.apple.security.device.audio-input` (voice); **no** `disable-library-validation` (all loaded code, including `sqlite-vec` and native modules, is signed with the same team); notarised with `@electron/notarize` (notarytool, App Store Connect API key) and stapled | `MAC_CERT_P12_BASE64`, `MAC_CERT_PASSWORD`, `APPLE_API_KEY_P8`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` |
 | Windows  | no signature; artifact `Koda-Setup-<v>-<arch>-unsigned.exe`; the helper `.exe` unsigned                                                                                    | Azure Trusted Signing through electron-builder's `win.azureSignOptions` (signs the app, NSIS installer and uninstaller, native `.node` and `.dll` files, the helper `.exe`)                                                                                                                                                                                                      | `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`; account and profile names as variables    |
-| Linux    | no OS signing exists; the minisign signatures below are Linux's signing, so AppImage builds are `signed`/`install` whenever the release key is present                     | same                                                                                                                                                                                                                                                                                                                                                                             | `RELEASE_SIGNING_KEY` (minisign Ed25519 secret key) and its password                                   |
+| Linux    | no OS signing exists; the minisign signatures below are Linux's signing, so AppImage builds are `signed`/`install` whenever the release key is present                     | same                                                                                                                                                                                                                                                                                                                                                                             | `RELEASE_SIGNING_KEY` (minisign Ed25519 secret key) and `RELEASE_SIGNING_PASSWORD`                     |
 
-- Track detection: the first step of each OS build job maps the platform's secrets to environment
-  variables (secrets cannot appear in `if:` expressions) and writes `signed=true|false` to
-  `$GITHUB_OUTPUT`; later steps and the build manifest read it. Builds on forks and pull requests
-  never see the secrets and are always unsigned.
+- Track detection: the step `tracks` of `scripts/release` reads which secrets are set and writes `mac` and
+  `windows` as `true|false` for the later jobs. Half a set stops the release. A build of a fork or of a
+  pull request never sees a secret and is always unsigned. A package is signed when the variables of
+  `scripts/package/track.ts` are there. For Linux that is a flag and the public key, because the job that
+  packs for Linux holds no secret (R5480).
+- macOS (R5478): `scripts/release` puts the certificate into a keychain of its own. Neither its password nor
+  the one of the keychain is ever an argument of a program. The helpers for macOS are signed with that
+  certificate, the hardened runtime and a time stamp **before** their hashes are taken. The app is signed
+  after that and leaves them out. On Windows the order is the same. A step then asks the system about each
+  signature (`verify-mac.sh`, `verify-windows.ps1`) and stops the release when it says no.
+- The release key is in two jobs only: the one that checks the start of a release and the one that signs its
+  finished files, and in `rollout.yml`. None of them builds anything or runs an install script of a package
+  (R5479). `scripts/release` gives the key to the program `minisign` in a file that only its user can read,
+  and the password through a pipe. After each signature it reads it back with the code of the app.
 - Checksums and signatures on both tracks: `SHA256SUMS` lists every artifact of the release
   (installers, zips, AppImages, `deb`s, core bundles) **except the feed files**, which change during
   a rollout and are covered by their own `.minisig` (edge3#24); `SHA256SUMS.minisig`, one
@@ -353,9 +363,9 @@ for every public release on both tracks.
   | Windows | verify the checksum (`Get-FileHash`); run the installer; on "Windows protected your PC" choose **More info → Run anyway**                                                                                                                                       |
   | Linux   | AppImage: `chmod +x`, run; on Ubuntu 24.04+ install the AppArmor profile snippet or use the `deb`. `deb`: `sudo apt install ./Koda-<v>-<arch>.deb`                                                                                                              |
 
-- Homebrew (unsigned macOS): the release workflow opens a pull request updating the cask in the
-  project tap `<owner>/homebrew-koda` (version and SHA-256 of both zips) when `HOMEBREW_TAP_TOKEN`
-  exists; the cask's caveats print the quarantine step. Without the token the step is skipped.
+- Homebrew: when a stable version is published, `rollout.yml` opens a pull request updating the cask in the
+  project tap `<owner>/homebrew-koda` (version and SHA-256 of both zips) if `HOMEBREW_TAP_TOKEN`
+  exists; the caveats of an unsigned version print the quarantine step. Without the token the step is skipped.
 - Moving a platform to the signed track: the first signed release is a normal release. Users on the
   unsigned macOS or Windows build see it in notify mode and install it by hand once; from then on
   they are in install mode. On macOS the code signature changes, so a keychain item bound to the
@@ -372,9 +382,9 @@ for every public release on both tracks.
 
 - Feeds: GitHub Releases of the repository in `package.json#repository`; files `latest-mac.yml`,
   `latest.yml`, `latest-linux.yml`, `latest-linux-arm64.yml` (+ blockmaps for differential
-  downloads). One feed file per OS lists every architecture: the macOS and Windows build jobs build
-  both architectures, and a merge step (`scripts/merge-feeds.ts`, unit-tested with fixture feeds)
-  combines per-arch feed output into one file and fails if a shipped artifact is missing from it.
+  downloads). One feed file per OS lists every architecture: each architecture is packed on its own runner, and
+  `scripts/release/feeds.ts` puts the feeds of both into one. It fails when a file that a feed names is
+  absent or has another hash, and when a shipped architecture has no file in it.
   Feed files carry `stagingPercentage` (§4.2).
 - Where main looks (R5453). `stable`: `releases/latest/download/<feed>` and its `.minisig`. `beta`:
   `releases/download/beta-feed/<feed>`. `beta-feed` is one lasting pre-release that holds feeds only.
@@ -423,10 +433,9 @@ for every public release on both tracks.
   signing time in Unix seconds (UTC), so it is also the feed's `signedAt`; nothing else stores it,
   and no release asset carries it (edge5#12: a replaceable asset could be swapped for an older signed
   one and make the next legitimate feed carry a lower value). It is strictly increasing per channel
-  across every feed ever signed (release, each rollout step, halts and re-signs): `release.yml` and
-  `rollout.yml` read the trusted comment of the feed they are replacing (its `.minisig` verified)
-  and refuse to sign when the new value is not above that feed's `feedSeq` (a second signing within
-  the same second waits for the next one). The client accepts a feed
+  across every feed ever signed (release, each rollout step, halts and re-signs): `rollout.yml` reads the trusted comment of the feed they are replacing (its `.minisig` verified)
+  and refuses to sign when the new value is not above that feed's `feedSeq` (also for a second signing within
+  the same second). The client accepts a feed
   only when the trusted comment parses, its `channel` and `version` match the feed's content, and
   `feedSeq` is **≥** the highest value it has accepted for that channel (stored by main in
   `userData/update-state.json`, written after acceptance; equal is allowed so a re-fetch of the same
@@ -492,8 +501,8 @@ for every public release on both tracks.
   file's SHA-256 and size (L24b verifies before unpacking).
 - The official Node binaries inside `koda-core` bundles are verified as in §5.10 (`SHASUMS256.txt`
   and its OpenPGP signature against the committed Node.js release keys) before pinning.
-- On the signed Windows track `node.exe`, the natives and the helpers are signed like the desktop
-  helper; on the unsigned track they are covered by the pinned SHA-256 only (R31).
+- On a signed track the helpers in a bundle have the signature of the project (§5.4). `node.exe` keeps the one
+  of the Node.js project. The natives of a bundle are covered by the pinned SHA-256 on both tracks (R31).
 - The same bundle serves the headless mode used for development (`pnpm core:headless`).
 - The `host-bundle` CI job installs the real tarball in the OpenSSH container and runs S11 (and S12 once
   M10 phase 2 starts, R29); the `ssh-windows` job does the same with the `win32-x64` zip against
@@ -523,7 +532,7 @@ concurrency: { group: ci-${{ github.ref }}, cancel-in-progress: true }
 
 | Job                | Runs on                                                                                                                                 | Steps                                                                                                                                                                                                                                                                                                                                                          | Gate               |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| `check`            | ubuntu-24.04                                                                                                                            | clone, pnpm install (frozen), `format:check`, `typecheck`, `lint`, commitlint, `pnpm audit:prod`, `spec:coverage`                                                                                                                                                                                                                                              | push/PR            |
+| `check`            | ubuntu-24.04                                                                                                                            | clone, pnpm install (frozen), `format:check`, `typecheck`, `lint`, `pnpm audit:prod`, `spec:coverage`                                                                                                                                                                                                                                                          | push/PR            |
 | `test`             | matrix ubuntu-24.04, macos-15, windows-2025; plus one ubuntu-24.04 leg on Node 22                                                       | Vitest `node` + `web` projects (sharded ×4 on Linux), property tests, contract suite, headless e2e                                                                                                                                                                                                                                                             | push/PR            |
 | `e2e-web`          | ubuntu-24.04                                                                                                                            | `build` and `build:web`, renderer bundle checks (L30 §10 #1), Playwright e2e + a11y (mock), `@core-flow` tests against a headless real Core, PWA mobile (L28 §5.1)                                                                                                                                                                                             | push/PR            |
 | `e2e-electron`     | ubuntu-24.04 (xvfb) on push/PR; + macos-15, windows-2025 on `main`/`claude/**`                                                          | build with test hooks, rebuild natives, `node node_modules/electron/install.js`, `xvfb-run -a pnpm e2e:electron` on Linux (L28 §5.6)                                                                                                                                                                                                                           | as stated          |
@@ -551,7 +560,8 @@ Common steps:
 - **Checkout:** CI keeps the plain `git clone --depth 1 --branch "$REF"` step on every OS (the
   repository uses SHA-256 object IDs and `actions/checkout` initialises a SHA-1 repository). On
   Windows it runs in `bash` (Git for Windows). `release.yml` clones in full with tags (no
-  `--depth`), because `git-cliff` needs the history since the previous tag.
+  `--depth`), because the release notes need the history since the previous tag. The new workflows give the
+  token to git through its environment, where no other process reads it.
 - Node 24 (matches Electron 45's Node) for build jobs; the `test` job's Node 22 leg keeps the
   `engines.node >=22` promise (R16). pnpm via `pnpm/action-setup`, pnpm store cache, Electron and
   electron-builder caches keyed by lockfile.
@@ -585,47 +595,69 @@ checks from outside: binaries, fuses and the size of each installer (R5268). Not
 checks of the signed track (`codesign`, `spctl`, `signtool`) and a confined command under the AppArmor
 profile of the installed `deb`.
 
-**`.github/workflows/release.yml`** — on tag `v*.*.*` (and `v*.*.*-beta.*`), in the `release`
-environment (required reviewer):
+**`.github/workflows/release.yml`** — on tag `v*.*.*` (betas `v*.*.*-beta.*` too). Every step that decides
+something is a line of `scripts/release` or `scripts/package/publish`. One test reads the workflow and runs all
+of it in one process on fixtures, up to the draft (`test/vite/release/dry-run.test.ts`). `docs/release.md`
+tells the owner what to set and what to do.
 
-1. Full clone with tags; verify the tag equals `package.json#version` and the changelog section
-   exists; refuse if `RELEASE_SIGNING_KEY` is absent.
-2. Build `koda-core` bundles (§5.6) and host helpers (§5.2); fetch the managed-runtime archives and
-   verify them, and fetch and hash the Chromium archives (§5.10) with
-   `scripts/package/publish` (`fetch` now, and `check` when the bundles, their signed list and the manifest are
-   there); write `build-manifest.json` with all their hashes (the desktop builds wait
-   for this step).
-3. One build job per OS, both architectures, track detected per §5.4; sign per track; merge feed
-   files (§5.5) with `stagingPercentage: 10`.
-4. `package-smoke` on every architecture's release artifact on its native runner, or under
-   emulation with the `-preview` rule above; an artifact whose smoke **failed** is removed from the
-   release and the job reports it (a failing build is never shipped).
-5. `SHA256SUMS`, `SHA256SUMS-core` and minisign signatures (§5.4).
-6. Generate the migration fixture `test/fixtures/db/v<schema>.sqlite` (L28) and open a PR adding it.
-7. Perf release run on `ref-mac` and `ref-win` (L27 §5.4); result table attached to the draft.
-8. Create a **draft** GitHub Release with installers, blockmaps, feed files, core bundles,
-   managed-runtime and Chromium mirror archives (§5.10), checksums, signatures, the first-launch steps for each unsigned platform, and release notes
-   generated from Conventional Commits by `git-cliff` (edited by hand before publishing).
-9. If `HOMEBREW_TAP_TOKEN` exists, open the cask PR (§5.4).
-10. Build the `koda-relay` Docker image and npm package with the release's static `pwa` bundle
-    inside (L24 §5.8, R51), same version as the release; published when the release is published.
+1. `check` (environment `release`): full clone with tags. The tag equals `package.json#version`, the release
+   key is there, it signs, and the public key in `KODA_RELEASE_PUBLIC_KEY` is its pair and stands in the
+   README. The tracks are found (§5.4). Nothing is built before this.
+2. The helpers of every host (§5.2), signed where there is a track for it. Then one Linux job checks the pins
+   of Node, fetches and verifies the managed runtimes and Chromium (§5.10), and builds the bundles (§5.6)
+   and the relay with its phone app (L24 §5.8, R51). It hands their hashes to the packing jobs.
+3. One packing job for each system and architecture on its native runner. It signs per track, starts the
+   package with `package:smoke` and hands over its files, its manifest and the outcome.
+4. `release` (environment `release`, the only job that writes to the repository): a package whose smoke run
+   **failed** is left out, the job reports it, and the page of the release says so. A job that hands over
+   nothing stops the release. One that was started under emulation gets `-preview`. The feeds are merged
+   (§5.5) with `stagingPercentage: 10`.
+5. `SHA256SUMS`, `SHA256SUMS-core` and the signatures (§5.4). Then `scripts/package/publish check` compares every
+   file with the manifests, and `feeds` reads every feed as an installed Koda does.
+6. A statement of GitHub about where the files come from (`actions/attest` over `SHA256SUMS`), so that
+   `gh attestation verify` works. It comes on top of our own signature. The release goes on without it, and
+   its page then does not mention it (R5482).
+7. A **draft** GitHub Release with installers, block maps, feeds, core bundles, the relay, the mirror archives
+   (§5.10), the build manifests, checksums and signatures. Its page has the changes grouped by area, the
+   packages that are missing or a preview, the first-launch steps for each unsigned platform and how to check
+   a download. A person edits and publishes it.
+
+The release notes come from `scripts/release/notes.ts`, which reads `git log` since the tag before. `git-cliff`
+cannot open a repository with SHA-256 object ids (R5475).
+
+Two steps of the plan are done by hand (R5483). The migration fixture `test/fixtures/db/v<schema>.sqlite`
+(L28) needs a pull request from a job that could then write to branches. The performance run on `ref-mac` and
+`ref-win` (L27 §5.4) needs two computers that the project does not have.
 
 Minisign trusted comments: every `.minisig` except a feed's carries
 `koda <version> <arch|all> <file name>`; feeds carry the `koda-feed` comment of §5.5. So a
 signature cannot be reused for another version.
 
-**`.github/workflows/rollout.yml`** (edge3#24) — `workflow_dispatch` in the `release` environment
-(required reviewer), inputs `version` and `percentage` (0–100). It downloads the version's feed
-files from the published release, refuses if the version is not the latest published one on its
-channel, sets `stagingPercentage`, re-signs each feed with `RELEASE_SIGNING_KEY` (new `.minisig`)
-and re-uploads feed and signature together, replacing the old assets. Each re-sign writes the
-`koda-feed` trusted comment of §5.5 with `feedSeq` = the signing time, after checking that it is
-above the replaced feed's (edge5#12). Percentage 0 halts (§4.2); 100 completes the rollout. A
-monthly `schedule` run (no inputs) re-signs the latest feed of each channel unchanged except for
-`feedSeq` (edge4#19). Installers, checksums and their signatures are not touched.
+**`.github/workflows/rollout.yml`** (edge3#24) — in the `release` environment (required reviewer). It changes
+feeds and their signatures and no other file of a release. It has three ways in:
+
+- `workflow_dispatch` with `version` and `percentage` (0–100). It refuses a version that is not the latest
+  published one on its channel, sets `stagingPercentage` and signs again. Percentage 0 halts (§4.2) and 100
+  completes the rollout.
+- `release: published`. A draft can be days old, so its feeds are signed again with the date of now. This is
+  also when the feeds of the beta channel get the version, the image of the relay goes to `ghcr.io` with the
+  archive of this release inside, and the cask is proposed (§5.4). The relay is on no npm registry, because
+  the project has no account there (R5483).
+- A monthly `schedule`, which signs the feeds of both channels again unchanged (edge4#19). It waits for the
+  approval of the environment like every other run.
+
+A feed goes to two places (R5481): the release of the version, and `beta-feed` when no newer version of any
+channel exists. Before it signs a feed again, the job checks the signature of the old one, and it writes a
+`feedSeq` (the signing time) only when it is above the old one (edge5#12). `beta-feed` is made on the first use.
+
+The rules of all three workflows have a test (`test/vite/release/rules.test.ts`): an action is taken by its
+commit, no right is given at the top, a secret is only in the environment of one step of a job of the
+environment `release`, no text of a person becomes part of a script, no cache is read, no pull request
+starts one, and a run is never cancelled half way.
 
 **`.github/workflows/pages.yml`** — publishes `site/` (including `site/oauth/client.json`, L16) to
-the project's Pages site on pushes to `main` that touch `site/**`; a test in `check` fails if
+the project's Pages site on pushes to `main` that touch `site/**`, after it compared the document with
+`KODA_CIMD_URL`; a test in `check` fails if
 `client.json`'s `redirect_uris` contain anything but loopback URIs (L16).
 
 ### 5.8 Versioning
@@ -639,8 +671,8 @@ the project's Pages site on pushes to `main` that touch `site/**`; a test in `ch
   the build manifest.
 - `koda-core` version = app version; the desktop installs exactly its own version on hosts (L24b
   owns skew and rollback rules).
-- Commit messages follow Conventional Commits (`feat:`, `fix:`, `perf:`, `refactor:`, `docs:`,
-  `test:`, `build:`, `ci:`, `chore:`), checked by commitlint in `check`.
+- The subject of a commit is `area: what changed` (`core/db: add migration runner`), as `AGENTS.md` asks. The
+  release notes group by that area. A subject without one goes under "other" (R5475).
 - Build-time constants injected by electron-vite `define`: `__KODA_VERSION__`, `__KODA_COMMIT__`,
   `__KODA_BUILD_DATE__`, `__KODA_CHANNEL__`, `__KODA_TEST_HOOKS__`. Track and update mode are read
   from the build manifest, which the packaging step writes after track detection.
@@ -802,8 +834,7 @@ no date and no folder of the build computer, so one lockfile gives the same byte
 - A package that brings no text gets the file of its own repository, kept in `notices/texts/`
   (`texts.ts`). The licence stands beside the name, so a version with another licence stops the build.
 - Chromium's notices are long, and Electron writes them: `LICENSES.chromium.html` lies beside the program
-  on Windows and Linux. `electron-builder` leaves it out of a Mac app, so the package brings it in
-  `Contents/Resources/resources`.
+  on Windows and Linux and in `Contents/Resources` on macOS. The packing stops without it.
 - The bundle of a host and the relay each have a text of their own, about what is in them. The relay
   also hands out the app of the phone, so its text names what the screens are made of.
 - The file is a part of the package (`PackagePartSchema`): the build, the package test and `--smoke`
@@ -984,7 +1015,7 @@ Round 8: L01 §3.6 now defines the main flag `--prepare-removal [--wipe-data]` (
 ### Contracts (coordinator, at the owning milestone)
 
 - `package.json#repository` set to the canonical GitHub URL (used by the updater, About and the
-  download page); dev dependency `git-cliff` and the commitlint config; `.koda-dev-data/` in
+  download page); `.koda-dev-data/` in
   `.gitignore`.
 - (Round 6, edge4#16, #18, #19) build-manifest field `browserBuilds`; `hostHelpers` entry for the
   `Koda Desk.app` bundle; the `koda-feed` trusted-comment format (round 7, edge5#12: `feedSeq` = signing time; no
