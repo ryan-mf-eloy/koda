@@ -8,6 +8,7 @@ import { cn } from '@/shared/lib/cn';
 import type { BlockOf } from '../types';
 import { useBlocksT } from '../use-blocks-t';
 import { ToolCallRow } from './ToolCallRow';
+import { WorkResult } from './WorkResult';
 import { useElapsed } from './use-elapsed';
 
 export interface WorkBlockProps {
@@ -18,7 +19,8 @@ export interface WorkBlockProps {
 }
 
 /**
- * Reasoning and tool calls folded into one quiet line: "Worked for 38s · 8 steps ›". While running
+ * Reasoning and tool calls folded into one quiet line: "Worked for 38s", the tools it used, the lines it
+ * changed and what failed. While running
  * the agent's mascot reads along beside "Working for 6s · Reading checkout.ts".
  */
 export function WorkBlock({ block, mascot, warning }: WorkBlockProps) {
@@ -29,7 +31,6 @@ export function WorkBlock({ block, mascot, warning }: WorkBlockProps) {
   const current = running
     ? ([...block.calls].reverse().find((call) => call.status === 'running') ?? block.calls.at(-1))
     : undefined;
-  const failed = block.calls.filter((call) => call.status === 'failed').length;
   const duration = formatDuration(seconds);
 
   return (
@@ -59,12 +60,7 @@ export function WorkBlock({ block, mascot, warning }: WorkBlockProps) {
         ) : (
           <>
             <span className="shrink-0">{t('work.worked', { duration })}</span>
-            <span className="shrink-0 tabular">
-              · {t('work.steps', { count: block.calls.length })}
-            </span>
-            {failed > 0 ? (
-              <span className="shrink-0 text-danger">· {t('work.failed', { count: failed })}</span>
-            ) : null}
+            <WorkResult calls={block.calls} />
           </>
         )}
         <ChevronRight

@@ -105,8 +105,8 @@ export function ToolCallRow({ call, mascot }: ToolCallRowProps) {
             tabIndex={0}
             aria-label={call.label}
             className={cn(
-              'mx-1.5 mt-0.5 mb-1.5 max-h-48 overflow-auto rounded-md border bg-inset px-3 py-2 font-mono text-xs leading-5 whitespace-pre-wrap',
-              failed ? 'border-danger-line text-danger' : 'border-line text-fg-secondary',
+              'mx-1.5 mt-0.5 mb-1.5 max-h-48 overflow-auto rounded-md border border-line bg-inset px-3 py-2 font-mono text-xs leading-5 whitespace-pre-wrap',
+              failed ? 'text-danger' : 'text-fg-secondary',
             )}
           >
             {call.output}

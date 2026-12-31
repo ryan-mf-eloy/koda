@@ -7,18 +7,21 @@ with several agents, and a coding session. Owner: `features/chat`.
 
 - **Header (48px)**: avatar (agent, or stacked avatars for a channel), title, tag (role / topic),
   then a quiet status line when the agent is busy ("Reading src/checkout/validators.ts"). Right:
-  members (channel), background jobs (from the first one on), search in conversation, pin, `⋯`.
-  - `⋯` holds: copy link, export, finish or reopen (a session or a fork), clear, delete. Export and
+  members (channel), background jobs (from the first one on), search in conversation, `⋯`. After the
+  title a shield says how well the runtime is guarded and opens what is covered; it has words only
+  when the protection is minimal or absent.
+  - `⋯` holds: pin or unpin, copy link, export, finish or reopen (a session or a fork), clear, delete. Export and
     delete are not offered on a phone. A finished session has a "Finished" mark beside its title.
   - Background jobs: a list with the command, its state and time, "Output" and "Stop".
-  - Session header also shows the worktree branch chip and `+36 −3`.
+  - A session header has one chip with the worktree branch and `+36 −3`, which opens the changes. A
+    narrow header keeps only the numbers, and a channel drops its topic.
 - **Transcript**: centred column, max width 760px, 24px side padding. Newest at the bottom; opens
   scrolled to the end. A "Jump to latest" pill appears when scrolled up and new content arrives.
 - **Composer**: docked at the bottom of the column, floating above the transcript with a soft fade
   mask behind it.
 - **Right panel**: the agent's Home (see 05) for a dm; members + shared files for a channel (add an
   agent, "Make lead", "Remove from channel"; an archived member keeps its row and says so); changed
-  files, shared files (once anything is shared) and a folded "Context" summary for a session.
+  files under the branch and its base, shared files (once anything is shared) and a folded "Context" summary for a session.
   **Shared files** rows are minimal: a 36px tile (the real image for images, the format mark for
   other files, a link glyph for links), the middle-truncated name, then `size · time`. Images open
   the lightbox, documents (sheets, docs, PDFs, slides, code, Markdown) open the artifact viewer,
@@ -79,7 +82,9 @@ text-fg-muted`: role · time), **body** (`text-base`). One accent per row; no bo
 
 ## Work rows (between replies)
 
-Reasoning and tool calls collapse into one quiet `text-xs` line: `Worked for 38s · 8 steps ›`.
+Reasoning and tool calls collapse into one quiet `text-xs` line: `Worked for 38s`, the icon of each kind
+of tool with its count, the changed lines `+58 −11` and `1 failed` in red. A screen reader hears the
+number of steps.
 
 - Running: an inline mascot loader, shimmer `Working for 6s` and the current step on the same line.
 - Expanded: tool-call rows (24px), each `icon  Verb  target-in-mono        +6 −2`. Running rows
@@ -110,10 +115,10 @@ external open in a new window; without an href there is no button).
 | `links`        | Several links as one stack: header "Links · N links", rows with favicon tile, title, meta and a small thumbnail; folds after 3 with "Show N more".                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `cards`        | `grid` (2 or 3 columns) or `carousel` (snap scroll with prev/next). Each card: cover image or visual, title, description, meta, action.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `list`         | Rows with visual, title, secondary line, meta and action; rows with `checked` are a checklist with "n of m done", as it stood when the agent wrote it: the marks take no clicks (R5581). Folds after `limit` (5).                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `stats`        | KPI row: label, big value, delta (arrow + colour, `good` flips the meaning), filled sparkline; columns split by hairlines.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `stats`        | KPI row: label, big value, delta (arrow + colour, `good` flips the meaning), filled sparkline; columns split by hairlines, as many as fit; a value is never cut.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `file`         | Icon tile by type, name (middle-truncated), size. With `blobId`, "Open" shows it like an attachment: text as text, and "Download". Without its bytes (an older block, or a file over 10 MB) it is only named.                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `table`        | Compact table with sticky header, zebra off, horizontal scroll, caption.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `chart`        | `line`, `bar`, `area` or `donut`; `stacked` for bar/area. Stacked charts and donuts get a side legend with totals and shares (brand logos when a series has `brand`); the donut shows the total in its centre. Values format as number, percent, currency or tokens.                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `chart`        | `line`, `bar`, `area` or `donut`; `stacked` for bar/area. Stacked charts and donuts get a side legend (under the chart where both do not fit) with totals and shares (brand logos when a series has `brand`); the donut shows the total in its centre. Values format as number, percent, currency or tokens.                                                                                                                                                                                                                                                                                                                                                              |
 | `decision`     | **Decision box.** Raised with a soft shadow and no border while pending; pinned above the composer it shows its title once, in the card's own line. Title, description, details as a hairline-separated definition list, options as buttons (recommended primary, destructive in danger tone); number keys `1…n` choose. Answered: "✓ You chose **Approve**" with Undo for 5s.                                                                                                                                                                                                                                                                                            |
 | `form`         | Title, description, fields (text, textarea, select, radio cards, checkboxes, number, date, toggle) with validation on submit, submit button without a footer divider. After submit: read-only summary with "Edit".                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `task`         | Task card: status glyph, title then key, assignee avatar, priority; click opens the task.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
@@ -124,7 +129,7 @@ external open in a new window; without an href there is no button).
 | `sources`      | One folded line: stacked favicons + "N sources ⌄", expanding to a numbered list.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `memory`       | A quiet violet line with the Brain icon: "Saved to memory — Launch is Friday at 10:00" with "Undo".                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `error`        | Danger-bordered card: title, detail. "Retry" is there on the last answer while nothing works, and runs that answer again.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `worker`       | Sub-agent card: model logo tile, worker name (opens its conversation ↗), state (shimmer "Working", "Update", ✓ Done, ✕ Failed, Stopped, Cancelled), "Worker started · time", summary, and a `⋯` menu with what the state allows: Stop, Continue (with a note), Reassign, Cancel. Failed workers get a danger border.                                                                                                                                                                                                                                                                                                                                                      |
+| `worker`       | Sub-agent card: model logo tile, worker name (opens its conversation ↗), state (shimmer "Working", "Update", ✓ Done, ✕ Failed, Stopped, Cancelled), time (not on a phone), summary, and a `⋯` menu with what the state allows: Stop, Continue (with a note), Reassign, Cancel. Failed workers get a danger border.                                                                                                                                                                                                                                                                                                                                                        |
 | `plan`         | Checklist with pending / active (mascot loader) / done steps and a progress bar.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `computer`     | A session of the browser or of this computer (L23 §9): agent, state, and why it paused or ended. **Watch** opens the live pictures with the time of the last one and the last action in words; it never opens by itself and closes when it is out of sight. **Stop** is there while the session lives and does not ask. **Resume** when it is paused. A take-over shows what the agent wants, the address, "Open the page" and "I'm done". In the page every key goes to the page; Shift+Escape gives the keyboard back. On a host (L23 §5.11) the title names it, there is no Watch, and a take-over says that the address is the word of that host and when it is away. |
 
@@ -171,12 +176,14 @@ A `rounded-2xl bg-surface border` box, min 2 rows, grows to 10. Every toolbar co
 - **Bottom row, left**: `+`, permission mode menu (Ask first · Auto-edit · Full access · Plan only;
   the default shows only its icon, other modes show their name, full access is amber).
 - **Bottom row, right**: model picker — the shared `ModelSelect` (ghost, opens upward): the trigger
-  shows the `ModelIcon`, the model name and the effort as an uppercase `EffortPill`; the popover has
+  shows the `ModelIcon`, the whole model name and the effort as an uppercase `EffortPill` (what runs the
+  model is in the list, not on the button); the popover has
   search, models grouped by provider (logo heading; each row: icon, name, tier, context window,
   price, check on the current one) and, under the list, the `EffortSlider` (Low → Max, "Faster" ↔
   "Smarter" ends). Context control (ring + "58%" button with a hover state; tooltip "58% of
   context used · 580K of 1M tokens — click for details"; click opens the full breakdown, see
-  below), voice button (click →
+  below; a dashed ring when nobody reports the share), voice button (without a model that can
+  transcribe, a link to where one is connected; else click →
   recording state with live waveform and timer, click again to stop), Send (primary circular
   button; becomes **Stop** square while the agent is working).
 - Enter sends, Shift+Enter newline (or per the `sendWith` preference). While the agent works,
@@ -187,7 +194,7 @@ A `rounded-2xl bg-surface border` box, min 2 rows, grows to 10. Every toolbar co
 ## Context usage
 
 What fills the lead agent's context window in this conversation. The side-panel summary (dm and
-session panels) starts with "Running on" + model icon, name and the `EffortPill`; the composer
+session panels) starts with the model icon, name and the `EffortPill`; the composer
 popover ends with the same line. Data: `services.chat.contextUsage(id)`
 → `ContextUsage` (`domain/context.ts`: `limitTokens`, `autoCompactAt` `'auto' | 'off' | 0–1`,
 `bufferTokens`, `categories[{ id, tokens, count?, items?[{ name, tokens, brand? }] }]`, `deferred?`).
@@ -219,6 +226,9 @@ Pure helpers live in `features/chat/lib/context-usage.ts` (largest-remainder per
 - Composer: the control opens it in a 368px popover above the composer, as tall as the window
   allows, scrolling inside when taller. Session right panel: `variant="summary"` (four categories +
   "Show more", no on-demand rows, no controls).
+- **Unknown share**: a dashed ring and who manages the context ("Managed by Claude Code"); the popover
+  also says "Context usage unavailable". The side panel names the source of a number only when it is an
+  estimate.
 - Every conversation has usage: one without a snapshot starts from a baseline (system prompt and
   the default reserve) and grows with its messages.
 
