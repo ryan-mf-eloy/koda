@@ -157,22 +157,27 @@ overwrite each other, because `hosts.update` carries no version.
 
 ## The jobs of other systems
 
-The first hosted runs with macOS and Windows found thirteen more, corrected with the same rule.
+The hosted runs with macOS, Ubuntu 26.04 and Windows found seventeen more, corrected with the same
+rule.
 The job `ssh-windows` signs in as a user who is no administrator, and most of the later ones come from
 that.
 
-| ID    | Failure before correction                                                                                               | Correction and case                                                                                 |
-| ----- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| R5354 | A terminal on a host whose `sh` is bash or busybox lost control bytes of its command, and could keep them in a history. | `5be06515` · [`driver-live.test.ts`](../../src/core/hosts/posix/driver-live.test.ts)                |
-| R5355 | The errors of a sandboxed command ended with a line about a killed job where `sh` is bash.                              | `5be06515` · [`launch.test.ts`](../../src/core/hosts/agentless/launch.test.ts), on macOS            |
-| R5356 | On a disk without letter case, a worktree on a host was refused once an agent had a folder there.                       | `5be06515` · [`worktrees.test.ts`](../../src/core/code/projects/worktrees.test.ts)                  |
-| R5357 | A browser whose process never looked ended kept its slot, and the stop of a person, waiting for ever.                   | `5be06515` · [`process.chromium.test.ts`](../../src/core/computer/browser/process.chromium.test.ts) |
-| R5358 | One file transfer in 256 over the ssh program of the user failed: the library could not read back its own key.          | `d8c1afa6` · [`system.test.ts`](../../src/core/hosts/ssh/system/system.test.ts)                     |
-| R5439 | A command on a macOS host whose output was long took more than a minute for 8 MiB.                                      | `a28bf66d` · [`job-scripts.test.ts`](../../src/core/hosts/posix/job-scripts.test.ts)                |
-| R5558 | A terminal of the portable program on Ubuntu 26.04 said that the host had no `script`.                                  | `ab334740` · [`portable-pty.test.ts`](../../test/host-bundle/portable-pty.test.ts)                  |
-| R5560 | A question about files that a Windows host never answered made the work wait for ever.                                  | `767fbe31` · [`ask.test.ts`](../../src/core/hosts/windows/ask.test.ts)                              |
-| R5575 | A script on a real Windows host heard only its first question.                                                          | `551a6dd4` · [`driver.ssh-win.ts`](../../src/core/hosts/windows/driver.ssh-win.ts)                  |
-| R5576 | Nothing ended a process tree on Windows for a user without rights.                                                      | `d89c2956` · [`driver.ssh-win.ts`](../../src/core/hosts/windows/driver.ssh-win.ts)                  |
-| R5577 | The background jobs of a shell on macOS lived on after the link.                                                        | `6e436462` · [`koda-hook-supervise.test.ts`](../../test/helpers/koda-hook-supervise.test.ts)        |
-| R5578 | For the same user the numbers and ports of the host were unknown, and Koda could not be taken off it.                   | `9f22c158` · [`plain-user.ssh-win.ts`](../../src/core/hosts/windows/plain-user.ssh-win.ts)          |
-| R5579 | Every code of a program but 0 came back as 1, so a project without a remote could not be added.                         | `9f22c158` · [`driver.test.ts`](../../src/core/hosts/windows/driver.test.ts)                        |
+| ID    | Failure before correction                                                                                                       | Correction and case                                                                                          |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| R5354 | A terminal on a host whose `sh` is bash or busybox lost control bytes of its command, and could keep them in a history.         | `5be06515` · [`driver-live.test.ts`](../../src/core/hosts/posix/driver-live.test.ts)                         |
+| R5355 | The errors of a sandboxed command ended with a line about a killed job where `sh` is bash.                                      | `5be06515` · [`launch.test.ts`](../../src/core/hosts/agentless/launch.test.ts), on macOS                     |
+| R5356 | On a disk without letter case, a worktree on a host was refused once an agent had a folder there.                               | `5be06515` · [`worktrees.test.ts`](../../src/core/code/projects/worktrees.test.ts)                           |
+| R5357 | A browser whose process never looked ended kept its slot, and the stop of a person, waiting for ever.                           | `5be06515` · [`process.chromium.test.ts`](../../src/core/computer/browser/process.chromium.test.ts)          |
+| R5358 | One file transfer in 256 over the ssh program of the user failed: the library could not read back its own key.                  | `d8c1afa6` · [`system.test.ts`](../../src/core/hosts/ssh/system/system.test.ts)                              |
+| R5439 | A command on a macOS host whose output was long took more than a minute for 8 MiB.                                              | `a28bf66d` · [`job-scripts.test.ts`](../../src/core/hosts/posix/job-scripts.test.ts)                         |
+| R5558 | A terminal of the portable program on Ubuntu 26.04 said that the host had no `script`.                                          | `ab334740` · [`portable-pty.test.ts`](../../test/host-bundle/portable-pty.test.ts)                           |
+| R5560 | A question about files that a Windows host never answered made the work wait for ever.                                          | `767fbe31` · [`ask.test.ts`](../../src/core/hosts/windows/ask.test.ts)                                       |
+| R5575 | A script on a real Windows host heard only its first question.                                                                  | `551a6dd4` · [`driver.ssh-win.ts`](../../src/core/hosts/windows/driver.ssh-win.ts)                           |
+| R5576 | Nothing ended a process tree on Windows for a user without rights.                                                              | `d89c2956` · [`driver.ssh-win.ts`](../../src/core/hosts/windows/driver.ssh-win.ts)                           |
+| R5577 | The background jobs of a shell on macOS lived on after the link.                                                                | `6e436462` · [`koda-hook-supervise.test.ts`](../../test/helpers/koda-hook-supervise.test.ts)                 |
+| R5578 | For the same user the numbers and ports of the host were unknown, and Koda could not be taken off it.                           | `9f22c158` · [`plain-user.ssh-win.ts`](../../src/core/hosts/windows/plain-user.ssh-win.ts)                   |
+| R5579 | Every code of a program but 0 came back as 1, so a project without a remote could not be added.                                 | `9f22c158` · [`driver.test.ts`](../../src/core/hosts/windows/driver.test.ts)                                 |
+| R5413 | A command on a host with macOS or Ubuntu 26.04 said nothing while it went on, only at its end.                                  | `d51dc365`, `6026fc0f`, `0a5d0fb9` · [`job-scripts.test.ts`](../../src/core/hosts/posix/job-scripts.test.ts) |
+| R5414 | When the last run of a removed automation ended between two answers of the host, the install stayed listed until the next link. | `e07c0f00` · [`m10-autonomy-told.test.ts`](../../src/core/api/compose/m10-autonomy-told.test.ts)             |
+| R5415 | The portable program had no terminal on macOS: the `script` there refuses the socket that Node gives it.                        | `31e2319e` · [`portable-pty.test.ts`](../../test/host-bundle/portable-pty.test.ts)                           |
+| R5416 | An ordinary file of Windows could have the identity of an instruction file that was made just before it, and stayed closed.     | `8b425bd7` · [`file-numbers.test.ts`](../../src/core/sandbox/file-numbers.test.ts)                           |
