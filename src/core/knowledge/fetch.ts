@@ -1,5 +1,5 @@
 import { isAbsolute, join, relative } from 'node:path';
-import { digest } from './digest';
+import { digest, digestFile } from './digest';
 import * as z from 'zod';
 import { httpsRepository, validateRef } from '../code';
 import { KodaError } from '../kernel';
@@ -58,7 +58,7 @@ export async function uploadBytes(d: KnowledgeDeps, id: string, signal: AbortSig
   const info = d.blobs.resolve(id);
   if (!info || info.size > 100_000_000) throw new KodaError('blob.not_found');
   const bytes = await readLocal(info.path, info.path, () => true, 100_000_000, signal);
-  if ('blb_' + digest(bytes) !== id) throw new KodaError('blob.not_found');
+  if ('blb_' + (await digestFile(bytes)) !== id) throw new KodaError('blob.not_found');
   return bytes;
 }
 async function git(d: KnowledgeDeps, i: Item, signal: AbortSignal): Promise<Fetch> {
