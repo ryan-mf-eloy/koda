@@ -12,14 +12,14 @@ import {
 } from '@/design-system/primitives';
 import type { HostDetailView, HostView } from '@/services';
 import { cn } from '@/shared/lib/cn';
-import { hostErrorText, hostState, isMoving, type HostQuestion } from '../lib/state';
+import { hostErrorText, hostState, isMoving } from '../lib/state';
 import { useHostLink } from '../hooks/use-host-actions';
 import { HostDetails } from './HostDetails';
 import { HostDot } from './HostDot';
 import { HostNotice } from './HostNotice';
 import { useSandboxText } from './SandboxLabel';
 
-export type HostAction = HostQuestion | 'edit' | 'archive' | 'forget';
+export type HostAction = 'reenable' | 'edit' | 'archive' | 'forget';
 export interface HostRowProps {
   host: HostView;
   onAction: (action: HostAction, host: HostView) => void;
@@ -31,7 +31,7 @@ export function HostRow({ host, onAction, autonomy }: HostRowProps) {
   const { t } = useTranslation('hosts');
   const id = useId();
   const [open, setOpen] = useState(false);
-  const link = useHostLink(host, (question) => onAction(question, host));
+  const link = useHostLink(host);
   const state = hostState(host);
   const sandbox = useSandboxText(host.sandbox);
   const up = state === 'online';
@@ -97,7 +97,7 @@ export function HostRow({ host, onAction, autonomy }: HostRowProps) {
           </Menu>
         </div>
       </div>
-      <HostNotice host={host} onAnswer={(question) => onAction(question, host)} />
+      <HostNotice host={host} onReenable={() => onAction('reenable', host)} />
       {link.error && !host.error ? (
         <p role="alert" className="text-xs text-danger">
           {hostErrorText({ key: link.error })}

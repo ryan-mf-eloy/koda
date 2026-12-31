@@ -2,6 +2,7 @@ import { Outlet } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { AgentImportReviewProvider } from '@/features/settings';
 import { AgentImportReview, ArtifactViewerHost } from '@/features/agents';
+import { HostQuestions } from '@/features/hosts';
 import { InboxToasts } from '@/features/inbox';
 import { QuickSearch } from '@/features/search';
 import { StatusBar } from '@/features/statusbar';
@@ -29,6 +30,8 @@ export function AppShell() {
       <ShellFrame />
       <QuickSearch />
       <InboxToasts />
+      {/* A phone answers nothing of a connection: those questions are for the computer (R4630). */}
+      {KODA_TARGET === 'pwa' ? null : <HostQuestions />}
     </RightPanelProvider>
   );
 }

@@ -1,8 +1,8 @@
 import { KodaError, type KodaErrorCode } from '@koda/contracts/errors';
 import type { HostLinkState } from '@koda/contracts/views/hosts';
 import type { MockContext } from '../handlers/types';
-import { ALIASES, peerAt, type Peer } from './peer';
 import type { MockHost } from './state';
+import { checkKey, jumpOf, peerOf, refusalOf } from './way';
 
 /** How long each part of a connection takes, so that a person sees it. */
 export const STEP_MS = 250;
@@ -14,18 +14,33 @@ export const wait = (ctx: Pick<MockContext, 'kernel'>, ms = STEP_MS) =>
     ctx.kernel.timers.setTimeout(resolve, ms);
   });
 
-export const addressOf = (host: Pick<MockHost, 'address' | 'sshConfigAlias'>): string =>
-  host.address ?? ALIASES.find(({ alias }) => alias === host.sshConfigAlias)?.hostName ?? '';
-export const peerOf = (host: Pick<MockHost, 'address' | 'sshConfigAlias'>): Peer =>
-  peerAt(addressOf(host));
-
 type Failure = { state: HostLinkState; error: KodaErrorCode };
 
-/** One attempt, as the table of L24b §4.1 has it. It ends in a state that somebody has to answer. */
-export async function connect(ctx: MockContext, host: MockHost): Promise<void> {
-  const { hosts } = ctx.state;
+/**
+ * Connects a host. Callers share the attempt that runs. `asked` is the host that a person connects
+ * in this window: only then may a server on the way ask something (R4630).
+ */
+export async function connect(ctx: MockContext, host: MockHost, asked?: MockHost): Promise<void> {
   const { link } = host;
   if (link.state === 'online') return;
+  if (link.running) {
+    await link.running.catch(() => undefined);
+    // What it needed was a person, and here is one.
+    return connect(ctx, host, asked);
+  }
+  const running = attempt(ctx, host, asked);
+  link.running = running;
+  try {
+    await running;
+  } finally {
+    if (link.running === running) delete link.running;
+  }
+}
+
+/** One attempt, as the table of L24b §4.1 has it. It ends in a state that somebody has to answer. */
+async function attempt(ctx: MockContext, host: MockHost, asked?: MockHost): Promise<void> {
+  const { hosts } = ctx.state;
+  const { link } = host;
   // Only the comparison of both keys leads out of here.
   if (link.state === 'blocked') throw new KodaError('host.key_mismatch');
   link.attempt += 1;
@@ -34,6 +49,7 @@ export async function connect(ctx: MockContext, host: MockHost): Promise<void> {
     if (link.attempt !== mine) throw new KodaError('rpc.cancelled');
     link.state = state;
     delete link.error;
+    delete link.via;
     hosts.changed(host.id);
   };
   const end = ({ state, error }: Failure): never => {
@@ -49,23 +65,30 @@ export async function connect(ctx: MockContext, host: MockHost): Promise<void> {
   if (host.proxyCommand && !host.proxyCommand.confirmed)
     end({ state: 'needs_user', error: 'host.proxy_command_unconfirmed' });
   if (peer.failure?.at === 'tcp') end({ state: 'backoff', error: peer.failure.code });
-  if (host.jumpHostId) {
-    const jump = hosts.get(host.jumpHostId);
-    if (jump.link.state !== 'online') end({ state: 'backoff', error: 'host.unreachable' });
+  const jump = jumpOf(hosts, host, true);
+  if (jump) {
+    await connect(ctx, jump, asked).catch(() => undefined);
+    const { state, error, via = jump.id } = jump.link;
+    if (state !== 'online') {
+      go(error ? state : 'backoff');
+      Object.assign(link, { error: error ?? 'host.unreachable', via });
+      hosts.changed(host.id);
+      throw new KodaError(link.error ?? 'host.unreachable');
+    }
   }
   go('verifying');
   await wait(ctx);
   if (link.attempt !== mine) throw new KodaError('rpc.cancelled');
   link.shownKey = peer.key;
-  if (!host.hostKey) end({ state: 'awaiting_trust', error: 'host.untrusted_key' });
-  if (host.hostKey?.sha256 !== peer.key.sha256)
-    end({ state: 'blocked', error: 'host.key_mismatch' });
+  const refusal = refusalOf(checkKey(host).verdict);
+  if (refusal) end(refusal);
+  host.hostKey = { ...peer.key, confirmedAt: ctx.kernel.iso() };
   go('authenticating');
   await wait(ctx);
   if (host.auth === 'password' && !host.secretStored)
     end({ state: 'needs_user', error: 'host.secret_missing' });
   if (peer.failure) end({ state: 'failed', error: peer.failure.code });
-  if (peer.asksCode && !(await askCode(ctx, host)))
+  if (peer.asksCode && !(asked && (await askCode(ctx, asked, host.id))))
     end({ state: 'needs_user', error: 'host.auth_interactive_required' });
   go('online');
   // Koda leaves a host that works over SSH only.
@@ -75,8 +98,8 @@ export async function connect(ctx: MockContext, host: MockHost): Promise<void> {
   hosts.changed(host.id);
 }
 
-/** True when the window that connects gave an answer. */
-function askCode(ctx: MockContext, host: MockHost): Promise<boolean> {
+/** True when the window that connects `host` gave an answer to the server at `hostId`. */
+function askCode(ctx: MockContext, host: MockHost, hostId: string): Promise<boolean> {
   const { kernel, clientId, state } = ctx;
   const formId = kernel.newId('sfm');
   const fields = [{ name: 'answer1', label: 'Verification code:', echo: false }];
@@ -105,7 +128,7 @@ function askCode(ctx: MockContext, host: MockHost): Promise<boolean> {
     });
     host.link.prompt = {
       formId,
-      hostId: host.id,
+      hostId: hostId as MockHost['id'],
       instructions: 'This host asks for a second factor.',
       fields,
       expiresAt: new Date(kernel.now() + PROMPT_MS).toISOString(),
@@ -134,6 +157,7 @@ export function drop(ctx: Pick<MockContext, 'state'>, host: MockHost, why: keyof
   if ((STAYS[why] as readonly HostLinkState[]).includes(link.state)) return;
   link.state = 'idle';
   delete link.error;
+  delete link.via;
   for (const forward of ctx.state.hosts.forwards.values())
     if (forward.hostId === host.id) forward.state = 'closed';
 }

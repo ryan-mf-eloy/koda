@@ -137,6 +137,75 @@ for (const theme of ['light', 'dark'])
       await expect(page.getByText('Second')).toBeVisible();
     });
 
+const ASK = {
+  en: {
+    ...{ more: 'More actions for mac-mini', edit: 'Edit and test', save: 'Save changes' },
+    ...{ address: 'Address', changed: 'The key of mac-mini changed', trust: 'Trust the new key' },
+    ...{ stay: 'Do not connect', asks: 'mac-mini asks you', send: 'Send' },
+  },
+  'pt-BR': {
+    ...{ more: 'Mais ações para mac-mini', edit: 'Editar e testar', save: 'Salvar alterações' },
+    ...{
+      address: 'Endereço',
+      changed: 'A chave de mac-mini mudou',
+      trust: 'Confiar na nova chave',
+    },
+    ...{ stay: 'Não conectar', asks: 'mac-mini pergunta a você', send: 'Enviar' },
+  },
+};
+for (const lang of ['en', 'pt-BR'] as const)
+  test(`axe: a host asks in the conversation that connects it, ${lang}`, async ({ page }) => {
+    const text = { ...CHAT[lang], ...ASK[lang] };
+    await page.goto(`/?lang=${lang}#/home`);
+    await page.getByRole('button', { name: text.create, exact: true }).click();
+    await page.getByRole('menuitem', { name: text.item }).click();
+    const start = page.getByRole('dialog', { name: text.item });
+    await start.getByRole('combobox', { name: text.runOn }).click();
+    await page.getByRole('option', { name: /mac-mini/ }).click();
+    await start.getByRole('combobox', { name: text.agent }).click();
+    await page.getByRole('option', { name: /Juno/ }).click();
+    await start.getByRole('button', { name: text.start }).click();
+    await page.getByRole('textbox', { name: text.ask }).fill('First');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('article').nth(1)).toBeVisible();
+
+    // The host moves to a machine that has another key and wants a code.
+    const chat = page.url();
+    await page.evaluate(() => (location.hash = '#/settings/hosts'));
+    await page.getByRole('button', { name: text.off }).click();
+    await page.getByRole('button', { name: text.more }).press('Enter');
+    await page.getByRole('menuitem', { name: text.edit }).press('Enter');
+    const edit = page.getByRole('dialog');
+    await edit.getByRole('textbox', { name: text.address }).fill('code.mac-mini.local');
+    await edit.getByRole('button', { name: text.save }).click();
+    await expect(edit).toBeHidden();
+    await page.evaluate((url) => (location.hash = new URL(url).hash), chat);
+
+    const connect = page.getByRole('button', { name: text.connect, exact: true });
+    await connect.press('Enter');
+    const key = page.getByRole('dialog', { name: text.changed });
+    await expect(key.getByText(/^SHA256:/)).toHaveCount(2);
+    await expect(key.getByRole('button', { name: text.trust })).not.toBeFocused();
+    expect(await blockingViolations(page)).toEqual([]);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await fits(page);
+    expect(await blockingViolations(page)).toEqual([]);
+    await key.getByRole('button', { name: text.stay }).press('Enter');
+    await expect(key).toBeHidden();
+    await expect(connect).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await key.getByRole('button', { name: text.trust }).press('Enter');
+    const asks = page.getByRole('dialog', { name: text.asks });
+    await asks.getByRole('textbox').fill('123456');
+    await fits(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    expect(await blockingViolations(page)).toEqual([]);
+    await page.keyboard.press('Enter');
+    await expect(asks).toBeHidden();
+    await expect(page.getByText(text.away)).toBeHidden();
+  });
+
 for (const theme of ['light', 'dark'])
   for (const lang of ['en', 'pt-BR'] as const)
     test(`axe: hosts, a changed key and a new host in ${theme}, ${lang}`, async ({ page }) => {

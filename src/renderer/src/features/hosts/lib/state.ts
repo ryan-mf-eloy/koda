@@ -39,7 +39,9 @@ export const isMoving = (state: HostState) => MOVING.includes(state);
 export const hostErrorText = (error: { key: string; params?: Record<string, string | number> }) =>
   translateMessage({ ...error, key: error.key.replace(/^errors\./, '') });
 
-export type HostQuestion = 'trust' | 'changed-key' | 'proxy' | 'reenable';
+/** What stops a connection until the person answers. */
+export type LinkQuestion = 'trust' | 'changed-key' | 'proxy';
+export type HostQuestion = LinkQuestion | 'reenable';
 
 /** What only the person can answer before the connection goes on. */
 export function hostQuestion(host: HostView): HostQuestion | undefined {
@@ -52,7 +54,7 @@ export function hostQuestion(host: HostView): HostQuestion | undefined {
   return state === 'needs_user' && error === 'host.proxy_command_unconfirmed' ? 'proxy' : undefined;
 }
 
-export function questionOfError(code: string | undefined): HostQuestion | undefined {
+export function questionOfError(code: string | undefined): LinkQuestion | undefined {
   switch (code) {
     case 'host.untrusted_key':
       return 'trust';

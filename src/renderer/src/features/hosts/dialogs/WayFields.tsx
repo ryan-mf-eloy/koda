@@ -22,7 +22,8 @@ export function WayFields({
   const isSystem = draft.transport === 'system-ssh';
   return (
     <div className="flex flex-col gap-3">
-      {platform !== 'win' || isSystem ? (
+      {/* A host that is set to it keeps the choice, also after the other way was picked. */}
+      {platform !== 'win' || isSystem || host?.transport === 'system-ssh' ? (
         <div className="flex flex-col gap-1.5">
           <span className="text-sm font-medium text-fg">{t('transport.label')}</span>
           <RadioGroup

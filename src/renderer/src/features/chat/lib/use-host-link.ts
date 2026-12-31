@@ -15,6 +15,8 @@ export interface HostLinkInfo {
   phase: HostPhase;
   /** Why the host does not answer, when the connection knows it. */
   error?: { key: string };
+  /** The host on the way that the reason is about. */
+  via?: string;
 }
 
 /** The host whose copy the conversation is. Undefined for one that lives on this computer. */
@@ -35,5 +37,10 @@ export function useHostLink(conversation: Conversation): HostLinkInfo | undefine
   if (mirror.syncState === 'live' || !host) return { ...info, phase: 'live' };
   // The copy catches up only while the Koda of the host answers.
   if (hostState(host) === 'online' && !host.error) return { ...info, phase: 'behind' };
-  return { ...info, phase: 'away', ...(host.error ? { error: host.error } : {}) };
+  return {
+    ...info,
+    phase: 'away',
+    ...(host.error ? { error: host.error } : {}),
+    ...(host.via ? { via: nameOf(host.via) } : {}),
+  };
 }

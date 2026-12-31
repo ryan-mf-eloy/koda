@@ -1,6 +1,6 @@
 import { KodaError } from '@koda/contracts/errors';
 import { LEGACY_UNAVAILABLE } from '../legacy/unavailable';
-import type { InputOf, OutputOf, QueryPath } from '../procedures';
+import type { CommandPath, InputOf, OutputOf, QueryPath } from '../procedures';
 import type { CacheEntry } from './entry';
 import type { QueryCache } from './query-cache';
 import { getDataLayer } from './runtime';
@@ -24,6 +24,18 @@ export async function readQuery<P extends QueryPath>(
   const entry = layer.cache.entry(path, input);
   if (entry.status === 'ready' && !entry.stale) return entry.data as OutputOf<P>;
   return (await settled(layer.cache, entry)) as OutputOf<P>;
+}
+
+/** What the Core says now, after `write` to the same thing has answered. The cache takes it too. */
+export async function readAfter<P extends QueryPath>(
+  path: P,
+  input: InputOf<P>,
+  write: CommandPath,
+): Promise<OutputOf<P>> {
+  const layer = getDataLayer();
+  const value = (await layer.readAfterWrites(path, input, write)) as OutputOf<P>;
+  layer.cache.seed(path, input, value);
+  return value;
 }
 
 /**

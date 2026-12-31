@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { render } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { TooltipProvider } from '@/design-system/primitives';
@@ -5,7 +6,12 @@ import { DataLayerProvider, type DataLayer } from '@/services';
 import { RightPanelProvider } from '@/shared/layout';
 import { ChatPage } from './ChatPage';
 
-export function renderChatPage(layer: DataLayer, path: string, state?: object) {
+export function renderChatPage(
+  layer: DataLayer,
+  path: string,
+  state?: object,
+  shell: ReactNode = null,
+) {
   return render(
     <TooltipProvider>
       <DataLayerProvider layer={layer}>
@@ -17,6 +23,7 @@ export function renderChatPage(layer: DataLayer, path: string, state?: object) {
             </Routes>
           </MemoryRouter>
         </RightPanelProvider>
+        {shell}
       </DataLayerProvider>
     </TooltipProvider>,
   );
