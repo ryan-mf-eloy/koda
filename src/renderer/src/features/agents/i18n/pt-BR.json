@@ -396,10 +396,13 @@
     "empty": "Nada escrito ainda.",
     "history": "Histórico",
     "versions": "Versões",
-    "version": {
-      "current": "Versão atual",
-      "previous": "Antes da última seção",
-      "first": "Primeiro rascunho"
+    "current": "Versão {{version}} (atual)",
+    "version": "Versão {{version}}",
+    "unsaved": "O que você estava escrevendo",
+    "author": {
+      "user": "Você",
+      "import": "De uma importação",
+      "template": "De um modelo"
     },
     "tips": "Dicas para boas instruções",
     "tip": {

@@ -326,9 +326,9 @@
     },
     "feed": {
       "replied": "Respondeu em {{conversation}}",
-      "run_failed": "Uma execução falhou em {{conversation}} ({{code}})",
+      "run_failed": "Uma execução falhou em {{conversation}}",
       "tool": "Usou {{tool}}",
-      "task_moved": "Moveu {{key}} para {{status}}",
+      "task_moved": "{{key}} passou para {{status}}",
       "routine_ran": "Executou a rotina {{routine}}: {{outcome}}",
       "routine_written": "Escreveu a rotina {{routine}}",
       "remembered": "Memorizou “{{title}}”"

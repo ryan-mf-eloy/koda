@@ -57,7 +57,7 @@ export function OverviewSection({ onSelectSection }: OverviewSectionProps) {
         />
       </div>
       <CurrentActivity agent={agent} onSelectSection={onSelectSection} />
-      <ActivityTimeline activity={agent.recentActivity} />
+      <ActivityTimeline agentId={agent.coreId} />
     </SectionFrame>
   );
 }

@@ -1,4 +1,4 @@
-import type { AgentActivity, AgentStats } from '@/domain';
+import type { AgentStats } from '@/domain';
 import { agents as fixtureAgents } from '../../mocks/agents';
 import { legacyEntityId } from '../legacy/fixture-ids';
 import { KODA_TARGET } from '../target';
@@ -7,14 +7,11 @@ import { KODA_TARGET } from '../target';
 export interface AgentExtras {
   stats?: AgentStats;
   activity?: string;
-  recentActivity: AgentActivity[];
   contextUsage?: number | null;
   workingCount?: number;
 }
 
-export const NO_EXTRAS: AgentExtras = {
-  recentActivity: [],
-};
+export const NO_EXTRAS: AgentExtras = {};
 
 /** True where the extras have a source (the web demo); the desktop leaves them empty. */
 export const AGENT_EXTRAS_SERVED = KODA_TARGET === 'web';
@@ -28,7 +25,6 @@ export function agentExtras(coreId: string): AgentExtras {
   return {
     ...(agent.stats ? { stats: agent.stats } : {}),
     ...(agent.activity ? { activity: agent.activity } : {}),
-    recentActivity: agent.recentActivity,
     contextUsage: agent.contextUsage,
     workingCount: agent.workingCount,
   };

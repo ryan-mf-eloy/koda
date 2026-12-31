@@ -396,10 +396,13 @@
     "empty": "Nothing written yet.",
     "history": "History",
     "versions": "Versions",
-    "version": {
-      "current": "Current version",
-      "previous": "Before the last section",
-      "first": "First draft"
+    "current": "Version {{version}} (current)",
+    "version": "Version {{version}}",
+    "unsaved": "What you were writing",
+    "author": {
+      "user": "You",
+      "import": "From an import",
+      "template": "From a template"
     },
     "tips": "Tips for good instructions",
     "tip": {

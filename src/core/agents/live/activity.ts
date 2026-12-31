@@ -1,7 +1,7 @@
 import { parseEventPayload, type EventPayload } from '@koda/contracts/events';
 import type { Db, EventCursors } from '../../db';
 import type { Clock, EventBus, KernelEvents, Logger } from '../../kernel';
-import type { ConversationTitles, FinishedTools } from './ports';
+import type { ConversationTitles, FinishedTools, MovedTasks } from './ports';
 
 /**
  * The durable `activity` consumer (L10 §5.6.4, L18 §2.5): turns persisted run events into
@@ -11,7 +11,7 @@ import type { ConversationTitles, FinishedTools } from './ports';
  *
  * M3 covers the run events (`run.completed` with an assistant message, `run.failed`, and the
  * send/publish/spend/delete tool calls of ended runs). M4 adds memory and agent-authored skills,
- * M7 the routines an agent wrote and their finished runs.
+ * M7 the routines an agent wrote and their finished runs, and the moves of the tasks it has.
  */
 
 export const ACTIVITY_CONSUMER = 'activity';
@@ -29,6 +29,7 @@ const NAMES = [
   'automation.created',
   'automation.updated',
   'automation.run_finished',
+  'task.status_changed',
 ] as const;
 const NOTABLE = new Set(['send', 'publish', 'spend', 'delete']);
 const PAGE = 500;
@@ -41,6 +42,7 @@ export interface ActivityDeps {
   logger: Logger;
   titles: ConversationTitles;
   tools: FinishedTools;
+  tasks: MovedTasks;
 }
 
 export interface ActivityConsumer {
@@ -110,6 +112,30 @@ export function createActivityConsumer(deps: ActivityDeps): ActivityConsumer {
     ).changes;
   }
 
+  /**
+   * The row belongs to who has the task, whoever moved it. A state that nobody renamed has no words
+   * here: the client has its name in both languages.
+   */
+  function moved(
+    event: EventRow,
+    { taskId, toStateId }: EventPayload<'task.status_changed'>,
+    touched: Set<string>,
+  ) {
+    const task = deps.tasks.find(taskId, toStateId);
+    if (!task?.agentId || !agentExists.get(task.agentId)) return 0;
+    touched.add(task.agentId);
+    return insert.run(
+      event.id,
+      task.agentId,
+      event.at,
+      'task',
+      'agent.feed.task_moved',
+      JSON.stringify({ key: task.key, status: task.stateName ?? '', state: toStateId }),
+      'task',
+      taskId,
+    ).changes;
+  }
+
   function content(event: EventRow, payload: EventPayload<EventRow['name']>, touched: Set<string>) {
     if (!('agentId' in payload) || !payload.agentId || !agentExists.get(payload.agentId)) return 0;
     const { agentId } = payload;
@@ -146,6 +172,7 @@ export function createActivityConsumer(deps: ActivityDeps): ActivityConsumer {
   function rows(event: EventRow, touched: Set<string>): number {
     const parsed = parseEventPayload(event.name, JSON.parse(event.payload) as unknown);
     if (!parsed.success) return 0;
+    if ('toStateId' in parsed.data) return moved(event, parsed.data, touched);
     if ('automationId' in parsed.data) return routine(event, parsed.data, touched);
     if (!('runId' in parsed.data)) return content(event, parsed.data, touched);
     const payload = parsed.data;

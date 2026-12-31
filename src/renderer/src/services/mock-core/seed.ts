@@ -11,6 +11,7 @@ import { savedTemplates } from '../../mocks/templates';
 import { currentUser } from '../../mocks/user';
 import { conversations as legacyConversations, repos as legacyRepos } from '../../mocks/workspace';
 import { providers as legacyProviders } from '../../mocks/providers';
+import { activityRows } from './agent-activity';
 import { fixtureId } from './kernel';
 import { buildProvidersSeed, localServersOf, seededModelId } from './providers-seed';
 import type { MockLocalServer, MockProvidersSeed } from './providers-state';
@@ -109,6 +110,7 @@ function fromLegacyAgent(agent: LegacyAgent): Agent {
     modelId:
       agent.providerId && agent.modelId ? seededModelId(agent.providerId, agent.modelId) : null,
     effort: agent.effort,
+    recentActivity: activityRows(id, agent.id, Date.now()),
     memoryEnabled: agent.memoryEnabled,
     instructions: clip(agent.instructions, 50_000),
     tools: agent.tools

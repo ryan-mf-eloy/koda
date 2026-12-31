@@ -24,7 +24,11 @@ function switchModel(input: InputOf<'conversations.switchModel'>, ctx: MockConte
     null,
   );
   const message = sim.sessions.addMessage(log, { kind: 'system' }, [], {
-    notice: { kind: 'run', key: 'run.notice.model_switched', params: { model: model.profile.name } },
+    notice: {
+      kind: 'run',
+      key: 'run.notice.model_switched',
+      params: { model: model.profile.name },
+    },
   });
   const seq = state.putConversation({
     ...conversation,

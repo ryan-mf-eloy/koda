@@ -16,6 +16,8 @@ import { AGENT, CONVERSATION, SESSION, fakeTools, seedBase, seedRun, tid } from 
 let t: MigratedTestDb;
 let tools: ReturnType<typeof fakeTools>;
 let consumer: ConsumerHandle | undefined;
+const TASK = tid('tsk', 1);
+let task: { key: string; agentId: string | null; stateName: string | null };
 type ConsumerHandle = ActivityConsumer;
 
 const build = (): ConsumerHandle => {
@@ -27,6 +29,7 @@ const build = (): ConsumerHandle => {
     logger: t.logger,
     titles: { title: () => 'Plan' },
     tools,
+    tasks: { find: (id) => (id === TASK ? task : undefined) },
   });
   return consumer;
 };
@@ -76,6 +79,7 @@ const rows = () =>
 beforeEach(() => {
   t = migratedTestDb();
   seedBase(t.db);
+  task = { key: 'KODA-7', agentId: AGENT, stateName: null };
   tools = fakeTools();
 });
 afterEach(() => {
@@ -244,4 +248,34 @@ it('keeps agent memory and skill activity once, without copying private titles i
   });
   t.db.write((tx) => tx.conn.prepare('delete from memories where id=?').run(mem));
   expect(page().map((r) => r.kind)).toEqual(['tool', 'tool']);
+});
+
+it('L10 §5.6.4: a move of a task is a row of the agent that has it (R5595)', () => {
+  build();
+  const move = (toStateId: string, taskId = TASK) =>
+    t.db.write((tx) => {
+      createEventStore({ db: t.db, clock: t.clock, ids: t.ids }).append(tx, {
+        name: 'task.status_changed',
+        principal: 'system',
+        payload: { taskId, fromStateId: 'planned', toStateId, actor: { kind: 'user' } },
+        entityKind: 'task',
+        entityId: taskId,
+      });
+      t.feed.append(tx, [{ topic: 'tasks', entityId: taskId, op: 'upsert' }]);
+    });
+  move('in-progress');
+  task = { ...task, stateName: 'QA' };
+  move('wfs_01J00000000000000000000001');
+  move('done', tid('tsk', 2));
+  task = { ...task, agentId: null };
+  move('done');
+  expect(rows().map((r) => [r.kind, r.ref_type, r.ref_id, JSON.parse(r.params)])).toEqual([
+    ['task', 'task', TASK, { key: 'KODA-7', status: '', state: 'in-progress' }],
+    [
+      'task',
+      'task',
+      TASK,
+      { key: 'KODA-7', status: 'QA', state: 'wfs_01J00000000000000000000001' },
+    ],
+  ]);
 });

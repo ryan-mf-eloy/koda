@@ -34,6 +34,14 @@ export interface AgentContextUsage {
   forAgent(agentId: string): ContextUsageEntity | null;
 }
 
+/** L17: who has a task, its key, and the name that the team gave to a state (`null`: a built-in one). */
+export interface MovedTasks {
+  find(
+    taskId: string,
+    stateId: string,
+  ): { key: string; agentId: string | null; stateName: string | null } | undefined;
+}
+
 /** L06 §3.1 `SessionEventsRead`: the finished tool calls of a run, for the activity feed. */
 export interface FinishedTools {
   toolFinished(

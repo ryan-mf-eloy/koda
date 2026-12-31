@@ -58,14 +58,6 @@ export function toAgentView(
   translate: Translate = noText,
 ): AgentView {
   const detailed = 'instructions' in row;
-  const coreActivity = detailed
-    ? row.recentActivity.map((item) => ({
-        id: item.id,
-        at: item.at,
-        kind: item.kind,
-        summary: translate(item.summary),
-      }))
-    : [];
   const activity = row.activity ? translate(row.activity) : extras.activity;
   const stats = (detailed ? row.stats : undefined) ?? extras.stats;
   return {
@@ -110,7 +102,8 @@ export function toAgentView(
       canPublish: row.permissions.canPublish,
       audience: row.permissions.audience,
     },
-    recentActivity: coreActivity.length > 0 ? coreActivity : extras.recentActivity,
+    // The feed is `agents.activity`, one page after the other (`ActivityTimeline`).
+    recentActivity: [],
     contextUsage: extras.contextUsage ?? row.contextUsage,
     workingCount: extras.workingCount ?? row.workingCount,
     createdAt: row.createdAt,

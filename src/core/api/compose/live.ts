@@ -12,6 +12,7 @@ import type { ContextModule } from '../../context';
 import type { EngineRuns } from '../../engine';
 import type { InboxService } from '../../inbox';
 import { createStatus, type Status, type SnapshotSources, type VisibleProject } from '../../status';
+import { keyOf } from '../../work/board';
 import { createToday, type TodaySource } from '../../usage';
 import type { LiveFacade } from '../routes/live';
 import type { Late } from './late';
@@ -162,6 +163,11 @@ export function buildLive(
     },
   });
   deps.parts?.onChanged(() => status.changed());
+  const taskRow = conn.prepare<
+    [string, string],
+    { key_n: number; agent: string | null; state: string | null }
+  >(`select key_n, assignee_agent_id agent,
+      (select name from workflow_states where id = ?) state from tasks where id = ?`);
   const consumer = createActivityConsumer({
     db: k.db,
     cursors: createEventCursors(k),
@@ -170,6 +176,12 @@ export function buildLive(
     logger: k.logger,
     titles,
     tools: { toolFinished: (runId) => deps.engineRuns.get().sessionEvents.toolFinished(runId) },
+    tasks: {
+      find: (taskId, stateId) => {
+        const row = taskRow.get(stateId, taskId);
+        return row && { key: keyOf(row.key_n), agentId: row.agent, stateName: row.state };
+      },
+    },
   });
   const facade: LiveFacade = {
     agentsLive: (signal, principal) => agentLive.watch(signal, principal),
