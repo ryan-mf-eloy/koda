@@ -5,6 +5,7 @@ import type {
   HOST_LIMITS as HostLimits,
   ORPHAN_ACK_VERSION as OrphanAckVersion,
 } from '@koda/contracts/entities/hosts';
+import type { PROVIDER_LIMITS as ProviderLimits } from '@koda/contracts/entities/provider';
 import type {
   MESSAGE_MATCH_MAX as MessageMatchMax,
   SEARCH_HOME_MAX as SearchHomeMax,
@@ -26,6 +27,14 @@ export const AGENT_RUN_LIMITS: Pick<typeof AgentLimits, RunLimit> = {
   taskLimit: { min: 1, max: 8 },
   maxSteps: { min: 5, max: 500 },
   maxRunMinutes: { min: 1, max: 240 },
+};
+
+type ConnectionLimit = 'maxInFlight' | 'maxConcurrentRuns';
+export const CONNECTION_LIMITS: {
+  [K in ConnectionLimit]: Pick<(typeof ProviderLimits)[K], 'min' | 'max'>;
+} = {
+  maxInFlight: { min: 1, max: 32 },
+  maxConcurrentRuns: { min: 1, max: 16 },
 };
 
 export const CHANNEL_LIMITS: typeof ChannelLimits = { titleMax: 80, members: 12 };

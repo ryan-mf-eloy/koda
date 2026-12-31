@@ -46,7 +46,8 @@
     "replace": "Substituir",
     "test": "Testar conexão",
     "testing": "Testando…",
-    "ok": "Conectado · {{ms}} ms"
+    "ok": "Conectado · {{ms}} ms",
+    "lastTested": "Último teste em {{date}}"
   },
   "usage": {
     "title": "Limites de uso",
@@ -487,5 +488,13 @@
     "assignment": "Modelo e conta atribuídos",
     "modelMissing": "O modelo do agente está indisponível. Verifique o provedor antes de começar.",
     "manage": "Gerenciar contas de {{name}}"
+  },
+  "concurrency": {
+    "title": "Ao mesmo tempo",
+    "maxConcurrentRuns": "Agentes trabalhando",
+    "maxConcurrentRunsHint": "Execuções além disso esperam a vez.",
+    "maxInFlight": "Requisições",
+    "maxInFlightHint": "Diminua quando o provedor recusar por excesso de requisições.",
+    "range": "Digite um número de {{min}} a {{max}}."
   }
 }

@@ -20,6 +20,7 @@ import {
   revealCredentialKey,
   uniqueLabel,
 } from '@/services';
+import { useDates } from '@/shared/preferences';
 import { errorText, reportError, setBaseUrl } from '../lib/actions';
 import { defaultBaseUrl } from '../lib/catalog';
 import { ApiKeyField } from './ApiKeyField';
@@ -38,6 +39,7 @@ export interface ConnectionCardProps {
  */
 export function ConnectionCard({ provider }: ConnectionCardProps) {
   const { t } = useTranslation('providers');
+  const dates = useDates();
   const [editing, setEditing] = useState(false);
   const auth = useAuthView(provider);
   const error = provider.status === 'error';
@@ -136,6 +138,11 @@ export function ConnectionCard({ provider }: ConnectionCardProps) {
               })
             }
           />
+        ) : null}
+        {current?.lastTestedAt ? (
+          <p className="text-xs text-fg-muted">
+            {t('connection.lastTested', { date: dates.dateTime(current.lastTestedAt) })}
+          </p>
         ) : null}
       </CardBody>
     </Card>

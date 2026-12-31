@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -117,5 +117,23 @@ describe('ConnectionCard on the web mock', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('provider.key_origin_changed');
     // The Core kept the old address: the stored key never follows the edit.
     expect((await row('openai')).baseUrl).not.toBe('https://elsewhere.example.com/v1');
+  });
+
+  it('L04 §9.1: says when the key was tested, and nothing for one never tested', async () => {
+    const provider = await row('openai');
+    const tested = (lastTestedAt?: string): Provider => ({
+      ...provider,
+      credentials: provider.credentials.map(({ lastTestedAt: _old, ...rest }) => ({
+        ...rest,
+        ...(lastTestedAt ? { lastTestedAt } : {}),
+      })),
+    });
+    show(tested('2026-07-20T10:00:00.000Z'));
+    await flush();
+    expect(screen.getByText('connection.lastTested')).toBeInTheDocument();
+    cleanup();
+    show(tested());
+    await flush();
+    expect(screen.queryByText('connection.lastTested')).toBeNull();
   });
 });

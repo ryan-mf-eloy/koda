@@ -46,7 +46,8 @@
     "replace": "Replace",
     "test": "Test connection",
     "testing": "Testing…",
-    "ok": "Connected · {{ms}} ms"
+    "ok": "Connected · {{ms}} ms",
+    "lastTested": "Last tested on {{date}}"
   },
   "usage": {
     "title": "Usage limits",
@@ -487,5 +488,13 @@
     "assignment": "Assigned model and account",
     "modelMissing": "This agent’s model is unavailable. Check the provider before starting.",
     "manage": "Manage {{name}} accounts"
+  },
+  "concurrency": {
+    "title": "At the same time",
+    "maxConcurrentRuns": "Agents working",
+    "maxConcurrentRunsHint": "More runs than this wait for their turn.",
+    "maxInFlight": "Requests",
+    "maxInFlightHint": "Lower it when the provider refuses requests as too many.",
+    "range": "Enter a number from {{min}} to {{max}}."
   }
 }
