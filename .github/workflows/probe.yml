@@ -1,0 +1,56 @@
+# TEMPORARY: what Ubuntu lets a program with the profile of the `deb` do.
+name: probe
+on:
+  push:
+    branches: ['claude/**']
+permissions:
+  contents: read
+jobs:
+  apparmor:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - name: Look
+        env:
+          TPL: |
+            abi <abi/4.0>,
+            include <tunables/global>
+            profile NAME "PATHNAME" flags=(unconfined) {
+              userns,
+            }
+        run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq bubblewrap socat >/dev/null
+          head -4 /etc/os-release; uname -r; apparmor_parser --version | head -1; bwrap --version
+          sysctl kernel.apparmor_restrict_unprivileged_userns kernel.unprivileged_userns_clone || true
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          ls /etc/apparmor.d | grep -iE "userns|bwrap|unshare|electron|chrome" || true
+          sudo aa-status 2>/dev/null | grep -iE "bwrap|unshare|unpriv" || true
+          cd /tmp; npm pack --silent @anthropic-ai/sandbox-runtime@0.0.83; tar xf anthropic-ai-sandbox-runtime-*.tgz
+          HELPER=/tmp/package/vendor/seccomp/x64/apply-seccomp; chmod +x $HELPER
+          mkdir -p ~/Applications ~/own; sudo mkdir -p /opt/Koda; sudo cp /bin/bash /opt/Koda/koda; cp /bin/bash ~/Applications/Koda-1.AppImage
+          cp "$(command -v bwrap)" ~/own/bwrap
+          mkdir -p /tmp/.mount_Koda1; printf '#!/usr/bin/env bash\ncat /proc/$$/attr/current\n. /tmp/look.sh\n' > /tmp/.mount_Koda1/AppRun; chmod +x /tmp/.mount_Koda1/AppRun
+          add() { printf '%s' "$TPL" | sed "s|NAME|$1|; s|PATHNAME|$2|; s|\"NAME\"|\"$2\"|" | sudo tee "/etc/apparmor.d/$1" >/dev/null; sudo apparmor_parser -r "/etc/apparmor.d/$1"; }
+          cat > /tmp/look.sh <<END
+          NS="--ro-bind / / --dev /dev --unshare-user --unshare-pid --unshare-net --proc /proc --"
+          try() { local n=\$1; shift; "\$@" >/tmp/o 2>&1; echo "  \$n: \$? \$(head -c 200 /tmp/o | tr '\n' ' ')"; }
+          echo "label \$(cat /proc/\$\$/attr/current)"
+          try unshare unshare -Ur true
+          try bwrap bwrap \$NS /bin/true
+          try nested bwrap \$NS $HELPER /bin/true
+          try label bwrap \$NS /bin/cat /proc/self/attr/current
+          try own-bwrap $HOME/own/bwrap \$NS /bin/true
+          try own-nested $HOME/own/bwrap \$NS $HELPER /bin/true
+          try own-label $HOME/own/bwrap \$NS /bin/cat /proc/self/attr/current
+          END
+          echo "== without a profile"; bash /tmp/look.sh
+          add dev.koda.app /opt/Koda/koda; cat /etc/apparmor.d/dev.koda.app
+          echo "== the profile of the deb"; /opt/Koda/koda /tmp/look.sh
+          add dev.koda.appimage "$HOME/Applications/Koda*.AppImage"
+          echo "== an AppImage with a profile"; ~/Applications/Koda-1.AppImage -c /tmp/.mount_Koda1/AppRun
+          sudo dmesg | grep -i apparmor | grep -i denied | tail -20 || true
+          for f in bwrap-userns-restrict unshare-userns-restrict; do echo "== $f"; cat /etc/apparmor.d/$f 2>/dev/null || true; done
