@@ -59,6 +59,16 @@ describe.skipIf(process.platform === 'win32')('the scripts of a job', () => {
     expect(existsSync(`${base}.full`)).toBe(false);
   });
 
+  it('R5413: has nothing in the files of the outputs that the command did not say', async () => {
+    const base = join(folder, 'job');
+    // Whoever follows the command reads from the moment that this file is there.
+    program('mv', `#!/bin/sh\nwc -c < '${base}.out' >> '${folder}/sizes'\nexec /bin/mv "$@"\n`);
+    const args = ['-c', WRAPPER, 'koda', base, '022', '/usr/bin:/bin', 'echo', 'said'];
+    expect((await shell(args)).code).toBe(0);
+    const sizes = readFileSync(join(folder, 'sizes'), 'utf8').trim().split(/\s+/);
+    expect(sizes).toEqual(['0', '5']);
+  });
+
   // A pipe of macOS holds 8 KiB, so no read gives more. Linux can make one as small.
   it.runIf(process.platform === 'linux')(
     'R5439: keeps a long output that comes in small pieces without a program for each one',
