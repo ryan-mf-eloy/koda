@@ -18,7 +18,7 @@ export function ReconnectingBanner() {
     <div className="pointer-events-none fixed inset-x-0 top-11 z-50 flex justify-center">
       <p
         role="status"
-        className="flex items-center gap-2 rounded-md border border-warning-line bg-surface px-3 py-1.5 text-xs text-fg shadow-md"
+        className="flex items-center gap-2 rounded-md bg-raised px-3 py-1.5 text-xs text-fg shadow-float"
       >
         <Spinner size={12} className="text-warning" />
         {t('core_reconnecting')}
