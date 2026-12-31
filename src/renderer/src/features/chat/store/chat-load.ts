@@ -37,6 +37,12 @@ function openRuns(runs: readonly RunView[]): Transcript['runs'] {
  * settings and open runs. The transcript then follows `sessions.events` from the page's read point
  * (`asOf`), so nothing is missed or shown twice. Rejects with the Core's error.
  */
+/** Asks for the newest messages before anybody waits for them. Who reads them tells of an error. */
+export function askTranscript(screenId: string): void {
+  const conversationId = coreEntityId('cnv', screenId) as ConversationId;
+  readQuery('messages.list', { conversationId, limit: PAGE_SIZE }).catch(() => {});
+}
+
 export async function loadTranscript(
   screenId: string,
   fallback: ComposerSettings,

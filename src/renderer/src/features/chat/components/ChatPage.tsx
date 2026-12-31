@@ -19,7 +19,7 @@ import {
 } from '@/services';
 import { treeInput, useProjects } from '@/services/code';
 import { usePageTab } from '@/shared/layout';
-import { loadTranscript } from '../store/chat-load';
+import { askTranscript, loadTranscript } from '../store/chat-load';
 import { ChatSkeleton } from './ChatSkeleton';
 import { ChatView, type ChatViewProps } from './ChatView';
 
@@ -34,25 +34,20 @@ function defaultComposer(conversation: Conversation, agents: Agent[]): ComposerS
   };
 }
 
+/** Everything is asked for at once: a new window would otherwise wait for one answer after another. */
 async function loadChat(conversationId: string) {
+  askTranscript(conversationId);
+  const lists = Promise.all([loadProviderViews().catch(() => []), loadConversationViews()]);
+  // An unknown conversation is told as that, whatever the lists say.
+  lists.catch(() => {});
   const [conversation, agents] = await Promise.all([
     loadConversationView(conversationId),
     loadAgentViews(),
   ]);
   if (!conversation) return undefined;
   await loadTranscript(conversationId, defaultComposer(conversation, agents));
-  const [providers, conversations] = await Promise.all([
-    loadProviderViews().catch(() => []),
-
-    loadConversationViews(),
-  ]);
-  return {
-    conversation,
-    agents,
-    providers,
-
-    conversations,
-  };
+  const [providers, conversations] = await lists;
+  return { conversation, agents, providers, conversations };
 }
 
 /** The Core serves no `messages.list` yet (a build ahead of its Core): "Coming soon", not "lost". */
