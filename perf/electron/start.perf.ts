@@ -41,7 +41,9 @@ test('B4: no frame has the wrong theme', async ({ desk }) => {
   record('B4.wrong', wrong, frames);
 });
 
-test('B13: memory after the start, with what counts and what does not', async ({ desk }) => {
+test('L27 AC 13: memory after the start, with what counts and what does not, B13', async ({
+  desk,
+}) => {
   const { app, page } = await desk.launch(desk.place());
   await go(page, '#/home');
   await markOf(page, 'route:/home');
@@ -50,6 +52,8 @@ test('B13: memory after the start, with what counts and what does not', async ({
   const total = counted.reduce((sum, item) => sum + item.mb, 0);
   record('B13.total', total, 1, Object.fromEntries(counted.map(({ name, mb }) => [name, mb])));
   // AC 13: each of these has a line of its own, also when the program does not run.
+  expect(counted.map(({ name }) => name)).toEqual(expect.arrayContaining(['Core']));
+  expect(apart.length).toBeGreaterThan(0);
   for (const { name, mb, budget } of apart) recordOther(`B13 apart: ${name}`, mb, 'MB', budget);
   const { samples } = await rpc<{ samples: { heapUsedBytes: number }[] }>(app, 'diagnostics.perf');
   record('B13.heap', (samples.at(-1)?.heapUsedBytes ?? Number.NaN) / 1024 ** 2, 1);

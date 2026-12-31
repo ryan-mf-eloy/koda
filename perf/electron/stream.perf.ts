@@ -41,7 +41,9 @@ async function addPdf(app: ElectronApplication): Promise<void> {
   await rpc(app, 'knowledge.addFiles', { agentId: idOf('agt', 1), uploads: [ref] });
 }
 
-test('B6, B7, B14: three sessions stream while one is on the screen', async ({ desk }) => {
+test('L27 AC 5: three sessions stream while one is on the screen, B6, B7, B14', async ({
+  desk,
+}) => {
   const server = await startStreamServer();
   try {
     const { app, page } = await desk.launch(desk.place(), {
