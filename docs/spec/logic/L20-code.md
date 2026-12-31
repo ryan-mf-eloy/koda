@@ -928,8 +928,8 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
   0700 temp dir holding two named pipes (Windows: one named pipe whose name is in the call dir
   file); the shim writes git's request to one and copies the Core's answer from the other. All
   checks and the vault read happen in the Core (its utility process). On agentless SSH hosts the
-  call dir is `~/.koda/n/<namespace>/run/<id>.cred.d/` (0700) holding the shim and its two pipes,
-  bridged by L24b's credential side channel of the `Workspace` port (R24, L24b §5.5); the same host
+  call dir is `~/.koda/n/<namespace>/run/<id>.cred.d/` (0700) holding the shim, its two pipes and,
+  while one shim asks, the file of its turn (R5629), bridged by L24b's credential side channel of the `Workspace` port (R24, L24b §5.5); the same host
   rule and "any number of `get` requests for the life of the git process" apply, the token travels
   only inside the SSH channel, and the dir is removed when the call ends. On remote-core hosts the
   host Core runs this same helper locally with the credential it received in memory (L24b §5.10).

@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, statSync, utimesSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { expect, it, onTestFinished } from 'vitest';
@@ -11,14 +11,14 @@ const run = promisify(execFile);
 const POLL = { timeout: 20_000, interval: 20 };
 
 /** Git of this computer in the place of the one on the host. The bridge does not see a difference. */
-function fill(helperPath: string, request: string) {
+function fill(helperPath: string, request: string, path = process.env['PATH']) {
   const child = run(
     'git',
     [
       ...['-c', 'credential.helper=', '-c', `credential.helper=${helperPath}`],
       ...['-c', 'credential.useHttpPath=true', 'credential', 'fill'],
     ],
-    { env: { PATH: process.env['PATH'], GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' } },
+    { env: { PATH: path, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' } },
   );
   child.child.stdin?.end(request);
   return child;
@@ -66,6 +66,24 @@ it.skipIf(process.platform === 'win32')(
 
     await t.bridge.dispose();
     expect(existsSync(t.folder)).toBe(false);
+  },
+);
+
+it.skipIf(process.platform === 'win32')(
+  'R5629: three helpers take turns where two programs can make one folder',
+  async () => {
+    const t = await bridged(async (request) =>
+      request.includes('path=acme/app') ? 'username=ada\npassword=one\n\n' : '',
+    );
+    // The `mkdir` of uutils 0.10 looks first and then takes a folder of somebody else for its own.
+    const tools = join(t.driver.home, 'tools');
+    mkdirSync(tools);
+    writeFileSync(join(tools, 'mkdir'), '#!/bin/sh\nexec /bin/mkdir -p "$@"\n', { mode: 0o755 });
+    const path = `${tools}:${process.env['PATH'] ?? ''}`;
+    const found = await Promise.all(
+      [1, 2, 3, 4].map(() => fill(t.bridge.helperPath, ask('forge.example'), path)),
+    );
+    for (const { stdout } of found) expect(stdout).toContain('username=ada\npassword=one\n');
   },
 );
 

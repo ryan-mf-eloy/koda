@@ -15,17 +15,18 @@ const ANSWER_MS = 20_000;
 export const BRIDGE_MS = 120_000;
 
 /**
- * What Git starts. Two of them take turns. Each one gives its number with the question and reads
- * over an answer that was for another one.
+ * What Git starts. Two of them take turns. The shell makes the file of the turn itself, because the
+ * `mkdir` of uutils can say yes to both (R5629). Each one gives its number with the question and
+ * reads over an answer that was for another one.
  */
 const HELPER = `#!/bin/sh
 [ "$1" = get ] || exit 0
 d=\${0%/*}
-until mkdir -- "$d/turn" 2> /dev/null; do
+until ( set -C; : > "$d/turn" ) 2> /dev/null; do
   [ -p "$d/ask" ] || exit 1
   sleep 0.1 2> /dev/null || sleep 1
 done
-trap 'rmdir -- "$d/turn" 2> /dev/null' EXIT
+trap 'rm -f -- "$d/turn" 2> /dev/null' EXIT
 trap 'exit 1' HUP INT TERM
 { printf 'koda=%s\\n' "$$"; cat; printf '\\n\\n'; } > "$d/ask" || exit 1
 mine=
