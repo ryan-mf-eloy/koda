@@ -1455,6 +1455,10 @@ provider-api`, polled every 15 min while connected; a key without a limit or wit
 
 ## 11. Open contract additions
 
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
+
 Every request made of this document is applied: R1, R22, L05 (`oneShot`, the `runtimes.list` fields,
 `provider_credentials.host_id` and the per-machine system-login index, §2.2), L06, L07, L08, L10
 (`fallback_allow_crossing`, L10 §2), L11, L14, L18 (catalogue rows, L18 §2.6), L23, L24b (R70 (1),

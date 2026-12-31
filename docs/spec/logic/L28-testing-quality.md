@@ -938,6 +938,10 @@ Criteria without a tag run on `linux-ci`.
 
 ## 11. Open contract additions
 
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
+
 Applied: L30 §11 (contract suite on `mock-core/implemented.ts`, the validating wrapper, bundle
 checks and the ratchet baseline, now `{ "callSites": 95 }`, §5.4). This document's request to L29 (CI
 jobs `helpers`, `ssh-windows`, `ssh-musl`, L29 §5.7) is satisfied there. Round 6: L08 §11's

@@ -1287,6 +1287,10 @@ type `TaskSourceLink`.
 
 ## 11. Open contract additions
 
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
+
 Satisfied and removed: L16 (API credential, permission guides, `integrations.scope_missing`, L16
 §5.13), L25 (needs-you push rows and the inbox notices, L25 §5.2, §5.13), L09 (§5.6.3 keeps only the policy
 and links §5.13 here), L06 (`runs.chain_depth` note, L06 §2.3), L22 (`task-sync:<tsl_id>` rows,

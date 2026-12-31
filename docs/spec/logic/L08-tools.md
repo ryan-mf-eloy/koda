@@ -1872,6 +1872,10 @@ classes = '["read"]'` on `gmail__send` still decides with `send` (declared class
 
 ## 11. Open contract additions
 
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
+
 Requests other documents made of this one are applied: L11, L12, L17, L18, L19 and L24b
 (`status: 'deferred'` results and the "Host runs" table, §5.10, §6, criteria 31 and 36), L12
 (`create_skill { scope }`), L19 (`delegate { on?, wait? }`), L11 (`remember { pin? }`), L18

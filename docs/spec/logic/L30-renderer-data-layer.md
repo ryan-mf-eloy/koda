@@ -1263,6 +1263,10 @@ otherwise (core#42).
 
 ## 11. Open contract additions
 
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
+
 Applied in the closing pass: L24 §11 (PWA renderers for HTML artifacts and `mcp-app` blocks,
 §5.13). The requests this document made of L28 (contract suite on `mock-core/implemented.ts`, the
 validating wrapper, bundle checks, ratchet baseline), L29 (renderer bundle checks, `out/main/core.js`,

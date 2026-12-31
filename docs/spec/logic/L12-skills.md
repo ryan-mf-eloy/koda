@@ -668,6 +668,10 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
 
 ## 11. Open contract additions
 
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
+
 Satisfied and removed: L09 (`skill_external_edit` taint source, L09 §5.15; `skill.write` asks
 always for `scope = 'global'` and in external-instruction runs, L09 §5.2 step 16), L24b
 (`home.skills.write` and the deferral of skill writes while the link is down, L24b §5.19; the

@@ -2482,6 +2482,10 @@ ask` and `chain_depth = 3`; `confirmAuthor` clears both.
 
 ## 11. Open contract additions
 
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
+
 Applied in the closing pass and removed: L05 §11 item 8 (`runtime.full_access_acknowledged`,
 `runtime.full_access_revoked`, `runtime.bridge_rejected`, `hostId` on `runtime.detected`), L09 §11
 item 7 (`egress.blocked` `context`), L15 §11 (`mcp.runtime_installed`, `mcp.runtime_failed`), L24b

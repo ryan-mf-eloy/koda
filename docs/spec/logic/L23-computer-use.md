@@ -1329,6 +1329,10 @@ Criteria without a tag run on `linux-ci` (L28 §1).
 
 ## 11. Open contract additions
 
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
+
 Applied in the closing pass: L01 §11 (§5.4 runs the self-test through `computer.selfTest`, §5.7
 names `computer.approvalPanel.show/update/hide` and the panel's `local-desktop` client) and L08
 §11 item 2 (§3.2 has no risk-class column and links L08 §5.10). The requests to L01 (bridge

@@ -1140,6 +1140,10 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
 
 ## 11. Open contract additions
 
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
+
 Satisfied and removed: L02 §11 (`import.sanitize` uses this document's column names, L02 §5.10;
 `agents.importStage` accepts `fromArchive`, §3.2 and §5.9 here), L03 §11 (covered columns and their
 defaults, §2), L06 (`Conversations.importHistory`, L06 §3.2), L01 (`accessFor` is defined in L01 §3.2 and declared for `agents.update` in §3.2

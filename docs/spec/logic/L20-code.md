@@ -2261,6 +2261,10 @@ Criteria not verifiable on Linux CI are marked so.
 
 ## 11. Open contract additions
 
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
+
 Applied: L05 §11 item 5 (`terminals.spawnForSignIn` takes `hostId?` and `prefill?`, §3.2), L09 §11
 item 8 (run cache deleted with the worktree, §5.4), L25 (`SearchSource.document`, §3.2), L18 §11
 (R69 `EventSource.ingest` and hooks, §3.2, §5.12), L16 §11 (Bitbucket forge, §5.7), L24b §5.24

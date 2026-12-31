@@ -1927,6 +1927,10 @@ Tagged `manual`; run by the M6 owner on macOS and Windows (core#42):
 
 ## 11. Open contract additions
 
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
+
 Requests satisfied by L04 (`provider_credentials.host_id` and the per-machine login index, L04
 §2.2), L18 (catalogue rows, L18 §2.6), L20 (`terminals.spawnForSignIn` with `hostId` and
 `prefill`, L20 §3.2), L24b (paths, forwarding refused, sign-in forward, bundle `runtime` member,

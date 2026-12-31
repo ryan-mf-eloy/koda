@@ -2651,6 +2651,10 @@ C:\x"` and `cmd /c "del /s C:\x"` are opaque and ask `dangerous_command`; "Alway
 
 ## 11. Open contract additions
 
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
+
 Requests that the target documents now satisfy were removed: L06, L10, L16, L17 (§5.6.3 keeps
 only the policy), L18 (item 7, `egress.blocked` `context`), L19, L20 (item 8, run cache with the
 worktree), L21, L23, L24, L24b (item 6, sandbox report and policy re-send), L25, L26 (item 5, `mac`
@@ -2711,7 +2715,7 @@ always asks, flag `global`, step 16), L06 (fork of imported history starts taint
 
 ### Contracts (coordinator, at the owning milestone)
 
-- Error codes of §6.1 not yet in `src/contracts/errors` (`approval.not_continuable`); reason codes
+- The error code `approval.not_continuable` (§6.1); reason codes
   `preauthorised_send`, `pin_request`; approval details flags `external`, `global`
   and optional `noSandbox: true` (R3271),
   `guardrails.setAllowUnsandboxed` input `{ value, acknowledge?, hostId? }`;

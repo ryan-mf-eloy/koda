@@ -4198,6 +4198,10 @@ at }` entries with `firedThrough` for a source whose change version is null (Sen
 
 ## 11. Open contract additions
 
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
+
 Applied in the closing pass: L05 §11 item 4 (§2.6 paths, §5.15 `runtime` member, §5.31,
 `hosts.runtimes`/`hosts.runtimeSignIn` removed, `host.runtime_unavailable` narrowed); L03 §11
 (§5.33.3); L18 §11, L11, L12, L17 and L19 §11 (deferred home writes in §3.2, §5.19, §5.32, §5.33.2;

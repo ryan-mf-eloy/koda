@@ -1133,6 +1133,10 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
 
 ## 11. Open contract additions
 
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
+
 Requests other documents made of this one (L10 and L13 `accessFor`, L18 wake timers, L23 approval
 panel and self-test, L24b direction flag, L29 `power.cancelAllWakes`, `loginItem.remove` and
 native crash envelopes; L03 anchor and L30 legacy import bridge calls) are applied in §3.1, §3.2,
@@ -1158,22 +1162,6 @@ native crash envelopes; L03 anchor and L30 legacy import bridge calls) are appli
   `computer.wasInjected` (L23 §5.7, M9); main flag `--prepare-removal [--wipe-data]` and
   `userData/update-state.json` `rolledBackFrom` (L29 §5.5, §5.11, M11).
 
-**Not yet implemented in the Core walking skeleton, due M1** (the spec above is the target; the
-skeleton in `src/core/api`, `src/contracts/rpc` and `src/main` does not yet do these):
-
-- `feed.changes`: the `topics` filter, `heartbeat` and `lagged` frames, and coalescing by
-  `(topic, entityId)` (§3.4, §5.7, §5.8); the skeleton's input is `{ after }` and it emits `items`
-  and `resync` only.
-- Idempotency keys and the `idempotency_keys` table (§5.10).
-- A separate `system.hello` (§3.3); the skeleton returns the hello inside `system.boot`, without
-  `buildId` and `dataEpoch`.
-- Safe mode beyond the `--safe-mode` flag (§5.3: which subsystems stay off, the banner, crash-loop
-  counting in the supervisor).
-- HostBridge `ping`/`pong` liveness and the missed-pong kill (§3.6, §4.1).
-- HostBridge request/response correlation ids and the 10 s timeout (§3.6); the skeleton has only
-  `attachClient`, `detachClient`, `prepareShutdown`, `ready` and `fatal`.
-- `boot.progress` and the supervisor's progress-aware 30 s timer (§3.6, §4.1); `streams.ack` and
-  the credit-based buffer (§5.7); the queued `requestPort()` before `ready` (§3.1).
 - "Restore backup" in main's `failed` dialog (§4.1, §6), M1: the dialog offers Restart, Restore
   backup, Open logs and Quit. Restart is left out for a `fatal` code that cannot succeed on a retry
   (`db.newer_than_app`, `db.migration_failed`, `db.corrupt`, `core.invalid_config`,

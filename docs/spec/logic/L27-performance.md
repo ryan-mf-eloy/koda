@@ -248,6 +248,10 @@ Criteria without a tag run on `linux-ci` (L28 §1).
 
 ## 11. Open contract additions
 
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
+
 Round 8: B20 (§5.2) is measured by the PWA mobile job, whose layer L28 §5.1 owns; L24 §8 quotes
 B20. Nothing is open. The requests to L01 (`diagnostics.*`, coalescing rates), L02 (statement timer, reader pool),
 L06 (500 ms snapshots), L20 (checkpoint skip list, `pty-host` cap) and L22 (sampler cadence) are

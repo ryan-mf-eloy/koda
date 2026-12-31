@@ -952,6 +952,10 @@ All criteria run on `linux-ci` with the fake provider and fake clock (core#42).
 
 ## 11. Open contract additions
 
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
+
 Requests other documents made of this one are applied: L19 (channel section), L18 (synthetic
 instruction message; previous-run text marked untrusted, R56), L10, L11 and L13 (memory and
 knowledge of external-instruction runs per `external_memory` / `external_knowledge`, §5.1,

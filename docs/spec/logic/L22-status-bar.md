@@ -249,9 +249,9 @@ as unknown, except in `background`, where > 45 s is stale).
 **As built at M3** (`core/status`, `compose/live.ts`): `runningAgents` and `running[]` read runs in
 state `running` only (waiting runs are `needsYou`'s); `running[].activity` is the run's
 `agent.activity.*` reference (replying, the open tool, thinking). `needsYou` is a count of the
-`needs_you` projection until package A's `needsYou.count` replaces the read; `notificationsUnread`
-is `inbox.counts().all`. Not yet sourced, so honest: `remote` is absent, and `autonomousHosts` and
-`owedOnHosts` are empty. `hostsOnline` and `hostsTotal` count this computer, always online, and the
+`needs_you` projection; `notificationsUnread`
+is `inbox.counts().all`. `remote` is absent until remote access was set up, and `autonomousHosts` and
+`owedOnHosts` come from the autonomy of the hosts since M10. `hostsOnline` and `hostsTotal` count this computer, always online, and the
 hosts that are neither archived nor a hidden jump host, on both the Core and the mock (M10; they were
 `null` before, adv-m3 #31). The stream recomputes on every change-feed append (leading edge, then at
 most once per 250 ms), reads `usage.today` at most once a second between `usage.recorded` events,
@@ -635,6 +635,10 @@ runtime`) and a PTY grandchild (`owner = terminal`), `memoryBytes` = Σ RSS of E
 
 ## 11. Open contract additions
 
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
+
 Every request made of this document is applied (L01, L09, L13, L17, L18, L20, L24, L24b, L25, the
 pid roles of L06 `processes.owner`; L24b's kill-switch and owed-uninstall texts, §5.8; L02's sealing
 question, §2.1). Its own requests are answered: L24b reports
@@ -649,6 +653,6 @@ Round 8 (review 06): tasks-usage #15 (§3.1, §3.2, §5.8, §9, ACs 13, 25, 27�
 - The view and contract type changes of §9.1 (R18) and the error codes of §6 (R17).
 - Round 8: `autonomousHosts.offlineLimitAt` is removed (never shipped); message key
   `status.today_excludes_host` (en, pt-BR).
-- Not yet in §9.1: `StatusSnapshot.autonomousHosts` (with `leaseEndsAt`), `guardrails.owedOnHosts`
+- Beside §9.1: `StatusSnapshot.autonomousHosts` (with `leaseEndsAt`), `guardrails.owedOnHosts`
   (with `what` `pause` and `control`),
   `processes[].cpuPercent`; `sync_jobs.kind` values `task-sync` and `host-autonomy`.

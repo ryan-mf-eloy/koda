@@ -1651,6 +1651,10 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
 
 ## 11. Open contract additions
 
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
+
 Round 7 (core5#1, #2, #7, #11): sealing step 6 writes the anchor with the `reset` marker and never
 rebuilds `row_versions` from found rows; `import.sanitize` keeps `ask` rules and lower per-agent
 budgets, treats `unsandboxed_targets` as a `default` table and resets `tool_definitions` overrides;

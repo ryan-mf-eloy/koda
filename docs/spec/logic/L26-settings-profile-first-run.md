@@ -753,6 +753,10 @@ View type changes (R18): `User` gains `avatarUrl?`; `Shortcut` gains `context`, 
 
 ## 11. Open contract additions
 
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
+
 Applied: L05 §11 (`runtimes.maxProcesses`, `runtimes.idleProcessMinutes`,
 `runtimes.turnCapMinutes`), L15 §11 (`mcp.runtime.preferManaged`), L18 §11 (`automations.wakeToRun`,
 `automations.relayWebhooks`, `automations.eventPollSeconds`, `automations.reconcileMinutes`), L29

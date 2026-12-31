@@ -580,6 +580,10 @@ Domain change (`chat.ts`): worker block `event` union adds `'stopped' | 'cancell
 
 ## 11. Open contract additions
 
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
+
 Satisfied and removed: L06 (`agent.archived` refusal, L06 §3.2; hold reason `home`, L06 §4.2), L09
 (§4.3 seeded-text rows for a reassigned worker and the lead's follow-up run), and earlier L06, L08, L09 §5.6.2 and §2.3, L26. L06 §11's wording request (the
 host wait is a hold, not `waiting`) is applied in §5.4. L08 has `delegate { on?, wait? }` and the

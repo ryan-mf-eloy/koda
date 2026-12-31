@@ -896,6 +896,10 @@ Domain changes: `InboxItem.title` and `body` become `Text` (`{ key, params } | {
 
 ## 11. Open contract additions
 
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
+
 Satisfied and removed: L06 and L20 implement `SearchSource.document` (L06 §5.19, L20 §3.2).
 
 Round 6 requests answered by their owners: L24b offers `DeferredWriteSource.list()` (L24b §3.1),
