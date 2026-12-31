@@ -964,12 +964,13 @@ profile path at boot without trusting a path from a marker (R1312).
 ### 5.8 Backups and restore
 
 - Daily backup (L26 setting `backup.auto`, default `true`; `backup.keep`, default 7, range 1–30):
-  `VACUUM INTO backups/daily/<date>.db` from a reader worker using a separate read-only
+  `VACUUM INTO backups/daily/<time>.db` from a reader worker using a separate read-only
   connection, at the first idle minute after 03:00 local, or at boot if the last one is older than
   26 h. After writing, daily backups beyond `backup.keep` are deleted, oldest first.
   M1 (P3): the backup runs on the Core thread (no read workers yet, §5.3); a recurring job checks
-  every hour and writes the daily backup when the last one is older than 24 h, because the Core
-  has no local time-zone source to find 03:00. A backup that is due at a start waits 2 min, so the copy
+  every hour and writes the daily backup when there is none of this UTC date, because the Core
+  has no local time-zone source to find 03:00. The name is the full time, `<YYYYMMDDTHHmmssSSSZ>.db`;
+  an older name with a date alone counts as the time of the file (R5721). A backup that is due at a start waits 2 min, so the copy
   does not slow the start down (R5517). Every recurring maintenance job (feed prune,
   retention, blob GC and reconcile, daily backup and agent recount) enqueues its next run when it succeeds and also
   when it ends `failed` or `dead`; a retryable failure backs off on the same row.
@@ -995,7 +996,9 @@ profile path at boot without trusting a path from a marker (R1312).
   migration, and kept until the next successful update (one at a time). `fromVersion` is the version
   that the person had, which is not always the one that migrated last (R5450). An update that was cut
   between two of its migrations keeps the copy from before the first one and writes an ordinary
-  pre-migrate backup. The first start of a version that has no migration to run writes no copy and
+  pre-migrate backup, also when another version ends it: the hotfix of an update that failed makes no
+  copy of the half-migrated database in the place of the one that the person's version can open
+  (R5717). The first start of a version that has no migration to run writes no copy and
   deletes the one of the update before it: the version that the person had opens the same database, and
   "Go back" would otherwise offer data from two updates ago (R5710). A restored or imported database has no `app.version`, so its next migration is no
   update and does not touch the copy. `storage.migrated` is written in the transaction of the last
@@ -1044,7 +1047,7 @@ profile path at boot without trusting a path from a marker (R1312).
 | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------- |
 | `PRAGMA quick_check`                                       | after `ready` following an unclean shutdown                                                   | reader worker            | state `damaged`, inbox `storage.integrity_failed`, with a link to the backups |
 | `PRAGMA integrity_check` + `foreign_key_check`             | weekly, a day after the first start at the earliest, and on `storage.checkIntegrity { full }` | reader worker            | same                                                                          |
-| Text indexes: whole, and one entry for each row            | with each of the two checks above                                                             | reader worker            | the index is made again from its rows (R5653)                                 |
+| Text indexes: whole, and one entry for each row            | with each of the two checks above                                                             | reader worker            | made again from its rows; told as damage when it is still broken then (R5718) |
 | Text of memories and passages against their index (L11 §6) | weekly, 15 min after a start at the earliest (R5514)                                          | Core, it is a write      | the same                                                                      |
 | `PRAGMA quick_check` after a call that met a damaged page  | at once, at most once an hour (R5656)                                                         | reader worker            | as after an unclean shutdown                                                  |
 | Blob hash sample (200 blobs, at most 512 MiB)              | weekly, after the check of the file                                                           | Core, the hash in slices | mark `corrupt`; the file does not open any more (§6)                          |
@@ -1059,7 +1062,10 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
   `includeWorkspaceFiles`. The writer hashes each entry from the bytes it writes and adds
   `manifest.json` last, built from those hashes, so a file that changes while the export runs
   cannot leave an archive whose manifest disagrees with its contents (readers find the manifest
-  by name, not position).
+  by name, not position). A blob whose bytes are not those of its name, or that the disk does not give
+  back, stays out of the archive, because the import would refuse it whole. Its row becomes `corrupt`,
+  the job ends `done` with the last progress `{ done: <blobs left out>, total, phase: 'left_out' }`,
+  and the screen says how many files are not in it (R5719).
   M1 (P3): `yazl`/`yauzl` are not in the dependency set yet, so the module carries a minimal zip
   codec of its own: the writer stores entries uncompressed (data descriptors, UTF-8 names, Unix
   modes; no ZIP64, so an archive over 4 GiB or 65 535 entries fails `export.invalid_archive`), the
@@ -1260,7 +1266,8 @@ the wipe. The command returns after step 8 and the Core restarts.
 1. End the work of this computer as a quit does: the scheduler, automations, bridges and task sync
    stop, a run in progress is interrupted (5 s to put its state away), and its jobs, pages, CLIs,
    terminals and MCP servers end. The remote server and the host links stay: steps 3 and 4 need
-   them (R5651).
+   them (R5651). An import that is at its rename goes to its end first and asks for no restart: that
+   would cut the steps below (R5720).
 2. First, L18 `EventsPort.removeVendorHooks()` deletes every vendor webhook Koda registered for an
    event trigger (`event_subscriptions.registration = 'koda'` with a `vendor_hook_id`, R69), 5 s per
    hook, before the grants the hook APIs need are revoked; it returns one result per subscription

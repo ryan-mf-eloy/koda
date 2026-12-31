@@ -1,5 +1,12 @@
 import type { ChangeFeed, Db, EventStore } from '../db';
-import { KodaError, asKodaError, type Clock, type Logger, type RandomSource } from '../kernel';
+import {
+  KodaError,
+  asKodaError,
+  toIso,
+  type Clock,
+  type Logger,
+  type RandomSource,
+} from '../kernel';
 import type { BlobMaintenance } from './blob-gc';
 import type { Backups } from './backups';
 import { DISK_RECOVERED, diskStateOf } from './disk';
@@ -143,19 +150,32 @@ export function registerHandlers(deps: HandlerDeps): void {
       await deps.maint[operation]();
     });
   }
-  /** L02 §5.9: what is broken in the file is told, and a text index is made again instead. */
+  const tell = (check: IntegrityCheck) => {
+    const payload = { check, detailKey: 'storage.integrity_failed' };
+    db.write((tx) => emitEvent(events, tx, 'storage.integrity_failed', payload));
+    return check;
+  };
+  /**
+   * L02 §5.9: what is broken in the file is told, and a text index is made again instead. When that
+   * does not make it whole, it is told as well (R5718).
+   */
   async function checkFile(full: boolean): Promise<IntegrityCheck | null> {
     const { failed, indexes } = await deps.wholeFile(integrityRead, { full });
-    if (failed) {
-      const payload = { check: failed, detailKey: 'storage.integrity_failed' };
-      db.write((tx) => emitEvent(events, tx, 'storage.integrity_failed', payload));
-      return failed;
+    if (failed) return tell(failed);
+    if (indexes.length === 0) return null;
+    try {
+      if (indexes.some((name) => name.startsWith('search_'))) await deps.projections.fts?.();
+      for (const name of indexes.filter((one) => !one.startsWith('search_')))
+        db.write(({ conn }) => conn.exec(`insert into ${name}(${name}) values('rebuild')`));
+    } catch (error) {
+      if (asKodaError(error).code === 'core.shutting_down') throw error;
+      deps.logger.warn('storage.index_rebuild_failed', { indexes, error });
+      return tell(full ? 'integrity_check' : 'quick_check');
     }
-    if (indexes.length > 0) deps.logger.warn('storage.index_rebuilt', { indexes });
-    if (indexes.some((name) => name.startsWith('search_'))) await deps.projections.fts?.();
-    for (const name of indexes.filter((one) => !one.startsWith('search_')))
-      db.write(({ conn }) => conn.exec(`insert into ${name}(${name}) values('rebuild')`));
-    return null;
+    deps.logger.warn('storage.index_rebuilt', { indexes });
+    const again = await deps.wholeFile(integrityRead, { full });
+    if (again.failed) return tell(again.failed);
+    return again.indexes.length > 0 ? tell(full ? 'integrity_check' : 'quick_check') : null;
   }
   recurring('storage.weeklyCheck', async () => {
     await checkFile(true);
@@ -166,8 +186,10 @@ export function registerHandlers(deps: HandlerDeps): void {
     'storage.dailyBackup',
     async () => {
       if (!deps.settings.backupAuto()) return;
-      const newest = backups.list().find((b) => b.kind === 'daily');
-      if (newest && clock.now() - newest.createdAtMs < DAY) return;
+      // One for each date, not one for each 24 h: that would come a little later every day.
+      const dateOf = (ms: number) => toIso(ms).slice(0, 10);
+      const today = dateOf(clock.now());
+      if (backups.list().some((b) => b.kind === 'daily' && dateOf(b.createdAtMs) === today)) return;
       try {
         await backups.create('daily');
       } catch (error) {

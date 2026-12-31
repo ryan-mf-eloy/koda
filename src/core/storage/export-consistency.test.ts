@@ -34,6 +34,7 @@ describe('export consistency (L02 §5.10)', () => {
         schemaHead: () => schemas.current(),
         extraExcludedTables: () => [],
         workspaceFolder: () => Promise.resolve(ws),
+        blobs: { verify: () => Promise.resolve('ok') },
       },
       { dest, includeWorkspaceFiles: true },
       {

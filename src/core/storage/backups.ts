@@ -39,8 +39,7 @@ function parseStamp(name: string): number | undefined {
     const [y, mo, d, h, mi, s, ms] = m.slice(1).map(Number) as number[];
     return Date.UTC(y ?? 0, (mo ?? 1) - 1, d ?? 1, h, mi, s, ms);
   }
-  const day = /^(\d{4})-(\d{2})-(\d{2})\.db$/.exec(name);
-  if (day) return Date.UTC(Number(day[1]), Number(day[2]) - 1, Number(day[3]));
+  // A name with nothing but a date (daily ones before R5721) does not say when it was made.
   return undefined;
 }
 
@@ -137,8 +136,7 @@ export function createBackups(deps: {
       disk.assertWritable();
       const now = clock.now();
       const dir = kind === 'daily' ? layout.daily : layout.manual;
-      const name =
-        kind === 'daily' ? `${toIso(now).slice(0, 10)}.db` : `${kind}-${stampOf(now)}.db`;
+      const name = kind === 'daily' ? `${stampOf(now)}.db` : `${kind}-${stampOf(now)}.db`;
       const path = join(dir, name);
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       rmSync(path, { force: true });

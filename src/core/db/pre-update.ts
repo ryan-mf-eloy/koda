@@ -1,5 +1,6 @@
 import { closeSync, existsSync, fsyncSync, openSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import Database from 'better-sqlite3';
 import { PreUpdateBackupSchema } from '@koda/contracts/restore-request';
 import { KodaError } from '../kernel';
 import { backupCopy } from './backup-copy';
@@ -36,7 +37,7 @@ export function versionBefore(
 interface Step {
   from: string | undefined;
   to: string;
-  applied: readonly { app_version: string }[];
+  applied: readonly { id: string; app_version: string }[];
 }
 /**
  * This is the first start of another version. An update that was cut after one of its migrations is
@@ -50,12 +51,40 @@ const isUpdate = ({ from, to, applied }: Step): boolean =>
  * migration is the right one: no update, or a version that has no such name.
  */
 export function preUpdatePath(args: Step & { dir: string; stamp: string }): string | undefined {
-  if (!isUpdate(args)) return undefined;
+  if (!isUpdate(args) || hasCopyBeforeCut(args.dir, args)) return undefined;
   const name = `pre-update-${args.from}-${args.stamp}.db`;
   return PreUpdateBackupSchema.safeParse(name).success ? join(args.dir, name) : undefined;
 }
 
 const STAMP = '-20260101T000000000Z.db'.length;
+
+function headOf(path: string): string | undefined {
+  let copy: Database.Database | undefined;
+  try {
+    copy = new Database(path, { readonly: true, fileMustExist: true });
+    const head: unknown = copy.prepare('select max(id) from schema_migrations').pluck().get();
+    return typeof head === 'string' ? head : undefined;
+  } catch {
+    return undefined;
+  } finally {
+    copy?.close();
+  }
+}
+
+/**
+ * A version between this one and `from` began its migrations and never finished a start. The copy
+ * that it made is the only one that `from` can open (R5717).
+ */
+export function hasCopyBeforeCut(dir: string, { from, applied }: Step): boolean {
+  const head = applied.at(-1)?.id;
+  if (from === undefined || head === undefined || !existsSync(dir)) return false;
+  return readdirSync(dir).some((name) => {
+    if (name.slice(0, -STAMP) !== `pre-update-${from}`) return false;
+    if (!PreUpdateBackupSchema.safeParse(name).success) return false;
+    const held = headOf(join(dir, name));
+    return held !== undefined && held < head;
+  });
+}
 
 /**
  * One copy stays: `keep`, or else the newest. With `onlySame`, only the copies from the version of
@@ -79,7 +108,7 @@ export function dropOldPreUpdates(dir: string, keep?: string, onlySame = false):
  * as they are. The copy of the update before that one goes, or "Go back" would offer it (R5710).
  */
 export function dropPreUpdatesOfAnother(dir: string, step: Step): void {
-  if (!isUpdate(step) || !existsSync(dir)) return;
+  if (!isUpdate(step) || !existsSync(dir) || hasCopyBeforeCut(dir, step)) return;
   for (const name of readdirSync(dir))
     if (PreUpdateBackupSchema.safeParse(name).success) rmSync(join(dir, name), { force: true });
 }

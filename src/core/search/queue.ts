@@ -18,9 +18,13 @@ export interface WriteQueue {
   add(job: Job): void;
   /** Writes for one slice of time, unless a later turn does that already. */
   run(): void;
-  /** Resolves when the changes that a search has to see are written, or everything is. */
+  /**
+   * Resolves when the changes that a search has to see are written, or everything is. Who waits for
+   * everything learns that a step failed.
+   */
   settled(everything?: boolean): Promise<void>;
-  clear(): void;
+  /** Drops what is not written. `next` takes its place, and who waits for everything waits for it. */
+  clear(next?: Job): void;
 }
 
 export function createWriteQueue(deps: {
@@ -31,14 +35,18 @@ export function createWriteQueue(deps: {
 }): WriteQueue {
   let jobs: Job[] = [];
   let later: NodeJS.Immediate | undefined;
-  let waiting: { everything: boolean; resolve: () => void }[] = [];
+  let waiting: { everything: boolean; resolve: () => void; reject: (error: unknown) => void }[] =
+    [];
+  /** Why the last jobs are not written, until there are new ones. */
+  let lost: { error: unknown } | undefined;
 
   function wake() {
     const free = jobs.length === 0 || jobs.some((job) => job.background);
     const still = waiting;
     waiting = [];
     for (const one of still)
-      if (one.everything ? jobs.length === 0 : free) one.resolve();
+      if (one.everything && lost) one.reject(lost.error);
+      else if (one.everything ? jobs.length === 0 : free) one.resolve();
       else waiting.push(one);
   }
 
@@ -67,25 +75,30 @@ export function createWriteQueue(deps: {
       write();
     } catch (error) {
       jobs = [];
+      lost = { error };
       deps.failed(error);
     }
     wake();
   }
 
   return {
-    add: (job) => void jobs.push(job),
+    add(job) {
+      lost = undefined;
+      jobs.push(job);
+    },
     run() {
       if (!later) attempt();
     },
     settled: (everything = false) =>
-      new Promise((resolve) => {
-        waiting.push({ everything, resolve });
+      new Promise((resolve, reject) => {
+        waiting.push({ everything, resolve, reject });
         wake();
       }),
-    clear() {
+    clear(next) {
       if (later) clearImmediate(later);
       later = undefined;
-      jobs = [];
+      lost = undefined;
+      jobs = next ? [next] : [];
       wake();
     },
   };

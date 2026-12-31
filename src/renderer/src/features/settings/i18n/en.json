@@ -1095,6 +1095,8 @@
     "folderChanged": "Workspace folder changed to {{path}}",
     "shortcutsReset": "Shortcuts restored to defaults",
     "exported": "Your data is ready",
+    "leftOut_one": "{{count}} damaged file is not in it. The file cannot be opened here either.",
+    "leftOut_other": "{{count}} damaged files are not in it. They cannot be opened here either.",
     "deleted": "All local data deleted",
     "memoryCleared": "Memory cleared for all agents",
     "reset": "Settings restored to defaults",
