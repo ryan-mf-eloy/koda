@@ -140,7 +140,7 @@ interface Emitted {
 }
 
 function emitted(path: string): Emitted[] {
-  const file = relative(join(ROOT, 'src/core'), path);
+  const file = relative(join(ROOT, 'src/core'), path).replaceAll('\\', '/');
   const tree = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true);
   const found: Emitted[] = [];
   const add = (node: ts.Node, keys: string[], params: string[]) => {
