@@ -67,6 +67,40 @@ describe.skipIf(executable === null || process.platform === 'win32')('a Core tha
 });
 
 describe.skipIf(executable === null)('a browser that nothing can end', () => {
+  it('R5655: is killed when it let go of Koda and does not end', { timeout: 60_000 }, async () => {
+    const started = async () => {
+      const chromium = await loadChromium();
+      return Object.assign(Object.create(chromium) as typeof chromium, {
+        async launchPersistentContext(
+          ...input: Parameters<typeof chromium.launchPersistentContext>
+        ) {
+          const context = await chromium.launchPersistentContext(...input);
+          const close = context.close.bind(context);
+          // The event comes, and the end of the process never does, as on a busy Windows.
+          return Object.assign(context, {
+            close: () => close().then(() => new Promise<void>(() => undefined)),
+          });
+        },
+      });
+    };
+    const stop = vi.fn(() => Promise.resolve({ escalated: true }));
+    const adopt = () => ({ processId: 'prc_1', ended: () => undefined, stop });
+    const quick = {
+      ...realClock,
+      setTimer: (ms: number, fn: () => void) => realClock.setTimer(ms / 20, fn),
+    };
+    const t = migratedTestDb();
+    const w = chromiumWorld({ ...t, close: () => undefined }, executable ?? '', {
+      ...{ chromium: started, registry: { adopt }, clock: quick },
+    });
+    const { signal } = new AbortController();
+    await w.engine.acquire({ actor: actor(1), profileId: profile(1), signal });
+    await w.close();
+    expect(stop).toHaveBeenCalledOnce();
+    expect(w.reports.at(-1)).toMatchObject({ running: false });
+    await vi.waitFor(() => t.close(), { timeout: 10_000 });
+  });
+
   it(
     'R5357: is given up after a time, and takes nothing with it',
     { timeout: 60_000 },

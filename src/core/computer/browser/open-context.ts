@@ -33,6 +33,11 @@ const CLOSE_MS = 700;
  * program can have by now, and then nothing would ever tell that it is gone (R5357).
  */
 const KILL_MS = 5_000;
+/**
+ * How long a browser may take after it let go of Koda. It still writes its profile then, and a killed
+ * one could lose a login. A Windows with many tabs can stay there for more than a minute (R5655).
+ */
+const LEAVE_MS = 5_000;
 
 /** Everything a context needs exists before the browser starts, and goes when it ends. */
 export async function openContext(input: {
@@ -66,27 +71,30 @@ export async function openContext(input: {
     await listener.close();
     await input.cleanUp();
   };
-  const kill = async () => {
+  const within = async <T>(ms: number, work: Promise<T>): Promise<T | 'late'> => {
     let cancel: () => void = () => undefined;
     const late = new Promise<'late'>((resolve) => {
-      cancel = clock.setTimer(KILL_MS, () => resolve('late'));
+      cancel = clock.setTimer(ms, () => resolve('late'));
     });
-    const over = await Promise.race([child?.kill(), late]);
+    const over = await Promise.race([work, late]);
     cancel();
+    return over;
+  };
+  const kill = async () => {
+    const over = await within(KILL_MS, child?.kill() ?? Promise.resolve());
     // It reaches nothing any more: its listener goes now.
     if (over === 'late') input.logger.warn('browser.not_ended', { contextId: id });
   };
   const end = async () => {
     if (context) {
-      const timeout = new Promise<'late'>((resolve) => {
-        const cancel = clock.setTimer(CLOSE_MS, () => resolve('late'));
-        void disconnected.then(cancel);
-      });
-      const closing = context.close().then(
+      const closed = context.close().then(
         () => 'closed' as const,
         () => 'late' as const,
       );
-      if ((await Promise.race([closing, timeout])) === 'late') await kill();
+      const left = disconnected.then(() => 'left' as const);
+      let over = await within(CLOSE_MS, Promise.race([closed, left]));
+      if (over === 'left') over = await within(LEAVE_MS, closed);
+      if (over !== 'closed') await kill();
     }
     await finish();
   };
