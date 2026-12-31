@@ -1,8 +1,8 @@
 import { ArrowRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import { ModelIcon } from '@/design-system/brands';
-import { AnimatedNumber, Button, PopoverClose } from '@/design-system/primitives';
+import { ModelIcon, modelFamily } from '@/design-system/brands';
+import { AnimatedNumber, Button, InfoTip, PopoverClose } from '@/design-system/primitives';
 import type { StatusSnapshotEntity } from '@/services';
 import { formatCost, formatPercent, formatTokens } from '@/shared/lib/format';
 import { useDates } from '@/shared/preferences';
@@ -26,9 +26,37 @@ export function TodayPopover({ status, now }: TodayPopoverProps) {
   const { today: data, todayCostUsd, todayEquivalentUsd, autonomousHosts } = status;
   const away = autonomousHosts.filter((host) => host.state !== 'linked');
 
+  // What the numbers leave out or guess: behind the mark of the title.
+  const notes = [
+    data.unpricedRequests > 0 ? t('today.partial', { count: data.unpricedRequests }) : '',
+    data.estimatedRequests > 0 ? t('today.estimated', { count: data.estimatedRequests }) : '',
+    data.cliTurns > 0 ? t('today.cliTurns', { count: data.cliTurns }) : '',
+    ...away.map((host) =>
+      host.lastSyncAt
+        ? t('today_excludes_host', {
+            host: host.name,
+            time: dates.relative(host.lastSyncAt, now),
+          })
+        : t('today.excludesHostNever', { host: host.name }),
+    ),
+  ].filter(Boolean);
+
   return (
     <PopoverSection
-      title={t('today.title')}
+      title={
+        <span className="flex items-center gap-1.5">
+          {t('today.title')}
+          {notes.length > 0 ? (
+            <InfoTip>
+              {notes.map((note) => (
+                <span key={note} className="block">
+                  {note}
+                </span>
+              ))}
+            </InfoTip>
+          ) : null}
+        </span>
+      }
       meta={
         <span className="text-lg font-semibold text-fg tabular">
           {todayCostUsd === null ? (
@@ -78,29 +106,6 @@ export function TodayPopover({ status, now }: TodayPopoverProps) {
             : t('today.equivalent', { cost: formatCost(todayEquivalentUsd, i18n.language) })}
         </p>
       ) : null}
-      {data.estimatedRequests > 0 ? (
-        <p className="text-xs text-fg-muted">
-          {t('today.estimated', { count: data.estimatedRequests })}
-        </p>
-      ) : null}
-      {data.unpricedRequests > 0 ? (
-        <p className="text-xs text-fg-muted">
-          {t('today.partial', { count: data.unpricedRequests })}
-        </p>
-      ) : null}
-      {data.cliTurns > 0 ? (
-        <p className="text-xs text-fg-muted">{t('today.cliTurns', { count: data.cliTurns })}</p>
-      ) : null}
-      {away.map((host) => (
-        <p key={host.hostId} className="text-xs text-fg-muted">
-          {host.lastSyncAt
-            ? t('today_excludes_host', {
-                host: host.name,
-                time: dates.relative(host.lastSyncAt, now),
-              })
-            : t('today.excludesHostNever', { host: host.name })}
-        </p>
-      ))}
       <div className="flex flex-col gap-1.5">
         <h4 className="text-2xs font-medium text-fg-muted">{t('today.topModels')}</h4>
         {data.topModels.length === 0 ? (
@@ -108,7 +113,13 @@ export function TodayPopover({ status, now }: TodayPopoverProps) {
         ) : null}
         {data.topModels.map((model) => (
           <div key={model.modelId} className="flex items-center gap-2 text-xs">
-            <ModelIcon model={model.modelId} size={14} label={null} color className="shrink-0" />
+            <ModelIcon
+              model={modelFamily(model.modelId) ? model.modelId : model.label}
+              size={14}
+              label={null}
+              color
+              className="shrink-0"
+            />
             <span className="min-w-0 flex-1 truncate text-fg-secondary">{model.label}</span>
             <span className="w-16 overflow-hidden rounded-full bg-active">
               <span

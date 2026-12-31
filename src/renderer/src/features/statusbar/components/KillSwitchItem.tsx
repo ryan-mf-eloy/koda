@@ -1,4 +1,4 @@
-import { OctagonX, ShieldAlert } from 'lucide-react';
+import { OctagonPause, ShieldAlert } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, ConfirmDialog, PopoverClose, toast } from '@/design-system/primitives';
@@ -92,7 +92,7 @@ export function KillSwitchItem({ guardrails, agents, measure }: KillSwitchItemPr
             <span>{t('killSwitch.on')}</span>
           </>
         ) : (
-          <OctagonX strokeWidth={1.75} />
+          <OctagonPause strokeWidth={1.75} />
         )}
       </StatusItem>
       <ConfirmDialog

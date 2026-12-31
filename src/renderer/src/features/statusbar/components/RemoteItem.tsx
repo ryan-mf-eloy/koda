@@ -1,7 +1,7 @@
-import { RadioTower } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useDates } from '@/shared/preferences';
 import { useNavigate } from 'react-router';
+import { conceptIcons } from '@/design-system/icons';
 import { Button } from '@/design-system/primitives';
 import { useQuery, type StatusSnapshotEntity } from '@/services';
 import { cn } from '@/shared/lib/cn';
@@ -9,12 +9,14 @@ import { ListState } from './ListState';
 import { PopoverSection } from './PopoverSection';
 import { StatusItem } from './StatusItem';
 
-type Remote = NonNullable<StatusSnapshotEntity['remote']>;
+type RemoteState = NonNullable<StatusSnapshotEntity['remote']>;
 export interface RemoteItemProps {
-  remote: Remote | undefined;
+  remote: RemoteState | undefined;
   now: number;
   measure?: boolean;
 }
+
+const Remote = conceptIcons.remote;
 
 /** Remote access while it is on: how many devices are connected, and amber when it does not work. */
 export function RemoteItem({ remote, now, measure }: RemoteItemProps) {
@@ -29,7 +31,7 @@ export function RemoteItem({ remote, now, measure }: RemoteItemProps) {
       description={broken ? t('remote.broken') : t('remote.label')}
       popover={<RemotePopover connected={remote.devicesConnected} broken={broken} now={now} />}
     >
-      <RadioTower strokeWidth={1.75} className={cn(broken && 'text-warning')} />
+      <Remote strokeWidth={1.75} className={cn(broken && 'text-warning')} />
       <span className={cn('tabular', broken && 'text-warning')}>{text}</span>
     </StatusItem>
   );

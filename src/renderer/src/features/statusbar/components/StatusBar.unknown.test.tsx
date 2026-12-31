@@ -241,7 +241,7 @@ describe('the popovers of the machine', () => {
     await open(/^Memory/);
     expect(details()).toEqual(['memory']);
     const popover = screen.getByRole('dialog');
-    expect(within(popover).getByText('Resident memory')).toBeInTheDocument();
+    expect(within(popover).getByRole('heading', { name: 'Memory' })).toBeInTheDocument();
     expect(
       within(popover).getByRole('row', { name: /Agent runtime 3 processes 9%/ }),
     ).toBeVisible();

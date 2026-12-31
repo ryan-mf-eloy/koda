@@ -1,4 +1,4 @@
-import { RefreshCw, Settings2, TriangleAlert } from 'lucide-react';
+import { ArrowLeftRight, RefreshCw, Settings2, TriangleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { ProviderIcon } from '@/design-system/brands';
@@ -42,16 +42,17 @@ export function UsagePopover({ limits, now }: UsagePopoverProps) {
       footer={
         <>
           {windows.length > 0 ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="mr-auto"
-              onClick={() =>
-                setPreferences({ usageDisplay: mode === 'used' ? 'remaining' : 'used' })
-              }
-            >
-              {mode === 'used' ? t('usage.showRemaining') : t('usage.showUsed')}
-            </Button>
+            <Tooltip content={mode === 'used' ? t('usage.showRemaining') : t('usage.showUsed')}>
+              <IconButton
+                size="sm"
+                label={mode === 'used' ? t('usage.showRemaining') : t('usage.showUsed')}
+                onClick={() =>
+                  setPreferences({ usageDisplay: mode === 'used' ? 'remaining' : 'used' })
+                }
+              >
+                <ArrowLeftRight strokeWidth={1.75} />
+              </IconButton>
+            </Tooltip>
           ) : null}
           <Tooltip content={t('usage.refresh')}>
             <IconButton
@@ -70,6 +71,7 @@ export function UsagePopover({ limits, now }: UsagePopoverProps) {
             <Button
               size="sm"
               variant="ghost"
+              className="ml-auto"
               icon={<Settings2 strokeWidth={1.75} />}
               onClick={() => navigate('/providers')}
             >

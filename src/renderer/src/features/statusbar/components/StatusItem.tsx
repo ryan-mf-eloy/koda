@@ -98,6 +98,7 @@ export function StatusItem({
       side="top"
       align={align}
       sideOffset={6}
+      focusPanel
       className={cn('w-80 p-0', popoverClassName)}
     >
       {popover}

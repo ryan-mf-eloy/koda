@@ -1,4 +1,4 @@
-import { ExternalLink, Radio } from 'lucide-react';
+import { EthernetPort, ExternalLink } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/design-system/primitives';
 import { LOCAL_HOST, useHostName } from '@/features/hosts';
@@ -61,7 +61,7 @@ export function PortsItem({ ports, measure }: PortsItemProps) {
         </PopoverSection>
       }
     >
-      <Radio strokeWidth={1.75} />
+      <EthernetPort strokeWidth={1.75} />
       <span className="tabular">{ports === null ? '—' : count}</span>
       {measure ? null : <Hidden space="before">{t('ports.unit', { count })}</Hidden>}
     </StatusItem>

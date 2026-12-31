@@ -34,7 +34,7 @@ In order, each with icon + value:
 
 | Item          | Shows                                                                  | Popover                                                                                                                         |
 | ------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Today         | `1.8M tok · $14.62`                                                    | tokens in/out/cached, billed cost, the price of subscription work at API prices on its own line, top 3 models, link to Reports  |
+| Today         | `$14.62`; the tokens (`1.8M tok`) while nothing was billed             | tokens in/out/cached, billed cost, the price of subscription work at API prices on its own line, top 3 models, link to Reports  |
 | Branch        | current worktree branch (mono, truncated) + CI glyph                   | ahead/behind, last commit, checks                                                                                               |
 | Terminals     | count                                                                  | list of sessions with cwd                                                                                                       |
 | Ports         | count                                                                  | port → label, "Open"; a port of a host is `mac-mini:3000` and opens through a forward                                           |
@@ -51,6 +51,8 @@ In order, each with icon + value:
   not exist on this computer is left out.
 - While the Core restarts the bar keeps its last numbers, dimmed.
 - Hover on an item: `bg-hover`, text becomes `fg`.
+- One number per item. Its other numbers, and what a number leaves out or guesses, are in the
+  popover: the first as rows, the second behind the mark of the title (`InfoTip`).
 - Items hide from right to left as the window narrows; "Today", usage and "Needs you" hide last.
 
 ## Acceptance

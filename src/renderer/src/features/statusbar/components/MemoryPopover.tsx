@@ -75,7 +75,7 @@ export function MemoryPopover({ sample, note, onOpenChange }: MemoryPopoverProps
             <tbody>
               {rows.map((row, index) => (
                 <tr key={row.category} className="text-fg-muted tabular">
-                  <td className="py-0.5 text-fg-secondary">
+                  <td className="py-0.5 whitespace-nowrap text-fg-secondary">
                     <span
                       aria-hidden
                       className="mr-2 inline-block size-2 rounded-xs bg-fg-muted"
@@ -83,7 +83,10 @@ export function MemoryPopover({ sample, note, onOpenChange }: MemoryPopoverProps
                     />
                     {t(`memory.process.${row.category}`)}
                   </td>
-                  <td className="text-right">{t('memory.count', { count: row.count })}</td>
+                  <td className="text-right whitespace-nowrap">
+                    <span aria-hidden>{row.count > 1 ? `×${row.count}` : ''}</span>
+                    <span className="sr-only">{t('memory.count', { count: row.count })}</span>
+                  </td>
                   <td className="w-12 text-right">{cpu(row.cpuPercent)}</td>
                   <td className="w-16 text-right">{formatBytes(row.bytes)}</td>
                 </tr>
