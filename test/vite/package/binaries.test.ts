@@ -83,6 +83,7 @@ it('L29 AC 4: accepts an app whose programs are unpacked or helpers', () => {
     'resources/app.asar': asar({ 'index.js': Buffer.from('// code') }),
     'resources/app.asar.unpacked/a.node': elf(X64.elf),
     'resources/resources/helpers/koda-hook': elf(X64.elf),
+    'resources/resources/addons/koda-keychain.node': elf(X64.elf),
     // Cargo for a host of another system.
     'resources/resources/host-helpers/win32-x64/koda-hook.exe': pe(X64.pe),
   });

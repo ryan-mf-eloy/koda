@@ -59,7 +59,9 @@ export interface Layout {
 /** What is wrong with the programs and libraries of a packed app. Empty is right. */
 export function binaryProblems({ app, resources }: Layout, target: Target): string[] {
   const inside = relative(app, resources).split(sep).join('/') + '/';
-  const loose = ['app.asar.unpacked/', 'resources/helpers/'].map((dir) => inside + dir);
+  const loose = ['app.asar.unpacked/', 'resources/helpers/', 'resources/addons/'].map(
+    (dir) => inside + dir,
+  );
   const hosts = inside + 'resources/host-helpers/';
   const problems: string[] = [];
   for (const { path } of filesUnder(app)) {
