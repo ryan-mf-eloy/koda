@@ -33,7 +33,7 @@ jobs:
         run: |
           cat > e2e/electron/zz-fault.electron.ts <<'PROBE_END'
           import { execFileSync } from 'node:child_process';
-          import { existsSync, readdirSync, readFileSync } from 'node:fs';
+          import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
           import { join } from 'node:path';
           import { setTimeout as sleep } from 'node:timers/promises';
           import { parseMinidump } from '../../src/main/crash/minidump';
@@ -109,29 +109,37 @@ jobs:
               });
               await sleep(4_000);
             };
-            const core = (await supervisor(app)).pid ?? 0;
-            say(`core ${thread(core, 'kernel32.dll', 'DebugBreak', '0')}`);
-            await look('core DebugBreak');
-            say(`gone ${await seen()}`);
-            await sleep(5_000);
-            for (const [name, run] of Object.entries({
-              'page DebugBreak': (pid: number) => thread(pid, 'kernel32.dll', 'DebugBreak', '0'),
-              'page RaiseFailFast': (pid: number) => thread(pid, 'kernel32.dll', 'RaiseFailFastException', '0'),
-              'page lstrlenW(1) free': (pid: number) => thread(pid, 'ntdll.dll', 'RtlExitUserThread', '1'),
-              'page strlen(1)': (pid: number) => thread(pid, 'ntdll.dll', 'strlen', '1'),
-              'page wcslen(1)': (pid: number) => thread(pid, 'ntdll.dll', 'wcslen', '1'),
-              'chrome://crash': () => app.evaluate(({ BrowserWindow }) => { void BrowserWindow.getAllWindows()[0]?.webContents.loadURL('chrome://crash').catch(() => undefined); return 'sent'; }),
-              forcefullyCrashRenderer: () => app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]?.webContents.forcefullyCrashRenderer(); return 'sent'; }),
-            })) {
-              const pid = await page();
-              try {
-                say(`${name} pid ${String(pid)} ${String(await run(pid))}`);
-              } catch (error) {
-                say(`${name} FAILED ${String(error).slice(0, 600)}`);
+            const coreNow = async (before: number) => {
+              for (let turn = 0; turn < 60; turn += 1) {
+                const { pid = 0 } = (await supervisor(app)) as { pid?: number };
+                if (pid && pid !== before) return pid;
+                await sleep(500);
               }
-              await look(name);
-              say(`${name} gone ${await seen()}`);
-              await back(pid);
+              return 0;
+            };
+            let core = await coreNow(0);
+            for (const [module, name, value] of [
+              ['ntdll.dll', 'strlen', '1'],
+              ['ntdll.dll', 'wcslen', '1'],
+              ['kernel32.dll', 'DebugBreak', '0'],
+            ] as const) {
+              say(`core ${name} pid ${String(core)} ${core ? thread(core, module, name, value) : 'no core'}`);
+              await look(`core ${name}`);
+              say(`core ${name} gone ${await seen()}`);
+              core = await coreNow(core);
+              await sleep(5_000);
+            }
+            for (const line of ['process.crash()', 'process.abort()', 'setInterval(() => 0, 1000)']) {
+              const file = join(desktop.dataDir, `fault-${String(line.length)}.cjs`);
+              writeFileSync(file, line);
+              const pid = await app.evaluate(({ utilityProcess }, at) => {
+                const child = utilityProcess.fork(at, [], { serviceName: 'Fault' });
+                (globalThis as unknown as { child: unknown }).child = child;
+                return new Promise<number>((done) => { child.once('spawn', () => done(child.pid ?? 0)); setTimeout(() => done(0), 8000); });
+              }, file);
+              if (line.startsWith('setInterval') && pid) say(`plain strlen ${thread(pid, 'ntdll.dll', 'strlen', '1')}`);
+              await look(`plain ${line} pid ${String(pid)}`);
+              say(`plain ${line} gone ${await seen()}`);
             }
             await app.close();
           });
