@@ -307,6 +307,7 @@
     "artifacts": "Artefatos",
     "storage": "Armazenamento",
     "permissions": "Permissões",
+    "limits": "Limites",
     "danger": "Zona de perigo"
   },
   "sectionHints": {
@@ -322,6 +323,7 @@
     "artifacts": "Documentos, código e materiais que o agente produziu.",
     "storage": "Espaço em disco que o agente usa e as pastas onde ele pode gravar.",
     "permissions": "O que o agente pode fazer sem perguntar antes.",
+    "limits": "Quanto este agente pode fazer antes de parar e perguntar.",
     "danger": "Ações sem volta. Respire fundo antes."
   },
   "home": {
@@ -955,6 +957,45 @@
       "sharedNote": "Todos os agentes com o perfil compartilhado usam os mesmos logins. Quando você faz login para um, todos ficam conectados.",
       "namedNote": "Todos os agentes com este perfil usam os mesmos logins.",
       "goneNote": "O Koda não encontra este perfil, então o agente usa o próprio."
+    }
+  },
+  "limits": {
+    "run": "Trabalho",
+    "taskLimit": {
+      "label": "Execuções ao mesmo tempo",
+      "hint": "Uma conversa, uma tarefa e uma rotina ocupam uma cada. As demais esperam."
+    },
+    "maxSteps": {
+      "label": "Etapas em uma execução",
+      "hint": "Cada resposta do modelo e cada uso de ferramenta é uma etapa. Depois o agente pergunta se continua."
+    },
+    "maxRunMinutes": {
+      "label": "Minutos em uma execução",
+      "hint": "O tempo esperando por você não conta. Uma rotina pode ter um tempo menor."
+    },
+    "unit": {
+      "taskLimit": "execuções",
+      "maxSteps": "etapas",
+      "maxRunMinutes": "min"
+    },
+    "range": "Entre {{min}} e {{max}}.",
+    "day": {
+      "title": "Orçamento por dia",
+      "common": "Até {{amount}} por dia, como todos os agentes.",
+      "own": "Até {{amount}} por dia, só para este agente.",
+      "off": "Sem limite por dia.",
+      "none": "Nenhum orçamento por dia definido.",
+      "spent": "{{amount}} gastos hoje.",
+      "amount": "Orçamento próprio por dia",
+      "save": "Salvar orçamento",
+      "remove": "Usar o de todos os agentes",
+      "saved": "Orçamento salvo",
+      "removed": "O orçamento de todos os agentes volta a valer",
+      "more": "Execuções, tokens e o que conta ficam em",
+      "settings": "Configurações",
+      "saveNow": "Salvo na hora, não com as outras alterações.",
+      "localOnly": "Só no computador que executa o Koda. Um dispositivo pareado não pode mudar isto.",
+      "unavailable": "Não foi possível ler o orçamento."
     }
   },
   "danger": {

@@ -1,3 +1,4 @@
+import type { AGENT_LIMITS as AgentLimits } from '@koda/contracts/entities/agent';
 import type { BRIDGE_LIMITS as BridgeLimits } from '@koda/contracts/entities/chat-bridge';
 import type {
   AUTONOMY_ACK_VERSION as AutonomyAckVersion,
@@ -19,6 +20,13 @@ import type { WORKERS_PAGE_MAX as WorkersPageMax } from '@koda/contracts/rpc/cha
  * Zod, which stays out of the bundle. Each type is the literal of the contract, so another value
  * there does not compile here.
  */
+
+type RunLimit = 'taskLimit' | 'maxSteps' | 'maxRunMinutes';
+export const AGENT_RUN_LIMITS: Pick<typeof AgentLimits, RunLimit> = {
+  taskLimit: { min: 1, max: 8 },
+  maxSteps: { min: 5, max: 500 },
+  maxRunMinutes: { min: 1, max: 240 },
+};
 
 export const CHANNEL_LIMITS: typeof ChannelLimits = { titleMax: 80, members: 12 };
 

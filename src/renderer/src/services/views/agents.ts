@@ -29,6 +29,8 @@ export interface AgentView extends Agent, AgentRuntimeView {
   /** Null = model default. */
   maxOutputTokens: number | null;
   autoCompact: boolean;
+  /** L10 §2: runs at once, and the steps and minutes of one run. */
+  limits: CoreAgent['limits'];
   /** False while storage usage is unknown (the Core reports it from M4). */
   usageKnown: boolean;
 }
@@ -112,6 +114,7 @@ export function toAgentView(
     temperature: row.temperature,
     maxOutputTokens: row.maxOutputTokens,
     autoCompact: row.autoCompact === 'auto',
+    limits: row.limits,
   };
 }
 
@@ -253,6 +256,7 @@ export function agentPatch(draft: AgentView, changed: readonly string[]): AgentP
     patch.fallbackModelId = draft.fallbackModelId && coreModelId(draft.fallbackModelId);
   }
 
+  if (has('limits')) patch.limits = { ...draft.limits };
   if (has('autoCompact')) patch.autoCompact = draft.autoCompact ? 'auto' : 'off';
   return patch;
 }

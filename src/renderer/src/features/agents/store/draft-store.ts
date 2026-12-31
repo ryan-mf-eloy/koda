@@ -112,6 +112,7 @@ export function dirtySections(state: Pick<DraftState, 'original' | 'draft'>): Se
     changed.has('browserProfile')
   )
     result.add('permissions');
+  if (changed.has('limits')) result.add('limits');
   for (const [section, fields] of Object.entries(sectionFields) as [
     EditorSection,
     (keyof AgentDraft)[],

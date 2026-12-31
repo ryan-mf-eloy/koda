@@ -2,6 +2,7 @@ import {
   Activity,
   Fingerprint,
   FileText,
+  Gauge,
   HardDrive,
   ShieldCheck,
   TriangleAlert,
@@ -28,6 +29,7 @@ const icons: Record<EditorSection, LucideIcon> = {
   artifacts: conceptIcons.artifact,
   storage: HardDrive,
   permissions: ShieldCheck,
+  limits: Gauge,
   danger: TriangleAlert,
 };
 
