@@ -148,16 +148,19 @@ function install(): void {
   frame(ground);
 
   const seen = new Set<string>();
-  const tokens = () => {
-    const main = document.querySelector('main');
-    for (const [, at] of (main?.textContent ?? '').matchAll(/~(\d{13}\.\d)~/g)) {
-      if (!at || seen.has(at)) continue;
-      seen.add(at);
-      frame(() => probe.latencies.push(Date.now() - Number(at)));
-    }
+  const fresh = () => {
+    const text = document.querySelector('main')?.textContent ?? '';
+    const times = [...text.matchAll(/~(\d{13}\.\d)~/g)].map(([, at]) => String(at));
+    const added = times.filter((at) => !seen.has(at));
+    for (const at of added) seen.add(at);
+    return added;
   };
   addEventListener('koda-perf-tokens', () => {
-    new MutationObserver(tokens).observe(document.body, {
+    // What is on the screen already came before this, and nobody saw when.
+    fresh();
+    new MutationObserver(() => {
+      for (const at of fresh()) frame(() => probe.latencies.push(Date.now() - Number(at)));
+    }).observe(document.body, {
       subtree: true,
       childList: true,
       characterData: true,
