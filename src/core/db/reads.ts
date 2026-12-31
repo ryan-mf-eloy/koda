@@ -54,6 +54,9 @@ export class ReadFailure extends Error {
   }
 }
 
+/** The reads of this module, under the file name that the entry of the threads may import. */
+export { DB_READS } from './backup-read.ts';
+
 type AnyDefinition = {
   readonly name: string;
   readonly input: z.ZodType;
