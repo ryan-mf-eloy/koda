@@ -28,6 +28,7 @@ export {
   type MigrateResult,
   type MigrationStep,
 } from './migrate';
+export { APP_VERSION_KEY } from './pre-update';
 export { MIGRATIONS, type Migration } from './migrations';
 export { createChangeFeed, type ChangeFeedOptions } from './change-feed';
 export { createSettingsRepository } from './settings';

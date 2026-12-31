@@ -14,6 +14,7 @@ const FAILED_LABELS: Record<FailedChoice, MainStringKey> = {
   restart: 'shell.coreFailed.restart',
   restore: 'shell.coreFailed.restore',
   'open-logs': 'shell.coreFailed.openLogs',
+  'go-back': 'shell.coreFailed.goBack',
   quit: 'shell.coreFailed.quit',
 };
 
@@ -23,7 +24,16 @@ const FAILED_LABELS: Record<FailedChoice, MainStringKey> = {
  */
 export function supervisorUi(
   strings: MainStrings,
-  actions: { restart(): void; retry(): void; quit(): void; dataDir: string },
+  actions: {
+    restart(): void;
+    retry(): void;
+    quit(): void;
+    dataDir: string;
+    /** The earlier version whose data can come back (L29 §5.5). */
+    recovery(leaving?: string): Promise<{ previousVersion: string } | undefined>;
+    /** `false`: nothing was asked of the Core. */
+    goBack(version: string, leaving?: string): Promise<boolean>;
+  },
 ) {
   let updating: BrowserWindow | undefined;
 
@@ -73,14 +83,23 @@ export function supervisorUi(
     },
     failed(error: KodaErrorData | undefined): void {
       const code = error?.code ?? 'core.internal';
-      const choices = failedChoices(error?.code);
-      const detail = choices.includes('restart')
-        ? strings.t('shell.coreFailed.detail', { code })
-        : strings.t('shell.coreFailed.detailNoRetry', { code });
-      const labels = choices.map((choice) => strings.t(FAILED_LABELS[choice]));
+      // The data belongs to a newer version: that one is left.
+      const newer =
+        code === 'db.newer_than_app' ? error?.message.params?.['appVersion'] : undefined;
+      const leaving = typeof newer === 'string' ? newer : undefined;
       const loop = async (): Promise<void> => {
+        const version = (await actions.recovery(leaving).catch(() => undefined))?.previousVersion;
+        const choices = failedChoices(error?.code, version !== undefined);
+        const detail = choices.includes('restart')
+          ? strings.t('shell.coreFailed.detail', { code })
+          : strings.t('shell.coreFailed.detailNoRetry', { code });
+        const labels = choices.map((choice) =>
+          strings.t(FAILED_LABELS[choice], { version: version ?? '' }),
+        );
         const choice = choices[await ask(strings.t('shell.coreFailed.title'), detail, labels)];
         if (choice === 'restart') return actions.restart();
+        if (choice === 'go-back' && version !== undefined)
+          return (await actions.goBack(version, leaving)) ? actions.restart() : loop();
         if (choice === 'restore') {
           // The same confirmation as `storage.restore`; the replaced data is kept (L02 §5.8).
           const confirmed = await ask(

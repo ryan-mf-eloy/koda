@@ -93,7 +93,7 @@ describe('L03 §5.8: main-window navigation', () => {
       restart: vi.fn(),
       retry: vi.fn(),
       quit: vi.fn(),
-      dataDir: 'unused',
+      ...{ dataDir: 'unused', recovery: vi.fn(), goBack: vi.fn() },
     }).updating(true);
     const startup = created.at(-1)?.webPreferences;
     expect(desktop?.sandbox).toBe(true);

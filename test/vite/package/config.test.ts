@@ -8,7 +8,9 @@ import configuration from '../../../electron-builder.config';
 import { PICTURES, picture } from '../../../scripts/icon';
 import { folderOf } from '../../../scripts/package/layout';
 import { LEFT_OUT, RENDERER_ONLY } from '../../../scripts/package/left-out';
+import { windowsSigning } from '../../../scripts/package/signing';
 import { leftBehind } from '../../../scripts/package/smoke';
+import { SIGNING_VARIABLES } from '../../../scripts/package/track';
 import { failedSteps, EXPECTED } from '../../../scripts/package/verdict';
 import { FUSE_NAMES, FUSES, fuseProblems, readFuses } from '../../../src/main/smoke/fuses';
 import type { SmokeReport } from '../../../src/main/smoke/report';
@@ -32,6 +34,31 @@ it('L29 AC 2: has every format of the three systems, with the ids and names of L
   // Without a signature the name says so, and nobody needs the rights of an administrator.
   expect(mac?.artifactName).toContain('-unsigned');
   expect(nsis).toMatchObject({ perMachine: false, allowElevation: false });
+});
+
+it('L29 §5.5: a package has the settings of its updater, and no service and no token', () => {
+  const { publish, detectUpdateChannel } = configuration();
+  expect({ publish, detectUpdateChannel }).toEqual({
+    publish: {
+      provider: 'generic',
+      url: 'https://github.com/ryan-mf-eloy/koda/releases/latest/download',
+    },
+    detectUpdateChannel: false,
+  });
+  // L29 §2: the folder of the downloads has the name of the package.
+  const { name, scripts } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
+    name: string;
+    scripts: Record<string, string>;
+  };
+  expect(`${name}-updater`).toBe('koda-updater');
+  expect(scripts['package']).toMatch(/ --publish never$/);
+  // Without this name the updater of Windows takes an installer that anybody signed.
+  const env = Object.fromEntries(SIGNING_VARIABLES.win32.map((one) => [one, `the ${one}`]));
+  expect(windowsSigning(env)).toMatchObject({
+    forceCodeSigning: true,
+    azureSignOptions: { publisherName: 'the AZURE_SIGNING_PUBLISHER' },
+  });
+  expect(windowsSigning(env)).not.toHaveProperty('verifyUpdateCodeSignature');
 });
 
 it('L29 §5.2: signs the app of a Mac, and leaves the programs whose bytes are pinned', () => {

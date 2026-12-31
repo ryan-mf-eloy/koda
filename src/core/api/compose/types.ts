@@ -220,6 +220,8 @@ export interface BootFacts {
   bootId: string;
   previousShutdown: 'clean' | 'running' | 'none';
   previousBootStable: boolean;
+  /** Set on the first start of another version of Koda (L29 §3 `app.started`). */
+  previousVersion?: string;
   /** When `openCore` started, on the Core clock. */
   startedAt: number;
 }

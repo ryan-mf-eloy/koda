@@ -1,5 +1,5 @@
 import { toIso, type Clock, type CoreConfig, type IdGenerator } from '../kernel';
-import type { Db, EventStore, KernelMeta } from '../db';
+import { APP_VERSION_KEY, type Db, type EventStore, type KernelMeta } from '../db';
 
 export interface BootRecord {
   instanceId: string;
@@ -7,6 +7,8 @@ export interface BootRecord {
   bootId: string;
   previousShutdown: 'clean' | 'running' | 'none';
   previousBootStable: boolean;
+  /** The version that opened this database last, when it was another one. */
+  previousVersion?: string;
 }
 
 export interface RecordBootDeps {
@@ -37,7 +39,11 @@ export function recordBoot(deps: RecordBootDeps): BootRecord {
   const last = meta.get('boot.lastShutdown');
   const previousShutdown = last === 'clean' || last === 'running' ? last : 'none';
   const previousBootStable = previousShutdown !== 'running' || meta.get('boot.stable') === true;
+  const lastVersion = meta.get(APP_VERSION_KEY);
+  const previousVersion =
+    typeof lastVersion === 'string' && lastVersion !== deps.appVersion ? lastVersion : undefined;
   return db.write((tx) => {
+    meta.set(tx, APP_VERSION_KEY, deps.appVersion);
     const existingId = meta.get('instance.id');
     const instanceId = typeof existingId === 'string' ? existingId : ids.ulid();
     const existingEpoch = meta.get('data.epoch');
@@ -82,6 +88,7 @@ export function recordBoot(deps: RecordBootDeps): BootRecord {
       bootId: String(bootCount),
       previousShutdown,
       previousBootStable,
+      ...(previousVersion ? { previousVersion } : {}),
     };
   });
 }

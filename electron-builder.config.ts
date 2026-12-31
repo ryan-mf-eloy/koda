@@ -5,6 +5,7 @@ import { NAMES } from './scripts/package/layout.ts';
 import { LEFT_OUT } from './scripts/package/left-out.ts';
 import { macSigning, windowsSigning } from './scripts/package/signing.ts';
 import { trackOf } from './scripts/package/track.ts';
+import { updater } from './scripts/package/updater.ts';
 
 /**
  * The packages of Koda (L29 §5.1). electron-builder does not look for a file with this name, so
@@ -26,6 +27,7 @@ const configuration = (): Configuration => ({
   npmRebuild: false,
   files: ['out/{main,preload,renderer}/**', 'package.json', ...LEFT_OUT],
   asar: true,
+  ...updater(import.meta.dirname),
   asarUnpack: [
     '**/*.node',
     // What these packages load or start besides their addon.

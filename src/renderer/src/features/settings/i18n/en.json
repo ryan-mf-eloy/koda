@@ -561,8 +561,7 @@
       "description": "Do this before you delete the app: it ends what Koda set up in your system."
     },
     "checkUpdates": {
-      "label": "Check for updates",
-      "description": "Koda updates itself in the background."
+      "label": "Check for updates"
     },
     "changelog": {
       "label": "Changelog",
@@ -938,6 +937,22 @@
     "importReport": {
       "label": "Last import or restore",
       "description": "What it turned off, to check again."
+    },
+    "autoUpdates": {
+      "label": "Update by itself",
+      "description": "Koda downloads a new version and puts it in when you quit."
+    },
+    "updateChannel": {
+      "label": "Versions",
+      "description": "Beta versions come earlier and can have more faults."
+    },
+    "buildDetails": {
+      "label": "This build",
+      "description": "For a report of a problem."
+    },
+    "logsFolder": {
+      "label": "Logs folder",
+      "description": "What Koda wrote down about its own work."
     }
   },
   "options": {
@@ -1020,7 +1035,6 @@
     "preview": "Preview",
     "clearMemory": "Clear memory",
     "deleteAll": "Delete all data",
-    "checkUpdates": "Check now",
     "open": "Open",
     "view": "View",
     "removeHost": "Remove {{host}}",
@@ -1119,10 +1133,25 @@
   "about": {
     "version": "Version {{version}}",
     "openSource": "Made open source, with care.",
-    "upToDate": "You’re up to date — Koda {{version}} is the latest version.",
-    "checking": "Checking for updates…",
     "coreVersion": "Version {{version}} · contract {{contract}}",
-    "coreUnavailable": "Koda Core is not responding."
+    "coreUnavailable": "Koda Core is not responding.",
+    "channel": {
+      "stable": "Stable",
+      "beta": "Beta"
+    },
+    "copy": "Copy details",
+    "copied": "Copied",
+    "unknown": "unknown",
+    "track": {
+      "signed": "Signed",
+      "unsigned": "Not signed"
+    },
+    "mode": {
+      "install": "Installs updates",
+      "notify": "Tells you about updates",
+      "off": "No updates"
+    },
+    "build": "Commit {{commit}} · {{date}}"
   },
   "search": {
     "placeholder": "Search settings",

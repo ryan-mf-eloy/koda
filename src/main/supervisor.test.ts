@@ -13,7 +13,7 @@ import {
 function setup(
   handleCall: (method: string, params: unknown) => Promise<unknown> = () =>
     Promise.reject(new KodaError('core.no_host')),
-  over: { once?: true } = {},
+  over: { once?: true; onWentBack?: () => void } = {},
 ) {
   const clock = new FakeMainClock();
   const cores = fakeCores();
@@ -428,6 +428,48 @@ describe('failed dialog (L01 §6)', () => {
     for (const code of ['db.newer_than_app', 'core.invalid_config', 'db.sqlite_too_old']) {
       expect(failedChoices(code)).toEqual(['open-logs', 'quit']);
     }
+    // L29 §5.5: with a copy from before the last update.
+    expect(failedChoices('db.migration_failed', true)[0]).toBe('go-back');
+    expect(failedChoices('db.newer_than_app', true)).toEqual(['go-back', 'open-logs', 'quit']);
+    expect(failedChoices('core.internal', true)[0]).toBe('restart');
+    expect(failedChoices('core.invalid_config', true)).not.toContain('go-back');
+  });
+
+  it('L29 AC 14: exit 76 is no crash: main hears it, and the Core waits', () => {
+    let heard = 0;
+    const t = setup(undefined, { onWentBack: () => (heard += 1) });
+    t.supervisor.start();
+    t.cores.last().exit(CORE_EXIT.wentBack);
+    t.clock.advance(60_000);
+    expect({ heard, cores: t.cores.children.length }).toEqual({ heard: 1, cores: 1 });
+    expect(t.crashes).toEqual([]);
+    expect(t.events).toEqual([]);
+    void t.supervisor.relaunch();
+    return flush().then(() => expect(t.cores.children).toHaveLength(2));
+  });
+
+  it('L29 AC 14: "go back" ends the Core and starts it once, and a quit wins', async () => {
+    const t = setup();
+    t.supervisor.start();
+    const first = t.cores.last();
+    first.send(READY);
+    const again = t.supervisor.relaunch();
+    void t.supervisor.relaunch();
+    expect(first.posted.at(-1)?.message).toMatchObject({
+      type: 'prepareShutdown',
+      reason: 'restart',
+    });
+    first.exit(0);
+    await again;
+    expect(t.cores.children).toHaveLength(2);
+    expect(t.supervisor.state).toBe('starting');
+    t.cores.last().send(READY);
+    void t.supervisor.relaunch();
+    const quit = t.supervisor.stop('quit');
+    t.cores.last().exit(0);
+    await quit;
+    await flush();
+    expect(t.cores.children).toHaveLength(2);
   });
 
   it('L03 §5.8: callCore answers by id; pings stay pongs; a Core exit rejects what is pending', async () => {

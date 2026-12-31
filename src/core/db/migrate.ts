@@ -1,10 +1,10 @@
-import { backupCopy } from './backup-copy';
 import { createHash } from 'node:crypto';
 import { readdirSync, rmSync, statSync, statfsSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { KodaError, toIso, type Clock, type Logger } from '../kernel';
 import type { Migration } from './migrations';
-import type { Db } from './ports';
+import type { Db, WriteTx } from './ports';
+import { dropOldPreUpdates, durableCopy, preUpdatePath, versionBefore } from './pre-update';
 
 const ID = /^\d{14}_[a-z0-9]+_[a-z0-9_]+$/;
 const KEEP_PRE_MIGRATE = 3;
@@ -17,6 +17,8 @@ export interface MigrateOptions {
   logger: Logger;
   /** Where pre-migrate backups go (L02 §5.1 `backups/pre-migrate/`). */
   backupDir: string;
+  /** Where the copy before an update goes instead (L02 §5.8, `backups/`). Absent: no such copy. */
+  updateBackupDir?: string;
   /** Path of the database file (for its size); `:memory:` skips backups. */
   dbFile: string;
   /** Free bytes on the volume holding `dir`; `undefined` = unknown (check skipped). */
@@ -26,6 +28,11 @@ export interface MigrateOptions {
    * each pending migration. Not called when nothing is pending.
    */
   onStep?: (step: MigrationStep) => void;
+  /**
+   * Called once, in the transaction of the last migration, when an existing database moved to a
+   * new head (`storage.migrated`). A database that this run created did not move.
+   */
+  onMigrated?: (tx: WriteTx, moved: { from: string; to: string; ms: number }) => void;
 }
 
 /** A step of `runMigrations`: the backup, or migration `index` (0-based) of `of` pending. */
@@ -79,7 +86,13 @@ function readApplied(db: Db): AppliedRow[] {
     .all() as AppliedRow[];
 }
 
-function backup(db: Db, options: MigrateOptions, head: string): string {
+function backup(
+  db: Db,
+  options: MigrateOptions,
+  head: string,
+  applied: readonly AppliedRow[],
+): string {
+  const { updateBackupDir, appVersion } = options;
   const size = statSync(options.dbFile).size;
   const free = (options.freeDiskBytes ?? defaultFreeDiskBytes)(options.backupDir);
   const needed = Math.ceil(size * 1.1 + 256 * MIB);
@@ -87,9 +100,24 @@ function backup(db: Db, options: MigrateOptions, head: string): string {
     throw new KodaError('storage.disk_full', { params: { needed, free } });
   }
   const stamp = toIso(options.clock.now()).replace(/[-:.]/g, '');
-  const version = options.appVersion.replace(/[^A-Za-z0-9.+-]/g, '_');
+  const update =
+    updateBackupDir === undefined
+      ? undefined
+      : preUpdatePath({
+          dir: updateBackupDir,
+          from: versionBefore(db, applied),
+          to: appVersion,
+          stamp,
+          applied,
+        });
+  if (update !== undefined && updateBackupDir !== undefined) {
+    durableCopy(db, update);
+    dropOldPreUpdates(updateBackupDir, basename(update), true);
+    return update;
+  }
+  const version = appVersion.replace(/[^A-Za-z0-9.+-]/g, '_');
   const path = join(options.backupDir, `${stamp}_${head}_${version}.db`);
-  backupCopy(db.conn, path);
+  durableCopy(db, path);
   const old = readdirSync(options.backupDir)
     .filter((name) => name.endsWith('.db'))
     .sort()
@@ -100,7 +128,8 @@ function backup(db: Db, options: MigrateOptions, head: string): string {
 
 /**
  * Forward-only migration runner (L02 §4.3, §5.4). The pre-migrate backup is
- * `<ts>_<head>_<appVersion>.db`, the version being the binary that made it. Refuses a database with an unknown migration
+ * `<ts>_<head>_<appVersion>.db`, the version being the binary that made it, and for the first
+ * migrations of another version it is `pre-update-<fromVersion>-<ts>.db` (§5.8). Refuses a database with an unknown migration
  * (`db.newer_than_app`, nothing written) or a changed checksum (`db.migration_tampered`). Backs
  * up a non-empty database before the first pending migration, then applies each migration in its
  * own transaction with a foreign-key check (`db.migration_failed`, that migration rolled back).
@@ -131,7 +160,7 @@ export function runMigrations(db: Db, options: MigrateOptions): MigrateResult {
   let backupPath: string | null = null;
   if (currentHead !== null && options.dbFile !== ':memory:') {
     options.onStep?.({ phase: 'backup' });
-    backupPath = backup(db, options, currentHead);
+    backupPath = backup(db, options, currentHead, applied);
   }
 
   db.conn.exec(`create table if not exists schema_migrations (
@@ -146,16 +175,22 @@ export function runMigrations(db: Db, options: MigrateOptions): MigrateResult {
     'insert into schema_migrations (id, checksum, applied_at, app_version, duration_ms) values (?, ?, ?, ?, ?)',
   );
   const names: string[] = [];
+  const begun = options.clock.now();
   for (const [index, migration] of pending.entries()) {
     options.onStep?.({ phase: 'migrate', index, of: pending.length, id: migration.id });
     const started = options.clock.now();
     try {
-      db.write(({ conn }) => {
+      db.write((tx) => {
+        const { conn } = tx;
         conn.exec(migration.sql);
         const violations = conn.pragma('foreign_key_check') as unknown[];
         if (violations.length > 0) throw new Error(`${violations.length} foreign key violations`);
         const ms = options.clock.now() - started;
         insert.run(migration.id, migrationChecksum(migration), started, options.appVersion, ms);
+        if (currentHead !== null && index === pending.length - 1) {
+          const took = Math.max(0, options.clock.now() - begun);
+          options.onMigrated?.(tx, { from: currentHead, to: migration.id, ms: took });
+        }
       });
     } catch (error) {
       if (error instanceof KodaError) throw error;
@@ -167,5 +202,6 @@ export function runMigrations(db: Db, options: MigrateOptions): MigrateResult {
     options.logger.info('migration applied', { id: migration.id });
     names.push(migration.id);
   }
+  if (options.updateBackupDir !== undefined) dropOldPreUpdates(options.updateBackupDir);
   return { applied: names, head: names.at(-1) ?? currentHead, backupPath };
 }

@@ -12,22 +12,30 @@ import { CoreSupervisor } from './core-supervisor';
 import { createDesktopComputer, isSurface, type Computer } from './computer';
 import { createDesk } from './desk';
 import { desktopCrashReports, startCrashpad } from './crash/electron';
-import { followCrashSetting } from './crash/settings';
+import { crashSetting } from './crash/settings';
 import { realMainClock } from './crash-history';
 import { askLeaveWithoutAnswers, askQuit, supervisorUi } from './dialogs';
 import { electronHost } from './electron-host';
+import { followSettings } from './follow-settings';
+import { createLeave } from './leave';
 import { serveLocalFrames } from './local-frames';
 import type { FrameAccess } from './frame-access';
 import { hardenSessions } from './hardening';
 import { APP_ORIGIN, applyDevCsp, registerAppScheme, serveImages, serveRenderer } from './protocol';
 import { removalFlags } from './prepare-removal';
 import { runRemoval } from './removal-app';
-import { holdOsShutdown, requestQuitDecision, type QuitTrigger } from './quit-gate';
+import {
+  holdOsShutdown,
+  readQuitActivity,
+  requestQuitDecision,
+  type QuitTrigger,
+} from './quit-gate';
 import { claimSingleInstance, registerChatProtocol } from './single-instance';
 import { runSmoke, smokeFlags } from './smoke';
 import { mainStrings, type MainStrings } from './strings';
 import { exposeTestRpc } from './test-rpc';
 import { createOnlineWatch } from './online-watch';
+import { desktopUpdates } from './updates/desktop';
 import { createMainWindow, navigateChat } from './window';
 
 const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
@@ -83,34 +91,28 @@ if (smoke) {
     t: (key, params) => strings.t(key, params),
   };
   const buildId = process.env['KODA_BUILD_ID'];
-  let draining: Promise<void> | undefined;
-  let osShutdown = false;
 
-  async function finishQuit(reason: 'quit' | 'os-shutdown', deadlineMs: number): Promise<void> {
-    const urgent = reason === 'os-shutdown';
-    const started = performance.now();
-    if (!(await answers.flushAll(urgent)) || (osShutdown && !urgent)) return;
-    // The OS gave the whole app one deadline, including this exchange.
-    const remaining = urgent
-      ? Math.max(1, deadlineMs - Math.ceil(performance.now() - started))
-      : deadlineMs;
-    try {
-      await Promise.all([supervisor.stop(reason, remaining), reports.stop()]);
-    } finally {
+  const updates = desktopUpdates({
+    ...{ dataDir, clock: realMainClock, strings: live, log },
+    activity: () => readQuitActivity(supervisor),
+    tell: (state) => supervisor.report({ type: 'update.state', update: state }),
+    leaveToInstall: () => void drainAndQuit('update', 15_000),
+    relaunchCore: () => void supervisor.relaunch(),
+    quit: () => void drainAndQuit('quit', 15_000),
+  });
+
+  const drainAndQuit = createLeave({
+    clock: realMainClock,
+    flushAnswers: (urgent) => answers.flushAll(urgent),
+    stopCore: (reason, deadlineMs) => supervisor.stop(reason, deadlineMs),
+    stopReports: () => reports.stop(),
+    updates,
+    quit() {
       quitting = true;
       app.quit();
-    }
-  }
-
-  const drainAndQuit = (reason: 'quit' | 'os-shutdown', deadlineMs: number) => {
-    if (draining && (reason !== 'os-shutdown' || osShutdown)) return draining;
-    osShutdown = reason === 'os-shutdown';
-    const attempt = finishQuit(reason, deadlineMs).finally(() => {
-      if (draining === attempt) draining = undefined;
-    });
-    draining = attempt;
-    return attempt;
-  };
+    },
+    leaving: () => void (quitting = true),
+  });
 
   // L25 §5.9–§5.12 and L18 §5.4: what the Core shows, counts and schedules on this computer.
   const desk = createDesk({
@@ -132,22 +134,31 @@ if (smoke) {
     strings: live,
     desk: desk.handlers,
     computer: () => computer,
-    release: { 'crash.uploadStatus': reports.status },
+    release: { 'crash.uploadStatus': reports.status, ...updates.handlers },
     onCore: reports.coreStarted,
-    onSystem: (client, gone) =>
-      void followCrashSetting(client, realMainClock, gone, (now) => void reports.configure(now)),
+    onSystem(client, gone) {
+      void updates.coreReady().catch(() => log('the updater did not hear of the Core'));
+      void followSettings(client, realMainClock, gone, (workspace) => {
+        const crash = crashSetting(workspace);
+        if (crash) void reports.configure(crash);
+        void updates.configure(workspace).catch(() => undefined);
+      });
+    },
+    onWentBack: () => void updates.wentBack().catch(() => supervisor.restart()),
     ui: supervisorUi(live, {
       dataDir,
       restart: () => supervisor.restart(),
       retry: () => supervisor.retry(),
       quit: () => void drainAndQuit('quit', 15_000),
+      recovery: updates.recovery,
+      goBack: updates.goBack,
     }),
     log,
   });
 
   /** The quit gate of L01 §5.5. */
   async function gate(trigger: QuitTrigger): Promise<void> {
-    if (draining && trigger !== 'os-shutdown') return;
+    if (drainAndQuit.running && trigger !== 'os-shutdown') return;
     const decision = await requestQuitDecision(trigger, process.platform, supervisor, () =>
       supervisor.system.confirmClose(),
     );

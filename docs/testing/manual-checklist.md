@@ -222,6 +222,25 @@ its own Node only. Use a FreeBSD with an account of its own, over SSH.
   version: it asks no more, the old Core stops and only one runs (`ps`).
 - **A new machine.** Delete `~/.koda` on the host. "Set up again" asks again.
 
+## Updates and the way back (M3, M4)
+
+Only a signed build can show these. Use a test repository, a test signing key and two versions, A and
+the newer B. The feed of B is signed with the key in the manifest of A.
+
+- **macOS and Windows, signed (M4).** Install A. Wait 30 s or press "Check now": B is downloaded with a
+  percentage, then "Update ready". Start an agent and press "Restart now": Koda asks. Choose "Restart when
+  idle" and let the agent end: B starts by itself, and says "Updated to". Do it again with a quit in place
+  of the button. Sign B with another certificate: About says "Update failed verification" and A stays.
+- **AppImage (M4).** The same. Change one byte of the file in the release: it is refused, and no file with
+  the end `.koda-update` stays beside the AppImage. Make the folder read-only: About says that the update
+  could not be installed.
+- **Unsigned macOS and Windows, `deb` (M3).** B is only offered. "Download" opens the page of B, and the
+  sentence about the first start is what the system then shows.
+- **The way back (M4).** Update A to B, write a message, and end the Core of B three times in a minute.
+  Safe mode offers "Go back to Koda A" with the size and the date. After the yes the page of A opens and
+  the steps are shown. Install A: the data is the one from before the update, `backups/` has the
+  `rolled-back-` file, and B is not offered until "Install anyway" or a version C.
+
 ## Context checks on reference devices
 
 These checks extend M17 and M18 above. Record the exact build, OS, device and

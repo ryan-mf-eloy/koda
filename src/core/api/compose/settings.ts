@@ -8,7 +8,6 @@ import {
   NO_ACTIVE_RUNS,
   createGitConfig,
   createSettings,
-  localBuildInfo,
   withFullName,
   type ActiveRuns,
   type SettingsCoveredWrites,
@@ -16,6 +15,7 @@ import {
 } from '../../settings';
 import { noHostBridge } from '../port-defaults';
 import type { Late } from './late';
+import { buildInfo } from './m11-build';
 import type { Kernel } from './types';
 
 /**
@@ -45,11 +45,7 @@ export function buildSettings(
     gitConfig: ports.gitConfig ?? createGitConfig({ osUser: ports.osUser, platform }),
     platform,
     folders: { dataDir: layout.root, logsDir: layout.logs, crashDir: layout.crash },
-    build: localBuildInfo({
-      ...ports.runtime,
-      version: opened.appVersion,
-      schemaHead: opened.schemaHead,
-    }),
+    build: buildInfo(k),
     agents: {
       outputFolder(id) {
         if (!agents.get().directory.get(id)) throw new KodaError('agent.not_found');

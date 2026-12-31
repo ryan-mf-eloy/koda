@@ -8,6 +8,7 @@ import { restoreSeal } from '../../remote';
 import { providersImportSanitizer } from '../../providers';
 import { createCoveredSanitizer, createSecretsRegistry, prepareBootSeal } from '../../secrets';
 import {
+  consumeRequest,
   temporaryContentSanitizer,
   sealLocalRestore,
   sealReplacement,
@@ -33,14 +34,16 @@ export function bootRestore(layout: StorageLayout, ports: CorePorts, known: Read
     ids: ports.ids,
     logger: ports.logger,
     isKnownHead: (head) => known.has(head),
+    ...(ports.freeDiskBytes ? { freeDiskBytes: ports.freeDiskBytes } : {}),
   });
   if (!request) return undefined;
-  const { instanceId, readCurrent } = request;
+  const { instanceId, readCurrent, goBack } = request;
   const { clock, hostBridge } = ports;
   const registry = createSecretsRegistry();
   registerCoveredRows(ports, registry);
   const options = {
     source: 'restore' as const,
+    goBack,
     instanceId,
     sanitizers: [transientContent, providersImportSanitizer],
     // A damaged database can still open, and then a device that was removed could be missing in it.
@@ -65,27 +68,39 @@ export function bootRestore(layout: StorageLayout, ports: CorePorts, known: Read
       ],
     });
   }
+  /** A copy that cannot be sealed now cannot be sealed at the next start either. */
+  const ending = (error: unknown): never => {
+    if (goBack) consumeRequest(layout);
+    throw error;
+  };
+  async function desktop() {
+    if (!hostBridge || ports.runtime.platform !== 'darwin') return local();
+    await sealReplacement(
+      layout,
+      {
+        clock,
+        ids: ports.ids,
+        prepareSeal: () =>
+          prepareBootSeal({
+            registry,
+            clock,
+            instanceId,
+            readCurrent,
+            bridge: hostBridge,
+            platform: ports.runtime.platform,
+          }),
+      },
+      options,
+    );
+  }
   return {
-    local,
-    async desktop() {
-      if (!hostBridge || ports.runtime.platform !== 'darwin') return local();
-      await sealReplacement(
-        layout,
-        {
-          clock,
-          ids: ports.ids,
-          prepareSeal: () =>
-            prepareBootSeal({
-              registry,
-              clock,
-              instanceId,
-              readCurrent,
-              bridge: hostBridge,
-              platform: ports.runtime.platform,
-            }),
-        },
-        options,
-      );
+    local() {
+      try {
+        local();
+      } catch (error) {
+        ending(error);
+      }
     },
+    desktop: () => desktop().catch(ending),
   };
 }

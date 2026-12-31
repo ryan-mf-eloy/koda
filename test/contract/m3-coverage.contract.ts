@@ -11,6 +11,7 @@ import { LEGS } from './transport';
 /** Packages D1 and U1 of M11 name here what they serve. */
 const SERVES: RegExp[] = [
   /^diagnostics\./,
+  /^updates\./,
   /^app\.(exportDiagnostics|crashUploadStatus|previewCrashEnvelope|prepareRemoval)$/,
 ];
 const served = (path: string) => SERVES.some((area) => area.test(path));
@@ -21,7 +22,7 @@ const MISSING: Record<string, (path: string, since: string) => boolean> = {
   mock: (path, since) => PHONE_ONLY.test(path) || (since === '0.12' && !served(path)),
   real: (path, since) => since === '0.12' && !served(path),
 };
-const SERVED: Record<string, number> = { mock: 628, real: 634 };
+const SERVED: Record<string, number> = { mock: 635, real: 641 };
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const missing = MISSING[leg.name];

@@ -398,12 +398,11 @@ Topics: `settings` (storage settings), `agents` / `agent:<id>` (storage breakdow
 | `storage.blob_missing`        | no        | blob file absent                                                                                                   |
 | `storage.blob_corrupt`        | no        | blob hash mismatch                                                                                                 |
 | `storage.quota_exceeded`      | no        | a write would exceed this agent's storage limit (§5.12, M4)                                                        |
-| `storage.dir_unavailable`     | no        | the output folder is unavailable for a write (L10 §6, M4)                                                          |
+| `storage.dir_unavailable`     | yes       | a folder is unavailable for a write (L10 §6, M4); it can come back, as a disk does (R5459)                         |
 | `storage.busy`                | no        | another restore, import or wipe runs, or a committed swap waits for the restart (§4.4)                             |
 | `export.invalid_archive`      | no        | archive failed a §5.10 check (first problems in `params`)                                                          |
 | `import.newer_than_app`       | no        | archive schema head unknown to this binary                                                                         |
 | `import.schema_mismatch`      | no        | archive `sqlite_schema` differs from this binary's schema at that head                                             |
-| `search.vector_unavailable`   | yes       | `sqlite-vec` not loaded; callers fall back to FTS                                                                  |
 | `data.replaced`               | no        | a run was cancelled because the database was restored or imported (§4.4 sealing); reason code on `runs.error_code` |
 
 At M4, `storage.assertQuota` must throw `storage.quota_exceeded` with
@@ -872,8 +871,8 @@ float[<dim>] distance_metric=cosine`. Embedding spaces and their lifecycle (crea
 - Every writer and vector reader checks for the pinned `sqlite-vec` 0.1.9 extension through
   the application package, then verifies the loaded version. The connection reports that capability.
   Never accept an extension name or path from settings, a workspace or SQL.
-- If `sqlite-vec` fails to load, the Core starts with capability `vector=false`; KNN queries fail
-  with `search.vector_unavailable` and callers fall back to FTS (L11, L13).
+- If `sqlite-vec` fails to load, the Core starts with capability `vector=false`; no KNN query is
+  made and callers fall back to FTS (L11, L13). A person sees no error, so there is no code for it (R5459).
 - A workspace export carries the actual pair of indexes for each embedding space,
   including building and retired spaces. Read logical vector counts from the corresponding
   rowid maps so an export also works on a reader without native vector support. Accept
@@ -984,13 +983,25 @@ profile path at boot without trusting a path from a marker (R1312).
   referenced by a kept backup by skipping deletion of blobs whose `zero_ref_since` is younger than
   the oldest daily backup kept, capped at 8 days (older backups may show "file damaged" for blobs
   deleted since).
-- **Pre-update backup** (L29 §5.5). When the binary's version differs from the `app_version` of
-  the newest `schema_migrations` row and migrations are pending, the pre-migrate backup of §5.4 is
-  written instead as `backups/pre-update-<fromVersion>-<ts>.db` and kept until the next
-  successful update (one at a time). L29's guided recovery restores it at the start of a Core
-  (`restore-request.json` with `op: 'go-back'`, R5289); that restore keeps the
-  replaced database as `backups/rolled-back-<version>-<ts>.db` (instead of `pre-restore-`),
-  never deleted automatically.
+- **Pre-update backup** (L29 §5.5). When migrations are pending and the database was last open in
+  another version (`kernel_meta` `app.version`, or the `app_version` of the newest
+  `schema_migrations` row in a database without that key), the pre-migrate backup of §5.4 is
+  written instead as `backups/pre-update-<fromVersion>-<ts>.db`, forced to the disk before the first
+  migration, and kept until the next successful update (one at a time). `fromVersion` is the version
+  that the person had, which is not always the one that migrated last (R5450). An update that was cut
+  between two of its migrations keeps the copy from before the first one and writes an ordinary
+  pre-migrate backup. A restored or imported database has no `app.version`, so its next migration is no
+  update and does not touch the copy. `storage.migrated` is written in the transaction of the last
+  migration, never for a database that this start created (R5451).
+  L29's guided recovery restores the copy at the start of a Core (`koda.restore-request.json` with
+  `op: 'go-back'`, R5289); that restore keeps the replaced database as
+  `backups/rolled-back-<version>-<ts>.db` (instead of `pre-restore-`), never deleted automatically.
+  Unlike `restore-latest`, this request stays on the disk until it is carried out, so a cut at any step
+  is followed by the same steps again: `<ts>` is the time of the request, and the restored database
+  carries a mark of the request (`goBack.request`). The version that is left finds that mark at every
+  later start and ends with exit code 76 before it opens the database, until another version starts or
+  the person decides to keep it (R5452). A copy that is gone or damaged, or a full disk, ends the
+  request with its error and leaves the database as it was.
 - Restore runs the replacement of §4.4 with the chosen backup as the source: the current database
   is kept as `backups/manual/pre-restore-<ts>.db`, the backup is staged as `koda.db.next`, a new
   `data.epoch` is sealed into it, and it is renamed over `koda.db` after the WAL and SHM files are

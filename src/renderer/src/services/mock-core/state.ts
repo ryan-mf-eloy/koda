@@ -40,6 +40,7 @@ import { MockProviders } from './providers-state';
 import type { MockSeed } from './seed';
 import { MOCK_SETTING_DEFAULTS } from './settings-defaults';
 import { MockInbox } from './inbox/store';
+import { MockUpdates } from './updates/state';
 import { MockWork } from './work/rows';
 import { seedWork } from './work/seed';
 import { seedSources } from './work/sources';
@@ -59,6 +60,9 @@ export class MockState {
   readonly code: MockCode;
   readonly hosts: MockHosts;
   readonly remote: MockRemote;
+  readonly updates: MockUpdates;
+  /** `?safe=1` (L01 §5.3). */
+  safeMode = false;
   readonly automations: MockAutomations;
   readonly installs: MockInstalls;
   readonly bridges = new Map<string, MockBridge>();
@@ -139,6 +143,7 @@ export class MockState {
   ) {
     this.code = new MockCode(kernel, seed.agents.length > 0);
     this.hosts = new MockHosts(kernel, seed.agents.length > 0);
+    this.updates = new MockUpdates(kernel);
     this.remote = new MockRemote(this, seed.agents.length > 0);
     this.automations = new MockAutomations(kernel);
     this.installs = new MockInstalls(kernel, this.hosts, this.automations);

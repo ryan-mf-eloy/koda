@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { FakeMainClock } from '../fake-core.test-support';
-import type { CrashSetting } from './index';
-import { followCrashSetting } from './settings';
+import type { CrashSetting } from './crash';
+import { crashSetting } from './crash/settings';
+import { FakeMainClock } from './fake-core.test-support';
+import { followSettings } from './follow-settings';
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
-type Client = Parameters<typeof followCrashSetting>[0];
+type Client = Parameters<typeof followSettings>[0];
 
 /** A Core with one setting, as main's own client sees it. */
 function setup() {
@@ -68,12 +69,10 @@ describe('crash setting', () => {
     const clock = new FakeMainClock();
     const told: CrashSetting[] = [];
     const end = new AbortController();
-    const done = followCrashSetting(
-      t.client,
-      clock,
-      end.signal,
-      (setting) => void told.push(setting),
-    );
+    const done = followSettings(t.client, clock, end.signal, (workspace) => {
+      const setting = crashSetting(workspace);
+      if (setting) told.push(setting);
+    });
     await settle();
     expect(told).toEqual([{ enabled: false, endpoint: 'https://k@s.example/1' }]);
     await t.change(true);

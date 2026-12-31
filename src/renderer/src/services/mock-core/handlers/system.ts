@@ -59,7 +59,7 @@ function hello(ctx: MockContext, identity: MockIdentity) {
     coreEpoch: 1,
     changeSeqHead: ctx.kernel.head,
     capabilities: mockCapabilities(),
-    safeMode: false,
+    safeMode: ctx.state.safeMode,
     principal: 'local-desktop',
   };
 }
@@ -95,7 +95,7 @@ export function systemHandlers(identity: MockIdentity): MockHandlers {
       dbWriterQueue: 0,
       activeStreams: ctx.feed.activeStreams,
     }),
-    'system.info': () => MOCK_SYSTEM_INFO,
+    'system.info': (_input, ctx) => ({ ...MOCK_SYSTEM_INFO, safeMode: ctx.state.safeMode }),
     'system.leaveSafeMode': (input, ctx) =>
       ctx.kernel.once(optionalKey(input), 'system.leaveSafeMode', () =>
         result({ ok: true }, ctx.kernel.head),

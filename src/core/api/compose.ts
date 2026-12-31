@@ -20,7 +20,7 @@ import { lateTools } from './compose/m5-dispatch';
 import { accessRows } from './compose/m5-checks';
 import { requiredIntegrations } from './compose/m5-grants';
 import { mcpStoragePaths } from './compose/m5-storage-paths';
-import { applyPendingReplacement, storageLayout } from '../storage';
+import { applyPendingReplacement, settleGoBack, storageLayout } from '../storage';
 import {
   contextShareOf,
   modelRefsOverDb,
@@ -45,7 +45,7 @@ import {
 import { createLifecycle } from './lifecycle';
 import { accessLoaders, idOf } from './compose/access';
 import { late } from './compose/late';
-import { bootProgressOf } from './compose/migrate-progress';
+import { bootProgressOf, migratedEvent } from './compose/migrate-progress';
 import { buildAgents, recoverAgents } from './compose/agents';
 import { buildCatalogue } from './compose/catalogue';
 import { buildContext } from './compose/context';
@@ -87,6 +87,7 @@ import {
 } from './compose/m3-wiring';
 import { buildIdentity, buildKernel } from './compose/kernel';
 import { buildDiagnostics } from './compose/m11-diagnostics';
+import { buildUpdates } from './compose/m11-updates';
 import { buildPerf } from './compose/m11-perf';
 import { buildProviderNet } from './compose/provider-net';
 import { buildProviders } from './compose/providers';
@@ -266,6 +267,7 @@ function prepareCore(config: CoreConfig, ports: CorePorts, overrides: CoreOverri
       storage,
       () => mcpStoragePaths({ config, ports, overrides }).root,
     );
+    settleGoBack(storage, { appVersion, known, logger });
     db = openDb(layout.db, { clock, logger });
     // Step 5 (L01 §5.2), with `boot.progress` for the backup and each migration as it starts.
     const onStep = bootProgressOf(ports.bootProgress);
@@ -275,6 +277,8 @@ function prepareCore(config: CoreConfig, ports: CorePorts, overrides: CoreOverri
       clock,
       logger,
       backupDir: layout.preMigrateBackups,
+      updateBackupDir: storage.backups,
+      onMigrated: migratedEvent(db, ports),
       dbFile: layout.db,
       ...(ports.freeDiskBytes ? { freeDiskBytes: ports.freeDiskBytes } : {}),
       ...(onStep ? { onStep } : {}),
@@ -1115,6 +1119,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     providers.start({ safeMode: k.config.safeMode || served !== undefined });
     notifications.start();
     perf.start();
+    updates.start();
     return core;
   }
 
@@ -1125,6 +1130,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     ...{ perf, redactor, secrets, settings, storage },
     activeRuns: () => runActivity().runningRuns,
   });
+  const updates = buildUpdates(k, runActivity);
   const api = buildApi(k, {
     facades: {
       automations:
@@ -1200,7 +1206,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
         },
       },
       media: f.media ?? mediaFacade(k, runner.media, redactor),
-      release: f.release ?? diagnostics.services,
+      release: f.release ?? { ...diagnostics.services, updates: updates.services },
     },
     activity: runActivity,
     settings,
@@ -1272,7 +1278,10 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     hello: identity.hello,
     crashed: diagnostics.crashed,
     hostMessage: (message) =>
-      m3.hostMessage(message) || notifications.handle(message) || diagnostics.hostMessage(message),
+      m3.hostMessage(message) ||
+      notifications.handle(message) ||
+      diagnostics.hostMessage(message) ||
+      updates.hostMessage(message),
     clientChanged(change, client) {
       content.host.recordClient(change, client);
       if (change === 'disconnected') notifications.release(client.clientId);
@@ -1318,6 +1327,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     // the data key from memory and the Secure Form sweep (L03 §4.1). A Core abandoned like a
     // killed process writes nothing more (crash tests).
     closeModules: (mode) => {
+      updates.stop();
       perf.stop();
       hostSide?.stop();
       runsOfDesktop?.stop();
@@ -1371,6 +1381,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       await libraries.recover();
     },
     async abort() {
+      updates.stop();
       perf.stop();
       hostSide?.stop();
       hosts?.stop();

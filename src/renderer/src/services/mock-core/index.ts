@@ -22,6 +22,7 @@ import { fixtureHandlers } from './handlers/fixtures';
 import { storageHandlers } from './handlers/storage';
 import { appHandlers } from './handlers/app';
 import { diagnosticsHandlers } from './handlers/diagnostics';
+import { updateHandlers } from './handlers/updates';
 import { automationHandlers } from './handlers/automations';
 import { bridgeHandlers } from './handlers/bridge';
 import { channelHandlers } from './handlers/channels';
@@ -139,6 +140,8 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
   if (params.locale) state.settings.set('locale', params.locale);
   if (params.vault) startVault(state, params.vault);
   if (params.imported) state.importReport = importedReport(state);
+  if (params.update) state.updates.begin(params.update);
+  state.safeMode = params.safeMode === true;
   const feed = new MockFeed(kernel);
   const identity = newIdentity(options.instance ?? 1);
   const sim = new MockSimulator({
@@ -163,6 +166,7 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     ...agentTemplateHandlers,
     ...appHandlers,
     ...diagnosticsHandlers,
+    ...updateHandlers,
     ...storageHandlers,
     ...onboardingTeamHandlers,
     ...conversationHandlers,

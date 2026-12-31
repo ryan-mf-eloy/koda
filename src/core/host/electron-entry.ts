@@ -13,7 +13,7 @@ import {
   openCoreWithRestore,
   type SupportedMessagePort,
 } from '../api';
-import { EXIT_CODES, asKodaError, exitCodeFor, realClock } from '../kernel';
+import { EXIT_CODES, WentBack, asKodaError, exitCodeFor, realClock } from '../kernel';
 import { createHostChannel, SELF_DRAIN_DEADLINE_MS } from './bridge-channel';
 import { productionPorts } from './runtime';
 
@@ -64,6 +64,8 @@ async function start() {
     process.on('SIGINT', () => void channel.stop('signal', SELF_DRAIN_DEADLINE_MS));
   } catch (error) {
     const koda = asKodaError(error);
+    // The exit code says it all, and `fatal` would show a failure.
+    if (koda instanceof WentBack) return process.exit(EXIT_CODES.wentBack);
     process.stderr.write(`core boot failed: ${koda.code} ${koda.detail ?? ''}\n`);
     channel.fatal(koda, exitCodeFor(koda));
   }

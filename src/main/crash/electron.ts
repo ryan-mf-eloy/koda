@@ -18,7 +18,7 @@ export function startCrashpad(dataDir: string): void {
 }
 
 /** Absent in a build of a developer, which has the channel `dev` and no address of its own. */
-function manifestOf(): BuildManifest | undefined {
+export function manifestOf(): BuildManifest | undefined {
   const root = app.isPackaged ? process.resourcesPath : app.getAppPath();
   try {
     return BuildManifestSchema.parse(

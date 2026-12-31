@@ -1,4 +1,4 @@
-import { clearRuntimeInstalls } from '../db';
+import { APP_VERSION_KEY, clearRuntimeInstalls } from '../db';
 import { existsSync, rmSync } from 'node:fs';
 import Database from 'better-sqlite3';
 import type { ImportReport } from '@koda/contracts/entities/storage';
@@ -34,6 +34,8 @@ export interface SealOptions {
   reported?: ImportReport['disabled'];
   /** Restore: revokes the devices that the replaced database does not vouch for. */
   sealDevices?: SealDevices | undefined;
+  /** "Go back": the database keeps the version that wrote it, for the update after it. */
+  goBack?: boolean | undefined;
 }
 
 /** `ImportReportSchema.disabled` holds at most this many rows; the event carries the full count. */
@@ -97,6 +99,8 @@ export function sealNext(
       // On a pre-M3 schema, the missing marker lets the boot seal run after migrations (R104).
       meta.run('instance.id', JSON.stringify(options.instanceId), now);
       meta.run('data.epoch', JSON.stringify(deps.ids.ulid()), now);
+      // What this version reads in is not from before an update of this installation (L02 §5.8).
+      if (!options.goBack) meta.run(APP_VERSION_KEY, 'null', now);
       clearRuntimeInstalls(conn);
       const found = [
         ...(options.reported ?? []),

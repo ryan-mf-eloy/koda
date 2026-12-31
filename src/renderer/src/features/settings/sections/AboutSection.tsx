@@ -1,30 +1,22 @@
-import { CircleCheck, Heart, RefreshCw } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Heart } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Mascot } from '@/design-system/mascots';
-import { Button, Skeleton } from '@/design-system/primitives';
+import { Skeleton } from '@/design-system/primitives';
 import { useCoreInfo, useQuery } from '@/services';
+import { REPOSITORY } from '@/shared/lib/repository';
 import { useSettingsSearch } from '../lib/search-context';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
 import { ExternalLink } from '../components/ExternalLink';
-
-type UpdateState = 'idle' | 'checking' | 'current';
-
-const REPO = 'https://github.com/koda-app/koda';
+import { BuildRows } from './about/BuildRows';
+import { UpdateRows } from './about/UpdateRows';
 
 export function AboutSection() {
   const { t } = useTranslation('settings');
   const search = useSettingsSearch();
   const status = useQuery('status.snapshot', {});
   const core = useCoreInfo();
-  const [update, setUpdate] = useState<UpdateState>('idle');
-
-  useEffect(() => {
-    if (update !== 'checking') return;
-    const timer = window.setTimeout(() => setUpdate('current'), 1400);
-    return () => window.clearTimeout(timer);
-  }, [update]);
+  const version = (core.status === 'ready' && core.info.coreVersion) || status.data?.version;
 
   return (
     <>
@@ -66,41 +58,16 @@ export function AboutSection() {
       ) : null}
 
       <SettingGroup id="updates">
-        <SettingRow
-          id="checkUpdates"
-          description={
-            <p className="flex items-center gap-1.5 text-xs text-fg-muted">
-              {update === 'current' ? (
-                <>
-                  <CircleCheck strokeWidth={1.75} className="size-3.5 text-success" />
-                  {t('about.upToDate', { version: status.data?.version ?? '' })}
-                </>
-              ) : update === 'checking' ? (
-                t('about.checking')
-              ) : (
-                t('rows.checkUpdates.description')
-              )}
-            </p>
-          }
-        >
-          <Button
-            size="md"
-            variant="secondary"
-            loading={update === 'checking'}
-            icon={<RefreshCw strokeWidth={1.75} className="size-4" />}
-            onClick={() => setUpdate('checking')}
-          >
-            {t('actions.checkUpdates')}
-          </Button>
-        </SettingRow>
+        <UpdateRows version={version ?? ''} />
+        <BuildRows />
         <SettingRow id="changelog">
-          <ExternalLink href={`${REPO}/releases`} label={t('actions.open')} />
+          <ExternalLink href={`${REPOSITORY}/releases`} label={t('actions.open')} />
         </SettingRow>
         <SettingRow id="licenses">
-          <ExternalLink href={`${REPO}/blob/main/LICENSE`} label={t('actions.view')} />
+          <ExternalLink href={`${REPOSITORY}/blob/main/LICENSE`} label={t('actions.view')} />
         </SettingRow>
         <SettingRow id="github">
-          <ExternalLink href={REPO} label="koda-app/koda" />
+          <ExternalLink href={REPOSITORY} label={new URL(REPOSITORY).pathname.slice(1)} />
         </SettingRow>
       </SettingGroup>
     </>

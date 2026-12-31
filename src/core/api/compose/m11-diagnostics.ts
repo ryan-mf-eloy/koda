@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { release } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,7 +7,6 @@ import { BuildManifestSchema } from '@koda/contracts/build-manifest';
 import type { MainToCoreMessage } from '@koda/contracts/host-bridge';
 import type { ReleaseServices } from '@koda/contracts/rpc/connection-service';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
-import { resourceDirs } from '../../catalogue';
 import {
   createCrashReporter,
   createDiagnosticsExport,
@@ -19,6 +18,7 @@ import type { Secrets, SecretRedactor } from '../../secrets';
 import type { SettingsService } from '../../settings';
 import { writeZip, type Storage } from '../../storage';
 import { noHostBridge } from '../port-defaults';
+import { manifestText } from './m11-build';
 import type { Perf } from './m11-perf';
 import type { Kernel } from './types';
 
@@ -30,11 +30,9 @@ const Manifest = z.object({
 
 /** What the packaging step wrote. Undefined: a build of a developer. */
 function manifestOf(k: Kernel): z.infer<typeof Manifest> | undefined {
-  const dirs = k.ports.resourcesDir ? [k.ports.resourcesDir] : resourceDirs(import.meta.url);
-  const file = dirs.map((dir) => join(dir, 'build-manifest.json')).find((path) => existsSync(path));
-  if (file === undefined) return undefined;
   try {
-    return Manifest.parse(JSON.parse(readFileSync(file, 'utf8')));
+    const text = manifestText(k);
+    return text === undefined ? undefined : Manifest.parse(JSON.parse(text));
   } catch {
     k.logger.warn('diagnostics.manifest_invalid');
     return undefined;
