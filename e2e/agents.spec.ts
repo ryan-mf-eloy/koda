@@ -84,7 +84,9 @@ for (const [theme, lang] of [
 
     test('L10 §9: starts a new agent over', async ({ page }) => {
       await page.goto(at('/agents/new'));
-      await page.getByRole('button', { name: text.fresh, exact: true }).press('Enter');
+      // The bar of the window has a "Forward" with the same word in Portuguese.
+      const main = page.getByRole('main');
+      await main.getByRole('button', { name: text.fresh, exact: true }).press('Enter');
       await page.getByRole('textbox', { name: text.name, exact: true }).fill('Drafty');
       await page.getByRole('button', { name: text.over }).press('Enter');
       const dialog = page.getByRole('dialog', { name: text.ask });
