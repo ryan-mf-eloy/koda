@@ -136,7 +136,7 @@ describe('crash envelope', () => {
   });
 
   it('L29 §5.9.2: a real error of this process keeps its own frames and loses its message', () => {
-    const path = new URL('../../..', import.meta.url).pathname;
+    const path = new URL('../../..', import.meta.url).href;
     const thrown = (() => {
       try {
         return new KodaError('db.corrupt', { detail: 'canary\n    at canary (/x.js:1:1)' });
