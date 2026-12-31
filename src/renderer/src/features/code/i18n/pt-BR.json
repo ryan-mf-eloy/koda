@@ -26,7 +26,9 @@
     "runsOn": "As worktrees rodam em {{name}}",
     "worktrees": "Worktrees",
     "primary": "principal",
-    "switchWorktreeLabel": "{{name}}, trocar de worktree"
+    "switchWorktreeLabel": "{{name}}, trocar de worktree",
+    "defaultBranch": "Branch padrão {{branch}}",
+    "more": "Opções do projeto"
   },
   "profile": {
     "title": "Os agentes neste projeto trabalham como",
@@ -177,7 +179,8 @@
     "replaceLoses_one": "{{count}} commit de lá não está na sua branch. Ele sai da branch remota.",
     "replaceLoses_other": "{{count}} commits de lá não estão na sua branch. Eles saem da branch remota.",
     "replaceUnknown": "Commits de lá que não estão na sua branch saem dela. O Koda para se o remoto mudou desde a última busca.",
-    "replaceConfirm": "Substituir"
+    "replaceConfirm": "Substituir",
+    "needsMessage": "Falta a mensagem"
   },
   "panel": {
     "worktree": "Worktree",
@@ -239,7 +242,8 @@
     "notFoundHint": "Talvez ele seja de outro repositório.",
     "close": "Fechar pull request",
     "reopen": "Reabrir pull request",
-    "ready": "Marcar como pronto para revisão"
+    "ready": "Marcar como pronto para revisão",
+    "more": "Opções do pull request"
   },
   "review": {
     "agent": "agente",
@@ -297,12 +301,16 @@
     "empty": "Escreva um comentário ou selecione notas para publicar.",
     "ask": "Pedir revisão a {{name}}",
     "askDefault": "Pedir revisão ao agente do projeto",
-    "login": "Login do revisor",
+    "login": "Login de uma pessoa",
     "request": "Pedir revisão",
     "requested": "Revisão solicitada",
     "include": "Incluir comentário de {{name}}",
-    "sendSelected": "Enviar comentários selecionados ao agente ({{count}})",
-    "clearOutdated": "As notas de revisão mudaram. Limpar seleção."
+    "sendSelected": "Enviar ({{count}})",
+    "clearOutdated": "As notas de revisão mudaram. Limpar seleção.",
+    "short": "Revisar projeto",
+    "send": "Pedir",
+    "pick": "Enviar comentários ao agente",
+    "pickHint": "Escolha os comentários"
   },
   "checks": {
     "summary": "{{passed}} passaram · {{failed}} falharam · {{running}} rodando",
@@ -378,7 +386,8 @@
       "blocked": "O repositório está bloqueando o merge.",
       "checking": "Aguardando a verificação do merge pelo repositório."
     },
-    "blocked": "Merge indisponível"
+    "blocked": "Merge indisponível",
+    "noConflicts": "Sem conflitos com {{branch}}"
   },
   "issues": {
     "filter": "Filtrar por estado",
@@ -442,7 +451,7 @@
     "back": "Pipelines",
     "started": "Iniciada",
     "graph": "Etapas do pipeline",
-    "rerunFailed": "Rodar de novo as falhas",
+    "rerunFailed": "Rodar falhas de novo",
     "rerunJob": "Rodar job de novo",
     "cancel": "Cancelar",
     "explain": "Pedir explicação a {{name}}",
@@ -461,11 +470,17 @@
     "saved": "Ver explicação salva",
     "workflow": "Arquivo de workflow",
     "workflowId": "Nome ou ID do workflow",
-    "rerunAll": "Executar todos os jobs novamente",
+    "rerunAll": "Rodar tudo de novo",
     "dispatch": "Executar workflow",
     "dispatched": "Execução solicitada",
     "inputs": "Entradas (opcional)",
-    "inputsHint": "Use um objeto JSON com textos, números ou booleanos. Não informe segredos."
+    "inputsHint": "Use um objeto JSON com textos, números ou booleanos. Não informe segredos.",
+    "history_one": "Última execução",
+    "history_other": "Últimas {{count}} execuções",
+    "passRate_one": "{{passed}} de {{count}} passou",
+    "passRate_other": "{{passed}} de {{count}} passaram",
+    "rerunMore": "Outras formas de rodar de novo",
+    "chooseToExplain": "Escolher um agente para explicar a falha"
   },
   "terminal": {
     "sessions": "Sessões de terminal",
@@ -503,7 +518,8 @@
       "reattaching": "Reconectando",
       "exited": "Encerrado"
     },
-    "on": "em {{name}}"
+    "on": "em {{name}}",
+    "ended": "Processo encerrado"
   },
   "loading": "Lendo o repositório…",
   "load": {
@@ -533,7 +549,9 @@
     "reviewer": "Agente de revisão",
     "remote": "Remoto do Git",
     "remove": "Esquecer projeto",
-    "removeHint": "Remover {{name}} do Koda? Todos os arquivos ficam no disco."
+    "removeHint": "Remover {{name}} do Koda? Todos os arquivos ficam no disco.",
+    "moreWorktrees_one": "Mais {{count}} worktree",
+    "moreWorktrees_other": "Mais {{count}} worktrees"
   },
   "trees": {
     "keep": "Manter worktree após o merge",

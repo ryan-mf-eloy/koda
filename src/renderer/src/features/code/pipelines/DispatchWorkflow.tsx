@@ -1,3 +1,4 @@
+import { CirclePlay } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Dialog, Field, Input, Textarea, toast } from '@/design-system/primitives';
@@ -49,7 +50,7 @@ export function DispatchWorkflow({ repo }: { repo: Project }) {
   }
   return (
     <>
-      <Button size="sm" onClick={() => setOpen(true)}>
+      <Button size="sm" icon={<CirclePlay strokeWidth={1.75} />} onClick={() => setOpen(true)}>
         {t('pipelines.dispatch')}
       </Button>
       <Dialog

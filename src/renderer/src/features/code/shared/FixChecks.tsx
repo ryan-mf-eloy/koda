@@ -12,8 +12,10 @@ type Props = {
   pipelineId?: string;
   checkIds: string[];
   agentId?: string;
+  /** The one filled action of its region. */
+  primary?: boolean;
 };
-export function FixChecks({ repoId, number, pipelineId, checkIds, agentId }: Props) {
+export function FixChecks({ repoId, number, pipelineId, checkIds, agentId, primary }: Props) {
   const { t } = useTranslation('code');
   const fix = useCommand('code.fixChecks');
   const agents = useAgents();
@@ -34,7 +36,8 @@ export function FixChecks({ repoId, number, pipelineId, checkIds, agentId }: Pro
   return (
     <>
       <Button
-        size="sm"
+        size={primary ? 'md' : 'sm'}
+        variant={primary ? 'primary' : 'secondary'}
         loading={fix.state === 'pending'}
         disabled={!checkIds.length || checkIds.length > 1000}
         icon={<HandoffAvatar agent={agent} />}

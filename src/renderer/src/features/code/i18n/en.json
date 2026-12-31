@@ -26,7 +26,9 @@
     "runsOn": "Worktrees run on {{name}}",
     "worktrees": "Worktrees",
     "primary": "primary",
-    "switchWorktreeLabel": "{{name}}, switch worktree"
+    "switchWorktreeLabel": "{{name}}, switch worktree",
+    "defaultBranch": "Default branch {{branch}}",
+    "more": "Project options"
   },
   "profile": {
     "title": "Agents in this project work as",
@@ -177,7 +179,8 @@
     "replaceLoses_one": "{{count}} commit there is not in your branch. It is removed from the remote branch.",
     "replaceLoses_other": "{{count}} commits there are not in your branch. They are removed from the remote branch.",
     "replaceUnknown": "Commits there that are not in your branch are removed from it. Koda stops if the remote changed since the last fetch.",
-    "replaceConfirm": "Replace"
+    "replaceConfirm": "Replace",
+    "needsMessage": "Add a message first"
   },
   "panel": {
     "worktree": "Worktree",
@@ -239,7 +242,8 @@
     "notFoundHint": "It may belong to another repository.",
     "close": "Close pull request",
     "reopen": "Reopen pull request",
-    "ready": "Mark ready for review"
+    "ready": "Mark ready for review",
+    "more": "Pull request options"
   },
   "review": {
     "agent": "agent",
@@ -301,8 +305,12 @@
     "request": "Request review",
     "requested": "Review requested",
     "include": "Include comment by {{name}}",
-    "sendSelected": "Send selected comments to agent ({{count}})",
-    "clearOutdated": "Review notes changed. Clear selection."
+    "sendSelected": "Send ({{count}})",
+    "clearOutdated": "Review notes changed. Clear selection.",
+    "short": "Review project",
+    "send": "Ask",
+    "pick": "Send comments to agent",
+    "pickHint": "Pick the comments"
   },
   "checks": {
     "summary": "{{passed}} passed · {{failed}} failed · {{running}} running",
@@ -378,7 +386,8 @@
       "blocked": "The repository is blocking this merge.",
       "checking": "Waiting for the repository to check this merge."
     },
-    "blocked": "Merge unavailable"
+    "blocked": "Merge unavailable",
+    "noConflicts": "No conflicts with {{branch}}"
   },
   "issues": {
     "filter": "Filter by state",
@@ -465,7 +474,13 @@
     "dispatch": "Run workflow",
     "dispatched": "Workflow requested",
     "inputs": "Inputs (optional)",
-    "inputsHint": "Use a JSON object with strings, numbers or booleans. Do not enter secrets."
+    "inputsHint": "Use a JSON object with strings, numbers or booleans. Do not enter secrets.",
+    "history_one": "Last run",
+    "history_other": "Last {{count}} runs",
+    "passRate_one": "{{passed}} of {{count}} passed",
+    "passRate_other": "{{passed}} of {{count}} passed",
+    "rerunMore": "More ways to run again",
+    "chooseToExplain": "Choose an agent to explain the failure"
   },
   "terminal": {
     "sessions": "Terminal sessions",
@@ -503,7 +518,8 @@
       "reattaching": "Reconnecting",
       "exited": "Exited"
     },
-    "on": "on {{name}}"
+    "on": "on {{name}}",
+    "ended": "Process ended"
   },
   "loading": "Reading the repository…",
   "load": {
@@ -533,7 +549,9 @@
     "reviewer": "Review agent",
     "remote": "Git remote",
     "remove": "Forget project",
-    "removeHint": "Remove {{name}} from Koda? All files stay on disk."
+    "removeHint": "Remove {{name}} from Koda? All files stay on disk.",
+    "moreWorktrees_one": "{{count}} more worktree",
+    "moreWorktrees_other": "{{count}} more worktrees"
   },
   "trees": {
     "keep": "Keep this worktree after merge",

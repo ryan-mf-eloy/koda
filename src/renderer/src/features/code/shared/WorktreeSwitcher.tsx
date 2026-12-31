@@ -22,7 +22,7 @@ export function WorktreeSwitcher({ repo, current }: WorktreeSwitcherProps) {
         <button
           type="button"
           aria-label={t('header.switchWorktreeLabel', { name: current.name })}
-          className="inline-flex h-control-md max-w-72 items-center gap-2 rounded-md border border-line px-2 text-sm text-fg-secondary transition-colors duration-(--duration-fast) hover:bg-hover hover:text-fg"
+          className="inline-flex h-control-md max-w-56 min-w-0 items-center gap-2 rounded-md px-2 text-sm text-fg-secondary transition-colors duration-(--duration-fast) hover:bg-hover hover:text-fg"
         >
           <StatusGlyph status={current.status} size={13} />
           <span className="truncate font-medium text-fg">{current.name}</span>
