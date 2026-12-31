@@ -688,7 +688,8 @@ replay them in the renderer (R747).
   A hidden page sets no timer for that; it looks when it is visible again (R5507).
 - **Acknowledgement** (core6#3). For every non-status stream the client sends
   `streams.ack { streamId, cursor }` with the last cursor it has applied, at most every 250 ms or
-  every 100 frames applied, whichever comes first, and on every `heartbeat` (L01 §5.7 credit rule;
+  every 100 frames applied, whichever comes first, and on every `heartbeat` of a visible page (a hidden
+  one answers it only while an ack waits, R5680; L01 §5.7 credit rule;
   in the fallback envelope `{ id, t: 'ack', cursor }`). "Applied" means handed to the store or
   xterm, so a window whose main thread is blocked stops acknowledging and the Core sends it
   `lagged` instead of queueing without bound; a failed ack is not retried (the next one supersedes
@@ -1250,7 +1251,8 @@ otherwise (core#42).
     `tools/call` without a gesture in the last 5 s is not sent; with `labs.mcpApps` off the block
     shows the notice and no blob is read.
 34. Stalled window (core6#3), on the mock and on a real Core over `MessagePort` and WebSocket: the
-    client sends `streams.ack` within 250 ms or 100 applied frames and on each heartbeat; with
+    client sends `streams.ack` within 250 ms or 100 applied frames and, while visible, on each
+    heartbeat; with
     `sessions.events` subscribed and the store's apply step blocked (no ack), the Core sends no more
     than 2 000 items or 1 MiB past the last acknowledged cursor, then `lagged`; after unblocking,
     the client re-subscribes from `resumeAfter` within 100 ms and the message text is complete.

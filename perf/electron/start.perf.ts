@@ -115,12 +115,19 @@ test('B11, B12, B21: a window that nothing happens in, shown and hidden', async 
   await page.evaluate(() => {
     kodaProbe.timers = 0;
     kodaProbe.frames = 0;
+    kodaProbe.calls.length = 0;
+    kodaProbe.trace = true;
   });
   const hidden = await cpu(app, 60_000);
-  const { timers, frames } = await page.evaluate(() => ({
+  const { timers, frames, who, calls } = await page.evaluate(() => ({
     timers: kodaProbe.timers,
     frames: kodaProbe.frames,
+    who: kodaProbe.who,
+    calls: kodaProbe.calls,
   }));
+  // The counters fail the job, so the log says who it was.
+  if (who.length > 0)
+    console.warn(`[perf] a hidden window worked, and asked ${calls.join(', ')}\n${who.join('\n')}`);
   record('B12.timers', timers, 1);
   record('B12.frames', frames, 1);
   record('B12.core', hidden.core, 1);

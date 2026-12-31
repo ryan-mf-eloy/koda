@@ -4,6 +4,9 @@ import type { Page } from '@playwright/test';
 export interface Probe {
   timers: number;
   frames: number;
+  /** Who set a timer or asked for a frame while `trace` is on: the call, its delay and its stack. */
+  who: string[];
+  trace: boolean;
   /** Requests to the Core by the words in their path, such as `messages/list`. */
   calls: string[];
   /** The paths of the requests that have their answer. */
@@ -32,6 +35,8 @@ function install(): void {
   const probe: Probe = {
     timers: 0,
     frames: 0,
+    who: [],
+    trace: false,
     calls: [],
     answers: [],
     longTasks: [],
@@ -106,17 +111,26 @@ function install(): void {
     return (post as (...all: never[]) => void).apply(this, args);
   };
 
+  const named = (call: string): void => {
+    if (!probe.trace) return;
+    // Without the line of the error, this function and the counter that called it.
+    const stack = (new Error().stack ?? '').split('\n').slice(3, 11);
+    probe.who.push([call, ...stack.map((line) => line.trim())].join('\n    '));
+  };
   window.requestAnimationFrame = (run) => {
     probe.frames += 1;
+    named(`requestAnimationFrame ${run.name}`);
     return frame(run);
   };
   for (const name of ['setTimeout', 'setInterval'] as const) {
     const real = window[name].bind(window) as (...args: unknown[]) => never;
     window[name] = ((run: unknown, ...rest: unknown[]) => {
       probe.timers += 1;
+      named(`${name} ${typeof run === 'function' ? run.name : ''} ${String(rest[0] ?? 0)} ms`);
       // Each tick of an interval is a timer of its own.
       const counted = (...given: unknown[]) => {
         probe.timers += 1;
+        named(`tick of setInterval ${String(rest[0] ?? 0)} ms`);
         if (typeof run === 'function') (run as (...all: unknown[]) => void)(...given);
       };
       return real(name === 'setInterval' ? counted : run, ...rest);

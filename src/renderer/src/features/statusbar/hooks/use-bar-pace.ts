@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { clockNow, everyWhileVisible, liveUpdatesEnabled } from '@/shared/live';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { clockNow, everyWhileVisible, isHidden, liveUpdatesEnabled } from '@/shared/live';
 
 /** The bar changes at most this often (L27 B21). */
 const PACE_MS = 1_000;
@@ -25,17 +25,26 @@ export function useBarPace<T>(): {
 
   const update = useCallback((change: (before: T | undefined) => T | undefined) => {
     newest.current = change(newest.current);
-    if (timer.current !== undefined) return;
+    // The clock starts again when somebody sees the bar, and shows what came meanwhile.
+    if (timer.current !== undefined || isHidden()) return;
     const show = () => {
       timer.current = undefined;
+      const wait = shownAt.current + PACE_MS - Date.now();
+      // A clock that somebody set back makes nobody wait longer than usual.
+      if (wait > 0) {
+        timer.current = window.setTimeout(show, Math.min(wait, PACE_MS));
+        return;
+      }
       shownAt.current = Date.now();
       setShown({ value: newest.current, now: clockNow() });
     };
-    const wait = shownAt.current + PACE_MS - Date.now();
-    // A clock that somebody set back makes nobody wait longer than usual.
-    if (wait > 0) timer.current = window.setTimeout(show, Math.min(wait, PACE_MS));
-    else show();
+    show();
   }, []);
+
+  // The second begins when the change is there, not when it was asked for (R5680).
+  useLayoutEffect(() => {
+    if (shownAt.current > 0) shownAt.current = Date.now();
+  }, [shown]);
 
   useEffect(() => {
     if (!liveUpdatesEnabled()) return;
