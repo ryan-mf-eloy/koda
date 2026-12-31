@@ -745,15 +745,30 @@ deleted within 14 days; ≤ 5 quarantined at a time, otherwise the next merge is
 
 ### 5.10 Property tests and harness pieces for other documents' criteria
 
-Property tests (`fast-check`, ≥ 1,000 cases per property in CI, seed printed on failure) for every
-parser of untrusted bytes and every handshake state machine: `ssh_config` and `known_hosts`
-parsing (L24b), git porcelain v2 status, `diff --numstat` and diff hunks (L20), MCP JSON-RPC
-messages and tool schemas (L15), WebSocket frame decoding and the remote handshake state machine
-(L24), webhook bodies (L18), relay ingress frames (L24 §5.8.1), GitHub workflow YAML for stage
-derivation (L20 §5.9), the PowerShell/`CommandLineToArgvW` quoting round-trip and `koda-winsup`
-output frames (L24b §5.30), native-connector vendor responses (L16 §5.12), and the crash-envelope
-builder (L29 §5.9.2: no input string reaches the output except catalogued codes). Properties: never throws outside `KodaError`, never loops, round-trips
-where a printer exists, and rejects inputs above the documented size limits.
+Property tests (`fast-check`, ≥ 1,000 cases per property, seed printed on failure) for every parser
+of untrusted bytes and every handshake state machine. Properties: never throws outside `KodaError`,
+never loops, round-trips where a printer exists, and rejects inputs above the documented size
+limits. The tests are in `test/property/`, and the title of each begins with the word of its row:
+
+| Parser                                                                  | Owner            | File                     | Titles begin with |
+| ----------------------------------------------------------------------- | ---------------- | ------------------------ | ----------------- |
+| `ssh_config`                                                            | L24b §5.3        | `ssh-files.test.ts`      | `ssh_config`      |
+| `known_hosts`                                                           | L24b §5.3        | `ssh-files.test.ts`      | `known_hosts`     |
+| `git status --porcelain=v2 -z`                                          | L20 §5.5         | `git-output.test.ts`     | `git status`      |
+| `git diff --numstat -z`, hunks of a patch, the patch of a forge         | L20 §5.5, §5.8   | `git-output.test.ts`     | `git diff`        |
+| JSON-RPC messages, tool schemas and pages of MCP servers                | L15 §5.6, §5.14  | `mcp-messages.test.ts`   | `MCP`             |
+| Frames of the relay, its control frames and its ingress frames          | L24 §5.8, §5.8.1 | `remote-link.test.ts`    | `relay`           |
+| The handshake of a remote device (state machine)                        | L24 §4.4, §5.5   | `remote-link.test.ts`    | `handshake`       |
+| Webhook bodies and their signatures                                     | L18 §5.5, §5.7   | `vendor-answers.test.ts` | `webhooks`        |
+| Vendor responses of the native connectors                               | L16 §5.12        | `vendor-answers.test.ts` | `connectors`      |
+| The workflow YAML of GitHub, for stage derivation                       | L20 §5.9         | `closed-lists.test.ts`   | `workflow`        |
+| The crash envelope: no input reaches the output except catalogued codes | L29 §5.9.2       | `closed-lists.test.ts`   | `crash`           |
+| Quoting for PowerShell                                                  | L24b §5.30       | `windows-lines.test.ts`  | `PowerShell`      |
+| Quoting for `cmd.exe` and `CommandLineToArgvW`                          | L24b §5.30       | `windows-lines.test.ts`  | `cmd.exe`         |
+| Frames of `koda-winsup` and the lines of a host's script                | L24b §5.6, §5.30 | `windows-lines.test.ts`  | `frames`          |
+
+The library `ws` decodes the frames of a WebSocket; what is in them is tested here. The test in which
+PowerShell itself reads the texts gives it 200 of them at a time.
 
 Acceptance criteria that the 02 audits added are defined in their owning documents; this
 document only provides the harness they need:

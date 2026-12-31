@@ -62,7 +62,7 @@ export default defineConfig({
             'src/main/**/*.test.ts',
             'src/driver/**/*.test.ts',
             'src/preload/**/*.test.ts',
-            'test/{lint,vite,i18n,setup,fake-model,fake-provider-http,fake-ssh,fixtures,host-bundle}/**/*.test.ts',
+            'test/{lint,vite,i18n,setup,property,fake-model,fake-provider-http,fake-ssh,fixtures,host-bundle}/**/*.test.ts',
           ],
           setupFiles: [egressGuard, gitConfig],
           pool: 'forks',
