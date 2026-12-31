@@ -23,6 +23,8 @@ export function createHostKillSwitch(
   const own = new Set<string>();
   /** Released, and the host has not said so in its stream yet: what is on its way there is old. */
   const releasing = new Set<string>();
+  /** This desktop engages it right now. The stream of the host can say so before the answer does. */
+  const engaging = new Set<string>();
 
   function setOwn(hostId: string, on: boolean): void {
     if (own.has(hostId) === on) return;
@@ -32,7 +34,8 @@ export function createHostKillSwitch(
     moved(hostId);
   }
   /** This desktop engaged it there, so what the host says is not a switch of its own. */
-  const isOurs = (hostId: string) => sync.get(hostId).kill_switch_sent === 'engaged';
+  const isOurs = (hostId: string) =>
+    engaging.has(hostId) || sync.get(hostId).kill_switch_sent === 'engaged';
 
   /** Reads the state when its turn comes, so the last thing that a host hears is what counts. */
   async function tell(session: CoreSession, there?: boolean): Promise<void> {
@@ -42,9 +45,13 @@ export function createHostKillSwitch(
     if (there !== undefined) setOwn(hostId, there && !sent);
     // It is stopped already, and stays so when the switch of this desktop is released by itself.
     if (engaged ? own.has(hostId) || (sent && there !== false) : !sent) return;
-    if (!engaged) releasing.add(hostId);
-    await session.call.hostlink.killSwitch({ engaged });
-    db.write((tx) => sync.set(tx, hostId, { kill_switch_sent: engaged ? 'engaged' : 'off' }));
+    (engaged ? engaging : releasing).add(hostId);
+    try {
+      await session.call.hostlink.killSwitch({ engaged });
+      db.write((tx) => sync.set(tx, hostId, { kill_switch_sent: engaged ? 'engaged' : 'off' }));
+    } finally {
+      engaging.delete(hostId);
+    }
   }
   function inTurn(session: CoreSession, there?: boolean): Promise<void> {
     const mine = (turns.get(session.hostId) ?? Promise.resolve())
@@ -81,7 +88,8 @@ export function createHostKillSwitch(
      */
     async refused(session: CoreSession): Promise<boolean> {
       const { hostId } = session;
-      if (isOurs(hostId)) {
+      // A refusal can be older than the release that has just gone out. It is only said once.
+      if (isOurs(hostId) || releasing.delete(hostId)) {
         await inTurn(session);
         return true;
       }
