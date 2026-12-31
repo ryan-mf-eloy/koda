@@ -246,6 +246,9 @@ all of them from one Linux build (R4647) and those of macOS from a Mac. The file
 one commit gives one hash. `pnpm test:helpers` builds them for this machine and runs `test/helpers/`; `--sanitize` does the
 same with the address and undefined-behaviour sanitizers.
 
+The signature of `Koda.app` leaves these programs out, because it would change bytes whose hashes are in
+the manifest. On the signed track the release signs each of them before its hash is written (R5559).
+
 The headless Core runs its own Node executable with the compiled
 `out/main/koda-hook.js` entry. For Electron development and test builds,
 only the main bundle receives the absolute build interpreter path.
