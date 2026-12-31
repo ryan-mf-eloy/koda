@@ -14,6 +14,7 @@ pnpm check         # typecheck + lint + unit tests — run before saying work is
 pnpm e2e           # Playwright smoke tests against the web build
 pnpm e2e:electron  # Electron smoke test with the real Core (Linux: xvfb-run -a pnpm e2e:electron)
 pnpm screenshots   # writes PNGs of every route to e2e/__screenshots__/ for visual review
+node scripts/docs-pictures.mjs   # with `pnpm dev:web --port 5199` running: writes docs/screenshots and docs/media for the README
 pnpm format        # Prettier
 ```
 

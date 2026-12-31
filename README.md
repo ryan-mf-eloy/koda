@@ -104,7 +104,7 @@ Knowledge can be files, a page or a repository (one field knows which), or sourc
 GitHub, OneDrive and SharePoint.
 
 <p align="center">
-  <img src="docs/media/agent.gif" alt="Creating an agent: name, model, maximum effort and a Notion knowledge source" />
+  <img src="docs/media/agent.gif" alt="Creating an agent: name, model, maximum effort, knowledge and review" />
 </p>
 
 <p align="center">
