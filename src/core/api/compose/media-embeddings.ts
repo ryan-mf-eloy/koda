@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { ModelIdSchema } from '@koda/contracts/entities/model';
 import { KodaError } from '../../kernel';
+import type { Settle } from '../../guardrails';
 import { embeddingText } from '../../provider-net';
 import type { EmbeddingProvider } from '../../memory';
 import type { ModelInfo } from '../../providers';
@@ -13,7 +14,7 @@ interface Gateway {
   send<T>(
     call: Call,
     signal: AbortSignal,
-    run: (signal: AbortSignal) => Promise<T>,
+    run: (signal: AbortSignal, settle: Settle) => Promise<T>,
     budgetCode?: 'knowledge.budget_paused',
   ): Promise<T>;
 }
@@ -77,7 +78,7 @@ export function embeddingProvider(d: MediaPolicyDeps, gateway: Gateway): Embeddi
       return gateway.send(
         call(modelId, tokens),
         signal,
-        (s) => d.net.media.embed({ modelId, mode, texts, signal: s }),
+        (s, settle) => d.net.media.embed({ modelId, mode, texts, signal: s, settle }),
         mode === 'passage' ? 'knowledge.budget_paused' : undefined,
       );
     },

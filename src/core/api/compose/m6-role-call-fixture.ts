@@ -150,6 +150,8 @@ export function roleFixture(t: TestCore, run: Run) {
     budgets: {
       overLimit: () => state.over,
       evaluate: ({ maxOutputTokens }) => ({ kind: 'ok', maxOutputTokens, clamped: false }),
+      admit: ({ maxOutputTokens }) =>
+        Promise.resolve({ kind: 'ok', maxOutputTokens, clamped: false, settle: () => undefined }),
     },
     estimateTokens: (text) => text.length,
     redactor: { containsSecret: (text) => text.includes('private marker') },

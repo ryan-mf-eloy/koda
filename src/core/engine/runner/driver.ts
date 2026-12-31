@@ -258,13 +258,20 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
       ports.urls?.noteUserUrls(run.runId);
       const stepCtl = new AbortController();
       st.stepCtl = stepCtl;
+      const signal = AbortSignal.any([st.ctl.signal, stepCtl.signal]);
       const messageId = st.messageId ?? newMessage(st, run);
       const outcome = await step(run, messageId, {
-        signal: AbortSignal.any([st.ctl.signal, stepCtl.signal]),
+        signal,
         gate: async (estimate) => {
-          const verdict = ports.budgets.check({ ...run, ...estimate });
-          if (verdict.kind === 'ok') return verdict.maxOutputTokens ?? true;
-          return budgetDecision(st, run, verdict.kind);
+          const call = { ...run, ...estimate };
+          let verdict = await ports.budgets.admit(call, signal);
+          if (verdict.kind === 'ask') {
+            if (!(await budgetDecision(st, run, 'ask'))) return false;
+            verdict = await ports.budgets.admit({ ...call, granted: true }, signal);
+          }
+          if (verdict.kind === 'ok') return verdict;
+          if (verdict.kind !== 'cut') await budgetDecision(st, run, verdict.kind);
+          return false;
         },
       }).catch((error: unknown) => summaryBlocked(st, run, error));
       st.stepCtl = null;

@@ -285,3 +285,53 @@ describe('subscription windows', () => {
     },
   );
 });
+
+describe('a reset that is further away than any plan has (L04 §5.9, R5756)', () => {
+  const DAY = 24 * 60 * MIN;
+  const YEARS = START + 4_000 * DAY;
+  const reports = (id: string, used: number, resetsAt: number) =>
+    h.providers.cliUsage(id, [{ key: 'weekly', used, resetsAt: new Date(resetsAt).toISOString() }]);
+
+  it('L04 §5.9: holds no model, also when it was stored before', async () => {
+    const { cred } = await connectedOpenRouter();
+    const { cooldowns } = h.providers;
+    cooldowns.note('m', cred.id, YEARS, true);
+    expect(cooldowns.until('m', cred.id)).toBeNull();
+    cooldowns.note('m', cred.id, START + 30 * DAY, true);
+    expect(cooldowns.until('m', cred.id)).toBe(START + 30 * DAY);
+    db.db.conn
+      .prepare(
+        `insert into usage_windows (credential_id, window_key, label, resets_at, source, observed_at)
+         values (?, 'retry:n', 'retry', ?, 'none', ?)`,
+      )
+      .run(cred.id, YEARS, START);
+    expect(cooldowns.until('n', cred.id)).toBeNull();
+  });
+
+  it('L04 §5.11: is not known, and does not refuse the right one that comes after it', async () => {
+    const { cred } = await connectedOpenRouter();
+    db.db.conn
+      .prepare("update provider_credentials set kind = 'cli', runtime = 'codex' where id = ?")
+      .run(cred.id);
+    reports(cred.id, 40, YEARS);
+    expect(windows()).toMatchObject([{ window_key: 'weekly', used: 0.4, resets_at: null }]);
+    db.db.conn.prepare('update usage_windows set resets_at = ?').run(YEARS);
+    reports(cred.id, 50, START + 7 * DAY);
+    expect(windows()).toMatchObject([{ used: 0.5, resets_at: START + 7 * DAY }]);
+  });
+});
+
+it('L04 §8: a change that waits for its second asks nothing of a database that is closed (R5753)', async () => {
+  const { cred } = await connectedOpenRouter();
+  db.db.conn
+    .prepare("update provider_credentials set kind = 'cli', runtime = 'codex' where id = ?")
+    .run(cred.id);
+  const report = (used: number) =>
+    h.providers.cliUsage(cred.id, [{ key: 'weekly', used, resetsAt: null }]);
+  report(10);
+  report(20);
+  h.providers.stop();
+  await h.providers.settled();
+  db.db.conn.close();
+  expect(() => db.clock.advance(MIN)).not.toThrow();
+});

@@ -92,6 +92,7 @@ export function createNativeRuntime(deps: {
         ...(input.model.effort === null ? {} : { effort: input.model.effort }),
         attribution: input.attribution,
         signal,
+        settle: input.settle,
       });
       for await (const part of parts) {
         switch (part.type) {

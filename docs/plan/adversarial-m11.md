@@ -176,3 +176,24 @@ pairing, the lock of the phone and the search palette.
 What the reader did not read: the screens of terminals, differences and pipelines beyond their inputs; computer use;
 the charts of the reports; the agent editor beyond its day budget; automations; hosts; and the first start. Nothing was
 run at 390 px, at 200 % zoom or with the keyboard alone. The browser suite has those.
+
+## Round 2, R2d: what holds when several things happen at once
+
+One blocker, two majors and one minor. A sweep over the timers of the Core, added by the correction, found four more of the first kind.
+
+| ID              | Failure before correction                                                                                                                                                                                                                    | Correction and case                                                                                                                                                                                                 |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R2d-1 · blocker | A Discord heartbeat that came due while its connection closed ended the Core. Four other timers could do the same: the daily prune of what a host sent, the end of a pairing code, the window of a plan, and an MCP server whose stop fails. | `490a3cea`, `20291be0`, `7411c1f5` · R5753 · [`discord-gateway.test.ts`](../../src/core/work/bridges/transports/discord-gateway.test.ts), [`close-timers.test.ts`](../../src/core/api/compose/close-timers.test.ts) |
+| R2d-2 · major   | The kill switch, engaged while a release was being signed, said "engaged" and was off a moment later.                                                                                                                                        | `55c579e7` · R5754 · [`kill-switch.test.ts`](../../src/core/guardrails/kill-switch/kill-switch.test.ts)                                                                                                             |
+| R2d-3 · major   | Calls that were checked at the same time each got all that was left of a budget.                                                                                                                                                             | `093ac6d4` · R5755 · [`reservations.test.ts`](../../src/core/guardrails/budgets/reservations.test.ts), [`runner-parallel.test.ts`](../../src/core/api/compose/runner-parallel.test.ts)                              |
+| R2d-4 · minor   | One answer with a reset time far away stopped the forge of an account for good.                                                                                                                                                              | `a3ccd31f` · R5756 · [`sync.test.ts`](../../src/core/forge/sync.test.ts)                                                                                                                                            |
+
+Turns of a CLI have no estimate before they end, so several at once can still pass a budget together. A bundle for a
+host counts what the ledger has, not calls on their way.
+
+What held: the kill switch over runs, role calls, jobs, MCP servers, hosts and bridges; replies whose outcome is unknown; messages that
+come twice; the forge tools; the taint of memory; and MCP over stdio on a Windows host, by reading.
+
+What the reader did not read: budgets with real workers and host runs from end to end, taint across delegations,
+automations, knowledge and skills, the kill switch in a running browser session, parts of `core/forge`, and WhatsApp,
+voice notes and files of the bridges.

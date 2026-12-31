@@ -3,6 +3,7 @@ import type { WriteTx } from '../db';
 import { toIso } from '../kernel';
 import { samePeriod } from '../usage';
 import { emitAfterCommit, emitStored, providersChange, type ProvidersContext } from './context';
+import { FARTHEST_RESET_MS } from './cooldowns';
 import type { OpenRouterKeyInfo } from './ports';
 import * as z from 'zod';
 import type { RuntimeEvent } from '@koda/contracts/entities/runtime';
@@ -165,11 +166,14 @@ export function cliUsage(ctx: ProvidersContext, id: string, windows: CliWindows)
   const parsed = reports.safeParse(windows);
   if (!parsed.success || !parsed.data.length) return;
   const source = cred.runtime === 'codex' ? 'cli-request' : 'cli-event';
+  // One that is further away than any plan has is not known (R5756), whoever stored it.
+  const near = (at: number | null | undefined) =>
+    at != null && at <= ctx.clock.now() + FARTHEST_RESET_MS ? at : null;
   ctx.db.write((tx) => {
     for (const window of parsed.data) {
       const old = ctx.store.windows(id).find((w) => w.window_key === window.key);
-      const resetsAt = window.resetsAt === null ? null : Date.parse(window.resetsAt);
-      const stored = old?.resets_at ?? null;
+      const resetsAt = near(window.resetsAt === null ? null : Date.parse(window.resetsAt));
+      const stored = near(old?.resets_at);
       // A period that ended, or one before the stored period.
       if (
         resetsAt !== null &&
@@ -241,6 +245,7 @@ function publish(ctx: ProvidersContext, connectionId: string): void {
   ctx.clock.setTimer(COALESCE_MS - (now - state.at), () => {
     const ids = [...(state.pending ?? [])];
     state.pending = null;
-    flush(ids);
+    // The Core can be closed by now, and this timer belongs to nobody who would stop it.
+    if (ctx.db.conn.open) flush(ids);
   });
 }

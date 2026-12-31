@@ -176,13 +176,15 @@ export function createModelMedia(deps: OneShotDeps, transport: TransportDeps): M
       const vectors = z.array(z.array(z.number().finite()).length(embedding.dimensions));
       const out: number[][] = [];
       for (let start = 0; start < input.texts.length; start += limit) {
+        const end = Math.min(start + limit, input.texts.length);
+        const left = (input.texts.length - end) / input.texts.length;
         const values = input.texts
-          .slice(start, start + limit)
+          .slice(start, end)
           .map((text) => embeddingText(embedding, input.mode, text));
         const { value } = await metered(
           deps,
           target,
-          { ...input, purpose: 'embedding' },
+          { ...input, purpose: 'embedding', settle: () => input.settle?.(left) },
           async (seen) => {
             const result = await model.doEmbed({ values, ...cancellation(input.signal) });
             seen.responded = true;

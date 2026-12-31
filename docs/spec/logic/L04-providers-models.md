@@ -947,7 +947,8 @@ another credential cannot release them. The kill switch still governs row 30a.
 usage limit or `retry-after` whose reset time is known: the primary is skipped until that time
 (cool-down, stored in memory and in `usage_windows.resets_at`). Native chat keys this hint by
 credential and full model id. The reserved `retry:<modelId>` window has `source = none` and null
-usage and peak. It is private to routing, excluded from the reported windows in §2.7, the usage
+usage and peak. A reset more than 32 days away, longer than the window of any plan, counts as
+unknown wherever it comes from or is stored (R5756). The hint is private to routing, excluded from the reported windows in §2.7, the usage
 view and history. Only future resets hold a call. A zero or expired hint with no other known
 reset leaves an unknown deadline, avoiding an immediate redispatch loop. A signed alternative
 credential can still serve the model. Row 30a permits the owner to retry a held chat before the

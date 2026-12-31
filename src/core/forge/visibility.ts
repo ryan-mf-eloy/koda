@@ -2,6 +2,7 @@ import * as z from 'zod';
 import type { ForgeDeps } from './ports';
 import { openPull } from './branch-checks';
 import { parse, scope } from './protocol';
+import { LONGEST_LIMIT_MS } from './quota';
 interface Subject {
   number?: number;
   pipelineId?: string;
@@ -74,7 +75,9 @@ export function visibility(d: ForgeDeps) {
     );
     return [...current.values()].filter(({ repo, resource, interval }) => {
       const next = schedule.pluck().get(interval, repo, resource, repo, resource);
-      return typeof next !== 'number' || next <= d.clock.now();
+      const now = d.clock.now();
+      // Nothing waits longer than a limit can. A later moment is of a header before R5756.
+      return typeof next !== 'number' || next <= now || next > now + 2 * LONGEST_LIMIT_MS;
     });
   }
   return { due, visible, watching: listed };

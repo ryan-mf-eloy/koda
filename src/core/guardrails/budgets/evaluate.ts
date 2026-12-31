@@ -1,5 +1,6 @@
 import type { BudgetBasis } from '@koda/contracts/entities/guardrails';
 import type { CallCost, SpendTotals } from './ports';
+import type { Reserved } from './reservations';
 import type { BudgetRow } from './store';
 
 /**
@@ -39,7 +40,13 @@ export interface EvaluationInputs {
   periodBudgets: readonly BudgetRow[];
   extension: { extraMicroUsd: number; extraTokens: number };
   spendOf(row: BudgetRow): SpendTotals;
+  /** What the calls on their way may still cost it (R5755). */
+  reservedOf(row: BudgetRow): Reserved;
 }
+
+export const NOTHING: SpendTotals = {
+  ...{ billedMicro: 0, equivalentMicro: 0, unpricedRequests: 0, tokens: 0, estimatedRequests: 0 },
+};
 
 /** Money counted by a basis (§5.13 "Basis"): billable, or billable + equivalent. */
 export function spentIn(basis: BudgetBasis, totals: SpendTotals): number {

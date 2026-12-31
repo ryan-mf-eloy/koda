@@ -1,7 +1,7 @@
 import { chmod, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
-import { expect, it, vi, onTestFinished } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { harness } from '../../../../test/fixtures/mcp-launch/harness';
 import { KodaError } from '../../kernel';
 import { desktop } from '../../../../test/fixtures/mcp-launch/testing';
@@ -140,4 +140,30 @@ it('L15 §4.2 preserves an explicit stop during discovery even if the peer close
   } finally {
     release();
   }
+});
+
+describe('a server that cannot be put away (L15 §4.2, R5753)', () => {
+  const unhandled = vi.fn();
+  beforeEach(() => void process.on('unhandledRejection', unhandled.mockReset()));
+  afterEach(() => void process.off('unhandledRejection', unhandled));
+  const refused = () => {
+    throw new Error('EBUSY: resource busy or locked');
+  };
+
+  it('L15 §4.2: an idle stop that fails ends nothing else, and the next call starts it again', async () => {
+    const h = await harness();
+    onTestFinished(h.cleanup);
+    const id = await h.setup();
+    h.enabled(id);
+    const lease = await h.m.acquire(id, 'use');
+    lease.release();
+    const write = vi.spyOn(h.db, 'write').mockImplementation(refused);
+    h.clock.advance(60_000);
+    await vi.waitFor(() => expect(write).toHaveBeenCalled());
+    await setImmediate();
+    await setImmediate();
+    write.mockRestore();
+    expect((await h.m.start({ id }, desktop)).value.status).toBe('running');
+    expect(unhandled).not.toHaveBeenCalled();
+  });
 });

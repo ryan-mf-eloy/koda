@@ -103,6 +103,30 @@ describe('streamStep (native runtime step)', () => {
     });
   });
 
+  it.each(['the end', 'an error', 'a cut'])(
+    'L09 §5.13: the row of a call takes its place in the budgets in one turn, at %s (R5755)',
+    async (how) => {
+      const h = harness({
+        turns: [
+          how === 'an error'
+            ? { error: { kind: 'auth' } }
+            : { stream: [{ text: 'one' }, { text: 'two' }], usage: { input: 1, output: 1 } },
+        ],
+      });
+      const rows: number[] = [];
+      const settle = () => {
+        rows.push(h.recorded.length);
+        queueMicrotask(() => rows.push(h.recorded.length));
+      };
+      const read = async () => {
+        for await (const part of h.stream(input({ settle })))
+          if (how === 'a cut' && part.type === 'text-delta') return;
+      };
+      await read().catch(() => undefined);
+      expect(rows).toEqual([0, 1]);
+    },
+  );
+
   it('L05 AC 3: tools reach the model without execute; the call is reported, never run', async () => {
     const h = harness({
       turns: [

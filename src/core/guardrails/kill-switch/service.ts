@@ -52,7 +52,11 @@ export interface KillSwitchDeps {
 export interface KillSwitchService {
   isEngaged(): boolean;
   engage(p: Principal): Promise<{ value: GuardrailsState; changeSeq: number }>;
-  /** `may` is asked in the transaction of the release. Without its yes the switch stays engaged. */
+  /**
+   * An engage that was asked while the release is being signed wins, and the answer says so
+   * (R5754). `may` is asked in the transaction of the release. Without its yes the switch stays
+   * engaged.
+   */
   release(
     p: Principal,
     may?: (tx: WriteTx) => boolean,
@@ -106,6 +110,10 @@ export function createKillSwitch(deps: KillSwitchDeps): KillSwitchService {
   let engaged = row().kill_engaged === 1 || overlay() !== undefined;
   /** The engagement is in the database (signed row or overlay); retried until it is. */
   let persisted = engaged;
+  /** How often somebody asked for it. A release goes only as far as the last ask that it saw. */
+  let asks = 0;
+  /** Releases that are being signed. None of them says yet whether it will count. */
+  let releasing = 0;
   const listeners = new Set<(engaged: boolean) => void>();
   const askers = new Set<(by: Principal) => void>();
   let elsewhere: SwitchesElsewhere | undefined;
@@ -178,6 +186,8 @@ export function createKillSwitch(deps: KillSwitchDeps): KillSwitchService {
         { table: STATE_TABLE, key: STATE_KEY, op: 'update', values },
       ]);
       deps.db.write((tx) => {
+        // A release that was asked later is through already.
+        if (!overlay() && row().kill_engaged === 0) return;
         tx.conn
           .prepare(
             'update guardrail_state set kill_engaged = 1, engaged_at = ?, engaged_by = ?, mac = ? where id = 1',
@@ -197,12 +207,13 @@ export function createKillSwitch(deps: KillSwitchDeps): KillSwitchService {
     may: (tx: WriteTx) => boolean,
   ): Promise<number | undefined> {
     if (!deps.vault.unlocked()) throw new KodaError('vault.locked');
+    const seen = asks;
     const values = { kill_engaged: 0, engaged_at: null, engaged_by: null };
     const ticket = await deps.covered.prepare([
       { table: STATE_TABLE, key: STATE_KEY, op: 'update', values },
     ]);
-    return deps.db.write((tx) => {
-      if (!may(tx)) return undefined;
+    const changeSeq = deps.db.write((tx) => {
+      if (asks !== seen || !may(tx)) return undefined;
       tx.conn
         .prepare(
           'update guardrail_state set kill_engaged = 0, engaged_at = null, engaged_by = null, mac = ? where id = 1',
@@ -211,11 +222,15 @@ export function createKillSwitch(deps: KillSwitchDeps): KillSwitchService {
       narrowings.clear(tx, STATE_TABLE, STATE_KEY, COL);
       return record(tx, 'guardrails.kill_released', p);
     });
+    // In the same turn as the commit: an engage that comes next must not take it for engaged.
+    if (changeSeq !== undefined) engaged = persisted = false;
+    return changeSeq;
   }
 
   return {
     isEngaged: () => engaged,
     async engage(p) {
+      asks += 1;
       for (const asked of askers) {
         try {
           asked(p);
@@ -223,7 +238,8 @@ export function createKillSwitch(deps: KillSwitchDeps): KillSwitchService {
           deps.logger.error('who engages the kill switch was not noted', { error });
         }
       }
-      if (engaged && persisted) {
+      // While a release is being signed this one takes its place, with everything that belongs to it.
+      if (engaged && persisted && releasing === 0) {
         notify();
         return { value: state(), changeSeq: deps.feed.head() };
       }
@@ -257,15 +273,18 @@ export function createKillSwitch(deps: KillSwitchDeps): KillSwitchService {
         }
         notify();
       }
-      if (persisted) await sign(at, p);
+      if (persisted) {
+        const signed = sign(at, p);
+        // The ticket of a release that lost is given back late, and the narrowing counts until then.
+        if (releasing === 0) await signed;
+      }
       return { value: state(), changeSeq };
     },
     async release(p, may = () => true) {
       if (!engaged && !elsewhere?.engaged()) return { value: state(), changeSeq: deps.feed.head() };
-      const changeSeq = await releaseSigned(p, may);
+      releasing += 1;
+      const changeSeq = await releaseSigned(p, may).finally(() => (releasing -= 1));
       if (changeSeq === undefined) return { value: state(), changeSeq: deps.feed.head() };
-      engaged = false;
-      persisted = false;
       elsewhere?.release();
       notify();
       return { value: state(), changeSeq };

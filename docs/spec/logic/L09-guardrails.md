@@ -1747,7 +1747,8 @@ same effect as crossing the money limit, for every next call of the run, priced 
 guardrails #25). Local models (source `local`) are bounded by steps and wall time only. The pre-call evaluation below treats such a model as unpriced. Runtimes that report no usage at all are bounded by L05 §5.9's duration cap.
 
 **Spend and attribution.** Spend comes from L21 `usage.spend` (which reads `usage_hourly` for day
-and month and includes estimated in-flight rows). Every ledger row a run causes counts for that
+and month). It has only what the ledger has: a call that is on its way is not in it, and counts as
+"Calls at the same time" below says. Every ledger row a run causes counts for that
 run's root run, including workers, sub-agents, compaction and tool-model calls (L21 attributes
 them through `root_run_id`).
 
@@ -1777,6 +1778,29 @@ when that is lower); only when the call does not fit even at the floor does the 
 fire. A clamped call that stops at its limit is continued by the model loop as usual (L04). On every `usage.recorded` L09 updates `budget_state`:
 crossing `warn_ratio` emits `budget.warned` once per period; crossing the limit emits
 `budget.exceeded` once per period.
+
+**Calls at the same time (R5755).** The estimate of an allowed call counts as spent in every budget
+that the call belongs to (its tree, its agent's day, the month) from its check until its ledger row
+is written, or until it ended without one. These reservations are in memory
+(`budgets/reservations.ts`) and end with the Core. A row takes the place of its reservation in one turn, so
+no check sees both or neither; the batches of an embedding give back their part one by one. A
+retry, a fallback model and an extension end the reservation of the attempt before them.
+
+- **The ledger alone decides who is asked or held.** A call that does not fit what is spent asks or
+  holds as above. One that only does not fit because of the others changes nothing for the person:
+  its run stays `running` and waits until a reservation ends, a limit is raised or more is allowed,
+  and is checked again. The output clamp counts the reservations too, down to the same floor. A
+  title, a handoff and a consolidation wait for their whole answer instead.
+- A stop, an abort, a quit and the kill switch end the wait. There is no deadlock: a reservation is
+  held only while a request is at the vendor, never while a tool or a worker runs or a person is
+  asked. A large call can be passed by smaller ones that fit.
+- This holds for each native call: steps, summaries, titles, handoffs, memory, OCR, transcription,
+  speech and embeddings, and for workers of both kinds. Media with an unknown price reserves
+  nothing. An external runtime names no estimate, so its turns are checked against the ledger alone.
+- What a person sees (`spentMicroUsd`, `state`), the alerts, the holds and the caps of a bundle
+  stay ledger numbers. Runs on hosts count as `Host runs` says and are in no reservation of the
+  desktop; a host does the same with the caps it was given. A bundle that is computed while calls
+  are on their way does not know them, so both together can pass the limit by those calls.
 
 **Effects.**
 
@@ -1981,8 +2005,11 @@ and resumable (L06 row 19b); the scheduler and webhook
 listener stop accepting (deliveries answered 503 and recorded as skipped, L18); new runs and calls
 get `guardrail.killed`. The in-memory switch applies before anything is written; if the write
 fails, work in flight is aborted all the same and the next engage writes it again (adv-m3
-guardrails #12). A release also ends the switches that hosts have of their own, and works for them
-while the one here is off (L24b §5.26, R5430). Releasing resumes nothing by itself; the release confirmation lists the
+guardrails #12). An engage wins over every release that was asked before it, also while that release
+is being signed: it does its whole work again (the cancel pass, the pauses, the narrowing, the
+aborts), the release changes nothing, and both answers say that the switch is engaged (R5754). A
+release also ends the switches that hosts have of their own, and works for them while the one here is
+off (L24b §5.26, R5430). Releasing resumes nothing by itself; the release confirmation lists the
 paused runs, each resumed by the user (or all with "Resume all"). While engaged, no run transition
 leads to `queued` or `running` (L06 §4.1 kill-switch invariant: an answer or a resume of an
 interrupted run ends in `paused`, and boot auto-resume is skipped); Retry and Continue without it

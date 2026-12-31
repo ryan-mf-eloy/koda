@@ -226,13 +226,14 @@ export function createRemote(deps: RemoteDeps) {
     resumed: () => connections.checkExpiry(),
     shutdown() {
       trust.stop();
-      return oneByOne(() => server.stop('shutdown'));
+      return oneByOne(() => server.stop('shutdown').finally(pairing.halt));
     },
     /** At once, for a Core that ends without a drain. */
     abandon(): void {
       connections.closeAll();
       dead = true;
       trust.stop();
+      pairing.halt();
       server.abandon();
     },
 

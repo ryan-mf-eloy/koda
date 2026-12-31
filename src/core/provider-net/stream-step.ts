@@ -59,6 +59,8 @@ export interface StepStreamInput {
   effort?: EffortLevel | undefined;
   attribution?: UsageEventInput['attribution'];
   signal: AbortSignal;
+  /** As in `OneShotInput`. */
+  settle?: ((left?: number) => void) | undefined;
 }
 
 export type StepFinishReason =
@@ -172,6 +174,8 @@ export function createStepStream(deps: StepStreamDeps) {
     const record = (row: Pick<UsageEventInput, 'usage' | 'status'> & Partial<UsageEventInput>) => {
       const at = deps.clock.now();
       const toolFees = search.fees();
+      // In one turn with the row: the call never counts twice, and there is no moment without it.
+      input.settle?.();
       const result = deps.usage.record({
         ...(toolFees ? { toolFees } : {}),
         ...base,

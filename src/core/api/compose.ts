@@ -1370,6 +1370,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       runsOfDesktop?.stop();
       alone?.stop();
       hosts?.stop();
+      home?.stop();
       mirrored?.stop();
       hostRuns.stop();
       tabsOfHosts.stop();
@@ -1423,6 +1424,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       perf.stop();
       hostSide?.stop();
       hosts?.stop();
+      home?.stop();
       mirrored?.stop();
       hostRuns.stop();
       tabsOfHosts.stop();

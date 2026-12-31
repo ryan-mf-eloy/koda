@@ -5,6 +5,11 @@ import { fail, scope } from './protocol';
 import { toIso } from '../kernel';
 import type { ForgeStatus } from '@koda/contracts/entities/code';
 
+/** The window of every forge is an hour. A server that names a later moment is wrong (R5756). */
+export const LONGEST_LIMIT_MS = 3_600_000;
+/** The first requests after a limit do not all come together. */
+const JITTER_MS = 5_000;
+
 export class Pool {
   readonly inferred = new Map<string, PipelineView['stages'] | null>();
   readonly closed = new AbortController();
@@ -60,12 +65,16 @@ export class Pool {
     return { account, state: failed ? 'offline' : 'ok' };
   }
   until(t: ForgeTarget) {
+    const now = this.deps.clock.now();
+    // One that lies further away came from a header before R5756, or the clock was set back.
+    const farthest = now + LONGEST_LIMIT_MS + JITTER_MS;
     const persisted = this.deps.db.conn
-      .prepare('select max(rate_reset_at) from forge_sync where account_id=?')
+      .prepare('select max(rate_reset_at) from forge_sync where account_id=? and rate_reset_at<=?')
       .pluck()
-      .get(t.accountId);
-    const n = Math.max(this.limits.get(t.accountId)?.until ?? 0, Number(persisted ?? 0));
-    return n > this.deps.clock.now() ? n : 0;
+      .get(t.accountId, farthest);
+    const known = this.limits.get(t.accountId)?.until ?? 0;
+    const n = Math.max(known <= farthest ? known : 0, Number(persisted ?? 0));
+    return n > now ? n : 0;
   }
   low(t: ForgeTarget) {
     return this.limits.get(t.accountId)?.low ?? false;
@@ -89,14 +98,15 @@ export class Pool {
       limit = Number(get('limit')),
       reset = Number(get('reset')) * 1000;
     const now = this.deps.clock.now();
+    const capped = (time: number) => Math.min(time, now + LONGEST_LIMIT_MS);
     let until = this.until(t);
-    if (remaining === 0) until = Math.max(until, reset > now && reset < 8e15 ? reset : now + 60000);
+    if (remaining === 0) until = Math.max(until, reset > now ? capped(reset) : now + 60000);
     const retry = r.headers.get('retry-after');
     if (r.status === 429 || (r.status === 403 && retry !== null)) {
       const time =
         retry === null ? NaN : /^\d+$/.test(retry) ? now + Number(retry) * 1000 : Date.parse(retry);
-      const jitter = parseInt(scope(t).slice(0, 4), 16) % 5001;
-      until = Math.max(until, time >= now && time < 8e15 ? time + jitter : now + 60000 + jitter);
+      const jitter = parseInt(scope(t).slice(0, 4), 16) % (JITTER_MS + 1);
+      until = Math.max(until, (time >= now ? capped(time) : now + 60000) + jitter);
     }
     this.limits.set(t.accountId, {
       until,

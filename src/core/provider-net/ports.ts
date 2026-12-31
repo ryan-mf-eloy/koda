@@ -153,6 +153,11 @@ export interface OneShotInput {
   /** L21 §5.2 key; default `<purpose>:<ulid>:0:1:<slug>:0`. */
   idempotencyKey?: string | undefined;
   signal?: AbortSignal | undefined;
+  /**
+   * Called in the turn that writes the ledger row, with the part of the call (0 to 1) that is still
+   * to come: until then the call counts in the budgets as it was estimated (L09 §5.13, R5755).
+   */
+  settle?: ((left?: number) => void) | undefined;
 }
 
 export interface OneShotResult {
@@ -162,7 +167,7 @@ export interface OneShotResult {
   latencyMs: number;
 }
 
-type MediaInput = Pick<OneShotInput, 'modelId' | 'signal' | 'attribution'>;
+type MediaInput = Pick<OneShotInput, 'modelId' | 'signal' | 'attribution' | 'settle'>;
 export interface ModelMedia {
   transcribe(
     input: MediaInput & {

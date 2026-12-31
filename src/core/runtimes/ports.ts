@@ -42,6 +42,8 @@ export interface RuntimeTurn {
   /** Which model of the chain of the run this is (L21 §2.1). */
   fallbackHop?: number;
   purpose: UsagePurpose;
+  /** Native: called in the turn that writes the ledger row of the call (L09 §5.13, R5755). */
+  settle?: ((left?: number) => void) | undefined;
 }
 
 /**
@@ -74,6 +76,7 @@ export interface OneShotRequest {
   maxOutputTokens: number;
   signal: AbortSignal;
   attribution?: UsageEventInput['attribution'];
+  settle?: ((left?: number) => void) | undefined;
 }
 
 /** The native runtime (L05 §5.2): one `streamText` call per step, through provider-net. */
@@ -117,6 +120,7 @@ export interface ModelStepInput {
   effort?: EffortLevel | undefined;
   attribution?: UsageEventInput['attribution'];
   signal: AbortSignal;
+  settle?: ((left?: number) => void) | undefined;
 }
 
 export type ModelStepPart =

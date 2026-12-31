@@ -154,6 +154,29 @@ it('L11 AC 14: separates queries from documents and meters each physical batch',
   expect(new Set(recorded.map((row) => row.idempotencyKey)).size).toBe(3);
 });
 
+it('L09 §5.13: the rows of the batches take the place of the call one after the other (R5755)', async () => {
+  const { modelId, media, recorded } = fixture('embedding');
+  const answer = (count: number) => ({
+    status: 200,
+    json: { data: Array.from({ length: count }, (_, index) => ({ embedding: [0, 1], index })) },
+  });
+  server.script('POST', '/v1/embeddings', answer(2048), answer(2048));
+  const parts: [number, number][] = [];
+  await media.embed({
+    modelId,
+    texts: Array.from({ length: 4096 }, () => 'item'),
+    mode: 'passage',
+    settle: (left = 0) => {
+      const before = recorded.length;
+      queueMicrotask(() => parts.push([left, recorded.length - before]));
+    },
+  });
+  expect(parts).toEqual([
+    [0.5, 1],
+    [0, 1],
+  ]);
+});
+
 it.each(
   [[{ embedding: [1] }], [], [{ embedding: [1, 2] }, { embedding: [2, 3] }]].map((data) => ({
     data,

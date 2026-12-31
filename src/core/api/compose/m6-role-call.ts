@@ -31,7 +31,7 @@ export interface RoleCallDeps extends RoleLaunchDeps {
   net: Pick<NativeRuntime, 'oneShot'>;
   usage: Pick<UsageLedger, 'record' | 'maxNextCallCost'>;
   kill: Pick<KillSwitchService, 'isEngaged' | 'subscribe'>;
-  budgets: Pick<BudgetsService, 'evaluate' | 'overLimit'>;
+  budgets: Pick<BudgetsService, 'evaluate' | 'overLimit' | 'admit'>;
   estimateTokens(text: string): number;
   redactor: Pick<SecretRedactor, 'containsSecret'>;
   external(): {
@@ -172,7 +172,26 @@ export function buildRoleCalls(k: RoleKernel, d: RoleCallDeps) {
     }
     authorize();
     if (role.runtime === 'native') {
-      const { text, usage } = await bounded(signal, d.net.oneShot(input));
+      const call = {
+        ...{ modelId, agentId, inputTokens, maxOutputTokens },
+        rootRunId: attribution.rootRunId ?? null,
+      };
+      // Half a title is no title: it waits for the money that other calls may still need (R5755).
+      const admitted = await d.budgets.admit(call, signal, { whole: true });
+      signal.throwIfAborted();
+      if (admitted.kind !== 'ok') throw new KodaError('guardrail.denied');
+      const { settle } = admitted;
+      // An abort ends the wait below at once, and the call when its ledger row is written.
+      const send = async () => {
+        try {
+          // It may have waited, and what it was allowed for can be over.
+          authorize();
+          return await d.net.oneShot({ ...input, settle });
+        } finally {
+          settle();
+        }
+      };
+      const { text, usage } = await bounded(signal, send());
       return { text, usage };
     }
     if (
