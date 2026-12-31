@@ -1,4 +1,7 @@
 import type { PathJudge } from './judge';
+import { globBaseOf } from './deletes';
+import { readWords, type ReadWords } from './options';
+import { FIND_TESTS, FIND_VALUES, NO_FILES, OPTIONS } from './readonly-options';
 import { literalWord, type CommandLine, type SimpleCommand, type Word } from './types';
 
 /**
@@ -9,64 +12,11 @@ import { literalWord, type CommandLine, type SimpleCommand, type Word } from './
  * sensitive-file checks; recursive or glob reads return the paths to scan for sensitive files.
  */
 
-const TABLE: Readonly<Record<string, readonly string[]>> = {
-  ls: [],
-  pwd: [],
-  cat: [],
-  head: [],
-  wc: [],
-  stat: [],
-  du: [],
-  df: [],
-  which: [],
-  basename: [],
-  dirname: [],
-  realpath: [],
-  sha256sum: [],
-  md5sum: [],
-  cmp: [],
-  diff: [],
-  echo: [],
-  printf: [],
-  uname: [],
-  whoami: [],
-  tail: ['-f', '-F', '--follow'],
-  sort: ['-o', '--output', '--compress-program', '--files0-from', '--random-source'],
-  uniq: [],
-  tree: ['-o'],
-  // `-f FILE` reads dates from a file and prints each bad line: a reader (adv-m3 #8).
-  date: ['-s', '--set', '-f', '--file'],
-  file: ['-C', '--compile', '-m', '--magic-file'],
-  grep: ['--pre', '--pre-glob', '--hostname-bin'],
-  rg: ['--pre', '--pre-glob', '--hostname-bin'],
-  find: [
-    '-exec',
-    '-execdir',
-    '-ok',
-    '-okdir',
-    '-delete',
-    '-fprint',
-    '-fprint0',
-    '-fprintf',
-    '-fls',
-  ],
-  jq: [],
-};
-
 /** The programs of the table: the only ones whose arguments may be non-literal (§5.7.2). */
-export const READ_ONLY_PROGRAMS: ReadonlySet<string> = new Set(Object.keys(TABLE));
-
-/** Programs whose operands are not paths. */
-const NO_PATHS = new Set([
-  'pwd',
-  'which',
-  'basename',
-  'dirname',
-  'echo',
-  'printf',
-  'uname',
-  'whoami',
-  'date',
+export const READ_ONLY_PROGRAMS: ReadonlySet<string> = new Set([
+  ...NO_FILES,
+  ...Object.keys(OPTIONS),
+  'find',
 ]);
 
 /** Content readers of the glob rule. */
@@ -87,156 +37,134 @@ const CONTENT_READERS = new Set([
   'file',
 ]);
 
-/** The first operand is a pattern or a filter, not a path. */
-const PATTERN_FIRST = new Set(['grep', 'rg', 'jq']);
+/** A folder whose content a line reads. */
+export interface ScanPath {
+  path: string;
+  /** The names in it come from a wildcard, so a link counts and so does a name like `--pre=x`. */
+  glob: boolean;
+  /** The reader follows the links to folders that it meets. */
+  follow: boolean;
+}
 
 export interface ReadOnlyResult {
   readOnly: boolean;
-  /** Absolute paths read (operands and `<` targets). */
+  /**
+   * Set when only an unknown option keeps the line from being read-only: what its readers read is
+   * known, and a sensitive file among it asks as it does without that option.
+   */
+  unsure?: true;
+  /** Absolute paths read (operands, `<` targets and the files that options name). */
   readPaths: string[];
-  /** Absolute directories to scan for sensitive files (recursive or glob reads). */
-  scanPaths: string[];
+  /** Folders to scan for sensitive files. A path that is a file is in `readPaths` too. */
+  scanPaths: ScanPath[];
 }
 
 const NOT_READ: ReadOnlyResult = { readOnly: false, readPaths: [], scanPaths: [] };
 
-/**
- * True when `arg` names a forbidden option of `program`: exact, with an attached value, in a
- * short cluster, or any abbreviation of a long option (`--o` for `--output`; adv-m3 #8).
- */
-function forbidden(program: string, arg: string): boolean {
-  if (program === 'find') return (TABLE.find ?? []).includes(arg);
-  for (const option of TABLE[program] ?? []) {
-    if (option.startsWith('--')) {
-      const name = arg.split('=')[0] ?? arg;
-      if (name.length > 2 && name.startsWith('--') && option.startsWith(name)) return true;
-    } else if (/^-[A-Za-z]+$/.test(arg) && !arg.startsWith('--') && arg.includes(option.slice(1))) {
-      return true;
-    } else if (arg.startsWith(option)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function operandsOf(command: SimpleCommand): Word[] {
-  const out: Word[] = [];
-  let ended = false;
-  for (const arg of command.args) {
-    if (!ended && arg.text === '--') {
-      ended = true;
-      continue;
-    }
-    if (!ended && arg.text.startsWith('-') && arg.text.length > 1) continue;
-    out.push(arg);
-  }
-  return out;
-}
-
-const recursiveFlag = (args: readonly Word[]) =>
-  args.some(
-    (a) =>
-      (a.text.length > 2 && '--recursive'.startsWith(a.text.split('=')[0] ?? '')) ||
-      a.text.startsWith('--dereference-recursive') ||
-      a.text === 'recurse' ||
-      a.text.endsWith('=recurse') ||
-      a.text === '-drecurse' ||
-      /^-[A-Za-z]*[rR][A-Za-z]*$/.test(a.text),
-  );
-
-/**
- * The value attached to an option word (`--from-file=.env` → `.env`, `-f.env` → `.env`), which
- * may name a file the program reads: it is checked as a read path (adv-m3 #8). A value that is
- * not a path resolves inside the working root and changes nothing.
- */
-function attachedValue(arg: string): string | null {
-  if (arg.startsWith('--')) {
-    const eq = arg.indexOf('=');
-    return eq > 0 && eq < arg.length - 1 ? arg.slice(eq + 1) : null;
-  }
-  return arg.startsWith('-') && arg.length > 2 ? arg.slice(2) : null;
-}
-
-/** `find`'s options before its start paths (`-H`, `-L`, `-P`, `-D x`, `-O3`). */
+/** `find`'s start paths; null with a test that is not known or one that follows links (`-L`). */
 function findStarts(args: readonly Word[]): Word[] | null {
   let i = 0;
   while (i < args.length) {
     const text = args[i]?.text ?? '';
-    // `-L` follows symlinks out of the roots the start paths were checked against.
-    if (text === '-L' || text === '-follow') return null;
     if (text === '-H' || text === '-P' || /^-O[0-9]*$/.test(text)) i++;
     else if (text === '-D') i += 2;
     else break;
   }
   const rest = args.slice(i);
-  if (rest.some((a) => a.text === '-follow')) return null;
-  const end = rest.findIndex((a) => /^[-(!]/.test(a.text));
-  const starts = (end < 0 ? rest : rest.slice(0, end)).filter((a) => a.literal);
+  const end = rest.findIndex((a) => /^[-(!,]/.test(a.text));
+  const starts = end < 0 ? rest : rest.slice(0, end);
+  for (let k = end < 0 ? rest.length : end; k < rest.length; k += 1) {
+    const text = rest[k]?.text ?? '';
+    if (FIND_VALUES.has(text) || /^-newer[aBcm][aBcmt]$/.test(text)) k += 1;
+    else if (!FIND_TESTS.has(text)) return null;
+  }
   return starts.length > 0 ? starts : [literalWord('.')];
 }
 
-function classifyCommand(command: SimpleCommand, judge: PathJudge, out: ReadOnlyResult): boolean {
+/** How a reader walks the folders it is given; null when it opens files alone. */
+function walks(name: string, said: ReadWords): { follow: boolean } | null {
+  const has = (...options: string[]) => options.some((option) => said.has.has(option));
+  // Both give names and no content.
+  if (name === 'rg') return has('--files', '--type-list') ? null : { follow: false };
+  // It compares two folders file by file, and reads through links.
+  if (name === 'diff') return { follow: !has('--no-dereference') };
+  if (name !== 'grep') return null;
+  const directories = said.values.get('-d') ?? said.values.get('--directories') ?? '';
+  const follow = has('-R', '--dereference-recursive');
+  return follow || has('-r', '--recursive') || directories.startsWith('r') ? { follow } : null;
+}
+
+/** The operands that are paths: not the pattern of `grep` and `rg`, and not the filter of `jq`. */
+function pathsOf(name: string, said: ReadWords): Word[] {
+  const has = (...options: string[]) => options.some((option) => said.has.has(option));
+  const patternElsewhere =
+    name === 'jq'
+      ? // The filter is a file then, and versions differ on which of the words it is.
+        has('-f', '--from-file')
+      : has('-e', '-f', '--regexp', '--file', '--files', '--type-list');
+  const patternFirst = name === 'grep' || name === 'rg' || name === 'jq';
+  // Older BSD versions of `grep` take no word after it: `grep --context KEY .env`.
+  const lines = said.values.get('-C') ?? said.values.get('--context') ?? '0';
+  const unsure =
+    !/^[0-9]*$/.test(lines) || said.unknown || said.shifted || said.operands[0]?.glob === true;
+  return patternFirst && !patternElsewhere && !unsure ? said.operands.slice(1) : said.operands;
+}
+
+type Classified = 'read' | 'unsure' | 'no';
+
+/** Adds what the command reads to `out`. */
+function classifyCommand(
+  command: SimpleCommand,
+  judge: PathJudge,
+  out: ReadOnlyResult,
+): Classified {
   const name = command.name;
   // A path-qualified program (`./cat`, `/tmp/ls`) may be anything the run wrote (adv-m3 #7).
-  if (!name || name !== command.base || name.includes('/')) return false;
-  if (command.assignments.length > 0 || !Object.hasOwn(TABLE, name)) return false;
-  if (command.inner.length > 0) return false;
-  for (const arg of command.args) if (forbidden(name, arg.text)) return false;
+  if (!name || name !== command.base || name.includes('/')) return 'no';
+  if (command.assignments.length > 0 || !READ_ONLY_PROGRAMS.has(name)) return 'no';
+  if (command.inner.length > 0) return 'no';
   for (const arg of command.args) {
-    if (!arg.literal && !(arg.glob && CONTENT_READERS.has(name))) return false;
-    if (/[{}$`]/.test(arg.text) || arg.text.startsWith('~')) return false;
+    if (!arg.literal && !(arg.glob && CONTENT_READERS.has(name))) return 'no';
+    if (/[{}$`]/.test(arg.text) || arg.text.startsWith('~')) return 'no';
   }
-  let operands = operandsOf(command);
-  if (name === 'uniq' && operands.length > 1) return false;
-  if (name === 'jq') {
-    for (let i = 0; i < command.args.length; i++) {
-      const text = command.args[i]?.text ?? '';
-      if (text !== '--rawfile' && text !== '--slurpfile') continue;
-      const file = command.args[i + 2];
-      if (!file || !judge.inReadRoots(judge.resolve(file.text))) return false;
-    }
-  }
+  if (NO_FILES.has(name)) return 'read';
+  const real = (text: string) => judge.real(judge.resolve(text));
   if (name === 'find') {
     const starts = findStarts(command.args);
-    if (!starts) return false;
-    operands = starts;
+    out.readPaths.push(...(starts ?? []).map((word) => real(word.text)));
+    return starts ? 'read' : 'no';
   }
-  if (NO_PATHS.has(name)) return true;
-  const read = (text: string) => out.readPaths.push(judge.real(judge.resolve(text)));
-  if (name !== 'find') {
-    for (const arg of command.args) {
-      const value = attachedValue(arg.text);
-      if (value !== null) read(value);
-    }
-  }
-  const hasPattern = command.args.some((a) => /^(-e|-f|--regexp|--file)/.test(a.text));
-  const paths = PATTERN_FIRST.has(name) && !hasPattern ? operands.slice(1) : operands;
+  const said = readWords(OPTIONS[name] ?? {}, command.args);
+  if (name === 'date') return said.unknown ? 'no' : 'read';
+  // Its second operand is the file it writes, and a wildcard may give two.
+  if (name === 'uniq' && (said.operands.length > 1 || said.operands.some((w) => w.glob)))
+    return 'no';
+  out.readPaths.push(...said.files.map(real));
+  const walk = walks(name, said);
+  const paths = pathsOf(name, said);
   for (const word of paths) {
-    if (word.glob) {
-      // The glob's base directory is both scanned and checked as a read target: `cat
-      // /mnt/other/c*` reads outside the roots (adv-m3 #8).
-      const dir = word.text.slice(0, Math.max(0, word.text.search(/[*?[]/)));
-      const base = dir.includes('/') ? dir.slice(0, dir.lastIndexOf('/') + 1) : '.';
-      const abs = judge.real(judge.resolve(base === '' ? '/' : base));
-      out.scanPaths.push(abs);
-      out.readPaths.push(abs);
-    } else {
-      read(word.text);
-    }
+    // The base folder of a wildcard is both scanned and checked as a read target: `cat
+    // /mnt/other/c*` reads outside the roots (adv-m3 #8).
+    const base = word.glob ? globBaseOf(word.text) : word.text;
+    const path = real(base);
+    out.readPaths.push(path);
+    if (word.glob || walk) out.scanPaths.push({ path, glob: word.glob, follow: !!walk?.follow });
   }
-  const here = judge.real(judge.resolve('.'));
-  if (name === 'rg' && paths.length === 0) out.scanPaths.push(here);
-  else if (CONTENT_READERS.has(name) && recursiveFlag(command.args)) {
-    const targets =
-      paths.length === 0 ? [here] : paths.map((w) => judge.real(judge.resolve(w.text)));
-    out.scanPaths.push(...targets);
-  }
-  return true;
+  if (walk && name === 'diff')
+    for (const file of said.files)
+      out.scanPaths.push({ path: real(file), glob: false, follow: walk.follow });
+  else if (walk && paths.length === 0)
+    out.scanPaths.push({ path: real('.'), glob: false, follow: walk.follow });
+  const values = [said.values.get('--rawfile'), said.values.get('--slurpfile')];
+  if (values.some((file) => file !== undefined && !judge.inReadRoots(judge.resolve(file))))
+    return 'no';
+  return said.unknown ? 'unsure' : 'read';
 }
 
 export function classifyReadOnly(line: CommandLine, judge: PathJudge): ReadOnlyResult {
   if (line.opaque || line.target !== 'posix' || line.commands.length === 0) return NOT_READ;
   const out: ReadOnlyResult = { readOnly: true, readPaths: [], scanPaths: [] };
+  let unsure = false;
   for (const command of line.commands) {
     for (const redirect of command.redirects) {
       const target = redirect.target;
@@ -250,7 +178,9 @@ export function classifyReadOnly(line: CommandLine, judge: PathJudge): ReadOnlyR
       if (output && target?.literal && target.text === '/dev/null') continue;
       return NOT_READ;
     }
-    if (!classifyCommand(command, judge, out)) return NOT_READ;
+    const is = classifyCommand(command, judge, out);
+    if (is === 'no') return NOT_READ;
+    unsure ||= is === 'unsure';
   }
-  return out;
+  return unsure ? { ...out, readOnly: false, unsure } : out;
 }

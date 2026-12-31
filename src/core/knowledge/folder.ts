@@ -1,6 +1,7 @@
 import { constants } from 'node:fs';
 import { lstat, open, realpath, readdir } from 'node:fs/promises';
 import { join, relative, isAbsolute, sep, matchesGlob } from 'node:path';
+import { isSensitiveFile } from '../guardrails';
 import { KodaError } from '../kernel';
 
 export type Allowed = (path: string) => boolean;
@@ -122,6 +123,8 @@ export async function* walk(
       if (externalId.length > 4096 || excluded(current, externalId, entry.isDirectory())) continue;
       const full = join(path, entry.name);
       if (!allowed(full)) continue;
+      // No snippet and no embedding call holds a key. A person can still add such a file by itself.
+      if (entry.isFile() && isSensitiveFile(entry.name)) continue;
       if (entry.isDirectory()) {
         dirs.push({ path: full, base: externalId + '/', rules: current });
         continue;

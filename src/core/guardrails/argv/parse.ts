@@ -3,6 +3,7 @@ import { lexPosix } from './posix-lexer';
 import { tokenizePwsh } from './pwsh';
 import {
   expandedCommands,
+  handedOnAsWritten,
   type CommandLine,
   type Redirect,
   type ShellTarget,
@@ -97,7 +98,9 @@ function finish(
   if (!state.opaque && state.commandString && only?.program) {
     const all = [only.program, ...only.args];
     const plain =
-      only.assignments.length === 0 && only.redirects.length === 0 && all.every((w) => w.literal);
+      only.assignments.length === 0 &&
+      only.redirects.length === 0 &&
+      all.every((w) => handedOnAsWritten(w, target));
     if (plain) out.exactArgv = all.map((w) => w.text);
   }
   return out;

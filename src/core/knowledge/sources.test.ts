@@ -349,6 +349,8 @@ it('L13 AC 19: selected private forge repositories use isolated authenticated Gi
     revision: 'a'.repeat(40),
     files: (async function* () {
       yield { name: 'notes.md', bytes: Buffer.from('Postal address book') };
+      // L09 §5.2 step 18: never a document of the item.
+      yield { name: 'certs/server.key', bytes: Buffer.from('fixture') };
     })(),
   }));
   h.d.git.read = read;

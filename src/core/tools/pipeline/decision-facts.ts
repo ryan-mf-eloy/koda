@@ -1,9 +1,10 @@
+import { join as joinHere, posix } from 'node:path';
 import type { ApprovalKind } from '@koda/contracts/entities/approval';
 import type { ReasonCode } from '@koda/contracts/entities/guardrails';
 import type { ToolClass } from '@koda/contracts/entities/tool';
 import type { Db } from '../../db';
 import { protectedRecord } from '../context/protection';
-import type { DecisionFacts } from '../../guardrails';
+import { isGuardedName, type DecisionFacts } from '../../guardrails';
 import type { ToolScope } from '../ports';
 import { renderTargets } from '../ui/render-check';
 import type { AnyToolSpec, ToolCtx } from '../registry/spec';
@@ -82,6 +83,39 @@ async function resolved(scope: ToolScope, path: string, access: 'read' | 'write'
   }
 }
 
+const MOVED_CAP = 10_000;
+const AT_ONCE = 64;
+
+/**
+ * The guarded names that a moved folder brings to its new place (L09 §5.15). Every name counts, an
+ * ignored one too. A repository in it stays one, and packages are not instructions.
+ */
+async function placedBy(
+  { workspace, hostId }: ToolScope,
+  from: string,
+  to: string,
+): Promise<DecisionFacts['placed']> {
+  const kindOf = async (path: string) => (await workspace.lstat(path).catch(() => null))?.kind;
+  if ((await kindOf(from)) !== 'dir') return undefined;
+  const join = hostId === null ? joinHere : posix.join;
+  const paths: string[] = [];
+  const folders = [''];
+  for (let seen = 0; ;) {
+    const folder = folders.pop();
+    if (folder === undefined) return { paths, capped: false };
+    const names = await workspace.readNames(join(from, folder)).catch(() => null);
+    if (!names || (seen += names.length) > MOVED_CAP) return { paths, capped: true };
+    const entries = names.map((name) => join(folder, name));
+    paths.push(...entries.map((entry) => join(to, entry)).filter(isGuardedName));
+    const open = entries.filter((_, k) => !['.git', 'node_modules'].includes(names[k] ?? ''));
+    for (let k = 0; k < open.length; k += AT_ONCE) {
+      const some = open.slice(k, k + AT_ONCE);
+      const kinds = await Promise.all(some.map((entry) => kindOf(join(from, entry))));
+      folders.push(...some.filter((_, n) => kinds[n] === 'dir'));
+    }
+  }
+}
+
 export async function decisionFactsFor(
   spec: AnyToolSpec,
   input: unknown,
@@ -107,6 +141,12 @@ export async function decisionFactsFor(
       paths.push({ path: real ?? raw, access });
     }
     facts.paths = paths;
+    const [from, to] = paths;
+    const placed =
+      spec.name === 'move_path' && from && to
+        ? await placedBy(scope, from.path, to.path)
+        : undefined;
+    if (placed) facts.placed = placed;
     facts.recursiveDelete = classes.includes('delete') && args.recursive === true;
   }
   if (spec.name === 'shell' && text(args.command) !== null) {

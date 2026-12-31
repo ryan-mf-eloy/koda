@@ -332,7 +332,8 @@ only schedules jobs and writes batches. At most 2 items ingest concurrently; emb
      `If-None-Match`/`If-Modified-Since` on sync.
    - `local-folder`: walk with realpath checks (no symlink escape, L09 §5.9 denylist), honour
      `.gitignore` and `.kodaignore`, skip hidden dirs, `node_modules`, `.git`; `include` globs
-     optional.
+     optional. A sensitive file (L09 §5.2 step 18) is skipped here and in `git`: it would reach
+     snippets and embedding calls without a card. A person can add it as a file of its own (R5705).
    - `git`: local path read at `HEAD` of the chosen ref, or a shallow clone
      (`git clone --depth 1 --filter=blob:limit=1m --no-recurse-submodules`) into
      `cache/agents/<agentId>/repos/<kno>` (data dir); sync is `git fetch` then

@@ -162,6 +162,7 @@ export function deriveCallFacts(o: DeriveOptions): CallFacts {
     computerOwnObservationOnly:
       computer?.ownObservationOnly ?? f.computerOwnObservationOnly ?? false,
     skillFolderWrite: f.skillFolderWrite ?? false,
+    ...(f.placed ? { placed: f.placed } : {}),
     inexact,
   };
 }

@@ -2,6 +2,7 @@ import { isAbsolute, join, relative } from 'node:path';
 import { digest, digestFile } from './digest';
 import * as z from 'zod';
 import { httpsRepository, validateRef } from '../code';
+import { isSensitiveFile } from '../guardrails';
 import { KodaError } from '../kernel';
 import { connectors, isForge, readConnector, throttle } from './connectors';
 import { walk, checkRoot, readLocal } from './folder';
@@ -86,7 +87,8 @@ async function git(d: KnowledgeDeps, i: Item, signal: AbortSignal): Promise<Fetc
         !file.name ||
         file.name.startsWith('/') ||
         file.name.includes('\\') ||
-        file.name.split('/').some((p) => !p || p === '..' || p === '.git')
+        file.name.split('/').some((p) => !p || p === '..' || p === '.git') ||
+        isSensitiveFile(file.name)
       )
         continue;
       const resolved = path ? join(path, file.name) : null;

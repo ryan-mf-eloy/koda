@@ -100,10 +100,11 @@ export function toolScopesOf(
   const hostOf = k.db.conn.prepare('select host_id from runs where id = ?').pluck();
 
   /** What a scope has on every computer. */
-  function common(owner: BlockOwner, workspace: Workspace) {
+  function common(owner: BlockOwner & { runId: string }, workspace: Workspace) {
     const cp = deps.checkpoints;
     const chosen = new Map<string, BlockTarget>();
     return {
+      leavesOut: () => deps.m3.guardrails.leavesOut(owner.runId),
       ...(cp ? { checkpoints: toolCheckpointsOf(k, { ...cp, workspace }) } : {}),
       renderArtifact: {
         select(id: string) {

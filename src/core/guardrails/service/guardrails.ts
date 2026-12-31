@@ -14,7 +14,9 @@ import type { AuditStore } from '../audit/store';
 import { sandboxApplies } from '../decide/analyse';
 import { baseOutcome } from '../decide/base-table';
 import { minMode } from '../modes/effective';
+import { readRuleFor } from '../decide/rule-match';
 import { evaluate } from '../decide/steps';
+import { isSensitiveFile } from '../paths/patterns';
 import type {
   Decision,
   DecisionInput,
@@ -50,6 +52,8 @@ export interface GuardrailsService extends Guardrails {
     args: Readonly<Record<string, unknown>>,
   ): DecisionExplain;
   enforcement(agentId: string, hostId: string | undefined, sessionId?: string): EnforcementView;
+  /** The sensitive files that no read rule of the run covers now (step 18). */
+  leavesOut(runId: string): (path: string) => boolean;
   /** The `guardrail_decisions` row of an executed call, in its start transaction (AC 33). */
   recordDecision(
     tx: WriteTx,
@@ -205,6 +209,13 @@ export function createGuardrailsService(deps: GuardrailsServiceDeps): Guardrails
         }
         return baseOutcome([cls], inside, mode) !== 'deny';
       });
+    },
+
+    leavesOut(runId) {
+      const facts = deps.runs.forRun(runId);
+      if (!facts) return isSensitiveFile;
+      const { ctx } = policyContextFor(facts, deps);
+      return (path) => isSensitiveFile(path) && !readRuleFor(path, ctx);
     },
 
     effectiveMode(runId): EffectiveMode {

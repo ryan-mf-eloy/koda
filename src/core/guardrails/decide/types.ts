@@ -101,6 +101,11 @@ export interface CallFacts {
   computerOwnObservationOnly: boolean;
   /** A write into a materialised skill folder (an instruction file, §5.15 effect 2). */
   skillFolderWrite: boolean;
+  /**
+   * What a moved folder holds (§5.15): the paths that `isGuardedName` names, as they are after the
+   * move. `capped`: there were too many entries to look at.
+   */
+  placed?: { paths: readonly string[]; capped: boolean };
 }
 
 export interface CompiledRule {
@@ -131,6 +136,14 @@ export interface GrantFacts {
   replyInPlace: boolean;
 }
 
+/** How the reader of a line gets to the files below a folder (§5.7.3 glob rule). */
+export interface ScanHow {
+  /** By a wildcard: a link to a file counts, and a name like `--pre=x` is an option. */
+  glob?: boolean;
+  /** It follows links to folders. */
+  follow?: boolean;
+}
+
 export interface PolicyContext {
   killEngaged: boolean;
   mode: EffectiveMode;
@@ -154,7 +167,12 @@ export interface PolicyContext {
   /** Entries under a directory, by `lstat`, stopping past `limit`. */
   countEntries(path: string, limit: number): number;
   /** Whether a sensitive-pattern file exists under `path` (§5.7.3 glob rule, 10,000 entries). */
-  sensitiveUnder(path: string): 'none' | 'found' | 'over_cap';
+  sensitiveUnder(path: string, how?: ScanHow): 'none' | 'found' | 'over_cap';
+  /**
+   * The entries below a folder, for what a line moves (§5.15). None for a file, for a folder of a
+   * host and for one with too many: the line is `execute` in any case.
+   */
+  namesUnder?(path: string): readonly string[];
   /**
    * The realpath of an absolute path (deepest existing ancestor, then the rest), for shell
    * operands (adv-m3 #8). Absent: lexical (pure tests over fake paths).

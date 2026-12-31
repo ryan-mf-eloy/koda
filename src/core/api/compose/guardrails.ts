@@ -387,6 +387,7 @@ export function buildGuardrails(k: Kernel, deps: GuardrailsDeps) {
     runs,
     policy,
     facade: guardrailsFacade(policy),
+    leavesOut: (runId: string) => policy.guardrails.leavesOut(runId),
     outputDir: (id: string) => agentStorage(k, id, readAgent(id)).outputDir,
     scope(runId: string, sessionId: string, agentId: string) {
       const facts = runs.forRun(runId);

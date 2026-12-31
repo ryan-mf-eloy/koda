@@ -1,8 +1,16 @@
+import { lineWords, programBase } from './command';
+import { deletesOutside } from './deletes';
 import { hasGitComponent, type PathJudge } from './judge';
-import { lineWords } from './command';
 import { parseCommandLine } from './parse';
-import { normaliseWinParameter } from './pwsh-aliases';
-import { expandedCommands, type CommandLine, type SimpleCommand, type Word } from './types';
+import { mentionsPublish, publishes } from './publish';
+import { SIGNAL_PROGRAMS, signalsEverything } from './signals';
+import {
+  expandedCommands,
+  type CommandLine,
+  type ShellTarget,
+  type SimpleCommand,
+  type Word,
+} from './types';
 
 /**
  * The dangerous-pattern table (L09 §5.7.4, step 21), the git-configuration writes of §5.9 (step
@@ -22,7 +30,7 @@ const DANGEROUS_NAMES = new Set([
   'format',
   'curl',
   'wget',
-  'kill',
+  ...SIGNAL_PROGRAMS,
   'shutdown',
   'reboot',
   'npm',
@@ -95,50 +103,6 @@ export function gitSubcommand(command: SimpleCommand): { sub: string; args: Word
   return sub ? { sub: sub.text, args: args.slice(i + 1) } : null;
 }
 
-/** Path operands of a recursive delete (`rm -r`, `find -delete`, `Remove-Item -Recurse`, `rd /s`). */
-export function recursiveDeleteTargets(command: SimpleCommand): (Word | null)[] | null {
-  const name = command.base;
-  const args = command.args;
-  const operands = (list: readonly Word[]) => {
-    const found = list.filter((a) => !a.text.startsWith('-') && !a.text.startsWith('/'));
-    return found.length > 0 ? found : [null];
-  };
-  if (
-    name === 'rm' &&
-    hasArg(args, (t) => longOption(t, '--recursive') || shortCluster(t, '[rR]'))
-  ) {
-    return args.filter((a) => !a.text.startsWith('-')).length > 0
-      ? args.filter((a) => !a.text.startsWith('-'))
-      : [null];
-  }
-  if (name === 'find' && hasArg(args, (t) => t === '-delete')) {
-    const end = args.findIndex((a) => /^[-(!]/.test(a.text));
-    const starts = end < 0 ? args : args.slice(0, end);
-    return starts.length > 0
-      ? starts
-      : [{ text: '.', literal: true, glob: false, assignment: null }];
-  }
-  if (name === 'remove-item') {
-    const written = command.program?.text.toLowerCase().replace(/\.(exe|cmd|bat)$/, '') ?? '';
-    const cmdStyle =
-      ['rd', 'rmdir', 'del', 'erase'].includes(written) && hasArg(args, (t) => /^\/s$/i.test(t));
-    const recurse = hasArg(args, (t) => normaliseWinParameter('remove-item', t) === '-recurse');
-    if (!recurse && !cmdStyle) return null;
-    const pathIndex = args.findIndex((a) =>
-      ['-path', '-literalpath'].includes(normaliseWinParameter('remove-item', a.text)),
-    );
-    if (pathIndex >= 0) return [args[pathIndex + 1] ?? null];
-    return operands(args);
-  }
-  return null;
-}
-
-function outsideOrRoot(word: Word | null, judge: PathJudge): boolean {
-  if (!word || !word.literal) return true;
-  const abs = judge.resolve(word.text);
-  return !judge.inWriteRoots(abs) || judge.isWriteRoot(abs);
-}
-
 function gitDangerous(command: SimpleCommand): boolean {
   const git = gitSubcommand(command);
   if (!git) return false;
@@ -165,8 +129,7 @@ function gitDangerous(command: SimpleCommand): boolean {
 function commandDangerous(command: SimpleCommand, line: CommandLine, judge: PathJudge): boolean {
   const name = command.base ?? '';
   const args = command.args;
-  const targets = recursiveDeleteTargets(command);
-  if (targets && targets.some((t) => outsideOrRoot(t, judge))) return true;
+  if (deletesOutside(command, judge)) return true;
   if (gitDangerous(command)) return true;
   if (
     (name === 'chmod' || name === 'chown') &&
@@ -195,15 +158,10 @@ function commandDangerous(command: SimpleCommand, line: CommandLine, judge: Path
   )
     return true;
   if (name === 'reg' && args[0]?.text.toLowerCase() === 'delete') return true;
-  if (
-    name === 'kill' &&
-    hasArg(args, (t) => t === '-1') &&
-    hasArg(args, (t) => /^-(9|KILL|SIGKILL)$/.test(t))
-  )
-    return true;
+  if (signalsEverything(command)) return true;
   if (name === 'invoke-expression') return true;
   if (name === 'curl' || name === 'wget') return pipedIntoRunner(command, line);
-  return publishes(command);
+  return publishes(command, line.target);
 }
 
 /**
@@ -227,18 +185,6 @@ const expandedOf = (command: SimpleCommand): SimpleCommand[] => [
   ...command.inner.flatMap(expandedOf),
 ];
 
-/** Package publish commands: they add class `publish`. */
-export function publishes(command: SimpleCommand): boolean {
-  const name = command.base ?? '';
-  const first = command.args[0]?.text.toLowerCase() ?? '';
-  if ((name === 'npm' || name === 'cargo') && first === 'publish') return true;
-  if (name === 'twine' && first === 'upload') return true;
-  if (name === 'gem' && first === 'push') return true;
-  if (name === 'dotnet' && first === 'nuget' && command.args[1]?.text.toLowerCase() === 'push')
-    return true;
-  return name === 'publish-module' || name === 'publish-script';
-}
-
 export interface DangerResult {
   dangerous: boolean;
   /** A package publish command is in the line (adds class `publish`). */
@@ -250,11 +196,11 @@ export interface DangerResult {
  * program that executes its arguments (`strace rm -rf ~`, `caffeinate git push -f`) never hides
  * one from step 21. Asking for `echo rm -rf ~` in `full-access` is the accepted cost.
  */
-function argumentCommands(command: SimpleCommand): SimpleCommand[] {
+function argumentCommands(command: SimpleCommand, target: ShellTarget): SimpleCommand[] {
   const out: SimpleCommand[] = [];
   command.args.forEach((word, k) => {
     if (!word.literal) return;
-    const base = word.text.slice(word.text.lastIndexOf('/') + 1);
+    const base = programBase(word.text, target);
     if (!DANGEROUS_NAMES.has(base)) return;
     out.push({
       ...command,
@@ -268,19 +214,6 @@ function argumentCommands(command: SimpleCommand): SimpleCommand[] {
   return out;
 }
 
-/** `npm publish`, `twine upload` … named by an opaque line's words (adds class `publish`). */
-const PUBLISH_WORDS: readonly (readonly string[])[] = [
-  ['npm', 'publish'],
-  ['pnpm', 'publish'],
-  ['yarn', 'publish'],
-  ['cargo', 'publish'],
-  ['twine', 'upload'],
-  ['gem', 'push'],
-  ['nuget', 'push'],
-  ['publish-module'],
-  ['publish-script'],
-];
-
 /** The `-c` string of a lone `sh -c '…'` line (§5.7.1 exact argv), parsed like any line. */
 function commandStringOf(line: CommandLine): CommandLine | null {
   const argv = line.exactArgv;
@@ -293,21 +226,25 @@ function commandStringOf(line: CommandLine): CommandLine | null {
 
 export function dangerousCommand(line: CommandLine, judge: PathJudge): DangerResult {
   const commands = expandedCommands(line);
-  let publish = commands.some(publishes);
+  let publish = commands.some((c) => publishes(c, line.target));
   const inner = commandStringOf(line);
   if (line.opaque) {
-    publish ||= PUBLISH_WORDS.some((pair) => pair.every((w) => line.words.includes(w)));
+    publish ||= mentionsPublish(line);
     // An opaque line counts as matching (adv-m3 round 2 N2, N5, N6): what it runs cannot be
     // read. A lone exact-argv command (§5.7.1) is judged instead by its parsed `sh -c` string,
     // its unwrapped inner commands, or else the words of its arguments (`python3 -c '…rm…'`),
     // so the full-argv rule "Always allow" proposes can still be offered and match.
     if (!line.exactArgv) return { dangerous: true, publish };
     if (inner) {
-      if (inner.opaque || dangerousCommand(inner, judge).dangerous)
-        return { dangerous: true, publish };
+      const within = dangerousCommand(inner, judge);
+      publish ||= within.publish;
+      if (inner.opaque || within.dangerous) return { dangerous: true, publish };
     } else {
       const top = line.commands[0];
-      const argWords = (top?.args ?? []).flatMap((w) => lineWords(w.text, line.target));
+      // `cmd` reads `/cdel` as `/c del` and drops each caret.
+      const said = (text: string) =>
+        top?.base === 'cmd' ? text.replace(/^\/[ck]/i, '').replaceAll('^', '') : text;
+      const argWords = (top?.args ?? []).flatMap((w) => lineWords(said(w.text), line.target));
       if (top?.inner.length === 0 && argWords.some((w) => DANGEROUS_NAMES.has(w)))
         return { dangerous: true, publish };
     }
@@ -315,7 +252,7 @@ export function dangerousCommand(line: CommandLine, judge: PathJudge): DangerRes
   const dangerous = commands.some(
     (c) =>
       commandDangerous(c, line, judge) ||
-      argumentCommands(c).some((arg) => commandDangerous(arg, line, judge)),
+      argumentCommands(c, line.target).some((arg) => commandDangerous(arg, line, judge)),
   );
   return { dangerous, publish };
 }

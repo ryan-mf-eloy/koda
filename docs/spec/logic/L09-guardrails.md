@@ -855,7 +855,11 @@ attached value (`-Recurse:1`, `-Path:C:\x`), `>`, `<`, `#`, `,`, a typographic q
 PowerShell also reads as quotes, inside a string or not), the token `--%`, or a parameter token that is a
 case-insensitive prefix of `-EncodedCommand` of length ≥ 2 (`-e`, `-en`, `-enc`, …, also with `/`;
 an en dash, em dash or horizontal bar is non-ASCII, so such a line is opaque),
-or if its command word is not a literal name or path or is a command-string wrapper (below). Program matching on `win32` is
+or if its command word is not a literal name or path or is a command-string wrapper (below). An
+unquoted `~` at the start of a word and a word with an unquoted `*`, `?` or `[` are **not literal**:
+the command that gets them reads the home folder and every match (R5700). A rule still compares
+such a word, character by character, because PowerShell hands it on as written: `dir *.ts` in a rule
+matches the line `dir *.ts` and nothing else. Program matching on `win32` is
 case-insensitive, strips one trailing `.exe`, `.cmd`, `.bat` or `.ps1`, and resolves the fixed
 built-in alias table (compiled in, pinned from the default aliases of Windows PowerShell 5.1 and
 PowerShell 7: e.g. `ri rm rmdir del erase rd` → `Remove-Item`, `iex` → `Invoke-Expression`, `iwr
@@ -917,32 +921,49 @@ arithmetic), backtick, `~` at the start of a word, `{` or `}`, and no glob chara
 `[`) except through the glob rule below (core3#14). So `cat "$PWD/.env"`, `cat ${HOME}/p/.env`,
 `cat ~/p/.env` and `cat .{env,}` stay `execute`. Operands are folded (`..`) and realpathed before
 the root, denylist and pattern checks (a committed `docs/readme.txt -> ../.env` is `.env`); a
-glob's base directory is a read target as well as a scan root; the value attached to an option
-(`--from-file=.env`, `-f.env`) is checked as a read target; a forbidden long option is forbidden
-under any abbreviation (`--o` for `--output`); `find` options before the start paths (`-H -P -D
--O`) are skipped, and `-L` or `-follow` keeps the line `execute` (adv-m3 guardrails #8).
+glob's base directory is a read target as well as a scan root (adv-m3 guardrails #8).
 
-| Program                                                                                                            | Forbidden arguments (the line stays `execute`)                             |
-| ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| `ls pwd cat head wc stat du df which basename dirname realpath sha256sum md5sum cmp diff echo printf uname whoami` | none                                                                       |
-| `tail`                                                                                                             | `-f`, `-F`, `--follow`                                                     |
-| `sort`                                                                                                             | `-o`, `--output`, `--compress-program`, `--files0-from`, `--random-source` |
-| `uniq`                                                                                                             | a second operand (output file)                                             |
-| `tree`                                                                                                             | `-o`                                                                       |
-| `date`                                                                                                             | `-s`, `--set`, `-f`, `--file`                                              |
-| `file`                                                                                                             | `-C`, `--compile`, `-m`, `--magic-file`                                    |
-| `grep rg`                                                                                                          | `--pre`, `--pre-glob`, `--hostname-bin`                                    |
-| `find`                                                                                                             | `-exec -execdir -ok -okdir -delete -fprint -fprint0 -fprintf -fls`         |
-| `jq`                                                                                                               | `--rawfile`, `--slurpfile` outside read roots                              |
+**Options are a positive list** (`argv/readonly-options.ts`, R5703). Each program has the options that
+are known to only read, GNU and BSD together, with the ones that take a value and the ones whose
+value is a file. A file that an option names is a read target (`jq --from-file .env`, `grep -f`, `rg
+--ignore-file`, `--slurpfile`, `diff --from-file`), attached or as the next word. A beginning of a
+long option counts where the program takes it. **A line with an option that is not in the list is
+`execute`**, so what writes, runs a program, follows links out of the searched folder or takes the
+names of its files from a file is left out by default. If only an unknown option keeps a line from
+being `read`, a sensitive file among its reads still carries `sensitive_file`, so an odd option is no
+way around step 18 in `full-access`.
+
+| Program                                               | Left out of the list, among others                                                         |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `pwd which basename dirname echo printf uname whoami` | (they open no file, so every option is allowed)                                            |
+| `ls cat head stat df realpath cmp sha256sum md5sum`   | –                                                                                          |
+| `wc du`                                               | `--files0-from`                                                                            |
+| `diff`                                                | `-l` (it runs `pr`)                                                                        |
+| `tail`                                                | `-f`, `-F`, `--follow`                                                                     |
+| `sort`                                                | `-o`, `-T`, `--output`, `--compress-program`, `--files0-from`, `--random-source`           |
+| `uniq`                                                | (a second operand or a glob keeps the line `execute`: the second name is the output file)  |
+| `tree`                                                | `-o`, `-R`, `--fromfile`, `--hintro`, `--houtro`                                           |
+| `date`                                                | `-s`, `--set`, `-f`, `--file`                                                              |
+| `file`                                                | `-C`, `--compile`, `-m`, `--magic-file`, `-f`, `--files-from`, `-z`                        |
+| `grep`                                                | –                                                                                          |
+| `rg`                                                  | `--pre`, `--pre-glob`, `--hostname-bin`, `-z`, `-L`, `--follow`                            |
+| `find`                                                | `-exec -execdir -ok -okdir -delete -fprint -fprint0 -fprintf -fls -files0-from -L -follow` |
+| `jq`                                                  | `-L`; `--rawfile` and `--slurpfile` outside read roots                                     |
 
 `git` is not in the table: agents read repository state through the hardened git tools (L08
 §5.12); `git` in a shell line is `execute`.
 
-**Glob rule.** Content readers (`cat head tail grep rg wc sha256sum md5sum cmp diff uniq sort jq file`) used
-recursively (`-r`, `-R`, `rg` without file operands) or with a glob operand are classified `read`
-only if no sensitive-pattern file (step 18 list) exists under the paths searched (checked with the
-lister, at most 10,000 entries; over the cap → `execute`). If one exists, the line carries reason
-`sensitive_file` (step 18).
+**Glob rule.** A content reader (`cat head tail grep rg wc sha256sum md5sum cmp diff uniq sort jq file`)
+with a glob operand, and one that walks folders, is classified `read` only if no sensitive-pattern
+file (step 18 list) exists under **each** folder it is given (checked with the lister, at most 10,000
+entries; over the cap → `execute`). `rg` always walks (but gives only names with `--files`), `diff`
+always reads both folders, and `grep` walks with `-r`, `-R` or `--directories=recurse`; without an
+operand they walk the working directory. If a sensitive file exists, the line carries reason
+`sensitive_file` (step 18). A link to a sensitive file counts where the reader opens it: behind a
+glob, for `diff` and for `grep -R`, and for the last two a link to a folder elsewhere makes the line
+`execute`. So does a name that begins with `-` behind a glob, because the program takes it for an
+option. A folder on a host cannot be scanned at once, so such a line is `execute` there; `cat file`
+and `grep x file` stay `read` (R5703).
 
 Without an active sandbox every shell command is `execute`. Check confinement
 for the operation being approved (R3270). A working native launcher cannot
@@ -960,27 +981,34 @@ starts with one of the table's program names (`strace rm -rf ~`: an unknown prog
 arguments never hides one). **Every opaque line is treated as matching** (adv-m3 round 2), except a
 lone exact-argv command (§5.7.2), which matches when its parsed `sh -c` string matches or is opaque,
 when an inner command matches, or when the words of its arguments name a program of the table; so
-`powershell -c "ri -r -fo C:\x"` and `cmd /c "del /s /q C:\x & curl …"` ask. An opaque line whose
-words name a publish command (`npm`/`pnpm`/`yarn`/`cargo` `publish`, `twine upload`, `gem push`,
-`nuget push`) gets class `publish` too, so `canPublish = false` denies it. A path operand that
+`powershell -c "ri -r -fo C:\x"` and `cmd /c "del /s /q C:\x & curl …"` ask. A publish command adds class
+`publish` in every argument tail too, so `canPublish = false` denies `corepack pnpm publish` and
+`python3 -m twine upload x`: the publisher's name (also `npm@10`, `npm-cli.js`) is followed by its
+command, which may be shortened where the publisher takes that (`npm publ`, `gem pus`), and options
+before it are skipped. The operands of a program of §5.7.3 are not run and do not count. An opaque
+line whose words name both gets the class too (R5701). A path operand that
 is not a literal (`rm -rf "$DIR"`, `rm -rf *`) or is absent (`xargs rm -rf`) counts as outside write
-roots; `git` global options (`-C <dir>`, `-c <k=v>`, `--git-dir`, `--work-tree`, `--no-pager`, …)
+roots. For `Remove-Item` quotes do not make `~` or a wildcard literal, because the cmdlet reads
+them itself, and a path whose place its text does not give counts as outside too (`\Users`, `D:x`,
+`\\server\share`, `HKCU:\Software`, `FileSystem::C:\`). Without `-Recurse` a wildcard is a delete in
+the folder that holds it: outside the write roots it matches this table, inside step 20 counts that
+folder (R5700). A link on the way to a target is followed, and the target itself is not; `git` global options (`-C <dir>`, `-c <k=v>`, `--git-dir`, `--work-tree`, `--no-pager`, …)
 are skipped before the subcommand, so `git -C x push -f` and `git -c k=v push -f` match "`git
 push`"; `find … -delete` is a recursive delete of its start paths. A long option matches under
 any abbreviation getopt accepts (`rm --rec`, `git push --forc`), and "piped into a shell" counts
 every later command of the pipeline that is, or unwraps to, a shell or a script interpreter
 (`curl … | sudo sh`, `wget -O- … | env python3`).
 
-| Pattern                              | POSIX form                                                                      | PowerShell form (`win32`)                                                                                   |
-| ------------------------------------ | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| recursive delete outside/at a root   | `rm` with `-r`/`-R`/`--recursive` on a path outside write roots or equal to one | `Remove-Item -Recurse` (with or without `-Force`) on such a path; `rd /s`, `rmdir /s`, `del /s`, `erase /s` |
-| history rewrite / remote delete      | `git push` with `--force`/`-f`/`--force-with-lease` or `--delete`/`:branch`     | same `git` forms                                                                                            |
-| discard work                         | `git reset --hard`; `git clean -f`                                              | same `git` forms                                                                                            |
-| recursive permission change          | `chmod -R`, `chown -R`                                                          | `icacls … /T`, `takeown /R`                                                                                 |
-| disk and volume                      | `dd`, `mkfs*`, `diskutil`, `format`                                             | `Format-Volume`, `Clear-Disk`, `Remove-Partition`, `diskpart`, `format`                                     |
-| download and run                     | `curl`/`wget` piped into a shell                                                | `Invoke-Expression` with `Invoke-WebRequest`/`Invoke-RestMethod`, `iex (iwr …)` (opaque)                    |
-| system state                         | `kill -9 -1`; `shutdown`, `reboot`                                              | `Stop-Computer`, `Restart-Computer`, `shutdown`, `Set-ExecutionPolicy`, `reg delete`                        |
-| package publish (adds class publish) | `npm publish`, `cargo publish`, `twine upload`, `gem push`                      | same, plus `Publish-Module`, `Publish-Script`, `dotnet nuget push`                                          |
+| Pattern                              | POSIX form                                                                                                                                                                                                  | PowerShell form (`win32`)                                                                                                      |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| recursive delete outside/at a root   | `rm` with `-r`/`-R`/`--recursive` on a path outside write roots or equal to one                                                                                                                             | `Remove-Item -Recurse` (with or without `-Force`) on such a path; `rd /s`, `rmdir /s`, `del /s`, `erase /s`                    |
+| history rewrite / remote delete      | `git push` with `--force`/`-f`/`--force-with-lease` or `--delete`/`:branch`                                                                                                                                 | same `git` forms                                                                                                               |
+| discard work                         | `git reset --hard`; `git clean -f`                                                                                                                                                                          | same `git` forms                                                                                                               |
+| recursive permission change          | `chmod -R`, `chown -R`                                                                                                                                                                                      | `icacls … /T`, `takeown /R`                                                                                                    |
+| disk and volume                      | `dd`, `mkfs*`, `diskutil`, `format`                                                                                                                                                                         | `Format-Volume`, `Clear-Disk`, `Remove-Partition`, `diskpart`, `format`                                                        |
+| download and run                     | `curl`/`wget` piped into a shell                                                                                                                                                                            | `Invoke-Expression` with `Invoke-WebRequest`/`Invoke-RestMethod`, `iex (iwr …)` (opaque)                                       |
+| system state                         | a signal to every process or to all of a user: `kill` with the target `-1` in each spelling (`-9`, `-s KILL`, `-n 9`, `--`), `pkill -u ada`, `pkill .`, `killall -u ada`, `killall5`; `shutdown`, `reboot`  | `Stop-Process -Name *`, `taskkill /im *`, `Stop-Computer`, `Restart-Computer`, `shutdown`, `Set-ExecutionPolicy`, `reg delete` |
+| package publish (adds class publish) | `npm`, `pnpm`, `yarn`, `bun`, `deno`, `jsr`, `lerna`, `vsce`, `ovsx`, `cargo`, `uv`, `poetry`, `hatch`, `flit`, `pdm`, `maturin` with `publish`; `twine upload`, `maturin upload`, `gem push`, `nuget push` | same, plus `Publish-Module`, `Publish-Script`, `Publish-PSResource`, `dotnet nuget push`                                       |
 
 ### 5.8 Approvals
 
@@ -1896,10 +1924,30 @@ CLAUDE.md GEMINI.md .cursorrules .cursor/rules/** .claude/** .agents/** .codex/*
 6. Remote images in blocks are not loaded automatically, even from allow-listed hosts (L03 §5.10,
    L08 §5.11).
 
+**A tool that reads many files** leaves sensitive ones out (R5705). `search_files` gives no line of a
+file of step 18 unless an active read rule covers it at that moment, on this computer and on a host,
+and `sensitive_left_out` says how many there are in the folder. That number comes from the names, so
+it does not tell whether a guess is in one of them. A search asks no card for them, because the model
+did not ask for them; `read_file` of one does. `list_dir` and the `names` mode give names only,
+`git_diff` and `git_show` name each path as a read (step 18), and knowledge folders skip them (L13
+§5.2).
+
+**A name counts at its destination** (R5704). A folder that holds such files counts by its own name
+(`.claude`, `.agents`, `.codex`, `.cursor`, `.github`, `.github/workflows`, `.husky`), and a moved
+folder counts by every name in it, as that is after the move. `move_path` reads the names from the
+workspace, on this computer and on a host, ignored files included, and leaves out what is in
+`node_modules` and `.git`. More than 10,000 entries, or a folder that cannot be read, add class
+`execute`. A shell line is judged by the places that it names: a redirection, `mv`, `cp`, `ln`,
+`install`, `rsync`, `ditto`, `git mv`, `tee`, `tar -C`, `unzip -d`, `Move-Item`, `Copy-Item`,
+`Rename-Item`, `Expand-Archive`, `xcopy`, `robocopy`. The destination counts as the new name and as a
+folder that takes the source in. Of a moved or copied folder the names count too, but not on a host,
+where a decision cannot wait for them. What an archive holds is not known. A `move_path` that gives a
+sensitive file (step 18) a name that is not sensitive asks `sensitive_file`.
+
 **Independent of taint:** agent writes to workspace memory always ask (step 16); routines,
 instruction-file writes and git-config writes ask below `full-access` (step 17); writes to
 `.github/workflows/**`, `.gitlab-ci.yml`, `.husky/**` add class `execute`; writes into `.git` are
-denied (step 4); no tool can change instructions, permissions, grants, rules, egress, budgets or the
+denied (step 4), and a shell line that puts something there asks as a git-config write; no tool can change instructions, permissions, grants, rules, egress, budgets or the
 kill switch (L08 §5.10). Imports of skills, agents and MCP configs are reviewed with scripts and
 servers disabled until trusted (L10, L12, L15); untrusted skills materialise only `SKILL.md` (L12),
 and executing anything is governed by the `execute` rules here, not by the skill trust flag.
