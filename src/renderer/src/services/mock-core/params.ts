@@ -27,6 +27,8 @@ export interface MockParams {
   update?: MockUpdateStart;
   /** `?safe=1`: the Core runs in safe mode (L01 §5.3). */
   safeMode?: boolean;
+  /** `?skip=`: states that the mock leaves out. Only a build with the test hooks reads it. */
+  skips?: ReadonlySet<string>;
 }
 
 const VAULT_STARTS = ['uninitialized', 'unavailable', 'locked', 'unreadable'] as const;
@@ -59,5 +61,8 @@ export function parseMockParams(params: URLSearchParams): MockParams {
     ...(params.get('wiped') === '1' ? { wiped: true } : {}),
     ...(update ? { update } : {}),
     ...(params.get('safe') === '1' ? { safeMode: true } : {}),
+    ...(__KODA_TEST_HOOKS__ && params.has('skip')
+      ? { skips: new Set((params.get('skip') ?? '').split(',')) }
+      : {}),
   };
 }

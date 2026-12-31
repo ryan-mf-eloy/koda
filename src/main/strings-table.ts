@@ -73,6 +73,11 @@ export const MAIN_STRINGS_EN = {
     'This file can contain macros. Only open it if you trust the source.',
   'storage.confirm.restore.title': 'Restore this backup?',
   'storage.confirm.restore.detail': RESTORE_EN,
+  // The same, when the permissions of the backup come back (L03 §5.14, AC 39)
+  'storage.confirm.restore_kept.detail':
+    'Koda restarts and replaces your current data with the backup. You lose changes made since the backup. Your permissions go back to what they were then. None of them allows more than now. Devices to pair again: {devices}.',
+  'storage.confirm.restore_wider.detail':
+    'Koda restarts and replaces your current data with the backup. You lose changes made since the backup. Your permissions go back to what they were then, and these allow more than now.\nAlways-allow rules: {rules}\nTrusted folders: {folders}\nOther settings: {other}\nDevices to pair again: {devices}',
   // The same, when the restore takes devices away (L02 §4.4 step 7, L24 §5.13)
   'remote.restore_revokes_one': `${RESTORE_EN} {count} device will have to be paired again.`,
   'remote.restore_revokes_other': `${RESTORE_EN} {count} devices will have to be paired again.`,
@@ -217,6 +222,11 @@ export const MAIN_STRINGS_PT_BR: Record<MainStringKey, string> = {
     'Este arquivo pode conter macros. Abra apenas se você confia na origem.',
   'storage.confirm.restore.title': 'Restaurar este backup?',
   'storage.confirm.restore.detail': RESTORE_PT_BR,
+  // The same, when the permissions of the backup come back (L03 §5.14, AC 39)
+  'storage.confirm.restore_kept.detail':
+    'O Koda reinicia e substitui seus dados atuais pelo backup. Você perderá as alterações feitas desde o backup. Suas permissões voltam a ser as do momento do backup. Nenhuma delas permite mais do que agora. Dispositivos para parear novamente: {devices}.',
+  'storage.confirm.restore_wider.detail':
+    'O Koda reinicia e substitui seus dados atuais pelo backup. Você perderá as alterações feitas desde o backup. Suas permissões voltam a ser as do momento do backup, e estas permitem mais do que agora.\nRegras de permissão permanente: {rules}\nPastas confiáveis: {folders}\nOutras configurações: {other}\nDispositivos para parear novamente: {devices}',
   // The same, when the restore takes devices away (L02 §4.4 step 7, L24 §5.13)
   'remote.restore_revokes_one': `${RESTORE_PT_BR} {count} dispositivo precisará ser pareado novamente.`,
   'remote.restore_revokes_other': `${RESTORE_PT_BR} {count} dispositivos precisarão ser pareados novamente.`,

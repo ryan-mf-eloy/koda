@@ -53,6 +53,7 @@
     "e2e": "playwright test --trace off --project=e2e",
     "e2e:pwa": "electron-vite build --mode test && node scripts/build-pwa.mjs && playwright test --trace off --project=pwa --workers=1",
     "e2e:electron": "electron-vite build --mode test && playwright test -c playwright.electron.config.ts",
+    "e2e:core-flows": "electron-vite build --mode test && playwright test --trace off -c e2e/core-flows/playwright.config.ts",
     "screenshots": "playwright test --trace off --project=screenshots",
     "check": "pnpm contract:top-commands --check && pnpm typecheck && pnpm lint && pnpm spec:coverage --ratchet && pnpm test",
     "audit:prod": "node --experimental-strip-types scripts/audit.ts",

@@ -396,3 +396,12 @@ export interface QuestionForms {
     withdraw(): void;
   };
 }
+
+/** Something that a backup allows and the current database does not (L03 §5.14, AC 39). */
+export interface RestoredGrant {
+  group: 'rules' | 'folders' | 'other';
+  /** A name to show: a tool, a folder, the key of a setting. */
+  label: string;
+  /** Names the row and its values, so that what was confirmed is what comes back. */
+  id: string;
+}

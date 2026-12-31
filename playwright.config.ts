@@ -22,7 +22,11 @@ export default defineConfig({
     reducedMotion: 'reduce',
   },
   projects: [
-    { name: 'e2e', testMatch: /.*\.spec\.ts/, testIgnore: [/screenshots\.spec\.ts/, /e2e\/pwa\//] },
+    {
+      name: 'e2e',
+      testMatch: /.*\.spec\.ts/,
+      testIgnore: [/screenshots\.spec\.ts/, /e2e\/(?:pwa|core-flows)\//],
+    },
     { name: 'screenshots', testMatch: /screenshots\.spec\.ts/ },
     {
       // The app of the phone (L24 §9): the bundle of `pnpm build:pwa` against a real headless Core.

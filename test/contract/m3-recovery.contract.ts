@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { z } from 'zod';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { AgentInputIdSchema } from '@koda/contracts/rpc/tools';
 import { resolveExpired } from './m3-expired-approval';
@@ -124,6 +124,9 @@ function checkFormJournal(dataDir: string, runId: string, first: string, request
     db.close();
   }
 }
+
+// Each case starts two Cores and waits up to 15 s for a run: more than the 5 s of a test.
+vi.setConfig({ testTimeout: 90_000 });
 
 describe.skipIf(!REAL_CORE_LEG)('crash scenarios on a real koda-core (L28 §5.5)', () => {
   const replies: FakeReply[] = [];
@@ -323,7 +326,7 @@ describe.skipIf(!REAL_CORE_LEG)('crash scenarios on a real koda-core (L28 §5.5)
     } finally {
       db.close();
     }
-  }, 90_000);
+  });
 
   it('L28 AC 7, S2: a kill during a shell call leaves it unknown; resume is refused; skip runs nothing twice and the run resumes', async (ctx) => {
     const { core, conversationId } = await firstCore('tool.beforeFinished:exit', 'auto-edit');
@@ -356,5 +359,5 @@ describe.skipIf(!REAL_CORE_LEG)('crash scenarios on a real koda-core (L28 §5.5)
     } finally {
       db.close();
     }
-  }, 90_000);
+  });
 });

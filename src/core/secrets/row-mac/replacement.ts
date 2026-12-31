@@ -1,9 +1,10 @@
 import type Database from 'better-sqlite3';
 import { KodaError, type Clock } from '../../kernel';
-import type { SecretsHostBridge } from '../ports';
 import type { CoveredRows } from '../covered-rows';
 import { isAnchorUnavailable, resolveAnchorStore, type AnchorStore } from './anchor';
-import { createCoveredSanitizer } from './sanitizer';
+import type { RestoredGrant, SecretsHostBridge } from '../ports';
+import { reviewSameMachine, signSameMachine, type SigningKey } from './same-machine';
+import { createCoveredSanitizer, resetUnsigned } from './sanitizer';
 import { dataEpochOf } from './seal';
 import { readState, stateHash } from './state';
 import type { Anchor } from './types';
@@ -40,18 +41,41 @@ export function replacementSeal(deps: {
   store?: AnchorStore;
   readCurrent: ReadCurrent;
   finish(committed: boolean): void;
+  /** The same-machine branch: what the person confirmed, and the key that signs now. */
+  same?: { confirmed: readonly RestoredGrant[]; signing(): SigningKey } | undefined;
 }) {
   let reset: Reset | undefined;
   const store = deps.store;
   const externalAnchor = (hash: string, dataEpoch: string) => {
     reset = { epoch: 0, stateHash: hash, reset: dataEpoch };
   };
+  const branch = deps.same;
+  const same = branch && {
+    name: 'covered-rows',
+    sanitize(conn: Database.Database) {
+      const found = deps.readCurrent((current) =>
+        reviewSameMachine(current, conn, deps.registry, branch.signing()),
+      );
+      const shown = new Set(branch.confirmed.map((grant) => grant.id));
+      // Something changed while the dialog was open, or it is another file. Ask again.
+      if (!found || found.some((grant) => !shown.has(grant.id))) throw new KodaError('db.conflict');
+      return resetUnsigned(conn);
+    },
+    sign(conn: Database.Database) {
+      const signing = branch.signing();
+      const after = deps.readCurrent((current) => readState(current).epoch) ?? 0;
+      const signed = signSameMachine(conn, deps.registry, signing, { after, at: deps.now() });
+      if (store?.kind === 'bridge') reset = signed;
+      else store?.writeTx(conn, { v: 1, ...signed }, signing);
+    },
+  };
   return {
-    ...createCoveredSanitizer({
-      registry: deps.registry,
-      now: deps.now,
-      ...(store?.kind === 'bridge' ? { externalAnchor } : {}),
-    }),
+    ...(same ??
+      createCoveredSanitizer({
+        registry: deps.registry,
+        now: deps.now,
+        ...(store?.kind === 'bridge' ? { externalAnchor } : {}),
+      })),
     async stageAnchor(): Promise<void> {
       if (!reset || !store) return;
       const read = await store.read();

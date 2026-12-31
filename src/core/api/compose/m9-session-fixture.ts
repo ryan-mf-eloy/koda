@@ -5,6 +5,7 @@ import type { PermissionMode } from '@koda/contracts/entities/common';
 import type { Principal } from '@koda/contracts/principal';
 import { DEVICE_SCOPES } from '@koda/contracts/procedure-meta';
 import { tableForm } from '../../../../test/fixtures/agent-validation-table';
+import { assertLedger, programsOf } from '../../../../test/invariants';
 import { createDesktopHost, type ComputerActor } from '../../computer';
 // eslint-disable-next-line boundaries/dependencies -- the screen and the driver of the module's own tests
 import { fakeDesktop } from '../../computer/session/testing';
@@ -91,11 +92,20 @@ async function sessionCoreAt(
     if (open) how();
     open = false;
   };
-  onTestFinished(() => {
-    end(t.close);
-    home.cleanup();
-  });
   const client = createInProcessClient(t.core);
+  let drains = false;
+  const gone = programsOf([home.path, t.dataDir]);
+  onTestFinished(async () => {
+    // I1 and I8 of L28 §5.7. The Core of the test scans for canaries when it closes.
+    try {
+      if (open) await assertLedger(client, t.core.db.conn);
+      if (open && drains) await t.core.drain('quit', 15_000);
+    } finally {
+      end(t.close);
+      await gone();
+      home.cleanup();
+    }
+  });
   const computer = computerOf(t.core);
   if (!computer) throw new Error('no sessions');
   await client.settings.set({ key: 'computer.desktop.enabled', value: true });
@@ -121,6 +131,8 @@ async function sessionCoreAt(
     as: (principal: Principal, clientId?: string) =>
       createInProcessClient(t.core, principal, clientId),
     crash: () => end(t.crash),
+    /** The Core ends at the end of the test as when a person quits, and waits for its programs. */
+    drainAtEnd: () => (drains = true),
     /** One real run for each call, each with an agent of its own. */
     async runs(count: number, mode: PermissionMode = 'ask') {
       await client.vault.setup({ method: 'passphrase', passphrase: t.passphrase });

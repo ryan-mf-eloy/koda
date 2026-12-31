@@ -71,7 +71,7 @@ describe.runIf(hasHostBundle)('the Core of a release on a host', { timeout: 180_
     // The desktop has already looked at what its model can do.
     const before = requests();
     return {
-      ...{ t, hosts, id, until, send },
+      ...{ t, hosts, id, until, send, conversationId: talk.id },
       asked: () => requests() - before,
       run: (runId: string) =>
         t.db.prepare('select status from runs where id = ?').pluck().get(runId),
@@ -108,7 +108,7 @@ describe.runIf(hasHostBundle)('the Core of a release on a host', { timeout: 180_
     expect(h.asked()).toBe(2);
   });
 
-  it('L29 AC 18, S11: a lost link in the middle of a run', async () => {
+  it('L29 AC 18, S12: a run goes on while the link is away for a minute, and both sides say the same after it', async () => {
     release = thisRelease();
     await publish(container, release);
     const h = await open();
@@ -119,11 +119,17 @@ describe.runIf(hasHostBundle)('the Core of a release on a host', { timeout: 180_
     const [process] = await h.processes();
     container.link.cut({ refuse: true });
     await h.until(h.link).not.toBe('linked');
-    container.link.restore();
+    // The run ends over there while nobody here hears of it.
     answer();
+    h.t.clock.advance(60_000);
+    expect(h.run(runId)).toBe('running');
+    container.link.restore();
     await h.t.client.hosts.connect({ id: h.id });
     await h.until(h.link).toBe('linked');
     await h.until(() => h.run(runId)).toBe('completed');
+    const { items } = await h.t.client.messages.list({ conversationId: h.conversationId });
+    expect(JSON.stringify(items)).toContain('Done there');
+    expect(h.asked()).toBe(1);
     // The Core over there is the one of before: a link is no part of its life.
     expect(await h.processes()).toEqual([process]);
   });

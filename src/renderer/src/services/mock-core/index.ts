@@ -143,6 +143,7 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
   if (params.wiped) state.audit('storage.wiped', null, null, { results: WIPED });
   if (params.update) state.updates.begin(params.update);
   state.safeMode = params.safeMode === true;
+  if (__KODA_TEST_HOOKS__) state.skips = params.skips ?? null;
   const feed = new MockFeed(kernel);
   const identity = newIdentity(options.instance ?? 1);
   const sim = new MockSimulator({

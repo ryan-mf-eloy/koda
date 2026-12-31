@@ -14,6 +14,7 @@ import {
   type FakeProviderServer,
   type FakeRoute,
 } from '../../test/fake-provider-http';
+import { programsOf } from '../../test/invariants';
 import { launch, launchAgain, runFlag, startObservedWindow } from './launch';
 
 const AUTH_HEADERS = ['authorization', 'x-api-key', 'x-goog-api-key'] as const;
@@ -50,9 +51,10 @@ function directory(root: string, name: string) {
   return path;
 }
 
-/** L28 I2. One disposable tree per scenario, including every restart, profile and workspace. */
+/** L28 I2 and I8. One disposable tree per scenario, with every restart, profile and workspace. */
 export class DesktopScenario {
   private readonly root = realpathSync(mkdtempSync(join(tmpdir(), 'koda-e-')));
+  private readonly ended = programsOf([this.root]);
   readonly dataDir = directory(this.root, 'data');
   readonly homeDir = directory(this.root, 'home');
   readonly terminalFixture = join(this.homeDir, 'terminal-fixture');
@@ -195,6 +197,7 @@ export class DesktopScenario {
       if ([...apps, ...servers].some((result) => result.status === 'rejected')) {
         throw new Error('Desktop fixture failed to shut down');
       }
+      await this.ended();
     } finally {
       rmSync(this.root, { recursive: true, force: true });
     }

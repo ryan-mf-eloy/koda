@@ -302,6 +302,12 @@
         "title": "Restaurar este backup?",
         "detail": "O Koda reinicia e substitui seus dados atuais pelo backup. Você perderá as alterações feitas desde o backup. Será preciso conceder as permissões novamente para pastas confiáveis, regras de permissão permanente e confirmações de segurança."
       },
+      "restore_kept": {
+        "detail": "O Koda reinicia e substitui seus dados atuais pelo backup. Você perderá as alterações feitas desde o backup. Suas permissões voltam a ser as do momento do backup. Nenhuma delas permite mais do que agora. Dispositivos para parear novamente: {{devices}}."
+      },
+      "restore_wider": {
+        "detail": "O Koda reinicia e substitui seus dados atuais pelo backup. Você perderá as alterações feitas desde o backup. Suas permissões voltam a ser as do momento do backup, e estas permitem mais do que agora.\nRegras de permissão permanente: {{rules}}\nPastas confiáveis: {{folders}}\nOutras configurações: {{other}}\nDispositivos para parear novamente: {{devices}}"
+      },
       "delete_backup": {
         "title": "Excluir este backup?",
         "detail": "O arquivo de backup é removido deste computador. Não é possível desfazer."

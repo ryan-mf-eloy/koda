@@ -1,11 +1,14 @@
 import { createHash } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import { expect, onTestFinished } from 'vitest';
 import type { DeviceScope } from '@koda/contracts/procedure-meta';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { assertCanaryFree, makeCanary, type CanaryScenario } from '../../../../test/canaries';
 import { keyForm } from '../../../../test/contract/key-form';
 import { tableForm } from '../../../../test/fixtures/agent-validation-table';
+import { assertLedger, assertNoneListed, programsOf } from '../../../../test/invariants';
 import type { CoreConfig } from '../../kernel';
 import { tempDir } from '../../kernel/testing';
 import {
@@ -56,6 +59,10 @@ type Device = `device:${string}`;
 /** What only a few tests change about the desktop. */
 export interface DesktopOptions {
   resourcesDir?: string;
+  /** The home folder, when a test needs its name. It is made here and removed at the end. */
+  home?: string;
+  /** More folders that belong to the scenario: the scan reads them, and no program stays there. */
+  roots?: string[];
   egressDialer?: NonNullable<CoreOverrides['egressDialer']>;
   remote?: NonNullable<CoreOverrides['remote']>;
   /** The way of MCP servers and integrations to the network. */
@@ -84,24 +91,30 @@ async function desktop(
   scopes: DeviceScope[],
   platform?: NodeJS.Platform,
   runtimeHost?: (home: string) => NonNullable<CorePorts['runtimeHost']>,
-  { resourcesDir, egressDialer, remote, connections, config, outside: more }: DesktopOptions = {},
+  options: DesktopOptions = {},
 ) {
+  const { resourcesDir, egressDialer, remote, connections, config, outside: more } = options;
   onTestFinished(() => server.close());
   // What a crashed Core started may still be ending in here, and only a free event loop ends it.
   const removed = (path: string) => () =>
     rm(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-  const home = tempDir('koda-m4-home-');
+  if (options.home !== undefined) mkdirSync(options.home);
+  const home = options.home === undefined ? tempDir('koda-m4-home-') : { path: options.home };
   onTestFinished(removed(home.path));
   const data = tempDir('koda-m4-data-');
   onTestFinished(removed(data.path));
   // Where runs and MCP servers write; outside of the data (L02 §5.1).
   const temp = tempDir('koda-m4-tmp-');
   onTestFinished(removed(temp.path));
+  const roots = [home.path, data.path, temp.path, ...(options.roots ?? [])];
+  const ended = programsOf(roots);
   const dialogs = {
     files: [] as string[],
     folder: null as string | null,
     save: null as string | null,
     confirmed: false,
+    /** What happens in the app while a native question is open. */
+    whileAsking: undefined as (() => Promise<unknown>) | undefined,
   };
   const hostBridge = fakeHostBridge({
     'vault.anchorRead': () => ({ unsupported: true }),
@@ -109,7 +122,10 @@ async function desktop(
     'os.openPath': () => ({ ok: true }),
     'os.showItemInFolder': () => ({ ok: true }),
     'os.pickFiles': () => ({ paths: dialogs.files }),
-    'os.confirm': () => ({ confirmed: dialogs.confirmed }),
+    'os.confirm': async () => {
+      await dialogs.whileAsking?.();
+      return { confirmed: dialogs.confirmed };
+    },
     'os.pickSave': () => ({ path: dialogs.save }),
   });
   async function boot(clockStart?: number, restore = false) {
@@ -155,17 +171,24 @@ async function desktop(
   const { passphrase } = current;
   const providerKey = makeCanary();
   onTestFinished(async () => {
+    // The invariants of L28 §5.7, after every test of a composed Core: I1, I2 and I8.
     try {
-      await current.core.drain('quit', 15_000);
+      if (current.core.db.conn.open) await assertLedger(current.client, current.core.db.conn);
     } finally {
-      current.close();
-      await assertCanaryFree({
-        markers: [passphrase, providerKey],
-        providerKeys: [providerKey],
-        roots: [home.path, data.path, temp.path],
-        requests: server.requests,
-      });
+      try {
+        await current.core.drain('quit', 15_000);
+      } finally {
+        current.close();
+        await assertCanaryFree({
+          markers: [passphrase, providerKey],
+          providerKeys: [providerKey],
+          roots,
+          requests: server.requests,
+        });
+      }
     }
+    assertNoneListed(join(data.path, 'koda.db'));
+    await ended();
   });
   await current.client.vault.setup({ method: 'passphrase', passphrase });
   const model = await connectFakeOllama(current.client, server.url);
@@ -197,11 +220,11 @@ async function desktop(
     return grants[0]!;
   }
 
-  async function chat(name = 'Rune', mode: 'ask' | 'auto-edit' = 'ask') {
+  async function chat(name = 'Rune', mode: 'ask' | 'auto-edit' = 'ask', on = model) {
     const { client } = current;
-    const form = tableForm(model.providerId, {
+    const form = tableForm(on.providerId, {
       name,
-      modelId: model.modelId,
+      modelId: on.modelId,
       permissions: {
         mode,
         canSendMessages: false,

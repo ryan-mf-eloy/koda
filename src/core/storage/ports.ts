@@ -236,13 +236,34 @@ export interface ImportSanitizer {
   endpoints?(conn: WriteTx['conn']): readonly ImportReport['endpoints'][number][];
 }
 
+/** Something that a backup allows and the current database does not (L03 §5.14, AC 39). */
+export interface RestoredGrant {
+  group: 'rules' | 'folders' | 'other';
+  /** A name to show: a tool, a folder, the key of a setting. */
+  label: string;
+  /** Names the row and its values, so that what was confirmed is what comes back. */
+  id: string;
+}
+
+/**
+ * The same-machine branch of a restore: undefined when the backup or the current database cannot
+ * be verified here, which makes the restore a foreign one.
+ */
+export type ReviewRestore = (backup: WriteTx['conn']) => readonly RestoredGrant[] | undefined;
+
 /** Reserved before sealing. No bridge call runs inside the staging transaction (L03 §5.14). */
 export interface PreparedSeal extends ImportSanitizer {
+  /** The last step of the transaction: it signs what the other steps left. */
+  sign?(conn: WriteTx['conn']): void;
   stageAnchor(): Promise<void>;
   finish(committed: boolean): void;
 }
 
-export type PrepareSeal = (instanceId: string) => Promise<PreparedSeal>;
+/** `confirmed`: what the person allowed in the same-machine branch. Absent: the foreign one. */
+export type PrepareSeal = (
+  instanceId: string,
+  confirmed?: readonly RestoredGrant[],
+) => Promise<PreparedSeal>;
 
 /**
  * What a restore does with the devices of the backup (L02 §4.4 step 7; L24 §5.13 owns the rule).

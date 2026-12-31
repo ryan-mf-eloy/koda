@@ -96,9 +96,16 @@ export async function loadMockCore(): Promise<MockCoreModule> {
 }
 
 /** (a) The in-memory mock Core of the web build, frozen clock; empty when seeded by the suite. */
-export const mockTransport: TransportFactory = async (state = 'fresh') => {
+export const mockTransport: TransportFactory = (state) => mockWithout('', state);
+
+/** The same with a state left out (`?skip=`), which only a build with the test hooks can. */
+export async function mockWithout(
+  skip: string,
+  state: BackendState = 'fresh',
+): Promise<ContractBackend> {
   const mock = await loadMockCore();
   const params = new URLSearchParams(state === 'fresh' ? 'live=off' : 'live=off&seed=empty');
+  if (skip) params.set('skip', skip);
   const core = mock.createMockCore({ params });
   const { client, calls } = validatingClient(core.client, 'mock');
   if (state === 'team') await seedTeam(client);
@@ -114,7 +121,7 @@ export const mockTransport: TransportFactory = async (state = 'fresh') => {
       return Promise.resolve();
     },
   };
-};
+}
 
 // ---------------------------------------------------------------------------------------------
 // (b) A real Core in a temp data dir, over the dev-attach WebSocket (L01 §5.13, L28 §5.1).

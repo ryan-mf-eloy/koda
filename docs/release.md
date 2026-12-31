@@ -168,11 +168,12 @@ macOS and Windows have `-unsigned` in their name. Steps 6 to 10 can come with a 
 17. **Keep the database of this version**, so that later versions are tested against it. At the tag:
 
     ```bash
-    pnpm core:info --data-dir /tmp/koda-fixture
+    node scripts/db-fixture.mjs
     ```
 
-    Commit the file `koda.db` of that folder as `test/fixtures/db/v<schema>.sqlite`, where `<schema>` is the
-    `schemaHead` that the command prints. _Without it:_ nothing tests the update from this version.
+    Commit the file that it writes, `test/fixtures/db/v<schema>.sqlite`. It holds one conversation with an
+    approval, a file and a cost, all made up. When the file is there already, the schema did not change since
+    the last version and there is nothing to do. _Without it:_ nothing tests the update from this version.
 
 ## Between releases
 

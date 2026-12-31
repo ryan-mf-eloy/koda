@@ -80,7 +80,8 @@ export interface ImportDeps {
   disk: DiskMonitor;
   backups: Backups;
   blobs: Blobs;
-  sanitizers: () => readonly ImportSanitizer[];
+  /** `same-machine`: only what is temporary goes, the secrets of the backup open here. */
+  sanitizers: (branch: 'foreign' | 'same-machine') => readonly ImportSanitizer[];
   prepareSeal?: PrepareSeal;
   instanceId: () => string;
   workspaceFolder: () => Promise<string>;
@@ -138,7 +139,7 @@ export async function runImport(
     await sealReplacement(deps.layout, deps, {
       source: 'import',
       instanceId: deps.instanceId(),
-      sanitizers: deps.sanitizers(),
+      sanitizers: deps.sanitizers('foreign'),
       reported: skipped,
     });
   } catch (error) {

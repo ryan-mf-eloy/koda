@@ -99,7 +99,10 @@ async function attach(port: number, token: string, deadline: number, guard: Head
     await raw.system.ping({}, { signal: AbortSignal.timeout(remaining()) });
     const connection = validatingClient(raw, 'real');
     guard.captureCalls(connection.calls);
-    return { ...connection, close: () => socket.close() };
+    return {
+      ...{ ...connection, raw, close: () => socket.close() },
+      open: () => socket.readyState === WebSocket.OPEN,
+    };
   } catch (error) {
     socket.terminate();
     throw error;
@@ -115,6 +118,9 @@ export interface RealCore {
   drop(): void;
   /** A new client on its own socket (dev attach serves one connection at a time). */
   connect(): Promise<{ client: KodaClient; close(): void }>;
+  /** Asks something after the test, over the last connection or a new one, and counts for no suite. */
+  ask<T>(question: (client: KodaClient) => Promise<T>): Promise<T>;
+  running(): boolean;
   stop(): Promise<void>;
 }
 
@@ -154,7 +160,7 @@ export async function startCore(
     child.once('close', (code) => done(code));
   });
   let previous: string | undefined;
-  let current: { close(): void } | undefined;
+  let current: Awaited<ReturnType<typeof attach>> | undefined;
   const connect = async () => {
     // A reconnect must wait for the server to close the old socket and rotate its token.
     const deadline = previous === undefined ? since + 20_000 : Date.now() + 5_000;
@@ -165,15 +171,17 @@ export async function startCore(
     current = connection;
     return connection;
   };
+  const running = () => child.exitCode === null && child.signalCode === null;
+  const ask: RealCore['ask'] = async (question) =>
+    question((current?.open() ? current : await connect()).raw);
   const stop = async () => {
     current?.close();
-    if (child.pid !== undefined && child.exitCode === null && child.signalCode === null)
-      child.kill('SIGTERM');
+    if (child.pid !== undefined && running()) child.kill('SIGTERM');
     await exited;
   };
   try {
     const { client, calls, close } = await connect();
-    return { client, calls, child, exited, connect, drop: close, stop };
+    return { client, calls, child, exited, connect, ask, running, drop: close, stop };
   } catch (error) {
     await stop();
     throw error;
