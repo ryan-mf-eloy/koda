@@ -19,6 +19,23 @@ No blocker, three majors and one minor.
 What stays as it is: a version that is ready goes in although its release was stopped afterwards; there
 is one feed for each system; the date of a feed is the one of the draft.
 
+## Round 1, 11C: what an agent may do
+
+Three blockers, two majors and one minor.
+
+| ID              | Failure before correction                                                                                                                             | Correction and case                                                                                                                                                                         |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 11C-1 · blocker | On Windows `Remove-Item ~ -Recurse`, or one with a wildcard, was taken for the name of a small folder and ran in full access without a card.          | `93988ade` · R5700 · [`deletes.test.ts`](../../src/core/guardrails/argv/deletes.test.ts)                                                                                                    |
+| 11C-2 · blocker | `search_files` gave the lines of keys and `.env` files, and nothing asked.                                                                            | `b36a6b97` · R5705 · [`guardrails-pipeline.test.ts`](../../src/core/api/compose/guardrails-pipeline.test.ts), [`ssh-workspace.test.ts`](../../src/core/workspace/ssh/ssh-workspace.test.ts) |
+| 11C-3 · blocker | A read-only shell line that walks a folder without `-r`, as `rg` and `diff` do, read keys without a card.                                             | `8924826f` · R5703 · [`readonly.test.ts`](../../src/core/guardrails/argv/readonly.test.ts)                                                                                                  |
+| 11C-4 · major   | A folder moved to `.github/workflows` or `.cursor` put workflows and instructions in place without the questions that a write of the same files asks. | `d888d764` · R5704 · [`places.test.ts`](../../src/core/guardrails/argv/places.test.ts), [`decision-facts.test.ts`](../../src/core/tools/pipeline/decision-facts.test.ts)                    |
+| 11C-5 · major   | An agent that may not publish did so through `corepack`, `python -m` or a short word of npm.                                                          | `af799a11` · R5701 · [`publish.test.ts`](../../src/core/guardrails/argv/publish.test.ts)                                                                                                    |
+| 11C-6 · minor   | `kill -9 -1` asked, and its other spellings did not.                                                                                                  | `b06a9051` · R5702 · [`signals.test.ts`](../../src/core/guardrails/argv/signals.test.ts)                                                                                                    |
+
+What stays as it is: on a host a shell line is judged by the places that it names, and one that walks a
+folder asks below full access; the content of an archive is not known; `cp .env copy.txt` in the shell
+asks nothing in full access.
+
 ## Round 1, 11F: what the text promises and nobody built
 
 Three majors and eight minors, found by reading each chapter against the tree. 11F ran no test, so each
