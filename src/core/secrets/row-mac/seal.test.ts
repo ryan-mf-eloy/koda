@@ -3,6 +3,8 @@ import { SETTINGS_REGISTRY } from '@koda/contracts/settings';
 import { MIGRATIONS, migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { testKeyWrapper } from '../../api/testing';
 import { fakeAnchor, settleOnClock } from '../../kernel/testing';
+import { KodaError } from '../../kernel';
+import { recordingFaults, type FaultPoints } from '../../kernel/faults';
 import type { Secrets } from '../create-secrets';
 import { COVERED_RESET_LABEL } from './sanitizer';
 import { SEAL_MARKER_KEY } from './seal';
@@ -13,11 +15,13 @@ import {
   eventsNamed,
   insertAgent,
   insertRule,
+  ruleRow,
   seedBootFacts,
   setUp,
   signedWrite,
   unlock,
   type BootOptions,
+  type FakeAnchorLike,
 } from './test-harness';
 
 /** The sealing step (L03 §5.14 lifecycle): import, foreign restore, vault reset and R104. */
@@ -319,5 +323,86 @@ describe('sealing step (L03 §5.14)', () => {
     expect(count("select mac from guardrail_rules where id = 'rul_ask'")).toMatch(/^vk_/);
     expect(eventsNamed(t.db, 'row_mac.invalid')).toEqual([]);
     expect(s.rowMac.reader.capAtAsk()).toBe(false);
+  });
+
+  /** A vault with a passphrase on a Mac, with a rule of each kind, closed again. */
+  async function lockedOnMac(anchor: FakeAnchorLike, faults?: FaultPoints) {
+    const options = { platform: 'darwin', keyWrapper: testKeyWrapper() };
+    s = await settle(boot(t, { ...options, bridge: anchorBridge(anchor) }));
+    await settle(setUp(s));
+    for (const [id, effect] of [
+      ['rul_allow', 'allow'],
+      ['rul_ask', 'ask'],
+    ] as const)
+      await settle(
+        signedWrite(s, t.db, 'guardrail_rules', ruleRow(id, effect), (_c, mac) =>
+          insertRule(t.db, id, effect, mac),
+        ),
+      );
+    s.close();
+    s = await settle(
+      boot(t, { ...options, bridge: anchorBridge(anchor), ...(faults ? { faults } : {}) }),
+    );
+    expect(s.vault.state()).toBe('locked');
+    return s;
+  }
+  const rules = () => t.db.conn.prepare('select id from guardrail_rules order by id').pluck().all();
+
+  it('L03 §5.2: on macOS vault.reset tells the Keychain first, and its first load reports nothing', async () => {
+    const vault = await lockedOnMac(fakeAnchor());
+    await settle(vault.vault.reset(P));
+    expect(await settle(vault.rowMac.load())).not.toBe('full_failure');
+    expect(rules()).toEqual(['rul_ask']);
+    expect(count("select mac from guardrail_rules where id = 'rul_ask'")).toMatch(/^vk_/);
+    expect(eventsNamed(t.db, 'row_mac.invalid')).toEqual([]);
+    expect(vault.rowMac.integrity.view()).toMatchObject({ resets: [], anchorUnconfirmed: null });
+    expect(vault.rowMac.reader.capAtAsk()).toBe(false);
+  });
+
+  it('L03 §5.2: a reset that ends between the Keychain and the database changes nothing', async () => {
+    const anchor = fakeAnchor();
+    const vault = await lockedOnMac(anchor, recordingFaults(['rowMac.afterStep1']));
+    await expect(settle(vault.vault.reset(P))).rejects.toThrow('injected fault');
+    vault.close();
+    s = await settle(boot(t, { platform: 'darwin', bridge: anchorBridge(anchor) }));
+    await settle(unlock(s));
+    expect(rules()).toEqual(['rul_allow', 'rul_ask']);
+    expect(eventsNamed(t.db, 'row_mac.invalid')).toEqual([]);
+    expect(s.rowMac.reader.capAtAsk()).toBe(false);
+  });
+
+  it('L03 §5.2: a Keychain that refuses at a reset leaves the rows for the confirmation', async () => {
+    const anchor = fakeAnchor();
+    const refuse = () => Promise.reject(new KodaError('core.internal'));
+    let refuses = false;
+    const vault = await lockedOnMac({
+      read: () => (refuses ? refuse() : anchor.read()),
+      write: (value) => (refuses ? refuse() : anchor.write(value)),
+      delete: () => anchor.delete(),
+    });
+    refuses = true;
+    await settle(vault.vault.reset(P));
+    expect(vault.vault.state()).toBe('unlocked');
+    expect(await settle(vault.rowMac.load())).toBe('anchor_unconfirmed');
+    expect(rules()).toEqual(['rul_ask']);
+    expect(vault.rowMac.reader.capAtAsk()).toBe(true);
+  });
+
+  it('L03 §5.2: a reset replaces an anchor in the Keychain that Koda may not read', async () => {
+    const anchor = fakeAnchor();
+    let foreign = false;
+    const vault = await lockedOnMac({
+      read: () => (foreign ? Promise.reject(new KodaError('core.internal')) : anchor.read()),
+      async write(value) {
+        foreign = false;
+        return anchor.write(value);
+      },
+      delete: () => anchor.delete(),
+    });
+    foreign = true;
+    await settle(vault.vault.reset(P));
+    await settle(vault.rowMac.load());
+    expect(eventsNamed(t.db, 'row_mac.invalid')).toEqual([]);
+    expect(vault.rowMac.reader.capAtAsk()).toBe(false);
   });
 });

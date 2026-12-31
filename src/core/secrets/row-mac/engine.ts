@@ -1,4 +1,3 @@
-import type Database from 'better-sqlite3';
 import type { Buffer } from 'node:buffer';
 import type { VaultState } from '@koda/contracts/entities/vault';
 import type { Principal } from '@koda/contracts/principal';
@@ -24,10 +23,10 @@ import { rotateCovered, type RekeyRows, type RekeyTarget } from './rekey';
 import { replacementSeal } from './replacement';
 import { createReporter } from './report';
 import { createCoveredSanitizer } from './sanitizer';
-import { dataEpochOf, sealCovered } from './seal';
 import { sealOnce } from './seal-legacy';
 import { createTrusted } from './trusted';
 import type { CoveredChangeInput, CoveredValue, Row } from './types';
+import { sealReset, type ResetSeal } from './vault-reset';
 
 /**
  * Wires the row MAC (L03 §5.14): the anchor, the write protocol, the overlay, the one-time seal,
@@ -260,12 +259,17 @@ export function createRowMac(deps: RowMacDeps) {
 
     review: (input: ReviewInput) => integrity.review(input),
 
-    /** The sealing step of `vault.reset`, in its transaction (L03 §5.2, §5.14). */
-    sealForReset(conn: Database.Database): void {
-      const dataEpoch = dataEpochOf(conn);
-      if (dataEpoch === undefined) return;
-      sealCovered(conn, registry, { dataEpoch, anchor: 'meta', at: clock.now() });
-      trusted.clear();
+    /** The sealing step of `vault.reset` (L03 §5.2, §5.14). */
+    async sealForReset(): Promise<ResetSeal> {
+      const reserve = () => protocol.reserveRekey();
+      const seal = await sealReset({ db, clock, logger, faults, registry, anchor, reserve });
+      return {
+        apply(conn) {
+          seal.apply(conn);
+          trusted.clear();
+        },
+        done: seal.done,
+      };
     },
     close() {
       isStarted = false;

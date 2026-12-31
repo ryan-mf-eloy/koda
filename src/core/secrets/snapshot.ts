@@ -85,6 +85,6 @@ export function snapshotRowMac(engine: RowMac): RowMac {
     narrow: () => undefined,
     revoke: () => undefined,
     requestMerge: () => undefined,
-    sealForReset: () => undefined,
+    sealForReset: () => Promise.resolve({ apply: () => undefined, done: () => undefined }),
   };
 }
