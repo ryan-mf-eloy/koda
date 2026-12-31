@@ -20,7 +20,7 @@ import { asOption } from './assignee-option';
 import { LabelPicker } from './LabelPicker';
 import { LabelTags } from './LabelTags';
 import { PriorityIcon } from './PriorityIcon';
-import { PropertyButton } from './PropertyButton';
+import { PropertyButton, quietControl } from './PropertyButton';
 import { StateGlyph } from './StateGlyph';
 import { StatePicker } from './StatePicker';
 
@@ -61,7 +61,7 @@ export function TaskProperties({ task, agents }: TaskPropertiesProps) {
   const state = stateOf(task, useStates());
 
   return (
-    <div className="grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 gap-y-1.5">
+    <div className="grid grid-cols-[96px_minmax(0,1fr)] gap-x-1 gap-y-0.5">
       <Row label={t('fields.status')} htmlFor={id('status')}>
         <StatePicker
           value={state.id}
@@ -70,7 +70,7 @@ export function TaskProperties({ task, agents }: TaskPropertiesProps) {
             <PropertyButton
               id={id('status')}
               aria-label={`${t('fields.status')}: ${nameOf(state)}`}
-              className="w-full max-w-60"
+              className={quietControl}
             >
               <StateGlyph state={state} />
               <span className="truncate">{nameOf(state)}</span>
@@ -106,7 +106,7 @@ export function TaskProperties({ task, agents }: TaskPropertiesProps) {
               triggerIcon: <AssigneeAvatar {...asOption} agent={undefined} size="sm" />,
             },
           ]}
-          className="w-full max-w-60"
+          className={quietControl}
         />
         {assignee ? (
           <IconButton
@@ -129,7 +129,7 @@ export function TaskProperties({ task, agents }: TaskPropertiesProps) {
             label: t(`priority.${priority}`),
             icon: <PriorityIcon priority={priority} />,
           }))}
-          className="w-full max-w-60"
+          className={quietControl}
         />
       </Row>
       <Row label={t('fields.labels')} htmlFor={id('labels')}>
@@ -140,7 +140,7 @@ export function TaskProperties({ task, agents }: TaskPropertiesProps) {
             <PropertyButton
               id={id('labels')}
               aria-label={`${t('fields.labels')}: ${task.labels.join(' ') || t('fields.addLabel')}`}
-              className="h-auto min-h-control-md w-full max-w-80 py-1"
+              className={cn(quietControl, 'h-auto min-h-control-md py-1')}
             >
               {task.labels.length > 0 ? (
                 <LabelTags labels={task.labels} max={6} size="md" />
@@ -167,7 +167,7 @@ export function TaskProperties({ task, agents }: TaskPropertiesProps) {
             today: t('common:calendar.today'),
             clear: t('common:calendar.clear'),
           }}
-          className="w-full max-w-60"
+          className={quietControl}
         />
       </Row>
     </div>

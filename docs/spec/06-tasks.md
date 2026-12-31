@@ -33,7 +33,8 @@ column can be collapsed from its header. A closed state that is not shown is not
 column says how many tasks it has and offers "Show closed". A column reads 100 cards at a time and
 the next ones as its end comes near, so its count comes from `tasks.counts`, not from the cards.
 Column header: state glyph, name, count, collapse and `+`
-(new task in that state); body scrolls on its own; 280px wide; the board scrolls horizontally.
+(new task in that state); body scrolls on its own; 280px wide; the board scrolls horizontally. Where
+columns are out of sight, that edge fades and has an arrow that moves the board along.
 
 Card (`bg-surface`, `rounded-lg`, 12px padding): key (mono, muted) + priority icon on the top row;
 title (2 lines max); up to two labels (dot in the label's colour + name) then `+N`; footer with
@@ -65,7 +66,8 @@ detail.
   with "Push mine" and "Keep theirs". Each held change shows its field, why it waits, what the run
   had read (its taint sources) and the text **as it will be sent**, with "Send", "Edit and send"
   and "Discard"; "Send all" when there are several.
-- Title (inline editable, `text-lg`), then a property grid: Status (state picker), Assignee (agent
+- Title (inline editable, `text-lg`), then the properties, each as its
+  value (the frame of the control shows on hover, focus and while it is open): Status (state picker), Assignee (agent
   combobox with avatars), Priority, Labels (label picker), Due date.
 - **Waiting on you** card, raised like a request in the chat (R5771), with the reason and an action when the task needs you.
 - **Run**: "Start" when an agent is assigned and idle, "Stop" while it works. When no agent could be

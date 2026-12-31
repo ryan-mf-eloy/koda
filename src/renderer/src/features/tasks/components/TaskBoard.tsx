@@ -20,6 +20,7 @@ import type { StateList } from '../store/use-board-tasks';
 import { useStates } from '../store/use-team-workflow';
 import { useTasksView } from '../store/view-store';
 import { BoardColumn } from './BoardColumn';
+import { BoardEdges } from './BoardEdges';
 import { DragOverlay } from './DragOverlay';
 import { useBoardDrag } from './use-board-drag';
 
@@ -114,51 +115,54 @@ export function TaskBoard({
   const dragged = drag ? tasks.find((task) => task.id === drag.taskId) : undefined;
 
   return (
-    <div
-      ref={scroller}
-      className="flex h-full min-h-0 gap-2 overflow-x-auto overflow-y-hidden px-4 pt-3 pb-2"
-    >
-      {columns.map(({ state, slim }) => (
-        <BoardColumn
-          key={state.id}
-          state={state}
-          slim={slim}
-          onCollapsedChange={(next) => setCollapsed(state.id, next)}
-          tasks={columnTasks(tasks, state.id, states)}
-          list={lists.get(state.id)}
-          total={totals?.[state.id]}
-          onShowClosed={
-            closedStatuses.has(state.category) && !lists.has(state.id)
-              ? () => setShowClosed(true)
-              : undefined
-          }
-          agents={agents}
-          drag={drag}
-          reduced={reduced}
-          bodyRef={registerColumn(state.id)}
-          onOpen={open}
-          onAdd={onAdd}
-          onCardPointerDown={startPointer}
-          onCardKeyDown={onCardKeyDown}
-          keyboardHintId={hintId}
-        />
-      ))}
-      {drag && dragged ? (
-        <DragOverlay
-          drag={drag}
-          task={dragged}
-          agent={dragged.assigneeAgentId ? agents.get(dragged.assigneeAgentId) : undefined}
-          x={x}
-          y={y}
-          reduced={reduced}
-        />
-      ) : null}
-      <p id={hintId} className="sr-only">
-        {t('board.keyboardHint')}
-      </p>
-      <p aria-live="polite" className="sr-only">
-        {announcement}
-      </p>
+    <div className="relative h-full min-h-0">
+      <BoardEdges scroller={scroller} columns={columns.length} />
+      <div
+        ref={scroller}
+        className="flex h-full min-h-0 gap-2 overflow-x-auto overflow-y-hidden px-4 pt-3 pb-2"
+      >
+        {columns.map(({ state, slim }) => (
+          <BoardColumn
+            key={state.id}
+            state={state}
+            slim={slim}
+            onCollapsedChange={(next) => setCollapsed(state.id, next)}
+            tasks={columnTasks(tasks, state.id, states)}
+            list={lists.get(state.id)}
+            total={totals?.[state.id]}
+            onShowClosed={
+              closedStatuses.has(state.category) && !lists.has(state.id)
+                ? () => setShowClosed(true)
+                : undefined
+            }
+            agents={agents}
+            drag={drag}
+            reduced={reduced}
+            bodyRef={registerColumn(state.id)}
+            onOpen={open}
+            onAdd={onAdd}
+            onCardPointerDown={startPointer}
+            onCardKeyDown={onCardKeyDown}
+            keyboardHintId={hintId}
+          />
+        ))}
+        {drag && dragged ? (
+          <DragOverlay
+            drag={drag}
+            task={dragged}
+            agent={dragged.assigneeAgentId ? agents.get(dragged.assigneeAgentId) : undefined}
+            x={x}
+            y={y}
+            reduced={reduced}
+          />
+        ) : null}
+        <p id={hintId} className="sr-only">
+          {t('board.keyboardHint')}
+        </p>
+        <p aria-live="polite" className="sr-only">
+          {announcement}
+        </p>
+      </div>
     </div>
   );
 }

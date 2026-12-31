@@ -3,6 +3,13 @@ import type { ButtonHTMLAttributes, Ref } from 'react';
 import { controlFrame, controlSize } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 
+/**
+ * A property of a task reads as its value; the frame of a control shows on hover, focus and while
+ * it is open. For the class of a Select, Combobox or DatePicker too.
+ */
+export const quietControl =
+  'w-auto max-w-full justify-start gap-2 border-transparent bg-transparent hover:border-transparent hover:bg-hover data-[state=open]:border-transparent data-[state=open]:bg-hover [&>svg]:opacity-60';
+
 export interface PropertyButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   ref?: Ref<HTMLButtonElement>;
 }

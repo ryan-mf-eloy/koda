@@ -1,5 +1,6 @@
 import { ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { InfoTip } from '@/design-system/primitives';
 import { StateGlyph } from '../../components/StateGlyph';
 import { useStateName } from '../../lib/use-state-name';
 import { orderedStates } from '../../lib/workflow';
@@ -23,8 +24,12 @@ export function FlowPreview() {
       aria-labelledby="workflow-flow"
       className="flex flex-col gap-3 rounded-lg border border-line bg-surface px-4 pt-3 pb-4"
     >
-      <h2 id="workflow-flow" className="text-xs font-medium text-fg-secondary">
+      <h2
+        id="workflow-flow"
+        className="flex items-center gap-1.5 text-xs font-medium text-fg-secondary"
+      >
         {t('workflow.automations.previewTitle')}
+        <InfoTip>{t('workflow.automations.intro')}</InfoTip>
       </h2>
       <ol aria-label={t('workflow.automations.previewLabel')} className="flex flex-wrap gap-y-4">
         {ordered.map((state, index) => {
