@@ -103,6 +103,36 @@ export function moreWorkspaceCases(fixture: () => WorkspaceFixture) {
     ).toBe('guardrail.outside_scope');
   });
 
+  it('L09 §5.2 step 18: search leaves out the lines of a skipped file, and still finds its name', async () => {
+    const f = fixture();
+    await f.files.mkdir(join(f.root, 'certs'));
+    for (const path of ['certs/server.key', 'certs/OLD.PEM', 'id_deploy', 'certs/readme.md'])
+      await f.files.writeFile(join(f.root, path), 'before\nneedle\nafter\n');
+    await f.files.writeFile(join(f.root, 'certs', 'empty.pem'), '');
+    await f.files.writeFile(join(f.root, 'certs', '.gitignore'), 'gone.key\n');
+    await f.files.writeFile(join(f.root, 'certs', 'gone.key'), 'needle\n');
+    const skip = (path: string) => /(\.key|\.pem|^id_.*)$/i.test(path);
+    const base = { root: f.root, caseSensitive: false, contextLines: 1, skip };
+    const lines = await collect(
+      f.ws.search({ ...base, pattern: 'needle', mode: 'content', maxResults: 3 }),
+    );
+    // What is left out does not count for the limit either.
+    expect(lines.map(({ path, line }) => `${path}:${String(line)}`)).toEqual([
+      'certs/readme.md:1',
+      'certs/readme.md:2',
+      'certs/readme.md:3',
+    ]);
+    const names = await collect(
+      f.ws.search({ ...base, pattern: '{*.key,*.pem,id_*}', mode: 'names', maxResults: 50 }),
+    );
+    expect(names.map(({ path }) => path).sort()).toEqual([
+      'certs/OLD.PEM',
+      'certs/empty.pem',
+      'certs/server.key',
+      'id_deploy',
+    ]);
+  });
+
   it('R5317: a copy over a folder never writes through a link that waits in it', async () => {
     const f = fixture();
     for (const folder of ['from', 'from/sub', 'to', 'to/sub'])

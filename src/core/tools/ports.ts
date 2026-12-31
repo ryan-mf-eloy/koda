@@ -322,6 +322,11 @@ export interface ToolScope {
   /** The shell of another computer. Without it, that of this one. */
   shell?: { platform: 'posix' | 'win32'; argv(command: string): string[] };
   resolvePath(path: string, access: 'read' | 'write'): Promise<ResolvedPath>;
+  /**
+   * Which files a tool that reads many leaves out: the sensitive ones without a read rule at this
+   * moment (L09 §5.2 step 18). Without it, every sensitive file.
+   */
+  leavesOut?(): (real: string) => boolean;
 }
 
 export interface ToolScopes {

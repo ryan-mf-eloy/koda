@@ -52,6 +52,8 @@ export interface SearchOpts {
   caseSensitive: boolean;
   contextLines: number;
   maxResults: number;
+  /** Files whose lines are not given (`content`), by their path relative to `root`. */
+  skip?: (path: string) => boolean;
   signal?: AbortSignal;
 }
 

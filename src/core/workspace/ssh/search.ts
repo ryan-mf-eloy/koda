@@ -7,6 +7,7 @@ import {
   FALLBACK_WALK_CAP,
   globMatch,
   linesOf,
+  plainNames,
   parseRgLine,
   rgArgs,
 } from '../local/search';
@@ -17,8 +18,8 @@ import { ignoreRules, walk } from './list';
 import { folderAt, rulesOf, type HostFilesEnv } from './paths';
 
 /**
- * `search` on a host (L08 §5.7): its own `rg`, else its `grep` where it is a POSIX one, else one
- * file after the other over the link. All three give the same shape and leave out what `.gitignore` names.
+ * `search` on a host (L08 §5.7): its own `rg`, else its `grep` or `find` where it is a POSIX one,
+ * else one file after the other over the link. All give the same shape and leave out what `.gitignore` names.
  */
 
 const MAX_TEXT = 500;
@@ -103,7 +104,9 @@ export function foldersToSkip(rules: string): string[] {
   if (lines.some((line) => line.startsWith('!'))) return [];
   return lines.flatMap((line) => {
     const name = line.replace(/\/$/, '');
-    return name === '' || name.startsWith('#') || /[\\/]/.test(name) ? [] : [name];
+    // `.*` and `*` name the root of the search too, and would end it at once.
+    const root = /^[.*?]\**$/.test(name);
+    return name === '' || root || name.startsWith('#') || /[\\/]/.test(name) ? [] : [name];
   });
 }
 
@@ -134,6 +137,26 @@ async function* withGrep(
   }
 }
 
+/** The files of a host without `rg`, by name. One walk there is one answer over the link. */
+async function* withFind(
+  driver: HostDriver,
+  root: string,
+  opts: SearchOpts,
+  skip: readonly string[],
+): AsyncIterable<SearchMatch> {
+  const either = (names: readonly string[]) =>
+    names.flatMap((name, k) => [...(k > 0 ? ['-o'] : []), '-name', name]);
+  const names = plainNames(opts.pattern, opts.caseSensitive);
+  const args = ['find', '.', '-type', 'd', '(', ...either(['.git', ...skip]), ')', '-prune'];
+  args.push('-o', '-type', 'f');
+  if (names.length > 0) args.push('(', ...either(names), ')');
+  args.push('-print');
+  for await (const line of linesFrom(driver, args, root, opts.signal)) {
+    const path = line.replace(/^\.\//, '');
+    if (globMatch(path, opts.pattern, opts.caseSensitive)) yield { path };
+  }
+}
+
 /** A folder that may not be read says nothing, so the ones above a project count for nothing. */
 const rulesBelow = (env: HostFilesEnv, root: string) =>
   ignoreTree(root, (folder) => ignoreRules(env, rulesOf(root).resolve(folder)));
@@ -160,7 +183,7 @@ async function* withFiles(
       if (globMatch(entry.name, opts.pattern, opts.caseSensitive)) yield { path: entry.name };
       continue;
     }
-    if (entry.size > FALLBACK_FILE_MAX) continue;
+    if (entry.size > FALLBACK_FILE_MAX || opts.skip?.(entry.name)) continue;
     const file = await readFile(env, rulesOf(root).join(root, entry.name)).catch(() => null);
     if (!file) continue;
     for (const { match } of linesOf(
@@ -173,8 +196,10 @@ async function* withFiles(
   }
 }
 
+type Program = 'rg' | 'grep' | 'find';
+
 /** What a host does not have is known after the first search of a connection. */
-const without = new WeakMap<HostDriver, Set<'rg' | 'grep'>>();
+const without = new WeakMap<HostDriver, Set<Program>>();
 
 export async function* searchHost(env: HostFilesEnv, opts: SearchOpts): AsyncIterable<SearchMatch> {
   const driver = await env.driver(opts.signal);
@@ -191,7 +216,7 @@ export async function* searchHost(env: HostFilesEnv, opts: SearchOpts): AsyncIte
       if ((left -= 1) <= 0) return;
     }
   }
-  async function* attempt(name: 'rg' | 'grep', found: AsyncIterable<SearchMatch>) {
+  async function* attempt(name: Program, found: AsyncIterable<SearchMatch>) {
     if (lacks.has(name)) return false;
     try {
       yield* limited(found);
@@ -207,18 +232,20 @@ export async function* searchHost(env: HostFilesEnv, opts: SearchOpts): AsyncIte
   }
 
   if (yield* attempt('rg', withRg(driver, root, opts))) return;
-  if (opts.mode === 'content' && driver.os !== 'windows') {
+  if (driver.os !== 'windows') {
     const rules = await readFile(env, rulesOf(root).join(root, '.gitignore')).catch(() => null);
     const text = rules ? Buffer.from(rules.bytes).toString('utf8') : '';
     const ignore = rulesBelow(env, root);
     const kept = async function* () {
-      for await (const match of withGrep(driver, root, opts, foldersToSkip(text))) {
-        if (await ignore.ignored(match.path, false)) continue;
+      const found = opts.mode === 'content' ? withGrep : withFind;
+      for await (const match of found(driver, root, opts, foldersToSkip(text))) {
         if (opts.glob && !globMatch(match.path, opts.glob, true)) continue;
+        if (opts.mode === 'content' && opts.skip?.(match.path)) continue;
+        if (await ignore.ignored(match.path, false)) continue;
         yield match;
       }
     };
-    if (yield* attempt('grep', kept())) return;
+    if (yield* attempt(opts.mode === 'content' ? 'grep' : 'find', kept())) return;
   }
   yield* limited(withFiles(env, driver, root, opts));
 }

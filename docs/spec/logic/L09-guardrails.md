@@ -1924,6 +1924,14 @@ CLAUDE.md GEMINI.md .cursorrules .cursor/rules/** .claude/** .agents/** .codex/*
 6. Remote images in blocks are not loaded automatically, even from allow-listed hosts (L03 §5.10,
    L08 §5.11).
 
+**A tool that reads many files** leaves sensitive ones out (R5705). `search_files` gives no line of a
+file of step 18 unless an active read rule covers it at that moment, on this computer and on a host,
+and `sensitive_left_out` says how many there are in the folder. That number comes from the names, so
+it does not tell whether a guess is in one of them. A search asks no card for them, because the model
+did not ask for them; `read_file` of one does. `list_dir` and the `names` mode give names only,
+`git_diff` and `git_show` name each path as a read (step 18), and knowledge folders skip them (L13
+§5.2).
+
 **A name counts at its destination** (R5704). A folder that holds such files counts by its own name
 (`.claude`, `.agents`, `.codex`, `.cursor`, `.github`, `.github/workflows`, `.husky`), and a moved
 folder counts by every name in it, as that is after the move. `move_path` reads the names from the

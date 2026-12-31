@@ -1,7 +1,8 @@
 import { matchesGlob } from 'node:path';
 import * as z from 'zod';
+import { isSensitiveFile, SENSITIVE_NAMES } from '../../guardrails';
 import { KodaError } from '../../kernel';
-import type { SearchMatch } from '../../workspace';
+import type { SearchMatch, SearchOpts } from '../../workspace';
 import { defineTool } from '../registry/spec';
 import { FILE_BASE, resolveFor } from './common';
 
@@ -85,8 +86,15 @@ const SearchInput = z
   })
   .strict();
 
+interface SearchOutput {
+  matches: SearchMatch[];
+  truncated: boolean;
+  /** Files that were not searched. A `read_file` of one asks. Only when there are some. */
+  sensitive_left_out?: number;
+}
+
 export function searchFilesTool() {
-  return defineTool<z.infer<typeof SearchInput>, { matches: SearchMatch[]; truncated: boolean }>({
+  return defineTool<z.infer<typeof SearchInput>, SearchOutput>({
     ...FILE_BASE,
     name: 'search_files',
     description:
@@ -105,7 +113,11 @@ export function searchFilesTool() {
       const { real, inRoots } = await resolveFor(ctx, input.path, 'read');
       const matches: SearchMatch[] = [];
       let truncated = false;
-      for await (const m of ctx.scope.workspace.search({
+      const uncovered = ctx.scope.leavesOut?.() ?? isSensitiveFile;
+      // The root itself was decided with the call.
+      const skip = (path: string) => path !== '' && uncovered(`${real}/${path}`);
+      const { workspace } = ctx.scope;
+      const search: SearchOpts = {
         root: real,
         pattern: input.pattern,
         mode: input.mode,
@@ -113,16 +125,29 @@ export function searchFilesTool() {
         caseSensitive: input.case_sensitive,
         contextLines: input.context_lines,
         maxResults: input.max_results + 1,
+        skip,
         signal: ctx.signal,
-      })) {
+      };
+      for await (const m of workspace.search(search)) {
         if (matches.length >= input.max_results) {
           truncated = true;
           break;
         }
         matches.push(m);
       }
+      let leftOut = 0;
+      if (input.mode === 'content') {
+        // Counted by name, never by what matched: that would tell what is in them, guess by guess.
+        const named = { pattern: SENSITIVE_NAMES, mode: 'names', caseSensitive: false } as const;
+        for await (const m of workspace.search({ ...search, ...named, maxResults: 1000 }))
+          if (skip(m.path)) leftOut += 1;
+      }
       return {
-        output: { matches, truncated },
+        output: {
+          matches,
+          truncated,
+          ...(leftOut > 0 ? { sensitive_left_out: leftOut } : {}),
+        },
         ...(inRoots ? {} : { untrusted: { source: 'search_files', origin: real } }),
       };
     },

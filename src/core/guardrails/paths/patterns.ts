@@ -14,6 +14,9 @@ export function isSensitiveName(name: string): boolean {
   return n.endsWith('.pem') || n.endsWith('.key') || n.startsWith('id_');
 }
 
+/** The same names as one glob, for a search without regard to case. It takes in `.env.example`. */
+export const SENSITIVE_NAMES = '{.env,.env.*,*.pem,*.key,id_*}';
+
 export function isSensitiveFile(path: string): boolean {
   const parts = components(path);
   return isSensitiveName(parts[parts.length - 1] ?? '');

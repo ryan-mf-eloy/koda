@@ -37,10 +37,16 @@ function toRel(root: string, path: string): string {
  * so a plain name goes in as a file type and every result is compared again here.
  */
 function narrow(glob: string | undefined, caseSensitive: boolean): string[] {
-  if (glob === undefined || !/^[\w.*?-]+$/.test(glob)) return [];
+  const types = plainNames(glob, caseSensitive).flatMap((name) => ['--type-add', `koda:${name}`]);
+  return types.length === 0 ? [] : [...types, '--type', 'koda'];
+}
+
+/** A glob, or a list of them in braces, that says something about the last name only. */
+export function plainNames(glob: string | undefined, caseSensitive: boolean): string[] {
+  const names = (/^\{(.+)\}$/.exec(glob ?? '')?.[1] ?? glob ?? '').split(',');
+  if (!names.every((name) => /^[\w.*?-]+$/.test(name))) return [];
   const either = (letter: string) => `[${letter.toLowerCase()}${letter.toUpperCase()}]`;
-  const type = caseSensitive ? glob : glob.replace(/[a-z]/gi, either);
-  return ['--type-add', `koda:${type}`, '--type', 'koda'];
+  return caseSensitive ? names : names.map((name) => name.replace(/[a-z]/gi, either));
 }
 
 export function rgArgs(opts: SearchOpts, reviewed = false): string[] {
@@ -63,6 +69,7 @@ export function rgArgs(opts: SearchOpts, reviewed = false): string[] {
 export function parseRgLine(opts: SearchOpts, line: string): SearchMatch | null {
   const match = readRgLine(opts, line);
   if (!match || (opts.glob && !globMatch(match.path, opts.glob, true))) return null;
+  if (opts.mode === 'content' && opts.skip?.(match.path)) return null;
   if (opts.mode === 'names' && !globMatch(match.path, opts.pattern, opts.caseSensitive))
     return null;
   return match;
@@ -187,7 +194,7 @@ export async function* fallbackSearch(
       if ((count += 1) >= opts.maxResults) return;
       continue;
     }
-    if (entry.size > FALLBACK_FILE_MAX) continue;
+    if (entry.size > FALLBACK_FILE_MAX || opts.skip?.(entry.name)) continue;
     for await (const { match, primary } of contentMatches(
       env,
       join(base, entry.name),

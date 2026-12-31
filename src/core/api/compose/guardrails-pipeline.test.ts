@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CreationForm } from '@koda/contracts/entities/agent';
 import type { PermissionMode } from '@koda/contracts/entities/common';
+import type { Id } from '@koda/contracts/ids';
 import { SessionIdSchema } from '@koda/contracts/entities/session';
 import type { KodaClient } from '@koda/contracts/rpc';
 import type { FakeScriptInput } from '../../../../test/fake-model';
@@ -130,7 +131,7 @@ async function decideCall(
   mode: PermissionMode,
   tool: string,
   args: (outputDir: string) => Record<string, unknown>,
-  before?: (h: { outputDir: string; sessionOf: () => string | undefined }) => void,
+  before?: (h: { outputDir: string; sessionOf: () => string | undefined }) => void | Promise<void>,
 ): Promise<Decided> {
   const { t, client, model } = await core();
   const agent = (await client.agents.create({ form: form(model, mode) })).value;
@@ -162,7 +163,7 @@ async function decideCall(
         POLL,
       )
       .toBe('completed');
-    before({ outputDir, sessionOf });
+    await before({ outputDir, sessionOf });
   }
   await client.test.fakeModel.load({
     connectionId: model.providerId,
@@ -234,15 +235,16 @@ const taint = (h: { sessionOf: () => string | undefined }) => {
     .run(sessionId);
 };
 
+type Before = NonNullable<Parameters<typeof decideCall>[3]>;
 /** Files in the output folder before the call. */
-const prepared = (files: Record<string, string>, also?: typeof taint) =>
+const prepared = (files: Record<string, string>, also?: Before) =>
   ((h: { outputDir: string; sessionOf: () => string | undefined }) => {
     for (const [path, text] of Object.entries(files)) {
       mkdirSync(join(h.outputDir, path, '..'), { recursive: true });
       writeFileSync(join(h.outputDir, path), text);
     }
-    also?.(h);
-  }) as NonNullable<Parameters<typeof decideCall>[3]>;
+    return also?.(h);
+  }) satisfies Before;
 
 describe(
   'L09 §5.2 steps through the composed Core (adv-m3 guardrails #4)',
@@ -681,7 +683,7 @@ describe('L09 §5.15 a folder moved into place', { timeout: 120_000 }, () => {
     from: string,
     to: string,
     files: Record<string, string>,
-    also?: typeof taint,
+    also?: Before,
   ) => decideCall(mode, 'move_path', () => ({ from, to }), prepared(files, also));
 
   it('L09 §5.15: one workflow file, a folder of them and a folder that holds them ask in auto-edit', async () => {
@@ -731,5 +733,53 @@ describe('L09 §5.15 a folder moved into place', { timeout: 120_000 }, () => {
       'src/node_modules/x/AGENTS.md': '',
     });
     expect(out.decision).toBe('allow');
+  });
+});
+
+describe('L09 §5.2 step 18: a search and the sensitive files', { timeout: 120_000 }, () => {
+  const KEY = '-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n';
+  const files = { 'certs/server.key': KEY, id_deploy: KEY, 'notes.md': 'PRIVATE notes\n' };
+  const search = async (args: Record<string, unknown>, also?: Before) => {
+    const out = await decideCall('ask', 'search_files', () => args, prepared(files, also));
+    expect(out.decision).toBe('allow');
+    const { t } = await core();
+    const row = t.core.db.conn
+      .prepare("select * from tool_calls where run_id = ? and tool_name = 'search_files'")
+      .get(out.runId);
+    return JSON.stringify(row).replaceAll('\\"', '"');
+  };
+
+  it('L09 §5.2 step 18: their lines are left out and their number is said', async () => {
+    const said = await search({ pattern: 'MIIE|PRIVATE', context_lines: 1 });
+    expect(said).toContain('PRIVATE notes');
+    expect(said).not.toContain('MIIEvQIB');
+    expect(said).not.toMatch(/server\.key|id_deploy/);
+    expect(said).toContain('"sensitive_left_out":2');
+  });
+
+  it('L09 §5.2 step 18: the number does not tell whether a guess is in one of them', async () => {
+    const [right, wrong] = [await search({ pattern: 'MIIEv' }), await search({ pattern: 'MIIEx' })];
+    for (const said of [right, wrong]) expect(said).toContain('"sensitive_left_out":2');
+    expect(await search({ pattern: 'notes', glob: '*.md' })).not.toContain('sensitive_left_out');
+  });
+
+  it('L09 §5.2 step 18: names are given, and a read rule gives the lines', async () => {
+    const names = await search({ pattern: '*.key', mode: 'names' });
+    expect(names).toContain('certs/server.key');
+    expect(names).not.toContain('sensitive_left_out');
+    const { t, client } = await core();
+    const agentAt = t.core.db.conn.prepare('select id from agents where output_dir = ?').pluck();
+    const said = await search({ pattern: 'MIIE' }, async ({ outputDir }) => {
+      const glob = `${realpathSync(outputDir).replaceAll('\\', '/')}/certs/**`;
+      await client.guardrails.createRule({
+        rule: {
+          effect: 'allow',
+          agentId: agentAt.get(outputDir) as Id<'agt'>,
+          matcher: { kind: 'path', glob, access: 'read' },
+        },
+      });
+    });
+    expect(said).toContain('MIIEvQIB');
+    expect(said).toContain('"sensitive_left_out":1');
   });
 });

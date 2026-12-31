@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { writeFile, mkdir, symlink } from 'node:fs/promises';
 import { tempDir } from '../kernel/testing';
 import { walk } from './folder';
-it('L13 AC 14, L13 AC 27: recheck the denylist and skip links, hidden paths, git and Koda exclusions', async ({
+it('L13 AC 14, L13 AC 27: recheck the denylist and skip links, hidden paths, git, Koda exclusions and keys', async ({
   onTestFinished,
 }) => {
   const t = tempDir();
@@ -17,6 +17,8 @@ it('L13 AC 14, L13 AC 27: recheck the denylist and skip links, hidden paths, git
   await writeFile(join(root, 'omit.log'), 'ignored');
   await writeFile(join(root, '.kodaignore'), 'secret/\n*.log');
   await writeFile(join(root, '.gitignore'), 'hidden/');
+  for (const name of ['server.key', 'chain.PEM', 'id_deploy', 'settings.env'])
+    await writeFile(join(root, 'ok', name), 'fixture');
   await symlink(t.path, join(root, 'escape'), 'junction');
   const list = async () => {
     const found = [];
@@ -29,5 +31,6 @@ it('L13 AC 14, L13 AC 27: recheck the denylist and skip links, hidden paths, git
       found.push(file.externalId);
     return found;
   };
-  expect(await list()).toEqual(['ok/notes.md']);
+  // L09 §5.2 step 18: a sensitive file is not indexed with the folder that holds it.
+  expect((await list()).sort()).toEqual(['ok/notes.md', 'ok/settings.env']);
 });

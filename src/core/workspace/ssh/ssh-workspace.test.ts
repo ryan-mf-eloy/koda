@@ -36,6 +36,44 @@ describe.skipIf(process.platform === 'win32')('L24b AC 26: a host as the tools s
   workspaceContract('SshWorkspace over a fake SSH server', onFakeHost);
 });
 
+describe.skipIf(process.platform === 'win32')('SshWorkspace: a search without `rg`', () => {
+  it.each([
+    [['rg'], ['grep', 'find']],
+    [['rg', 'grep', 'find'], []],
+  ])('L09 §5.2 step 18: a host without %j skips the same files', async (missing, used) => {
+    const f = await onFakeHost();
+    try {
+      const run = f.host.driver.run.bind(f.host.driver);
+      const ran: string[] = [];
+      vi.spyOn(f.host.driver, 'run').mockImplementation((command, options) => {
+        const program = command.argv[0] ?? '';
+        if (missing.includes(program)) return Promise.reject(new KodaError('tool.unavailable'));
+        ran.push(program);
+        return run(command, options);
+      });
+      await fsp.mkdir(join(f.root, 'sub', 'out'), { recursive: true });
+      await fsp.writeFile(join(f.root, 'sub', '.gitignore'), 'out/\n');
+      await fsp.writeFile(join(f.root, '.gitignore'), '.*\n');
+      for (const path of ['a.key', 'sub/B.KEY', 'sub/out/c.key', 'sub/d.md'])
+        await fsp.writeFile(join(f.root, path), 'needle\n');
+      const paths = async (pattern: string, mode: 'content' | 'names') => {
+        const found: string[] = [];
+        const base = { root: f.root, caseSensitive: false, contextLines: 0, maxResults: 50 };
+        const skip = (path: string) => /\.key$/i.test(path);
+        for await (const { path } of f.ws.search({ ...base, pattern, mode, skip }))
+          found.push(path);
+        return found.sort();
+      };
+      expect(await paths('needle', 'content')).toEqual(['sub/d.md']);
+      expect(await paths('{*.key,id_*}', 'names')).toEqual(['a.key', 'sub/B.KEY']);
+      expect(ran).toEqual(used);
+    } finally {
+      vi.restoreAllMocks();
+      await f.cleanup();
+    }
+  });
+});
+
 describe.skipIf(process.platform === 'win32')('SshWorkspace: a link that goes in a write', () => {
   it('R5316: names the half-written file for the next connection, and no other one', async () => {
     const f = await onFakeHost();
