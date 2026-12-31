@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  chatCompletionCall,
   chatCompletionStream,
   defaultRoutes,
   startFakeProviderServer,
@@ -141,10 +142,12 @@ describe.runIf(hasHostBundle)('the Core of a release on a host', { timeout: 180_
     release = before;
     await publish(container, before, next);
     const h = await open();
-    const { pause, answer } = held();
-    server.script('POST', CHAT, { ...chatCompletionStream('llama', 'Done there'), pause });
+    // A question is work, and unlike a model call it outlives the end of the desktop.
+    const command = { command: 'touch one && echo one' };
+    server.script('POST', CHAT, chatCompletionCall('llama', 'shell', command));
+    server.script('POST', CHAT, chatCompletionStream('llama', 'Done there'));
     const runId = await h.send('Take your time');
-    await h.until(h.asked).toBe(1);
+    await h.until(() => h.run(runId)).toBe('waiting_approval');
     expect(h.core()).toEqual({ state: 'installed', version: '0.0.1' });
     const [process] = await h.processes();
 
@@ -154,7 +157,8 @@ describe.runIf(hasHostBundle)('the Core of a release on a host', { timeout: 180_
     await h.until(h.link).toBe('linked');
     await h.until(h.core).toEqual({ state: 'update_pending', version: '0.0.1' });
     expect(await h.processes()).toEqual([process]);
-    answer();
+    const { items } = await h.t.client.approvals.list({});
+    await h.t.client.approvals.answer({ approvalId: items[0]?.id ?? '', answer: 'allow-once' });
     await h.until(() => h.run(runId)).toBe('completed');
     await h.until(h.core).toEqual({ state: 'installed', version: next.version });
     await h.until(h.link).toBe('linked');

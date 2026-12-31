@@ -310,7 +310,9 @@ describe.skipIf(!there)('koda-desk.exe at a screen', { timeout: 60_000 }, () => 
       const other = await ended(
         kept(startFile(witness, ['rights', `\\\\.\\pipe\\koda-${pipeName}`])),
       );
-      const { user } = await session();
+      const { user: sid } = await session();
+      // The text of a right names the first administrator of a computer with two letters.
+      const user = sid.endsWith('-500') ? 'LA' : sid;
       const [rights = '', heard] = other.out.split('\n');
       expect(heard).toBe('nothing');
       expect(rights).toContain(`O:${user}`);

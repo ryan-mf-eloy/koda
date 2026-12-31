@@ -60,6 +60,20 @@ const PIPE = `const s = require('node:net').connect(443, '127.0.0.1');
 s.on('error', () => process.exit(0)); s.on('close', () => process.exit(0));
 process.stdin.pipe(s); s.pipe(process.stdout);`;
 
+/** Both are containers that just started. Ends when each of them takes connections. */
+const LISTENS = `const until = Date.now() + 30_000;
+const open = (port) => new Promise((done) => {
+  const s = require('node:net').connect(port, '127.0.0.1');
+  s.on('connect', () => (s.destroy(), done(true))); s.on('error', () => done(false));
+});
+(async () => {
+  for (const port of [8443, 443])
+    while (!(await open(port))) {
+      if (Date.now() > until) throw new Error('nobody listens on ' + port);
+      await new Promise((again) => setTimeout(again, 50));
+    }
+})();`;
+
 /** Each connection to this port of 127.0.0.1 ends at the proxy. */
 async function wayIn(relay: string, port: number) {
   const open = new Set<Socket>();
@@ -119,6 +133,7 @@ export async function relayBehind(
     await dockerOk(['cp', '-', `${before}:/`], gunzipSync(tarGz(entries, SECONDS)));
     await dockerOk(['start', before]);
     await dockerOk(['exec', before, ...check]);
+    await dockerOk(['exec', relay, 'node', '-e', LISTENS]);
     const way = await wayIn(relay, port);
     return {
       port: way.port,
