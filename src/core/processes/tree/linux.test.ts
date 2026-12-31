@@ -1,8 +1,11 @@
+import * as fs from 'node:fs';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { linuxProbe } from './linux';
+
+vi.mock('node:fs', { spy: true });
 
 /** `/proc` of a machine with 16 KiB pages and 250 ticks per second. */
 const PAGE = 16_384;
@@ -46,6 +49,18 @@ describe('processes of Linux (L22 §5.3)', () => {
       { pid: 301, parentPid: 300, bytes: 30 * PAGE, cpuMs: 0, name: 'node' },
       { pid: 302, parentPid: 301, bytes: 5 * PAGE, cpuMs: 0, name: 'vite' },
     ]);
+  });
+
+  it('L22 §8: opens the memory file of its own processes and of no other', async () => {
+    add(100, 1, 'core', 10);
+    add(200, 100, 'claude', 20);
+    for (let pid = 1_000; pid < 1_200; pid += 1) add(pid, 1, 'other', 5);
+    vi.mocked(fs.readFileSync).mockClear();
+    const rows = await linuxProbe(root).tree([100], new AbortController().signal);
+    expect(rows.map(({ bytes }) => bytes)).toEqual([10 * PAGE, 20 * PAGE]);
+    const read = vi.mocked(fs.readFileSync).mock.calls.map(([path]) => String(path));
+    expect(read.filter((path) => path.endsWith('statm'))).toHaveLength(2);
+    expect(read).toHaveLength(1 + 202 + 2);
   });
 
   it('skips a process that ended during the pass and one that only looks like a child', async () => {
