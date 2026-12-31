@@ -19,6 +19,9 @@ export type LocaleBundle = { en: Words } & Partial<Record<Locale, Words>>;
 export type LoadWords = (locale: Locale) => Promise<Record<string, Words>> | undefined;
 
 export const i18n = i18next.createInstance();
+/** Stands for a value that a text needs and nobody gave. */
+export const MISSING = '…';
+
 let loadWords: LoadWords = () => undefined;
 let onPhone = false;
 let wanted: Locale = 'en';
@@ -61,6 +64,8 @@ export function initI18n(
     defaultNS: 'common',
     interpolation: { escapeValue: false },
     returnNull: false,
+    // A value that nobody gave leaves a gap that a person can read, never the name of a variable.
+    missingInterpolationHandler: () => MISSING,
   });
 }
 

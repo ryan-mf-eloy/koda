@@ -26,9 +26,18 @@ export type TestResult =
 /** `detail` is provider-net's redacted, size-capped body; capped again here (never rendered). */
 const DETAIL_MAX = 2_048;
 
-function failure(error: unknown): { ok: false; error: KodaErrorData } {
+/** Whom the test asked, in the words of a person: the texts of a failure name it. */
+interface Asked {
+  provider: string;
+  host?: string;
+}
+
+const hostOf = (baseUrl: string) => (URL.canParse(baseUrl) ? { host: new URL(baseUrl).host } : {});
+
+function failure(error: unknown, asked?: Asked): { ok: false; error: KodaErrorData } {
   const k = isKodaError(error) ? error : new KodaError('provider.bad_response');
   const data = k.toJSON();
+  if (asked) data.message = { ...data.message, params: { ...asked, ...data.message.params } };
   if (data.detail !== undefined) data.detail = data.detail.slice(0, DETAIL_MAX);
   return { ok: false, error: data };
 }
@@ -73,11 +82,13 @@ export async function testDraft(
   draft: DraftInput,
   clientId = 'in-process',
 ): Promise<TestResult> {
+  const asked: Asked = { provider: brandInfo(draft.brand).name };
   try {
     if (draft.kind === 'cli') throw new KodaError('provider.subscription_unsupported');
     const raw = draft.baseUrl ?? brandInfo(draft.brand).defaultBaseUrl;
     if (raw === null) throw new KodaError('provider.invalid_url', { detail: 'missing' });
     const baseUrl = checkBaseUrl(ctx, raw).url;
+    Object.assign(asked, hostOf(baseUrl));
     const refs = draftKeys(ctx, draft, clientId, baseUrl);
     const target: NetTarget = {
       connectionId: null,
@@ -91,7 +102,7 @@ export async function testDraft(
     if (draft.secretFormId !== undefined) ctx.boot.okForms.add(draft.secretFormId);
     return { ok: true, latencyMs: result.latencyMs, models: result.models };
   } catch (error) {
-    return failure(error);
+    return failure(error, asked);
   }
 }
 
@@ -125,10 +136,13 @@ export async function testCredential(
   }
   let result: TestResult;
   let probeResult: ProbeResult | undefined;
+  let asked: Asked | undefined;
   try {
     const conn = requireConnection(ctx, cred.connection_id);
+    const net = targetOf(ctx, conn);
+    asked = { provider: conn.name, ...hostOf(net.baseUrl) };
     const target = {
-      ...targetOf(ctx, conn),
+      ...net,
       credentialId: cred.id,
       credentialKind: cred.kind,
       secret: cred.secret_id === null ? null : (`secret://${cred.secret_id}` as const),
@@ -139,7 +153,7 @@ export async function testCredential(
     probeResult = await probe(ctx, target, fallback);
     result = { ok: true, latencyMs: probeResult.latencyMs, models: probeResult.models };
   } catch (error) {
-    result = failure(error);
+    result = failure(error, asked);
   }
   const outcome: TestOutcome = result.ok ? 'ok' : outcomeOf(result.error.code);
   const changeSeq = record(ctx, credentialId, outcome, result, principal);

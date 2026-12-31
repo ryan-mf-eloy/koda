@@ -61,7 +61,9 @@ function check(tx: WriteTx, row: Login, label: string) {
         .get(row.connection_id),
     ) >= PROVIDER_LIMITS.credentialsPerConnection
   )
-    throw new KodaError('provider.limit_reached');
+    throw new KodaError('provider.limit_reached', {
+      params: { limit: PROVIDER_LIMITS.credentialsPerConnection },
+    });
   if (
     tx.conn
       .prepare('select 1 from provider_credentials where connection_id=? and lower(label)=lower(?)')
@@ -84,7 +86,9 @@ function seed(d: InstallDeps, tx: WriteTx, brand: Parameters<typeof brandInfo>[0
     Number(tx.conn.prepare('select count(*) from provider_connections').pluck().get()) >=
     PROVIDER_LIMITS.connections
   )
-    throw new KodaError('provider.limit_reached');
+    throw new KodaError('provider.limit_reached', {
+      params: { limit: PROVIDER_LIMITS.connections },
+    });
   const id = d.ids.next('prv'),
     now = d.clock.now();
   tx.conn

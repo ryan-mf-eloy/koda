@@ -1,6 +1,14 @@
 import type { MessageRef } from '@/domain';
 import { i18n } from './index';
 
+const VARIABLE = /\{\{(\w+)\}\}/g;
+
+function lacks(key: string, params: Record<string, unknown>): boolean {
+  const text: unknown = i18n.getResource(i18n.language, 'common', key);
+  const needed = typeof text === 'string' ? [...text.matchAll(VARIABLE)] : [];
+  return needed.some(([, name = '']) => params[name] === undefined || params[name] === '');
+}
+
 /**
  * Renders a Core message key (L00 §4.5): an error code from the `errors` namespace,
  * `<namespace>.<key>` of a loaded namespace (`common.offline_action_failed`), or a full key in
@@ -26,6 +34,11 @@ export function translateMessage(ref: MessageRef): string {
     const key = `refused.${ref.key}.${params['reason']}`;
     if (i18n.exists(key, { ns: 'common' })) return i18n.t(key, { ...params, ns: 'common' });
   }
+  // A text that names somebody or a number (`common` → `named.<key>`) needs all of its values. A
+  // place that does not know them gets the text without them (L00 §4.5).
+  const named = `named.${ref.key}`;
+  if (i18n.exists(named, { ns: 'common' }) && !lacks(named, params))
+    return i18n.t(named, { ...params, ns: 'common' });
   if (i18n.exists(ref.key, { ns: 'errors' })) return i18n.t(ref.key, { ...params, ns: 'errors' });
   const dot = ref.key.indexOf('.');
   if (dot > 0) {
