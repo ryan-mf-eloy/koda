@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { encode, decode, countTokens } from 'gpt-tokenizer/encoding/o200k_base';
 import Papa from 'papaparse';
+import { encode, decode, countTokens } from '../kernel';
 import type { ChunkInput } from '../memory';
 const asText = { disallowedSpecial: new Set<string>() };
 const tokens = (text: string) => countTokens(text, asText);

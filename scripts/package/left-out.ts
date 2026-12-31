@@ -37,12 +37,15 @@ const BROUGHT = [
   'onnxruntime-web',
 ];
 
-/** Builds of one package for other loaders. Koda is ESM, and its OCR uses the LSTM engine alone. */
+/**
+ * Builds of one package for other loaders. Koda is ESM, except for what it loads late (`onDemand` of
+ * the kernel, R5501), and its OCR uses the LSTM engine alone.
+ */
 const OTHER_BUILDS = [
   '@huggingface/transformers/{src/**,dist/transformers.{js,web*,*min*}}',
   'better-sqlite3/{deps,src}/**',
   'exceljs/dist/**',
-  'gpt-tokenizer/{cjs,data,dist,src}/**',
+  'gpt-tokenizer/{data,dist,esm,src}/**',
   'linkedom/worker.js',
   'mammoth/mammoth.browser*',
   'mediabunny/{dist/bundles,src}/**',

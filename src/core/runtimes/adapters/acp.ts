@@ -1,13 +1,10 @@
-import {
-  ClientApp,
-  ndJsonStream,
-  PROTOCOL_VERSION,
-  RequestError,
-  type McpServer,
-  type InitializeResponse,
-  type LoadSessionResponse,
-  type NewSessionResponse,
-  type ClientContext,
+import type * as protocol from '@agentclientprotocol/sdk';
+import type {
+  McpServer,
+  InitializeResponse,
+  LoadSessionResponse,
+  NewSessionResponse,
+  ClientContext,
 } from '@agentclientprotocol/sdk';
 import * as z from 'zod';
 import { KodaError } from '../../kernel';
@@ -17,6 +14,8 @@ import { decode, signedOut } from './events';
 import { MAX_FRAME } from './lines';
 import type { Channel, Protocol } from './protocol';
 import { record } from './usage';
+
+type Sdk = typeof protocol;
 
 function servers(c: Channel): McpServer[] {
   if (c.oneShot || !c.start.bridge) return [];
@@ -73,9 +72,10 @@ async function configure(
 }
 
 /** ACP reserves this code for "Authentication required". The message is vendor text. */
-const isAuthRequired = (error: unknown) => error instanceof RequestError && error.code === -32000;
+const isAuthRequired = ({ RequestError }: Sdk, error: unknown) =>
+  error instanceof RequestError && error.code === -32000;
 
-function connect(c: Channel) {
+function connect({ ClientApp, ndJsonStream }: Sdk, c: Channel) {
   const source = c.proc.output[Symbol.asyncIterator]();
   const input = new ReadableStream<Uint8Array>({
     async pull(stream) {
@@ -153,7 +153,10 @@ async function configureSession(
     await agent.request('session/set_model', { sessionId, modelId: c.start.model.slug });
 }
 export async function acp(c: Channel): Promise<Protocol> {
-  const conn = connect(c);
+  // Only a program that speaks this protocol needs its package, and it has yet to start itself.
+  const sdk = await import('@agentclientprotocol/sdk');
+  const { PROTOCOL_VERSION } = sdk;
+  const conn = connect(sdk, c);
   const agent = conn.agent;
   const capabilities = c.oneShot
     ? {}
@@ -174,7 +177,7 @@ export async function acp(c: Channel): Promise<Protocol> {
       ? agent.request<LoadSessionResponse>('session/load', { ...args, sessionId: c.id })
       : agent.request<NewSessionResponse>('session/new', args)
   ).catch((error: unknown) => {
-    throw isAuthRequired(error) ? new KodaError('provider.cli_signed_out') : error;
+    throw isAuthRequired(sdk, error) ? new KodaError('provider.cli_signed_out') : error;
   });
   const sessionId = z
     .string()
@@ -205,7 +208,7 @@ export async function acp(c: Channel): Promise<Protocol> {
           );
         })
         .catch((error: unknown) => {
-          if (!isAuthRequired(error)) return c.fail();
+          if (!isAuthRequired(sdk, error)) return c.fail();
           c.emit(signedOut());
           c.complete('error');
         });

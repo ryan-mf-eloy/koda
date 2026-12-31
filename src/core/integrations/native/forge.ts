@@ -1,9 +1,10 @@
-import { Octokit } from 'octokit';
-import { Users, PersonalAccessTokens } from '@gitbeaker/rest';
+import type * as gitbeaker from '@gitbeaker/rest';
 import { post, type Client } from './request';
 import { unavailable } from './auth';
 
-export function github(c: Client) {
+/** The packages of the two forges come with the first call, not with the start (R5501). */
+export async function github(c: Client) {
+  const { Octokit } = await import('octokit');
   const baseUrl = c.origin === 'https://api.github.com' ? c.origin : c.origin + '/api/v3';
   const sdk = new Octokit({
     baseUrl,
@@ -23,14 +24,14 @@ export function github(c: Client) {
     });
   };
 }
-type GitlabConfig = ConstructorParameters<typeof Users>[0];
+type GitlabConfig = ConstructorParameters<typeof gitbeaker.Users>[0];
 type Requester = NonNullable<GitlabConfig['requesterFn']>;
 type Options = Parameters<ReturnType<Requester>['get']>[1];
 
 function snake(key: string) {
   return key.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
 }
-export function gitlab(c: Client): GitlabConfig {
+function gitlab(c: Client): GitlabConfig {
   return {
     host: c.origin,
     queryTimeout: 0,
@@ -59,9 +60,24 @@ export function gitlab(c: Client): GitlabConfig {
     },
   };
 }
-export function gitlabUser(c: Client) {
-  return new Users(gitlab(c)).showCurrentUser();
+type Resource =
+  | 'Projects'
+  | 'Branches'
+  | 'Issues'
+  | 'IssueNotes'
+  | 'MergeRequestApprovals'
+  | 'MergeRequests'
+  | 'Pipelines'
+  | 'RepositoryFiles'
+  | 'Users'
+  | 'PersonalAccessTokens';
+export async function gitlabApi<K extends Resource>(c: Client, name: K) {
+  const { [name]: Api } = await import('@gitbeaker/rest');
+  return new (Api as new (config: GitlabConfig) => InstanceType<(typeof gitbeaker)[K]>)(gitlab(c));
 }
-export function gitlabToken(c: Client) {
-  return new PersonalAccessTokens(gitlab(c)).show();
+export async function gitlabUser(c: Client) {
+  return (await gitlabApi(c, 'Users')).showCurrentUser();
+}
+export async function gitlabToken(c: Client) {
+  return (await gitlabApi(c, 'PersonalAccessTokens')).show();
 }

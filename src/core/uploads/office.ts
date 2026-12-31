@@ -1,6 +1,9 @@
-import { XMLParser } from 'fast-xml-parser';
+import type * as xml from 'fast-xml-parser';
 import * as z from 'zod';
+import { onDemand } from '../kernel';
 import { officeType } from './sniff';
+
+const parsers = onDemand<typeof xml>('fast-xml-parser');
 
 const microsoft = ['docx', 'pptx', 'xlsx', 'xlsm'];
 const openDocument = ['odt', 'ods', 'odp'];
@@ -27,6 +30,7 @@ function mainType(contentType: string) {
 
 function declarations(xml: string) {
   if (/<!DOCTYPE|<!ENTITY/i.test(xml)) return [];
+  const { XMLParser } = parsers();
   const parser = new XMLParser({
     ignoreAttributes: false,
     attributeNamePrefix: '',

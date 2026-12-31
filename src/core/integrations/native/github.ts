@@ -15,7 +15,7 @@ const issues = repository + '/issues/{issue_number}';
 const sha = z.string().regex(/^[a-f0-9]{40}$/);
 function route(method: string, url: string) {
   return async (c: Parameters<typeof github>[0], args: Record<string, unknown>) =>
-    (await github(c)(method + ' ' + url, args)).data;
+    (await (await github(c))(method + ' ' + url, args)).data;
 }
 export const githubTools = {
   list_repositories: operation(
