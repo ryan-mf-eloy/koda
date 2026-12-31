@@ -88,8 +88,10 @@ export async function codeChanges(page: Page, core: FlowCore): Promise<void> {
     .getByRole('button', { name: /^Commit \d/ })
     .click();
   await expect(main(page).getByText('the second line')).toBeHidden();
-  const head = execFileSync('git', ['log', '-1', '--format=%s %an'], { cwd: repo.path });
-  expect(head.toString()).toBe('Add a line Ada\n');
+  // The lines go when the files are staged, and the commit follows.
+  const head = () =>
+    execFileSync('git', ['log', '-1', '--format=%s %an'], { cwd: repo.path }).toString();
+  await expect.poll(head).toBe('Add a line Ada\n');
 }
 
 export async function settings(page: Page, core: FlowCore): Promise<void> {
