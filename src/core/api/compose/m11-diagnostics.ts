@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { release } from 'node:os';
+import { release, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as z from 'zod';
@@ -12,6 +12,7 @@ import {
   createDiagnosticsExport,
   createReleaseApp,
   createRemoval,
+  spelledHome,
 } from '../../diagnostics';
 import { realFolder } from '../../kernel';
 import type { Secrets, SecretRedactor } from '../../secrets';
@@ -91,7 +92,10 @@ export function buildDiagnostics(
       ...{ clock, ids, logger, bridge, writeZip, monitor: deps.perf.monitor },
       about: () => Promise.resolve(deps.settings.about('local-desktop')),
       redact: (text) => deps.redactor.redact(text).text,
-      homes: () => (home === '' ? [] : [home, realFolder(home)]),
+      homes() {
+        if (home === '') return [];
+        return [home, realFolder(home), spelledHome(home, tmpdir(), realFolder) ?? home];
+      },
       dirs: {
         ...{ data: layout.root, logs: layout.logs, tmp: layout.tmp },
         dumps: join(layout.root, 'Crashpad'),
