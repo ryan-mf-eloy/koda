@@ -145,6 +145,7 @@ export function createStorage(deps: StorageDeps): Storage {
     layout,
     mutex,
     backups,
+    verify: blobs.verify,
     ...opt('fault', deps.fault),
   });
   const schemas = createKnownSchemas(deps.migrations, clock);
@@ -214,6 +215,7 @@ export function createStorage(deps: StorageDeps): Storage {
 
   registerHandlers({
     wholeFile,
+    random: deps.random,
     content: deps.content,
     runner,
     jobs,

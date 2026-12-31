@@ -713,8 +713,9 @@ budgetMs: 5 })`, which commits each batch and yields with `setImmediate` between
     of its own.
 - **Statement timer.** The `SqliteDriver` times every statement; one over 25 ms is logged with its
   prepared-statement id and duration (never parameters) and fed to L27's `perf.slow` ring.
-- WAL checkpoints: automatic at 1 000 pages; a `wal_checkpoint(PASSIVE)` every 5 min when idle;
-  `TRUNCATE` at shutdown, before a database replacement (§4.4) and when the WAL exceeds 256 MiB.
+- WAL checkpoints: SQLite makes one after 1 000 pages, with the write that crosses that line, and
+  cuts the file back to 64 MiB when it starts again from its beginning (`journal_size_limit`). A
+  shutdown and a database replacement (§4.4) make a `TRUNCATE` one (R5654).
 
 ### 5.4 Migrations
 
@@ -911,7 +912,7 @@ float[<dim>] distance_metric=cosine`. Embedding spaces and their lifecycle (crea
   which the next GC deletes. One exception (agents-data #6): a version blob whose only reference was
   an `artifact_version` ref released by L14's version pruning (the 20-version or 500 MB cap, L14
   §5.6) is deleted by the same job run under the mutex, without the 24 h grace and without the
-  backup protection (a version restored from an older backup then shows "file damaged").
+  backup protection (a version restored from an older backup then does not open).
   The pruning transaction records the last-reference release on its writer connection.
   Reacquiring the blob cancels that exception, even if an ordinary reference is added and
   removed at the same clock value. Rollback or a restart cannot grant an early deletion.
@@ -983,7 +984,7 @@ profile path at boot without trusting a path from a marker (R1312).
   was set (L03 §5.2).
 - Blobs are not copied: the store is content-addressed and append-only until GC; GC keeps blobs
   referenced by a kept backup by skipping deletion of blobs whose `zero_ref_since` is younger than
-  the oldest daily backup kept, capped at 8 days (older backups may show "file damaged" for blobs
+  the oldest daily backup kept, capped at 8 days (older backups may not open files for blobs
   deleted since).
 - **Pre-update backup** (L29 §5.5). When migrations are pending and the database was last open in
   another version (`kernel_meta` `app.version`, or the `app_version` of the newest
@@ -1030,13 +1031,14 @@ profile path at boot without trusting a path from a marker (R1312).
 
 ### 5.9 Integrity checks
 
-| Check                                          | When                                                               | Where               | On failure                                                                        |
-| ---------------------------------------------- | ------------------------------------------------------------------ | ------------------- | --------------------------------------------------------------------------------- |
-| `PRAGMA quick_check`                           | after `ready` following an unclean shutdown                        | reader worker       | state `damaged`, inbox `storage.integrity_failed`, banner with **Restore backup** |
-| `PRAGMA integrity_check` + `foreign_key_check` | weekly when idle ≥ 5 min, and on `storage.checkIntegrity { full }` | reader worker       | same                                                                              |
-| FTS `integrity-check` command                  | weekly, 15 min after a start at the earliest (R5514)               | Core, it is a write | queue `storage.rebuildProjections { fts }` automatically                          |
-| Blob hash sample (200 random blobs)            | weekly                                                             | worker              | mark `corrupt`; owners show "file damaged"                                        |
-| Migration FK check                             | after migrating                                                    | writer              | migration fails                                                                   |
+| Check                                                      | When                                                                                          | Where                    | On failure                                                                        |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------ | --------------------------------------------------------------------------------- |
+| `PRAGMA quick_check`                                       | after `ready` following an unclean shutdown                                                   | reader worker            | state `damaged`, inbox `storage.integrity_failed`, banner with **Restore backup** |
+| `PRAGMA integrity_check` + `foreign_key_check`             | weekly, a day after the first start at the earliest, and on `storage.checkIntegrity { full }` | reader worker            | same                                                                              |
+| Text indexes: whole, and one entry for each row            | with each of the two checks above                                                             | reader worker            | the index is made again from its rows (R5653)                                     |
+| Text of memories and passages against their index (L11 §6) | weekly, 15 min after a start at the earliest (R5514)                                          | Core, it is a write      | the same                                                                          |
+| Blob hash sample (200 blobs, at most 512 MiB)              | weekly, after the check of the file                                                           | Core, the hash in slices | mark `corrupt`; the file does not open any more (§6)                              |
+| Migration FK check                                         | after migrating                                                                               | writer                   | migration fails                                                                   |
 
 ### 5.10 Export and import
 
@@ -1422,7 +1424,7 @@ agent is charged to the agent under §5.1 and remains visible in `cacheBytes` (R
 | Crash mid-blob-write                                                                 | nothing                                                                                      | temp file removed at boot                                     |
 | Crash during restore/import                                                          | nothing; the old data opens before the rename, the new data with every blob present after it | `koda.db.next` deleted at boot (§4.4)                         |
 | Restore chosen while the vault is not unlocked or the current database is unreadable | native confirm: permissions will have to be granted again; devices to pair again             | the foreign branch of §5.8; the report lists the reset grants |
-| Blob missing/corrupt                                                                 | the attachment/artifact shows "file damaged"                                                 | re-upload or regenerate; a rewrite repairs it                 |
+| Blob missing/corrupt                                                                 | the file stays in its list and says that it could not be opened (R5653)                      | re-upload or regenerate; a rewrite repairs it                 |
 | Reader worker crash                                                                  | the heavy query fails `core.internal` (retryable)                                            | pool respawns worker                                          |
 | Backup fails                                                                         | inbox `storage.backup_failed`                                                                | retried next day; manual backup                               |
 | Import validation fails                                                              | dialog lists the first 10 problems                                                           | nothing changed                                               |

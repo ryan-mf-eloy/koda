@@ -4,7 +4,7 @@ import type { Db } from '../db';
 import type { Clock, Logger } from '../kernel';
 import type { KeyedMutex } from './keyed-mutex';
 import { blobPath, type StorageLayout } from './layout';
-import type { FaultPoint } from './ports';
+import type { Blobs, FaultPoint } from './ports';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -14,12 +14,19 @@ export const GC_GRACE_MS = DAY;
 export const BACKUP_PROTECTION_CAP_MS = 8 * DAY;
 /** L02 §5.6: reconcile never touches a file or temp file younger than 1 h. */
 export const RECONCILE_MIN_AGE_MS = HOUR;
+/** L02 §5.9: so much of the blobs is read in a week, whatever comes first. */
+export const SAMPLE = { blobs: 200, bytes: 512 * 1024 * 1024 } as const;
 
 export interface BlobMaintenance {
   /** `blobs.gc`: deletes zero-ref blobs past the grace, file first, then row. */
   gc(): Promise<number>;
   /** `blobs.reconcile`: row-less files and old temp files removed; row without file → `missing`. */
   reconcile(): Promise<{ removedFiles: number; markedMissing: number }>;
+  /**
+   * Reads some blobs again, those that follow `start` (0 to 1) in the order of their hashes, and
+   * marks what is lost (L02 §5.9). How many were not what their name says.
+   */
+  sample(start: number): Promise<number>;
   /** Boot: empties `blobs/.tmp/` and `tmp/` (L02 §5.1, AC 9). */
   sweepAtBoot(): void;
 }
@@ -52,6 +59,7 @@ export function createBlobMaintenance(deps: {
   layout: StorageLayout;
   mutex: KeyedMutex;
   backups: BackupTimes;
+  verify: Blobs['verify'];
   fault?: FaultPoint;
 }): BlobMaintenance {
   const { db, clock, layout, mutex, backups } = deps;
@@ -166,6 +174,24 @@ export function createBlobMaintenance(deps: {
         });
       }
       return { removedFiles, markedMissing };
+    },
+    async sample(start) {
+      const page = c.prepare<[string, number], { id: string; size: number }>(
+        "select id, size_bytes as size from blobs where status = 'ok' and id >= ? order by id limit ?",
+      );
+      const from = Math.floor(start * 0x1_0000_0000);
+      const first = page.all(`blb_${from.toString(16).padStart(8, '0')}`, SAMPLE.blobs);
+      // The hashes are even over their range, so the ones after any point are as good as drawn.
+      const rest = page.all('', SAMPLE.blobs - first.length);
+      const chosen = new Map([...first, ...rest].map(({ id, size }) => [id, size]));
+      let bytes = 0;
+      let lost = 0;
+      for (const [id, size] of chosen) {
+        if (bytes >= SAMPLE.bytes) break;
+        bytes += size;
+        if ((await deps.verify(id)) !== 'ok') lost += 1;
+      }
+      return lost;
     },
     sweepAtBoot() {
       emptyDir(layout.blobsTmp);

@@ -36,7 +36,10 @@ function setup() {
     oldestDaily: () => backupTimes.daily,
     oldestUndo: () => backupTimes.undo,
   };
-  const maint = createBlobMaintenance({ ...t, layout, mutex, backups, fault: faultPoint });
+  const maint = createBlobMaintenance({
+    ...{ ...t, layout, mutex, backups, fault: faultPoint },
+    verify: blobs.verify,
+  });
   return { layout, blobs, maint };
 }
 
