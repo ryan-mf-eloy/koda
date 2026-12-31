@@ -8,6 +8,8 @@ import { observed } from './observed';
 import { portClient } from './port-client';
 
 const RUNS = 20;
+/** The clock of this Core stands still, so its limit of calls in a second has to be let on. */
+const breathe = () => t.clock.advance(1_000);
 let t: ReturnType<typeof openTestCore>;
 let client: KodaClient;
 let cleanup: () => void;
@@ -27,6 +29,7 @@ describe('the database of the Core with W-large', () => {
     const queries = Object.entries(listQueries(client, LONG_CONVERSATION));
     const seen = await observed(t.core.db, async () => {
       for (let n = 0; n < RUNS; n++) {
+        breathe();
         for (const [, query] of queries) await query();
         const id = idOf('cnv', 2 + n);
         await client.conversations.update({ id, pinned: n % 2 === 0 });
@@ -53,6 +56,7 @@ describe('the database of the Core with W-large', () => {
     const port = portClient(t.core);
     const samples: number[] = [];
     for (let n = 0; n <= 500; n++) {
+      if (n % 100 === 0) breathe();
       const start = performance.now();
       await port.client.inbox.counts({});
       samples.push(performance.now() - start);
@@ -80,6 +84,7 @@ describe('the database of the Core with W-large', () => {
   it('writes down how long each list takes', async () => {
     for (const [name, query] of Object.entries(listQueries(client, LONG_CONVERSATION))) {
       const samples: number[] = [];
+      breathe();
       for (let n = 0; n < RUNS; n++) {
         const start = performance.now();
         await query();
