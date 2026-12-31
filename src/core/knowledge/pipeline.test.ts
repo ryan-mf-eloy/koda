@@ -565,3 +565,62 @@ it('L13 debits one knowledge batch at the exact storage limit and releases it on
   expect(h.d.embeddings.vectorBytes(agentId).knowledge).toBe(0);
   expect(usage().usedBytes).toBe(limit - before);
 });
+
+it('R5499: a slow computer writes a document in short pieces, and a cut between two leaves the old index', async () => {
+  const h = setup();
+  const text = (word: string) =>
+    Array.from({ length: 60 }, (_, i) => `# Topic ${i.toString()}\n${word} ${i.toString()}`).join(
+      '\n',
+    );
+  let word = 'postal';
+  h.link.mockImplementation(async ({ url }) => ({
+    url,
+    status: 200,
+    mime: 'text/markdown',
+    bytes: Buffer.from(text(word)),
+  }));
+  const id = await h.linkId();
+  await h.drain();
+  const visible = () =>
+    h.conn
+      .prepare(
+        "SELECT c.text FROM knowledge_chunks c JOIN knowledge_docs d ON d.id=c.doc_id WHERE d.status='indexed'",
+      )
+      .pluck()
+      .all() as string[];
+  expect(visible()).toHaveLength(60);
+
+  // Each look at the clock costs a millisecond, so a write ends after a few rows.
+  const clock = h.d.clock as typeof h.t.clock;
+  const now = clock.now.bind(clock);
+  const ticking = vi.spyOn(clock, 'now').mockImplementation(() => {
+    clock.advance(1);
+    return now();
+  });
+  const total = h.conn.prepare('SELECT count(*) FROM knowledge_chunks').pluck();
+  const write = h.t.db.write.bind(h.t.db);
+  const steps: number[] = [];
+  let cut = 3;
+  h.t.db.write = (fn) => {
+    const before = total.get() as number;
+    const result = write(fn);
+    const step = (total.get() as number) - before;
+    if (step) steps.push(step);
+    if (step > 0 && --cut === 0) throw new KodaError('knowledge.index_failed');
+    return result;
+  };
+  word = 'nautical';
+  await h.s.syncNow({ id }, caller);
+  await h.drain();
+  expect(steps.slice(0, 3)).toHaveLength(3);
+  expect(visible().every((row) => row.includes('postal'))).toBe(true);
+  expect(visible()).toHaveLength(60);
+
+  // The job runs again after its delay, as after a restart.
+  clock.advance(20_000);
+  await h.drain();
+  ticking.mockRestore();
+  expect(visible().filter((row) => row.includes('nautical'))).toHaveLength(60);
+  expect(total.get()).toBe(60);
+  expect(Math.max(...steps)).toBeLessThanOrEqual(4);
+});

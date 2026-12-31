@@ -8,6 +8,7 @@ export {
   type CancelTimer,
   type Clock,
 } from './clock';
+export { slice, WRITE_SLICE_MS } from './slice';
 export {
   createIdGenerator,
   createTestIdGenerator,

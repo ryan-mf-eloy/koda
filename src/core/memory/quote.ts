@@ -1,11 +1,11 @@
 import { setImmediate as yieldTurn } from 'node:timers/promises';
-import { KodaError } from '../kernel';
+import { KodaError, slice } from '../kernel';
 import { passagesRead } from './reads';
 import type { EmbeddingDeps } from './runtime-ports';
 import { candidate, kept, planBuild, type Choice, type Quote } from './spaces';
 
 /** The Core counts for this long and then lets other work in. */
-const SLICE_MS = 4;
+const COUNT_MS = 4;
 /** The pages wait for the count, and a large library on a slow computer needs minutes. */
 const LIMIT_MS = 30 * 60_000;
 
@@ -39,14 +39,14 @@ async function quoteBuild(
   if (!providerId || kept(d, choice)) return undefined;
   const count = d.provider.countPassage(providerId, model);
   let tokens = 0;
-  let until = d.clock.now() + SLICE_MS;
+  let over = slice(d.clock, COUNT_MS);
   for await (const page of pages(d, signal)) {
     for (const text of page) {
       tokens += count(text);
-      if (d.clock.now() < until) continue;
+      if (!over()) continue;
       await yieldTurn();
       if (signal.aborted) throw new KodaError('rpc.cancelled');
-      until = d.clock.now() + SLICE_MS;
+      over = slice(d.clock, COUNT_MS);
     }
   }
   return { tokens, costMicro: d.provider.estimateCost(providerId, model, tokens) };

@@ -1,22 +1,30 @@
 import { setImmediate as yieldTurn } from 'node:timers/promises';
 import type { WriteTx } from '../db';
-import { KodaError } from '../kernel';
+import { KodaError, slice } from '../kernel';
 import type { KnowledgeDeps } from './ports';
 import { digest } from './fetch';
 import type { Item } from './records';
 import type { Document, Plan } from './plan';
 import type { Task } from './media';
 
-const removalBatch = 500;
+/** The most rows of one step. A write takes steps until its slice of time is over (R5499). */
+const removalStep = 32;
 const insertionBatch = 32;
-const documentsPerTurn = 16;
 const hidden = "(substr(external_id,1,1)=char(1) OR skip_reason IS 'staging')";
 const reuseBatch = 8;
 function charge(d: KnowledgeDeps, tx: WriteTx, agentId: string, knowledge: number) {
   if (knowledge > 0) d.quota.assertQuota(agentId, knowledge);
   if (knowledge) d.quota.applyDelta(tx, agentId, { knowledge });
 }
+/** Removes for one slice of time and tells whether rows are left. */
 export function removeBatch(d: KnowledgeDeps, tx: WriteTx, i: Item, all: boolean) {
+  const over = slice(d.clock);
+  do {
+    if (!removeStep(d, tx, i, all)) return false;
+  } while (!over());
+  return true;
+}
+function removeStep(d: KnowledgeDeps, tx: WriteTx, i: Item, all: boolean) {
   const docs = 'SELECT id FROM knowledge_docs WHERE item_id=?' + (all ? '' : ' AND ' + hidden);
   const rows = tx.conn
     .prepare(
@@ -24,7 +32,7 @@ export function removeBatch(d: KnowledgeDeps, tx: WriteTx, i: Item, all: boolean
         docs +
         ') LIMIT ?',
     )
-    .all(i.id, removalBatch) as { id: number; bytes: number }[];
+    .all(i.id, removalStep) as { id: number; bytes: number }[];
   if (rows.length) {
     const ids = rows.map((r) => r.id);
     d.embeddings.remove(tx, 'knowledge', ids);
@@ -33,7 +41,7 @@ export function removeBatch(d: KnowledgeDeps, tx: WriteTx, i: Item, all: boolean
       .run(JSON.stringify(ids));
     charge(d, tx, i.agent_id, -rows.reduce((sum, r) => sum + r.bytes, 0));
   }
-  if (rows.length === removalBatch) return true;
+  if (rows.length === removalStep) return true;
   tx.conn.prepare('DELETE FROM knowledge_docs WHERE id IN (' + docs + ')').run(i.id);
   return false;
 }
@@ -89,6 +97,7 @@ function append(d: KnowledgeDeps, tx: WriteTx, i: Item, s: Stage, offset: number
   );
   const ids: number[] = [];
   let size = 0;
+  const over = slice(d.clock);
   for (const ord of s.inserts.slice(offset, offset + insertionBatch)) {
     const c = s.doc.chunks[ord]!;
     size += Buffer.byteLength(c.text);
@@ -98,6 +107,7 @@ function append(d: KnowledgeDeps, tx: WriteTx, i: Item, s: Stage, offset: number
           .lastInsertRowid,
       ),
     );
+    if (over()) break;
   }
   charge(d, tx, i.agent_id, size);
   return ids;
@@ -130,17 +140,24 @@ export async function write(task: Task, plan: Plan, done: (tx: WriteTx) => void)
   const { d, i, signal } = task,
     staged: Stage[] = [],
     ids: number[] = [];
+  let over = slice(d.clock);
+  const rest = async () => {
+    if (!over()) return;
+    await yieldTurn();
+    over = slice(d.clock);
+  };
   for (const doc of plan.changed) {
     signal.throwIfAborted();
     const s = d.db.write((tx) => stage(tx, i, doc));
     staged.push(s);
-    for (let offset = 0; offset < s.inserts.length; offset += insertionBatch) {
+    await rest();
+    for (let offset = 0; offset < s.inserts.length;) {
       signal.throwIfAborted();
       const added = d.db.write((tx) => append(d, tx, i, s, offset));
       if (ids.length < reuseBatch) ids.push(...added.slice(0, reuseBatch - ids.length));
-      if (added.length === insertionBatch) await yieldTurn();
+      offset += added.length;
+      await rest();
     }
-    if (staged.length % documentsPerTurn === 0) await yieldTurn();
   }
   signal.throwIfAborted();
   d.db.write((tx) => {
