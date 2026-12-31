@@ -31,24 +31,27 @@ use the environment of their individual consumer. See
 
 ## Core layout (`src/core`)
 
-| Folder                                                          | Holds                                                                                                                          |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `kernel/`                                                       | clock (real + fake), ids (prefixed ULIDs), logger with redaction, event bus, errors, paths, config                             |
-| `db/`                                                           | writer connection and pragmas, data-dir lock, migration runner + embedded migrations, change feed, settings, events            |
-| `api/`                                                          | `compose.ts` (boot and wiring from injected ports), the oRPC router, interceptor (access, errors), in-process and port servers |
-| `secrets/`, `storage/`                                          | Vault, signed permissions, backup, restore and data lifecycle                                                                  |
-| `catalogue/`, `providers/`, `provider-net/`, `model-policy/`    | Model inventory, connections, request routing and guarded network access                                                       |
-| `agents/`, `engine/`, `runtimes/`, `context/`                   | Agent configuration, session history, scheduler, native and CLI runtimes, prompt assembly                                      |
-| `code/`, `forge/`, `terminals/`                                 | Local repositories, worktrees, Git profiles, checkpoints, reviews, pipeline jobs and terminal sessions                         |
-| `guardrails/`, `tools/`, `workspace/`, `sandbox/`, `processes/` | Decisions on validated arguments, approvals, file access, confinement and process lifetime                                     |
-| `mcp/`                                                          | Server lifecycle, OAuth, SDK sessions, reviewed inventories, elicitation and app frames                                        |
-| `integrations/`                                                 | Catalogue, account lifetimes, connection methods, grants, host selection and native tools                                      |
-| `memory/`, `knowledge/`, `skills/`                              | Local retrieval, document ingestion and versioned agent instructions                                                           |
-| `uploads/`, `artifacts/`                                        | Pending upload ownership, attachment conversion, agent output and frame snapshots                                              |
-| `work/`                                                         | Tasks and workflow, task sources, automations, the webhook listener, chat bridges and routines, one folder each                |
-| `usage/`, `status/`                                             | Call ledger with its projections and reports, the status bar and the list of sync jobs                                         |
-| `inbox/`, `notifications/`, `search/`                           | What waits for a person, delivery to the system and the badge, one index over all text                                         |
-| `host/`                                                         | entries: `electron-entry.ts` (utilityProcess, `parentPort`) and `node-entry.ts` (headless)                                     |
+| Folder                                                          | Holds                                                                                                                               |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `kernel/`                                                       | clock (real + fake), ids (prefixed ULIDs), logger with redaction, event bus, errors, paths, config                                  |
+| `db/`                                                           | writer connection and pragmas, data-dir lock, migration runner + embedded migrations, change feed, settings, events                 |
+| `api/`                                                          | `compose.ts` (boot and wiring from injected ports), the oRPC router, interceptor (access, errors), in-process and port servers      |
+| `secrets/`, `storage/`                                          | Vault, signed permissions, backup, restore and data lifecycle                                                                       |
+| `catalogue/`, `providers/`, `provider-net/`, `model-policy/`    | Model inventory, connections, request routing and guarded network access                                                            |
+| `agents/`, `engine/`, `runtimes/`, `context/`                   | Agent configuration, session history, scheduler, native and CLI runtimes, prompt assembly                                           |
+| `code/`, `forge/`, `terminals/`                                 | Local repositories, worktrees, Git profiles, checkpoints, reviews, pipeline jobs and terminal sessions                              |
+| `guardrails/`, `tools/`, `workspace/`, `sandbox/`, `processes/` | Decisions on validated arguments, approvals, file access, confinement and process lifetime                                          |
+| `mcp/`                                                          | Server lifecycle, OAuth, SDK sessions, reviewed inventories, elicitation and app frames                                             |
+| `integrations/`                                                 | Catalogue, account lifetimes, connection methods, grants, host selection and native tools                                           |
+| `memory/`, `knowledge/`, `skills/`                              | Local retrieval, document ingestion and versioned agent instructions                                                                |
+| `uploads/`, `artifacts/`                                        | Pending upload ownership, attachment conversion, agent output and frame snapshots                                                   |
+| `work/`                                                         | Tasks and workflow, task sources, automations, the webhook listener, chat bridges and routines, one folder each                     |
+| `usage/`, `status/`                                             | Call ledger with its projections and reports, the status bar and the list of sync jobs                                              |
+| `inbox/`, `notifications/`, `search/`                           | What waits for a person, delivery to the system and the badge, one index over all text                                              |
+| `computer/`, `egress-proxy/`                                    | The managed browser, control of the desktop, take-over by a person, and the only way of a page or a confined command to the network |
+| `remote/`                                                       | The way in for paired phones: listener, encrypted channel, pairing, push, relay                                                     |
+| `hosts/`, `link/`, `host-side/`                                 | Computers over SSH: what the desktop knows and does, the protocol between two Cores, and what only the Core of a host has           |
+| `host/`                                                         | entries: `electron-entry.ts` (utilityProcess, `parentPort`) and `node-entry.ts` (headless)                                          |
 
 A module exposes its implementation through `index.ts` and its interfaces through `ports.ts`.
 `api/compose/` connects modules at startup. The Core owns the writer, vault, provider
@@ -211,8 +214,7 @@ and can stop it when heartbeats cease. Each [forwarded request](adr/0179-agentle
 uses the stream reserved for that process. A [sign-in callback](adr/0180-host-sign-in-callbacks.md)
 belongs to the sign-in terminal. The desktop keeps [busy port notices](adr/0183-live-login-port-notices.md)
 with the running login. After a missed update it retries notice removal
-without restarting the forward. M10 supplies the SSH connection and remote
-session lifecycle.
+without restarting the forward.
 
 ## Work, events and reports
 
@@ -247,6 +249,49 @@ Every model call and priced tool call has a row in the ledger. Projections by ho
 the status bar and the budgets, so the three show the same amounts. A long report runs on a
 [reader thread](adr/0190-reader-threads.md) with a read-only connection, and the thread that writes
 stays free. Unknown prices and gaps of a runtime are stated as unknown.
+
+## Computer use
+
+An agent gets a browser of its own and, when the person allows it, the screen of the desktop. The two
+share the rules for approval and nothing else.
+
+The [browser](adr/0191-browser-behind-its-own-listener.md) is a Chromium with a profile for each agent, or one that several share.
+Its only way out is a listener of the Core that asks the network rules for each name. The model reads
+the page as text with references, and each action checks that the element is still the one it saw.
+
+The [program that types and clicks](adr/0192-input-driver-in-its-own-process.md) runs in a process of
+its own and ends with its pipe. [Main owns the stop](adr/0193-main-owns-the-stop.md): the shortcut, the
+indicator and the lock of the screen end the input even when the Core does not answer.
+
+## Phones
+
+`remote/` opens a second listener, off by default, for devices that the person paired. Whatever way
+they come in, each connection starts with [a handshake of our own](adr/0197-an-encrypted-channel-inside-the-connection.md),
+and only then does the API see it. A device is a principal with scopes. Every procedure says in its
+metadata whether a device may call it, may call it after an approval at the desktop, or never.
+
+The [app of the phone](adr/0196-the-relay-and-the-phone.md) is the same renderer in another build. The
+relay is a program of its own that forwards what it cannot read.
+
+## Hosts
+
+A host is a computer that the person reaches over SSH. The connection comes from
+[a library or from their own `ssh`](adr/0198-two-ways-over-ssh.md), and everything above it sees the same
+`HostLink`. Drivers for POSIX and Windows turn it into the `Workspace` that the tools use, so a tool does
+not know where it works.
+
+A host can be used in two modes:
+
+- **Without Koda on it.** The run is on the desktop, and only its commands and files are there. When
+  the connection goes, a supervisor ends what would stay behind.
+- **With [a Core of its own](adr/0199-the-core-of-a-host.md).** The run goes on there without the desktop.
+  The desktop sends it as a bundle, copies its log and stays the one who decides. With "Run on its own"
+  the host also starts automations by itself, within an envelope of money and time and with
+  [a room for its approvals](adr/0194-a-host-has-a-room-of-its-own.md).
+
+Each side writes down what it owes the other before it says it: an answer, a stop, a deleted
+conversation, a key to take back. A new connection first settles those rows, in a fixed order that begins
+with the kill switch, and only then starts new work.
 
 ## Renderer layers
 
@@ -306,11 +351,14 @@ shell declaratively:
 
 ## Testing
 
-| Level                   | Tool                               | Where                                         |
-| ----------------------- | ---------------------------------- | --------------------------------------------- |
-| Unit / component        | Vitest + Testing Library           | `*.test.ts(x)` beside the code                |
-| Core and contracts      | Vitest (`node` project)            | `src/core/**`, `src/contracts/**` `*.test.ts` |
-| End-to-end smoke + a11y | Playwright + axe                   | `e2e/*.spec.ts`                               |
-| Transport contract      | Vitest with mock and headless Core | `test/contract/*.contract.ts`                 |
-| Electron smoke          | Playwright `_electron`             | `e2e/electron/*.electron.ts`                  |
-| Visual review           | Playwright screenshots             | `pnpm screenshots` → `e2e/__screenshots__/`   |
+| Level                   | Tool                                                                | Where                                         |
+| ----------------------- | ------------------------------------------------------------------- | --------------------------------------------- |
+| Unit / component        | Vitest + Testing Library                                            | `*.test.ts(x)` beside the code                |
+| Core and contracts      | Vitest (`node` project)                                             | `src/core/**`, `src/contracts/**` `*.test.ts` |
+| End-to-end smoke + a11y | Playwright + axe                                                    | `e2e/*.spec.ts`                               |
+| Transport contract      | Vitest with mock and headless Core                                  | `test/contract/*.contract.ts`                 |
+| Hosts over SSH          | Vitest with OpenSSH, see [ADR 0200](adr/0200-hosts-in-the-tests.md) | `*.ssh.ts`, `*.ssh-win.ts`                    |
+| Native helpers          | Vitest with the built programs                                      | `test/helpers/*.test.ts`                      |
+| Phone                   | Playwright with a phone profile                                     | `e2e/pwa/*.spec.ts`                           |
+| Electron smoke          | Playwright `_electron`                                              | `e2e/electron/*.electron.ts`                  |
+| Visual review           | Playwright screenshots                                              | `pnpm screenshots` → `e2e/__screenshots__/`   |
