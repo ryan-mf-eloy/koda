@@ -5,7 +5,6 @@ for (const [lang, words] of [
   [
     'en',
     {
-      tab: 'Models',
       change: 'Change',
       context: 'Context window, in tokens',
       save: 'Save',
@@ -16,7 +15,6 @@ for (const [lang, words] of [
   [
     'pt-BR',
     {
-      tab: 'Modelos',
       change: 'Mudar',
       context: 'Janela de contexto, em tokens',
       save: 'Salvar',
@@ -30,7 +28,7 @@ for (const [lang, words] of [
   }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto(`/?lang=${lang}#/providers`);
-    await page.getByRole('tab', { name: words.tab }).press('Enter');
+    await page.locator('[role="tab"][data-value="models"]').press('Enter');
     await page
       .getByRole('button', { name: /GPT-6 Astra/ })
       .first()
