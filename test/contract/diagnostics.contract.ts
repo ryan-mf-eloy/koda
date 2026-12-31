@@ -9,9 +9,12 @@ import { LEGS, type ContractBackend } from './transport';
  * the reports, the example, and `core.no_host` where the system would have to ask.
  */
 
-/** The names in it, at every depth, with the kind of each value. */
+/**
+ * The names in it, at every depth, with the kind of each value. Of a list the last one: that is the
+ * place of the error, and the frames before it can be of Node, which have other names.
+ */
 function names(value: unknown): unknown {
-  if (Array.isArray(value)) return value.slice(0, 1).map(names);
+  if (Array.isArray(value)) return value.slice(-1).map(names);
   if (typeof value !== 'object' || value === null) return typeof value;
   return Object.fromEntries(Object.entries(value).map(([name, inner]) => [name, names(inner)]));
 }
