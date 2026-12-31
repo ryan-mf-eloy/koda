@@ -21,7 +21,6 @@ import { requestOf } from './work';
  * tasks, pipes with an owner, `cmd.exe` and the console.
  */
 
-const id = (n: number) => `prc_01J000000000000000000000${String(n).padStart(2, '0')}`;
 const LONG = 180_000;
 const never = new AbortController().signal;
 const CANARY = 'canary-7d1f04c2';
@@ -33,6 +32,9 @@ describe.each([
 ] as const)('a real Windows host with $tier', ({ tier, blocked }) => {
   let host: RealWindows;
   let cwd: string;
+  /** Both tiers work in the folder of one person, and a name of a command is used once. */
+  const id = (n: number) =>
+    `prc_01J00000000000000000000${blocked ? '1' : '0'}${String(n).padStart(2, '0')}`;
   beforeAll(async () => {
     host = await realWindows(blocked);
     cwd = host.folder('driver');

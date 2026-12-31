@@ -24,6 +24,7 @@ const PATIENCE = { timeout: 3 * MINUTES, interval: 100 };
 describe.runIf(hasWindowsBundle)('the Core of a release on a Windows host', () => {
   let there: RealWindows;
   let release: ReturnType<typeof thisRelease>;
+  let fetched = 0;
   beforeAll(async () => {
     there = await realWindows(false);
   }, MINUTES);
@@ -78,10 +79,12 @@ describe.runIf(hasWindowsBundle)('the Core of a release on a Windows host', () =
       }
       expect(errors).toEqual([]);
       await until(() => link().state).toBe('linked');
-      // The host fetched the release itself, and its tier is the one of this test.
-      expect(asked()).toBe(1);
-      const { capabilities, coreVersion } = await client.hosts.get({ id });
-      expect(capabilities).toMatchObject({ windows: { driver: tier } });
+      // The host fetched the release itself, and once for every desktop that uses it.
+      fetched += asked();
+      expect(fetched).toBe(1);
+      const about = () => client.hosts.get({ id });
+      await until(async () => (await about()).capabilities?.windows?.driver).toBe(tier);
+      const { coreVersion } = await about();
       expect(coreVersion).toBe(release.version);
 
       // The connection ends, and the Core is the same one afterwards.
