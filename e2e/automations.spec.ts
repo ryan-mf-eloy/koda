@@ -144,6 +144,10 @@ for (const [theme, lang] of [
 test.describe('without data', () => {
   test.use({ seed: 'empty' });
   test('L18 §9: an empty list offers the templates', async ({ page }) => {
+    // A workspace without data opens the welcome first, from any address.
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Skip', exact: true }).click();
+    await expect(page).not.toHaveURL(/welcome/);
     await page.goto('/#/automations');
     await expect(page.getByText('Morning digest')).toBeVisible();
     expect(await blockingViolations(page)).toEqual([]);
