@@ -1,7 +1,7 @@
 /** The space between two rows of the transcript (`gap-4`). */
 export const ROW_GAP = 16;
 /** Rows this far outside the view stay, so a short scroll finds them drawn. */
-export const ROW_MARGIN = 1_000;
+export const ROW_MARGIN = 500;
 
 export interface RowView {
   /** Where the view begins and ends, in pixels from the start of the first row. */

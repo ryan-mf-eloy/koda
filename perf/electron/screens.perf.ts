@@ -154,7 +154,8 @@ test('B16, B17: quick search and the report of 90 days', async ({ desk }) => {
   const input = page.locator('[cmdk-input]');
   await expect(input).toBeVisible();
   const times: number[] = [];
-  for (const word of ['review', 'release', 'budget', 'report', 'design']) {
+  // No two begin alike: the window answers a text that it asked before from its cache.
+  for (const word of ['review', 'launch', 'budget', 'migrate', 'design']) {
     await input.fill('');
     await settle(300);
     for (let length = 2; length <= word.length; length++) {
