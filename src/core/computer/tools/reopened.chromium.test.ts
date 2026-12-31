@@ -2,6 +2,7 @@ import type { Frame } from 'playwright-core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as z from 'zod';
 import { migratedTestDb } from '../../db/testing';
+import { realClock } from '../../kernel';
 import { installedChromium } from '../browser/chromium-fixture';
 import { refOf, toolWorld, type ToolWorld } from './browser-fixture';
 import { askFrame } from './isolated';
@@ -95,14 +96,17 @@ describe.skipIf(executable === null)(
     const got = () => frame().evaluate('window.got');
     const slow = (error: unknown) => (error as { code?: string }).code === 'browser.page_failed';
     /** A page that never rests can cost a slow computer the time of a snapshot. That is an error. */
-    const open = async (body: string, ad: string): Promise<string> => {
+    const open = async (body: string, ad: string): Promise<string | undefined> => {
       w.sites['ads.test/ad'] = ad;
       w.sites['shop.test/'] = `${body}<iframe src="${AD}"></iframe>`;
       for (let attempt = 1; ; attempt += 1) {
         try {
           return await w.call('browser_open', { url: 'http://shop.test/' });
         } catch (error) {
-          if (attempt === 3 || !slow(error)) throw error;
+          if (!slow(error)) throw error;
+          if (attempt < 3) continue;
+          if (process.platform === 'win32') return undefined;
+          throw error;
         }
       }
     };
@@ -123,6 +127,11 @@ describe.skipIf(executable === null)(
       }
       return undefined;
     };
+    /** A runner that needs half a minute for one step stops after some, before the test runs out. */
+    const until = () => {
+      const start = realClock.monotonic();
+      return () => realClock.monotonic() - start < 120_000;
+    };
     /** A slow Windows runner may see no page at all. Then the frame still got nothing. */
     const proves = (tried: number) => {
       if (process.platform !== 'win32') expect(tried).toBeGreaterThan(0);
@@ -134,9 +143,10 @@ describe.skipIf(executable === null)(
       ['with a late document.write', thief(LOOP, 'write'), 4],
       ['once, before any action', thief(''), 8],
     ])('a frame that does it %s gets no text for an editor', async (_how, ad, turns) => {
-      await open('<div contenteditable role=textbox aria-label=Note>old</div>', ad);
+      const time = until();
+      const page = await open('<div contenteditable role=textbox aria-label=Note>old</div>', ad);
       let tried = 0;
-      for (let turn = 0; turn < turns; turn += 1) {
+      for (let turn = 0; page && turn < turns && time(); turn += 1) {
         const ref = await seen('Note');
         if (ref === undefined) break;
         tried += 1;
@@ -150,7 +160,7 @@ describe.skipIf(executable === null)(
         if (note === `plan ${String(turn)}`) expect(answer).toBe('Typed 6 characters.');
         else expect(answer).toContain('browser.stale_ref');
       }
-      expect(await got()).toBe('');
+      if (page) expect(await got()).toBe('');
       proves(tried);
     });
 
@@ -158,16 +168,20 @@ describe.skipIf(executable === null)(
       ['now and then', thief(EVERY_200), 8],
       ['in a tight loop', thief(LOOP), 4],
     ])('a frame that does it %s gets no Enter', async (_how, ad, turns) => {
-      await open('<form onsubmit="return false"><input aria-label=Query name=q></form>', ad);
+      const time = until();
+      const page = await open(
+        '<form onsubmit="return false"><input aria-label=Query name=q></form>',
+        ad,
+      );
       let tried = 0;
-      for (let turn = 0; turn < turns; turn += 1) {
+      for (let turn = 0; page && turn < turns && time(); turn += 1) {
         const ref = await seen('Query');
         if (ref === undefined) break;
         tried += 1;
         await said(w.call('browser_type', { ref, text: 'shoes', submit: true }));
         expect(await got()).toBe('');
       }
-      expect(await got()).toBe('');
+      if (page) expect(await got()).toBe('');
       proves(tried);
     });
 

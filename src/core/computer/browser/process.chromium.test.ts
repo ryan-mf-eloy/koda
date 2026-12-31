@@ -95,7 +95,9 @@ describe.skipIf(executable === null)('a browser that nothing can end', () => {
         ...realClock,
         setTimer: (ms: number, fn: () => void) => realClock.setTimer(ms / 20, fn),
       };
-      const w = chromiumWorld(migratedTestDb(), executable ?? '', {
+      const t = migratedTestDb();
+      // The browser still has its profile then, and Windows removes no file that is open.
+      const w = chromiumWorld({ ...t, close: () => undefined }, executable ?? '', {
         ...{ chromium: started, registry: { adopt }, clock: quick },
       });
       const { signal } = new AbortController();
@@ -104,6 +106,7 @@ describe.skipIf(executable === null)('a browser that nothing can end', () => {
       await w.close();
       expect(w.reports.at(-1)).toMatchObject({ running: false });
       await endIt();
+      await vi.waitFor(() => t.close(), { timeout: 10_000 });
     },
   );
 });

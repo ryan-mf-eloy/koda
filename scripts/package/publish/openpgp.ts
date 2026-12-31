@@ -29,16 +29,17 @@ export function signatureProblem(
   try {
     const put = (name: string, data: Buffer) => {
       writeFileSync(join(work, name), data);
-      return join(work, name);
+      // The `gpgv` of Git for Windows takes a path without a `/` for a name in its own folder.
+      return `./${name}`;
     };
     const ring = files.map((name) => dearmoured(readFileSync(join(keys, name), 'utf8')));
     const { status, error, stderr } = spawnSync(
       'gpgv',
       [
-        ...['--homedir', work, '--keyring', put('ring.gpg', Buffer.concat(ring))],
+        ...['--homedir', '.', '--keyring', put('ring.gpg', Buffer.concat(ring))],
         ...[put('sums.sig', signature), put('sums', sums)],
       ],
-      { encoding: 'utf8', env: { PATH: process.env['PATH'], LC_ALL: 'C' } },
+      { cwd: work, encoding: 'utf8', env: { PATH: process.env['PATH'], LC_ALL: 'C' } },
     );
     if (error) return 'gpgv did not start. Install GnuPG.';
     return status === 0 ? undefined : stderr.trim().split('\n').at(-1) || 'gpgv refused it';
