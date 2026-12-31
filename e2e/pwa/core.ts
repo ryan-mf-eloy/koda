@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/websocket';
 import { expect } from '@playwright/test';
@@ -38,6 +39,15 @@ async function attach(port: number, token: string): Promise<{ client: KodaClient
 export interface RunningCore {
   client: KodaClient;
   stop(): Promise<void>;
+}
+
+/** A step that never ends would stop the whole test without a word about where. */
+async function within(ms: number, step: Promise<void>, why: () => string) {
+  const over = new AbortController();
+  await Promise.race([
+    step,
+    setTimeout(ms, undefined, { signal: over.signal }).then(() => Promise.reject(new Error(why()))),
+  ]).finally(() => over.abort());
 }
 
 /** A place on the disk that outlives a restart of its Core. */
@@ -85,7 +95,9 @@ export async function createHome(pushPort = 9) {
     let said = '';
     for (const pipe of [child.stdout, child.stderr])
       pipe.on('data', (part: Buffer) => (said = (said + part.toString()).slice(-4_000)));
-    const ended = new Promise<void>((done) => child.once('close', () => done()));
+    // Its pipes close with it. One that stays open belongs to a program that the Core left behind.
+    const exited = new Promise<void>((done) => child.once('exit', () => done()));
+    const closed = new Promise<void>((done) => child.once('close', () => done()));
     let found: { port: number; token: string } | undefined;
     await expect
       .poll(
@@ -113,7 +125,8 @@ export async function createHome(pushPort = 9) {
       async stop() {
         end();
         child.kill('SIGTERM');
-        await ended;
+        await within(15_000, exited, () => `the Core did not end: ${said}`);
+        await within(5_000, closed, () => `a program outlived the Core: ${said}`);
         running = undefined;
       },
     };

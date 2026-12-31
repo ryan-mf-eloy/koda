@@ -18,10 +18,19 @@ test.afterAll(() => relay.remove());
 
 const relayUrl = () => `https://${TEST_TLS.host}:${relay.port.toString()}`;
 
+/** Where a test is. A step that is not one of the browser says nothing when the time is over. */
+let at = '';
+// Playwright reads the names out of the first argument.
+// eslint-disable-next-line no-empty-pattern
+test.afterEach(({}, { status }) => {
+  if (status === 'timedOut') console.error(`stopped at: ${at}`);
+});
+
 test('L24 AC 22: a phone pairs by its code, chats and gets a push over the relay, which reads nothing', async ({
   page,
   context,
 }) => {
+  at = 'the start of the Core';
   const push = await pushService();
   const home = await createHome(push.port);
   const cleanup: (() => Promise<unknown>)[] = [() => home.close(), () => push.close()];
@@ -31,6 +40,7 @@ test('L24 AC 22: a phone pairs by its code, chats and gets a push over the relay
       ...{ reach: 'relay', relayUrl: relayUrl() },
     });
     const room = set.relay?.roomId ?? '';
+    at = 'the start of the relay';
     const running = await relay.run([room], relay.port);
     cleanup.unshift(() => running.stop());
     await desktop.remote.enable({});
@@ -38,6 +48,7 @@ test('L24 AC 22: a phone pairs by its code, chats and gets a push over the relay
     // Chromium has no push service here. The browser of the test stands in for its address and its
     // keys, and the rest of the way is the real one.
     const browser = createBrowser();
+    at = 'the page';
     await context.grantPermissions(['notifications']);
     await context.addInitScript((subscription) => {
       const bytes = (text: string) =>
@@ -58,13 +69,16 @@ test('L24 AC 22: a phone pairs by its code, chats and gets a push over the relay
     }, browser.subscription);
 
     await desktop.settings.set({ key: 'notifications.escalateAfterMinutes', value: 0 });
+    at = 'pairing';
     const device = await pair(page, desktop);
     expect(page.url()).toContain(`/r/${room}/`);
     const [question, reply] = [makeCanary(), makeCanary()];
+    at = 'the first answer';
     home.replies.push(textReply(['Heard: ', reply]));
     await say(page, conversationId, question);
     await expect(page.getByRole('main').getByText(reply)).toBeVisible();
 
+    at = 'notifications';
     await sidebarButton(page).click();
     await page.getByRole('button', { name: /^Account/ }).click();
     await page.getByRole('menuitem', { name: 'Turn on notifications' }).click();
@@ -86,6 +100,7 @@ test('L24 AC 22: a phone pairs by its code, chats and gets a push over the relay
     expect(notice).toMatchObject({ titleKey: expect.any(String), href: expect.any(String) });
     expect(JSON.stringify(notice)).not.toContain(question);
 
+    at = 'the answer of the computer';
     // The computer answers, and the card of the phone follows.
     const [asks] = (await desktop.approvals.list({ kind: 'tool', state: 'pending' })).items;
     if (!asks) throw new Error('nothing asks');
@@ -110,6 +125,7 @@ test('L24 AC 22: a phone pairs by its code, chats and gets a push over the relay
       // prettier-ignore
       expect(carried, word).not.toContain(word);
     // The page around documents of agents is at the path of the room, with the policy of its own.
+    at = 'the page around documents';
     const policy = await page.evaluate(async () => {
       const answer = await fetch('./frame.html', { cache: 'reload' });
       return answer.headers.get('content-security-policy');
@@ -130,6 +146,7 @@ test('L24 AC 22: a phone pairs by its code, chats and gets a push over the relay
     expect(said).toEqual({ kodaFrame: 'ready' });
     expect(relay.unchanged()).toBe(true);
   } finally {
+    at = 'the end';
     for (const end of cleanup) await end();
   }
 });
