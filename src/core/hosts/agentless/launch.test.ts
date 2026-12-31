@@ -144,7 +144,7 @@ cat ${home}/other/secret; ls -A ${home}; ls -A /`;
     file(join(work, '.env'), 'secret');
     const denied = [...fence.denied, join(work, 'keys'), join(work, '.env'), join(work, 'later')];
     const { out, code } = run(
-      'cat .env; ls keys; echo x > .env; echo x > keys/a; echo x > later; mv keys k2; cat k2/a; sleep 1.5; ls',
+      'cat .env; ls keys; echo x > .env; echo x > keys/a; echo x > later; mv keys k2; cat k2/a; cat later; true',
       { denied },
     );
     expect(code).toBe(0);
@@ -152,7 +152,7 @@ cat ${home}/other/secret; ls -A ${home}; ls -A /`;
     expect(out).not.toContain('key\n');
     expect(readFileSync(join(work, '.env'), 'utf8')).toBe('secret');
     expect(readFileSync(join(work, 'keys/a'), 'utf8')).toBe('key');
-    expect(out.split('\n')).not.toContain('later');
+    expect(out).not.toContain('x\n');
     expect(existsSync(join(work, 'later'))).toBe(false);
   });
 

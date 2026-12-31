@@ -81,6 +81,8 @@ above() {
     done
   done | LC_ALL=C sort -u
 }
+# The system closes a path by its name, whether it is there or not.
+stand() { k_put=; }
 fence() {
   {
     cat << 'K_BASE'

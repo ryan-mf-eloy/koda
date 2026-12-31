@@ -1,5 +1,6 @@
 import { q } from '../install/shell';
 import { MANY } from './denied-script';
+import { UNSTAND } from './stand-script';
 
 /**
  * The names of Git on a host that a confined command may not make its own (L09 §5.9, §5.10). It is
@@ -71,7 +72,7 @@ k_after=
 k_isolate=${q(ISOLATE)}
 k_passive=${q(PASSIVE)}
 k_many=${q(MANY)}
-${FRESH}isolate() { /bin/sh -c "$k_isolate" koda "$@" < /dev/null > /dev/null 2>&1; }
+${FRESH}${UNSTAND}isolate() { /bin/sh -c "$k_isolate" koda "$@" < /dev/null > /dev/null 2>&1; }
 below() {
   while IFS= read -r k_at; do
     case $1 in "$k_at"/*) return 0 ;; esac
@@ -179,6 +180,7 @@ back() {
 # After the command, and after one whose own shell could not do it. The notes stay while a link
 # is not back, because the next command learns from them where a denied path is (R5440).
 finish() {
+  unstand
   [ -f "$k_box/before" ] || return 0
   k_after=1
   while IFS= read -r k_at; do
