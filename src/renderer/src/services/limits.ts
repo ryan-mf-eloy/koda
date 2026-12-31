@@ -42,6 +42,9 @@ export const BRIDGE_LIMITS: typeof BridgeLimits = {
 export const MESSAGE_MATCH_MAX: typeof MessageMatchMax = 100;
 export const SEARCH_HOME_MAX: typeof SearchHomeMax = 4;
 
+/** The statement about a host that takes the `portable` Core (L24b §5.29). Its module has no Zod. */
+export { PORTABLE_ACK_VERSION } from '@koda/contracts/host-meta';
+
 /** The statements about a host that runs on its own. A new text there needs a new text here. */
 export const AUTONOMY_ACK_VERSION: typeof AutonomyAckVersion = 1;
 export const ORPHAN_ACK_VERSION: typeof OrphanAckVersion = 1;

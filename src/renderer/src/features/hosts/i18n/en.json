@@ -441,7 +441,18 @@
       "not_detachable": "The host ends everything when the connection closes, so Koda cannot stay there.",
       "read_only": "The home folder of the host is read-only.",
       "signature": "The signature is not the one of Koda. Nothing was installed.",
-      "no_answer": "The host stopped answering."
+      "no_answer": "The host stopped answering.",
+      "node": "The host needs its own Node 24, the newest one. Install it there and try again.",
+      "no_script": "The host has no script program, which terminals need. Install it there and try again."
+    },
+    "portable": {
+      "none": "Not installed yet. Koda has no build for this system, so it asks you first.",
+      "title": "Install Koda on {{name}}?",
+      "risk": "Koda has no build for the system of this host. It would run on the Node that is installed there. Koda does not choose that Node, check it or update it. Whoever can change it can read all that Koda does on this host. Terminals use the script program of the host.",
+      "confirm": "I understand, install",
+      "missing": "On this host Koda finds texts by their words only, makes no embeddings itself and draws no canvas.",
+      "node": "Node 24 is missing on this host, or is too old. Install the newest Node 24 there first.",
+      "script": "The script program is missing on this host. Terminals need it."
     },
     "sharedPort": "This host does not forward sockets. While an agent works there with a model that runs on this computer, other users of the host can reach that model server."
   },

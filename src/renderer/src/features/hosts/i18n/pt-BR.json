@@ -441,7 +441,18 @@
       "not_detachable": "O host encerra tudo quando a conexão termina, então o Koda não consegue permanecer nele.",
       "read_only": "A pasta pessoal do host é somente leitura.",
       "signature": "A assinatura não é a do Koda. Nada foi instalado.",
-      "no_answer": "O host parou de responder."
+      "no_answer": "O host parou de responder.",
+      "node": "O host precisa de um Node 24 próprio, o mais recente. Instale-o lá e tente de novo.",
+      "no_script": "O host não tem o programa script, de que os terminais precisam. Instale-o lá e tente de novo."
+    },
+    "portable": {
+      "none": "Ainda não instalado. O Koda não tem uma versão para este sistema, por isso pergunta antes.",
+      "title": "Instalar o Koda em {{name}}?",
+      "risk": "O Koda não tem uma versão para o sistema deste host. Ele rodaria no Node que está instalado lá. O Koda não escolhe esse Node, não o verifica e não o atualiza. Quem puder alterá-lo pode ler tudo o que o Koda faz neste host. Os terminais usam o programa script do host.",
+      "confirm": "Entendi, instalar",
+      "missing": "Neste host o Koda encontra textos só pelas palavras, não gera embeddings e não desenha canvas.",
+      "node": "Falta o Node 24 neste host, ou ele é antigo demais. Instale lá primeiro o Node 24 mais recente.",
+      "script": "Falta o programa script neste host. Os terminais precisam dele."
     },
     "sharedPort": "Este host não encaminha sockets. Enquanto um agente trabalha lá com um modelo que roda neste computador, outros usuários do host conseguem acessar esse servidor de modelos."
   },

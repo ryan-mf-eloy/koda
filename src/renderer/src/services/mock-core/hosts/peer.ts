@@ -86,6 +86,27 @@ export const LINUX: Peer['capabilities'] = {
   cpus: 8,
   memTotalBytes: 34_359_738_368,
 };
+/** Koda has no build for it. `bsd` in an address, and `old` when its Node does not fit. */
+export const BSD: Peer['capabilities'] = {
+  ...POSIX,
+  os: 'FreeBSD',
+  arch: 'amd64',
+  shell: '/bin/sh',
+  folders: { home: '/home/dev' },
+  node: '24.12.0',
+  portable: { node: true, script: true },
+  sandbox: {
+    mechanism: null,
+    relay: false,
+    reasonKey: 'guardrails.sandbox.reason.host_unsupported',
+  },
+  posix: { supervisor: 'sh' },
+};
+const OLD_BSD: Peer['capabilities'] = {
+  ...BSD,
+  node: '22.1.0',
+  portable: { node: false, script: true },
+};
 const { posix: _, ...system } = POSIX;
 /** PowerShell only: the helper of Koda may not run there. */
 export const WINDOWS: Peer['capabilities'] = {
@@ -125,11 +146,20 @@ export function peerAt(address: string): Peer {
     : has('refuses')
       ? { at: 'auth', code: 'host.auth_failed' }
       : undefined;
+  const linux = has('small') ? SMALL_LINUX : LINUX;
   return {
     ...(failure ? { failure } : {}),
     asksCode: has('code'),
     key: { alg: 'ssh-ed25519', sha256: fingerprint(address) },
-    capabilities: has('win') ? WINDOWS : has('mac') ? MAC : has('small') ? SMALL_LINUX : LINUX,
+    capabilities: has('bsd')
+      ? has('old')
+        ? OLD_BSD
+        : BSD
+      : has('win')
+        ? WINDOWS
+        : has('mac')
+          ? MAC
+          : linux,
   };
 }
 

@@ -11,7 +11,9 @@ export function useHostCore(host: HostView) {
     ...job,
     pending: installing.state === 'pending' || updating.state === 'pending',
     refused: installing.error ?? updating.error,
-    install: () => follow(installing.run({ id })),
+    /** `portableAckVersion`: the person accepted the text for a host without a build of its own. */
+    install: (accepted: { portableAckVersion?: number } = {}) =>
+      follow(installing.run({ id, ...accepted })),
     update: () => follow(updating.run({ id, whenIdle: true })),
     stopAndUpdate: () => follow(updating.run({ id, whenIdle: false, stopRuns: true })),
   };

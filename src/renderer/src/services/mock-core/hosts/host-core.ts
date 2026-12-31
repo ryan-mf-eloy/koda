@@ -1,15 +1,19 @@
-import { KodaError } from '@koda/contracts/errors';
+import { KodaError, type KodaErrorCode } from '@koda/contracts/errors';
 import type { HostJobProgress } from '@koda/contracts/entities/hosts';
 import type { HostCoreState } from '@koda/contracts/views/hosts';
 import { Journal } from '../connections/stream';
 import { MOCK_CORE_VERSION } from '../handlers/system';
 import type { MockHandler, MockHandlers } from '../handlers/types';
 import { fail, optionalKey, result, str } from '../kernel';
+import { PORTABLE_ACK_VERSION } from '../../limits';
 import type { InputOf } from '../../procedures';
 import { wait } from './link';
 import type { MockHost, MockHosts } from './state';
 
 /** The Koda on a host: installed, updated and watched (L24b §4.3, §5.13, §5.22). */
+
+/** What a host with another Node hears. */
+const NODE = { params: { node: '24', reason: 'node' } };
 
 const STEPS = [
   ['inspect', null],
@@ -24,8 +28,21 @@ const STEPS = [
 export const answers = ({ link, core }: MockHost): boolean =>
   link.state === 'online' && (core.state === 'installed' || core.state === 'update_pending');
 
+/** A host without a build of its own takes the `portable` one after a yes, on its own Node (§5.29). */
+function refusal(host: MockHost, accepted: boolean): KodaErrorCode | undefined {
+  const { portable } = host.capabilities ?? {};
+  if (!portable) return undefined;
+  if (host.core.version === undefined && !accepted) return 'host.portable_ack_required';
+  return portable.node ? undefined : 'host.unsupported_platform';
+}
+
 /** Brings this version, waits until nothing works there, and starts it. */
-async function put(hosts: MockHosts, host: MockHost, job: Journal<HostJobProgress>): Promise<void> {
+async function put(
+  hosts: MockHosts,
+  host: MockHost,
+  job: Journal<HostJobProgress>,
+  accepted: boolean,
+): Promise<void> {
   const enter = (state: HostCoreState, version?: string) => {
     host.core = { ...(version ? { version } : {}), state };
     hosts.changed(host.id);
@@ -41,6 +58,8 @@ async function put(hosts: MockHosts, host: MockHost, job: Journal<HostJobProgres
   if (!before) enter('installing');
   try {
     await step('connect', null);
+    const refused = refusal(host, accepted);
+    if (refused) throw new KodaError(refused, NODE);
     for (const [name, pct] of STEPS) await step(name, pct);
     if (before && host.runs > 0) enter('update_pending', before);
     while (host.runs > 0) await step('waiting', null);
@@ -50,10 +69,12 @@ async function put(hosts: MockHosts, host: MockHost, job: Journal<HostJobProgres
     enter('installed', MOCK_CORE_VERSION);
     job.append({ step: 'start', pct: 100, done: true });
   } catch (error) {
-    const { code } = error instanceof KodaError ? error : { code: 'core.internal' as const };
+    const { code, messageRef } =
+      error instanceof KodaError ? error : new KodaError('core.internal');
     enter(before ? 'installed' : code === 'host.offline' ? 'none' : 'install_failed', before);
     if (code !== 'host.offline') host.core.error = code;
-    job.append({ ...last, done: true, error: { code } });
+    const params = code === 'host.unsupported_platform' ? messageRef.params : undefined;
+    job.append({ ...last, done: true, error: { code, ...(params ? { params } : {}) } });
   } finally {
     job.finish();
     hosts.jobs.delete(host.id);
@@ -61,14 +82,14 @@ async function put(hosts: MockHosts, host: MockHost, job: Journal<HostJobProgres
 }
 
 /** One job for a host. Who asks again watches the one that works. */
-function start(hosts: MockHosts, host: MockHost): string {
+function start(hosts: MockHosts, host: MockHost, accepted = false): string {
   const running = hosts.jobs.get(host.id);
   if (running) return running;
   const jobId = hosts.kernel.newId('job');
   const job = new Journal<HostJobProgress>();
   hosts.jobs.set(host.id, jobId);
   hosts.jobLogs.set(jobId, job);
-  void put(hosts, host, job);
+  void put(hosts, host, job, accepted);
   return jobId;
 }
 
@@ -80,6 +101,7 @@ export function wantCore(hosts: MockHosts, host: MockHost): void {
 const command = (
   path: 'hosts.installCore' | 'hosts.updateCore',
   check: (host: MockHost, input: object) => void,
+  accepts: (input: object) => boolean = () => false,
 ) =>
   ((input, ctx) =>
     ctx.kernel.once(optionalKey(input), path, () => {
@@ -87,13 +109,22 @@ const command = (
       if (host.mode !== 'remote-core') fail('host.mode_unavailable', host.id);
       if (host.link.state !== 'online') fail('host.offline', host.id);
       check(host, input);
-      return result({ jobId: start(ctx.state.hosts, host) }, ctx.kernel.head);
+      return result({ jobId: start(ctx.state.hosts, host, accepts(input)) }, ctx.kernel.head);
     })) satisfies MockHandler;
 
+const accepted = (input: object) =>
+  (input as InputOf<'hosts.installCore'>).portableAckVersion === PORTABLE_ACK_VERSION;
+
 export const coreHandlers: MockHandlers = {
-  'hosts.installCore': command('hosts.installCore', (host) => {
-    if (host.runs > 0 && host.core.version) fail('host.busy', host.id);
-  }),
+  'hosts.installCore': command(
+    'hosts.installCore',
+    (host, input) => {
+      if (refusal(host, accepted(input)) === 'host.portable_ack_required')
+        fail('host.portable_ack_required', host.id);
+      if (host.runs > 0 && host.core.version) fail('host.busy', host.id);
+    },
+    accepted,
+  ),
   'hosts.updateCore': command('hosts.updateCore', (host, input) => {
     const { whenIdle, stopRuns } = input as InputOf<'hosts.updateCore'>;
     if (host.core.state === 'newer_on_host') fail('host.core_newer', host.id);
