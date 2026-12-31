@@ -36,7 +36,7 @@ async function open(target: 'web' | 'pwa' = 'web', locale: 'en' | 'pt-BR' = 'en'
 }
 
 it('R5561: a key that differs from the one in known_hosts is a changed key, and both are shown', async () => {
-  const { add, show, callsTo } = await open();
+  const { add, show, callsTo, toasts } = await open();
   // Koda never stored a key of it (L24b §5.3 rule 3).
   await add('old-box', { address: 'moved.example.com' });
   show();
@@ -52,6 +52,8 @@ it('R5561: a key that differs from the one in known_hosts is a changed key, and 
   fireEvent.click(dialog.getByRole('button', { name: 'Do not connect' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(callsTo('hosts.trustKey')).toHaveLength(0);
+  // The dialog said it, and nothing lay over it.
+  expect(toasts).toEqual([]);
 });
 
 it('R5561: a revoked key has no way to be trusted, and the dialog says where the line is', async () => {

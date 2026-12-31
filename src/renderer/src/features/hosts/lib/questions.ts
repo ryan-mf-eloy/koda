@@ -67,7 +67,8 @@ async function connect(target: string): Promise<string | undefined> {
   const id = target as `hst_${string}`;
   setState(({ connecting }) => ({ connecting: [...connecting, target] }));
   try {
-    await runCommand('hosts.connect', { id });
+    // The question, the row or the banner says it. A toast would lie over the dialog.
+    await runCommand('hosts.connect', { id }, { failNotice: false });
     return undefined;
   } catch (cause) {
     const code = errorCode(cause) ?? 'core.internal';
