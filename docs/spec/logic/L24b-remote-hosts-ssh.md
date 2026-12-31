@@ -2617,8 +2617,8 @@ x64, and no vectors on Windows arm64 (L29 §5.6).
 **The `portable` bundle on a host (R5386, R5387).** A POSIX host takes it when `uname` names a system or a
 processor that no other bundle is for. The shells that people install on Windows (Cygwin, MSYS) are none
 of them. The self-test of the driver comes first: a host whose `sh` cannot run its first script has no
-driver, and so nothing is installed. No program of Koda runs there: `sh` supervises, the sandbox has no way out, and there is no
-`koda-desk` and no managed runtime.
+driver, and so nothing is installed. No program of Koda in C runs there: `sh` supervises, a sandboxed
+command has no way out, and there is no `koda-desk` and no managed runtime.
 
 - **What it needs.** A Node of the pinned major that knows `serialize` of `node:sqlite`, and `script`. The
   probe asks both where the login shell of the user looks for programs, and `capabilities.portable`
@@ -3983,8 +3983,9 @@ open for the coordinator.
   25 events of §3.3 and the codes of §3.4. `coreBundles` and `hostHelpers` of the build manifest are
   in `src/contracts/host-builds.ts`.
 - The columns that this list asked for came with the five migrations of M10.
-- The text `host.portable_core_risk` (§5.29) is `hosts:core.portable.risk` in the interface. `hosts.autonomy.risk`, `hosts.autonomy.orphan_risk`
-  and `hosts.autonomy.device_path_risk` (§5.33) come with the screens that show them.
+- The text `host.portable_core_risk` (§5.29) is `hosts:core.portable.risk` in the interface.
+  `hosts.autonomy.risk`, `hosts.autonomy.orphan_risk` and `hosts.autonomy.device_path_risk` (§5.33)
+  come with the screens that show them.
 
 ### Other documents
 
