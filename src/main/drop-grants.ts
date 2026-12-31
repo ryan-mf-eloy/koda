@@ -35,19 +35,23 @@ async function inspect(path: string) {
   if (!isAbsolute(path) || normalize(path) !== path) invalid();
   const before = await lstat(path, { bigint: true });
   if (!before.isDirectory() && !(before.isFile() && before.nlink === 1n)) invalid();
-  const canonical = await realpath(path);
-  if (canonical !== path) invalid();
   if (!before.ino) invalid();
-  return exactDropIdentity(before);
+  // A folder on the way can be a link, as with the native picker. The grant is for the real name.
+  const canonical = await realpath(path);
+  const named = await lstat(canonical, { bigint: true });
+  if (named.dev !== before.dev || named.ino !== before.ino) invalid();
+  return { path: canonical, identity: exactDropIdentity(before) };
 }
 
 export async function grantDrop(input: unknown, client: () => string | undefined, send: SendGrant) {
   try {
     const clientId = client();
-    const paths = schema.params.shape.paths.parse(input);
+    const dropped = schema.params.shape.paths.parse(input);
     if (!clientId) invalid();
-    const identities = [];
-    for (const path of paths) identities.push(await inspect(path));
+    const found = [];
+    for (const path of dropped) found.push(await inspect(path));
+    const paths = found.map(({ path }) => path);
+    const identities = found.map(({ identity }) => identity);
     const request = schema.params.parse({ clientId, paths, identities });
     if (client() !== clientId) invalid();
     const { tokens } = schema.result.parse(await send(request));

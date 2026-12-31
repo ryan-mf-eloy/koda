@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import { mkdtemp, mkdir, realpath, rm, writeFile, link } from 'node:fs/promises';
+import { mkdtemp, mkdir, realpath, rm, symlink, writeFile, link } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { blobResponse, parseBlobUrl } from './blob-protocol';
 
 let root: string;
@@ -57,6 +57,17 @@ it('L03 `5.9: verifies the descriptor and honors byte ranges for authorized inli
       (await blobResponse(root, new Request(url, { headers: { Range: range } }), resolve)).status,
     ).toBe(416);
   }
+});
+
+it('L03 §5.9, R5673: serves a picture when the data folder is behind a link', async () => {
+  const moved = await realpath(await mkdtemp(join(tmpdir(), 'koda-moved-')));
+  onTestFinished(() => rm(moved, { recursive: true, force: true }));
+  const link = join(moved, 'Koda');
+  await symlink(root, link, process.platform === 'win32' ? 'junction' : 'dir');
+  // The Core takes the real name of the folder at its start and answers with it (L02 §5.1).
+  const response = await blobResponse(link, new Request(url), resolve);
+  expect(response.status).toBe(200);
+  expect(await response.text()).toBe('abcdefghij');
 });
 
 it('L03 `5.9: refuses missing owners, aliases, replaced bytes and raw active image documents', async () => {

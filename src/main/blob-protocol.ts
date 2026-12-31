@@ -46,7 +46,9 @@ function validHash(hash: string, query: Query) {
 async function checked(root: string, item: BlobResult, query: Query) {
   const hash = basename(item.path);
   if (!validHash(hash, query)) return null;
-  const expected = join(root, 'blobs', 'sha256', hash.slice(0, 2), hash.slice(2, 4), hash);
+  // The Core names a file below the real folder, and a person can have the data behind a link (R5673).
+  const data = await realpath(root);
+  const expected = join(data, 'blobs', 'sha256', hash.slice(0, 2), hash.slice(2, 4), hash);
   if (item.path !== expected || (await realpath(expected)) !== expected) return null;
   const prior = await lstat(expected);
   if (!prior.isFile() || prior.nlink !== 1 || prior.size !== item.size) return null;

@@ -32,6 +32,16 @@ it('L03 AC 57: sends native file identities and the current window client, never
   expect(call).toHaveBeenCalledExactlyOnceWith({ clientId: first, paths, identities });
 });
 
+it('L03 AC 57, R5673: a file in a folder behind a link gets a grant for its real name', async () => {
+  const behind = join(root, 'behind');
+  await symlink(root, behind, process.platform === 'win32' ? 'junction' : 'dir');
+  const call = vi.fn(async (_request: { paths: readonly string[] }) => ({ tokens: [token] }));
+  await expect(grantDrop([join(behind, 'report.txt')], () => first, call)).resolves.toEqual([
+    token,
+  ]);
+  expect(call.mock.calls[0]?.[0].paths).toEqual([file]);
+});
+
 it('refuses empty, excessive, forged, missing and aliased drop targets before issuing any grant', async () => {
   const call = vi.fn();
   const linked = join(root, 'hard-link');

@@ -865,7 +865,8 @@ The preload captures only trusted drops in the isolated world. During the same g
 `grantDroppedFiles` may claim a subset of those disk-backed files once. It returns only
 tokens over a private reply port. Main accepts only the current top document, resolves the
 live client from the window's port and checks it again before and after the private call.
-Main refuses symbolic links, multiply linked files and noncanonical paths. A port
+Main refuses a dropped link, multiply linked files and relative paths. When a folder on the way is a
+link, the grant is for the real name, as with the native picker (R5673). A port
 replacement discards pending replies.
 
 Main sends the Core a matching device, inode, size and modification time for each dropped path.
