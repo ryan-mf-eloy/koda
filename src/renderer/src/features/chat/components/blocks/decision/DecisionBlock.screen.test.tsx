@@ -6,6 +6,7 @@ import { DataLayerProvider } from '@/services';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { createHarness, startComputer, type Harness } from '@/services/data/test-harness';
 import { i18n, initI18n } from '@/shared/i18n';
+import { allWords } from '@/test-words';
 import { flushHeldAnswers, resetAnswers } from '@/shared/lib/deferred-answers';
 import chatEn from '../../../i18n/en.json';
 import chatPtBR from '../../../i18n/pt-BR.json';
@@ -22,7 +23,7 @@ vi.mock('@/features/computer/lib/click-time', async (load) => {
   };
 });
 
-initI18n({ chat: { en: chatEn, 'pt-BR': chatPtBR }, computer: computerFeature.locales }, 'en');
+initI18n({ chat: { en: chatEn, 'pt-BR': chatPtBR }, computer: allWords(computerFeature) }, 'en');
 
 const block: DecisionBlockData = {
   type: 'decision',

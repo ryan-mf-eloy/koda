@@ -1,4 +1,6 @@
 import type { RouteObject } from 'react-router';
-import { HomePage } from './components/HomePage';
+import { lazyPage } from '@/shared/feature';
 
-export const routes: RouteObject[] = [{ path: 'home', element: <HomePage /> }];
+export const routes: RouteObject[] = [
+  { path: 'home', element: lazyPage(() => import('./components/HomePage'), 'HomePage') },
+];

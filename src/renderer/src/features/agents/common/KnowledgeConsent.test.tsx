@@ -5,6 +5,7 @@ import { setDataLayerForTests } from '@/services/data/runtime';
 import { runCommand, loadAgentView } from '@/services';
 import { settingsFeature } from '@/features/settings';
 import { initI18n } from '@/shared/i18n';
+import { allWords } from '@/test-words';
 import { formatBytes } from '@/shared/lib/format';
 import en from '../i18n/en.json';
 import ptBR from '../i18n/pt-BR.json';
@@ -13,7 +14,7 @@ import { KnowledgeDetails } from './KnowledgeDetails';
 afterEach(() => setDataLayerForTests(undefined));
 
 async function setup(locale: 'en' | 'pt-BR' = 'en', target: 'desktop' | 'pwa' = 'desktop') {
-  initI18n({ agents: { en, 'pt-BR': ptBR }, settings: settingsFeature.locales }, locale);
+  initI18n({ agents: { en, 'pt-BR': ptBR }, settings: allWords(settingsFeature) }, locale);
   const h = createHarness({ target });
   setDataLayerForTests(h.layer);
   const agent = await loadAgentView('nova');

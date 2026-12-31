@@ -22,15 +22,15 @@ Useful URLs: `/#/_ds` is the design system gallery. Startup overrides for testin
 
 ## Where things live (`src/renderer/src`)
 
-| Folder             | Holds                                                              | May import                                       |
-| ------------------ | ------------------------------------------------------------------ | ------------------------------------------------ |
-| `app/`             | shell, router, feature registry                                    | everything below                                 |
-| `features/<name>/` | one product area: `components/`, `i18n/`, `routes.tsx`, `index.ts` | other features' `index.ts`, and everything below |
-| `design-system/`   | tokens, primitives, mascots, charts, motion                        | `shared`, `domain`                               |
-| `services/`        | the data API (`services.*`, `useResource`)                         | `mocks`, `domain`                                |
-| `mocks/`           | typed fixtures                                                     | `domain`                                         |
-| `shared/`          | i18n, layout stores, preferences, hooks, `cn`, formatters          | `domain`                                         |
-| `domain/`          | pure TypeScript types                                              | nothing                                          |
+| Folder             | Holds                                                                             | May import                                       |
+| ------------------ | --------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `app/`             | shell, router, feature registry                                                   | everything below                                 |
+| `features/<name>/` | one product area: `components/`, `i18n/`, `routes.tsx`, `manifest.ts`, `index.ts` | other features' `index.ts`, and everything below |
+| `design-system/`   | tokens, primitives, mascots, charts, motion                                       | `shared`, `domain`                               |
+| `services/`        | the data API (`services.*`, `useResource`)                                        | `mocks`, `domain`                                |
+| `mocks/`           | typed fixtures                                                                    | `domain`                                         |
+| `shared/`          | i18n, layout stores, preferences, hooks, `cn`, formatters                         | `domain`                                         |
+| `domain/`          | pure TypeScript types                                                             | nothing                                          |
 
 ESLint enforces this table. `src/main` and `src/preload` are the Electron side and stay tiny.
 
@@ -42,7 +42,7 @@ Outside the renderer: `src/contracts` (types, Zod schemas, the oRPC contract), `
 ## Rules
 
 1. **Tokens only.** No hex colors, no `px` font sizes, no Tailwind palette colors (`bg-zinc-900` does not exist here). Use `bg-surface`, `text-fg-muted`, `border-line`, `rounded-lg`, `text-sm`… See `docs/design-system.md`.
-2. **No hard-coded UI text.** Every string goes in the feature's `i18n/en.json` **and** `i18n/pt-BR.json` (same keys — a test checks). Read with `useTranslation('<feature id>')`; shared words live in the `common` namespace (`t('common:actions.save')`).
+2. **No hard-coded UI text.** Every string goes in the feature's `i18n/en.json` **and** `i18n/pt-BR.json` (same keys — a test checks). The manifest names the English file only; `app/portuguese.ts` finds the other one by its folder. Read with `useTranslation('<feature id>')`; shared words live in the `common` namespace (`t('common:actions.save')`).
 3. **Data comes from `@/services`.** Features never import `@/mocks`. Load with `useResource(() => services.x.y(), [deps])` and render a skeleton while `status !== 'ready'`.
 4. **Reuse primitives.** Before writing a button, menu, dialog, badge or input, look in `design-system/primitives`. If something is missing and generic, add it there (with a gallery entry); don't build a one-off in a feature.
 5. **Every routed page calls `usePageTab({ title, icon })`** and gives contextual side content through `<RightPanelContent>`.
@@ -54,7 +54,7 @@ Outside the renderer: `src/contracts` (types, Zod schemas, the oRPC contract), `
 
 ## Adding things
 
-- **Feature:** create `features/<name>/` with `index.ts` exporting a `FeatureManifest`, then add it to `app/registry.ts`. Routes, translations and ⌘K commands all flow from the manifest.
+- **Feature:** create `features/<name>/` with a `FeatureManifest` in `manifest.ts`, export it from `index.ts`, then add it to `app/registry.ts`. Write each route with `lazyPage` and each dialog that the shell shows with `lazyPart` (`parts.ts`), so their code is not in what a window loads first (L27 B19). `index.ts` holds only re-exports. Routes, translations and ⌘K commands all flow from the manifest.
 - **Primitive:** add to `design-system/primitives/<Name>.tsx`, export from `primitives/index.ts`, add a section in `features/gallery/sections/`.
 - **Data:** read a Core procedure with `useQuery`, `usePagedQuery` or `readQuery` from `@/services` and write with `runCommand` (L30). For the web demo, answer the procedure in `services/mock-core/handlers/`, list it in `services/mock-core/implemented.ts`, and keep fixtures in `mocks/`.
 

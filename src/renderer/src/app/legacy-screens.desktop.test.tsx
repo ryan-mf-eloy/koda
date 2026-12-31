@@ -14,6 +14,7 @@ import type * as TargetModule from '@/services/target';
 import { initI18n } from '@/shared/i18n';
 import { RightPanelProvider } from '@/shared/layout';
 import { GitProfilesLoader } from './git-profiles/GitProfilesLoader';
+import { preloadParts } from '@/shared/feature';
 import { localeBundles, shellRoutes } from './registry';
 
 /**
@@ -58,6 +59,8 @@ const PROJECT_SCREENS: [string, string][] = [
 let harness: Harness;
 const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
+// The code of the pages comes from the disk, which the fake timers do not wait for.
+beforeAll(() => preloadParts());
 beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
 afterEach(() => {
   setDataLayerForTests(undefined);

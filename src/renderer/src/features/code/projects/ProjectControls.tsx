@@ -1,13 +1,16 @@
 import { Settings2, GitBranchPlus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { lazyPart } from '@/shared/feature';
 import { useDates } from '@/shared/preferences';
 import { useNavigate } from 'react-router';
 import { Button, IconButton, MenuItem } from '@/design-system/primitives';
 import { useCommand } from '@/services';
 import { projectInput, type Project, type RepoDetails } from '@/services/code';
-import { ProjectSettings } from './ProjectSettings';
-import { NewWorktreeDialog } from './NewWorktreeDialog';
+
+// The sidebar is there from the start; its dialogs are not.
+const ProjectSettings = lazyPart(() => import('./ProjectSettings'), 'ProjectSettings');
+const NewWorktreeDialog = lazyPart(() => import('./NewWorktreeDialog'), 'NewWorktreeDialog');
 
 export type ProjectDialog = 'settings' | 'new';
 type ProjectProps = { repo: Pick<Project, 'id' | 'defaultBranch'> };

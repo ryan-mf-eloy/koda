@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { i18n } from '@/shared/i18n';
+import { setLocale } from '@/shared/i18n';
 import { platform } from '@/shared/lib/platform';
 import { fontScaleVarNames, fontScaleVars } from './font-scale';
 import { resolveTheme, usePreferences } from './preferences-store';
@@ -41,7 +41,7 @@ export function PreferencesEffects(): null {
 
   useEffect(() => {
     document.documentElement.lang = locale;
-    void i18n.changeLanguage(locale);
+    void setLocale(locale);
   }, [locale]);
 
   return null;

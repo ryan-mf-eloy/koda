@@ -8,20 +8,39 @@ import { router } from '@/app/router';
 import { markScreens, startDataLayer } from '@/app/data/startup';
 import { commands, localeBundles } from '@/app/registry';
 import { registerCommands } from '@/features/search';
-import { startPhone } from '@/services';
-import { initI18n } from '@/shared/i18n';
+import { getDataLayer, startPhone } from '@/services';
+import { preloadParts } from '@/shared/feature';
+import { initI18n, setLocale } from '@/shared/i18n';
 import { usePreferences } from '@/shared/preferences';
 
-initI18n(localeBundles, usePreferences.getState().locale);
+const { locale } = usePreferences.getState();
+initI18n(localeBundles, locale, (wanted) =>
+  wanted === 'pt-BR' ? import('@/app/portuguese').then((file) => file.portuguese) : undefined,
+);
+const words = setLocale(locale);
 registerCommands(commands);
 // L30 §5.8 step 2: create the target's transport (§5.1) and start `system.boot` before the first
 // paint; features read the seeded cache. On the web target this loads the mock Core.
 startDataLayer();
 markScreens(router);
+// The code of the other pages, once the first one is there and the window has nothing to do. The
+// browser of an iPhone has no idle callback.
+const idle = () =>
+  new Promise<void>((rest) => {
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(() => rest());
+    else setTimeout(rest, 50);
+  });
+void getDataLayer()
+  .connection.whenReady()
+  .then(() => preloadParts(idle));
 startPhone((route) => void router.navigate(route));
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+const root = createRoot(document.getElementById('root')!);
+// The first paint is in the person's language.
+void words.then(() =>
+  root.render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  ),
 );

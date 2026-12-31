@@ -11,23 +11,36 @@ export const locales: { id: Locale; label: string }[] = [
   { id: 'pt-BR', label: 'Português (Brasil)' },
 ];
 
-export type LocaleBundle = Record<Locale, Record<string, unknown>>;
+type Words = Record<string, unknown>;
+/** English is always there. The other language can come later (`setLocale`). */
+export type LocaleBundle = { en: Words } & Partial<Record<Locale, Words>>;
+/** The words of every feature in one language. Undefined: they are there already. */
+export type LoadWords = (locale: Locale) => Promise<Record<string, Words>> | undefined;
 
 export const i18n = i18next.createInstance();
+let loadWords: LoadWords = () => undefined;
+let wanted: Locale = 'en';
 
 /**
  * Starts i18n with the shared `common` and `errors` namespaces plus one namespace per feature.
  * Features read their own strings with `useTranslation('<feature id>')`; a `KodaError` message key
- * (its code, L00 §4.5) is read from `errors`.
+ * (its code, L00 §4.5) is read from `errors`. `load` brings the words that are not in the bundles;
+ * wait for `setLocale` before the first paint where they are needed.
  */
-export function initI18n(featureBundles: Record<string, LocaleBundle>, locale: Locale): void {
+export function initI18n(
+  featureBundles: Record<string, LocaleBundle>,
+  locale: Locale,
+  load: LoadWords = () => undefined,
+): void {
+  loadWords = load;
+  wanted = locale;
   const resources: Resource = {
     en: { common: en, errors: errorsEn },
     'pt-BR': { common: ptBR, errors: errorsPtBR },
   };
   for (const [namespace, bundle] of Object.entries(featureBundles)) {
     resources['en']![namespace] = bundle.en;
-    resources['pt-BR']![namespace] = bundle['pt-BR'];
+    if (bundle['pt-BR']) resources['pt-BR']![namespace] = bundle['pt-BR'];
   }
 
   void i18n.use(initReactI18next).init({
@@ -38,4 +51,18 @@ export function initI18n(featureBundles: Record<string, LocaleBundle>, locale: L
     interpolation: { escapeValue: false },
     returnNull: false,
   });
+}
+
+/**
+ * Shows another language, once its words are there. Without them it shows English words, and the
+ * next call tries again.
+ */
+export async function setLocale(locale: Locale): Promise<void> {
+  wanted = locale;
+  const words = await loadWords(locale)?.catch(() => undefined);
+  // The person chose another one while this one loaded.
+  if (wanted !== locale) return;
+  for (const [namespace, bundle] of Object.entries(words ?? {}))
+    i18n.addResourceBundle(locale, namespace, bundle);
+  await i18n.changeLanguage(locale);
 }

@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 import type { NavigateFunction, RouteObject } from 'react-router';
 import type { LocaleBundle } from '@/shared/i18n';
+export { lazyPage, lazyPart, preloadParts } from './lazy-part';
 
 /** An action offered by quick search (⌘K). */
 export interface Command {
@@ -16,8 +17,8 @@ export interface Command {
 }
 
 /**
- * What a feature contributes to the app. Each feature exports one from its index.ts
- * and src/app/registry.ts lists them — nothing else wires a feature in.
+ * What a feature contributes to the app. Each feature has one in its manifest.ts and
+ * exports it from its index.ts; src/app/registry.ts lists them. Nothing else wires a feature in.
  */
 export interface FeatureManifest {
   /** Also the i18n namespace. */

@@ -2,11 +2,13 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Dialog as RDialog } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import { duration, ease } from '@/design-system/tokens';
+import { lazyPart } from '@/shared/feature';
 import { useLayout } from '@/shared/layout';
 import { useReducedMotion } from '@/shared/preferences';
 import { useRecordRecents } from '../hooks/use-record-recents';
 import { useSearchStore } from '../store';
-import { SearchPalette } from './SearchPalette';
+
+const SearchPalette = lazyPart(() => import('./SearchPalette'), 'SearchPalette');
 
 /**
  * ⌘K quick search. Mounted once by the shell; opened through `useLayout().setSearchOpen(true)`
