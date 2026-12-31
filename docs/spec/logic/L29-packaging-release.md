@@ -166,11 +166,11 @@ guided restore (§5.5).
 - Names: `Koda-<v>-mac-<arch>[-unsigned].{dmg,zip}`, `Koda-Setup-<v>-<arch>[-unsigned].exe`,
   `Koda-<v>-<arch>.{AppImage,deb}`, where Linux says `x86_64` and `amd64` as each format does.
 
-| Platform         | Targets                     | Architectures, one build job per OS     | Notes                                                                                                                                                     |
-| ---------------- | --------------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| macOS 13+        | `dmg`, `zip`                | `arm64`, `x64`                          | `zip` is what the updater and the Homebrew cask use. Separate arches instead of universal: native modules are per arch and each download is ~45 % smaller |
-| Windows 10 22H2+ | `nsis` (per-user, no admin) | `x64`, `arm64` (one installer per arch) | `oneClick: false`, allows choosing the folder; `differentialPackage: true`                                                                                |
-| Linux            | `AppImage`, `deb`           | `x64`, `arm64`                          | the `deb` installs the AppArmor profile (below); AppImage installs in install mode (§5.5), `deb` in notify mode                                           |
+| Platform                                                       | Targets                     | Architectures, one build job per OS     | Notes                                                                                                                                                     |
+| -------------------------------------------------------------- | --------------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| macOS 13+                                                      | `dmg`, `zip`                | `arm64`, `x64`                          | `zip` is what the updater and the Homebrew cask use. Separate arches instead of universal: native modules are per arch and each download is ~45 % smaller |
+| Windows 10 22H2+                                               | `nsis` (per-user, no admin) | `x64`, `arm64` (one installer per arch) | `oneClick: false`, allows choosing the folder; `differentialPackage: true`                                                                                |
+| Linux with the libraries of Ubuntu 22.04 or newer (glibc 2.35) | `AppImage`, `deb`           | `x64`, `arm64`                          | the `deb` installs the AppArmor profile (below); AppImage installs in install mode (§5.5), `deb` in notify mode                                           |
 
 - An architecture ships only if `package-smoke` ran on a native runner of that architecture for
   the release commit (§5.7); otherwise the release workflow leaves it out of the release and its
@@ -180,7 +180,8 @@ guided restore (§5.5).
   removes each program or library that this system and processor cannot run. The name decides nothing.
   A library for musl is foreign, because Electron is a glibc program. The build fails when a foreign
   one is left, or one that is neither unpacked nor a helper, also inside the archive. The smoke script
-  checks the same again and lists the largest files.
+  checks the same again and lists the largest files. It also names each program that asks for a newer C
+  library than Ubuntu 22.04 has: a module compiled on a newer runner would not load there (R5621).
 - Packages that only the renderer uses, builds of a package for other loaders, and its sources and
   manuals stay out of the archive (`scripts/package/left-out.ts`). A test compares the list with the imports of the processes.
   The AppImage is compressed with zstd, which needs `toolsets.appimage`: the default tool of

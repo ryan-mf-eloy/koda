@@ -101,3 +101,16 @@ it('L29 AC 4: names each program that is foreign, packed or in a wrong place', (
     'resources/resources/tool: outside app.asar.unpacked and the helpers',
   ]);
 });
+
+it('R5621: names what Ubuntu 22.04 has no version of, such as a module of a newer runner', () => {
+  const asking = (...versions: string[]) =>
+    Buffer.concat([elf(X64.elf), Buffer.from(`\0${versions.join('\0')}\0`)]);
+  const app = folder({
+    koda: asking('GLIBC_2.35', 'GLIBCXX_3.4.30'),
+    'resources/app.asar': asar({ 'index.js': Buffer.from('// code') }),
+    'resources/app.asar.unpacked/pty.node': asking('GLIBC_2.34', 'GLIBC_2.43'),
+  });
+  expect(binaryProblems({ app, resources: join(app, 'resources') }, linux)).toEqual([
+    'resources/app.asar.unpacked/pty.node: asks for GLIBC_2.43',
+  ]);
+});

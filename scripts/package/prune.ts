@@ -14,7 +14,10 @@ import {
 } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import * as z from 'zod';
-import { binaryOf, describe, readBinary, runsOn, type Target } from './binaries.ts';
+import { binaryOf, describe, newerThan, readBinary, runsOn, type Target } from './binaries.ts';
+
+/** Ubuntu 22.04, the oldest Linux for the app (L29 §5.1). The terminal module needs its C library. */
+const OLDEST_LINUX = { GLIBC: [2, 35], GLIBCXX: [3, 4, 30], CXXABI: [1, 3, 13] } as const;
 
 export interface PackedFile {
   path: string;
@@ -65,6 +68,9 @@ export function binaryProblems({ app, resources }: Layout, target: Target): stri
     // The helpers of other systems are cargo: they run on a host and never here.
     if (path.startsWith(hosts)) continue;
     if (!runsOn(binary, target)) problems.push(`${path}: built for ${describe(binary)}`);
+    if (binary.platform === 'linux')
+      for (const version of newerThan(OLDEST_LINUX, readFileSync(join(app, path))))
+        problems.push(`${path}: asks for ${version}`);
     if (path.startsWith(inside) && !loose.some((dir) => path.startsWith(dir)))
       problems.push(`${path}: outside app.asar.unpacked and the helpers`);
   }

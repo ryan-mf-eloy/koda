@@ -2,7 +2,7 @@
  * Reads a finished bundle and names everything that must not be in it (L29 §5.6). It looks at the
  * archive and not at the folders it came from, so it also judges one that something else built.
  */
-import { binaryOf, describe } from '../package/binaries.ts';
+import { binaryOf, describe, newerThan } from '../package/binaries.ts';
 import { NOTICES } from '../package/notices/index.ts';
 import { readTarGz, readZip, type Listed } from './archive.ts';
 import { wanted } from './files.ts';
@@ -10,30 +10,8 @@ import { isWindows, systemOf, type Target } from './targets.ts';
 
 /** Debian 11 (L24b §5.29): what the oldest host has. */
 const LIMITS = { GLIBC: [2, 31], GLIBCXX: [3, 4, 28], CXXABI: [1, 3, 12] } as const;
-
-function newer(found: string, limit: readonly number[]): boolean {
-  const parts = found.split('.').map(Number);
-  for (const [i, most] of limit.entries()) {
-    const part = parts[i] ?? 0;
-    if (part !== most) return part > most;
-  }
-  return parts.length > limit.length;
-}
-
-/** Versions that a program or library asks the system for. An ELF file holds them as text. */
-export function tooNew(data: Buffer): string[] {
-  if (data.toString('latin1', 0, 4) !== '\x7fELF') return [];
-  const asked = new Set(
-    data.toString('latin1').match(/\0(?:GLIBC|GLIBCXX|CXXABI)_\d+(?:\.\d+)+(?=\0)/g) ?? [],
-  );
-  return [...asked]
-    .map((name) => name.slice(1))
-    .filter((name) => {
-      const [kind = '', version = ''] = name.split('_');
-      return newer(version, LIMITS[kind as keyof typeof LIMITS]);
-    })
-    .sort();
-}
+/** What a file of a bundle asks for and that system does not have. */
+export const tooNew = (data: Buffer): string[] => newerThan(LIMITS, data);
 
 /**
  * A function of `contracts/rpc` and the clock that tests move (R4472), which a release build drops.

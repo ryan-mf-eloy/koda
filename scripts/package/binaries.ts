@@ -132,3 +132,30 @@ export const runsOn = (binary: Binary, target: Target): boolean =>
 
 export const describe = ({ platform, archs, libc }: Binary): string =>
   `${platform}${libc === 'musl' ? '-musl' : ''} ${archs.join('+')}`;
+
+/** The newest versions that a system has. */
+export type LibraryLimits = Readonly<Record<'GLIBC' | 'GLIBCXX' | 'CXXABI', readonly number[]>>;
+
+function newer(found: string, limit: readonly number[]): boolean {
+  const parts = found.split('.').map(Number);
+  for (const [i, most] of limit.entries()) {
+    const part = parts[i] ?? 0;
+    if (part !== most) return part > most;
+  }
+  return parts.length > limit.length;
+}
+
+/** Versions over the limit that a program or library asks for. An ELF file holds them as text. */
+export function newerThan(limits: LibraryLimits, data: Buffer): string[] {
+  if (data.toString('latin1', 0, 4) !== '\x7fELF') return [];
+  const asked = new Set(
+    data.toString('latin1').match(/\0(?:GLIBC|GLIBCXX|CXXABI)_\d+(?:\.\d+)+(?=\0)/g) ?? [],
+  );
+  return [...asked]
+    .map((name) => name.slice(1))
+    .filter((name) => {
+      const [kind = '', version = ''] = name.split('_');
+      return newer(version, limits[kind as keyof LibraryLimits]);
+    })
+    .sort();
+}
