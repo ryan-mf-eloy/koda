@@ -1,4 +1,5 @@
 import type { Buffer } from 'node:buffer';
+import type Database from 'better-sqlite3';
 import type { VaultState } from '@koda/contracts/entities/vault';
 import type { Principal } from '@koda/contracts/principal';
 import type { ChangeFeed, Db, EventStore, WriteTx } from '../../db';
