@@ -62,6 +62,16 @@ jobs:
           KODA_REQUIRE_CHROMIUM: '1'
           # sandbox.posix.test.ts appends the probe outcome here (next step).
           KODA_SANDBOX_REPORT: ${{ runner.temp }}/koda-sandbox.jsonl
+      # In one run PowerShell stopped starting halfway, and nothing in the log said why. The tests
+      # of Windows hosts need it here.
+      - name: What the runner looks like after a failure
+        if: failure() && matrix.os == 'ubuntu-latest'
+        run: |
+          pwsh -NoProfile -Command "'PowerShell starts'" || echo "PowerShell ended with $?"
+          free -m; df -h / /tmp /dev/shm; ulimit -a
+          cat /proc/sys/fs/inotify/max_user_instances
+          ls -ld /tmp /tmp/.dotnet* ~/.cache/powershell/* || true
+          ps -eo pid,ppid,etimes,rss,nlwp,args --sort=-rss | cut -c1-160 | head -40
       # The real-sandbox suites skip where the probe is not `active` (L09 §5.10 fails closed
       # there). Say which, on the job page and in its summary, so a skip never passes for a proof.
       - name: Real sandbox suite ran or skipped

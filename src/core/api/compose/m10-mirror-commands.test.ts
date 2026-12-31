@@ -195,6 +195,8 @@ describe.skipIf(process.platform === 'win32')('commands on a mirror', TIME, () =
     await h.until(() => h.run(first)).toMatchObject({ status: 'running' });
     const { runId: second } = await h.send(conversationId, 'Then this');
     await h.until(() => h.hostRunsOf(second)).toMatchObject([{ status: 'queued' }]);
+    // The answer of the host is still on its way when its row is there.
+    await h.until(() => h.hostRun(second)).toMatchObject({ state: 'accepted' });
     const { runs, sessions } = h.t.client;
     await runs.pause({ runId: second });
     await h.until(() => h.hostRunsOf(second)).toMatchObject([{ status: 'paused' }]);
