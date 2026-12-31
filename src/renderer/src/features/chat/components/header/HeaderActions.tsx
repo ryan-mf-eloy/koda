@@ -1,30 +1,19 @@
-import { Download, Link2, Ellipsis, Pin, Trash2 } from 'lucide-react';
+import { Pin } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  ConfirmDialog,
-  IconButton,
-  Menu,
-  MenuItem,
-  MenuSeparator,
-  toast,
-} from '@/design-system/primitives';
-import { useExportConversation } from '../use-export-conversation';
-import { coreEntityId } from '@/services';
-import { clearConversation, setPinned as pinConversation } from '../model';
+import { IconButton } from '@/design-system/primitives';
+import { setPinned as pinConversation } from '../model';
 import { useChat } from '../chat-context';
 import { JobsPopover } from '../jobs/JobsPopover';
+import { ConversationMenu } from './ConversationMenu';
 import { ConversationSearch } from './ConversationSearch';
 import { MembersPopover } from './MembersPopover';
 
-/** Right side of the header: members (channels), search, pin and more. */
+/** Right side of the header: members (channels), jobs, search, pin and the menu. */
 export function HeaderActions() {
   const { t } = useTranslation('chat');
   const { conversation } = useChat();
-  const exportChat = useExportConversation();
   const [pinned, setPinnedLocal] = useState(conversation.pinned ?? false);
-  const [confirmClear, setConfirmClear] = useState(false);
-  const name = conversation.kind === 'channel' ? `#${conversation.title}` : conversation.title;
 
   return (
     <div className="flex shrink-0 items-center gap-0.5">
@@ -45,47 +34,7 @@ export function HeaderActions() {
       >
         <Pin strokeWidth={1.75} className={pinned ? 'fill-current' : undefined} />
       </IconButton>
-      <Menu
-        align="end"
-        trigger={
-          <IconButton label={t('common:actions.more')}>
-            <Ellipsis strokeWidth={1.75} />
-          </IconButton>
-        }
-      >
-        <MenuItem
-          icon={<Link2 strokeWidth={1.75} />}
-          onSelect={() => {
-            void navigator.clipboard?.writeText(
-              `koda://chat/${coreEntityId('cnv', conversation.id)}`,
-            );
-            toast({ title: t('toolbar.linkCopied'), duration: 1800 });
-          }}
-        >
-          {t('header.copyLink')}
-        </MenuItem>
-        <MenuItem icon={<Download strokeWidth={1.75} />} onSelect={() => void exportChat()}>
-          {t('header.export')}
-        </MenuItem>
-        <MenuSeparator />
-        <MenuItem
-          icon={<Trash2 strokeWidth={1.75} />}
-          tone="danger"
-          onSelect={() => setConfirmClear(true)}
-        >
-          {t('header.clear')}
-        </MenuItem>
-      </Menu>
-      <ConfirmDialog
-        open={confirmClear}
-        onOpenChange={setConfirmClear}
-        title={t('header.clearTitle', { name })}
-        description={t('header.clearDescription')}
-        confirmLabel={t('header.clear')}
-        cancelLabel={t('common:actions.cancel')}
-        tone="danger"
-        onConfirm={() => void clearConversation(conversation.id)}
-      />
+      <ConversationMenu />
     </div>
   );
 }

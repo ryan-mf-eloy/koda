@@ -34,6 +34,13 @@
     "loading": "Carregando mensagens",
     "broughtIn": "{{name}} entrou nesta conversa"
   },
+  "versions": {
+    "label": "Versões desta resposta",
+    "previous": "Versão anterior",
+    "next": "Versão seguinte",
+    "position": "{{index}} de {{count}}",
+    "failed": "As versões anteriores não carregaram. Tentar de novo"
+  },
   "jobs": {
     "title": "Processos em segundo plano",
     "count_one": "{{count}} processo em segundo plano em execução",
@@ -257,14 +264,22 @@
     "export": "Exportar conversa",
     "exported": "{{name}} exportada em Markdown",
     "clear": "Limpar conversa",
-    "clearTitle": "Limpar {{name}}?",
-    "clearDescription": "Todas as mensagens desta conversa serão removidas. O agente mantém a memória.",
     "branchOf": "Branch da worktree em {{repo}}",
     "diffStat": "{{added}} linhas adicionadas, {{removed}} removidas",
     "openChanges": "Ver alterações",
     "exportedTo": "Exportado para {{path}}",
     "searching": "Buscando…",
-    "searchNewest": "Só os resultados mais recentes aparecem."
+    "searchNewest": "Só os resultados mais recentes aparecem.",
+    "finish": "Concluir sessão",
+    "finishTitle": "Concluir {{name}} agora?",
+    "finishDescription": "Ainda há algo em execução aqui. Isso para, e as mensagens que aguardam não são enviadas.",
+    "finished": "{{name}} foi concluída",
+    "reopen": "Reabrir",
+    "isFinished": "Concluída",
+    "delete": "Excluir conversa",
+    "deleteTitle": "Excluir {{name}}?",
+    "deleteDescription": "Ela sai das suas conversas agora, e as mensagens e os arquivos são apagados após 30 dias. Não é possível desfazer. O que o agente lembra continua.",
+    "deleted": "{{name}} excluída"
   },
   "panel": {
     "members": "Membros",

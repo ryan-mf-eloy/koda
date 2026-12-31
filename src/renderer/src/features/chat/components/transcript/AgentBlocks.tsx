@@ -26,12 +26,21 @@ export interface AgentBlocksProps {
   message: Message;
   agent?: Agent;
   streaming: boolean;
+  /** An earlier version of the answer: it can be read, and nothing in it can be answered. */
+  past?: boolean;
   className?: string;
 }
 
 /** An agent message's blocks as open content (no bubble); streaming text gets a caret. */
-export function AgentBlocks({ message, agent, streaming, className }: AgentBlocksProps) {
-  const { conversation, readOnly } = useChat();
+export function AgentBlocks({
+  message,
+  agent,
+  streaming,
+  past = false,
+  className,
+}: AgentBlocksProps) {
+  const { conversation, ...chat } = useChat();
+  const readOnly = chat.readOnly || past;
   const active = useChatStore((state) => state.chats[conversation.id]?.asOf?.sessionId);
   // An older answer is retried from its toolbar, which first says that what follows goes with it.
   const canRetry = useChatStore((state) => {

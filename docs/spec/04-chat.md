@@ -7,7 +7,10 @@ with several agents, and a coding session. Owner: `features/chat`.
 
 - **Header (48px)**: avatar (agent, or stacked avatars for a channel), title, tag (role / topic),
   then a quiet status line when the agent is busy ("Reading src/checkout/validators.ts"). Right:
-  members (channel), search in conversation, pin, `⋯`.
+  members (channel), background jobs (from the first one on), search in conversation, pin, `⋯`.
+  - `⋯` holds: copy link, export, finish or reopen (a session or a fork), clear, delete. Export and
+    delete are not offered on a phone. A finished session has a "Finished" mark beside its title.
+  - Background jobs: a list with the command, its state and time, "Output" and "Stop".
   - Session header also shows the worktree branch chip and `+36 −3`.
 - **Transcript**: centred column, max width 760px, 24px side padding. Newest at the bottom; opens
   scrolled to the end. A "Jump to latest" pill appears when scrolled up and new content arrives.
@@ -58,6 +61,9 @@ text-fg-muted`: role · time), **body** (`text-base`). One accent per row; no bo
   decision/form, `error` after an error block, else `idle`. Status dot and animation only for live
   moods.
 - **Day separators**: centred `text-xs text-fg-muted` ("Today", "Yesterday 11:12 PM").
+- **Versions**: under an answer that was retried, `‹ 1 of 2 ›` shows the earlier ones, to read only.
+- **Details of a call**: an open tool row has "Details": state, decision, time, input and the whole
+  output, in pages.
 - **Hover actions** (floating toolbar at the message's top right, `xs` buttons): Reply, React, Copy,
   Retry (agent messages), `⋯`.
 - **Reactions**: quiet `bg-hover` pills under the message; yours are `bg-selected` with a hairline

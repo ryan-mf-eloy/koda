@@ -255,6 +255,13 @@ function applyEvent(state: Transcript, item: Extract<SessionStreamItem, { kind: 
         streaming: next.streaming.filter((row) => !row.startsWith(`${messageId}:`)),
       };
     }
+    case 'message.superseded': {
+      // The first version names the group (L06 §5.7).
+      const old = state.messages.find((row) => row.id === messageId);
+      const versionOf = old?.versionOf ?? (messageId as MessageEntity['id']);
+      const next = patchMessage(state, messageId, (m) => ({ ...m, status: 'superseded' }));
+      return patchMessage(next, String(p.byMessageId), (m) => ({ ...m, versionOf }));
+    }
     case 'message.deleted':
       return patchMessage(state, messageId, asDeleted);
     case 'reaction.set': {

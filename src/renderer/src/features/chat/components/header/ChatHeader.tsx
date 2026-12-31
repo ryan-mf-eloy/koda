@@ -1,3 +1,6 @@
+import { useTranslation } from 'react-i18next';
+import { Badge } from '@/design-system/primitives';
+import { coreEntityId, useQuery } from '@/services';
 import {
   SessionWarning,
   RuntimeGuarantee,
@@ -21,6 +24,7 @@ export function ChatHeader() {
         {conversation.kind === 'dm' ? <DmTitle /> : null}
         {conversation.kind === 'channel' ? <ChannelTitle /> : null}
         {conversation.kind === 'session' ? <SessionTitle /> : null}
+        <FinishedMark />
         {target && <ChatGuarantee target={target} />}
         <SessionWarning
           conversationId={conversation.id}
@@ -31,6 +35,16 @@ export function ChatHeader() {
       <HeaderActions />
     </header>
   );
+}
+
+/** A finished session says so; a message to it opens it again (L06 §4.3). */
+function FinishedMark() {
+  const { t } = useTranslation('chat');
+  const { conversation } = useChat();
+  const { data } = useQuery('conversations.get', {
+    id: coreEntityId('cnv', conversation.id) as `cnv_${string}`,
+  });
+  return data?.conversation.status === 'finished' ? <Badge>{t('header.isFinished')}</Badge> : null;
 }
 
 function ChatGuarantee({ target }: { target: RuntimeTarget }) {

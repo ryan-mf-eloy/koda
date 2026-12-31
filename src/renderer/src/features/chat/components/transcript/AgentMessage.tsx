@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDates } from '@/shared/preferences';
 import { AgentAvatar } from '@/design-system/mascots';
@@ -9,6 +9,7 @@ import { AgentLink } from './AgentLink';
 import { MessageToolbar } from './MessageToolbar';
 import { ReactionBar } from './ReactionBar';
 import { ReplyReference } from './ReplyReference';
+import { VersionSwitcher } from './VersionSwitcher';
 import { roleLabel } from '@/shared/lib/role-label';
 
 /** Moods worth animating: the agent is doing something right now. */
@@ -37,6 +38,8 @@ export const AgentMessage = memo(function AgentMessage({
 }: AgentMessageProps) {
   const { t } = useTranslation('chat');
   const dates = useDates();
+  const [earlier, setEarlier] = useState<Message>();
+  const shown = earlier ?? message;
   const time = dates.time(message.createdAt);
   const name = agent?.name ?? t('transcript.unknownAgent');
   const animated = live.includes(mood);
@@ -101,15 +104,24 @@ export const AgentMessage = memo(function AgentMessage({
             </div>
           ) : null}
           <AgentBlocks
-            message={message}
+            key={shown.id}
+            message={shown}
             agent={agent}
-            streaming={streaming}
+            streaming={streaming && !earlier}
+            past={earlier !== undefined}
             className={showHeader ? 'mt-1.5' : undefined}
           />
-          <ReactionBar message={message} />
+          {message.versionOf && !streaming ? (
+            <VersionSwitcher
+              message={message}
+              shown={shown}
+              onShow={(version) => setEarlier(version.id === message.id ? undefined : version)}
+            />
+          ) : null}
+          {earlier ? null : <ReactionBar message={message} />}
         </div>
       </div>
-      {!streaming ? <MessageToolbar message={message} /> : null}
+      {!streaming && !earlier ? <MessageToolbar message={message} /> : null}
     </article>
   );
 });
