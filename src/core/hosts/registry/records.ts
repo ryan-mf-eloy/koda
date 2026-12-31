@@ -1,7 +1,7 @@
 import { HostIdSchema } from '@koda/contracts/entities/automation-runs';
 import type { ChangeFeed, Db, EventPublisher, WriteTx } from '../../db';
 import { publishEvent } from '../../db';
-import type { Clock, IdGenerator } from '../../kernel';
+import { inBackground, type Clock, type IdGenerator, type Logger } from '../../kernel';
 import type { HostRecord } from '../record';
 import type { Hop, LinkNote, LinkRecords } from '../ssh';
 import { recordOf, type HostRows, type HostSettings, type RowPatch } from './rows';
@@ -14,6 +14,7 @@ export interface RecordDeps extends EventPublisher {
   clock: Clock;
   ids: IdGenerator;
   rows: HostRows;
+  logger?: Pick<Logger, 'warn'>;
 }
 
 export function hostChanged(deps: Pick<RecordDeps, 'feed'>, tx: WriteTx, id: string): void {
@@ -96,11 +97,15 @@ export function createLinkRecords(deps: RecordDeps): LinkRecords & { findHop: Fi
               host_key_confirmed_at: now,
             }),
       };
-      db.write((tx) => {
-        if (Object.keys(values).length > 0) rows.update(tx, id, values);
-        for (const note of notes) tell(deps, tx, id, note);
-        hostChanged(deps, tx, id);
-      });
+      // The link itself is what counts while the Core runs. The row is what a restart must know, and
+      // a link that does not notice its own end because of it would never come back (R5769).
+      inBackground(deps.logger, 'the state of a link', () =>
+        db.write((tx) => {
+          if (Object.keys(values).length > 0) rows.update(tx, id, values);
+          for (const note of notes) tell(deps, tx, id, note);
+          hostChanged(deps, tx, id);
+        }),
+      );
     },
     findHop,
     hop(hop, before) {

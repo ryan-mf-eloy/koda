@@ -1,5 +1,5 @@
 import type { KodaErrorCode } from '@koda/contracts/errors';
-import { asKodaError } from '../../kernel';
+import { inBackground, asKodaError } from '../../kernel';
 import { dropDoubtful, dropPassed } from './clock-mark';
 import type { AutomationsCtx } from './context';
 import { readAutomation } from './rows';
@@ -124,13 +124,15 @@ export function createScheduler(ctx: AutomationsCtx) {
     suspended() {
       const next = running && ctx.settings.wakeToRun() ? soonest() : undefined;
       if (!next || next.at - clock.now() > DAY) return void ctx.wake(null);
-      void ctx.wake(Math.max(clock.now(), next.at - WAKE_EARLY)).then((took) => {
-        const words = took
-          ? 'wake timer set for an automation'
-          : 'wake timer refused by the system';
-        ctx.logger.info(words, { automationId: next.id });
-        wakeAnswered(took);
-      });
+      inBackground(ctx.logger, 'the wake timer', () =>
+        ctx.wake(Math.max(clock.now(), next.at - WAKE_EARLY)).then((took) => {
+          const words = took
+            ? 'wake timer set for an automation'
+            : 'wake timer refused by the system';
+          ctx.logger.info(words, { automationId: next.id });
+          wakeAnswered(took);
+        }),
+      );
     },
     wakeSettingChanged() {
       if (!ctx.settings.wakeToRun()) void ctx.wake(null);

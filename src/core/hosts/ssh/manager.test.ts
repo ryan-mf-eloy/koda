@@ -10,7 +10,7 @@ import {
   type FakeSshOptions,
 } from '../../../../test/fake-ssh';
 import { KodaError } from '../../kernel';
-import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
+import { fullDisk, migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { hostRig, type HostRig } from '../registry/testing';
 import { POSIX_COMMAND, runScript } from '../script';
 import { commandHash, UNUSED_MS } from '.';
@@ -372,6 +372,20 @@ describe('when a link is made and when it ends', () => {
     }
     expect(fake.link.total()).toBe(1);
     expect(rig.rows.get(id).last_seen_at).toBe(seen);
+  });
+
+  it('R5769: a link that ends while nothing can be written comes back', async () => {
+    const fake = await server();
+    const id = known('box', fake);
+    rig.links.hold(id);
+    await rig.links.need(id);
+    const room = fullDisk(t.db);
+    fake.link.cut({ refuse: true });
+    await expect.poll(() => state(id)).toBe('backoff');
+    fake.link.restore();
+    t.clock.advance(5_000);
+    await expect.poll(() => state(id)).toBe('online');
+    room();
   });
 
   it('L24b AC 18: the waits between attempts grow as the table says', async () => {

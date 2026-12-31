@@ -1,4 +1,4 @@
-import { KodaError } from '../../kernel';
+import { inBackground, KodaError, type Logger } from '../../kernel';
 import type { LinkStatus } from '../ports';
 import type { HostRecord } from '../record';
 import {
@@ -38,6 +38,7 @@ export function createBook(
   records: LinkRecords,
   /** A host behind a jump host stopped waiting, because the jump host did. */
   onRelease: (entry: Entry) => void,
+  logger?: Pick<Logger, 'warn'>,
 ): LinkBook {
   const entries = new Map<string, Entry>();
   const listeners = new Set<StatusListener>();
@@ -65,7 +66,10 @@ export function createBook(
     if (Object.keys(all).length > 0 || told.length > 0) records.save(entry.id, all, told);
     if (entry.state === before.state && entry.error === before.error && entry.via === before.via)
       return;
-    for (const listener of [...listeners]) listener(entry.id, statusOf(entry), before);
+    for (const listener of [...listeners])
+      inBackground(logger, 'the state of a link', () =>
+        listener(entry.id, statusOf(entry), before),
+      );
     if (WAITS.has(before.state) && !WAITS.has(entry.state)) release(entry.id);
   };
 

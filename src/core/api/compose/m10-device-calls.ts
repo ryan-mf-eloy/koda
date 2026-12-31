@@ -1,4 +1,5 @@
 import { idPrefix, type IdPrefix } from '@koda/contracts/ids';
+import { writePersistently } from '../../db';
 import type { ApprovalsService, LimitsService, RemoteCalls } from '../../guardrails';
 import type { CallApprovals, CardDeps, DeviceCallsArea } from '../../remote';
 import type { SecretRedactor } from '../../secrets';
@@ -40,7 +41,7 @@ export function callCard(k: Pick<Kernel, 'db'>, redactor: SecretRedactor): CardD
 }
 
 export function callApprovals(
-  k: Pick<Kernel, 'db'>,
+  k: Pick<Kernel, 'db' | 'clock' | 'logger'>,
   approvals: ApprovalsService,
   limits: LimitsService,
 ): { approvals: CallApprovals; approvalMs(): number } {
@@ -64,8 +65,12 @@ export function callApprovals(
             tx,
           ),
         ),
-      // It can come out of a transaction that ends a device.
-      withdraw: (id) => k.db.whenIdle(() => k.db.write((tx) => approvals.withdrawCall(tx, id))),
+      // It can come out of a transaction that ends a device, or of the end of its connection, where
+      // a throw ends the Core and nobody tries again (R5769).
+      withdraw: (id) =>
+        void writePersistently(k, 'a call that nobody waits for', () => {
+          if (k.db.conn.open) k.db.write((tx) => approvals.withdrawCall(tx, id));
+        }),
       withdrawAll: () => k.db.write((tx) => approvals.loseCalls(tx)),
       touch: (id) => k.db.whenIdle(() => k.db.write((tx) => approvals.refreshCall(tx, id))),
     },

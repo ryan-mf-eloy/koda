@@ -1,5 +1,4 @@
-import type { Clock } from '../../kernel';
-import { KodaError } from '../../kernel';
+import { KodaError, type Clock, type Logger } from '../../kernel';
 import type { HostConnections, HostLink } from '../ports';
 import type { AttemptRequest, Attempts } from './attempt';
 import { createBook } from './book';
@@ -57,11 +56,16 @@ export function createConnections(deps: {
    * It throws only when the link was lost.
    */
   prepare?(link: HostLink, signal: AbortSignal): Promise<void>;
+  logger?: Pick<Logger, 'warn'>;
 }): ConnectionManager {
   const { clock, attempts, records } = deps;
-  const book = createBook(records, (entry) => {
-    if (wanted(entry)) void start(entry, 'need');
-  });
+  const book = createBook(
+    records,
+    (entry) => {
+      if (wanted(entry)) void start(entry, 'need');
+    },
+    deps.logger,
+  );
   let stopped = false;
 
   const wanted = (entry: Entry) =>

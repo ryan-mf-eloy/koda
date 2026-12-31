@@ -177,7 +177,8 @@ export function createRuntimeInstalls(d: InstallDeps) {
     if (d.discovery === 'disabled') return;
     cancel = d.clock.setTimer(5000, () => {
       void (async () => {
-        await s.searchKnown(null);
+        // Only a wider search is missing without it.
+        await s.searchKnown(null).catch(() => undefined);
         for (const kind of s.kinds()) {
           if (closed.signal.aborted) return;
           await a.detect(kind, null).catch(() => {});

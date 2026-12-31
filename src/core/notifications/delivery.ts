@@ -1,6 +1,6 @@
 import type { WriteTx } from '../db';
 import type { NoticeItem } from '../inbox';
-import { asKodaError } from '../kernel';
+import { inBackground, asKodaError } from '../kernel';
 import type { NotificationLog } from './log';
 import type { NotificationHost, NotificationsDeps, SystemNotification } from './ports';
 import { createRate } from './rate';
@@ -49,7 +49,7 @@ export function createDelivery(
   let blocked = log.blocked();
   function heard(tx: WriteTx, denied: boolean): void {
     if (blocked === denied) return;
-    blocked = denied;
+    tx.afterCommit(() => (blocked = denied));
     deps.feed.append(tx, [{ topic: 'inbox', entityId: null, op: 'invalidate' }]);
   }
 
@@ -97,7 +97,7 @@ export function createDelivery(
   }
 
   return {
-    send: (item: NoticeItem) => void send(item),
+    send: (item: NoticeItem) => void inBackground(deps.logger, 'a notification', () => send(item)),
     /** The preview of Settings. What the system says to it counts like any other. */
     async preview(notification: SystemNotification): Promise<void> {
       try {

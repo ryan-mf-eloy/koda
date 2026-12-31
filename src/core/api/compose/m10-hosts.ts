@@ -77,7 +77,7 @@ export function buildHostLinks(
     ...(system ? { system } : {}),
   });
   const links = createConnections({
-    clock: k.clock,
+    ...{ clock: k.clock, logger },
     random: () => randomBytes(4).readUInt32LE() / 2 ** 32,
     attempts,
     records,

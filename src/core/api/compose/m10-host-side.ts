@@ -1,3 +1,4 @@
+import { inBackground } from '../../kernel';
 import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
@@ -154,7 +155,7 @@ export function buildHostSide(
           const answer = await own.hello(...asked);
           // From here on the desktop answers what the runs here want to read.
           deps.home?.onHello();
-          void deps.logins.look();
+          inBackground(k.logger, 'logins of this host', () => deps.logins.look());
           return answer;
         },
       },

@@ -145,7 +145,20 @@ export function createRehydration(deps: RehydrationDeps): Rehydration {
     }
   }
 
+  /** Nobody waits for a run that goes on, so what stops it is told here (R5769). */
   function start(runId: string): Promise<void> {
+    const stopped = (error: unknown) => {
+      deps.logger?.warn('run not taken up', { runId, error });
+    };
+    try {
+      return go(runId).catch(stopped);
+    } catch (error) {
+      stopped(error);
+      return Promise.resolve();
+    }
+  }
+
+  function go(runId: string): Promise<void> {
     const pending = busy.get(runId);
     if (pending) return pending.then(() => start(runId));
     if (draining) {

@@ -1,4 +1,4 @@
-import { KodaError } from '../kernel';
+import { inBackground, KodaError } from '../kernel';
 import { cached, installAssets } from './assets';
 import { MODEL_BYTES, type AssetSet } from './models';
 import type { EmbeddingDeps } from './runtime-ports';
@@ -31,7 +31,7 @@ export function downloads(d: EmbeddingDeps, wake: () => void) {
     let delay = 60000;
     const progress = assets[kind];
     function update() {
-      d.db.write((tx) => notify(d, tx));
+      inBackground(d.logger, 'the progress of a download', () => d.db.write((tx) => notify(d, tx)));
     }
     function run(): Promise<void> {
       if (current) return current;

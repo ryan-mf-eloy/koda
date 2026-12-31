@@ -1,3 +1,4 @@
+import { inBackground } from '../../kernel';
 import {
   createDesktopPlatform,
   createWaylandChoice,
@@ -36,8 +37,11 @@ export function buildDesktop(
   let turn: Promise<void> = Promise.resolve();
   function changed(): void {
     if (closed) return;
-    k.db.write((tx) =>
-      k.feed.append(tx, [{ topic: 'computer', entityId: null, op: 'invalidate' }]),
+    // What comes after it ends sessions, so it goes on when nothing can be written.
+    inBackground(k.logger, 'computer.changed', () =>
+      k.db.write((tx) =>
+        k.feed.append(tx, [{ topic: 'computer', entityId: null, op: 'invalidate' }]),
+      ),
     );
   }
   const end = () =>
@@ -64,7 +68,12 @@ export function buildDesktop(
     held = undefined;
     if (had) changed();
   }
-  const refresh = () => (turn = turn.then(hold));
+  const refresh = () =>
+    (turn = turn
+      .then(hold)
+      .catch((error: unknown) =>
+        k.logger.warn('computer.hotkey_unknown', { module: 'computer', error }),
+      ));
 
   const support = supportOf(runtime.platform, process.env);
   const host = desktop.host(bridge, portalTokens(k, secrets));

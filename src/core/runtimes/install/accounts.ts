@@ -125,10 +125,11 @@ export function accounts(d: InstallDeps, s: Discovery, state: LoginState) {
   function cleanAfter(stopping: Promise<void>, clean: () => void | Promise<void>) {
     const bound = new Promise<void>((resolve) => {
       const cancel = d.clock.setTimer(STOP_BOUND_MS, resolve);
-      void stopping.finally(() => {
+      const over = () => {
         cancel();
         resolve();
-      });
+      };
+      stopping.then(over, over);
     });
     // Windows refuses to delete files that are still open, so try again after the actual exit.
     void bound

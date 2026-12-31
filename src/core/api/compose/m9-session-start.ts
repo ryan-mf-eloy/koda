@@ -1,4 +1,5 @@
 import type { StartApproval } from '../../computer';
+import { writePersistently } from '../../db';
 import { KodaError } from '../../kernel';
 import type { M3Area } from './m3';
 import { startSubject, type SessionRuns } from './m9-session-runs';
@@ -48,10 +49,11 @@ export function createStartApproval(k: Kernel, deps: StartApprovalDeps): StartAp
       };
       const stop = () => {
         end();
-        k.db.whenIdle(() => {
+        // A throw in the listener of a signal ends the Core, and the caller waits for the answer.
+        writePersistently(k, 'a question that nobody waits for', () => {
           if (k.db.conn.open) k.db.write((tx) => approvals.withdraw(tx, id));
-          reject(new KodaError('rpc.cancelled'));
         });
+        k.db.whenIdle(() => reject(new KodaError('rpc.cancelled')));
       };
       const off = k.bus.on('feed.appended', () => k.db.whenIdle(check));
       if (signal.aborted) return stop();
