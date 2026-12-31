@@ -718,6 +718,12 @@
       "recipient": "Destinatário"
     }
   },
+  "pageFailed": {
+    "title": "Esta página parou de funcionar",
+    "detail": "Algo nela não pôde ser mostrado. O resto do Koda continua.",
+    "again": "Tentar de novo",
+    "reload": "Recarregar"
+  },
   "run": {
     "answer_failed": "A resposta falhou.",
     "notice": {

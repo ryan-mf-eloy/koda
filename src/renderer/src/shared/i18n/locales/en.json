@@ -718,6 +718,12 @@
       "recipient": "Recipient"
     }
   },
+  "pageFailed": {
+    "title": "This page stopped working",
+    "detail": "Something on it failed to show. The rest of Koda goes on.",
+    "again": "Try again",
+    "reload": "Reload"
+  },
   "run": {
     "answer_failed": "The answer failed.",
     "notice": {
