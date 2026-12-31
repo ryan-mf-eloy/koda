@@ -1,8 +1,10 @@
 import type { Agent } from '@koda/contracts/entities/agent';
+import { KodaError } from '@koda/contracts/errors';
 import { fail, optionalKey, record, result, str } from '../kernel';
 import { removeKnowledge } from '../context/library';
 import { clearAgentMemory } from '../context/memory';
 import { commitAgent, forgetMemberships } from '../connections/accounts';
+import { MOCK_SETTINGS_ENV } from '../settings-defaults';
 import { agentPage } from './lists';
 import type { MockContext, MockHandlers } from './types';
 
@@ -37,6 +39,26 @@ export function checkName(ctx: MockContext, id: string, name: unknown): void {
   if (taken) fail('agent.name_taken', name);
 }
 
+/**
+ * A folder outside the workspace folder has to be trusted first (L10 §5.5). The mock has no disk, so
+ * the question about it names no files.
+ */
+function checkFolders(ctx: MockContext, storage: Record<string, unknown>): void {
+  const workspace = `${String(MOCK_SETTINGS_ENV.homeDir)}/Koda`;
+  const extra = Array.isArray(storage.extraDirs) ? storage.extraDirs.map(record) : [];
+  const asked: [string, unknown][] = [
+    ['outputDir', storage.outputDir],
+    ...extra.map(({ path }): [string, unknown] => ['extraDirs', path]),
+  ];
+  for (const [field, value] of asked) {
+    if (typeof value !== 'string') continue;
+    const path = value.trim().replace(/^~(?=\/)/, String(MOCK_SETTINGS_ENV.homeDir));
+    const within = (root: string) => path === root || path.startsWith(`${root}/`);
+    if (within(workspace) || [...ctx.state.trustedFolders.keys()].some(within)) continue;
+    throw new KodaError('folder.untrusted', { params: { field, path, files: '' } });
+  }
+}
+
 /** Applies an `agents.update` patch (L10 §3.2): scalars replace, nested groups merge. */
 function applyPatch(ctx: MockContext, agent: Agent, patch: Record<string, unknown>): Agent {
   if (patch.name !== undefined) checkName(ctx, agent.id, patch.name);
@@ -56,6 +78,7 @@ function applyPatch(ctx: MockContext, agent: Agent, patch: Record<string, unknow
     next.permissions.externalRuntimeAcks =
       patch.externalRuntimeAcks as Agent['permissions']['externalRuntimeAcks'];
   }
+  if (patch.storage !== undefined) checkFolders(ctx, record(patch.storage));
   if (patch.storage !== undefined) next.storage = { ...next.storage, ...record(patch.storage) };
   if (patch.limits !== undefined) next.limits = { ...next.limits, ...record(patch.limits) };
   return next;

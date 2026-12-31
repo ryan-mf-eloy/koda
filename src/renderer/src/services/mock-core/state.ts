@@ -16,7 +16,8 @@ import type {
 import type { MediaHost } from '@koda/contracts/rpc/media';
 import type { Conversation } from '@koda/contracts/entities/conversation';
 import type { AuditRow, SecretMeta, TrustedFolder } from '@koda/contracts/entities/vault';
-import type { Backup, JobSnapshot } from '@koda/contracts/entities/storage';
+import type { Backup, ImportReport, JobSnapshot } from '@koda/contracts/entities/storage';
+import type { MockVaultStart } from './params';
 import type { User } from '@koda/contracts/entities/profile';
 import type { MemoryEntry, MemoryRevision } from '@koda/contracts/entities/memory';
 import { emptyEmbeddings } from './context/embeddings';
@@ -91,8 +92,8 @@ export class MockState {
   readonly settings = new Map<string, unknown>();
   onboarding: { completedAt: string | null; skipped: boolean };
   legacyImportedAt: string | null = null;
-  /** L03 vault state (`?vault=` picks a first-run branch, L26 §4.1); a set-up vault is unlocked. */
-  vault: { state: 'uninitialized' | 'unavailable' | 'unlocked'; method: string | null } = {
+  /** L03 vault state (`?vault=` picks another start, L03 §4.1); a set-up vault is unlocked. */
+  vault: { state: MockVaultStart | 'unlocked'; method: string | null } = {
     state: 'unlocked',
     method: 'safe-storage',
   };
@@ -116,6 +117,10 @@ export class MockState {
   keyCreatedAt: string | null = null;
   passphraseCheck: Promise<ArrayBuffer> | null = null;
   recoveryCheck: Promise<ArrayBuffer> | null = null;
+  /** Wrong passphrases in a row, and until when the next one is refused (L03 §5.1). */
+  readonly unlock = { failures: 0, nextAt: 0 };
+  /** What an import or a restore turned off (`?imported=1`, or a finished `storage.import`). */
+  importReport: ImportReport | null = null;
   readonly legacyReview = new Map<string, unknown>();
   /** `onboarding.createTeam` runs: idempotency key → starter id → agent id (L10 §5.10). */
   readonly onboardingRuns = new Map<string, Map<string, string>>();

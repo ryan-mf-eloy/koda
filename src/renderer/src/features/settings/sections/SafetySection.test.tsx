@@ -316,7 +316,7 @@ describe('Settings → Permissions & safety: limits, sandbox and the rest', () =
     await h.user.click(await within(log).findByRole('button', { name: 'Export as CSV' }));
     await waitFor(() =>
       expect(useToasts.getState().toasts.at(-1)).toMatchObject({
-        ...{ title: 'Exported koda-decisions.csv', description: '130 decisions' },
+        ...{ title: 'Exported koda-decisions.csv', description: '130 rows' },
       }),
     );
     expect(click).toHaveBeenCalledOnce();

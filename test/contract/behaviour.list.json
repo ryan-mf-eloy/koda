@@ -10,6 +10,6 @@
     "runs.retry",
     "secrets.createForm",
     "uploads.cancel",
-    "app.chooseFolder"
+    "vault.setup"
   ]
 }

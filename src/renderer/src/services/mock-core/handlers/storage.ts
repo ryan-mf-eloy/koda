@@ -90,7 +90,7 @@ export const storageHandlers: MockHandlers = {
     };
   },
   'storage.listBackups': (_input, ctx) => ({ items: ctx.state.backups.slice(0, 1_000) }),
-  'storage.lastImportReport': () => null,
+  'storage.lastImportReport': (_input, ctx) => ctx.state.importReport,
   'storage.backup': maintenance('storage.backup'),
   'storage.restore': (input, ctx) => confirmBackup(ctx, str(input, 'backupId')),
   'storage.deleteBackup': (input, ctx) => confirmBackup(ctx, str(input, 'id')),

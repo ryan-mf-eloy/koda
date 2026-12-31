@@ -133,6 +133,7 @@ export const settingsIndex: SettingEntry[] = [
   ...rows('safety', 'integrity', ['integrityReview']),
   ...rows('safety', 'guardrailRules', ['guardrailRules']),
   ...rows('safety', 'egressHosts', ['egressHosts']),
+  ...rows('safety', 'trustedFolders', ['trustedFolders']),
   ...rows('safety', 'safetyBudgets', ['runBudget', 'agentDayBudget', 'agentBudgets']),
   ...rows('safety', 'approvalExpiry', [
     'attendedMinutes',
@@ -168,8 +169,16 @@ export const settingsIndex: SettingEntry[] = [
   ]),
   ...rows('privacy', 'telemetry', ['telemetry']),
   ...rows('privacy', 'storage', ['dataFolder', 'exportData', 'recountStorage', 'clearCache']),
+  ...rows('privacy', 'vault', ['vaultProtection', 'vaultRecovery', 'vaultRekey']),
   ...rows('privacy', 'imageHosts', ['remoteImages']),
-  ...rows('privacy', 'backups', ['automaticBackups', 'backupRetention', 'backupNow', 'addAgents']),
+  ...rows('privacy', 'securityLog', ['securityLog']),
+  ...rows('privacy', 'backups', [
+    'automaticBackups',
+    'backupRetention',
+    'backupNow',
+    'addAgents',
+    'importReport',
+  ]),
   ...rows('privacy', 'danger', ['clearMemory', 'deleteAll']),
   ...rows('about', 'updates', ['checkUpdates', 'changelog', 'licenses', 'github']),
 ];

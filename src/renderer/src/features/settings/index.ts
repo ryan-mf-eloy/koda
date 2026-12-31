@@ -10,6 +10,8 @@ import { routes } from './routes';
 export { AgentImportReviewProvider } from './sections/AgentImportReviewProvider';
 export { DownloadControl, OnboardingLocalSearch } from './sections/LocalDownloads';
 export { connectSettingsProjection } from './lib/connect';
+export { VaultGuard } from './vault/VaultGuard';
+export { ImportReportNotice } from './import-report/ImportReportNotice';
 
 const sectionCommands: Command[] = settingsSections.map((section) => ({
   id: `settings.section.${section}`,

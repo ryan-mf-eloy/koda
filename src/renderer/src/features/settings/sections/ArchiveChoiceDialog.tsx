@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Checkbox, Dialog } from '@/design-system/primitives';
+import { Button, Checkbox, Dialog, RadioGroup } from '@/design-system/primitives';
 import { formatBytes } from '@/shared/lib/format';
 import { useDates } from '@/shared/preferences';
 import type { OutputOf, InputOf } from '@/services';
@@ -42,9 +42,12 @@ interface Props {
   pending: boolean;
   close: () => void;
   prepare: (selection: Selection) => Promise<void>;
+  replace: () => Promise<void>;
 }
-export function ArchiveChoiceDialog({ source, pending, close, prepare }: Props) {
+type Way = 'add' | 'replace';
+export function ArchiveChoiceDialog({ source, pending, close, prepare, replace }: Props) {
   const { t } = useTranslation('settings');
+  const [way, setWay] = useState<Way>('add');
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [include, setInclude] = useState<Includes>({
     memory: false,
@@ -62,7 +65,7 @@ export function ArchiveChoiceDialog({ source, pending, close, prepare }: Props) 
     <Dialog
       open
       title={t('archive.title')}
-      description={t('archive.reviewInfo')}
+      description={t(way === 'add' ? 'archive.reviewInfo' : 'archive.replaceInfo')}
       hideClose
       onOpenChange={(open) => {
         if (!open && !pending) close();
@@ -72,26 +75,46 @@ export function ArchiveChoiceDialog({ source, pending, close, prepare }: Props) 
           <Button variant="ghost" disabled={pending} onClick={close}>
             {t('common:actions.cancel')}
           </Button>
-          <Button
-            variant="primary"
-            loading={pending}
-            disabled={!chosen.length}
-            onClick={() =>
-              void prepare({
-                archiveId: source.archiveId,
-                agentIds: chosen.map((a) => a.id),
-                include,
-              })
-            }
-          >
-            {t('archive.stage')}
-          </Button>
+          {way === 'replace' ? (
+            <Button variant="danger" loading={pending} onClick={() => void replace()}>
+              {t('archive.replace')}
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              loading={pending}
+              disabled={!chosen.length}
+              onClick={() =>
+                void prepare({
+                  archiveId: source.archiveId,
+                  agentIds: chosen.map((a) => a.id),
+                  include,
+                })
+              }
+            >
+              {t('archive.stage')}
+            </Button>
+          )}
         </>
       }
     >
       <div className="flex flex-col gap-4">
         <Summary source={source} />
-        {!source.agents.length ? (
+        <RadioGroup<Way>
+          variant="card"
+          aria-label={t('archive.way')}
+          value={way}
+          disabled={pending}
+          onValueChange={setWay}
+          options={(['add', 'replace'] as const).map((value) => ({
+            value,
+            label: t(`archive.ways.${value}`),
+            description: t(`archive.waysHint.${value}`),
+          }))}
+        />
+        {way === 'replace' ? (
+          <p className="text-sm text-fg-secondary">{t('archive.replaceAfter')}</p>
+        ) : !source.agents.length ? (
           <p role="status" className="text-sm text-fg-muted">
             {t('archive.empty')}
           </p>

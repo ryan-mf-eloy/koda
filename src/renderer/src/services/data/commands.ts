@@ -36,6 +36,8 @@ export interface RunCommandOptions<I> {
   conflictNotice?: boolean;
   /** `false` when "no" to a question of the system needs no words: the control just stays. */
   cancelNotice?: boolean;
+  /** Codes that the caller answers with a question of its own, so no toast says them too. */
+  handled?: readonly string[];
   /**
    * The page is leaving (L06 §5.11.1): post the message now, ahead of the entity's queue and with
    * no awaited hop before the send (a window destroyed first loses nothing the Core had taken).
@@ -207,7 +209,7 @@ export class CommandRunner {
     entity: string,
     patches: PendingPatch[],
     error: KodaError,
-    options: { conflictNotice?: boolean; cancelNotice?: boolean },
+    options: Pick<RunCommandOptions<unknown>, 'conflictNotice' | 'cancelNotice' | 'handled'>,
   ): void {
     this.rollBack(path, patches);
     const feedback = this.host.feedback();
@@ -220,7 +222,7 @@ export class CommandRunner {
     const question = lockQuestion(error);
     // The lock screen says it, and the person repeats what they did.
     if (question) return this.host.connection.lock(question);
-    if (isValidation(error)) return;
+    if (isValidation(error) || options.handled?.includes(error.code)) return;
     if (error.code === 'rpc.cancelled' && options.cancelNotice === false) return;
     const message: MessageRef =
       error.code === 'rpc.forbidden' && this.host.target === 'pwa'

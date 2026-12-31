@@ -7,6 +7,7 @@ import { useDates } from '@/shared/preferences';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
 import { SettingSwitch } from '../components/SettingSwitch';
+import { ImportReportRow } from '../import-report/ImportReportRow';
 import { ImportAgents } from './ImportAgents';
 import { useSave } from '../lib/use-save';
 import { useSettingsStore } from '../lib/settings-store';
@@ -43,7 +44,7 @@ export function BackupSettings({ onChange }: { onChange: () => Promise<void> }) 
   const save = useSave();
   const backups = useQuery('storage.listBackups', {});
   const start = useCommand('storage.backup');
-  const restore = useCommand('storage.restore');
+  const restore = useCommand('storage.restore', { cancelNotice: false });
   const remove = useCommand('storage.deleteBackup');
   const job = useStorageJob(t('toasts.backedUp'));
   const refresh = async () => {
@@ -122,6 +123,7 @@ export function BackupSettings({ onChange }: { onChange: () => Promise<void> }) 
         </Button>
       </SettingRow>
       <ImportAgents />
+      <ImportReportRow />
     </SettingGroup>
   );
 }

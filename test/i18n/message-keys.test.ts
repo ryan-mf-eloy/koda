@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ROLES } from '@koda/contracts/entities/model';
+import { EVENT_CATALOGUE } from '@koda/contracts/events';
 import { SHORTCUT_CATALOGUE } from '@koda/contracts/shortcuts';
 import { MAIN_STRINGS_EN, MAIN_STRINGS_PT_BR } from '../../src/main/strings-table';
 
@@ -227,5 +228,23 @@ describe('main’s strings', () => {
       (key) => tables.en[key] === tables['pt-BR'][key],
     );
     expect(same).toEqual([]);
+  });
+});
+
+describe('the security log (L03 §5.12, §9)', () => {
+  const settings = (locale: Locale) =>
+    JSON.parse(
+      readFileSync(join(ROOT, `src/renderer/src/features/settings/i18n/${locale}.json`), 'utf8'),
+    ) as { securityLog: { event: Record<string, Tree> } };
+
+  it.each(LOCALES)('has a title for every event of the audit, and no other, in %s', (locale) => {
+    const audited = Object.entries(EVENT_CATALOGUE)
+      .filter(([, event]) => 'audit' in event && event.audit)
+      .map(([name]) => name);
+    expect(audited).toContain('vault.unlock_failed');
+    const titled = Object.entries(settings(locale).securityLog.event).flatMap(([group, names]) =>
+      Object.keys(names).map((name) => `${group}.${name}`),
+    );
+    expect(titled.sort()).toEqual(audited.sort());
   });
 });

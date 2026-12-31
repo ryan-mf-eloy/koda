@@ -6,6 +6,8 @@ import { useCommand, useQuery } from '@/services';
 import { formatBytes } from '@/shared/lib/format';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
+import { SecurityLogGroup } from '../security-log/SecurityLog';
+import { VaultGroup } from '../vault/VaultGroup';
 import { AgentMemoryClear } from './AgentMemoryClear';
 import { DeleteAllData } from './DeleteAllData';
 import { StorageMaintenance } from './StorageMaintenance';
@@ -113,7 +115,9 @@ export function PrivacySection() {
         </SettingRow>
         <StorageMaintenance refresh={stats.refetch} />
       </SettingGroup>
+      <VaultGroup />
       <ImageHosts />
+      <SecurityLogGroup />
       <BackupSettings onChange={stats.refetch} />
       <SettingGroup id="danger" tone="danger">
         <SettingRow id="clearMemory">

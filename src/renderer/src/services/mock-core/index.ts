@@ -39,7 +39,8 @@ import { secretHandlers } from './handlers/secrets';
 import { secretRevealHandlers } from './handlers/secrets-reveal';
 import { shortcutHandlers } from './handlers/shortcuts';
 import { folderHandlers } from './handlers/folders';
-import { vaultHandlers } from './handlers/vault';
+import { importedReport } from './import-report';
+import { startVault, vaultHandlers } from './handlers/vault';
 import {
   newIdentity,
   systemHandlers,
@@ -135,7 +136,8 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     state.settings.set('workspace.leadAgentId', lead);
   if (params.theme) state.settings.set('theme', params.theme);
   if (params.locale) state.settings.set('locale', params.locale);
-  if (params.vault) state.vault = { state: params.vault, method: null };
+  if (params.vault) startVault(state, params.vault);
+  if (params.imported) state.importReport = importedReport(state);
   const feed = new MockFeed(kernel);
   const identity = newIdentity(options.instance ?? 1);
   const sim = new MockSimulator({

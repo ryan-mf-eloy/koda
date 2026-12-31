@@ -1,6 +1,6 @@
 import { Outlet } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { AgentImportReviewProvider } from '@/features/settings';
+import { AgentImportReviewProvider, ImportReportNotice, VaultGuard } from '@/features/settings';
 import { AgentImportReview, ArtifactViewerHost } from '@/features/agents';
 import { InboxToasts } from '@/features/inbox';
 import { QuickSearch } from '@/features/search';
@@ -29,6 +29,7 @@ export function AppShell() {
       <ShellFrame />
       <QuickSearch />
       <InboxToasts />
+      <ImportReportNotice />
     </RightPanelProvider>
   );
 }
@@ -52,6 +53,7 @@ function ShellFrame() {
     >
       {narrow ? <NarrowTitleBar /> : <TitleBar />}
       {KODA_TARGET === 'pwa' ? <ExpiryBanner /> : null}
+      <VaultGuard />
       <div className={cn('relative flex min-h-0 flex-1', !narrow && 'pr-1')}>
         {narrow ? <SidebarSheet /> : <SidebarDock />}
         <main

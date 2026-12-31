@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   pickGrants,
+  restartJobFailed,
   runCommand,
   storageJobSucceeded,
   useDataLayer,
@@ -13,8 +14,9 @@ import type { Review } from './AgentImportReviewProvider';
 import type { Archive, Selection } from './ArchiveChoiceDialog';
 
 type Reviews = OutputOf<'agents.importReviews'>;
-type Failure = 'invalid' | 'expired' | 'failed' | 'reviews' | 'notDiscarded' | 'unavailable';
-type Stage = 'picking' | 'staging' | 'loading';
+type Failure =
+  'invalid' | 'expired' | 'failed' | 'reviews' | 'notDiscarded' | 'notReplaced' | 'unavailable';
+type Stage = 'picking' | 'staging' | 'loading' | 'replacing';
 function refusal(err: unknown, defaultCode: Failure): Failure {
   const code = errorCode(err);
   if (code === 'path.grant_invalid' || code === 'import.expired') return 'expired';
@@ -135,6 +137,28 @@ export function useArchiveImport(enabled: boolean) {
       setSource(undefined);
     }
   }
+  /** Everything in Koda becomes what the archive holds. The Core restarts with it (L02 §5.10). */
+  async function replace() {
+    if (stage || !enabled || !source) return;
+    setStage('replacing');
+    setFailure(undefined);
+    try {
+      const { jobId } = await runCommand(
+        'storage.import',
+        { archiveId: source.archiveId, confirm: 'replace' },
+        { cancelNotice: false },
+      );
+      if (!(await restartJobFailed(jobId))) return; // the window starts over with the new data
+      setFailure('notReplaced');
+      setSource(undefined);
+    } catch (err) {
+      if (errorCode(err) !== 'rpc.cancelled') {
+        setFailure(refusal(err, 'notReplaced'));
+        setSource(undefined);
+      }
+    }
+    setStage(undefined);
+  }
   function completed() {
     if (review) void next(review.jobId, review.importId);
   }
@@ -145,6 +169,7 @@ export function useArchiveImport(enabled: boolean) {
     waiting,
     choose,
     prepare,
+    replace,
     completed,
     close: () => setSource(undefined),
     resume: () => next(),

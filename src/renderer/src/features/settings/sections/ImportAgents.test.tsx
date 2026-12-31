@@ -1,6 +1,8 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { it, expect } from 'vitest';
 import { runCommand } from '@/services';
+import { KodaError } from '@koda/contracts/errors';
+import { useToasts } from '@/design-system/primitives';
 import { wrapClient } from '@/services/data/test-harness';
 import { setupSection } from './settings-test';
 import { PrivacySection } from './PrivacySection';
@@ -41,7 +43,7 @@ it('stages an explicit selection with private reviews in the inspecting window o
   const [a, b] = people;
   if (!a || !b) throw new Error('Missing agents');
   h.show(panel);
-  await click('Add agents');
+  await click('Import data…');
   const d = await screen.findByRole('dialog');
   const stage = within(d).getByRole('button', { name: 'Prepare reviews' });
   expect(stage).toBeDisabled();
@@ -79,11 +81,11 @@ it('keeps an expired or rejected archive from staging or replacing a workspace',
   });
   h.core.state.files.offer({ name: 'wrong.zip', bytes: new Uint8Array() });
   h.show(panel);
-  await click('Add agents');
+  await click('Import data…');
   await screen.findByText(/couldn’t open this archive/i);
   expect(h.callsTo('storage.importAgents')).toHaveLength(0);
   expect(h.callsTo('storage.import')).toHaveLength(0);
-  expect(screen.getByRole('button', { name: 'Add agents' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Import data…' })).toBeEnabled();
 });
 it('resumes only pending reviews for this window on returning to the page', async () => {
   const h = await archive();
@@ -105,10 +107,72 @@ it('resumes only pending reviews for this window on returning to the page', asyn
 it('restores focus to the file chooser after cancelling a staged selection', async () => {
   const h = await archive();
   h.show(panel);
-  const trigger = await screen.findByRole('button', { name: 'Add agents' });
+  const trigger = await screen.findByRole('button', { name: 'Import data…' });
   trigger.focus();
   fireEvent.click(trigger);
   fireEvent.keyDown(await screen.findByRole('dialog'), { key: 'Escape' });
   await waitFor(() => expect(trigger).toHaveFocus());
   expect(h.callsTo('storage.importAgents')).toHaveLength(0);
+});
+it('L02 §9 (R5557): replaces everything with the archive after the choice, and says when it failed', async () => {
+  const answers = ['cancelled', 'fails', 'restarts'];
+  const asked: unknown[] = [];
+  const h = await setupSection({
+    client: (core) =>
+      wrapClient(core.client, (path, call) => {
+        if (path === 'storage.import')
+          return async (input) => {
+            asked.push(input);
+            if (answers[0] === 'cancelled') {
+              answers.shift();
+              throw new KodaError('rpc.cancelled');
+            }
+            const jobId = core.kernel.newId('job');
+            core.state.storageJobs.set(jobId, { status: 'failed', progress: null });
+            return { value: { jobId }, changeSeq: core.kernel.head };
+          };
+        // The restart cuts the watch of the job that asked for it.
+        if (path === 'jobs.watch')
+          return async (input, options) => {
+            if (answers[0] === 'restarts') throw new KodaError('core.unavailable');
+            return call(input, options);
+          };
+        return call;
+      }),
+  });
+  h.show(panel);
+  const choose = async () => {
+    h.core.state.files.offer({ name: 'workspace.zip', bytes: new Uint8Array() });
+    const [destination] = (await h.client.app.pickGrants({ kind: 'file' })).value.grants;
+    await h.client.storage.export({ destination: destination!, includeWorkspaceFiles: false });
+    await click('Import data…');
+    const dialog = await screen.findByRole('dialog', { name: 'Import from this archive' });
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Replace everything/ }));
+    return dialog;
+  };
+  const dialog = await choose();
+  expect(within(dialog).queryByRole('checkbox')).toBeNull();
+  const send = () => fireEvent.click(screen.getByRole('button', { name: 'Replace everything' }));
+
+  // "No" to the question of the system leaves the choice open, and says nothing.
+  send();
+  await waitFor(() => expect(answers).toEqual(['fails', 'restarts']));
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Replace everything' })).toBeEnabled(),
+  );
+  expect(useToasts.getState().toasts).toHaveLength(0);
+
+  send();
+  expect(
+    await screen.findByText("Nothing was replaced: the archive couldn't be imported."),
+  ).toBeVisible();
+  expect(asked).toEqual([
+    expect.objectContaining({ confirm: 'replace' }),
+    expect.objectContaining({ confirm: 'replace' }),
+  ]);
+
+  answers.shift();
+  await choose();
+  send();
+  expect(await screen.findByText('Replacing your data. Koda restarts by itself.')).toBeVisible();
 });

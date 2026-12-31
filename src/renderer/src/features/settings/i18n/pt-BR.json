@@ -1,6 +1,6 @@
 {
   "archive": {
-    "title": "Escolha os agentes para revisar",
+    "title": "Importar deste arquivo",
     "reviewInfo": "Nada será adicionado antes da revisão de cada agente. As revisões ficam disponíveis apenas nesta janela por uma hora.",
     "stage": "Preparar revisões",
     "summary": "{{date}} · Koda {{version}} · {{size}}",
@@ -25,7 +25,21 @@
     "staging": "Preparando revisões privadas…",
     "loading": "Carregando revisão…",
     "pending": "Revisar agentes pendentes",
-    "add": "Adicionar agentes"
+    "add": "Importar dados…",
+    "way": "O que fazer com este arquivo",
+    "ways": {
+      "add": "Adicionar agentes",
+      "replace": "Substituir tudo"
+    },
+    "waysHint": {
+      "add": "Escolha alguns agentes dele. O que você tem continua aqui.",
+      "replace": "O Koda passa a ter o que está neste arquivo. O que você tem agora é substituído."
+    },
+    "replaceInfo": "O arquivo toma o lugar de todas as suas conversas, agentes, memória e configurações.",
+    "replaceAfter": "O Koda faz um backup antes e depois reinicia. As chaves não vão em um arquivo: você as informa de novo, e automações, hosts e pastas esperam a sua revisão.",
+    "replace": "Substituir tudo",
+    "replacing": "Substituindo seus dados. O Koda reinicia sozinho.",
+    "notReplaced": "Nada foi substituído: não foi possível importar o arquivo."
   },
   "privacy": {
     "export_warning": "Esta exportação não é criptografada. Conversas, memórias e resultados de ferramentas podem incluir informações privadas ou segredos que você colou."
@@ -221,12 +235,15 @@
     "remoteDevices": "Dispositivos",
     "remoteWebhooks": "Webhooks",
     "sshHosts": "Hosts",
-    "owedHosts": "Ainda falta limpar"
+    "owedHosts": "Ainda falta limpar",
+    "vault": "Cofre",
+    "securityLog": "Registro de segurança",
+    "trustedFolders": "Pastas confiáveis"
   },
   "rows": {
     "addAgents": {
-      "label": "Importar de outro espaço",
-      "description": "Escolha uma exportação do Koda e revise um agente por vez."
+      "label": "Importar de uma exportação do Koda",
+      "description": "Adicione alguns agentes dela ou substitua tudo por ela."
     },
     "recountStorage": {
       "label": "Armazenamento dos agentes",
@@ -778,6 +795,30 @@
     "owedHosts": {
       "label": "Hosts para limpar",
       "description": "Automações, credenciais e acessos que o Koda deixou em um host."
+    },
+    "vaultProtection": {
+      "label": "Proteção do cofre",
+      "description": "O que abre as chaves que o Koda salvou."
+    },
+    "vaultRecovery": {
+      "label": "Frase secreta de recuperação",
+      "description": "Abre o cofre quando este computador não consegue mais."
+    },
+    "vaultRekey": {
+      "label": "Trocar a chave do cofre",
+      "description": "Criptografa de novo cada segredo salvo com uma chave nova."
+    },
+    "securityLog": {
+      "label": "Registro de segurança",
+      "description": "O que aconteceu com chaves, pastas, aparelhos e hosts, e quem fez."
+    },
+    "trustedFolders": {
+      "label": "Pastas confiáveis",
+      "description": "Pastas fora da pasta de trabalho em que os agentes podem trabalhar."
+    },
+    "importReport": {
+      "label": "Última importação ou restauração",
+      "description": "O que ela desligou, para conferir de novo."
     }
   },
   "options": {
@@ -1487,14 +1528,11 @@
         "allow": "Permitida",
         "ask": "Perguntada",
         "deny": "Bloqueada"
-      },
-      "export": "Exportar como CSV",
-      "exported": "{{file}} exportado",
-      "exportFailed": "Não foi possível salvar o arquivo. Tente de novo.",
-      "rows_one": "{{count}} decisão",
-      "rows_other": "{{count}} decisões",
-      "newest_one": "Só a decisão mais recente está no arquivo.",
-      "newest_other": "Só as {{count}} decisões mais recentes estão no arquivo."
+      }
+    },
+    "folders": {
+      "empty": "Nenhuma pasta fora da pasta de trabalho é confiável.",
+      "remove": "Deixar de confiar em {{path}}"
     }
   },
   "agentSettings": {
@@ -1635,5 +1673,206 @@
     "certificateUntil": "Válido até {{date}}",
     "certificateLater": "O Koda cria o certificado quando o acesso remoto estiver ligado.",
     "pairNeedsOn": "Ligue o acesso remoto para parear um dispositivo."
+  },
+  "log": {
+    "export": "Exportar como CSV",
+    "exported": "{{file}} exportado",
+    "exportFailed": "Não foi possível salvar o arquivo. Tente de novo.",
+    "rows_one": "{{count}} linha",
+    "rows_other": "{{count}} linhas",
+    "newest_one": "Só a linha mais recente está no arquivo.",
+    "newest_other": "Só as {{count}} linhas mais recentes estão no arquivo."
+  },
+  "vault": {
+    "passphrase": "Frase secreta",
+    "recoveryPassphrase": "Frase secreta de recuperação",
+    "newPassphrase": "Nova frase secreta",
+    "confirmPassphrase": "Digite de novo",
+    "atLeast": "Pelo menos {{count}} caracteres. O Koda não consegue mostrá-la depois.",
+    "tooShort": "Use pelo menos {{count}} caracteres.",
+    "mismatch": "As frases secretas não coincidem.",
+    "waitSeconds_one": "Tentativas demais. Tente de novo em {{count}} segundo.",
+    "waitSeconds_other": "Tentativas demais. Tente de novo em {{count}} segundos.",
+    "waitMinutes_one": "Tentativas demais. Tente de novo em {{count}} minuto.",
+    "waitMinutes_other": "Tentativas demais. Tente de novo em {{count}} minutos.",
+    "choose": "Definir frase secreta",
+    "unlock": "Desbloquear",
+    "tryAgain": "Tentar de novo",
+    "later": "Depois",
+    "set": "Definir",
+    "useRecovery": "Usar a frase secreta de recuperação",
+    "usePassphrase": "Usar a frase secreta do cofre",
+    "noRecovery": "Nenhuma frase secreta de recuperação foi definida.",
+    "reset": "Redefinir o cofre",
+    "resetHint": "Se nada mais funcionar, comece com um cofre vazio. Será preciso informar de novo cada chave e permissão.",
+    "resetDone_one": "O cofre foi redefinido. {{count}} segredo precisa ser informado de novo.",
+    "resetDone_other": "O cofre foi redefinido. {{count}} segredos precisam ser informados de novo.",
+    "line": {
+      "locked": "O cofre está bloqueado. Os agentes não conseguem usar as chaves salvas.",
+      "unreadable": "O Koda não consegue ler o cofre. Os agentes não conseguem usar as chaves salvas.",
+      "unavailable": "O Koda ainda não tem um lugar seguro para guardar chaves."
+    },
+    "open": {
+      "locked": "Desbloquear",
+      "unreadable": "Resolver",
+      "unavailable": "Escolher frase secreta"
+    },
+    "title": {
+      "locked": "Desbloqueie o cofre",
+      "unreadable": "O Koda não consegue ler o cofre",
+      "unavailable": "Escolha uma frase secreta"
+    },
+    "about": {
+      "locked": "Uma frase secreta protege suas chaves. O trabalho que precisa de uma delas espera até você informá-la.",
+      "unreadable": "O chaveiro deste computador não entregou a chave do cofre. Isso pode acontecer depois de uma atualização ou de uma mudança de computador.",
+      "unavailable": "O Koda não consegue usar o chaveiro do sistema. Escolha uma frase secreta para proteger suas chaves."
+    },
+    "state": {
+      "locked": "Bloqueado",
+      "unreadable": "Não pode ser lido",
+      "unavailable": "Não configurado",
+      "uninitialized": "O cofre é criado com a primeira chave que você salvar."
+    },
+    "method": {
+      "safe-storage": "Chaveiro do sistema",
+      "passphrase": "Frase secreta"
+    },
+    "methodHint": {
+      "safe-storage": "Este computador abre o cofre sozinho quando o Koda inicia.",
+      "passphrase": "Você a informa cada vez que o Koda inicia."
+    },
+    "protectionTitle": "Como o cofre é protegido",
+    "protectionSaved": "Proteção do cofre salva",
+    "setRecovery": "Definir uma frase secreta de recuperação",
+    "changeRecovery": "Alterar a frase secreta de recuperação",
+    "removeRecovery": "Remover",
+    "recoveryHint": "Anote e guarde longe deste computador. Ela abre o cofre quando nada mais abrir.",
+    "recoverySaved": "Frase secreta de recuperação salva",
+    "dropTitle": "Remover a frase secreta de recuperação?",
+    "dropRecovery": "Continuar sem a frase secreta de recuperação",
+    "dropRecoveryHint": "Se este computador deixar de abrir o cofre, todas as chaves salvas serão perdidas.",
+    "rekey": "Trocar chave",
+    "rekeyTitle": "Trocar a chave do cofre",
+    "rekeyHint": "O Koda cria uma chave nova e criptografa de novo cada segredo salvo. Suas chaves e frases secretas continuam as mesmas.",
+    "rekeyed_one": "Chave trocada. {{count}} segredo criptografado de novo.",
+    "rekeyed_other": "Chave trocada. {{count}} segredos criptografados de novo.",
+    "keySince": "Chave atual criada"
+  },
+  "importReport": {
+    "title": {
+      "import": "Importado. Confira o que foi desligado",
+      "restore": "Restaurado. Confira o que foi desligado"
+    },
+    "about": {
+      "import": "Da importação de {{date}}. Um arquivo não pode dar permissões, então isto depende de você.",
+      "restore": "Do backup restaurado em {{date}}. Isto depende de você antes de continuar."
+    },
+    "open": "Abrir",
+    "items_one": "{{count}} item",
+    "items_other": "{{count}} itens",
+    "more_one": "e mais {{count}}",
+    "more_other": "e mais {{count}}",
+    "endpoints": "Estes provedores usam um endereço que veio do arquivo. Confira antes de informar uma chave.",
+    "devices_one": "{{count}} aparelho precisa ser pareado de novo.",
+    "devices_other": "{{count}} aparelhos precisam ser pareados de novo.",
+    "nothing": "Nada foi desligado."
+  },
+  "securityLog": {
+    "empty": "Nada ainda.",
+    "unknownDevice": "Um aparelho removido",
+    "who": {
+      "local-desktop": "Você",
+      "system": "Koda",
+      "pairing": "Um aparelho em pareamento",
+      "webhook": "Um webhook"
+    },
+    "event": {
+      "core": {
+        "safe_mode_entered": "O Koda iniciou no modo de segurança"
+      },
+      "client": {
+        "connected": "Uma janela ou um aparelho se conectou",
+        "disconnected": "Uma janela ou um aparelho se desconectou"
+      },
+      "storage": {
+        "exported": "Todos os dados exportados",
+        "imported": "Um arquivo foi importado",
+        "restored": "Um backup foi restaurado",
+        "backup_deleted": "Um backup foi excluído",
+        "wiped": "Todos os dados apagados"
+      },
+      "secret": {
+        "created": "Segredo salvo",
+        "updated": "Segredo alterado",
+        "deleted": "Segredo excluído",
+        "revealed": "Segredo mostrado na tela",
+        "copied": "Segredo copiado",
+        "origin_mismatch": "Um segredo foi negado a outro endereço"
+      },
+      "vault": {
+        "setup": "Proteção do cofre definida",
+        "unlocked": "Cofre desbloqueado",
+        "unlock_failed": "Frase secreta do cofre errada",
+        "recovery_changed": "Frase secreta de recuperação alterada",
+        "rekeyed": "Chave do cofre trocada",
+        "reset": "Cofre redefinido"
+      },
+      "media": {
+        "host_added": "Imagens de um host permitidas",
+        "host_removed": "Imagens de um host não mais permitidas"
+      },
+      "folder": {
+        "trusted": "Pasta marcada como confiável",
+        "untrusted": "Pasta não mais confiável"
+      },
+      "secure_form": {
+        "requested": "Um segredo foi pedido",
+        "submitted": "Um segredo foi informado",
+        "cancelled": "Um pedido de segredo foi dispensado"
+      },
+      "row_mac": {
+        "invalid": "Uma permissão foi alterada fora do Koda"
+      },
+      "guardrails": {
+        "anchor_unconfirmed": "Não foi possível confirmar as permissões"
+      },
+      "guardrail": {
+        "denied": "Uma ação foi bloqueada"
+      },
+      "runtime": {
+        "full_access_acknowledged": "Acesso total de uma CLI aceito",
+        "full_access_revoked": "Acesso total de uma CLI retirado",
+        "bridge_rejected": "Um programa foi recusado como CLI de agente"
+      },
+      "remote": {
+        "server_started": "Acesso remoto ligado",
+        "server_stopped": "Acesso remoto desligado",
+        "pairing_started": "Pareamento de um aparelho iniciado",
+        "pairing_claimed": "Um aparelho usou o código de pareamento",
+        "device_paired": "Aparelho pareado",
+        "device_renewed": "Acesso de um aparelho renovado",
+        "device_expired": "Acesso de um aparelho expirado",
+        "device_revoked": "Aparelho removido",
+        "handshake_failed": "Um aparelho foi recusado",
+        "connection_opened": "Um aparelho se conectou",
+        "connection_closed": "Um aparelho se desconectou",
+        "push_sent": "Notificação enviada a um aparelho",
+        "webauthn_registered": "Bloqueio de tela de um aparelho registrado",
+        "webauthn_cleared": "Bloqueio de tela de um aparelho removido"
+      },
+      "host": {
+        "updated": "Host alterado",
+        "key_trusted": "Chave de um host aceita",
+        "key_mismatch": "Um host mostrou outra chave",
+        "core_installed": "Koda instalado em um host",
+        "core_updated": "Koda atualizado em um host",
+        "exec": "Programa executado em um host",
+        "home_denied": "Um pedido de um host foi recusado",
+        "autonomy_changed": "Funcionamento sozinho alterado em um host",
+        "vault_used": "Um host usou uma chave emprestada",
+        "link_auth_failed": "Um host não conseguiu provar quem é",
+        "abandoned": "Host abandonado"
+      }
+    }
   }
 }

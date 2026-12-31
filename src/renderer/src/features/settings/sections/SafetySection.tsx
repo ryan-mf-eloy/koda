@@ -7,6 +7,7 @@ import { KillSwitchGroup } from '../safety/KillSwitchGroup';
 import { LimitsGroups } from '../safety/LimitsGroups';
 import { RulesGroup } from '../safety/RulesGroup';
 import { SandboxGroup } from '../safety/SandboxGroup';
+import { TrustedFoldersGroup } from '../safety/TrustedFoldersGroup';
 
 /** Settings → Permissions & safety (L09 §9): what holds for every agent. */
 export function SafetySection() {
@@ -17,6 +18,7 @@ export function SafetySection() {
         <IntegrityGroup />
         <RulesGroup />
         <HostsGroup />
+        <TrustedFoldersGroup />
         <BudgetsGroup />
         <LimitsGroups />
         <SandboxGroup />

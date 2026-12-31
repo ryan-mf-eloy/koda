@@ -1044,7 +1044,13 @@
       "read": "Só leitura",
       "write": "Leitura e escrita"
     },
-    "removeDir": "Remover {{path}}"
+    "removeDir": "Remover {{path}}",
+    "trust": {
+      "title": "Confiar nesta pasta?",
+      "about": "Ela fica fora da pasta de trabalho. Se você confiar, os agentes podem trabalhar nela, e os arquivos de instruções dela chegam até eles.",
+      "files": "Arquivos daqui que mudam como um agente trabalha:",
+      "confirm": "Confiar e salvar"
+    }
   },
   "audience_anyone_folder": "O Koda dá a cada conversa externa uma pasta em {{folder}}/external/<conversa>/. Mova ou copie arquivos para lá para compartilhá-los.",
   "audience_anyone_skills": "Remetentes externos só podem usar as habilidades do próprio agente. Para compartilhar uma habilidade da biblioteca, copie-a para o agente.",

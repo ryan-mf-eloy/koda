@@ -40,6 +40,7 @@ function ImportPanel({ Review }: { Review: ComponentType<ReviewProps> | undefine
               pending={!!stage}
               close={admission.close}
               prepare={admission.prepare}
+              replace={admission.replace}
             />
           )}
           {Review && review && (

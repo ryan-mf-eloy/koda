@@ -64,15 +64,17 @@ Contract 0.12.0, frozen on 30 December 2026 on top of the bundles of H1.
 
 At most three owners work at the same time as the coordinator.
 
-| Wave | Owner          | Files                                                                                                 | Cases                                                    |
-| ---- | -------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| 1    | P1 package     | `electron-builder.config.ts`, `scripts/`, `src/main/smoke/`, PTY host on Windows, job `package-smoke` | L29 AC 2, 3, 4, 21 and 22. L03 AC 12.                    |
-| 1    | H1 helpers     | `helpers/`, `core/host`, Core bundles, pins of managed runtimes and browsers                          | L29 AC 13, 17, 18 and 25. L01 AC 18.                     |
-| 1    | D1 diagnostics | `src/core/diagnostics/`, `src/main/crash/`, removal                                                   | L29 AC 15, 16 and 20. L01 AC 29. L02 AC 30.              |
-| 2    | U1 updates     | `src/main/updates/`, `src/core/updates/`, the About screen, guided recovery                           | L29 AC 5 to 10 and 14. L01 AC 8.                         |
-| 2    | R1 release     | `.github/workflows/release.yml` and `rollout.yml`, feed merge, checksums, dry run                     | L29 AC 11, 12, 19 and 23.                                |
-| 2    | F1 speed       | `perf/`, the reader pool users, slow writers, renderer virtualization and idle                        | L27 AC 1 to 9, 13 and 14. L01 AC 19. L02 AC 2. L25 AC 5. |
-| 3    | Q1 quality     | `test/`, `@core-flow` suite, property tests, fixtures, Keychain and restore                           | L28 AC 3, 4, 6, 8, 10, 14, 15 and 21. L03 AC 39.         |
+| Wave | Owner            | Files                                                                                                 | Cases                                                                                                    |
+| ---- | ---------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| 1    | P1 package       | `electron-builder.config.ts`, `scripts/`, `src/main/smoke/`, PTY host on Windows, job `package-smoke` | L29 AC 2, 3, 4, 21 and 22. L03 AC 12.                                                                    |
+| 1    | H1 helpers       | `helpers/`, `core/host`, Core bundles, pins of managed runtimes and browsers                          | L29 AC 13, 17, 18 and 25. L01 AC 18.                                                                     |
+| 1    | D1 diagnostics   | `src/core/diagnostics/`, `src/main/crash/`, removal                                                   | L29 AC 15, 16 and 20. L01 AC 29. L02 AC 30.                                                              |
+| 2    | U1 updates       | `src/main/updates/`, `src/core/updates/`, the About screen, guided recovery                           | L29 AC 5 to 10 and 14. L01 AC 8.                                                                         |
+| 2    | R1 release       | `.github/workflows/release.yml` and `rollout.yml`, feed merge, checksums, dry run                     | L29 AC 11, 12, 19 and 23.                                                                                |
+| 2    | F1 speed         | `perf/`, the reader pool users, slow writers, renderer virtualization and idle                        | L27 AC 1 to 9, 13 and 14. L01 AC 19. L02 AC 2. L25 AC 5.                                                 |
+| 3    | Q1 quality       | `test/`, `@core-flow` suite, property tests, fixtures, Keychain and restore                           | L28 AC 3, 4, 6, 8, 10, 14, 15 and 21. L03 AC 39.                                                         |
+| 2    | G1 to G3 screens | `src/renderer/src/features/`, the mock Core, small gaps of the Core                                   | No criterion of its own: the 89 procedures of 641 that no screen named, and buttons that only pretended. |
+| 3    | W2 Windows       | `core/mcp/launch/remote/`, `core/hosts/runtimes/`, `core/hosts/windows/`                              | None: MCP servers over stdio and managed runtimes on a Windows host (R5095).                             |
 
 - **P1.** The smoke run is a flag of the packaged main process. It starts the Core with a temporary directory, loads each native
   module, echoes in a PTY, starts the input driver, calls each helper, reads the fuses back and prints JSON. A failing step names
@@ -88,6 +90,10 @@ At most three owners work at the same time as the coordinator.
 - **F1.** Build the seed and the harness first and record the baseline before any fix. Then handle, in this order, the inherited misses:
   worker memory of the embedding model, slow writers, the synchronous price quote, cold start and list loading, and the event loop
   under load.
+- **G1 to G3.** The list comes from the contract: every production procedure whose name stands nowhere in the renderer. Each gets its screen,
+  in both languages, with the mock Core and the three accessibility passes, or a line here that says who calls it. G1 has the vault, trusted
+  folders, imports and the security log. G2 has the chat, G3 the agents, providers, tools, knowledge and code.
+- **W2.** The nine scripts for a POSIX shell become a small interface with a second implementation in PowerShell 5.1.
 - **Q1.** Compare each parser of L28 §5.10 with the property test list. Run the core flows with two workers and two Cores.
 
 ### 4.1 Inherited items
@@ -122,7 +128,7 @@ The Windows row, item by item:
 - `core.autocrlf` of Git for Windows is read from the Git of the computer (R5111), so a diff in Koda is the one that Git shows.
 - R127 stays. Node reaches neither `F_GETPATH` nor `GetFinalPathNameByHandleW`, so on macOS and Windows the check after an open compares the
   device and the number of the file with a fresh look at the path. A native addon for this one call is not worth its place in the package.
-- MCP servers over stdio on a Windows host (R5095) stay with the delivery report until a host package takes them.
+- MCP servers over stdio on a Windows host (R5095) are for package W2.
 
 ## 5. Final verification
 

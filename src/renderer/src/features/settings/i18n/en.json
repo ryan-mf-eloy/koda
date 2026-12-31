@@ -1,6 +1,6 @@
 {
   "archive": {
-    "title": "Choose agents to review",
+    "title": "Import from this archive",
     "reviewInfo": "Nothing is added until you review each agent. These reviews are available only in this window for one hour.",
     "stage": "Prepare reviews",
     "summary": "{{date}} · Koda {{version}} · {{size}}",
@@ -25,7 +25,21 @@
     "staging": "Preparing private reviews…",
     "loading": "Loading review…",
     "pending": "Review pending agents",
-    "add": "Add agents"
+    "add": "Import data…",
+    "way": "What to do with this archive",
+    "ways": {
+      "add": "Add agents",
+      "replace": "Replace everything"
+    },
+    "waysHint": {
+      "add": "Choose some of its agents. What you have stays.",
+      "replace": "Koda becomes what this archive holds. What you have now is replaced."
+    },
+    "replaceInfo": "The archive takes the place of all your conversations, agents, memory and settings.",
+    "replaceAfter": "Koda makes a backup first and then restarts. Keys are not in an archive: you enter them again, and automations, hosts and folders wait for your review.",
+    "replace": "Replace everything",
+    "replacing": "Replacing your data. Koda restarts by itself.",
+    "notReplaced": "Nothing was replaced: the archive couldn't be imported."
   },
   "privacy": {
     "export_warning": "This export is not encrypted. Conversations, memories and tool output can include private information or secrets you pasted."
@@ -221,12 +235,15 @@
     "remoteDevices": "Devices",
     "remoteWebhooks": "Webhooks",
     "sshHosts": "Hosts",
-    "owedHosts": "Still to clean up"
+    "owedHosts": "Still to clean up",
+    "vault": "Vault",
+    "securityLog": "Security log",
+    "trustedFolders": "Trusted folders"
   },
   "rows": {
     "addAgents": {
       "label": "Import from a workspace export",
-      "description": "Choose a Koda archive and review selected agents one at a time."
+      "description": "Add some of its agents, or replace everything with it."
     },
     "recountStorage": {
       "label": "Agent storage",
@@ -778,6 +795,30 @@
     "owedHosts": {
       "label": "Hosts to clean up",
       "description": "Automations, credentials and access that Koda left on a host."
+    },
+    "vaultProtection": {
+      "label": "Protection of the vault",
+      "description": "What opens the keys that Koda saved."
+    },
+    "vaultRecovery": {
+      "label": "Recovery passphrase",
+      "description": "Opens the vault when this computer no longer can."
+    },
+    "vaultRekey": {
+      "label": "Rotate the vault key",
+      "description": "Encrypts every saved secret again with a new key."
+    },
+    "securityLog": {
+      "label": "Security log",
+      "description": "What happened to keys, folders, devices and hosts, and who did it."
+    },
+    "trustedFolders": {
+      "label": "Trusted folders",
+      "description": "Folders outside the workspace folder where agents may work."
+    },
+    "importReport": {
+      "label": "Last import or restore",
+      "description": "What it turned off, to check again."
     }
   },
   "options": {
@@ -1487,14 +1528,11 @@
         "allow": "Allowed",
         "ask": "Asked",
         "deny": "Blocked"
-      },
-      "export": "Export as CSV",
-      "exported": "Exported {{file}}",
-      "exportFailed": "The file could not be saved. Try again.",
-      "rows_one": "{{count}} decision",
-      "rows_other": "{{count}} decisions",
-      "newest_one": "Only the newest {{count}} decision is in the file.",
-      "newest_other": "Only the newest {{count}} decisions are in the file."
+      }
+    },
+    "folders": {
+      "empty": "No folder outside the workspace folder is trusted.",
+      "remove": "Stop trusting {{path}}"
     }
   },
   "agentSettings": {
@@ -1635,5 +1673,206 @@
     "certificateUntil": "Valid until {{date}}",
     "certificateLater": "Koda makes the certificate when remote access is on.",
     "pairNeedsOn": "Turn on remote access to pair a device."
+  },
+  "log": {
+    "export": "Export as CSV",
+    "exported": "Exported {{file}}",
+    "exportFailed": "The file couldn't be saved. Try again.",
+    "rows_one": "{{count}} row",
+    "rows_other": "{{count}} rows",
+    "newest_one": "Only the newest row is in the file.",
+    "newest_other": "Only the newest {{count}} rows are in the file."
+  },
+  "vault": {
+    "passphrase": "Passphrase",
+    "recoveryPassphrase": "Recovery passphrase",
+    "newPassphrase": "New passphrase",
+    "confirmPassphrase": "Type it again",
+    "atLeast": "At least {{count}} characters. Koda cannot show it again.",
+    "tooShort": "Use at least {{count}} characters.",
+    "mismatch": "The passphrases don't match.",
+    "waitSeconds_one": "Too many attempts. Try again in {{count}} second.",
+    "waitSeconds_other": "Too many attempts. Try again in {{count}} seconds.",
+    "waitMinutes_one": "Too many attempts. Try again in {{count}} minute.",
+    "waitMinutes_other": "Too many attempts. Try again in {{count}} minutes.",
+    "choose": "Set passphrase",
+    "unlock": "Unlock",
+    "tryAgain": "Try again",
+    "later": "Later",
+    "set": "Set",
+    "useRecovery": "Use the recovery passphrase",
+    "usePassphrase": "Use the vault passphrase",
+    "noRecovery": "No recovery passphrase was set.",
+    "reset": "Reset the vault",
+    "resetHint": "If nothing else works, start with an empty vault. Every saved key and permission has to be given again.",
+    "resetDone_one": "The vault was reset. {{count}} secret has to be entered again.",
+    "resetDone_other": "The vault was reset. {{count}} secrets have to be entered again.",
+    "line": {
+      "locked": "The vault is locked. Agents cannot use saved keys.",
+      "unreadable": "Koda cannot read the vault. Agents cannot use saved keys.",
+      "unavailable": "Koda has nowhere safe to keep keys yet."
+    },
+    "open": {
+      "locked": "Unlock",
+      "unreadable": "Fix",
+      "unavailable": "Choose a passphrase"
+    },
+    "title": {
+      "locked": "Unlock the vault",
+      "unreadable": "Koda cannot read the vault",
+      "unavailable": "Choose a passphrase"
+    },
+    "about": {
+      "locked": "Your keys are protected by a passphrase. Work that needs one waits until you enter it.",
+      "unreadable": "The keychain of this computer did not give the key of the vault. This can happen after an update or a move to another computer.",
+      "unavailable": "Koda can't use your system keychain. Choose a passphrase to protect your keys."
+    },
+    "state": {
+      "locked": "Locked",
+      "unreadable": "Cannot be read",
+      "unavailable": "Not set up",
+      "uninitialized": "The vault is made with the first key you save."
+    },
+    "method": {
+      "safe-storage": "System keychain",
+      "passphrase": "Passphrase"
+    },
+    "methodHint": {
+      "safe-storage": "This computer opens the vault by itself when Koda starts.",
+      "passphrase": "You enter it each time Koda starts."
+    },
+    "protectionTitle": "How the vault is protected",
+    "protectionSaved": "Vault protection saved",
+    "setRecovery": "Set a recovery passphrase",
+    "changeRecovery": "Change the recovery passphrase",
+    "removeRecovery": "Remove",
+    "recoveryHint": "Write it down and keep it away from this computer. It opens the vault when nothing else does.",
+    "recoverySaved": "Recovery passphrase saved",
+    "dropTitle": "Remove the recovery passphrase?",
+    "dropRecovery": "Continue without the recovery passphrase",
+    "dropRecoveryHint": "If this computer stops opening the vault, every saved key is lost.",
+    "rekey": "Rotate key",
+    "rekeyTitle": "Rotate the vault key",
+    "rekeyHint": "Koda makes a new key and encrypts every saved secret again. Your keys and passphrases stay the same.",
+    "rekeyed_one": "Key rotated. {{count}} secret encrypted again.",
+    "rekeyed_other": "Key rotated. {{count}} secrets encrypted again.",
+    "keySince": "Current key made"
+  },
+  "importReport": {
+    "title": {
+      "import": "Imported. Check what was turned off",
+      "restore": "Restored. Check what was turned off"
+    },
+    "about": {
+      "import": "From the import of {{date}}. An archive cannot give permissions, so these need you.",
+      "restore": "From the backup restored on {{date}}. These need you before they go on."
+    },
+    "open": "Open",
+    "items_one": "{{count}} item",
+    "items_other": "{{count}} items",
+    "more_one": "and {{count}} more",
+    "more_other": "and {{count}} more",
+    "endpoints": "These providers use an address from the archive. Check it before you enter a key.",
+    "devices_one": "{{count}} device has to be paired again.",
+    "devices_other": "{{count}} devices have to be paired again.",
+    "nothing": "Nothing was turned off."
+  },
+  "securityLog": {
+    "empty": "Nothing yet.",
+    "unknownDevice": "A removed device",
+    "who": {
+      "local-desktop": "You",
+      "system": "Koda",
+      "pairing": "A device being paired",
+      "webhook": "A webhook"
+    },
+    "event": {
+      "core": {
+        "safe_mode_entered": "Koda started in safe mode"
+      },
+      "client": {
+        "connected": "A window or device connected",
+        "disconnected": "A window or device disconnected"
+      },
+      "storage": {
+        "exported": "All data exported",
+        "imported": "An archive was imported",
+        "restored": "A backup was restored",
+        "backup_deleted": "A backup was deleted",
+        "wiped": "All data deleted"
+      },
+      "secret": {
+        "created": "Secret saved",
+        "updated": "Secret changed",
+        "deleted": "Secret deleted",
+        "revealed": "Secret shown on screen",
+        "copied": "Secret copied",
+        "origin_mismatch": "A secret was refused to another address"
+      },
+      "vault": {
+        "setup": "Vault protection set",
+        "unlocked": "Vault unlocked",
+        "unlock_failed": "Wrong passphrase for the vault",
+        "recovery_changed": "Recovery passphrase changed",
+        "rekeyed": "Vault key rotated",
+        "reset": "Vault reset"
+      },
+      "media": {
+        "host_added": "Images of a host allowed",
+        "host_removed": "Images of a host no longer allowed"
+      },
+      "folder": {
+        "trusted": "Folder trusted",
+        "untrusted": "Folder no longer trusted"
+      },
+      "secure_form": {
+        "requested": "A secret was asked for",
+        "submitted": "A secret was entered",
+        "cancelled": "A request for a secret was dismissed"
+      },
+      "row_mac": {
+        "invalid": "A permission was changed outside Koda"
+      },
+      "guardrails": {
+        "anchor_unconfirmed": "The permissions could not be confirmed"
+      },
+      "guardrail": {
+        "denied": "An action was blocked"
+      },
+      "runtime": {
+        "full_access_acknowledged": "Full access of a CLI accepted",
+        "full_access_revoked": "Full access of a CLI taken back",
+        "bridge_rejected": "A program was refused as an agent CLI"
+      },
+      "remote": {
+        "server_started": "Remote access turned on",
+        "server_stopped": "Remote access turned off",
+        "pairing_started": "Pairing of a device started",
+        "pairing_claimed": "A device used the pairing code",
+        "device_paired": "Device paired",
+        "device_renewed": "Access of a device renewed",
+        "device_expired": "Access of a device expired",
+        "device_revoked": "Device removed",
+        "handshake_failed": "A device was refused",
+        "connection_opened": "A device connected",
+        "connection_closed": "A device disconnected",
+        "push_sent": "Notification sent to a device",
+        "webauthn_registered": "Screen lock of a device registered",
+        "webauthn_cleared": "Screen lock of a device cleared"
+      },
+      "host": {
+        "updated": "Host changed",
+        "key_trusted": "Key of a host trusted",
+        "key_mismatch": "A host showed another key",
+        "core_installed": "Koda installed on a host",
+        "core_updated": "Koda updated on a host",
+        "exec": "Program run on a host",
+        "home_denied": "A request of a host was refused",
+        "autonomy_changed": "Running on its own changed on a host",
+        "vault_used": "A host used a key lent to it",
+        "link_auth_failed": "A host could not prove who it is",
+        "abandoned": "Host given up"
+      }
+    }
   }
 }

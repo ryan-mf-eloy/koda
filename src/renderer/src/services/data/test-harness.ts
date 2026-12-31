@@ -10,6 +10,7 @@ import { setCommandFeedback } from './feedback';
 
 /** Feature tests reach the mock Core through this test-only module (mock-core is `services`-only). */
 export { createMockCore, fixtureId, mockUlid } from '../mock-core';
+export { MOCK_PASSPHRASE, MOCK_RECOVERY } from '../mock-core/handlers/vault';
 
 /** Shared set-up of the data-layer tests: a mock Core behind a loopback "port". Not shipped. */
 export interface Harness {

@@ -52,14 +52,15 @@ function inTurn(
  * `agents.update` with the `rev` the edit started from.
  * Resolves the Core's new agent, or undefined when nothing the Core owns changed. Rejects with
  * the command's `KodaError` (`db.conflict` when someone else saved first); `conflictNotice: false`
- * when the caller shows the conflict itself (the editor's save bar), so only one notice shows.
+ * when the caller shows the conflict itself (the editor's save bar), so only one notice shows; the
+ * same for the codes in `handled`.
  */
 export async function saveAgentEdit(
   next: AgentView,
   changed: readonly string[],
   rev: number,
   base?: AgentView,
-  { conflictNotice = true }: { conflictNotice?: boolean } = {},
+  notices: { conflictNotice?: boolean; handled?: readonly string[] } = {},
 ): Promise<CoreAgent | undefined> {
   const keys = changed.filter(
     (key) =>
@@ -70,7 +71,7 @@ export async function saveAgentEdit(
   const patch = agentPatch(next, keys);
   if (Object.keys(patch).length === 0) return undefined;
   return inTurn(next.coreId, rev, (current) =>
-    runCommand('agents.update', { id: next.coreId, rev: current, patch }, { conflictNotice }),
+    runCommand('agents.update', { id: next.coreId, rev: current, patch }, notices),
   );
 }
 

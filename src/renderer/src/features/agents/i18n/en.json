@@ -1044,7 +1044,13 @@
       "read": "Read only",
       "write": "Read & write"
     },
-    "removeDir": "Remove {{path}}"
+    "removeDir": "Remove {{path}}",
+    "trust": {
+      "title": "Trust this folder?",
+      "about": "It is outside the workspace folder. If you trust it, agents may work there, and its instruction files reach them.",
+      "files": "Files here that change how an agent works:",
+      "confirm": "Trust and save"
+    }
   },
   "audience_anyone_folder": "Koda gives external conversations their own folder at {{folder}}/external/<conversation>/. Move or copy files there to share them.",
   "audience_anyone_skills": "Outside senders can use only this agent’s own skills. Copy a library skill to this agent to share it.",
