@@ -47,7 +47,10 @@ async function expectLeak(verification: Promise<void>, location: 'file' | 'reque
   const safe = await verification.then(
     () => false,
     (failure: unknown) =>
-      failure instanceof Error && failure.message === 'L28 I2: synthetic marker in ' + location,
+      failure instanceof Error &&
+      // A file is told with its folder, for the one who reads the log.
+      failure.message.replace(/(?<= in file) [\w-]+[/]canary\.bin$/, '') ===
+        'L28 I2: synthetic marker in ' + location,
   );
   // A failing test must not echo any scenario bytes, even if the scanner is broken.
   expect(safe).toBe(true);

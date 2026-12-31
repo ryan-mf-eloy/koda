@@ -8,7 +8,7 @@ import {
   readdirSync,
   readSync,
 } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import Database from 'better-sqlite3';
 import { enableVectors } from '../src/core/db/vectors';
 import type { RecordedRequest } from './fake-provider-http';
@@ -26,6 +26,8 @@ export interface CanaryScenario {
   markers: readonly string[];
   providerKeys?: readonly string[];
   roots?: readonly string[];
+  /** Names of folders in the roots that hold the memory of a process on purpose. */
+  memory?: readonly string[];
   requests?: readonly RecordedRequest[];
   payloads?: readonly unknown[];
 }
@@ -119,15 +121,24 @@ function checkFile(path: string, overlap: number, check: Check) {
   }
 }
 
-function checkTree(path: string, overlap: number, check: Check) {
+function checkTree(
+  path: string,
+  overlap: number,
+  check: Check,
+  memory: readonly string[] | undefined,
+) {
   const stat = lstatSync(path, { throwIfNoEntry: false });
   if (!stat || stat.isSymbolicLink()) return;
   check(basename(path), 'file');
   if (stat.isDirectory()) {
-    for (const name of readdirSync(path)) checkTree(join(path, name), overlap, check);
+    if (memory?.includes(basename(path))) return;
+    for (const name of readdirSync(path)) checkTree(join(path, name), overlap, check, memory);
   } else if (stat.isFile()) {
     if (basename(path) === 'koda.db' && stat.size > 0) checkDatabase(path, check);
-    checkFile(path, overlap, check);
+    // Which file it is, without the folders above it: a marker can be in one of their names.
+    checkFile(path, overlap, (bytes) =>
+      check(bytes, `file ${basename(dirname(path))}/${basename(path)}`),
+    );
   }
 }
 
@@ -145,7 +156,7 @@ export function assertCanaryFreeSync(scenario: CanaryScenario): void {
   };
   checkRequests(scenario.requests ?? [], keys, check);
   for (const payload of scenario.payloads ?? []) checkPayload(payload, check);
-  for (const path of scenario.roots ?? []) checkTree(path, overlap, check);
+  for (const path of scenario.roots ?? []) checkTree(path, overlap, check, scenario.memory);
 }
 
 /** Isolate overlapping test Cores. The key name reveals nothing about the marker. */

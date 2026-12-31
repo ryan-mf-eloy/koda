@@ -50,13 +50,17 @@ export async function launchAgain(
 export async function runFlag(env: Record<string, string>, profile: string, args: string[]) {
   const child = spawn(program(), [...desktopArgs(profile), ...args], {
     env,
-    stdio: ['ignore', 'pipe', 'ignore'],
+    stdio: ['ignore', 'pipe', 'pipe'],
     timeout: 65_000,
     killSignal: 'SIGKILL',
   });
   let output = '';
   child.stdout.on('data', (part: Buffer) => (output += part.toString()));
-  const [code] = (await once(child, 'close')) as [number | null];
+  let errors = '';
+  child.stderr.on('data', (part: Buffer) => (errors += part.toString()));
+  const [code, signal] = (await once(child, 'close')) as [number | null, NodeJS.Signals | null];
+  // Why it did not end by itself.
+  if (signal) console.warn(`${args.join(' ')} ended by ${signal}:\n${errors.slice(-4_000)}`);
   return { code, output };
 }
 

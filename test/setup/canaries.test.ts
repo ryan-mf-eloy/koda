@@ -68,6 +68,21 @@ describe('L28 I2: synthetic secrets in a scenario', () => {
     await expect(assertCanaryFree({ markers: [marker], roots: [zip] })).rejects.toThrow(/file/);
   });
 
+  it('leaves out only the folder that a scenario names as memory, and says which file it is', async () => {
+    const dir = tempDir();
+    onTestFinished(dir.cleanup);
+    const marker = makeCanary();
+    const scan = (memory: string[]) =>
+      assertCanaryFree({ markers: [marker], roots: [dir.path], memory });
+    mkdirSync(join(dir.path, 'Crashpad'));
+    writeFileSync(join(dir.path, 'Crashpad', 'a.dmp'), marker);
+    await scan(['Crashpad']);
+    await expect(scan([])).rejects.toThrow(/^L28 I2: synthetic marker in file Crashpad\/a\.dmp$/);
+    mkdirSync(join(dir.path, 'crash'));
+    writeFileSync(join(dir.path, 'crash', 'state.json'), marker);
+    await expect(scan(['Crashpad'])).rejects.toThrow(/in file crash\/state\.json$/);
+  });
+
   it('checks TEXT and BLOB contents across SQLite overflow pages and file chunk boundaries', async () => {
     const dir = tempDir();
     onTestFinished(dir.cleanup);

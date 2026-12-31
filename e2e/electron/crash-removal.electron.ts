@@ -34,9 +34,10 @@ function crash(pid: number) {
 }
 
 /** A native crash of the Core and one of a window, with a dump of each. */
-async function crashBoth(app: ElectronApplication, dataDir: string) {
+async function crashBoth(app: ElectronApplication, desktop: DesktopScenario) {
+  desktop.dumpsMemory = true;
   const dumps = () => {
-    const root = join(dataDir, 'Crashpad');
+    const root = join(desktop.dataDir, 'Crashpad');
     if (!existsSync(root)) return 0;
     return readdirSync(root, { recursive: true }).filter((name) => String(name).endsWith('.dmp'))
       .length;
@@ -64,7 +65,7 @@ test('L29 AC 16, L02 AC 30: a crash writes and sends nothing while the reports a
   const dsn = server.url.replace('http://', 'http://key@') + '/1';
   let app = await started(desktop);
   await rpc(app, 'settings.set', { key: 'diagnostics.crashUpload.endpoint', value: dsn });
-  await crashBoth(app, desktop.dataDir);
+  await crashBoth(app, desktop);
   await app.close();
 
   app = await started(desktop);
@@ -94,7 +95,7 @@ test('L29 AC 16, L01 AC 29: the next start sends one report for each crash, and 
   // Text of a person in the memory of the Core and of the window that crash.
   await rpc(app, 'agents.create', { name: canary }).catch(() => undefined);
   await rpc(app, 'settings.profileUpdate', { displayName: canary }).catch(() => undefined);
-  await crashBoth(app, desktop.dataDir);
+  await crashBoth(app, desktop);
   expect(server.requests).toEqual([]);
   await app.close();
 

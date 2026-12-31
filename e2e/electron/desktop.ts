@@ -74,6 +74,11 @@ export class DesktopScenario {
   private readonly providers: FakeProviderServer[] = [];
   private readonly apps = new Set<ElectronApplication>();
   private readonly payloads: unknown[] = [];
+  /**
+   * Set by a test that crashes a process: a minidump is a part of its memory, which on macOS has its
+   * environment too. No dump leaves the computer (L29 §5.9.2), and those tests look at what does.
+   */
+  dumpsMemory = false;
 
   constructor(private readonly electron: Electron) {}
 
@@ -187,6 +192,7 @@ export class DesktopScenario {
       const servers = await Promise.allSettled(this.providers.map((server) => server.close()));
       await assertCanaryFree({
         roots: [this.root],
+        ...(this.dumpsMemory ? { memory: ['Crashpad'] } : {}),
         markers: [this.parent, this.passphrase],
         providerKeys: this.providerKeys,
         requests: this.providers.flatMap((server) => server.requests),
