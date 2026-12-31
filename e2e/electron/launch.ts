@@ -35,6 +35,7 @@ export async function launchAgain(
   env: Record<string, string>,
   profile: string,
   args: string[] = [],
+  expected = 0,
 ) {
   const start = performance.now();
   const second = spawn(program(), [...desktopArgs(profile), ...args], {
@@ -45,7 +46,7 @@ export async function launchAgain(
   });
   const [exitCode, signal] = await once(second, 'exit');
   const elapsed = performance.now() - start;
-  expect({ exitCode, signal }).toEqual({ exitCode: 0, signal: null });
+  expect({ exitCode, signal }).toEqual({ exitCode: expected, signal: null });
   expect(elapsed).toBeLessThanOrEqual(1_000);
 }
 

@@ -158,8 +158,8 @@ export class DesktopScenario {
     return app;
   }
 
-  launchAgain(args?: string[]) {
-    return launchAgain(this.environment(), this.profile, args);
+  launchAgain(args?: string[], expected?: number) {
+    return launchAgain(this.environment(), this.profile, args, expected);
   }
 
   runFlag(args: string[]) {

@@ -89,7 +89,11 @@ export async function verifyDeepLinks(
 
   await expect(page.getByPlaceholder(/^Message Rhea/)).toBeVisible();
   await openUrl(app, 'koda:/' + links.session + '&action=delete');
-  await desktop.launchAgain(['koda://run/delete', 'koda:/' + links.message + '#/settings']);
+  // On Windows Electron itself ends a start that has anything after a link, with -1.
+  await desktop.launchAgain(
+    ['koda://run/delete', 'koda:/' + links.message + '#/settings'],
+    process.platform === 'win32' ? 0xffff_ffff : 0,
+  );
   await expect(page.locator('html')).toHaveAttribute('data-initial-document', 'yes');
   expect(hash()).toBe('#' + links.route);
   expect(await supervisor(app)).toEqual(before);

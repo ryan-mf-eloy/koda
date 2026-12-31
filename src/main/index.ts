@@ -90,7 +90,7 @@ if (bare) {
   const print = (line: string) => void process.stdout.write(`${line}\n`);
   void runRemoval(dataDirOf(), removal, print).then((code) => app.exit(code));
 } else if (!startDesktop) {
-  // `quit` would first open the cache of the Koda that runs, and fail at it on Windows.
+  // `quit` would first let Electron come up beside the Koda that runs.
   app.exit(0);
 } else {
   const dataDir = dataDirOf();
