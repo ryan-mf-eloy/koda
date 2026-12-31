@@ -2038,6 +2038,12 @@ replies and available actions even if the resolved thread was collapsed (R4046).
 resolved elsewhere stays open while its reply composer is open or holds text. Collapsing it
 by hand keeps the draft (R4091).
 
+A review that was not sent keeps its text, its verdict and its selected notes while the person
+looks at another tab or page. The window holds it for each pull request, and a review that was
+accepted clears it. A refused one keeps the text and the verdict, and the notes are chosen again,
+for the forge may have some. A review on its way stays closed for a second submit when the tab is
+shown again. The draft ends with the window or a reload of it (R5761).
+
 A merge binds the displayed head. Bitbucket requires a separate acknowledgement of the
 non-atomic check. The method selector remains available before acknowledgement. A change
 of method or head clears that consent, including a switch back to an earlier method. A stale
