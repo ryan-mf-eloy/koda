@@ -14,6 +14,8 @@ interface RouteState {
 
 export interface MarkPorts {
   router: Router;
+  /** The address of the screen on the page. It is behind the router while a screen renders. */
+  shown(): string;
   cache: Pick<DataLayer['cache'], 'all'>;
   /** The page, to see a placeholder that no query explains. */
   page: Pick<Document, 'querySelector'>;
@@ -56,7 +58,7 @@ export function startMarks(ports: MarkPorts): () => void {
     const since = ports.now();
     const look = () => {
       if (mine !== turn || ports.now() - since > GIVE_UP_MS) return;
-      if (!painted(ports)) return ports.nextFrame(look);
+      if (ports.shown() !== place || !painted(ports)) return ports.nextFrame(look);
       // The frame that shows it is the one after this check.
       ports.nextFrame(() => {
         if (mine !== turn) return;
