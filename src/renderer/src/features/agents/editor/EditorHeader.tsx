@@ -1,4 +1,13 @@
-import { BookmarkPlus, Copy, MessageSquare, Ellipsis, Pause, Play, Trash2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  BookmarkPlus,
+  Copy,
+  MessageSquare,
+  Ellipsis,
+  Pause,
+  Play,
+  Trash2,
+} from 'lucide-react';
 import { ExportAgent } from '../imports/AgentTransfer';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -11,6 +20,7 @@ import {
   MenuSeparator,
   StatusDot,
   toast,
+  Tooltip,
 } from '@/design-system/primitives';
 import { Mascot } from '@/design-system/mascots';
 import { useAgentLive } from '@/shared/agents';
@@ -84,6 +94,15 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
 
   return (
     <header className="flex shrink-0 items-center gap-4 border-b border-line px-6 py-4">
+      <Tooltip content={t('editor.backToAgents')} side="bottom">
+        <IconButton
+          label={t('editor.backToAgents')}
+          onClick={() => void navigate('/agents')}
+          className="-mr-2 -ml-2"
+        >
+          <ArrowLeft strokeWidth={1.75} />
+        </IconButton>
+      </Tooltip>
       <button
         type="button"
         onClick={() => onSelectSection('identity')}

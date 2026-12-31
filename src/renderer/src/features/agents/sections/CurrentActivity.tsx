@@ -22,9 +22,9 @@ export function CurrentActivity({ agent, onSelectSection }: CurrentActivityProps
   const working = useAgentWorkingCount(agent);
   const tone =
     mood === 'waiting'
-      ? 'border-warning-line bg-warning-soft'
+      ? 'border-transparent bg-warning-soft'
       : mood === 'error'
-        ? 'border-danger-line bg-danger-soft'
+        ? 'border-transparent bg-danger-soft'
         : 'border-line bg-surface';
 
   return (

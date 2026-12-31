@@ -63,7 +63,7 @@ export function PermissionsSection({
         })}
       />
       {permissions.mode === 'full-access' ? (
-        <p className="-mt-3 flex items-start gap-2 rounded-lg border border-warning-line bg-warning-soft px-3 py-2.5 text-sm text-fg">
+        <p className="-mt-3 flex items-start gap-2 rounded-lg bg-warning-soft px-3 py-2.5 text-sm text-fg">
           <TriangleAlert strokeWidth={1.75} className="mt-0.5 size-4 shrink-0 text-warning" />
           {t('permissions.fullAccessWarning')}
         </p>

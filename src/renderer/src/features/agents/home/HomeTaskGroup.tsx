@@ -14,7 +14,7 @@ export interface HomeTaskGroupProps {
   partial?: boolean;
 }
 
-/** A titled group of compact task rows; "Needs you" is tinted amber. */
+/** A titled group of compact task rows; "Needs you" has an amber title. */
 export function HomeTaskGroup({ group, tasks, limit = 5, partial }: HomeTaskGroupProps) {
   const { t } = useTranslation('agents');
   const [expanded, setExpanded] = useState(false);
@@ -24,12 +24,7 @@ export function HomeTaskGroup({ group, tasks, limit = 5, partial }: HomeTaskGrou
   const needsYou = group === 'needs-you';
 
   return (
-    <section
-      className={cn(
-        'flex flex-col gap-0.5',
-        needsYou && 'rounded-lg border border-warning-line bg-warning-soft p-1',
-      )}
-    >
+    <section className={cn('flex flex-col gap-0.5')}>
       <h3
         className={cn(
           'flex items-center gap-1.5 px-2 py-1 text-2xs font-medium',

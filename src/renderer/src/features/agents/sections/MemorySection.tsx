@@ -62,6 +62,13 @@ export function MemorySection() {
   const counts = count.data;
   const page = useMemoryPage(agentId, scope, filter);
   const entries = page.items;
+  /** Nothing is stored in this scope, so there is nothing to search or to merge either. */
+  const empty =
+    page.status !== 'loading' &&
+    !page.failed &&
+    !entries.length &&
+    !filter.query &&
+    filter.kind === 'all';
   return (
     <SectionFrame
       section="memory"
@@ -114,42 +121,45 @@ export function MemorySection() {
               { value: 'pending', label: t('recall.pending'), count: counts?.pending },
             ]}
           />
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() =>
-              void runCommand('memory.consolidateNow', { agentId }).catch(() => undefined)
-            }
-          >
-            {t('recall.merge')}
-          </Button>
-          <div className="flex flex-wrap items-center gap-3">
-            <SearchInput
-              containerClassName="w-56"
-              value={filter.query}
-              onValueChange={(query) => setFilter((current) => ({ ...current, query }))}
-              placeholder={t('memory.search')}
-            />
-            <Tabs
-              variant="pill"
-              size="sm"
-              label={t('memory.kindFilter')}
-              value={filter.kind}
-              onValueChange={(kind) =>
-                setFilter((current) => ({ ...current, kind: kind as MemoryFilter['kind'] }))
-              }
-              items={(['all', ...memoryKinds] as const).map((kind) => ({
-                value: kind,
-                label: t(`memory.kinds.${kind}`),
-                ...(!counts || scope !== 'agent' ? {} : { count: counts[kind] }),
-              }))}
-            />
-          </div>
+          {!empty && (
+            <div className="flex flex-wrap items-center gap-3">
+              <SearchInput
+                containerClassName="w-56"
+                value={filter.query}
+                onValueChange={(query) => setFilter((current) => ({ ...current, query }))}
+                placeholder={t('memory.search')}
+              />
+              <Tabs
+                variant="pill"
+                size="sm"
+                label={t('memory.kindFilter')}
+                value={filter.kind}
+                onValueChange={(kind) =>
+                  setFilter((current) => ({ ...current, kind: kind as MemoryFilter['kind'] }))
+                }
+                items={(['all', ...memoryKinds] as const).map((kind) => ({
+                  value: kind,
+                  label: t(`memory.kinds.${kind}`),
+                  ...(!counts || scope !== 'agent' ? {} : { count: counts[kind] }),
+                }))}
+              />
+              <Button
+                size="sm"
+                variant="ghost"
+                className="ml-auto"
+                onClick={() =>
+                  void runCommand('memory.consolidateNow', { agentId }).catch(() => undefined)
+                }
+              >
+                {t('recall.merge')}
+              </Button>
+            </div>
+          )}
           {page.failed ? (
             <Retry retry={page.refetch} />
           ) : page.status === 'loading' ? (
             <Skeleton lines={3} />
-          ) : !entries.length && !filter.query && filter.kind === 'all' ? (
+          ) : empty ? (
             <EmptyState
               icon={<Mascot spec={draft.mascot} mood="idle" size="xl" />}
               title={t('memory.emptyTitle')}

@@ -33,6 +33,17 @@ export function normalizeUrl(value: string): string | null {
   return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
 }
 
+const FORGES = new Set(['github.com', 'gitlab.com', 'bitbucket.org', 'codeberg.org']);
+
+/** Whether an address names a whole Git repository: `….git`, or `owner/name` on a known forge. */
+export function isRepository(value: string): boolean {
+  const url = URL.parse(value);
+  if (!url) return false;
+  const parts = url.pathname.split('/').filter(Boolean);
+  if (parts.at(-1)?.endsWith('.git')) return true;
+  return FORGES.has(url.hostname.replace(/^www\./, '')) && parts.length === 2;
+}
+
 export function fileItem(file: { name: string; size: number }, now: string): KnowledgeItem {
   return {
     id: crypto.randomUUID(),

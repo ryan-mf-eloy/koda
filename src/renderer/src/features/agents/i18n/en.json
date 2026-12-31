@@ -177,13 +177,13 @@
     "saved": "Saved {{when}}",
     "savedJustNow": "Saved just now",
     "emptyTitle": "No saved templates yet",
-    "emptyHint": "Templates are agents you saved to reuse. Save one from an agent's ⋯ menu, or at the end of creating one.",
+    "emptyHint": "Save an agent as a template from its ⋯ menu.",
     "emptyAction": "New agent",
     "nameLabel": "Template name",
     "nameRequired": "Give the template a name.",
     "nameTaken": "You already have a template with this name.",
     "saveTitle": "Save as template",
-    "saveDescription": "Keeps {{name}}'s look, model, instructions, tools and skills, so you can start new agents from it.",
+    "saveDescription": "Keeps the look, model, instructions, tools and skills of {{name}} for new agents.",
     "saveAction": "Save template",
     "savedToast": "Saved “{{name}}” as a template",
     "viewTemplates": "View templates",
@@ -294,7 +294,13 @@
     "changedElsewhereHint": "Someone else saved this agent while you were editing.",
     "reload": "Reload",
     "overwrite": "Overwrite",
-    "saveFailed": "Couldn't save {{name}}"
+    "saveFailed": "Couldn't save {{name}}",
+    "nav": {
+      "agent": "Agent",
+      "mind": "How it thinks",
+      "work": "What it does",
+      "control": "Control"
+    }
   },
   "sections": {
     "overview": "Overview",
@@ -371,7 +377,7 @@
     "openSettings": "Open full settings"
   },
   "cost": {
-    "equivalent": "≈ {{cost}} at API prices (estimate)",
+    "equivalent": "{{cost}} at API prices (estimate)",
     "equivalentUnknown": "Subscription work has no known API price."
   },
   "overview": {
@@ -455,7 +461,7 @@
         "description": "Plans carefully and double-checks its work. Slower and uses more tokens."
       },
       "max": {
-        "description": "Explores alternatives before committing. For hard problems where quality beats speed."
+        "description": "For hard problems, where quality matters more than speed."
       },
       "none": {
         "description": "Answers without a reasoning phase. Fastest and cheapest."
@@ -542,7 +548,7 @@
     "emptyHint": "Add files and links the agent should search before answering.",
     "storage": "Storage",
     "storageOf": "{{used}} of {{total}}",
-    "createHint": "Documents, links and tools it should read before answering.",
+    "createHint": "What it should read before answering.",
     "listLabel": "Knowledge",
     "connect": {
       "title": "Connect a source",
@@ -570,12 +576,13 @@
       "items_other": "{{count}} items",
       "syncsDaily": "Syncs daily",
       "picked": "Picked so far",
-      "syncHint": "Only what you pick is shared. Koda syncs it daily, and you can disconnect at any time.",
+      "syncHint": "Only what you pick is shared, and it syncs every day.",
       "submit": "Connect",
       "done": "{{name}} connected",
       "more": "More sources",
       "moreHint": "Integrations"
-    }
+    },
+    "moreWays": "More ways to add"
   },
   "tools": {
     "access": {
@@ -606,7 +613,6 @@
   },
   "skills": {
     "title": "Skills",
-    "description": "Reusable abilities agents load when they need them",
     "loading": "Opening the skill library…",
     "hero": {
       "title": "Teach your agents once",
@@ -676,7 +682,7 @@
     "toggleLabel": "Use {{title}} for {{name}}",
     "emptyTitle": "{{name}} has no skills of its own",
     "emptyHint": "Write one for a job only this agent does.",
-    "createHint": "Library skills are on for every new agent. Switch off the ones it will never need.",
+    "createHint": "New agents start with the whole library. Turn off what this one will not use.",
     "removeOwn": "Remove {{title}}",
     "templateDescription": "Use when the work calls for {{title}}. Describe the situations in your own words.",
     "copyTitle": "{{title}} (copy)",
