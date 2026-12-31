@@ -1,4 +1,4 @@
-import { END_TREE, MEMORY, STARTED } from '../windows/shell';
+import { END_TREE, MEMORY, OWNER, STARTED } from '../windows/shell';
 import { AGENT_CLIS, FORGE_CLIS, PROBE_MARK } from './posix-script';
 
 /**
@@ -47,9 +47,9 @@ foreach($name in ${list(FORGE_CLIS)}){ $file=Where-Program $name; if($file){ Say
 Say 'cpus' ([Environment]::ProcessorCount)
 ${MEMORY}if($room){ Say 'memBytes' $room[0] }
 if(Get-Command Register-ScheduledTask){ Say 'detach' 'scheduled-task' } else { Say 'detach' 'none' }
-$me=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-foreach($shell in Get-CimInstance Win32_Process -Filter "Name='explorer.exe'"){
-  if($shell.SessionId -gt 0 -and (Invoke-CimMethod -InputObject $shell -MethodName GetOwnerSid).Sid -eq $me){ Say 'display' 'win-interactive'; break }
+${OWNER}$me=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+foreach($shell in Get-Process explorer){
+  if($shell.SessionId -gt 0 -and (Owner-Of $shell) -eq $me){ Say 'display' 'win-interactive'; break }
 }
 Say 'done' '1'
 `;

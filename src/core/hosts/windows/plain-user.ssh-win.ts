@@ -10,7 +10,7 @@ import { metricsRequest, readMetrics } from '../metrics/read';
 import { probeHost } from '../probe';
 import { runScript } from '../script';
 import { LOGON, oneShot, SCHEDULE } from './scheduler';
-import { COMMON, psq } from './shell';
+import { COMMON, NATIVE_CALL, OWNER, psq } from './shell';
 import { realWindows, type RealWindows } from './testing-real';
 
 /**
@@ -55,6 +55,14 @@ describe.each([
       await host.driver.discard([id]);
     },
   );
+
+  it('R5662: hears whose a program is, and of others nothing', { timeout: LONG }, async () => {
+    const text = `${NATIVE_CALL}${OWNER}$me=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+"$((Owner-Of (Get-Process -Id $PID)) -eq $me) [$(Owner-Of (Get-Process -Id ${process.pid.toString()}))]"
+`;
+    const { stdout } = await host.driver.script(text, { timeoutMs: 60_000, signal });
+    expect(stdout.trim()).toBe('True []');
+  });
 
   it('L20 §5.12: sees who listens, and whose child that is', { timeout: LONG }, async () => {
     const server = createServer().listen(0, '127.0.0.1');

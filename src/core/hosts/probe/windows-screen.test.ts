@@ -1,6 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { hasPowerShell } from '../../../../test/fake-windows';
+import { powershell } from '../../../../test/fake-windows/runner';
+import { NATIVE_CALL, OWNER } from '../windows/shell';
 import { readLines } from './facts';
 import { WINDOWS_PROBE } from './windows-script';
 
@@ -15,15 +17,12 @@ function probe(shells: readonly Shell[]): string | undefined {
     ([session, owner]) =>
       `[pscustomobject]@{SessionId=${session.toString()};Owner='${owner ?? ''}'}`,
   );
-  const asked = `function Get-CimInstance { param($ClassName,$Filter)
-  if($ClassName -eq 'Win32_Process' -and $Filter -eq "Name='explorer.exe'"){ ${list.join(';')} } }
-function Invoke-CimMethod { param($InputObject,$MethodName)
-  if($MethodName -eq 'GetOwnerSid'){ [pscustomobject]@{Sid=$InputObject.Owner} } }
+  const asked = `function Get-Process { param($Name)
+  if($Name -eq 'explorer'){ ${list.join(';')} } }
 `;
-  const script = (asked + WINDOWS_PROBE).replace(
-    '[Security.Principal.WindowsIdentity]::GetCurrent().User.Value',
-    `'${ME}'`,
-  );
+  const script = (asked + WINDOWS_PROBE)
+    .replace(OWNER, () => 'function Owner-Of($program){ $program.Owner }\n')
+    .replace('[Security.Principal.WindowsIdentity]::GetCurrent().User.Value', `'${ME}'`);
   const encoded = Buffer.from(script, 'utf16le').toString('base64');
   const { stdout } = spawnSync('pwsh', ['-NoProfile', '-EncodedCommand', encoded], {
     // The search for programs of this computer is no part of this test.
@@ -54,3 +53,24 @@ describe.runIf(hasPowerShell)('the screen of a Windows host', { timeout: 60_000 
     expect(probe([])).toBeUndefined();
   });
 });
+
+/** This one asks Windows itself, about the programs of whoever runs the tests. */
+it.runIf(process.platform === 'win32')(
+  'R5662: Windows says whose a program is, as WMI says it to an administrator',
+  { timeout: 120_000 },
+  () => {
+    const said = powershell(`$ErrorActionPreference='SilentlyContinue'
+${NATIVE_CALL}${OWNER}$me=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+"own $((Owner-Of (Get-Process -Id $PID)) -eq $me)"
+"idle $((Owner-Of (Get-Process -Id 0)) -eq $null)"
+foreach($shell in Get-Process explorer){
+  $of=Get-CimInstance Win32_Process -Filter "ProcessId=$($shell.Id)"
+  $sid=(Invoke-CimMethod -InputObject $of -MethodName GetOwnerSid).Sid
+  "shell $((Owner-Of $shell) -eq $sid)"
+}
+exit 0`);
+    const lines = said.trim().split(/\r?\n/);
+    expect(lines.slice(0, 2)).toEqual(['own True', 'idle True']);
+    for (const line of lines.slice(2)) expect(line).toBe('shell True');
+  },
+);

@@ -963,7 +963,8 @@ permissions }`).
     for Wayland, and none for another system. A run gets the tool `computer` only when desktop use is
     on, the host has such a screen and the program is there (R5047). The card of the host says which of
     these is missing (§9). The probe reports `aqua` when the user of the host owns the console of the
-    Mac, and `win-interactive` when a desktop of that user runs outside session 0. It says nothing
+    Mac, and `win-interactive` when a desktop of that user runs outside session 0, which a user
+    without rights may ask as well (R5662). It says nothing
     about the permissions of macOS: over SSH the answer would be about the SSH server (R5384).
   - **The session at the screen (R5055).** A Core that started over SSH has no display. It reads what
     the programs of its own user were started with, takes the display and the sign-in to it from

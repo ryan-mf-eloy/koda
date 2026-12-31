@@ -89,6 +89,21 @@ export const NATIVE_CALL = `function Native-Call([string]$dll,[string]$name,[typ
 }
 `;
 
+/**
+ * The user of a program, as a SID, or nothing for a program that this user may not ask about. WMI
+ * would say it only to an administrator (R5662). What is opened here ends with the script.
+ */
+export const OWNER = `$token=Native-Call 'advapi32.dll' 'OpenProcessToken' ([bool]) ([type[]]@([IntPtr],[int],[byte[]]))
+function Owner-Of($program){
+  $said=New-Object byte[] 8
+  try{
+    if($token::OpenProcessToken($program.Handle,8,$said)){
+      (New-Object Security.Principal.WindowsIdentity ([IntPtr][BitConverter]::ToInt64($said,0))).User.Value
+    }
+  }catch{}
+}
+`;
+
 /** `$room` is the memory of the computer and what of it is free, in bytes, or nothing. */
 export const MEMORY = `$status=Native-Call 'kernel32.dll' 'GlobalMemoryStatusEx' ([bool]) ([type[]]@([byte[]]))
 $said=New-Object byte[] 64
