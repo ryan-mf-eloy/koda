@@ -24,6 +24,8 @@ import {
 } from '../../storage';
 import { realFolder, type Logger } from '../../kernel';
 import { restoreSeal } from '../../remote';
+import { settingsImportSanitizer } from '../../settings';
+import { skillsImportSanitizer } from '../../skills';
 import { noHostBridge } from '../port-defaults';
 import type { CoreHost } from '../ports';
 import type { Late } from './late';
@@ -158,7 +160,11 @@ export function buildStorage(
     // `COVERED_ROWS` sanitizer resets covered rows and seals them (L03 §5.14 lifecycle) on an
     // import and a foreign restore.
     temporary: transientContent,
-    sanitizers: [providersSanitizer(deps.providers)],
+    sanitizers: [
+      providersSanitizer(deps.providers),
+      settingsImportSanitizer({ here: (key) => k.settings.get(key), now: () => k.clock.now() }),
+      skillsImportSanitizer,
+    ],
     prepareSeal: deps.secrets.rowMac.prepareReplacement,
     reviewRestore: deps.secrets.rowMac.reviewRestore,
     devices: restoreSeal,

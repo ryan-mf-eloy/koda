@@ -20,6 +20,7 @@ import {
   toIso,
   type LogRecord,
 } from '../kernel';
+import { createRedactor } from '../secrets';
 import { writeZip } from '../storage';
 import { createDiagnosticsExport, type ExportDeps } from './export';
 
@@ -107,6 +108,42 @@ describe('export of diagnostics', () => {
       [path.split(/[\\/]/).at(-1)],
       [],
     ]);
+  });
+
+  it.each([
+    ['plain letters', 'plainKEY-12345678'],
+    ['a quote and a backslash', 'Tr"ub4dor\\&3-horse'],
+    ['several lines', '{\n  "type": "service_account"\n}'],
+  ])('L29 AC 15, §5.9.1: no file has a secret with %s', async (_what, secret) => {
+    const hide = (text: string) => text.replaceAll(secret, '[redacted]');
+    const t = setup({
+      redact: hide,
+      about: () => Promise.resolve({ version: secret, [secret]: 1 }),
+      monitor: {
+        samples: () => [],
+        slow: () => [{ at: toIso(0), kind: 'sql', name: `x ${secret}`, ms: 40 }],
+        marks: () => [],
+      },
+    });
+    const line = JSON.stringify({ msg: 'refused', error: { message: `407 for ${secret} at /x` } });
+    t.log(0, `${line}\ncut line for ${secret.split('\n')[0]}\n`);
+    const zip = readFileSync((await t.run(here, 'window')).path, 'latin1');
+    expect(zip).toContain('{"msg":"refused","error":{"message":"407 for [redacted] at /x"}}');
+    expect(zip).toContain('"name": "x [redacted]"');
+    expect(zip).toContain('"version": "[redacted]"');
+    expect(zip).toContain('"[redacted]": 1');
+    expect(zip).not.toContain(JSON.stringify(secret).slice(1, -1));
+  });
+
+  it('L29 AC 15: a line that is cut is cleaned as text, and a name can make a secret', async () => {
+    const redactor = createRedactor();
+    redactor.addSecret('one', 'Key', 'api-key', SECRET);
+    const t = setup({ redact: (text) => redactor.redact(text).text });
+    t.log(0, `{"msg":"half ${SECRET}\n{"headers":{"authorization":"Basic YWJjOmRlZg"},"n":1}\n`);
+    const zip = readFileSync((await t.run(here, 'window')).path, 'latin1');
+    expect(zip).toContain('{"msg":"half [secret:Key]\n');
+    expect(zip).toContain('"authorization":"[redacted:authorization]"},"n":1}');
+    expect(zip).not.toMatch(/KODA-CANARY|YWJj/);
   });
 
   it('L29 AC 15: dumps come only after a yes to privacy.export_dumps_risk, and only of seven days', async () => {

@@ -7,18 +7,21 @@ import { usePagedQuery, useQuery } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { useDates } from '@/shared/preferences';
 import { groupsOf, type ImportReport, type ReportGroup } from './groups';
+import { SETTING_ROWS } from './setting-rows';
 
 /** More names than this are a count: the page of the group lists them all. */
 const NAMED = 5;
 
 /** The names of what was turned off, where a person knows it by one. An id is never shown. */
 function useNames() {
+  const { t } = useTranslation('settings');
   const automations = usePagedQuery('automations.list', {}).items;
   const { all: hosts } = useHosts();
   return ({ items }: ReportGroup): string[] =>
     items.flatMap(({ kind, id }) => {
       if (kind === 'trusted_folder' || kind === 'media_host' || kind === 'workspace_file')
         return [id];
+      if (kind === 'settings' && SETTING_ROWS[id]) return [t(`rows.${SETTING_ROWS[id]}.label`)];
       const row =
         kind === 'automations'
           ? automations.find((automation) => automation.id === id)
@@ -62,10 +65,13 @@ export function ImportReportDialog({
     >
       <ul className="flex flex-col divide-y divide-line text-sm text-fg">
         {groups.map((group) => {
-          const known = names(group);
-          const rest = group.items.length - Math.min(known.length, NAMED);
+          const named = names(group);
+          // The CLIs share one row in Settings.
+          const known = [...new Set(named)];
+          const unnamed = group.items.length - named.length;
+          const rest = unnamed + known.length - Math.min(known.length, NAMED);
           return (
-            <li key={`${group.labelKey}:${group.table ?? group.to ?? ''}`} className="py-2.5">
+            <li key={`${group.labelKey}:${group.table ?? ''}:${group.to ?? ''}`} className="py-2.5">
               <p>
                 {group.table ? (
                   <>

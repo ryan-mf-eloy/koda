@@ -126,6 +126,24 @@ it('L29 §5.9.2: the example is a real envelope of this build', async () => {
   expect(t.reports()).toEqual([]);
 });
 
+it('L29 AC 15: a secret with quotes and lines that came later is not in the copy', async () => {
+  const target = folder();
+  const t = desk({ 'os.pickFolder': () => ({ path: target }) });
+  const logs = join(t.dataDir, 'logs');
+  mkdirSync(logs, { recursive: true });
+  const secret = '{\n  "type": "service_account",\n  "id": "a\\\\b"\n}';
+  const inner = JSON.stringify({ message: `refused ${secret}` });
+  const line = JSON.stringify({ msg: 'refused', error: { message: `407 for ${secret}` }, inner });
+  writeFileSync(join(logs, `core-${toIso(t.clock.now()).slice(0, 10)}.jsonl`), `${line}\n`);
+  t.redactor.addSecret('sec_1', 'Account', 'api-key', secret);
+  const { value } = await t.client.app.exportDiagnostics({
+    ...{ destination: { pick: true }, includeCrashDumps: false },
+  });
+  const zip = readFileSync(value.path, 'latin1');
+  expect(zip).toContain('"message":"407 for [secret:Account]"');
+  expect(zip).not.toContain('service_account');
+});
+
 it('L29 AC 15: the copy of a Core has about, the speed and its logs, without a secret that came later', async () => {
   const target = folder();
   const t = desk({ 'os.pickFolder': () => ({ path: target }) });

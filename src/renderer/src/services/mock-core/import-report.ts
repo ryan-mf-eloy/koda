@@ -19,6 +19,12 @@ export function importedReport(state: MockState): ImportReport {
         state.agents.slice(0, 1).map(({ id }) => id),
         'covered_reset',
       ),
+      ...named(
+        'settings',
+        ['diagnostics.crashUpload.enabled', 'remote.enabled', 'updates.channel'],
+        'setting_reset',
+      ),
+      ...named('settings', ['workspaceFolder'], 'setting_local'),
       ...named('table', ['push_subscriptions'], 'table_emptied'),
     ],
     endpoints: custom.map(({ id, baseUrl }) => ({ connectionId: id, baseUrl: String(baseUrl) })),

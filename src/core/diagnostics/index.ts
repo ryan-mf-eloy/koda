@@ -6,4 +6,5 @@ export { createDiagnosticsService } from './service';
 export { createReleaseApp } from './app';
 export { createCrashReporter, type CrashReporter } from './crash';
 export { createDiagnosticsExport } from './export';
+export { spelledHome } from './mask';
 export { createRemoval, type Removal } from './removal';

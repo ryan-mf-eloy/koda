@@ -1037,7 +1037,10 @@ profile path at boot without trusting a path from a marker (R1312).
   acknowledgements) will have to be granted again" (key `storage.confirm.restore.detail`); the
   reset rows are listed in `storage.lastImportReport` with `source = 'restore'`; narrower values
   (ask rules, lower budgets and modes, a longer denylist, disabled tools) are kept and nothing is
-  reported as tampering. Either branch revokes the devices of §4.4 step 7 and states their count in
+  reported as tampering. Both branches keep the other settings and the trust in scripts of skills: a
+  backup comes from the data folder of this computer, also when its signatures cannot be verified, and
+  a person who repairs a damaged database expects the same folder and the same way to a phone. The
+  reset of settings of §5.10 is for archives only (R5725). Either branch revokes the devices of §4.4 step 7 and states their count in
   the confirm. Because `data.epoch` changes,
   every client drops its cache, cursors and pending commands (L01 §5.4, L30 §5.5).
 
@@ -1190,7 +1193,24 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
     automatic tool changes and confirmed OAuth origins. Drop private field bindings,
     OAuth registrations, host grants and connection details. Keep the account label
     for reconnection. A pending elicitation cannot survive replacement (R1313);
-  - set `skills.scripts_trusted = 0` (L12);
+  - set `skills.scripts_trusted = 0` (L12), reported as `storage.import.skill_scripts_untrusted`. The
+    skills of the release get their trust back at the next start, when their files are found equal to
+    the ones of the app (R5727);
+  - **settings** (R5725, R5726): a value of the archive counts only when it says how the person likes
+    to work or sets a limit. Each key of L26 §5.1 has one of these rules (`IMPORT_RULES` in
+    `core/settings/import-sanitizer.ts`; a key without a rule does not compile), and each value that
+    was not the default is a row of the report:
+
+    | Rule       | Keys                                                                                                                                                                                                                                                                                                                                                                     | What an import does                                                                                                                                                        |
+    | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+    | reset      | `diagnostics.crashUpload.*`, `remote.*`, `updates.channel`, `automations.webhookBaseUrl`, `.webhookPort`, `.relayWebhooks` and `.wakeToRun`, `computer.desktop.enabled` and `.uinputOptIn`, `git.autoCleanupWorktrees`, `labs.*`, the switches of the CLIs (`runtimes.claudeCli`, `.codex`, `.copilot`, `.grokBuild`, `.acpGeneric`), `memory.embeddingDownloadAccepted` | the default: it sends, listens, wakes, controls or deletes here, names an address or an update channel, or is a yes from another computer (`storage.import.setting_reset`) |
+    | here       | `workspaceFolder`, `git.worktreePath`, `git.projectsFolder`, `launchAtLogin`                                                                                                                                                                                                                                                                                             | what this computer had, or else the default. The workspace files of the archive go to the same folder (`storage.import.setting_local`)                                     |
+    | permission | `permissionMode`                                                                                                                                                                                                                                                                                                                                                         | the narrower of the value and `ask` (`storage.import.covered_reset`)                                                                                                       |
+    | covered    | `guardrails.*`                                                                                                                                                                                                                                                                                                                                                           | as the first item of this list says                                                                                                                                        |
+    | keep       | every other key                                                                                                                                                                                                                                                                                                                                                          | taken as found. `updates.auto` and `catalogue.networkRefresh` are on by default, so an archive can only make Koda send less                                                |
+
+    A key that this version does not know is deleted. `device_settings` is emptied (below);
+
   - pause every automation and routine (`enabled = 0`, `paused_reason = 'import'`, L18), reported as
     `storage.import.automation_paused`;
   - delete `agent_extra_dirs` rows outside the workspace folder (L10);
