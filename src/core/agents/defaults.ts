@@ -44,7 +44,7 @@ export const noLiveFacts: AgentLiveFactsPort = {
 export const unknownModels: ModelCatalog = { status: () => 'unknown', defaultChat: () => null };
 
 /** L03 folder trust until P2 is wired: nothing outside the workspace folder is trusted. */
-export const noTrustedFolders: FolderTrust = { isTrusted: () => false };
+export const noTrustedFolders: FolderTrust = { isTrusted: () => false, configFiles: () => [] };
 
 /** L12 skills are M4. */
 export const noSkills: SkillsPort = {

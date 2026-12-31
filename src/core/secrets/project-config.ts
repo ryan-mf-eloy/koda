@@ -118,6 +118,14 @@ async function locate(folder: string, entry: string, api: PathApi) {
   return entry.endsWith('/') ? ({ full, kind: 'directory' } as const) : undefined;
 }
 
+/** Which of them a folder has, for the question about its trust. Nothing in them is read. */
+export async function configFilesOf(folder: string, api: PathApi): Promise<string[]> {
+  const found: string[] = [];
+  for (const entry of PROJECT_CONFIG_ENTRIES)
+    if (await locate(folder, entry, api)) found.push(entry);
+  return found;
+}
+
 export async function projectConfig(folder: string, api: PathApi, random: RandomBytes) {
   const hash = createHash('sha256');
   const configFiles: string[] = [];

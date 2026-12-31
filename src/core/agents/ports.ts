@@ -254,6 +254,8 @@ export interface AgentModelRefs {
 export interface FolderTrust {
   /** True when the real path is a trusted folder or inside one (L03 §5.13). */
   isTrusted(realPath: string): MaybePromise<boolean>;
+  /** The project config files the question about the folder names (L03 §5.13). */
+  configFiles(realPath: string): MaybePromise<readonly string[]>;
 }
 
 export type FormSkill = z.infer<typeof FormSkillSchema>;

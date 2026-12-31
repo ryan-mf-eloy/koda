@@ -534,7 +534,9 @@ denylist, M1 checks the data dir and, under the home directory, `.ssh`, `.gnupg`
 `Library/Keychains`. On macOS and Windows paths compare case-folded. A refused path fails `storage.invalid_dir` with `params.reason` set to the
 §5.1 key (`dirInvalid`, `dirForbidden`, `dirNotWritable`) and `params.field`. A path
 outside the workspace folder `~/Koda` must also be a trusted folder (L03 §5.13); otherwise the
-update fails `folder.untrusted` and the editor opens the trust dialog. Changing the output folder
+update fails `folder.untrusted` with `params.field`, `params.path` (the path on the disk) and
+`params.files` (the configuration files found there, L03 §5.13), and the editor opens the trust
+dialog: "Trust and save" trusts that path and saves again (R5557). Changing the output folder
 does not move existing files; tracked artifacts keep their paths, because moving user files
 silently can break links the user made. Extra folders follow the same rules; `read` folders need
 only be readable. A run whose instruction comes from outside (L09 §5.6.1) sees neither: its only

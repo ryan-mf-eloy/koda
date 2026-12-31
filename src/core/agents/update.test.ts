@@ -177,6 +177,15 @@ describe('output and extra folders (L10 §5.5)', () => {
 
     const outside = join(h.home, 'Projects', 'out');
     expect(await dirError(outside, id, 1)).toBe('folder.untrusted');
+    const asked = await failure(
+      h.service.update({ id, rev: 1, patch: { storage: { outputDir: outside } } }, LOCAL),
+    );
+    // The question about the folder names it as it is on disk, with its config files (R5557).
+    expect(asked.messageRef.params).toEqual({
+      field: 'outputDir',
+      path: join(realpathSync.native(h.home), 'Projects', 'out'),
+      files: 'AGENTS.md, .mcp.json',
+    });
     h.trusted.add(join(realpathSync.native(h.home), 'Projects', 'out'));
     const { value } = await h.service.update(
       { id, rev: 1, patch: { storage: { outputDir: outside } } },

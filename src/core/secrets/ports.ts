@@ -300,6 +300,8 @@ export interface SecretRedactor {
 /** L03 §5.13, consumed by L10 (agent dirs), L20 (projects) and sessions. */
 export interface FolderTrust {
   isTrusted(path: string): boolean;
+  /** The project config files of a folder that is not trusted yet: its question names them. */
+  configFiles(path: string): Promise<string[]>;
   list(): TrustedFolder[];
 }
 

@@ -178,7 +178,10 @@ export function agentsHarness(options: HarnessOptions = {}) {
     conversations: conversations.port,
     runs,
     catalog: options.catalog ?? unknownModels,
-    trust: { isTrusted: (path: string) => trusted.has(path) },
+    trust: {
+      isTrusted: (path: string) => trusted.has(path),
+      configFiles: () => ['AGENTS.md', '.mcp.json'],
+    },
     skills: noSkills,
     budgets: {
       copyAgentDay: async (_id, companion) => (_target, tx) => {

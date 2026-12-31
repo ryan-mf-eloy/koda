@@ -15,7 +15,7 @@ import {
   stripTrailing,
 } from './folder-paths';
 import type { FolderTrust } from './ports';
-import { projectConfig } from './project-config';
+import { configFilesOf, projectConfig } from './project-config';
 import { createProjectTrust } from './project-trust';
 import { trustedFoldersEntry } from './row-mac/entries/others';
 import type { Vault } from './vault';
@@ -237,6 +237,7 @@ export function createFolderTrust(deps: FolderTrustDeps) {
       const target = resolvedForCheck(path.normalize('NFC'), api);
       return target !== undefined && grants().some((p) => isWithin(p, target, api));
     },
+    configFiles: (path) => configFilesOf(path, api),
   };
 
   const projectTrust = createProjectTrust(deps, { forbidden, visible, grant, revoke });

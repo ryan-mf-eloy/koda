@@ -67,6 +67,10 @@ describe('folder trust (L03 §4.3, §5.13)', () => {
   it('L03 AC 20: untrusting a project stops it being trusted at once', async () => {
     const m = start({ keyWrapper: testKeyWrapper() });
     await m.vault.ready();
+    // The question before it names the same files, and trusts nothing by asking (R5557).
+    const asked = await m.folders.configFiles(project);
+    expect(asked.sort()).toEqual(['.claude/skills/', '.mcp.json', 'AGENTS.md']);
+    expect(m.folders.isTrusted(project)).toBe(false);
     const out = await m.api.trustFolder({ path: `${project}/` }, P);
     expect(out.value.path).toBe(project);
     expect(out.value.configFiles.sort()).toEqual(['.claude/skills/', '.mcp.json', 'AGENTS.md']);
