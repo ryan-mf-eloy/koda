@@ -1,6 +1,5 @@
 {
   "title": "Fluxo de trabalho",
-  "description": "Os estados das tarefas, suas etiquetas e o que as move",
   "command": "Editar o fluxo das tarefas",
   "back": "Voltar para tarefas",
   "loading": "Carregando o fluxo",

@@ -181,7 +181,7 @@ it('L20 §9.1: a project that no longer exists is not kept on screen', async () 
 });
 
 it.each([
-  ['projects', '/code', 'acme/web', 'listRepos', 'repos'],
+  ['projects', '/code', 'web', 'listRepos', 'repos'],
   ['pull requests', '/code/acme-web/pulls', 'Fix navigation', 'listPulls', 'pulls'],
   ['issues', '/code/acme-web/issues', 'Broken link', 'listIssues', 'issues'],
   ['pipelines', '/code/acme-web/pipelines', 'Nightly change', 'listPipelines', 'pipelines'],

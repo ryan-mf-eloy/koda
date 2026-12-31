@@ -1,6 +1,5 @@
 {
   "title": "Reports",
-  "description": "What the team used and what it cost",
   "tabs": {
     "overview": "Overview",
     "models": "Models",
@@ -48,7 +47,7 @@
       "90d": "vs previous 90 days"
     },
     "billed": "Billed",
-    "equivalent": "≈ {{cost}} at API prices (estimate)"
+    "equivalent": "{{cost}} at API prices (estimate)"
   },
   "usage": {
     "title": "Usage over time",
@@ -60,7 +59,7 @@
       "tokens": "{{value}} tokens in this period",
       "requests": "{{value}} requests in this period",
       "billed": "{{value}} billed in this period",
-      "equivalent": "≈ {{value}} at API prices in this period (estimate)"
+      "equivalent": "{{value}} at API prices in this period (estimate)"
     },
     "metric": {
       "label": "Metric",
@@ -116,7 +115,7 @@
     "none": "No monthly budget is set.",
     "kind": {
       "billed": "Billed this month",
-      "equivalent": "≈ At API prices this month (estimate)"
+      "equivalent": "At API prices this month (estimate)"
     }
   },
   "detail": {
@@ -184,7 +183,7 @@
     "reply": "Reply"
   },
   "limits": {
-    "intro": "Rate-limit windows as your providers report them. Koda warns you before an agent hits a limit.",
+    "intro": "What your providers report. Koda warns before an agent reaches a limit.",
     "empty": "No usage limits to show",
     "emptyHint": "Connect a provider with a plan or rate limits to track them here.",
     "connect": "Connect a provider",

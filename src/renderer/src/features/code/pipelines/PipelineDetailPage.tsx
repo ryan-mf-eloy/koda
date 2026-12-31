@@ -20,7 +20,7 @@ export function PipelineDetailPage() {
   const pipeline = usePipeline(repoId, pipelineId);
   const run = lastValue(pipeline);
   usePageTab({
-    title: run ? `${run.name} · ${run.commitSha}` : t('tabs.pipelines'),
+    title: run ? `${run.name} · ${run.commitSha.slice(0, 7)}` : t('tabs.pipelines'),
     icon: <CirclePlay strokeWidth={1.75} />,
   });
 

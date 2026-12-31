@@ -27,6 +27,8 @@ default. Agents in the project commit, push and open pull requests as it.
 
 `/code/:repoId` redirects to the primary worktree's changes.
 
+`/code` lists the projects as cards: the logo of the service, name, owner and default branch.
+
 ## Changes (`/code/:repoId/changes/:worktreeId`)
 
 Three areas: file list (left, 280px) · diff viewer (centre) · commit panel (inside the file list

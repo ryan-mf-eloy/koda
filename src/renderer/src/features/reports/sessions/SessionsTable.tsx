@@ -105,7 +105,7 @@ export function SessionsTable({ rows, names, selectedId, onOpen }: SessionsTable
             numeric: true,
             sortValue: (s: SessionUsageRow) => sortable(s.equivalentUsd),
             cell: (s: SessionUsageRow) =>
-              s.equivalentUsd === 0 ? null : `≈ ${f.cost(s.equivalentUsd)}`,
+              s.equivalentUsd === 0 ? null : f.about(f.cost(s.equivalentUsd)),
             className: 'text-fg-secondary',
           },
         ]

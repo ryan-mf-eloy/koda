@@ -1,6 +1,5 @@
 {
   "title": "Workflow",
-  "description": "The states tasks move through, their labels and what moves them",
   "command": "Edit task workflow",
   "back": "Back to tasks",
   "loading": "Loading the workflow",

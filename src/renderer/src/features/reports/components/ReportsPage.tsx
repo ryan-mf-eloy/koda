@@ -59,7 +59,6 @@ export function ReportsPage() {
       <PageHeader
         title={t('title')}
         icon={<ChartColumn strokeWidth={1.75} />}
-        description={<span className="hidden @5xl/reports:inline">{t('description')}</span>}
         actions={<ReportsActions report={report} pending={query.refetching} />}
         tabs={
           <Tabs
@@ -75,7 +74,7 @@ export function ReportsPage() {
       </PageBody>
       {report ? <BudgetDialog budget={report.budget} /> : null}
       {shown ? (
-        <RightPanelContent>
+        <RightPanelContent kind="overview">
           <ReportsRightPanel report={shown} names={names} />
         </RightPanelContent>
       ) : null}

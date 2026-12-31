@@ -48,7 +48,7 @@ describe('money that is not known (L21 §5.3, §9)', () => {
     });
     await advance(1_500);
     expect(screen.getAllByText(/≥ \$10\.00/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/≈ ≥ \$90\.00 at API prices/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/^≥ \$90\.00 at API prices/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/\$100\.00/)).toBeNull();
   });
 });

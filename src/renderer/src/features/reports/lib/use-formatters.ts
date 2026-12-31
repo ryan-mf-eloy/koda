@@ -21,6 +21,8 @@ export function useFormatters() {
     const cost = (usd: number | null) => formatMoney(usd, {}, locale);
     const money = (usd: number | null, row: Priced) =>
       formatMoney(usd, { partial: row.unpricedRequests > 0 }, locale);
+    /** Marks an estimate; "at least" and "unknown" already say that it is not exact. */
+    const about = (text: string) => (/^[≥—]/.test(text) ? text : `≈ ${text}`);
     return {
       locale,
       /** "$" in English, "US$" in Portuguese: the prefix for money inputs. */
@@ -34,10 +36,11 @@ export function useFormatters() {
         metric === 'billed' || metric === 'equivalent' ? cost : tokens,
       /** An amount of a usage row: "—" when unknown, `≥` when some of its calls have no price. */
       money,
+      about,
       /** What one piece of work cost: billed, or at the API price when a subscription did it. */
       usageCost: (row: Priced & Pick<Usage, 'billedUsd' | 'equivalentUsd'>) =>
         row.billedUsd === 0 && row.equivalentUsd !== 0
-          ? `≈ ${money(row.equivalentUsd, row)}`
+          ? about(money(row.equivalentUsd, row))
           : money(row.billedUsd, row),
       /** Chart axis labels: "$50" rather than "$50.00". */
       costTick: (usd: number) => formatCostTick(usd, locale),

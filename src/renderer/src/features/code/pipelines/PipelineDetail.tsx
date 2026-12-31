@@ -108,7 +108,7 @@ export function PipelineDetail({ pipeline, repo }: PipelineDetailProps) {
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-muted">
           <span className="font-medium text-fg-secondary">{pipeline.name}</span>
-          <span className="font-mono">{pipeline.commitSha}</span>
+          <span className="font-mono">{pipeline.commitSha.slice(0, 7)}</span>
           <span className="inline-flex items-center gap-1 font-mono">
             <GitBranch strokeWidth={1.75} className="size-3.5" />
             {pipeline.branch}

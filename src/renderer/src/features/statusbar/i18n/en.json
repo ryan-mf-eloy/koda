@@ -48,7 +48,7 @@
     "cached": "Cached",
     "topModels": "Top models",
     "reports": "Open reports",
-    "equivalent": "≈ {{cost}} at API prices (estimate)",
+    "equivalent": "{{cost}} at API prices (estimate)",
     "partial_one": "Partial: {{count}} request has no price yet",
     "partial_other": "Partial: {{count}} requests have no price yet",
     "cliTurns_one": "{{count}} CLI turn",

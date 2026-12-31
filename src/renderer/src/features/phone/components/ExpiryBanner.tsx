@@ -13,7 +13,7 @@ export function ExpiryBanner() {
   return (
     <p
       role="status"
-      className="flex shrink-0 items-center gap-2 border-b border-warning-line bg-warning-soft px-3 py-2 text-xs text-fg"
+      className="flex shrink-0 items-center gap-2 bg-warning-soft px-3 py-2 text-xs text-fg"
     >
       <Clock strokeWidth={1.75} className="size-3.5 shrink-0 text-warning" aria-hidden />
       {days <= 1 ? t('pwa.expiry_today') : t('pwa.expiry', { count: days })}
