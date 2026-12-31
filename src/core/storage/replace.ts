@@ -132,15 +132,21 @@ export function stageNext(layout: StorageLayout, source: string): void {
   rmSync(layout.next, { force: true });
   copyFileSync(source, layout.next);
   fsyncFile(layout.next);
-  const conn = new Database(layout.next, { fileMustExist: true });
+  const problem = problemOf(layout.next);
+  if (problem === undefined) return;
+  // Only now: Windows does not delete a file that is open.
+  rmSync(layout.next, { force: true });
+  throw new KodaError('db.corrupt', { detail: problem });
+}
+
+function problemOf(path: string): string | undefined {
+  const conn = new Database(path, { fileMustExist: true });
   try {
     conn.pragma('trusted_schema = OFF');
-    const result = conn.pragma('integrity_check', { simple: true });
-    if (result !== 'ok') throw new KodaError('db.corrupt', { detail: 'staged database' });
-  } catch (error) {
-    rmSync(layout.next, { force: true });
-    if (error instanceof KodaError) throw error;
-    throw new KodaError('db.corrupt', { detail: 'staged database unreadable' });
+    const whole = conn.pragma('integrity_check', { simple: true }) === 'ok';
+    return whole ? undefined : 'staged database';
+  } catch {
+    return 'staged database unreadable';
   } finally {
     conn.close();
   }
