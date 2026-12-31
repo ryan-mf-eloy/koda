@@ -4,6 +4,7 @@ import * as z from 'zod';
 import type { Db, WriteTx } from '../db';
 import { KodaError, type Clock, type IdGenerator, type Logger } from '../kernel';
 import {
+  exactStat,
   fileIdentity,
   inventory,
   isInstruction,
@@ -82,7 +83,9 @@ export function createCommandFiles(deps: CommandFileDeps) {
         return 'deny' as const;
       }
     }
-    const row = latest.get(key, fileIdentity(stat)) as Decision | undefined;
+    const exact = exactStat(path, stat);
+    if (!exact) return 'deny' as const;
+    const row = latest.get(key, fileIdentity(exact)) as Decision | undefined;
     if (!row) return 'allow' as const;
     if (row.allowed !== 1 || !row.fingerprint) return 'deny' as const;
     return { fingerprint: row.fingerprint };

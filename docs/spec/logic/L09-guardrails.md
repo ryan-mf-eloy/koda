@@ -1318,7 +1318,8 @@ inside the denylist is refused when saved (L10).
    below); re-resolve the opened handle's path (`/proc/self/fd/N` on Linux, `F_GETPATH` on macOS,
    `GetFinalPathNameByHandleW` on Windows) and also compare `dev`/`ino` of the handle with a fresh
    `lstat`; abort with `guardrail.scope_race` if the handle left scope or they differ. The handle
-   check catches a swapped parent directory, which an `lstat` comparison alone does not.
+   check catches a swapped parent directory, which an `lstat` comparison alone does not. The numbers
+   are compared exactly, because those of Windows can be over 2^53 and then round to one (R5416).
 5. Writes go to an `O_EXCL` temp file in the same directory, `fsync`, re-verify the directory
    handle, then rename. At this last check the directory named by the path must still have
    the open directory's device and inode. Resolving the path alone can miss a replacement at

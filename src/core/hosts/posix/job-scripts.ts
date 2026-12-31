@@ -58,8 +58,8 @@ const LEADS = `leads() {
  * a program: the `dd` of macOS and of Ubuntu 26.04 then waits for a full block, and so does the
  * `head` of others, and a command that goes on would say nothing (R5439, R5413). The system itself
  * ends the file at the limit. Its unit is 512 bytes for POSIX and 1,024 for the `sh` of macOS, so
- * the first write asks. At the limit `keep` goes on reading: a command is not stopped because it
- * says too much.
+ * a first write asks, into a file that nobody follows. At the limit `keep` goes on reading: a
+ * command is not stopped because it says too much.
  */
 export const WRAPPER = `k_base=$1
 k_mask=$2
@@ -69,8 +69,8 @@ umask 077
 ${STARTED}${LEADS}
 leads || exit 125
 : > "$k_base.out" && : > "$k_base.err" && mkfifo "$k_base.o" "$k_base.e" || exit 125
-( trap '' XFSZ; ulimit -f 1 && printf %1024s x > "$k_base.out" ) 2> /dev/null
-k_unit=$(($(wc -c < "$k_base.out")))
+( trap '' XFSZ; ulimit -f 1 && printf %1024s x > "$k_base.status.tmp" ) 2> /dev/null
+k_unit=$(($(wc -c < "$k_base.status.tmp")))
 keep() {
   if [ "$k_unit" -gt 0 ]; then
     ( trap '' XFSZ; ulimit -f "$((${OUTPUT_BYTES} / k_unit))"; cat > "$1" ) 2> /dev/null

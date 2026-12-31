@@ -149,12 +149,14 @@ export function createInstalls(deps: InstallsDeps) {
     ended(session: CoreSession, head: number): void {
       const before = heads.get(session);
       heads.set(session, head);
-      // The first one comes inside the steps, and those read all of them.
-      if (before === undefined || before === head) return;
       const { hostId } = session;
+      const removed = () => rows.ofHost(hostId).some((row) => row.removed_at !== null);
+      // The first one comes inside the steps, and those read all of them. But the last run of a
+      // removed install can have ended since the host answered for it, and no other one tells (R5414).
+      if (before === undefined ? !removed() : before === head) return;
       runs.pull(session).then(
         () => {
-          if (!rows.ofHost(hostId).some((row) => row.removed_at !== null)) return;
+          if (!removed()) return;
           rest.wake(session);
           deps.deliver(hostId);
         },

@@ -42,11 +42,12 @@ describe.skipIf(process.platform === 'win32' || !hasScript)(
   'node-pty on the `script` of the host (L24b §5.29, R5285)',
   () => {
     it('gives a program a terminal with a size, its words, its environment and its exit code', async () => {
-      const words = `test -t 0 && test -t 1 && stty size && echo "[$1][$2]$TERM $KEPT \${SHELL-none}"; exit 7`;
+      // bash sets `SHELL` for itself, so the question is what a program of it is given.
+      const words = `test -t 0 && test -t 1 && stty size && echo "[$1][$2]$TERM $KEPT:$(env | grep ^SHELL=)."; exit 7`;
       const run = terminal('sh', ['-c', words, 'sh', "it's $HOME", 'a  b'], { KEPT: 'kept' });
       expect(await run.exit).toEqual({ exitCode: 7 });
       expect(run.output()).toContain('30 100');
-      expect(run.output()).toContain("[it's $HOME][a  b]xterm-256color kept none");
+      expect(run.output()).toContain("[it's $HOME][a  b]xterm-256color kept:.");
       expect(run.pty.pid).toBeGreaterThan(1);
     });
 
@@ -58,6 +59,24 @@ describe.skipIf(process.platform === 'win32' || !hasScript)(
       writeFileSync(join(bin, 'tty'), words, { mode: 0o755 });
       const run = terminal('sh', ['-c', 'exit 3'], { PATH: `${bin}${delimiter}${PATH}` });
       expect(await run.exit).toEqual({ exitCode: 3 });
+    });
+
+    it('R5415: gives a `script` that refuses a socket a pipe, as that of macOS', async () => {
+      const bin = mkdtempSync(join(tmpdir(), 'koda-script-'));
+      onTestFinished(() => rmSync(bin, { recursive: true, force: true }));
+      const PATH = process.env.PATH ?? '';
+      const words = [
+        '#!/bin/sh',
+        'if [ -S /dev/stdin ]; then echo "script: tcgetattr/ioctl: refused" >&2; exit 1; fi',
+        'PATH=${PATH#*:} exec script "$@"',
+      ].join('\n');
+      writeFileSync(join(bin, 'script'), words, { mode: 0o755 });
+      const run = terminal('sh', ['-c', 'read -r x; echo "got $x"; exit 4'], {
+        PATH: `${bin}${delimiter}${PATH}`,
+      });
+      run.pty.write('hello\r');
+      expect(await run.exit).toEqual({ exitCode: 4 });
+      expect(run.output()).toContain('got hello');
     });
 
     it('writes to the program and tells it a new size', async () => {
