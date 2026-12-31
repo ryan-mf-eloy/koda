@@ -20,6 +20,7 @@ export function useBarPace<T>(): {
     now: clockNow(),
   }));
   const newest = useRef<T | undefined>(undefined);
+  // Not the time of day: somebody can set that back, and the bar would wait as long.
   const shownAt = useRef(Number.NEGATIVE_INFINITY);
   const timer = useRef<number | undefined>(undefined);
 
@@ -29,13 +30,12 @@ export function useBarPace<T>(): {
     if (timer.current !== undefined || isHidden()) return;
     const show = () => {
       timer.current = undefined;
-      const wait = shownAt.current + PACE_MS - Date.now();
-      // A clock that somebody set back makes nobody wait longer than usual.
+      const wait = shownAt.current + PACE_MS - performance.now();
       if (wait > 0) {
-        timer.current = window.setTimeout(show, Math.min(wait, PACE_MS));
+        timer.current = window.setTimeout(show, wait);
         return;
       }
-      shownAt.current = Date.now();
+      shownAt.current = performance.now();
       setShown({ value: newest.current, now: clockNow() });
     };
     show();
@@ -43,7 +43,7 @@ export function useBarPace<T>(): {
 
   // The second begins when the change is there, not when it was asked for (R5680).
   useLayoutEffect(() => {
-    if (shownAt.current > 0) shownAt.current = Date.now();
+    if (Number.isFinite(shownAt.current)) shownAt.current = performance.now();
   }, [shown]);
 
   useEffect(() => {

@@ -45,7 +45,7 @@ it('L27 B21, R5680: the second counts from the change that was drawn, however lo
   const { result, unmount } = renderHook(() => {
     const bar = useBarPace<number>();
     // The time that the first drawing of a busy window takes.
-    if (slow > 0) vi.setSystemTime(Date.now() + slow);
+    if (slow > 0) vi.advanceTimersByTime(slow);
     slow = 0;
     useLayoutEffect(() => void commits.push(Date.now()), [bar.value]);
     return bar;
@@ -76,5 +76,19 @@ it('L27 AC 4, R5680: a hidden bar takes the changes, sets no timer and shows the
   act(() => void vi.advanceTimersByTime(1_000));
   expect(result.current.value).toBe(2);
   hidden.mockRestore();
+  unmount();
+});
+
+it('L27 B21: a clock of the computer that stands still or goes back holds no change up', () => {
+  const { result, unmount } = renderHook(() => useBarPace<number>());
+  act(() => result.current.update(() => 1));
+  const wall = vi.spyOn(Date, 'now').mockReturnValue(Date.now() - 3_600_000);
+  act(() => result.current.update(() => 2));
+  act(() => void vi.advanceTimersByTime(1_000));
+  expect(result.current.value).toBe(2);
+  act(() => result.current.update(() => 3));
+  act(() => void vi.advanceTimersByTime(1_000));
+  expect(result.current.value).toBe(3);
+  wall.mockRestore();
   unmount();
 });
