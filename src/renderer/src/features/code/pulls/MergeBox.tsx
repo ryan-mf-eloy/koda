@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { useCommand, useQuery } from '@/services';
 import { pullInput, type PullRequestView as PullRequest, type Project } from '@/services/code';
 import { CommandError } from '../shared/CommandError';
-import { useDeleteMergedBranch } from '../hooks/use-delete-merged-branch';
 import {
   Button,
   Checkbox,
@@ -59,6 +58,7 @@ function MergeDecision({ pr, host }: MergeBoxProps) {
   const [acceptedMethod, setAcceptedMethod] = useState<MergeMethod>();
   if (acceptedMethod && acceptedMethod !== method) setAcceptedMethod(undefined);
   const [deleteBranch, setDelete] = useState(false);
+  const [gone, setGone] = useState(false);
   const input = pullInput(pr.repoId, pr.number);
   const query = useQuery('code.getPull', input);
   const busy = merge.state === 'pending' || auto.state === 'pending';
@@ -84,6 +84,8 @@ function MergeDecision({ pr, host }: MergeBoxProps) {
       expectedHeadSha: pr.headSha,
       ...(!atomic ? { acceptNonAtomicHead: true as const } : {}),
     });
+    // The branch went with the merge, so nothing is left to delete.
+    if (result?.state === 'merged' && deleteBranch) setGone(true);
     if (result?.state === 'merged')
       toast({ title: t('merge.done', { number: pr.number }), tone: 'success' });
     if (!result) {
@@ -179,7 +181,7 @@ function MergeDecision({ pr, host }: MergeBoxProps) {
           )}
         </div>
       ) : null}
-      {state === 'merged' && !pr.fork && <DeleteMergedBranchButton pr={pr} />}
+      {state === 'merged' && !pr.fork && !gone && <DeleteMergedBranchButton pr={pr} />}
       <CommandError error={merge.error} />
     </div>
   );
@@ -187,11 +189,11 @@ function MergeDecision({ pr, host }: MergeBoxProps) {
 
 function DeleteMergedBranchButton({ pr }: { pr: PullRequest }) {
   const { t } = useTranslation('code');
-  const remove = useDeleteMergedBranch();
+  const remove = useCommand('code.deleteMergedBranch');
   const [confirm, setConfirm] = useState(false);
   const [removed, setRemoved] = useState(false);
   async function submit() {
-    const result = await remove?.run({
+    const result = await remove.run({
       ...pullInput(pr.repoId, pr.number),
       expectedSourceBranch: pr.sourceBranch,
       expectedHeadSha: pr.headSha,
@@ -206,7 +208,7 @@ function DeleteMergedBranchButton({ pr }: { pr: PullRequest }) {
     <>
       <Button
         size="sm"
-        disabled={!remove || removed || remove.state === 'pending'}
+        disabled={removed || remove.state === 'pending'}
         onClick={() => setConfirm(true)}
       >
         {t('merge.deleteBranch')}
@@ -220,7 +222,7 @@ function DeleteMergedBranchButton({ pr }: { pr: PullRequest }) {
         cancelLabel={t('common:actions.cancel')}
         onConfirm={submit}
       />
-      <CommandError error={remove?.error} />
+      <CommandError error={remove.error} />
     </>
   );
 }

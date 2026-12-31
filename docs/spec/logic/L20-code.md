@@ -2042,9 +2042,10 @@ of method or head clears that consent, including a switch back to an earlier met
 head blocks resubmission (R4041).
 After `forge.auto_merge_disabled`, disable the switch for this pull revision and show the
 localized reason beside it. Other failures still allow another attempt (R4047).
-The pre-merge delete option is explicit. A separate post-merge delete is disabled
-until supported and must confirm the branch, head and risk of concurrent changes
-(R2890–R2892).
+The pre-merge delete option is explicit. A branch that stayed after the merge
+can be deleted from the same box with `code.deleteMergedBranch`. It asks first, naming the branch, and
+the Core compares the head before it deletes (R2890–R2892, R5603). Where the branch went with the
+merge the action is not there.
 
 ### 9.7 Terminal rendering
 

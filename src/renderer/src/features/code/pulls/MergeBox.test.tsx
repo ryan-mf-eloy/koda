@@ -5,7 +5,6 @@ import { DataLayerProvider } from '@/services';
 import { codePeer, examplePull as pr } from '@/services/data/code-test-peer';
 import { fixtureId, type Harness } from '@/services/data/test-harness';
 import { CommentBox } from './CommentBox';
-import * as deleteHook from '../hooks/use-delete-merged-branch';
 
 import { KodaError } from '@/services/integrations';
 import { MergeBox } from './MergeBox';
@@ -79,13 +78,8 @@ it('R4057: a pull from a fork offers no deletion of a branch in another reposito
 });
 
 it('L20 §5.9: deleting a merged branch is a distinct confirmation pinned to the reviewed head', async () => {
-  const remove = vi.fn(async () => ({ ok: true as const }));
-  vi.spyOn(deleteHook, 'useDeleteMergedBranch').mockReturnValue({
-    run: remove,
-    state: 'idle',
-    error: undefined,
-  });
-  peer = codePeer({});
+  const remove = vi.fn(async (_input: unknown) => ({ value: { ok: true as const }, changeSeq: 1 }));
+  peer = codePeer({ deleteMergedBranch: remove });
   render(
     <MemoryRouter>
       <DataLayerProvider layer={peer.layer}>
@@ -99,7 +93,7 @@ it('L20 §5.9: deleting a merged branch is a distinct confirmation pinned to the
   expect(remove).not.toHaveBeenCalled();
   fireEvent.click(within(dialog).getByRole('button', { name: 'merge.deleteBranch' }));
   await waitFor(() =>
-    expect(remove).toHaveBeenCalledWith({
+    expect(remove.mock.calls[0]?.[0]).toMatchObject({
       repoId: pr.repoId,
       number: pr.number,
       expectedSourceBranch: pr.sourceBranch,
@@ -200,13 +194,8 @@ it('L20 §5.7: an outdated selection cannot submit via keyboard and can be clear
 });
 
 it('L20 §5.9: a new branch at the same head requires a fresh deletion confirmation', async () => {
-  const remove = vi.fn(async () => ({ ok: true as const }));
-  vi.spyOn(deleteHook, 'useDeleteMergedBranch').mockReturnValue({
-    run: remove,
-    state: 'idle',
-    error: undefined,
-  });
-  peer = codePeer({});
+  const remove = vi.fn(async (_input: unknown) => ({ value: { ok: true as const }, changeSeq: 1 }));
+  peer = codePeer({ deleteMergedBranch: remove });
   function tree(sourceBranch: string) {
     return (
       <MemoryRouter>
