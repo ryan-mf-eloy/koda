@@ -83,6 +83,14 @@ export const NATIVE_CALL = `function Native-Call([string]$dll,[string]$name,[typ
 }
 `;
 
+/** `$room` is the memory of the computer and what of it is free, in bytes, or nothing. */
+export const MEMORY = `$status=Native-Call 'kernel32.dll' 'GlobalMemoryStatusEx' ([bool]) ([type[]]@([byte[]]))
+$said=New-Object byte[] 64
+$said[0]=64
+$room=$null
+if($status::GlobalMemoryStatusEx($said)){ $room=@([BitConverter]::ToUInt64($said,8),[BitConverter]::ToUInt64($said,16)) }
+`;
+
 /**
  * Ends a process and everything that it has started. `taskkill /T` asks WMI who started what, and
  * WMI answers no user of an SSH session who is not an administrator (R5576). The system itself tells

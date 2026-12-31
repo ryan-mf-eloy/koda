@@ -1,8 +1,15 @@
 /**
+ * How a program ended, as Windows writes it. The shell of the user can turn the code of this script
+ * into another one, so the code is said as well (R5579).
+ */
+const UNSIGNED =
+  'function Unsigned([long]$code){ if($code -lt 0){ $code+4294967296 }else{ $code } }\n';
+
+/**
  * `run --stream` in PowerShell (L24b §5.6): a program with the streams of the connection, frames on
  * the input, and an end after ten seconds without a sign of the desktop.
  */
-export const STREAM = `$r=ConvertFrom-Json (Read-Text $kodaIn)
+export const STREAM = `${UNSIGNED}$r=ConvertFrom-Json (Read-Text $kodaIn)
 if($r.mark){ Put $Out "$($r.mark)\`n" }
 try{
   $start=Prepare $r
@@ -54,8 +61,10 @@ while(-not $child.HasExited){
 }
 $null=$child.WaitForExit(5000)
 try{ $null=$errors.Wait(2000) }catch{}
-if($lost){ exit 125 }
-exit $child.ExitCode
+$code=125
+if(-not $lost){ $code=$child.ExitCode }
+if($r.mark){ Put $Err "$($r.mark) end $(Unsigned $code)\`n" }
+exit $code
 `;
 
 /**
@@ -63,11 +72,11 @@ exit $child.ExitCode
  * seconds or is gone. The console gives Ctrl+C to this script too, which then goes on in the
  * `finally` of the call that was stopped.
  */
-export const CONSOLE = `$r=ConvertFrom-Json $request
+export const CONSOLE = `${UNSIGNED}$r=ConvertFrom-Json $request
 $at=Join-Path (Native $r.dir) $r.id
 try{ $start=Prepare $r; $child=[Diagnostics.Process]::Start($start) }catch{ Refuse (Word $_) }
-[IO.File]::WriteAllText("$at.pid.tmp","$($child.Id) $(Micros $child.StartTime)\`n")
-[IO.File]::Move("$at.pid.tmp","$at.pid")
+function Put-File([string]$ending,[string]$words){ [IO.File]::WriteAllText("$at.$ending.tmp","$words\`n"); [IO.File]::Move("$at.$ending.tmp","$at.$ending") }
+Put-File 'pid' "$($child.Id) $(Micros $child.StartTime)"
 $heard=[Diagnostics.Stopwatch]::StartNew()
 $seen=@{at=[DateTime]::MinValue}
 function Wait-Child {
@@ -79,6 +88,7 @@ function Wait-Child {
       if($now -and $now -ne $seen.at){ $seen.at=$now; $heard.Restart() }
       if(-not $now -or $heard.ElapsedMilliseconds -ge 10000){ End-Tree $child.Id; $null=$child.WaitForExit(5000); exit 125 }
     }
+    Put-File 'status' "$(Unsigned $child.ExitCode)"
     $over=$true
   }finally{ if(-not $over){ Wait-Child } }
 }

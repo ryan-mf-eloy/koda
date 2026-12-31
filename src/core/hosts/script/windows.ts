@@ -16,9 +16,7 @@ const MODULES: readonly [RegExp, string][] = [
     /\b(?:Get-(?:ChildItem|Item|Process|PSDrive)|Join-Path|Test-Path)\b/,
     'Microsoft.PowerShell.Management',
   ],
-  [/\b(?:Get-CimInstance|Invoke-CimMethod)\b/, 'CimCmdlets'],
-  [/\bGet-NetTCPConnection\b/, 'NetTCPIP'],
-  [/-ScheduledTask(?:Action|Principal|SettingsSet)?\b/, 'ScheduledTasks'],
+  [/\bInvoke-CimMethod\b/, 'CimCmdlets'],
 ];
 
 /** One import of what a script uses. A module that is missing fails where it is used. */

@@ -59,10 +59,21 @@ export async function openWindowsTerminal(
     throw error;
   });
 
+  /** The code of the channel went through the shell of the user (R5579), so a file has it too. */
+  const exited = channel.exited.then(async (end) => {
+    const said = await files
+      .read(`${base}.status`, { offset: 0, length: 16 })
+      .catch(() => undefined);
+    const code = /^\d{1,10}$/.exec(said?.toString('latin1').trimEnd() ?? '')?.[0];
+    return code === undefined ? end : { ...end, code: Number(code) };
+  });
+  exited.catch(() => undefined);
+
   let touched = 0;
   return {
     ...channel,
     stdout,
+    exited,
     identity,
     close() {
       channel.close();

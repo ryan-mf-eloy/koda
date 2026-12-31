@@ -155,6 +155,23 @@ static bool name_it(const struct child *c) {
   return good;
 }
 
+/*
+ * The server hands a request to the shell of the user, and PowerShell as that shell turns every code
+ * but 0 into 1. So the code is said as well: in the last line of a stream, in a file of a terminal.
+ */
+static void say_end(const struct request *r, bool console, DWORD code) {
+  char words[32];
+  if (!console) {
+    (void)snprintf(words, sizeof words, "end %lu", code);
+    if (marked()) (void)mark_say(words);
+    return;
+  }
+  (void)snprintf(words, sizeof words, "%lu\n", code);
+  wchar_t *path = file_of(r, L".status");
+  if (path != NULL) (void)put_file(path, words);
+  free(path);
+}
+
 int run_streaming(const struct request *r) {
   static struct stream s;
   struct wanted w;
@@ -196,5 +213,6 @@ int run_streaming(const struct request *r) {
   if (!GetExitCodeProcess(s.child.process, &code) || s.ended) code = ENDED_BY_US;
   /* What the program left behind ends with it. The other threads end with this process. */
   child_end(&s.child, ENDED_BY_US);
+  say_end(r, console, code);
   return (int)code;
 }

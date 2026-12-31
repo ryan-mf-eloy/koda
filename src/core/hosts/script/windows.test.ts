@@ -13,10 +13,9 @@ it('L24b §5.30: closes the module folders before the first command, and fits in
 });
 
 it('L24b §5.30: imports what a script uses, and nothing for one that needs no module', () => {
-  expect(scriptOf(windowsLine('Get-CimInstance Win32_Process; Test-Path C:\\'))).toBe(
+  expect(scriptOf(windowsLine('Invoke-CimMethod; Test-Path C:\\'))).toBe(
     'Import-Module Microsoft.PowerShell.Management,CimCmdlets -ErrorAction SilentlyContinue\n' +
-      'Get-CimInstance Win32_Process; Test-Path C:\\',
+      'Invoke-CimMethod; Test-Path C:\\',
   );
-  expect(scriptOf(windowsLine('New-ScheduledTaskSettingsSet'))).toContain('Import-Module Sched');
   expect(scriptOf(windowsLine('exit 0'))).toBe('exit 0');
 });

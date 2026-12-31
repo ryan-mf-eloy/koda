@@ -1,4 +1,4 @@
-import { END_TREE, STARTED } from '../windows/shell';
+import { END_TREE, MEMORY, STARTED } from '../windows/shell';
 import { AGENT_CLIS, FORGE_CLIS, PROBE_MARK } from './posix-script';
 
 /**
@@ -44,8 +44,7 @@ foreach($name in 'rg','docker'){ if(Where-Program $name){ Say 'tool' $name } }
 foreach($name in ${list(AGENT_CLIS)}){ $file=Where-Program $name; if($file){ Say 'agent' ($name + ' ' + (Get-Version $file) + ' ' + $file) } }
 foreach($name in ${list(FORGE_CLIS)}){ $file=Where-Program $name; if($file){ Say 'forge' ($name + ' ' + (Get-Version $file)) } }
 Say 'cpus' ([Environment]::ProcessorCount)
-$system=Get-CimInstance Win32_ComputerSystem
-if($system){ Say 'memBytes' $system.TotalPhysicalMemory }
+${MEMORY}if($room){ Say 'memBytes' $room[0] }
 if(Get-Command Register-ScheduledTask){ Say 'detach' 'scheduled-task' } else { Say 'detach' 'none' }
 Say 'done' '1'
 `;

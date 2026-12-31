@@ -58,6 +58,19 @@ export function ask(
   return begin(link, clock, { ...use, command: WINDOWS_COMMAND, script, mark, on: 'stderr' });
 }
 
+/**
+ * A program on the streams of its connection, with the code that its supervisor said. The code of
+ * the request itself went through the shell of the user (R5579).
+ */
+export function streaming({ channel, last }: Begun): HostChannel {
+  const exited = channel.exited.then(async (end) => {
+    const code = /^end (\d{1,10})$/.exec(await last())?.[1];
+    return code === undefined ? end : { ...end, code: codeOf(Number(code)) };
+  });
+  exited.catch(() => undefined);
+  return { ...channel, exited };
+}
+
 /** The first line of the error output of `run --stream`, and the stream as it was. */
 async function named(channel: HostChannel): Promise<{ line: string }> {
   const { stderr } = channel;
@@ -102,7 +115,7 @@ export async function attached(
   signal: AbortSignal | undefined,
 ): Promise<HostFollow> {
   const use = { class: 'long', ...(signal ? { signal } : {}) } as const;
-  const { channel } = await ask(deps, ['run', '--stream'], request, use);
+  const channel = streaming(await ask(deps, ['run', '--stream'], request, use));
   channel.stdin.write(HEART);
   const { line } = await named(channel);
   const identity = identityOf(line);
@@ -111,7 +124,7 @@ export async function attached(
     throw new KodaError('host.unreachable', { detail: 'the process of a command' });
   }
   const plain = plainChannel(channel, deps.clock, input);
-  const ended = plain.exited.then(({ code }): HostEnd => ({ code: codeOf(code), full: false }));
+  const ended = plain.exited.then(({ code }): HostEnd => ({ code, full: false }));
   ended.catch(() => undefined);
   const { stdout, stderr } = plain;
   return { identity, stdout, stderr, ended, leave: () => plain.close() };
