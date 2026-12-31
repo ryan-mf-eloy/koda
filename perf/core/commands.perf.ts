@@ -95,7 +95,6 @@ async function prepared(): Promise<Record<string, () => Promise<unknown>>> {
       )
       .run(approvalId, now, now + 3_600_000),
   );
-  const { uploadId } = (await client.uploads.begin({ name: 'a.txt', size: 4 })).value;
   const [first, second] = [await openForm(), await openForm()];
   return {
     'secrets.cancelRequested': () => client.secrets.cancelRequested({ requestId: first }),
@@ -107,9 +106,10 @@ async function prepared(): Promise<Record<string, () => Promise<unknown>>> {
     'approvals.answer': () => client.approvals.answer({ approvalId, answer: 'deny' }),
     'conversations.create': () =>
       client.conversations.create({ kind: 'session', agentIds: [agent.id] }),
+    'guardrails.setBudget': () =>
+      client.guardrails.setBudget({ scope: 'run', limitMicroUsd: 5_000_000 }),
     'runs.retry': () => client.runs.retry({ runId }),
     'secrets.createForm': openForm,
-    'uploads.cancel': () => client.uploads.cancel({ uploadId }),
   };
 }
 
