@@ -4,7 +4,7 @@ import Database from 'better-sqlite3';
 import { expect } from '@playwright/test';
 import { test } from './desktop';
 import type { BrowserWindow } from 'electron';
-import { mainWindow, supervisor } from './launch';
+import { coreRuns, mainWindow, supervisor } from './launch';
 
 /**
  * L01 §4.1 and §5.5 against the real app: five Core crashes within 120 s restart it in safe mode,
@@ -29,7 +29,7 @@ test('L01 AC 1: launching a second desktop focuses the first window and exits wi
   const app = await desktop.launch();
   try {
     const window = await app.browserWindow(await mainWindow(app));
-    await expect.poll(async () => (await supervisor(app)).state).toBe('running');
+    await coreRuns(app);
     const before = await supervisor(app);
     const state = () =>
       window.evaluate((w: BrowserWindow) => ({

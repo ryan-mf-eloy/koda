@@ -1,7 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import WebSocket from 'ws';
+import { version } from '../../../../package.json';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { fingerprintOf } from '../../../../test/fake-ssh';
 import { runs } from '../../../../test/fake-windows/runner';
@@ -25,8 +26,11 @@ describe.runIf(hasWindowsBundle)('the Core of a release on a Windows host', () =
   let there: RealWindows;
   let release: ReturnType<typeof thisRelease>;
   let fetched = 0;
+  /** Another file of this job may have brought the release, which stays for every desktop. */
+  let wasThere = false;
   beforeAll(async () => {
     there = await realWindows(false);
+    wasThere = existsSync(`${there.driver.home}\\.koda\\core\\${version}`);
   }, MINUTES);
   afterAll(() => there?.close());
 
@@ -81,7 +85,7 @@ describe.runIf(hasWindowsBundle)('the Core of a release on a Windows host', () =
       await until(() => link().state).toBe('linked');
       // The host fetched the release itself, and once for every desktop that uses it.
       fetched += asked();
-      expect(fetched).toBe(1);
+      expect(fetched).toBe(wasThere ? 0 : 1);
       const about = () => client.hosts.get({ id });
       await until(async () => (await about()).capabilities?.windows?.driver).toBe(tier);
       const { coreVersion } = await about();

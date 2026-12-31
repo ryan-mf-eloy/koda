@@ -181,6 +181,10 @@ export function supervisor(app: ElectronApplication): Promise<SupervisorView> {
   });
 }
 
+/** The Core answers. A start on a busy runner takes longer than Playwright waits by itself. */
+export const coreRuns = (app: ElectronApplication) =>
+  expect.poll(async () => (await supervisor(app)).state, { timeout: 30_000 }).toBe('running');
+
 type TestRpcOutcome = { ok: true; value: unknown } | { ok: false; code: string };
 
 /**

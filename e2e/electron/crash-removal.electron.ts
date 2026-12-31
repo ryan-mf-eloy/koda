@@ -5,31 +5,39 @@ import { expect } from '@playwright/test';
 import type { ElectronApplication } from '@playwright/test';
 import { makeCanary } from '../../test/canaries';
 import { test, type DesktopScenario } from './desktop';
-import { mainWindow, rpc, supervisor } from './launch';
+import { coreRuns, mainWindow, rpc, supervisor } from './launch';
 
 /** Crash reports and removal with the real app (L29 §5.9, §5.11; L01 §3.6; L02 AC 30). */
-
-const running = (app: ElectronApplication) =>
-  expect.poll(async () => (await supervisor(app)).state, { timeout: 30_000 }).toBe('running');
 
 async function started(desktop: DesktopScenario) {
   const app = await desktop.launch();
   await mainWindow(app);
-  await running(app);
+  await coreRuns(app);
   return app;
 }
 
-/** Windows has no signals. A break without a debugger ends the process as any fault does. */
+/**
+ * Windows has no signals. A thread that breaks without a debugger ends its process as any fault does.
+ * `DebugBreakProcess` breaks only where a debugger is, so the thread runs the break itself. Its
+ * address is the same in every process until the next start of the computer.
+ */
 function crash(pid: number) {
   if (process.platform !== 'win32') return void process.kill(pid, 'SIGSEGV');
-  const call =
-    '[DllImport("kernel32.dll")] public static extern bool DebugBreakProcess(System.IntPtr process);';
+  const calls = `
+    [DllImport("kernel32.dll")] public static extern IntPtr GetModuleHandle(string name);
+    [DllImport("kernel32.dll")] public static extern IntPtr GetProcAddress(IntPtr module, string name);
+    [DllImport("kernel32.dll")] public static extern IntPtr CreateRemoteThread(
+      IntPtr process, IntPtr rights, UIntPtr stack, IntPtr start, IntPtr value, uint flags, IntPtr id);`;
   execFileSync('powershell.exe', [
     '-NoProfile',
     '-NonInteractive',
     '-Command',
-    `Add-Type -Namespace Koda -Name Fault -MemberDefinition '${call}'
-     if (-not [Koda.Fault]::DebugBreakProcess((Get-Process -Id ${pid}).Handle)) { exit 1 }`,
+    `Add-Type -Namespace Koda -Name Fault -MemberDefinition '${calls}'
+     $none = [IntPtr]::Zero
+     $break = [Koda.Fault]::GetProcAddress([Koda.Fault]::GetModuleHandle('kernel32.dll'), 'DebugBreak')
+     $process = (Get-Process -Id ${pid}).Handle
+     $made = [Koda.Fault]::CreateRemoteThread($process, $none, [UIntPtr]::Zero, $break, $none, 0, $none)
+     if ($break -eq $none -or $made -eq $none) { exit 1 }`,
   ]);
 }
 
@@ -48,7 +56,7 @@ async function crashBoth(app: ElectronApplication, desktop: DesktopScenario) {
   await expect
     .poll(async () => (await supervisor(app)).coreEpoch, { timeout: 30_000 })
     .toBe(before.coreEpoch + 1);
-  await running(app);
+  await coreRuns(app);
   await app.evaluate(({ BrowserWindow }) => {
     BrowserWindow.getAllWindows()[0]?.webContents.forcefullyCrashRenderer();
   });
@@ -129,18 +137,23 @@ test('L01 AC 35, L29 AC 20: --prepare-removal keeps the data or takes all of it,
   test.setTimeout(120_000);
   const app = await started(desktop);
   await rpc(app, 'settings.set', { key: 'theme', value: 'dark' });
-  const beside = await desktop.runFlag(['--prepare-removal', '--wipe-data']);
-  expect(beside).toEqual({ code: 1, output: 'prepare-removal: Koda is running; quit it first\n' });
+  // Electron for Windows writes empty lines first, to begin below the prompt of a console.
+  const prepare = async (...flags: string[]) => {
+    const { code, output } = await desktop.runFlag(['--prepare-removal', ...flags]);
+    return { code, said: output.split(/\r?\n/).filter(Boolean) };
+  };
+  const beside = await prepare('--wipe-data');
+  expect(beside).toEqual({ code: 1, said: ['prepare-removal: Koda is running; quit it first'] });
   await app.close();
 
-  const keep = await desktop.runFlag(['--prepare-removal']);
-  expect(keep).toEqual({ code: 0, output: 'wake-timers: ok\nlogin-item: ok\n' });
+  const keep = await prepare();
+  expect(keep).toEqual({ code: 0, said: ['wake-timers: ok', 'login-item: ok'] });
   expect(statSync(join(desktop.dataDir, 'koda.db')).size).toBeGreaterThan(0);
 
-  const all = await desktop.runFlag(['--prepare-removal', '--wipe-data']);
+  const all = await prepare('--wipe-data');
   expect(all).toEqual({
     code: 0,
-    output: 'wake-timers: ok\nlogin-item: ok\nsecrets: ok\ndata: ok\n',
+    said: ['wake-timers: ok', 'login-item: ok', 'secrets: ok', 'data: ok'],
   });
   expect(files(desktop.dataDir)).toEqual([]);
   if (process.platform === 'linux') {

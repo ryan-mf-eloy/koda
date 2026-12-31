@@ -4,7 +4,7 @@ import type { KodaClient } from '@koda/contracts/rpc';
 import { defaultRoutes, type FakeRoute } from '../../test/fake-provider-http';
 import { computerRig, SESSION } from './computer-rig';
 import { test, type DesktopScenario } from './desktop';
-import { mainWindow, rpc, supervisor } from './launch';
+import { coreRuns, mainWindow, rpc, supervisor } from './launch';
 import { createNativeChat, navigateToChat } from './native-chat';
 import { xPerson, type XPerson } from './x-person';
 
@@ -111,7 +111,7 @@ for (const hangs of [false, true]) {
       process.kill(core, 'SIGCONT');
       if (alive(browserPid)) browser.kill('SIGKILL');
     }
-    await expect.poll(async () => (await supervisor(app)).state).toBe('running');
+    await coreRuns(app);
     expect((await supervisor(app)).pid).toBe(core);
     await app.close();
   });

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import { put, seedLocalStorage } from '../../src/main/legacy/fixture.test-support';
 import { test } from './desktop';
-import { supervisor, rpc } from './launch';
+import { coreRuns, rpc } from './launch';
 
 interface All {
   device: { theme: string };
@@ -26,7 +26,7 @@ test('L30 AC 32: import legacy preferences once from a read-only file origin bef
     const app = await desktop.launch({ beforeNavigation: true });
     const page = await app.firstWindow();
     expect(page.url()).toBe('about:blank');
-    await expect.poll(async () => (await supervisor(app)).state).toBe('running');
+    await coreRuns(app);
     return app;
   };
   const app = await boot();
@@ -63,7 +63,7 @@ test('L30 §5.10.1 uses only post-clear settings after the origin is recreated',
     [put('koda.preferences', JSON.stringify({ state: { density: 'compact' }, version: 0 }))],
   );
   const app = await desktop.launch({ beforeNavigation: true });
-  await expect.poll(async () => (await supervisor(app)).state).toBe('running');
+  await coreRuns(app);
   const read = () =>
     rpc<{ device: { density: string }; workspace: Record<string, string> }>(app, 'settings.all');
   await expect.poll(async () => (await read()).workspace['git.branchPrefix']).toBe('review/');

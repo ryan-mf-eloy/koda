@@ -9,14 +9,14 @@ import { READ_BYTES } from '../../src/contracts/entities/uploads';
 import { test } from './desktop';
 import { prepareArtifactOutput } from './frame-page';
 import { prepareImage } from './image-fixture';
-import { mainWindow, rpc, supervisor } from './launch';
+import { coreRuns, mainWindow, rpc, supervisor } from './launch';
 
 test('L03 §5.10: local previews decode and the Core allows a cached image only after a host grant', async ({
   desktop,
 }) => {
   const app = await desktop.launch();
   const page = await mainWindow(app);
-  await expect.poll(async () => (await supervisor(app)).state).toBe('running');
+  await coreRuns(app);
   const {
     host,
     remote,
