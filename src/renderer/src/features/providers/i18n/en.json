@@ -129,7 +129,41 @@
     "unused": "No agent uses this model yet.",
     "defaultFor": "Default for {{roles}}",
     "setDefault": "Set as default for…",
-    "setDefaultLabel": "Default for"
+    "setDefaultLabel": "Default for",
+    "facts": {
+      "title": "Facts and price",
+      "hint": "Koda takes these from a public list of models. Change one if it is wrong: agents, limits and cost reports then use your value.",
+      "edit": "Change",
+      "context": "Context window, in tokens",
+      "reply": "Longest reply, in tokens",
+      "reads": "Can read",
+      "read": {
+        "image": "Images",
+        "pdf": "PDF files",
+        "audio": "Audio"
+      },
+      "can": "Can do",
+      "tools": "Use tools",
+      "structured": "Answer in a set format",
+      "efforts": "Reasoning levels",
+      "price": "Price of 1 million tokens, in US dollars",
+      "input": "Input",
+      "output": "Output",
+      "cacheRead": "Input read from the cache",
+      "tiers": "The published higher prices for long requests stay as they are.",
+      "source": {
+        "user": "Changed by you",
+        "list": "From the public list",
+        "runtime": "From the CLI",
+        "local-server": "From the local server",
+        "inferred": "Koda's guess"
+      },
+      "tokensRange": "Enter a whole number from 1 to 100,000,000.",
+      "priceRange": "Enter an amount from 0 to 10,000.",
+      "publishedFacts": "Use the published facts",
+      "publishedPrice": "Use the published price",
+      "unlisted": "This model is not in the public list, so Koda knows only what the server says about it."
+    }
   },
   "defaults": {
     "title": "Defaults",

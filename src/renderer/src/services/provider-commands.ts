@@ -8,6 +8,7 @@ import type {
 import type { Model, ModelDefaults, Provider, ProviderCredential } from '@/domain';
 import { runCommand } from './data/hooks';
 import { readQuery } from './data/read';
+import type { InputOf } from './procedures';
 import { coreEntityId, coreModelId, legacyEntityId } from './legacy/fixture-ids';
 import { toDefaultsView, toModelView, toProviderView } from './providers';
 
@@ -187,4 +188,20 @@ export async function modelUsage(id: string) {
     agents: value.agents.map((agent) => ({ ...agent, id: legacyEntityId(agent.id) })),
     defaults: value.defaults,
   };
+}
+
+/** What the person says about a model, instead of the published list. An empty patch ends it. */
+export async function setModelFacts(
+  catalogueKey: string,
+  patch: InputOf<'providers.setModelOverride'>['patch'],
+): Promise<void> {
+  await runCommand('providers.setModelOverride', { catalogueKey, patch });
+}
+
+/** The person's price of a model. Null brings the published one back. */
+export async function setModelPrice(
+  catalogueKey: string,
+  rule: InputOf<'providers.setPriceOverride'>['rule'],
+): Promise<void> {
+  await runCommand('providers.setPriceOverride', { catalogueKey, rule });
 }

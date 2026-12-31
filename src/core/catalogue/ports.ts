@@ -90,7 +90,8 @@ export interface PriceRuleVersion {
 export interface PriceRules {
   /**
    * The rule a call at `at` (UTC ms) is priced with: the newest `user` rule with `effective_from ≤
-   * at`, else the newest rule of any source (L04 §2.5). `null` = price unknown.
+   * at`, else the newest rule of any source (L04 §2.5). A price that was taken back counts no more.
+   * `null` = price unknown.
    */
   priceRuleAt(catalogueKey: string, at: number): PriceRuleVersion | null;
   /** `priceRuleAt(key, now)`. */

@@ -14,7 +14,7 @@ import {
   ModelSlugSchema,
   RoleSchema,
 } from '../entities/model';
-import { PriceRuleRefSchema, PriceRuleSchema } from '../entities/price';
+import { PriceRuleRefSchema, PriceRuleSchema, PriceRuleSourceSchema } from '../entities/price';
 import {
   AcpAgentInputSchema,
   BaseUrlSchema,
@@ -74,7 +74,11 @@ export const catalogue = oc.input(z.strictObject({ brand: ProviderBrandSchema })
  * (L04 §5.3, the Models drawer) — errors: `provider.model_not_found`.
  */
 export const ProfileResultSchema = ModelProfileObjectSchema.extend({
+  /** What an override of this model names; null when the catalogue does not know the model. */
+  catalogueKey: CatalogueKeySchema.nullable(),
   price: PriceRuleSchema.nullable(),
+  /** `user` when the person entered the price; null when no price is known. */
+  priceSource: PriceRuleSourceSchema.nullable(),
   sources: z.partialRecord(z.enum(Object.keys(ModelProfileObjectSchema.shape)), FieldSourceSchema),
 });
 export const profile = oc
@@ -314,9 +318,12 @@ export const setModelOverride = oc
   .input(commandInput({ catalogueKey: CatalogueKeySchema, patch: ModelProfilePatchSchema }))
   .output(commandResult(ModelProfileSchema));
 
-/** `providers.setPriceOverride`: a new `user` version from now — errors: `provider.override_invalid`. */
+/**
+ * `providers.setPriceOverride`: a new `user` version from now; `rule: null` takes the person's price
+ * back, and the published one counts again — errors: `provider.override_invalid`.
+ */
 export const setPriceOverride = oc
-  .input(commandInput({ catalogueKey: CatalogueKeySchema, rule: PriceRuleSchema }))
+  .input(commandInput({ catalogueKey: CatalogueKeySchema, rule: PriceRuleSchema.nullable() }))
   .output(commandResult(PriceRuleRefSchema));
 
 /** `providers.refreshCatalogue` (models.dev, L03 §5.11 row) — errors: `provider.catalogue_invalid`. */

@@ -49,14 +49,15 @@ function toVersion(row: Row): PriceRuleVersion | null {
 }
 
 export interface PriceRuleStore extends PriceRules {
-  /** The newest `user` version of `key`, if any. */
-  lastUser(key: string): PriceRuleVersion | null;
+  /** The newest `user` version of `key`, if any. Its rule is null after `rule: null` (R5597). */
+  lastUser(key: string): { id: Id<'prr'>; version: number; rule: PriceRule | null } | null;
   /** Appends version n+1 of `key` (version 1 at `effective_from = 0`). */
   append(
     tx: WriteTx,
     key: string,
     source: PriceRuleSource,
-    rule: PriceRule,
+    /** Null takes the earlier `user` versions out of the choice. Every row stays. */
+    rule: PriceRule | null,
   ): { id: Id<'prr'>; version: number };
   /**
    * Appends a `models.dev` version for every entry whose price differs from the key's newest
@@ -74,9 +75,12 @@ export function createPriceRuleStore(deps: {
   clock: Clock;
 }): PriceRuleStore {
   const { db, ids, clock } = deps;
-  const at = db.conn.prepare<[string, number], Row>(
+  const at = db.conn.prepare<{ key: string; when: number }, Row>(
     `SELECT id, version, effective_from, source, rule_json FROM price_rules
-     WHERE catalogue_key = ? AND effective_from <= ?
+     WHERE catalogue_key = @key AND effective_from <= @when
+       AND (source <> 'user' OR version > coalesce((SELECT max(version) FROM price_rules
+         WHERE catalogue_key = @key AND effective_from <= @when AND source = 'user'
+           AND rule_json = 'null'), 0))
      ORDER BY CASE source WHEN 'user' THEN 0 ELSE 1 END, effective_from DESC, version DESC
      LIMIT 1`,
   );
@@ -93,7 +97,7 @@ export function createPriceRuleStore(deps: {
   );
 
   const priceRuleAt = (key: string, when: number) => {
-    const row = at.get(key, when);
+    const row = at.get({ key, when });
     return row ? toVersion(row) : null;
   };
 
@@ -116,7 +120,7 @@ export function createPriceRuleStore(deps: {
     current: (key) => priceRuleAt(key, clock.now()),
     lastUser(key) {
       const row = lastUser.get(key);
-      return row ? toVersion(row) : null;
+      return row ? { id: row.id, version: row.version, rule: toVersion(row)?.rule ?? null } : null;
     },
     append,
     syncCatalogue(tx, entries) {

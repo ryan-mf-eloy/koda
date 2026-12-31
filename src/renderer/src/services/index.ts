@@ -222,6 +222,7 @@ export {
   toProviderView,
   useCatalogue,
   useModelDefaults,
+  useModelProfile,
   useModelUsage,
   useModelViews,
   useProviderViews,

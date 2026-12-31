@@ -92,6 +92,11 @@ for (const leg of LEGS) {
       const second = await client.providers.setPriceOverride({ catalogueKey: KEY, rule: other });
       expect(second.value.version).toBe(first.value.version + 1);
       expect(second.value.id).not.toBe(first.value.id);
+      // Taken back once, and a second time nothing is left to take back.
+      const back = await client.providers.setPriceOverride({ catalogueKey: KEY, rule: null });
+      expect(back.value.version).toBe(second.value.version + 1);
+      const twice = await client.providers.setPriceOverride({ catalogueKey: KEY, rule: null });
+      expect(twice.value).toEqual(back.value);
     });
 
     it('providers.refreshCatalogue answers counts or a provider.* code', async () => {

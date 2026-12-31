@@ -376,6 +376,7 @@ describe('catalogue procedures (L04 §3)', () => {
     expect(profile).toMatchObject({ slug: 'sonnet', contextWindow: 200_000 });
     expect(profile.sources.contextWindow).toBe('bundled');
     expect(profile.price?.base.output).toBe(15_000_000);
+    expect(profile).toMatchObject({ catalogueKey: 'anthropic/sonnet', priceSource: 'models.dev' });
     expect(syncCode(() => module.api.profile({ modelId: 'nope' }))).toBe(
       'provider.model_not_found',
     );
@@ -504,6 +505,27 @@ describe('catalogue overrides: keys and retries', () => {
       rule: { ...rule, base: { ...rule.base, input: 3_000_000 } },
     });
     expect(changed.value.version).toBe(3);
+  });
+
+  it('L04 §2.5: a price that was taken back leaves the published one, and every version stays', () => {
+    const { t, module, events } = harness();
+    const key = 'anthropic/sonnet';
+    const published = module.priceRules.current(key);
+    module.api.setPriceOverride({ catalogueKey: key, rule });
+    const entered = t.clock.now();
+    t.clock.advance(1_000);
+    const back = module.api.setPriceOverride({ catalogueKey: key, rule: null });
+    expect(module.priceRules.current(key)).toEqual(published);
+    expect(module.priceRules.priceRuleAt(key, entered)).toMatchObject({ source: 'user', rule });
+    expect(count(t, key)).toBe(3);
+    const emitted = events.length;
+    expect(module.api.setPriceOverride({ catalogueKey: key, rule: null }).value).toEqual(
+      back.value,
+    );
+    expect(events.length).toBe(emitted);
+    // The same price again is a new decision, not a retry.
+    expect(module.api.setPriceOverride({ catalogueKey: key, rule }).value.version).toBe(4);
+    expect(module.priceRules.current(key)).toMatchObject({ source: 'user', rule });
   });
 
   it('names the reason a price override is refused', () => {

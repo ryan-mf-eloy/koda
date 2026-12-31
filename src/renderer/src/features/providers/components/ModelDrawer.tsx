@@ -6,6 +6,7 @@ import { setModelEnabled } from '../lib/actions';
 import { useProviderList } from '../lib/data';
 import { allModels, useProviders } from '../store';
 import { CapabilityList } from './CapabilityList';
+import { ModelFactsSection } from './ModelFactsSection';
 import { ModelUsedBy } from './ModelUsedBy';
 import { SetDefaultMenu } from './SetDefaultMenu';
 
@@ -93,6 +94,7 @@ export function ModelDrawer() {
             ]}
           />
           <CapabilityList value={model.capabilities} />
+          <ModelFactsSection key={model.id} modelId={model.id} local={model.tier === 'local'} />
           <ModelUsedBy modelId={model.id} />
         </>
       ) : null}

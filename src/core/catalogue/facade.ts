@@ -1,6 +1,10 @@
 import type { Id } from '@koda/contracts/ids';
 import type { EffortLevel, ModelProfile } from '@koda/contracts/entities/model';
-import { PriceRuleSchema, type PriceRule } from '@koda/contracts/entities/price';
+import {
+  PriceRuleSchema,
+  type PriceRule,
+  type PriceRuleSource,
+} from '@koda/contracts/entities/price';
 import type { ModelView, ProviderBrand } from '@koda/contracts/entities/provider';
 import type { ModelProfilePatch } from '@koda/contracts/rpc/providers';
 import { KodaError, type Clock, type DomainBus } from '../kernel';
@@ -19,7 +23,12 @@ import { modelView } from './views';
  * write and publish `providers` in one transaction and return `{ value, changeSeq }`.
  */
 
-export type ProfileResult = ModelProfile & { price: PriceRule | null; sources: ProfileSources };
+export type ProfileResult = ModelProfile & {
+  catalogueKey: string | null;
+  price: PriceRule | null;
+  priceSource: PriceRuleSource | null;
+  sources: ProfileSources;
+};
 
 export interface CatalogueApi {
   catalogue(input: { brand: ProviderBrand }): ModelView[];
@@ -34,7 +43,7 @@ export interface CatalogueApi {
   }): CommandResult<ModelProfile>;
   setPriceOverride(input: {
     catalogueKey: string;
-    rule: PriceRule;
+    rule: PriceRule | null;
   }): CommandResult<{ id: Id<'prr'>; version: number }>;
   refreshCatalogue(
     input: object,
@@ -114,11 +123,15 @@ export function createCatalogueApi(deps: {
     profile({ modelId }) {
       const found = row(modelId);
       const merged = rowProfile(reader, found);
-      const price =
-        found.local || found.catalogueKey === null
-          ? null
-          : (priceRules.current(found.catalogueKey)?.rule ?? null);
-      return { ...merged.profile, price, sources: merged.sources };
+      const { catalogueKey } = found;
+      const price = found.local || catalogueKey === null ? null : priceRules.current(catalogueKey);
+      return {
+        ...merged.profile,
+        catalogueKey,
+        price: price?.rule ?? null,
+        priceSource: price?.source ?? null,
+        sources: merged.sources,
+      };
     },
     resolveEffort({ modelId, effort }) {
       // L04 §3: no errors. A model without a row has no known control, like one without levels.
@@ -145,11 +158,11 @@ export function createCatalogueApi(deps: {
       return { value: outcome.profile, changeSeq };
     },
     setPriceOverride({ catalogueKey, rule }) {
-      const tiers = rule.tiers ?? [];
+      const tiers = rule?.tiers ?? [];
       const ascending = tiers.every(
         (tier, i) => i === 0 || (tiers[i - 1]?.aboveTokens ?? 0) < tier.aboveTokens,
       );
-      if (!PriceRuleSchema.safeParse(rule).success) {
+      if (rule !== null && !PriceRuleSchema.safeParse(rule).success) {
         throw new KodaError('provider.override_invalid', {
           detail: 'rule does not fit the schema',
         });

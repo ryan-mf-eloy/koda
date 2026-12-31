@@ -129,7 +129,41 @@
     "unused": "Nenhum agente usa este modelo ainda.",
     "defaultFor": "Padrão para {{roles}}",
     "setDefault": "Definir como padrão para…",
-    "setDefaultLabel": "Padrão para"
+    "setDefaultLabel": "Padrão para",
+    "facts": {
+      "title": "Dados e preço",
+      "hint": "O Koda pega estes dados de uma lista pública de modelos. Mude um deles se estiver errado: agentes, limites e relatórios de custo passam a usar o seu valor.",
+      "edit": "Mudar",
+      "context": "Janela de contexto, em tokens",
+      "reply": "Maior resposta, em tokens",
+      "reads": "Consegue ler",
+      "read": {
+        "image": "Imagens",
+        "pdf": "Arquivos PDF",
+        "audio": "Áudio"
+      },
+      "can": "Consegue fazer",
+      "tools": "Usar ferramentas",
+      "structured": "Responder em um formato definido",
+      "efforts": "Níveis de raciocínio",
+      "price": "Preço de 1 milhão de tokens, em dólares",
+      "input": "Entrada",
+      "output": "Saída",
+      "cacheRead": "Entrada lida do cache",
+      "tiers": "Os preços publicados mais altos para pedidos longos continuam iguais.",
+      "source": {
+        "user": "Mudado por você",
+        "list": "Da lista pública",
+        "runtime": "Do CLI",
+        "local-server": "Do servidor local",
+        "inferred": "Estimativa do Koda"
+      },
+      "tokensRange": "Digite um número inteiro de 1 a 100.000.000.",
+      "priceRange": "Digite um valor de 0 a 10.000.",
+      "publishedFacts": "Usar os dados publicados",
+      "publishedPrice": "Usar o preço publicado",
+      "unlisted": "Este modelo não está na lista pública, então o Koda só sabe o que o servidor diz sobre ele."
+    }
   },
   "defaults": {
     "title": "Padrões",

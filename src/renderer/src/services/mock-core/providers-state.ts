@@ -118,7 +118,10 @@ export class MockProviders {
   /** User overrides per catalogue key (`setModelOverride`). */
   readonly overrides = new Map<string, Partial<ModelProfile>>();
   /** The newest user price rule written by `setPriceOverride`, per catalogue key. */
-  readonly priceVersions = new Map<string, { id: string; version: number; rule: PriceRule }>();
+  readonly priceVersions = new Map<
+    string,
+    { id: string; version: number; rule: PriceRule | null }
+  >();
   localServers: MockLocalServer[] = [];
 
   constructor(
@@ -193,8 +196,11 @@ export class MockProviders {
   /** A user price can predate both the connection and its first model sync. */
   currentPrice(row: MockModel): PriceRule | null {
     if (row.profile.tier === 'local') return null;
-    const user = row.catalogueKey ? this.priceVersions.get(row.catalogueKey) : undefined;
-    return user?.rule ?? row.price;
+    return this.userPrice(row) ?? row.price;
+  }
+
+  userPrice(row: MockModel): PriceRule | null {
+    return (row.catalogueKey && this.priceVersions.get(row.catalogueKey)?.rule) || null;
   }
 
   modelView(row: MockModel): ModelView {
