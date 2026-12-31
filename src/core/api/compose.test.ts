@@ -65,7 +65,11 @@ describe('openCore', () => {
     dir.cleanup();
   });
 
-  it('names the pre-migrate backup with the app version from the Core config (L02 §5.4)', () => {
+  it.each([
+    ['the pre-migrate backup', '1.2.3', 'backups/pre-migrate', `_${SCHEMA_HEAD}_1.2.3.db`],
+    // Another version is an update, and its copy is the one that a person can go back to (§5.8).
+    ['the copy before an update', '1.2.4', 'backups', '1.2.3'],
+  ])('names %s with the app version from the Core config (L02 §5.4)', (_, now, folder, name) => {
     const dir = tempDir();
     openTestCore({ appVersion: '1.2.3' }, dir.path).core.close();
     const extra = {
@@ -77,7 +81,7 @@ describe('openCore', () => {
         flavour: 'headless',
         dataDir: dir.path,
         coreEpoch: 1,
-        appVersion: '1.2.4',
+        appVersion: now,
         safeMode: false,
         logLevel: 'debug',
       },
@@ -90,9 +94,8 @@ describe('openCore', () => {
       },
     );
     core.close();
-    const backups = readdirSync(join(dir.path, 'backups', 'pre-migrate'));
-    expect(backups).toHaveLength(1);
-    expect(backups[0]).toMatch(new RegExp(`_${SCHEMA_HEAD}_1\\.2\\.4\\.db$`));
+    const backups = readdirSync(join(dir.path, folder)).filter((file) => file.endsWith('.db'));
+    expect(backups).toEqual([expect.stringContaining(name)]);
     dir.cleanup();
   });
 
