@@ -28,5 +28,15 @@ export function startProgram(
     words === undefined
       ? ['pwsh', command.split(' ').slice(1)]
       : [runner, [HELPER, ...words.split(' ')]];
-  return spawn(program, args, { cwd: options.cwd, env: { ...process.env, ...options.env } });
+  return spawn(program, args, { cwd: options.cwd, env: windowsEnv(options.env) });
+}
+
+/**
+ * The variables of this process with others in place of them. Windows knows one variable for the
+ * names that differ in case only, so a `https_proxy` of this computer gives way to `HTTPS_PROXY`.
+ */
+export function windowsEnv(env: Record<string, string | undefined>): NodeJS.ProcessEnv {
+  const given = new Set(Object.keys(env).map((name) => name.toUpperCase()));
+  const rest = Object.entries(process.env).filter(([name]) => !given.has(name.toUpperCase()));
+  return { ...Object.fromEntries(rest), ...env };
 }

@@ -52,6 +52,8 @@ export interface HostLaunch {
     prior?: { launch: McpServerDraft['launch']; pins: Pins },
   ): Promise<{
     launch: NonNullable<McpServerDraft['launch']>;
+    /** Arguments that go before those of the draft. */
+    before?: readonly string[];
     cwd?: string;
     pins: Pins;
     preview?: Preview;

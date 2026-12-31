@@ -54,6 +54,12 @@ function Remove-Tree([string]$path){
     [IO.File]::Delete($path)
   }
 }
+# Without the limit of 259 characters, where this .NET takes such a name.
+function Long([string]$path){ $long='\\\\?\\'+$path; if([IO.Directory]::Exists($long)){ return $long }; $path }
+function Erase-Folder([string]$path){
+  Remove-Tree (Long $path)
+  if([IO.Directory]::Exists($path)){ Remove-Tree $path }
+}
 # Something may hold a file for a moment: a scanner, or a program that is about to end.
 function Again([scriptblock]$work){
   for($try=1;;$try++){ try{ & $work; return }catch{ if($try -ge 10){ throw }; Start-Sleep -Milliseconds 300 } }

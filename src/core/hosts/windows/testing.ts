@@ -12,6 +12,7 @@ import {
   hasWine as wineIsThere,
   runner,
   startProgram,
+  windowsEnv,
 } from '../../../../test/fake-windows';
 import type { HostBuilds } from '../install';
 import type { HostDriver, HostLink } from '../ports';
@@ -260,7 +261,7 @@ export async function windowsSystem(
     const { stream } = request;
     const terminal = spawnPty('/bin/sh', ['-c', request.command], {
       ...{ name: 'xterm-256color', cols: 80, rows: 24, cwd: home },
-      env: { ...process.env, ...env },
+      env: windowsEnv(env),
     });
     terminal.onData((text) => void stream.write(text));
     let held = '';

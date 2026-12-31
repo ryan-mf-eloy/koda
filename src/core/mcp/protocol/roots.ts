@@ -11,9 +11,11 @@ export function createSessionRoots() {
     return dirs ? [...dirs.keys()].sort().map((uri) => ({ uri })) : [];
   }
   function hold(client: Client, directory: string, onHost = false) {
-    if (!(onHost ? posix : { isAbsolute }).isAbsolute(directory))
+    // A path of a host says itself which kind it is: only one of Windows begins with a drive.
+    const windows = /^[A-Za-z]:[\\/]/.test(directory);
+    if (!(onHost ? posix.isAbsolute(directory) || windows : isAbsolute(directory)))
       throw new KodaError('mcp.invalid_config');
-    const uri = pathToFileURL(directory, onHost ? { windows: false } : {}).href;
+    const uri = pathToFileURL(directory, onHost ? { windows } : {}).href;
     const dirs = clients.get(client) ?? new Map<string, number>();
     clients.set(client, dirs);
     const count = dirs.get(uri) ?? 0;

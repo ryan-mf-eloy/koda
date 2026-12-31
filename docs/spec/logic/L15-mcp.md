@@ -1240,7 +1240,8 @@ may run on a host and how they are pinned there.
     bytes hashed on the desktop), and recomputes them before every start; a difference →
     `needs-consent`, as locally.
   - `oci`: the host's `docker` or `podman` (the L24b probe reports it), always by digest;
-    `--network none` unless hosts are listed, as locally.
+    `--network none` unless hosts are listed, as locally. A Docker of a Windows host that runs
+    Windows containers is refused with `mcp.runtime_missing` (R5543).
   - `npm`, `pypi`: as locally, with `--ignore-scripts` / wheels only unless `run_install_scripts`
     was consented first.
   - An installation has a folder of its own below that one, `<mcp_id>-<ulid>/`, as locally. The
@@ -1249,6 +1250,19 @@ may run on a host and how they are pinned there.
     checksum that the host makes of the files stays the same, and else installs again from the lock.
     The first installation after a start of the Core removes older folders of the same server
     (R4847).
+  - What the host does for this has a name and typed answers: find a program, ask an interpreter for
+    its version, make a private folder, run a step of an installer, give the checksum of an
+    installation, take it away. A POSIX host does each in a fixed text of `sh`, a Windows host with
+    its driver and PowerShell 5.1 (L24b §5.30, R5540).
+  - On a **Windows host** a program without an ending is looked for as `.exe`, then as `.cmd` and
+    `.bat`, in the search path of the connection and in the one of the user. A shim of npm is
+    replaced by the script that it stands for and the `node.exe` of the host, as in §5.1 item 3, so
+    both are in the review. Another batch file runs through `cmd.exe` with the safe line of L24b
+    §5.30; an argument with a line break is `mcp.invalid_config`. `node`, `uv` and `docker` are only
+    taken as an `.exe`. npm is the one beside `node.exe`, and a Python server is
+    `.venv\Scripts\<bin>.exe` (R5541). An installer gets its own folder as `HOME`, `USERPROFILE`,
+    `APPDATA`, `LOCALAPPDATA` and `TEMP`, a `PATH` with its runtime and the system folder, and of the
+    host the variables that Windows itself needs and its proxy (R5542).
   - The sandbox switch on a host follows the host's mechanism (L24b §5.7 for agentless hosts, the
     host Core's L09 row for remote-core).
 - **HTTP servers** are reached from wherever the run executes: desktop runs connect from the

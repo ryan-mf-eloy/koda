@@ -1,6 +1,6 @@
-import { posix } from 'node:path';
 import type { McpServerDraft } from '@koda/contracts/entities/mcp';
 import { KodaError } from '../../../kernel';
+import { batchArguments } from '../../../processes';
 import type { SecretRedactor } from '../../../secrets';
 import { failed } from '../package-pin';
 import { containerInvocation, imageReference, pullImage } from '../packages';
@@ -22,32 +22,20 @@ export interface HostLaunchDeps extends HostPackageDeps {
   machine(hostId: string, signal: AbortSignal): Promise<McpHostMachine>;
 }
 
-const WHERE = `for name in "$@"; do
-  p=$(command -v -- "$name" 2> /dev/null) || continue
-  case $p in /*) printf '%s\\n' "$p"; exit 0 ;; esac
-done
-`;
-const OWN = `umask 077
-for d in "$@"; do mkdir -p -- "$d" && [ ! -h "$d" ] && [ -O "$d" ] && chmod 700 "$d" || exit 1; done
-`;
-const EMPTY = `rm -rf -- "$1"
-`;
-/** The engine says something for each layer. Only the last command has an answer for Koda. */
-const ENGINE = `[ "$2" != pull ] || exec "$@" > /dev/null 2>&1
-exec "$@" 2> /dev/null
-`;
-
 type Args = NonNullable<McpServerDraft['args']>;
 
 export function createHostLaunch(d: HostLaunchDeps): HostLaunch {
   const install = hostPackages(d);
 
-  async function where(m: McpHostMachine, names: string[], signal: AbortSignal) {
-    if (names.some((name) => name.startsWith('-') || name.includes('\0'))) invalid();
-    return (await m.script(WHERE, names, { signal, timeoutMs: 15_000 })).split('\n')[0] || null;
+  async function where(m: McpHostMachine, name: string, signal: AbortSignal) {
+    if (name.startsWith('-') || name.includes('\0')) invalid();
+    const found = await m.steps.where(name, signal);
+    const command = found && (await m.realpath(found.command));
+    if (!found || !command || !(await m.isFile(command))) invalid();
+    return { command, before: found.before };
   }
   async function engine(m: McpHostMachine, signal: AbortSignal) {
-    const command = await where(m, ['docker', 'podman'], signal);
+    const command = await m.steps.engine(signal);
     if (!command) throw new KodaError('mcp.runtime_missing', { params: { tool: 'docker' } });
     return command;
   }
@@ -62,7 +50,7 @@ export function createHostLaunch(d: HostLaunchDeps): HostLaunch {
     const files: Pins['files'] = [];
     for (const arg of args) {
       if (typeof arg !== 'string' || !arg) continue;
-      const path = await m.realpath(posix.resolve(cwd, arg));
+      const path = await m.realpath(m.path.resolve(cwd, arg));
       if (!path || !(await m.isFile(path))) continue;
       files.push({ path, sha256: await m.sha256(path, signal) });
     }
@@ -72,7 +60,7 @@ export function createHostLaunch(d: HostLaunchDeps): HostLaunch {
     const reason = sandbox ? m.noSandbox() : null;
     if (reason) throw new KodaError('mcp.sandbox_unavailable', { params: { reason } });
   }
-  const dataOf = (m: McpHostMachine, id: string) => posix.join(m.root, 'data', id);
+  const dataOf = (m: McpHostMachine, id: string) => m.path.join(m.root, 'data', id);
 
   return {
     async review(draft, id, signal, prior) {
@@ -82,26 +70,25 @@ export function createHostLaunch(d: HostLaunchDeps): HostLaunch {
       checkSandbox(m, draft.sandbox);
       let { cwd } = draft;
       if (cwd !== undefined) {
-        if (!posix.isAbsolute(cwd)) invalid();
+        if (!m.path.isAbsolute(cwd)) invalid();
         cwd = (await m.realpath(cwd)) ?? invalid();
       }
       const at = cwd === undefined ? {} : { cwd };
       if (launch.kind === 'binary') {
-        const found = await where(m, [launch.command], signal);
-        const command = found && (await m.realpath(found));
-        if (!command || !(await m.isFile(command))) invalid();
-        const pins = await binaryPins(m, command, args, cwd ?? dataOf(m, id), signal);
+        const { command, before } = await where(m, launch.command, signal);
+        const all = [...before, ...args];
+        const pins = await binaryPins(m, command, all, cwd ?? dataOf(m, id), signal);
         if ([command, ...pins.files.map(({ path }) => path)].some((p) => sensitive(p, d.redactor)))
           invalid();
-        return { launch: { kind: 'binary', command }, ...at, pins };
+        return { launch: { kind: 'binary', command }, before, ...at, pins };
       }
       if (prior && JSON.stringify(launch) === JSON.stringify(prior.launch))
         return { launch, ...at, pins: prior.pins };
       if (launch.kind === 'oci') {
         const reference = imageReference(launch);
         const command = await engine(m, signal);
-        const image = await pullImage(launch, reference, async (words) =>
-          (await m.script(ENGINE, [command, ...words], { signal, timeoutMs: 120_000 })).trim(),
+        const image = await pullImage(launch, reference, (words) =>
+          m.steps.image(command, words, signal),
         );
         return { launch: image, ...at, pins: { files: [], integrity: image.digest } };
       }
@@ -120,9 +107,9 @@ export function createHostLaunch(d: HostLaunchDeps): HostLaunch {
       const launch = c.launch ?? invalid();
       checkSandbox(m, c.sandbox);
       const data = dataOf(m, id);
-      const temp = posix.join(m.root, 'tmp', id);
-      await m.script(EMPTY, [temp], { signal });
-      await m.script(OWN, [data, temp], { signal });
+      const temp = m.path.join(m.root, 'tmp', id);
+      await m.steps.remove(temp, signal);
+      await m.steps.own([data, temp], signal);
       const read = [data, temp];
       const cwd = c.cwd ?? data;
       const run = { command: '', args };
@@ -141,18 +128,21 @@ export function createHostLaunch(d: HostLaunchDeps): HostLaunch {
         )
           throw new KodaError('mcp.consent_required');
         run.command = launch.command;
+        // The host writes the line for its batch file. A line break cannot be in one (L15 §5.1).
+        if (m.path.sep !== '/' && /\.(?:cmd|bat)$/i.test(run.command))
+          if (!batchArguments(run.command, args)) invalid();
         read.push(launch.command, ...pins.files.map(({ path }) => path));
       } else if (launch.kind === 'oci') {
         run.command = await engine(m, signal);
         run.args = containerInvocation(launch, Object.keys(env), c.sandboxHosts ?? [], args, data);
       } else {
         const pkg = installed ?? failed();
-        read.push(pkg.path, posix.join(m.root, 'runtime/python'));
+        read.push(pkg.path, m.path.join(m.root, 'runtime/python'));
         run.command = pkg.bin;
         if (launch.kind === 'npm') {
           run.command = (await hostRuntime(m, 'node', signal)).command;
           run.args = [pkg.bin, ...args];
-          read.push(posix.dirname(run.command));
+          read.push(m.path.dirname(run.command));
         }
       }
       return m.spawn(
@@ -168,4 +158,6 @@ export function createHostLaunch(d: HostLaunchDeps): HostLaunch {
     },
   };
 }
-export type { HostServer, McpHostMachine } from './ports';
+export type { HostServer, HostSteps, McpHostMachine } from './ports';
+export { posixSteps, type RunScript } from './posix';
+export { windowsSteps, type WindowsServerHost } from './windows';

@@ -192,6 +192,42 @@ Say "ok$gone"
 `;
 
 /**
+ * As the versions of the Core. The folder gets another name first: Windows does not move one whose
+ * program still runs, and then all of it stays.
+ */
+const PRUNE_RUNTIMES = `
+$parent=Join-Path $root 'runtime'
+Folder $all; Folder $parent
+$used=@(foreach($one in Get-ChildItem -LiteralPath $all -Force){
+  $file=Join-Path $one.FullName 'runtimes'
+  if(Plain-File $file){ (Words $file).Split("\`n") | ForEach-Object { $_.Trim() } }
+})
+$gone=''
+foreach($item in Get-ChildItem -LiteralPath $parent -Force){
+  if($item.Name -cnotmatch '^(?:node|uv)-\\d[0-9A-Za-z.-]*$' -or -not (Plain-Folder $item.FullName)){ continue }
+  $mark=Find (Join-Path $item.FullName '.complete')
+  if($mark -and $mark.LastWriteTimeUtc -gt [DateTime]::UtcNow.AddDays(-1)){ continue }
+  if($used -ccontains $item.Name){ continue }
+  $old=Join-Path $parent ('old-0000000000-'+$item.Name)
+  try{ Clear-Tree $old; [IO.Directory]::Move($item.FullName,$old); $gone+=' '+$item.Name; Clear-Tree $old }catch{}
+}
+Say "ok$gone"
+`;
+export const pruneRuntimes = `
+$all=Join-Path $root 'n'
+if(-not (Find (Join-Path $root 'runtime'))){ Say 'ok'; exit 0 }
+${PRUNE_RUNTIMES}`;
+
+/** This namespace uses these runtimes and no others (L24b §2.6, §5.34). */
+export const claimRuntimes = (namespace: string, names: readonly string[], temporary: string) => `
+${space(namespace)}Folder $all; Folder $own; Secure $own
+$file=Join-Path $own 'runtimes'
+$new=Join-Path $own ${psq(temporary)}
+[IO.File]::WriteAllText($new,${psq(names.join(' '))}.Replace(' ',"\`n")+"\`n")
+Put-In $new $file
+${PRUNE_RUNTIMES}`;
+
+/**
  * The folder of a namespace is its claim on what desktops share. That goes only with the last one,
  * and then as far as Windows lets go of it: a helper that still answers holds its own file.
  */

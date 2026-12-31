@@ -212,7 +212,7 @@ it('L24b §5.29: a host without a build of its own takes Koda only after a yes, 
   expect((await t.client.hosts.get({ id: old })).coreState).toBe('install_failed');
 });
 
-it('L24b §5.34: brings a runtime once for two clicks, and none to a host that does not answer or Windows', async () => {
+it('L24b §5.34: brings a runtime once for two clicks, and none to a host that does not answer', async () => {
   const t = open();
   const id = fixtureId('hst', 'mac-mini') as `hst_${string}`;
   const ask = (to: string) =>
@@ -229,8 +229,11 @@ it('L24b §5.34: brings a runtime once for two clicks, and none to a host that d
   expect(await t.settle(ask(away))).toEqual({ code: 'host.unreachable' });
   const windows = fixtureId('hst', 'win-build') as `hst_${string}`;
   t.core.state.hosts.get(windows).link.state = 'online';
-  await expect(ask(windows)).rejects.toMatchObject({ code: 'host.unsupported_platform' });
-  expect((await t.client.hosts.get({ id: windows })).offeredRuntimes).toEqual([]);
+  await ask(windows);
+  await vi.advanceTimersByTimeAsync(10_000);
+  const there = await t.client.hosts.get({ id: windows });
+  expect(there.managedRuntimes).toMatchObject([{ kind: 'uv', version: '0.13.16' }]);
+  expect(there.offeredRuntimes[0]?.url).toMatch(/\.zip$/);
 });
 
 it('L24b §5.22: refuses an update that would cut work, and one of a host that is newer', async () => {

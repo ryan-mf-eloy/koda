@@ -36,7 +36,11 @@ export const entriesOf = (text: string) =>
     .filter(Boolean)
     .map((line) => JSON.parse(line) as CliEntry);
 /** Something that a host does while the clock of the desktop goes on in small steps. */
-export async function during<T>(s: Pick<There, 't'>, work: Promise<T>): Promise<T> {
+export async function during<T>(
+  s: Pick<There, 't'>,
+  work: Promise<T>,
+  poll: { timeout: number } = POLL,
+): Promise<T> {
   let over = false;
   const done = work.finally(() => (over = true));
   done.catch(() => undefined);
@@ -44,7 +48,7 @@ export async function during<T>(s: Pick<There, 't'>, work: Promise<T>): Promise<
     .poll(() => {
       if (!over) s.t.clock.advance(50);
       return over;
-    }, POLL)
+    }, poll)
     .toBe(true);
   return done;
 }

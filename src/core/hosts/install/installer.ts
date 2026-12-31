@@ -5,7 +5,6 @@ import { createCoreInstall } from './core-install';
 import { createHelperInstall } from './helper-install';
 import { createRuntimeInstall } from './runtime-install';
 import { isPortable } from './portable';
-import { pruneRuntimes } from './runtime-scripts';
 import type { HostBuilds, HostInstaller, InstallHost, InstallStep } from './ports';
 import { start } from './run-scripts';
 import { isWindows, scriptsOf } from './scripts';
@@ -91,8 +90,7 @@ export function createHostRemoval({ ids }: Pick<InstallerDeps, 'ids'>) {
       gone?.();
       if ('words' in answer && answer.words === 'last') return { last: true };
       await pruneCores(host, signal);
-      // Koda brings no runtime to a Windows host (R5095).
-      if (!isWindows(host)) await run(host, 'remove', pruneRuntimes, signal, { minutes: 5 });
+      await run(host, 'remove', scriptsOf(host).pruneRuntimes, signal, { minutes: 5 });
       return { last: false };
     },
   };
@@ -116,8 +114,8 @@ export function createHostInstaller(deps: InstallerDeps): HostInstaller {
         ? onWindows(checked(host), name, signal)
         : helpers(checked(host), name, signal);
     },
-    ensureRuntime: async (host, ...rest) => runtimes.ensureRuntime(onPosix(host), ...rest),
-    claimRuntimes: async (host, ...rest) => runtimes.claimRuntimes(onPosix(host), ...rest),
+    ensureRuntime: async (host, ...rest) => runtimes.ensureRuntime(checked(host), ...rest),
+    claimRuntimes: async (host, ...rest) => runtimes.claimRuntimes(checked(host), ...rest),
     async startCore(host, version, { signal, loopback, other = false, path = null }) {
       checked(host);
       const sha256 = other ? undefined : bundleOf(deps.builds, host).sha256;
@@ -182,13 +180,6 @@ export function createHostInstaller(deps: InstallerDeps): HostInstaller {
 function checked(host: InstallHost): InstallHost {
   NamespaceSchema.parse(host.namespace);
   return host;
-}
-
-/** A runtime of Koda: a Windows host has none (R5095). */
-function onPosix(host: InstallHost): InstallHost {
-  if (isWindows(host))
-    throw new KodaError('host.unsupported_platform', { params: { target: host.target } });
-  return checked(host);
 }
 
 export function bundleOf(builds: HostBuilds, host: InstallHost) {

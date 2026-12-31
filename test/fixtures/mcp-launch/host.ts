@@ -2,9 +2,9 @@ import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { readFile, realpath, stat, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { KodaError } from '../../../src/core/kernel';
-import type { HostLaunchDeps } from '../../../src/core/mcp';
+import { posixSteps, type HostLaunchDeps } from '../../../src/core/mcp';
 
 type Machine = Awaited<ReturnType<HostLaunchDeps['machine']>>;
 
@@ -15,13 +15,16 @@ export function fakeMachine(home: string): Machine {
     root: join(home, '.koda/n/one/mcp'),
     noSandbox: () => null,
     managed: () => Promise.resolve(undefined),
-    script: (text, args, { signal }) =>
-      new Promise((done, fail) => {
-        execFile('/bin/sh', ['-c', text, 'sh', ...args], { env, signal }, (error, stdout) => {
-          if (error) fail(new KodaError('mcp.install_failed'));
-          else done(stdout);
-        });
-      }),
+    path: posix,
+    steps: posixSteps(
+      (text, args, { signal }) =>
+        new Promise((done, fail) => {
+          execFile('/bin/sh', ['-c', text, 'sh', ...args], { env, signal }, (error, stdout) => {
+            if (error) fail(new KodaError('mcp.install_failed'));
+            else done(stdout);
+          });
+        }),
+    ),
     realpath: (path) => realpath(path).catch(() => null),
     isFile: (path) =>
       stat(path).then(

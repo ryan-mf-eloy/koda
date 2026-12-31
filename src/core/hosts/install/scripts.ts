@@ -1,8 +1,9 @@
 import type * as z from 'zod';
 import { unpack } from './core-scripts';
 import { download, inspect, place, verify, type PlacedFiles } from './place-scripts';
-import type { InstallHost } from './ports';
+import type { InstallHost, RuntimePin } from './ports';
 import * as posix from './run-scripts';
+import { claimRuntimes, pruneRuntimes, unpackRuntime } from './runtime-scripts';
 import { HostPathSchema, prelude } from './shell';
 import * as windowsPlace from './windows/place-scripts';
 import * as windowsRun from './windows/run-scripts';
@@ -30,12 +31,17 @@ export interface HostScripts {
   stop(namespace: string): string;
   record(namespace: string, version: string, temporary: string): string;
   prune: string;
+  /** Node or uv for MCP servers (§5.34). */
+  unpackRuntime(kind: RuntimePin['kind'], version: string): (files: PlacedFiles) => string;
+  claimRuntimes(namespace: string, names: readonly string[], temporary: string): string;
+  pruneRuntimes: string;
   remove(namespace: string): string;
 }
 
 const POSIX: HostScripts = {
   ...posix,
   ...{ inspect, download, verify, place, unpackCore: unpack },
+  ...{ unpackRuntime, claimRuntimes, pruneRuntimes },
   wrap: (mark, script) => prelude(mark) + script,
   path: HostPathSchema,
   separator: '/',

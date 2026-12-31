@@ -1,5 +1,6 @@
 import { psq } from '../../windows/shell';
 import type { PlacedFiles } from '../place-scripts';
+import type { RuntimePin } from '../ports';
 import { PROBE } from '../probe-node';
 import { oldOf } from './shell';
 
@@ -90,20 +91,43 @@ Say 'ok'
 
 const DEVICE = '^(?:con|prn|aux|nul|(?:com|lpt)\\d)(?:\\.|$)';
 
+/** Runs a program without input. Gives what it said, and ends with `not_runnable` when it cannot. */
+const TRY = `function Try-Run([string]$file,[string]$words){
+  $start=New-Object Diagnostics.ProcessStartInfo
+  $start.FileName=$file
+  $start.Arguments=$words
+  $start.UseShellExecute=$false
+  $start.RedirectStandardInput=$true
+  $start.RedirectStandardOutput=$true
+  $start.RedirectStandardError=$true
+  try{ $test=[Diagnostics.Process]::Start($start) }catch{ Die 'not_runnable' }
+  $test.StandardInput.Close()
+  $said=$test.StandardOutput.ReadToEndAsync()
+  $null=$test.StandardError.ReadToEndAsync()
+  if(-not $test.WaitForExit(120000)){ try{ $test.Kill() }catch{}; Die 'not_runnable' }
+  if($test.ExitCode -ne 0){ Die 'not_runnable' }
+  if($said.Wait(10000)){ $said.Result.Trim() }
+}
+`;
+
 /**
- * The files of a bundle, and nothing that leads elsewhere: each name is checked before it becomes a
- * path. Then the Node of the bundle loads what was compiled for this system.
+ * The files of an archive, and nothing that leads elsewhere: each name is checked before it becomes
+ * a path. `top` finds the folder that all of them are in, or nothing. `check` then looks at them.
  */
-export const unpackCore = (files: PlacedFiles) => `${names(files)}
+const unpacking = (files: PlacedFiles, top: string, check: string) => `${names(files)}${TRY}
 Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem
 $null=[IO.Directory]::CreateDirectory($dir)
 try{
   $zip=[IO.Compression.ZipFile]::OpenRead($part)
   try{
+    $top=''
+    ${top}
     $made=@{}
     foreach($entry in $zip.Entries){
+      $inner=$entry.FullName.Substring($top.Length)
+      if($vendor -and ($inner -eq '' -or $inner.EndsWith('/'))){ continue }
       $path=$dir
-      foreach($name in $entry.FullName.Split('/')){
+      foreach($name in $inner.Split('/')){
         if($name -eq '' -or $name -match '[<>:"|?*\\\\\\x00-\\x1f]|[. ]$' -or $name -match '${DEVICE}'){ Die 'link' }
         $path=[IO.Path]::Combine($path,$name)
       }
@@ -112,22 +136,7 @@ try{
       [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,$path,$false)
     }
   }finally{ $zip.Dispose() }
-  $node=Join-Path (Join-Path $dir 'bin') 'node.exe'
-  $main=Join-Path (Join-Path $dir 'app') 'core-cli.js'
-  if(-not (Plain-File $node) -or -not (Plain-File $main)){ Die 'incomplete' }
-  $start=New-Object Diagnostics.ProcessStartInfo
-  $start.FileName=$node
-  $start.Arguments='-e "'+${psq(PROBE)}+'" "'+$main+'"'
-  $start.UseShellExecute=$false
-  $start.RedirectStandardInput=$true
-  $start.RedirectStandardOutput=$true
-  $start.RedirectStandardError=$true
-  try{ $test=[Diagnostics.Process]::Start($start) }catch{ Die 'not_runnable' }
-  $test.StandardInput.Close()
-  $null=$test.StandardOutput.ReadToEndAsync()
-  $null=$test.StandardError.ReadToEndAsync()
-  if(-not $test.WaitForExit(120000)){ try{ $test.Kill() }catch{}; Die 'not_runnable' }
-  if($test.ExitCode -ne 0){ Die 'not_runnable' }
+  ${check}
   Clear-Tree $part
 }catch{
   $why=Why $_
@@ -137,6 +146,36 @@ try{
 }
 Say 'ok'
 `;
+
+/** The Node of the bundle loads what was compiled for this system. */
+export const unpackCore = (files: PlacedFiles) =>
+  unpacking(
+    files,
+    '$vendor=$false',
+    `$node=Join-Path (Join-Path $dir 'bin') 'node.exe'
+  $main=Join-Path (Join-Path $dir 'app') 'core-cli.js'
+  if(-not (Plain-File $node) -or -not (Plain-File $main)){ Die 'incomplete' }
+  $null=Try-Run $node ('-e "'+${psq(PROBE)}+'" "'+$main+'"')`,
+  );
+
+/**
+ * Node has one folder on top and uv has none. An archive of these has no links for Windows: npm
+ * comes with batch files, and Koda calls none of them. The program has to say its version.
+ */
+export const unpackRuntime = (kind: RuntimePin['kind'], version: string) => (files: PlacedFiles) =>
+  unpacking(
+    files,
+    `$vendor=$true
+    $first=@($zip.Entries)[0].FullName.Split('/')[0]+'/'
+    $top=$first
+    foreach($entry in $zip.Entries){ if(-not $entry.FullName.StartsWith($first,[StringComparison]::Ordinal)){ $top=''; break } }`,
+    `$program=Join-Path $dir ${psq(`${kind}.exe`)}
+  if(-not (Plain-File $program)){ Die 'incomplete' }
+  ${kind === 'node' ? `if(-not (Plain-File (Join-Path $dir 'node_modules\\npm\\bin\\npm-cli.js'))){ Die 'incomplete' }` : ''}
+  $said=Try-Run $program '--version'
+  if($said -cnotmatch ${psq(kind === 'node' ? `^v${dots(version)}$` : `^uv ${dots(version)}(?: |$)`)}){ Die 'not_runnable' }`,
+  );
+const dots = (version: string) => version.replaceAll('.', '\\.');
 
 /** Gives the folder its name. When another desktop was first, its folder is used. */
 export const place = (files: PlacedFiles) => `${names(files)}

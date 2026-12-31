@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
-import { posix } from 'node:path';
+import { posix, win32 } from 'node:path';
 import { PassThrough } from 'node:stream';
-import { text } from 'node:stream/consumers';
 import { doorVariables, type HostDriver, type HostWay } from '../../hosts';
 import { KodaError } from '../../kernel';
 import { createHostLaunch, type HostLaunchDeps, type McpHostMachine } from '../../mcp';
@@ -10,6 +9,7 @@ import type { ProcessHandle } from '../../workspace';
 import type { HostWorkspaceOptions } from './m10-workspaces';
 import type { HostRunsService } from './m10-host-runs';
 import type { HostLinks } from './m10-hosts';
+import { hostSteps } from './m10-host-mcp-steps';
 import { servesWork } from './m10-host-use';
 import { streamsOf } from './m10-host-streams';
 import type { M3Area } from './m3';
@@ -26,7 +26,6 @@ type Confined = NonNullable<Parameters<McpHostMachine['spawn']>[0]['confined']>;
 type Around = NonNullable<NonNullable<HostWorkspaceOptions['program']>['around']>;
 
 const PIECE = 256 * 1024;
-const SAID = 1024 * 1024;
 
 async function* pieces(driver: HostDriver, path: string, signal?: AbortSignal) {
   for (let offset = 0; ;) {
@@ -106,53 +105,35 @@ export function hostMcp(
     await runs.ground.look(hostId, driver);
     const { row, home } = placeOf(hostId);
     const { files } = driver;
+    const path = driver.os === 'windows' ? win32 : posix;
+    const isFile = async (at: string) => (await files.stat(at))?.kind === 'file';
+    async function read(at: string, limit: number) {
+      const parts: Uint8Array[] = [];
+      let size = 0;
+      for await (const piece of pieces(driver, at)) {
+        if ((size += piece.length) > limit) throw new KodaError('mcp.install_failed');
+        parts.push(piece);
+      }
+      return Buffer.concat(parts);
+    }
     return {
-      root: posix.join(home, '.koda/n', row.namespace, 'mcp'),
+      root: path.join(home, '.koda/n', row.namespace, 'mcp'),
       noSandbox() {
         const { mechanism, reasonKey } = placeOf(hostId).row.capabilities?.sandbox ?? {};
         return mechanism ? null : (reasonKey ?? 'no_os_sandbox');
       },
-      async script(body, args, { signal, timeoutMs = 30_000 }) {
-        const over = new AbortController();
-        const cancel = k.clock.setTimer(timeoutMs, () => over.abort());
-        try {
-          const argv = ['/bin/sh', '-c', body, 'sh', ...args];
-          const channel = await driver.run(
-            { argv, cwd: home, env: {} },
-            { class: 'short', signal: AbortSignal.any([signal, over.signal]) },
-          );
-          channel.stderr.resume();
-          let size = 0;
-          channel.stdout.on('data', (chunk: Buffer) => {
-            if ((size += chunk.length) > SAID) channel.close();
-          });
-          const [said, { code }] = await Promise.all([text(channel.stdout), channel.exited]);
-          if (code !== 0) throw new KodaError('mcp.install_failed');
-          return said;
-        } catch (error) {
-          if (signal.aborted) throw new KodaError('rpc.cancelled');
-          if (over.signal.aborted) throw new KodaError('mcp.install_failed');
-          throw error;
-        } finally {
-          cancel();
-        }
-      },
+      path,
+      steps: hostSteps(k.clock, driver, { home, isFile, read }),
       managed: (kind, signal) => hosts.runtimeOf(hostId, kind, signal),
       realpath: (path) =>
         files.realpath(path).catch((error: unknown) => {
-          if (error instanceof KodaError) throw error;
+          // An argument may be a text that no file of Windows can have as its name.
+          const odd = error instanceof KodaError && error.code === 'guardrail.invalid_path';
+          if (error instanceof KodaError && !odd) throw error;
           return null;
         }),
-      isFile: async (path) => (await files.stat(path))?.kind === 'file',
-      async read(path, limit) {
-        const parts: Uint8Array[] = [];
-        let size = 0;
-        for await (const piece of pieces(driver, path)) {
-          if ((size += piece.length) > limit) throw new KodaError('mcp.install_failed');
-          parts.push(piece);
-        }
-        return Buffer.concat(parts);
-      },
+      isFile,
+      read,
       async sha256(path, signal) {
         const hash = createHash('sha256');
         for await (const piece of pieces(driver, path, signal)) hash.update(piece);

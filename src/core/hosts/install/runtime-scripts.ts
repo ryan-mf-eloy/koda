@@ -6,8 +6,9 @@ import { q } from './shell';
 
 type RuntimeKind = RuntimePin['kind'];
 
-/** The program of a runtime below its folder. */
-export const programOfRuntime = (kind: RuntimeKind) => (kind === 'node' ? 'bin/node' : 'uv');
+/** The program of a runtime below its folder. On Windows it is at its top. */
+export const programOfRuntime = (kind: RuntimeKind, windows = false) =>
+  windows ? `${kind}.exe` : kind === 'node' ? 'bin/node' : 'uv';
 
 /**
  * The archives of the vendors have one folder on top, and Node has links to `npm` and `npx`. Koda

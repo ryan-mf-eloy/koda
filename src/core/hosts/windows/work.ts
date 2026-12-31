@@ -28,11 +28,14 @@ function variables(env: HostCommand['env']): string[] {
   return [...all.values()];
 }
 
-export const requestOf = ({ argv, cwd, env }: HostCommand, more: object = {}): object => ({
+export const requestOf = (
+  { argv, cwd, env, keep = [] }: HostCommand,
+  more: object = {},
+): object => ({
   ...more,
   argv,
   cwd: placeOf(cwd),
-  keep: KEEP,
+  keep: [...KEEP, ...keep],
   env: variables(env),
 });
 

@@ -3488,8 +3488,9 @@ npm and PyPI MCP servers with `host_id` (L15 §5.15) need Node and `uv` on the h
    unpacking to `~/.koda/runtime/<kind>-<version>/` (atomic rename). Koda calls the npm of that Node
    by its path, so every link of the archive is removed, and what remains must be plain files, one
    folder and a program that prints the pinned version (R5090). Consent is recorded in
-   `hosts.managed_runtimes` once the runtime is there; `host.runtime_installed` is emitted. There is
-   none for a Windows host (R5095).
+   `hosts.managed_runtimes` once the runtime is there; `host.runtime_installed` is emitted. On a
+   Windows host the archive is the zip of its processor, `node.exe` and `uv.exe` are at the top of
+   the folder, and PowerShell unpacks it with the checks of the Core (§5.30, R5546).
 3. The Node of the core bundle is not used: it has no npm, and without npm no such server can be
    installed (R5104).
 
@@ -3870,7 +3871,7 @@ Phase-2 criteria run against a real `koda-core` tarball installed in that contai
     host installs the managed runtime after `hosts.installRuntime` consent (checksum verified; a
     flipped byte refuses it), performs the L15 review install on the host with `--ignore-scripts`,
     and answers a tool call in agentless and remote-core mode; a PyPI server does the same with the
-    managed `uv`.
+    managed `uv`. The same holds for a Windows host with the archives and programs of Windows.
 57. Run on its own (R62), fake clock on both Cores: enabling requires the current `ackVersion`;
     an hourly automation installed on the host fires 3 times while the desktop Core is stopped;
     after reconnect the 3 runs appear once each with `origin = 'host'` and their ledger rows count

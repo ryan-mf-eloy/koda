@@ -90,6 +90,7 @@ async function reviewLaunch(
         : undefined,
     );
     draft.launch = remote.launch;
+    draft.args = [...(remote.before ?? []), ...args];
     if (remote.cwd !== undefined) draft.cwd = remote.cwd;
     return { pins: remote.pins, ...(remote.preview ? { preview: remote.preview } : {}) };
   }
