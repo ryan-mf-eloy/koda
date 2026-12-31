@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { TEST_BUILD_MARKER } from '../release-bundle.ts';
 import type { Entry } from './archive.ts';
+import { hostNotices, NOTICES } from '../package/notices/index.ts';
 import { wrongBinary } from './check.ts';
 import { filesOf, isProgram } from './files.ts';
 import { root } from './pins.ts';
@@ -39,7 +40,14 @@ export function application(packages: string, target: Target, version: string): 
   const resources = readdirSync(join(root, 'resources'), { recursive: true, encoding: 'utf8' })
     .map((path) => path.replaceAll('\\', '/'))
     .filter((path) => /\.(?:json|gz|md)$/.test(path));
+  const placed = layOut(packages, traced.packages, target);
+  const notices = hostNotices(
+    root,
+    placed.map(({ from }) => from),
+    target === 'portable',
+  );
   return [
+    { path: NOTICES, data: Buffer.from(notices), executable: false },
     {
       path: 'app/package.json',
       data: Buffer.from(JSON.stringify(about) + '\n'),
@@ -47,7 +55,7 @@ export function application(packages: string, target: Target, version: string): 
     },
     ...traced.files.map((file) => plain(file, join(main, file))),
     ...resources.map((path) => plain('resources/' + path, join(root, 'resources', path))),
-    ...layOut(packages, traced.packages, target)
+    ...placed
       .flatMap(({ at, from }) => {
         const name = at.split('node_modules/').at(-1) ?? '';
         return filesOf(from, name, target).map((path) => ({

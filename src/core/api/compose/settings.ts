@@ -44,7 +44,10 @@ export function buildSettings(
     osUser: withFullName(ports.osUser, platform),
     gitConfig: ports.gitConfig ?? createGitConfig({ osUser: ports.osUser, platform }),
     platform,
-    folders: { dataDir: layout.root, logsDir: layout.logs, crashDir: layout.crash },
+    folders: {
+      ...{ dataDir: layout.root, logsDir: layout.logs, crashDir: layout.crash },
+      ...(ports.resourcesDir ? { resourcesDir: ports.resourcesDir } : {}),
+    },
     build: buildInfo(k),
     agents: {
       outputFolder(id) {

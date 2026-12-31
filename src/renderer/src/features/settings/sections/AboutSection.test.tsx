@@ -9,7 +9,7 @@ import { AboutSection } from './AboutSection';
 
 type State = OutputOf<'updates.check'>['value'];
 
-async function about(params: string, locale: 'en' | 'pt-BR' = 'en', os = 'web') {
+async function about(params: string, locale: 'en' | 'pt-BR' = 'en', os = 'web', build = {}) {
   useUpdates.setState({ update: undefined, waiting: undefined, gate: undefined });
   const h = await setupSection(
     {
@@ -17,7 +17,7 @@ async function about(params: string, locale: 'en' | 'pt-BR' = 'en', os = 'web') 
       client: ({ client }) =>
         wrapClient(client, (path, call) => async (input, options) => {
           const output = await call(input, options);
-          return path === 'app.about' ? { ...(output as object), os } : output;
+          return path === 'app.about' ? { ...(output as object), os, ...build } : output;
         }),
     },
     locale,
@@ -125,9 +125,25 @@ it('L26 §5.10: the links are of the repository of the build, and the details ar
   expect(links).toEqual([`${home}/releases`, `${home}/blob/main/LICENSE`, home]);
   expect(await screen.findByText('Commit unknown · unknown')).toBeVisible();
   expect(screen.getByText('Not signed · No updates')).toBeVisible();
+  // A build of the source carries no notices of others.
+  expect(document.querySelector('[data-setting="notices"]')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Copy details' }));
   expect(await screen.findByText('Copied')).toBeVisible();
   expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/^version: .*\ncommit: unknown\n/));
+});
+
+it('L26 §5.10: a package opens the notices that it carries', async () => {
+  const { callsTo } = await about('', 'en', 'linux', { channel: 'stable' });
+  const row = await waitFor(() => {
+    const found = document.querySelector<HTMLElement>('[data-setting="notices"]');
+    if (!found) throw new Error('no row');
+    return within(found);
+  });
+  expect(row.getByText('Third-party notices')).toBeVisible();
+  fireEvent.click(row.getByRole('button', { name: 'Open' }));
+  await waitFor(() =>
+    expect(callsTo('app.revealPath')[0]?.input).toMatchObject({ which: 'notices' }),
+  );
 });
 
 it('L26 §5.10: has its texts in Portuguese', async () => {

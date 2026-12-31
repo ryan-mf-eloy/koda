@@ -16,6 +16,7 @@ import type { Arch, Platform, Target } from './binaries.ts';
 import { flip } from './fuses.ts';
 import { packedApp } from './layout.ts';
 import { buildManifest } from './manifest.ts';
+import { desktopNotices, NOTICES } from './notices/index.ts';
 import { missingParts, partsOf } from './parts.ts';
 import { binaryProblems, prune } from './prune.ts';
 import type { Env } from './track.ts';
@@ -61,12 +62,18 @@ export function stage(root: string, target: Target, version: string, env: Env): 
   }
   const phone = join(root, 'out/pwa');
   if (existsSync(phone)) cpSync(phone, join(folder, 'pwa'), { recursive: true });
+  // Beside the program on Windows and Linux. electron-builder takes the one of a Mac away.
+  const chromium = join(root, 'node_modules/electron/dist/LICENSES.chromium.html');
+  if (target.platform === 'darwin' && existsSync(chromium))
+    copyFileSync(chromium, join(folder, 'LICENSES.chromium.html'));
   writeFileSync(join(folder, 'build-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   return folder;
 }
 
 export function beforePack(context: Omit<AfterPackContext, 'targets'>): void {
   const { projectDir, appInfo } = context.packager;
+  mkdirSync(join(projectDir, 'out'), { recursive: true });
+  writeFileSync(join(projectDir, 'out', NOTICES), desktopNotices(projectDir));
   stage(projectDir, targetOf(context), appInfo.version, process.env);
 }
 

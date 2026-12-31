@@ -112,6 +112,20 @@ describe('app.revealPath and app.chooseFolder', () => {
     expect(paths).toEqual([{ path: join(t?.dataDir ?? '', 'logs') }, { path: '/home/ada/Koda' }]);
   });
 
+  it('opens the notices of the package, and nothing where there are none', async () => {
+    const { path: resourcesDir, cleanup } = tempDir();
+    cleanups.push(cleanup);
+    const host = fakeHostBridge({ 'os.openPath': () => ({ ok: true }) });
+    const { local, device } = open({ ports: { hostBridge: host, resourcesDir } });
+    expect(await code(local.app.revealPath({ which: 'notices' }))).toBe('storage.invalid_dir');
+    const path = join(resourcesDir, 'THIRD_PARTY_NOTICES.txt');
+    writeFileSync(path, 'notices');
+    await local.app.revealPath({ which: 'notices' });
+    expect(await code(device.app.revealPath({ which: 'notices' }))).not.toBe('ok');
+    const opened = host.calls.filter((c) => c.method === 'os.openPath').map((c) => c.params);
+    expect(opened).toEqual([{ path }]);
+  });
+
   it('opens the folder dialog at the current value and reports a cancel', async () => {
     const answers = ['/home/ada/Work', null];
     const host = fakeHostBridge({ 'os.pickFolder': () => ({ path: answers.shift() ?? null }) });

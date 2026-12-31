@@ -2,7 +2,7 @@
 # It runs without root, reads files and writes none: Node itself refuses a write.
 FROM node:24-bookworm-slim
 WORKDIR /app
-COPY package.json koda-relay.js LICENSE THIRD-PARTY-LICENSES ./
+COPY package.json koda-relay.js LICENSE THIRD_PARTY_NOTICES.txt ./
 COPY shell ./shell
 USER node
 EXPOSE 8443

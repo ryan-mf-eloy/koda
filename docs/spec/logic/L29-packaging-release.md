@@ -788,6 +788,27 @@ hosts" first (L24b §5.23), which is part of deleting the data, because nothing 
 (R5377); a host that cannot be reached is listed with `hosts.abandon` and the
 orphan timer that will clean it up on its own (L24b §5.23).
 
+### 5.12 Third-party notices (R5476)
+
+`scripts/package/notices` writes `THIRD_PARTY_NOTICES.txt` when a package is made: the packages of the
+production tree as the lockfile installed them, and what no `package.json` names (Electron, Chromium,
+Node.js, `uv`, the C libraries of the helpers, the list of models, the style reset). Each has its
+version, its licence and the text. Software with the same text shares it. The text is sorted and has
+no date and no folder of the build computer, so one lockfile gives the same bytes on the same system.
+
+- The licences that may go in are a written list (`licences.ts`). One that is not on it stops the build,
+  and so does a package without the text of its licence. The error names the package. A person reads
+  the licence and adds the entry, or takes the package out.
+- A package that brings no text gets the file of its own repository, kept in `notices/texts/`
+  (`texts.ts`). The licence stands beside the name, so a version with another licence stops the build.
+- Chromium's notices are long, and Electron writes them: `LICENSES.chromium.html` lies beside the program
+  on Windows and Linux. `electron-builder` leaves it out of a Mac app, so the package brings it in
+  `Contents/Resources/resources`.
+- The bundle of a host and the relay each have a text of their own, about what is in them. The relay
+  also hands out the app of the phone, so its text names what the screens are made of.
+- The file is a part of the package (`PackagePartSchema`): the build, the package test and `--smoke`
+  ask for it. "Third-party notices" in About opens it (L26 §5.10).
+
 ## 6. Failure and recovery
 
 | Failure                                         | User sees                                                                                                  | Recovery                                                            |

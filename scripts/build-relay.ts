@@ -14,6 +14,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { build } from 'vite';
 import { tarGz, type Entry } from './host-bundle/archive.ts';
+import { NOTICES, relayNotices } from './package/notices/index.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const relay = join(root, 'packages/relay');
@@ -106,13 +107,11 @@ export async function packRelay(options: { shell: string; out: string }): Promis
     data: Buffer.from(data),
     executable: false,
   });
-  const ws = join(relay, 'node_modules/ws');
-  const licences = `ws ${manifestOf(ws).version}\n\n${readFileSync(join(ws, 'LICENSE'), 'utf8')}`;
   const entries: Entry[] = [
     { path: PROGRAM, data: await program(), executable: true },
     plain('package.json', `${JSON.stringify(manifest, null, 2)}\n`),
     plain('LICENSE', readFileSync(join(root, 'LICENSE'))),
-    plain('THIRD-PARTY-LICENSES', licences),
+    plain(NOTICES, relayNotices(root)),
     plain('README.md', readFileSync(join(relay, 'README.md'))),
     plain('Dockerfile', readFileSync(join(relay, 'Dockerfile'))),
     ...shellFiles(resolve(options.shell)),

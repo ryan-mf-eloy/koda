@@ -9,6 +9,7 @@ import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
 import { ExternalLink } from '../components/ExternalLink';
 import { BuildRows } from './about/BuildRows';
+import { NoticesRow } from './about/NoticesRow';
 import { UpdateRows } from './about/UpdateRows';
 
 export function AboutSection() {
@@ -66,6 +67,7 @@ export function AboutSection() {
         <SettingRow id="licenses">
           <ExternalLink href={`${REPOSITORY}/blob/main/LICENSE`} label={t('actions.view')} />
         </SettingRow>
+        <NoticesRow />
         <SettingRow id="github">
           <ExternalLink href={REPOSITORY} label={new URL(REPOSITORY).pathname.slice(1)} />
         </SettingRow>

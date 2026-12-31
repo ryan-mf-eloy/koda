@@ -200,6 +200,7 @@ export const settingsIndex: SettingEntry[] = [
     'logsFolder',
     'changelog',
     'licenses',
+    'notices',
     'github',
   ]),
 ];

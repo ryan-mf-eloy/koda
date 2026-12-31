@@ -82,6 +82,8 @@ export interface AppFolders {
   dataDir: string;
   logsDir: string;
   crashDir: string;
+  /** The folder that a package brings. Absent in a build of the source. */
+  resourcesDir?: string;
 }
 
 // ---------------------------------------------------------------------------------------------
