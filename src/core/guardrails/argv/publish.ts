@@ -33,13 +33,14 @@ const PUBLISHERS: Readonly<Record<string, { verbs: readonly string[]; least?: nu
 /** Cmdlets that publish whatever follows. */
 const CMDLETS = new Set(['publish-module', 'publish-script', 'publish-psresource']);
 
-/** `npm@10`, `npm-cli.js`, `pnpm.cjs` and `-mtwine` name the same programs. */
-const publisherName = (text: string, target: ShellTarget) =>
+/** `npm@10`, `npm-cli.js`, `pnpm.cjs`, `-mtwine` and `twine.__main__` name the same programs. */
+export const publisherName = (text: string, target: ShellTarget) =>
   programBase(text, target)
     .toLowerCase()
     .replace(/^-m(?=[a-z])/, '')
     .replace(/(?<=.)@.*$/, '')
-    .replace(/(-cli)?\.[cm]?js$/, '');
+    .replace(/(-cli)?\.[cm]?js$/, '')
+    .replace(/\.__main__$/, '');
 
 const isVerb = (name: string, text: string) => {
   const known = Object.hasOwn(PUBLISHERS, name) ? PUBLISHERS[name] : undefined;
@@ -49,15 +50,28 @@ const isVerb = (name: string, text: string) => {
   );
 };
 
-/** The command of a program: its first operand. A word after an option may be the option's value. */
-function saysVerb(name: string, args: readonly string[]): boolean {
+/**
+ * Where the command of a program may be: its first operand. A word after an option may be the value
+ * of the option, so the one behind it counts too.
+ */
+function commandPlaces(args: readonly string[]): number[] {
+  const places: number[] = [];
   for (const [k, text] of args.entries()) {
     if (text.startsWith('-')) continue;
-    if (isVerb(name, text)) return true;
+    places.push(k);
     const before = args[k - 1];
-    if (!before?.startsWith('-') || before.includes('=')) return false;
+    if (!before?.startsWith('-') || before.includes('=')) break;
   }
-  return false;
+  return places;
+}
+
+const saysVerb = (name: string, args: readonly string[]) =>
+  commandPlaces(args).some((k) => isVerb(name, args[k] ?? ''));
+
+/** Do the words begin with this command and its parts: `release create` of `gh`? */
+export function says([first, ...rest]: readonly string[], args: readonly string[]): boolean {
+  if (first === undefined) return true;
+  return commandPlaces(args).some((k) => args[k] === first && says(rest, args.slice(k + 1)));
 }
 
 export function publishes(command: SimpleCommand, target: ShellTarget): boolean {

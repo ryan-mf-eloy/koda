@@ -1,4 +1,4 @@
-import { gitSubcommand } from './dangerous';
+import { gitSubcommand } from './git';
 import type { PathJudge } from './judge';
 import { normaliseWinParameter } from './pwsh-aliases';
 import { expandedCommands, type CommandLine, type SimpleCommand, type Word } from './types';

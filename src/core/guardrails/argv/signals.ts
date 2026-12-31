@@ -33,7 +33,8 @@ function killsAll(args: readonly string[]): boolean {
     else if (!ended && /^(--signal=|-[sn].)/.test(text))
       signal = text.replace(/^(--signal=|-.)/, '');
     else if (!ended && signal === null && text.startsWith('-')) signal = text.slice(1);
-    else if (/^-0*1$/.test(text)) return !/^0+$/.test(signal ?? '');
+    // `bash` and `kill` read a number with spaces around it.
+    else if (/^-0*1$/.test(text.trim())) return !/^0+$/.test((signal ?? '').trim());
   }
   return false;
 }

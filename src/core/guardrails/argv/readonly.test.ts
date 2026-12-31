@@ -182,6 +182,10 @@ describe('the scan on the disk (L09 §5.7.3 glob rule)', () => {
     };
     for (const path of ['src/a.ts', 'keys/server.key', 'plain/b', 'odd/--pre=x', 'near/in/c'])
       file(path);
+    for (const path of ['web/node_modules/x/test/server.key', 'web/b/c', 'api/.env.local'])
+      file(path);
+    mkdirSync(join(root, 'web/node_modules/@acme'));
+    symlinkSync('../../../api', join(root, 'web/node_modules/@acme/api'));
     symlinkSync('../keys/server.key', join(root, 'plain/readme'));
     mkdirSync(join(root, 'far'));
     symlinkSync('../keys', join(root, 'far/more'));
@@ -215,5 +219,25 @@ describe('the scan on the disk (L09 §5.7.3 glob rule)', () => {
     // `rg x *` would take the file `--pre=x` for an option.
     expect(at('rg x odd/*')).toBe('ask:mode_ask');
     expect(at('rg x src')).toBe('allow:mode_ask');
+  });
+
+  it('L09 §5.7.3: a wildcard or a link that leads through node_modules is followed', () => {
+    const scan = (parts: string[]) => scanSensitive(join(root, 'web'), { glob: true, parts });
+    // One package of a project is a link in the packages of another one.
+    expect(scan(['node_modules', '@acme', '*', '.e*'])).toBe('over_cap');
+    expect(scan(['node_modules', 'x', '*', '*'])).toBe('found');
+    expect(scan(['**', '*.key'])).toBe('found');
+    // These lead past them.
+    for (const parts of [['*.md'], ['*', 'c'], ['b', '*'], ['*', '*', 'c']])
+      expect(scan(parts), parts.join('/')).toBe('none');
+    expect(scanSensitive(join(root, 'web'), { follow: true })).not.toBe('none');
+    expect(scanSensitive(join(root, 'web'))).toBe('none');
+    const scope = { read: [root], write: [root], denylist: [], cwd: root, caseInsensitive: false };
+    const at = (line: string) => decideIn(root, line, { scope, sensitiveUnder: scanSensitive });
+    expect(at('cat web/node_modules/@acme/*/.e*')).not.toBe('allow:mode_ask');
+    expect(at('cat web/*/x/test/*')).toBe('ask:sensitive_file');
+    expect(at('grep -R KEY web')).not.toBe('allow:mode_ask');
+    expect(at('grep -r KEY web')).toBe('allow:mode_ask');
+    expect(at('cat web/b/*')).toBe('allow:mode_ask');
   });
 });

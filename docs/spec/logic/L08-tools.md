@@ -952,7 +952,8 @@ source digest determines provenance and the textual result retains its normal en
 
 The reads `write_file`'s stale check consults are held in memory per session: a
 Core restart forgets them, so the first overwrite after a restart needs a fresh `read_file`.
-`edit_file` needs no prior read: its exact-match rule is its own staleness check.
+`edit_file` needs no prior read: its exact-match rule is its own staleness check. A sensitive file
+asks first, because an error of an edit tells what is in it (L09 §5.15, R5741).
 
 For `create_artifact`, resolve both the destination and the optional copy source under L14's
 effective output root. Check those targets with L09 and reject a changed or revoked root before
