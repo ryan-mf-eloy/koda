@@ -25,13 +25,21 @@ export default defineConfig(
           kodaPwa({ root: rendererRoot, buildId, alias }),
         ],
         base: './',
-        build: { outDir: resolve(import.meta.dirname, 'out/pwa'), emptyOutDir: true },
+        build: {
+          ...rendererConfig.build,
+          outDir: resolve(import.meta.dirname, 'out/pwa'),
+          emptyOutDir: true,
+        },
       }
     : {
         ...rendererConfig,
         plugins: [...(rendererConfig.plugins ?? []), kodaAttach(import.meta.dirname)],
         base: './',
         server: { port: 5173, strictPort: true },
-        build: { outDir: resolve(import.meta.dirname, 'dist-web'), emptyOutDir: true },
+        build: {
+          ...rendererConfig.build,
+          outDir: resolve(import.meta.dirname, 'dist-web'),
+          emptyOutDir: true,
+        },
       },
 );
