@@ -27,23 +27,22 @@ export function pathKey(path: string, platform: NodeJS.Platform) {
   return digest(platform === 'darwin' ? path.normalize('NFC').toLowerCase() : path);
 }
 
-export function fileIdentity(stat: BigIntStats | Stats) {
-  // Node's regular Stats and BigIntStats expose different time precision.
-  return digest([stat.dev, stat.ino, Math.trunc(Number(stat.birthtimeMs))].join(':'));
+export function fileIdentity(stat: BigIntStats) {
+  return digest([stat.dev, stat.ino, stat.birthtimeMs].join(':'));
 }
 
 /**
- * Regular Stats round a file number over 2^53, as Windows gives them, and two files that were made
- * one after the other then share one (R5416). Null: the path is another file by now.
+ * Regular Stats round. Two files that were made one after the other share a number over 2^53, as
+ * Windows gives them, and the last ten thousandth of a millisecond counts as the next one (R5416).
+ * Null: the path is another file by now.
  */
-export function exactStat(path: string, stat: Stats): BigIntStats | Stats | null {
-  if (Number.isSafeInteger(stat.dev) && Number.isSafeInteger(stat.ino)) return stat;
+export function exactStat(path: string, stat: Stats): BigIntStats | null {
   const now = lstatSync(path, { bigint: true, throwIfNoEntry: false });
   const same =
     now !== undefined &&
     Number(now.dev) === stat.dev &&
     Number(now.ino) === stat.ino &&
-    Number(now.birthtimeMs) === Math.trunc(stat.birthtimeMs);
+    Math.abs(Number(now.birthtimeMs) - stat.birthtimeMs) <= 1;
   return same ? now : null;
 }
 

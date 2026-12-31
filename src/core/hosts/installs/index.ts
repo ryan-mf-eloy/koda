@@ -161,8 +161,11 @@ export function createInstalls(deps: InstallsDeps) {
           deps.deliver(hostId);
         },
         (error: unknown) => {
-          if (!isKodaError(error)) throw error;
-          logger.info('runs of a host come later', { hostId, code: error.code });
+          const said = isKodaError(error) ? { code: error.code } : { error };
+          logger[isKodaError(error) ? 'info' : 'error']('runs of a host come later', {
+            hostId,
+            ...said,
+          });
         },
       );
     },
