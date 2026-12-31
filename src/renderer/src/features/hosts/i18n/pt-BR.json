@@ -185,11 +185,14 @@
     "revokedWay": "Se ela estiver desatualizada, remova-a e verifique de novo.",
     "again": "Verificar de novo",
     "now": "Mostrada agora",
+    "before": "Mostrada antes",
     "shown": "Mostrada pelo host",
     "compare": "No próprio host, este comando mostra a impressão digital:",
+    "swapped": "O host mostra outra chave agora. O que você comparou antes não vale para esta. Compare de novo ou não conecte.",
     "stayOut": "Não conectar",
     "trustChanged": "Confiar na nova chave",
-    "trustNew": "Confiar e conectar"
+    "trustNew": "Confiar e conectar",
+    "compareAgain": "Comparar a outra chave"
   },
   "proxy": {
     "title": "Executar este comando para chegar a {{name}}?",

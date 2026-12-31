@@ -185,11 +185,14 @@
     "revokedWay": "If it is out of date, remove it and check again.",
     "again": "Check again",
     "now": "Shown now",
+    "before": "Shown before",
     "shown": "Shown by the host",
     "compare": "On the host itself, this command prints the fingerprint:",
+    "swapped": "The host shows another key now. What you compared before does not count for this one. Compare it again, or do not connect.",
     "stayOut": "Do not connect",
     "trustChanged": "Trust the new key",
-    "trustNew": "Trust and connect"
+    "trustNew": "Trust and connect",
+    "compareAgain": "Compare the other key"
   },
   "proxy": {
     "title": "Run this command to reach {{name}}?",

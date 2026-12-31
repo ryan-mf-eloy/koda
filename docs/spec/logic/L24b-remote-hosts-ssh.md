@@ -1198,6 +1198,12 @@ RequestTTY=no` (a PTY spawn's client runs in a local terminal of Koda and passes
 
    After a restart a blocked host has shown no key yet. The dialog says so and offers "Check again".
 
+   The dialog keeps the fingerprint that the person compares (R5429). When the host shows another
+   one meanwhile, because another window tests it, both are shown, the dialog says that the
+   comparison does not count for the new one, and no button trusts it until the person chose
+   "Compare the other key". "Check again" is a look that the person asked for, so it starts a new
+   comparison itself. The Core needs no other rule: the yes names the fingerprint (item 6).
+
 4. A changed key is trusted again only through `hosts.trustKey` from a dialog showing old and new
    fingerprints side by side. Koda never writes to the user's `known_hosts`. Another key is another
    machine, so what the user accepted for the one before ("without a sandbox", full access of a
