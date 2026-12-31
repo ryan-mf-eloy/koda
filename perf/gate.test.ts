@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BUDGETS, RUN_JOBS } from './budgets';
 import { judge } from './gate';
 import { annotation, table } from './report';
-import { missing, row, RunSchema, type Run } from './result';
+import { collect, missing, row, RunSchema, type Run } from './result';
 import { addRun, alarms, HISTORY_MAX, type History } from './trend';
 
 const run = (over: Partial<Run> = {}): Run => ({
@@ -14,6 +14,7 @@ const run = (over: Partial<Run> = {}): Run => ({
     row(part.id, part.limit, 20),
   ),
   counters: { 'settings.set.statements': 4 },
+  others: [],
   ...over,
 });
 const baseline = { runner: 'ci-linux', counters: { 'settings.set.statements': 4 } };
@@ -68,6 +69,22 @@ describe('the gate of a perf run', () => {
     expect(table(one)).toContain(
       '| B3.ready | Core ready after its process started, p95 | 900 | ≤ 400 ms | timing | 20 | **missed** |',
     );
+  });
+});
+
+describe('the lines of the measurements', () => {
+  it('makes the parts of a run from them and refuses a line it does not know', () => {
+    const lines = [
+      { row: { id: 'B18.p50', value: 1.23456, n: 500 } },
+      { counter: { name: 'settings.set.rows', value: 3 } },
+      { other: { name: 'search', value: 12, unit: 'ms', budget: 50 } },
+    ].map((line) => JSON.stringify(line));
+    expect(collect(lines)).toEqual({
+      rows: [{ id: 'B18.p50', kind: 'timing', unit: 'ms', value: 1.235, n: 500 }],
+      counters: { 'settings.set.rows': 3 },
+      others: [{ name: 'search', value: 12, unit: 'ms', budget: 50 }],
+    });
+    expect(() => collect(['{"row":{"id":"B18.p50","value":null,"n":1}}'])).toThrow();
   });
 });
 

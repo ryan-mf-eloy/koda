@@ -20,7 +20,13 @@ export default defineConfig({
       resolve(root, 'test/setup/egress-guard.ts'),
       resolve(root, 'test/setup/git-config.ts'),
     ],
-    include: ['perf/**/*.perf.ts', 'perf/**/*.test.ts'],
+    include: [
+      'perf/{core,seed}/**/*.perf.ts',
+      'perf/**/*.test.ts',
+      // Two budgets that have a test of their own. `pnpm perf` turns on their long part.
+      'src/core/api/compose/terminal-host.test.ts',
+      'src/core/code/projects/workload.test.ts',
+    ],
     pool: 'forks',
     maxWorkers: 1,
     fileParallelism: false,

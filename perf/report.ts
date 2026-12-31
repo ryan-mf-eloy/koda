@@ -19,6 +19,11 @@ export function table(run: Run): string {
     '| --- | --- | ---: | --- | --- | ---: | --- |',
     ...rows,
     '',
+    ...run.others.map(
+      ({ name, value, unit, budget }) =>
+        `- ${name}: ${value.toFixed(1)} ${unit}${budget === null ? '' : ` (budget ${String(budget)})`}`,
+    ),
+    '',
   ].join('\n');
 }
 

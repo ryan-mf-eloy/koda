@@ -24,8 +24,35 @@ export const RunSchema = z.strictObject({
   rows: z.array(RowSchema),
   /** Counters without a fixed number (L27 §5.2): their budget is the baseline. */
   counters: z.record(z.string(), z.int().nonnegative()),
+  /** Measurements whose budget is in another document, and memory that no budget counts. */
+  others: z
+    .array(
+      z.strictObject({
+        name: z.string(),
+        value: z.number().nonnegative(),
+        unit: z.string(),
+        budget: z.number().nullable(),
+      }),
+    )
+    .default([]),
 });
 export type Run = z.infer<typeof RunSchema>;
+
+/** One line of the file that the measurements write (`test/fixtures/perf-record.ts`). */
+export const LineSchema = z.union([
+  z.strictObject({
+    row: z.strictObject({
+      id: z.string(),
+      value: z.number().nonnegative(),
+      n: z.int().positive(),
+      facts: RowSchema.shape.facts,
+    }),
+  }),
+  z.strictObject({
+    counter: z.strictObject({ name: z.string(), value: z.int().nonnegative() }),
+  }),
+  z.strictObject({ other: RunSchema.shape.others.unwrap().element }),
+]);
 
 export const BaselineSchema = z.strictObject({
   runner: z.string(),
@@ -42,6 +69,20 @@ export function row(id: string, value: number, n: number, facts?: Row['facts']):
     value: Math.round(value * 1_000) / 1_000,
     ...(facts ? { facts } : {}),
   };
+}
+
+/** The parts of a run, from the lines that its measurements wrote. */
+export function collect(lines: readonly string[]): Pick<Run, 'rows' | 'counters' | 'others'> {
+  const found: Pick<Run, 'rows' | 'counters' | 'others'> = { rows: [], counters: {}, others: [] };
+  for (const text of lines) {
+    const line = LineSchema.parse(JSON.parse(text));
+    if ('row' in line) {
+      const { id, value, n, facts } = line.row;
+      found.rows.push(row(id, value, n, facts));
+    } else if ('counter' in line) found.counters[line.counter.name] = line.counter.value;
+    else found.others.push(line.other);
+  }
+  return found;
 }
 
 /** The ids that these jobs owe and the run does not have. */
