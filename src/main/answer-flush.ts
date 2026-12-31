@@ -15,9 +15,13 @@ function request(window: BrowserWindow, loaded: boolean): Promise<Outcome> {
   if (!loaded && (!url || url === 'about:blank')) return Promise.resolve('accepted');
   return new Promise((resolve) => {
     const { port1, port2 } = new MessageChannelMain();
-    const timer = setTimeout(() => finish('timeout'), ANSWER_TIMEOUT_MS);
+    const { webContents } = window;
+    let vanished = false;
+    const timer = setTimeout(() => finish(vanished ? 'refused' : 'timeout'), ANSWER_TIMEOUT_MS);
+    const gone = () => finish('accepted');
     function finish(result: Outcome): void {
       clearTimeout(timer);
+      webContents.off('render-process-gone', gone);
       port1.removeAllListeners();
       port1.close();
       resolve(result);
@@ -25,10 +29,12 @@ function request(window: BrowserWindow, loaded: boolean): Promise<Outcome> {
     port1.once('message', ({ data }) => {
       finish(data === ANSWER_FLUSHED_CHANNEL ? 'accepted' : 'refused');
     });
-    port1.once('close', () => finish('refused'));
+    // The port of a page that crashes closes before Electron tells that its process is gone.
+    port1.once('close', () => (vanished = true));
+    webContents.once('render-process-gone', gone);
     port1.start();
     try {
-      window.webContents.postMessage(ANSWER_FLUSH_CHANNEL, null, [port2]);
+      webContents.postMessage(ANSWER_FLUSH_CHANNEL, null, [port2]);
     } catch {
       port2.close();
       finish('timeout');

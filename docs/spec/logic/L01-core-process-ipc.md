@@ -554,7 +554,8 @@ content. Answers use the authenticated Core port with the same deadlines and aut
 A refusal keeps the window open with a notice. If a window fails to reply within 1.5 s, a
 native warning lets the person cancel (default) or proceed despite possible loss. Windows
 answer in parallel. OS shutdown never shows this warning and counts the exchange against
-its 5 s deadline. A crashed renderer has already lost its in-memory queue.
+its 5 s deadline. A crashed renderer has already lost its in-memory queue, and one that crashes during
+the exchange does not hold the quit (R5675).
 
 `Activity` = `{ runningRuns, waitingRuns (approval/input), queuedRuns, heldRuns, activeTerminals,
 activeComputerUse: boolean, keepAwake: boolean, remoteListening?: boolean, hostRuns?: number,

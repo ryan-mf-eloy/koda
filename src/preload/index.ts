@@ -31,9 +31,10 @@ ipcRenderer.on(ANSWER_FLUSH_CHANNEL, async (event) => {
   if (!reply) return;
   try {
     // Before renderer startup there is no answer the person could already have made.
-    if (!flush || (await flush())) reply.postMessage(ANSWER_FLUSHED_CHANNEL);
+    reply.postMessage(!flush || (await flush()) ? ANSWER_FLUSHED_CHANNEL : null);
   } catch {
-    // Closing without the acknowledgement leaves the window open.
+    // Anything but the acknowledgement leaves the window open.
+    reply.postMessage(null);
   } finally {
     reply.close();
   }

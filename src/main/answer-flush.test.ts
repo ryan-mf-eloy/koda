@@ -9,7 +9,8 @@ vi.mock('electron', () => ({
     port1 = Object.assign(new EventEmitter(), { start: vi.fn(), close: vi.fn() });
     port2 = {
       accept: () => this.port1.emit('message', { data: ANSWER_FLUSHED_CHANNEL }),
-      refuse: () => this.port1.emit('close'),
+      refuse: () => this.port1.emit('message', { data: null }),
+      vanish: () => this.port1.emit('close'),
     };
   },
 }));
@@ -17,6 +18,7 @@ vi.mock('electron', () => ({
 interface Reply {
   accept(): void;
   refuse(): void;
+  vanish(): void;
 }
 
 function fixture() {
@@ -79,6 +81,27 @@ describe('desktop answer flush (L01 §5.5)', () => {
     replies[0]?.accept();
     expect(await quit).toBe(true);
     expect(postMessage).toHaveBeenCalledOnce();
+  });
+
+  it('L01 §5.5, R5675: a page that ends during the question lets the quit go on', async () => {
+    const { barrier, contents, confirm, replies } = fixture();
+    contents.emit('did-finish-load');
+    const quit = barrier.flushAll(false);
+    // The port closes with the process, before Electron tells that it is gone.
+    replies[0]?.vanish();
+    await vi.advanceTimersByTimeAsync(50);
+    contents.emit('render-process-gone', {}, { reason: 'crashed' });
+    expect(await quit).toBe(true);
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('a page that goes without an answer keeps the window open', async () => {
+    const { barrier, confirm, replies } = fixture();
+    const quit = barrier.flushAll(false);
+    replies[0]?.vanish();
+    await vi.advanceTimersByTimeAsync(ANSWER_TIMEOUT_MS);
+    expect(await quit).toBe(false);
+    expect(confirm).not.toHaveBeenCalled();
   });
 
   it('waits for a window-specific acknowledgement and reuses an outstanding request', async () => {
