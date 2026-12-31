@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, readlinkSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { Usage } from '@koda/contracts/entities/reports';
+import type { Usage, UsageReport } from '@koda/contracts/entities/reports';
 import type { KodaClient } from '@koda/contracts/rpc';
 import Database from 'better-sqlite3';
 
@@ -30,7 +30,14 @@ export async function assertLedger(
   client: Pick<KodaClient, 'reports'>,
   db: Database.Database,
 ): Promise<void> {
-  const report = await client.reports.usage({ range: '90d' });
+  // A run that was just stopped can still write its last call while the report is on its way.
+  const written = () => db.prepare('select count(*), total(calls) from usage_events').raw().get();
+  let before: unknown;
+  let report: UsageReport;
+  do {
+    before = written();
+    report = await client.reports.usage({ range: '90d' });
+  } while (JSON.stringify(before) !== JSON.stringify(written()));
   const [first = '', last = ''] = [report.series[0], report.series.at(-1)].map((point) =>
     point?.date.slice(0, 10),
   );
