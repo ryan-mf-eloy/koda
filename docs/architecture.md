@@ -2,12 +2,14 @@
 
 ## Processes
 
-| Process  | Path           | Responsibility                                                                                                                 |
-| -------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Main     | `src/main`     | Window, isolated renderer session, CSP, approved image transport, local deep links, single-instance lock and Core supervision. |
-| Core     | `src/core`     | All data and work, in an Electron `utilityProcess` (`out/main/core.js`) or headless under Node (`out/main/core-cli.js`).       |
-| Preload  | `src/preload`  | Exposes the platform, a Core port request, quit and the pending-answer flush callback on `window.koda`.                        |
-| Renderer | `src/renderer` | The whole UI. Also runs as a plain web app (`pnpm dev:web`) on mock data.                                                      |
+| Process  | Path                         | Responsibility                                                                                                                 |
+| -------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Main     | `src/main`                   | Window, isolated renderer session, CSP, approved image transport, local deep links, single-instance lock and Core supervision. |
+| Core     | `src/core`                   | All data and work, in an Electron `utilityProcess` (`out/main/core.js`) or headless under Node (`out/main/core-cli.js`).       |
+| PTY host | `src/core/host/pty-entry.ts` | Holds the terminals, so their output is never parsed in the Core.                                                              |
+| Driver   | `src/driver`                 | Types and clicks for an agent that may use the screen. It ends with its pipe.                                                  |
+| Preload  | `src/preload`                | Exposes the platform, a Core port request, quit and the pending-answer flush callback on `window.koda`.                        |
+| Renderer | `src/renderer`               | The whole UI. Also runs as a plain web app (`pnpm dev:web`) on mock data.                                                      |
 
 The renderer never touches Node APIs. It reaches the Core over a `MessagePort` that main hands it
 (one `MessageChannelMain` per window and Core start); main brokers ports but never sits on the data
@@ -293,6 +295,20 @@ Each side writes down what it owes the other before it says it: an answer, a sto
 conversation, a key to take back. A new connection first settles those rows, in a fixed order that begins
 with the kill switch, and only then starts new work.
 
+## Packages, updates and trouble
+
+[`electron-builder.config.ts`](../electron-builder.config.ts) and `scripts/package/` make one package for each system
+and architecture, take out what belongs to another one, and set the fuses. Every program that goes to a
+host has its hash in the build manifest, and the packaged app checks itself with `--smoke`.
+
+[Main](../src/main/updates) looks for updates. It verifies the signature of the feed over the bytes it has read,
+and gives those bytes to the updater. Before a migration the Core copies the database, so a person can go
+back to the version before.
+
+[`diagnostics/`](../src/core/diagnostics) keeps what a process said when it ended badly, and exports it when a
+person asks. Reports are sent only after the person turns that on. Such a report is built from a list of
+allowed fields, so it holds no message, path or argument.
+
 ## Renderer layers
 
 ```
@@ -308,8 +324,8 @@ Arrows mean "may import". The rule is enforced by `eslint-plugin-boundaries` (se
 - **design-system** — tokens, primitives, mascots, charts, motion presets. Knows domain _types_
   (e.g. `MascotSpec`) but never fetches data.
 - **services** owns the renderer data layer. The desktop transport reconnects to a new
-  port after a Core restart. The web preview has its own scripted transport. Legacy adapters
-  route implemented methods to typed RPCs and surface unavailable methods explicitly on desktop.
+  port after a Core restart. A phone has a transport of its own over the encrypted channel. The web
+  preview runs a mock Core behind the same contract.
 - **features** — one folder per product area. A feature owns its components, translations, routes
   and commands, and publishes them through a `FeatureManifest` in `index.ts`. Features may use each
   other only through that `index.ts`.
@@ -332,8 +348,7 @@ export const tasksFeature: FeatureManifest = {
 ## State
 
 - **Core data** uses `useQuery`, `usePagedQuery`, `useCommand` and `useStream`. The data
-  layer reconciles cached projections with change events. Existing `useResource` adapters
-  remain during migration. The inventory is in L30 §5.9.
+  layer reconciles cached projections with change events. The inventory is in L30 §5.9.
 - **Window chrome**: `useLayout` (sidebar, right panel, search), `useTabs` (title-bar tabs).
 - **Preferences**: `usePreferences` (theme, density, locale…), mirrored to `<html data-*>` by
   `PreferencesEffects`.

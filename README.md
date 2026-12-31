@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/ryan-mf-eloy/koda/actions/workflows/ci.yml"><img src="https://github.com/ryan-mf-eloy/koda/actions/workflows/ci.yml/badge.svg" alt="CI status" /></a>
   <img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" />
-  <img src="https://img.shields.io/badge/macOS%20%7C%20Windows-4493F8?style=flat" alt="Platforms: macOS and Windows" />
+  <img src="https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-4493F8?style=flat" alt="Platforms: macOS, Windows and Linux" />
   <img src="https://img.shields.io/badge/Electron-45-2B2E3A?style=flat&logo=electron&logoColor=9FEAF9" alt="Electron 45" />
   <img src="https://img.shields.io/badge/React-19-20232A?style=flat&logo=react&logoColor=61DAFB" alt="React 19" />
   <img src="https://img.shields.io/badge/languages-English%20%7C%20Portugu%C3%AAs-555?style=flat" alt="Languages: English and Portuguese" />
@@ -26,14 +26,14 @@
   <img src="docs/screenshots/home-dark.png" alt="Koda home: the team on the left with what each agent is doing, tasks, pull requests and pipelines on the right" />
 </p>
 
-> **Development preview.** The desktop app stores data locally and runs native agent
-> conversations with model providers, tools and approvals. The browser preview uses sample
-> data. The screenshots below include areas still in development. Check the
-> [roadmap](#roadmap) before relying on a feature in the desktop build.
+> **No release yet.** The desktop app works from a build of your own: everything below runs on
+> real data and stays on your computer. What is missing is what only real accounts and machines can
+> show, so read [what was not tested](#what-was-not-tested) first. The screenshots and the browser
+> preview use sample data.
 
 ## What is Koda
 
-Koda is an open source desktop app (macOS and Windows) where AI agents are teammates, not a chat
+Koda is an open source desktop app for macOS, Windows and Linux where AI agents are teammates, not a chat
 box. Each agent has a name, a face, a role, a model, tools and memory. You talk to them in direct
 messages and channels, give them tasks on a board, let them run on a schedule, and review what
 they did — code, pull requests, pipelines and spend — without leaving the window.
@@ -154,8 +154,8 @@ You can request a new one if the pipeline fails again.
 
 Connect accounts and choose which agents can use each integration. For an MCP server, review
 the launch command or URL, approve the configuration and preview its tools before
-enabling it. Imported servers start disabled. The catalogue includes services whose
-connectors are still in development. Check the connection options on each card.
+enabling it. Imported servers start disabled. The card of a service lists the ways to connect it,
+and some sign-ins need an app that you register at the service.
 
 In a chat, open **Add files and more → From MCP** to choose a prompt or a resource
 from a running server. You can edit the inserted text or remove the attachment before
@@ -184,6 +184,24 @@ keeps provider usage and today's spend in view.
   <img src="docs/screenshots/reports-light.png" alt="Reports in the light theme" width="49%" />
 </p>
 
+### On your phone
+
+Open Koda on your phone over the local network, Tailscale, a tunnel or a [relay](packages/relay) that
+you run yourself. Pair the phone with a code, choose what it may do, and answer approvals from there.
+The connection has its own encryption, which a relay cannot read.
+
+### On other computers
+
+Add a computer that you reach over SSH and let an agent work there, with nothing installed on it. Or
+install Koda's own service on it: the agent then goes on when your desktop is off, within limits of
+money and time that you set. Linux, macOS and Windows can be hosts.
+
+### A browser and a screen for agents (experimental)
+
+An agent can use a browser with a profile of its own, and your screen after you allow it. Fill a password
+yourself or let Koda do it: the agent never reads it. A shortcut and a button on the screen stop
+everything at once.
+
 ### Fast to move around
 
 `Ctrl/⌘ K` finds agents, conversations, tasks, files, settings and commands.
@@ -205,7 +223,16 @@ More screens in [`docs/screenshots/`](docs/screenshots).
 
 ## Run it
 
-Requires Node 22+ and pnpm 10+.
+| To use Koda | You need                                                          |
+| ----------- | ----------------------------------------------------------------- |
+| macOS       | macOS 13 or newer, on Apple silicon or Intel                      |
+| Windows     | Windows 10 22H2 or newer, x64 or ARM64                            |
+| Linux       | The libraries of Ubuntu 22.04 or newer (glibc 2.35), x64 or ARM64 |
+| To build it | Node 22 or newer and pnpm 10 or newer                             |
+
+Commands of agents run in a sandbox on macOS and Linux. On Linux it needs `bubblewrap` and `socat`, and
+without them Koda refuses such commands until you decide otherwise in the settings. Windows has no
+sandbox for them: an approved command there has your own rights, and the card says so.
 
 ```bash
 pnpm install
@@ -217,6 +244,10 @@ pnpm dev:web   # in the browser, fastest way to look around
 
 ```bash
 pnpm dev       # as a desktop app (Electron)
+```
+
+```bash
+pnpm package   # an installer for this computer, without a signature, in release/
 ```
 
 Desktop setup offers a local vault and model connections. Enter credentials only through
@@ -332,19 +363,31 @@ pnpm build        # main, Core, preload and renderer
 
 ## Roadmap
 
-- [x] Complete interface on mock data: shell, chat, agents, tasks, automations, code, reports,
-      settings
-- [x] Design system with a living gallery, dark and light themes, English and Portuguese
-- [x] Accessibility checks on every route in CI
+- [x] The interface: shell, chat, agents, tasks, automations, code, reports and settings, in two
+      themes and two languages, with accessibility checks in CI
 - [x] Local database, vault, provider connections, model catalogue and model selection
-- [x] Native chat, file tools, command approvals, recovery and usage recording
-- [x] Memory, skills, knowledge, uploads and layered context compaction
-- [ ] Complete platform verification for local Git, pull requests, pipelines and agent CLIs
-- [x] Local and HTTP MCP servers, OAuth flows, multiple accounts and per-agent access
-- [ ] Remaining native connectors, messaging bridges and registered project OAuth clients
-- [ ] Task, channel and automation execution, reports and budgets
-- [ ] Experimental browser and desktop control, remote access and synchronization
-- [ ] Signed installers and verified updates for macOS and Windows
+- [x] Chat, tools, approvals, sandbox, recovery and usage records
+- [x] Memory, skills, knowledge, uploads and context compaction
+- [x] MCP servers, OAuth, several accounts for each service and access per agent
+- [x] Git projects, worktrees, pull requests, issues, pipelines, terminals and agent CLIs
+- [x] Tasks, channels, automations, webhooks and chat bridges, reports and budgets
+- [x] Browser and screen for agents (experimental), phones and computers over SSH
+- [x] Packages for six targets, updates, diagnostics and the workflows of a release
+- [ ] The checks on real machines and accounts below
+- [ ] The first signed release
+
+### What was not tested
+
+Automated tests cover the acceptance criteria of the [logic documents](docs/spec/logic/L00-overview.md) on hosted
+Linux, macOS and Windows machines, with local stand-ins for every vendor. These wait for people:
+
+- a real account at a model provider or a service,
+- a phone, a public relay, and a Mac or a Windows 11 computer as a host,
+- the permissions for screen and input on macOS and Windows, and Wayland,
+- signed installers, an update of an installed app, and the warnings of the systems for unsigned ones,
+- VoiceOver and NVDA.
+
+The [manual checklist](docs/testing/manual-checklist.md) has the steps for each.
 
 ## Contributing
 
