@@ -183,6 +183,18 @@ foreach($file in Get-ChildItem -LiteralPath (Join-Path $env:USERPROFILE '.koda')
     },
   );
 
+  it('L09 §5.9: knows a folder by its long name when it is asked for the short one', async () => {
+    const long = `${cwd}\\one long name with more than twelve characters`;
+    await host.driver.files.mkdir(long, 0o700);
+    const { stdout } = await host.driver.script(
+      `(New-Object -ComObject Scripting.FileSystemObject).GetFolder(${psq(long)}).ShortPath`,
+      { timeoutMs: 60_000, signal: never },
+    );
+    const short = stdout.trim();
+    expect(short).toMatch(/~\d/);
+    expect(await host.driver.files.realpath(short)).toBe(await host.driver.files.realpath(long));
+  });
+
   it(
     'L08 AC 33: ends the whole tree of a program with pipes when the link is cut',
     { timeout: LONG },

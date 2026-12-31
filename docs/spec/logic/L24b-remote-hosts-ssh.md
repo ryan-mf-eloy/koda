@@ -1365,7 +1365,8 @@ kills the child's process group on `SIGHUP` (sshd hangs up the pty when the conn
 child's exit, when the stamp is gone (closing a terminal removes it, because a program can ignore a hangup) and after ten seconds in which nobody touched the stamp, so that the program is gone within 15 s; the desktop touches the
 stamp every 5 s through the host's open SFTP session (`setstat` of the mtime), so a half-open
 connection that never delivers `SIGHUP` is still caught within 15 s. The system transport's client
-for a PTY spawn passes `-tt` (§5.2). Echo and line-mode behaviour of the bootstrap: `m10-verify`.
+for a PTY spawn passes `-tt` (§5.2). The suites of R5315 send every byte through both supervisors and
+the terminal of OpenSSH.
 
 At the next connect the Core still marks the recorded group `lost` and kills it if a process with
 the recorded start time is alive (defence in depth for a supervisor that was itself killed). An MCP
@@ -2618,9 +2619,9 @@ Windows-aware independently (ssh2, the Windows agent pipe and Pageant, §5.2).
 
 ### 5.30 Windows hosts (R60, R75)
 
-Win32-OpenSSH is the server (Windows' optional feature or the GitHub release). Behaviour marked
-`m10-verify` is confirmed by the suites `*.ssh-win.ts` of the CI job `ssh-windows`; a difference
-changes this section, never silently the code.
+Win32-OpenSSH is the server (Windows' optional feature or the GitHub release). The suites
+`*.ssh-win.ts` of the CI job `ssh-windows` run against it. A difference they find changes this
+section, never silently the code.
 
 **Fixed exec string and bootstrap.** The exec request is always
 
@@ -2675,7 +2676,7 @@ every first use per connect. It takes its request as JSON on stdin (never in arg
 | `run --stream`             | streaming mode: same, with a kill-on-close Job Object and the channel's pipes; prints `<pid> <created>` on stderr first                                                                                                                                                                                                                                                                                                                                                              |
 | `follow`                   | copies `<id>.out` and `<id>.err` to the channel from the given offsets until `<id>.status` is there                                                                                                                                                                                                                                                                                                                                                                                  |
 | `kill`                     | `GenerateConsoleCtrlEvent(CTRL_BREAK)` to the job's console group, then `TerminateJobObject` after 5 s; checks the recorded creation time first, and that the recorded process is in the job of that name                                                                                                                                                                                                                                                                            |
-| `detach run`, `detach pty` | starts itself outside the SSH session's job so it survives disconnect: WMI `Win32_Process.Create` first, then `CREATE_BREAKAWAY_FROM_JOB` when the session job allows breakaway (`m10-verify`); the answer says which worked (`via`, kept as `windows.detach`). The request and the variables cross once over a one-shot pipe of this user with a random name, which only the new process may read (R4658)                                                                           |
+| `detach run`, `detach pty` | starts itself outside the SSH session's job so it survives disconnect: WMI `Win32_Process.Create` first, then `CREATE_BREAKAWAY_FROM_JOB` when the session job allows breakaway, as that of Win32-OpenSSH does; the answer says which worked (`via`, kept as `windows.detach`). The request and the variables cross once over a one-shot pipe of this user with a random name, which only the new process may read (R4658)                                                           |
 | `detach pty`, `attach`     | durable terminal: a detached supervisor holds a ConPTY and a 1 MiB scrollback ring and listens on `\\.\pipe\koda-<ns>-<terminalId>` (DACL: the SSH user and SYSTEM; the client checks the owner); `attach` bridges the exec channel to that pipe, replaying the ring first — the tmux equivalent (L20 `lost` → `reattaching` → `running`). Keys arrive as §5.6 data frames and a new size as `S<cols>,<rows>` with five digits each. The newest connection gets the terminal (R4659) |
 | `fs`                       | one request on each line and one answer for each, so one channel serves many path checks (R4657): `realpath` (`GetFinalPathNameByHandleW`: resolves junctions, symlinks, 8.3 names), `lstat` with the reparse tag, `rename` (`MoveFileExW` replace + write-through), `move` and `copy` (never replace; `move` copies and then removes across two volumes; links stay links), `symlink`, `secure-dir` (DACL = user + SYSTEM, inheritance off)                                         |
 | `watch`                    | `ReadDirectoryChangesW` on each root, streamed as JSON lines (`mode: 'native'`); it says when it listens, when changes were lost and when a root is gone, and ends with its input                                                                                                                                                                                                                                                                                                    |
@@ -2704,7 +2705,7 @@ both tiers, §10):
 
 | Member                                   | Tier 1 (`winsup`)                                                                                                                                                                                                                                                                                             | Tier 2 (`powershell`)                                                                                                                                                                                                            | Capability when tier 2 differs                                      |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `realpath`, `lstat`                      | `koda-winsup fs` (path checks of L09 §5.9 use it; comparisons are case-insensitive after normalisation; `:` stream suffixes and reserved device names are refused as paths)                                                                                                                                   | a script walking each component with `Get-Item -Force` (`LinkType`, `Target`), same normalisation and refusals; slower, same result (`m10-verify` for 8.3 names)                                                                 | —                                                                   |
+| `realpath`, `lstat`                      | `koda-winsup fs` (path checks of L09 §5.9 use it; comparisons are case-insensitive after normalisation; `:` stream suffixes and reserved device names are refused as paths)                                                                                                                                   | a script walking each component with `Get-Item -Force` (`LinkType`, `Target`), same normalisation and refusals; slower, same result, also for a short 8.3 name                                                                   | —                                                                   |
 | `readFile`, `listDir`, `mkdir`           | SFTP for the bytes and for `mkdir` (`/C:/…` paths mapped to `C:\…`); a folder is read by the supervisor, because the file transfer shows a junction as a folder (R4772)                                                                                                                                       | same                                                                                                                                                                                                                             | —                                                                   |
 | `writeFileAtomic`                        | SFTP write to `<path>.koda-tmp-<ulid>`, then `koda-winsup fs rename` (`MoveFileExW` replace + write-through)                                                                                                                                                                                                  | SFTP write, then `[IO.File]::Replace` (or `Move-Item` for a new file): atomic, without the write-through flush                                                                                                                   | `atomicWrite: 'replace'` (a power loss may lose the last write)     |
 | `moveToTrash`, `move`, `copy`, `symlink` | `koda-winsup fs`; `symlink` needs Developer Mode or the privilege, else the tool error says how to enable it                                                                                                                                                                                                  | the same questions to a script: .NET moves and copies, and links by `mklink` with both names in variables, because `New-Item` reads `[` in a name as a pattern; same Developer Mode rule                                         | —                                                                   |
@@ -2724,7 +2725,7 @@ both tiers, §10):
 'helper' | 'env', cliHelper: boolean, crashDumpGuard: boolean }`. Tier 1 reports `treeKill: 'job'`
 and `atomicWrite: 'write-through'`; everything else is the value in the last column above, on both
 tiers (R4773, R4774). `detach` is probed: a command that does nothing is left behind, and the answer
-says which way worked. `crashDumpGuard` is false until a host Core runs there.
+says which way worked. `crashDumpGuard` is always false for now (R5076).
 
 **The time of a folder.** NTFS writes a new change time of a folder into the entry of its parent
 later. A listing therefore asks each folder itself for its time, in both tiers, or a tree that is
@@ -2766,17 +2767,16 @@ this host stop when the connection drops" with the policy named, and §4.2's `de
 behaves like the streaming mode.
 
 **Remote-core on Windows.** Bundle `koda-core-<v>-win32-<arch>.zip` (L29 §5.6), unpacked with
-`Expand-Archive` to `~/.koda/core/<v>.tmp-<ulid>\` then renamed. Started with `koda-winsup detach`
-(tier 1) or `detach` of the script (tier 2) running `node.exe` with the core entry. Tier 1 sets
-`SetErrorMode(SEM_NOGPFAULTERRORBOX)`; both add a per-user WER `LocalDumps` exclusion for that
-`node.exe` so no crash dump of its memory is written (`m10-verify`; where it cannot be set,
-`crashDumpGuard: false` is a host capability and the autonomy risk statement says so). Link: an
-AF_UNIX `core.sock` when the probe shows Win32-OpenSSH forwards stream-local channels
-(`m10-verify`); otherwise the host Core listens on `127.0.0.1:<ephemeral>`, writes
-`<port> <pid> <creationTime>` to `run\core.port` (DACL user-only), and the desktop uses
-`direct-tcpip` after checking that pid and creation time (`koda-winsup proc` or `Get-Process`). A
-loopback TCP port is reachable by other local users, so the §5.14 mutual challenge is the control: a
-client without `K` gets nothing, a listener on a reused port fails the host proof and receives no
+.NET to `~/.koda/core/<v>.tmp-<ulid>\` then renamed. Started with `koda-winsup detach`
+(tier 1) or `detach` of the script (tier 2) running `node.exe` with the core entry. Koda sets nothing
+against a crash dump of that process: the exclusion of Windows Error Reporting goes by the name of
+the program and would change every other `node.exe` of the user, so `crashDumpGuard` is false and the
+host card says so (R5076). Link: Node has no socket with a path on Windows, so the Core listens on
+`127.0.0.1:<ephemeral>` whatever it is asked and writes `<port> <pid> <creationTime>` to
+`run\core.port` (DACL user-only). The desktop uses `direct-tcpip` after checking that process
+(R5070, R5071). A loopback TCP port is reachable by other local users, so the §5.14 mutual challenge
+is the control: a client without `K` gets nothing, a listener on a reused port fails the host proof
+and receives no
 frame, and the host Core accepts at most one link per namespace. The sandbox row is L09 §5.10's
 Windows row.
 
@@ -2858,7 +2858,7 @@ over SSH in both modes, so there is one place for both. Durable across link loss
    bridge's per-process token (L05 §5.6) is still checked on every request.
 4. **Bridge, fallback: loopback TCP under the §5.14 challenge (edge5#10).** Where the probe shows
    sshd refuses stream-local forwarding but allows TCP remote forwarding (`forwards.streamLocal =
-false`, `forwards.remoteTcp = true`; typically Win32-OpenSSH, `m10-verify`), the desktop requests
+false`, `forwards.remoteTcp = true`; the probe of each host tries both), the desktop requests
    `tcpip-forward` of `127.0.0.1:0`. Each connection `koda-hook` opens to that port first runs the
    §5.14 mutual challenge, unchanged, with `K` = `bridgeKey` (the per-process key in the 0600 token
    file), label `"koda-bridge-v1"` and context the `prc_id`; `koda-hook` is the client and the
