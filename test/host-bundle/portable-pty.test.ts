@@ -1,5 +1,7 @@
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { spawn } from '../../scripts/host-bundle/portable/pty';
 
@@ -46,6 +48,16 @@ describe.skipIf(process.platform === 'win32' || !hasScript)(
       expect(run.output()).toContain('30 100');
       expect(run.output()).toContain("[it's $HOME][a  b]xterm-256color kept none");
       expect(run.pty.pid).toBeGreaterThan(1);
+    });
+
+    it('reads a `tty` that writes no line end, as that of Ubuntu 26.04', async () => {
+      const bin = mkdtempSync(join(tmpdir(), 'koda-tty-'));
+      onTestFinished(() => rmSync(bin, { recursive: true, force: true }));
+      const PATH = process.env.PATH ?? '';
+      const words = '#!/bin/sh\nprintf %s "$(PATH=${PATH#*:} tty)"\n';
+      writeFileSync(join(bin, 'tty'), words, { mode: 0o755 });
+      const run = terminal('sh', ['-c', 'exit 3'], { PATH: `${bin}${delimiter}${PATH}` });
+      expect(await run.exit).toEqual({ exitCode: 3 });
     });
 
     it('writes to the program and tells it a new size', async () => {

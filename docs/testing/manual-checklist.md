@@ -150,7 +150,7 @@ and [hosts in a container](../research/spikes/container-host.md) say what the ho
   reverse proxy. Pair over a mobile network, change to Wi-Fi in the middle of an answer and read the
   whole answer afterwards. Stop the relay: the desktop says so in Settings.
 - **M15, sign-in.** Connect with a key of the agent of the system, Pageant, a security key, a key with
-  a password, a password and a jump host. Then the same host with **System OpenSSH**. A changed host
+  a password, a password and a jump host. Then the same host with **The ssh program of this computer**. A changed host
   key stops each of them before anything is sent.
 - **M15, both modes.** On each system run a command, edit a file, open a terminal, forward a port and
   stop a command that has children. Install the Core of the host, repeat, then cut the network for a
