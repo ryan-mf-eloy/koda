@@ -23,6 +23,8 @@ const PUBLISH = [
   'corepack npm@10 publish --tag next',
   'python3 -m twine upload dist/x',
   'python3 -mtwine upload dist/x',
+  'python3 -m twine.__main__ upload dist/x',
+  'python3 -mtwine.__main__ upload dist/x',
   'npm publ',
   'npm pu',
   'npm --registry http://127.0.0.1:4873 publish',

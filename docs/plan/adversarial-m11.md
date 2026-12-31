@@ -92,3 +92,22 @@ correction brought its own.
 
 What the reader did not do: a promise in prose without a key, a code or a number was looked at only in
 samples, so the number of such gaps is not known.
+
+## Round 2, R2a: what an agent may do and what leaves
+
+No blocker, two majors and two minors. The corrections of 11B and 11C were attacked again with about
+230 command lines and with the archives, and all of them held except where this table says so.
+
+| ID            | Failure before correction                                                                                                                                        | Correction and case                                                                                                                                                |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| R2a-1 · major | `edit_file` said whether a guess stands in `.env`, without a card and without a change, so a key could be drawn out letter by letter.                            | `fd5888e2` · R5741 · [`guardrails-pipeline.test.ts`](../../src/core/api/compose/guardrails-pipeline.test.ts)                                                       |
+| R2a-2 · major | In full access an agent that may not publish still did it in the shell: `python3 -m twine.__main__`, a push to the main branch or of a tag, a release, a deploy. | `fd5888e2` · R5742 · [`releases.test.ts`](../../src/core/guardrails/argv/releases.test.ts), [`git-refs.test.ts`](../../src/core/guardrails/paths/git-refs.test.ts) |
+| R2a-3 · minor | `kill -9 " -1"` ended every process of the person without a card.                                                                                                | `fd5888e2` · R5744 · [`signals.test.ts`](../../src/core/guardrails/argv/signals.test.ts)                                                                           |
+| R2a-4 · minor | A line that only reads reached sensitive files below `node_modules` and `.git`.                                                                                  | `fd5888e2` · R5743 · [`readonly.test.ts`](../../src/core/guardrails/argv/readonly.test.ts)                                                                         |
+
+R2a-4 is corrected for wildcards and for readers that follow links. A plain `grep -r` still gives the text
+of what is in those two folders, and L09 §5.7.3 says so now.
+
+What the reader did not read: budgets and taint across workers, memory and skills; the kill switch while
+a run is on hold, in the queue or being recovered; MCP over stdio on a Windows host; `core/forge/**`; the
+transports of Telegram and Discord. Windows and macOS were judged by reading only.

@@ -783,3 +783,34 @@ describe('L09 §5.2 step 18: a search and the sensitive files', { timeout: 120_0
     expect(said).toContain('"sensitive_left_out":1');
   });
 });
+
+describe('L09 §5.2 step 18: an edit and a sensitive file', { timeout: 120_000 }, () => {
+  const KEPT = 'API_KEY=sk-live-9f3a\nOTHER=1\n';
+  const edit = (path: string, edits: [string, string][]) =>
+    decideCall(
+      'auto-edit',
+      'edit_file',
+      () => ({
+        path,
+        edits: edits.map(([old_string, new_string]) => ({ old_string, new_string })),
+      }),
+      prepared({ '.env': KEPT, 'notes.md': KEPT }),
+    );
+
+  it('L09 §5.2 step 18: the answer of an edit tells nothing of the file without a card', async () => {
+    const same = (text: string): [string, string] => [text, text];
+    for (const guess of ['API_KEY=sk-live-9', 'API_KEY=sk-live-8']) {
+      const out = await edit('.env', [same(guess)]);
+      expect([out.decision, out.approval?.reasonCodes], guess).toEqual(['ask', ['sensitive_file']]);
+    }
+    // One call for half of the letters: a marker for each guess stands next to the key.
+    const marks = '#API_KEY=sk-live-8\n#API_KEY=sk-live-9\nOTHER=1';
+    const half = await edit('.env', [['OTHER=1', marks], same('API_KEY=sk-live-9'), ['no', 'x']]);
+    expect([half.decision, half.approval?.reasonCodes]).toEqual(['ask', ['sensitive_file']]);
+    expect(readFileSync(join(half.outputDir, '.env'), 'utf8')).toBe(KEPT);
+  });
+
+  it('L09 §5.2 step 18: any other file is edited without a card', async () => {
+    expect((await edit('notes.md', [['OTHER=1', 'OTHER=2']])).decision).toBe('allow');
+  });
+});

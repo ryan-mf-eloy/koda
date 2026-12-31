@@ -43,6 +43,7 @@ export function judgeFor(ctx: PolicyContext, cwd: string = ctx.scope.cwd): PathJ
     inWriteRoots: (abs) => inAny(abs, ctx.scope.write, ci),
     isWriteRoot: (abs) => ctx.scope.write.some((root) => samePath(abs, root, ci)),
     insideGit,
+    ...(ctx.gitRefs ? { gitRefs: ctx.gitRefs } : {}),
   };
 }
 
@@ -75,6 +76,9 @@ function placedNames(placed: readonly Placed[], ctx: PolicyContext): string[] {
 export function sandboxApplies(call: CallFacts, ctx: PolicyContext): boolean {
   return ctx.sandbox.active && !call.unconfinedRuntime;
 }
+
+/** `edit_file` tells what a file holds: a text that is not there, or is there twice, is an error. */
+export const readsWhatItChanges = (call: CallFacts): boolean => call.toolName === 'edit_file';
 
 export function analyse(call: CallFacts, ctx: PolicyContext): Analysis {
   const cwd = call.command?.cwd ?? ctx.scope.cwd;
@@ -147,6 +151,9 @@ export function analyse(call: CallFacts, ctx: PolicyContext): Analysis {
   const [from, to] = call.paths;
   if (call.toolName === 'move_path' && from && to && !isSensitiveFile(to.path))
     unsureReads.push(...[from.path].filter(isSensitiveFile));
+  // Its answer says whether a text is in the file, so it reads the file before it changes it.
+  if (readsWhatItChanges(call))
+    unsureReads.push(...call.paths.map((p) => p.path).filter(isSensitiveFile));
   const sensitiveReads = [
     ...new Set([
       ...paths.filter((p) => p.access === 'read' && isSensitiveFile(p.path)).map((p) => p.path),

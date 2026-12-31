@@ -7,6 +7,7 @@ import type {
 } from '@koda/contracts/entities/guardrails';
 import type { ToolClass } from '@koda/contracts/entities/tool';
 import type { ShellTarget } from '../argv/types';
+import type { GitRefs } from '../paths/git-refs';
 import type { ScopeRoots } from '../paths/scope';
 import type { MatchEnv, Recipient } from '../rules/matchers';
 
@@ -140,6 +141,8 @@ export interface GrantFacts {
 export interface ScanHow {
   /** By a wildcard: a link to a file counts, and a name like `--pre=x` is an option. */
   glob?: boolean;
+  /** What the wildcard names below that folder, one part for each level. */
+  parts?: readonly string[];
   /** It follows links to folders. */
   follow?: boolean;
 }
@@ -173,6 +176,8 @@ export interface PolicyContext {
    * host and for one with too many: the line is `execute` in any case.
    */
   namesUnder?(path: string): readonly string[];
+  /** The branches and tags of the repository around a folder of this computer (§5.7.4). */
+  gitRefs?: (folder: string) => GitRefs | null;
   /**
    * The realpath of an absolute path (deepest existing ancestor, then the rest), for shell
    * operands (adv-m3 #8). Absent: lexical (pure tests over fake paths).

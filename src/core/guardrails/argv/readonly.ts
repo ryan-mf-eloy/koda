@@ -42,6 +42,7 @@ export interface ScanPath {
   path: string;
   /** The names in it come from a wildcard, so a link counts and so does a name like `--pre=x`. */
   glob: boolean;
+  parts?: readonly string[];
   /** The reader follows the links to folders that it meets. */
   follow: boolean;
 }
@@ -110,6 +111,10 @@ function pathsOf(name: string, said: ReadWords): Word[] {
   return patternFirst && !patternElsewhere && !unsure ? said.operands.slice(1) : said.operands;
 }
 
+/** What a wildcard names below the folder it starts in, one part for each level. */
+const partsOf = (text: string, base: string) =>
+  (base === '.' ? text : text.slice(base.length)).split('/').filter(Boolean);
+
 type Classified = 'read' | 'unsure' | 'no';
 
 /** Adds what the command reads to `out`. */
@@ -148,7 +153,13 @@ function classifyCommand(
     const base = word.glob ? globBaseOf(word.text) : word.text;
     const path = real(base);
     out.readPaths.push(path);
-    if (word.glob || walk) out.scanPaths.push({ path, glob: word.glob, follow: !!walk?.follow });
+    if (word.glob || walk)
+      out.scanPaths.push({
+        path,
+        glob: word.glob,
+        ...(word.glob ? { parts: partsOf(word.text, base) } : {}),
+        follow: !!walk?.follow,
+      });
   }
   if (walk && name === 'diff')
     for (const file of said.files)

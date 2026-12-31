@@ -8,7 +8,7 @@ import {
   pathMatches,
   recipientMatches,
 } from '../rules/matchers';
-import type { Analysis } from './analyse';
+import { readsWhatItChanges, type Analysis } from './analyse';
 import type { CallFacts, CompiledRule, PolicyContext } from './types';
 
 /**
@@ -40,13 +40,15 @@ function matchesAny(rule: CompiledRule, call: CallFacts, a: Analysis, ctx: Polic
     case 'literal_path':
     case 'path':
       // Ask-on-write rules predate separate delete access and must keep their protection.
-      return a.paths.some((p) =>
-        pathMatches(
-          m,
-          p.path,
-          p.access === 'delete' && m.access === 'write' ? 'write' : p.access,
-          ctx.matchEnv,
-        ),
+      return a.paths.some(
+        (p) =>
+          pathMatches(
+            m,
+            p.path,
+            p.access === 'delete' && m.access === 'write' ? 'write' : p.access,
+            ctx.matchEnv,
+          ) ||
+          (readsWhatItChanges(call) && pathMatches(m, p.path, 'read', ctx.matchEnv)),
       );
     case 'host':
       return call.urls.some((url) => {

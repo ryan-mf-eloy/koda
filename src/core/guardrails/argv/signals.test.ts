@@ -61,6 +61,12 @@ describe('signals to every process (L09 §5.7.4 system state)', () => {
       expect(reasons(line, 'win32'), line).toBe('ask:dangerous_command');
   });
 
+  it('L09 §5.7.4: a number with spaces around it is the same number', () => {
+    for (const line of ['kill -9 " -1"', 'kill -9 "-1 "', "kill -KILL -- ' -1'"])
+      expect(reasons(line), line).toContain('dangerous_command');
+    expect(reasons('kill -0 " -1"')).toBe('allow:mode_full-access');
+  });
+
   it('L09 §5.7.4: a signal to one process, a group or a name stays allowed', () => {
     for (const line of [
       'kill 4242',

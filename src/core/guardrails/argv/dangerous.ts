@@ -1,8 +1,10 @@
 import { lineWords, programBase } from './command';
 import { deletesOutside } from './deletes';
+import { gitSubcommand } from './git';
 import { hasGitComponent, type PathJudge } from './judge';
 import { parseCommandLine } from './parse';
 import { mentionsPublish, publishes } from './publish';
+import { releases } from './releases';
 import { SIGNAL_PROGRAMS, signalsEverything } from './signals';
 import {
   expandedCommands,
@@ -64,18 +66,6 @@ const POSIX_SHELLS = new Set(['sh', 'bash', 'rbash', 'zsh', 'dash', 'ksh', 'mksh
 const PIPE_RUNNERS =
   /^(sh|bash|zsh|dash|ksh|mksh|fish|csh|tcsh|ash|busybox|python[0-9.]*|perl[0-9.]*|ruby[0-9.]*|node(js)?|php[0-9.]*|deno|bun|lua[0-9.]*|tclsh|osascript|pwsh|powershell|iex|invoke-expression)$/;
 
-/** `git` global options before the subcommand; the ones in `GIT_VALUE` take the next word. */
-const GIT_VALUE = new Set([
-  '-C',
-  '-c',
-  '--git-dir',
-  '--work-tree',
-  '--namespace',
-  '--exec-path',
-  '--config-env',
-  '--super-prefix',
-]);
-
 const shortCluster = (text: string, letter: string) =>
   new RegExp(`^-[A-Za-z]*${letter}[A-Za-z]*$`).test(text);
 /**
@@ -88,20 +78,6 @@ export const longOption = (text: string, full: string): boolean => {
 };
 const hasArg = (args: readonly Word[], test: (t: string) => boolean) =>
   args.some((a) => test(a.text));
-
-/** The subcommand of a `git` call and its arguments, global options skipped. */
-export function gitSubcommand(command: SimpleCommand): { sub: string; args: Word[] } | null {
-  if (command.base !== 'git') return null;
-  const args = command.args;
-  let i = 0;
-  while (i < args.length) {
-    const text = args[i]?.text ?? '';
-    if (!text.startsWith('-')) break;
-    i += GIT_VALUE.has(text) ? 2 : 1;
-  }
-  const sub = args[i];
-  return sub ? { sub: sub.text, args: args.slice(i + 1) } : null;
-}
 
 function gitDangerous(command: SimpleCommand): boolean {
   const git = gitSubcommand(command);
@@ -187,7 +163,7 @@ const expandedOf = (command: SimpleCommand): SimpleCommand[] => [
 
 export interface DangerResult {
   dangerous: boolean;
-  /** A package publish command is in the line (adds class `publish`). */
+  /** The line publishes a package, releases or deploys (adds class `publish`). */
   publish: boolean;
 }
 
@@ -226,7 +202,8 @@ function commandStringOf(line: CommandLine): CommandLine | null {
 
 export function dangerousCommand(line: CommandLine, judge: PathJudge): DangerResult {
   const commands = expandedCommands(line);
-  let publish = commands.some((c) => publishes(c, line.target));
+  const released = commands.map((c) => releases(c, line.target, judge));
+  let publish = released.includes('yes') || commands.some((c) => publishes(c, line.target));
   const inner = commandStringOf(line);
   if (line.opaque) {
     publish ||= mentionsPublish(line);
@@ -249,11 +226,14 @@ export function dangerousCommand(line: CommandLine, judge: PathJudge): DangerRes
         return { dangerous: true, publish };
     }
   }
-  const dangerous = commands.some(
-    (c) =>
-      commandDangerous(c, line, judge) ||
-      argumentCommands(c, line.target).some((arg) => commandDangerous(arg, line, judge)),
-  );
+  // A push whose branch cannot be told is shown to the person (R5742).
+  const dangerous =
+    released.includes('unsure') ||
+    commands.some(
+      (c) =>
+        commandDangerous(c, line, judge) ||
+        argumentCommands(c, line.target).some((arg) => commandDangerous(arg, line, judge)),
+    );
   return { dangerous, publish };
 }
 
