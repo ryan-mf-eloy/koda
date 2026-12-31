@@ -10,9 +10,9 @@ export function HomeSkeleton() {
         <Skeleton className="h-8 w-72" />
         <Skeleton className="h-4 w-44" />
       </div>
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))] gap-1">
+      <div className="flex gap-1 overflow-hidden">
         {[0, 1, 2, 3, 4, 5].map((index) => (
-          <div key={index} className="flex flex-col items-center gap-2 py-2">
+          <div key={index} className="flex min-w-25 flex-1 flex-col items-center gap-2 py-2">
             <Skeleton className="size-[52px] rounded-full" />
             <Skeleton className="h-3 w-14" />
           </div>

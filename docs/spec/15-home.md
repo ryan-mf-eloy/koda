@@ -31,7 +31,8 @@ A section heading is the link to its page, with a chevron. There is no "Open …
 
 ### Agents
 
-The team in one row (up to sixteen; eight on short windows; then "+N more"): the live mascot
+The team in one row (up to sixteen; eight on short windows; then "+N more"; a narrow window
+has one line to swipe): the live mascot
 (`AgentAvatar`, 52px, follows the live store), the name, and one line: Needs you (warning), Failed
 (danger) or Done (success) when that is the state, else what the agent is doing now, else the state
 (Thinking, Working, Replying, Idle, Sleeping). The tooltip has both.
