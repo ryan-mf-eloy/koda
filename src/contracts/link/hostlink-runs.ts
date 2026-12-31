@@ -25,6 +25,7 @@ import {
   RunRef,
   SessionRef,
   Sha256Schema,
+  SwitchedHereSchema,
   Text,
 } from './shared';
 
@@ -137,6 +138,7 @@ export const hostRuns = {
             approvals: z.array(ApprovalSchema).max(1_000),
             /** The kill switch of the host, also when a paired device engaged it (R5430). */
             killSwitch: z.boolean().optional(),
+            killSwitchHere: SwitchedHereSchema.optional(),
           }),
           Count,
         ),

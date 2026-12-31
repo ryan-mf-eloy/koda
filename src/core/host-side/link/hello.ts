@@ -25,20 +25,22 @@ export function linkServices(deps: {
       state.settings(settings);
       const vault = deps.vault();
       deps.vaultTold?.();
+      const here = killSwitch.here();
       return {
         changeSeqHead: deps.changeSeqHead(),
         schemaVersion: deps.schemaVersion,
         dataDirId: deps.dataDirId,
         killSwitch: killSwitch.engaged(),
+        ...(here === undefined ? {} : { killSwitchHere: here }),
         offlinePausedRunIds: deps.offlinePaused().slice(0, 1_000),
         vault,
         quiesced: state.quiesced(),
       };
     },
-    async killSwitch({ engaged }) {
+    async killSwitch({ engaged, seen }) {
       // The switch pauses all of them in one step, so what was active before it is what it paused.
       const active = engaged && !killSwitch.engaged() ? deps.runs.active() : [];
-      await killSwitch.set(engaged, deps.desktop);
+      await killSwitch.set(engaged, deps.desktop, seen);
       return { ok: true, pausedRunIds: active.slice(0, 1_000) };
     },
     shutdown({ drain }) {

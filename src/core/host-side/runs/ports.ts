@@ -42,6 +42,8 @@ export interface HostRunsDeps {
   changeSeq(): number;
   /** Whether the kill switch of this host is engaged, whoever did it. */
   killSwitch(): boolean;
+  /** Which time somebody engaged it on this host itself, while that is not released. */
+  killSwitchHere(): number | undefined;
   usage: OutgoingUsage;
   /** A run that waits for its budget looks again (L24b §5.17). */
   budgetRaised(rootRunId: string): void;

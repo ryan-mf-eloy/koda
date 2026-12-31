@@ -49,7 +49,7 @@ function keyFile(path: string, posix: boolean): Uint8Array | undefined {
 export function buildHostSide(
   k: Kernel & { instanceId: string },
   deps: {
-    killSwitch: Pick<KillSwitchService, 'isEngaged' | 'engage' | 'release'>;
+    killSwitch: Pick<KillSwitchService, 'isEngaged' | 'engage' | 'release' | 'onAsked'>;
     recovery: RecoveryFacade;
     system: Required<Pick<SystemV1Services, 'version' | 'metrics'>>;
     running(): number;
@@ -74,6 +74,10 @@ export function buildHostSide(
   const contractVersion = () => speaks.contractVersion ?? CONTRACT_VERSION;
   const schemaVersion = k.opened.schemaHead ?? '';
   const state = createLinkState(k.db);
+  // Everybody but the desktop is somebody on this host: a paired device in its room (R5616).
+  killSwitch.onAsked((by) => {
+    if (by !== desktop) state.switchedHere();
+  });
   const listeners = new Set<(drain: boolean) => void>();
   // After the answer to the one who asked is on its way.
   const exit = (drain: boolean) =>
@@ -92,8 +96,11 @@ export function buildHostSide(
     ...{ state, desktop, schemaVersion, exit },
     killSwitch: {
       engaged: () => killSwitch.isEngaged(),
-      async set(engaged, by) {
-        await (engaged ? killSwitch.engage(by) : killSwitch.release(by));
+      here: () => (killSwitch.isEngaged() ? state.heldHere() : undefined),
+      async set(engaged, by, seen = 0) {
+        await (engaged
+          ? killSwitch.engage(by)
+          : killSwitch.release(by, (tx) => state.liftHere(tx, seen)));
       },
     },
     runs: { active },

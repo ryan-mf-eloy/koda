@@ -52,7 +52,7 @@ export function createFollow(
   async function take(session: CoreSession, item: WatchItem, first: boolean): Promise<void> {
     const { hostId } = session;
     // It stops what is sent there, so nothing is read before it.
-    kill.heard(hostId, item.killSwitch);
+    kill.heard(hostId, item.killSwitch, item.killSwitchHere);
     if (item.runsHead > sync.get(hostId).runs_cursor) await feed.read(session);
     // The amounts before the logs: what a run used is here when its end arrives.
     await ledger.follow(session, item.usageHead);

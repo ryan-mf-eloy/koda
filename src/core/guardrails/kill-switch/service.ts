@@ -52,7 +52,11 @@ export interface KillSwitchDeps {
 export interface KillSwitchService {
   isEngaged(): boolean;
   engage(p: Principal): Promise<{ value: GuardrailsState; changeSeq: number }>;
-  release(p: Principal): Promise<{ value: GuardrailsState; changeSeq: number }>;
+  /** `may` is asked in the transaction of the release. Without its yes the switch stays engaged. */
+  release(
+    p: Principal,
+    may?: (tx: WriteTx) => boolean,
+  ): Promise<{ value: GuardrailsState; changeSeq: number }>;
   /** `guardrails.state` (§3.1). */
   state(): GuardrailsState;
   /**
@@ -63,6 +67,8 @@ export interface KillSwitchService {
   onVaultUnlocked(): Promise<void>;
   /** Called after every engage and release (status stream, tray); returns the unsubscribe. */
   subscribe(listener: (engaged: boolean) => void): () => void;
+  /** Told of everybody who engages it, also while it is engaged, and before anything else. */
+  onAsked(listener: (by: Principal) => void): void;
   /** A release here also ends the switches that hosts have of their own (L24b §5.26). */
   reach(hosts: SwitchesElsewhere): void;
 }
@@ -101,6 +107,7 @@ export function createKillSwitch(deps: KillSwitchDeps): KillSwitchService {
   /** The engagement is in the database (signed row or overlay); retried until it is. */
   let persisted = engaged;
   const listeners = new Set<(engaged: boolean) => void>();
+  const askers = new Set<(by: Principal) => void>();
   let elsewhere: SwitchesElsewhere | undefined;
 
   const notify = () => {
@@ -185,13 +192,17 @@ export function createKillSwitch(deps: KillSwitchDeps): KillSwitchService {
     }
   };
 
-  async function releaseSigned(p: Principal): Promise<number> {
+  async function releaseSigned(
+    p: Principal,
+    may: (tx: WriteTx) => boolean,
+  ): Promise<number | undefined> {
     if (!deps.vault.unlocked()) throw new KodaError('vault.locked');
     const values = { kill_engaged: 0, engaged_at: null, engaged_by: null };
     const ticket = await deps.covered.prepare([
       { table: STATE_TABLE, key: STATE_KEY, op: 'update', values },
     ]);
     return deps.db.write((tx) => {
+      if (!may(tx)) return undefined;
       tx.conn
         .prepare(
           'update guardrail_state set kill_engaged = 0, engaged_at = null, engaged_by = null, mac = ? where id = 1',
@@ -205,7 +216,17 @@ export function createKillSwitch(deps: KillSwitchDeps): KillSwitchService {
   return {
     isEngaged: () => engaged,
     async engage(p) {
-      if (engaged && persisted) return { value: state(), changeSeq: deps.feed.head() };
+      for (const asked of askers) {
+        try {
+          asked(p);
+        } catch (error) {
+          deps.logger.error('who engages the kill switch was not noted', { error });
+        }
+      }
+      if (engaged && persisted) {
+        notify();
+        return { value: state(), changeSeq: deps.feed.head() };
+      }
       // The in-memory flag denies every new call at once; the write and the aborts follow. A
       // failed write never leaves work running or the next engage a no-op (adv-m3 #12).
       engaged = true;
@@ -239,9 +260,10 @@ export function createKillSwitch(deps: KillSwitchDeps): KillSwitchService {
       if (persisted) await sign(at, p);
       return { value: state(), changeSeq };
     },
-    async release(p) {
+    async release(p, may = () => true) {
       if (!engaged && !elsewhere?.engaged()) return { value: state(), changeSeq: deps.feed.head() };
-      const changeSeq = await releaseSigned(p);
+      const changeSeq = await releaseSigned(p, may);
+      if (changeSeq === undefined) return { value: state(), changeSeq: deps.feed.head() };
       engaged = false;
       persisted = false;
       elsewhere?.release();
@@ -259,6 +281,7 @@ export function createKillSwitch(deps: KillSwitchDeps): KillSwitchService {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    onAsked: (listener) => void askers.add(listener),
     reach: (hosts) => void (elsewhere = hosts),
   };
 }

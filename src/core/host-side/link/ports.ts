@@ -10,8 +10,13 @@ export type SystemV1Services = LinkServices<typeof v1>;
 /** L09 §5.16, as the desktop uses it. Nobody else decides about it on a host. */
 export interface HostKillSwitch {
   engaged(): boolean;
-  /** Without a vault: the link has proved who asks, and a host signs no rows of policy. */
-  set(engaged: boolean, by: Principal): Promise<void>;
+  /** Which time somebody engaged it on the host itself, while that is not released (R5616). */
+  here(): number | undefined;
+  /**
+   * Without a vault: the link has proved who asks, and a host signs no rows of policy. A release
+   * lifts what was engaged here up to `seen`, and nothing later.
+   */
+  set(engaged: boolean, by: Principal, seen?: number): Promise<void>;
 }
 
 /** The runs of this host, as the link and its limits need them. */

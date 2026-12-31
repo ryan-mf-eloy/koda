@@ -26,6 +26,11 @@ export const LINK_LIMITS = {
 
 export const Ms = z.int().min(0).max(8_640_000_000_000_000);
 export const Count = z.int().min(0);
+/**
+ * How often somebody has engaged the kill switch on the host itself. It is only there while the last
+ * time was not released, and never goes back (L24b §5.26, R5616).
+ */
+export const SwitchedHereSchema = z.int().min(1);
 export const Micro = z.int().min(0);
 export const Sha256Schema = z.string().regex(/^[0-9a-f]{64}$/);
 export const Text = (max: number) => z.string().max(max);
