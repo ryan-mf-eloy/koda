@@ -8,6 +8,7 @@ export const backupRead: ReadDefinition<{ path: string }, void> = {
   name: 'db.backup',
   input: z.strictObject({ path: z.string().min(1) }),
   snapshot: false,
+  wholeFile: true,
   run: ({ conn }, { path }) => backupCopy(conn, path),
 };
 

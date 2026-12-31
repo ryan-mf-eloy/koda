@@ -11,6 +11,7 @@ export type IntegrityCheck = 'quick_check' | 'integrity_check' | 'foreign_key_ch
  */
 export const integrityRead: ReadDefinition<{ full: boolean }, IntegrityCheck | null> = {
   name: 'storage.integrity',
+  wholeFile: true,
   input: z.strictObject({ full: z.boolean() }),
   run({ conn, check }, { full }) {
     const whole = passes(() => conn.pragma(full ? 'integrity_check' : 'quick_check', ONE) === 'ok');

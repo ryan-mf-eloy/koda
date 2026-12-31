@@ -26,3 +26,4 @@ export { openZipEntry, readZipDirectory, type ZipEntry } from './zip-read';
 export { writeZip, type ZipSource } from './zip-write';
 export type { AgentArchiveSource, AgentImportTarget, ImportAgents } from './import-agents';
 export { temporaryContentSanitizer } from './import-agents-hygiene';
+export { BACKUP_AFTER_START_MS } from './handlers';

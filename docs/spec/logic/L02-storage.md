@@ -709,7 +709,7 @@ budgetMs: 5 })`, which commits each batch and yields with `setImmediate` between
   - Reports (L21) read here from M8, and quick search with the search inside a chat (L25) from M11
     (R5495). Integrity checks, backups after the start and the copies of an export are
     background reads: one of them runs at a time, so a second thread stays free for the screens
-    (R5496). Hybrid retrieval ranks in the embedding worker (L11 §5.5), which has a connection
+    (R5496), and the file is not mapped while they read it (R5517). Hybrid retrieval ranks in the embedding worker (L11 §5.5), which has a connection
     of its own.
 - **Statement timer.** The `SqliteDriver` times every statement; one over 25 ms is logged with its
   prepared-statement id and duration (never parameters) and fed to L27's `perf.slow` ring.
@@ -967,7 +967,8 @@ profile path at boot without trusting a path from a marker (R1312).
   26 h. After writing, daily backups beyond `backup.keep` are deleted, oldest first.
   M1 (P3): the backup runs on the Core thread (no read workers yet, §5.3); a recurring job checks
   every hour and writes the daily backup when the last one is older than 24 h, because the Core
-  has no local time-zone source to find 03:00. Every recurring maintenance job (feed prune,
+  has no local time-zone source to find 03:00. A backup that is due at a start waits 2 min, so the copy
+  does not slow the start down (R5517). Every recurring maintenance job (feed prune,
   retention, blob GC and reconcile, daily backup and agent recount) enqueues its next run when it succeeds and also
   when it ends `failed` or `dead`; a retryable failure backs off on the same row.
 - A backup is the database only. Files are never in a backup or an export (§5.10): in particular

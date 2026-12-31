@@ -101,5 +101,18 @@ export const twice: StreamDefinition<object, number> = {
   },
 };
 
+/** How much of the file the thread may map. */
+export const mapped: ReadDefinition<object, number> = {
+  name: 'test.mapped',
+  input: none,
+  run: ({ conn }) => conn.pragma('mmap_size', { simple: true }) as number,
+};
+export const whole: ReadDefinition<object, number> = {
+  ...mapped,
+  name: 'test.whole',
+  wholeFile: true,
+};
+
 const init = workerData as { cancelled?: unknown } | null;
-if (init?.cancelled) serveReads([count, spin, deaf, write, refuse, crash, huge, pages, twice]);
+if (init?.cancelled)
+  serveReads([count, spin, deaf, write, refuse, crash, huge, pages, twice, mapped, whole]);

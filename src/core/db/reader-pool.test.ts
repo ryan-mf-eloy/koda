@@ -9,7 +9,9 @@ import {
   pages,
   refuse,
   spin,
+  mapped,
   twice,
+  whole,
   write,
 } from './reader-pool.fixture.ts';
 import { createReaderPool, READ_GRACE_MS, READER_IDLE_MS, type ReaderPool } from './reader-pool';
@@ -220,6 +222,13 @@ describe('L02 §5.3 reader pool', () => {
   it('R5496: background work goes on after the thread of the one before it crashed', async () => {
     await expect(pool.read(crash, {}, { background: true })).rejects.toEqual(code('core.internal'));
     expect(await pool.read(spin, { n: 3 }, { background: true })).toBe(3);
+  });
+
+  it('L27 B13: a read of the whole file does not map it, and the next read maps again', async () => {
+    const before = await pool.read(mapped, {});
+    expect(before).toBeGreaterThan(0);
+    expect(await pool.read(whole, {})).toBe(0);
+    expect(await pool.read(mapped, {})).toBe(before);
   });
 
   it('L02 §5.3: writes commit and the Core stays responsive while two threads scan', async () => {

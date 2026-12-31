@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import { BACKUP_AFTER_START_MS } from '../../storage';
 import { createInProcessClient, openTestCore } from '../testing';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { desktopFixture } from './m4-fixture';
@@ -43,6 +44,19 @@ it('L02 §5.3: a backup is written by a reader thread and is announced', async (
   expect(items.map((item) => item.kind)).toContain('manual');
   expect(onCore(/^insert into events/i)).not.toEqual([]);
   expect(onCore(/vacuum/i)).toEqual([]);
+});
+
+it('L27 B1: the daily backup waits until the start is over, and is made then', async () => {
+  const daily = async () =>
+    (await user().storage.listBackups({})).items.filter(({ kind }) => kind === 'daily').length;
+  t.clock.advance(BACKUP_AFTER_START_MS - 1);
+  await new Promise((resolve) => setImmediate(resolve));
+  const running =
+    "select count(*) from jobs where kind = 'storage.dailyBackup' and status = 'leased'";
+  expect(t.core.db.conn.prepare(running).pluck().get()).toBe(0);
+  expect(await daily()).toBe(0);
+  t.clock.advance(60_000);
+  await expect.poll(daily, { timeout: 20_000 }).toBe(1);
 });
 
 it('L02 §5.9: both integrity checks run in a reader thread', async () => {

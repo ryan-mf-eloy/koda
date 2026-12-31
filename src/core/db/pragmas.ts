@@ -4,12 +4,16 @@
 export const WRITER_BUSY_TIMEOUT_MS = 2_000;
 
 /** SQLite may reduce or disable mapping on some platforms. */
+export const MAPPED = 'mmap_size = 268435456';
+/** A mapped page counts as memory of the process until the system takes it back (L27 B13). */
+export const UNMAPPED = 'mmap_size = 0';
+
 const SHARED_PRAGMAS = [
   'trusted_schema = OFF',
   'foreign_keys = ON',
   `busy_timeout = ${WRITER_BUSY_TIMEOUT_MS.toString()}`,
   'temp_store = MEMORY',
-  'mmap_size = 268435456',
+  MAPPED,
 ] as const;
 export const READER_PRAGMAS = [
   ...SHARED_PRAGMAS,

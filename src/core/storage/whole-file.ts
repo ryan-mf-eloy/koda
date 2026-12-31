@@ -10,7 +10,7 @@ export function createWholeFile(
   db: Pick<Db, 'conn'>,
   readers: Pick<ReaderPool, 'read'> | undefined,
   /** The storage stops. The job is taken again at the next start. */
-  stopped: AbortSignal,
+  stopped?: AbortSignal,
 ): WholeFile {
   return async (definition, input) =>
     readers

@@ -63,6 +63,9 @@ export interface HandlerDeps {
   wholeFile: WholeFile;
 }
 
+/** A copy of the whole file would slow the start down, so a due one waits this long (R5517). */
+export const BACKUP_AFTER_START_MS = 2 * 60_000;
+
 const str = (job: JobRow, key: string) => {
   const value = job.payload[key];
   if (typeof value !== 'string') throw new KodaError('core.internal', { detail: `job ${key}` });
@@ -72,11 +75,21 @@ const str = (job: JobRow, key: string) => {
 /** Registers the storage job kinds with the runner (L02 §2.2 `jobs.kind`). */
 export function registerHandlers(deps: HandlerDeps): void {
   const { runner, jobs, clock, db, events, backups } = deps;
-  const recurring = (kind: RecurringKind, fn: () => Promise<unknown> | unknown) =>
-    runner.register(kind, async (job) => {
-      await fn();
-      scheduleNext(jobs, clock, kind, job.id);
-    });
+  const recurring = (
+    kind: RecurringKind,
+    fn: () => Promise<unknown> | unknown,
+    ready?: () => boolean,
+  ) =>
+    runner.register(
+      kind,
+      async (job) => {
+        await fn();
+        scheduleNext(jobs, clock, kind, job.id);
+      },
+      ready,
+    );
+  const opened = clock.monotonic();
+  const settled = () => clock.monotonic() - opened >= BACKUP_AFTER_START_MS;
 
   const backupFailed = (error: unknown) => {
     const koda = asKodaError(error);
@@ -114,16 +127,20 @@ export function registerHandlers(deps: HandlerDeps): void {
       await deps.maint[operation]();
     });
   }
-  recurring('storage.dailyBackup', async () => {
-    if (!deps.settings.backupAuto()) return;
-    const newest = backups.list().find((b) => b.kind === 'daily');
-    if (newest && clock.now() - newest.createdAtMs < DAY) return;
-    try {
-      await backups.create('daily');
-    } catch (error) {
-      deps.logger.warn('daily backup failed', { code: backupFailed(error).code });
-    }
-  });
+  recurring(
+    'storage.dailyBackup',
+    async () => {
+      if (!deps.settings.backupAuto()) return;
+      const newest = backups.list().find((b) => b.kind === 'daily');
+      if (newest && clock.now() - newest.createdAtMs < DAY) return;
+      try {
+        await backups.create('daily');
+      } catch (error) {
+        deps.logger.warn('daily backup failed', { code: backupFailed(error).code });
+      }
+    },
+    settled,
+  );
 
   runner.register('storage.backup', async () => {
     try {
