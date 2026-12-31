@@ -61,6 +61,17 @@ describe.skipIf(process.platform === 'win32' || !hasScript)(
       expect(await run.exit).toEqual({ exitCode: 3 });
     });
 
+    it('knows a program that is over before anybody looked', async () => {
+      const bin = mkdtempSync(join(tmpdir(), 'koda-mv-'));
+      onTestFinished(() => rmSync(bin, { recursive: true, force: true }));
+      const PATH = process.env.PATH ?? '';
+      // The first word and the end come one right after the other, as on a fast Mac.
+      const words = '#!/bin/sh\nPATH=${PATH#*:} mv "$@"; : > "${2%/*}/over"\n';
+      writeFileSync(join(bin, 'mv'), words, { mode: 0o755 });
+      const run = terminal('sh', ['-c', 'exit 5'], { PATH: `${bin}${delimiter}${PATH}` });
+      expect(await run.exit).toEqual({ exitCode: 5 });
+    });
+
     it('R5415: gives a `script` that refuses a socket a plain pipe, as that of macOS', async () => {
       const bin = mkdtempSync(join(tmpdir(), 'koda-script-'));
       onTestFinished(() => rmSync(bin, { recursive: true, force: true }));

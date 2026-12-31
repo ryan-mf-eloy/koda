@@ -50,6 +50,8 @@ export interface HostWorkSource {
   remains(path: string): void;
   rows: {
     newId(): string;
+    /** A command is on its way, so the next connection does not end it as one of nobody. */
+    expected(id: string): void;
     started(row: HostProcess): void;
     ended(id: string, exitCode: number | null): void;
     left(id: string): void;
@@ -64,6 +66,8 @@ export function createHostDrivers(deps: HostDriversDeps) {
   const linkOf = new WeakMap<HostDriver, HostLink>();
   /** Processes that something in this Core looks after, also while their host is away. */
   const owned = new Set<string>();
+  /** Those of them that no host has named yet, with their host. They have no row. */
+  const expected = new Map<string, string>();
   /** Files that did not get their names, by host. */
   const remains = new Map<string, Set<string>>();
   const over = new AbortController();
@@ -81,7 +85,10 @@ export function createHostDrivers(deps: HostDriversDeps) {
   async function begin(link: HostLink, signal: AbortSignal): Promise<HostDriver> {
     const rows = processes.open(link.hostId);
     const driver = await deps.open(link, {
-      open: rows.map(({ id }) => id),
+      open: [
+        ...rows.map(({ id }) => id),
+        ...[...expected].filter(([, hostId]) => hostId === link.hostId).map(([id]) => id),
+      ],
       trashDays: deps.trashDays(),
       signal,
     });
@@ -164,14 +171,17 @@ export function createHostDrivers(deps: HostDriversDeps) {
     }
   }
 
-  const rows: HostWorkSource['rows'] = {
+  const forget = (id: string) => {
+    owned.delete(id);
+    expected.delete(id);
+  };
+  const rows: Omit<HostWorkSource['rows'], 'expected' | 'started'> = {
     newId: () => deps.ids.next('prc'),
-    started: () => undefined,
     ended(id, exitCode) {
-      owned.delete(id);
+      forget(id);
       processes.ended(id, exitCode);
     },
-    left: (id) => void owned.delete(id),
+    left: forget,
   };
 
   return {
@@ -210,8 +220,13 @@ export function createHostDrivers(deps: HostDriversDeps) {
       },
       rows: {
         ...rows,
+        expected(id) {
+          owned.add(id);
+          expected.set(id, hostId);
+        },
         started(row) {
           owned.add(row.id);
+          expected.delete(row.id);
           processes.started({ ...row, hostId });
         },
       },

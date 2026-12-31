@@ -738,6 +738,10 @@ R52 a killed or lost `execute` call ends `cancelled` with result `terminated` an
 (the model is told it may have partly run); only a call whose classes include `send`, `spend`,
 `publish` or `delete` becomes outcome unknown and asks. Triggers: the wrapper and the link — `system`; cancel — the run's principal.
 
+In `unknown` the host has not said yet that the command began. The call waits for the next link as in
+`detached`, the job counts as one that somebody looks after, and only a host that knows nothing of it
+makes it `lost` (R5649).
+
 "Re-attached" is for the Core that started the job. The next Core reads neither the output nor the
 end of a shell job of the last one: at its first connection every job that still runs is ended and
 its row becomes `lost` (R4681).
@@ -1313,7 +1317,8 @@ the scope of such a run.
 
 **A call needs its host (R4691).** A call waits for the link before it starts anything. When the link
 drops while something is only read, it is asked again over the next link, four times in all. A write
-that had begun fails with `host.offline`, because it may have been done. A command follows §4.2.
+that had begun fails with `host.offline`, because it may have been done. A command follows §4.2. As
+long as only its surroundings are made and it was not sent, it is prepared again, four times in all.
 
 POSIX `sh` reads a script from stdin one command at a time, so bytes sent after the script are the
 command's stdin when the command reads stdin directly; the wrapper instead feeds it from
