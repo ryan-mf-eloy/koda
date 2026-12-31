@@ -74,6 +74,12 @@ export function MessageToolbar({ message }: MessageToolbarProps) {
       .catch(() => undefined)
       .finally(() => setSpeaking(false));
   };
+  const [retrying, setRetrying] = useState(false);
+  const retry = () => {
+    if (retrying) return;
+    setRetrying(true);
+    void retryMessage(message.id).finally(() => setRetrying(false));
+  };
   const isAgent = message.author.kind === 'agent';
   const id = conversation.id;
 
@@ -139,8 +145,8 @@ export function MessageToolbar({ message }: MessageToolbarProps) {
           <IconButton
             label={t('common:actions.retry')}
             size="xs"
-            onClick={() => (isLast ? void retryMessage(message.id) : setConfirm('retry'))}
-            disabled={busy}
+            onClick={() => (isLast ? retry() : setConfirm('retry'))}
+            disabled={busy || retrying}
           >
             <RotateCcw strokeWidth={1.75} />
           </IconButton>
@@ -202,7 +208,7 @@ export function MessageToolbar({ message }: MessageToolbarProps) {
         confirmLabel={t('common:actions.retry')}
         cancelLabel={t('common:actions.cancel')}
         tone="neutral"
-        onConfirm={() => void retryMessage(message.id)}
+        onConfirm={retry}
       />
       {confirm === 'rewind' ? (
         <RewindDialog conversationId={id} messageId={message.id} close={() => setConfirm(null)} />
