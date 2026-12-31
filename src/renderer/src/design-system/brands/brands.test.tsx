@@ -1,5 +1,8 @@
 import { render } from '@testing-library/react';
+import * as icons from 'simple-icons';
 import { BrandIcon, ModelIcon, ProviderIcon, brandColor, brandLabel, modelFamily } from '.';
+import { bitbucket, copilot, github, gitlab, hex } from './art/shell';
+import { fromPath } from './art/parse';
 
 describe('modelFamily', () => {
   it.each([
@@ -79,5 +82,34 @@ describe('icons', () => {
   });
   it('names MCP servers', () => {
     expect(brandLabel('mcp-playwright')).toBe('MCP playwright');
+  });
+});
+
+describe('the copies that the shell draws', () => {
+  it('are those of the icon package', () => {
+    const { siAnthropic, siClaude, siDeepseek, siGoogle, siGooglegemini, siMeta } = icons;
+    const colours = {
+      anthropic: siAnthropic,
+      claude: siClaude,
+      deepseek: siDeepseek,
+      gemini: siGooglegemini,
+      google: siGoogle,
+      meta: siMeta,
+      mistral: icons.siMistralai,
+      ollama: icons.siOllama,
+      openrouter: icons.siOpenrouter,
+      qwen: icons.siQwen,
+    };
+    expect(hex).toEqual(
+      Object.fromEntries(Object.entries(colours).map(([key, icon]) => [key, `#${icon.hex}`])),
+    );
+    const logos = [
+      [copilot, icons.siGithubcopilot],
+      [github, icons.siGithub],
+      [gitlab, icons.siGitlab],
+      [bitbucket, icons.siBitbucket],
+    ] as const;
+    for (const [copy, icon] of logos)
+      expect(copy).toEqual({ hex: `#${icon.hex}`, art: fromPath(icon.path) });
   });
 });

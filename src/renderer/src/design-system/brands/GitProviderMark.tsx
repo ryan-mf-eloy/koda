@@ -1,6 +1,8 @@
 import { HardDrive } from 'lucide-react';
 import type { GitProvider } from '@/domain';
-import { BrandIcon } from './BrandIcon';
+import { brandLabel } from './labels';
+import { Mark } from './Mark';
+import { gitMarks } from './shell-marks';
 
 export interface GitProviderMarkProps {
   provider: GitProvider;
@@ -13,7 +15,16 @@ export interface GitProviderMarkProps {
 /** Logo of a profile's service; a neutral drive for local-only profiles. */
 export function GitProviderMark({ provider, size = 14, label, className }: GitProviderMarkProps) {
   if (provider !== 'local') {
-    return <BrandIcon brand={provider} size={size} label={label ?? null} className={className} />;
+    return (
+      <Mark
+        mark={gitMarks[provider]}
+        name={brandLabel(provider)}
+        size={size}
+        label={label}
+        color
+        className={className}
+      />
+    );
   }
   return label ? (
     <HardDrive role="img" aria-label={label} strokeWidth={1.75} size={size} className={className} />
