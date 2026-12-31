@@ -654,7 +654,8 @@
     "show": "Detalhes",
     "removeTitle": "Remover este webhook?",
     "removeManual": "O Koda deixa de aceitar os eventos. Apague você mesmo o webhook no serviço.",
-    "removeKoda": "O Koda apaga o webhook no serviço e volta a verificar os eventos onde for possível."
+    "removeKoda": "O Koda apaga o webhook no serviço e volta a verificar os eventos onde for possível.",
+    "lastDelivery": "Última entrega em {{date}}"
   },
   "loginOffer": {
     "title": "Abrir o Koda ao iniciar a sessão para os agendamentos executarem?",

@@ -6,6 +6,7 @@ import { Button, Checkbox, Dialog, Skeleton } from '@/design-system/primitives';
 import { KnowledgeMarks } from './KnowledgeMarks';
 import { KnowledgeReading } from './KnowledgeReading';
 import { translateMessage } from '@/shared/i18n/translate-message';
+import { useDates } from '@/shared/preferences';
 import { usePage } from './use-page';
 import { KnowledgeResume } from './KnowledgeResume';
 import { Retry } from './Retry';
@@ -67,6 +68,7 @@ function Details({
         <p key={i}>{translateMessage(warning)}</p>
       ))}
       {item.skipped > 0 && <p>{t('indexing.skipped', { count: item.skipped })}</p>}
+      <SyncTimes item={item} />
       {item.origin !== 'upload' && (
         <Button
           size="sm"
@@ -126,6 +128,24 @@ function Details({
       )}
       {docs.hasMore && <Button onClick={docs.fetchNext}>{t('recall.more')}</Button>}
     </div>
+  );
+}
+/** When its source was read, and when it is read again. Neither is known for an upload. */
+function SyncTimes({ item }: { item: Item }) {
+  const { t } = useTranslation('agents');
+  const dates = useDates();
+  if (item.origin === 'upload') return null;
+  const { lastSyncedAt, nextSyncAt } = item;
+  if (!lastSyncedAt && !nextSyncAt) return null;
+  return (
+    <p className="text-xs text-fg-muted">
+      {[
+        lastSyncedAt ? t('indexing.lastSync', { date: dates.dateTime(lastSyncedAt) }) : null,
+        nextSyncAt ? t('indexing.nextSync', { date: dates.dateTime(nextSyncAt) }) : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')}
+    </p>
   );
 }
 function Media({ item }: { item: Item }) {

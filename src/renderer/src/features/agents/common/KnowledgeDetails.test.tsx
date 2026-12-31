@@ -114,3 +114,32 @@ it.each(['en', 'pt-BR'] as const)(
     );
   },
 );
+
+it('L13 §9: a link says when it was read and when it is read again; an upload has neither', async () => {
+  initI18n({ agents: { en, 'pt-BR': ptBR } }, 'en');
+  const h = createHarness({ target: 'desktop' });
+  setDataLayerForTests(h.layer);
+  const agent = await loadAgentView('nova');
+  if (!agent) throw new Error('Missing fixture');
+  const { id } = await runCommand('knowledge.addLink', {
+    agentId: agent.coreId,
+    url: 'https://example.test/page',
+  });
+  const { item } = h.core.state.knowledge.get(id);
+  item.lastSyncedAt = '2026-07-20T10:00:00.000Z';
+  const view = render(<KnowledgeDetails item={item} change={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: en.indexing.docs }));
+  expect(await screen.findByText(/^Read on .+ · Next time on /)).toBeVisible();
+  view.unmount();
+  // No fixture is an upload, so a second item becomes one before anything reads it.
+  const second = await runCommand('knowledge.addLink', {
+    agentId: agent.coreId,
+    url: 'https://example.test/other',
+  });
+  const upload = h.core.state.knowledge.get(second.id).item;
+  Object.assign(upload, { kind: 'file', origin: 'upload' });
+  render(<KnowledgeDetails item={upload} change={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: en.indexing.docs }));
+  await screen.findByRole('checkbox', { name: en.indexing.host });
+  expect(screen.queryByText(/^Read on/)).toBeNull();
+});

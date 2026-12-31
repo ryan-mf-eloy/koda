@@ -111,7 +111,9 @@
       "desktop": "Clear the marks in Koda on the computer.",
       "cleared": "Mark cleared. Koda is reading the files again.",
       "failed": "The mark is still there. Try again."
-    }
+    },
+    "lastSync": "Read on {{date}}",
+    "nextSync": "Next time on {{date}}"
   },
   "files": {
     "page": "File preview",

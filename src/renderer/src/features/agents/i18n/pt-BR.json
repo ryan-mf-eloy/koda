@@ -111,7 +111,9 @@
       "desktop": "Remova as marcas no Koda do computador.",
       "cleared": "Marca removida. O Koda está lendo os arquivos de novo.",
       "failed": "A marca continua lá. Tente de novo."
-    }
+    },
+    "lastSync": "Lido em {{date}}",
+    "nextSync": "Próxima vez em {{date}}"
   },
   "files": {
     "page": "Prévia do arquivo",
