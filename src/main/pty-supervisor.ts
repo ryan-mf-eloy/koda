@@ -7,6 +7,7 @@ import {
   type UtilityProcess,
 } from 'electron';
 import { selectBaseEnvironment } from '@koda/contracts/security/child-env';
+import { crashHandler } from './child-env';
 import {
   BACKOFF_RESET_AFTER_MS,
   CrashHistory,
@@ -46,7 +47,7 @@ export function supervisePty(
   };
 }
 export function attachPtyHost(core: UtilityProcess) {
-  const env = selectBaseEnvironment(process.env, process.platform, []);
+  const env = selectBaseEnvironment(process.env, process.platform, crashHandler(process.platform));
   for (const name of Object.keys(env)) if (/proxy$/i.test(name)) delete env[name];
   const stop = supervisePty(realMainClock, (ptyEpoch, failed) => {
     const child = utilityProcess.fork(join(import.meta.dirname, 'pty-host.js'), [], {

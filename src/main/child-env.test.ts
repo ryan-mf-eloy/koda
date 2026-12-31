@@ -96,6 +96,13 @@ describe('L03 §5.5: desktop process environments', () => {
     }
   });
 
+  it('R5779: only on Windows the Core learns by name where the crash handler is', () => {
+    const source = { PATH: '/usr/bin', CHROME_CRASHPAD_PIPE_NAME: '\\\\.\\pipe\\crashpad_1' };
+    expect(desktopCoreEnvironment(source, 'win32', false)).toStrictEqual(source);
+    for (const platform of ['darwin', 'linux'] as const)
+      expect(desktopCoreEnvironment(source, platform, false)).toStrictEqual({ PATH: '/usr/bin' });
+  });
+
   it.each([false, true])(
     'R4499, R4594: the Core on Linux gets the X authority file and the kind of session, and no other system does (%s)',
     (testHooks) => {

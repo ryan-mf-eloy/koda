@@ -467,7 +467,9 @@ race. `koda.lock.json` is informational only. The lock is on `koda.lock`, not on
   compiled with `KODA_TEST_HOOKS=1` (L28); a packaged production desktop ignores them.
 - Main launch flags: `--hidden` (start in the tray, §5.6) and `--smoke` (the packaged smoke check
   of L29 §5.7: temp data dir, report on stdout, exit). Main starts Crashpad with uploads disabled
-  (`uploadToServer: false`, R32, L29).
+  (`uploadToServer: false`, R32, L29). On Windows a process finds the crash handler by the variable
+  `CHROME_CRASHPAD_PIPE_NAME`, so main passes it to the Core, the PTY host and the driver of computer
+  use, and the Core to nobody (R5779).
 
 ### 5.2 Boot sequence (Core)
 

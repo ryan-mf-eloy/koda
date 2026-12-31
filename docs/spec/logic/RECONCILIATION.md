@@ -4173,9 +4173,10 @@ The owner asked for lighter screens, a clear way back, requests without the yell
 
 ### Corrections after the hosted run of `3c98df56`
 
-| Id    | Topic                   | Decision                                                                                                                                                                                                                                        |
-| ----- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| R5778 | A lock whose note fails | The data folder was locked and then the note about its owner could not be written. The start failed and kept the lock, so the next start in the same process was refused, and on Windows the file could not be removed. The lock is given back. |
+| Id    | Topic                          | Decision                                                                                                                                                                                                                                                       |
+| ----- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R5778 | A lock whose note fails        | The data folder was locked and then the note about its owner could not be written. The start failed and kept the lock, so the next start in the same process was refused, and on Windows the file could not be removed. The lock is given back.                |
+| R5779 | Crashes of the Core on Windows | A native crash of the Core left no dump on Windows, and so no report. The handler has a named pipe there, its name is in a variable, and the clean environment of L03 §5.5 left it out. Main adds that one name for the three processes that it starts itself. |
 
 ### M11 round 2, R2d: at the same time
 
