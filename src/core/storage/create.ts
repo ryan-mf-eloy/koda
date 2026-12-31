@@ -220,6 +220,7 @@ export function createStorage(deps: StorageDeps): Storage {
     instanceId,
     workspaceFolder,
     restart: deps.restart,
+    stopping: stopping.signal,
     guard,
     ...opt('fault', deps.fault),
   };
@@ -271,6 +272,7 @@ export function createStorage(deps: StorageDeps): Storage {
       schemaHead: () => schemas.current(),
       extraExcludedTables: () => deps.secrets?.exportExcludedTables() ?? [],
       workspaceFolder,
+      blobs,
     },
   });
 

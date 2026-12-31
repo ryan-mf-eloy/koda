@@ -707,7 +707,8 @@ describe('one replacement at a time (L02 §4.4; review M1 #7)', SLOW, () => {
     g.release();
     await wipe;
     void done; // the runner stopped: the import's lease is never completed in this process
-    expect(a.restarts).toEqual(['import', 'wipe']);
+    // One request, after the last step: an earlier one would cut the steps of the wipe.
+    expect(a.restarts).toEqual(['wipe']);
     const marker = JSON.parse(readFileSync(storageLayout(data.path).replaceMarker, 'utf8')) as {
       op: string;
     };

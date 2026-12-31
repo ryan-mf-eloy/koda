@@ -281,6 +281,7 @@ it('keeps live and future owner bytes but omits orphan derivatives and private s
         extraExcludedTables: () => [],
         workspaceFolder: async () => t.dir,
         temporary: clean,
+        blobs: { verify: () => Promise.resolve('ok') },
       },
       { dest, includeWorkspaceFiles: false },
       { setProgress() {} },

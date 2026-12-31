@@ -16,7 +16,7 @@ import { vectorCorpora, vectorTable } from '../db';
 import { KodaError, toIso, type Clock, type IdGenerator } from '../kernel';
 import { fsyncDir } from './blob-files';
 import { blobHex, blobPath, type StorageLayout } from './layout';
-import type { JobContext, ImportSanitizer } from './ports';
+import type { Blobs, JobContext, ImportSanitizer } from './ports';
 import type { WholeFile } from './whole-file';
 import { writeZip, type ZipSource } from './zip-write';
 
@@ -170,9 +170,15 @@ export interface ExportDeps {
   extraExcludedTables: () => readonly string[];
   temporary?: ImportSanitizer;
   workspaceFolder: () => Promise<string>;
+  /** Marks a file of the store that turned out to be damaged (L02 §4.1). */
+  blobs: Pick<Blobs, 'verify'>;
 }
 
-/** The `storage.export` job (L02 §5.10): writes `dest` and returns its size. */
+/**
+ * The `storage.export` job (L02 §5.10): writes `dest` and returns its size. A damaged file of the
+ * store stays out of the archive, because no import takes one with it (R5719). The last progress of
+ * the job, `left_out`, says how many there were.
+ */
 export async function runExport(
   deps: ExportDeps,
   args: { dest: string; includeWorkspaceFiles: boolean },
@@ -210,7 +216,8 @@ export async function runExport(
       const hex = blobHex(id);
       const file = hex ? blobPath(layout, hex) : undefined;
       if (!hex || !file || !existsSync(file)) continue;
-      sources.push({ name: `blobs/sha256/${hex.slice(0, 2)}/${hex.slice(2, 4)}/${hex}`, file });
+      const name = `blobs/sha256/${hex.slice(0, 2)}/${hex.slice(2, 4)}/${hex}`;
+      sources.push({ name, file, sha256: hex });
     }
     if (args.includeWorkspaceFiles) {
       const agents = join(await deps.workspaceFolder(), 'agents');
@@ -223,7 +230,12 @@ export async function runExport(
     // The manifest goes last, built from the bytes as written (review M1 #18): a workspace file
     // an agent edits mid-export cannot leave a hash that disagrees with the archive.
     const createdAt = toIso(deps.clock.now());
+    let damaged: string[] = [];
     await writeZip(part, sources, (written) => {
+      const names = new Set(written.map(({ name }) => name));
+      damaged = sources.flatMap(({ name, sha256 }) =>
+        sha256 === undefined || names.has(name) ? [] : [`blb_${sha256}`],
+      );
       const manifest: ArchiveManifest = {
         format: 1,
         appVersion: deps.appVersion,
@@ -237,6 +249,10 @@ export async function runExport(
     });
     renameSync(part, args.dest);
     fsyncDir(dirname(args.dest));
+    // The archive is whole without them. One that cannot be looked at now keeps its state.
+    for (const id of damaged) await deps.blobs.verify(id).catch(() => undefined);
+    if (damaged.length > 0)
+      ctx.setProgress({ done: damaged.length, total: sources.length, phase: 'left_out' });
     return statSync(args.dest).size;
   } finally {
     rmSync(part, { force: true });
