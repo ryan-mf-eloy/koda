@@ -31,11 +31,14 @@ export async function checkTranscript(client: KodaClient) {
     client.sessions.rebuildProjection({ sessionId: 'ses_01JM0CK0000000000000000099' }),
   ).rejects.toMatchObject({ code: 'session.not_found' });
   const page = await client.messages.list({ conversationId: id });
+  // R5731: the note gives the name of the new model, as `model`.
   expect(
-    page.items.some(
-      (row) => row.notice?.kind === 'run' && row.notice.key === 'run.notice.model_switched',
+    page.items.flatMap(({ notice }) =>
+      notice?.kind === 'run' && notice.key === 'run.notice.model_switched'
+        ? [Object.keys(notice.params ?? {}).filter((name) => name !== 'from')]
+        : [],
     ),
-  ).toBe(true);
+  ).toContainEqual(['model']);
   const markdown = await client.conversations.export({ id, format: 'markdown' });
   expect(markdown.value.path).toMatch(/\.md$/);
 }

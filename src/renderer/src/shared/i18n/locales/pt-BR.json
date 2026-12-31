@@ -720,7 +720,7 @@
   },
   "run": {
     "notice": {
-      "model_switched": "Trocou de {{from}} para {{to}}",
+      "model_switched": "Trocou para {{model}}",
       "model_retry": "A resposta foi interrompida. Tentando novamente.",
       "model_fallback": "{{from}} estava indisponível; continuou com {{to}}",
       "model_effort_adjusted": "{{model}} não aceita esforço {{from}}; usou {{to}}",
@@ -770,6 +770,11 @@
       "billing": "Sem crédito em {{provider}}.",
       "usage_limit": "Você atingiu o limite do seu plano em {{provider}}.",
       "limit_reached": "Você atingiu o número máximo para isto ({{limit}})."
+    },
+    "run": {
+      "notice": {
+        "model_switched": "Trocou de {{from}} para {{model}}"
+      }
     }
   },
   "partial": {

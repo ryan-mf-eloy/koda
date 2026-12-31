@@ -720,7 +720,7 @@
   },
   "run": {
     "notice": {
-      "model_switched": "Switched from {{from}} to {{to}}",
+      "model_switched": "Switched to {{model}}",
       "model_retry": "The response was interrupted. Trying again.",
       "model_fallback": "{{from}} was unavailable; continued with {{to}}",
       "model_effort_adjusted": "{{model}} does not support {{from}} effort; used {{to}}",
@@ -770,6 +770,11 @@
       "billing": "Out of credit at {{provider}}.",
       "usage_limit": "You have reached your plan limit at {{provider}}.",
       "limit_reached": "You have reached the maximum number for this ({{limit}})."
+    },
+    "run": {
+      "notice": {
+        "model_switched": "Switched from {{from}} to {{model}}"
+      }
     }
   },
   "partial": {
