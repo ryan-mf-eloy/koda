@@ -11,6 +11,7 @@ import {
 import { connectAnswerNotice } from './answer-notice';
 import { toastFeedback } from './command-feedback';
 import { startMarks, type MarkPorts } from './marks';
+import { shownRoute } from './shown-route';
 
 let started = false;
 
@@ -37,6 +38,7 @@ export function markScreens(router: MarkPorts['router']): void {
   const layer = getDataLayer();
   startMarks({
     router,
+    shown: shownRoute,
     cache: layer.cache,
     page: document,
     now: () => performance.now(),

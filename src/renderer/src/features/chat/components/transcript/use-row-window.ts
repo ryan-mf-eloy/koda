@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { farRows, onReveal } from '../model';
 
@@ -97,6 +97,23 @@ export function useRowWindow(
       view.removeEventListener('scroll', scrolled);
     };
   }, [list, viewport]);
+
+  // A page of older messages is drawn whole once, because its heights are not known. The rows far
+  // from the view go before the next frame, after the transcript has put its scroll position right.
+  useLayoutEffect(() => {
+    let left = false;
+    queueMicrotask(() => {
+      if (left) return;
+      let found = false;
+      for (const [key, element] of rows.current) {
+        if (heights.current.has(key)) continue;
+        const { height } = element.getBoundingClientRect();
+        if (height > 0) found = !!heights.current.set(key, height);
+      }
+      if (found) flushSync(look.current);
+    });
+    return () => void (left = true);
+  }, [keys]);
 
   const touch = useCallback((key: string) => void kept.current.add(key), []);
   useEffect(
