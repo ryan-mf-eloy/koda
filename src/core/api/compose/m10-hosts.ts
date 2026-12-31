@@ -220,6 +220,7 @@ export function buildHostLinks(
     }),
     k.bus.on('power.resumed', cores.nudge),
     k.bus.on('power.resumed', links.nudge),
+    secrets.vault.onUnlocked(links.unlocked),
     k.bus.on('network.changed', ({ online }) => {
       if (!online) return;
       links.nudge();

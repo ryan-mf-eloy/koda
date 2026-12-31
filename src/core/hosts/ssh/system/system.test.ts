@@ -10,6 +10,7 @@ import {
   type FakeSshOptions,
 } from '../../../../../test/fake-ssh';
 import { hasOpenSsh } from '../../../../../test/fixtures/openssh-config';
+import { KodaError } from '../../../kernel';
 import { tempDir } from '../../../kernel/testing';
 import type { HostChannel } from '../../ports';
 import { systemRig } from './testing';
@@ -237,6 +238,29 @@ describe.skipIf(!hasOpenSsh || process.platform === 'win32')("the user's own ssh
     );
     expect(asked).toEqual([`ada@${fake.host}'s password: `]);
   });
+
+  it.each(['vault.locked', 'vault.unreadable'] as const)(
+    'L24b §6: %s ends the attempt at once as one that needs a person (R5765)',
+    async (code) => {
+      const { open, secrets, fake } = await setup({ users: { ada: { password: 'hunter2' } } });
+      secrets.get = () => {
+        throw new KodaError(code);
+      };
+      // Nobody listens to it in the Core, so one of these would end the process.
+      const unhandled = vi.fn();
+      process.on('unhandledRejection', unhandled);
+      onTestFinished(() => void process.off('unhandledRejection', unhandled));
+      await expect(
+        open({ auth: 'password', keyPath: null, passwordSecret: 'ref' }),
+      ).rejects.toMatchObject({
+        ...{ code: 'host.secret_missing', event: 'needs-user', reason: 'secret' },
+      });
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(unhandled).not.toHaveBeenCalled();
+      expect(fake.log.auth.filter(({ method }) => method === 'password')).toEqual([]);
+    },
+    15_000,
+  );
 
   it('L24b AC 61: refuses a file that sends variables or starts a command, by its name', async () => {
     const { open, file, at } = await setup();
