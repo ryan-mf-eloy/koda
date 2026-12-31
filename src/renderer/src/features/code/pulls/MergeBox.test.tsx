@@ -8,9 +8,11 @@ import { CommentBox } from './CommentBox';
 
 import { KodaError } from '@/services/integrations';
 import { MergeBox } from './MergeBox';
+import { useReviewStore } from '../store/review-store';
 
 let peer: Harness;
 afterEach(() => {
+  useReviewStore.setState({ drafts: {} });
   vi.restoreAllMocks();
   peer?.layer.dispose();
   peer?.core.dispose();
