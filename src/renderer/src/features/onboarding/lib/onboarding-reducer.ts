@@ -1,4 +1,4 @@
-export const STEPS = ['welcome', 'connect', 'team', 'style', 'ready'] as const;
+export const STEPS = ['welcome', 'connect', 'team', 'ready'] as const;
 export type StepId = (typeof STEPS)[number];
 export const LAST_STEP = STEPS.length - 1;
 

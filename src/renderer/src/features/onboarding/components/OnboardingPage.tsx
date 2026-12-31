@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { Button } from '@/design-system/primitives';
 import { duration, ease } from '@/design-system/tokens';
-import type { MascotSpec } from '@/domain';
 import { newCommandKey, useQuery, type OutputOf } from '@/services';
 import { usePageTab } from '@/shared/layout';
 import { cn } from '@/shared/lib/cn';
@@ -18,8 +17,6 @@ import { DriftingBackdrop } from './DriftingBackdrop';
 import { ProgressDots } from './ProgressDots';
 import { StepBody } from './StepBody';
 
-const fallbackHero: MascotSpec = { seed: 'nova', shape: 'circle', hue: 'honey', accessory: 'none' };
-
 const slide: Variants = {
   enter: (direction: number) => ({ opacity: 0, x: direction * 24 }),
   center: { opacity: 1, x: 0, transition: { duration: duration.slow, ease: ease.out } },
@@ -30,7 +27,7 @@ const slide: Variants = {
   }),
 };
 
-/** /welcome — five short steps on the frame background, without the app shell. */
+/** /welcome — four short steps on the frame background, without the app shell. */
 export function OnboardingPage() {
   const { t } = useTranslation('onboarding');
   usePageTab({ title: t('title') });
@@ -45,7 +42,6 @@ export function OnboardingPage() {
   const text = useStarterText();
   // One key per onboarding run: a repeat of createTeam updates this run's team (L10 §5.10).
   const [runKey] = useState(newCommandKey);
-  const hero = starters.data?.[0]?.mascot ?? fallbackHero;
   const leaving = landing !== null && !reduced;
 
   const finish = (skipped: boolean) => {
@@ -109,7 +105,6 @@ export function OnboardingPage() {
                 <StepBody
                   state={state}
                   dispatch={dispatch}
-                  hero={hero}
                   starters={starters.data}
                   vault={vault}
                   onTeamChosen={chooseTeam}

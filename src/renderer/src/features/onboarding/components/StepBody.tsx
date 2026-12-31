@@ -1,6 +1,5 @@
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/design-system/primitives';
-import type { MascotSpec } from '@/domain';
 import type { OutputOf } from '@/services';
 import { testAndConnect } from '../lib/onboarding-connect';
 import type { OnboardingAction, OnboardingState } from '../lib/onboarding-reducer';
@@ -8,14 +7,12 @@ import type { VaultGate } from '../lib/use-vault-gate';
 import { ConnectStep } from './ConnectStep';
 import { ReadyStep } from './ReadyStep';
 import { StepFooter } from './StepFooter';
-import { StyleStep } from './StyleStep';
 import { TeamStep } from './TeamStep';
 import { WelcomeStep } from './WelcomeStep';
 
 export interface StepBodyProps {
   state: OnboardingState;
   dispatch: (action: OnboardingAction) => void;
-  hero: MascotSpec;
   starters: Starter[] | undefined;
   vault: VaultGate;
   /** Leaving the team step forward (`onboarding.createTeam`, L26 §5.9). */
@@ -29,7 +26,6 @@ type Starter = OutputOf<'onboarding.starterTeam'>[number];
 export function StepBody({
   state,
   dispatch,
-  hero,
   starters,
   vault,
   onTeamChosen,
@@ -61,7 +57,7 @@ export function StepBody({
       return (
         <>
           <div className="flex flex-1 flex-col p-8">
-            <WelcomeStep spec={hero} />
+            <WelcomeStep />
           </div>
           <div className="flex justify-center pb-8">
             <Button variant="primary" size="lg" className="px-6" onClick={next}>
@@ -106,15 +102,6 @@ export function StepBody({
               next();
             }}
           />
-        </>
-      );
-    case 3:
-      return (
-        <>
-          <div className="flex flex-1 flex-col p-8 pb-6">
-            <StyleStep />
-          </div>
-          <StepFooter onBack={back} primaryLabel={t('continue')} onPrimary={next} />
         </>
       );
     default:

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Mascot } from '@/design-system/mascots';
 import { listItem, stagger, useVariants } from '@/design-system/motion';
 import type { StarterAgent } from '@/domain';
+import { Extras } from './Extras';
 import { useStarterText } from '../lib/use-starter-text';
 
 export interface ReadyStepProps {
@@ -11,7 +12,7 @@ export interface ReadyStepProps {
 
 const container = stagger({ step: 0.07, delay: 0.1 });
 
-/** Step 5: the chosen mascots gather in a row and look at you. */
+/** Step 4: the chosen mascots gather in a row and look at you. */
 export function ReadyStep({ team }: ReadyStepProps) {
   const { t } = useTranslation('onboarding');
   const text = useStarterText();
@@ -46,6 +47,7 @@ export function ReadyStep({ team }: ReadyStepProps) {
             : t('ready.descriptionAlone')}
         </p>
       </div>
+      <Extras />
     </div>
   );
 }
