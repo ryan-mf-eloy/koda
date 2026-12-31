@@ -1,7 +1,8 @@
-import { hasGitComponent, type PathJudge } from './judge';
 import { lineWords, programBase } from './command';
-import { parseCommandLine } from './parse';
 import { deletesOutside } from './deletes';
+import { hasGitComponent, type PathJudge } from './judge';
+import { parseCommandLine } from './parse';
+import { mentionsPublish, publishes } from './publish';
 import {
   expandedCommands,
   type CommandLine,
@@ -164,7 +165,7 @@ function commandDangerous(command: SimpleCommand, line: CommandLine, judge: Path
     return true;
   if (name === 'invoke-expression') return true;
   if (name === 'curl' || name === 'wget') return pipedIntoRunner(command, line);
-  return publishes(command);
+  return publishes(command, line.target);
 }
 
 /**
@@ -187,18 +188,6 @@ const expandedOf = (command: SimpleCommand): SimpleCommand[] => [
   command,
   ...command.inner.flatMap(expandedOf),
 ];
-
-/** Package publish commands: they add class `publish`. */
-export function publishes(command: SimpleCommand): boolean {
-  const name = command.base ?? '';
-  const first = command.args[0]?.text.toLowerCase() ?? '';
-  if ((name === 'npm' || name === 'cargo') && first === 'publish') return true;
-  if (name === 'twine' && first === 'upload') return true;
-  if (name === 'gem' && first === 'push') return true;
-  if (name === 'dotnet' && first === 'nuget' && command.args[1]?.text.toLowerCase() === 'push')
-    return true;
-  return name === 'publish-module' || name === 'publish-script';
-}
 
 export interface DangerResult {
   dangerous: boolean;
@@ -229,19 +218,6 @@ function argumentCommands(command: SimpleCommand, target: ShellTarget): SimpleCo
   return out;
 }
 
-/** `npm publish`, `twine upload` … named by an opaque line's words (adds class `publish`). */
-const PUBLISH_WORDS: readonly (readonly string[])[] = [
-  ['npm', 'publish'],
-  ['pnpm', 'publish'],
-  ['yarn', 'publish'],
-  ['cargo', 'publish'],
-  ['twine', 'upload'],
-  ['gem', 'push'],
-  ['nuget', 'push'],
-  ['publish-module'],
-  ['publish-script'],
-];
-
 /** The `-c` string of a lone `sh -c '…'` line (§5.7.1 exact argv), parsed like any line. */
 function commandStringOf(line: CommandLine): CommandLine | null {
   const argv = line.exactArgv;
@@ -254,18 +230,19 @@ function commandStringOf(line: CommandLine): CommandLine | null {
 
 export function dangerousCommand(line: CommandLine, judge: PathJudge): DangerResult {
   const commands = expandedCommands(line);
-  let publish = commands.some(publishes);
+  let publish = commands.some((c) => publishes(c, line.target));
   const inner = commandStringOf(line);
   if (line.opaque) {
-    publish ||= PUBLISH_WORDS.some((pair) => pair.every((w) => line.words.includes(w)));
+    publish ||= mentionsPublish(line);
     // An opaque line counts as matching (adv-m3 round 2 N2, N5, N6): what it runs cannot be
     // read. A lone exact-argv command (§5.7.1) is judged instead by its parsed `sh -c` string,
     // its unwrapped inner commands, or else the words of its arguments (`python3 -c '…rm…'`),
     // so the full-argv rule "Always allow" proposes can still be offered and match.
     if (!line.exactArgv) return { dangerous: true, publish };
     if (inner) {
-      if (inner.opaque || dangerousCommand(inner, judge).dangerous)
-        return { dangerous: true, publish };
+      const within = dangerousCommand(inner, judge);
+      publish ||= within.publish;
+      if (inner.opaque || within.dangerous) return { dangerous: true, publish };
     } else {
       const top = line.commands[0];
       // `cmd` reads `/cdel` as `/c del` and drops each caret.

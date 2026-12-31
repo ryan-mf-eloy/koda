@@ -964,9 +964,12 @@ starts with one of the table's program names (`strace rm -rf ~`: an unknown prog
 arguments never hides one). **Every opaque line is treated as matching** (adv-m3 round 2), except a
 lone exact-argv command (§5.7.2), which matches when its parsed `sh -c` string matches or is opaque,
 when an inner command matches, or when the words of its arguments name a program of the table; so
-`powershell -c "ri -r -fo C:\x"` and `cmd /c "del /s /q C:\x & curl …"` ask. An opaque line whose
-words name a publish command (`npm`/`pnpm`/`yarn`/`cargo` `publish`, `twine upload`, `gem push`,
-`nuget push`) gets class `publish` too, so `canPublish = false` denies it. A path operand that
+`powershell -c "ri -r -fo C:\x"` and `cmd /c "del /s /q C:\x & curl …"` ask. A publish command adds class
+`publish` in every argument tail too, so `canPublish = false` denies `corepack pnpm publish` and
+`python3 -m twine upload x`: the publisher's name (also `npm@10`, `npm-cli.js`) is followed by its
+command, which may be shortened where the publisher takes that (`npm publ`, `gem pus`), and options
+before it are skipped. The operands of a program of §5.7.3 are not run and do not count. An opaque
+line whose words name both gets the class too (R5701). A path operand that
 is not a literal (`rm -rf "$DIR"`, `rm -rf *`) or is absent (`xargs rm -rf`) counts as outside write
 roots. For `Remove-Item` quotes do not make `~` or a wildcard literal, because the cmdlet reads
 them itself, and a path whose place its text does not give counts as outside too (`\Users`, `D:x`,
@@ -979,16 +982,16 @@ any abbreviation getopt accepts (`rm --rec`, `git push --forc`), and "piped into
 every later command of the pipeline that is, or unwraps to, a shell or a script interpreter
 (`curl … | sudo sh`, `wget -O- … | env python3`).
 
-| Pattern                              | POSIX form                                                                      | PowerShell form (`win32`)                                                                                   |
-| ------------------------------------ | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| recursive delete outside/at a root   | `rm` with `-r`/`-R`/`--recursive` on a path outside write roots or equal to one | `Remove-Item -Recurse` (with or without `-Force`) on such a path; `rd /s`, `rmdir /s`, `del /s`, `erase /s` |
-| history rewrite / remote delete      | `git push` with `--force`/`-f`/`--force-with-lease` or `--delete`/`:branch`     | same `git` forms                                                                                            |
-| discard work                         | `git reset --hard`; `git clean -f`                                              | same `git` forms                                                                                            |
-| recursive permission change          | `chmod -R`, `chown -R`                                                          | `icacls … /T`, `takeown /R`                                                                                 |
-| disk and volume                      | `dd`, `mkfs*`, `diskutil`, `format`                                             | `Format-Volume`, `Clear-Disk`, `Remove-Partition`, `diskpart`, `format`                                     |
-| download and run                     | `curl`/`wget` piped into a shell                                                | `Invoke-Expression` with `Invoke-WebRequest`/`Invoke-RestMethod`, `iex (iwr …)` (opaque)                    |
-| system state                         | `kill -9 -1`; `shutdown`, `reboot`                                              | `Stop-Computer`, `Restart-Computer`, `shutdown`, `Set-ExecutionPolicy`, `reg delete`                        |
-| package publish (adds class publish) | `npm publish`, `cargo publish`, `twine upload`, `gem push`                      | same, plus `Publish-Module`, `Publish-Script`, `dotnet nuget push`                                          |
+| Pattern                              | POSIX form                                                                                                                                                                                                  | PowerShell form (`win32`)                                                                                   |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| recursive delete outside/at a root   | `rm` with `-r`/`-R`/`--recursive` on a path outside write roots or equal to one                                                                                                                             | `Remove-Item -Recurse` (with or without `-Force`) on such a path; `rd /s`, `rmdir /s`, `del /s`, `erase /s` |
+| history rewrite / remote delete      | `git push` with `--force`/`-f`/`--force-with-lease` or `--delete`/`:branch`                                                                                                                                 | same `git` forms                                                                                            |
+| discard work                         | `git reset --hard`; `git clean -f`                                                                                                                                                                          | same `git` forms                                                                                            |
+| recursive permission change          | `chmod -R`, `chown -R`                                                                                                                                                                                      | `icacls … /T`, `takeown /R`                                                                                 |
+| disk and volume                      | `dd`, `mkfs*`, `diskutil`, `format`                                                                                                                                                                         | `Format-Volume`, `Clear-Disk`, `Remove-Partition`, `diskpart`, `format`                                     |
+| download and run                     | `curl`/`wget` piped into a shell                                                                                                                                                                            | `Invoke-Expression` with `Invoke-WebRequest`/`Invoke-RestMethod`, `iex (iwr …)` (opaque)                    |
+| system state                         | `kill -9 -1`; `shutdown`, `reboot`                                                                                                                                                                          | `Stop-Computer`, `Restart-Computer`, `shutdown`, `Set-ExecutionPolicy`, `reg delete`                        |
+| package publish (adds class publish) | `npm`, `pnpm`, `yarn`, `bun`, `deno`, `jsr`, `lerna`, `vsce`, `ovsx`, `cargo`, `uv`, `poetry`, `hatch`, `flit`, `pdm`, `maturin` with `publish`; `twine upload`, `maturin upload`, `gem push`, `nuget push` | same, plus `Publish-Module`, `Publish-Script`, `Publish-PSResource`, `dotnet nuget push`                    |
 
 ### 5.8 Approvals
 
