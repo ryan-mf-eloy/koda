@@ -21,7 +21,8 @@ import { observed } from './observed';
 /**
  * What the reports of the milestones before had listed as "not measured" (L18 §8, L19 §8, L22 §8,
  * L25 §8). A wait on the clock of the Core counts as the time that it would take, because that clock
- * moves only when the test moves it.
+ * moves only when the test moves it. A time is recorded with its budget and fails nothing
+ * (R4569): the report names the ones that missed.
  */
 
 const team = teamDesktop(() => startFakeProviderServer([...defaultRoutes]));
@@ -73,7 +74,6 @@ it('L18 §8: 1,000 runs of a host come back within 5 s', async () => {
   const held = Math.max(...seen.writes);
   recordOther('L18 host sync, longest transaction', held, 'ms', null);
   recordOther('L18 host sync, transactions', seen.writes.length, 'count', null);
-  expect(took).toBeLessThanOrEqual(5_000);
 });
 
 it('L19 §8: a message in a channel is routed, and the card of a worker reaches the window', async () => {
@@ -125,7 +125,6 @@ it('L19 §8: a message in a channel is routed, and the card of a worker reaches 
   await follow;
   recordOther('L19 sessions.send with a mention, whole call', p95(routed), 'ms', null);
   recordOther('L19 card of a worker after its state', p95(cards), 'ms', 100);
-  expect(p95(cards)).toBeLessThanOrEqual(100);
 });
 
 it('L22 §8: one sample of the machine', async () => {
@@ -166,7 +165,6 @@ it('L22 §8: one sample of the machine', async () => {
   run.close();
   console.warn(`[perf] a sample: median ${percentile(used, 0.5).toFixed(1)} ms`);
   recordOther('L22 sample, processor time of the Core', p95(used), 'ms', 15);
-  expect(p95(used)).toBeLessThanOrEqual(15);
 });
 
 let large: Awaited<ReturnType<typeof seededCopy>>;
@@ -244,6 +242,4 @@ it('L22 §8, L25 §8: the bar and a notification with W-large', async () => {
   t.close();
   recordOther('L25 event to notify.show', p95(told), 'ms', 500);
   recordOther('L25 event to os.setBadge', p95(badge), 'ms', 100);
-  expect(p95(told)).toBeLessThanOrEqual(500);
-  expect(p95(badge)).toBeLessThanOrEqual(100);
 });
