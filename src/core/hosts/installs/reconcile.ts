@@ -2,9 +2,10 @@ import { AutomationIntakeV1Schema } from '@koda/contracts/link/automations';
 import { LINK_LIMITS } from '@koda/contracts/link/shared';
 import { asKodaError, isKodaError, KodaError } from '../../kernel';
 import type { CoreSession } from '../link/ports';
-import type { Answers } from './answers';
+import type { Answers, Taken } from './answers';
 import type { Contents } from './contents';
 import type { InstallsDeps } from './ports';
+import type { Renewals } from './renewals';
 import { toReason, type InstallRow, type InstallRows } from './rows';
 
 /**
@@ -13,10 +14,19 @@ import { toReason, type InstallRow, type InstallRows } from './rows';
  * and changes nothing the second time.
  */
 
-/** Every round brings an answer that was missing, or it is the last one. */
+/** Every round brings an answer that was missing, or it is the last one. A person can add some. */
 const ROUNDS = 200;
 /** What one call takes. */
 const LISTED = 1_000;
+
+/** What the rounds of one pass know. `lacks`: how many removed ones had no answer last time. */
+interface Pass {
+  tried: Set<string>;
+  over: Set<string>;
+  lacks: number;
+  /** The generation of each that the last round asked about. */
+  asked: Map<string, number>;
+}
 
 const ofLink = (error: unknown) =>
   !isKodaError(error) || error.code === 'host.offline' || error.code === 'rpc.timeout';
@@ -27,11 +37,13 @@ export function createReconcile(
     rows,
     contents,
     answers,
+    renewals,
     prepare,
   }: {
     rows: InstallRows;
     contents: Contents;
     answers: Answers;
+    renewals: Renewals;
     /** Their contents as they are now, and the credentials that those name. True for a new one. */
     prepare(hostId: string): Promise<boolean>;
   },
@@ -59,9 +71,13 @@ export function createReconcile(
     });
   }
 
-  function take(asked: InstallRow, seen: Parameters<Answers['take']>[1]) {
+  function take(
+    session: CoreSession,
+    asked: InstallRow,
+    seen: Parameters<Answers['take']>[1],
+  ): Taken {
     try {
-      return answers.take(asked, seen);
+      return answers.take(asked, seen, (row) => renewals.take(session, row));
     } catch (error) {
       failed(asked, error);
       return { again: false, over: false };
@@ -100,18 +116,17 @@ export function createReconcile(
       const owed = code === 'host.install_stale';
       db.write((tx) => {
         const now = rows.get(id);
-        if (now && now.desired !== 'removed')
-          answers.renew(tx, now, { resumeAfter: now.resume_after, owed });
+        if (!now || now.desired === 'removed') return;
+        if (!renewals.take(session, now)) return void answers.waits(tx, now);
+        answers.renew(tx, now, { resumeAfter: now.resume_after, owed });
       });
       return true;
     }
   }
 
-  async function round(
-    session: CoreSession,
-    { tried, over }: { tried: Set<string>; over: Set<string> },
-  ): Promise<boolean> {
+  async function round(session: CoreSession, state: Pass): Promise<boolean> {
     const { hostId, call, signal } = session;
+    const { tried, over } = state;
     const leaseMs = deps.host(hostId)?.leaseMs ?? null;
     const now = clock.now();
     // One that could not be made yet is nothing that the host could have.
@@ -130,24 +145,31 @@ export function createReconcile(
       { signal },
     );
     ahead.set(hostId, answer.now - clock.now());
+    state.asked = new Map(asked.map((row) => [row.install_id, row.generation]));
     const byId = new Map(asked.map((row) => [row.install_id, row]));
     const seenIds = new Set<string>(answer.observed.map(({ installId }) => installId));
     // One answer for each install that was asked about, and for nothing else.
     if (seenIds.size !== answer.observed.length || seenIds.size !== byId.size)
       throw new KodaError('rpc.invalid_input', { detail: 'installs' });
     let again = false;
+    let lacks = 0;
     for (const seen of answer.observed) {
       const row = byId.get(seen.installId);
       if (!row) throw new KodaError('rpc.invalid_input', { detail: 'installs' });
-      const taken = take(row, seen);
+      const taken = take(session, row, seen);
       again ||= taken.again;
+      if (taken.lacks) lacks += 1;
       if (taken.over) over.add(row.install_id);
     }
+    // An answer has room for some of them. One that brought none brings none the next time either.
+    again ||= lacks > 0 && lacks < state.lacks;
+    state.lacks = lacks || Infinity;
     db.write((tx) => deps.sync.set(tx, hostId, { reconciled_at: clock.now() }));
     for (const id of answer.needsTemplate) {
       // A host that asks for the same version again and again does not get it for ever.
       const key = `${id}:${rows.get(id)?.template_sha256 ?? ''}`;
-      if (!byId.has(id) || tried.has(key)) continue;
+      const row = byId.get(id);
+      if (!row || tried.has(key) || renewals.isHeld(session, row)) continue;
       tried.add(key);
       again = (await put(session, id)) || again;
     }
@@ -161,14 +183,20 @@ export function createReconcile(
      * before it gets an install, which is its agent and its credentials. An order can come at any
      * moment, so that is said again when there is another content (R5136).
      */
-    async run(session: CoreSession, first: () => Promise<void>): Promise<string[]> {
-      const state = { tried: new Set<string>(), over: new Set<string>() };
+    async run(
+      session: CoreSession,
+      first: () => Promise<void>,
+    ): Promise<{ over: string[]; atLimit: boolean; asked: ReadonlyMap<string, number> }> {
+      const state: Pass = { tried: new Set(), over: new Set(), lacks: Infinity, asked: new Map() };
+      let atLimit = true;
       try {
         for (let at = 0; at < ROUNDS; at += 1) {
           if ((await prepare(session.hostId)) || at === 0) await first();
-          if (!(await round(session, state))) break;
+          if (await round(session, state)) continue;
+          atLimit = false;
+          break;
         }
-        return [...state.over];
+        return { over: [...state.over], atLimit, asked: state.asked };
       } finally {
         contents.release();
       }

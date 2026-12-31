@@ -973,6 +973,20 @@ Rules:
    desktop from its next occurrence and can be deleted (`ON DELETE RESTRICT` no longer blocks it).
    The abandon and wipe dialogs state that runs and spend of that host since `last_sync_at` will not
    appear and that events the host handled may fire again on the desktop.
+6. **A host that always says no** (R5435). What an answer changes here is written to the tables whose
+   changes start the next call, so nothing but this rule ends such a circle.
+   - A new name for the same wish (rule 4: `tombstoned` or `removed` for a desired install, or
+     `host.install_stale` for its content) and a new generation above one that the host claims are
+     counted together for each automation and link. After three the install keeps its row, shows
+     `host.install_stale`, and is not asked for again until the next link, or until something else is
+     wanted of it.
+   - A removed install without its intake is asked again only while each answer brings some of them.
+   - What an answer leaves open (`unknown`, an older generation or `rev`, a refusal) is asked again on
+     the same link after 60 s by the clock, or at once when the question is another one: a new
+     generation, new content, or a problem that is gone. A pass that reached its 200 rounds waits
+     60 s with everything, a new order too.
+   - The outbox of runs has no such circle: every refusal ends the run (§4.6), and `guardrail.killed`
+     is asked once more at most (§5.26).
 
 ¹ While `installing` an install the host has never applied (`generation_acked` NULL), occurrences
 that fall due are **held** by the desktop scheduler, not fired; the host fires them after applying
