@@ -278,7 +278,14 @@ export const MessageBlockSchema = z.discriminatedUnion('type', [
     limit: Count.optional(),
   }),
   z.object({ type: t('stats'), title: Short.optional(), items: z.array(StatItem).max(24) }),
-  z.object({ type: t('file'), name: Short, sizeBytes: Count, mime: Label }),
+  z.object({
+    type: t('file'),
+    name: Short,
+    sizeBytes: Count,
+    mime: Label,
+    /** The bytes as they were. Absent on blocks written before it: they only name the file. */
+    blobId: BlobIdSchema.optional(),
+  }),
   z.object({
     type: t('table'),
     columns: z.array(Label).max(50),

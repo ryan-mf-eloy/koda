@@ -311,7 +311,7 @@ export type MessageBlock =
   | CardsBlock
   | ListBlock
   | StatsBlock
-  | { type: 'file'; name: string; sizeBytes: number; mime: string }
+  | { type: 'file'; name: string; sizeBytes: number; mime: string; blobId?: ID }
   | { type: 'table'; columns: string[]; rows: string[][]; caption?: string }
   | ChartBlock
   | {
