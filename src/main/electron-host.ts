@@ -16,9 +16,8 @@ import { createAppMetrics } from './app-metrics';
 import { nativeDialog } from './computer/native-dialogs';
 import { realMainClock } from './crash-history';
 import { readLegacySettings } from './legacy/client';
+import { loginItem } from './login-item/electron';
 import type { HostApi } from './bridge-handlers';
-
-const LOGIN_ITEM_PLATFORMS = new Set<NodeJS.Platform>(['darwin', 'win32']);
 
 function filters(extensions: string[] | undefined) {
   return extensions?.length ? [{ name: extensions.join(', '), extensions }] : [];
@@ -97,21 +96,9 @@ export function electronHost(): HostApi {
       write: (text) => clipboard.writeText(text),
       clear: () => clipboard.clear(),
     },
-    setLoginItem(openAtLogin) {
-      // The per-track mechanism (Linux autostart, MSIX) is L29's; M1 covers macOS and Windows.
-      if (!LOGIN_ITEM_PLATFORMS.has(process.platform)) return { ok: false, method: 'unsupported' };
-      app.setLoginItemSettings({ openAtLogin, args: ['--hidden'] });
-      return { ok: true, method: 'login-item' };
-    },
-    getLoginItem() {
-      if (!LOGIN_ITEM_PLATFORMS.has(process.platform)) return null;
-      return app.getLoginItemSettings().openAtLogin;
-    },
-    removeLoginItem() {
-      if (!LOGIN_ITEM_PLATFORMS.has(process.platform)) return { ok: true, method: 'none' };
-      app.setLoginItemSettings({ openAtLogin: false });
-      return { ok: true, method: 'login-item' };
-    },
+    setLoginItem: (openAtLogin) => loginItem().set(openAtLogin),
+    getLoginItem: () => loginItem().on(),
+    removeLoginItem: () => loginItem().remove(),
     setThemeSource(source) {
       nativeTheme.themeSource = source;
     },

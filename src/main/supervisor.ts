@@ -150,6 +150,7 @@ export class Supervisor<P> {
           | 'presence'
           | 'notify.clicked'
           | 'shortcut.fired'
+          | 'tray.action'
           | 'computer.displaysChanged'
           | 'computerDriver.port'
           | 'update.state';

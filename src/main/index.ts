@@ -8,6 +8,7 @@ import {
   GRANT_DROPPED_FILES_CHANNEL,
 } from '@koda/contracts/desktop-ipc';
 import { AnswerBarrier } from './answer-flush';
+import { createBackground, type Background } from './background';
 import { CoreSupervisor } from './core-supervisor';
 import { createDesktopComputer, isSurface, type Computer } from './computer';
 import { createDesk } from './desk';
@@ -19,6 +20,7 @@ import { electronHost } from './electron-host';
 import { followSettings } from './follow-settings';
 import { createLeave } from './leave';
 import { serveLocalFrames } from './local-frames';
+import { loginItem, startsHidden } from './login-item/electron';
 import type { FrameAccess } from './frame-access';
 import { hardenSessions } from './hardening';
 import { APP_ORIGIN, applyDevCsp, registerAppScheme, serveImages, serveRenderer } from './protocol';
@@ -35,6 +37,8 @@ import { runSmoke, smokeFlags } from './smoke';
 import { mainStrings, type MainStrings } from './strings';
 import { exposeTestRpc } from './test-rpc';
 import { createOnlineWatch } from './online-watch';
+import { traySurface } from './tray/electron';
+import { createTray, type Tray } from './tray/tray';
 import { desktopUpdates } from './updates/desktop';
 import { createMainWindow, navigateChat } from './window';
 
@@ -46,6 +50,7 @@ const BUILD_ID = /^[A-Za-z0-9._+-]{1,128}$/;
 
 let frames: FrameAccess | undefined;
 let watchWindow: ((window: BrowserWindow) => void) | undefined;
+let background: Background | undefined;
 let quitting = false;
 const answers = new AnswerBarrier(
   () => askLeaveWithoutAnswers(mainStrings(app.getLocale())),
@@ -61,6 +66,7 @@ const startDesktop =
           const window = createMainWindow(devServerUrl, route, frames);
           answers.watch(window);
           watchWindow?.(window);
+          background?.left();
           return window;
         },
         (window, route) => navigateChat(window, devServerUrl, route),
@@ -123,7 +129,10 @@ if (smoke) {
     post: (message) => supervisor.report(message),
   });
   watchWindow = desk.watch;
+  const alone = createBackground({ dataDir, show: desk.show, log });
+  background = alone;
 
+  let tray: Tray | undefined;
   let computer: Computer | undefined;
   /** The windows of the app. The sign and the panel of computer use keep nothing open. */
   const appWindows = () => BrowserWindow.getAllWindows().filter((window) => !isSurface(window));
@@ -135,6 +144,7 @@ if (smoke) {
     host: electronHost(),
     strings: live,
     desk: desk.handlers,
+    tray: () => tray,
     computer: () => computer,
     release: { 'crash.uploadStatus': reports.status, ...updates.handlers },
     onCore: reports.coreStarted,
@@ -161,6 +171,8 @@ if (smoke) {
   /** The quit gate of L01 §5.5. */
   async function gate(trigger: QuitTrigger): Promise<void> {
     if (drainAndQuit.running && trigger !== 'os-shutdown') return;
+    // "Updating your data…" ends too, and nobody closed the app with it.
+    if (trigger === 'last-window-closed' && alone.active) return;
     const decision = await requestQuitDecision(trigger, process.platform, supervisor, () =>
       supervisor.system.confirmClose(),
     );
@@ -174,11 +186,14 @@ if (smoke) {
         if (answer === 'stop') await drainAndQuit('quit', 15_000);
         // Keep running in background: windows close, the Core keeps working.
         if (answer === 'keep-running' && (await answers.flushAll(false))) {
+          alone.chosen();
           for (const w of appWindows()) w.destroy();
         }
         return;
       }
       case 'stay-alive':
+        await alone.stayed();
+        return;
       case 'stay-in-dock':
         return;
     }
@@ -237,8 +252,28 @@ if (smoke) {
       requestPort: (contents) => supervisor.requestPort(contents),
       log,
     });
+    tray = createTray({
+      surface: traySurface(() => startDesktop.show()),
+      strings: live,
+      actions: {
+        open: startDesktop.show,
+        pause() {
+          // First what main can do itself, then the Core for the rest (R4453).
+          void computer?.stop('kill-switch');
+          supervisor.report({ type: 'tray.action', action: 'engage-kill-switch' });
+        },
+        quit: () => void gate('quit'),
+      },
+    });
+    const hidden = startsHidden(process.argv);
+    if (hidden) alone.chosen();
     supervisor.start();
-    startDesktop();
+    startDesktop({ hidden });
+    try {
+      loginItem().settle();
+    } catch {
+      log('the login item could not be checked');
+    }
     network.check();
     powerMonitor.on('suspend', () => supervisor.notify('suspend'));
     powerMonitor.on('resume', () => {
@@ -274,7 +309,10 @@ if (smoke) {
   (globalThis as { kodaSupervisor?: CoreSupervisor }).kodaSupervisor = supervisor;
   // Test builds only: the desktop half that no screen of a test reaches by itself.
   if (__KODA_TEST_HOOKS__)
-    Object.defineProperty(globalThis, 'kodaComputer', { get: () => computer });
+    Object.defineProperties(globalThis, {
+      kodaComputer: { get: () => computer },
+      kodaTray: { get: () => tray },
+    });
   exposeTestRpc(
     (deliver) => supervisor.requestHarnessPort(deliver),
     __KODA_TEST_HOOKS__,

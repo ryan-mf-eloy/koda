@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { app, type BrowserWindow } from 'electron';
 import { chatRoute } from '@koda/contracts/security/deep-link';
 import { focusOrOpen } from './focus';
+import { HIDDEN_FLAG } from './login-item';
 
 /** Chromium can reorder argv and append its own flags. Only one standalone URI is unambiguous. */
 function commandLineRoute(argv: readonly string[]): string | undefined {
@@ -20,9 +21,10 @@ export function registerChatProtocol(): void {
 }
 
 export interface StartDesktop {
-  (): void;
-  /** Focuses the main window at `route`, or opens it there. */
-  show(route: string): void;
+  /** `hidden`: no window, unless somebody asked for one while the app got ready (L01 §5.6). */
+  (options?: { hidden?: boolean }): void;
+  /** Focuses the main window, at `route` when there is one, or opens it. */
+  show(route?: string): void;
 }
 
 /**
@@ -44,12 +46,14 @@ export function claimSingleInstance(
   if (!app.requestSingleInstanceLock()) return undefined;
   let initial = commandLineRoute(argv);
   let started = false;
+  let asked = initial !== undefined;
   // Supervisor dialogs are also BrowserWindows. They must never receive a conversation.
   let main: BrowserWindow | undefined;
   const current = () => (main && !main.isDestroyed() ? main : undefined);
   function receive(route?: string) {
     if (!started) {
       initial = route ?? initial;
+      asked = true;
       return;
     }
     const target = current();
@@ -58,15 +62,19 @@ export function claimSingleInstance(
     });
     if (target && route) navigate(target, route);
   }
-  app.on('second-instance', (_event, args) => receive(commandLineRoute(args)));
+  app.on('second-instance', (_event, args) => {
+    const route = commandLineRoute(args);
+    // The login item of an app that runs already asks for nothing.
+    if (route || !args.includes(HIDDEN_FLAG)) receive(route);
+  });
   app.on('open-url', (event, url) => {
     event.preventDefault();
     const route = chatRoute(url);
     if (route) receive(route);
   });
-  function start() {
+  function start({ hidden = false } = {}) {
     started = true;
-    receive(initial);
+    if (!hidden || asked) receive(initial);
     initial = undefined;
     app.on('activate', () => {
       if (!current()) receive();

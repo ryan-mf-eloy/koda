@@ -8,6 +8,7 @@ import type { MainClock } from './crash-history';
 import type { DeskHandlers } from './desk-handlers';
 import type { ReleaseHandlers } from './release-handlers';
 import type { MainStrings } from './strings';
+import type { Tray } from './tray/tray';
 
 /** What main's side of the bridge needs from Electron (`electron-host.ts` in production). */
 export interface HostApi {
@@ -60,6 +61,8 @@ export function createBridgeHandlers(deps: {
   strings: MainStrings;
   /** Notifications, the badge, idle time and wake timers (`desk.ts`). */
   desk?: DeskHandlers | undefined;
+  /** Made when the app is ready. A process without a window has none. */
+  tray?: (() => Tray | undefined) | undefined;
   /** Desktop use and the global shortcuts (`computer/`). */
   computer?: ComputerHandlers | undefined;
   /** The updater and the crash reports (L29). */
@@ -160,8 +163,8 @@ export function createBridgeHandlers(deps: {
     // not exist yet, m3-verify); otherwise `unsupported` and the Core keeps it in kernel_meta.
     ...createVaultAnchorHandlers(deps.anchorKeychain),
     'os.appMetrics': () => Promise.resolve(host.appMetrics()),
-    // M3 freeze: the tray is declared in the contract and not built. It refuses honestly.
-    'tray.setState': () => notYet('tray.setState'),
+    'tray.setState': (state) =>
+      deps.tray?.()?.handlers['tray.setState'](state) ?? notYet('tray.setState'),
     ...(deps.desk ?? NO_DESK),
     ...(deps.computer ?? NO_COMPUTER),
     ...NO_RELEASE,

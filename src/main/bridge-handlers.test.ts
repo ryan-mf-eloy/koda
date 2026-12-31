@@ -240,6 +240,7 @@ describe('messages declared before their package (M7 and M9 freezes)', () => {
     const { call } = fakeHost();
     const calls: Parameters<typeof call>[] = [
       ['os.idleTime', {}],
+      ['tray.setState', { activity: idle, killSwitchEngaged: false }],
       ['os.setBadge', { count: 1 }],
       ['notify.show', { id: 'inb_1', titleKey: 'k', href: '/inbox', silent: true }],
       ['notify.withdraw', { id: 'inb_1' }],
