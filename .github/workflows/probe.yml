@@ -44,7 +44,36 @@ jobs:
         env:
           KODA_SSH_WINDOWS: ${{ runner.temp }}/koda-ssh-windows.json
           KODA_PROBE: '1'
+      - run: pnpm exec vitest run --project helpers test/helpers/koda-winsup-own.test.ts
+        continue-on-error: true
       - run: pnpm test:ssh:windows
         env:
+          KODA_PROBE: '2'
           KODA_SSH_WINDOWS: ${{ runner.temp }}/koda-ssh-windows.json
           KODA_REQUIRE_HOST_BUNDLE: '1'
+  mac:
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.ref_name }}
+        run: |
+          git clone --depth 1 --branch "$REF" "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm helpers darwin-arm64 darwin-x64
+      - run: for n in 1 2 3; do pnpm exec vitest run --project helpers test/helpers/koda-hook-driver.test.ts test/helpers/koda-hook-supervise.test.ts || bad=1; done; [ -z "$bad" ]
+        env:
+          TMPDIR: /private/tmp

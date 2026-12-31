@@ -1,60 +1,65 @@
 import { it } from 'vitest';
-import { realClock } from '../../kernel';
-import { WINDOWS_COMMAND, windowsLine } from '../script';
-import { eachLine } from './ask';
-import { COMMON } from './shell';
-import { tier2 } from './tier2';
+import { runs } from '../../../../test/fake-windows/runner';
+import { COMMON, END_TREE } from './shell';
 import { realWindows } from './testing-real';
 
-const wait = (ms: number) => new Promise<void>((done) => realClock.setTimer(ms, done));
 const say = (words: string) => console.warn(`[probe] ${words}`);
+const never = new AbortController().signal;
 
-const at = WINDOWS_COMMAND.lastIndexOf(' ') + 1;
-const plain = Buffer.from(WINDOWS_COMMAND.slice(at), 'base64').toString('utf16le');
-const command = (script: string, more = '') =>
-  WINDOWS_COMMAND.slice(0, at).replace('-NonInteractive', `-NonInteractive ${more}`) +
-  Buffer.from(script, 'utf16le').toString('base64');
-const old = plain.replace(/if\(\[Console\]::IsInputRedirected -and [^]*?\n\}\n/, '');
-
+/** What an SSH session of a user without the rights of an administrator may do. */
 it.runIf(process.env['KODA_PROBE'] === '1')('probe', { timeout: 600_000 }, async () => {
   const host = await realWindows(true);
-  const folder = host.folder('probe');
-  const asks = [
-    { op: 'lstat', path: folder },
-    { op: 'lstat', path: `${folder}\\missing` },
-    { op: 'realpath', path: folder },
-    { op: 'list', path: folder },
-  ];
-  say(`differs ${String(old !== plain)} length ${String(WINDOWS_COMMAND.length)}`);
-  const facts = `
-$i=[Console]::OpenStandardInput(); $f=$i.GetType().GetField('_handle',[Reflection.BindingFlags]'NonPublic,Instance')
-[Console]::Out.WriteLine("$($i.GetType().FullName) field=$($null -ne $f) now=$($kodaIn.GetType().FullName) ps=$($PSVersionTable.PSVersion)")
-`;
-  for (const [name, line] of [
-    ['old', command(old)],
-    ['new', WINDOWS_COMMAND],
-    ['old none', command(old, '-InputFormat None')],
-    ['new again', WINDOWS_COMMAND],
-  ] as const) {
-    const channel = await host.link.exec(line, { class: 'long' });
-    const lines: string[] = [];
-    channel.stderr.on('data', (part: Buffer) => say(`err ${part.toString().slice(0, 800)}`));
-    channel.exited.then((end) => say(`exited ${JSON.stringify(end)}`), String);
-    eachLine(channel.stdout, (text) => lines.push(text));
-    channel.stdin.write(windowsLine(facts + COMMON + tier2(['fs'])));
-    for (let n = 0; n < 200 && lines.length < 1; n++) await wait(100);
-    say(`${name}: ${lines.join(' | ')}`);
-    for (const [index, ask] of asks.entries()) {
-      const start = realClock.monotonic();
-      channel.stdin.write(JSON.stringify(ask) + '\n');
-      for (let n = 0; n < 60 && lines.length <= index + 1; n++) await wait(100);
-      const took = Math.round(realClock.monotonic() - start);
-      say(`${name} ask ${String(index)}: ${lines[index + 1] ?? 'no answer'} (${String(took)} ms)`);
-      if (lines.length <= index + 1) break;
-    }
-    channel.stdin.end();
-    await wait(1_500);
-    channel.close();
+  const node = process.execPath.replaceAll("'", "''");
+  const ask = async (name: string, text: string) => {
+    const said = await host.driver
+      .script(
+        `${COMMON}${END_TREE}$ErrorActionPreference='Continue'
+$w=[Diagnostics.Stopwatch]::StartNew()
+function Tree { $s=New-Object Diagnostics.ProcessStartInfo; $s.FileName='${node}'; $s.UseShellExecute=$false; $s.CreateNoWindow=$true; $s.RedirectStandardInput=$true
+  $s.Arguments='-e "require(''child_process'').spawn(''ping'',[''-n'',''50'',''127.0.0.1'']);setTimeout(()=>{},50000)"'
+  $p=[Diagnostics.Process]::Start($s); Start-Sleep -Milliseconds 1500; $w.Restart(); $p }
+function Pings { @(Get-Process -Name ping -ErrorAction SilentlyContinue).Count }
+${text}
+"took $($w.ElapsedMilliseconds)"`,
+        { timeoutMs: 90_000, signal: never },
+      )
+      .catch((error: unknown) => ({ code: -1, stdout: '', stderr: String(error) }));
+    say(`${name}: ${JSON.stringify(said).slice(0, 1_500)}`);
+  };
+  await ask('who', 'whoami /all | Select-Object -First 60');
+  await ask(
+    'taskkill tree',
+    '$p=Tree; taskkill.exe /T /F /PID $p.Id 2>&1; "$LASTEXITCODE left $(Started $p.Id) $(Pings)"',
+  );
+  await ask(
+    'taskkill one',
+    '$p=Tree; taskkill.exe /F /PID $p.Id 2>&1; "$LASTEXITCODE left $(Started $p.Id) $(Pings)"',
+  );
+  await ask(
+    'own',
+    '$p=Tree; "before $(Pings)"; $of=Parents; "parents $($of.Count) of $($of[$p.Id]) $PID"; End-Tree $p.Id; "left $(Started $p.Id) $(Pings)"',
+  );
+  await ask('cim', 'try{ @(Get-CimInstance Win32_Process -ErrorAction Stop).Count }catch{ "$_" }');
+  await ask(
+    'os',
+    'try{ (Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).TotalVisibleMemorySize }catch{ "$_" }',
+  );
+  await ask(
+    'wmi create',
+    'try{ (Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine="cmd.exe /c exit"} -ErrorAction Stop).ReturnValue }catch{ "$_" }',
+  );
+  await ask(
+    'ports',
+    'try{ @(Get-NetTCPConnection -State Listen -ErrorAction Stop).Count }catch{ "$_" }',
+  );
+  await ask(
+    'git',
+    'git --version; $env:GIT_CONFIG_NOSYSTEM="1"; Set-Location $env:USERPROFILE; git init --quiet probe-repo; git -C probe-repo rev-parse --show-toplevel --show-object-format 2>&1; (Get-Acl probe-repo).Owner',
+  );
+  try {
+    say(runs('taskkill.exe', '/F', '/IM', 'ping.exe').slice(0, 200));
+  } catch {
+    say('no ping left');
   }
   host.close();
 });
