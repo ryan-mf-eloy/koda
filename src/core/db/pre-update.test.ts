@@ -72,6 +72,24 @@ it('L29 AC 14: an update keeps one copy from before it, with the version that a 
   expect(copies()).toEqual([expect.stringMatching(/^pre-update-1\.2\.0-/)]);
 });
 
+it('L29 AC 14, L02 §5.8: an update without a migration leaves no copy of the update before it', () => {
+  const { run, copies, file } = world();
+  run('1.0.0', []);
+  run('1.1.0', [next(1)]);
+  const [copy] = copies();
+  expect(copy).toMatch(/^pre-update-1\.0\.0-/);
+  // More starts of the same version change nothing, and nor does one that ended before it was noted.
+  run('1.1.0', [next(1)]);
+  const db = new Database(file);
+  db.prepare("update kernel_meta set value = '\"1.0.0\"' where key = 'app.version'").run();
+  db.close();
+  run('1.1.0', [next(1)]);
+  expect(copies()).toEqual([copy]);
+  // 1.1.0 opens this database as it is, so there is nothing to restore for it.
+  run('1.2.0', [next(1)]);
+  expect(copies()).toEqual([]);
+});
+
 it('L29 AC 14: an update that is cut between two migrations keeps the copy from before both', () => {
   const { run, copies } = world();
   run('1.0.0', []);

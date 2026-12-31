@@ -15,7 +15,6 @@ interface LeaveDeps {
     prepareInstall(): Promise<boolean>;
     beforeQuit(): Promise<boolean>;
     launch(restart: boolean): Promise<void>;
-    stay(): Promise<void>;
     stop(): Promise<void>;
   };
   /** From here nothing holds the app. */
@@ -32,13 +31,11 @@ export function createLeave(deps: LeaveDeps) {
   async function finish(reason: LeaveReason, deadlineMs: number): Promise<void> {
     const urgent = reason === 'os-shutdown';
     const started = deps.clock.monotonic();
-    // While the Core runs: afterwards nothing could tell the person that it failed.
+    if (!(await deps.flushAnswers(urgent)) || (osShutdown && !urgent)) return;
     let install = reason === 'update';
+    // After the person said yes, because it can put the new program in the place of this one. And
+    // while the Core runs: afterwards nothing could tell the person that it failed.
     if (install && !(await updates.prepareInstall())) return;
-    if (!(await deps.flushAnswers(urgent)) || (osShutdown && !urgent)) {
-      if (install) await updates.stay();
-      return;
-    }
     if (reason === 'quit') install = await updates.beforeQuit().catch(() => false);
     if (osShutdown && !urgent) return;
     // The OS gave the whole app one deadline, including this exchange.

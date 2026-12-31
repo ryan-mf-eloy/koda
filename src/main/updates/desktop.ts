@@ -3,6 +3,7 @@ import { KodaError } from '@koda/contracts/errors';
 import { isActive, type Activity } from '@koda/contracts/host-bridge';
 import type { UpdateState } from '@koda/contracts/views/release';
 import { repository } from '../../../package.json';
+import { ownAppImage } from '../app-image';
 import type { MainClock } from '../crash-history';
 import { manifestOf } from '../crash/electron';
 import type { Workspace } from '../follow-settings';
@@ -58,7 +59,11 @@ export function desktopUpdates(deps: DesktopUpdatesDeps) {
     });
     const goBack = new GoBack({
       ...{ dataDir, appVersion, memory, log, quit: deps.quit, now: () => clock.now() },
-      ...goBackDialogs(deps.strings, page, process.env['APPIMAGE'] !== undefined),
+      ...goBackDialogs(
+        deps.strings,
+        page,
+        ownAppImage(process.env, process.execPath) !== undefined,
+      ),
       restartCore: deps.relaunchCore,
     });
     updates.start();
@@ -135,7 +140,6 @@ export function desktopUpdates(deps: DesktopUpdatesDeps) {
     },
     prepareInstall: async () => (await made).updates.prepareInstall(),
     launch: async (restart: boolean) => (await made).updates.launch(restart),
-    stay: async () => (await made).updates.stay(),
     stop: async () => (await made).updates.stop(),
   };
 }

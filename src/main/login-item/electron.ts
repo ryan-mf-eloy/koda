@@ -1,5 +1,6 @@
 import { homedir } from 'node:os';
 import { app } from 'electron';
+import { ownAppImage } from '../app-image';
 import { manifestOf } from '../crash/electron';
 import { plainFiles } from './files';
 import { createLoginItem, HIDDEN_FLAG, type LoginItem, type LoginItemSystem } from './index';
@@ -28,7 +29,7 @@ export const loginItem = (): LoginItem =>
   (item ??= createLoginItem({
     platform: process.platform,
     track: app.isPackaged ? (manifestOf()?.signingTrack ?? 'unsigned') : undefined,
-    executable: process.env['APPIMAGE'] ?? process.execPath,
+    executable: ownAppImage(process.env, process.execPath) ?? process.execPath,
     home: homedir(),
     config: process.platform === 'linux' ? app.getPath('appData') : '',
     files: plainFiles,

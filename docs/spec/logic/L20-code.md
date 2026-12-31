@@ -904,7 +904,8 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
   knows. It knows the pace of a transfer (`postBuffer`, `lowSpeedLimit`, `lowSpeedTime`, `version`,
   `maxRequests`, `minSessions`, `keepAlive*`) from any file, and whom TLS trusts (`sslBackend`,
   `sslCAInfo`, `sslCAPath`, `sslVersion`, `sslCipherList`, `schannel*`) only from the person's own
-  file, for all addresses or for one (R5112).
+  file, for all addresses or for one (R5112). How to sign in to a proxy (`proxyAuthMethod`, `proxySSL*`)
+  counts from that file too, and does nothing, because Koda gives Git no proxy (R5713).
   `store`/`erase` are ignored. The token never appears in argv, repo config or the child env
   (except on an L24b §5.30 tier-2 Windows host, below, where it is in that git child's environment,
   stated on the host card); each call dir allows any number of `get` requests (git asks for username and password in one

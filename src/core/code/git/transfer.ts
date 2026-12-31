@@ -25,6 +25,8 @@ const PACE =
 /** Whom TLS trusts, for one address or for all. The person may say it, a repository may not. */
 const TRUST =
   /^http\.(?:.+\.)?(?:ssl(?:backend|cainfo|capath|version|cipherlist)|schannel(?:checkrevoke|usesslcainfo))$/i;
+/** How to sign in to a proxy. Koda uses none here (`http.proxy=`), so this says nothing. */
+const PROXY = /^http\.(?:.+\.)?proxy(?:authmethod|ssl(?:cert|key|certpasswordprotected|cainfo))$/i;
 /** Koda gives these itself, with a value that is stronger. */
 const OURS = /^http\.(?:proxy|sslverify|extraheader|curloptresolve|followredirects)$/i;
 
@@ -37,7 +39,8 @@ function restrictions(settings: Setting[]) {
     )
       throw refused();
     if (local && /^url\./i.test(key)) throw refused();
-    const known = OURS.test(key) || PACE.test(key) || (!local && TRUST.test(key));
+    const known =
+      OURS.test(key) || PACE.test(key) || (!local && (TRUST.test(key) || PROXY.test(key)));
     if (/^http\./i.test(key) && !known) throw refused();
     if (/^remote\..+\.(?:url|pushurl)$/i.test(key)) destination(value);
     if (/^remote\..+\.mirror$/i.test(key) && !/^(false|off|no|0)$/i.test(value)) throw refused();

@@ -222,11 +222,6 @@ export class Updates {
     this.deps.installer?.launch(restart);
   }
 
-  /** The app stays after all: a person refused to leave. */
-  stay(): void {
-    this.installing = false;
-  }
-
   /** Where a person gets the offered version by hand. */
   offeredPage(): string {
     const { phase } = this;

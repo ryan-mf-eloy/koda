@@ -131,11 +131,16 @@ describe.each(['sha1', 'sha256'] as const)('%s', (format) => {
     const pace = '[http]\npostBuffer = 524288000\nlowSpeedTime = 60\n';
     const trust = '[http]\nsslCAInfo = /etc/corp.pem\n';
     await writeFile(config, original + pace);
-    await writeFile(global, pace + trust + '[http "https://forge.invalid:8443"]\nsslCAPath = /c\n');
+    // Koda uses no proxy of the person, so how to sign in to one changes nothing either.
+    const proxy = '[http]\nproxy = http://proxy.invalid\nproxyAuthMethod = basic\n';
+    const address = '[http "https://forge.invalid:8443"]\nsslCAPath = /c\n';
+    await writeFile(global, pace + trust + proxy + address);
     expect((await attempt()).exitCode).toBe(0);
     expect(operations).toHaveLength(1);
-    await writeFile(config, original + trust);
-    await expect(attempt()).rejects.toMatchObject({ code: 'git.url_refused' });
+    for (const more of [trust, proxy]) {
+      await writeFile(config, original + more);
+      await expect(attempt()).rejects.toMatchObject({ code: 'git.url_refused' });
+    }
     await writeFile(config, original);
     for (const more of ['cookieFile = /c', '[http "https://forge.invalid:8443"]\nproxy = p']) {
       await writeFile(global, `[http]\n${more}\n`);
