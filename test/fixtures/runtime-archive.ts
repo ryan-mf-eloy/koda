@@ -12,6 +12,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import type { RuntimePin } from '../../src/core/hosts/install';
 
 /** An archive as Node and uv publish them: one folder on top, and the links of npm. */
@@ -61,9 +62,10 @@ export function runtimeArchive(of: RuntimeArchive): Buffer {
     // The same bytes in every second, as the archive of a release has.
     for (const name of readdirSync(root, { recursive: true, encoding: 'utf8' }))
       lutimesSync(join(root, name), 1_700_000_000, 1_700_000_000);
-    const tar = spawnSync('tar', ['-czf', 'a.tar.gz', ...tops(top, of)], { cwd: root });
+    // `tar -z` of macOS writes the time into the header of gzip.
+    const tar = spawnSync('tar', ['-cf', 'a.tar', ...tops(top, of)], { cwd: root });
     if (tar.status !== 0) throw new Error('tar: ' + tar.stderr.toString());
-    return readFileSync(join(root, 'a.tar.gz'));
+    return gzipSync(readFileSync(join(root, 'a.tar')));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

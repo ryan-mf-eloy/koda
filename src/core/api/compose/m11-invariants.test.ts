@@ -25,7 +25,7 @@ function closure(file: string, found = new Set<string>()): Set<string> {
   if (found.has(file)) return found;
   found.add(file);
   for (const [, from = ''] of read(file).matchAll(/from '(\.{1,2}\/[^']+)'/g)) {
-    const next = `${resolve(root, dirname(file), from)}.ts`;
+    const next = `${resolve(root, dirname(file), from)}.ts`.replaceAll('\\', '/');
     if (/\/test\/|\/compose\/|api\/testing\.ts$/.test(next) && existsSync(next))
       closure(next.slice(root.length + 1), found);
   }

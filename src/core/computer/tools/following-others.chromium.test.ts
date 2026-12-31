@@ -42,7 +42,9 @@ describe.skipIf(executable === null)('a link and the rest of the page', { timeou
     // A frame can open a tab, and that one is in front then.
     const tab = w.page();
     const download = await w.prepare('browser_download', { ref: refOf(page, 'Report') });
-    for (const frame of tab.frames()) await frame.evaluate('window.go?.()');
+    // A page that moves its frames all the time can take one away in the middle of this.
+    for (const frame of tab.frames())
+      await frame.evaluate('window.go?.()').catch(() => expect(body).not.toContain('go ='));
     const answer = await download.go().then(
       ({ text = '' }) => text.split('\n')[0] ?? '',
       (error: unknown) => {

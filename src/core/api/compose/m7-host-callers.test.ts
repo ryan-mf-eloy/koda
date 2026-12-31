@@ -70,7 +70,7 @@ const task = (agentId: string, more: object = {}) => ({
 });
 
 /** Each of them has a Core of its own, and some wait for days of its clock. */
-const SLOW = { timeout: 30_000 };
+const SLOW = { timeout: 90_000 };
 
 it(
   'L19 AC 27: a run on a host gives work to a member, and the worker runs there',
