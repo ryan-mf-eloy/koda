@@ -34,9 +34,17 @@ function imports(script: string): string {
  * that cmd.exe or PowerShell could read in another way. It takes one line of its input, checks it
  * and runs it. What follows the line is the input of the script. The input of a terminal is its
  * keyboard: there the line is read key by key, so that nothing of it appears on the screen.
+ *
+ * The console stream of .NET Framework looks whether something waits in a pipe before it reads. On
+ * the pipe of the SSH server it then waits for a signal that new input does not give, so it takes
+ * only what was there at the first look. A file stream over the same handle just reads (R5575).
  */
 const BOOTSTRAP = `${POWERSHELL_START}$ErrorActionPreference='Stop'
 $kodaIn=[Console]::OpenStandardInput()
+if([Console]::IsInputRedirected -and $PSVersionTable.PSVersion.Major -lt 6){
+$kodaPipe=$kodaIn.GetType().GetField('_handle',[Reflection.BindingFlags]'NonPublic,Instance')
+if($kodaPipe){$kodaIn=New-Object IO.FileStream @($kodaPipe.GetValue($kodaIn),[IO.FileAccess]::Read,1,$false)}
+}
 $kodaLine=New-Object IO.MemoryStream
 if([Console]::IsInputRedirected){
 while(($kodaByte=$kodaIn.ReadByte()) -ge 0 -and $kodaByte -ne 10){$kodaLine.WriteByte($kodaByte)}
