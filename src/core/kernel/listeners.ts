@@ -25,6 +25,6 @@ export const ownPorts = (): number[] =>
 
 /**
  * The longest name of a socket in bytes. Node cuts a longer one without a word, and two owners
- * would then share what is left of it.
+ * would then share what is left of it. macOS and the BSDs have room for four bytes less.
  */
-export const LONGEST_SOCKET = process.platform === 'darwin' ? 103 : 107;
+export const LONGEST_SOCKET = ['linux', 'win32'].includes(process.platform) ? 107 : 103;

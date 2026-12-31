@@ -8,7 +8,8 @@ import type { ProcInfo } from './ports';
  * - Linux: field 22 of `/proc/<pid>/stat` (`starttime`, clock ticks since boot), parsed after the
  *   last `)` so a command name holding spaces or parentheses cannot shift the fields.
  * - macOS: `ps -o lstart= -p <pid>` in UTC and the C locale (the start to the second), as epoch
- *   seconds (`parseLstart`).
+ *   seconds (`parseLstart`). FreeBSD, OpenBSD and NetBSD, where the `portable` Core runs (L24b
+ *   §5.29), have the same word. A `ps` that answers in another form gives `null`.
  * - Windows: none (`null`); the old Core's children die with its Job Object (L06 §6.1).
  */
 export function createProcInfo(platform: NodeJS.Platform = process.platform): ProcInfo {
@@ -16,8 +17,7 @@ export function createProcInfo(platform: NodeJS.Platform = process.platform): Pr
     ...(platform === 'linux' ? { detachedChildren: linuxDetachedChildren } : {}),
     startTime(pid) {
       if (platform === 'linux') return linuxStartTime(pid);
-      if (platform === 'darwin') return darwinStartTime(pid);
-      return null;
+      return platform === 'win32' ? null : psStartTime(pid);
     },
     groupAlive(pgid) {
       if (platform === 'win32') return signalZero(pgid);
@@ -169,7 +169,7 @@ export function parseLstart(text: string): number | null {
   return Math.floor(Date.UTC(year, month, day, hour, minute, second) / 1000);
 }
 
-function darwinStartTime(pid: number): number | null {
+function psStartTime(pid: number): number | null {
   try {
     const out = execFileSync('/bin/ps', ['-o', 'lstart=', '-p', String(pid)], {
       encoding: 'utf8',
