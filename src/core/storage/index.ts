@@ -4,6 +4,7 @@
  */
 export { createStorage, type Storage, type StorageDeps } from './create';
 export { applyPendingReplacement } from './replace';
+export { consumeRequest, settleGoBack } from './go-back';
 export { stageRestoreRequest, sealLocalRestore } from './boot-restore';
 export { sealReplacement, type SealDevices } from './seal';
 export { sealTriggers } from './seal-triggers';

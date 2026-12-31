@@ -58,7 +58,15 @@ export const EXIT_CODES = {
   wentBack: 76,
 } as const;
 
+/** Ends this process with `EXIT_CODES.wentBack`. Nobody shows it as a failure. */
+export class WentBack extends KodaError {
+  constructor() {
+    super('core.shutting_down', { detail: 'the database of an earlier version is in place' });
+  }
+}
+
 export function exitCodeFor(error: KodaError): number {
+  if (error instanceof WentBack) return EXIT_CODES.wentBack;
   switch (error.code) {
     case 'core.invalid_config':
       return EXIT_CODES.usage;

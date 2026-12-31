@@ -43,6 +43,7 @@ export {
 export {
   EXIT_CODES,
   KodaError,
+  WentBack,
   answered,
   asKodaError,
   exitCodeFor,

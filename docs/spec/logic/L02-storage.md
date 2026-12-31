@@ -981,13 +981,25 @@ profile path at boot without trusting a path from a marker (R1312).
   referenced by a kept backup by skipping deletion of blobs whose `zero_ref_since` is younger than
   the oldest daily backup kept, capped at 8 days (older backups may show "file damaged" for blobs
   deleted since).
-- **Pre-update backup** (L29 §5.5). When the binary's version differs from the `app_version` of
-  the newest `schema_migrations` row and migrations are pending, the pre-migrate backup of §5.4 is
-  written instead as `backups/pre-update-<fromVersion>-<ts>.db` and kept until the next
-  successful update (one at a time). L29's guided recovery restores it at the start of a Core
-  (`restore-request.json` with `op: 'go-back'`, R5289); that restore keeps the
-  replaced database as `backups/rolled-back-<version>-<ts>.db` (instead of `pre-restore-`),
-  never deleted automatically.
+- **Pre-update backup** (L29 §5.5). When migrations are pending and the database was last open in
+  another version (`kernel_meta` `app.version`, or the `app_version` of the newest
+  `schema_migrations` row in a database without that key), the pre-migrate backup of §5.4 is
+  written instead as `backups/pre-update-<fromVersion>-<ts>.db`, forced to the disk before the first
+  migration, and kept until the next successful update (one at a time). `fromVersion` is the version
+  that the person had, which is not always the one that migrated last (R5450). An update that was cut
+  between two of its migrations keeps the copy from before the first one and writes an ordinary
+  pre-migrate backup. A restored or imported database has no `app.version`, so its next migration is no
+  update and does not touch the copy. `storage.migrated` is written in the transaction of the last
+  migration, never for a database that this start created (R5451).
+  L29's guided recovery restores the copy at the start of a Core (`koda.restore-request.json` with
+  `op: 'go-back'`, R5289); that restore keeps the replaced database as
+  `backups/rolled-back-<version>-<ts>.db` (instead of `pre-restore-`), never deleted automatically.
+  Unlike `restore-latest`, this request stays on the disk until it is carried out, so a cut at any step
+  is followed by the same steps again: `<ts>` is the time of the request, and the restored database
+  carries a mark of the request (`goBack.request`). The version that is left finds that mark at every
+  later start and ends with exit code 76 before it opens the database, until another version starts or
+  the person decides to keep it (R5452). A copy that is gone or damaged, or a full disk, ends the
+  request with its error and leaves the database as it was.
 - Restore runs the replacement of §4.4 with the chosen backup as the source: the current database
   is kept as `backups/manual/pre-restore-<ts>.db`, the backup is staged as `koda.db.next`, a new
   `data.epoch` is sealed into it, and it is renamed over `koda.db` after the WAL and SHM files are

@@ -20,7 +20,7 @@ import { lateTools } from './compose/m5-dispatch';
 import { accessRows } from './compose/m5-checks';
 import { requiredIntegrations } from './compose/m5-grants';
 import { mcpStoragePaths } from './compose/m5-storage-paths';
-import { applyPendingReplacement, storageLayout } from '../storage';
+import { applyPendingReplacement, settleGoBack, storageLayout } from '../storage';
 import {
   contextShareOf,
   modelRefsOverDb,
@@ -45,7 +45,7 @@ import {
 import { createLifecycle } from './lifecycle';
 import { accessLoaders, idOf } from './compose/access';
 import { late } from './compose/late';
-import { bootProgressOf } from './compose/migrate-progress';
+import { bootProgressOf, migratedEvent } from './compose/migrate-progress';
 import { buildAgents, recoverAgents } from './compose/agents';
 import { buildCatalogue } from './compose/catalogue';
 import { buildContext } from './compose/context';
@@ -265,6 +265,7 @@ function prepareCore(config: CoreConfig, ports: CorePorts, overrides: CoreOverri
       storage,
       () => mcpStoragePaths({ config, ports, overrides }).root,
     );
+    settleGoBack(storage, { appVersion, known, logger });
     db = openDb(layout.db, { clock, logger });
     // Step 5 (L01 §5.2), with `boot.progress` for the backup and each migration as it starts.
     const onStep = bootProgressOf(ports.bootProgress);
@@ -274,6 +275,8 @@ function prepareCore(config: CoreConfig, ports: CorePorts, overrides: CoreOverri
       clock,
       logger,
       backupDir: layout.preMigrateBackups,
+      updateBackupDir: storage.backups,
+      onMigrated: migratedEvent(db, ports),
       dbFile: layout.db,
       ...(ports.freeDiskBytes ? { freeDiskBytes: ports.freeDiskBytes } : {}),
       ...(onStep ? { onStep } : {}),

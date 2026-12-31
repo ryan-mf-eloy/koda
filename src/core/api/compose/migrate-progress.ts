@@ -1,5 +1,5 @@
-import type { MigrationStep } from '../../db';
-import type { BootProgress } from './types';
+import { createEventStore, type Db, type MigrateOptions, type MigrationStep } from '../../db';
+import type { BootProgress, CorePorts } from './types';
 
 /**
  * Step 5 of L01 §5.2 as `boot.progress` (§3.6): the migration runner reports each step as it
@@ -20,4 +20,17 @@ export function bootProgressOf(
         ? { phase: 'backup', step: 0, of: 1 }
         : { phase: 'migrate', step: step.index, of: step.of },
     );
+}
+
+/** `storage.migrated`, in the transaction of the last migration, so it is there exactly once. */
+export function migratedEvent(
+  db: Db,
+  { clock, ids }: Pick<CorePorts, 'clock' | 'ids'>,
+): NonNullable<MigrateOptions['onMigrated']> {
+  return (tx, payload) =>
+    createEventStore({ db, clock, ids }).append(tx, {
+      name: 'storage.migrated',
+      principal: 'system',
+      payload,
+    });
 }
