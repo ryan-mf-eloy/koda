@@ -5,7 +5,7 @@ import { Button, Skeleton } from '@/design-system/primitives';
 import type { HostDetailView, HostView } from '@/services';
 import { HostDialog } from '../dialogs/HostDialog';
 import { RemoveHostDialog } from '../dialogs/RemoveHostDialog';
-import { LOCAL_HOST, useHosts } from '../hooks/use-hosts';
+import { LOCAL_HOST, useHere, useHosts } from '../hooks/use-hosts';
 import { HostDot } from './HostDot';
 import { HostNotice } from './HostNotice';
 import { HostRow, type HostAction } from './HostRow';
@@ -22,6 +22,7 @@ export interface HostAutonomySlots {
 /** The hosts of Settings → Hosts (L24b §9). `HostQuestions` of the shell asks what they need. */
 export function HostList({ autonomy }: { autonomy: HostAutonomySlots }) {
   const { t } = useTranslation('hosts');
+  const here = useHere();
   const { query, all, hosts } = useHosts();
   const [asked, setAsked] = useState<{ action: HostAction; id: string }>();
   const [open, setOpen] = useState(false);
@@ -53,7 +54,7 @@ export function HostList({ autonomy }: { autonomy: HostAutonomySlots }) {
       <ul className="flex flex-col divide-y divide-line">
         <li className="flex items-center gap-2 py-3 text-sm text-fg">
           <HostDot host={{ kind: 'local', status: 'online' }} />
-          {t('thisComputer')}
+          {t('thisComputer', here)}
         </li>
         {remote.map((host) => (
           <HostRow key={host.id} host={host} onAction={act} autonomy={autonomy.details} />

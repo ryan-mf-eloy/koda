@@ -1,4 +1,5 @@
 import { placeOf } from './places';
+import { dropOneShots, SCHEDULE } from './scheduler';
 import { COMMON, FOLDERS, psList, psq } from './shell';
 
 /**
@@ -29,7 +30,7 @@ export const openWindowsHost = (options: {
   open: readonly string[];
   /** 0 keeps nothing (`tools.trashRetentionDays`). */
   trashDays: number;
-}) => `${COMMON}${FOLDERS}${LOOK}
+}) => `${COMMON}${FOLDERS}${SCHEDULE}${LOOK}
 function Say([string]$words){ Put $Out (${psq(options.mark + ' ')}+$words+"\`n") }
 try{
   $at=Join-Path (Native $env:USERPROFILE) '.koda'
@@ -46,6 +47,8 @@ try{
   }
   # No program outlives its connection, so these are left over, with the key of a bridge in them.
   try{ Remove-Tree (Join-Path $run ${psq(PROGRAMS)}) }catch{}
+  # Whoever started a command with one is gone too.
+  ${dropOneShots(options.namespace)}
   $old=[DateTime]::UtcNow.AddDays(-${options.trashDays})
   foreach($group in Get-ChildItem -LiteralPath $trash -Force -Directory){
     foreach($item in Get-ChildItem -LiteralPath $group.FullName -Force){

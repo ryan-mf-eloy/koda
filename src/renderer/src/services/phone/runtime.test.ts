@@ -92,3 +92,16 @@ it('L24 §6: a sign-out leaves nothing of this place on the phone', async () => 
   expect(clearPage).toHaveBeenCalledOnce();
   expect(runtime.store.get().view).toEqual({ at: 'unpaired' });
 });
+
+it('R5427: what the computer did not hear of stays readable after a reload, until the next pairing', async () => {
+  const { keep, devices, runtime } = await paired();
+  await runtime.start('');
+  await runtime.forget('listed');
+  expect(await devices.read()).toBeUndefined();
+  expect([...keep.all.keys()]).toEqual(['listed']);
+  await runtime.start('');
+  expect(runtime.store.get().view).toEqual({ at: 'unpaired', why: 'listed' });
+  await runtime.forget();
+  await runtime.start('');
+  expect(runtime.store.get().view).toEqual({ at: 'unpaired' });
+});

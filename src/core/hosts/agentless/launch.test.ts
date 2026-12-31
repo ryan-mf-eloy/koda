@@ -96,9 +96,9 @@ describe.skipIf(!able)('a command in the sandbox of a host (L24b §5.7)', () => 
       execFileSync('ps', ['-A', '-o', 'args='], { encoding: 'utf8' }).includes(box);
     await expect.poll(() => existsSync(join(box, 'before')), { timeout: 10_000 }).toBe(true);
     await expect.poll(watching).toBe(true);
-    // What the launch would have ended itself.
+    // What the launch would have ended itself. It can write there until it notices.
     shell.kill('SIGKILL');
-    rmSync(box, { recursive: true });
+    rmSync(box, { recursive: true, maxRetries: 10 });
     await expect.poll(watching, { timeout: 10_000, interval: 200 }).toBe(false);
   }, 60_000);
 

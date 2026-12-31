@@ -6,9 +6,10 @@ import type { Confiner, ProbeRunner } from '../processes';
 import type { Sandbox, SandboxBackend, SandboxProfile, SandboxReason } from './ports';
 import { guardGitRedirects } from './git-guard';
 import { libraryDirs } from './srt-adapter';
+import { under } from './scan';
 import { beginScan, type CommandFiles } from './command-files';
 import { createDeniedNames } from './denied-names';
-import { linksOnTheWay, putBack, type HeldLinks } from './denied-ways';
+import { linksOnTheWay, putBack, type DeniedWays, type HeldLinks } from './denied-ways';
 import { buildFsConfig, cacheEnv, deniedPaths, type ProfileContext } from './profile';
 import { probeSandbox, type ProbeOutcome } from './status';
 
@@ -59,8 +60,8 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
   let probing: Promise<SandboxStatus> | null = null;
   let rgCommand: string | null = null;
   const deniedNames = createDeniedNames(deps.platform);
-  /** What the commands that run now may have to give back. */
-  const held = new Set<HeldLinks>();
+  /** What the commands that run now may have to give back, and what one that ended could not. */
+  const held = new Map<HeldLinks, 'running' | 'ended'>();
 
   const refuse = () =>
     new KodaError('guardrail.denied', {
@@ -113,17 +114,31 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
       if (profile.proxyPort === null) {
         throw new KodaError('core.internal', { detail: 'sandboxed command without a proxy' });
       }
-      // A link that another command took away would hide where a denied path really is.
-      for (const links of held)
-        await putBack(links).catch(() => {
-          throw refuse();
-        });
-      const context = deps.context();
+      // A link that another command took away would hide where a denied path really is. That one
+      // can take it away again before this one looks, so its links are asked too (R5440), and it is
+      // no reason to refuse this command.
+      for (const [links, state] of held)
+        if ((await putBack(links).catch(() => false)) && state === 'ended') held.delete(links);
+      const others = new Set(held.keys());
+      const written = deps.context();
       const scan = await beginScan(profile, deps.logger, deps.files).catch(() => {
         throw refuse();
       });
       const before = scan.git;
       const existing = new Set(before.existing);
+      for (const links of held.keys()) others.add(links);
+      let links: DeniedWays;
+      try {
+        links = linksOnTheWay(
+          [...(written.denyEntries ?? written.denylist), ...(profile.denyExtra ?? [])],
+          scan.roots,
+          others,
+        );
+      } catch {
+        await scan.finish().catch(() => deps.logger.warn('sandbox.review_pending_recovery', {}));
+        throw refuse();
+      }
+      const context = { ...written, denylist: [...written.denylist, ...links.places] };
       const config = buildFsConfig(
         {
           ...profile,
@@ -137,11 +152,15 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
           libraryPaths: libraryDirs(),
         },
       );
+      if (deps.platform === 'linux') {
+        // Bubblewrap mounts on a name, and that fails while another command has the link away. The
+        // path is closed where it leads, and what lies in the place of a link is put aside.
+        const away = [...others].flatMap((other) => [...other.links.keys()]);
+        const stays = (path: string) => !under(path, away);
+        config.denyRead = config.denyRead.filter(stays);
+        config.denyWrite = config.denyWrite.filter(stays);
+      }
       config.denyWrite.push(...before.pointers, ...before.aliases);
-      const links = linksOnTheWay(
-        [...(context.denyEntries ?? context.denylist), ...(profile.denyExtra ?? [])],
-        scan.roots,
-      );
       let wrapped: string;
       try {
         // A denied file is closed by its name, so each other name of it is closed too.
@@ -170,7 +189,7 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
         throw refuse();
       }
       const stop = deps.platform === 'linux' ? guardGitRedirects(before.dirs, existing) : null;
-      held.add(links);
+      held.set(links, 'running');
       let released = false;
       return {
         command: '/bin/sh',
@@ -182,10 +201,11 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
           released = true;
           try {
             try {
+              // The next command learns from it where a denied path is, until all of it is back.
+              held.set(links, 'ended');
               deps.backend.release();
               await stop?.();
-              held.delete(links);
-              await putBack(links);
+              if (await putBack(links)) held.delete(links);
               await profile.onExit?.();
             } finally {
               await scan.finish();

@@ -51,6 +51,8 @@ export function readDraft(draft: BudgetDraft, locale: string) {
 export function budgetInput(
   draft: BudgetDraft,
   locale: string,
+  /** Of a budget that is changed. What it says still is not sent, but the amount has to be (R5448). */
+  opened?: BudgetDraft,
 ): InputOf<'guardrails.setBudget'> | undefined {
   const { amount, amountOk, tokens, tokensOk } = readDraft(draft, locale);
   if (!amountOk || !tokensOk) return undefined;
@@ -58,7 +60,9 @@ export function budgetInput(
     scope: draft.scope,
     ...(draft.agentId ? { agentId: draft.agentId as `agt_${string}` } : {}),
     limitMicroUsd: Math.round(amount * MICRO),
-    limitTokens: draft.scope === 'run' ? tokens : null,
-    basis: draft.basis,
+    ...(opened?.tokens === draft.tokens
+      ? {}
+      : { limitTokens: draft.scope === 'run' ? tokens : null }),
+    ...(opened?.basis === draft.basis ? {} : { basis: draft.basis }),
   };
 }

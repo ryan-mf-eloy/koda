@@ -33,7 +33,7 @@ export interface PhoneRuntime {
   startOver(): void;
   tryAgain(): void;
   /** Everything of this place, and what the page keeps for the whole origin. */
-  forget(why?: 'revoked'): Promise<void>;
+  forget(why?: 'revoked' | 'listed'): Promise<void>;
 }
 
 export interface RuntimeDeps {
@@ -46,6 +46,9 @@ export interface RuntimeDeps {
   /** `koda.*` in the storage of the page, and the notifications of this browser. */
   clearPage: () => Promise<void>;
 }
+
+/** A mark in what the phone keeps: the computer still has a device that signed out here. */
+const LISTED = 'listed';
 
 export function createPhoneRuntime(deps: RuntimeDeps): PhoneRuntime {
   const { place, keep, devices } = deps;
@@ -64,11 +67,13 @@ export function createPhoneRuntime(deps: RuntimeDeps): PhoneRuntime {
     if (update) store.set({ view: { at: 'incompatible', update } });
     return update === undefined;
   }
-  async function forget(why?: 'revoked'): Promise<void> {
+  async function forget(why?: 'revoked' | 'listed'): Promise<void> {
     hash = undefined;
     // The key goes first: whatever fails after it, this phone has no access any more.
     await devices.remove();
     await Promise.allSettled([keep.clear(), deps.clearPage()]);
+    // The page loads again after a sign-out, and only this says then what is left to do.
+    if (why === 'listed') await keep.put(LISTED, true).catch(() => undefined);
     store.set({ view: { at: 'unpaired', ...(why ? { why } : {}) }, own: undefined });
   }
   async function refused(word: RefusedWord): Promise<void> {
@@ -94,6 +99,7 @@ export function createPhoneRuntime(deps: RuntimeDeps): PhoneRuntime {
           store.set({ view: { at: 'pairing', pairing: view } });
       },
       paired() {
+        keep.remove(LISTED).catch(() => undefined);
         store.set({ view: { at: 'app' } });
         transport?.reconnect();
       },
@@ -141,7 +147,10 @@ export function createPhoneRuntime(deps: RuntimeDeps): PhoneRuntime {
       if (code === 'unreadable') store.set({ view: { at: 'unpaired', why: 'unreadable' } });
       else if (code) pair(code);
       else if (device?.pairingId !== undefined) pair(device);
-      else store.set({ view: { at: 'unpaired' } });
+      else {
+        const listed = await keep.get(LISTED).catch(() => undefined);
+        store.set({ view: { at: 'unpaired', ...(listed ? { why: 'listed' } : {}) } });
+      }
     },
     pairWith(address) {
       const code = codeOfAddress(address, origin);

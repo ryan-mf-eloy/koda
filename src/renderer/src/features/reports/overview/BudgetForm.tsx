@@ -22,7 +22,8 @@ export function BudgetForm({ budget, onDone }: BudgetFormProps) {
   const f = useFormatters();
   const { monthlyLimitUsd: current } = budget;
   const [value, setValue] = useState(current === null ? '' : formatAmount(current, f.locale));
-  const [basis, setBasis] = useState<Basis>(budget.basis);
+  const [openedBasis] = useState<Basis>(budget.basis);
+  const [basis, setBasis] = useState(openedBasis);
   const save = useCommand('guardrails.setBudget');
   const pending = save.state === 'pending';
   const amount = parseAmount(value, f.locale);
@@ -34,7 +35,7 @@ export function BudgetForm({ budget, onDone }: BudgetFormProps) {
     const saved = await save.run({
       scope: 'workspace-month',
       limitMicroUsd: Math.round(limit * MICRO),
-      basis,
+      ...(basis === openedBasis ? {} : { basis }),
       enabled,
     });
     if (!saved) return;

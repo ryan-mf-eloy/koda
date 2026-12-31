@@ -1,5 +1,6 @@
 {
   "thisComputer": "This computer",
+  "thisComputer_phone": "Your computer",
   "unknown": "Unknown host",
   "unavailable": "This version of Koda does not manage hosts.",
   "listFailed": "The hosts could not be read.",
@@ -45,6 +46,7 @@
   },
   "question": {
     "trust": "The key of this host is not trusted on this computer yet. Compare it before you connect.",
+    "trust_phone": "The key of this host is not trusted on your computer yet.",
     "changed-key": "The key of this host changed. Somebody may be in the middle. Nothing was sent.",
     "proxy": "Your SSH configuration runs a program to reach this host. Read it first.",
     "reenable": "Another account on this host could read its key file, so its automations have no credentials. Fix the owner and the permissions there first.",
@@ -53,6 +55,7 @@
   },
   "questionOnWay": {
     "trust": "{{name}} is on the way there, and its key is not trusted on this computer yet. Compare it before you connect.",
+    "trust_phone": "{{name}} is on the way there, and its key is not trusted on your computer yet.",
     "changed-key": "The key of {{name}}, a host on the way, changed. Somebody may be in the middle. Nothing was sent.",
     "revoked": "The key of {{name}}, a host on the way, is revoked in your SSH files. Nothing was sent.",
     "proxy": "Your SSH configuration runs a program to reach {{name}}, a host on the way. Read it first."
@@ -147,12 +150,14 @@
   "forwards": {
     "title": "Open ports",
     "empty": "No port of this host is open on this computer.",
+    "empty_phone": "No port of this host is open on your computer.",
     "open": "Open",
     "close": "Close {{name}}",
     "port": "Port on the host",
     "add": "Open port",
     "state": {
       "open": "on port {{port}} of this computer",
+      "open_phone": "on port {{port}} of your computer, and reached only there",
       "closed": "closed",
       "error": "could not open"
     }
@@ -186,11 +191,14 @@
     "revokedWay": "If it is out of date, remove it and check again.",
     "again": "Check again",
     "now": "Shown now",
+    "before": "Shown before",
     "shown": "Shown by the host",
     "compare": "On the host itself, this command prints the fingerprint:",
+    "swapped": "The host shows another key now. What you compared before does not count for this one. Compare it again, or do not connect.",
     "stayOut": "Do not connect",
     "trustChanged": "Trust the new key",
-    "trustNew": "Trust and connect"
+    "trustNew": "Trust and connect",
+    "compareAgain": "Compare the other key"
   },
   "proxy": {
     "title": "Run this command to reach {{name}}?",
@@ -208,6 +216,7 @@
   "sync": {
     "last": "Last sync:",
     "never": "This computer never read what the host did.",
+    "never_phone": "Your computer never read what the host did.",
     "lost": "Runs since the last sync will not appear here, and events that the host has handled may fire again."
   },
   "remove": {
@@ -286,6 +295,12 @@
     "mode": "How Koda works there",
     "secretFailed": "The secrets could not be stored. Try again."
   },
+  "elsewhere": {
+    "both": "Also changed elsewhere since you opened this: {{fields}}. If you save, your version replaces it.",
+    "theirs": "Changed elsewhere since you opened this: {{fields}}. That change stays when you save.",
+    "variable": "variable {{name}}",
+    "moved": "The host changed a moment ago, so nothing was saved yet. Read the form again, then save."
+  },
   "invalid": {
     "any": "Correct the marked fields.",
     "name": "Give the host a name.",
@@ -334,6 +349,7 @@
     "heading": "Run on its own",
     "section": "Run on its own on {{name}}",
     "off": "Automations stop when this computer is off. You can let this host run the ones you pick without it.",
+    "off_phone": "Automations stop when your computer is off. You can let this host run the ones you pick without it.",
     "start": "Let it run on its own",
     "edit": "Change",
     "turnOff": "Turn off",

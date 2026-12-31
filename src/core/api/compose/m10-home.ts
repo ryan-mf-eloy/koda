@@ -1,5 +1,6 @@
 import { open } from 'node:fs/promises';
 import type { HostServices } from '@koda/contracts/rpc/connection-service';
+import type { WriteTx } from '../../db';
 import type { EngineRuns } from '../../engine';
 import {
   createDelegations,
@@ -8,6 +9,7 @@ import {
   pruneHostRuns,
   type HomeOwners,
   type HomeReply,
+  type IsOver,
 } from '../../hosts';
 import { KodaError } from '../../kernel';
 import type { createKnowledge } from '../../knowledge';
@@ -91,7 +93,10 @@ export function desktopHome(k: Kernel, parts: HomeParts) {
   const { conn } = k.db;
   const work = late<HostWork>('work for hosts');
   const logger = k.logger.child({ module: 'host-home' });
-  const calls = createHomeCalls({ db: k.db, clock: k.clock, publisher: k });
+  const { killSwitch, approvals } = m3.safety;
+  /** Of this desktop, or of the host itself: a device can engage that one (§5.18.1). */
+  const killed = (hostId: string) => killSwitch.isEngaged() || links.ownSwitch.get().of(hostId);
+  const calls = createHomeCalls({ db: k.db, clock: k.clock, publisher: k, killed });
   const mcp = homeMcp(k, parts, calls);
   const fills = homeFills(
     k,
@@ -175,7 +180,7 @@ export function desktopHome(k: Kernel, parts: HomeParts) {
   const home = createHostHome({
     ...{ db: k.db, clock: k.clock, logger, publisher: k, cores: links.cores },
     ...{ sync: links.cores.sync, headers: mirrored.headers, owners, forget: calls.forget },
-    killed: () => m3.safety.killSwitch.isEngaged(),
+    killed,
     answered(hostId, callId) {
       const row = calls.find(hostId, callId);
       return row !== undefined && row.outcome !== 'pending_approval';
@@ -183,12 +188,22 @@ export function desktopHome(k: Kernel, parts: HomeParts) {
     probed: (hostId) => links.rows.find(hostId)?.capabilities?.folders != null,
   });
   links.cores.serveHome(home.serve);
-  mirrored.onOver((tx, runId, stopped) => {
-    const cancel = (id: string) => void m3.safety.approvals.cancelHostCall(tx, id);
-    mcp.over(tx, { runId, stopped }, cancel);
-    fills.over(tx, { runId, stopped }, cancel);
-    if (stopped) calls.stopped(tx, runId, cancel);
-  });
+  function end(
+    tx: WriteTx,
+    ended: IsOver,
+    stopped: boolean,
+    reason: 'run_stopped' | 'kill_switch',
+  ) {
+    const cancel = (id: string) => void approvals.cancelHostCall(tx, id, reason);
+    mcp.over(tx, ended, cancel);
+    fills.over(tx, ended, cancel);
+    if (stopped) calls.stopped(tx, ended, cancel);
+  }
+  // The workers of a run that was stopped are over with it. A normal end leaves theirs alone.
+  mirrored.onOver((tx, id, stopped) =>
+    end(tx, (run) => run.runId === id || (stopped && run.rootRunId === id), stopped, 'run_stopped'),
+  );
+  mirrored.onHalted((tx, id) => end(tx, ({ hostId }) => hostId === id, true, 'kill_switch'));
 
   const approval = conn.prepare('select state, answer from approvals where id = ?');
   const stateOf = (id: string) => {

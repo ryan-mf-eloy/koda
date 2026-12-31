@@ -1,13 +1,15 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import {
   existsSync,
   linkSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
   readlinkSync,
   realpathSync,
   renameSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -31,8 +33,11 @@ describe.skipIf(!able)('a denied path below a folder that can be written (L09 §
   let count = 0;
   /** The programs of a small system instead of those of this one. */
   let tools = '';
+  /** The folder of the desktop in `~/.koda`, with a slash. */
+  let desktop = '';
   beforeEach(() => {
     tools = '';
+    desktop = '';
     dir = tempDir('koda-denied-');
     home = realpathSync(dir.path);
     work = join(home, 'work');
@@ -57,12 +62,15 @@ describe.skipIf(!able)('a denied path below a folder that can be written (L09 §
   const deny = (...paths: string[]) => {
     fence = { ...fence, denied: [join(home, '.koda'), ...paths.map((path) => join(home, path))] };
   };
-  const run = (script: string) => {
-    const box = join(home, `.koda/run/prc_${(count += 1)}.box`);
-    const [program = '', ...args] = launchBoxed({
+  const boxOf = (n: number) => join(home, `.koda/${desktop}run/prc_${n}.box`);
+  /** The command line that runs a script as the next command. */
+  const next = (script: string) =>
+    launchBoxed({
       ...{ os: platform === 'darwin' ? 'darwin' : 'linux', argv: ['/bin/sh', '-c', script] },
-      ...{ cwd: work, fence, box, way: 'none' },
+      ...{ cwd: work, fence, box: boxOf((count += 1)), way: 'none' },
     }).map((part) => part.replace('PATH=/usr/bin:', `PATH=${tools}/usr/bin:`));
+  const run = (script: string) => {
+    const [program = '', ...args] = next(script);
     const env = { PATH: process.env['PATH'], HOME: home };
     const done = spawnSync(program, args, { env, encoding: 'utf8', timeout: 20_000 });
     return done.status === 125 ? 'refused' : done.stdout;
@@ -179,5 +187,136 @@ describe.skipIf(!able)('a denied path below a folder that can be written (L09 §
     const aside = readdirSync(join(work, 'up')).filter((name) => name.startsWith('.koda-'));
     if (platform === 'linux') expect(aside).toHaveLength(1);
     expect(run('cat real/secrets/key || echo closed')).toBe('closed\n');
+  });
+
+  /** `app/.env` leads to `shared/env`, and only the link is on the list. */
+  const linked = () => {
+    file('work/shared/env');
+    mkdirSync(join(work, 'app'));
+    symlinkSync('../shared/env', join(work, 'app/.env'));
+    deny('work/app/.env');
+  };
+  const entry = () => join(work, 'app/.env');
+  const aside = () => readdirSync(join(work, 'app')).filter((name) => name.startsWith('.koda-'));
+  /** The notes of a command that is still there. */
+  const notes = (box: string, text: string) => {
+    mkdirSync(box, { recursive: true });
+    writeFileSync(join(box, 'ways'), text);
+  };
+
+  it('R5440: a denied link closes where it leads now, whatever the last look found', () => {
+    linked();
+    expect(run('cat shared/env || echo closed')).toBe('closed\n');
+  });
+
+  it.skipIf(platform !== 'linux')(
+    'R5440: a second command cannot read what a link led to while the first one keeps it away',
+    async () => {
+      linked();
+      const [program = '', ...args] = next(
+        'touch began; while [ ! -e stop ]; do rm -f app/.env; : > app/.env; done',
+      );
+      const env = { PATH: process.env['PATH'], HOME: home };
+      const first = spawn(program, args, { env, stdio: 'ignore' });
+      const ended = new Promise((resolve) => first.once('exit', resolve));
+      try {
+        await expect.poll(() => existsSync(join(work, 'began')), { timeout: 15_000 }).toBe(true);
+        await expect.poll(() => lstatSync(entry(), { throwIfNoEntry: false })?.isFile()).toBe(true);
+        for (let n = 0; n < 10; n += 1)
+          expect(run('cat shared/env || echo closed')).toBe('closed\n');
+      } finally {
+        writeFileSync(join(work, 'stop'), '');
+        await ended;
+      }
+      expect(readlinkSync(entry())).toBe('../shared/env');
+    },
+    60_000,
+  );
+
+  it.for(['this', 'another'])(
+    'R5440: the notes of a command of %s desktop close what the link led to',
+    (whose) => {
+      desktop = 'n/one/';
+      mkdirSync(join(home, '.koda/n/one/run'), { recursive: true });
+      linked();
+      const box = join(home, `.koda/n/${whose === 'this' ? 'one' : 'two'}/run/prc_0.box`);
+      notes(box, `L ${entry()}\nT ../shared/env\n`);
+      rmSync(entry());
+      expect(run('cat shared/env || echo closed')).toBe('closed\n');
+      // It could be the last one that ends, so it holds the link as well.
+      expect(readlinkSync(entry())).toBe('../shared/env');
+      expect(aside()).toEqual([]);
+      // And a file in that place is put aside, not the link.
+      rmSync(entry());
+      writeFileSync(entry(), 'mine');
+      expect(run('sleep 2; cat shared/env || echo closed')).toBe('closed\n');
+      expect(readlinkSync(entry())).toBe('../shared/env');
+      expect(aside()).toHaveLength(1);
+    },
+  );
+
+  it('R5440: links that lead on, and another target since then, are closed too', () => {
+    file('work/one/secrets/key');
+    file('work/two/secrets/key');
+    symlinkSync('two', join(work, 'conf'));
+    deny('work/up/conf/secrets');
+    mkdirSync(join(work, 'up/conf'), { recursive: true });
+    // The first link is away, and the second one leads elsewhere now.
+    notes(boxOf(0), `L ${work}/up/conf\nT ../conf\nL ${work}/conf\nT one\n`);
+    expect(run('cat one/secrets/key || echo closed')).toBe('closed\n');
+    // The oldest note is made again, and the place of today was closed as well.
+    expect(readlinkSync(join(work, 'conf'))).toBe('one');
+    rmSync(join(work, 'conf'));
+    symlinkSync('two', join(work, 'conf'));
+    expect(run('cat two/secrets/key || echo closed')).toBe('closed\n');
+  });
+
+  it('R5440: the notes about a path that is not on the list close nothing', () => {
+    linked();
+    notes(boxOf(0), `L ${entry()}\nT ../shared/env\n`);
+    fence = { ...fence, denied: [join(home, '.koda')] };
+    expect(run('cat shared/env')).toBe('TOKEN');
+  });
+
+  it('R5440: the notes stay until the link is back, and then a person can change it', () => {
+    linked();
+    // Nothing can be put aside in the folder, so what the command left stays there.
+    mkdirSync(join(home, 'small'));
+    writeFileSync(join(home, 'small/mktemp'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    tools = `${join(home, 'small')}:`;
+    if (platform === 'linux') run('rm app/.env; : > app/.env');
+    else {
+      notes(boxOf((count += 1)), `L ${entry()}\nT ../shared/env\n`);
+      rmSync(entry());
+      writeFileSync(entry(), '');
+    }
+    const first = boxOf(count);
+    expect(lstatSync(entry()).isFile()).toBe(true);
+    expect(existsSync(join(first, 'ways'))).toBe(true);
+    tools = '';
+    expect(run('cat shared/env || echo closed')).toBe('closed\n');
+    expect(readlinkSync(entry())).toBe('../shared/env');
+    expect(existsSync(join(boxOf(count), 'ways'))).toBe(false);
+    rmSync(first, { recursive: true });
+    file('work/other');
+    rmSync(entry());
+    symlinkSync('../other', entry());
+    expect(run('cat other || cat shared/env')).toBe('TOKEN');
+  });
+
+  it('R5440: a command that closes the folder of a link gets it back all the same', () => {
+    linked();
+    run('rm app/.env; : > app/.env; chmod 500 app');
+    expect(readlinkSync(entry())).toBe('../shared/env');
+  });
+
+  it('R5440: no command can write the notes', () => {
+    linked();
+    fence = { ...fence, write: [work, join(home, '.koda')] };
+    const script = `for f in ${home}/.koda/run/prc_0.box/ways ${home}/.koda/run/x; do
+      echo x 2> /dev/null > "$f" || echo closed; done; rm -rf ${home}/.koda/run 2> /dev/null; ls -A ${home}/.koda`;
+    notes(boxOf(0), 'L /a\nT b\n');
+    expect(run(script)).toMatch(/^closed\nclosed\n/);
+    expect(readFileSync(join(boxOf(0), 'ways'), 'utf8')).toBe('L /a\nT b\n');
   });
 });

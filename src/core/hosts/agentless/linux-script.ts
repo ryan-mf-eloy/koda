@@ -10,7 +10,16 @@ export const DOOR_NAME = 's';
 
 const FENCE = `
 hold() { printf '%s\\0' "$@"; }
+# Whether a path is or passes a link that is put back. It is closed where it leads. A mount on its own
+# name would fail while a command has the link away, and what lies there then is put aside (R5440).
+led() {
+  while IFS= read -r k_l; do
+    case $1 in "$k_l" | "$k_l"/*) return 0 ;; esac
+  done < "$k_box/led"
+  return 1
+}
 fence() {
+  cat "$k_box/ways" "$k_box/told" | sed -n 's/^L //p' > "$k_box/led"
   {
     hold --unshare-all --die-with-parent --proc /proc --dev /dev
     [ -n "$k_pty" ] || hold --new-session
@@ -20,7 +29,7 @@ fence() {
     while IFS= read -r k_p; do hold --ro-bind "$k_p" "$k_p"; done < "$k_box/held"
     # A denied path goes last, so nothing opens it again. The list holds where a link leads, too.
     sorted d | while IFS= read -r k_p; do
-      if [ -h "$k_p" ]; then :
+      if [ -h "$k_p" ] || led "$k_p"; then :
       elif [ -d "$k_p" ]; then
         hold --tmpfs "$k_p"
         printf '%s\\n' "$k_p" >> "$k_box/closed"

@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
@@ -9,13 +9,9 @@ import { startPipes } from './live-scripts';
 
 /** What the programs of one system do otherwise, in the place of its own ones. */
 
-const NODE = `#!${process.execPath}\n`;
-/** uutils 0.8, the coreutils of Ubuntu 26.04: \`dd\` cuts a file to the place where it stopped. */
-const UUTILS_DD = `${NODE}const fs = require('node:fs');
-const block = Buffer.alloc(65536);
-const read = fs.readSync(0, block);
-if (read > 0) fs.writeSync(1, block, 0, read);
-else if (!process.argv.includes('conv=notrunc')) fs.ftruncateSync(1, 0);
+/** The `dd` of Ubuntu 26.04 and of macOS with a count: it collects until a block is full. */
+const COLLECTING = `#!/bin/sh
+all=$(cat; echo .) && printf %s "\${all%.}"
 `;
 const place = { os: 'darwin', path: null, run: '/tmp/run' };
 let folder: string;
@@ -45,14 +41,22 @@ async function shell(args: readonly string[], input = '') {
 }
 
 describe.skipIf(process.platform === 'win32')('the scripts of a job', () => {
-  it('keeps the output of a command after its end, whatever `dd` does with a file', async () => {
-    program('dd', UUTILS_DD);
-    const command = ['/bin/sh', '-c', 'echo one; echo two >&2; exit 3'];
+  it('R5413: keeps what a command says while it goes on, whatever other programs collect', async () => {
+    for (const name of ['dd', 'head']) program(name, COLLECTING);
     const base = join(folder, 'job');
-    const { code } = await shell(['-c', WRAPPER, 'koda', base, '022', '/usr/bin:/bin', ...command]);
-    expect(code).toBe(3);
-    expect(readFileSync(`${base}.out`, 'utf8')).toBe('one\n');
-    expect(readFileSync(`${base}.err`, 'utf8')).toBe('two\n');
+    const waits =
+      'echo one; echo two >&2; while [ ! -f "$0" ]; do sleep 0.02; done; echo end; exit 3';
+    const command = ['/bin/sh', '-c', waits, join(folder, 'go')];
+    const job = shell(['-c', WRAPPER, 'koda', base, '022', '/usr/bin:/bin', ...command]);
+    const said = (end: string) =>
+      existsSync(`${base}.${end}`) ? readFileSync(`${base}.${end}`, 'utf8') : '';
+    await expect
+      .poll(() => [said('out'), said('err')], { timeout: 10_000 })
+      .toEqual(['one\n', 'two\n']);
+    writeFileSync(join(folder, 'go'), '');
+    expect((await job).code).toBe(3);
+    expect([said('out'), said('err')]).toEqual(['one\nend\n', 'two\n']);
+    expect(existsSync(`${base}.full`)).toBe(false);
   });
 
   // A pipe of macOS holds 8 KiB, so no read gives more. Linux can make one as small.

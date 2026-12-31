@@ -110,8 +110,8 @@ export interface HostHomeDeps {
   owners: HomeOwners;
   /** Whether this desktop has looked at the host. The rules for its runs name its folders. */
   probed(hostId: string): boolean;
-  /** The kill switch of this desktop is engaged. */
-  killed(): boolean;
+  /** The kill switch of this desktop is engaged, or that of the host (§5.26). */
+  killed(hostId: string): boolean;
   /** Whether the call has its answer here. */
   answered(hostId: string, callId: string): boolean;
   /** Forgets answers that nobody asks for again, in the transaction that learns it. */

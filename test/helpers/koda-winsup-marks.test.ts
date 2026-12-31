@@ -57,7 +57,9 @@ describe.skipIf(!windows)('koda-winsup with a mark', { timeout: 60_000 }, () => 
       const argv = ['cmd.exe', '/d', '/c', 'exit', code.toString()];
       const child = connect(['run', '--stream'], command(dir, 'e', argv, { mark: MARK }));
       child.send('H0000\n');
-      expect((await child.end).code).toBe(code & 0xff);
+      // A program of Linux, as Wine is one, has 8 bits for its code.
+      const heard = process.platform === 'win32' ? code : code & 0xff;
+      expect((await child.end).code).toBe(heard);
       expect(lines(child.err()).slice(2)).toEqual([`${MARK} end ${code.toString()}`, '']);
     }
   });

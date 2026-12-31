@@ -54,11 +54,12 @@ const LEADS = `leads() {
  * Its arguments are the name of its files, the mask for new files, the search path and the command.
  * What it reads and writes itself is private. The command sees none of it, only its own streams.
  *
- * `keep` takes what a pipe has and writes each piece at once, so nothing waits in a buffer. One `dd`
- * takes as many pieces as there is room for blocks: a pipe of macOS gives 8 KiB at a time (R5439).
- * At the limit `keep` goes on reading: a command is not stopped because it says too much. `notrunc`:
- * the `dd` of Ubuntu 26.04 cuts its output to where it stopped, and at the end of the pipe that was
- * all of the file.
+ * `keep` writes each piece of a pipe at once, with one `cat` for all of it. No size may be asked of
+ * a program: the `dd` of macOS and of Ubuntu 26.04 then waits for a full block, and so does the
+ * `head` of others, and a command that goes on would say nothing (R5439, R5413). The system itself
+ * ends the file at the limit. Its unit is 512 bytes for POSIX and 1,024 for the `sh` of macOS, so
+ * the first write asks. At the limit `keep` goes on reading: a command is not stopped because it
+ * says too much.
  */
 export const WRAPPER = `k_base=$1
 k_mask=$2
@@ -67,18 +68,17 @@ shift 3
 umask 077
 ${STARTED}${LEADS}
 leads || exit 125
+: > "$k_base.out" && : > "$k_base.err" && mkfifo "$k_base.o" "$k_base.e" || exit 125
+( trap '' XFSZ; ulimit -f 1 && printf %1024s x > "$k_base.out" ) 2> /dev/null
+k_unit=$(($(wc -c < "$k_base.out")))
 keep() {
-  k_size=0
-  while [ "$k_size" -lt ${OUTPUT_BYTES} ]; do
-    k_most=$(((${OUTPUT_BYTES} - k_size + 65535) / 65536))
-    dd bs=65536 count="$k_most" conv=notrunc >> "$1" 2> /dev/null || { : > "$k_base.full"; break; }
-    k_now=$(($(wc -c < "$1")))
-    [ "$k_now" -gt "$k_size" ] || return
-    k_size=$k_now
-  done
+  if [ "$k_unit" -gt 0 ]; then
+    ( trap '' XFSZ; ulimit -f "$((${OUTPUT_BYTES} / k_unit))"; cat > "$1" ) 2> /dev/null
+  else
+    dd bs=65536 count=${OUTPUT_BYTES / 65536} conv=notrunc > "$1" 2> /dev/null
+  fi || [ "$(($(wc -c < "$1")))" -ge ${OUTPUT_BYTES} ] || : > "$k_base.full"
   cat > /dev/null
 }
-: > "$k_base.out" && : > "$k_base.err" && mkfifo "$k_base.o" "$k_base.e" || exit 125
 printf '%s %s\\n' "$$" "$(started "$$")" > "$k_base.pid.tmp" && mv "$k_base.pid.tmp" "$k_base.pid" || exit 125
 k_in=/dev/null
 [ ! -f "$k_base.in" ] || k_in=$k_base.in
@@ -157,7 +157,8 @@ k_child=$!
 k_watch=$!
 exec 5<&- 6>&- 7<&-
 `;
-  const pipe = `${folder(place.run)}k_pipe="$k_run/"${q(mark)}\n`;
+  // Another command can see the name for a moment, so it is not the whole mark.
+  const pipe = `${folder(place.run)}k_pipe="$k_run/"${q(mark.slice(0, 21))}\n`;
   return whole(`${preamble(command, place, mark)}${input > 0 ? pipe : ''}${keepInput(5)}
 printf '%s\\n' "$k_mark"
 printf '%s\\n' "$k_mark" >&2
@@ -232,11 +233,12 @@ const FILES = 'pid pid.tmp status status.tmp out err in o e full hb hb.seen';
 
 /**
  * Takes away what was around one command, in the folder of this desktop on the host. A sandbox whose
- * own shell was killed has not looked at the Git metadata yet, so that comes first.
+ * own shell was killed has not looked at the Git metadata yet, so that comes first. The
+ * folder stays while a link to a denied path is not back (R5440).
  */
 export const UNBOX = `unbox() {
   k_box=$k_run/$1.box
-  [ ! -d "$k_box" ] || [ -h "$k_box" ] || { finish; rm -rf "$k_box"; }
+  [ ! -d "$k_box" ] || [ -h "$k_box" ] || { finish && rm -rf "$k_box"; }
   k_door=\${1#"\${1%??????????}"}
   rm -rf "$k_run/../${DOORS}/$k_door"
 }

@@ -113,10 +113,15 @@ export function withdraw(ctx: ApprovalsContext, tx: WriteTx, id: string): boolea
   return true;
 }
 
-/** The run on a host that asked for a call of this computer is over (L24b §5.20). */
-export function cancelHostCall(ctx: ApprovalsContext, tx: WriteTx, id: string): boolean {
+/** The run on a host that asked for a call of this computer is over, or must not go on (L24b §5.20). */
+export function cancelHostCall(
+  ctx: ApprovalsContext,
+  tx: WriteTx,
+  id: string,
+  reason: 'run_stopped' | 'kill_switch',
+): boolean {
   const row = ctx.store.get(id);
-  return !!row && row.blocking === 0 && cancelRow(ctx, row, 'run_stopped', tx);
+  return !!row && row.blocking === 0 && cancelRow(ctx, row, reason, tx);
 }
 
 /** The device, its connection or its call is gone, and an answer would run nothing. */

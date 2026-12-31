@@ -144,14 +144,18 @@ export class Connection {
 
   /** Resolves `true` once `ready`, or `false` after `ms`. */
   waitReady(ms: number): Promise<boolean> {
-    if (this.isReady()) return Promise.resolve(true);
+    return this.waitFor('ready', ms);
+  }
+
+  waitFor(state: ConnectionState, ms: number): Promise<boolean> {
+    if (this.view.state === state) return Promise.resolve(true);
     return new Promise((resolve) => {
       const timer = this.timers.setTimeout(() => {
         stop();
         resolve(false);
       }, ms);
       const stop = this.onChange((view) => {
-        if (view.state !== 'ready') return;
+        if (view.state !== state) return;
         stop();
         this.timers.clearTimeout(timer);
         resolve(true);

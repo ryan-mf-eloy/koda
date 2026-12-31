@@ -33,14 +33,24 @@ describe('approvalBlock (follow-up C: the egress card shows its host and options
     expect(block.options.find((o) => o.id === 'deny')?.tone).toBe('danger');
   });
 
-  it('does not repeat a target the Core already put among the detail rows', () => {
-    const block = approvalBlock(
-      approval({ details: [{ label: 'URL', value: 'api.example.com' }] }),
-      t,
-      hostName,
-    );
-    expect(block.description).toBeUndefined();
-    expect(block.details).toEqual([{ label: 'URL', value: 'api.example.com' }]);
+  it('R5449: says the target although a row has it, because the card shows no rows', () => {
+    const details = [{ label: 'URL', value: 'api.example.com' }];
+    const block = approvalBlock(approval({ details }), t, hostName);
+    expect(block.description).toBe('T(pending.target.egress{"target":"api.example.com"})');
+    expect(block.details).toEqual(details);
+  });
+
+  it('R5449: a row of a host never takes the place of the line that says whose question it is', () => {
+    const hostId = 'hst_1' as NonNullable<PendingApproval['hostId']>;
+    // The agent there asks for `http://mac-mini/`, and the host has the name of its machine.
+    for (const label of ['Host', 'guardrails.detail.host', 'guardrails.detail.target'])
+      expect(
+        approvalBlock(
+          approval({ hostId, target: 'mac-mini', details: [{ label, value: 'mac-mini' }] }),
+          t,
+          hostName,
+        ).description,
+      ).toBe('T(pending.onHost{"host":"mac-mini"}) T(pending.target.egress{"target":"mac-mini"})');
   });
 
   it('labels the target of another kind plainly, and says nothing without one', () => {
@@ -65,12 +75,16 @@ describe('approvalBlock (follow-up C: the egress card shows its host and options
       { label: 'Host', value: 'mac-mini' },
       { label: 'Site', value: 'https://example.com' },
     ];
-    const hostId = 'hst_1' as NonNullable<PendingApproval['hostId']>;
-    const fill = { kind: 'tool', about: 'fill', target: 'https://example.com', hostId } as const;
+    const fill = { kind: 'tool', about: 'fill', target: 'https://example.com' } as const;
     const block = approvalBlock(approval({ ...fill, details }), t, hostName);
     expect(block.title).toMatch(/^T\(pending\.approval\.fill/);
     expect(block.description).toBeUndefined();
     expect(block.details).toEqual(details);
+    // R5449: the same question asked by a Koda on a host has the rows of that host.
+    const hostId = 'hst_1' as NonNullable<PendingApproval['hostId']>;
+    expect(approvalBlock(approval({ ...fill, hostId, details }), t, hostName).description).toBe(
+      'T(pending.onHost{"host":"mac-mini"}) T(pending.target.default{"target":"https://example.com"})',
+    );
   });
 
   it('L24b §5.18: a question that a host asks says whose it is', () => {

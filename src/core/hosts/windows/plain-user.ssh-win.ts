@@ -9,6 +9,8 @@ import { createHostInstaller } from '../install';
 import { metricsRequest, readMetrics } from '../metrics/read';
 import { probeHost } from '../probe';
 import { runScript } from '../script';
+import { LOGON, oneShot, SCHEDULE } from './scheduler';
+import { COMMON, psq } from './shell';
 import { realWindows, type RealWindows } from './testing-real';
 
 /**
@@ -92,6 +94,38 @@ describe.each([
     },
   );
 
+  it.runIf(tier === 'powershell')(
+    'R5443: loses the tasks of a lost connection with the next one',
+    { timeout: LONG },
+    async () => {
+      const mine = oneShot(`${host.driver.namespace}-prc_left`);
+      const names = [mine, oneShot('another-desktop-prc_left')];
+      const all = `foreach($folder in (Tasks-Of-Koda $service),$service.GetFolder('\\')){ if($folder){ $folder.GetTasks(1) | ForEach-Object { $_.Path } } }`;
+      const ask = async (work: string) => {
+        const text = `${COMMON}${SCHEDULE}$service=Scheduler\n${work}\n${all}\n`;
+        const { stdout } = await host.driver.script(text, { timeoutMs: 60_000, signal });
+        const paths = stdout
+          .split(/\r?\n/)
+          .filter((path) => names.some((name) => path.endsWith(name)));
+        return paths.sort();
+      };
+      const [own, other] = names.map((name) => [`\\Koda\\${name}`, `\\${name}`]);
+      try {
+        // This user may make the folder of Koda, and tasks in it and beside it.
+        const made = await ask(`$koda=Tasks-Of-Koda $service
+if(-not $koda){ $koda=$service.GetFolder('\\').CreateFolder('Koda') }
+foreach($folder in $koda,$service.GetFolder('\\')){ foreach($name in ${names.map(psq).join(',')}){
+  $null=$folder.RegisterTaskDefinition($name,(New-Task $service '-Command exit'),2,(Who-Am-I),$null,${LOGON.inSession})
+} }`);
+        expect(made).toEqual([...(own ?? []), ...(other ?? [])].sort());
+        await host.again();
+        expect(await ask('')).toEqual([...(other ?? [])].sort());
+      } finally {
+        await ask(names.map((name) => `Drop-Tasks $service ${psq(name)}`).join('\n'));
+      }
+    },
+  );
+
   it.runIf(tier === 'winsup')(
     'L24b §5.33.5: gets a task that starts Koda at the login, and takes it away again',
     { timeout: LONG },
@@ -105,7 +139,7 @@ describe.each([
       const place = { os: 'windows', home, namespace, path: null, loopback: true } as const;
       const tasks = () =>
         powershell(
-          `Get-ScheduledTask -TaskPath '\\Koda\\' -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TaskName) $($_.Triggers[0].CimClass.CimClassName) $($_.Principal.LogonType)" }`,
+          `Get-ScheduledTask -TaskPath '\\Koda\\' -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TaskName) $($_.Triggers[0].CimClass.CimClassName) $($_.Principal.LogonType)" }; exit 0`,
         ).trim();
       await expect(installer.installBoot(there, place, signal)).resolves.toMatchObject({
         startsAt: 'login',

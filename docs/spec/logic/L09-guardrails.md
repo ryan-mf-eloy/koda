@@ -1202,7 +1202,7 @@ host paths.
 A run on an SSH host has the folders of that host only: its output folder, its temp folder and its
 worktree (L24b §5.5). The denylist is made for the home folder of the host, with the entries that a
 person added. Koda resolves these places on the host with each new connection and at most a minute
-before a call. The shell of a host is judged with the last answer: a command whose operands lie
+before a call. A look only adds to what a denied entry ever led to (R5440, below). The shell of a host is judged with the last answer: a command whose operands lie
 outside the known folders asks, and so does every recursive delete there (R4684).
 
 For a code session, resolve the worktree and its primary checkout through
@@ -1258,11 +1258,35 @@ which Git made as links to a denied repository. Koda looks for them before each 
 that finds Git's names. Only when a file there has a name elsewhere does it walk the denied folders
 too. Locally it remembers the answer until the file gets another name. The rules for a Mac follow from
 the language of its profiles and are tested as text and by the macOS jobs.
+
+**Where a denied link led stays closed (R5440).** A command can take a link away again and again, and
+what looks at the link in such a moment finds a plain file. So nothing may depend on one look:
+
+- Each command notes the links on the way to denied paths before it runs. The next command takes the
+  notes of all commands that are still there for the links themselves, closes both where they lead and
+  where the disk leads now, and holds the same links, because it can be the last one that ends. On an
+  agentless host the note is the file `ways` in the folder of the command, below `~/.koda/`, which no
+  sandboxed command can write. Commands of another desktop with the same account count too. The notes
+  go when the links are back. While one cannot be made again they stay, and the next connection tries
+  it again. On this computer and on a host with a Core the notes are in memory.
+- The desktop remembers every place that an entry of a host ever led to, for its own file tools and
+  for the next command. It reads the notes on the host as well, so a restart forgets nothing while a
+  command is still there. The places of an entry go when a person takes the entry from the list, and
+  all of them when the host is another machine (another host key). A new connection keeps them.
+- An entry can lead to 64 places. With more, a command is making links, and nobody knows which place is
+  the real one: every call on that host is then `guardrail.denied {reason: 'denylisted_path'}`.
+- A name that is such a link, or passes one, has no mount of its own on Linux, because that fails while
+  the link is away. What lies there instead is put aside.
+
+A place that an entry led to can be an ordinary folder which the person still needs, for example after
+the person changed the link. To open it again they take the entry from the list and add it again. For an
+entry that is built in, or after too many places, they start Koda again when the command has ended.
 Residual: closed are paths and the names that existed when the command began, so a denied file that
 another program replaces (Linux), makes or links into a writable folder while a command runs is open
 to that command, content that a person moves or copies out of a denied path is no longer denied, and a
 second name in a folder that is only readable, or of a file which this user or macOS keeps Koda from
-listing, is not looked for.
+listing, is not looked for. After a crash of the Core that ran it, a command in the local sandbox
+leaves no note, so a link that it had away at that moment is not made again.
 
 `.env*` files inside roots are not denied; reading them asks (step 18). An `outputDir` or extra dir
 inside the denylist is refused when saved (L10).
@@ -1885,7 +1909,8 @@ while engaged (the approval stays `expired`); a run that was `held(approval-expi
 (core5#3). While engaged no compaction, title or handoff model call is made (L07 §4.1, L06 §5.8,
 §5.10). Remote-core hosts receive it per
 L24b §5.26 (§5.20), and nothing of this computer is read for their runs meanwhile (L24b §3.2,
-R5333). Engage is reachable from the status
+R5333). The switch that a host has of its own takes back the questions of its runs here as well
+(R5445). Engage is reachable from the status
 bar, tray menu, a global shortcut (`Ctrl+Alt+Shift+K` / `⌃⌥⇧K`, owned by main) and paired devices.
 The Core asks main for the keys that the desktop app of this computer has stored (L26 §5.4), or for
 the default of its system: at the start and after each change. It gives the old keys back first. Main

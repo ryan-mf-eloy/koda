@@ -4,17 +4,22 @@ import type { DeviceView } from '@koda/contracts/views/remote';
 import { createHarness, fixtureId } from '../data/test-harness';
 import { memoryKeep } from './fake-keep';
 import type { PhoneRuntime } from './runtime';
+import { confirm } from './biometric';
 import { startPhoneSession } from './session';
 import { createPhoneStore } from './store';
 
 vi.mock('./biometric', () => ({
   canConfirm: () => Promise.resolve(true),
-  confirm: ({ challengeId }: { challengeId: string }, credentialId: string) =>
+  confirm: vi.fn(({ challengeId }: { challengeId: string }, credentialId: string) =>
     Promise.resolve({ challengeId, assertion: `proof of ${credentialId}` }),
+  ),
 }));
 vi.mock('./push', () => ({ refreshPush: () => Promise.resolve() }));
 beforeEach(() => void vi.useFakeTimers());
-afterEach(() => void vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 const row = {
   id: 'dev_1',
@@ -33,6 +38,7 @@ async function setup() {
     locked = false;
     return Promise.resolve({ value: { ok: true, verifiedUntil: row.expiresAt }, changeSeq: 0 });
   });
+  const revoke = vi.fn((_input: unknown) => Promise.resolve({ value: { ok: true }, changeSeq: 0 }));
   const guard = () => {
     if (!locked) return;
     serial += 1;
@@ -54,6 +60,10 @@ async function setup() {
         update: async () => {
           guard();
           return { value: row, changeSeq: 0 };
+        },
+        revoke: async (input: unknown) => {
+          guard();
+          return revoke(input);
         },
       };
       const principal = 'device:dev_1' as const;
@@ -79,7 +89,7 @@ async function setup() {
   const runtime = { store, keep, forget, devices } as unknown as PhoneRuntime;
   const session = startPhoneSession(h.layer, runtime);
   await vi.advanceTimersByTimeAsync(100);
-  return { h, store, keep, session, verify, lock: () => (locked = true) };
+  return { h, store, keep, session, verify, revoke, forget, lock: () => (locked = true) };
 }
 
 it('L30 AC 30: a command that needs the person locks the phone, and `remote.verify` opens it without a reload', async () => {
@@ -134,4 +144,55 @@ it('L24 §9: reads its own row at each connection and forgets the data when its 
   expect(h.layer.cache.entry('agents.list', {}).snapshot.data).toBeUndefined();
   h.layer.dispose();
   h.core.dispose();
+});
+
+/** Signs out, and lets the time pass that the last word of the Core may take. */
+async function leave({ session, h }: Awaited<ReturnType<typeof setup>>) {
+  const reload = vi.fn();
+  vi.stubGlobal('location', { reload });
+  const leaving = session.signOut();
+  await vi.advanceTimersByTimeAsync(3_000);
+  await leaving;
+  expect(reload).toHaveBeenCalledOnce();
+  h.layer.dispose();
+  h.core.dispose();
+}
+
+it('R5427: a sign-out of a phone that rested asks for the person, and the computer forgets it', async () => {
+  const phone = await setup();
+  phone.lock();
+  await leave(phone);
+  expect(phone.verify).toHaveBeenCalledOnce();
+  expect(phone.revoke.mock.calls).toEqual([[{ id: 'dev_1' }]]);
+  expect(phone.forget.mock.calls).toEqual([[undefined]]);
+});
+
+it('R5427: a person who does not confirm is signed out here and told what the computer keeps', async () => {
+  const phone = await setup();
+  phone.lock();
+  vi.mocked(confirm).mockRejectedValueOnce(new KodaError('remote.webauthn_not_allowed'));
+  await leave(phone);
+  expect(phone.revoke).not.toHaveBeenCalled();
+  expect(phone.forget.mock.calls).toEqual([['listed']]);
+});
+
+it('R5427: a sign-out without a connection says that the computer did not hear of it', async () => {
+  const phone = await setup();
+  phone.h.transport.close();
+  await leave(phone);
+  expect(phone.revoke).not.toHaveBeenCalled();
+  expect(phone.forget.mock.calls).toEqual([['listed']]);
+});
+
+it('R5427: the last word of the Core counts when its answer is lost, and a broken line alone does not', async () => {
+  for (const word of [true, false]) {
+    const phone = await setup();
+    phone.revoke.mockImplementationOnce(() => {
+      phone.h.transport.close();
+      if (word) queueMicrotask(() => phone.h.layer.connection.setState('unpaired'));
+      return Promise.reject(new KodaError('rpc.cancelled'));
+    });
+    await leave(phone);
+    expect(phone.forget.mock.calls).toEqual([[word ? undefined : 'listed']]);
+  }
 });

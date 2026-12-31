@@ -28,6 +28,9 @@ export interface HomeCallRow {
   at: number;
 }
 
+/** Which runs are over, or must not go on. */
+export type IsOver = (run: { hostId: string; rootRunId: string; runId: string }) => boolean;
+
 const json = z.string().transform((text) => JSON.parse(text) as unknown);
 const RowSchema = z
   .object({
@@ -56,7 +59,13 @@ const MADE_LATER: ReadonlySet<string> = new Set(['mcp', 'browser_fill_secret']);
 /** What a call waits for. `asked`: a person applied it, and its item is open until the answer. */
 const Waiting = z.looseObject({ approvalId: z.string(), asked: z.literal(true).optional() });
 
-export function createHomeCalls(deps: { db: Db; clock: Clock; publisher: EventPublisher }) {
+export function createHomeCalls(deps: {
+  db: Db;
+  clock: Clock;
+  publisher: EventPublisher;
+  /** The kill switch of this desktop is engaged, or that of the host. For who begins a call. */
+  killed?(hostId: string): boolean;
+}) {
   const { conn } = deps.db;
   const find = conn.prepare('select * from host_home_calls where host_id = ? and call_id = ?');
   const count = conn
@@ -123,7 +132,7 @@ export function createHomeCalls(deps: { db: Db; clock: Clock; publisher: EventPu
     find: (hostId: string, callId: string) => RowSchema.optional().parse(find.get(hostId, callId)),
     save,
     /** Whether the run that asked may still have its call made. */
-    isServed: createStanding(deps.db),
+    isServed: createStanding(deps.db, (hostId) => deps.killed?.(hostId) ?? false),
     applied: (runId: string, tool: string) => count.get(runId, tool) as number,
     /** What a person still has to decide, for the list of L25 §5.13. */
     open: () =>
@@ -144,12 +153,12 @@ export function createHomeCalls(deps: { db: Db; clock: Clock; publisher: EventPu
       }
     },
     /**
-     * The tree of these calls was stopped, and with it the questions that nobody answered. A call
-     * that a person applied is that person's own, and stays.
+     * These calls were stopped, and with them the questions that nobody answered. A call that a
+     * person applied is that person's own, and stays.
      */
-    stopped(tx: WriteTx, runId: string, cancel: (approvalId: string) => void): void {
+    stopped(tx: WriteTx, ended: IsOver, cancel: (approvalId: string) => void): void {
       for (const row of z.array(RowSchema).parse(waiting.all('pending_approval'))) {
-        if (MADE_LATER.has(row.tool) || (row.runId !== runId && row.rootRunId !== runId)) continue;
+        if (MADE_LATER.has(row.tool) || !ended(row)) continue;
         const { data } = Waiting.safeParse(row.payload);
         if (!data || data.asked) continue;
         cancel(data.approvalId);

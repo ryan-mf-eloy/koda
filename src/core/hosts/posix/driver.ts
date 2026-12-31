@@ -11,6 +11,7 @@ import {
   type HelperName,
   type InstallHost,
 } from '../install';
+import { newMark } from '../mark';
 import type { HostDriver, HostJob, HostLink } from '../ports';
 import { POSIX_COMMAND, runScript, TERMINAL_COMMAND } from '../script';
 import { createHostFiles } from './files';
@@ -54,7 +55,6 @@ export async function openPosixDriver(
 ): Promise<HostDriver> {
   const { clock } = deps;
   const namespace = NamespaceSchema.parse(link.namespace);
-  const newMark = () => 'koda-' + deps.ids.ulid();
 
   /** Runs a script of Koda and gives its words, one for each line with the mark. */
   async function ask(

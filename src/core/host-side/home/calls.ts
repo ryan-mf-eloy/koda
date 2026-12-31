@@ -1,6 +1,6 @@
 import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
-import type { Gate } from './gate';
+import type { Gate, Link } from './gate';
 import { OFFLINE, type HomeCall, type HostHomeDeps, type Provenance, type Written } from './ports';
 import { sendBegin, sendRead, sendWrite, type Found } from './procedure';
 import { createSlots } from './slots';
@@ -41,7 +41,10 @@ function orStopped<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
 }
 
 export function createCalls(
-  deps: Pick<HostHomeDeps, 'db' | 'clock' | 'provenance' | 'hold' | 'patienceMs' | 'toldToStop'>,
+  deps: Pick<
+    HostHomeDeps,
+    'db' | 'clock' | 'provenance' | 'hold' | 'patienceMs' | 'toldToStop' | 'killed'
+  >,
   gate: Gate,
   store: DeferredCalls,
 ) {
@@ -149,13 +152,15 @@ export function createCalls(
       refused: (answer: T) => boolean,
     ): Promise<T> {
       const { rootRunId } = deps.provenance(runId);
+      let sentOn: Link | undefined;
       /**
-       * The desktop stopped the run, and may know that nothing came of the call (R5331). It takes no
-       * new call of such a run, so to ask again never begins one. After any other end it could.
+       * The desktop may know that nothing came of the call (R5331, R5445). To ask again must never
+       * begin one. It takes no new call of a run that it stopped. After the kill switch of this
+       * host it might, but on the link that carried the call it has that one already.
        */
       async function wasRefused(): Promise<boolean> {
         const link = gate.there();
-        if (!link || !deps.toldToStop(runId)) return false;
+        if (!link || !(deps.toldToStop(runId) || (deps.killed() && link === sentOn))) return false;
         const enough = new AbortController();
         const cancel = clock.setTimer(ENDED_MS, () => enough.abort());
         try {
@@ -172,6 +177,7 @@ export function createCalls(
         for (let first = true; ; first = false) {
           try {
             const link = await gate.whenLive(signal, first);
+            sentOn = link;
             try {
               return await orStopped(signal, send(link.home, rootRunId, signal));
             } catch (error) {

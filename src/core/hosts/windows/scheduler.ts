@@ -19,7 +19,27 @@ function Is-Missing($failure){
   while($at.InnerException){ $at=$at.InnerException }
   ($at.HResult -band 0xffff) -in 2,3
 }
+function Who-Am-I { [Security.Principal.WindowsIdentity]::GetCurrent().Name }
+function Tasks-Of-Koda($service){ try{ $service.GetFolder('\\Koda') }catch{ if(-not (Is-Missing $_)){ throw } } }
+# The folder of Koda goes with its last task. It stays while it holds one of another user.
+function Drop-Tasks($service,[string]$like){
+  $koda=Tasks-Of-Koda $service
+  foreach($folder in @($koda,$service.GetFolder('\\'))){
+    if(-not $folder){ continue }
+    $names=@($folder.GetTasks(1) | ForEach-Object { $_.Name } | Where-Object { $_ -like $like })
+    foreach($one in $names){ try{ $folder.DeleteTask($one,0) }catch{} }
+  }
+  if($koda -and $koda.GetTasks(1).Count -eq 0){ try{ $service.GetFolder('\\').DeleteFolder('Koda',0) }catch{} }
+}
 `;
+
+/**
+ * The one-shot tasks that start a command of this desktop (tier 2, L24b §5.30). Their script deletes
+ * each at once. When the connection is lost in that moment, the next one deletes it (R5443).
+ */
+export const oneShot = (job: string): string => `koda-${job}`;
+export const dropOneShots = (namespace: string): string =>
+  `try{ Drop-Tasks (Scheduler) '${oneShot(namespace)}-*' }catch{}`;
 
 /** `RegisterTaskDefinition`: how a task gets its user, without a password in either case. */
 export const LOGON = { withoutSession: 2, inSession: 3 } as const;
