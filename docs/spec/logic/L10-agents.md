@@ -640,7 +640,8 @@ removed from the desktop build and lives only in the mock Core.
 the same priority as mood: `agent.activity.waiting` `{ title }` (approval or form title, else that of the conversation),
 `agent.activity.replying` `{ conversation }`, `agent.activity.tool` `{ tool }` (tool display name,
 L08), `agent.activity.thinking` `{ conversation }`, `agent.activity.task` `{ key, title }` when the
-run belongs to a task (overrides `replying`/`thinking`). Null when idle.
+run belongs to a task (overrides `replying`/`thinking`). Null when idle. A conversation without a
+name leaves its parameter empty, and the text goes without it ("Thinking", R5784).
 
 #### 5.6.3 Stats (last 7 local days, including today, in the user's time zone)
 

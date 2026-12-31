@@ -375,9 +375,9 @@
   "agent": {
     "activity": {
       "waiting": "Waiting for you: {{title}}",
-      "replying": "Replying in {{conversation}}",
+      "replying": "Replying",
       "tool": "Using {{tool}}",
-      "thinking": "Thinking in {{conversation}}",
+      "thinking": "Thinking",
       "task": "Working on {{key}}: {{title}}"
     },
     "feed": {
@@ -785,6 +785,12 @@
     "run": {
       "notice": {
         "model_switched": "Switched from {{from}} to {{model}}"
+      }
+    },
+    "agent": {
+      "activity": {
+        "replying": "Replying in {{conversation}}",
+        "thinking": "Thinking in {{conversation}}"
       }
     }
   },

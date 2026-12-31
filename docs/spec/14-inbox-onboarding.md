@@ -4,11 +4,14 @@
 
 Everything that happened while you were away, most urgent first.
 
-- Header: title, unread count, "Mark all as read", filter tabs: **All** · **Needs you** ·
+- Header: title, unread count, "Mark all as read" (an icon on a phone), filter tabs: **All** · **Needs you** ·
   **Mentions** · **Finished** · **Failed**.
 - Two-pane on wide windows: list (420px) + preview. On narrow, list only.
 - Items, counts, read marks and snoozes are the Core's (L25). The list loads a page at a time.
-- Row (60px): agent avatar (`md`; a kind glyph when there is no agent), title (bold when unread),
+- Rows stand under short headings, one per stretch: **Needs you** (unread decisions), **Failed**,
+  **New** and **Earlier** (read). The order is the Core's (L25 §5.4).
+- Row (60px): agent avatar (`md`; a kind glyph when there is no agent), title (bold when unread; two
+  lines when there is no body),
   `×N` when the same thing happened more than once, a one-line body led by a small kind glyph
   coloured by meaning (decision amber, finished green, failed red, others muted; a notice is an
   information glyph), time; hover actions: mark read, snooze, open.
@@ -44,8 +47,8 @@ Four steps, each with one thing to do (R5770).
 2. **Connect a model** — provider cards (Anthropic, OpenAI, Google, xAI, Ollama, Other); picking one
    reveals a key field or sign-in button. A **pasted** key is tested at once; a typed one waits for
    "Test" or Enter. Picking Ollama looks for it at once. "I'll do this later".
-3. **Pick your first teammates** — starter teammates with mascots (multi-select, 3 preselected),
-   each toggles with a little hop. They come from onboarding's own starter team
+3. **Pick your first teammates** — six faces in a grid, name and role under each (multi-select, 3
+   preselected); each toggles with a little hop. They come from onboarding's own starter team
    (`services.onboarding.starterTeam()`, `StarterAgent`, copy under `onboarding:team.starters`);
    they are not templates and never appear in the Templates tab.
 4. **Ready** — the chosen mascots gather in a row and look at the user; "Optional extras" (search by

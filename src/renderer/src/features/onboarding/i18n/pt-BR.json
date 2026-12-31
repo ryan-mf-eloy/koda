@@ -24,7 +24,7 @@
   },
   "connect": {
     "title": "Conecte um modelo",
-    "description": "Cole uma chave e o Koda confere. Dá para adicionar outras depois.",
+    "description": "Cole uma chave e o Koda confere.",
     "other": "Outro",
     "keyLabel": "Chave de API da {{name}}",
     "keyHint": "Fica no chaveiro do sistema, neste computador.",
@@ -57,7 +57,6 @@
   "vault_later_permissions": "Até você escolher uma frase secreta, o Koda não consegue guardar chaves nem conceder permissões como confiar em uma pasta, “Sempre permitir” ou elevar um modo. Você pode escolher uma depois em Configurações.",
   "team": {
     "title": "Escolha seus primeiros colegas",
-    "description": "Você muda isso quando quiser.",
     "continue_one": "Continuar com {{count}} colega",
     "continue_other": "Continuar com {{count}} colegas",
     "skip": "Continuar sem equipe",
@@ -100,10 +99,9 @@
   "ready": {
     "title": "Sua equipe está pronta",
     "titleAlone": "Tudo pronto",
-    "description_one": "Seu colega está te esperando. Dê um oi.",
-    "description_other": "{{count}} colegas estão te esperando. Dê um oi.",
-    "descriptionAlone": "Adicione colegas quando quiser pela página de Agentes.",
-    "open": "Abrir o Koda"
+    "descriptionAlone": "Adicione colegas quando quiser, em Agentes.",
+    "open": "Abrir o Koda",
+    "description": "Dê um oi."
   },
   "commands": {
     "welcome": "Ver o tour de boas-vindas"

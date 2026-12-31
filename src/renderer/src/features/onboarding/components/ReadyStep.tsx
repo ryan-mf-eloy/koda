@@ -24,13 +24,13 @@ export function ReadyStep({ team }: ReadyStepProps) {
         variants={parent}
         initial="hidden"
         animate="visible"
-        className="flex flex-wrap items-end justify-center gap-x-4 gap-y-5"
+        className="flex flex-wrap items-end justify-center gap-x-2 gap-y-5"
       >
         {team.map((starter) => (
           <motion.li
             key={starter.id}
             variants={child}
-            className="flex w-20 flex-col items-center gap-2"
+            className="flex w-24 flex-col items-center gap-2"
           >
             <Mascot spec={starter.mascot} mood="success" size="xl" />
             <span className="w-full truncate text-xs text-fg-secondary">{text.name(starter)}</span>

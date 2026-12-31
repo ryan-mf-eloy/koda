@@ -17,8 +17,8 @@ export function TeamStep({ starters, selected, onToggle }: TeamStepProps) {
   const { t } = useTranslation('onboarding');
   return (
     <div className="flex flex-col gap-5">
-      <StepHeading title={t('team.title')} description={t('team.description')} />
-      <div className="grid grid-cols-2 gap-2">
+      <StepHeading title={t('team.title')} />
+      <div className="grid grid-cols-3 gap-2">
         {starters ? (
           starters
             .slice(0, SHOWN)
@@ -31,7 +31,7 @@ export function TeamStep({ starters, selected, onToggle }: TeamStepProps) {
               />
             ))
         ) : (
-          <MascotLoader variant="inline" className="col-span-2 py-8" />
+          <MascotLoader variant="inline" className="col-span-3 py-8" />
         )}
       </div>
     </div>
