@@ -3,10 +3,9 @@ import { detectPlatform, type Platform } from '../probe';
 import type { HostLink } from '../ports';
 import type { HostRecord } from '../record';
 import type { AttemptRequest, Attempts, Stage } from './attempt';
-import type { ShownKey } from './connection';
 import { createHostLink } from './link';
 import { createChannelPool } from './pool';
-import type { KeyVerdict } from './trust';
+import type { CheckedKey } from './trust';
 
 /**
  * One connection of its own, for a test (L24b §5.4). Nothing is stored and no state changes. `work`
@@ -17,7 +16,7 @@ export async function withOneLink<T>(
   host: HostRecord,
   request: Pick<AttemptRequest, 'signal' | 'through'> & {
     onStage(stage: Stage | 'platform'): void;
-    onKey(key: ShownKey, verdict: KeyVerdict): void;
+    onKey(key: CheckedKey): void;
   },
   work: (link: HostLink, found: Platform) => Promise<T>,
 ): Promise<T> {

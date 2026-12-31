@@ -3,7 +3,6 @@ import { KodaError } from '../../kernel';
 import type { HostConnections, HostLink } from '../ports';
 import type { AttemptRequest, Attempts } from './attempt';
 import { createBook } from './book';
-import type { ShownKey } from './connection';
 import {
   refusal,
   statusOf,
@@ -18,6 +17,7 @@ import { backoffMs, nextState, type LinkEvent } from './link-state';
 import type { LoginQuestion } from './login';
 import { reach } from './reach';
 import { routeOf } from './route';
+import type { CheckedKey } from './trust';
 
 /** One link per host, shared by everything that needs it (L24b §4.1, §5.1, §5.11). */
 
@@ -36,8 +36,8 @@ export interface ConnectionManager extends HostConnections {
   trusted(hostId: string): void;
   /** Attempts that failed one after another. */
   attempts(hostId: string): number;
-  shown(hostId: string): ShownKey | undefined;
-  showed(hostId: string, key: ShownKey): void;
+  shown(hostId: string): CheckedKey | undefined;
+  showed(hostId: string, key: CheckedKey): void;
   /** Another network, or awake again: what waits for its turn is tried at once. */
   nudge(): void;
   /** The row is gone, or the host was archived. */
@@ -273,6 +273,11 @@ export function createConnections(deps: {
     },
     trusted(id) {
       const entry = book.entry(id);
+      if (entry.shown) {
+        const { alg, sha256 } = entry.shown;
+        const check = { verdict: 'match', against: { alg, sha256, from: 'koda' } } as const;
+        entry.shown = { ...entry.shown, check };
+      }
       if (entry.via === null && nextState(entry.state, 'trust')) void start(entry, 'trust');
     },
     attempts: (id) => book.find(id)?.attempts ?? 0,

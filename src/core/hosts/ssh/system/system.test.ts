@@ -161,7 +161,7 @@ describe.skipIf(!hasOpenSsh || process.platform === 'win32')("the user's own ssh
     const line = `[${fake.host}]:${fake.port} ${fake.hostKey.publicKey}\n`;
     file('known_hosts', line);
     await open({ hostKey: null }, { onKey });
-    expect(shown.at(-1)?.verdict).toBe('record');
+    expect(shown.at(-1)?.key.check).toMatchObject({ verdict: 'match', record: true });
     expect(readFileSync(join(home, '.ssh', 'known_hosts'), 'utf8')).toBe(line);
     expect((await attempts.plan(record(at))).system?.args.join(' ')).not.toContain('koda-key');
   });

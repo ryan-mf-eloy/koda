@@ -163,7 +163,7 @@ Trello mentions at a single location. They share one authorization record.
 | m5-verify   | L18:1251 | [Events](../research/integrations/verification.md#events)                                    | Verified documented retry differences. Recovery past vendor retention is unproven.                                  | L18:1120    |
 | m5-verify   | L18:1296 | [Events](../research/integrations/verification.md#events)                                    | Not verifiable here. M7 needs real change histories to prove field-level versions.                                  | L18:1165    |
 | m5-verify   | L18:1671 | [Events](../research/integrations/verification.md#events)                                    | Not verifiable here. Per-app and resource quotas do not guarantee two independent receivers.                        | L18:1509    |
-| m5-verify   | L18:2499 | [Events](../research/integrations/verification.md#events)                                    | Not verifiable here. M7 and M10 need concurrent registrations and receiver handover.                                | L18:2280    |
+| m5-verify   | L18:2501 | [Events](../research/integrations/verification.md#events)                                    | Not verifiable here. M7 and M10 need concurrent registrations and receiver handover.                                | L18:2280    |
 | m5-verify   | L28:860  | [Manual accounts](../research/integrations/verification.md#manual-accounts)                  | Not verifiable here. M11 checklist M25 requires approved accounts and a TLS database.                               | L28:679     |
 
 ## M4

@@ -15,7 +15,7 @@ import { openSystem, systemTarget, type SystemClient } from './system';
 import type { SystemTarget } from './system/options';
 import { fileOf, resolveTarget, type Hop, type Target } from './target';
 import { DIAL_MS, startProxyCommand, within, type Dialer, type ProxyRunner } from './transport';
-import { judgeKey, knownKinds, type KeyVerdict } from './trust';
+import { judgeKey, knownKinds, type CheckedKey } from './trust';
 
 /** One attempt to reach a host: the way there, its key, the login (L24b §5.1–§5.3). */
 
@@ -60,7 +60,7 @@ export interface AttemptRequest {
   through(hops: readonly Hop[] | undefined, signal: AbortSignal): Promise<HostLink>;
   onStage?(stage: Stage): void;
   /** The key that the server showed, before anything follows from it. */
-  onKey?(key: ShownKey, verdict: KeyVerdict): void;
+  onKey?(key: CheckedKey): void;
 }
 
 export function createAttempts(deps: AttemptDeps) {
@@ -235,11 +235,12 @@ export function createAttempts(deps: AttemptDeps) {
     plan,
     open: (plan: Plan, request: AttemptRequest) =>
       connect(plan, request, (key) => {
-        const verdict = judgeKey(plan.host.hostKey, plan.known, key);
-        request.onKey?.(key, verdict);
-        if (verdict === 'mismatch') return new LinkFailure('key-mismatch', 'host.key_mismatch');
-        if (verdict === 'unknown') return new LinkFailure('key-unknown', 'host.untrusted_key');
-        return undefined;
+        const check = judgeKey(plan.host.hostKey, plan.known, key);
+        request.onKey?.({ ...key, check });
+        if (check.verdict === 'match') return undefined;
+        return check.verdict === 'unknown'
+          ? new LinkFailure('key-unknown', 'host.untrusted_key')
+          : new LinkFailure('key-mismatch', 'host.key_mismatch');
       }),
     /** One more connection to a host whose key and login are known to be good. */
     again: (plan: Plan, key: ShownKey, request: Pick<AttemptRequest, 'signal' | 'through'>) =>

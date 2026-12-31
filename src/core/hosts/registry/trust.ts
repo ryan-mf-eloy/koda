@@ -18,6 +18,8 @@ export function createTrust(deps: RegistryDeps) {
       const row = rows.get(id);
       const shown = links.shown(id);
       if (shown?.sha256 !== sha256) throw new KodaError('host.key_mismatch_unconfirmed');
+      // It would be blocked again at once. A look at the host after the line is gone says so (R5561).
+      if (shown.check.verdict === 'revoked') throw new KodaError('host.key_mismatch');
       const commit = (tx: WriteTx) => {
         rows.update(tx, id, {
           host_key_alg: shown.alg,

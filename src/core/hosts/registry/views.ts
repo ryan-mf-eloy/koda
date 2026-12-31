@@ -1,10 +1,11 @@
+import { sep } from 'node:path';
 import type * as z from 'zod';
 import { HostIdSchema } from '@koda/contracts/entities/automation-runs';
 import type { HostMetrics } from '@koda/contracts/entities/host-capabilities';
 import type { HostDetailViewSchema, HostViewSchema } from '@koda/contracts/entities/hosts';
 import { MANAGED_RUNTIMES } from '@koda/contracts/views/hosts';
 import type { LinkStatus } from '../ports';
-import { hostStatusOf, type ShownKey, type Target } from '../ssh';
+import { hostStatusOf, type CheckedKey, type KeyCheck, type Target } from '../ssh';
 import type { HostRow } from './rows';
 
 /** What the interface sees of a host (L24b §3.2). No secret and no reference to one is in it. */
@@ -75,18 +76,31 @@ const envView = (row: HostRow): HostDetailView['env'] =>
     'value' in entry ? { key: entry.key, value: entry.value } : { key: entry.key, secret: true },
   );
 
+function checkView({ verdict, against }: KeyCheck, home?: string): HostDetailView['keyCheck'] {
+  if (!against) return { verdict };
+  const { file, line, ...key } = against;
+  if (home === undefined || file === undefined || line === undefined)
+    return { verdict, against: key };
+  const short = file.startsWith(home + sep) ? `~${file.slice(home.length)}` : file;
+  return { verdict, against: { ...key, file: short, line } };
+}
+
 export function detailView(
   row: HostRow,
   live: LiveHost,
   more: {
     /** Undefined when the user's file cannot be read or leaves no way. */
     proxy?: Target['proxy'] | undefined;
-    shown?: ShownKey | undefined;
+    shown?: CheckedKey | undefined;
+    /** Rows of the hosts in front of this one. */
+    way?: readonly string[];
+    /** The home folder, for a person who may see where the files of this computer are. */
+    filesUnder?: string;
     prompt?: HostDetailView['prompt'];
     offered?: HostDetailView['offeredRuntimes'] | undefined;
   },
 ): HostDetailView {
-  const { proxy, shown, prompt, offered = [] } = more;
+  const { proxy, shown, prompt, offered = [], way = [], filesUnder } = more;
   const { host_key_alg: alg, host_key_sha256: sha256 } = row;
   return {
     ...hostView(row, live),
@@ -96,13 +110,19 @@ export function detailView(
     ...(row.key_path === null ? {} : { keyPath: row.key_path }),
     secretStored: (row.auth === 'key' ? row.key_passphrase_secret : row.password_secret) !== null,
     ...(row.jump_host_id === null ? {} : { jumpHostId: row.jump_host_id }),
+    ...(way.length === 0 ? {} : { jumpHostIds: way.map((id) => HostIdSchema.parse(id)) }),
     transport: row.transport,
     ...(row.ssh_config_alias === null ? {} : { sshConfigAlias: row.ssh_config_alias }),
     ...(proxy ? { proxyCommand: proxy } : {}),
     ...(alg && sha256
       ? { hostKey: { alg, sha256, ...at('confirmedAt', row.host_key_confirmed_at) } }
       : {}),
-    ...(shown ? { shownKey: { alg: shown.alg, sha256: shown.sha256 } } : {}),
+    ...(shown
+      ? {
+          shownKey: { alg: shown.alg, sha256: shown.sha256 },
+          keyCheck: checkView(shown.check, filesUnder),
+        }
+      : {}),
     ...(prompt ? { prompt } : {}),
     ...(row.default_dir === null ? {} : { defaultDir: row.default_dir }),
     concurrency: row.concurrency,

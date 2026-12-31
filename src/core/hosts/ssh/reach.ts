@@ -51,10 +51,10 @@ export async function reach(
       onStage: (stage) => {
         if (stage === 'hostkey') book.step(entry, 'connected');
       },
-      onKey(key, verdict) {
+      onKey(key) {
         entry.shown = key;
-        if (verdict === 'record') request.onRecord({ alg: key.alg, sha256: key.sha256 });
-        if (verdict === 'record' || verdict === 'match') book.step(entry, 'key-matches');
+        if (key.check.record) request.onRecord({ alg: key.alg, sha256: key.sha256 });
+        if (key.check.verdict === 'match') book.step(entry, 'key-matches');
       },
     });
     connection = first;

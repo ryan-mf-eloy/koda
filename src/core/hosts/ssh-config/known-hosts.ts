@@ -15,6 +15,9 @@ export interface KnownKey {
   /** The key as the server sends it. */
   blob: Buffer;
   revoked: boolean;
+  /** Where the user finds the line. `lookupKnownHosts` knows no file. */
+  file?: string;
+  line: number;
 }
 
 export interface KnownHosts {
@@ -51,7 +54,7 @@ export function lookupKnownHosts(
   const name =
     host.alias?.toLowerCase() ?? (host.port === 22 ? plain : `[${plain}]:${host.port.toString()}`);
   const keys: KnownKey[] = [];
-  for (const line of text.split(/\r?\n/)) {
+  for (const [at, line] of text.split(/\r?\n/).entries()) {
     const fields = line.trim().split(/\s+/);
     if (!fields[0] || fields[0].startsWith('#')) continue;
     const marker = fields[0].startsWith('@') ? fields.shift()?.toLowerCase() : undefined;
@@ -59,7 +62,7 @@ export function lookupKnownHosts(
     const [names, type, data] = fields;
     if (!names || !type || !data || !matchesNames(names, name)) continue;
     const blob = Buffer.from(data, 'base64');
-    if (blob.length > 0) keys.push({ type, blob, revoked: marker === '@revoked' });
+    if (blob.length > 0) keys.push({ type, blob, revoked: marker === '@revoked', line: at + 1 });
   }
   return keys;
 }
@@ -75,7 +78,7 @@ export async function readKnownHosts(
   for (const path of paths) {
     // A file that cannot be read trusts nobody, and then the person is asked.
     const text = await readTextFile(path, FILE_LIMIT).catch(() => undefined);
-    if (text) keys.push(...lookupKnownHosts(text, host));
+    if (text) keys.push(...lookupKnownHosts(text, host).map((key) => ({ ...key, file: path })));
   }
   return { keys };
 }

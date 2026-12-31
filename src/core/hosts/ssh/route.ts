@@ -1,3 +1,4 @@
+import { KodaError } from '../../kernel';
 import type { HostRecord } from '../record';
 import { LinkFailure } from './failure';
 import type { Hop, Target } from './target';
@@ -56,4 +57,19 @@ export async function routeOf(
     seen.add(at.id);
   }
   return first;
+}
+
+/** The hosts on the way, from this computer on. A hop without a row yet ends the list (R5563). */
+export async function wayTo(host: HostRecord, first: Target, deps: RouteDeps): Promise<string[]> {
+  const way: string[] = [];
+  try {
+    let at = jumpOf(host, first.hops, deps);
+    while (at && at.id !== host.id && !way.includes(at.id) && way.length < MAX_JUMPS) {
+      way.unshift(at.id);
+      at = jumpOf(at, (await deps.target(at)).hops, deps);
+    }
+  } catch (error) {
+    if (!(error instanceof KodaError)) throw error;
+  }
+  return way;
 }

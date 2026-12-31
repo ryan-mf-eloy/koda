@@ -122,6 +122,7 @@ export const HostDetailViewSchema = HostViewSchema.extend({
   keyPath: z.string().max(4_096).optional(),
   secretStored: z.boolean(),
   jumpHostId: HostIdSchema.optional(),
+  jumpHostIds: z.array(HostIdSchema).min(1).max(HOST_LIMITS.jumpDepth).optional(),
   transport: z.enum(views.HOST_TRANSPORTS),
   sshConfigAlias: z.string().max(256).optional(),
   proxyCommand: z
@@ -140,6 +141,20 @@ export const HostDetailViewSchema = HostViewSchema.extend({
     .optional(),
   shownKey: z
     .strictObject({ alg: z.string().max(128), sha256: HostKeyFingerprintSchema })
+    .optional(),
+  keyCheck: z
+    .strictObject({
+      verdict: z.enum(views.HOST_KEY_VERDICTS),
+      against: z
+        .strictObject({
+          alg: z.string().max(128),
+          sha256: HostKeyFingerprintSchema,
+          from: z.enum(views.HOST_KEY_SOURCES),
+          file: z.string().max(4_096).optional(),
+          line: z.int().positive().optional(),
+        })
+        .optional(),
+    })
     .optional(),
   prompt: z
     .strictObject({
