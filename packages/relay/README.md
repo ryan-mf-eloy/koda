@@ -30,12 +30,61 @@ docker run --read-only -p 443:8443 -v /etc/koda-relay:/tls:ro koda-relay \
   --room <id> --port 8443 --tls-cert /tls/fullchain.pem --tls-key /tls/privkey.pem
 ```
 
-Behind a proxy the relay listens on 127.0.0.1 only, so use `--network host` there.
+Behind a proxy use `--network host` in place of `-p`.
 
 ## Behind a proxy
 
-The proxy has to pass on `Host`, `Origin` and WebSockets, set `X-Forwarded-For`, and allow a
-connection to be quiet for 60 seconds. Bodies are up to 1 MiB.
+The relay listens on 127.0.0.1 only, so the proxy runs on the same machine. It has to pass on `Host` with
+its port, `Origin` and WebSockets, set `X-Forwarded-For`, and allow a connection to be quiet for 60
+seconds. Bodies are up to 1 MiB. With one of these two in front, `koda-relay --room <id> --behind-proxy`
+needs nothing else.
+
+The address of a webhook is a secret, and a proxy writes addresses to its log: nginx every one, and both of
+them those that fail. These settings turn that off.
+
+Caddy, which gets the certificate itself:
+
+```caddyfile
+{
+    log default {
+        exclude http.log.error
+    }
+}
+
+relay.example.com {
+    reverse_proxy 127.0.0.1:8443
+}
+```
+
+nginx:
+
+```nginx
+map $http_upgrade $relay_connection {
+    default upgrade;
+    ''      close;
+}
+
+server {
+    listen 443 ssl;
+    server_name relay.example.com;
+    ssl_certificate     /etc/koda-relay/fullchain.pem;
+    ssl_certificate_key /etc/koda-relay/privkey.pem;
+    access_log off;
+    error_log /var/log/nginx/error.log crit;
+    client_max_body_size 1m;
+
+    location / {
+        proxy_pass http://127.0.0.1:8443;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $relay_connection;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_read_timeout 75s;
+        proxy_send_timeout 75s;
+    }
+}
+```
 
 ## What it keeps
 
