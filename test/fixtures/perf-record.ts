@@ -21,8 +21,15 @@ export function recordCounter(name: string, value: number): void {
 }
 
 /** A measurement with a budget in another document, as `search.query` of L25 §8. */
-export function recordOther(name: string, value: number, unit: string, budget: number): void {
-  console.warn(`[perf] ${name} ${value.toFixed(2)} ${unit}, budget ${String(budget)}`);
+export function recordOther(
+  name: string,
+  value: number,
+  unit: string,
+  budget: number | null,
+): void {
+  console.warn(
+    `[perf] ${name} ${value.toFixed(2)} ${unit}, budget ${budget === null ? 'none' : String(budget)}`,
+  );
   write({ other: { name, value, unit, budget } });
 }
 

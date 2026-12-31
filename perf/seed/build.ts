@@ -10,7 +10,7 @@ import { idOf, type SeedSpec } from './spec';
 import { insertUsage } from './usage';
 
 const HOUR = 3_600_000;
-export const DAY = 24 * HOUR;
+const DAY = 24 * HOUR;
 const HUES = ['coral', 'honey', 'moss', 'mint', 'sky', 'iris'];
 const SHAPES = ['circle', 'square', 'cloud', 'drop', 'star', 'bean'];
 const STATES = ['backlog', 'planned', 'in-progress', 'in-review', 'done'] as const;
