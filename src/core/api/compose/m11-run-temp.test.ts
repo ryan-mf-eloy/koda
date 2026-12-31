@@ -47,7 +47,7 @@ it.skipIf(process.platform === 'win32')(
     );
     const { said, dataDir } = await shell(
       t,
-      'f=$(mktemp) && echo one > "$f" && cat "$f"; mkdir -p "$npm_config_cache" && echo two > "$npm_config_cache/x" && cat "$npm_config_cache/x"; echo "at $TMPDIR"',
+      'f=$(mktemp "$TMPDIR/x.XXXXXX") && echo one > "$f" && cat "$f"; mkdir -p "$npm_config_cache" && echo two > "$npm_config_cache/x" && cat "$npm_config_cache/x"; echo "at $TMPDIR"',
     );
     expect(said).toMatch(/^one\ntwo\nat /);
     const folder = /at (.*)/.exec(said)?.[1] ?? '';

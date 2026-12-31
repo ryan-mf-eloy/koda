@@ -1490,7 +1490,10 @@ overlay cache; the gitdirs of the write roots, for a linked worktree its gitdir 
 that holds `config` and `hooks`;
 `guardrails.sandboxReadExtra`), with its own egress listener.
 Residual: the library keeps `/tmp/claude` writable for every confined command and shared between
-them; Koda points `TMPDIR`, `TMP` and `TEMP` at the run's own temp directory instead. The helper's
+them; Koda points `TMPDIR`, `TMP` and `TEMP` at the run's own temp directory instead. The `mktemp` of
+macOS looks at none of them when it gets no path, and its own folder belongs to every program of the
+person, so a confined command may not write there: the `shell` tool tells the model to give
+`mktemp "$TMPDIR/x.XXXXXX"` (R5670). The helper's
 directory is read-only in every profile (an install or checkout under the denied home would hide
 it). Koda does not fall back to the library's helper-less mode (`allowAllUnixSockets`) where the
 helper's namespace is refused: that mode keeps bubblewrap's filesystem and network namespaces but

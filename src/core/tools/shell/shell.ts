@@ -177,7 +177,7 @@ export function shellTool(deps: ShellDeps) {
     group: 'shell',
     origin: 'native',
     description:
-      'Run a shell command (bash -c) in the working directory. Output is stdout and stderr merged; stdin is empty unless given. Set background: true for long-running processes (dev servers, watchers) and read them with job_output. timeout_ms limits foreground execution (120 s by default, 600 s maximum) or background lifetime (8 h by default, 24 h maximum).',
+      'Run a shell command (bash -c) in the working directory. Output is stdout and stderr merged; stdin is empty unless given. Temporary files go to $TMPDIR, also with mktemp (mktemp "$TMPDIR/x.XXXXXX"). Set background: true for long-running processes (dev servers, watchers) and read them with job_output. timeout_ms limits foreground execution (120 s by default, 600 s maximum) or background lifetime (8 h by default, 24 h maximum).',
     input: ShellInput,
     classes: (input, { scope }) =>
       Promise.resolve(deps.guardrails.shellClasses(input.command, scope.shell?.platform)),
