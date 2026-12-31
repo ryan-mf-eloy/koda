@@ -71,6 +71,25 @@ written since the first.
 What nobody tried: a full disk at each step of a restore, an import and a way back; a wipe on Windows
 while a reader thread has the file open.
 
+## Round 1, 11E: the screens
+
+No blocker, three majors and two minors.
+
+| ID            | Failure before correction                                                                                                                                      | Correction and case                                                                                                                                                                                    |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 11E-1 · major | A run that failed left an empty answer. Neither the conversation nor the inbox said why, although L06 and L07 promise a block with the reason.                 | `d312c11f` · R5730 · [`failed.test.ts`](../../src/core/engine/messages/failed.test.ts), [`failed-run.test.tsx`](../../src/renderer/src/features/chat/components/failed-run.test.tsx)                   |
+| 11E-2 · major | The note of a change of model read "Switched from {{from}} to {{to}}", in both languages.                                                                      | `17f8e510` · R5731 · [`message-params.test.ts`](../../test/i18n/message-params.test.ts), [`SystemMessage.test.tsx`](../../src/renderer/src/features/chat/components/transcript/SystemMessage.test.tsx) |
+| 11E-3 · major | Eight texts of errors of a model vendor showed the names of their variables.                                                                                   | `1533eac1` · R5732 · [`named-text.test.ts`](../../src/renderer/src/app/named-text.test.ts)                                                                                                             |
+| 11E-4 · minor | A phone was offered eleven actions of the computer in Privacy & data, with the whole dialog to delete all data, and the dialog said that hosts did not answer. | `387a0360` · R5733 · [`privacy-phone.test.tsx`](../../src/renderer/src/features/settings/sections/privacy-phone.test.tsx)                                                                              |
+| 11E-5 · minor | The note of a run that a host made did not say when it ran.                                                                                                    | `a682d679` · R5734 · [`SystemMessage.test.tsx`](../../src/renderer/src/features/chat/components/transcript/SystemMessage.test.tsx)                                                                     |
+
+The auditor also saw that a page that throws ended in the English page of the router with a stack. The pages stand behind a
+boundary now (R5735, [`PageFailed.test.tsx`](../../src/renderer/src/app/shell/PageFailed.test.tsx)).
+
+Not read in this round and part of round 2: the code screens, computer use, the gallery, the charts of the reports, the dialogs of
+integrations, the task board, the workflow editor, the search palette, the vault dialogs, the pairing and the lock of the phone, and
+the order of the focus.
+
 ## Round 1, 11F: what the text promises and nobody built
 
 Three majors and eight minors, found by reading each chapter against the tree. 11F ran no test, so each
