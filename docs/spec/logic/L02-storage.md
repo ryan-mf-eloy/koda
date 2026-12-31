@@ -1074,7 +1074,9 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
   64 MiB is refused before it is read, every entry stream fails `export.invalid_archive` once more
   bytes come out than the entry declares, and `manifest.json` (≤ 16 MiB declared) is held in
   memory only up to its declared size (problem `manifest_size`). With no ZIP64, the 1 000 000
-  entry limit below is 65 534 in M1.
+  entry limit below is 65 534 in M1. An entry whose compressed bytes are damaged, or whose file cannot
+  be read any more, is the same refusal with the problem `unreadable`, and never an error without a
+  listener, which would end the Core (R5724).
 - The exported database is built in `tmp/` in three steps (core#36): `VACUUM INTO` a copy; open the
   copy with `PRAGMA secure_delete=ON` and empty these tables: `secrets`, `vault_keys`,
   `idempotency_keys`, `change_feed`, `processes`, `remote_devices`, `remote_pairings`,
