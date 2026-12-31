@@ -140,7 +140,6 @@ export function desktopUpdates(deps: DesktopUpdatesDeps) {
     },
     prepareInstall: async () => (await made).updates.prepareInstall(),
     launch: async (restart: boolean) => (await made).updates.launch(restart),
-    stay: async () => (await made).updates.stay(),
     stop: async () => (await made).updates.stop(),
   };
 }

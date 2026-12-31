@@ -19,7 +19,6 @@ function rig(at: { ready?: boolean; broken?: boolean; stays?: boolean; asks?: bo
       prepareInstall: () => (say('prepare'), Promise.resolve(!at.broken)),
       beforeQuit: () => Promise.resolve(at.ready === true && !at.broken),
       launch: (restart) => Promise.resolve(say(restart ? 'install and start' : 'install')),
-      stay: () => Promise.resolve(say('stay')),
       stop: () => Promise.resolve(say('stop looking')),
     },
     leaving: () => say('leaving'),
@@ -45,7 +44,9 @@ describe('the end of the app', () => {
     expect(broken.leave.running).toBe(false);
     const stays = rig({ stays: true });
     await stays.leave('update', 15_000);
-    expect(stays.did).toEqual(['prepare', 'stay']);
+    // Not even the new program is in its place: the person can press "Restart to update" again.
+    expect(stays.did).toEqual([]);
+    expect(stays.leave.running).toBe(false);
   });
 
   it('L01 §5.5: what is ready goes in at a quit, and does not start the app', async () => {
