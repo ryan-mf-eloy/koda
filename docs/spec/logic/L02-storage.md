@@ -1429,7 +1429,7 @@ agent is charged to the agent under §5.1 and remains visible in `cacheBytes` (R
 | Backup fails                                                                         | inbox `storage.backup_failed`                                                                | retried next day; manual backup                               |
 | Import validation fails                                                              | dialog lists the first 10 problems                                                           | nothing changed                                               |
 | Wipe step fails (vendor, host)                                                       | the result list names it                                                                     | revoke manually at the vendor or host                         |
-| sqlite-vec fails to load                                                             | search shows "semantic search unavailable"                                                   | FTS only                                                      |
+| sqlite-vec fails to load                                                             | nothing; a search finds words only (§5.5, R5459)                                             | FTS only                                                      |
 
 ## 7. Security
 
