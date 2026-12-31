@@ -6,13 +6,13 @@ const TEXT = {
   en: {
     ...{ add: 'Add MCP server', name: 'Name', command: 'Command', place: 'Runs on' },
     ...{ test: 'Test connection', review: 'Runs on mac-mini', steps: 'Steps in one run' },
-    ...{ range: /^Between 1 and/, save: 'Save', time: 'Time limits' },
+    ...{ range: /Between 5 and 500/, save: /^Save (Ctrl|⌘)/, time: 'Time limits' },
     ...{ requests: 'Requests', number: /^Enter a number from 1 to 32/ },
   },
   'pt-BR': {
-    ...{ add: 'Adicionar servidor MCP', name: 'Nome', command: 'Comando', place: 'Roda em' },
+    ...{ add: 'Novo servidor MCP', name: 'Nome', command: 'Comando', place: 'Roda em' },
     ...{ test: 'Testar conexão', review: 'Roda em mac-mini', steps: 'Etapas em uma execução' },
-    ...{ range: /^Entre 1 e/, save: 'Salvar', time: 'Limites de tempo' },
+    ...{ range: /Entre 5 e 500/, save: /^Salvar (Ctrl|⌘)/, time: 'Limites de tempo' },
     ...{ requests: 'Requisições', number: /^Digite um número de 1 a 32/ },
   },
 };
@@ -59,7 +59,9 @@ for (const [theme, lang] of [
       await expect(page.getByText(text.range)).toBeVisible();
       await steps.fill('40');
       expect(await blockingViolations(page)).toEqual([]);
-      await page.getByRole('button', { name: text.save, exact: true }).press('Enter');
+      const save = page.getByRole('button', { name: text.save });
+      await save.press('Enter');
+      await expect(save).toBeHidden();
       await page.goto(at('/agents/nova'));
       await page.goto(at('/agents/nova?section=limits'));
       await expect(steps).toHaveValue('40');
