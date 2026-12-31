@@ -227,6 +227,18 @@ describe('L24b §5.24: commands on a mirror', () => {
     expect(rig.fake.rows.at(-1)?.input.blocks).toEqual([{ type: 'text', markdown: 'try me' }]);
   });
 
+  it('L06 §5.7, R5760: a second Retry of an answer finds the first one, sent or not', async () => {
+    const { runId, replyId } = answered();
+    const sent = rig.fake.rows.length;
+    const first = await rig.service.retry({ messageId: replyId }, OWNER);
+    expect(rig.fake.rows).toHaveLength(sent + 1);
+    expect((await rig.service.retry({ messageId: replyId }, OWNER)).value).toEqual(first.value);
+    rig.accept(first.value.runId);
+    pull();
+    expect((await rig.service.retry({ runId }, OWNER)).value).toEqual(first.value);
+    expect(rig.fake.rows).toHaveLength(sent + 1);
+  });
+
   it('a result of another run is not written into a session on a host', () => {
     const { runId } = rig.desktop.send(rig.desktop.addAgent('Bea').conversationId, 'go');
     const posted = rig.desktop.db.write((tx) =>

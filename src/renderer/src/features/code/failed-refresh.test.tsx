@@ -13,6 +13,7 @@ import { RightPanelProvider, RightPanelSlot } from '@/shared/layout';
 import en from './i18n/en.json';
 import pt from './i18n/pt-BR.json';
 import { routes } from './routes';
+import { useReviewStore } from './store/review-store';
 
 initI18n({ code: { en, 'pt-BR': pt } }, 'en');
 let peer: Harness;
@@ -20,6 +21,7 @@ let peer: Harness;
 let failing: string | undefined;
 let code: 'forge.not_found' | 'code.repo_not_found' = 'forge.not_found';
 afterEach(() => {
+  useReviewStore.setState({ drafts: {} });
   failing = undefined;
   code = 'forge.not_found';
   cleanup();

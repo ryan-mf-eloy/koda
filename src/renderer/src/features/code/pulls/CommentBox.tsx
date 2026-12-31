@@ -6,7 +6,7 @@ import { lastValue, pullInput } from '@/services/code';
 import { CommandError } from '../shared/CommandError';
 import { CodeQueryState } from '../shared/CodeQueryState';
 import { Avatar, Button, Checkbox, SplitButton, Textarea, toast } from '@/design-system/primitives';
-import { prKey, type ReviewAction } from '../store/review-store';
+import { NEW_REVIEW, prKey, useReviewStore, type ReviewAction } from '../store/review-store';
 
 export interface CommentBoxProps {
   repoId: string;
@@ -26,20 +26,30 @@ const icons = {
 export function CommentBox({ repoId, number, userName, disabled, headSha }: CommentBoxProps) {
   const { t } = useTranslation('code');
   const input = pullInput(repoId, number);
-  const notes = useQuery('code.listNotes', { scope: 'pr:' + prKey(input.repoId, number) });
+  const key = prKey(input.repoId, number);
+  const notes = useQuery('code.listNotes', { scope: 'pr:' + key });
   const review = useCommand('code.submitReview');
-  const [selected, select] = useState<string[]>([]);
+  const {
+    body,
+    action,
+    notes: selected,
+    sending,
+  } = useReviewStore((state) => state.drafts[key] ?? NEW_REVIEW);
+  const { editDraft, dropDraft } = useReviewStore.getState();
   const [empty, setEmpty] = useState(false);
-  const all = lastValue(notes) ?? [];
+  const known = lastValue(notes);
+  const all = known ?? [];
   const ids = all
     .filter((note) => selected.includes(note.id) && (!note.commitSha || note.commitSha === headSha))
     .map((note) => note.id);
-  const busy = disabled || review.state === 'pending';
-  const outdated = ids.length !== selected.length;
+  const busy = disabled || sending;
+  // A draft can be shown again before its notes are read.
+  const outdated = !!known && ids.length !== selected.length;
   const blocked =
-    busy || ids.length > 500 || outdated || (ids.length > 0 && (notes.refetching || !!notes.error));
-  const [body, setBody] = useState('');
-  const [action, setAction] = useState<ReviewAction>('comment');
+    busy ||
+    ids.length > 500 ||
+    outdated ||
+    (selected.length > 0 && (!known || notes.refetching || !!notes.error));
 
   async function submit() {
     if (blocked) return;
@@ -48,6 +58,7 @@ export function CommentBox({ repoId, number, userName, disabled, headSha }: Comm
       return;
     }
     setEmpty(false);
+    editDraft(key, { sending: true });
     const result = await review.run({
       ...input,
       action,
@@ -56,16 +67,12 @@ export function CommentBox({ repoId, number, userName, disabled, headSha }: Comm
     });
     if (!result) {
       // A forge may already have accepted part of the review. Reconcile before selecting again.
-      if (ids.length) {
-        select([]);
-        void notes.refetch();
-      }
+      editDraft(key, { sending: false, ...(ids.length ? { notes: [] } : {}) });
+      if (ids.length) void notes.refetch();
       return;
     }
     toast({ title: t(`review.submitted.${action}`), tone: 'success' });
-    setBody('');
-    setAction('comment');
-    select([]);
+    dropDraft(key);
   }
   return (
     <div className="flex gap-3">
@@ -86,16 +93,18 @@ export function CommentBox({ repoId, number, userName, disabled, headSha }: Comm
                 checked={selected.includes(note.id)}
                 disabled={!!note.commitSha && note.commitSha !== headSha}
                 onCheckedChange={(checked) =>
-                  select((current) =>
-                    checked ? [...current, note.id] : current.filter((id) => id !== note.id),
-                  )
+                  editDraft(key, {
+                    notes: checked
+                      ? [...selected, note.id]
+                      : selected.filter((id) => id !== note.id),
+                  })
                 }
               />
             ))}
           </fieldset>
         )}
         {outdated && (
-          <Button disabled={busy} size="sm" onClick={() => select([])}>
+          <Button disabled={busy} size="sm" onClick={() => editDraft(key, { notes: [] })}>
             {t('review.clearOutdated')}
           </Button>
         )}
@@ -114,7 +123,7 @@ export function CommentBox({ repoId, number, userName, disabled, headSha }: Comm
           maxLength={131072}
           aria-label={t('review.commentLabel')}
           placeholder={t('review.commentPlaceholder')}
-          onChange={(event) => setBody(event.target.value)}
+          onChange={(event) => editDraft(key, { body: event.target.value })}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
               event.preventDefault();
@@ -128,11 +137,11 @@ export function CommentBox({ repoId, number, userName, disabled, headSha }: Comm
             variant={action === 'comment' ? 'secondary' : 'primary'}
             icon={icons[action]}
             disabled={blocked}
-            loading={review.state === 'pending'}
+            loading={sending}
             onClick={() => void submit()}
             selected={action}
             menuLabel={t('review.moreActions')}
-            onSelect={(value) => setAction(value as ReviewAction)}
+            onSelect={(value) => editDraft(key, { action: value as ReviewAction })}
             options={(['comment', 'approve', 'request-changes'] as const).map((value) => ({
               value,
               label: t(`review.action.${value}`),

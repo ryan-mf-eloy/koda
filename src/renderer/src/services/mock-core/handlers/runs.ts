@@ -43,9 +43,7 @@ function retryTarget(input: Record<string, unknown>, ctx: MockContext) {
   const sessions = ctx.sim.sessions;
   if (typeof input.runId === 'string') {
     const { log, run } = sessions.run(input.runId);
-    const stored = log.messages.findLast(
-      (row) => row.runId === run.id && row.message.status !== 'superseded',
-    );
+    const stored = log.messages.findLast((row) => row.runId === run.id);
     if (!stored) fail('message.not_retryable', run.id);
     return { log, run, stored };
   }
@@ -101,6 +99,9 @@ function retry(input: Record<string, unknown>, ctx: MockContext) {
     );
     return result({ runId: sent.value.runId, rewound: true }, sent.changeSeq);
   }
+  // A second press finds the retry that has not written yet (L06 §5.7, R5760).
+  const open = log.runs.find((row) => row.retryOfRunId === run.id && !isTerminal(row));
+  if (open) return result({ runId: open.id, rewound: false }, ctx.kernel.head);
   if (ctx.sim.runs.killSwitch) fail('guardrail.killed');
   const reply = replyFor(conversation, ctx.state.agents, text);
   if (!reply) fail('message.not_retryable', run.id);

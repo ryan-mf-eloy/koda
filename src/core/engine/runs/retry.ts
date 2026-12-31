@@ -16,7 +16,7 @@ import { commitRewind } from '../sessions/rewind';
 import { requireConversation } from '../sessions/maintenance';
 import { activeSession } from '../sessions/sessions';
 import type { EngineCtx } from './context';
-import { TERMINAL, requireRun, type RunRow } from './rows';
+import { openRetryOf, requireRun, TERMINAL, type RunRow } from './rows';
 
 /**
  * `runs.retry` (L06 §5.7). On the session's last agent message: a run with `trigger = 'retry'` and
@@ -39,10 +39,11 @@ function agentMessageOf(
 ): MessageRow {
   if ('messageId' in input) return requireMessage(ctx.db, input.messageId);
   requireRun(ctx.db, input.runId);
+  // Its last one also when a retry took its place: what stands before a steer is no answer.
   const row = ctx.db.conn
     .prepare(
       `select * from messages where run_id = ? and author_kind = 'agent'
-         and status <> 'superseded' order by ord desc limit 1`,
+        order by ord desc limit 1`,
     )
     .get(input.runId) as MessageRow | undefined;
   if (!row) throw new KodaError('message.not_retryable', { params: { runId: input.runId } });
@@ -114,6 +115,10 @@ function retryNow(
     return retryOnHost(ctx, message, run, last, principal, { provenance: retryProvenance });
   if (last) {
     return ctx.db.write((tx) => {
+      // The old answer stays the last one until the retry writes. Another press, here or in another
+      // window, finds that retry and pays for no second one (R5760).
+      const open = openRetryOf(tx, run.id);
+      if (open) return { value: { runId: open, rewound: false }, changeSeq: ctx.feed.head() };
       const agent = ctx.agents.get(run.agent_id);
       if (!agent) throw new KodaError('agent.not_found', { params: { id: run.agent_id } });
       const runId = enqueueRun(ctx, tx, {

@@ -592,10 +592,10 @@ it('R5499: a slow computer writes a document in short pieces, and a cut between 
 
   // Each look at the clock costs a millisecond, so a write ends after a few rows.
   const clock = h.d.clock as typeof h.t.clock;
-  const now = clock.now.bind(clock);
-  const ticking = vi.spyOn(clock, 'now').mockImplementation(() => {
+  const monotonic = clock.monotonic.bind(clock);
+  const ticking = vi.spyOn(clock, 'monotonic').mockImplementation(() => {
     clock.advance(1);
-    return now();
+    return monotonic();
   });
   const total = h.conn.prepare('SELECT count(*) FROM knowledge_chunks').pluck();
   const write = h.t.db.write.bind(h.t.db);

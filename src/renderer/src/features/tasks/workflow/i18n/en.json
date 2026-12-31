@@ -80,8 +80,8 @@
     "moved": "{{name}} moved to position {{position}} of {{total}}",
     "delete": {
       "title": "Delete “{{name}}”?",
-      "description_one": "{{count}} task is in this state. Choose where it goes.",
-      "description_other": "{{count}} tasks are in this state. Choose where they go.",
+      "description_one": "{{count}} task is in this state. Choose where it goes. Automations that point to it will be turned off.",
+      "description_other": "{{count}} tasks are in this state. Choose where they go. Automations that point to it will be turned off.",
       "empty": "No task is in this state now. If one arrives before you delete it, it goes here. Automations that point to it will be turned off.",
       "moveTo": "Move tasks to",
       "confirm": "Delete state",

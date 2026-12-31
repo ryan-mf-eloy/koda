@@ -591,7 +591,8 @@ comparing is not producing text). `needs-you`
 cannot be added to, renamed, recoloured, moved or removed. `removeState` requires `moveToId` of the
 same category; in one transaction it moves the tasks (one `::status:` event each, actor user),
 sets rules that pointed at the state to `null`, points `pre_wait_state_id` of waiting tasks at
-`moveToId`, and deletes it. Labels are normalised exactly as
+`moveToId`, and deletes it. The dialog says that automations that point to the state are turned
+off, whatever its number of tasks (R5762). Labels are normalised exactly as
 `normalizeLabel` (lowercase, spaces → `-`, only letters, digits, `_`, `-`); renaming updates
 `task_labels` rows in the same transaction (merging duplicates); removing deletes them. Tasks may
 carry names that are not in the catalogue (imports).
