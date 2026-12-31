@@ -114,8 +114,8 @@ export function createOwners(
     if (!permitted(principal, id, new Set())) throw new KodaError('blob.forbidden');
     return info;
   }
-  async function reconcile() {
-    await scanRefs(deps, async (kind, differences) => {
+  async function reconcile(stopped?: AbortSignal) {
+    const apply: Parameters<typeof scanRefs>[1] = async (kind, differences) => {
       const lookup = lookups.get(kind)?.lookup;
       if (!lookup) return;
       await db.writeBatches(differences, (tx, raw) => {
@@ -125,7 +125,8 @@ export function createOwners(
         if (lookup.get(blob_id, id) && blobs.info(blob_id)) blobs.addRef(tx, blob_id, { kind, id });
         else blobs.removeRef(tx, blob_id, { kind, id });
       });
-    });
+    };
+    await scanRefs(deps, apply, stopped);
   }
   function reviewFile(id: string) {
     return refs.all(id).some((raw) => {

@@ -91,12 +91,19 @@ test('B5: a screen with and without its data', async ({ desk }) => {
 test('B8, B9, B10: the conversation with 10,000 messages', async ({ desk }) => {
   const { app, page } = await desk.launch(desk.place());
   await settle(5_000);
+  const devtools = await app.context().newCDPSession(page);
+  // What the reloads leave behind goes with the next collection, whenever that is.
+  const collect = async () => {
+    await devtools.send('HeapProfiler.collectGarbage');
+    await settle(1_500);
+  };
   const memory = () =>
     app.evaluate(
       ({ app: electron }) =>
         (electron.getAppMetrics().find(({ type }) => type === 'Tab')?.memory.workingSetSize ?? 0) /
         1_024,
     );
+  await collect();
   const before = await memory();
   const { items } = await rpc<{ items: { ord: number; text?: string; id: string }[] }>(
     app,
@@ -130,7 +137,9 @@ test('B8, B9, B10: the conversation with 10,000 messages', async ({ desk }) => {
   record('B8.pages', pages, paints.length);
   record('B8.paint', percentile(paints, 0.95), paints.length, { median: percentile(paints, 0.5) });
   await settle(3_000);
-  record('B10.memory', Math.max(0, (await memory()) - before), 1);
+  const loose = (await memory()) - before;
+  await collect();
+  record('B10.memory', Math.max(0, (await memory()) - before), 1, { uncollected: loose });
 
   const scroll = await page.evaluate(async () => {
     const log = document.querySelector('main [role="log"]');

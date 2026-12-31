@@ -102,7 +102,7 @@ export function buildStorage(
         await deps.purgeTrash();
         deps.inbox.get().prune();
       },
-      reconcile: () => deps.content.get().uploads.reconcile(),
+      reconcile: (stopped) => deps.content.get().uploads.reconcile(stopped),
     },
     db: k.db,
     feed: k.feed,

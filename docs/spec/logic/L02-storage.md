@@ -975,7 +975,9 @@ profile path at boot without trusting a path from a marker (R1312).
   M1 (P3): the backup runs on the Core thread (no read workers yet, §5.3); a recurring job checks
   every hour and writes the daily backup when the last one is older than 24 h, because the Core
   has no local time-zone source to find 03:00. A backup that is due at a start waits 2 min, so the copy
-  does not slow the start down (R5517). Every recurring maintenance job (feed prune,
+  does not slow the start down (R5517). Blob GC, blob reconcile and the weekly check read as much, so
+  they wait the same time, and the comparison of the references ends between two of its queries when
+  the Core stops (R5687). Every recurring maintenance job (feed prune,
   retention, blob GC and reconcile, daily backup and agent recount) enqueues its next run when it succeeds and also
   when it ends `failed` or `dead`; a retryable failure backs off on the same row.
 - A backup is the database only. Files are never in a backup or an export (§5.10): in particular

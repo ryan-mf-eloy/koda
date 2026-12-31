@@ -144,6 +144,7 @@ export interface UploadsModule {
   clearAvatar(): Promise<CommandResult<User>>;
   recover(): Promise<void>;
   close(): Promise<void>;
-  reconcile(): Promise<void>;
+  /** Compares each reference with what it stands for. `stopped` ends it between two queries. */
+  reconcile(stopped?: AbortSignal): Promise<void>;
   expire(): Promise<void>;
 }

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { BACKUP_AFTER_START_MS } from '../../storage';
+import { WHOLE_FILE_AFTER_START_MS } from '../../storage';
 import { createInProcessClient, openTestCore } from '../testing';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { desktopFixture } from './m4-fixture';
@@ -46,10 +46,27 @@ it('L02 §5.3: a backup is written by a reader thread and is announced', async (
   expect(onCore(/vacuum/i)).toEqual([]);
 });
 
+it('L27 B1, B23, R5687: work that reads the whole file waits too, and is due all the time', async () => {
+  const count = (state: string) =>
+    t.core.db.conn
+      .prepare<[string], number>(
+        `select count(*) from jobs where run_at = 0 and status = ?
+         and kind in ('blobs.gc', 'blobs.reconcile', 'storage.weeklyCheck')`,
+      )
+      .pluck()
+      .get(state);
+  t.core.db.write(({ conn }) => conn.prepare('update jobs set run_at = 0').run());
+  t.clock.advance(WHOLE_FILE_AFTER_START_MS - 1);
+  for (let n = 0; n < 20; n++) await new Promise((resolve) => setImmediate(resolve));
+  expect(count('queued')).toBe(3);
+  t.clock.advance(60_000);
+  await expect.poll(() => count('queued'), { timeout: 20_000 }).toBe(0);
+});
+
 it('L27 B1: the daily backup waits until the start is over, and is made then', async () => {
   const daily = async () =>
     (await user().storage.listBackups({})).items.filter(({ kind }) => kind === 'daily').length;
-  t.clock.advance(BACKUP_AFTER_START_MS - 1);
+  t.clock.advance(WHOLE_FILE_AFTER_START_MS - 1);
   await new Promise((resolve) => setImmediate(resolve));
   const running =
     "select count(*) from jobs where kind = 'storage.dailyBackup' and status = 'leased'";

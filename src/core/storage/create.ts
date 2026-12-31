@@ -242,6 +242,7 @@ export function createStorage(deps: StorageDeps): Storage {
   };
   registerHandlers({
     wholeFile,
+    stopped: stopping.signal,
     random: deps.random,
     content: deps.content,
     runTemp,
