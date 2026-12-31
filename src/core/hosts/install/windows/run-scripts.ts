@@ -114,8 +114,18 @@ if($left -ne 0){ End-Tree $left }
 Die 'failed'
 `;
 
-/** Whether Koda put a Core of this desktop here. It makes and changes nothing (L24b §5.23.1). */
+/**
+ * Whether Koda put a Core of this desktop here. It makes and changes nothing (L24b §5.23.1). A
+ * folder that cannot be listed now is no answer: it is not taken for an empty one.
+ */
 export const isThere = (namespace: string) => `${space(namespace)}
+function Listed([string]$path){
+  try{ [void][IO.Directory]::GetFileSystemEntries($path); $true }
+  catch [IO.DirectoryNotFoundException]{ $false }
+  catch{ Die 'denied' }
+}
+if(-not (Listed (Native $env:USERPROFILE))){ Die 'home' }
+foreach($one in @($root,$own)){ if(-not (Listed $one)){ Say 'ok absent'; exit 0 } }
 if((Test-Path -LiteralPath (Join-Path $own 'core-version')) -or (Test-Path -LiteralPath (Join-Path $data 'link.key'))){ Say 'ok there' }else{ Say 'ok absent' }
 `;
 
