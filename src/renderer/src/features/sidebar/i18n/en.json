@@ -97,8 +97,7 @@
       "pt-BR": "Português (Brasil)"
     },
     "shortcuts": "Keyboard shortcuts",
-    "quit": "Quit Koda",
-    "helpToast": "Docs and community live at koda.dev/help"
+    "quit": "Quit Koda"
   },
   "rail": {
     "more": "{{count}} more conversations"

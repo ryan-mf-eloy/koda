@@ -317,6 +317,18 @@ describe('render_block (L08 §5.10, §5.11)', () => {
       name: 'shot.png',
       sizeBytes: 33,
       mime: 'image/png',
+      blobId: expect.stringMatching(/^blb_/),
     });
+  });
+
+  it('a file whose name claims a picture is kept as bytes without that type', async () => {
+    files.set('/proj/fake.png', new TextEncoder().encode('<script>'));
+    try {
+      const { blocks } = await run({ block: { type: 'file', source: 'fake.png' } });
+      const { blobId } = MessageBlockSchema.parse(blocks[0]) as { blobId: string };
+      expect(stored.get(blobId)).toBe('application/octet-stream');
+    } finally {
+      files.delete('/proj/fake.png');
+    }
   });
 });

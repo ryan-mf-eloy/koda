@@ -80,11 +80,21 @@ describe('ListBlock', () => {
     expect(screen.getByText('Item 7')).toBeInTheDocument();
   });
 
-  it('counts checked rows and lets you toggle them', () => {
+  it('counts checked rows and takes no ticks that nobody would keep', () => {
     wrap(<ListBlock block={block} />);
     expect(screen.getByText('1 of 7 done')).toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole('checkbox')[1]!);
-    expect(screen.getByText('2 of 7 done')).toBeInTheDocument();
+    expect(screen.getAllByRole('img', { name: 'Done' })).toHaveLength(1);
+    expect(screen.queryByRole('checkbox')).toBeNull();
+  });
+
+  it('offers an action only when it leads somewhere', () => {
+    const items = [
+      { id: 'a', title: 'A', action: { label: 'Read', href: '/agents' } },
+      { id: 'b', title: 'B', action: { label: 'Run' } },
+    ];
+    wrap(<ListBlock block={{ type: 'list', items }} />);
+    expect(screen.getByRole('link', { name: 'Read · A' })).toBeInTheDocument();
+    expect(screen.queryByText('Run')).toBeNull();
   });
 });
 

@@ -8,6 +8,8 @@ import type {
 } from '@koda/contracts/entities/session-events';
 import type { Message as LegacyMessage } from '@/domain';
 import { messagesByConversation } from '../../../mocks/chat';
+import { shellJobsByConversation } from '../../../mocks/shell-jobs';
+import { sharedFileText } from '../../../mocks/shared-files';
 import { fail, fixtureId, type MockKernel } from '../kernel';
 import type { MockState } from '../state';
 import { eventsOf } from './session-replay';
@@ -283,6 +285,39 @@ export class MockSessions {
       };
       log.messages.push({ sessionId: log.sessionId, createdSeq: 0, ord: log.nextOrd, message });
       log.nextOrd += 1;
+      this.keepFiles(message);
+    }
+    for (const { key, output, ...job } of shellJobsByConversation[slug] ?? []) {
+      const at = (minutes: number) => new Date(this.kernel.now() - minutes * 60_000).toISOString();
+      this.state.tools.seedJob(
+        {
+          id: fixtureId('shj', key),
+          sessionId: log.sessionId,
+          stepId: fixtureId('stp', key),
+          command: job.command,
+          cwd: job.cwd,
+          status: job.ended === undefined ? 'running' : 'exited',
+          exitCode: job.exitCode ?? null,
+          startedAt: at(job.started),
+          endedAt: job.ended === undefined ? null : at(job.ended),
+          expiresAt: at(job.started - 8 * 60),
+          outputBytes: new TextEncoder().encode(output).length,
+        },
+        output,
+      );
+    }
+  }
+
+  /** The bytes of the files that a fixture shows belong to its message. */
+  private keepFiles(message: MessageEntity) {
+    for (const block of message.blocks) {
+      const text = block.type === 'file' && sharedFileText.get(block.blobId ?? '');
+      if (!text || block.type !== 'file' || !block.blobId) continue;
+      const { name, mime, blobId } = block;
+      this.state.files.store(
+        { name, mime, blobId, bytes: new TextEncoder().encode(text) },
+        message.id,
+      );
     }
   }
 }

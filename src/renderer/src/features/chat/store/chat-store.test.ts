@@ -269,6 +269,9 @@ describe('the queue and the run controls (L06 §5.3, §5.5, §9)', () => {
     flushChat(SCREEN);
     expect(harness.callsTo('runs.retry')).toHaveLength(1);
     expect(chat().busy).toBe(false);
+    // The new answer takes the place of the old one at once, and knows that there are two.
+    expect(chat().messages.map((row) => row.id)).not.toContain(reply.id);
+    expect(chat().messages.at(-1)).toMatchObject({ versionOf: reply.id });
   });
 
   it('continue after a failed run asks the Core to open the queue', async () => {

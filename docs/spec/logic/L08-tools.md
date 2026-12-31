@@ -346,11 +346,11 @@ Koda tools invoked through the bridge keep their normal executor and pipeline. R
 
 ### 4.2 Shell job (`shell_jobs.status`)
 
-| State     | Event                                                                             | Next     | Triggered by        |
-| --------- | --------------------------------------------------------------------------------- | -------- | ------------------- |
-| `running` | process exits                                                                     | `exited` | executor            |
-| `running` | `job_kill` / `shellJobs.kill` / lifetime reached / session archived / kill switch | `killed` | agent, user, system |
-| `running` | Core restarts and the pid is gone or reaped                                       | `lost`   | system              |
+| State     | Event                                                                                     | Next     | Triggered by        |
+| --------- | ----------------------------------------------------------------------------------------- | -------- | ------------------- |
+| `running` | process exits                                                                             | `exited` | executor            |
+| `running` | `job_kill` / `shellJobs.kill` / lifetime reached / chat archived or deleted / kill switch | `killed` | agent, user, system |
+| `running` | Core restarts and the pid is gone or reaped                                               | `lost`   | system              |
 
 ### 4.3 Agent input (`agent_inputs.state`)
 
@@ -667,7 +667,7 @@ remote-effect set → `unknown`; others → `failed` with `tool.timeout` and the
 Background jobs: max 8 running per session and 32 per workspace (one more fails `tool.unavailable`
 with `{ reason: 'job_limit' }`); output ring file 4 MB, written
 through the streaming redactor (§3.3); all jobs of a session
-are killed when it is archived, and all jobs when the Core quits (pids are tracked in the L06
+are killed when its chat is archived or deleted (R5582), and all jobs when the Core quits (pids are tracked in the L06
 `processes` table and reaped at boot). A quit waits up to 2 s for their end, so that it is
 recorded and a job on a host ends before the link to the host does (R4686).
 
@@ -1353,7 +1353,7 @@ filling the fields marked _Core_:
 | `images`  | images[{ source, alt }] where source is a path in scope, `art_…`, `blb_…` or an https URL | _Core_: `id`, `src` (`koda-blob://`), `width`, `height`, `video`                    | ≤ 12, each ≤ 10 MB                             |
 | `audio`   | title, source (path, `art_…`, `blb_…`), transcript?                                       | _Core_: `durationSeconds`, 64-bar `waveform`                                        | ≤ 100 MB                                       |
 | `sources` | sources[{ title, url }]                                                                   | _Core_: site, favicon, brand                                                        | ≤ 30                                           |
-| `file`    | source (path in scope or `art_…`)                                                         | _Core_: name, sizeBytes, mime                                                       | —                                              |
+| `file`    | source (path in scope or `art_…`)                                                         | _Core_: name, sizeBytes, mime, blobId                                               | kept up to 10 MB                               |
 
 A file source, image source or card image that names a local path is a read. Every such path is
 resolved against the working root for the L09 decision, including its denylist and sensitive-file
@@ -1366,6 +1366,11 @@ and its restricted subfolder. Apply the read policy to the resolved path, includ
 retry. Before publishing, require the same current version, content digest, path and byte count.
 Use the verified file's MIME and name. Apply the image limit before reading a raster, and check
 the file taint by path and digest as for `read_file`. Never substitute a mirror or an old version.
+
+The Core keeps the bytes of a file up to 10 MB as a blob of the message, as they were when the agent
+showed it, and `blobId` names them. A larger file is only named. Bytes that are no picture never get
+the type of one, whatever the file is called. The chat opens the blob as an attachment, never as a
+page. A block without `blobId`, which is every older one, names the file and has no control (R5580).
 
 Rules for remote resources (link previews, `og:image`, images, favicons), aligned with L03 §5.10:
 
@@ -1647,6 +1652,16 @@ running and without the picture (R4838). The context of a model never reads a `w
   `decision` blocks; answering calls `toolInputs.answer`, `approvals.answer` (L09) or
   `secrets.submitRequested` (L03) per block id prefix, instead of `chat-store.updateBlock`.
 
+- Details of a call: an open row with a step offers "Details". It reads `toolCalls.get` (tool, state,
+  decision and its reason, time, exit code, redacted input) and `toolCalls.output` in pages of
+  64 KB, each when the reader asks for it. A thought and the rows of an older chat have no call, so
+  they have no button.
+- Background jobs (§4.2): from its first job on, the header of a chat has a button with the number
+  of jobs that run. It lists the jobs of the active session (`shellJobs.list`), and those that the
+  session before it left running, because a clear or a rewind does not end them. Each row says since
+  when it runs and when it stops at the latest, or how it ended. "Output" follows
+  `shellJobs.output`, "Stop" is `shellJobs.kill` and does not ask. A phone can do the same (R5583).
+
 ### 9.3 UI changes required (R18)
 
 1. `FormField.kind` gains `secret` (write-only masked input, never echoed back; submitted through
@@ -1682,7 +1697,7 @@ All criteria run `[linux-ci]` unless tagged otherwise (core#42).
 11. A foreground command exceeding its timeout is killed with its whole process group, including
     a grandchild.
 12. A background job survives the run, streams via `shellJobs.output`, and is killed when the
-    session is archived; at boot a job whose pid is gone becomes `lost`.
+    chat is archived or deleted; at boot a job whose pid is gone becomes `lost`.
 13. File, shell and git tools and every `Workspace` method (including `watch`, `copy`, `symlink`,
     `listListeningPorts`, abort and stdin on `exec`, PTY `spawn`) pass the same contract test
     suite against `LocalWorkspace` and `SshWorkspace` (the fake SSH server of L28 §5.3); env values

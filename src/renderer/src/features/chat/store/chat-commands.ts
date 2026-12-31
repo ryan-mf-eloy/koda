@@ -122,6 +122,17 @@ export async function clearConversation(id: string): Promise<boolean> {
   return cleared !== undefined;
 }
 
+/** The end of a session or a fork; `stop` ends the work that still goes on (L06 §4.3). */
+export const finishConversation = (id: string, stop: boolean) =>
+  attempt(() =>
+    runCommand('conversations.finish', { id: conversation(id), ...(stop ? { force: true } : {}) }),
+  );
+export const reopenConversation = (id: string) =>
+  attempt(() => runCommand('conversations.reopen', { id: conversation(id) }));
+/** Only the person at this computer; the Core refuses while something runs (L06 §3.2). */
+export const deleteConversation = (id: string) =>
+  attempt(() => runCommand('conversations.delete', { id: conversation(id) }));
+
 /** A new conversation from a message on (L06 §5.6); resolves its id for navigation. */
 export async function forkFrom(messageId: string): Promise<string | undefined> {
   const forked = await attempt(() =>

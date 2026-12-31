@@ -34,6 +34,36 @@
     "loading": "Loading messages",
     "broughtIn": "{{name}} was brought into this chat"
   },
+  "versions": {
+    "label": "Versions of this answer",
+    "previous": "Earlier version",
+    "next": "Later version",
+    "position": "{{index}} of {{count}}",
+    "failed": "The earlier versions did not load. Try again"
+  },
+  "jobs": {
+    "title": "Background jobs",
+    "count_one": "{{count}} background job is running",
+    "count_other": "{{count}} background jobs are running",
+    "running": "Running since {{since}} · stops at {{until}} at the latest",
+    "done": "Finished {{when}}",
+    "failed": "Ended with code {{code}} {{when}}",
+    "state": {
+      "exited": "Ended {{when}}",
+      "killed": "Stopped {{when}}",
+      "lost": "Ended while Koda was closed"
+    },
+    "output": "Output",
+    "outputTitle": "Output of a background job",
+    "outputOf": "Output of {{command}}",
+    "stop": "Stop",
+    "stopName": "Stop {{command}}",
+    "stopFailed": "This job could not be stopped. Try again.",
+    "outputFailed": "The output cannot be read now.",
+    "clipped": "Only the last part is shown.",
+    "noOutput": "This job wrote nothing.",
+    "waiting": "Nothing written yet"
+  },
   "reactions": {
     "label": "{{emoji}} {{count}}, toggle your reaction",
     "add": "React with {{emoji}}"
@@ -234,14 +264,22 @@
     "export": "Export transcript",
     "exported": "Exported {{name}} as Markdown",
     "clear": "Clear conversation",
-    "clearTitle": "Clear {{name}}?",
-    "clearDescription": "Every message in this conversation will be removed. The agent keeps its memory.",
     "branchOf": "Worktree branch in {{repo}}",
     "diffStat": "{{added}} lines added, {{removed}} removed",
     "openChanges": "Open changes",
     "exportedTo": "Exported to {{path}}",
     "searching": "Searching…",
-    "searchNewest": "Only the newest results are shown."
+    "searchNewest": "Only the newest results are shown.",
+    "finish": "Finish session",
+    "finishTitle": "Finish {{name}} now?",
+    "finishDescription": "Something still runs here. It stops, and the messages that wait are not sent.",
+    "finished": "{{name}} is finished",
+    "reopen": "Reopen",
+    "isFinished": "Finished",
+    "delete": "Delete conversation",
+    "deleteTitle": "Delete {{name}}?",
+    "deleteDescription": "It leaves your chats now, and its messages and files are erased after 30 days. This cannot be undone. What the agent remembers stays.",
+    "deleted": "{{name}} deleted"
   },
   "panel": {
     "members": "Members",

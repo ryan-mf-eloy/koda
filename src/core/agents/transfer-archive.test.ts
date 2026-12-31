@@ -193,7 +193,15 @@ it('L10 AC 28: requires an exact source owner, copies an embedded image and reje
     type: 'images',
     images: [{ id: 'cover', src: 'koda-blob://' + id, width: 1, height: 1, alt: 'cover' }],
   };
-  db.conn.prepare('update messages set blocks=? where id=?').run(JSON.stringify([image]), message);
+  const { id: noteId } = await blobs.put(
+    Buffer.from('a note'),
+    { kind: 'image_block', id: message + ':1' },
+    { mime: 'text/plain' },
+  );
+  const note = { type: 'file', name: 'n.txt', sizeBytes: 6, mime: 'text/plain', blobId: noteId };
+  db.conn
+    .prepare('update messages set blocks=? where id=?')
+    .run(JSON.stringify([image, note]), message);
   const path = await snapshot();
   const { job, reviews } = await add([a], path);
   expect(job).toMatchObject({ status: 'done' });
@@ -219,6 +227,7 @@ it('L10 AC 28: requires an exact source owner, copies an embedded image and reje
       .get(String(target) + ':0'),
   ).toBe(id);
   expect(blobs.info(id)?.refs).toBe(2);
+  expect(blobs.info(noteId)?.refs).toBe(2);
   db.conn
     .prepare("update blob_refs set owner_id=? where owner_kind='image_block' and owner_id=?")
     .run(message + ':1', message + ':0');

@@ -146,7 +146,7 @@ export function BlockRenderer({ block, context, onChange }: BlockRendererProps) 
     case 'memory':
       return <MemoryBlock block={block} messageId={context.messageId} />;
     case 'error':
-      return <ErrorBlock block={block} />;
+      return <ErrorBlock block={block} onRetry={context.retry} />;
     case 'work':
       return (
         <WorkBlock block={block} mascot={context.mascot} warning={<Warning context={context} />} />

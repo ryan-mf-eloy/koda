@@ -50,6 +50,14 @@ export function sharedFiles(messages: Message[]): SharedFile[] {
           at: message.createdAt,
           messageId: message.id,
           mime: block.mime,
+          attachment: block.blobId
+            ? {
+                name: block.name,
+                mime: block.mime,
+                sizeBytes: block.sizeBytes,
+                blobId: block.blobId,
+              }
+            : undefined,
         });
       if (block.type === 'images')
         block.images.forEach((image) =>

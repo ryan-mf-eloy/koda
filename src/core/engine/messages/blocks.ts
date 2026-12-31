@@ -49,7 +49,7 @@ function syncImages(
   index: number,
   block: MessageBlockEntity,
 ) {
-  if (['images', 'cards', 'link', 'links'].includes(block.type))
+  if (['images', 'cards', 'link', 'links', 'file'].includes(block.type))
     ctx.attachments?.renderImages?.(tx, message, index);
 }
 

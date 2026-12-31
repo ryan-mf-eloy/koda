@@ -151,8 +151,13 @@ export class MockTools {
     const expiryTimer = this.kernel.timers.setTimeout(() => this.kill(id), lifetime);
     this.jobs.set(id, { view, output, finished: new Set(), expiryTimer });
     this.outputs.set(stepId, `Started background job ${id}.`);
-    this.kernel.change('tools', id);
+    this.kernel.change('jobs', call.sessionId);
     return output;
+  }
+
+  /** A job that a fixture conversation started before the app was opened. */
+  seedJob(view: ShellJobView, output: string) {
+    this.jobs.set(view.id, { view, output, finished: new Set(), expiryTimer: undefined });
   }
 
   private job(id: string) {
@@ -174,7 +179,7 @@ export class MockTools {
       view.status = 'killed';
       view.endedAt = this.kernel.iso();
       for (const wake of finished) wake();
-      this.kernel.change('tools', id);
+      this.kernel.change('jobs', view.sessionId);
     }
   }
 

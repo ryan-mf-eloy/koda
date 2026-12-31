@@ -1,6 +1,6 @@
 import { ArrowUpRight } from 'lucide-react';
 import { Link as RouterLink } from 'react-router';
-import { Button, buttonVariants, toast } from '@/design-system/primitives';
+import { buttonVariants } from '@/design-system/primitives';
 import type { BlockAction } from '@/domain';
 import { cn } from '@/shared/lib/cn';
 
@@ -11,7 +11,8 @@ export interface BlockActionButtonProps {
   className?: string;
 }
 
-/** A card or row action: an in-app route, an external link, or (with no href) a simulated run. */
+/** A card or row action: an in-app route or an external link. Without an address it does nothing
+ * that the app could do, so there is no button. */
 export function BlockActionButton({ action, context, className }: BlockActionButtonProps) {
   const label = context ? `${action.label} · ${context}` : undefined;
   const classes = cn(buttonVariants({ variant: 'secondary', size: 'sm' }), className);
@@ -30,15 +31,5 @@ export function BlockActionButton({ action, context, className }: BlockActionBut
       </a>
     );
   }
-  return (
-    <Button
-      size="sm"
-      variant="secondary"
-      aria-label={label}
-      className={className}
-      onClick={() => toast({ title: action.label, description: context })}
-    >
-      {action.label}
-    </Button>
-  );
+  return null;
 }

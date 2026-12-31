@@ -1,37 +1,25 @@
-import { CircleAlert, CircleCheck, RotateCw } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { CircleAlert, RotateCw } from 'lucide-react';
+import { useState } from 'react';
 import { Button } from '@/design-system/primitives';
 import { BlockCard } from '../BlockCard';
 import type { BlockOf } from '../types';
 import { useBlocksT } from '../use-blocks-t';
 
-const RETRY_MS = 1400;
-
 export interface ErrorBlockProps {
   block: BlockOf<'error'>;
+  /** Runs the answer again. Absent where that is not possible, and then there is no button. */
+  onRetry?: () => Promise<boolean>;
 }
 
-/** Red-tinted card with the error and a Retry that (in this phase) simulates a recovery. */
-export function ErrorBlock({ block }: ErrorBlockProps) {
+/** Red-tinted card with the error. Its Retry asks for the whole answer again; that replaces it. */
+export function ErrorBlock({ block, onRetry }: ErrorBlockProps) {
   const { t } = useBlocksT();
-  const [state, setState] = useState<'failed' | 'retrying' | 'recovered'>('failed');
-  const timer = useRef<number | undefined>(undefined);
-
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-
+  const [asking, setAsking] = useState(false);
   const retry = () => {
-    setState('retrying');
-    timer.current = window.setTimeout(() => setState('recovered'), RETRY_MS);
+    if (!onRetry) return;
+    setAsking(true);
+    void onRetry().finally(() => setAsking(false));
   };
-
-  if (state === 'recovered') {
-    return (
-      <div className="flex min-h-7 items-center gap-2 text-sm" aria-live="polite">
-        <CircleCheck strokeWidth={1.75} className="size-4 shrink-0 text-success" aria-hidden />
-        <span className="text-fg-secondary">{t('error.recovered', { title: block.title })}</span>
-      </div>
-    );
-  }
 
   return (
     <BlockCard tone="danger" narrow className="flex items-start gap-3 p-3" role="alert">
@@ -40,12 +28,12 @@ export function ErrorBlock({ block }: ErrorBlockProps) {
         <p className="text-sm font-medium text-fg">{block.title}</p>
         <p className="text-xs leading-relaxed text-fg-secondary">{block.detail}</p>
       </div>
-      {block.retryable ? (
+      {block.retryable && onRetry ? (
         <Button
           size="sm"
           variant="secondary"
           className="shrink-0 bg-surface"
-          loading={state === 'retrying'}
+          loading={asking}
           icon={<RotateCw strokeWidth={1.75} />}
           onClick={retry}
         >

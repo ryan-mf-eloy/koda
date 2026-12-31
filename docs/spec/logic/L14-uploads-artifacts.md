@@ -29,21 +29,21 @@ artifact viewer, Home panel Files tab, the Storage section's artifact numbers.
 
 **`blobs`, `blob_refs`** are L02's (§2.2). This module's owner kinds for `blob_refs.owner_kind`:
 
-| `owner_kind`        | `owner_id`                         | Taken when                      | Released when                                                            |
-| ------------------- | ---------------------------------- | ------------------------------- | ------------------------------------------------------------------------ |
-| `upload`            | `upl_…` (pending)                  | `uploads.commit` / `fromPaths`  | converted to the final owner, or 24 h later                              |
-| `attachment`        | `<message_id>:<ord>`               | message sent                    | message deleted (conversation delete, L06)                               |
-| `derivative`        | `<source_blob_id>:<kind>:<params>` | derivative computed             | source blob GC'd, or derivative unused 30 days                           |
-| `artifact_version`  | `<art>:<version>`                  | version recorded                | version pruned or artifact purged                                        |
-| `artifact_download` | opaque per-request id              | current file staged             | ten minutes, restart or invalidation                                     |
-| `knowledge_item`    | `kno_…`                            | knowledge upload added (L13)    | item removed                                                             |
-| `skill_file`        | `<skl>:<version>:<path>`           | skill version saved (L12)       | version pruned or skill purged                                           |
-| `template_skill`    | `<tpl>:<name>:<path>`              | template saved (L10)            | template purged                                                          |
-| `audio_block`       | `<message_id>:<blockIndex>`        | speech generated                | message deleted                                                          |
-| `image_block`       | `<message_id>:<blockIndex>`        | local image displayed or copied | slot replaced, retry discards it, message deleted or conversation purged |
+| `owner_kind`        | `owner_id`                         | Taken when                              | Released when                                                            |
+| ------------------- | ---------------------------------- | --------------------------------------- | ------------------------------------------------------------------------ |
+| `upload`            | `upl_…` (pending)                  | `uploads.commit` / `fromPaths`          | converted to the final owner, or 24 h later                              |
+| `attachment`        | `<message_id>:<ord>`               | message sent                            | message deleted (conversation delete, L06)                               |
+| `derivative`        | `<source_blob_id>:<kind>:<params>` | derivative computed                     | source blob GC'd, or derivative unused 30 days                           |
+| `artifact_version`  | `<art>:<version>`                  | version recorded                        | version pruned or artifact purged                                        |
+| `artifact_download` | opaque per-request id              | current file staged                     | ten minutes, restart or invalidation                                     |
+| `knowledge_item`    | `kno_…`                            | knowledge upload added (L13)            | item removed                                                             |
+| `skill_file`        | `<skl>:<version>:<path>`           | skill version saved (L12)               | version pruned or skill purged                                           |
+| `template_skill`    | `<tpl>:<name>:<path>`              | template saved (L10)                    | template purged                                                          |
+| `audio_block`       | `<message_id>:<blockIndex>`        | speech generated                        | message deleted                                                          |
+| `image_block`       | `<message_id>:<blockIndex>`        | local image or file displayed or copied | slot replaced, retry discards it, message deleted or conversation purged |
 
-A structured image, card cover, link image or favicon with a local blob URL can retain
-one digest per message and block. Multiple distinct images in a block each hold a reference.
+A structured image, card cover, link image or favicon with a local blob URL, and the `blobId` of a
+`file` block, can retain one digest per message and block. Multiple distinct images in a block each hold a reference.
 Resolve a read against the current digest in that exact slot and the conversation's visibility.
 Text and links in actions cannot acquire an image reference. The read-only reconciliation worker
 uses the same projection as the writer (R331).
@@ -1133,6 +1133,10 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
     model as the placeholder and no transcription call is made; after the user clicks the chip's
     "Transcribe with {provider}", the `transcript` derivative is sent; with a transcription model on
     the session's own connection, it is sent without the click.
+37. File of a block (§2): the bytes that `render_block` stored for a file are read back as they were
+    after the file changed on disk. A fork and an export carry them, they go with the last message
+    that names them, no event or log holds them, and the block of a host brings them when a person
+    opens it.
 
 ## 11. Open contract additions
 

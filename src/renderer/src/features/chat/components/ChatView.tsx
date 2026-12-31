@@ -8,7 +8,7 @@ import type {
   SlashCommand,
   SourceControlState,
 } from '@/domain';
-import { coreEntityId, toSlashCommandView, useQuery } from '@/services';
+import { coreEntityId, ON_THIS_COMPUTER, toSlashCommandView, useQuery } from '@/services';
 import { agentHref } from '../lib/agent-links';
 import { linkMentions, mentionId } from '../lib/mentions';
 import { useHostLink, type HostLinkInfo } from '../lib/use-host-link';
@@ -54,7 +54,11 @@ export function ChatView({
   const { data: commands = noCommands } = useQuery(
     'chat.slashCommands',
     { conversationId: coreEntityId('cnv', conversation.id) as `cnv_${string}` },
-    { select: (rows) => rows.map(toSlashCommandView) },
+    {
+      select: (rows) =>
+        // The Core writes the file of `/export` only for the person at this computer (L06 AC 31).
+        rows.filter((row) => ON_THIS_COMPUTER || row.name !== 'export').map(toSlashCommandView),
+    },
   );
   const link: Partial<HostLinkInfo> = useHostLink(conversation) ?? {};
   const { hostId, name: hostName, phase, error: hostError, killSwitchOn } = link;
