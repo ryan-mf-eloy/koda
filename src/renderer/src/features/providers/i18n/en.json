@@ -227,7 +227,6 @@
     "switchAccount": "Opened the sign-in page in your browser",
     "modelsUpToDate": "{{name}} models are up to date",
     "connected": "{{name}} connected",
-    "openedDocs": "Opened the {{name}} key page in your browser",
     "pulled": "{{name}} is ready",
     "pullCancelled": "Stopped pulling {{name}}",
     "removed": "{{name}} removed",

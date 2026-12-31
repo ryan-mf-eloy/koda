@@ -6,6 +6,7 @@ import type { Provider } from '@/domain';
 import { DataLayerProvider, readQuery, toProviderView } from '@/services';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { createHarness, type Harness } from '@/services/data/test-harness';
+import { KEY_PAGES } from '../lib/key-pages';
 import { useProviders } from '../store';
 import { NotConnectedState } from './NotConnectedState';
 
@@ -44,6 +45,20 @@ function show(provider: Provider) {
 }
 
 describe('NotConnectedState (L04 §5.2, L30 §5.9 row 18)', () => {
+  it('leads to the page where the vendor makes keys', async () => {
+    show(await anthropicRow());
+    await flush();
+    expect(screen.getByRole('link', { name: /whereKey/ })).toHaveAttribute(
+      'href',
+      'https://platform.claude.com/settings/keys',
+    );
+    const rows = (await readQuery('providers.list', {})).map(toProviderView);
+    const takesKey = rows.map(({ brand }) => brand).filter((brand) => brand !== 'custom');
+    expect(Object.keys(KEY_PAGES).sort()).toEqual(
+      takesKey.filter((brand) => !['ollama', 'copilot', 'acp'].includes(brand)).sort(),
+    );
+  });
+
   it('L04 AC 1: a typed key goes form → test → credential, and stays out of every other call', async () => {
     show(await anthropicRow());
     await flush();

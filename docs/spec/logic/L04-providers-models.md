@@ -1219,6 +1219,9 @@ credential ID, label and verified status. A probe may add an account or plan
 name. The desktop profile email never identifies a subscription. Show the
 duplicate system-login warning only on an explicit positive match.
 
+"Where do I find my key?" is a link to the page where the vendor makes keys (`lib/key-pages.ts`). It is
+there only for a brand that has one.
+
 **View assembly** (`providers.list` → `Provider`):
 
 | `Provider` field                 | Source                                                                                               |
