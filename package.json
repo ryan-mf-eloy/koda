@@ -46,6 +46,8 @@
     "test:ssh": "vitest run --project ssh",
     "test:ssh:windows": "vitest run --project ssh-windows",
     "test:smoke": "vitest run --project smoke --passWithNoTests",
+    "perf": "node --experimental-strip-types perf/run.ts",
+    "perf:seed": "node --experimental-strip-types perf/run.ts seed",
     "catalogue:update": "node --experimental-strip-types scripts/catalogue.ts",
     "check:integrations": "node --experimental-strip-types scripts/check-integrations.ts",
     "e2e": "playwright test --trace off --project=e2e",
