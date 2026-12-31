@@ -52,18 +52,21 @@ bool tree_started(pid_t pid, int64_t *at) {
 }
 
 /* Kills each process whose parent is this one. A child of a killed one comes here next. */
-static void kill_children(void) {
+static bool kill_rest(pid_t session) {
   DIR *all = opendir("/proc");
   struct dirent *entry;
   char text[4096];
   const char *field;
+  bool found = false;
+  (void)session;
   while (all != NULL && (entry = readdir(all)) != NULL) {
     if (!isdigit((unsigned char)entry->d_name[0]) || !facts(entry->d_name, text, sizeof text, &field))
       continue;
     if (field[0] != 'Z' && strtol(field + 2, NULL, 10) == (long)getpid())
-      (void)kill((pid_t)strtol(entry->d_name, NULL, 10), SIGKILL);
+      found = kill((pid_t)strtol(entry->d_name, NULL, 10), SIGKILL) == 0 || found;
   }
   if (all != NULL) (void)closedir(all);
+  return found;
 }
 #else
 #include <sys/sysctl.h>
@@ -79,22 +82,41 @@ bool tree_started(pid_t pid, int64_t *at) {
   return true;
 }
 
-static void kill_children(void) {}
+/* Kills each process of the session. An interactive shell gives its jobs groups of their own, and
+ * launchd becomes their parent when the shell is gone. */
+static bool kill_rest(pid_t session) {
+  int name[3] = {CTL_KERN, KERN_PROC, KERN_PROC_ALL};
+  size_t size = 0;
+  bool found = false;
+  if (session <= 0 || sysctl(name, 3, NULL, &size, NULL, 0) != 0) return false;
+  /* Some more, for what starts between the two questions. */
+  size += size / 4;
+  struct kinfo_proc *all = malloc(size);
+  if (all != NULL && sysctl(name, 3, all, &size, NULL, 0) == 0)
+    for (size_t i = 0; i < size / sizeof *all; i++) {
+      pid_t pid = all[i].kp_proc.p_pid;
+      if (pid > 1 && pid != getpid() && pid != getppid() && all[i].kp_proc.p_stat != SZOMB &&
+          getsid(pid) == session)
+        found = kill(pid, SIGKILL) == 0 || found;
+    }
+  free(all);
+  return found;
+}
 #endif
 
-void tree_end(pid_t leader) {
+void tree_end(pid_t leader, pid_t session) {
   int64_t deadline = now_ms() + 2000;
   (void)kill(-leader, SIGKILL);
   (void)kill(leader, SIGKILL);
-  kill_children();
+  (void)kill_rest(session);
   /* The leader first, so the last thing with its number is gone when the others are counted. */
   while (waitpid(leader, NULL, 0) == -1 && errno == EINTR) {
   }
   while (now_ms() < deadline) {
     pid_t done = waitpid(-1, NULL, WNOHANG);
-    if (done == -1 && errno == ECHILD) return;
+    bool nobody = done == -1 && errno == ECHILD;
     if (done > 0) continue;
-    kill_children();
+    if (!kill_rest(session) && nobody) return;
     (void)usleep(5000);
   }
 }

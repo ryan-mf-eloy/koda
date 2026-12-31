@@ -126,7 +126,7 @@ describe.skipIf(windows)('koda-hook supervise', () => {
   it.each([
     ['exit 0', 0],
     ['kill -TERM $$', 143],
-    ['exec /no/such/program', 127],
+    ['/no/such/program', 127],
   ])('answers %j with %i', async (script, code) => {
     expect(await start(script).exited).toBe(code);
   });
