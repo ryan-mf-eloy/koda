@@ -5,8 +5,8 @@ import { DeleteAllData } from '../DeleteAllData';
 import { setupSection } from '../settings-test';
 import { owedText } from './owed-text';
 
-const open = async (offline: string[]) => {
-  const h = await setupSection();
+const open = async (offline: string[], params = 'live=off') => {
+  const h = await setupSection({ params });
   for (const host of h.core.state.hosts.rows.values()) {
     if (host.kind === 'local') continue;
     host.link.state = 'idle';
@@ -80,4 +80,14 @@ it('writes names, vendors and addresses into the list', () => {
     ].join('\n'),
   );
   expect(owedText('forge', null, t)).toBe('forge\nwipe.left forge\n');
+});
+
+it('R5733: a test that was refused says nothing about the host', async () => {
+  const { dialog, submit } = await open([], 'live=off&fail=hosts.test');
+  const list = within(
+    await dialog.findByRole('region', { name: 'Hosts that Koda could not check' }),
+  );
+  expect(list.getByText(/Koda could not check mac-mini/)).toBeVisible();
+  expect(dialog.queryByText(/do not answer/)).toBeNull();
+  await waitFor(() => expect(submit).toBeEnabled());
 });

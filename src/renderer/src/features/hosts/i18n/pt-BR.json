@@ -477,6 +477,9 @@
     "checking": "Verificando seus hosts…",
     "text": "Estes hosts não respondem agora, então o Koda não consegue limpá-los. Depois disto, nada aqui se lembra deles.",
     "left": "Ainda há dados em {{name}}. Apague a pasta ~/.koda de lá à mão.",
+    "unknownTitle": "Hosts que o Koda não conseguiu verificar",
+    "unknownText": "O Koda não conseguiu verificar estes hosts, então talvez não consiga limpá-los. Depois disto, nada aqui se lembra deles.",
+    "unknown": "O Koda não conseguiu verificar {{name}}. A pasta ~/.koda ainda pode estar lá.",
     "save": "Salvar esta lista",
     "file": "koda-hosts.txt"
   },

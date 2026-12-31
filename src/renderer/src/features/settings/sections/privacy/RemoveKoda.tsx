@@ -4,6 +4,7 @@ import { Button, Checkbox, Dialog, Input } from '@/design-system/primitives';
 import { useHosts } from '@/features/hosts';
 import { useCommand, type OutputOf } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
+import { OnComputer } from '../../components/OnComputer';
 import { SettingRow } from '../../components/SettingRow';
 import { useDialogTrigger } from '../../lib/use-dialog-trigger';
 import { mayKeep, WipeHosts } from '../hosts/WipeHosts';
@@ -19,9 +20,11 @@ export function RemoveKoda() {
   const trigger = useDialogTrigger(open);
   return (
     <SettingRow id="removeKoda">
-      <Button ref={trigger} variant="danger" onClick={() => setOpen(true)}>
-        {t('removal.open')}
-      </Button>
+      <OnComputer>
+        <Button ref={trigger} variant="danger" onClick={() => setOpen(true)}>
+          {t('removal.open')}
+        </Button>
+      </OnComputer>
       {open ? <RemovalDialog onClose={() => setOpen(false)} /> : null}
     </SettingRow>
   );

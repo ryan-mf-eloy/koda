@@ -2,8 +2,9 @@ import { Download, FolderOpen } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Checkbox } from '@/design-system/primitives';
-import { useCommand, useQuery } from '@/services';
+import { useCommand, useDataLayer, useQuery } from '@/services';
 import { formatBytes } from '@/shared/lib/format';
+import { OnComputer } from '../components/OnComputer';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
 import { SecurityLogGroup } from '../security-log/SecurityLog';
@@ -20,6 +21,7 @@ function ImageHosts() {
   const { t } = useTranslation('settings');
   const hosts = useQuery('media.listHosts', {});
   const remove = useCommand('media.removeHost');
+  const local = useDataLayer().target !== 'pwa';
   const rows = hosts.data?.items ?? [];
   return (
     <SettingGroup id="imageHosts">
@@ -43,15 +45,17 @@ function ImageHosts() {
                       ? t('privacyData.defaultHost')
                       : t('privacyData.hostWide')}
                   </span>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-label={t('actions.removeHost', { host })}
-                    disabled={remove.state === 'pending'}
-                    onClick={() => void remove.run({ host })}
-                  >
-                    {t('privacyData.remove')}
-                  </Button>
+                  {local ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label={t('actions.removeHost', { host })}
+                      disabled={remove.state === 'pending'}
+                      onClick={() => void remove.run({ host })}
+                    >
+                      {t('privacyData.remove')}
+                    </Button>
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -68,6 +72,7 @@ export function PrivacySection() {
   const [includeWorkspaceFiles, setFiles] = useState(false);
   const exportData = useCommand('storage.export');
   const job = useStorageJob(t('toasts.exported'));
+  const local = useDataLayer().target !== 'pwa';
   const startExport = async () => {
     const result = await exportData.run({ destination: { pick: true }, includeWorkspaceFiles });
     if (result) await job.follow(result.jobId);
@@ -95,23 +100,27 @@ export function PrivacySection() {
           below={
             <>
               <p className="text-xs text-fg-secondary">{t('privacy.export_warning')}</p>
-              <Checkbox
-                checked={includeWorkspaceFiles}
-                onCheckedChange={(v) => setFiles(v === true)}
-                label={t('privacyData.includingFiles')}
-              />
+              {local ? (
+                <Checkbox
+                  checked={includeWorkspaceFiles}
+                  onCheckedChange={(v) => setFiles(v === true)}
+                  label={t('privacyData.includingFiles')}
+                />
+              ) : null}
             </>
           }
         >
-          <Button
-            size="md"
-            variant="secondary"
-            loading={exportData.state === 'pending' || job.busy}
-            icon={<Download strokeWidth={1.75} className="size-4" />}
-            onClick={() => void startExport()}
-          >
-            {t('common:actions.export')}
-          </Button>
+          <OnComputer>
+            <Button
+              size="md"
+              variant="secondary"
+              loading={exportData.state === 'pending' || job.busy}
+              icon={<Download strokeWidth={1.75} className="size-4" />}
+              onClick={() => void startExport()}
+            >
+              {t('common:actions.export')}
+            </Button>
+          </OnComputer>
         </SettingRow>
         <StorageMaintenance refresh={stats.refetch} />
         <StorageRepair />
@@ -122,10 +131,14 @@ export function PrivacySection() {
       <BackupSettings onChange={stats.refetch} />
       <SettingGroup id="danger" tone="danger">
         <SettingRow id="clearMemory">
-          <AgentMemoryClear />
+          <OnComputer>
+            <AgentMemoryClear />
+          </OnComputer>
         </SettingRow>
         <SettingRow id="deleteAll">
-          <DeleteAllData />
+          <OnComputer>
+            <DeleteAllData />
+          </OnComputer>
         </SettingRow>
         <RemoveKoda />
       </SettingGroup>
