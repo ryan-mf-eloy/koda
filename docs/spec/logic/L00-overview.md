@@ -197,7 +197,9 @@ source and checks both.
 
 A text never shows the name of a variable (R5732). The texts of errors have no variables, because an
 error is raised in places that do not know a name. The text that names somebody stands in `common`
-under `named.<key>`, and is used when all of its values are given. A value that is missing all the same shows as "…".
+under `named.<key>`, and is used when all of its values are given. `test/i18n/message-params.test.ts`
+compares the variables of every other key, in both languages, with the parameters at the place that
+emits it. A value that is missing all the same shows as "…".
 
 ### 4.6 Events and change feed
 
