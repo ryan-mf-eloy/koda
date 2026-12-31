@@ -367,7 +367,15 @@ export type MessageBlock =
       status?: 'saved' | 'updated' | 'pending' | 'rejected';
       warning?: 'memory.pin_limit';
     }
-  | { type: 'error'; title: string; detail: string; retryable: boolean }
+  | {
+      /** What went wrong. The Core gives `code` and `message`; without them, `title` and `detail`. */
+      type: 'error';
+      title: string;
+      detail: string;
+      retryable: boolean;
+      code?: string;
+      message?: { key: string; params?: Record<string, string | number> };
+    }
   | {
       /** Collapsed reasoning + tool calls between replies. */
       type: 'work';

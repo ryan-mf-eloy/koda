@@ -1,5 +1,6 @@
 import { WORK_ROWS } from '../work-rows';
 import * as z from 'zod';
+import { ErrorCodeSchema, MessageRefSchema } from '../schemas/error';
 import { idSchema } from '../schemas/ids';
 import {
   COMPUTER_ACTION_CLASSES,
@@ -384,7 +385,15 @@ export const MessageBlockSchema = z.discriminatedUnion('type', [
     status: z.enum(['saved', 'updated', 'pending', 'rejected']).optional(),
     warning: z.literal('memory.pin_limit').optional(),
   }),
-  z.object({ type: t('error'), title: Short, detail: Long, retryable: z.boolean() }),
+  z.object({
+    type: t('error'),
+    /** Only blocks written before `message` have these words (L06 §9). */
+    title: Short,
+    detail: Long,
+    retryable: z.boolean(),
+    code: ErrorCodeSchema.optional(),
+    message: MessageRefSchema.optional(),
+  }),
   z.object({
     type: t('work'),
     durationSeconds: Count,
