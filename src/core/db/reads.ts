@@ -45,13 +45,22 @@ export interface StreamDefinition<I, P> {
   pages(ctx: ReadContext, input: I): Iterable<P>;
 }
 
-/** What a read throws for a catalogued error. Any other error becomes `core.internal`. */
+/**
+ * What a read throws for a catalogued error. A damaged page becomes `db.corrupt`, and any other error
+ * `core.internal`.
+ */
 export class ReadFailure extends Error {
   readonly code: string;
   constructor(code: string) {
     super(code);
     this.code = code;
   }
+}
+
+function codeOf(error: unknown): string {
+  if (error instanceof ReadFailure) return error.code;
+  const { code } = (error ?? {}) as { code?: unknown };
+  return /^SQLITE_(?:CORRUPT|NOTADB)/.test(String(code)) ? 'db.corrupt' : 'core.internal';
 }
 
 type AnyDefinition = {
@@ -134,7 +143,7 @@ export function serveReads(definitions: readonly AnyDefinition[]): void {
       reply = {
         id,
         ok: false,
-        code: error instanceof ReadFailure ? error.code : 'core.internal',
+        code: codeOf(error),
         detail: error instanceof Error ? error.message : 'unknown',
       };
     }

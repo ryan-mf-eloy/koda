@@ -1,13 +1,16 @@
+import { createHash } from 'node:crypto';
 import {
   existsSync,
+  mkdirSync,
   openSync,
   readFileSync,
   readdirSync,
   statSync,
   closeSync,
+  writeFileSync,
   writeSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toKodaError } from '@koda/contracts/errors';
@@ -16,6 +19,7 @@ import { createInProcessClient, fakeHostBridge, openTestCore } from '../api/test
 import { createEventCursors, createEventStore } from '../db';
 import { migratedTestDb } from '../db/testing';
 import { tempDir, testKernel } from '../kernel/testing';
+import { blobPath, storageLayout } from './layout';
 import { pruneKernelTables, RETENTION } from './maintenance';
 
 let kernel: ReturnType<typeof testKernel>;
@@ -225,6 +229,119 @@ describe('integrity (L02 §5.9)', () => {
     expect(JSON.parse(events()[0] as string)).toMatchObject({ check: 'quick_check' });
     b.t.close();
     data.cleanup();
+  });
+});
+
+describe('the weekly check (L02 §5.9, R5653)', () => {
+  function weekly() {
+    const { t, client } = boot(join(tmp.path, 'data'));
+    const { conn } = t.core.db;
+    const due = conn
+      .prepare("select run_at from jobs where kind = 'storage.weeklyCheck' and status = 'queued'")
+      .pluck();
+    return {
+      t,
+      client,
+      conn,
+      due,
+      told: () =>
+        conn
+          .prepare("select payload from events where name = 'storage.integrity_failed'")
+          .pluck()
+          .all(),
+      async pass() {
+        const started = kernel.clock.now();
+        conn.prepare("update jobs set run_at = 0 where kind = 'storage.weeklyCheck'").run();
+        kernel.clock.advance(60_000);
+        await expect.poll(() => due.get(), { timeout: 20_000 }).toBeGreaterThan(started + 6 * DAY);
+      },
+    };
+  }
+  const DAY = 86_400_000;
+
+  it('comes a day after the first start, and then each week', async () => {
+    const w = weekly();
+    expect(w.due.get()).toBe(kernel.clock.now() + DAY);
+    await w.pass();
+    expect(w.due.get()).toBe(kernel.clock.now() + 7 * DAY);
+    expect(w.told()).toEqual([]);
+    w.t.close();
+  });
+
+  it('makes a text index again that is broken or has not every row, and tells nobody', async () => {
+    const w = weekly();
+    const { conn } = w;
+    conn.exec(`insert into skills_fts(skill_id, title, description, name)
+      values ('skl_1', 'Lighthouse', 'About a harbour', 'light')`);
+    await w.client.tasks.create({ title: 'Harbour' });
+    await w.client.search.query({ q: 'harbour' });
+    const found = (index: string) =>
+      conn.prepare(`select count(*) from ${index} where ${index} match 'harbour'`).pluck().get();
+    conn.unsafeMode(true);
+    conn.exec(`update skills_fts_data set block = zeroblob(8) where id > 100;
+      insert into search_fts(search_fts) values ('delete-all')`);
+    conn.unsafeMode(false);
+    expect(conn.pragma('integrity_check', { simple: true })).toMatch(/fts5/);
+    expect(found('search_fts')).toBe(0);
+    await w.pass();
+    expect(conn.pragma('integrity_check', { simple: true })).toBe('ok');
+    expect(found('skills_fts')).toBe(1);
+    expect(w.told()).toEqual([]);
+    w.t.close();
+  });
+
+  it('R5656: a call that meets a damaged page says so, and the file is checked at once', async () => {
+    const w = weekly();
+    const find = () => w.client.search.query({ q: 'harbour' });
+    await w.client.tasks.create({ title: 'Harbour' });
+    expect((await find()).groups).not.toEqual([]);
+    w.conn.unsafeMode(true);
+    w.conn.exec('update search_fts_data set block = zeroblob(8) where id > 100');
+    w.conn.unsafeMode(false);
+    expect((await failure(find()))?.code).toBe('db.corrupt');
+    kernel.clock.advance(0);
+    await expect.poll(async () => (await failure(find()))?.code).toBeUndefined();
+    expect((await find()).groups).not.toEqual([]);
+    expect(w.told()).toEqual([]);
+    w.t.close();
+  });
+
+  it('marks a file whose bytes are not the ones of its name', async () => {
+    const w = weekly();
+    const layout = storageLayout(join(tmp.path, 'data'));
+    const put = (text: string, written = text) => {
+      const hex = createHash('sha256').update(text).digest('hex');
+      mkdirSync(dirname(blobPath(layout, hex)), { recursive: true });
+      writeFileSync(blobPath(layout, hex), written);
+      w.conn
+        .prepare(
+          `insert into blobs (id, size_bytes, mime, status, created_at)
+           values (?, ?, 'text/plain', 'ok', ?)`,
+        )
+        .run(`blb_${hex}`, text.length, kernel.clock.now());
+      return () =>
+        w.conn.prepare('select status from blobs where id = ?').pluck().get(`blb_${hex}`);
+    };
+    const [good, bad] = [put('good'), put('bad', 'else')];
+    await w.pass();
+    expect([good(), bad()]).toEqual(['ok', 'corrupt']);
+    w.t.close();
+  });
+
+  it('tells a file that is broken, and looks again after a week', async () => {
+    const w = weekly();
+    w.conn.pragma('foreign_keys = off');
+    w.conn
+      .prepare(
+        "insert into blob_refs (blob_id, owner_kind, owner_id, created_at) values (?, 'upload', 'u', 1)",
+      )
+      .run(`blb_${'0'.repeat(64)}`);
+    w.conn.pragma('foreign_keys = on');
+    await w.pass();
+    expect(w.told().map((row) => JSON.parse(String(row)) as unknown)).toEqual([
+      { check: 'foreign_key_check', detailKey: 'storage.integrity_failed' },
+    ]);
+    w.t.close();
   });
 });
 

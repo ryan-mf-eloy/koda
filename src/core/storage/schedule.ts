@@ -19,6 +19,8 @@ export const RECURRING = {
   'storage.runFolders': { everyMs: HOUR, firstDelayMs: 2 * MINUTE },
   'blobs.gc': { everyMs: 6 * HOUR, firstDelayMs: 10 * MINUTE },
   'blobs.reconcile': { everyMs: 7 * DAY, firstDelayMs: DAY },
+  /** The whole file and a sample of the blobs (§5.9). */
+  'storage.weeklyCheck': { everyMs: 7 * DAY, firstDelayMs: DAY },
   /** Hourly check; backs up when the newest daily backup is older than 24 h (§5.8). */
   'storage.dailyBackup': { everyMs: HOUR, firstDelayMs: 0 },
 } as const;

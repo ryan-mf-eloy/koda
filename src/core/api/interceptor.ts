@@ -239,6 +239,7 @@ export function createCallInterceptor(deps: InterceptorDeps): CallInterceptor {
         const sensitive = meta.sensitive === true;
         return releasing(result, handle, (error) => {
           const koda = toKoda(error);
+          if (koda.code === 'db.corrupt') deps.guards.damaged?.();
           if (koda.code === 'core.internal')
             deps.logger.error('rpc stream failed', { procedure, ...(sensitive ? {} : { error }) });
           return toWireError(sensitive ? withoutDetail(koda) : koda);
@@ -261,6 +262,7 @@ export function createCallInterceptor(deps: InterceptorDeps): CallInterceptor {
         deps.logger.error('rpc call failed', { procedure, error });
       }
       code = koda.code;
+      if (code === 'db.corrupt') deps.guards.damaged?.();
       // Issue paths only: `invalidInput` never puts a value in `detail` (L01 §10.12).
       if (koda.code === 'rpc.invalid_input') issues = koda.detail;
       throw toWireError(koda);

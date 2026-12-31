@@ -1,5 +1,5 @@
 import type { ChangeFeed, Db, EventStore } from '../db';
-import { KodaError, asKodaError, type Clock, type Logger } from '../kernel';
+import { KodaError, asKodaError, type Clock, type Logger, type RandomSource } from '../kernel';
 import type { BlobMaintenance } from './blob-gc';
 import type { Backups } from './backups';
 import { DISK_RECOVERED, diskStateOf } from './disk';
@@ -9,7 +9,7 @@ import { runImport, type ArchiveRegistry, type ImportDeps } from './imports';
 import type { Projection } from '@koda/contracts/entities/storage';
 import { pruneLogs } from './log-files';
 import { pruneFeed, pruneKernelTables } from './maintenance';
-import { integrityRead } from './reads';
+import { integrityRead, type IntegrityCheck } from './reads';
 import type { WholeFile } from './whole-file';
 import type {
   DiskMonitor,
@@ -66,6 +66,7 @@ export interface HandlerDeps {
    */
   exportGrants: Set<string>;
   wholeFile: WholeFile;
+  random: RandomSource;
 }
 
 /** A copy of the whole file would slow the start down, so a due one waits this long (R5517). */
@@ -142,6 +143,25 @@ export function registerHandlers(deps: HandlerDeps): void {
       await deps.maint[operation]();
     });
   }
+  /** L02 §5.9: what is broken in the file is told, and a text index is made again instead. */
+  async function checkFile(full: boolean): Promise<IntegrityCheck | null> {
+    const { failed, indexes } = await deps.wholeFile(integrityRead, { full });
+    if (failed) {
+      const payload = { check: failed, detailKey: 'storage.integrity_failed' };
+      db.write((tx) => emitEvent(events, tx, 'storage.integrity_failed', payload));
+      return failed;
+    }
+    if (indexes.length > 0) deps.logger.warn('storage.index_rebuilt', { indexes });
+    if (indexes.some((name) => name.startsWith('search_'))) await deps.projections.fts?.();
+    for (const name of indexes.filter((one) => !one.startsWith('search_')))
+      db.write(({ conn }) => conn.exec(`insert into ${name}(${name}) values('rebuild')`));
+    return null;
+  }
+  recurring('storage.weeklyCheck', async () => {
+    await checkFile(true);
+    const lost = await deps.maint.sample(deps.random());
+    if (lost > 0) deps.logger.warn('storage.blobs_lost', { count: lost });
+  });
   recurring(
     'storage.dailyBackup',
     async () => {
@@ -186,15 +206,8 @@ export function registerHandlers(deps: HandlerDeps): void {
   });
 
   runner.register('storage.checkIntegrity', async (job) => {
-    const failed = await deps.wholeFile(integrityRead, { full: job.payload['full'] === true });
-    if (!failed) return;
-    db.write((tx) =>
-      emitEvent(events, tx, 'storage.integrity_failed', {
-        check: failed,
-        detailKey: 'storage.integrity_failed',
-      }),
-    );
-    throw new KodaError('db.corrupt', { detail: failed });
+    const failed = await checkFile(job.payload['full'] === true);
+    if (failed) throw new KodaError('db.corrupt', { detail: failed });
   });
 
   runner.register('storage.rebuildProjections', async (job) => {
