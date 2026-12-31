@@ -1,13 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import * as z from 'zod';
 import { ReasoningEffortSchema } from '@koda/contracts/entities/agent-parts';
-import { LocaleSchema } from '@koda/contracts/entities/settings';
 import type { RunBundleV1 } from '@koda/contracts/link/run-bundle';
 import type { TrustedCheckout } from '../../code';
 import type { IntegrationAccessRows } from '../../integrations';
 import type { MemoryModule } from '../../memory';
 import type { Secrets } from '../../secrets';
-import { createProfileStore } from '../../settings';
+import { createLanguages, createProfileStore } from '../../settings';
 import type { SkillsModule } from '../../skills';
 import type { Blobs } from '../../storage';
 import { resolveZone } from '../../usage';
@@ -89,6 +88,7 @@ export function bundleParts(k: Kernel, deps: BundlePartsDeps) {
   const library = bundleLibrary({ ...deps, db });
   const lowered = keepMode(db);
   const profile = createProfileStore(k);
+  const languages = createLanguages(k);
   const setting = (key: string) => {
     const value: unknown = k.settings.get(key);
     return typeof value === 'string' ? value : undefined;
@@ -101,7 +101,7 @@ export function bundleParts(k: Kernel, deps: BundlePartsDeps) {
     const { agent_id: id, name, role, temperature, max_output_tokens: longest, effort } = row;
     return {
       ...{ id, name, role, instructions: row.instructions ?? '' },
-      locale: LocaleSchema.catch('en').parse(setting('agentLocale')),
+      locale: languages.agents(),
       timeZone: resolveZone(setting('timezone') ?? 'auto', k.clock.zone()),
       userName: profile.get()?.name ?? '',
       ...(temperature === null ? {} : { temperature }),

@@ -8,6 +8,7 @@ import { migratedTestDb } from '../db/testing';
 import { fakeGitConfig, fakeHostBridge, fakeOsUser } from '../api/testing';
 import { createGitConfig } from './host-sources';
 import { NO_ACTIVE_RUNS, NO_AGENTS, NO_CONVERSATIONS } from './placeholders';
+import { createLanguages } from './languages';
 import { createSettings, type SettingsDeps } from './service';
 
 /** The settings module with fake ports (L26 §5.3, §5.8, §5.9). */
@@ -53,7 +54,10 @@ function setup(over: Partial<SettingsDeps> = {}) {
     activeRuns: NO_ACTIVE_RUNS,
     ...over,
   };
-  return { ...t, events, service: createSettings(deps) };
+  return {
+    ...{ ...t, events, meta: deps.meta, service: createSettings(deps) },
+    again: (more: Partial<SettingsDeps>) => createSettings({ ...deps, ...more }),
+  };
 }
 
 async function failure(call: Promise<unknown>): Promise<KodaError> {
@@ -296,6 +300,30 @@ describe('defaults from the machine (§5.1)', () => {
     await service.set({ key: 'locale', value: 'en' }, 'local-desktop');
     expect(await service.settings.get('agentLocale')).toBe('pt-BR');
     expect(await service.settings.get('timeFormat')).toBe('12h');
+  });
+
+  it('gives both languages at once to a module that cannot wait', async () => {
+    let system = ['pt-BR'];
+    const host = fakeHostBridge({
+      'os.environment': () => ({ systemLanguages: system, reducedMotion: false }),
+    });
+    const first = setup({ host });
+    const languages = createLanguages(first);
+    expect([languages.app(), languages.agents()]).toEqual(['en', 'en']);
+    await first.service.all('local-desktop');
+    expect([languages.app(), languages.agents()]).toEqual(['pt-BR', 'pt-BR']);
+    // A value equal to the default leaves no row.
+    await first.service.set({ key: 'agentLocale', value: 'pt-BR' }, 'local-desktop');
+    expect(languages.agents()).toBe('pt-BR');
+    await first.service.set({ key: 'locale', value: 'en' }, 'local-desktop');
+    expect([languages.app(), languages.agents()]).toEqual(['en', 'pt-BR']);
+    await first.service.reset({ keys: ['locale'] }, 'local-desktop');
+    expect(languages.app()).toBe('pt-BR');
+
+    // The next start finds another language of the system. Only the app follows it.
+    system = ['en'];
+    await first.again({ host }).all('local-desktop');
+    expect([languages.app(), languages.agents()]).toEqual(['en', 'pt-BR']);
   });
 
   it('notifies Settings.subscribe listeners after each committed write', async () => {

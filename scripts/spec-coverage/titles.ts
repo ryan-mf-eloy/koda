@@ -6,9 +6,12 @@ export function isTestPath(path: string): boolean {
     /^src\/(?:main|core|contracts)\/.+\.test\.ts$/.test(path) ||
     /^src\/renderer\/src\/.+\.test\.tsx?$/.test(path) ||
     /^packages\/[^/]+\/src\/.+\.test\.ts$/.test(path) ||
-    /^test\/(?:lint|vite|i18n|setup|fake-model|fake-provider-http|fixtures)\/.+\.test\.ts$/.test(
+    /^test\/(?:lint|vite|i18n|setup|fake-model|fake-provider-http|fixtures|helpers)\/.+\.test\.ts$/.test(
       path,
     ) ||
+    /^src\/core\/.+\.ssh(?:-win)?\.ts$/.test(path) ||
+    /^test\/ssh-container\/.+\.ssh\.ts$/.test(path) ||
+    /^test\/ssh-windows\/.+\.ssh-win\.ts$/.test(path) ||
     /^test\/contract\/.+\.contract\.ts$/.test(path) ||
     /^test\/smoke\/.+\.smoke\.ts$/.test(path) ||
     /^e2e\/electron\/.+\.electron\.ts$/.test(path) ||

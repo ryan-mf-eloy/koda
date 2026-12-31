@@ -194,7 +194,7 @@ onPosix('the signed track (L24b AC 27)', () => {
   });
 });
 
-onPosix('L24b AC 100: the files of a version', () => {
+describe.skipIf(process.platform === 'win32')('L24b AC 100: the files of a version', () => {
   it('are used again by a second namespace without a download', async () => {
     const builds = fakeBuilds(smallBundle());
     await install(builds);

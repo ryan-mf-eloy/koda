@@ -67,11 +67,16 @@ function form(model: { providerId: string; modelId: string }): CreationForm {
   } as CreationForm;
 }
 
-async function open() {
+async function open(languages?: string[]) {
   home = tempDir('koda-runner-home-');
   t = openTestCore({}, undefined, {
     ports: {
-      hostBridge: fakeHostBridge({ 'vault.anchorRead': () => ({ unsupported: true }) }),
+      hostBridge: fakeHostBridge({
+        'vault.anchorRead': () => ({ unsupported: true }),
+        ...(languages && {
+          'os.environment': () => ({ systemLanguages: languages, reducedMotion: false }),
+        }),
+      }),
       keyWrapper: testKeyWrapper(),
       osUser: fakeOsUser({ homeDir: home.path }),
       network: { testProviderBase: server.url },
@@ -206,6 +211,21 @@ describe('chat end to end (composed Core, fake provider)', () => {
       expect(prompt).toContain(`Reply in ${locale} unless`);
       expect(prompt).not.toContain(`Reply in ${locale === 'en' ? 'pt-BR' : 'en'} unless`);
     }
+  });
+
+  it('L26 §5.1: an agent answers in the language of the computer until somebody chooses one', async () => {
+    const { client, dm, core } = await open(['pt-PT', 'en']);
+    // The first run sets both to the language of the system, which is the default and leaves no row.
+    await client.settings.set({ key: 'agentLocale', value: 'pt-BR' });
+    const before = chatBodies().length;
+    const { value } = await client.sessions.send({
+      ...{ conversationId: dm.id, text: 'Go', uploadIds: [], delivery: 'queue' },
+    });
+    const status = () =>
+      core.db.conn.prepare('select status from runs where id = ?').pluck().get(value.runId);
+    await expect.poll(status, { timeout: 10_000 }).toBe('completed');
+    const messages = chatBodies()[before]?.['messages'] as { content: unknown }[];
+    expect(JSON.stringify(messages[0]?.content)).toContain('Reply in pt-BR unless');
   });
 
   it('L07 §5.2: the agent knows the name of the person it works for', async () => {

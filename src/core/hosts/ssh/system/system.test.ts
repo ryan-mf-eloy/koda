@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import ssh2 from 'ssh2';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
   makeSshKey,
   startFakeAgent,
@@ -84,6 +85,20 @@ describe.skipIf(!hasOpenSsh || process.platform === 'win32')("the user's own ssh
     await expect.poll(() => seen).toContain('40 120');
     channel.close();
     await channel.exited.catch(() => undefined);
+  });
+
+  it('L24b §5.2: opens the file transfer also when the library makes a key that it cannot read (R5358)', async () => {
+    const { open } = await setup();
+    const { link } = await open();
+    // The public half of this one began with a zero, which the library dropped.
+    const broken = { public: 'ssh-ed25519 AAAA', private: 'none' };
+    const made = vi
+      .spyOn(ssh2.utils, 'generateKeyPairSync')
+      .mockImplementationOnce((() => broken) as unknown as typeof ssh2.utils.generateKeyPairSync);
+    onTestFinished(() => made.mockRestore());
+    const sftp = await link.sftp();
+    expect(made).toHaveBeenCalledTimes(2);
+    sftp.end();
   });
 
   it('moves files, and reaches an address and a socket of the host', async () => {

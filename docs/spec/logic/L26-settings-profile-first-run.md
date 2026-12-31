@@ -324,7 +324,10 @@ the default deletes the row. Every write is a short transaction and emits `setti
 Derived defaults are resolved per read from `DefaultEnv`: `systemLanguages` and `osReducedMotion`
 come from main's `os.environment` (headless: `[]` → `en`, `false`). The desktop's first-run
 `locale` is pinned once, at the first boot, in `kernel_meta` `settings.firstRunLocale`, so the
-`agentLocale` default does not follow later changes of `locale` or of the OS languages. A stored
+`agentLocale` default does not follow later changes of `locale` or of the OS languages. The language
+of the system at the last start is beside it (`settings.systemLocale`). A module that needs a language
+at once, such as the prompt of an agent or a text for a chat outside of Koda, reads both through
+`createLanguages` and never from a row alone (R5336). A stored
 row its schema no longer accepts reads as the default. `system` (main's bridge client, the Core
 itself) reads and writes the device keys of `local-desktop`.
 

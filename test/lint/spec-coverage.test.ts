@@ -100,6 +100,11 @@ describe('L28 AC 1: trace a numbered criterion to an automated test', () => {
       'test/contract/c.contract.ts',
       'e2e/test.spec.ts',
       'e2e/electron/d.electron.ts',
+      'src/core/x/e.ssh.ts',
+      'src/core/x/e.ssh-win.ts',
+      'test/helpers/f.test.ts',
+      'test/ssh-container/g.ssh.ts',
+      'test/ssh-windows/h.ssh-win.ts',
     ])
       expect(isTestPath(name), name).toBe(true);
     for (const name of [
@@ -109,6 +114,8 @@ describe('L28 AC 1: trace a numbered criterion to an automated test', () => {
       'test/old/dead.test.ts',
       'e2e/screenshots.spec.ts',
       'src/renderer/src/not-a-test.tsx',
+      'test/helpers/program.ts',
+      'test/ssh-container/index.ts',
     ])
       expect(isTestPath(name), name).toBe(false);
   });

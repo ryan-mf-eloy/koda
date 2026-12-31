@@ -5,7 +5,9 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { HostTarget } from '@koda/contracts/host-builds';
 import type { SpawnedProcess } from '../../processes';
 import { fakeChildren } from '../../../../test/fixtures/desk-children';
-import { tempDir, testKernel } from '../../kernel/testing';
+import { createKernelMeta } from '../../db';
+import { migratedTestDb } from '../../db/testing';
+import { tempDir } from '../../kernel/testing';
 import { hostDesks } from './m10-computer-desks';
 import { deskHere } from './m11-desk-here';
 
@@ -14,6 +16,12 @@ import { deskHere } from './m11-desk-here';
 const NS = 'ABCDEFGHJKMNPQRSTVWXYZ2345';
 type Desks = Parameters<typeof hostDesks>;
 type Here = Parameters<typeof deskHere>;
+
+function kernel() {
+  const t = migratedTestDb();
+  onTestFinished(() => t.close());
+  return { ...t, meta: createKernelMeta(t) };
+}
 
 describe('the screens that the desktop uses', () => {
   function desktop(
@@ -31,7 +39,7 @@ describe('the screens that the desktop uses', () => {
     const link = { hostId: 'h1' };
     const place = vi.fn(() => Promise.resolve('/there'));
     const desks = hostDesks(
-      { ...testKernel(), settings: { get: () => true } } as unknown as Desks[0],
+      { ...kernel(), settings: { get: () => true } } as unknown as Desks[0],
       {
         rows: { find: () => ({ capabilities: { ...caps, display: { kind } } }) },
         links: { current: () => link },
@@ -88,8 +96,7 @@ describe('the screen of the host that this Core runs on', () => {
     const envs: unknown[] = [];
     const desk = deskHere(
       {
-        clock: testKernel().clock,
-        settings: { get: () => 'en' },
+        ...kernel(),
         ports: { runtime: { platform }, osUser: { homeDir: home } },
         opened: { layout: { root } },
       } as unknown as Here[0],

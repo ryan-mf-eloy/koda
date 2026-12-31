@@ -12,8 +12,8 @@ import {
 import { hashApp } from '../../hosts';
 import { KodaError } from '../../kernel';
 import type { ProcessSpawner } from '../../processes';
+import { createLanguages } from '../../settings';
 import type { HostComputer } from './m10-computer-host';
-import { localeOf } from './m10-computer-desks';
 import type { Kernel } from './types';
 
 type Desk = ReturnType<typeof createDeskPlatform>;
@@ -24,7 +24,7 @@ type Desk = ReturnType<typeof createDeskPlatform>;
  * session of the person, so the system starts it there and a child of this Core carries its lines.
  */
 export function deskHere(
-  k: Pick<Kernel, 'clock' | 'settings' | 'ports' | 'opened'>,
+  k: Pick<Kernel, 'clock' | 'db' | 'meta' | 'ports' | 'opened'>,
   look: HostComputer['look'],
   spawner: ProcessSpawner,
 ): Omit<Desk, 'close'> & { close(): Promise<void> } {
@@ -70,7 +70,7 @@ export function deskHere(
     // The desktop saw the person of a Mac and of Windows. Whether they are there now shows at a start.
     screen: () => platform !== 'linux' || look()?.kind === 'x11',
     // The desktop says in which language its agents speak, and nothing about its own.
-    locale: localeOf(k, 'agentLocale'),
+    locale: createLanguages(k).agents,
   });
   return {
     ...made,

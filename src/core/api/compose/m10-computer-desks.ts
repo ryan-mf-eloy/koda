@@ -2,6 +2,7 @@ import type { HostTarget } from '@koda/contracts/host-builds';
 import { createDeskPlatform, type DeskPipe, type DesktopPlatform } from '../../computer';
 import { compiledFor, hostTargetOf, openHostDesk, type HostLink } from '../../hosts';
 import { KodaError } from '../../kernel';
+import { createLanguages } from '../../settings';
 import type { HostLinks } from './m10-hosts';
 import { settingOf } from './setting-of';
 import type { Kernel } from './types';
@@ -14,9 +15,6 @@ const PLACE_MS = 300_000;
 const KINDS = new Set<string | null>(['x11', 'aqua', 'win-interactive']);
 
 type Desk = ReturnType<typeof createDeskPlatform>;
-
-export const localeOf = (k: Pick<Kernel, 'settings'>, key: 'locale' | 'agentLocale') => () =>
-  k.settings.get(key) === 'pt-BR' ? 'pt-BR' : 'en';
 
 export interface HostDesks {
   /** The host has a screen that this version of Koda can use over SSH alone. */
@@ -32,7 +30,7 @@ export interface HostDesks {
 }
 
 export function hostDesks(
-  k: Pick<Kernel, 'clock' | 'settings' | 'logger'>,
+  k: Pick<Kernel, 'clock' | 'db' | 'logger' | 'meta' | 'settings'>,
   { rows, links, desk }: Pick<HostLinks, 'rows' | 'links' | 'desk'>,
 ): HostDesks {
   const over = new AbortController();
@@ -79,7 +77,7 @@ export function hostDesks(
         clock: k.clock,
         platform: 'linux',
         screen: () => has(hostId),
-        locale: localeOf(k, 'locale'),
+        locale: createLanguages(k).app,
         open: () => open(hostId),
       });
       desks.set(hostId, made);
